@@ -12,6 +12,8 @@
     {k: 'vision', title: '画面理解', desc: '「智能裁剪」用：认出画面里的人、判断谁在说、找到白板和屏幕上的内容。按场景只装需要的那几个。'},
     /* 图像生成（2026-09-25 图像生成设计稿 §2.3）：与「画面理解」严格分开——那是看图，这是出图 */
     {k: 'image', title: '图像生成', desc: '图片 Tab 的「AI 生成」、工具 › 生成图片、bcut image 用：在这台电脑上出图，不联网。Qwen-Image-2.1 支持 Apple Silicon 与 Windows/Linux x64。NVIDIA 加速需 CUDA 运行时，CPU 生成较慢。'},
+    /* 图片放大（2026-11-28）：工具 › 放大图片里的本机模型；Real-ESRGAN、waifu2x 是外部工具，不在这里 */
+    {k: 'upscale', title: '图片放大', desc: '工具 › 放大图片选「Kandinsky ImageSR」时用：在这台电脑上把图片放大或修画质，不联网。Apple Silicon 上跑得快；Windows/Linux 上 NVIDIA 加速需 CUDA 运行时，CPU 每块 1024² 要两分钟左右。Real-ESRGAN、waifu2x 在工具页第一次用时另外下载。'},
     /* 音乐生成（2026-10-11 YuE2 技术方案）：工具 › 生成音乐、编辑器 AI 工具「生成配乐」、Agent 做视频时配乐都用它 */
     {k: 'music', title: '音乐生成', desc: '工具 › 生成音乐、编辑器里的「生成配乐」与 Agent 配乐用：按风格或歌词在这台电脑上生成音乐，不联网。YuE2 3B 跑在 audio.cpp 引擎上，引擎随应用内置（与本地语音合成共用），只下载模型；Apple Silicon 与 Windows/Linux x64 都能用，一段 30 秒的音乐要几分钟。'},
   ];
@@ -22,6 +24,9 @@
      没设默认时新建任务要手动选模型。语音识别与音源分离保留「自动选择」。 */
   const FACTORY_DEFAULT = {asr: true, sep: true};
   const hasAuto = (cat) => !!FACTORY_DEFAULT[cat];
+  /* 没有「默认模型」一行的类：图片放大在工具页的模型菜单里按名字选，不按默认挑 */
+  const NO_DEFAULT = {upscale: true};
+  const noDefault = (cat) => !!NO_DEFAULT[cat];
   const DEFAULT_DESC = {
     asr: '新建视频时预选它，命令行转录也用它。',
     tts: '新建合成任务时预选它；没有默认时要手动选模型，手动选择优先。',
@@ -248,7 +253,7 @@
   }
 
   const BC_LOCALMODELS = {
-    CATS, DEFAULT_DESC, hasAuto, defaultView, defaultChoices, visionDefaultName, catOf, mb, usersOf, layout, catalog, missing, ready, half, needSize, disk, compUsage,
+    CATS, DEFAULT_DESC, hasAuto, noDefault, defaultView, defaultChoices, visionDefaultName, catOf, mb, usersOf, layout, catalog, missing, ready, half, needSize, disk, compUsage,
     compAction, removal, removalBody, applyRemove, applyInstall, applyEnd, withStore, initial, licenseLines,
     HF_ENDPOINT, MS_ENDPOINT, ENDPOINT_ENV, sourceOf, endpointError,
   };

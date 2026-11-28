@@ -2786,6 +2786,12 @@
      note: '文生图 · 4-bit · Apple Silicon / Windows / Linux · CPU 较慢', repo: 'mlx-community/Qwen-Image-2.1-MLX-4bit', uses: [],
      license: {name: 'Qwen RESEARCH LICENSE AGREEMENT', url: 'https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE', commercialUse: false,
        summary: '只许非商业用途（研究 / 评估），商用要向 Qwen 另行申请；MLX 包是它的派生物，受同一许可'}},
+    /* 图片放大（2026-11-28）：Kandinsky ImageSR 2.0 的零文本烘表版（DiT 7.4 GB bf16 + FLUX.1 VAE 160 MB），model-runtime 跑：Apple 芯片上 MLX，
+       Windows / Linux 上 candle（NVIDIA CUDA，没有时 CPU、每块约 2 分钟）。工具 › 放大图片的「Kandinsky ImageSR」用它 */
+    {id: 'kandinsky-image-sr-2.0', name: 'Kandinsky ImageSR 2.0', cat: 'upscale', size: 7722, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
+     note: '图片放大 · 一步扩散 · 原尺寸 / 2× / 4× · 每 1024² 一块约 5 秒 · 放大时约占 15 GB 内存 · CPU 较慢', repo: 'kandinskylab/Kandinsky-ImageSR-2.0', uses: [],
+     license: {name: 'MIT', url: 'https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0', commercialUse: true,
+       summary: '上游模型卡标 MIT，可商用；内带的 VAE 来自 FLUX.1-schnell，Apache-2.0'}},
     /* 音乐生成（2026-10-11）：YuE2 3B 的 GGUF 包（Q8 语言模型 + VAE），由 audio.cpp 引擎跑。引擎随应用内置（与本地语音
        合成共用），不是下载组件；找不到内置引擎时这只模型报告为不支持，不是半装 */
     {id: 'yue2-3b', name: 'YuE2 3B', cat: 'music', size: 4608, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',

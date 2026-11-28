@@ -18,6 +18,8 @@
     {k: 'tts', label: '语音合成', model: true, capPage: true, pages: ['tts', 'voices'], local: 'tts', cap: 'tts'},
     {k: 'llm', label: '文本生成', model: true, capPage: true, pages: ['llm'], cap: 'text'},
     {k: 'image', label: '图像生成', model: true, capPage: true, pages: ['image'], local: 'image', cap: 'image'},
+    /* 图片放大（2026-11-28）：只有本机模型（Kandinsky ImageSR），工具 › 放大图片的「管理本地模型…」到这里 */
+    {k: 'upscale', label: '图片放大', model: true, capPage: true, pages: ['upscale'], local: 'upscale'},
     /* 音乐生成（2026-10-11）：只有本机模型（YuE2 + audio.cpp），没有 API 提供方，与人声分离同一种页 */
     {k: 'music', label: '音乐生成', model: true, capPage: true, pages: ['music'], local: 'music'},
     {k: 'sep', label: '人声分离', model: true, capPage: true, pages: ['sep'], local: 'sep'},
@@ -32,6 +34,7 @@
     tts: '生成语音、克隆声音，为视频配音。',
     llm: '润色文稿、翻译字幕，生成文本内容。',
     image: '生成视频所需的图片和封面。',
+    upscale: '把图片放大或修画质，补出细节。只用这台电脑上的模型。',
     music: '按风格或歌词生成配乐与歌曲。只用这台电脑上的模型。',
     sep: '分离人声、伴奏和背景声。只用这台电脑上的模型。',
     vision: '识别人像、说话人和画面内容，辅助智能裁剪。只用这台电脑上的模型。',

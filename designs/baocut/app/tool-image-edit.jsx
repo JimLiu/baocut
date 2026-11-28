@@ -3,12 +3,14 @@
    保存位置，右栏是任务队列（五个工具共用，本机一次跑一条）。都是文件到文件：结果是保存位置里的一个 PNG、Space 里的一个图片条目，
    不动原图。选区与表单离开这一页还在（模块级草稿），换一个工具时来源图跟着走、选区不跟（各工具的选区意思不同）。
    页上的图（来源、画布、结果）都能点开全窗口图片查看器；查看器表头的「用工具处理」把那张图带进任一图片工具（openWith）。
-   - 放大：一个分组的模型菜单（Real-ESRGAN、Upscayl 权重、waifu2x、Lanczos 插值与 AI 重画）。本机的引擎是受管外部工具，选到的模型
+   - 放大：一个分组的模型菜单（Real-ESRGAN、Kandinsky ImageSR、Upscayl 权重、waifu2x、Lanczos 插值与 AI 重画）。本机的引擎是受管外部工具，选到的模型
      要的工具（执行的程序、权重包）第一次用之前在这一页下载（显示来源、版本、大小与许可，用户点了才下，一次一个）；waifu2x 多一行
      去噪；不能商用或没写许可的权重在菜单与选项下面各提醒一次；AI 重画选一个收参考图的图像模型，整张图发给它；
+     Kandinsky ImageSR 是本机模型目录里的模型：下载卡与生成图片的本机模型同一种（走 app.downloadModel，设置 › 模型 › 图片放大里管理），
+     倍数多一档「原尺寸」（只修画质），多一行「创意」，选项下面按块数估时间（有能用的显卡与只有 CPU 差二十多倍）；
    - 去除物体、去水印：快速填充（本机 ffmpeg，不用模型）或 AI 修补（能改图的图像模型；只送选区周围的一块，回来只贴回选区）；
    - 重绘：AI 修补加一句「改成什么」；扩图：选比例与原图位置，新增的部分由图像模型画。
-   演示挡位（页底）：三个受管工具各装没装、下载校验过不过、下一条成功还是失败。交互演示不落真文件。 */
+   演示挡位（页底）：三个受管工具与 Kandinsky 权重各装没装、这台电脑有没有能用的显卡、下载校验过不过、下一条成功还是失败。交互演示不落真文件。 */
 (function () {
   const {useState, useEffect, useRef} = React;
   const E = window.BC_IMAGE_EDIT;
@@ -17,13 +19,14 @@
   /* ---------- 模块级状态：离开这一页任务照样跑完，草稿还在 ---------- */
   const store = {list: [], seq: 0, timer: null, subs: new Set(), drafts: {srcs: [], forms: {}, sels: {}},
     tools: {'realesrgan-ncnn-vulkan': 'missing', 'waifu2x-ncnn-vulkan': 'missing', 'upscayl-models': 'missing'},
-    installing: null, installPct: 0, installTimer: null, installFail: false, outcome: 'ok'};
+    installing: null, installPct: 0, installTimer: null, installFail: false, outcome: 'ok', device: 'gpu'};
   const emit = () => store.subs.forEach((fn) => fn());
   /** 放大失败的说法按引擎：本机模型说显存，插值说文件，AI 重画同 AI 修补 */
   function upscaleFail(model) {
     const m = E.upscaleModel(model);
     if (m.engine === 'generative') return FAILS.model;
     if (m.engine === 'lanczos') return FAILS.lanczos;
+    if (m.engine === 'kandinsky') return FAILS.kandinsky;
     return Object.assign({}, FAILS.upscale, {title: `${E.UPSCALE_TOOLS[m.tool].name} 没能放大这张图`});
   }
   const patch = (id, p) => { store.list = store.list.map((r) => (r.id === id ? Object.assign({}, r, p) : r)); emit(); };
@@ -38,6 +41,7 @@
   }
   const FAILS = {
     upscale: {title: 'Real-ESRGAN 没能放大这张图', line: '显卡内存不够：这张图太大。换小一点的倍数，或先把图缩小再放大。', code: 'UPSCALE_FAILED', evidence: 'vkAllocateMemory failed -2'},
+    kandinsky: {title: 'Kandinsky ImageSR 没能放大这张图', line: '内存不够：一块要约 15 GB。关掉别的本机模型或大程序再试，或换 Real-ESRGAN。', code: 'UPSCALE_FAILED', evidence: 'MODEL_OUT_OF_MEMORY'},
     lanczos: {title: 'ffmpeg 没能放大这张图', line: '图片文件读不了：可能已损坏，或格式不对。换一张试试。', code: 'UPSCALE_FAILED', evidence: 'Invalid data found when processing input'},
     model: {title: '图像模型没有改这张图', line: '服务商拒绝了这次修改（安全策略）。换一个模型，或把选区改小一点再试。', code: 'MODEL_REQUEST_REJECTED', evidence: 'content_policy_violation'},
     fill: {title: '快速填充没有完成', line: '选区贴着画面边缘，四周没有能参照的像素。框小一点，或改用 AI 修补。', code: 'IMAGE_EDIT_FAILED', evidence: 'removelogo: mask touches the frame border'},
@@ -251,16 +255,60 @@
     </section>;
   }
 
+  /** 选到的模型是本机模型目录里的（Kandinsky）且没装：下载卡，与生成图片的本机模型同一种（image-gen.jsx LocalCard） */
+  function LocalModelCard({model}) {
+    const app = useApp();
+    const id = E.upscaleLocalModel(model);
+    if (!id || app.modelInstalled(id)) return null;
+    const m = window.BC_DATA.setModels.find((x) => x.id === id);
+    if (!m) return null;
+    const size = window.BC_LOCALMODELS.mb(m.size);
+    const pct = app.modelDl[id];
+    return <section className="vw__sec ie__tool">
+      <div className="vw__sechd"><b className="grow">先下载 {m.name} · {size}</b><Chip>第一次使用</Chip></div>
+      <span className="t-detail">一步扩散的超分模型，在这台电脑上运行，不联网、不上传图片。下载不占任务队列，装好后这一页的主按钮就能按；放大时与别的本机模型共用同一个重活槽，一次只跑一只。</span>
+      <dl className="ie__facts t-detail-xs">
+        <dt>大小</dt><dd>{size}（DiT 与 FLUX 的 VAE）</dd>
+        <dt>内存</dt><dd>放大时约占 15 GB</dd>
+        <dt>许可</dt><dd>{m.license ? m.license.summary : '—'}</dd>
+        <dt>来源</dt><dd className="t-mono t-truncate">huggingface.co/{m.repo}</dd>
+      </dl>
+      <div className="row">
+        {pct == null
+          ? <Btn variant="accent" size="s" icon="download" onClick={() => (window.withModelLicense ? window.withModelLicense(app, id, () => app.downloadModel(id)) : app.downloadModel(id))}>下载 {size}</Btn>
+          : <><span className="t-detail-xs grow">下载并校验中… {Math.round(pct)}%</span><Progress value={pct} thin /></>}
+        <BCAction className="viewall" onClick={() => app.go({r: 'settings', sec: 'upscale'})}>管理本地模型…</BCAction>
+      </div>
+    </section>;
+  }
+
   /** 放大选项下面那句：按引擎说这一次怎么放大 */
   function upscaleNote(f, size) {
     const m = E.upscaleModel(f.model);
     if (m.engine === 'lanczos') return 'ffmpeg 按 Lanczos 插值放大：不补细节，只比直接拉伸平滑。';
+    if (m.engine === 'kandinsky') {
+      const how = f.scale === 1 ? '原尺寸：不放大，只按原图重建细节、去掉压缩痕迹。'
+        : E.needsResize(f.model, f.scale) ? `这个模型原生是 1、2、4 倍：先放大 4 倍，再缩到 ${f.scale} 倍（Lanczos）。` : '模型原生就是这个倍数。';
+      return `${how}超分是对细节的估计：创意越高，文字、人脸和小图标越可能和原图不一样。`;
+    }
     if (m.engine === 'generative') return `整张图交给图像模型，按它能出的尺寸里最接近的一档重画，再缩到${size ? ` ${size.width}×${size.height}` : '目标尺寸'}。文字、人脸和小细节可能和原图不一样。`;
     const peak = E.peakScale(f.model, f.scale);
     return `${E.needsResize(f.model, f.scale) ? `这套权重原生是 ${peak} 倍：先放大 ${peak} 倍，再缩到 ${f.scale} 倍（Lanczos），细节比直接拉伸多。` : '模型原生就是这个倍数。'}超分是对细节的估计：文字和界面截图可能被「画」出不存在的笔画。`;
   }
 
-  function UpscaleOptions({f, set, src, models}) {
+  /** Kandinsky 这一批要算几块、大概多久；有没有能用的显卡差二十多倍，没有时如实说 */
+  function SrEstimate({f, srcs}) {
+    const s = useStore();
+    if (!srcs.length) return null;
+    const est = E.srEstimate(srcs, f.scale, s.device);
+    const per = s.device === 'cpu' ? '这台电脑没有能用的显卡，用 CPU 算，每块约 2 分钟' : '每块约 5 秒（Apple 芯片或 NVIDIA 显卡）';
+    return <>
+      <span className="t-detail-xs vw__indent">要算 {est.tiles} 块（每块 1024²），{per}，{srcs.length > 1 ? `${srcs.length} 张合计` : '这张'}{est.text}。</span>
+      {s.device === 'cpu' && est.tiles > 4 ? <div className="hint hint--warn">用 CPU 放大这么大的图要很久：可以先缩小原图，或换 Real-ESRGAN。</div> : null}
+    </>;
+  }
+
+  function UpscaleOptions({f, set, src, srcs, models}) {
     const R = window.RSP;
     const m = E.upscaleModel(f.model);
     const size = src ? E.upscaleSize(src, f.scale, f.model) : null;
@@ -269,7 +317,7 @@
     return <>
       <section className="vw__sec">
         <div className="vw__sechd"><span className="t-section grow">用哪个模型</span></div>
-        <R.Picker aria-label="放大模型" selectedKey={f.model} onSelectionChange={(k) => set({model: String(k)})} menuWidth={360}>
+        <R.Picker aria-label="放大模型" selectedKey={f.model} onSelectionChange={(k) => set({model: String(k), scale: E.fitScale(String(k), f.scale)})} menuWidth={360}>
           {E.UPSCALE_GROUPS.map((g) => <R.PickerSection key={g.k}><R.Header>{g.name}</R.Header>
             {E.UPSCALE_MODELS.filter((x) => x.group === g.k).map((x) => <R.PickerItem key={x.k} id={x.k} textValue={x.name}>
               <R.Text slot="label">{x.name}</R.Text>
@@ -281,15 +329,23 @@
         {license ? <div className="hint hint--warn">{license}</div> : null}
         <div className="vw__row">
           <span className="vw__lab">倍数</span>
-          <Segmented size="s" value={String(f.scale)} onChange={(k) => set({scale: Number(k)})} items={E.SCALES.map((k) => ({k: String(k), label: `${k}×`}))} />
+          <Segmented size="s" value={String(f.scale)} onChange={(k) => set({scale: Number(k)})} items={E.scalesOf(f.model).map((k) => ({k: String(k), label: E.scaleLabel(k)}))} />
           {size ? <span className="t-detail-xs">{size.width}×{size.height}</span> : null}
         </div>
+        {m.creativity ? <div className="vw__row">
+          <span className="vw__lab">创意</span>
+          <Slider className="ie__creativity" value={f.creativity} min={E.CREATIVITY.min} max={E.CREATIVITY.max} step={1}
+            onChange={(v) => set({creativity: v})} aria-label="创意" />
+          <span className="t-detail-xs">{E.creativityLabel(f.creativity)}</span>
+        </div> : null}
+        {m.creativity ? <span className="t-detail-xs vw__indent">低档贴着原图只去糊、去噪；高档敢补出原图里看不清的纹理。缺省 4。</span> : null}
         {m.denoise ? <div className="vw__row">
           <span className="vw__lab">去噪</span>
           <Segmented size="s" value={String(f.denoise)} onChange={(k) => set({denoise: Number(k)})} items={E.DENOISE.map((d) => ({k: String(d.k), label: d.label}))} />
         </div> : null}
         {m.denoise ? <span className="t-detail-xs vw__indent">去噪顺带抹掉 JPEG 色块；级别越高越干净，也越容易把细节一起抹平。</span> : null}
         <span className="t-detail-xs vw__indent">{upscaleNote(f, size)}</span>
+        {m.engine === 'kandinsky' ? <SrEstimate f={f} srcs={srcs} /> : null}
       </section>
       {m.engine === 'generative' ? <>
         <window.ToolModelRow label="用哪个图像模型" models={models} value={f.engine} onChange={(engine) => set({engine})} settings={{r: 'models', sec: 'image'}}>
@@ -421,8 +477,8 @@
     </aside>;
   }
 
-  /** 任务卡上的执行者：本机模型是它的程序（Upscayl 的权重由 Real-ESRGAN 跑），插值是 ffmpeg */
-  const upscaleEngine = (model) => { const m = E.upscaleModel(model); return m.tool ? E.UPSCALE_TOOLS[m.tool].name : 'ffmpeg'; };
+  /** 任务卡上的执行者：受管工具是它的程序（Upscayl 的权重由 Real-ESRGAN 跑），Kandinsky 是本机模型，插值是 ffmpeg */
+  const upscaleEngine = (model) => { const m = E.upscaleModel(model); return m.tool ? E.UPSCALE_TOOLS[m.tool].name : m.engine === 'kandinsky' ? '本机模型' : 'ffmpeg'; };
 
   /* ---------- 页面 ---------- */
   function ImageEditPage({op}) {
@@ -457,7 +513,10 @@
     const model = models.find((m) => m.id === f.engine) || null;
     const generative = op === 'upscale' && E.upscaleModel(f.model).engine === 'generative';
     const usesModel = op === 'upscale' ? generative : f.method === 'model';
-    const ctx = {tools: s.tools, taken: (app.spaceItems || []).map((x) => x.name),
+    const localId = op === 'upscale' ? E.upscaleLocalModel(f.model) : null;
+    const localRow = localId ? window.BC_DATA.setModels.find((x) => x.id === localId) : null;
+    const ctx = {tools: s.tools, taken: (app.spaceItems || []).map((x) => x.name), installed: app.modelInstalled, device: s.device,
+      localSize: localRow ? window.BC_LOCALMODELS.mb(localRow.size) : null,
       modelReason: usesModel ? window.BC_TOOL_FRAME.modelReason(models, f.engine, op === 'upscale' ? '收参考图的图像模型' : '能改图的图像模型') : null};
     const status = E.statusLine(f, mine, sel, ctx, tried);
     const errs = E.problems(f, mine, sel, ctx);
@@ -488,10 +547,11 @@
           <div className="vw__main">
             <span className="t-detail ie__lede">{o.desc}。</span>
             {op === 'upscale' ? <ToolCard model={f.model} /> : null}
+            {op === 'upscale' ? <LocalModelCard model={f.model} /> : null}
             <Sources op={op} srcs={mine} setSrcs={setSrcs} onView={viewSources} />
             {mine[0] ? <section className="vw__sec"><window.ImageEditCanvas op={op} src={mine[0]} sel={sel} setSel={setSel} form={f} set={set} others={mine.slice(1)}
               onView={() => viewSources(0)} /></section> : null}
-            {op === 'upscale' ? <UpscaleOptions f={f} set={set} src={mine[0]} models={models} /> : null}
+            {op === 'upscale' ? <UpscaleOptions f={f} set={set} src={mine[0]} srcs={mine} models={models} /> : null}
             {op === 'expand' ? <ExpandOptions f={f} set={set} src={mine[0]} /> : null}
             {op !== 'upscale' ? <MethodOptions op={op} f={f} set={set} models={models} /> : null}
             <window.ToolSaveDirRow save={save} note="每张结果是保存位置里的一个 PNG、Space 里的一个图片条目；原图不动，重名时加序号。" />
@@ -505,6 +565,21 @@
                     <option value="ready">已就绪 · {E.UPSCALE_TOOLS[name].version}</option>
                   </BCSelect>
                 </label>)}
+                <label>
+                  Kandinsky 权重
+                  <BCSelect aria-label="Kandinsky 权重演示状态" value={app.modelInstalled('kandinsky-image-sr-2.0') ? 'ready' : 'missing'}
+                    onChange={(e) => app.setModelInstalled('kandinsky-image-sr-2.0', e.target.value === 'ready')}>
+                    <option value="missing">还没下载</option>
+                    <option value="ready">已下载</option>
+                  </BCSelect>
+                </label>
+                <label>
+                  这台电脑
+                  <BCSelect aria-label="显卡演示状态" value={s.device} onChange={(e) => { store.device = e.target.value; emit(); }}>
+                    <option value="gpu">有能用的显卡</option>
+                    <option value="cpu">只有 CPU</option>
+                  </BCSelect>
+                </label>
                 <label>
                   下载外部工具
                   <BCSelect aria-label="下载演示挡位" value={s.installFail ? 'fail' : 'ok'} onChange={(e) => { store.installFail = e.target.value === 'fail'; emit(); }}>

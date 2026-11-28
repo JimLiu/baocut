@@ -213,6 +213,8 @@ test('catalog keeps incomplete installations visible and only flags dependencies
 test('默认模型菜单：语音识别与音源分离有「自动选择」，其余类没设时是「未设置」', () => {
   ['tts', 'image', 'music', 'vision'].forEach((c) => assert.equal(L.hasAuto(c), false, c));
   ['asr', 'sep'].forEach((c) => assert.equal(L.hasAuto(c), true, c));
+  assert.equal(L.noDefault('upscale'), true, '图片放大在工具页按名字选，没有默认模型一行');
+  ['asr', 'tts', 'image', 'music', 'sep', 'vision'].forEach((c) => assert.equal(L.noDefault(c), false, c));
   assert.equal(L.defaultView('sep', null, '', [{id: 's', name: 'S'}]).label, '自动选择');
   const asr = L.defaultView('asr', null, '', [{id: 'a', name: 'A'}]);
   assert.deepEqual([asr.auto, asr.label, asr.checked], [true, '自动选择', null]);

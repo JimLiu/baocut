@@ -5,6 +5,7 @@
 .ie__facts { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 4px 12px; margin: 0; }
 .ie__facts dt { color: var(--gray-600); }
 .ie__facts dd { margin: 0; min-width: 0; color: var(--gray-800); }
+.vw__row .ie__creativity { flex: 0 0 200px; width: 200px; }
 .ie__margins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
 
 /* 锚点：RSP.RadioGroup 的九个单选按 3×3 排（S2 的选项容器是第一层 div） */

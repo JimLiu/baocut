@@ -49,7 +49,7 @@ test('放大：每个模型要下载的工具一次一个，Upscayl 的先要 Re
   assert.match(E.problems(f, [src], null, {tools: {'realesrgan-ncnn-vulkan': 'ready'}})[0], /Upscayl 权重/);
   // 分组里每个模型都在，每个模型都有组
   assert.deepEqual(E.UPSCALE_MODELS.filter((m) => !E.UPSCALE_GROUPS.some((g) => g.k === m.group)), []);
-  assert.equal(E.UPSCALE_MODELS.length, 13);
+  assert.equal(E.UPSCALE_MODELS.length, 14);
 });
 
 test('放大：许可提醒只给不能商用与作者没写的权重', () => {
@@ -147,4 +147,46 @@ test('隐私：扩图总是整张；小选区只送一块，选区大到工作�
   assert.equal(E.sendsWhole('erase', {strokes: [{r: 20, pts: [[600, 400]]}]}, src), false);
   assert.equal(E.sendsWhole('erase', {boxes: [{x: 0, y: 0, w: 1100, h: 700}]}, src), true);
   assert.equal(E.sendsWhole('erase', {strokes: [{r: 20, pts: [[100, 100]]}]}, {width: 400, height: 300}), true, '小图：至少 512 的工作区就是整张');
+});
+
+test('Kandinsky ImageSR：本机模型，原生 1、2、4 倍，3 倍先放大 4 倍再缩，输出每边不超过 8192', () => {
+  const m = E.upscaleModel('kandinsky');
+  assert.equal(m.engine, 'kandinsky');
+  assert.equal(E.upscaleLocalModel('kandinsky'), 'kandinsky-image-sr-2.0');
+  assert.equal(E.upscaleLocalModel('photo'), null);
+  assert.deepEqual(E.upscaleTools('kandinsky'), [], '不要受管外部工具');
+  assert.deepEqual(E.scalesOf('kandinsky'), [1, 2, 3, 4]);
+  assert.deepEqual(E.scalesOf('photo'), [2, 3, 4]);
+  assert.equal(E.fitScale('photo', 1), 2, '换到没有原尺寸的模型回到 2 倍');
+  assert.equal(E.fitScale('kandinsky', 3), 3);
+  assert.equal(E.needsResize('kandinsky', 3), true);
+  assert.equal(E.peakScale('kandinsky', 3), 4);
+  assert.equal(E.needsResize('kandinsky', 1), false);
+  assert.equal(E.upscaleSize({width: 2048, height: 1000}, 4, 'kandinsky').tooLarge, false);
+  assert.equal(E.upscaleSize({width: 2049, height: 1000}, 4, 'kandinsky').tooLarge, true);
+  assert.equal(E.upscaleSize({width: 2100, height: 1000}, 3, 'kandinsky').tooLarge, true, '3 倍按中间的 4 倍查');
+  assert.equal(E.scaleLabel(1), '原尺寸');
+  assert.equal(E.outputName('upscale', 'beach.jpg', {scale: 1}), 'beach-enhanced.png');
+});
+
+test('Kandinsky 的块数与 model-runtime 的切块一致：输入上每块 1024 ÷ 倍数、重叠 25%，最后一块贴着末端', () => {
+  assert.equal(E.srTiles({width: 160, height: 160}, 4), 1, '不到一块按一块');
+  assert.equal(E.srTiles({width: 1200, height: 800}, 2), 6, '512 的块、384 的步长：宽 3 块、高 2 块');
+  assert.equal(E.srTiles({width: 1200, height: 800}, 3), 24, '3 倍按 4 倍切：256 的块');
+  assert.equal(E.srTiles({width: 896, height: 512}, 2), 2, '刚好差一个步长');
+  assert.equal(E.srTiles({width: 1920, height: 1080}, 1), 6);
+  assert.deepEqual(E.srEstimate([{width: 1200, height: 800}], 2, 'gpu'), {tiles: 6, text: '约 30 秒'});
+  assert.deepEqual(E.srEstimate([{width: 1200, height: 800}], 2, 'cpu'), {tiles: 6, text: '约 13 分钟'});
+});
+
+test('Kandinsky 的提交参数带创意，表单检查要先下载权重', () => {
+  const f = Object.assign(E.blank('upscale'), {model: 'kandinsky', scale: 2, creativity: 6, denoise: 2, prompt: '不该带'});
+  assert.deepEqual(E.upscaleRequest(f, [{path: '/p/a.png'}]), {inputs: ['/p/a.png'], scale: 2, model: 'kandinsky', creativity: 6});
+  assert.equal(E.blank('upscale').creativity, E.CREATIVITY.dflt);
+  const missing = E.problems(f, [src], null, {tools: {}, installed: () => false, localSize: '7.5 GB'});
+  assert.deepEqual(missing, ['第一次用这个模型前要下载 Kandinsky ImageSR 的权重（约 7.5 GB）']);
+  assert.deepEqual(E.problems(f, [src], null, {tools: {}, installed: () => true}), []);
+  const s = E.statusLine(f, [src], null, {tools: {}, installed: () => true, device: 'gpu'}, false);
+  assert.match(s.text, /^2400×1600 · 约 .+ · beach-upscaled-2x\.png$/);
+  assert.match(E.jobMeta({form: f, out: {width: 2400, height: 1600}}), /^Kandinsky ImageSR · 创意 6 · 2× · 2400×1600$/);
 });
