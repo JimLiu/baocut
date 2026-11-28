@@ -40,7 +40,7 @@ fn attend(q: &Tensor, k: &Tensor, v: &Tensor, channels: usize) -> Result<Tensor>
 }
 
 /// 卷积核统一成 MLX 的 `[out, kh, kw, in]`：PyTorch 布局 `[out, in, kh, kw]` 要转置，MLX 布局原样用。
-fn nhwc_kernel(w: Tensor, torch_layout: bool) -> Result<Tensor> {
+pub(crate) fn nhwc_kernel(w: Tensor, torch_layout: bool) -> Result<Tensor> {
     if torch_layout {
         Ok(w.permute((0, 2, 3, 1))?.contiguous()?)
     } else {
@@ -50,7 +50,7 @@ fn nhwc_kernel(w: Tensor, torch_layout: bool) -> Result<Tensor> {
 
 /// `w` 是 `[out, kh, kw, in]`（[`nhwc_kernel`]）。1×1 的卷积就是一次矩阵乘；CUDA 上的 bf16 用 NHWC 的 im2col 核加一次
 /// 矩阵乘，输出直接是 NHWC；别的转成 NCHW 交给 candle 的 conv2d。
-fn conv_nhwc(x: &Tensor, w: &Tensor, pad: usize, stride: usize) -> Result<Tensor> {
+pub(crate) fn conv_nhwc(x: &Tensor, w: &Tensor, pad: usize, stride: usize) -> Result<Tensor> {
     let (batch, height, width, input) = x.dims4()?;
     let (output, kernel_h, kernel_w, kernel_input) = w.dims4()?;
     if input != kernel_input {

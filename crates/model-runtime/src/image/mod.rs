@@ -13,6 +13,7 @@
 //! 引擎实例持有设备句柄，不是 `Send`：在哪个线程加载就在哪个线程生成。
 
 pub mod job;
+pub mod kandinsky_sr;
 pub mod png;
 pub mod qwen_image;
 

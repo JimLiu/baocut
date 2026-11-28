@@ -126,6 +126,9 @@ pub const FAMILY_HTDEMUCS_FT: &str = "htdemucs-ft";
 /// Qwen-Image-2.1（`mlx-community/Qwen-Image-2.1-MLX-4bit`，以及 Turbo 的 `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-8bit`）：
 /// `processor/`、`scheduler/`、`text_encoder/`、`transformer/`、`vae/` 五个子目录同在 `image` 组件里。
 pub const FAMILY_QWEN_IMAGE: &str = "qwen-image";
+/// Kandinsky ImageSR 2.0（`kandinskylab/Kandinsky-ImageSR-2.0`，零文本烘表版）：`transformer/`（`config.json` + safetensors）与
+/// `vae/`（FLUX.1 AutoencoderKL）同在 `upscale` 组件里。
+pub const FAMILY_KANDINSKY_IMAGE_SR: &str = "kandinsky-image-sr";
 /// EmbeddingGemma 2 的 LiteRT-LM 包（单个 `.litertlm`：text 270M 或多模态 740M，这一阶段只用文本编码器）。
 pub const FAMILY_EMBEDDINGGEMMA2_LITERT: &str = "embeddinggemma2-litert";
 /// LiteRT-LM C API 的动态库（`libCLiteRTLM_mac.dylib` 等），由 `embedding` 组件的后端在运行期加载。

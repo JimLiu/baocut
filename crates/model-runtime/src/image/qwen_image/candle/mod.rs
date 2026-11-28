@@ -12,8 +12,8 @@
 
 mod dit;
 mod text_encoder;
-mod vae;
-mod weights;
+pub(crate) mod vae;
+pub(crate) mod weights;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
