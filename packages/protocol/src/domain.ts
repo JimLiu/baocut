@@ -223,7 +223,16 @@ export type ToolCallInfo =
 export type ApprovalRequest =
   | { kind: 'command'; command: string; cwd: string | null; reason: string | null; rule?: string | null }
   | { kind: 'file-change'; reason: string | null; files: string[]; rule?: string | null }
-  | { kind: 'tool'; tool: string; reason: string | null; files: string[]; server?: string | null; rule?: string | null }
+  | {
+      kind: 'tool';
+      tool: string;
+      reason: string | null;
+      files: string[];
+      server?: string | null;
+      rule?: string | null;
+      /** 给界面画专门卡片的结构化内容（`ApprovalDetails`）；没有、或界面认不出时按 `reason` 显示。 */
+      details?: ApprovalDetails;
+    }
   /**
    * 智能体向用户提问（架构设计 §3.12「提问」）：不是权限审批，不查访问模式、不看「总是允许」规则、任何模式下都等用户。
    * 用 `agents.answerQuestion` 回答，或用 `agents.respondToApproval` 拒绝（`decline`）。`reason` 恒为 null，只为与其他种类同形。
@@ -235,6 +244,35 @@ export type ApprovalRequest =
    * `plan` 是方案全文（Markdown）。
    */
   | { kind: 'plan'; plan: string; reason: null; rule?: null };
+
+/**
+ * 审批的结构化内容（架构设计 §3.12）：有些工具调用的确认卡片要按字段画，一句摘要说不清。按 `kind` 区分，可选：
+ * 没有它、或界面认不出这个 `kind` 时，照常显示摘要（`reason` / `summary`）。目前只有一种：
+ *
+ * - `browser-upload`：`browser_act` 往网页的文件框里传文件（内置浏览器设计 §5）。`site` 是网站主机名；`field` 是文件框的名字
+ *   （与摘要里写的同一个，先取标签）；`files` 每项是文件名、相对会话工作目录的路径（用 `/` 分隔）与字节数。
+ */
+export type ApprovalDetails = {
+  kind: 'browser-upload';
+  site: string;
+  field: string;
+  files: { name: string; path: string; bytes: number }[];
+};
+
+/** 从不可信的值里读出 `ApprovalDetails`（界面读旧数据，或更新的 Runtime 给了认不出的种类）：认不出、缺字段都返回 null。 */
+export function parseApprovalDetails(value: unknown): ApprovalDetails | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (v.kind !== 'browser-upload' || typeof v.site !== 'string' || typeof v.field !== 'string' || !Array.isArray(v.files)) return null;
+  const files: { name: string; path: string; bytes: number }[] = [];
+  for (const f of v.files as unknown[]) {
+    if (typeof f !== 'object' || f === null) return null;
+    const { name, path, bytes } = f as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof path !== 'string' || typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return null;
+    files.push({ name, path, bytes });
+  }
+  return { kind: 'browser-upload', site: v.site, field: v.field, files };
+}
 
 /** 方案的一行摘要（待处理列表、CLI 与收起的记录）：第一行非空文字，去掉标题的 `#`，过长截断。 */
 export function planSummary(plan: string): string {

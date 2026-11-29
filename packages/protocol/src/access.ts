@@ -1,4 +1,4 @@
-import type { Autonomy, Id } from './domain.ts';
+import type { ApprovalDetails, Autonomy, Id } from './domain.ts';
 import type { GrantRequestItem } from './grants.ts';
 import type { ServiceId, ServiceLevel } from './services.ts';
 import { live } from './i18n.ts';
@@ -120,13 +120,15 @@ export type ApprovalSubject =
 
 /**
  * 要确认的动作。`kind`：BaoCut 工具调用、Driver 报上来的命令或文件修改；`name` 是工具名（命令与文件修改为 kind 本身）；
- * `targets` 是目标（视频、文件或命令），`summary` 是给人看的一句参数摘要。
+ * `targets` 是目标（视频、文件或命令），`summary` 是给人看的一句参数摘要。`details`：同会话卡片上的 `ApprovalRequest.details`，
+ * 给界面画专门的卡片；没有、或认不出时按 `summary` 显示。
  */
 export interface ApprovalAction {
   kind: 'tool' | 'command' | 'file-change';
   name: string;
   targets: string[];
   summary: string;
+  details?: ApprovalDetails;
 }
 
 /** 依据：会话当时的模式，或服务当时的等级。 */
