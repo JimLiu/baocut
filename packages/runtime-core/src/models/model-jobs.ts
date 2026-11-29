@@ -518,6 +518,7 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
           transcriber,
           ...(options.saveDirectory ? { saveDirectory: options.saveDirectory } : {}),
           ...(targets ? { targets } : {}),
+          ffprobe: options.ffprobe,
           ...(options.enabledGlossaries ? { enabledGlossaries: async (videoId: Id) => (await options.enabledGlossaries!(videoId, 'transcribe')).ids } : {}),
           sources: transcribeSources(videos),
         }),

@@ -12,8 +12,8 @@ import { RcVideo } from '@baocut/protocol/messages/runtime-core';
  * - 位置（`VideoPlace`）与重启恢复用的同形：来源目录、视频目录、来源（项目或会话）。
  * - 以租约打开：用一个只在打开那一刻存在的主体打开（别的连接已经打开着时直接接上那一份），换成 Runtime 的租约后马上离开；
  *   被别的进程锁着时引擎的 `VIDEO_LOCKED` 原样抛出。租约放下之后没有别的打开者时按宽限期关闭。
- * - 新建：与 `videos.create` 同一条路径（项目目录、目录命名、新视频的初始内容），之后同样换成租约。给的是会话时与智能体的
- *   `videos_create` 同样放置：会话属于项目时在项目里（范围是项目），否则在会话的工作目录里（范围是会话）。流程先占下目录
+ * - 新建：与 `videos.create` 同一条路径（项目目录、目录命名、新视频的初始内容；流程给了媒体的帧率时按它建），之后同样换成租约。
+ *   给的是会话时与智能体的 `videos_create` 同样放置：会话属于项目时在项目里（范围是项目），否则在会话的工作目录里（范围是会话）。流程先占下目录
  *   （`reserve`，建成空目录）再新建到那里；那里已经有视频（上次新建之后、流程记下产出之前中断了）时打开它，不再新建。
  */
 
@@ -115,7 +115,7 @@ export function pipelineTargets(videos: VideoService, options: PipelineTargetsOp
       return { root: path.resolve(root), file, scope };
     },
     async create(request) {
-      const { name, commandId, place } = request;
+      const { name, commandId, place, fps } = request;
       const { root, scope } = await source(request);
       const principal = targetPrincipal();
       if (place) {
@@ -127,10 +127,10 @@ export function pipelineTargets(videos: VideoService, options: PipelineTargetsOp
           const opened = await videos.open(location, principal);
           return toLease(opened.ref.videoId, principal, place);
         }
-        const opened = await videos.create({ name, commandId }, root, scope, principal, location.file);
+        const opened = await videos.create({ name, commandId, ...(fps ? { fps } : {}) }, root, scope, principal, location.file);
         return toLease(opened.ref.videoId, principal, place);
       }
-      const opened = await videos.create({ name, commandId }, root, scope, principal);
+      const opened = await videos.create({ name, commandId, ...(fps ? { fps } : {}) }, root, scope, principal);
       return toLease(opened.ref.videoId, principal, null);
     },
   };

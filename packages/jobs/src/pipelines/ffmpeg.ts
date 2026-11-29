@@ -142,6 +142,31 @@ export interface VideoDetails {
   rotation: number;
 }
 
+/**
+ * 第一条真正的画面流（不算音频文件里的封面图）的名义帧率与平均帧率（ffprobe 原文，`30000/1001`）。没有画面流时 null；
+ * 读不出时抛 `INPUT_UNREADABLE`。
+ */
+export async function probeFrameRates(
+  resolve: MediaToolResolver,
+  file: string,
+  signal?: AbortSignal,
+): Promise<{ rate: string; average: string | null } | null> {
+  const args = ['-v', 'error', '-show_entries', 'stream=codec_type,r_frame_rate,avg_frame_rate:stream_disposition=attached_pic', '-of', 'json', `file:${file}`];
+  const run = await runTool(await resolve(), args, signal ? { signal } : {});
+  let streams: Array<{ codec_type?: string; r_frame_rate?: string; avg_frame_rate?: string; disposition?: { attached_pic?: number } }> | undefined;
+  try {
+    streams = (JSON.parse(run.stdout) as { streams?: typeof streams }).streams;
+  } catch {
+    streams = undefined;
+  }
+  if (run.code !== 0 || !streams) {
+    throw new PipelineStepError('INPUT_UNREADABLE', JobsFfmpeg.probeFailed({ file }), { file, stderr: run.stderr.trim().slice(-500) });
+  }
+  const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
+  if (!video) return null;
+  return { rate: String(video.r_frame_rate ?? ''), average: video.avg_frame_rate ?? null };
+}
+
 /** 读第一条视频流的这几项。 */
 export async function probeVideoDetails(resolve: MediaToolResolver, file: string, signal?: AbortSignal): Promise<VideoDetails> {
   const entries = 'stream=color_space,color_transfer,avg_frame_rate:stream_side_data=rotation:stream_tags=rotate';

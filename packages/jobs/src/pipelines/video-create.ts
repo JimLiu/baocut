@@ -1,10 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readJson, writeJsonAtomic } from '@baocut/runtime-storage';
-import type { DocumentRecord, Id, JobRecord, JobState, JobSubmitter, PipelineCreateScope, Sequence, TranscribeRequest } from '@baocut/protocol';
+import type { DocumentRecord, Id, JobRecord, JobState, JobSubmitter, PipelineCreateScope, Rate, Sequence, TranscribeRequest } from '@baocut/protocol';
 import type { VideoPlace } from '../application-ledger.ts';
 import { JobsVideoCreate } from '@baocut/protocol/messages/jobs/video-create.ts';
 import { asLocalized } from '../job-text.ts';
+import { probeFrameRates, type MediaToolResolver } from './ffmpeg.ts';
+import { chooseFrameRate, parseFrameRate } from './footage-frames.ts';
 import { PipelineStepError, type PipelineStepContext, type ProgressReporter } from './pipeline.ts';
 import type { PipelineVideos } from './translate.ts';
 import type { PipelineTargets, VideoLease } from './video-target.ts';
@@ -33,16 +35,64 @@ export type MediaVideos = PipelineVideos & {
   rootSequence?(videoId: Id): Sequence | null;
 };
 
-/** 新建视频（`target.create`）：占位、记下意图、新建（或认回），交给流程持有。 */
+/** 常见的精确帧率：ffprobe 读出的平均帧率（`2997/100`、`5994/100`）吸附到这些上。 */
+const STANDARD_RATES: Rate[] = [
+  { num: 24000, den: 1001 },
+  { num: 24, den: 1 },
+  { num: 25, den: 1 },
+  { num: 30000, den: 1001 },
+  { num: 30, den: 1 },
+  { num: 50, den: 1 },
+  { num: 60000, den: 1001 },
+  { num: 60, den: 1 },
+];
+
+/** 新视频的编辑帧率不超过它：120 fps 的慢动作素材按 60 编辑，导出不会大一倍。 */
+const MAX_SEQUENCE_FPS = 60;
+
+/**
+ * 从媒体新建的视频用哪个编辑帧率（架构设计 §7.9「新建视频是流程的一步」）：名义帧率与平均帧率按 `chooseFrameRate` 选（可变帧率的
+ * 手机素材用平均帧率），吸附到最近的常见精确帧率（差 0.5% 以内），否则取整；高于 60 时除以最小的整数降到 60 以内（120 → 60，100 → 50）。
+ * 两个都认不出时 null（用 `videos.create` 的缺省）。
+ */
+export function sequenceFrameRate(rates: { rate: string; average: string | null }): Rate | null {
+  if (!parseFrameRate(rates.rate) && !(rates.average && parseFrameRate(rates.average))) return null;
+  const chosen = chooseFrameRate(rates.rate, rates.average);
+  let value = chosen.num / chosen.den;
+  if (value > MAX_SEQUENCE_FPS) value /= Math.ceil(value / MAX_SEQUENCE_FPS);
+  const distance = (rate: Rate) => Math.abs(rate.num / rate.den - value) / value;
+  const nearest = STANDARD_RATES.reduce((best, rate) => (distance(rate) < distance(best) ? rate : best));
+  return distance(nearest) < 0.005 ? { ...nearest } : { num: Math.max(1, Math.round(value)), den: 1 };
+}
+
+/**
+ * 媒体文件的编辑帧率（`sequenceFrameRate`）。没有画面（音频）、没有 ffprobe 或读不出时 null：新建照常，用缺省帧率；只有中止会抛出。
+ */
+export async function mediaFrameRate(ffprobe: MediaToolResolver | undefined, file: string, signal: AbortSignal): Promise<Rate | null> {
+  if (!ffprobe) return null;
+  try {
+    const rates = await probeFrameRates(ffprobe, file, signal);
+    return rates ? sequenceFrameRate(rates) : null;
+  } catch {
+    signal.throwIfAborted();
+    return null;
+  }
+}
+
+/**
+ * 新建视频（`target.create`）：占位、记下意图、新建（或认回），交给流程持有。`fps` 是新视频的编辑帧率（`mediaFrameRate`），
+ * 不给时用缺省；认回的视频不改。
+ */
 export async function createHeldVideo(
   targets: Pick<PipelineTargets, 'reserve' | 'create'>,
   context: Pick<PipelineStepContext<unknown>, 'staging' | 'parentJobId' | 'hold'>,
-  request: PipelineCreateScope & { name: string },
+  request: PipelineCreateScope & { name: string; fps?: Rate | null },
 ): Promise<VideoLease> {
+  const { fps, ...scope } = request;
   const file = path.join(context.staging, CREATE_INTENT);
   let intent = await readJson<{ place?: VideoPlace }>(file);
   if (!intent?.place) {
-    const place = await targets.reserve(request);
+    const place = await targets.reserve(scope);
     try {
       await writeJsonAtomic(file, { place });
     } catch (error) {
@@ -52,7 +102,7 @@ export async function createHeldVideo(
     }
     intent = { place };
   }
-  const lease = await targets.create({ ...request, commandId: `${context.parentJobId}:create`, place: intent.place });
+  const lease = await targets.create({ ...scope, ...(fps ? { fps } : {}), commandId: `${context.parentJobId}:create`, place: intent.place });
   context.hold(lease);
   return lease;
 }

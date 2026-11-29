@@ -27,7 +27,7 @@ import { ParamReader, invalid } from './params.ts';
 import { PipelineStepError, type PipelineDefinition, type PipelineStepContext } from './pipeline.ts';
 import { ensureSaveDirectory } from './save-location.ts';
 import { publishFile } from './transcode.ts';
-import { createHeldVideo, importMedia, speakerCountOf, transcribeInVideo, type MediaVideos, type PipelineTranscriber } from './video-create.ts';
+import { createHeldVideo, importMedia, mediaFrameRate, speakerCountOf, transcribeInVideo, type MediaVideos, type PipelineTranscriber } from './video-create.ts';
 import { createScopeOf, readCreateTarget, targetSchema, targetStep, type PipelineTargets } from './video-target.ts';
 import {
   COOKIE_BROWSERS,
@@ -891,9 +891,12 @@ async function createVideo(deps: LinkImportDeps, context: PipelineStepContext<Fr
   const published = outputs.publish as PublishOutput;
   progress(null, 'applying');
   const name = create.name ?? resolved.metadata.title?.trim() ?? path.basename(published.media, path.extname(published.media));
+  // 编辑帧率取媒体的（分段下载取第一段，各段是同一个源）。
+  const fps = await mediaFrameRate(deps.ffprobe, published.sections?.[0]?.media ?? published.media, context.signal);
   const lease = await createHeldVideo(deps.targets, context, {
     ...createScopeOf(create),
     name: name || path.basename(published.media),
+    fps,
   });
   return { output: { videoId: lease.videoId, place: lease.place } };
 }

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { RpcError, type Id, type PipelineCreateScope, type PipelineCreateTarget, type PipelineVideoTarget } from '@baocut/protocol';
+import { RpcError, type Id, type PipelineCreateScope, type PipelineCreateTarget, type PipelineVideoTarget, type Rate } from '@baocut/protocol';
 import type { VideoPlace } from '../application-ledger.ts';
 import { JobsParams } from '@baocut/protocol/messages/jobs/params.ts';
 import { JobsVideoTarget } from '@baocut/protocol/messages/jobs/video-target.ts';
@@ -44,9 +44,10 @@ export interface PipelineTargets {
   /**
    * 在项目或会话的来源目录里新建一个视频并持有它的租约（与 `videos.create`、智能体的 `videos_create` 同一条路径，视频登记在
    * 同一个范围里）。同一个 `commandId` 在一次运行里只新建一次。给了 `place`（`reserve` 占下的）时建在那里；那里已经有视频时
-   * （上次新建之后、记下产出之前中断了）认回它，不再新建。
+   * （上次新建之后、记下产出之前中断了）认回它，不再新建。`fps` 是新视频的编辑帧率（取媒体的，`video-create.ts`）；不给时
+   * 是 `videos.create` 的缺省。认回的视频不改帧率。
    */
-  create(request: PipelineCreateScope & { name: string; commandId: Id; place?: VideoPlace }): Promise<VideoLease>;
+  create(request: PipelineCreateScope & { name: string; commandId: Id; place?: VideoPlace; fps?: Rate }): Promise<VideoLease>;
 }
 
 /** 流程声明它接受哪些目标：`create` 为 false 时 `{ create }` 以 `PIPELINE_TARGET_UNSUPPORTED` 拒绝。 */
