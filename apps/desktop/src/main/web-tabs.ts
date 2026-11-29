@@ -315,13 +315,17 @@ export class WebTabs implements TabHost {
    */
   attachAnnotations(annotations: TabAnnotations): void {
     this.#annotations = annotations;
-    const send = (id: string, channel: string, body: object) => {
+    const send = (id: string, channel: string, body: object, focusUi = false) => {
       const tab = this.#tabs.get(id);
       const win = tab?.window;
-      if (tab && win && !win.isDestroyed()) win.webContents.send(channel, { id, ...body });
+      if (!tab || !win || win.isDestroyed()) return;
+      // 用户刚在网页视图里点了一下，界面接着藏起视图、显示带输入框的卡片：键盘焦点要回到界面自己的页面，不然打的字进了藏起来的网页。
+      // 只在这个窗口本来就是系统层面的焦点窗口时挪（同一窗口里的两个 webContents 之间），不把应用从别的应用后面拉到前面。
+      if (focusUi && win.isFocused() && !win.webContents.isDestroyed()) win.webContents.focus();
+      win.webContents.send(channel, { id, ...body });
     };
-    annotations.onPick((id, event) => send(id, 'baocut:web-pick', event));
-    annotations.onNoteClick((id, event) => send(id, 'baocut:web-note-click', event));
+    annotations.onPick((id, event) => send(id, 'baocut:web-pick', event, event.type === 'picked'));
+    annotations.onNoteClick((id, event) => send(id, 'baocut:web-note-click', event, true));
     annotations.onPickingChange((id) => {
       const tab = this.#tabs.get(id);
       if (tab) this.#emit(tab);

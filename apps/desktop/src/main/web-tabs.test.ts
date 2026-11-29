@@ -667,6 +667,8 @@ describe('网页标注（§9）', () => {
     const tabs = installWebTabs({ appOrigins: [], showChildWindows: false });
     const a = fakeAnnotations();
     tabs.attachAnnotations(a as never);
+    env.owner.focused = true;
+    env.owner.isFocused = () => env.owner.focused;
     const id = invoke('create'), wc = env.views.at(-1).webContents;
     wc.emit('dom-ready');
     send('visible', id, true);
@@ -712,6 +714,28 @@ describe('网页标注（§9）', () => {
     a.fireClick(id, { noteId: 'n1', still: 'data:', rect: { x: 0, y: 0, width: 1, height: 1 } });
     expect(sent('baocut:web-pick')).toEqual([{ id, type: 'picked', pick: { pickId: 'p1' } }]);
     expect(sent('baocut:web-note-click')).toEqual([{ id, noteId: 'n1', still: 'data:', rect: { x: 0, y: 0, width: 1, height: 1 } }]);
+  });
+
+  it('选中与点徽标之后把键盘焦点挪回界面自己的页面；窗口不是焦点窗口、标签不在这个窗口里、选取模式结束时不挪', () => {
+    const { tabs, a, id, wc } = shownTab();
+    const ui = env.owner.webContents.focus;
+    a.firePick(id, { type: 'picked', pick: { pickId: 'p1' } });
+    expect(ui).toHaveBeenCalledTimes(1);
+    a.fireClick(id, { noteId: 'n1', still: 'data:', rect: { x: 0, y: 0, width: 1, height: 1 } });
+    expect(ui).toHaveBeenCalledTimes(2);
+    a.firePick(id, { type: 'ended', reason: 'escape' });
+    expect(ui).toHaveBeenCalledTimes(2);
+    env.owner.focused = false;
+    a.firePick(id, { type: 'picked', pick: { pickId: 'p2' } });
+    a.fireClick(id, { noteId: 'n1', still: 'data:', rect: { x: 0, y: 0, width: 1, height: 1 } });
+    expect(ui).toHaveBeenCalledTimes(2);
+    expect(sent('baocut:web-pick')).toHaveLength(3);
+    env.owner.focused = true;
+    // 标签已经不在这个窗口里：什么都不发，也不挪焦点。
+    tabs.destroy(id);
+    a.firePick(id, { type: 'picked', pick: { pickId: 'p3' } });
+    expect(ui).toHaveBeenCalledTimes(2);
+    expect(wc.focus).not.toHaveBeenCalled();
   });
 
   it('标注列表在主进程里再校验一遍：不对的整个不收', async () => {
