@@ -204,7 +204,11 @@ export interface BrowserHostOps {
   };
   act: {
     args: { tab: string; action: BrowserAction; onDialog?: 'accept' };
-    result: { url: string; title: string; dialogs?: BrowserDialogRecord[]; barrier?: BrowserBarrier };
+    /**
+     * `popups`：动作期间页面想另开窗口或标签的地址（`target="_blank"` 的链接、`window.open`）。网页标签不让页面自己开窗口，
+     * 这些都没有打开；地址过了 `checkWebUrl` 的才报，最多 5 个。智能体要看就用 `navigate` 或 `browser_open` 打开。
+     */
+    result: { url: string; title: string; dialogs?: BrowserDialogRecord[]; popups?: string[]; barrier?: BrowserBarrier };
   };
 }
 

@@ -124,6 +124,7 @@ export const BROWSER_HOST_RESULT_SCHEMAS: { [O in BrowserHostOp]: z.ZodType } = 
         )
         .max(20)
         .optional(),
+      popups: z.array(z.string().max(8192)).max(5).optional(),
       barrier: barrier.optional(),
     })
     .strict(),
