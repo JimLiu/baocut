@@ -37,7 +37,8 @@ export function browserMethods(browser: () => BrowserService | null): Pick<RpcHa
     return service();
   };
   return {
-    'browserHost.attach': (p, principal) => host(principal).attach(principal.connectionId, p),
+    // 经网关登记的是桌面主进程：`windowless` 只给 Runtime 自己拉起的无窗口宿主（`windowless-host.ts`），这里去掉。
+    'browserHost.attach': (p, principal) => host(principal).attach(principal.connectionId, { tabs: p.tabs, capabilities: { ops: p.capabilities.ops } }),
     'browserHost.respond': (p, principal) => host(principal).respond(principal.connectionId, p),
     'browserHost.report': (p, principal) => host(principal).report(principal.connectionId, p.events),
     'browser.tabs': (_p, principal) => user(principal).snapshot(),

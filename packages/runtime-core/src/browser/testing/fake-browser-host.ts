@@ -42,6 +42,8 @@ export class FakeBrowserHost {
   popups: string[] = [];
   /** 登记时报告的能力；测旧宿主时去掉 `facts` / `act`。 */
   capabilities: BrowserHostOp[] = ['open', 'read', 'snapshot', 'screenshot', 'close', 'facts', 'act'];
+  /** 当无窗口宿主登记（`capabilities.windowless`）：测 Runtime 只派匿名临时标签读给它。 */
+  windowless = false;
   readonly handlers: { [O in BrowserHostOp]?: Handler<O> } = {};
   #next = 0;
   #popups(): { popups?: string[]; downloads?: BrowserDownloadRecord[] } {
@@ -61,7 +63,7 @@ export class FakeBrowserHost {
 
   attach(tabs: BrowserTabState[] = [...this.tabs.values()]): this {
     for (const tab of tabs) this.tabs.set(tab.tab, tab);
-    this.service.attach(this.id, { capabilities: { ops: this.capabilities }, tabs });
+    this.service.attach(this.id, { capabilities: { ops: this.capabilities, ...(this.windowless ? { windowless: true } : {}) }, tabs });
     const sub = this.service.subscribeHost(this.id, undefined, (event: SequencedEvent<BrowserHostEvent>) => this.#onEvent(event.event));
     this.#unsubscribe = sub.unsubscribe;
     return this;

@@ -158,9 +158,41 @@ describe('BrowserTools.dispatch', () => {
     const cli = { kind: 'local', client: 'cli', connectionId: 'conn_1', cwd: process.cwd(), projectDir: null } as unknown as ToolPrincipal;
     await expect(tools.dispatch('browser_read', { url: 'https://example.com/' }, cli)).rejects.toMatchObject({
       code: 'BROWSER_NO_HOST',
-      extra: { next: expect.stringContaining('Open the BaoCut desktop app') },
+      extra: { next: expect.stringContaining('Open or install the BaoCut desktop app') },
     });
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('会话里读、桌面应用没开：用无窗口宿主，结果带 anonymous 与说明，要登录的页面的下一步是打开桌面应用；风险与审批照旧', async () => {
+    const { tools, host, asked } = setup('ask', { attach: false });
+    host.windowless = true;
+    host.capabilities = ['open', 'read', 'close'];
+    let attached = false;
+    browser.useWindowless({
+      unavailable: () => null,
+      acquire: async () => {
+        if (!attached) host.attach([]);
+        attached = true;
+        return { hostId: host.id, release: () => {} };
+      },
+    });
+    host.pages['https://example.com/account'] = { title: 'Account', text: 'Please sign in' };
+    host.handlers.read = (args) => {
+      const state = host.tabs.get(args.tab)!;
+      const page = host.pages[state.url]!;
+      return { url: state.url, title: page.title, text: page.text, ...(state.url.endsWith('/account') ? { barrier: 'login' as const } : {}) };
+    };
+    const read = (await tools.dispatch('browser_read', { urls: ['https://example.com/', 'https://example.com/account'] }, agent)) as Record<string, unknown> & {
+      pages: Array<Record<string, unknown>>;
+    };
+    expect(read).toMatchObject({ anonymous: true, note: expect.stringContaining("without the user's sign-ins"), approval: { decision: 'approved' } });
+    expect(read.pages[0]).not.toHaveProperty('next');
+    expect(read.pages[1]).toMatchObject({ barrier: 'login', next: expect.stringContaining('open the BaoCut desktop app') });
+    expect(asked).toMatchObject([{ tool: 'browser_read', risk: 'command' }]);
+    expect(host.opened.map((o) => o.anonymous)).toEqual([true, true]);
+    // 开标签仍然要桌面应用。
+    await expect(tools.dispatch('browser_open', { url: 'https://example.com/' }, agent)).rejects.toMatchObject({ code: 'BROWSER_NO_HOST' });
+    await expect(tools.dispatch('browser_read', { url: 'http://localhost:3000/' }, agent)).rejects.toMatchObject({ code: 'BROWSER_URL_BLOCKED' });
   });
 
   it('只有 browser_read 也在终端与 MCP 服务的面上，别的只在智能体的面上', () => {

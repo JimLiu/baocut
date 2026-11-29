@@ -90,6 +90,7 @@ import { ArtifactsService } from './artifacts/open-artifact.ts';
 import { ArtifactTools } from './agent-tools/artifact-tools.ts';
 import { BrowserTools } from './agent-tools/browser-tools.ts';
 import { BrowserService } from './browser/browser-service.ts';
+import { WindowlessBrowserHost, type WindowlessBrowserHostOptions } from './browser/windowless-host.ts';
 import { MediaAnalysis } from './media-analysis.ts';
 import { createFaceDetector } from './face-detection.ts';
 import { LibraryService } from './library/library-service.ts';
@@ -183,6 +184,11 @@ export interface StartRuntimeOptions {
   host?: string;
   port?: number;
   allowedOrigins?: readonly string[];
+  /**
+   * 桌面应用没开时给地址读用的无窗口浏览器宿主（内置浏览器设计 §3）。不给时按需拉起 `<Electron> --browser-host`；null 不用它
+   * （给地址读在没有桌面宿主时回 `BROWSER_NO_HOST`）；测试里可换掉拉起的方法与时限。
+   */
+  windowlessBrowser?: Partial<Omit<WindowlessBrowserHostOptions, 'browser' | 'log'>> | null;
   /** 同时把日志打到 stderr。 */
   echoLogs?: boolean;
   /** 测试用：替换内置的 Driver。 */
@@ -1137,7 +1143,28 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       enabled: () => settings.store.get('browser.agentAccess'),
       appOrigins: options.allowedOrigins ?? [],
     });
-    stops.add('browser', () => browser.close(), null);
+    // 无窗口宿主：桌面应用没开时给地址读。先停它（不再收新的读），再关浏览器服务。
+    if (options.windowlessBrowser !== null) {
+      const windowless = new WindowlessBrowserHost({
+        browser,
+        log: log.child('browser-host'),
+        dataRoot: path.join(home.cacheDir, 'browser-host'),
+        appOrigins: options.allowedOrigins ?? [],
+        ...options.windowlessBrowser,
+      });
+      browser.useWindowless(windowless);
+      stops.add(
+        'browser',
+        async () => {
+          try {
+            await windowless.close();
+          } finally {
+            browser.close();
+          }
+        },
+        'Stopping the windowless browser host failed',
+      );
+    } else stops.add('browser', () => browser.close(), null);
     harness.subscribe('tasks', undefined, (event) => {
       const tasksEvent = event.event as TasksEvent;
       if (tasksEvent.type === 'task.upsert') browser.taskChanged(tasksEvent.task);

@@ -51,6 +51,9 @@ import { collectDownloads, resolveUploadPaths, type BrowserDownloadResult, type 
  *   宿主只交原始材料。
  * - **上限与空闲关闭**（§10）：每条会话 5 个智能体标签，同时 4 个临时标签（多的排队），智能体开的、没被看过也没被碰过的标签在
  *   回合结束 10 分钟后关掉。
+ * - **无窗口宿主**（§3）：给地址读时没有桌面宿主连着，就用 Runtime 自己拉起的无窗口宿主（`useWindowless`）读，结果带
+ *   `anonymous: true`。它只做不带登录状态的临时标签读；开标签、按编号读、快照、截图、操作仍回 `BROWSER_NO_HOST`。桌面宿主刚断开
+ *   （重连中）时先等一小会儿（`reconnectGraceMs`）再退回去用它。
  */
 
 export interface BrowserServiceOptions {
@@ -61,6 +64,18 @@ export interface BrowserServiceOptions {
   appOrigins?: readonly string[];
   /** 每种请求的时限，测试里改短。 */
   timeouts?: Partial<Record<BrowserHostOp, number>>;
+  /** 桌面宿主断开后，给地址读先等它重连多久，再改用无窗口宿主（毫秒，默认 4 秒）。 */
+  reconnectGraceMs?: number;
+}
+
+/**
+ * Runtime 自己拉起的无窗口宿主（§3，`windowless-host.ts`）：桌面应用没开时给地址读用。
+ */
+export interface WindowlessHostSource {
+  /** 现在能不能试着拉起：能时 null；不能时是给模型的说明与下一步（没有 Electron、刚崩过在等）。 */
+  unavailable(): { message: string; next: string } | null;
+  /** 拉起或复用；登记并订阅好之后交回它的宿主 ID。`release` 之前它不会因为空闲退出。拉不起来时抛 `BROWSER_NO_HOST`。 */
+  acquire(): Promise<{ hostId: string; release: () => void }>;
 }
 
 /** 智能体看到的一个标签（`browser_tabs`）：`owner` 从这条会话看，`agent` 是它自己开的，`user` 是用户交给它的。 */
@@ -182,6 +197,8 @@ class UserControl extends Error {
 interface HostRecord {
   id: string;
   capabilities: BrowserHostCapabilities;
+  /** 无窗口宿主：只收不带登录状态的临时标签读（`capabilities.windowless`）。 */
+  windowless: boolean;
   topic: TopicLog<BrowserHostSnapshot, BrowserHostEvent>;
   subscribers: number;
   attachedAt: number;
@@ -198,6 +215,9 @@ interface Pending {
 }
 
 const NEXT_NO_HOST = 'Ask the user to open the BaoCut desktop app on this computer; the built-in browser lives there. Then try again.';
+/** 无窗口宿主只读不带登录状态的临时标签：别的请求一律不发给它。 */
+const WINDOWLESS_OPS: ReadonlySet<BrowserHostOp> = new Set(['open', 'read', 'close']);
+const DEFAULT_RECONNECT_GRACE_MS = 4_000;
 const NEXT_NOT_FOUND = 'Call browser_tabs to see the tabs this conversation can use, or open one with browser_open.';
 /** 宿主回的错误码带上的下一步。 */
 const NEXT_FOR: Partial<Record<BrowserErrorCode, string>> = {
@@ -214,6 +234,14 @@ const BLOCK_TEXT: Record<WebBlockReason, string> = {
   loopback: 'points at this computer (localhost or a loopback address), which the built-in browser never opens for the agent',
   'app-origin': "is BaoCut's own page",
 };
+
+/** 无窗口宿主收得下的请求：`open` 只限不带登录状态的临时标签，另外只有 `read` 与 `close`。 */
+function windowlessAllows(op: BrowserHostOp, args: unknown): boolean {
+  if (!WINDOWLESS_OPS.has(op)) return false;
+  if (op !== 'open') return true;
+  const open = args as BrowserHostArgs<'open'>;
+  return open.ephemeral === true && open.anonymous === true && open.show === false;
+}
 
 /** §11 的错误：工具错误带 `retryable`，`next` 写下一步。 */
 export function browserError(code: BrowserErrorCode, message: string, extra: Record<string, unknown> = {}): ToolError {
@@ -313,13 +341,25 @@ export class BrowserService {
   readonly topic: TopicLog<BrowserSnapshot, BrowserEvent>;
   #attachSeq = 0;
   #closed = false;
+  readonly #reconnectGraceMs: number;
+  #windowless: WindowlessHostSource | null = null;
+  /** 最近一个桌面宿主断开的时刻：之后 `reconnectGraceMs` 之内给地址读先等它回来。 */
+  #desktopGoneAt = -Infinity;
+  /** 等桌面宿主订阅上的给地址读。 */
+  readonly #desktopWaiters = new Set<() => void>();
 
   constructor(options: BrowserServiceOptions) {
     this.#log = options.log;
     this.#enabled = options.enabled;
     this.#appOrigins = options.appOrigins ?? [];
     this.#timeouts = { ...BROWSER_OP_TIMEOUT_MS, ...options.timeouts };
+    this.#reconnectGraceMs = options.reconnectGraceMs ?? DEFAULT_RECONNECT_GRACE_MS;
     this.topic = new TopicLog<BrowserSnapshot, BrowserEvent>(() => this.snapshot(), '0');
+  }
+
+  /** 接上无窗口宿主（Runtime 启动时；嵌入式与测试里没有）。 */
+  useWindowless(source: WindowlessHostSource | null): void {
+    this.#windowless = source;
   }
 
   // ---- 宿主通道 ----
@@ -327,19 +367,26 @@ export class BrowserService {
   /** `browserHost.attach`：登记（或重新报告）一个宿主。现存的标签以这份报告为准，交给会话的记录按标签 ID 留着。 */
   attach(hostId: string, params: { capabilities: BrowserHostCapabilities; tabs: BrowserTabState[] }): { hostId: string } {
     let host = this.#hosts.get(hostId);
-    if (host) host.capabilities = params.capabilities;
-    else {
+    const windowless = params.capabilities.windowless === true;
+    if (host) {
+      // 一个宿主不能换身份：无窗口宿主重新登记也还是无窗口宿主。
+      if (host.windowless !== windowless) throw new RpcError('conflict', 'A browser host cannot change whether it is windowless');
+      host.capabilities = params.capabilities;
+    } else {
       host = {
         id: hostId,
         capabilities: params.capabilities,
+        windowless,
         topic: new TopicLog<BrowserHostSnapshot, BrowserHostEvent>(() => this.#hostSnapshot(hostId), '0', 256),
         subscribers: 0,
         attachedAt: ++this.#attachSeq,
       };
       this.#hosts.set(hostId, host);
-      this.topic.publish({ type: 'hosts', hosts: this.#hosts.size });
-      this.#log.info('Browser host attached', { hostId, tabs: params.tabs.length });
+      if (!windowless) this.topic.publish({ type: 'hosts', hosts: this.#desktopHostCount() });
+      this.#log.info('Browser host attached', { hostId, tabs: params.tabs.length, ...(windowless ? { windowless: true } : {}) });
     }
+    // 无窗口宿主不托管任何留着的标签：它报来的一律不收。
+    if (windowless) return { hostId };
     const reported = new Set(params.tabs.map((tab) => tab.tab));
     // 这个宿主以前报告过、这次没报告的，与没人托管的（宿主断线时留下的），都没了。
     for (const [tabId, record] of this.#tabs) {
@@ -360,6 +407,7 @@ export class BrowserService {
     if (!host) throw new RpcError('forbidden', 'Call browserHost.attach on this connection before subscribing to browser-host');
     const subscription = host.topic.subscribe(afterSeq, listener);
     host.subscribers++;
+    if (!host.windowless) for (const wake of [...this.#desktopWaiters]) wake();
     let done = false;
     return {
       result: subscription.result,
@@ -396,7 +444,10 @@ export class BrowserService {
 
   /** `browserHost.report`：标签变了。 */
   report(hostId: string, events: BrowserHostReport[]): { ok: true } {
-    if (!this.#hosts.has(hostId)) throw new RpcError('forbidden', 'This connection is not a browser host');
+    const host = this.#hosts.get(hostId);
+    if (!host) throw new RpcError('forbidden', 'This connection is not a browser host');
+    // 无窗口宿主的临时标签由 `#readEphemeral` 自己记；它报来的变化不进标签表。
+    if (host.windowless) return { ok: true };
     for (const event of events) {
       if (event.type === 'tab') this.#upsertTab(hostId, event.tab, false);
       else if (this.#tabs.get(event.tab)?.hostId === hostId) this.#removeTab(event.tab);
@@ -409,6 +460,7 @@ export class BrowserService {
     const host = this.#hosts.get(hostId);
     if (!host) return;
     this.#hosts.delete(hostId);
+    if (!host.windowless) this.#desktopGoneAt = Date.now();
     this.#log.info('Browser host detached', { hostId });
     for (const [id, pending] of [...this.#pending]) {
       if (pending.hostId !== hostId) continue;
@@ -425,13 +477,13 @@ export class BrowserService {
       this.#clearIdle(record);
       this.#publishTab(record);
     }
-    this.topic.publish({ type: 'hosts', hosts: this.#hosts.size });
+    if (!host.windowless) this.topic.publish({ type: 'hosts', hosts: this.#desktopHostCount() });
   }
 
   // ---- 界面 ----
 
   snapshot(): BrowserSnapshot {
-    return { hosts: this.#hosts.size, tabs: [...this.#tabs.values()].filter((r) => !r.ephemeral).map((r) => this.#view(r)) };
+    return { hosts: this.#desktopHostCount(), tabs: [...this.#tabs.values()].filter((r) => !r.ephemeral).map((r) => this.#view(r)) };
   }
 
   /** `browser.share`：把用户开的标签交给一条会话。智能体开的标签本来就归它的会话，不能转交。 */
@@ -543,6 +595,7 @@ export class BrowserService {
       pending.reject(browserError('BROWSER_NO_HOST', 'BaoCut is shutting down'));
     }
     for (const record of this.#tabs.values()) this.#clearIdle(record);
+    for (const wake of [...this.#desktopWaiters]) wake();
   }
 
   // ---- 智能体（`browser_*` 工具） ----
@@ -559,18 +612,28 @@ export class BrowserService {
 
   /**
    * 给地址读、开标签之前（工具在问用户之前）：总开关开着、有宿主连着，开标签时还没到上限。做不了的调用不生成审批。
+   * 给地址读时没有桌面宿主也行：桌面宿主正在重连，或无窗口宿主拉得起来。
    */
   preflight(conversationId: Id, op: 'read' | 'open'): void {
     this.#ensureEnabled();
-    this.#pickHost();
-    if (op === 'open') this.#checkTabLimit(conversationId);
+    if (op === 'open') {
+      this.#pickHost();
+      this.#checkTabLimit(conversationId);
+      return;
+    }
+    if (this.#desktopHost() || !this.#windowless) {
+      this.#pickHost();
+      return;
+    }
+    const blocked = this.#windowless.unavailable();
+    if (blocked && !this.#desktopReconnecting()) throw browserError('BROWSER_NO_HOST', blocked.message, { next: blocked.next });
   }
 
   /** 这条会话能用的标签。 */
   tabs(conversationId: Id): { tabs: AgentBrowserTab[]; hostAvailable: boolean } {
     this.#ensureEnabled();
     const tabs = [...this.#tabs.values()].filter((r) => this.#visible(r, conversationId)).map((r) => this.#agentTab(r, conversationId));
-    return { tabs, hostAvailable: this.#hosts.size > 0 };
+    return { tabs, hostAvailable: this.#desktopHostCount() > 0 };
   }
 
   /** 判定一个已打开的标签能不能被这条会话用（工具在问用户之前先查）。 */
@@ -579,8 +642,11 @@ export class BrowserService {
     return this.#agentTab(this.#visibleTab(conversationId, tabId), conversationId);
   }
 
-  /** `browser_read`：给 `tab` 时读已打开的标签，给地址时每个地址用一个临时标签：打开、读、关掉（出错也关）。 */
-  async read(conversationId: Id, args: BrowserReadArgs): Promise<{ pages: BrowserReadPage[] }> {
+  /**
+   * `browser_read`：给 `tab` 时读已打开的标签，给地址时每个地址用一个临时标签：打开、读、关掉（出错也关）。给地址读而没有桌面宿主时
+   * 用无窗口宿主，结果带 `anonymous: true`（读的是不带用户登录状态的临时标签）。
+   */
+  async read(conversationId: Id, args: BrowserReadArgs): Promise<{ pages: BrowserReadPage[]; anonymous?: true }> {
     this.#ensureEnabled();
     const offset = args.offset ?? 0;
     const chars = Math.min(args.maxChars ?? BROWSER_LIMITS.readChars, BROWSER_LIMITS.readCharsMax);
@@ -600,21 +666,27 @@ export class BrowserService {
     if (urls.length === 0) throw new ToolError('INVALID_ARGUMENT', 'Give url, urls or tab');
     // 先全部查过地址：一个不行整次拒绝，不先读别的。
     const checked = urls.map((url) => this.checkUrl(url));
-    const host = this.#pickHost();
-    const raws = await Promise.all(
-      checked.map((url) =>
-        this.#readEphemeral(host, conversationId, url, args.anonymous === true).then(
-          (raw) => ({ ok: true as const, raw, url }),
-          (error: unknown) => ({ ok: false as const, error, url }),
+    const route = await this.#readHost();
+    let raws: Array<{ ok: true; raw: BrowserHostResult<'read'>; url: string } | { ok: false; error: unknown; url: string }>;
+    try {
+      const anonymous = route.windowless || args.anonymous === true;
+      raws = await Promise.all(
+        checked.map((url) =>
+          this.#readEphemeral(route.host, conversationId, url, anonymous).then(
+            (raw) => ({ ok: true as const, raw, url }),
+            (error: unknown) => ({ ok: false as const, error, url }),
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      route.release();
+    }
     if (raws.length === 1 && !raws[0]!.ok) throw raws[0]!.error;
     const pages = raws.map((entry): BrowserReadPage => {
       if (entry.ok) return this.#page(entry.raw, offset, chars, budget);
       return { url: entry.url, title: '', text: '', offset, totalChars: 0, error: errorBody(entry.error), source: { kind: 'web', url: entry.url } };
     });
-    return { pages };
+    return route.windowless ? { pages, anonymous: true } : { pages };
   }
 
   /** `browser_open`：开一个归这条会话的标签，留着。 */
@@ -868,12 +940,66 @@ export class BrowserService {
     }
   }
 
-  /** 新开标签用哪个宿主：订阅着的、最近登记的那个。 */
+  /** 新开标签用哪个宿主：订阅着的、最近登记的桌面宿主。无窗口宿主从不托管留着的标签。 */
   #pickHost(): HostRecord {
-    const hosts = [...this.#hosts.values()].filter((h) => h.subscribers > 0).sort((a, b) => b.attachedAt - a.attachedAt);
-    const host = hosts[0];
+    const host = this.#desktopHost();
     if (!host) throw browserError('BROWSER_NO_HOST', 'The built-in browser is not available: the BaoCut desktop app is not open', { next: NEXT_NO_HOST });
     return host;
+  }
+
+  #desktopHost(): HostRecord | undefined {
+    return [...this.#hosts.values()].filter((h) => !h.windowless && h.subscribers > 0).sort((a, b) => b.attachedAt - a.attachedAt)[0];
+  }
+
+  #desktopHostCount(): number {
+    return [...this.#hosts.values()].filter((h) => !h.windowless).length;
+  }
+
+  /** 桌面宿主像是在重连：刚断开不久，或登记了还没订阅。 */
+  #desktopReconnecting(): boolean {
+    if (Date.now() - this.#desktopGoneAt < this.#reconnectGraceMs) return true;
+    return [...this.#hosts.values()].some((h) => !h.windowless && h.subscribers === 0);
+  }
+
+  /**
+   * 给地址读用哪个宿主：有桌面宿主用它；桌面宿主在重连时先等至多 `reconnectGraceMs`；还没有就用无窗口宿主（拉起或复用，读完
+   * `release`）。都不行时 `BROWSER_NO_HOST`。
+   */
+  async #readHost(): Promise<{ host: HostRecord; windowless: boolean; release: () => void }> {
+    const none = () => undefined;
+    let desktop = this.#desktopHost();
+    if (desktop || !this.#windowless) return { host: this.#pickHost(), windowless: false, release: none };
+    if (this.#desktopReconnecting()) {
+      const left = Math.max(this.#reconnectGraceMs - (Date.now() - this.#desktopGoneAt), 0) || this.#reconnectGraceMs;
+      await this.#waitForDesktop(left);
+      this.#ensureEnabled();
+      desktop = this.#desktopHost();
+      if (desktop) return { host: desktop, windowless: false, release: none };
+    }
+    const source = this.#windowless;
+    const blocked = source.unavailable();
+    if (blocked) throw browserError('BROWSER_NO_HOST', blocked.message, { next: blocked.next });
+    const lease = await source.acquire();
+    const host = this.#hosts.get(lease.hostId);
+    if (!host || !host.windowless || host.subscribers === 0) {
+      lease.release();
+      throw browserError('BROWSER_NO_HOST', 'The windowless browser started but did not connect', { next: NEXT_NO_HOST });
+    }
+    return { host, windowless: true, release: lease.release };
+  }
+
+  /** 等一个桌面宿主订阅上，至多 `ms` 毫秒。 */
+  #waitForDesktop(ms: number): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const wake = () => {
+        clearTimeout(timer);
+        this.#desktopWaiters.delete(wake);
+        resolve();
+      };
+      const timer = setTimeout(wake, ms);
+      timer.unref?.();
+      this.#desktopWaiters.add(wake);
+    });
   }
 
   #visible(record: TabRecord, conversationId: Id): boolean {
@@ -1082,6 +1208,10 @@ export class BrowserService {
   #dispatch<O extends BrowserHostOp>(host: HostRecord, conversationId: Id, op: O, args: BrowserHostArgs<O>): Promise<BrowserHostResult<O>> {
     if (!this.#hosts.has(host.id) || host.subscribers === 0) {
       return Promise.reject(browserError('BROWSER_NO_HOST', 'The browser host is not connected', { next: NEXT_NO_HOST }));
+    }
+    // 无窗口宿主只读不带登录状态的临时标签（§3）：别的请求从不发给它。
+    if (host.windowless && !windowlessAllows(op, args)) {
+      return Promise.reject(browserError('BROWSER_NO_HOST', 'The built-in browser is not available: the BaoCut desktop app is not open', { next: NEXT_NO_HOST }));
     }
     const timeoutMs = this.#timeouts[op];
     const request = { id: newId('breq'), op, args, timeoutMs } as BrowserHostRequest;
