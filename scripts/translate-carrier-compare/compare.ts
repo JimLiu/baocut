@@ -245,6 +245,41 @@ interface Message {
   content: string;
 }
 
+/**
+ * 用智能体的模型作答：`claude -p` 一次一问，不带工具、MCP、设置与会话记录，系统提示词就是流程的那份，工作目录是 `--out`
+ * （不读仓库的 CLAUDE.md / AGENTS.md）。用来量「智能体自己标 `lines/1` 块」能做到多少（智能体自译对齐设计 §6.1），
+ * 不是生产路径。`--model` 给 Claude Code 认的模型名，`--effort` 给档位；用量与费用取 CLI 的 JSON 结果。
+ */
+function claudeCli(system: string, user: string, signal: AbortSignal) {
+  const args = ['-p', '--system-prompt', system, '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence'];
+  args.push('--output-format', 'json');
+  if (values.model) args.push('--model', values.model);
+  if (values['reasoning-effort']) args.push('--effort', values['reasoning-effort']);
+  return new Promise<{ text: string; usage: unknown; modelVersion: string; finishReason: string }>((resolve, reject) => {
+    const child = spawn('claude', args, { cwd: out, env: process.env, signal });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    child.on('error', reject);
+    child.on('close', () => {
+      try {
+        const value = JSON.parse(stdout);
+        if (value.is_error) throw new Error(String(value.result ?? value.subtype));
+        resolve({
+          text: String(value.result ?? ''),
+          usage: { ...value.usage, costUSD: value.total_cost_usd ?? null },
+          modelVersion: Object.keys(value.modelUsage ?? {})[0] ?? values.model ?? 'claude',
+          finishReason: value.stop_reason === 'max_tokens' ? 'length' : 'stop',
+        });
+      } catch (error) {
+        reject(new Error(`claude -p failed: ${(error as Error).message} ${stderr.slice(0, 300)}`));
+      }
+    });
+    child.stdin.end(user);
+  });
+}
+
 const attemptOf = new Map<string, number>();
 
 type Recorded = Map<string, Array<{ text: string; usage: unknown }>>;
@@ -291,6 +326,9 @@ function makeText(log: fs.WriteStream, cjkSource: boolean, recorded: Recorded | 
       } else if (values.generator === 'direct') {
         const reply = await direct(request, signal ?? new AbortController().signal);
         ({ text, usage, modelVersion, finishReason, transportRetries } = reply);
+      } else if (values.generator === 'claude') {
+        const reply = await claudeCli(system, user, signal ?? new AbortController().signal);
+        ({ text, usage, modelVersion, finishReason } = reply);
       } else if (values.generator === 'runtime') {
         // 生产的 models.generateText（授权、预算、账本都在 Runtime 那边）。
         const args = ['text', '--json', '--system', system, '--provider', values.provider!, '--model', values.model!];

@@ -42,6 +42,18 @@ BCUT_API_KEY_DEEPSEEK=… node scripts/translate-carrier-compare/compare.ts --ge
 python3 -I scripts/translate-carrier-compare/pages.py /tmp/carrier-pages-800 /tmp/carrier-pages-1200
 ```
 
+`--generator claude` 把每次调用交给本机的 `claude -p`（无工具、不读设置与 MCP、不留会话；`--model`、`--reasoning-effort` 照传给 `--model`、`--effort`），用量与费用取它 JSON 输出里的 `usage` 与 `total_cost_usd`。它只用来让智能体用的那类模型代做 `lines` 的翻译与标块，量出[智能体自译对齐设计 §6.1](../../docs/design/subtitle/bcut-agent-translation-alignment-design.md#61-对照数据) 的数据，不是产品路径：
+
+```bash
+node scripts/translate-carrier-compare/compare.ts --generator claude --model sonnet --fusion lines --videos video_a4c847fbd673460d --corpus /tmp/carrier-corpus --out /tmp/carrier-agent
+```
+
+`timing.ts` 拿同一份译文比两种切条：Worker 按块对齐切出的 `cues.json`，与只给句级对齐、由 `translationCues` 按显示宽度插值切出的字幕（智能体自译现在的做法），报句内切点的时间差（中位、p90、超过 0.5 / 1 / 2 秒的比例）、块标记在回答里占的字数和每类调用的用量：
+
+```bash
+node scripts/translate-carrier-compare/timing.ts /tmp/carrier-corpus /tmp/carrier-agent/video_a4c847fbd673460d.lines.none
+```
+
 `pages.py` 每个 `--out` 出一行：整页首次回答的标注覆盖（全页、最低一页、页末三分之一）、碰到输出上限的次数、重发与补做页、对齐结果、token、按 DeepSeek 空闲时段公价折算的费用与耗时。
 
 ## 参数
