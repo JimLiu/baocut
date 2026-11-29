@@ -709,6 +709,10 @@ export class BrowserService {
   async act(conversationId: Id, args: BrowserActArgs, confirm: (plan: BrowserActPlan) => Promise<void>): Promise<BrowserActResult> {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, args.tab);
+    if (args.action.kind === 'upload') {
+      // 路径的核对在下一步加上；在那之前不交给宿主。
+      throw new ToolError('INVALID_ARGUMENT', 'upload is not available yet');
+    }
     if (args.action.kind === 'press' && isClipboardShortcut(args.action.key)) {
       throw new ToolError('INVALID_ARGUMENT', `Clipboard shortcuts (${args.action.key}) are not available in the built-in browser; use type or fill to enter text`);
     }

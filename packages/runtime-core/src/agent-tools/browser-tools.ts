@@ -43,6 +43,7 @@ const ACT_FIELDS: Record<BrowserActionKind, { required: readonly string[]; optio
   forward: { required: [], optional: [] },
   reload: { required: [], optional: [] },
   wait: { required: [], optional: ['text', 'gone', 'url', 'ms'] },
+  upload: { required: ['ref', 'paths'], optional: [] },
 };
 const ACT_COMMON = new Set(['tab', 'kind', 'onDialog', 'snapshot']);
 
@@ -100,6 +101,12 @@ const schemas = {
       url: url.optional().describe('navigate: the address to open in this tab (http or https). wait: wait until the address contains this text.'),
       gone: z.string().max(5000).optional().describe('wait: wait until this text is no longer on the page.'),
       ms: z.number().int().min(0).max(30_000).optional().describe('wait: how long to wait in milliseconds (at most 30000); alone it just waits.'),
+      paths: z
+        .array(z.string().min(1).max(4096))
+        .min(1)
+        .max(BROWSER_LIMITS.uploadFiles)
+        .optional()
+        .describe(`upload: files in the conversation working directory to put into the file input (relative paths are resolved against it; at most ${BROWSER_LIMITS.uploadFiles}, each at most ${BROWSER_LIMITS.uploadBytes / 1024 / 1024} MB).`),
       onDialog: z.literal('accept').optional().describe('accept: accept a confirm, prompt or leave-page dialog this action opens (asks the user). Default: dismissed.'),
       snapshot: z.boolean().optional().describe('Also return an interactive snapshot of the page after the action (recommended).'),
     })
@@ -278,6 +285,8 @@ export function browserActionOf(a: Args<'browser_act'>): BrowserAction {
         ...(a.url !== undefined ? { url: a.url } : {}),
         ...(a.ms !== undefined ? { ms: a.ms } : {}),
       };
+    case 'upload':
+      return { kind: 'upload', ref: a.ref!, paths: a.paths! };
   }
 }
 
@@ -339,12 +348,20 @@ export function browserActSummary(plan: BrowserActPlan): Localized {
     case 'wait':
       summary = RcAgentTools.browserActWait({ site });
       break;
+    case 'upload':
+      summary = RcAgentTools.browserActUpload({ site, target, files: clip(action.paths.map(baseName).join(RcAgentTools.listSeparator().text), 160) });
+      break;
   }
   if (plan.risk === 'high' && facts?.form?.length) {
     summary = RcAgentTools.browserActSends({ summary, fields: formFields(facts.form, RcAgentTools.listSeparator().text) });
   }
   if (plan.onDialog === 'accept') summary = RcAgentTools.browserActAcceptDialog({ summary });
   return summary;
+}
+
+/** 摘要只写文件名，不写完整路径。 */
+function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
 function host(url: string): string {

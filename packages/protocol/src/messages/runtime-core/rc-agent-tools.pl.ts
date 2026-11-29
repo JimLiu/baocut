@@ -159,6 +159,7 @@ export const pl: RcAgentToolsMessages = {
   browserActForward: (p) => `Przejdź o stronę dalej w ${p.site}`,
   browserActReload: (p) => `Odśwież stronę w ${p.site}`,
   browserActWait: (p) => `Poczekaj na stronę w ${p.site}`,
+  browserActUpload: (p) => `Prześlij ${p.files} do „${p.target}” w ${p.site}`,
   browserActSends: (p) => `${p.summary}. Zostanie wysłane: ${p.fields}`,
   browserActField: (p) => `${p.name}: „${p.value}”`,
   browserActFieldHidden: (p) => `${p.name}: •••`,

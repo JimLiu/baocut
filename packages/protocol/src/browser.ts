@@ -87,6 +87,8 @@ export const BROWSER_HOST_OPS: readonly BrowserHostOp[] = ['open', 'read', 'snap
  * - `navigate`：在这个标签里打开另一个地址（Runtime 已经用 `checkWebUrl` 查过），等到 §6 的内容条件再回答。
  * - `wait`：等一段文字出现（`text`）或消失（`gone`）、等地址里出现一段字符（`url`），或只等一段时间（`ms`）；最多 30 秒。
  *   到点还没等到，回 `BROWSER_TIMEOUT`。
+ * - `upload`：把文件设进一个文件输入框（`DOM.setFileInputFiles`，不弹选文件窗口）。`paths` 是绝对路径，Runtime 已经核对过
+ *   在会话工作目录里、是普通文件、不超过 `BROWSER_LIMITS.uploadFiles` 与 `uploadBytes`。
  */
 export type BrowserAction =
   | { kind: 'click'; ref: string; double?: boolean }
@@ -100,7 +102,8 @@ export type BrowserAction =
   | { kind: 'back' }
   | { kind: 'forward' }
   | { kind: 'reload' }
-  | { kind: 'wait'; text?: string; gone?: string; url?: string; ms?: number };
+  | { kind: 'wait'; text?: string; gone?: string; url?: string; ms?: number }
+  | { kind: 'upload'; ref: string; paths: string[] };
 
 export type BrowserActionKind = BrowserAction['kind'];
 
@@ -117,6 +120,7 @@ export const BROWSER_ACTION_KINDS: readonly BrowserActionKind[] = [
   'forward',
   'reload',
   'wait',
+  'upload',
 ];
 
 /**

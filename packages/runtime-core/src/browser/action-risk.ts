@@ -41,7 +41,9 @@ export type BrowserActionReason =
   /** 认不出是什么的元素（不是按钮也不是已知的控件），或没有事实。 */
   | 'unknown-target'
   /** 带 `onDialog: 'accept'`：会确定页面弹出的确认框。 */
-  | 'dialog-accept';
+  | 'dialog-accept'
+  /** 上传文件：把本机文件交给网站，一律问。 */
+  | 'upload';
 
 export type BrowserActionGrade = { risk: 'command' | 'high'; reason: BrowserActionReason } | { refused: 'sensitive' };
 
@@ -84,6 +86,8 @@ function baseGrade(action: BrowserAction, facts: BrowserElementFacts | null): Br
       return facts ? clickGrade(facts) : { risk: 'high', reason: 'unknown-target' };
     case 'press':
       return pressGrade(action.key, facts);
+    case 'upload':
+      return { risk: 'high', reason: 'upload' };
   }
 }
 

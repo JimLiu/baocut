@@ -64,6 +64,7 @@ instructionsNotSet: 'Chưa đặt hướng dẫn phiên: thứ tự lắp ráp R
   browserActForward: (p) => `Tiến tới một trang trên ${p.site}`,
   browserActReload: (p) => `Tải lại trang trên ${p.site}`,
   browserActWait: (p) => `Chờ trang trên ${p.site}`,
+  browserActUpload: (p) => `Tải ${p.files} lên “${p.target}” trên ${p.site}`,
   browserActSends: (p) => `${p.summary}. Sẽ gửi đi: ${p.fields}`,
   browserActField: (p) => `${p.name}: “${p.value}”`,
   browserActFieldHidden: (p) => `${p.name}: •••`,

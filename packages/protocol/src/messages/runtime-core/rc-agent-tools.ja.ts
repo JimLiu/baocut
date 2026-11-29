@@ -184,6 +184,7 @@ export const ja: RcAgentToolsMessages = {
   browserActForward: (p) => `${p.site} で次のページに進む`,
   browserActReload: (p) => `${p.site} のページを再読み込み`,
   browserActWait: (p) => `${p.site} でページを待つ`,
+  browserActUpload: (p) => `${p.site} の「${p.target}」に ${p.files} をアップロード`,
   browserActSends: (p) => `${p.summary}。送信される内容：${p.fields}`,
   browserActField: (p) => `${p.name}：「${p.value}」`,
   browserActFieldHidden: (p) => `${p.name}：•••`,

@@ -121,6 +121,8 @@ const rows: Row[] = [
   ['Space on an unknown button', { kind: 'press', key: ' ' }, el({ name: 'Do it' }), 'high:unknown-button'],
   ['Enter with nothing focused', { kind: 'press', key: 'Enter' }, null, 'command:page'],
   ['PageDown with nothing focused', { kind: 'press', key: 'PageDown' }, null, 'command:page'],
+  // 上传
+  ['upload', { kind: 'upload', ref: 'e1', paths: ['/w/a.png'] }, el({ role: 'button', tag: 'input', type: 'file', name: 'Avatar' }), 'high:upload'],
   // 接受对话框
   ['onDialog accept on a link', { kind: 'click', ref: 'e1' }, link, 'high:dialog-accept', 'accept'],
   ['onDialog accept on navigate', { kind: 'navigate', url: 'https://example.com/' }, null, 'high:dialog-accept', 'accept'],

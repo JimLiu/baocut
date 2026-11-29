@@ -178,6 +178,7 @@ export const ko: RcAgentToolsMessages = {
   browserActForward: (p) => `${p.site}에서 다음 페이지로`,
   browserActReload: (p) => `${p.site}의 페이지 새로 고침`,
   browserActWait: (p) => `${p.site}에서 페이지 기다리기`,
+  browserActUpload: (p) => `${p.site}의 “${p.target}”에 ${p.files} 업로드`,
   browserActSends: (p) => `${p.summary}. 보내는 내용: ${p.fields}`,
   browserActField: (p) => `${p.name}: “${p.value}”`,
   browserActFieldHidden: (p) => `${p.name}: •••`,

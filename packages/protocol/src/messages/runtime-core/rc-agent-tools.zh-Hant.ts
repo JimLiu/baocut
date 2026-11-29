@@ -178,6 +178,7 @@ export const zhHant: RcAgentToolsMessages = {
   browserActForward: (p) => `在 ${p.site} 上往下一頁`,
   browserActReload: (p) => `重新載入 ${p.site} 上的頁面`,
   browserActWait: (p) => `在 ${p.site} 上等待頁面`,
+  browserActUpload: (p) => `在 ${p.site} 上往「${p.target}」上傳 ${p.files}`,
   browserActSends: (p) => `${p.summary}。會送出：${p.fields}`,
   browserActField: (p) => `${p.name}：「${p.value}」`,
   browserActFieldHidden: (p) => `${p.name}：•••`,

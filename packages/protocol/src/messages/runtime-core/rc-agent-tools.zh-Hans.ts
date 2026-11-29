@@ -174,6 +174,7 @@ export const zhHans: RcAgentToolsMessages = {
   browserActForward: (p) => `在 ${p.site} 上前进一页`,
   browserActReload: (p) => `重新载入 ${p.site} 上的页面`,
   browserActWait: (p) => `在 ${p.site} 上等页面`,
+  browserActUpload: (p) => `在 ${p.site} 上往「${p.target}」上传 ${p.files}`,
   browserActSends: (p) => `${p.summary}。会交出去：${p.fields}`,
   browserActField: (p) => `${p.name}：「${p.value}」`,
   browserActFieldHidden: (p) => `${p.name}：•••`,

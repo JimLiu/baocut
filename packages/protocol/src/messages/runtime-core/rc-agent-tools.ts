@@ -271,6 +271,7 @@ const en = {
   browserActForward: (p: { site: string }) => `Go forward a page on ${p.site}`,
   browserActReload: (p: { site: string }) => `Reload the page on ${p.site}`,
   browserActWait: (p: { site: string }) => `Wait for the page on ${p.site}`,
+  browserActUpload: (p: { site: string; target: string; files: string }) => `Upload ${p.files} to “${p.target}” on ${p.site}`,
   browserActSends: (p: { summary: string; fields: string }) => `${p.summary}. This sends: ${p.fields}`,
   browserActField: (p: { name: string; value: string }) => `${p.name}: “${p.value}”`,
   browserActFieldHidden: (p: { name: string }) => `${p.name}: •••`,
