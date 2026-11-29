@@ -946,6 +946,10 @@ fn relay_groups(
 ///
 /// 联动组整组看（§3.18）：接缝右边的组整组后移，左边的组不动（成员在 [`relay_groups`] 里延长）；别的组全部成员都从这里开始、
 /// 而且每个成员都在接缝的轨道上或是 `follow-cuts` 时整组后移，否则整组不动。
+///
+/// 跟着接缝实例的字幕层（§3.16）：作用实例（`scopeItemIds`）里有剪口开头接缝的右边实例、起点正好在接缝的字幕不后移，
+/// 有剪口末尾接缝的左边实例、终点正好在接缝的字幕不留在原处，两种都延长放回的长度，盖住放回的这段（派生子视频把区间外的
+/// 句子放回时字幕跟着扩，`videos_derive`）。
 fn insert_gap(state: &mut VideoState, sequence_id: &str, insertion: &Insertion, roles: &SeamGroups, fps: Rate) -> EngineResult<()> {
     let at = frame_time(insertion.frame as i128, fps).ok_or_else(overflow)?;
     let length = frame_time(insertion.frames as i128, fps).ok_or_else(overflow)?;
@@ -953,6 +957,18 @@ fn insert_gap(state: &mut VideoState, sequence_id: &str, insertion: &Insertion, 
     let mut shift = Vec::new();
     let mut extend = Vec::new();
     let mut groups: BTreeSet<Id> = BTreeSet::new();
+    let (mut heads, mut tails): (HashSet<&str>, HashSet<&str>) = (HashSet::new(), HashSet::new());
+    for seam in &insertion.seams {
+        match seam {
+            Seam::Head { right } => heads.insert(right.as_str()),
+            Seam::Tail { left } => tails.insert(left.as_str()),
+            Seam::Both { .. } => false,
+        };
+    }
+    let scoped_to = |item: &TimelineItem, seam_items: &HashSet<&str>| match item {
+        TimelineItem::Caption(caption) => caption.scope_item_ids.iter().any(|id| seam_items.contains(id.as_str())),
+        _ => false,
+    };
     for (id, placed) in &state.items {
         let base = placed.value.base();
         if placed.sequence_id != sequence_id {
@@ -967,7 +983,12 @@ fn insert_gap(state: &mut VideoState, sequence_id: &str, insertion: &Insertion, 
             continue;
         }
         let (a, b) = item_range(&placed.value, fps)?;
-        if a >= at {
+        let covers_restored =
+            !on_seam && ((a == at && scoped_to(&placed.value, &heads)) || (b == at && a < at && scoped_to(&placed.value, &tails)));
+        if covers_restored {
+            ensure_editable(state, &placed.value)?;
+            extend.push(id.clone());
+        } else if a >= at {
             ensure_editable(state, &placed.value)?;
             shift.push(id.clone());
         } else if !on_seam && b > at {

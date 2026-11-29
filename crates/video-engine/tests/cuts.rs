@@ -582,6 +582,74 @@ fn restoring_at_an_item_edge_extends_it_to_the_cut_boundary() {
 }
 
 #[test]
+fn restoring_at_an_item_edge_extends_the_caption_layers_that_follow_it() {
+    let Some(mut t) = setup() else { return };
+    // 派生子视频的样子：区间之外两头都剪掉，字幕层盖住剪完的时间线、作用实例是播放素材的实例。
+    add_cuts(
+        &mut t.video,
+        "cmd_cut",
+        &t.asset,
+        json!([{ "from": "0", "to": "2" }, { "from": "10", "to": "12" }]),
+    )
+    .unwrap();
+    let cuts = cut_set(&t.video, &t.asset).unwrap().2["cuts"].clone();
+    let s = t.video.state().root_sequence_id.clone();
+    let caption = |track: &str, doc: &str, scope: Value| {
+        json!({ "type": "caption", "trackRef": track, "span": { "fromFrame": 0, "durationFrames": 240 }, "documentRef": doc, "scopeItemIds": scope })
+    };
+    let layered = apply(
+        &mut t.video,
+        "cmd_captions",
+        vec![
+            json!({ "type": "addTrack", "sequenceId": s, "kind": "subtitle", "ref": "original" }),
+            json!({ "type": "addTrack", "sequenceId": s, "kind": "subtitle", "ref": "translated" }),
+            json!({ "type": "addTrack", "sequenceId": s, "kind": "subtitle", "ref": "free" }),
+            json!({ "type": "putDocument", "ref": "cues", "kind": "caption", "sourceAsset": { "assetId": t.asset },
+                    "body": { "schema": "baocut.caption/1", "clock": "source-asset", "cues": [] } }),
+            json!({ "type": "putDocument", "ref": "zh", "kind": "caption", "sourceAsset": { "assetId": t.asset },
+                    "body": { "schema": "baocut.caption/1", "clock": "source-asset", "cues": [] } }),
+            json!({ "type": "putDocument", "ref": "plain", "kind": "caption",
+                    "body": { "schema": "baocut.caption/1", "clock": "sequence", "cues": [] } }),
+            json!({ "type": "insertItems", "sequenceId": s, "items": [
+                caption("original", "cues", json!([t.picture, t.sound])),
+                caption("translated", "zh", json!([t.picture])),
+                caption("free", "plain", json!([])),
+            ] }),
+        ],
+    )
+    .unwrap();
+    let on_track = |video: &Video, track_ref: &str| {
+        let track = &layered.receipt.refs[track_ref];
+        video
+            .state()
+            .items
+            .values()
+            .find(|p| &p.value.base().track_id == track)
+            .map(|p| p.value.base().id.clone())
+            .unwrap()
+    };
+    let (original, translated, free) = (on_track(&t.video, "original"), on_track(&t.video, "translated"), on_track(&t.video, "free"));
+
+    // 放回开头：跟着接缝实例的字幕层留在接缝、延长放回的长度；不跟着实例的照 follow-cuts 后移。
+    restore(&mut t.video, "cmd_head", &t.asset, cuts[0]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(frames_of(&t.video, &t.picture), (0, 300));
+    assert_eq!(frames_of(&t.video, &original), (0, 300));
+    assert_eq!(frames_of(&t.video, &translated), (0, 300));
+    assert_eq!(frames_of(&t.video, &free), (60, 300));
+
+    // 放回末尾：跟着的延长到剪口终点；不跟着的终点正好在接缝，不动。同一笔事务，撤销一起回去。
+    let tail = restore(&mut t.video, "cmd_tail", &t.asset, cuts[1]["id"].as_str().unwrap()).unwrap();
+    assert_eq!(frames_of(&t.video, &t.picture), (0, 360));
+    assert_eq!(frames_of(&t.video, &original), (0, 360));
+    assert_eq!(frames_of(&t.video, &translated), (0, 360));
+    assert_eq!(frames_of(&t.video, &free), (60, 300));
+    undo(&mut t.video, "cmd_undo_tail", &tail);
+    assert_eq!(frames_of(&t.video, &t.picture), (0, 300));
+    assert_eq!(frames_of(&t.video, &original), (0, 300));
+    assert_eq!(frames_of(&t.video, &translated), (0, 300));
+}
+
+#[test]
 fn a_cut_without_a_seam_is_restored_in_the_set_only() {
     let Some(mut t) = setup() else { return };
     add_cuts(&mut t.video, "cmd_cut", &t.asset, json!([{ "from": "4", "to": "6" }])).unwrap();
