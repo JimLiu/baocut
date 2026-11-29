@@ -80,4 +80,47 @@ export const BROWSER_HOST_RESULT_SCHEMAS: { [O in BrowserHostOp]: z.ZodType } = 
     })
     .strict(),
   close: z.object({}).strict(),
+  facts: z
+    .object({
+      url: z.string().max(8192),
+      facts: z
+        .object({
+          role: z.string().max(100),
+          name: z.string().max(200),
+          tag: z.string().max(50),
+          type: z.string().max(50).optional(),
+          href: z.string().max(8192).optional(),
+          inForm: z.boolean(),
+          submits: z.boolean(),
+          editable: z.boolean(),
+          sensitive: z.boolean(),
+          disabled: z.boolean(),
+          form: z
+            .array(z.object({ name: z.string().max(200), value: z.string().max(200), sensitive: z.boolean() }).strict())
+            .max(20)
+            .optional(),
+        })
+        .strict()
+        .nullable(),
+    })
+    .strict(),
+  act: z
+    .object({
+      url: z.string().max(8192),
+      title: z.string().max(2000),
+      dialogs: z
+        .array(
+          z
+            .object({
+              type: z.enum(['alert', 'confirm', 'prompt', 'beforeunload']),
+              message: z.string().max(500),
+              handled: z.enum(['accepted', 'dismissed']),
+            })
+            .strict(),
+        )
+        .max(20)
+        .optional(),
+      barrier: barrier.optional(),
+    })
+    .strict(),
 };

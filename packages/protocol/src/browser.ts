@@ -52,6 +52,11 @@ export interface BrowserTabView extends BrowserTabState {
   available: boolean;
   /** 有智能体的调用正在这个标签上进行（标签条上的标记转动，§9）。 */
   busy: boolean;
+  /**
+   * 谁在操作（§9「提示条与接管」）：`user` 是用户按了「停止」接管了这个标签，智能体对它的调用都不问宿主、带着
+   * `barrier: 'user-control'` 回去，直到用户交还（`browser.handback`）。只对智能体够得着的标签有意义，不写就是 `agent`。
+   */
+  control?: 'agent' | 'user';
 }
 
 /** `browser` 主题的快照：在线的宿主数与界面能看到的标签（临时标签不进标签条，也不在这里）。 */
@@ -67,10 +72,89 @@ export type BrowserEvent =
 
 // ---- 宿主通道 ----
 
-/** 宿主做的事（§3「宿主只做机械的事」）。阶段一没有 `act`。 */
-export type BrowserHostOp = 'open' | 'read' | 'snapshot' | 'screenshot' | 'close';
+/** 宿主做的事（§3「宿主只做机械的事」）。`facts` 与 `act` 是阶段二（操作页面，§7、§8）。 */
+export type BrowserHostOp = 'open' | 'read' | 'snapshot' | 'screenshot' | 'close' | 'facts' | 'act';
 
-export const BROWSER_HOST_OPS: readonly BrowserHostOp[] = ['open', 'read', 'snapshot', 'screenshot', 'close'];
+export const BROWSER_HOST_OPS: readonly BrowserHostOp[] = ['open', 'read', 'snapshot', 'screenshot', 'close', 'facts', 'act'];
+
+/**
+ * 在页面上做的一个动作（`browser_act` 的 `kind`，§7）。带 `ref` 的动作，宿主动手前先核对编号（§6）并等元素可用（看得见、可用、
+ * 要输入的可编辑、滚进视口、位置稳定、中心的命中测试落在它身上；最多 5 秒，等不到回 `BROWSER_NOT_ACTIONABLE`）。
+ * - `type`：先点进输入框再输入文字；`submit` 为真时末尾按回车。`fill`：整体设值（原生的值设置器加 `input` / `change`）。
+ *   两者做完都回读输入框的值，对不上就失败。
+ * - `press`：一个按键或组合键（`Enter`、`Escape`、`Tab`、`ArrowDown`、`Control+A` 这种写法）；给 `ref` 时先让那个元素得到焦点。
+ * - `scroll`：滚动页面，给 `ref` 时滚那个元素；`dy`、`dx` 是 CSS 像素，正数向下、向右。
+ * - `navigate`：在这个标签里打开另一个地址（Runtime 已经用 `checkWebUrl` 查过），等到 §6 的内容条件再回答。
+ * - `wait`：等一段文字出现（`text`）或消失（`gone`）、等地址里出现一段字符（`url`），或只等一段时间（`ms`）；最多 30 秒。
+ *   到点还没等到，回 `BROWSER_TIMEOUT`。
+ */
+export type BrowserAction =
+  | { kind: 'click'; ref: string; double?: boolean }
+  | { kind: 'type'; ref: string; text: string; submit?: boolean }
+  | { kind: 'fill'; ref: string; value: string }
+  | { kind: 'select'; ref: string; values: string[] }
+  | { kind: 'press'; key: string; ref?: string }
+  | { kind: 'hover'; ref: string }
+  | { kind: 'scroll'; ref?: string; dx?: number; dy: number }
+  | { kind: 'navigate'; url: string }
+  | { kind: 'back' }
+  | { kind: 'forward' }
+  | { kind: 'reload' }
+  | { kind: 'wait'; text?: string; gone?: string; url?: string; ms?: number };
+
+export type BrowserActionKind = BrowserAction['kind'];
+
+export const BROWSER_ACTION_KINDS: readonly BrowserActionKind[] = [
+  'click',
+  'type',
+  'fill',
+  'select',
+  'press',
+  'hover',
+  'scroll',
+  'navigate',
+  'back',
+  'forward',
+  'reload',
+  'wait',
+];
+
+/**
+ * 一个元素的事实（§8「怎么认提交类」）：宿主从 DOM 与无障碍信息里取，Runtime 只凭这些给动作定风险、写审批摘要，
+ * 不看页面里对智能体说的话。宿主只报事实，不判风险。
+ * - `sensitive`：密码框、`autocomplete` 是 `one-time-code` / `current-password` / `new-password` / `cc-*` 的输入框。
+ *   往这种输入框里输入一律不做（`BROWSER_SENSITIVE_FIELD`），Runtime 查一遍，宿主动手前自己再查一遍。
+ * - `submits`：按下它会提交所在的表单（`button` 的 `type` 是 `submit` 或没写而它在 `form` 里，`input` 的 `type` 是
+ *   `submit` / `image`）。
+ * - `form`：所在表单里已经填了的字段（给审批摘要「要交出去的内容」）。敏感字段只报名字，`value` 为空串、`sensitive` 为真；
+ *   最多 20 个，每个值最多 200 字符。
+ */
+export interface BrowserElementFacts {
+  /** 无障碍角色（`button`、`link`、`textbox`、`checkbox`、`combobox`……）。 */
+  role: string;
+  /** 无障碍名字（按钮上的字、链接文字、输入框的标签），最多 200 字符。 */
+  name: string;
+  /** 小写的标签名（`button`、`a`、`input`……）。 */
+  tag: string;
+  /** `input` / `button` 的 `type`。 */
+  type?: string;
+  /** 链接的目标（绝对地址）。 */
+  href?: string;
+  inForm: boolean;
+  submits: boolean;
+  /** 能往里输入文字（`input` 的文字类、`textarea`、`contenteditable`）。 */
+  editable: boolean;
+  sensitive: boolean;
+  disabled: boolean;
+  form?: { name: string; value: string; sensitive: boolean }[];
+}
+
+/** 页面弹过的一个对话框与宿主怎么处理的（§7「页面对话框不阻塞」）。`message` 最多 500 字符。 */
+export interface BrowserDialogRecord {
+  type: 'alert' | 'confirm' | 'prompt' | 'beforeunload';
+  message: string;
+  handled: 'accepted' | 'dismissed';
+}
 
 /**
  * 每种请求的参数与结果。地址已经过 `checkWebUrl`（去掉了账号密码）；字符上限、分页、来源标注与截图落盘在 Runtime，宿主只交原始材料。
@@ -80,6 +164,11 @@ export const BROWSER_HOST_OPS: readonly BrowserHostOp[] = ['open', 'read', 'snap
  * - `snapshot`：元素快照的缩进文本（每行 `- 角色 "名字" [ref=eN]`），宿主按 §6 的深度与个数上限取；`truncated` 是宿主那边截过。
  * - `screenshot`：视口或一个元素（`ref`）的 JPEG，宽不超过 1280 px，base64；等不到非空画面时回错误 `BROWSER_SCREENSHOT_NO_FRAME`。
  * - `close`：关掉标签。
+ * - `facts`：一个元素的事实（`ref`，核对编号同 §6）；不给 `ref` 时是页面里此刻有焦点的元素，没有就是 `null`。只读，不动页面。
+ * - `act`：做一个动作。结果是做完那一刻的地址与标题；动作期间页面弹过的对话框在 `dialogs` 里（`alert` 自动确定，
+ *   `confirm`、`prompt`、离开页面的确认自动取消；`onDialog: 'accept'` 时都确定）。页面上有人机验证时不做，带
+ *   `barrier: 'human-verification'` 回来；动作引出了选文件或下载，取消掉并带 `barrier: 'blocked'`。往敏感输入框里输入回错误
+ *   `BROWSER_SENSITIVE_FIELD`。动作之后不等页面稳定（`navigate`、`back`、`forward`、`reload` 例外）。
  */
 export interface BrowserHostOps {
   open: {
@@ -102,6 +191,14 @@ export interface BrowserHostOps {
     args: { tab: string };
     result: Record<string, never>;
   };
+  facts: {
+    args: { tab: string; ref?: string };
+    result: { url: string; facts: BrowserElementFacts | null };
+  };
+  act: {
+    args: { tab: string; action: BrowserAction; onDialog?: 'accept' };
+    result: { url: string; title: string; dialogs?: BrowserDialogRecord[]; barrier?: BrowserBarrier };
+  };
 }
 
 export type BrowserHostArgs<O extends BrowserHostOp> = BrowserHostOps[O]['args'];
@@ -119,6 +216,9 @@ export const BROWSER_OP_TIMEOUT_MS: Readonly<Record<BrowserHostOp, number>> = {
   snapshot: 15_000,
   screenshot: 15_000,
   close: 5_000,
+  facts: 10_000,
+  // `navigate` 等内容最多 60 秒、`wait` 最多 30 秒，再加上等元素可用的 5 秒与余量。
+  act: 75_000,
 };
 
 /** `browser-host` 主题的快照：这个宿主还没回答的请求。 */
