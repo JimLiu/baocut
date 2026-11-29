@@ -26,7 +26,10 @@ const NOUN_ORDER = [
   'library',
 ];
 
-/** 一屏帮助的行数上限（§5.7 的「约 40 行」；录屏的 `record` 与 `recordings` 各占一行之后是 42，再加一行就要把名词或流程并排）。 */
+/**
+ * 一屏帮助的行数上限（§5.7 的「约 40 行」）。录屏的 `record` 与 `recordings` 各占一行之后到了 42；`browser read` 加进来时把只有一个
+ * 动词的名词并排成 `名词 动词`、共用几行，回到 40。再超就要把流程也并排。
+ */
 export const HELP_MAX_LINES = 42;
 const WIDTH = 100;
 
@@ -52,9 +55,16 @@ export function renderMainHelp(tools: readonly CatalogTool[], admin: readonly Ad
   }
 
   out.push(M.helpObjects);
+  // 两个以上动词的名词一行一个；只有一个动词的写成 `名词 动词`，排在后面共用几行（一屏有行数上限，§5.7）。
   const nouns = ordered([...tree.nouns.keys()], NOUN_ORDER);
-  const nounWidth = Math.max(...nouns.map((name) => name.length)) + 3;
-  for (const noun of nouns) out.push(`  ${noun.padEnd(nounWidth)}${fitVerbs([...tree.nouns.get(noun)!.keys()], WIDTH - nounWidth - 2)}`);
+  const verbsOf = (noun: string) => [...tree.nouns.get(noun)!.keys()];
+  // 一个动词但写成一个词就超宽的（名字太长），照多动词的一行一个、按宽度略去。
+  const shared = (noun: string) => verbsOf(noun).length === 1 && displayWidth(`  ${noun} ${verbsOf(noun)[0]}`) <= WIDTH;
+  const multi = nouns.filter((noun) => !shared(noun));
+  const single = nouns.filter(shared).map((noun) => `${noun} ${verbsOf(noun)[0]}`);
+  const nounWidth = Math.max(0, ...multi.map((name) => name.length)) + 3;
+  for (const noun of multi) out.push(`  ${noun.padEnd(nounWidth)}${fitVerbs(verbsOf(noun), WIDTH - nounWidth - 2)}`);
+  out.push(...wrap(single, '   ', WIDTH));
 
   out.push(M.helpAdmin);
   const adminWords = admin.map((entry) => (entry.verbs?.length ? `${entry.name} ${shortVerbs(entry.verbs)}` : entry.name));

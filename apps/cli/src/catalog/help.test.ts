@@ -24,10 +24,13 @@ describe('帮助', () => {
     const text = renderMainHelp(snapshot.tools, admin);
     const lines = text.split('\n');
     expect(lines.length).toBeLessThanOrEqual(HELP_MAX_LINES);
-    // 每个一级动词与名词组各占一行。
+    // 每个一级动词与多动词的名词组各占一行；只有一个动词的名词写成 `名词 动词`，共用几行。
     const tree = buildTree(snapshot.tools);
     for (const verb of tree.verbs.keys()) expect(lines.some((line) => line.startsWith(`  ${verb} `))).toBe(true);
-    for (const noun of tree.nouns.keys()) expect(lines.some((line) => line.startsWith(`  ${noun} `))).toBe(true);
+    for (const [noun, commands] of tree.nouns) {
+      if (commands.size > 1) expect(lines.some((line) => line.startsWith(`  ${noun} `)), noun).toBe(true);
+      else expect(lines.some((line) => line.includes(`${noun} ${[...commands.keys()][0]}`)), noun).toBe(true);
+    }
     for (const line of lines.slice(2)) expect(displayWidth(line)).toBeLessThanOrEqual(120);
     expect(text).toContain('help <command>');
     expect(text).toContain('spec [<name>]');
@@ -59,6 +62,7 @@ describe('帮助', () => {
     // 目录里真实的名词组同样：排得下的全列，排不下的是按目录顺序的前几个。
     const tree = buildTree(snapshot.tools);
     for (const [noun, commands] of tree.nouns) {
+      if (commands.size === 1) continue;
       const line = lines.find((l) => l.startsWith(`  ${noun} `))!;
       expect(displayWidth(line), noun).toBeLessThanOrEqual(100);
       const listed = line.slice(2 + noun.length).trim().split(' · ');
@@ -87,6 +91,42 @@ describe('帮助', () => {
     expect(main).toContain('help <command>');
     const group = renderGroupHelp(tools, 'samples', undefined)!;
     for (const tool of tools) expect(group).toContain(commandOf(tool).verb);
+  });
+
+  it('只有一个动词的名词并排成「名词 动词」，排在多动词的名词之后、保持顺序；多动词的名词仍各占一行', () => {
+    const base = snapshot.tools.find((tool) => tool.name === 'videos_list')!;
+    const tools = [
+      { ...base, name: 'alpha_run' },
+      { ...base, name: 'videos_list' },
+      { ...base, name: 'videos_inspect' },
+      { ...base, name: 'beta_go' },
+      { ...base, name: 'gamma_list' },
+      { ...base, name: 'gamma_show' },
+      { ...base, name: 'delta_fix' },
+    ];
+    const lines = renderMainHelp(tools, []).split('\n');
+    const objects = lines.slice(lines.indexOf(lines.find((l) => l.startsWith('  videos '))!));
+    expect(objects[0]).toMatch(/^ {2}videos +list · inspect$/);
+    expect(objects[1]).toMatch(/^ {2}gamma +list · show$/);
+    expect(objects[2]).toBe('  alpha run   beta go   delta fix');
+    expect(lines.filter((l) => l.startsWith('  alpha ') || l.startsWith('  beta '))).toEqual(['  alpha run   beta go   delta fix']);
+    // 名词列的宽度只按多动词的名词算。
+    expect(objects[0]!.indexOf('list')).toBe(2 + 'videos'.length + 3);
+  });
+
+  it('真实目录里只有一个动词的名词（browser read 等）共用一行，不各占一行', () => {
+    const tree = buildTree(snapshot.tools);
+    const singles = [...tree.nouns].filter(([, commands]) => commands.size === 1).map(([noun, commands]) => `${noun} ${[...commands.keys()][0]}`);
+    expect(singles).toContain('browser read');
+    const lines = renderMainHelp(snapshot.tools, adminBucket.entries).split('\n');
+    const sharedLines = lines.filter((line) => singles.some((word) => line.includes(word)));
+    expect(sharedLines.length).toBeLessThan(singles.length);
+    // 没有一个单动词名词独占一行（`  browser   read` 那样）。
+    for (const word of singles) {
+      const [noun, verb] = word.split(' ');
+      expect(lines.some((line) => new RegExp(`^ {2}${noun} {2,}${verb}$`).test(line)), word).toBe(false);
+    }
+    expect(lines.length).toBeLessThanOrEqual(40);
   });
 
   it('omits an oversized first command without inventing a partial name', () => {

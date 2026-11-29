@@ -300,7 +300,7 @@ export --video V --kind subtitles --format srt --bilingual
 
 ### 5.7 帮助的形态
 
-`baocut --help` 的全部内容必须在一屏（约 40 行，测试的上限是 42 行：录屏的 `record` 与 `recordings` 加进来之后）以内，形如：
+`baocut --help` 的全部内容必须在一屏（约 40 行，测试的上限是 42 行）以内，形如：
 
 ```text
 baocut — 用 BaoCut 转录、翻译、剪辑、配音与导出视频。先 `baocut status` 看这台机器能做什么。
@@ -313,11 +313,12 @@ baocut — 用 BaoCut 转录、翻译、剪辑、配音与导出视频。先 `ba
   music        生成音乐（本机模型，很慢）                       record      录这台电脑的屏幕进视频
 对象
   videos       list · inspect · create · frames · history · delete · import-package
-  documents    read · put            edits     apply · undo · ops        captions  create
-  assets       import                jobs      list · inspect · wait · cancel · retry
+  documents    read · put
+  edits        ops · apply · undo
+  jobs         list · inspect · wait · cancel · retry
   recordings   sources · status · list · pause · resume · stop · discard · recover
-  models       capabilities · list · install · test              space   list · search
-  projects     list · create         artifacts save               skills  list · read      library  list · show
+  …
+  captions create   artifacts save   chapters adopt   browser read
 本机管理（给人用；Agent 先征得同意）
   models configure|accounts|default|…   services   share   nodes   settings   grants   approvals   fonts   external-tools
   skills add|import|enable|disable|remove   library import|export|remove|voice-clone   templates   chat   text   web
@@ -325,7 +326,7 @@ baocut — 用 BaoCut 转录、翻译、剪辑、配音与导出视频。先 `ba
   help <命令>    参数、效果与示例        spec [<名字>]    机器可读的目录        status / runtime / version
 ```
 
-对象的每个名词占一行，按目录顺序列它的动词；一行排不下时只列排得下的前几个，以 `…` 收尾，不折行（折行会挤破一屏的行数）。全部动词与摘要用 `baocut help <名词>` 看。
+对象里有两个以上动词的名词各占一行，按目录顺序列它的动词；一行排不下时只列排得下的前几个，以 `…` 收尾，不折行（折行会挤破一屏的行数），名词列的宽度只按这些名词算。只有一个动词的名词（`captions create`、`artifacts save`、`chapters adopt`、`browser read`）写成「名词 动词」，按同样的先后排在它们后面，按宽度共用几行；写成一个词就超过一行宽的，照多动词的名词一行一个。全部动词与摘要用 `baocut help <名词>` 看。
 
 ---
 
