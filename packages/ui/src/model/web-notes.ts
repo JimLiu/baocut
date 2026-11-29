@@ -136,6 +136,26 @@ export function annotateButton(input: {
   return { enabled: true, tip: M.annotate.tip };
 }
 
+/**
+ * 选中元素之后的小卡关掉了，要不要接着进选取模式（内置浏览器设计 §9「一次可以连着点几个」）。小卡开着时原生视图藏起来，
+ * 宿主随之结束选取模式（藏起来的标签不能点选），所以选取模式要由界面重新打开：`wait` 还没到时候（卡片开着、视图还没交还），
+ * `start` 现在打开，`drop` 不接着了（换到别的标签、标注按钮灰了），`none` 没有要接着的或已经在选取模式里。
+ */
+export function pickResume(input: {
+  pending: boolean;
+  cardOpen: boolean;
+  active: boolean;
+  enabled: boolean;
+  shown: boolean;
+  picking: boolean;
+}): 'wait' | 'start' | 'drop' | 'none' {
+  if (!input.pending) return 'none';
+  if (input.cardOpen) return 'wait';
+  if (!input.active || !input.enabled) return 'drop';
+  if (!input.shown) return 'wait';
+  return input.picking ? 'none' : 'start';
+}
+
 // ---- 发出去的正文 ----
 
 const OPEN = '<web-annotations>';

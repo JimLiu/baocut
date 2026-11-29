@@ -32,9 +32,11 @@ const bar = style({
 });
 const barIcon = iconStyle({ size: 'S', color: 'informative' });
 const barText = style({ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' });
-/** 截图盖满占位块：设备像素的图按占位块的 CSS 尺寸缩放。 */
+/** 截图那一层盖满占位块：设备像素的图按占位块的 CSS 宽度缩放。 */
 const stillLayer = style({ position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: 'gray-25' });
-const stillImage = style({ position: 'absolute', inset: 0, width: 'full', height: 'full', objectFit: 'fill', userSelect: 'none' });
+// 截图按原来的宽高比铺满宽度、贴着顶边，不拉伸：截图是点中那一刻的视图，之后视图的高度可能变了（选取模式结束、横条收起，
+// 占位块高出一截），拉成占位块的高度外框就对不上元素。
+const stillImage = style({ position: 'absolute', top: 0, left: 0, width: 'full', height: 'auto', userSelect: 'none' });
 /** 选中的元素：一圈蓝框（原型 `.wnote-hover.is-chosen`）。 */
 const outline = style({
   position: 'absolute',

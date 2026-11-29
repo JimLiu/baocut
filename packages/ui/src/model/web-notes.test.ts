@@ -7,6 +7,7 @@ import {
   webNotesFull,
   addWebNote,
   annotateButton,
+  pickResume,
   composeWebNotesMessage,
   noteFromPick,
   pageKey,
@@ -173,5 +174,24 @@ describe('网页标签上的下载提示', () => {
     expect(webNoticeView({ serial: 3, kind: 'download-failed', filename: 'a.pdf' })).toEqual({ text: M.download.failed('a.pdf') });
     expect(webNoticeView({ serial: 4, kind: 'popup' })).toBeNull();
     expect(webNoticeView(null)).toBeNull();
+  });
+});
+
+describe('小卡关掉之后接着选取', () => {
+  const base = { pending: true, cardOpen: false, active: true, enabled: true, shown: true, picking: false };
+  it('卡片关了、视图交还了：重新进选取模式，连着点下一个（宿主在视图藏起来时已经结束了选取）', () => {
+    expect(pickResume(base)).toBe('start');
+  });
+  it('卡片还开着、或视图还没交还：等', () => {
+    expect(pickResume({ ...base, cardOpen: true })).toBe('wait');
+    expect(pickResume({ ...base, shown: false })).toBe('wait');
+  });
+  it('换到了别的标签、标注按钮灰了（智能体在操作）：不接着', () => {
+    expect(pickResume({ ...base, active: false })).toBe('drop');
+    expect(pickResume({ ...base, enabled: false })).toBe('drop');
+  });
+  it('没有要接着的（Esc、换页结束过），或已经在选取模式里：什么都不做', () => {
+    expect(pickResume({ ...base, pending: false })).toBe('none');
+    expect(pickResume({ ...base, picking: true })).toBe('none');
   });
 });

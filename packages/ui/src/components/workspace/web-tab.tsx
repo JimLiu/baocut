@@ -45,7 +45,7 @@ import { M as BROWSER } from '../../model/browser-copy.ts';
 import { browserStrip, shareMenuItem } from '../../model/browser.ts';
 import { useBrowser, useBrowserTab } from '../../state/browser-store.ts';
 import { AgentIcon } from '../agent-icon.tsx';
-import { WEB_NOTES_MAX, annotateButton, noteFromPick, webNoteAnchors, webNoteNumber, webNoticeView, webNotesFull, webNotesHere } from '../../model/web-notes.ts';
+import { WEB_NOTES_MAX, annotateButton, noteFromPick, pickResume, webNoteAnchors, webNoteNumber, webNoticeView, webNotesFull, webNotesHere } from '../../model/web-notes.ts';
 import { useDraftWebNoteList, useDraftWebNotes } from '../../state/draft-web-notes-store.ts';
 import { WebNoteCard, WebPickBar, WebPickCard } from './web-notes.tsx';
 import './web-tab.css';
@@ -778,6 +778,10 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
   };
   const pickRefs = useRef({ book, item, notes });
   pickRefs.current = { book, item, notes };
+  // 小卡开着时原生视图藏起来，宿主随之结束选取模式（藏起来的标签不能点选，原因 `stopped`）。卡片是从选取模式里点出来的：
+  // 关掉卡片、视图重新显示之后接着进选取模式，可以连着点下一个（内置浏览器设计 §9「一次可以连着点几个」）。期间页面换了地址、
+  // 智能体开始操作、换到别的标签就不接着。
+  const resumePick = useRef(false);
   useEffect(() => {
     if (!viewId || !web.onPick) return;
     return web.onPick((event) => {
@@ -785,10 +789,24 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
       if (event.type === 'picked') {
         // 已经满了、又不是改标过的那几个：点的时候就说，不开卡片让人白写。
         if (webNotesFull(pickRefs.current.notes, pickRefs.current.item.id, event.pick)) ToastQueue.neutral(BROWSER.annotate.full(WEB_NOTES_MAX), { timeout: 5000 });
-        else setNoteCard({ kind: 'pick', pick: event.pick });
-      } else if (event.reason === 'navigated' || event.reason === 'agent') ToastQueue.neutral(BROWSER.annotate.ended[event.reason], { timeout: 4000 });
+        else {
+          resumePick.current = true;
+          setNoteCard({ kind: 'pick', pick: event.pick });
+        }
+        return;
+      }
+      if (event.reason !== 'stopped') resumePick.current = false;
+      if (event.reason === 'navigated' || event.reason === 'agent') ToastQueue.neutral(BROWSER.annotate.ended[event.reason], { timeout: 4000 });
     });
   }, [web, viewId]);
+  // 排在把视图交还给宿主（`setVisible`）的那个 effect 后面：宿主只在标签显示着时开始选取。
+  useEffect(() => {
+    const next = pickResume({ pending: resumePick.current, cardOpen: noteCard !== null, active, enabled: annotate?.enabled === true, shown: showView, picking });
+    if (next === 'wait') return;
+    resumePick.current = false;
+    if (next === 'start') togglePick(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteCard, showView, active, annotate?.enabled, picking]);
   useEffect(() => {
     if (!viewId || !web.onNoteClick) return;
     return web.onNoteClick((event) => {
