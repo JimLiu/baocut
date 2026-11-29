@@ -317,6 +317,76 @@ export interface WebHost {
    * 没有人挂时宿主照旧推 `notice: popup`。返回取消订阅。
    */
   onNewTab?(listener: (request: { id: string; url: string }) => void): () => void;
+  /**
+   * 进入选取模式（网页标注，内置浏览器设计 §9）：指针停在元素上时宿主在页面上画出高亮和标签名、尺寸，点一下选中它，页面收不到这次点击。
+   * 选中后仍留在选取模式（可以连着选几个），直到 `pickStop`、用户按 Esc（Esc 不到页面）、主框架换页、标签关掉，或智能体对这个标签
+   * 开始做事；每种结束都推一条 `ended`。标签必须显示在调用的窗口里、不是临时或匿名标签、智能体没在操作它，否则失败。
+   */
+  pickStart?(id: string): Promise<void>;
+  /** 退出选取模式（推 `ended`，`reason: 'stopped'`）；不在选取模式时什么都不做。 */
+  pickStop?(id: string): Promise<void>;
+  /** 选取模式的事件：选中一个元素（`picked`）、选取模式结束（`ended`）。只发给显示这个标签的窗口；返回取消订阅。 */
+  onPick?(listener: (event: WebPickEvent) => void): () => void;
+  /**
+   * 这个标签上的全部标注（每次给完整的列表）：宿主在网址（不算 `#` 后面）与 `url` 相同的页面上，给 `selector` 找到的元素画编号徽标和外框；
+   * 页面重载、换页后回到这个网址时重画，列表变短时去掉多出来的。标注的文字不进页面，页面里只有编号和选择器。
+   */
+  notesSet?(id: string, notes: WebNoteAnchor[]): Promise<void>;
+  /** 把标注的元素滚进视野并闪一下；元素不在当前页面上时返回 false。 */
+  noteReveal?(id: string, noteId: string): Promise<boolean>;
+  /** 用户在页面上点了标注的徽标：带一张那一刻的整页截图和元素位置。只发给显示这个标签的窗口；返回取消订阅。 */
+  onNoteClick?(listener: (event: WebNoteClickEvent) => void): () => void;
+  /** 把标签开着的登录子窗口（`WebTabState.child`）显示出来并给它焦点。是用户点的，所以要抢焦点；没有子窗口时什么都不做。 */
+  childFocus?(id: string): Promise<void>;
+}
+
+/** `onPick` 的事件。`ended.reason`：`escape` 用户按了 Esc；`navigated` 主框架换页；`agent` 智能体开始操作这个标签；`closed` 标签关了；`stopped` 调了 `pickStop`。 */
+export type WebPickEvent =
+  | { id: string; type: 'picked'; pick: WebPick }
+  | { id: string; type: 'ended'; reason: 'escape' | 'navigated' | 'agent' | 'closed' | 'stopped' };
+
+/** 选中元素的大致类别（宿主按标签名和角色归类，认不出的是 `element`）。 */
+export type WebPickKind = 'heading' | 'paragraph' | 'link' | 'button' | 'image' | 'input' | 'list-item' | 'element';
+
+/** 选中的一个元素。 */
+export interface WebPick {
+  /** 这次选取的 id（宿主生成，每次不同）。 */
+  pickId: string;
+  /** 选中时页面的网址。 */
+  url: string;
+  /** 尽量唯一的 CSS 选择器：元素的 id 唯一时用 id，否则是一段短的 `nth-of-type` 路径；最长 300 个字符。 */
+  selector: string;
+  kind: WebPickKind;
+  /** 小写标签名，如 `h2`、`input`。 */
+  tag: string;
+  /** 无障碍角色（显式的或隐含的），没有时是空字符串。 */
+  role: string;
+  /** 无障碍名称，去掉首尾空白，最多 80 个字符。 */
+  name: string;
+  /** 看得见的文字，最多 500 个字符。输入框、文本域、下拉框从不带用户填的值，只有它的标签文字。 */
+  text: string;
+  /** 元素在视口里的位置（CSS 像素）。 */
+  rect: { x: number; y: number; width: number; height: number };
+  /** 选中那一刻整个视口的 PNG（data URL），不带选取高亮和标注徽标；按设备像素，宽高都不超过 2560。 */
+  still: string;
+  /** 只有这个元素的 PNG（data URL），不带高亮和徽标：元素在视口里的部分，缩到长边不超过 1024 像素；元素不在视口里时是空字符串。 */
+  crop: string;
+}
+
+/** `notesSet` 的一条：哪个网址上的哪个元素，画第几号。 */
+export interface WebNoteAnchor {
+  noteId: string;
+  number: number;
+  selector: string;
+  url: string;
+}
+
+/** `onNoteClick` 的事件：`still` 是点击那一刻的视口截图（同 `WebPick.still`，不带徽标），`rect` 是元素此刻在视口里的位置。 */
+export interface WebNoteClickEvent {
+  id: string;
+  noteId: string;
+  still: string;
+  rect: { x: number; y: number; width: number; height: number };
 }
 
 /** 被宿主拒绝的原因：不是网址、不是 http/https、本机回环地址、应用自己的页面。 */
@@ -339,6 +409,10 @@ export interface WebTabState {
   error: WebTabError | null;
   find?: { query: string; active: number; matches: number };
   notice?: WebTabNotice | null;
+  /** 在选取模式里（`pickStart` 到 `ended`）。 */
+  picking?: boolean;
+  /** 页面开着的登录子窗口（内置浏览器设计 §7）：`host` 是它此刻的主机名，跟着它换页；关掉后是 null。`childFocus` 把它叫到前面。 */
+  child?: { host: string } | null;
 }
 
 /**
