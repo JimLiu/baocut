@@ -54,6 +54,8 @@ const en = {
   backendUnavailable: (p: { backend: string }) => `This Model Worker can't use the ${p.backend} backend`,
   cannotSeparate: "This Model Worker can't run local voice and background separation with this model yet",
   cannotGenerateImage: "This Model Worker can't generate images locally with this model yet",
+  cannotUpscale: "This Model Worker can't upscale images locally with this model yet",
+  upscaleOutputWrong: (p: { file: string }) => `The upscaled image isn't ${p.file} in staging`,
   cannotDiarize: "This Model Worker can't identify speakers locally yet",
   cannotTranscribe: "This Model Worker can't transcribe locally with this model yet",
   loadFailed: (p: { reason: string }) => `Loading the model bundle failed: ${p.reason}`,

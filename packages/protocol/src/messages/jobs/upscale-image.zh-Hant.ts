@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const zhHant: JobsUpscaleImageMessages = {
   label: '圖片超解析',
-  description: '用本機的 Real-ESRGAN、Upscayl 權重、waifu2x 或 Lanczos 把圖片放大 2–4 倍，或交給影像模型重畫：檔案到檔案，輸出 PNG，不覆蓋已有的檔案。',
+  description: '用本機的 Real-ESRGAN、Upscayl 權重、waifu2x、Kandinsky ImageSR 或 Lanczos 把圖片放大 2–4 倍，或交給影像模型重畫：檔案到檔案，輸出 PNG，不覆蓋已有的檔案。',
   stepProbe: '讀取圖片',
   stepUpscale: '放大',
   stepVerify: '校驗輸出',
@@ -23,4 +23,12 @@ export const zhHant: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} 最大只能出 ${p.size}，放不大 ${p.name}。請換本機引擎，或尺寸更大的模型。`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}：模型按 ${p.size} 出圖，其餘的放大是 Lanczos 插值`,
   generativeRedraws: '生成式放大是重畫：細節、文字和人臉可能與原圖不同',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} 要先放大 ${p.peak} 倍，每邊會超過 ${p.max} 像素。請換一個倍數，或先把圖縮小。`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} 每邊超過 ${p.max} 像素，請先把圖縮小。`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `${p.model} 模型不能放大 ${p.scale} 倍，只收 ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `只有 kandinsky 模型收 creativity，${p.model} 不收`,
+  localUnavailable: '這裡用不了本機模型放大',
+  localNotListed: 'Kandinsky ImageSR 在這台電腦上跑不了',
+  localNotInstalled: (p: { name: string }) => `${p.name} 還沒下載。請在 設定 › 模型 › 圖片放大 裡下載，或換一個模型。`,
+  kandinskyRebuilds: 'Kandinsky ImageSR 依原圖重建細節：小字和人臉可能變樣，創意越高越明顯',
 };

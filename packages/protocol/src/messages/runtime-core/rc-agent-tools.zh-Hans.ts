@@ -152,6 +152,7 @@ export const zhHans: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `把音频（${p.count} 个文件）用 ${p.model} 拆成 ${p.stems} 轨，WAV 存到 ${p.dir}`,
   installUpscalerSummary: (p) => `从 ${p.url} 安装 ${p.tool} ${p.version}（${p.size}，${p.license}），用来放大图片`,
   upscaleSummary: (p) => `用 ${p.executor} 把图片（${p.count} 张）放大 ${p.scale} 倍，PNG 存到 ${p.dir}`,
+  enhanceSummary: (p) => `用 ${p.executor} 把图片（${p.count} 张）按原尺寸增强，PNG 存到 ${p.dir}`,
   imageEditSummary: (p) => `${p.tool}：图片（${p.count} 张）用 ${p.executor} 处理，PNG 存到 ${p.dir}`,
   imageEditDefaultModel: '生图的默认模型',
   upscaleGenerativeSummary: (p) => `把图片（${p.count} 张）发给 ${p.model} 按 ${p.scale} 倍重画，PNG 存到 ${p.dir}`,

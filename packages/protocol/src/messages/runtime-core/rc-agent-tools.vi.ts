@@ -42,6 +42,7 @@ instructionsNotSet: 'Chưa đặt hướng dẫn phiên: thứ tự lắp ráp R
   separateAudioSummary: (p) => `Tách âm thanh (${p.count} tệp) thành ${p.stems} rãnh bằng ${p.model} và lưu WAV vào ${p.dir}`,
   installUpscalerSummary: (p) => `Cài ${p.tool} ${p.version} (${p.size}, ${p.license}) từ ${p.url} để phóng to ảnh`,
   upscaleSummary: (p) => `Phóng to ảnh (${p.count}) ${p.scale}× bằng ${p.executor} và lưu PNG vào ${p.dir}`,
+  enhanceSummary: (p) => `Làm nét ảnh (${p.count}) giữ nguyên kích thước bằng ${p.executor} và lưu PNG vào ${p.dir}`,
   imageEditSummary: (p) => `${p.tool}: xử lý ảnh (${p.count}) bằng ${p.executor} và lưu PNG vào ${p.dir}`,
   imageEditDefaultModel: 'mô hình ảnh mặc định',
   upscaleGenerativeSummary: (p) => `Gửi ảnh (${p.count}) cho ${p.model} vẽ lại lớn gấp ${p.scale} lần và lưu PNG vào ${p.dir}`,

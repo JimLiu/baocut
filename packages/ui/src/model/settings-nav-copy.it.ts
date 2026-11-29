@@ -8,6 +8,7 @@ export const it: SettingsNavMessages = {
     image: { label: "Generazione di immagini", description: "Genera le immagini e le copertine necessarie per i tuoi video." },
     sep: { label: "Separazione delle sorgenti", description: "Separa voci, accompagnamento e suono di sottofondo." },
     music: { label: 'Generazione di musica', description: 'Genera canzoni e musiche di sottofondo per i tuoi video su questo computer.' },
+    upscale: { label: 'Ingrandimento immagini', description: 'Ingrandisci le immagini e recuperane la qualità ricostruendo i dettagli. Usa solo modelli su questo computer.' },
     vision: { label: "Comprensione visiva", description: "Riconosci persone, parlanti e contenuti sullo schermo per aiutare il ritaglio intelligente." },
   },
   page: { models: "Modelli", voices: "Le mie voci" },

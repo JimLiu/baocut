@@ -192,6 +192,7 @@ pub fn check_bundle(bundle: &VerifiedBundle) -> Result<(), ErrorBody> {
         ("tokenizer", &bundle.tokenizer),
         ("separator", &bundle.separator),
         ("image", &bundle.image),
+        ("upscale", &bundle.upscale),
     ] {
         if files.is_some() {
             return Err(

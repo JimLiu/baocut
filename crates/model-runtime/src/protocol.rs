@@ -130,6 +130,8 @@ pub enum Capability {
     Image,
     /// 给已有转写的词区分说话人（§2.5.5）：参数是 [`DiarizeRunParams`]，不经 [`JobRunParams`]。
     Diarize,
+    /// 本地图片放大（§2.5.7）：参数是 [`UpscaleRunParams`]，不经 [`JobRunParams`]。
+    Upscale,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -656,6 +658,91 @@ pub struct ImageRunResult {
     pub stats: ImageStats,
 }
 
+// ---- 本地图片放大（§2.5.7）-------------------------------------------------------------------
+
+/// 放大结果在 staging 里的文件名（合同同文生图的 [`IMAGE_OUTPUT_CONTRACT`]：一张 8 位 RGBA PNG）。
+pub const UPSCALE_OUTPUT_FILE: &str = "upscaled.png";
+
+/// `job.run`（`capability: "upscale"`）的参数：一张输入图按 `factor` 放大（1 是原尺寸增强）。
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpscaleRunParams {
+    pub job_id: String,
+    pub run_generation: u64,
+    pub capability: Capability,
+    pub options: UpscaleOptions,
+    pub staging: String,
+    pub output_contract: String,
+}
+
+/// 冻结的放大参数。倍数与「创意」档能不能用由引擎在开跑前按模型检查（Kandinsky ImageSR：倍数 1、2、4，创意 0–8）。
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpscaleOptions {
+    pub image: ImageInput,
+    pub factor: u32,
+    pub creativity: u8,
+}
+
+impl UpscaleRunParams {
+    /// 形状之外的检查（都是 `INVALID_PARAMS`）：能力与合同、绝对路径、正的倍数。
+    pub fn validate(&self) -> Result<(), ErrorBody> {
+        if self.capability != Capability::Upscale {
+            return Err(ErrorBody::invalid_params("capability must be upscale"));
+        }
+        if self.output_contract != IMAGE_OUTPUT_CONTRACT {
+            return Err(ErrorBody::invalid_params(format!("outputContract must be {IMAGE_OUTPUT_CONTRACT}")));
+        }
+        if !std::path::Path::new(&self.staging).is_absolute() {
+            return Err(ErrorBody::invalid_params("staging must be an absolute path"));
+        }
+        if !std::path::Path::new(&self.options.image.file).is_absolute() {
+            return Err(ErrorBody::invalid_params("options.image.file must be an absolute path"));
+        }
+        if self.options.factor == 0 {
+            return Err(ErrorBody::invalid_params("options.factor must be positive"));
+        }
+        Ok(())
+    }
+}
+
+/// 放大出的图片的事实。
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpscaledImage {
+    pub width: u32,
+    pub height: u32,
+    pub format: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpscaleStats {
+    /// 推理的块数。
+    pub tiles: u32,
+    pub upscale_ms: u64,
+    pub encode_ms: u64,
+}
+
+/// `job.run`（`upscale`）的结果：`output` 是 staging 里的 [`UPSCALE_OUTPUT_FILE`]。
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpscaleRunResult {
+    pub outcome: JobOutcome,
+    pub output: Option<OutputFile>,
+    pub image: Option<UpscaledImage>,
+    pub stats: UpscaleStats,
+}
+
+/// 这个构建没有某个放大模型族的引擎时 `model.load` 的回答：`MODEL_UNSUPPORTED`，`details.reason` 为 `not-wired`。
+pub fn upscale_not_wired(family: Option<&str>) -> ErrorBody {
+    let mut details = json!({ "capability": "upscale", "reason": "not-wired" });
+    if let Some(family) = family {
+        details["family"] = json!(family);
+    }
+    ErrorBody::new(codes::MODEL_UNSUPPORTED, "local image upscaling is not available in this worker").with_details(details)
+}
+
 /// 这个构建没有说话人区分时 `model.load` 的回答：`MODEL_UNSUPPORTED`，`details.reason` 为 `not-wired`。Runtime 按
 /// `worker.hello` 的 `capabilities` 本不会发来。
 pub fn diarization_not_wired() -> ErrorBody {
@@ -875,5 +962,40 @@ mod tests {
         let mut unknown_mode = img2img;
         unknown_mode["options"]["imageMode"] = json!("inpaint");
         assert!(serde_json::from_value::<ImageRunParams>(unknown_mode).is_err());
+    }
+
+    /// 与 TS 侧 `UpscaleRunParams`（packages/models/src/worker-contract.ts）逐字相同的一次请求。
+    #[test]
+    fn upscale_params_round_trip_and_validate() {
+        let value = json!({
+            "jobId": "job_1",
+            "runGeneration": 1,
+            "capability": "upscale",
+            "options": { "image": { "file": "/tmp/in.png" }, "factor": 4, "creativity": 4 },
+            "staging": "/tmp/staging",
+            "outputContract": "baocut.image-png/v1"
+        });
+        let parsed: UpscaleRunParams = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(parsed.capability, Capability::Upscale);
+        parsed.validate().unwrap();
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), value);
+
+        let invalid = |edit: &dyn Fn(&mut UpscaleRunParams)| {
+            let mut params = parsed.clone();
+            edit(&mut params);
+            params.validate().unwrap_err().code
+        };
+        assert_eq!(invalid(&|p| p.capability = Capability::Image), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.output_contract = "x".into()), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.staging = "relative".into()), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.options.image.file = "in.png".into()), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.options.factor = 0), codes::INVALID_PARAMS);
+
+        let mut missing = value.clone();
+        missing["options"].as_object_mut().unwrap().remove("creativity");
+        assert!(serde_json::from_value::<UpscaleRunParams>(missing).is_err());
+        let mut extra = value;
+        extra["options"]["prompt"] = json!("sharper");
+        assert!(serde_json::from_value::<UpscaleRunParams>(extra).is_err());
     }
 }

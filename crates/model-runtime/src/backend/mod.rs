@@ -27,9 +27,11 @@ use crate::bundle::{
     FAMILY_SILERO_VAD, FAMILY_WESPEAKER, FAMILY_WHISPER_COREML, FAMILY_WHISPER_GGML, FAMILY_WHISPER_MLX, FAMILY_WHISPER_TOKENIZER,
     VerifiedBundle, VerifiedFiles,
 };
+use crate::image::upscale::{self, UpscaleEngine};
 use crate::image::{self, ImageEngine};
 use crate::protocol::{
     BackendStatus, ErrorBody, MemorySnapshot, codes, diarization_not_wired, image_not_wired, separation_not_wired, transcription_not_wired,
+    upscale_not_wired,
 };
 use crate::separate::{self, Separator};
 use crate::speech::{ForcedAlignment, SegmentingRecognizer, SpeakerDiarization, SpeakerEmbedding, SpeechRecognizer, StreamingVad};
@@ -165,6 +167,17 @@ pub struct LoadedImage {
     pub memory: fn() -> Option<MemorySnapshot>,
 }
 
+/// 加载好的放大模型（`job.run` 的 `upscale`）：DiT 与 VAE 常驻到卸载。与 [`LoadedModel`] 一样只能在加载它的线程上使用。
+pub struct LoadedUpscale {
+    pub engine: Box<dyn UpscaleEngine>,
+    /// 加载耗时（毫秒）：`model.load` 的 `warmupMs` 报这个。
+    pub load_ms: u64,
+    /// 加载后的常驻字节数；后端报告不了时 `None`。
+    pub resident_bytes: Option<u64>,
+    /// 后端的内存快照（任务之后刷新 `worker.status`）。
+    pub memory: fn() -> Option<MemorySnapshot>,
+}
+
 /// 加载好的文本嵌入引擎（`embed.run`）。与 [`LoadedModel`] 一样只能在加载它的线程上使用。
 pub struct LoadedEmbedding {
     pub engine: Box<dyn crate::embed::EmbeddingEngine>,
@@ -176,11 +189,12 @@ pub struct LoadedEmbedding {
     pub memory: fn() -> Option<MemorySnapshot>,
 }
 
-/// 一个模型包加载出来的东西：识别（VAD + ASR）、分离、文生图（图像引擎）、说话人区分或文本嵌入。
+/// 一个模型包加载出来的东西：识别（VAD + ASR）、分离、文生图（图像引擎）、图片放大、说话人区分或文本嵌入。
 pub enum Loaded {
     Transcription(Box<dyn LoadedModel>),
     Separation(LoadedSeparation),
     Image(LoadedImage),
+    Upscale(LoadedUpscale),
     Diarization(LoadedDiarization),
     Embedding(LoadedEmbedding),
 }
@@ -191,6 +205,7 @@ impl Loaded {
             Self::Transcription(model) => model.memory(),
             Self::Separation(separation) => (separation.memory)(),
             Self::Image(image) => (image.memory)(),
+            Self::Upscale(upscale) => (upscale.memory)(),
             Self::Diarization(diarization) => (diarization.memory)(),
             Self::Embedding(embedding) => (embedding.memory)(),
         }
@@ -201,6 +216,7 @@ impl Loaded {
             Self::Transcription(model) => model.resident_bytes(),
             Self::Separation(separation) => separation.resident_bytes,
             Self::Image(image) => image.resident_bytes,
+            Self::Upscale(upscale) => upscale.resident_bytes,
             Self::Diarization(diarization) => diarization.resident_bytes,
             Self::Embedding(embedding) => embedding.resident_bytes,
         }
@@ -211,6 +227,7 @@ impl Loaded {
             Self::Transcription(model) => model.warmup_ms(),
             Self::Separation(separation) => separation.load_ms,
             Self::Image(image) => image.load_ms,
+            Self::Upscale(upscale) => upscale.load_ms,
             Self::Diarization(diarization) => diarization.load_ms,
             Self::Embedding(embedding) => embedding.load_ms,
         }
@@ -239,6 +256,11 @@ pub trait Backend: Sync {
 
     /// 加载文生图的模型包。组件与 family 已由 [`load`] 检查过。
     fn load_image(&self, _bundle: &VerifiedBundle, _phase: &mut PhaseCallback<'_>) -> Result<LoadedImage, ErrorBody> {
+        Err(not_compiled(self.id()))
+    }
+
+    /// 加载放大的模型包（`upscale` 组件）。组件与 family 已由 [`load`] 检查过。
+    fn load_upscale(&self, _bundle: &VerifiedBundle, _phase: &mut PhaseCallback<'_>) -> Result<LoadedUpscale, ErrorBody> {
         Err(not_compiled(self.id()))
     }
 }
@@ -356,7 +378,7 @@ pub fn statuses() -> Vec<BackendStatus> {
     all().iter().map(|backend| backend.status()).collect()
 }
 
-/// 检查组件与预算，再交给对应后端加载。带 `embedding` 的（或后端是 `litert-lm` 的）是文本嵌入的模型包；带 `separator` 的是分离的模型包；带 `image` 的是文生图的模型包；
+/// 检查组件与预算，再交给对应后端加载。带 `embedding` 的（或后端是 `litert-lm` 的）是文本嵌入的模型包；带 `separator` 的是分离的模型包；带 `image` 的是文生图的模型包；带 `upscale` 的是放大的模型包；
 /// 带 `segmentation` 而没有 `asr` 的是说话人区分的模型包；其余是识别。
 ///
 /// 文生图不按权重总量查 `memoryBudgetBytes`：三段权重逐层流式读入、从不同时驻留，权重总量（约 10 GB）不是峰值；
@@ -378,6 +400,10 @@ pub fn load(bundle: &VerifiedBundle, phase: &mut PhaseCallback<'_>) -> Result<Lo
     if let Some(files) = bundle.image.as_ref() {
         check_image(bundle, files)?;
         return backend.load_image(bundle, phase).map(Loaded::Image);
+    }
+    if let Some(files) = bundle.upscale.as_ref() {
+        check_upscale(bundle, files)?;
+        return backend.load_upscale(bundle, phase).map(Loaded::Upscale);
     }
     if bundle.asr.is_none() && bundle.segmentation.is_some() {
         check_diarization(bundle)?;
@@ -435,6 +461,7 @@ fn check_separation(bundle: &VerifiedBundle, separator: &VerifiedFiles) -> Resul
         ("segmentation", &bundle.segmentation),
         ("tokenizer", &bundle.tokenizer),
         ("image", &bundle.image),
+        ("upscale", &bundle.upscale),
     ] {
         if files.is_some() {
             return Err(
@@ -464,6 +491,7 @@ fn check_diarization(bundle: &VerifiedBundle) -> Result<(), ErrorBody> {
         ("tokenizer", &bundle.tokenizer),
         ("separator", &bundle.separator),
         ("image", &bundle.image),
+        ("upscale", &bundle.upscale),
     ] {
         if files.is_some() {
             return Err(ErrorBody::new(
@@ -494,6 +522,7 @@ fn check_image(bundle: &VerifiedBundle, files: &VerifiedFiles) -> Result<(), Err
         ("segmentation", &bundle.segmentation),
         ("tokenizer", &bundle.tokenizer),
         ("separator", &bundle.separator),
+        ("upscale", &bundle.upscale),
     ] {
         if files.is_some() {
             return Err(
@@ -503,6 +532,36 @@ fn check_image(bundle: &VerifiedBundle, files: &VerifiedFiles) -> Result<(), Err
         }
     }
     Ok(())
+}
+
+/// 放大模型包的组件检查：`upscale` 的 family 认得出、这个构建接上了它（没接上的是 `not-wired`，Runtime 按
+/// `worker.hello` 的 `upscaleFamilies` 本不会发来）；别的组件都不混进来。权重常驻，按总量查 `memoryBudgetBytes`。
+fn check_upscale(bundle: &VerifiedBundle, files: &VerifiedFiles) -> Result<(), ErrorBody> {
+    if !upscale::UPSCALE_FAMILIES.contains(&files.family.as_str()) {
+        return Err(ErrorBody::new(codes::MODEL_UNSUPPORTED, "unsupported upscale model family")
+            .with_details(json!({ "component": "upscale", "family": files.family, "reason": "unknown-family" })));
+    }
+    if !upscale::family_available(&files.family) {
+        return Err(upscale_not_wired(Some(&files.family)));
+    }
+    for (component, files) in [
+        ("asr", &bundle.asr),
+        ("vad", &bundle.vad),
+        ("aligner", &bundle.aligner),
+        ("speaker", &bundle.speaker),
+        ("segmentation", &bundle.segmentation),
+        ("tokenizer", &bundle.tokenizer),
+        ("separator", &bundle.separator),
+        ("image", &bundle.image),
+    ] {
+        if files.is_some() {
+            return Err(
+                ErrorBody::new(codes::MODEL_UNSUPPORTED, "an upscale bundle cannot carry other components")
+                    .with_details(json!({ "component": component, "reason": "unexpected-component" })),
+            );
+        }
+    }
+    check_budget(bundle)
 }
 
 fn check_budget(bundle: &VerifiedBundle) -> Result<(), ErrorBody> {

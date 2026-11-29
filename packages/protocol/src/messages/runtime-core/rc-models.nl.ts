@@ -8,6 +8,7 @@ export const nl: RcModelsMessages = {
   bundleInUse: "Het modelpakket is in gebruik. Verwijder het nadat de taken klaar of geannuleerd zijn",
   diarizationNoCheck:
     "Het modelpakket voor het scheiden van sprekers heeft geen eigen controle: het wordt samen met het herkenningsmodelpakket gebruikt bij het transcriberen",
+  upscaleNoCheck: "Het modelpakket voor het opschalen van afbeeldingen heeft geen eigen controle: schaal er een afbeelding mee op in het hulpmiddel Afbeelding opschalen",
   bundleUnavailable: "Het modelpakket is nu niet beschikbaar",
   installFailed: "Er is iets misgegaan bij het installeren van het model",
   noSuchBundle: (p: { bundleId: string }) => `Geen modelpakket: ${p.bundleId}`,

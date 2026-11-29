@@ -7,7 +7,7 @@
 //!   每段（不分段的能力是每个任务）之后缓存下来的。
 //!
 //! 识别、分离与文生图共用这套线程模型：模型包带 `separator` 组件时加载出来的是分离模型（[`Loaded::Separation`]），
-//! 带 `image` 组件时是一只图像引擎（[`Loaded::Image`]），只带 `segmentation` 与 `speaker` 时是说话人区分
+//! 带 `image` 组件时是一只图像引擎（[`Loaded::Image`]），带 `upscale` 组件时是一只放大引擎（[`Loaded::Upscale`]），只带 `segmentation` 与 `speaker` 时是说话人区分
 //! （[`Loaded::Diarization`]），带 `embedding` 组件时是一只文本嵌入引擎（[`Loaded::Embedding`]）；`job.run` 按
 //! `capability` 分到 [`transcribe::run`]、[`separate::job::run`]、[`image::job::run`] 或 [`diarize::run`]，`embed.run`
 //! 交给 [`embed::run`]。
@@ -28,7 +28,7 @@ use model_runtime::image;
 use model_runtime::priority;
 use model_runtime::protocol::{
     self, CancelParams, DiarizeRunParams, EmptyParams, ErrorBody, HelloParams, ImageRunParams, JobRunParams, LoadParams, MemorySnapshot,
-    SeparateRunParams, codes, parse_params, run_capability,
+    SeparateRunParams, UpscaleRunParams, codes, parse_params, run_capability,
 };
 use model_runtime::separate;
 use model_runtime::transcribe::{self, JobSink};
@@ -148,6 +148,7 @@ enum Work {
     Run { id: Value, params: Box<JobRunParams> },
     Separate { id: Value, params: Box<SeparateRunParams> },
     Image { id: Value, params: Box<ImageRunParams> },
+    Upscale { id: Value, params: Box<UpscaleRunParams> },
     Diarize { id: Value, params: Box<DiarizeRunParams> },
     Embed { id: Value, params: Box<EmbedRunParams> },
 }
@@ -165,9 +166,11 @@ impl Inference {
             let (id, method) = match &item {
                 Work::Load { id, .. } => (id.clone(), "model.load"),
                 Work::Unload { id } => (id.clone(), "model.unload"),
-                Work::Run { id, .. } | Work::Separate { id, .. } | Work::Image { id, .. } | Work::Diarize { id, .. } => {
-                    (id.clone(), "job.run")
-                }
+                Work::Run { id, .. }
+                | Work::Separate { id, .. }
+                | Work::Image { id, .. }
+                | Work::Upscale { id, .. }
+                | Work::Diarize { id, .. } => (id.clone(), "job.run"),
                 Work::Embed { id, .. } => (id.clone(), "embed.run"),
             };
             if catch_unwind(AssertUnwindSafe(|| self.handle(item))).is_err() {
@@ -231,9 +234,10 @@ impl Inference {
                         transcribe::run(model.as_mut(), bundle, &params, &self.shared.cancel, &mut sink)
                             .and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
                     }
-                    (Some(Loaded::Separation(_) | Loaded::Image(_) | Loaded::Diarization(_) | Loaded::Embedding(_)), _) => {
-                        Err(capability_not_loaded("transcribe"))
-                    }
+                    (
+                        Some(Loaded::Separation(_) | Loaded::Image(_) | Loaded::Upscale(_) | Loaded::Diarization(_) | Loaded::Embedding(_)),
+                        _,
+                    ) => Err(capability_not_loaded("transcribe")),
                     _ => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
                 };
                 self.finish_job(&id, response);
@@ -251,9 +255,9 @@ impl Inference {
                         }
                         result.and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
                     }
-                    Some(Loaded::Transcription(_) | Loaded::Image(_) | Loaded::Diarization(_) | Loaded::Embedding(_)) => {
-                        Err(capability_not_loaded("separate"))
-                    }
+                    Some(
+                        Loaded::Transcription(_) | Loaded::Image(_) | Loaded::Upscale(_) | Loaded::Diarization(_) | Loaded::Embedding(_),
+                    ) => Err(capability_not_loaded("separate")),
                     None => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
                 };
                 self.finish_job(&id, response);
@@ -271,9 +275,31 @@ impl Inference {
                         }
                         result.and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
                     }
-                    Some(Loaded::Transcription(_) | Loaded::Separation(_) | Loaded::Diarization(_) | Loaded::Embedding(_)) => {
-                        Err(capability_not_loaded("image"))
+                    Some(
+                        Loaded::Transcription(_)
+                        | Loaded::Separation(_)
+                        | Loaded::Upscale(_)
+                        | Loaded::Diarization(_)
+                        | Loaded::Embedding(_),
+                    ) => Err(capability_not_loaded("image")),
+                    None => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
+                };
+                self.finish_job(&id, response);
+            }
+            Work::Upscale { id, params } => {
+                let mut sink = Sink {
+                    output: &self.output,
+                    shared: &self.shared,
+                };
+                let response = match self.model.as_mut() {
+                    Some(Loaded::Upscale(loaded)) => {
+                        let result = image::upscale::run(loaded.engine.as_mut(), &params, &self.shared.cancel, &mut sink);
+                        if let Some(snapshot) = (loaded.memory)() {
+                            sink.memory(snapshot);
+                        }
+                        result.and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
                     }
+                    Some(_) => Err(capability_not_loaded("upscale")),
                     None => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
                 };
                 self.finish_job(&id, response);
@@ -291,9 +317,12 @@ impl Inference {
                         }
                         result.and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
                     }
-                    (Some(Loaded::Transcription(_) | Loaded::Separation(_) | Loaded::Image(_) | Loaded::Embedding(_)), _) => {
-                        Err(capability_not_loaded("diarize"))
-                    }
+                    (
+                        Some(
+                            Loaded::Transcription(_) | Loaded::Separation(_) | Loaded::Image(_) | Loaded::Upscale(_) | Loaded::Embedding(_),
+                        ),
+                        _,
+                    ) => Err(capability_not_loaded("diarize")),
                     _ => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
                 };
                 self.finish_job(&id, response);
@@ -486,6 +515,11 @@ impl Worker {
         if !image_families.is_empty() {
             capabilities.push("image");
         }
+        // 放大同样按模型族声明：`upscaleFamilies` 是这个构建能加载的 `upscale` family（§2.5.7）。
+        let upscale_families = image::upscale::available_families();
+        if !upscale_families.is_empty() {
+            capabilities.push("upscale");
+        }
         // 文本嵌入（`embed.run`，§2.5.6）：这个构建编进了 LiteRT-LM 后端才声明；没有时 `embeddingCapabilities` 省略。
         let embedding_capabilities = embed::hello_capabilities();
         if embedding_capabilities.is_some() {
@@ -501,6 +535,7 @@ impl Worker {
             "transcribeFamilies": transcribe_families,
             "separateFamilies": separate_families,
             "imageFamilies": image_families,
+            "upscaleFamilies": upscale_families,
         });
         if let Some(embedding) = embedding_capabilities {
             hello["embeddingCapabilities"] = embedding;
@@ -567,7 +602,7 @@ impl Worker {
     }
 
     /// `job.run`：参数先按形状检查（`INVALID_PARAMS`），再检查状态（`WORKER_BUSY`），然后交给推理线程。
-    /// `capability: "image"` 的参数是 [`ImageRunParams`]（协议规范 §2.5.3），`"separate"` 的是 [`SeparateRunParams`]
+    /// `capability: "image"` 的参数是 [`ImageRunParams`]（协议规范 §2.5.3），`"upscale"` 的是 [`UpscaleRunParams`]（§2.5.7），`"separate"` 的是 [`SeparateRunParams`]
     /// （§2.5.4），`"diarize"` 的是 [`DiarizeRunParams`]（§2.5.5），其余按 [`JobRunParams`] 解析。
     fn run(&self, id: &Value, params: Value) -> Result<(), ErrorBody> {
         let capability = run_capability(&params);
@@ -587,6 +622,16 @@ impl Worker {
             (
                 run.job_id.clone(),
                 Work::Diarize {
+                    id: id.clone(),
+                    params: Box::new(run),
+                },
+            )
+        } else if capability == Some("upscale") {
+            let run: UpscaleRunParams = parse_params(params)?;
+            run.validate()?;
+            (
+                run.job_id.clone(),
+                Work::Upscale {
                     id: id.clone(),
                     params: Box::new(run),
                 },

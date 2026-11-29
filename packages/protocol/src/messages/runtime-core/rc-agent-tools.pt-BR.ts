@@ -183,6 +183,7 @@ export const ptBR: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `Separar áudio (${p.count} arquivos) em ${p.stems} faixas com ${p.model} e salvar os WAV em ${p.dir}`,
   installUpscalerSummary: (p) => `Instalar ${p.tool} ${p.version} (${p.size}, ${p.license}) de ${p.url} para ampliar imagens`,
   upscaleSummary: (p) => `Ampliar imagens (${p.count}) ${p.scale}× com ${p.executor} e salvar os PNG em ${p.dir}`,
+  enhanceSummary: (p) => `Melhorar imagens (${p.count}) no mesmo tamanho com ${p.executor} e salvar os PNG em ${p.dir}`,
   imageEditSummary: (p) => `${p.tool}: processar imagens (${p.count}) com ${p.executor} e salvar os PNG em ${p.dir}`,
   imageEditDefaultModel: 'o modelo de imagem padrão',
   upscaleGenerativeSummary: (p) => `Enviar imagens (${p.count}) ao ${p.model} para redesenhá-las ${p.scale}× maiores e salvar os PNG em ${p.dir}`,

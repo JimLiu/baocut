@@ -85,6 +85,22 @@ fn hello_reports_version_backends_and_capabilities() {
     if !image.is_empty() {
         expected.push("image");
     }
+    // 放大同样按 family 声明（`upscale` 组件的 family）。
+    let upscale: Vec<&str> = hello["upscaleFamilies"]
+        .as_array()
+        .expect("upscaleFamilies is always present")
+        .iter()
+        .map(|family| family.as_str().unwrap())
+        .collect();
+    if cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64", feature = "backend-mlx"),
+        feature = "backend-candle"
+    )) {
+        assert_eq!(upscale, ["kandinsky-image-sr"]);
+        expected.push("upscale");
+    } else {
+        assert!(upscale.is_empty(), "{upscale:?}");
+    }
     // 文本嵌入（LiteRT-LM）编进来时声明 `embed`，并带上 `embeddingCapabilities`；没编进来时字段省略。
     if cfg!(feature = "backend-litert") {
         expected.push("embed");

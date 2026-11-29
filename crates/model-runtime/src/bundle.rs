@@ -76,6 +76,9 @@ pub struct Components {
     /// 本地文生图的模型（§4.2，Qwen-Image：一个仓库里的文本编码器、DiT、VAE 与分词器）。带了它的模型包只做文生图。
     #[serde(default)]
     pub image: Option<ModelFiles>,
+    /// 本地图片放大的模型（Kandinsky ImageSR：DiT 与 VAE 同在一个仓库里）。带了它的模型包只做放大（`capability: 'upscale'`）。
+    #[serde(default)]
+    pub upscale: Option<ModelFiles>,
     /// 文本嵌入模型（EmbeddingGemma 2 的 `.litertlm`）。带了它的模型包只做嵌入（`embed.run`），还要 `litertlm-runtime`。
     #[serde(default)]
     pub embedding: Option<ModelFiles>,
@@ -318,12 +321,13 @@ pub struct VerifiedBundle {
     pub tokenizer: Option<VerifiedFiles>,
     pub separator: Option<VerifiedFiles>,
     pub image: Option<VerifiedFiles>,
+    pub upscale: Option<VerifiedFiles>,
     pub embedding: Option<VerifiedFiles>,
     pub litertlm_runtime: Option<VerifiedFiles>,
 }
 
 impl VerifiedBundle {
-    /// 按组件名（`asr` / `vad` / `aligner` / `speaker` / `segmentation` / `tokenizer` / `separator` / `image` / `embedding` / `litertlm-runtime`）取文件集；模型包没带这个组件是 `MODEL_UNSUPPORTED`，
+    /// 按组件名（`asr` / `vad` / `aligner` / `speaker` / `segmentation` / `tokenizer` / `separator` / `image` / `upscale` / `embedding` / `litertlm-runtime`）取文件集；模型包没带这个组件是 `MODEL_UNSUPPORTED`，
     /// 与 `backend::load` 对必需组件的检查同一个形状。认不出的组件名是调用方的错，同样报 `MODEL_UNSUPPORTED`。
     pub fn component(&self, name: &str) -> Result<&VerifiedFiles, ErrorBody> {
         let files = match name {
@@ -335,6 +339,7 @@ impl VerifiedBundle {
             "tokenizer" => self.tokenizer.as_ref(),
             "separator" => self.separator.as_ref(),
             "image" => self.image.as_ref(),
+            "upscale" => self.upscale.as_ref(),
             "embedding" => self.embedding.as_ref(),
             "litertlm-runtime" => self.litertlm_runtime.as_ref(),
             _ => None,
@@ -355,6 +360,7 @@ impl VerifiedBundle {
             &self.tokenizer,
             &self.separator,
             &self.image,
+            &self.upscale,
             &self.embedding,
             &self.litertlm_runtime,
         ]
@@ -397,6 +403,7 @@ pub fn verify(bundle: &ModelBundle) -> Result<VerifiedBundle, ErrorBody> {
         tokenizer: c.tokenizer.as_ref().map(|files| verify_files("tokenizer", files)).transpose()?,
         separator: c.separator.as_ref().map(|files| verify_files("separator", files)).transpose()?,
         image: c.image.as_ref().map(|files| verify_files("image", files)).transpose()?,
+        upscale: c.upscale.as_ref().map(|files| verify_files("upscale", files)).transpose()?,
         embedding: c.embedding.as_ref().map(|files| verify_files("embedding", files)).transpose()?,
         litertlm_runtime: c
             .litertlm_runtime

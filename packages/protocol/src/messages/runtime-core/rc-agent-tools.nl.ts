@@ -185,6 +185,7 @@ export const nl: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `Audio (${p.count} bestanden) met ${p.model} splitsen in ${p.stems} sporen en WAV's opslaan in ${p.dir}`,
   installUpscalerSummary: (p) => `${p.tool} ${p.version} (${p.size}, ${p.license}) installeren vanaf ${p.url} om afbeeldingen op te schalen`,
   upscaleSummary: (p) => `Afbeeldingen (${p.count}) ${p.scale}× opschalen met ${p.executor} en PNG's opslaan in ${p.dir}`,
+  enhanceSummary: (p) => `Afbeeldingen (${p.count}) op dezelfde grootte verbeteren met ${p.executor} en PNG's opslaan in ${p.dir}`,
   imageEditSummary: (p) => `${p.tool}: afbeeldingen (${p.count}) bewerken met ${p.executor} en PNG's opslaan in ${p.dir}`,
   imageEditDefaultModel: 'het standaard-beeldmodel',
   upscaleGenerativeSummary: (p) => `Afbeeldingen (${p.count}) naar ${p.model} sturen om ze ${p.scale}× groter opnieuw te tekenen en PNG's opslaan in ${p.dir}`,

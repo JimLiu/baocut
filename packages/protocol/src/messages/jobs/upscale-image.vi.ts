@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const vi: JobsUpscaleImageMessages = {
   label: 'Phóng to ảnh',
-  description: 'Phóng to ảnh 2–4 lần trên máy này (Real-ESRGAN, trọng số Upscayl, waifu2x hoặc Lanczos) hoặc để mô hình ảnh vẽ lại: từ tệp sang tệp, đầu ra là PNG và không ghi đè tệp có sẵn.',
+  description: 'Phóng to ảnh 2–4 lần trên máy này (Real-ESRGAN, trọng số Upscayl, waifu2x, Kandinsky ImageSR hoặc Lanczos) hoặc để mô hình ảnh vẽ lại: từ tệp sang tệp, đầu ra là PNG và không ghi đè tệp có sẵn.',
   stepProbe: 'Đọc ảnh',
   stepUpscale: 'Phóng to',
   stepVerify: 'Kiểm tra đầu ra',
@@ -23,4 +23,12 @@ export const vi: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} chỉ vẽ tối đa ${p.size}, không phóng to được ${p.name}. Hãy chọn công cụ trên máy hoặc mô hình có kích thước lớn hơn.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: mô hình vẽ ở ${p.size}; phần phóng to còn lại là nội suy Lanczos`,
   generativeRedraws: 'Phóng to bằng mô hình tạo sinh là vẽ lại: chi tiết, chữ và khuôn mặt có thể khác ảnh gốc',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} phải phóng to ${p.peak} lần trước, mỗi cạnh sẽ vượt ${p.max} pixel. Hãy chọn tỉ lệ khác hoặc thu nhỏ ảnh trước.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} có cạnh lớn hơn ${p.max} pixel. Hãy thu nhỏ trước.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `Mô hình ${p.model} không phóng to ${p.scale} lần được; chỉ nhận ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `Chỉ mô hình kandinsky nhận creativity; ${p.model} thì không`,
+  localUnavailable: 'Ở đây không phóng to bằng mô hình cục bộ được',
+  localNotListed: 'Kandinsky ImageSR không chạy được trên máy này',
+  localNotInstalled: (p: { name: string }) => `Chưa tải ${p.name}. Hãy tải trong Cài đặt › Mô hình › Phóng to ảnh, hoặc chọn mô hình khác.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR dựng lại chi tiết từ ảnh gốc: chữ nhỏ và khuôn mặt có thể thay đổi, độ sáng tạo càng cao càng rõ',
 };

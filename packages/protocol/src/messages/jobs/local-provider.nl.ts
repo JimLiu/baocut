@@ -40,6 +40,8 @@ export const nl: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `Deze Model Worker kan niet gebruiken: ${p.backend}-backend`,
   cannotSeparate: "Deze Model Worker kan nog geen lokale scheiding van stemmen en achtergrond uitvoeren met dit model",
   cannotGenerateImage: "Deze Model Worker kan nog geen lokale afbeeldingen genereren met dit model",
+  cannotUpscale: 'Deze Model Worker kan met dit model nog geen afbeeldingen lokaal vergroten',
+  upscaleOutputWrong: (p: { file: string }) => `De vergrote afbeelding is niet ${p.file} in staging`,
   cannotDiarize: "Deze Model Worker kan nog geen lokale sprekers identificeren",
   cannotTranscribe: "Deze Model Worker kan nog niet lokaal transcriberen met dit model",
   loadFailed: (p: { reason: string }) => `Het laden van het modelpakket is mislukt: ${p.reason}`,

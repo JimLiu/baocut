@@ -39,6 +39,8 @@ export const ru: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `Этот Model Worker не может использовать бэкенд ${p.backend}`,
   cannotSeparate: "Этот Model Worker пока не разделяет голос и фон локально с этой моделью",
   cannotGenerateImage: "Этот Model Worker пока не генерирует изображения локально с этой моделью",
+  cannotUpscale: 'Этот Model Worker пока не умеет локально увеличивать изображения этой моделью',
+  upscaleOutputWrong: (p: { file: string }) => `Увеличенное изображение — не ${p.file} в staging`,
   cannotDiarize: "Этот Model Worker пока не определяет говорящих локально",
   cannotTranscribe: "Этот Model Worker пока не расшифровывает локально с этой моделью",
   loadFailed: (p: { reason: string }) => `Ошибка загрузки пакета модели: ${p.reason}`,

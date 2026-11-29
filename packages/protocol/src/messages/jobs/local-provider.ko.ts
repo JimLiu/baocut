@@ -39,6 +39,8 @@ export const ko: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `이 Model Worker는 ${p.backend} 백엔드를 사용할 수 없습니다`,
   cannotSeparate: '이 Model Worker는 아직 이 모델로 로컬 보컬·배경음 분리를 실행할 수 없습니다',
   cannotGenerateImage: '이 Model Worker는 아직 이 모델로 로컬 이미지 생성을 할 수 없습니다',
+  cannotUpscale: '이 Model Worker는 아직 이 모델로 로컬에서 이미지를 확대할 수 없습니다',
+  upscaleOutputWrong: (p: { file: string }) => `확대 결과가 staging의 ${p.file}이(가) 아닙니다`,
   cannotDiarize: '이 Model Worker는 아직 로컬에서 화자를 식별할 수 없습니다',
   cannotTranscribe: '이 Model Worker는 아직 이 모델로 로컬 전사를 할 수 없습니다',
   loadFailed: (p: { reason: string }) => `모델 번들을 불러오지 못했습니다: ${p.reason}`,

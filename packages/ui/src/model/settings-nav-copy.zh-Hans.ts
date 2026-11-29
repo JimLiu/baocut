@@ -8,6 +8,7 @@ export const zhHans: SettingsNavMessages = {
     image: { label: '图像生成', description: '生成视频所需的图片和封面。' },
     sep: { label: '音源分离', description: '分离人声、伴奏和背景声。' },
     music: { label: '音乐生成', description: '在本机生成歌曲与视频配乐。' },
+    upscale: { label: '图片放大', description: '把图片放大或修画质，补出细节。只用这台电脑上的模型。' },
     vision: { label: '画面理解', description: '识别人像、说话人和画面内容，辅助智能裁剪。' },
   },
   page: { models: '模型', voices: '我的声音' },

@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const ptBR: JobsUpscaleImageMessages = {
   label: 'Ampliar imagem',
-  description: 'Amplia imagens de 2 a 4× neste computador (Real-ESRGAN, pesos do Upscayl, waifu2x ou Lanczos) ou as redesenha com um modelo de imagem: de arquivo para arquivo, a saída é PNG e não sobrescreve arquivos existentes.',
+  description: 'Amplia imagens de 2 a 4× neste computador (Real-ESRGAN, pesos do Upscayl, waifu2x, Kandinsky ImageSR ou Lanczos) ou as redesenha com um modelo de imagem: de arquivo para arquivo, a saída é PNG e não sobrescreve arquivos existentes.',
   stepProbe: 'Ler imagens',
   stepUpscale: 'Ampliar',
   stepVerify: 'Verificar a saída',
@@ -23,4 +23,12 @@ export const ptBR: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} desenha no máximo em ${p.size}, o que não ampliaria ${p.name}. Escolha um mecanismo local ou um modelo com tamanhos maiores.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: o modelo desenhou em ${p.size}; o restante da ampliação é interpolação Lanczos`,
   generativeRedraws: 'A ampliação generativa redesenha a imagem: detalhes, texto e rostos podem diferir do original',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} é ampliada primeiro ${p.peak}×, o que passaria de ${p.max} pixels por lado. Escolha outra escala ou reduza a imagem antes.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} passa de ${p.max} pixels por lado. Reduza-a antes.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `O modelo ${p.model} não amplia ${p.scale}×; ele aceita ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `Só o modelo kandinsky aceita creativity; ${p.model} não`,
+  localUnavailable: 'Ampliar com um modelo local não está disponível aqui',
+  localNotListed: 'O Kandinsky ImageSR não roda neste computador',
+  localNotInstalled: (p: { name: string }) => `${p.name} ainda não foi baixado. Baixe em Configurações › Modelos › Ampliação de imagens ou escolha outro modelo.`,
+  kandinskyRebuilds: 'O Kandinsky ImageSR reconstrói os detalhes a partir do original: textos pequenos e rostos podem mudar, mais ainda com criatividade alta',
 };

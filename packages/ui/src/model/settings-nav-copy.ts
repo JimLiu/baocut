@@ -23,6 +23,7 @@ const en = {
     image: { label: 'Image generation', description: 'Generate the images and covers your videos need.' },
     sep: { label: 'Source separation', description: 'Separate vocals, accompaniment and background sound.' },
     music: { label: 'Music generation', description: 'Generate songs and background music for your videos on this computer.' },
+    upscale: { label: 'Image upscaling', description: 'Upscale images and restore their quality, rebuilding detail. Only uses models on this computer.' },
     vision: { label: 'Visual understanding', description: 'Recognize people, speakers and what’s on screen to help with smart cropping.' },
   },
   page: { models: 'Models', voices: 'My voices' },

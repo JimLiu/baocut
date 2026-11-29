@@ -7,6 +7,7 @@ const outputWrong: Record<CheckSubject, string> = {
   image: 'モデルは動作しますが、描かれた画像が正しくありません',
   separate: 'モデルは動作しますが、声と背景を分離できませんでした',
   music: 'モデルは動作しますが、生成された音がほぼ無音です',
+  upscale: 'モデルは動作しますが、拡大した画像が正しくありません',
 };
 
 const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSentence> = {

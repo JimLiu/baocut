@@ -8,6 +8,7 @@ import TextIcon from '@react-spectrum/s2/icons/Text';
 import Transcript from '@react-spectrum/s2/icons/Transcript';
 import UnlinkHoriz from '@react-spectrum/s2/icons/UnlinkHoriz';
 import Visibility from '@react-spectrum/s2/icons/Visibility';
+import ZoomIn from '@react-spectrum/s2/icons/ZoomIn';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { categoryCapability } from '../model/models-cloud.ts';
 import { resolveModelsRoute } from '../model/models-route.ts';
@@ -39,6 +40,7 @@ export const CATEGORY_ICON: Record<ModelCategory, ComponentType> = {
   tts: AudioWave,
   llm: TextIcon,
   image: ImageIcon,
+  upscale: ZoomIn,
   music: MusicNote,
   sep: UnlinkHoriz,
   vision: Visibility,
@@ -46,7 +48,7 @@ export const CATEGORY_ICON: Record<ModelCategory, ComponentType> = {
 /** 页签的图标（page-settings.jsx 的 Tab 图标）。 */
 const PAGE_ICON: Record<ModelPage, ComponentType> = { models: AudioWave, voices: Microphone };
 
-/** 只有一种来源的类：文本生成只有 API 提供方的模型，音乐、人声分离、画面理解只有本机模型。 */
+/** 只有一种来源的类：文本生成只有 API 提供方的模型，音乐、人声分离、图片放大、画面理解只有本机模型。 */
 function onlySource(category: ModelCategory): 'local' | 'cloud' | null {
   if (category === 'llm') return 'cloud';
   return categoryCapability(category) ? null : 'local';

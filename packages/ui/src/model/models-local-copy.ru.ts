@@ -27,6 +27,7 @@ export const ru: ModelsLocalMessages = {
     image: "Изображение",
     separate: "Разделение",
     music: 'Музыка',
+    upscale: 'Увеличение',
     diarize: "Разделение говорящих",
     embed: "Семантический индекс",
   },

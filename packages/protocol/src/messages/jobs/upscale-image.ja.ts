@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const ja: JobsUpscaleImageMessages = {
   label: '画像の高解像度化',
-  description: 'このコンピュータの Real-ESRGAN、Upscayl の重み、waifu2x、Lanczos で画像を 2〜4 倍に拡大するか、画像モデルで描き直します。ファイルからファイルへ、出力は PNG で、既存のファイルは上書きしません。',
+  description: 'このコンピュータの Real-ESRGAN、Upscayl の重み、waifu2x、Kandinsky ImageSR、Lanczos で画像を 2〜4 倍に拡大するか、画像モデルで描き直します。ファイルからファイルへ、出力は PNG で、既存のファイルは上書きしません。',
   stepProbe: '画像を読み込む',
   stepUpscale: '拡大',
   stepVerify: '出力を検証',
@@ -23,4 +23,12 @@ export const ja: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} の最大出力は ${p.size} で、${p.name} を拡大できません。ローカルのエンジンか、より大きなサイズを出せるモデルを選んでください。`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}：モデルは ${p.size} で描画し、残りの拡大は Lanczos 補間です`,
   generativeRedraws: '生成 AI による拡大は描き直しです。細部、文字、顔が元の画像と異なることがあります',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} はいったん ${p.peak} 倍に拡大するため、辺が ${p.max} ピクセルを超えます。別の倍率にするか、先に画像を縮小してください。`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} は辺が ${p.max} ピクセルを超えています。先に縮小してください。`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `${p.model} モデルは ${p.scale} 倍に拡大できません（使えるのは ${p.scales}）`,
+  creativityOnly: (p: { model: string }) => `creativity を受け付けるのは kandinsky モデルだけです。${p.model} は受け付けません`,
+  localUnavailable: 'ここではローカルモデルによる拡大を使えません',
+  localNotListed: 'Kandinsky ImageSR はこのコンピュータでは動きません',
+  localNotInstalled: (p: { name: string }) => `${p.name} はまだダウンロードされていません。設定 › モデル › 画像の拡大 でダウンロードするか、別のモデルを選んでください。`,
+  kandinskyRebuilds: 'Kandinsky ImageSR は元の画像から細部を作り直します。小さな文字や顔が変わることがあり、クリエイティビティが高いほど目立ちます',
 };

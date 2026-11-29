@@ -31,6 +31,7 @@ export const fr: ModelsLocalMessages = {
     image: "Images",
     separate: "Séparation",
     music: 'Musique',
+    upscale: 'Agrandir',
     diarize: "Diarisation des locuteurs",
     embed: "Index sémantique",
   } as Record<ModelBundleStatus['capability'], string>,

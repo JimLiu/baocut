@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const fr: JobsUpscaleImageMessages = {
   label: 'Agrandir une image',
-  description: 'Agrandit les images de 2 à 4× sur cet ordinateur (Real-ESRGAN, poids Upscayl, waifu2x ou Lanczos) ou les redessine avec un modèle d’image : de fichier à fichier, sortie en PNG, sans écraser les fichiers existants.',
+  description: 'Agrandit les images de 2 à 4× sur cet ordinateur (Real-ESRGAN, poids Upscayl, waifu2x, Kandinsky ImageSR ou Lanczos) ou les redessine avec un modèle d’image : de fichier à fichier, sortie en PNG, sans écraser les fichiers existants.',
   stepProbe: 'Lire les images',
   stepUpscale: 'Agrandir',
   stepVerify: 'Vérifier la sortie',
@@ -23,4 +23,12 @@ export const fr: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} dessine au plus en ${p.size}, ce qui n’agrandirait pas ${p.name}. Choisissez un moteur local ou un modèle aux tailles plus grandes.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name} : le modèle l’a dessinée en ${p.size} ; le reste de l’agrandissement est une interpolation Lanczos`,
   generativeRedraws: 'L’agrandissement génératif redessine l’image : les détails, le texte et les visages peuvent différer de l’original',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} est d’abord agrandie ${p.peak}×, ce qui dépasserait ${p.max} pixels de côté. Choisissez une autre échelle ou réduisez d’abord l’image.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} dépasse ${p.max} pixels de côté. Réduisez-la d’abord.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `Le modèle ${p.model} ne peut pas agrandir ${p.scale}× ; il accepte ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `Seul le modèle kandinsky accepte creativity ; ${p.model} ne l’accepte pas`,
+  localUnavailable: 'L’agrandissement avec un modèle local n’est pas disponible ici',
+  localNotListed: 'Kandinsky ImageSR ne fonctionne pas sur cet ordinateur',
+  localNotInstalled: (p: { name: string }) => `${p.name} n’est pas encore téléchargé. Téléchargez-le dans Réglages › Modèles › Agrandissement d’images, ou choisissez un autre modèle.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR reconstruit les détails à partir de l’original : le petit texte et les visages peuvent changer, d’autant plus que la créativité est élevée',
 };

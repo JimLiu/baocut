@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const de: JobsUpscaleImageMessages = {
   label: 'Bild hochskalieren',
-  description: 'Vergrößert Bilder auf diesem Computer um das 2- bis 4-Fache (Real-ESRGAN, Upscayl-Gewichte, waifu2x oder Lanczos) oder lässt sie von einem Bildmodell neu zeichnen: Datei zu Datei, Ausgabe als PNG, vorhandene Dateien werden nicht überschrieben.',
+  description: 'Vergrößert Bilder auf diesem Computer um das 2- bis 4-Fache (Real-ESRGAN, Upscayl-Gewichte, waifu2x, Kandinsky ImageSR oder Lanczos) oder lässt sie von einem Bildmodell neu zeichnen: Datei zu Datei, Ausgabe als PNG, vorhandene Dateien werden nicht überschrieben.',
   stepProbe: 'Bilder lesen',
   stepUpscale: 'Hochskalieren',
   stepVerify: 'Ausgabe prüfen',
@@ -23,4 +23,12 @@ export const de: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} zeichnet höchstens in ${p.size}; damit würde ${p.name} nicht größer. Wählen Sie eine lokale Engine oder ein Modell mit größeren Formaten.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: Das Modell hat es in ${p.size} gezeichnet; der Rest der Vergrößerung ist Lanczos-Interpolation`,
   generativeRedraws: 'Generatives Vergrößern zeichnet das Bild neu: Details, Text und Gesichter können vom Original abweichen',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} wird zuerst um das ${p.peak}-Fache vergrößert und wäre dann pro Seite größer als ${p.max} Pixel. Wähle einen anderen Faktor oder verkleinere das Bild vorher.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} ist pro Seite größer als ${p.max} Pixel. Verkleinere es zuerst.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `Das Modell ${p.model} kann nicht um das ${p.scale}-Fache vergrößern; möglich sind ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `Nur das Modell kandinsky nimmt creativity an; ${p.model} nicht`,
+  localUnavailable: 'Vergrößern mit einem lokalen Modell ist hier nicht verfügbar',
+  localNotListed: 'Kandinsky ImageSR läuft auf diesem Computer nicht',
+  localNotInstalled: (p: { name: string }) => `${p.name} ist noch nicht heruntergeladen. Lade es unter Einstellungen › Modelle › Bildvergrößerung herunter oder wähle ein anderes Modell.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR rekonstruiert Details aus dem Original: Kleine Schrift und Gesichter können sich ändern, umso mehr, je höher die Kreativität ist',
 };

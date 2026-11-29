@@ -32,7 +32,7 @@ export function localMusicModels(view: ModelCapabilitiesView | null): Map<string
 }
 
 /**
- * 模型包属于哪一类：转写、对齐与说话人区分都是语音识别，合成是语音合成，文生图是图像生成，分离是音源分离。文本嵌入（`embed`）
+ * 模型包属于哪一类：转写、对齐与说话人区分都是语音识别，合成是语音合成，文生图是图像生成，图片放大是图片放大，分离是音源分离。文本嵌入（`embed`）
  * 不在模型分类里（它属于设置里的「语义索引」），是 `null`：模型页的列表不列它。
  */
 export function bundleCategory(bundle: Pick<ModelBundleStatus, 'capability'>): ModelCategory | null {
@@ -49,6 +49,8 @@ export function bundleCategory(bundle: Pick<ModelBundleStatus, 'capability'>): M
       return 'music';
     case 'separate':
       return 'sep';
+    case 'upscale':
+      return 'upscale';
     case 'embed':
       return null;
   }

@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const ru: JobsUpscaleImageMessages = {
   label: 'Увеличение изображения',
-  description: 'Увеличивает изображения в 2–4 раза на этом компьютере (Real-ESRGAN, веса Upscayl, waifu2x или Lanczos) или перерисовывает их моделью изображений: из файла в файл, результат в PNG, существующие файлы не перезаписываются.',
+  description: 'Увеличивает изображения в 2–4 раза на этом компьютере (Real-ESRGAN, веса Upscayl, waifu2x, Kandinsky ImageSR или Lanczos) или перерисовывает их моделью изображений: из файла в файл, результат в PNG, существующие файлы не перезаписываются.',
   stepProbe: 'Чтение изображений',
   stepUpscale: 'Увеличение',
   stepVerify: 'Проверка результата',
@@ -23,4 +23,12 @@ export const ru: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} рисует не больше ${p.size}, так что ${p.name} не увеличится. Выберите локальный движок или модель с бо́льшими размерами.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: модель нарисовала его в ${p.size}; остальное увеличение — интерполяция Lanczos`,
   generativeRedraws: 'Генеративное увеличение перерисовывает изображение: детали, текст и лица могут отличаться от оригинала',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} сначала увеличивается в ${p.peak} раза, и сторона превысит ${p.max} пикселей. Выберите другой масштаб или сначала уменьшите изображение.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `У ${p.name} сторона больше ${p.max} пикселей. Сначала уменьшите изображение.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `Модель ${p.model} не увеличивает в ${p.scale} раза; доступно: ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `creativity принимает только модель kandinsky; ${p.model} — нет`,
+  localUnavailable: 'Увеличение локальной моделью здесь недоступно',
+  localNotListed: 'Kandinsky ImageSR не работает на этом компьютере',
+  localNotInstalled: (p: { name: string }) => `${p.name} ещё не скачана. Скачайте её в разделе Настройки › Модели › Увеличение изображений или выберите другую модель.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR заново восстанавливает детали по оригиналу: мелкий текст и лица могут измениться, тем сильнее, чем выше креативность',
 };

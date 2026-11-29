@@ -7,6 +7,7 @@ const outputWrong: Record<CheckSubject, string> = {
   image: '模型可以執行，但繪製出的圖片不正確',
   separate: '模型可以執行，但沒有把人聲和背景分開',
   music: '模型可以執行，但生成的結果幾乎是靜音',
+  upscale: '模型可以執行，但放大出來的圖不對',
 };
 
 const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSentence> = {

@@ -27,6 +27,7 @@ export const ko: ModelsLocalMessages = {
     image: '이미지',
     separate: '분리',
     music: '음악',
+    upscale: '이미지 확대',
     diarize: '화자 구분',
     embed: '의미 색인',
   },

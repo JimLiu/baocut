@@ -4,17 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { upscaleNeedsResize, upscalePeakScale, type JobRecord, type UpscaleImageSummary } from '@baocut/protocol';
+import { RpcError, upscaleKandinskyTiles, upscaleNeedsResize, upscalePeakScale, upscaleTooLarge, type JobRecord, type UpscaleImageSummary } from '@baocut/protocol';
 import type { JobManager } from '../job-manager.ts';
 import { testJobManager } from '../testing/pipeline-jobs.ts';
 import { parseImageHeader } from './image-header.ts';
 import { PipelineRunner } from './pipeline-runner.ts';
-import { parseUpscaleImageParams, upscaleImagePipeline, upscaleModelSize, type ImageUpscaler, type UpscaleTool } from './upscale-image.ts';
+import { parseUpscaleImageParams, upscaleImagePipeline, upscaleModelSize, type ImageUpscaler, type LocalUpscaler, type UpscaleTool } from './upscale-image.ts';
 
 /**
  * 图片超分（架构设计 §7.9）：假的 Real-ESRGAN 与 waifu2x（同一个 Node 脚本，按 -s 写出放大后的纯色 PNG）、假的 Upscayl 权重包目录
- * 与假的生图模型跑整条流程。参数、倍数与权重、输出的名字与尺寸、工具失败与输出尺寸不对；要缩小、插值与生成式放大的几条要真实的
- * ffmpeg，没有时跳过。
+ * 与假的生图模型跑整条流程，假的本机模型包（`kandinsky`，按倍数写出纯色 PNG）跑本机模型的那条。参数、倍数与权重、输出的名字与
+ * 尺寸、工具失败与输出尺寸不对；要缩小、插值与生成式放大的几条要真实的 ffmpeg，没有时跳过。
  */
 
 const hasFfmpeg = (() => {
@@ -147,6 +147,40 @@ describe('超分参数', () => {
     expect(upscaleModelSize(sizes, 600, 290, 4)?.size).toBe('4096x2048');
     expect(upscaleModelSize(sizes, 3000, 3000, 4)?.size).toBe('4096x4096');
     expect(upscaleModelSize(['auto'], 300, 300, 4)).toBeNull();
+  });
+
+  it('kandinsky 收 1 倍与创意（默认 4）；别的模型给 1 倍或创意、创意越界都拒绝', () => {
+    expect(parseUpscaleImageParams({ inputs: ['/a.png'], model: 'kandinsky' })).toEqual({ inputs: ['/a.png'], scale: 4, model: 'kandinsky', creativity: 4 });
+    expect(parseUpscaleImageParams({ inputs: ['/a.png'], model: 'kandinsky', scale: 1, creativity: 0 })).toMatchObject({ scale: 1, creativity: 0 });
+    for (const bad of [
+      { inputs: ['/a.png'], scale: 1 },
+      { inputs: ['/a.png'], model: 'anime', scale: 1 },
+      { inputs: ['/a.png'], creativity: 2 },
+      { inputs: ['/a.png'], model: 'kandinsky', creativity: 9 },
+      { inputs: ['/a.png'], model: 'kandinsky', creativity: 1.5 },
+      { inputs: ['/a.png'], model: 'kandinsky', localBundle: 'x@mlx' },
+    ]) {
+      expect(() => parseUpscaleImageParams(bad)).toThrow(expect.objectContaining({ code: 'invalid-request' }));
+    }
+  });
+
+  it('kandinsky 的原生倍数 1、2、4，3 倍放大 4 倍再缩小；块数按 1024 的输出块、25% 重叠，上限按峰值倍数 8192', () => {
+    expect([1, 2, 3, 4].map((s) => [upscaleNeedsResize('kandinsky', s as 1), upscalePeakScale('kandinsky', s as 1)])).toEqual([
+      [false, 1],
+      [false, 2],
+      [true, 4],
+      [false, 4],
+    ]);
+    // 一块的输入边长是 1024 / 峰值倍数：小图一块；4 倍时 256 一块、步长 192。
+    expect(upscaleKandinskyTiles(4, { width: 100, height: 80 })).toBe(1);
+    expect(upscaleKandinskyTiles(4, { width: 256, height: 256 })).toBe(1);
+    expect(upscaleKandinskyTiles(4, { width: 448, height: 256 })).toBe(2);
+    expect(upscaleKandinskyTiles(3, { width: 448, height: 448 })).toBe(4);
+    expect(upscaleKandinskyTiles(1, { width: 1024, height: 1024 })).toBe(1);
+    expect(upscaleTooLarge('kandinsky', 3, { width: 2048, height: 10 })).toBe(false);
+    expect(upscaleTooLarge('kandinsky', 3, { width: 2049, height: 10 })).toBe(true);
+    expect(upscaleTooLarge('kandinsky', 1, { width: 8193, height: 10 })).toBe(true);
+    expect(upscaleTooLarge('anime', 4, { width: 4096, height: 10 })).toBe(false);
   });
 });
 
@@ -390,5 +424,148 @@ describe('图片超分（假 Real-ESRGAN）', () => {
       details: { code: 'UPSCALE_MODEL_UNSUPPORTED' },
     });
     expect(requests).toEqual([]);
+  });
+});
+
+describe('图片超分（假的本机模型包）', () => {
+  let dir: string;
+  let jobs: JobManager;
+  let runner: PipelineRunner;
+  let calls: Array<{ image: string; factor: number; creativity: number; bundleId: string }>;
+  let installed: boolean;
+  let failWith: Error | null;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-upscale-local-'));
+    await fs.mkdir(path.join(dir, 'in'));
+    calls = [];
+    installed = true;
+    failWith = null;
+    // 假的本机超分：没装时按 Runtime 的形状拒绝；放大时报两块进度，按倍数写一张纯色 PNG 到给的目录。
+    const local: LocalUpscaler = {
+      prepare: async (family) => {
+        expect(family).toBe('kandinsky-image-sr');
+        if (!installed) throw new RpcError('conflict', 'not installed', { code: 'MODEL_NOT_INSTALLED', bundleId: 'kandinsky-image-sr-2.0@mlx' });
+        return { bundleId: 'kandinsky-image-sr-2.0@mlx', device: 'gpu' };
+      },
+      resources: () => ({ demand: {} }),
+      upscale: async (request) => {
+        if (failWith) throw failWith;
+        const header = parseImageHeader(await fs.readFile(request.image))!;
+        calls.push({ image: request.image, factor: request.factor, creativity: request.creativity, bundleId: request.bundleId });
+        request.onProgress(1, 2);
+        request.onProgress(2, 2);
+        const file = path.join(request.staging, 'upscaled.png');
+        await fs.writeFile(file, png(header.width! * request.factor, header.height! * request.factor));
+        return { file, width: header.width! * request.factor, height: header.height! * request.factor, workerVersion: '0.9.0' };
+      },
+    };
+    jobs = testJobManager(path.join(dir, 'home'));
+    await jobs.open();
+    runner = new PipelineRunner({
+      jobs,
+      stagingDir: path.join(dir, 'home', 'staging'),
+      definitions: [
+        upscaleImagePipeline({
+          tool: async (name) => {
+            throw Object.assign(new Error(`not installed: ${name}`), { code: 'conflict' });
+          },
+          ffmpeg,
+          local,
+          saveDirectory: () => path.join(dir, 'saved'),
+        }),
+      ],
+    });
+    await runner.open();
+  });
+
+  afterEach(async () => {
+    await runner.idle();
+    await jobs.shutdown();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  async function input(name: string, width = 8, height = 6): Promise<string> {
+    const file = path.join(dir, 'in', name);
+    await fs.writeFile(file, png(width, height));
+    return file;
+  }
+
+  async function upscale(params: Record<string, unknown>): Promise<JobRecord> {
+    const { jobId } = await runner.start({ pipeline: 'upscale-image', params }, { kind: 'connection', id: 'c' });
+    await jobs.settled(jobId);
+    await runner.idle();
+    return jobs.inspect(jobId);
+  }
+
+  it('2 倍与 1 倍：交给模型包的原生倍数与创意，执行者是 Model Worker 与模型包，1 倍的名字是 enhanced，带上会改动内容的提醒', async () => {
+    const a = await input('a.png');
+    const record = await upscale({ inputs: [a], model: 'kandinsky', scale: 2, creativity: 6 });
+    expect(record).toMatchObject({ state: 'completed', providerId: 'local', modelId: 'kandinsky-image-sr-2.0@mlx' });
+    const summary = record.pipeline!.summary as unknown as UpscaleImageSummary;
+    expect(summary.executor).toMatchObject({
+      engine: 'kandinsky',
+      tool: 'model-worker',
+      version: '0.9.0',
+      weights: 'Kandinsky-ImageSR-2.0',
+      resize: null,
+      model: { providerId: 'local', modelId: 'kandinsky-image-sr-2.0@mlx' },
+      creativity: 6,
+    });
+    expect(summary.files).toEqual([path.join(dir, 'saved', 'a-upscaled-2x.png')]);
+    expect(summary.warnings).toHaveLength(1);
+    expect(parseImageHeader(await fs.readFile(summary.files[0]!))).toMatchObject({ width: 16, height: 12 });
+    expect(calls).toEqual([{ image: a, factor: 2, creativity: 6, bundleId: 'kandinsky-image-sr-2.0@mlx' }]);
+
+    const same = await upscale({ inputs: [a], model: 'kandinsky', scale: 1, outDir: path.join(dir, 'out') });
+    const enhanced = same.pipeline!.summary as unknown as UpscaleImageSummary;
+    expect(enhanced.files).toEqual([path.join(dir, 'out', 'a-enhanced.png')]);
+    expect(enhanced.executor.creativity).toBe(4);
+    expect(parseImageHeader(await fs.readFile(enhanced.files[0]!))).toMatchObject({ width: 8, height: 6 });
+    expect(calls[1]).toMatchObject({ factor: 1, creativity: 4 });
+    // 每张图自己的 Worker 目录用完就删。
+    expect((await fs.readdir(path.join(dir, 'home', 'staging'), { recursive: true })).filter((f) => String(f).includes('local-'))).toEqual([]);
+  });
+
+  it.skipIf(!hasFfmpeg)('3 倍：模型包放大 4 倍，ffmpeg 缩到目标尺寸', async () => {
+    const a = await input('a.png', 10, 4);
+    const record = await upscale({ inputs: [a], model: 'kandinsky', scale: 3, outDir: path.join(dir, 'out') });
+    expect(record.state).toBe('completed');
+    const summary = record.pipeline!.summary as unknown as UpscaleImageSummary;
+    expect(summary.executor.resize).toMatchObject({ tool: 'ffmpeg' });
+    expect(calls[0]).toMatchObject({ factor: 4 });
+    expect(parseImageHeader(await fs.readFile(path.join(dir, 'out', 'a-upscaled-3x.png')))).toMatchObject({ width: 30, height: 12 });
+  });
+
+  it('启动时拒绝：模型包没下载（带补救原样转出）、峰值倍数下超过 8192；放大失败时步骤失败、不留下输出', async () => {
+    const a = await input('a.png');
+    installed = false;
+    await expect(runner.start({ pipeline: 'upscale-image', params: { inputs: [a], model: 'kandinsky' } }, { kind: 'connection', id: 'c' })).rejects.toMatchObject({
+      code: 'conflict',
+      details: { code: 'MODEL_NOT_INSTALLED' },
+    });
+    installed = true;
+    const wide = await input('wide.png', 2049, 2);
+    await expect(
+      runner.start({ pipeline: 'upscale-image', params: { inputs: [wide], model: 'kandinsky', scale: 3 } }, { kind: 'connection', id: 'c' }),
+    ).rejects.toMatchObject({ details: { code: 'UPSCALE_OUTPUT_TOO_LARGE' } });
+    expect(calls).toEqual([]);
+    failWith = new Error('worker crashed');
+    const out = path.join(dir, 'out');
+    const failed = await upscale({ inputs: [a], model: 'kandinsky', scale: 2, outDir: out });
+    expect(failed.state).toBe('failed');
+    expect(await fs.readdir(out)).toEqual([]);
+  });
+
+  it('没有接本机模型时（目录生成）启动就拒绝', async () => {
+    const bare = new PipelineRunner({
+      jobs,
+      stagingDir: path.join(dir, 'home', 'staging2'),
+      definitions: [upscaleImagePipeline({ tool: async () => ({ command: 'x', version: '1' }), ffmpeg, saveDirectory: () => dir })],
+    });
+    await bare.open();
+    await expect(
+      bare.start({ pipeline: 'upscale-image', params: { inputs: [await input('a.png')], model: 'kandinsky' } }, { kind: 'connection', id: 'c' }),
+    ).rejects.toMatchObject({ details: { code: 'UPSCALE_MODEL_UNSUPPORTED' } });
   });
 });

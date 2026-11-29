@@ -5,6 +5,7 @@ const outputWrong: Record<CheckSubject, string> = {
  image: 'El modelo se ejecuta, pero la imagen que dibuja no es correcta',
  separate: 'El modelo se ejecuta, pero no separó la voz del fondo',
  music: 'El modelo se ejecuta, pero lo que genera es casi silencio',
+ upscale: 'El modelo se ejecuta, pero la imagen ampliada no es correcta',
 };
 export const es: ModelCheckMessages = {
  label: { check: 'Comprobar', checkFull: 'Comprobar modelo', recheck: 'Comprobar de nuevo', repair: 'Reparar…', repairSub: 'Solo vuelve a descargar los archivos dañados', details: 'Detalles técnicos', hideDetails: 'Ocultar detalles técnicos', copy: 'Copiar detalles técnicos', copied: 'Detalles técnicos copiados', copyFailed: 'No se pudo copiar. Selecciona el texto de arriba y cópialo tú.', cancel: 'Cancelar', retry: 'Reintentar', pickRef: 'Elegir otra grabación…', useSample: 'Usar grabación de muestra' },

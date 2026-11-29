@@ -44,6 +44,8 @@ export {
   type LocalProviderOptions,
   type LocalSeparateOutcome,
   type LocalSeparateRun,
+  type LocalUpscaleOutcome,
+  type LocalUpscaleRun,
   type ProcessResources,
 } from './local-provider.ts';
 export { localDubSeparator, type LocalDubSeparatorOptions } from './pipelines/dub-separator.ts';
@@ -155,6 +157,7 @@ export {
   upscaleImagePipeline,
   upscaleModelSize,
   type ImageUpscaler,
+  type LocalUpscaler,
   type UpscaleImageDeps,
   type UpscaleTool,
 } from './pipelines/upscale-image.ts';

@@ -28,6 +28,7 @@ describe('modelsNavTargets', () => {
       'tts/voices',
       'llm/models',
       'image/models',
+      'upscale/models',
       'music/models',
       'sep/models',
       'vision/models',

@@ -22,6 +22,7 @@ const en = {
   bundleInUse: 'The model package is in use. Delete it after the tasks finish or are cancelled',
   diarizationNoCheck:
     "The speaker diarization model package has no check of its own: it's used together with the recognition model package when transcribing",
+  upscaleNoCheck: "The image upscaling model package has no check of its own: upscale an image with it in the Upscale image tool",
   bundleUnavailable: "The model package isn't available right now",
   installFailed: 'Something went wrong while installing the model',
   noSuchBundle: (p: { bundleId: string }) => `No model package: ${p.bundleId}`,

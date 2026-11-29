@@ -8,6 +8,7 @@ export const ptBR: RcModelsMessages = {
   bundleInUse: "Pacote de modelo em uso. Exclua após as tarefas terminarem ou serem canceladas",
   diarizationNoCheck:
     "O pacote de diarização não tem teste próprio; é usado junto ao pacote de reconhecimento na transcrição",
+  upscaleNoCheck: "O pacote de ampliação de imagens não tem teste próprio; amplie uma imagem com ele na ferramenta Ampliar imagem",
   bundleUnavailable: "Pacote de modelo indisponível agora",
   installFailed: "Ocorreu um problema ao instalar o modelo",
   noSuchBundle: (p: { bundleId: string }) => `Sem pacote de modelo: ${p.bundleId}`,

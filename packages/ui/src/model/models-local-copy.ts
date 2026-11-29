@@ -45,6 +45,7 @@ const en = {
     image: 'Image',
     separate: 'Separate',
     music: 'Music',
+    upscale: 'Upscale',
     diarize: 'Speaker diarization',
     embed: 'Semantic index',
   } as Record<ModelBundleStatus['capability'], string>,

@@ -29,7 +29,7 @@ use anyhow::bail;
 use candle_core::{Device, IndexOp, Tensor};
 use serde_json::{Value, json};
 
-use super::{Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedSeparation, ModelPhase, PhaseCallback, RunMode};
+use super::{Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedSeparation, LoadedUpscale, ModelPhase, PhaseCallback, RunMode};
 use crate::bundle::{FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, VerifiedBundle, VerifiedFiles};
 use crate::pressure::{self, MemoryPressure};
 use crate::protocol::{BackendStatus, ErrorBody, MemorySnapshot, codes, transcription_not_wired};
@@ -209,6 +209,25 @@ impl Backend for CandleBackend {
         let engine = crate::image::qwen_image::candle::QwenImage::load(files, device).map_err(|error| load_failed("image", &error))?;
         Ok(LoadedImage {
             engine: Box::new(engine),
+            load_ms: started.elapsed().as_millis() as u64,
+            resident_bytes: process_resident_bytes(),
+            memory,
+        })
+    }
+
+    /// 放大（Kandinsky ImageSR）：与 MLX 读同一个模型包，DiT 与 VAE 常驻到卸载（CPU 上 f32 约 16 GB，CUDA 上 bf16 约 8 GB）。
+    fn load_upscale(&self, bundle: &VerifiedBundle, phase: &mut PhaseCallback<'_>) -> Result<LoadedUpscale, ErrorBody> {
+        let device = check_device(bundle)?;
+        let Some(files) = &bundle.upscale else {
+            // backend::load 已经检查过；这里只为类型。
+            return Err(ErrorBody::new(codes::MODEL_UNSUPPORTED, "the bundle needs an upscale component"));
+        };
+        phase(ModelPhase::LoadingWeights, Some(files.family.as_str()));
+        let started = Instant::now();
+        let model = crate::image::kandinsky_sr::candle::KandinskySr::load(files, device).map_err(|error| load_failed("upscale", &error))?;
+        let config = model.config().clone();
+        Ok(LoadedUpscale {
+            engine: Box::new(crate::image::upscale::Kandinsky::new(model, config)),
             load_ms: started.elapsed().as_millis() as u64,
             resident_bytes: process_resident_bytes(),
             memory,

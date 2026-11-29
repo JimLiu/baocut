@@ -75,6 +75,13 @@ const IMAGE_TURBO_HUB =
 const MUSIC_PINNED_HUB =
   "Sizes and the sha256 of the two GGUF files come from the download source's LFS records at this revision; the four sidecar files were streamed from the download source at this revision and hashed; no local install or inference in this repo";
 
+/**
+ * 本地图片放大（Kandinsky ImageSR 2.0）：四个文件按这个版本下载后计算大小与 sha256，并用同一份文件跑过 MLX 与 candle 的对拍（对上游 Python
+ * 的输出 PSNR > 30 dB）。仓库里的说明、`model_index.json` 与 `SOURCE.json` 不下载（Worker 只读 `transformer/` 与 `vae/`）。
+ */
+const UPSCALE_LOCAL =
+  'Sizes and sha256 computed from a download of this revision; the same files were run through the MLX and candle ports against the upstream Python output (PSNR above 30 dB); README, model_index.json and SOURCE.json are not downloaded';
+
 export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
   {
     repo: 'aufklarer/Qwen3-ASR-0.6B-MLX-4bit',
@@ -608,6 +615,19 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     ],
     estimatedBytes: 17728480974,
     provenance: IMAGE_TURBO_HUB,
+  },
+  // ---- 本地图片放大（upscale-bundles.ts）：只下载 DiT 与 VAE ----
+  {
+    repo: 'kandinskylab/Kandinsky-ImageSR-2.0',
+    revision: 'a4c0b6cdb9456c7dca23771303d5059d8b610807',
+    files: [
+      { path: 'transformer/config.json', size: 737, sha256: '6ea93df1a9e2279ca858862bbe1b03b1c3fa4568c1c26961022005b0b550bf9f' },
+      { path: 'transformer/diffusion_pytorch_model.safetensors', size: 7929931224, sha256: 'ec04f8d456b197bb0281d0ea7bb263f096d4ba3899233fa5c2ff8aceea8796af' },
+      { path: 'vae/config.json', size: 824, sha256: 'd37d708148a6d63f00080f2e9ab67904de8a52cb75b2601b1ca9dbd3674850a1' },
+      { path: 'vae/diffusion_pytorch_model.safetensors', size: 167666902, sha256: 'f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3' },
+    ],
+    estimatedBytes: 8097599687,
+    provenance: UPSCALE_LOCAL,
   },
   // ---- 本地音乐生成（music-bundles.ts）：只下载 Q8 主模型、F16 VAE 与配置文件 ----
   {

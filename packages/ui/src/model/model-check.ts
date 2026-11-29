@@ -272,11 +272,12 @@ export type CheckRoute = 'test' | 'enable-then-test' | null;
 const USABLE: readonly ModelBundleStatus['state'][] = ['installed', 'loading', 'ready', 'busy', 'unloading'];
 
 /**
- * 这类模型包有没有检查：「说话人区分」（`capability: 'diarize'`）自己不跑任务、不加载 Worker，`models.test` 以 `unsupported` 拒绝，
- * 行上与 ⋯ 里都不给「检查」（设计稿 settings-local.jsx 的模型包那一行）。
+ * 这类模型包有没有检查：「说话人区分」（`capability: 'diarize'`）自己不跑任务、不加载 Worker；图片放大（`capability: 'upscale'`，
+ * Kandinsky ImageSR）没有固定样本的自检。两者 `models.test` 都以 `unsupported` 拒绝，行上与 ⋯ 里都不给「检查」（设计稿
+ * settings-local.jsx 的模型包那一行）。
  */
 export function hasCheck(bundle: Pick<ModelBundleStatus, 'capability'>): boolean {
-  return bundle.capability !== 'diarize';
+  return bundle.capability !== 'diarize' && bundle.capability !== 'upscale';
 }
 
 export function checkRoute(bundle: ModelBundleStatus): CheckRoute {

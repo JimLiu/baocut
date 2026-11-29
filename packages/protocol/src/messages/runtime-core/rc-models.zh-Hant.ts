@@ -5,6 +5,7 @@ export const zhHant: RcModelsMessages = {
   sizeChanged: '要下載的位元組數已變更，請依新的計畫重新確認',
   bundleInUse: '模型套件正在使用中。請在任務結束或取消後再刪除',
   diarizationNoCheck: '說話者區分模型套件沒有獨立的檢查：它會在轉錄時與辨識模型套件一起使用',
+  upscaleNoCheck: '圖片放大模型套件沒有獨立的檢查：在「圖片超解析」工具裡用它放大一張圖試試',
   bundleUnavailable: '模型套件目前無法使用',
   installFailed: '安裝模型時發生錯誤',
   noSuchBundle: (p) => `沒有這個模型套件：${p.bundleId}`,

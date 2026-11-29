@@ -7,6 +7,7 @@ export const es: SettingsNavMessages = {
  image: { label: 'Generación de imágenes', description: 'Genera las imágenes y portadas que necesitan tus vídeos.' },
  sep: { label: 'Separación de fuentes', description: 'Separa voces, acompañamiento y sonido de fondo.' },
  music: { label: 'Generación de música', description: 'Genera canciones y música de fondo para tus vídeos en este equipo.' },
+ upscale: { label: 'Ampliación de imágenes', description: 'Amplía imágenes y mejora su calidad reconstruyendo el detalle. Solo usa modelos de este ordenador.' },
  vision: { label: 'Comprensión visual', description: 'Reconoce personas, hablantes y lo que hay en pantalla para ayudar con el recorte inteligente.' },
  },
  page: { models: 'Modelos', voices: 'Mis voces' },

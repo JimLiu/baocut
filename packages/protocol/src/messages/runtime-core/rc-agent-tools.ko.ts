@@ -156,6 +156,7 @@ export const ko: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `오디오(파일 ${p.count}개)를 ${p.model}(으)로 ${p.stems}개 트랙으로 분리하고 WAV를 ${p.dir}에 저장`,
   installUpscalerSummary: (p) => `이미지를 확대하기 위해 ${p.url}에서 ${p.tool} ${p.version}(${p.size}, ${p.license}) 설치`,
   upscaleSummary: (p) => `${p.executor}(으)로 이미지(${p.count}개)를 ${p.scale}배 확대하고 PNG를 ${p.dir}에 저장`,
+  enhanceSummary: (p) => `${p.executor}(으)로 이미지(${p.count}개)를 같은 크기로 화질 개선하고 PNG를 ${p.dir}에 저장`,
   imageEditSummary: (p) => `${p.tool}: 이미지(${p.count}개)를 ${p.executor}(으)로 처리하고 PNG를 ${p.dir}에 저장`,
   imageEditDefaultModel: '기본 이미지 모델',
   upscaleGenerativeSummary: (p) => `이미지(${p.count}개)를 ${p.model}에 보내 ${p.scale}배 크기로 다시 그리고 PNG를 ${p.dir}에 저장`,

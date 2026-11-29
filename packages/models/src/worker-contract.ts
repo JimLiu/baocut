@@ -37,6 +37,8 @@ export type ModelFamily =
   | 'htdemucs-ft'
   // 本地文生图（§4.2）：Qwen-Image-2.1（文本编码器、DiT、VAE 与分词表同在一个 `image` 组件里）。
   | 'qwen-image'
+  /** 本地图片放大（§4.2）：Kandinsky ImageSR 2.0（一步 DiT 与 FLUX VAE 同在一个 `upscale` 组件里）。 */
+  | 'kandinsky-image-sr'
   /**
    * 添加的 audio.cpp 模型（`tts` 或 `music` 组件，架构设计 §6.3「添加 audio.cpp 模型」）：任意一个 audio.cpp 模型族的 GGUF，族名在
    * 模型包的合成或音乐特性里。由 audio.cpp 引擎执行，不交给 Model Worker。
@@ -53,7 +55,7 @@ export type ModelFamily =
   | 'litertlm-runtime';
 /**
  * `asr` / `vad` / `aligner` / `speaker` / `segmentation` / `tokenizer` 是识别的组件；`tts` 是语音合成的组件（§4.1，audio.cpp 的 GGUF，
- * 不交给 Model Worker）；`separator` 是人声与伴奏分离的组件，`image` 是文生图的组件（§4.2）：两者都不与别的组件同在一个模型包里。
+ * 不交给 Model Worker）；`separator` 是人声与伴奏分离的组件，`image` 是文生图的组件，`upscale` 是图片放大的组件（§4.2）：三者都不与别的组件同在一个模型包里。
  */
 export type BundleComponent =
   | 'asr'
@@ -65,6 +67,8 @@ export type BundleComponent =
   | 'tts'
   | 'separator'
   | 'image'
+  /** 图片放大的组件（§4.2）：不与别的组件同在一个模型包里。 */
+  | 'upscale'
   /** 音乐生成的组件（§4.4）：不与别的组件同在一个模型包里，也不交给 Model Worker（audio.cpp 引擎直接读它的目录）。 */
   | 'music'
   /** 文本嵌入的模型（§4.5）：不与识别、合成等组件同在一个模型包里；必须带上 `litertlm-runtime`。 */
@@ -120,6 +124,11 @@ export interface WorkerHello {
    * 文生图的模型包只交给列出了它的 family 的 Worker（§2.1）。
    */
   imageFamilies: ModelFamily[];
+  /**
+   * 这个 Worker 能加载的放大 family（`components.upscale.family`）。有一个时 `capabilities` 才含 `upscale`；
+   * 放大的模型包只交给列出了它的 family 的 Worker（§2.1）。旧的 Worker 没有这个字段，当作空。
+   */
+  upscaleFamilies?: ModelFamily[];
   /**
    * 带上 `job.run` 的 `checkpoint` 时会读写转写检查点的能力（§2.1、§2.5.1）。缺省即不支持（旧的 Worker 没有这个字段，
    * 也不认 `checkpoint`）。
@@ -255,6 +264,30 @@ export interface ImageRunParams {
   outputContract: typeof IMAGE_PNG_CONTRACT;
 }
 
+/** 放大结果在 staging 里的文件名（合同同文生图的 `IMAGE_PNG_CONTRACT`）。 */
+export const UPSCALE_OUTPUT_FILE = 'upscaled.png';
+
+/**
+ * `job.run`（capability `upscale`）的参数（§2.5.7）：一张输入图按 `factor` 放大（1 是原尺寸增强）。倍数与 `creativity`（「创意」档）
+ * 由模型定（Kandinsky ImageSR：倍数 1、2、4，档位 0–8），Runtime 在提交时按模型包的描述检查过。
+ */
+export interface UpscaleRunParams {
+  jobId: string;
+  runGeneration: number;
+  capability: 'upscale';
+  options: { image: { file: string }; factor: number; creativity: number };
+  staging: string;
+  outputContract: typeof IMAGE_PNG_CONTRACT;
+}
+
+/** `job.run`（`upscale`）的结果：`output` 是 staging 里的 `upscaled.png`，取消时为 null。 */
+export interface UpscaleRunResult {
+  outcome: 'completed' | 'cancelled';
+  output: JobOutput | null;
+  image: { width: number; height: number; format: 'png' } | null;
+  stats: { tiles: number; upscaleMs: number; encodeMs: number };
+}
+
 /** 已有转写的说话人区分的输出合同：staging 里的 `speakers.json`（§2.5.5）。 */
 export const SPEAKERS_CONTRACT = 'baocut.speakers/v1';
 /** 说话人区分结果在 staging 里的文件名。 */
@@ -294,7 +327,7 @@ export interface SpeakersFile {
   provenance: Record<string, unknown>;
 }
 
-export type JobRunParams = TranscribeRunParams | SeparateRunParams | ImageRunParams | DiarizeRunParams;
+export type JobRunParams = TranscribeRunParams | SeparateRunParams | ImageRunParams | UpscaleRunParams | DiarizeRunParams;
 
 export interface JobOutput {
   path: string;
@@ -347,14 +380,16 @@ export type SeparateJobPhase = 'decoding' | 'separating' | 'encoding';
 /** 文生图的阶段：`encoding-prompt` → `denoising`（按步报进度，开始时 `0/n`）→ `decoding`。 */
 export type ImageJobPhase = 'encoding-prompt' | 'denoising' | 'decoding';
 export const IMAGE_JOB_PHASES: readonly ImageJobPhase[] = ['encoding-prompt', 'denoising', 'decoding'];
-export type WorkerJobPhase = TranscribeJobPhase | SeparateJobPhase | ImageJobPhase;
+/** 放大的阶段：`upscaling`（按块报进度，单位 `tiles`，开始时 `0/n`）→ `encoding`。 */
+export type UpscaleJobPhase = 'upscaling' | 'encoding';
+export type WorkerJobPhase = TranscribeJobPhase | SeparateJobPhase | ImageJobPhase | UpscaleJobPhase;
 
 export type WorkerEventParams =
   | { event: 'model.phase'; params: { phase: 'loading-weights' | 'compiling' | 'warming-up'; detail?: string } }
   | { event: 'job.phase'; params: { jobId: string; phase: WorkerJobPhase } }
   | {
       event: 'job.progress';
-      params: { jobId: string; phase: WorkerJobPhase; done: number; total: number | null; unit: 'seconds' | 'segments' | 'steps' };
+      params: { jobId: string; phase: WorkerJobPhase; done: number; total: number | null; unit: 'seconds' | 'segments' | 'steps' | 'tiles' };
     }
   | { event: 'job.segment'; params: { jobId: string; segment: Segment } }
   | { event: 'job.warning'; params: { jobId: string; warning: AsrWarning } }

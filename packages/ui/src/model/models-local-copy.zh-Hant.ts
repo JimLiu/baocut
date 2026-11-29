@@ -27,6 +27,7 @@ export const zhHant: ModelsLocalMessages = {
     image: '影像生成',
     separate: '分離',
     music: '音樂',
+    upscale: '圖片放大',
     diarize: '說話者區分',
     embed: '語意索引',
   },

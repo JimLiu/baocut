@@ -3,6 +3,7 @@ import type { CheckSentence, CheckSubject, ModelCheckMessages, TrySubject } from
 
 const outputWrong: Record<CheckSubject, string> = {
   transcribe: 'Il modello funziona, ma non riconosce il parlato del campione', synthesize: 'Il modello funziona, ma la voce prodotta non è corretta', image: 'Il modello funziona, ma l’immagine disegnata non è corretta', separate: 'Il modello funziona, ma non ha separato la voce dal sottofondo', music: 'Il modello funziona, ma ciò che genera è quasi silenzio',
+  upscale: 'Il modello funziona, ma l’immagine ingrandita non è corretta',
 };
 const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSentence> = {
   APP_FILE_MISSING: () => ({ text: 'Manca un file incluso in BaoCut; non è un problema del modello', todo: 'Reinstallare BaoCut risolve il problema. I modelli già scaricati non cambiano.' }),

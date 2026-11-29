@@ -39,6 +39,8 @@ export const pl: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `Ten Model Worker nie używa backendu ${p.backend}`,
   cannotSeparate: "Ten Model Worker nie oddziela jeszcze lokalnie głosu i tła tym modelem",
   cannotGenerateImage: "Ten Model Worker nie generuje jeszcze lokalnie obrazów tym modelem",
+  cannotUpscale: 'Ten Model Worker nie potrafi jeszcze lokalnie powiększać obrazów tym modelem',
+  upscaleOutputWrong: (p: { file: string }) => `Powiększony obraz to nie ${p.file} w staging`,
   cannotDiarize: "Ten Model Worker nie rozpoznaje jeszcze lokalnie mówców",
   cannotTranscribe: "Ten Model Worker nie transkrybuje jeszcze lokalnie tym modelem",
   loadFailed: (p: { reason: string }) => `Wczytanie pakietu modelu nie powiodło się: ${p.reason}`,

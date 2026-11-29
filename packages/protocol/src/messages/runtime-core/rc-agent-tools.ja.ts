@@ -162,6 +162,7 @@ export const ja: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `音声（${p.count} ファイル）を ${p.model} で ${p.stems} トラックに分離し、WAV を ${p.dir} に保存`,
   installUpscalerSummary: (p) => `画像を拡大するため、${p.url} から ${p.tool} ${p.version}（${p.size}、${p.license}）をインストール`,
   upscaleSummary: (p) => `${p.executor} で画像（${p.count} 枚）を ${p.scale} 倍に拡大し、PNG を ${p.dir} に保存`,
+  enhanceSummary: (p) => `${p.executor} で画像（${p.count} 枚）を同じサイズのまま高画質化し、PNG を ${p.dir} に保存`,
   imageEditSummary: (p) => `${p.tool}：画像（${p.count} 枚）を ${p.executor} で処理し、PNG を ${p.dir} に保存`,
   imageEditDefaultModel: '既定の画像モデル',
   upscaleGenerativeSummary: (p) => `画像（${p.count} 枚）を ${p.model} に送って ${p.scale} 倍の大きさで描き直し、PNG を ${p.dir} に保存`,

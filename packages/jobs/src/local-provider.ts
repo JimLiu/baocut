@@ -19,6 +19,7 @@ import {
   SPEAKERS_OUTPUT_FILE,
   STEM_OUTPUT_FILES,
   STEMS_WAV_CONTRACT,
+  UPSCALE_OUTPUT_FILE,
   WORKER_CONTRACT_VERSION,
   ASR_RESULT_SCHEMA,
   imageRunOf,
@@ -43,6 +44,7 @@ import {
   type TranscribeProvider,
   type TranscribeRun,
   type TranscribeSink,
+  type UpscaleRunResult,
   type WorkerEventParams,
   type WorkerHello,
 } from '@baocut/models';
@@ -77,6 +79,8 @@ import { modelWorkerHolder } from './resource-profiles.ts';
  *   `model.load`，也不停用模型包（换了 Worker 就能用）。
  * - 人声分离（`separate`，经 `separate()`，翻译配音的分离一步直接调用）同样共用：分离的模型包（只带 `separator` 组件）要求
  *   报告 `separate` 且 `separateFamilies` 列出它的 family，规则同上。
+ * - 本地图片放大（`upscale`，经 `upscale()`，「图片超分」流程的 `kandinsky` 直接调用）同样共用：放大的模型包（只带 `upscale`
+ *   组件）要求报告 `upscale` 且 `upscaleFamilies` 列出它的 family，规则同上。
  * - 已有转写的说话人区分（`diarize`，经 `diarize()`，识别说话人的流程直接调用）同样共用：「说话人区分」模型包单独加载（只带
  *   `segmentation` 与 `speaker` 组件），要求报告 `diarize`，规则同上。
  * - 本地语音合成不经 Model Worker：由 audio.cpp 引擎的常驻服务执行（`LocalSpeechProvider`）。
@@ -154,6 +158,23 @@ export type LocalSeparateOutcome =
       result: SeparateRunResult;
       workerVersion: string;
     };
+
+/** 本地图片放大的一次调用（`job.run` 的 `upscale`，Model Worker 协议规范 §2.5.7）。 */
+export interface LocalUpscaleRun {
+  bundleId: string;
+  jobId: string;
+  /** 输入图（PNG、JPEG、WebP）的绝对路径。 */
+  image: string;
+  /** 模型的原生倍数（Kandinsky ImageSR：1、2、4）。 */
+  factor: number;
+  creativity: number;
+  /** 输出写在这里（绝对路径，已存在的目录）。 */
+  staging: string;
+}
+
+export type LocalUpscaleOutcome =
+  | { outcome: 'cancelled' }
+  | { outcome: 'completed'; file: string; width: number; height: number; result: UpscaleRunResult; workerVersion: string };
 
 /** 已有转写的说话人区分的一次调用（`job.run` 的 `diarize`，Model Worker 协议规范 §2.5.5）。 */
 export interface LocalDiarizeRun {
@@ -359,6 +380,48 @@ export class LocalTranscribeProvider implements TranscribeProvider {
       result: outcome.result,
       workerVersion: outcome.workerVersion,
     };
+  }
+
+  /**
+   * 本地图片放大（架构设计 §7.9「图片超分」的 `kandinsky`）：一张图按模型的原生倍数放大，结果是 staging 里的 `upscaled.png`；
+   * 不是它时是协议错误。`onProgress` 报告算完的块数（开始时 `0/n`）。
+   */
+  async upscale(
+    run: LocalUpscaleRun,
+    signal: AbortSignal,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<LocalUpscaleOutcome> {
+    const outcome = await this.#runWith<UpscaleRunResult, JobOutput>(
+      {
+        bundleId: run.bundleId,
+        jobId: run.jobId,
+        loading: () => {},
+        route: (event) => {
+          if (event.event === 'job.progress' && event.params.phase === 'upscaling' && event.params.total !== null) {
+            onProgress?.(event.params.done, event.params.total);
+          }
+        },
+        params: {
+          jobId: run.jobId,
+          runGeneration: 1,
+          capability: 'upscale',
+          options: { image: { file: run.image }, factor: run.factor, creativity: run.creativity },
+          staging: run.staging,
+          outputContract: IMAGE_PNG_CONTRACT,
+        },
+        inputLabel: L.assetUnreadable(),
+        inputDetails: { file: run.image },
+      },
+      signal,
+      (result) => result.output,
+    );
+    if (outcome.outcome === 'cancelled') return { outcome: 'cancelled' };
+    const file = path.resolve(run.staging, outcome.output.path);
+    const image = outcome.result.image;
+    if (path.relative(run.staging, file) !== UPSCALE_OUTPUT_FILE || !image) {
+      throw new ProviderFailure('protocol', L.upscaleOutputWrong({ file: UPSCALE_OUTPUT_FILE }), { path: outcome.output.path });
+    }
+    return { outcome: 'completed', file, width: image.width, height: image.height, result: outcome.result, workerVersion: outcome.workerVersion };
   }
 
   /**
@@ -889,6 +952,7 @@ export class LocalTranscribeProvider implements TranscribeProvider {
         ...(vision ? { vision: true } : {}),
       });
       // 分离的模型包要 Worker 声明 `separate` 且列出 `separator` 的 family，文生图的要声明 `image` 且列出 `image` 的 family，
+      // 放大的要声明 `upscale` 且列出 `upscale` 的 family，
       // 识别的要声明 `transcribe` 且列出 `asr` 的 family：不认识的 Worker 不去试
       // （`model.load` 的 `MODEL_UNSUPPORTED` 会停用模型包），也不停用模型包（换了 Worker 就能用）。
       if (bundle.components.embedding) {
@@ -935,6 +999,20 @@ export class LocalTranscribeProvider implements TranscribeProvider {
               family,
               capabilities: hello.capabilities,
               imageFamilies: families,
+            }),
+          );
+        }
+      } else if (bundle.components.upscale) {
+        const family = bundle.components.upscale.family;
+        const families = hello.upscaleFamilies ?? [];
+        if (!hello.capabilities.includes('upscale') || !families.includes(family)) {
+          return fail(
+            new ProviderFailure('load-failed', L.cannotUpscale(), {
+              reason: 'unsupported',
+              detail: 'capability-missing',
+              family,
+              capabilities: hello.capabilities,
+              upscaleFamilies: families,
             }),
           );
         }
@@ -1082,7 +1160,7 @@ function routeTranscribe(sink: TranscribeSink, event: WorkerEventParams): void {
       return;
     case 'job.progress': {
       const { phase, done, total, unit } = event.params;
-      if (TRANSCRIBE_PHASES.has(phase) && unit !== 'steps') sink.progress({ phase: phase as TranscribeJobPhase, done, total, unit });
+      if (TRANSCRIBE_PHASES.has(phase) && unit !== 'steps' && unit !== 'tiles') sink.progress({ phase: phase as TranscribeJobPhase, done, total, unit });
       return;
     }
     case 'job.segment':

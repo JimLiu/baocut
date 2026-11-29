@@ -17,7 +17,7 @@ import { vi } from './upscale-image.vi.ts';
 /** `packages/jobs/src/pipelines/upscale-image.ts` 给人看的文字。 */
 const en = {
   label: 'Upscale image',
-  description: `Enlarge images 2–4× on this computer (Real-ESRGAN, Upscayl weights, waifu2x or Lanczos) or redraw them with an image model: file to file, output is PNG, and outputs don't overwrite existing files.`,
+  description: `Enlarge images 2–4× on this computer (Real-ESRGAN, Upscayl weights, waifu2x, Kandinsky ImageSR or Lanczos) or redraw them with an image model: file to file, output is PNG, and outputs don't overwrite existing files.`,
   stepProbe: 'Read images',
   stepUpscale: 'Upscale',
   stepVerify: 'Verify output',
@@ -38,6 +38,14 @@ const en = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} can draw at most ${p.size}, which wouldn't enlarge ${p.name}. Choose a local engine or a model with larger sizes.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: the model drew it at ${p.size}; the rest of the enlargement is Lanczos interpolation`,
   generativeRedraws: 'Generative upscaling redraws the image: details, text and faces may differ from the original',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} is first upscaled ${p.peak}×, which would pass ${p.max} pixels on a side. Choose another scale or shrink the image first.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} is larger than ${p.max} pixels on a side. Shrink it first.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `The ${p.model} model can't upscale ${p.scale}×; it takes ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `Only the kandinsky model takes creativity; ${p.model} doesn't`,
+  localUnavailable: `Upscaling with a local model isn't available here`,
+  localNotListed: `Kandinsky ImageSR doesn't run on this computer`,
+  localNotInstalled: (p: { name: string }) => `${p.name} isn't downloaded yet. Download it in Settings › Models › Image upscaling, or choose another model.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR rebuilds detail from the original: small text and faces may change, more so at higher creativity',
 };
 
 export type JobsUpscaleImageMessages = typeof en;

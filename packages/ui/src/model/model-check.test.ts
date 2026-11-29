@@ -347,6 +347,12 @@ describe('能不能检查', () => {
     expect(checkRoute(pack)).toBeNull();
     expect(hasCheck(bundle(ASR))).toBe(true);
   });
+
+  it('图片放大模型包没有检查', () => {
+    const pack = bundle('kandinsky-image-sr-2.0@mlx', { capability: 'upscale', state: 'installed' });
+    expect(hasCheck(pack)).toBe(false);
+    expect(checkRoute(pack)).toBeNull();
+  });
 });
 
 describe('提交一次检查', () => {

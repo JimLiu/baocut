@@ -111,6 +111,47 @@ describe('upscale', () => {
     expect(started).toEqual([]);
   });
 
+  it('kandinsky：确认前查模型包，不查受管工具；1 倍的摘要是原尺寸增强、名字是 enhanced，创意进流程参数', async () => {
+    const families: string[] = [];
+    const localUpscale = {
+      prepare: async (family: string) => {
+        families.push(family);
+        return { bundleId: 'kandinsky-image-sr-2.0@mlx', device: 'gpu' as const };
+      },
+    };
+    const { tools, started, confirmed, statuses } = harness('missing', { localUpscale });
+    const result = (await tools.dispatch('upscale', { files: ['a.png'], model: 'kandinsky', scale: 1, creativity: 2 }, agent)) as { next: string };
+    expect(families).toEqual(['kandinsky-image-sr']);
+    expect(statuses).toEqual([]);
+    expect(confirmed[0]!.summary).toContain('Kandinsky ImageSR');
+    expect(confirmed[0]!.summary).not.toContain('1×');
+    expect(started[0]!.params).toEqual({ inputs: ['/work/conv_1/a.png'], scale: 1, model: 'kandinsky', creativity: 2 });
+    expect(result.next).toContain('a-enhanced.png');
+    expect(result.next).toContain('may change details');
+  });
+
+  it('kandinsky：模型包没下载时在确认前以 MODEL_NOT_INSTALLED 拒绝，补救是 models_install；别的模型给 1 倍或创意也在确认前拒绝', async () => {
+    const localUpscale = {
+      prepare: async () => {
+        throw new RpcError('conflict', 'not downloaded', {
+          code: 'MODEL_NOT_INSTALLED',
+          bundleId: 'kandinsky-image-sr-2.0@mlx',
+          state: 'not-installed',
+          remedy: { action: 'install-model', settingsHref: '/settings/models/upscale' },
+        });
+      },
+    };
+    const { tools, started, confirmed } = harness('installed', { localUpscale });
+    const error = await tools.dispatch('upscale', { files: ['a.png'], model: 'kandinsky' }, agent).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ToolError);
+    expect(error).toMatchObject({ code: 'MODEL_NOT_INSTALLED', extra: { bundleId: 'kandinsky-image-sr-2.0@mlx' } });
+    expect((error as ToolError).extra.remedy).toContain('models_install');
+    await expect(tools.dispatch('upscale', { files: ['a.png'], model: 'anime', scale: 1 }, agent)).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS' });
+    await expect(tools.dispatch('upscale', { files: ['a.png'], model: 'photo', creativity: 3 }, agent)).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS' });
+    expect(confirmed).toEqual([]);
+    expect(started).toEqual([]);
+  });
+
   it('Upscayl 权重：Real-ESRGAN 装好、权重包没装时只装权重包，安装的 commandId 带包名', async () => {
     const { tools, started, confirmed, installs } = harness({ 'upscayl-models': 'missing' });
     const result = (await tools.dispatch('upscale', { files: ['a.png'], model: 'remacri', commandId: 'c1' }, agent)) as Record<string, unknown>;

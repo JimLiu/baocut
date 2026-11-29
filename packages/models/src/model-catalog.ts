@@ -533,6 +533,18 @@ export class ModelCatalog {
   }
 
   /**
+   * 放大模型包的 Model Worker 峰值、在哪个池里（同 `imagePeak`）：按模型包登记的实测峰值（`upscale.peakBytes`，Worker 报告的设备在
+   * `upscale.devicePeakBytes` 里时用那个值）。不是放大模型包时 null。
+   */
+  upscalePeak(bundleId: string): WorkerFootprint | null {
+    const def = this.#bundles.get(bundleId);
+    if (!def?.upscale) return null;
+    const device = this.#device(def);
+    const bytes = def.upscale.devicePeakBytes?.[device] ?? def.upscale.peakBytes;
+    return { bytes, pool: def.backend === 'candle' && device !== 'cuda' ? 'memory' : 'gpuMemory' };
+  }
+
+  /**
    * 指令改图（`imageMode: 'ref'`）的 `images` 张输入图在 `imagePeak` 之外多要的字节：每张 `image.inputs.peakBytesEach`。
    * 以图为底重画不另加（源图的 VAE 编码在峰值之内）；不收输入图的模型包是 0。
    */

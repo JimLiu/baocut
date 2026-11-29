@@ -43,6 +43,10 @@
  * 默认列出全部文生图 family，控制文件的 `imageFamilies` 可以收窄。生图按请求的宽高写一张渐变的 RGB PNG，故障标记
  * `flat-output` 写一整片纯色，`slow` 每步 200 ms。
  *
+ * 本地图片放大（`capability: 'upscale'`）：`capabilities` 含 `upscale` 时报告它，`upscaleFamilies` 默认 `['kandinsky-image-sr']`。
+ * 输入只认 PNG（读文件头的宽高，读不出是 `INPUT_UNREADABLE`），倍数只收 1、2、4、创意 0–8（否则 `MODEL_UNSUPPORTED`），按
+ * 宽高乘倍数写 staging 里的 `upscaled.png`（渐变）；2 块的进度（`tiles`，从 0 开始），`slow` 每块 200 ms，`run-error:<code>` 照常。
+ *
  * 本机 embedding（`embed.run`，§2.5.6）：`capabilities` 含 `embed` 时报告它与 `embeddingCapabilities`（family 默认
  * `['embeddinggemma2-litert']`，控制文件的 `embeddingFamilies` 可以收窄）。每条文本按字符二元组哈希成 `outputSize` 维、归一化的
  * 向量（字面相近 → 余弦高），base64 编码；`embed-too-long:<i>` 时第 i 条（从 0 数）报 `INPUT_TOO_LONG`，`slow` 时一批 200 ms，
@@ -65,6 +69,7 @@ const DEFAULT_TRANSCRIPT = 'testing one two three baocut is ready';
 const TRANSCRIBE_FAMILIES = ['qwen3-asr', 'whisper-mlx', 'whisper-coreml', 'whisper-ggml', 'moss-transcribe-diarize'];
 const SEPARATE_FAMILIES = ['htdemucs-ft'];
 const IMAGE_FAMILIES = ['qwen-image'];
+const UPSCALE_FAMILIES = ['kandinsky-image-sr'];
 
 interface Request {
   id: number;
@@ -82,6 +87,7 @@ interface Control {
   separateFamilies?: string[];
   separateSeconds?: number;
   imageFamilies?: string[];
+  upscaleFamilies?: string[];
   embeddingFamilies?: string[];
   litertDevices?: string[];
   record?: string;
@@ -189,6 +195,7 @@ async function handle(request: Request): Promise<void> {
         checkpoints: control().checkpoints ?? ((control().capabilities ?? ['transcribe']).includes('transcribe') ? ['transcribe'] : []),
         separateFamilies: (control().capabilities ?? []).includes('separate') ? (control().separateFamilies ?? SEPARATE_FAMILIES) : [],
         imageFamilies: (control().capabilities ?? []).includes('image') ? (control().imageFamilies ?? IMAGE_FAMILIES) : [],
+        upscaleFamilies: (control().capabilities ?? []).includes('upscale') ? (control().upscaleFamilies ?? UPSCALE_FAMILIES) : [],
         ...((control().capabilities ?? []).includes('embed')
           ? {
               embeddingCapabilities: {
@@ -239,6 +246,7 @@ async function handle(request: Request): Promise<void> {
       if (record) fs.appendFileSync(record, `${JSON.stringify(params)}\n`);
       if (params.capability === 'separate') return separate(id, params);
       if (params.capability === 'image') return image(id, params);
+      if (params.capability === 'upscale') return upscale(id, params);
       if (params.capability === 'diarize') return diarize(id, params);
       if (params.capability === 'synthesize') return fail(id, 'INVALID_PARAMS', '合同里没有本地语音合成');
       return run(id, params);
@@ -657,6 +665,64 @@ async function image(id: number, params: Record<string, unknown>): Promise<void>
     output: { path: output, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length },
     image: { width: options.width, height: options.height, format: 'png', seed: options.seed, steps },
     stats: { generationMs: steps, encodeMs: 1 },
+  });
+}
+
+/** 放大：读 PNG 文件头的宽高 → 逐块（`tiles`）→ 编码，写 staging 里的 `upscaled.png`。 */
+async function upscale(id: number, params: Record<string, unknown>): Promise<void> {
+  const jobId = String(params.jobId);
+  const staging = String(params.staging);
+  const options = params.options as { image: { file: string }; factor: number; creativity: number };
+  if (![1, 2, 4].includes(options.factor) || !Number.isInteger(options.creativity) || options.creativity < 0 || options.creativity > 8) {
+    return fail(id, 'MODEL_UNSUPPORTED', 'unsupported factor or creativity', false, { reason: 'unsupported-request' });
+  }
+  let header: Buffer;
+  try {
+    header = fs.readFileSync(options.image.file).subarray(0, 24);
+  } catch {
+    header = Buffer.alloc(0);
+  }
+  if (header.length < 24 || header.toString('ascii', 12, 16) !== 'IHDR') {
+    return fail(id, 'INPUT_UNREADABLE', 'input image could not be read', false, { input: 'image', index: 0 });
+  }
+  const width = header.readUInt32BE(16) * options.factor;
+  const height = header.readUInt32BE(20) * options.factor;
+  const current: RunningJob = { jobId, phase: 'upscaling', startedAt: new Date().toISOString(), cancelled: false };
+  job = current;
+  state = 'busy';
+  const finish = (result: unknown) => {
+    job = null;
+    state = 'ready';
+    respond(id, result);
+  };
+  const runError = faultArg('run-error');
+  if (runError) {
+    job = null;
+    state = 'ready';
+    return fail(id, runError, 'simulated upscale failure', runError === 'INFERENCE_FAILED');
+  }
+  emit('job.phase', { jobId, phase: 'upscaling' });
+  const tiles = 2;
+  emit('job.progress', { jobId, phase: 'upscaling', done: 0, total: tiles, unit: 'tiles' });
+  for (let tile = 1; tile <= tiles; tile++) {
+    await sleep(fault('slow') ? 200 : 1);
+    if (current.cancelled) {
+      if (fault('hang-on-cancel')) return;
+      return finish({ outcome: 'cancelled', output: null, image: null, stats: { tiles: tile - 1, upscaleMs: 0, encodeMs: 0 } });
+    }
+    emit('job.progress', { jobId, phase: 'upscaling', done: tile, total: tiles, unit: 'tiles' });
+  }
+  current.phase = 'encoding';
+  emit('job.phase', { jobId, phase: 'encoding' });
+  const bytes = fakePng(width, height, false);
+  const output = path.join(staging, 'upscaled.png');
+  fs.writeFileSync(`${output}.tmp`, bytes);
+  fs.renameSync(`${output}.tmp`, output);
+  finish({
+    outcome: 'completed',
+    output: { path: output, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length },
+    image: { width, height, format: 'png' },
+    stats: { tiles, upscaleMs: tiles, encodeMs: 1 },
   });
 }
 

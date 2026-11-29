@@ -8,6 +8,7 @@ export const pl: SettingsNavMessages = {
     image: { label: "Generowanie obrazów", description: "Generowanie obrazów i okładek do wideo." },
     sep: { label: "Separacja źródeł", description: "Oddzielanie głosu, akompaniamentu i dźwięku tła." },
     music: { label: 'Generowanie muzyki', description: 'Generuj piosenki i muzykę w tle do swoich filmów na tym komputerze.' },
+    upscale: { label: 'Powiększanie obrazów', description: 'Powiększaj obrazy i przywracaj ich jakość, odtwarzając szczegóły. Używa tylko modeli na tym komputerze.' },
     vision: { label: "Rozumienie obrazu", description: "Rozpoznawanie osób, mówców i zawartości ekranu dla inteligentnego kadrowania." },
   },
   page: { models: "Modele", voices: "Moje głosy" },

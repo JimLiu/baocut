@@ -20,8 +20,8 @@ import { vi } from './model-check-copy.vi.ts';
  * 英文是键与类型的来源，译文在 `model-check-copy.<语言>.ts`；读当前语言要在调用时读。
  */
 
-/** 能力的种类：识别与分离（没有试用）、合成（试听）、生图与音乐（试听）。「不对」长什么样各说各的。 */
-export type CheckSubject = 'transcribe' | 'synthesize' | 'image' | 'separate' | 'music';
+/** 能力的种类：识别与分离（没有试用）、合成（试听）、生图与音乐（试听）、图片放大（没有检查，`hasCheck`）。「不对」长什么样各说各的。 */
+export type CheckSubject = 'transcribe' | 'synthesize' | 'image' | 'separate' | 'music' | 'upscale';
 
 export interface CheckSentence {
   text: string;
@@ -51,6 +51,7 @@ const outputWrong: Record<CheckSubject, string> = {
   image: "The model runs, but the image it draws isn't right",
   separate: "The model runs, but it didn't separate the voice from the background",
   music: 'The model runs, but what it generates is nearly silent',
+  upscale: "The model runs, but the image it upscales isn't right",
 };
 
 const checkSentences = {

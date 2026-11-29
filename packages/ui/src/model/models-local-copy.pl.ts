@@ -27,6 +27,7 @@ export const pl: ModelsLocalMessages = {
     image: "Obraz",
     separate: "Separacja",
     music: 'Muzyka',
+    upscale: 'Powiększanie',
     diarize: "Rozróżnianie mówców",
     embed: "Indeks semantyczny",
   },

@@ -145,6 +145,7 @@ import { RecordingTools } from './agent-tools/recording-tools.ts';
 import { servicesPaidProbe } from './agent-tools/paid-calls.ts';
 import { OpenMediaTools } from './agent-tools/open-media-tools.ts';
 import { AudioTools } from './agent-tools/audio-tools.ts';
+import { localUpscalePrepare } from './models/local-upscale.ts';
 import { ImageTools } from './agent-tools/image-tools.ts';
 import { FootageTools } from './agent-tools/footage-tools.ts';
 import { DownloadTools } from './agent-tools/download-tools.ts';
@@ -710,6 +711,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
             upscaler: imageUpscaler({ services: context.services, grants: context.grants, catalog: context.catalog }),
             grants: context.grants,
           },
+          local: context.localUpscaler,
           saveDirectory: () => resolveSaveDirectory({ settings: settingsStore?.get('downloads.directory') ?? null }),
         }),
         ...footageDefinitions({
@@ -1227,6 +1229,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           saveDirectory: () => resolveSaveDirectory({ settings: settings.store.get('downloads.directory') ?? null }),
           editModel: imageEditor({ services: models.services, grants: models.grants, catalog: models.catalog }).prepare,
           upscaleModel: imageUpscaler({ services: models.services, grants: models.grants, catalog: models.catalog }).prepare,
+          localUpscale: { prepare: localUpscalePrepare(models.catalog) },
           scope: toolScope,
         }),
         // 素材处理与分轨（§7.9）：Real-ESRGAN、RIFE 与抠像权重是受管的外部工具，没有安装时按安装确认；分轨确认前先选定模型。

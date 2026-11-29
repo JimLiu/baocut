@@ -8,6 +8,8 @@
 //! - [`qwen_image`]：Qwen-Image-2.1。调度器与 RoPE 表是纯逻辑、全平台编译；MLX 的模型图只在 `backend-mlx` + macOS
 //!   Apple Silicon 上编译，candle 的随 `backend-candle` 编译（由 candle 后端加载，不经 [`load`]）。
 //! - [`job`]：一次 `job.run` 的阶段、进度、取消与写出。
+//! - [`kandinsky_sr`]：Kandinsky ImageSR 2.0 的图片放大（MLX 与 candle），经 [`upscale`] 跑 `job.run`（capability `upscale`）。
+//! - [`upscale`]：放大引擎的 trait、family 与一次放大任务的编排。
 //! - [`png`]：RGBA → PNG。
 //!
 //! 引擎实例持有设备句柄，不是 `Send`：在哪个线程加载就在哪个线程生成。
@@ -16,6 +18,7 @@ pub mod job;
 pub mod kandinsky_sr;
 pub mod png;
 pub mod qwen_image;
+pub mod upscale;
 
 use anyhow::Result;
 use serde_json::json;

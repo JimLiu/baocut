@@ -5,6 +5,7 @@ export const zhHans: RcModelsMessages = {
   sizeChanged: '要下载的字节数变了，请按新的计划重新确认',
   bundleInUse: '模型包正在使用：等任务结束或取消之后再删除',
   diarizationNoCheck: '说话人区分模型包没有单独的检查：用识别模型包转写时一起用上',
+  upscaleNoCheck: '图片放大模型包没有单独的检查：在「图片超分」工具里用它放大一张图试试',
   bundleUnavailable: '模型包现在不可用',
   installFailed: '安装模型时出错',
   noSuchBundle: (p) => `没有这个模型包：${p.bundleId}`,

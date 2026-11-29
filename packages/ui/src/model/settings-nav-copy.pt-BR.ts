@@ -8,6 +8,7 @@ export const ptBR: SettingsNavMessages = {
     image: { label: "Geração de imagens", description: "Gere as imagens e capas de que seus vídeos precisam." },
     sep: { label: "Separação de fontes", description: "Separe vocais, acompanhamento e som de fundo." },
     music: { label: 'Geração de música', description: 'Gere músicas e trilhas de fundo para seus vídeos neste computador.' },
+    upscale: { label: 'Ampliação de imagens', description: 'Amplie imagens e recupere a qualidade reconstruindo o detalhe. Usa só modelos deste computador.' },
     vision: { label: "Compreensão visual", description: "Reconheça pessoas, falantes e o conteúdo da tela para ajudar no recorte inteligente." },
   },
   page: { models: "Modelos", voices: "Minhas vozes" },

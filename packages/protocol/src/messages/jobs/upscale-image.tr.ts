@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const tr: JobsUpscaleImageMessages = {
   label: 'Görüntü büyütme',
-  description: 'Görüntüleri bu bilgisayarda 2–4 kat büyütür (Real-ESRGAN, Upscayl ağırlıkları, waifu2x veya Lanczos) ya da bir görüntü modeline yeniden çizdirir: dosyadan dosyaya, çıktı PNG’dir ve mevcut dosyaların üzerine yazılmaz.',
+  description: 'Görüntüleri bu bilgisayarda 2–4 kat büyütür (Real-ESRGAN, Upscayl ağırlıkları, waifu2x, Kandinsky ImageSR veya Lanczos) ya da bir görüntü modeline yeniden çizdirir: dosyadan dosyaya, çıktı PNG’dir ve mevcut dosyaların üzerine yazılmaz.',
   stepProbe: 'Görüntüleri oku',
   stepUpscale: 'Büyüt',
   stepVerify: 'Çıktıyı doğrula',
@@ -23,4 +23,12 @@ export const tr: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} en fazla ${p.size} boyutunda çizebilir; bu, ${p.name} dosyasını büyütmez. Yerel bir motor veya daha büyük boyutlu bir model seçin.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: model bunu ${p.size} boyutunda çizdi; büyütmenin geri kalanı Lanczos ara değerlemesidir`,
   generativeRedraws: 'Üretken büyütme görüntüyü yeniden çizer: ayrıntılar, metin ve yüzler orijinalden farklı olabilir',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} önce ${p.peak} kat büyütülüyor; bir kenarı ${p.max} pikseli geçer. Başka bir ölçek seçin ya da görüntüyü önce küçültün.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} görüntüsünün bir kenarı ${p.max} pikselden büyük. Önce küçültün.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `${p.model} modeli ${p.scale} kat büyütemez; desteklenen: ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `creativity yalnızca kandinsky modelinde kullanılır; ${p.model} kabul etmez`,
+  localUnavailable: 'Yerel bir modelle büyütme burada kullanılamıyor',
+  localNotListed: 'Kandinsky ImageSR bu bilgisayarda çalışmıyor',
+  localNotInstalled: (p: { name: string }) => `${p.name} henüz indirilmedi. Ayarlar › Modeller › Görüntü büyütme bölümünden indirin ya da başka bir model seçin.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR ayrıntıları orijinalden yeniden oluşturur: küçük yazılar ve yüzler değişebilir, yaratıcılık arttıkça daha çok',
 };

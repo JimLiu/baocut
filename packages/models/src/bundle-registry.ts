@@ -15,6 +15,7 @@ import { EMBEDDING_BUNDLES } from './embedding-bundles.ts';
 import { IMAGE_BUNDLES } from './image-bundles.ts';
 import { MUSIC_BUNDLES } from './music-bundles.ts';
 import { SPEECH_BUNDLES } from './speech-bundles.ts';
+import { UPSCALE_BUNDLES } from './upscale-bundles.ts';
 import type { BundleComponent, ModelFamily } from './worker-contract.ts';
 
 /**
@@ -114,6 +115,8 @@ export interface BundleDefinition {
   speech?: SpeechBundleProfile;
   /** `image` 模型包的特性：`local` Provider 据此描述 `generateImage` 模型、资源调度据此计 Model Worker 的峰值。 */
   image?: ImageBundleProfile;
+  /** `upscale` 模型包的特性：「图片超分」流程据此检查请求、资源调度据此计 Model Worker 的峰值。 */
+  upscale?: UpscaleBundleProfile;
   /** `music` 模型包的特性：`local` Provider 据此描述 `generateMusic` 模型、在提交时检查请求、资源调度据此计引擎进程的峰值。 */
   music?: MusicBundleProfile;
   /**
@@ -175,6 +178,26 @@ export interface ImageBundleProfile {
    * `peakBytesEach`（DiT 为条件图缓存的键值，实测），计在任务自己的需求里、与 Worker 同一个池（`ModelCatalog.imageEditBytes`）。
    */
   inputs?: { max: number; img2img: boolean; peakBytesEach: number };
+}
+
+/**
+ * 一个本地图片放大模型包能做什么（架构设计 §7.9）：Model Worker 把源图切成重叠的块、逐块推理再拼回，所以峰值与图的大小无关，
+ * 耗时与块数成正比。
+ */
+export interface UpscaleBundleProfile {
+  family: string;
+  /** 模型原生的倍数（`job.run` 的 `factor`）；1 是原尺寸增强。别的倍数由流程先放到原生倍数再缩小。 */
+  factors: readonly number[];
+  /** 「创意」档（`job.run` 的 `creativity`）：越大越敢补细节、也越会改动文字。 */
+  creativity: { min: number; max: number; default: number };
+  /** 输出长边的上限（像素），按原生倍数算。 */
+  maxOutputEdge: number;
+  /**
+   * Model Worker 进程的峰值内存（字节，实测后取整留余量）：DiT 与 VAE 常驻，加上一块的激活。这是登记的设备上的值；candle 模型包在
+   * Worker 报告的设备与登记的不同时（CUDA）用 `devicePeakBytes` 里那个设备的值。
+   */
+  peakBytes: number;
+  devicePeakBytes?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -753,6 +776,7 @@ export const BUNDLES: readonly BundleDefinition[] = [
   },
   ...SPEECH_BUNDLES,
   ...IMAGE_BUNDLES,
+  ...UPSCALE_BUNDLES,
   ...MUSIC_BUNDLES,
   ...EMBEDDING_BUNDLES,
   HTDEMUCS_FT,

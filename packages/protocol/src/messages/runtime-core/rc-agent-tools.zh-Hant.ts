@@ -156,6 +156,7 @@ export const zhHant: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `把音訊（${p.count} 個檔案）用 ${p.model} 拆成 ${p.stems} 軌，WAV 存到 ${p.dir}`,
   installUpscalerSummary: (p) => `從 ${p.url} 安裝 ${p.tool} ${p.version}（${p.size}，${p.license}），用來放大圖片`,
   upscaleSummary: (p) => `用 ${p.executor} 把圖片（${p.count} 張）放大 ${p.scale} 倍，PNG 存到 ${p.dir}`,
+  enhanceSummary: (p) => `用 ${p.executor} 把圖片（${p.count} 張）按原尺寸增強，PNG 存到 ${p.dir}`,
   imageEditSummary: (p) => `${p.tool}：圖片（${p.count} 張）用 ${p.executor} 處理，PNG 存到 ${p.dir}`,
   imageEditDefaultModel: '生圖的預設模型',
   upscaleGenerativeSummary: (p) => `把圖片（${p.count} 張）傳給 ${p.model} 按 ${p.scale} 倍重畫，PNG 存到 ${p.dir}`,

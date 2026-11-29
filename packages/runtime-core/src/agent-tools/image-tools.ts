@@ -1,11 +1,12 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { EDIT_IMAGE_PIPELINES, UPSCALE_IMAGE_PIPELINE, type PipelineRunner } from '@baocut/jobs';
+import { EDIT_IMAGE_PIPELINES, UPSCALE_IMAGE_PIPELINE, type LocalUpscaler, type PipelineRunner } from '@baocut/jobs';
 import {
   EDIT_IMAGE_ANCHORS,
   EDIT_IMAGE_METHODS,
   EDIT_IMAGE_OPS,
   RpcError,
+  UPSCALE_IMAGE_CREATIVITY,
   UPSCALE_IMAGE_MODEL_SPECS,
   UPSCALE_IMAGE_MODELS,
   UPSCALE_IMAGE_PROMPT_MAX,
@@ -32,6 +33,8 @@ import { commandIdArg } from './video-tools.ts';
  *   `generative` 先选定模型（同流程），确认卡写出它，外发的授权与预算同生成图片。
  * - 执行的工具或权重包没有安装：按 `external_tools_install`（`high`）确认，说明里写明来源、版本、大小与许可；用户同意即提交安装
  *   任务，返回安装任务号（一次装一个）。装好之后智能体再调用一次。
+ * - `kandinsky` 是本机模型包（Model Worker）：确认前先看模型包下好了没有，没有时以 `MODEL_NOT_INSTALLED` 拒绝，补救是用
+ *   `models_install` 下载（或请用户到 设置 › 模型 › 图片放大 下载）。
  *
  * `retouch` 去除物体、去水印、重绘局部与扩展画面（`remove-object` 等四个流程）：快速填充只用本机 ffmpeg；AI 修补把选区周围的
  * 一块（扩图是整张新画布）交给能改图的图像模型，授权与预算同生成图片。按 `retouch`（`command`）确认后启动流程。
@@ -51,6 +54,8 @@ export interface ImageToolsDeps {
   editModel?: (target: { provider?: string; model?: string }) => Promise<{ providerId: string; modelId: string }>;
   /** 生成式放大用哪个模型（同流程启动时的选择：只在收参考图、列出尺寸的里选）；确认前先选定。不给时不选。 */
   upscaleModel?: (target: { provider?: string; model?: string }) => Promise<{ providerId: string; modelId: string }>;
+  /** 本机模型包的超分（`kandinsky`）：确认前先找模型包、看它下好了没有（同流程启动时的检查）。不给时不查，由流程启动时拒绝。 */
+  localUpscale?: Pick<LocalUpscaler, 'prepare'>;
   scope: ToolScope;
 }
 
@@ -63,21 +68,28 @@ const schemas = {
       .max(50)
       .describe('要放大的图片（PNG、JPEG、WebP），相对路径按工作目录（终端里是当前目录），~/ 是主目录'),
     scale: z
-      .union([z.literal(2), z.literal(3), z.literal(4)])
+      .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
       .optional()
-      .describe('可选。放大倍数 2、3、4，默认 4。输出的边长不能超过 16384 像素'),
+      .describe('可选。放大倍数 2、3、4，默认 4；1 只有 kandinsky 收（原尺寸增强）。输出的边长不能超过 16384 像素，kandinsky 不能超过 8192（3 倍按 4 倍算）'),
     model: z
       .enum(UPSCALE_IMAGE_MODELS)
       .optional()
       .describe(
         '可选，默认 photo。Real-ESRGAN：photo 照片、实拍、截图；anime 动画、视频截图；illustration 插画、线稿。Upscayl 权重（第一次用时要装权重包）：' +
           'upscayl-lite 快；high-fidelity 保真；remacri 锐利的写实（不可商用）；ultramix-balanced 均衡；ultrasharp 最锐利（不可商用）。waifu2x（可降噪）：' +
-          'waifu2x 插画；waifu2x-anime 动画；waifu2x-photo 照片。lanczos 插值，不用模型、不补细节。generative 把图发给生图模型重画（联网、计费，可能改动细节与文字）',
+          'waifu2x 插画；waifu2x-anime 动画；waifu2x-photo 照片。kandinsky 本机的扩散模型（Kandinsky ImageSR，要先下载模型包、约 16 GB 内存，细节最多、很慢，可能改动细节与文字）。lanczos 插值，不用模型、不补细节。generative 把图发给生图模型重画（联网、计费，可能改动细节与文字）',
       ),
     denoise: z
       .union([z.literal(-1), z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
       .optional()
       .describe('可选。降噪强度，-1 不降噪、0 默认、3 最强；只有 waifu2x 的模型收，适合有 JPEG 噪点的图'),
+    creativity: z
+      .number()
+      .int()
+      .min(UPSCALE_IMAGE_CREATIVITY.min)
+      .max(UPSCALE_IMAGE_CREATIVITY.max)
+      .optional()
+      .describe(`可选，只有 kandinsky 收。重建强度 ${UPSCALE_IMAGE_CREATIVITY.min}–${UPSCALE_IMAGE_CREATIVITY.max}，默认 ${UPSCALE_IMAGE_CREATIVITY.default}：小的贴近原图，大的补出更多细节、也更可能改动内容`),
     provider: z.string().min(1).max(200).optional().describe('可选，只有 generative 收。生图的 Provider；不给时用生图的默认（它不收参考图时换第一个收的）'),
     imageModel: z
       .string()
@@ -161,8 +173,9 @@ const DEFINITIONS: Record<'upscale' | 'retouch', ToolInfo> = {
   upscale: {
     title: '放大图片',
     description: [
-      '把图片放大 2–4 倍（超分辨率，补出细节，不是简单拉伸）。文件到文件：每张输出一个 <原名>-upscaled-<倍数>x.png，不动原图。',
+      '把图片放大 2–4 倍（超分辨率，补出细节，不是简单拉伸）。文件到文件：每张输出一个 <原名>-upscaled-<倍数>x.png（kandinsky 的 1 倍是 <原名>-enhanced.png），不动原图。',
       '默认在本机用 Real-ESRGAN：照片、截图用 model photo（默认）；动画、视频截图用 anime；插画、线稿用 illustration。要别的风格时换 Upscayl 的权重或 waifu2x（有 JPEG 噪点时加 denoise）；lanczos 不用模型。没有原生倍数时先放大到原生倍数再缩到目标尺寸。',
+      'kandinsky 在本机用扩散模型重建：细节多、不联网，但很慢（每块 1024 像素在 GPU 上约 5 秒、CPU 上约 2 分钟），scale 1 时原尺寸增强；模型包没下载时以 MODEL_NOT_INSTALLED 拒绝，先用 models_install 下载（bundleId 在错误里）。',
       'generative 把图发给生图模型重画：细节最多，但会改动内容，只在用户要「AI 重画」或本机效果不够时用；remacri、ultrasharp 的权重不可商用，用户要商用时别选。',
       '会按访问模式向用户确认；选的模型要的工具或权重包没有安装时会请用户同意下载（显示来源、版本、大小与许可），这次只提交安装并返回 installJobId：用 jobs_wait 等它 completed，再调用一次本工具。',
       '立即返回 jobId。用 jobs_wait 等它结束；state 为 completed 时 outputs 里是放大后的 PNG（path），要放进视频时用 assets_import 导入。失败时 error.code 是 UPSCALE_FAILED、UPSCALE_OUTPUT_TOO_LARGE、UPSCALE_MODEL_TOO_SMALL、INPUT_UNREADABLE 等；不要自己运行放大程序绕过。',
@@ -171,8 +184,8 @@ const DEFINITIONS: Record<'upscale' | 'retouch', ToolInfo> = {
     effect: 'job',
     examples: [
       { title: '把截图放大 2 倍', args: { files: ['shots/cover.png'], scale: 2 } },
-      { title: '把插画放大 4 倍，存到指定文件夹', args: { files: ['art/a.jpg', 'art/b.jpg'], model: 'illustration', outDir: '~/Pictures/upscaled' } },
       { title: '给有噪点的动画截图降噪并放大 2 倍', args: { files: ['frames/ep1.jpg'], model: 'waifu2x-anime', scale: 2, denoise: 2 } },
+      { title: '在本机用扩散模型原尺寸增强一张老照片', args: { files: ['old/family.jpg'], model: 'kandinsky', scale: 1, creativity: 2 } },
     ],
     surfaces: ['agent', 'cli'],
     positional: 'files',
@@ -236,6 +249,12 @@ async function upscale(deps: ImageToolsDeps, args: Args, principal: ToolPrincipa
   if (args.denoise !== undefined && !spec.denoise) {
     throw new ToolError('INVALID_ARGUMENTS', `The ${model} model can't denoise; denoise only works with waifu2x, waifu2x-anime and waifu2x-photo.`);
   }
+  if (!spec.scales.includes(scale)) {
+    throw new ToolError('INVALID_ARGUMENTS', `The ${model} model can't upscale ${scale}×; it supports ${spec.scales.join(', ')}.`);
+  }
+  if (args.creativity !== undefined && !spec.creativity) {
+    throw new ToolError('INVALID_ARGUMENTS', `The ${model} model has no creativity setting; creativity only works with kandinsky.`);
+  }
   const extra = (['provider', 'imageModel', 'prompt'] as const).filter((key) => args[key] !== undefined);
   if (spec.engine !== 'generative' && extra.length) {
     throw new ToolError('INVALID_ARGUMENTS', `${extra.join(', ')} only apply to model generative; ${model} runs on this computer.`);
@@ -244,6 +263,14 @@ async function upscale(deps: ImageToolsDeps, args: Args, principal: ToolPrincipa
   for (const name of [spec.tool, spec.pack]) {
     const pending = name ? await installStep(deps, access, args.commandId, name) : null;
     if (pending) return pending;
+  }
+  // 本机模型包：没下载好时在确认前拒绝，告诉智能体先下载（同流程启动时的检查）。
+  if (spec.localFamily && deps.localUpscale) {
+    try {
+      await deps.localUpscale.prepare(spec.localFamily);
+    } catch (error) {
+      throw localUpscaleError(error);
+    }
   }
   const target =
     spec.engine === 'generative' && deps.upscaleModel
@@ -261,7 +288,9 @@ async function upscale(deps: ImageToolsDeps, args: Args, principal: ToolPrincipa
           model: target ? `${target.providerId}/${target.modelId}` : (args.imageModel ?? args.provider ?? RcAgentTools.imageEditDefaultModel().text),
           dir,
         })
-      : RcAgentTools.upscaleSummary({ count: inputs.length, scale, executor: executorLabel(model), dir });
+      : scale === 1
+        ? RcAgentTools.enhanceSummary({ count: inputs.length, executor: executorLabel(model), dir })
+        : RcAgentTools.upscaleSummary({ count: inputs.length, scale, executor: executorLabel(model), dir });
   // 生成式放大交给图片模型：选不出模型时（目录生成）按付费处理；本机的超分不花钱（§14.2）。
   const paid = spec.engine === 'generative' && (target ? isPaidProvider(target.providerId) : true);
   const approval = await scope.confirm(access, { tool: 'upscale', paid, ...confirmSummary(summary) });
@@ -273,6 +302,7 @@ async function upscale(deps: ImageToolsDeps, args: Args, principal: ToolPrincipa
         scale,
         model,
         ...(args.denoise !== undefined ? { denoise: args.denoise } : {}),
+        ...(args.creativity !== undefined ? { creativity: args.creativity } : {}),
         ...(target
           ? { provider: target.providerId, imageModel: target.modelId }
           : {
@@ -292,9 +322,11 @@ async function upscale(deps: ImageToolsDeps, args: Args, principal: ToolPrincipa
     ...(target ? { provider: target.providerId, imageModel: target.modelId } : {}),
     ...approvalField(approval),
     next: `Upscale submitted (${inputs.length} ${inputs.length === 1 ? 'image' : 'images'}, ${scale}×, ${target ? `${model}, ${target.providerId}/${target.modelId}` : model}); PNGs go to ${outDir ?? 'the save location'}${
-      inputs.length === 1 ? ` (${path.parse(inputs[0]!).name}-upscaled-${scale}x.png)` : ''
+      inputs.length === 1 ? ` (${path.parse(inputs[0]!).name}-${scale === 1 ? 'enhanced' : `upscaled-${scale}x`}.png)` : ''
     }. Wait with jobs_wait; when state is completed, outputs[].path is the upscaled image. Tell the user where it is${
-      spec.engine === 'generative' ? ' and ask them to check it: a generative upscale may change details and text' : ''
+      spec.engine === 'generative' || spec.engine === 'kandinsky'
+        ? ` and ask them to check it: a ${spec.engine === 'kandinsky' ? 'diffusion' : 'generative'} upscale may change details and text`
+        : ''
     }.`,
   };
 }
@@ -304,7 +336,23 @@ function executorLabel(model: UpscaleImageModel): string {
   const spec = UPSCALE_IMAGE_MODEL_SPECS[model];
   if (spec.engine === 'waifu2x') return `waifu2x (${spec.weights})`;
   if (spec.engine === 'realesrgan') return `Real-ESRGAN (${spec.weights}${spec.pack ? ', Upscayl' : ''})`;
+  if (spec.engine === 'kandinsky') return 'Kandinsky ImageSR';
   return 'Lanczos (ffmpeg)';
+}
+
+/** 本机模型包的检查失败：没下载好时给智能体 `MODEL_NOT_INSTALLED` 与下载的办法，其余按工具错误原样转出。 */
+function localUpscaleError(error: unknown): unknown {
+  if (error instanceof RpcError && typeof error.details === 'object' && error.details !== null) {
+    const details = error.details as { code?: unknown; bundleId?: unknown; state?: unknown; remedy?: { settingsHref?: unknown } };
+    if (details.code === 'MODEL_NOT_INSTALLED' && typeof details.bundleId === 'string') {
+      return new ToolError('MODEL_NOT_INSTALLED', `The local upscaling model ${details.bundleId} is not downloaded.`, {
+        bundleId: details.bundleId,
+        state: details.state,
+        remedy: `Tell the user its size (models_list), download it with models_install (bundleId ${details.bundleId}), wait with jobs_wait, then call upscale again. Or ask the user to download it in BaoCut's model settings (${String(details.remedy?.settingsHref ?? '')}).`,
+      });
+    }
+  }
+  return toolErrorOf(error);
 }
 
 /**

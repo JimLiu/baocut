@@ -84,6 +84,7 @@ export const es: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `Separar audio (${p.count} archivos) en ${p.stems} pistas con ${p.model} y guardar los WAV en ${p.dir}`,
   installUpscalerSummary: (p) => `Instalar ${p.tool} ${p.version} (${p.size}, ${p.license}) desde ${p.url} para ampliar imágenes`,
   upscaleSummary: (p) => `Ampliar imágenes (${p.count}) ${p.scale}× con ${p.executor} y guardar los PNG en ${p.dir}`,
+  enhanceSummary: (p) => `Mejorar imágenes (${p.count}) al mismo tamaño con ${p.executor} y guardar los PNG en ${p.dir}`,
   imageEditSummary: (p) => `${p.tool}: procesar imágenes (${p.count}) con ${p.executor} y guardar los PNG en ${p.dir}`,
   imageEditDefaultModel: 'el modelo de imagen predeterminado',
   upscaleGenerativeSummary: (p) => `Enviar imágenes (${p.count}) a ${p.model} para redibujarlas ${p.scale}× más grandes y guardar los PNG en ${p.dir}`,

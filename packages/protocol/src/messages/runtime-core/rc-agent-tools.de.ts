@@ -186,6 +186,7 @@ export const de: RcAgentToolsMessages = {
   separateAudioSummary: (p) => `Audio (${p.count} Dateien) mit ${p.model} in ${p.stems} Spuren aufteilen und WAVs in ${p.dir} speichern`,
   installUpscalerSummary: (p) => `${p.tool} ${p.version} (${p.size}, ${p.license}) von ${p.url} installieren, um Bilder hochzuskalieren`,
   upscaleSummary: (p) => `Bilder (${p.count}) mit ${p.executor} ${p.scale}× hochskalieren und PNGs in ${p.dir} speichern`,
+  enhanceSummary: (p) => `Bilder (${p.count}) mit ${p.executor} in gleicher Größe verbessern und PNGs in ${p.dir} speichern`,
   imageEditSummary: (p) => `${p.tool}: Bilder (${p.count}) mit ${p.executor} bearbeiten und PNGs in ${p.dir} speichern`,
   imageEditDefaultModel: 'dem Standard-Bildmodell',
   upscaleGenerativeSummary: (p) => `Bilder (${p.count}) an ${p.model} senden, ${p.scale}× größer neu zeichnen lassen und PNGs in ${p.dir} speichern`,

@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { bundle } from './models-test-fixtures.ts';
+import { M } from './tools-image-edit-copy.ts';
 import {
   blankForm,
+  creativityLevel,
   editRequest,
   expandPlan,
+  fitScale,
+  formCreativity,
   imageEditProblems,
   imageEditToolOfPipeline,
   selectionStats,
   sendsWhole,
+  upscaleDevice,
+  upscaleEstimate,
+  upscaleLocalProblem,
+  upscaleLocalState,
   upscaleRequest,
+  upscaleScales,
   upscaleSize,
   workArea,
   type ImageSource,
@@ -58,6 +68,60 @@ describe('图片处理', () => {
     expect(imageEditProblems('upscale', { ...form, model: 'generative' }, [src('/a.png')], empty, ok)).toEqual(['no model']);
     const long = { ...form, model: 'generative' as const, prompt: 'x'.repeat(1001) };
     expect(imageEditProblems('upscale', long, [src('/a.png')], empty, { ...ok, modelReason: null })).toHaveLength(1);
+  });
+
+  it('放大：Kandinsky ImageSR 多一档原尺寸，换模型时倍数不在新模型里回到 2 倍', () => {
+    expect(upscaleScales('kandinsky')).toEqual([1, 2, 3, 4]);
+    expect(upscaleScales('photo')).toEqual([2, 3, 4]);
+    expect(fitScale('photo', 1)).toBe(2);
+    expect(fitScale('photo', 3)).toBe(3);
+    expect(fitScale('kandinsky', 1)).toBe(1);
+    // 上限 8192，按中间那一步查（3 倍先放大 4 倍）；原尺寸也按 8192 查。
+    expect(upscaleSize({ width: 2000, height: 1000 }, 4, 'kandinsky').tooLarge).toBe(false);
+    expect(upscaleSize({ width: 2100, height: 1000 }, 3, 'kandinsky').tooLarge).toBe(true);
+    expect(upscaleSize({ width: 9000, height: 1000 }, 1, 'kandinsky')).toEqual({ width: 9000, height: 1000, tooLarge: true });
+    const empty = { boxes: [], strokes: [] };
+    const ctx = { upscaleTool: null, modelReason: null };
+    const same = { ...blankForm('upscale'), model: 'kandinsky' as const, scale: 1 as const };
+    expect(imageEditProblems('upscale', same, [src('/big.png', 9000, 1000)], empty, ctx)).toEqual([M.upscaleTooLargeSame('/big.png', 8192)]);
+    expect(imageEditProblems('upscale', same, [src('/a.png')], empty, { ...ctx, upscaleLocal: 'download first' })).toEqual(['download first']);
+  });
+
+  it('放大：创意只给 Kandinsky ImageSR，旧草稿没有创意按缺省 4', () => {
+    const form = { ...blankForm('upscale'), creativity: 7 };
+    expect(blankForm('upscale').creativity).toBe(4);
+    expect(upscaleRequest({ ...form, model: 'kandinsky', scale: 1 }, [src('/a.png')], null, null)).toEqual({ inputs: ['/a.png'], scale: 1, model: 'kandinsky', creativity: 7 });
+    expect(upscaleRequest({ ...form, model: 'photo' }, [src('/a.png')], null, null)).toEqual({ inputs: ['/a.png'], scale: 4, model: 'photo' });
+    const old = { ...form, model: 'kandinsky' as const } as Partial<typeof form>;
+    delete old.creativity;
+    expect(formCreativity(old as typeof form)).toBe(4);
+    expect([0, 2, 3, 5, 6, 8].map(creativityLevel)).toEqual(['low', 'low', 'mid', 'mid', 'high', 'high']);
+  });
+
+  it('放大：Kandinsky ImageSR 按块数估时间，只有 CPU 时每块按 130 秒', () => {
+    // 2 倍：输入上每块 512、步长 384；1000×800 是 3×2 块。
+    const one = [{ width: 1000, height: 800 }];
+    expect(upscaleEstimate(one, 2, 'gpu')).toEqual({ tiles: 6, ms: 30_000 });
+    expect(upscaleEstimate(one, 2, 'cpu')).toEqual({ tiles: 6, ms: 780_000 });
+    expect(upscaleEstimate([...one, ...one], 2, 'gpu').tiles).toBe(12);
+    // 不到一块按一块、至少 5 秒。
+    expect(upscaleEstimate([{ width: 100, height: 100 }], 4, 'gpu')).toEqual({ tiles: 1, ms: 5_000 });
+    expect(upscaleDevice(bundle('kandinsky-image-sr-2.0@candle', { capability: 'upscale', backend: 'candle', device: 'cpu' }))).toBe('cpu');
+    expect(upscaleDevice(bundle('kandinsky-image-sr-2.0@mlx', { capability: 'upscale' }))).toBe('gpu');
+    expect(upscaleDevice(null)).toBe('gpu');
+  });
+
+  it('放大：Kandinsky ImageSR 的模型包没下载给下载卡与一句问题，没列出说跑不了；别的模型不看模型包', () => {
+    const missing = bundle('kandinsky-image-sr-2.0@mlx', { capability: 'upscale', state: 'not-installed', label: 'Kandinsky ImageSR 2.0' });
+    const ready = { ...missing, state: 'installed' as const };
+    expect(upscaleLocalState('photo', [], true)).toEqual({ kind: 'none' });
+    expect(upscaleLocalState('kandinsky', [missing], false)).toEqual({ kind: 'checking' });
+    expect(upscaleLocalState('kandinsky', [], true)).toEqual({ kind: 'unavailable', bundle: null });
+    expect(upscaleLocalState('kandinsky', [missing], true)).toEqual({ kind: 'download', bundle: missing });
+    expect(upscaleLocalState('kandinsky', [ready], true)).toEqual({ kind: 'ready', bundle: ready });
+    expect(upscaleLocalProblem('kandinsky', { kind: 'download', bundle: missing })).toBe(M.localMissing('Kandinsky ImageSR 2.0', null));
+    expect(upscaleLocalProblem('kandinsky', { kind: 'unavailable', bundle: null })).toBe(M.localUnavailable('Kandinsky ImageSR'));
+    expect(upscaleLocalProblem('kandinsky', { kind: 'ready', bundle: ready })).toBeNull();
   });
 
   it('选区：外框与覆盖率按格子算；工作区每边至少 512、不出界，盖满整张时整张发出去', () => {

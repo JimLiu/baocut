@@ -8,6 +8,7 @@ export const de: SettingsNavMessages = {
     image: { label: "Bilderzeugung", description: "Bilder und Titelbilder für Videos erzeugen." },
     sep: { label: "Quellentrennung", description: "Stimmen, Begleitung und Hintergrundgeräusche trennen." },
     music: { label: 'Musikerzeugung', description: 'Songs und Hintergrundmusik für Ihre Videos auf diesem Computer erzeugen.' },
+    upscale: { label: 'Bildvergrößerung', description: 'Bilder vergrößern und ihre Qualität wiederherstellen, mit neu aufgebauten Details. Nutzt nur Modelle auf diesem Computer.' },
     vision: { label: "Bildverständnis", description: "Personen, Sprecher und Bildinhalte für intelligentes Zuschneiden erkennen." },
   },
   page: { models: "Modelle", voices: "Meine Stimmen" },

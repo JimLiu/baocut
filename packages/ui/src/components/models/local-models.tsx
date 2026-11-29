@@ -185,11 +185,15 @@ export function LocalModels({ category }: { category: ModelCategory }) {
   if (category === 'image') return <LocalPage key="image" category="image" kind="image" />;
   if (category === 'sep') return <LocalPage key="sep" category="sep" kind="separate" />;
   if (category === 'music') return <LocalPage key="music" category="music" kind="music" />;
+  if (category === 'upscale') return <LocalPage key="upscale" category="upscale" kind="upscale" />;
   const label = modelCategory(category).label;
   return <EmptyCard title={LOCAL_COPY.emptyTitle(label)} body={LOCAL_COPY.emptyBody} />;
 }
 
-function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalDefaultCapability }) {
+/** 本机模型页按哪种能力画：设默认模型的五种，加上没有默认模型（也没有检查与试用）的图片放大。 */
+type LocalPageKind = LocalDefaultCapability | 'upscale';
+
+function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalPageKind }) {
   const runtime = useRuntime();
   const web = runtime.host.platform === 'web';
   const connected = useConnection((s) => s.state.status === 'connected');
@@ -230,16 +234,18 @@ function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalDef
 
   const synth = kind === 'synthesize';
   const ownDefault = kind === 'separate' || kind === 'music';
-  const picker = localDefaultPicker(view, bundles, kind);
+  // 图片放大没有默认模型（设计稿 settings-local.jsx：放大工具自己选模型）。
+  const picker = kind === 'upscale' ? null : localDefaultPicker(view, bundles, kind);
   const shared = sharedComponents(bundles, category);
   const repair = sharedRepair(shared).length;
-  const current = view?.[VIEW_CAPABILITY[kind]].default;
+  const current = kind === 'upscale' ? undefined : view?.[VIEW_CAPABILITY[kind]].default;
   const defaultId = current?.providerId === LOCAL_PROVIDER ? current.modelId : null;
   const cloneNames = synth
     ? groups.installed.filter((b) => isBundleInstalled(b) && canCloneModel(speech.get(b.bundleId))).map((b) => bundleName(b))
     : [];
 
   const choose = async (key: string) => {
+    if (kind === 'upscale') return;
     setBusy('default');
     try {
       await chooseLocalDefault(runtime, key, bundles, kind);
@@ -311,17 +317,18 @@ function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalDef
 
   // 默认模型那张卡只在人声分离与音乐生成画（其余能力的默认在页顶 capability-default.tsx）；音乐没有「自动选择」。
   const noAuto = kind === 'music' ? MUSIC : null;
-  const desc = (
-    noAuto
-      ? [noAuto.defaultDesc, picker.other ? noAuto.cloudDefault(picker.other) : null, picker.items.length || web ? null : noAuto.noInstalled]
-      : [
-          kind === 'separate' ? LOCAL_COPY.separateDefaultDesc : LOCAL_COPY.defaultDesc,
-          picker.selectedKey === 'auto' && picker.autoUses ? LOCAL_COPY.autoUses(picker.autoUses) : null,
-          picker.other ? LOCAL_COPY.otherDefault(picker.other) : null,
-        ]
-  )
-    .filter(Boolean)
-    .join(' ');
+  const desc = !picker
+    ? ''
+    : (noAuto
+        ? [noAuto.defaultDesc, picker.other ? noAuto.cloudDefault(picker.other) : null, picker.items.length || web ? null : noAuto.noInstalled]
+        : [
+            kind === 'separate' ? LOCAL_COPY.separateDefaultDesc : LOCAL_COPY.defaultDesc,
+            picker.selectedKey === 'auto' && picker.autoUses ? LOCAL_COPY.autoUses(picker.autoUses) : null,
+            picker.other ? LOCAL_COPY.otherDefault(picker.other) : null,
+          ]
+      )
+        .filter(Boolean)
+        .join(' ');
 
   const row = (bundle: ModelBundleStatus) => (
     <BundleRow
@@ -350,7 +357,7 @@ function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalDef
     <>
       {web ? <p className={webNote}>{INSTALL.webNote}</p> : null}
       {/* 语音识别、语音合成、图像生成的默认模型在能力页顶上统一设（capability-default.tsx）；音源分离、音乐生成只有本机，在这里设。 */}
-      {ownDefault ? (
+      {ownDefault && picker ? (
         <Card label={LOCAL_COPY.defaultLabel}>
           <SettingRow label={LOCAL_COPY.defaultLabel} desc={desc}>
             <Picker
@@ -641,7 +648,7 @@ function BundleRow({
   isDefault: boolean;
   /** 模型包自己的文件在盘上（`hasOwnFiles`）：权重在、缺组件的给「补齐」不给「下载」。 */
   ownFiles: boolean;
-  kind: LocalDefaultCapability;
+  kind: LocalPageKind;
   /** 语音合成的行：本机列出的模型（没装好时可能没有）与装好了的克隆模型名；语音识别的行为 null。 */
   speech: { model: SpeechModelInfo | null; cloneNames: readonly string[] } | null;
   /** 图像生成的行：本机列出的模型（没装好时可能没有）；别的行为 null。 */

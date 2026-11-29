@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const es: JobsUpscaleImageMessages = {
   label: 'Ampliar imagen',
-  description: 'Amplía imágenes de 2 a 4× en este equipo (Real-ESRGAN, pesos de Upscayl, waifu2x o Lanczos) o vuelve a dibujarlas con un modelo de imagen: de archivo a archivo, la salida es PNG y no sobrescribe archivos existentes.',
+  description: 'Amplía imágenes de 2 a 4× en este equipo (Real-ESRGAN, pesos de Upscayl, waifu2x, Kandinsky ImageSR o Lanczos) o vuelve a dibujarlas con un modelo de imagen: de archivo a archivo, la salida es PNG y no sobrescribe archivos existentes.',
   stepProbe: 'Leer imágenes',
   stepUpscale: 'Ampliar',
   stepVerify: 'Verificar la salida',
@@ -23,4 +23,12 @@ export const es: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} dibuja como máximo a ${p.size}, lo que no ampliaría ${p.name}. Elige un motor local o un modelo con tamaños mayores.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: el modelo lo dibujó a ${p.size}; el resto de la ampliación es interpolación Lanczos`,
   generativeRedraws: 'La ampliación generativa vuelve a dibujar la imagen: los detalles, el texto y las caras pueden diferir del original',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} se amplía primero ${p.peak}×, lo que superaría ${p.max} píxeles por lado. Elige otra escala o reduce antes la imagen.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} supera ${p.max} píxeles por lado. Redúcela primero.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `El modelo ${p.model} no puede ampliar ${p.scale}×; admite ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `Solo el modelo kandinsky admite creativity; ${p.model} no`,
+  localUnavailable: 'Aquí no se puede ampliar con un modelo local',
+  localNotListed: 'Kandinsky ImageSR no funciona en este equipo',
+  localNotInstalled: (p: { name: string }) => `${p.name} aún no está descargado. Descárgalo en Ajustes › Modelos › Ampliación de imágenes o elige otro modelo.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR reconstruye el detalle a partir del original: el texto pequeño y las caras pueden cambiar, más cuanto mayor sea la creatividad',
 };

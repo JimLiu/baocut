@@ -27,6 +27,7 @@ import {
   translatePipeline,
   translateSubtitlesPipeline,
   type CaptionVideos,
+  type LocalUpscaler,
   type MediaVideos,
   type PipelineTranscriber,
   type TranscribeDeps,
@@ -91,6 +92,7 @@ import { grantedTextGenerator, withPipelineGrants } from '../grants/pipeline-gra
 import type { TextPlanResult } from '../exports/export-plan.ts';
 import { DUB_DATA_KINDS, dubSpeech, withDubGrantGuidance } from './dub-speech.ts';
 import { IMAGE_EDIT_DATA_KINDS, imageEditor } from './image-edit.ts';
+import { localUpscaler } from './local-upscale.ts';
 import { pipelineTargets, placeLocation, videoPlace, type PipelineTargetsOptions } from '../videos/pipeline-targets.ts';
 import { RcModels } from '@baocut/protocol/messages/runtime-core';
 import { toolsDownloadEndpoint } from '../external-tools/external-tool-service.ts';
@@ -233,6 +235,8 @@ export interface ExtraPipelineContext {
   targets: PipelineTargets | null;
   /** 视频里启用、此刻还在库里的转写术语表（与转录流程相同）；没有接线时没有。 */
   enabledGlossaries?: (videoId: Id) => Promise<Id[]>;
+  /** 「图片超分」的本机模型（`kandinsky`）：模型目录里的放大模型包，经本地 Provider 交给 Model Worker。 */
+  localUpscaler: LocalUpscaler;
 }
 
 /** 组装模型目录、Provider 注册表与 JobManager，并把任务变化接到 `jobs` 主题、能力视图的变化接到 `models` 主题上。 */
@@ -537,6 +541,7 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
         transcriber,
         services,
         targets,
+        localUpscaler: localUpscaler({ catalog, provider }),
         ...(options.enabledGlossaries
           ? { enabledGlossaries: async (videoId: Id) => (await options.enabledGlossaries!(videoId, 'transcribe')).ids }
           : {}),

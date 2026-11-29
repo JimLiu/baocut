@@ -39,6 +39,8 @@ export const ja: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `この Model Worker では ${p.backend} バックエンドを使用できません`,
   cannotSeparate: 'この Model Worker では、このモデルを使ったローカルでのボーカルと背景音の分離はまだできません',
   cannotGenerateImage: 'この Model Worker では、このモデルを使ったローカルでの画像生成はまだできません',
+  cannotUpscale: 'この Model Worker はまだこのモデルでローカルの画像拡大ができません',
+  upscaleOutputWrong: (p: { file: string }) => `拡大の出力が staging の ${p.file} ではありません`,
   cannotDiarize: 'この Model Worker では、ローカルでの話者分離はまだできません',
   cannotTranscribe: 'この Model Worker では、このモデルを使ったローカルでの文字起こしはまだできません',
   loadFailed: (p: { reason: string }) => `モデルバンドルの読み込みに失敗しました：${p.reason}`,

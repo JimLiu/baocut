@@ -6,6 +6,7 @@ export const ja: RcModelsMessages = {
   bundleInUse: 'モデルパッケージは使用中です。タスクが終了するかキャンセルされてから削除してください',
   diarizationNoCheck:
     '話者分離のモデルパッケージには単独の確認がありません：文字起こしのときに認識モデルパッケージと一緒に使われます',
+  upscaleNoCheck: '画像拡大のモデルパッケージには単独の確認がありません：「画像の高解像度化」ツールで画像を拡大して試してください',
   bundleUnavailable: 'モデルパッケージは現在使用できません',
   installFailed: 'モデルのインストール中にエラーが発生しました',
   noSuchBundle: (p) => `このモデルパッケージはありません：${p.bundleId}`,

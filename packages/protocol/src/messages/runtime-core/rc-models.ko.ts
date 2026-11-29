@@ -5,6 +5,7 @@ export const ko: RcModelsMessages = {
   sizeChanged: '다운로드할 바이트 수가 바뀌었습니다. 새 계획으로 다시 확인하세요',
   bundleInUse: '모델 패키지를 사용 중입니다. 작업이 끝나거나 취소된 뒤 삭제하세요',
   diarizationNoCheck: '화자 분리 모델 패키지에는 자체 확인이 없습니다. 전사할 때 인식 모델 패키지와 함께 사용됩니다',
+  upscaleNoCheck: '이미지 확대 모델 패키지에는 자체 확인이 없습니다. 이미지 업스케일 도구에서 이미지를 확대해 보세요',
   bundleUnavailable: '지금은 모델 패키지를 사용할 수 없습니다',
   installFailed: '모델을 설치하는 중에 문제가 발생했습니다',
   noSuchBundle: (p) => `모델 패키지가 없습니다: ${p.bundleId}`,

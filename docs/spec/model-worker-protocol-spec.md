@@ -50,10 +50,11 @@ result: {
   contractVersion: 2;
   pid: number;
   backends: Array<{ id: 'mlx' | 'coreml' | 'candle' | 'ggml' | 'litert-lm'; available: boolean; reason?: string; devices: string[] }>;
-  capabilities: Array<'transcribe' | 'align' | 'separate' | 'image' | 'diarize' | 'embed'>;
+  capabilities: Array<'transcribe' | 'align' | 'separate' | 'image' | 'upscale' | 'diarize' | 'embed'>;
   transcribeFamilies: string[];     // 能加载的识别模型 family（§4.1 `asr` 组件的 family）；没有时为 []
   separateFamilies: string[];       // 能加载的分离模型 family（§4.1 `separator` 组件的 family）；没有时为 []
   imageFamilies: string[];          // 能加载的文生图模型 family（§4.1 `image` 组件的 family）；没有时为 []
+  upscaleFamilies: string[];        // 能加载的图片放大模型 family（§4.1 `upscale` 组件的 family）；没有时为 []；旧的 Worker 没有这个字段
   checkpoints: Array<'transcribe'>; // 带上 `job.run` 的 `checkpoint` 时读写检查点的能力（§2.5.1、§5）；旧的 Worker 没有这个字段
   embeddingCapabilities?: {         // 只在 `capabilities` 含 `embed` 时出现（§2.5.6）
     families: string[];             // 能加载的 `embedding` family（§4.5）
@@ -70,7 +71,7 @@ result: {
 
 `devices` 是这个后端此刻能用的设备，首选的在前：`mlx` 为 `['metal']`，`coreml` 为 `['ane']`，`litert-lm` 在 macOS 上为 `['metal', 'cpu']`、别的平台为 `['cpu']`（编进了 `backend-litert` 时可用；C 库加载模型包时才打开，GPU 能不能用到加载时才知道，起不来就在加载里退回 CPU，§4.5），`candle` 为 `['cuda', 'cpu']`（编进了 `cuda` 且 CUDA 初始化成功）或 `['cpu']`，`ggml`（whisper.cpp）为 `[<GPU>, 'cpu']` 或 `['cpu']`：`<GPU>` 是 ggml 枚举到的第一个 GPU 设备所属后端，CUDA 为 `'cuda'`（编进了 `whisper-ggml-cuda` 且找到了 NVIDIA GPU）、Vulkan 为 `'vulkan'`（编进了 `whisper-ggml-vulkan` 且找到了 Vulkan GPU），Metal 为 `'metal'`（macOS 编进了 `whisper-ggml-metal` 且找到了 Metal GPU），两个 CUDA / Vulkan 后端都编进来时 CUDA 先于 Vulkan（ggml 的登记顺序），所以至多一个 GPU。这个 GPU 还必须能在 ggml 里自己算 Whisper 的核心算子：ggml 的 `supports_op` 对编码器形状的矩阵乘（Q8_0、Q5_0 与 F16 权重）、层归一化与 softmax 都回答支持。Metal 与 CUDA 上核对；Vulkan 的 `supports_op` 第一次调用就初始化逻辑设备，会把这笔开销挪进握手，不核对。算不了的 GPU 当作没有，`ggml` 只报 `['cpu']`，并在 stderr 点名那台 GPU 说明一次，也不另挑后面的 GPU；否则 whisper.cpp 仍把权重放进显存、每次计算再拷回 CPU 去算，比只用 CPU 还慢。Metal 上这些算子要 Metal 3 家族的显卡，只支持到 Metal 2 的显卡（如 Polaris 一代的 Radeon Pro 560X）不满足。设备名只取 `metal`、`ane`、`cuda`、`vulkan` 与 `cpu`（BaoCut 的构建编 ggml 的 CUDA、Vulkan 或 Metal GPU 后端；别的 ggml GPU 后端会报它小写的注册名，不在本合同内）。环境变量 `BAOCUT_GPU` 设为 `off`、`0`、`false`、`cpu` 或 `no`（不分大小写）时 Worker 不初始化 GPU，`candle`、`ggml` 与 `litert-lm` 只报 `cpu`；CUDA 或 Vulkan 初始化失败时同样只报 `cpu`，并在 stderr 说明一次。没编进的后端（例如没开 `whisper-ggml` 的构建里的 `ggml`）报 `available: false`、`reason: 'not-compiled'`。Runtime 交给 `model.load` 的 `candle`、`ggml` 与 `litert-lm` 模型包用这里的首选设备；candle 模型包的 `device` 是 `cuda` 而进程没有拿到 CUDA 设备，或不是 `cpu` / `cuda` 时，`model.load` 返回 `MODEL_UNSUPPORTED`（`details: { backend: 'candle', device, reason: 'unsupported-device' }`）；后端 `available: false` 时不发 `model.load`，任务以 `MODEL_LOAD_FAILED`（`details.reason: 'unsupported'`、`detail: 'backend-unavailable'`）失败，模型包不停用。
 
-`capabilities` 只列出这个 Worker 真正能执行的能力。识别同样按模型族声明：`transcribeFamilies` 列出这个构建能加载的 `asr` family（带 MLX 或 candle 的构建是 `qwen3-asr` 与 `moss-transcribe-diarize`，带 MLX 的 Apple Silicon 构建加上 `whisper-mlx`，带 Core ML 的构建加上 `whisper-coreml`，带 `whisper-ggml` 的构建加上 `whisper-ggml`），至少有一个时 `capabilities` 才含 `transcribe`。构建能加载强制对齐器（`qwen3-forced-aligner`，带 MLX 或 candle 的构建）时 `capabilities` 含 `align`；真正执行还要求加载的模型包带了 `aligner` 组件（§2.5.1）。构建接上了说话人区分（Pyannote 分段 + WeSpeaker 声纹，带 MLX 或 candle 的构建；MLX 与 Core ML 的 Whisper 用 MLX 的，GGML 的 Whisper 借 candle 的）时 `capabilities` 含 `diarize`：识别时要说话人还要求识别的模型包带了 `segmentation` 组件（§2.5.1）；单独加载「说话人区分」模型包时它也是一个 `job.run` 能力，给已有转写的词区分说话人（§2.5.5）。识别模型包要求 `transcribe`，且它的 `asr` family 在 `transcribeFamilies` 里：不满足时 Runtime 不发 `model.load`，任务以 `MODEL_LOAD_FAILED`（`details.reason: 'unsupported'`、`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `transcribeFamilies`）失败，模型包不停用。文生图同理：`imageFamilies` 列出这个构建能加载的 `image` family（带 MLX 或 candle 的构建是 `qwen-image`），至少有一个时 `capabilities` 才含 `image`；带 `image` 组件的模型包要求 `image`，且它的 family 在 `imageFamilies` 里，不满足时同样以 `capability-missing`（带 `family` 与 `imageFamilies`）失败，模型包不停用。分离也一样：`separateFamilies` 列出这个构建能加载的 `separator` family（带 MLX 或 candle 的构建是 `htdemucs-ft`），至少有一个时 `capabilities` 才含 `separate`；带 `separator` 组件的模型包要求两者都满足，否则同样以 `MODEL_LOAD_FAILED`（`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `separateFamilies`）失败，模型包不停用。文本嵌入：编进了 LiteRT-LM 后端（`backend-litert` feature，C 库不在构建时链接；Cargo 默认开启，打包时 Apple Silicon 的 Mac 包用默认 feature，Windows 的三个变体在各自的 feature 列表里加上它，Intel Mac 包的列表目前不含它）时 `capabilities` 含 `embed` 并带 `embeddingCapabilities`（`families` 是 `embeddinggemma2-litert`），否则两者都没有；带 `embedding` 组件的模型包要求 `embed`，且它的 family 在 `embeddingCapabilities.families` 里，不满足时同样以 `capability-missing`（带 `family` 与 `capabilities`）失败，模型包不停用。声明了 `embed` 不代表这个平台有 C 库：C 库是模型包的组件，Runtime 在没有库包的平台上不会把模型包报成装好（§4.5）。
+`capabilities` 只列出这个 Worker 真正能执行的能力。识别同样按模型族声明：`transcribeFamilies` 列出这个构建能加载的 `asr` family（带 MLX 或 candle 的构建是 `qwen3-asr` 与 `moss-transcribe-diarize`，带 MLX 的 Apple Silicon 构建加上 `whisper-mlx`，带 Core ML 的构建加上 `whisper-coreml`，带 `whisper-ggml` 的构建加上 `whisper-ggml`），至少有一个时 `capabilities` 才含 `transcribe`。构建能加载强制对齐器（`qwen3-forced-aligner`，带 MLX 或 candle 的构建）时 `capabilities` 含 `align`；真正执行还要求加载的模型包带了 `aligner` 组件（§2.5.1）。构建接上了说话人区分（Pyannote 分段 + WeSpeaker 声纹，带 MLX 或 candle 的构建；MLX 与 Core ML 的 Whisper 用 MLX 的，GGML 的 Whisper 借 candle 的）时 `capabilities` 含 `diarize`：识别时要说话人还要求识别的模型包带了 `segmentation` 组件（§2.5.1）；单独加载「说话人区分」模型包时它也是一个 `job.run` 能力，给已有转写的词区分说话人（§2.5.5）。识别模型包要求 `transcribe`，且它的 `asr` family 在 `transcribeFamilies` 里：不满足时 Runtime 不发 `model.load`，任务以 `MODEL_LOAD_FAILED`（`details.reason: 'unsupported'`、`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `transcribeFamilies`）失败，模型包不停用。文生图同理：`imageFamilies` 列出这个构建能加载的 `image` family（带 MLX 或 candle 的构建是 `qwen-image`），至少有一个时 `capabilities` 才含 `image`；带 `image` 组件的模型包要求 `image`，且它的 family 在 `imageFamilies` 里，不满足时同样以 `capability-missing`（带 `family` 与 `imageFamilies`）失败，模型包不停用。图片放大也一样：`upscaleFamilies` 列出这个构建能加载的 `upscale` family（带 MLX 的 Apple Silicon 构建或带 candle 的构建是 `kandinsky-image-sr`），至少有一个时 `capabilities` 才含 `upscale`；带 `upscale` 组件的模型包要求两者都满足（没有这个字段的旧 Worker 当作 []），否则以 `capability-missing`（带 `family`、`capabilities` 与 `upscaleFamilies`）失败，模型包不停用。分离也一样：`separateFamilies` 列出这个构建能加载的 `separator` family（带 MLX 或 candle 的构建是 `htdemucs-ft`），至少有一个时 `capabilities` 才含 `separate`；带 `separator` 组件的模型包要求两者都满足，否则同样以 `MODEL_LOAD_FAILED`（`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `separateFamilies`）失败，模型包不停用。文本嵌入：编进了 LiteRT-LM 后端（`backend-litert` feature，C 库不在构建时链接；Cargo 默认开启，打包时 Apple Silicon 的 Mac 包用默认 feature，Windows 的三个变体在各自的 feature 列表里加上它，Intel Mac 包的列表目前不含它）时 `capabilities` 含 `embed` 并带 `embeddingCapabilities`（`families` 是 `embeddinggemma2-litert`），否则两者都没有；带 `embedding` 组件的模型包要求 `embed`，且它的 family 在 `embeddingCapabilities.families` 里，不满足时同样以 `capability-missing`（带 `family` 与 `capabilities`）失败，模型包不停用。声明了 `embed` 不代表这个平台有 C 库：C 库是模型包的组件，Runtime 在没有库包的平台上不会把模型包报成装好（§4.5）。
 
 ### 2.2 `model.load`
 
@@ -81,7 +82,7 @@ params: { bundle: ModelBundle }
 result: { loaded: true; residentBytes: number | null; warmupMs: number }
 ```
 
-加载期间 Worker 推送 `model.phase` 事件。失败时的 `ErrorBody.code` 只取 `MODEL_NOT_INSTALLED`（文件缺失或 hash 不符）、`MODEL_UNSUPPORTED`（后端、设备或模型族不支持）、`MODEL_RESOURCE`（内存不足）三者之一，`details` 给出具体文件或资源。组件的组合不成立时（例如说话人区分模型包有 `segmentation` 却没有 `speaker`）是 `MODEL_UNSUPPORTED`，`details: { component, reason: 'missing-component' }`。不在 `transcribeFamilies` 里的 `asr` family 在组件检查之后返回 `MODEL_UNSUPPORTED`，`details: { capability: 'transcribe', reason: 'not-wired', family }`，不留加载状态；不在 `imageFamilies` 里的 `image` family 同样返回 `details: { capability: 'image', reason: 'not-wired', family }`；分离是 `details: { capability: 'separate', reason: 'not-wired', family }`；Runtime 按 §2.1 不会发出这样的请求，这只是兜底。分离与文生图的模型包加载后常驻在推理线程上，与识别相同。
+加载期间 Worker 推送 `model.phase` 事件。失败时的 `ErrorBody.code` 只取 `MODEL_NOT_INSTALLED`（文件缺失或 hash 不符）、`MODEL_UNSUPPORTED`（后端、设备或模型族不支持）、`MODEL_RESOURCE`（内存不足）三者之一，`details` 给出具体文件或资源。组件的组合不成立时（例如说话人区分模型包有 `segmentation` 却没有 `speaker`）是 `MODEL_UNSUPPORTED`，`details: { component, reason: 'missing-component' }`。不在 `transcribeFamilies` 里的 `asr` family 在组件检查之后返回 `MODEL_UNSUPPORTED`，`details: { capability: 'transcribe', reason: 'not-wired', family }`，不留加载状态；不在 `imageFamilies` 里的 `image` family 同样返回 `details: { capability: 'image', reason: 'not-wired', family }`；分离是 `details: { capability: 'separate', reason: 'not-wired', family }`；图片放大是 `details: { capability: 'upscale', reason: 'not-wired', family }`；Runtime 按 §2.1 不会发出这样的请求，这只是兜底。分离、文生图与图片放大的模型包加载后常驻在推理线程上，与识别相同。
 
 ### 2.3 `model.unload`
 
@@ -106,7 +107,7 @@ result: {
 
 ### 2.5 `job.run`
 
-Worker 一次只执行一个任务；`state !== 'ready'`（包括还没有加载模型包）时返回 `WORKER_BUSY`，`details.state` 给出当前状态。响应在任务终止时才返回。`params.capability` 决定参数与结果的形状：`transcribe` 与 `align` 见 §2.5.1，`image` 见 §2.5.3，`separate` 见 §2.5.4，`diarize` 见 §2.5.5。参数先按形状检查（`INVALID_PARAMS`），再检查状态。
+Worker 一次只执行一个任务；`state !== 'ready'`（包括还没有加载模型包）时返回 `WORKER_BUSY`，`details.state` 给出当前状态。响应在任务终止时才返回。`params.capability` 决定参数与结果的形状：`transcribe` 与 `align` 见 §2.5.1，`image` 见 §2.5.3，`separate` 见 §2.5.4，`diarize` 见 §2.5.5，`upscale` 见 §2.5.7。参数先按形状检查（`INVALID_PARAMS`），再检查状态。
 
 #### 2.5.1 识别与对齐
 
@@ -309,6 +310,38 @@ result: {
 - 图像（检索规格 §6.2 的关键帧）不加前缀：Worker 读文件，原样交给引擎解码，逐张算，向量与文字在同一个空间（text-to-visual）。加载时没带 `vision` 是 `MODEL_UNSUPPORTED`（`details: { capability: 'embed', reason: 'vision-not-loaded' }`）；`texts` 与 `images` 都给、都不给、多于 4 张或路径不是绝对路径是 `INVALID_PARAMS`；文件读不了、为空或超过 16 MiB 是 `INPUT_UNREADABLE`（`details: { index, reason: 'not-found' | 'size' | 'read-failed' }`，不带路径），引擎解不开这张图（C API 状态 3）同样是 `INPUT_UNREADABLE`（带 `index`）。都不停用模型包。
 - 一批在推理线程上一次算完，不响应取消：`job.cancel` 不适用于它。Runtime 取消时不打断进行中的一批，之后的批次不再发出。Runtime 对同一个 Worker 串行发出 `embed.run`（前一批返回才发下一批），批与批之间可以穿插别的请求。
 
+#### 2.5.7 图片放大
+
+把一张图放大（或原尺寸增强）：「图片超分」流程的 `kandinsky` 引擎（架构设计 §7.9）。加载的是图片放大的模型包（只有一个 `upscale` 组件，§4.1）。一次运行放大一张图；倍数不是原生的（3 倍）、要缩到目标尺寸时由 Runtime 在 Worker 之外用 ffmpeg 缩放。
+
+```ts
+params: {
+  jobId: string;
+  runGeneration: number;
+  capability: 'upscale';
+  options: {
+    image: { file: string };          // 输入图的绝对路径：PNG、JPEG 或 WebP（按文件头认）
+    factor: number;                   // 原生倍数：kandinsky-image-sr 是 1（原尺寸增强）、2、4
+    creativity: number;               // 「创意」档：kandinsky-image-sr 是 0–8 的整数，越大补的细节越多、也越会改动内容
+  };
+  staging: string;
+  outputContract: 'baocut.image-png/v1';
+}
+
+result: {
+  outcome: 'completed' | 'cancelled';
+  output: { path: string; sha256: string; byteLength: number } | null;   // staging 里的 upscaled.png；cancelled 时为 null
+  image: { width: number; height: number; format: 'png' } | null;       // 输入的宽高乘 factor；cancelled 时为 null
+  stats: { tiles: number; upscaleMs: number; encodeMs: number };
+}
+```
+
+- 形状严格（多余或缺少的字段都是 `INVALID_PARAMS`）；形状之外的检查也是 `INVALID_PARAMS`：`outputContract` 必须是 `baocut.image-png/v1`，`staging` 与 `options.image.file` 是绝对路径，`factor` 为正。加载的不是图片放大的模型包是 `MODEL_UNSUPPORTED`（`details: { capability: 'upscale', reason: 'capability-not-loaded' }`），反之亦然。
+- 输入读不出、解不开是 `INPUT_UNREADABLE`（`details: { input: 'image', index: 0 }`）。模型做不到这个请求（倍数、档位不在表里，或输出的长边超过 8192）在开跑前报 `MODEL_UNSUPPORTED`（`details: { family, reason: 'unsupported-request', factor, creativity, width, height }`）；Runtime 在提交时已按同样的规则拒绝，这里是兜底。引擎内部的其余失败与输出尺寸不对是 `INFERENCE_FAILED`（`details.reason` 为 `upscale-failed` 或 `size-mismatch`，细节只写 stderr），写不出输出是 `INFERENCE_FAILED`（`details.reason: 'write-failed'`）。
+- `kandinsky-image-sr`（Kandinsky ImageSR 2.0：一步流匹配的 DiT 加 FLUX.1 的 VAE，零文本条件已烘进表里）把源图切成重叠 25% 的块（小于一块时按边缘复制补齐），每块按 bicubic 放到 1024² 的输出块，经 VAE 编码、DiT 预测一次、VAE 解码重建，再按汉宁窗加权拼回、裁到源图乘倍数。`creativity` 与 `factor` 一起定流匹配的起点（表里没有的组合是 `unsupported-request`）。引擎只放大 RGB；源图带透明时，透明通道按 Lanczos 单独缩放后并回。输出是 8 位 RGBA PNG。
+- 阶段依次是 `upscaling`（`job.progress` 的 `unit` 是 `tiles`：开始时报 `0/n`，每完成一块报一次）与 `encoding`。取消时引擎在块间（candle 另在块内）查看取消标志，结果是 `outcome: 'cancelled'`，不写输出。
+- 资源：DiT 与 VAE 加载后常驻；一块的峰值与块数无关。实测 MLX（bf16，M5 Max）的进程峰值约 15.2 GiB、一块约 5 秒；candle 的 CPU 上权重升成 f32，常驻约 18 GB、一块约 130 秒；CUDA 上 bf16，没有实测。Runtime 按模型包登记的峰值准入（架构设计 §6.3）。
+
 ### 2.6 `job.cancel`
 
 ```ts
@@ -323,8 +356,8 @@ Worker 立即响应，然后在下一个分段边界（生图是下一个去噪�
 | 事件 | params | 语义 |
 | --- | --- | --- |
 | `model.phase` | `{ phase: 'loading-weights' \| 'compiling' \| 'warming-up', detail?: string }` | 加载阶段；没有百分比 |
-| `job.phase` | 识别：`{ jobId, phase: 'decoding' \| 'vad' \| 'transcribing' \| 'aligning' \| 'diarizing' \| 'finalizing' }`；生图：`{ jobId, phase: 'encoding-prompt' \| 'denoising' \| 'decoding' }`；分离：`{ jobId, phase: 'decoding' \| 'separating' \| 'encoding' }`；说话人区分：`{ jobId, phase: 'decoding' \| 'diarizing' \| 'finalizing' }` | 阶段切换；第一个事件之前 `worker.status` 报告 `starting` |
-| `job.progress` | `{ jobId, phase, done: number, total: number \| null, unit: 'seconds' \| 'segments' \| 'steps' }` | `total` 未知时为 null，不伪造；`steps` 是生图的去噪步，分离的「窗口 × 子模型」，说话人区分的窗口 |
+| `job.phase` | 识别：`{ jobId, phase: 'decoding' \| 'vad' \| 'transcribing' \| 'aligning' \| 'diarizing' \| 'finalizing' }`；生图：`{ jobId, phase: 'encoding-prompt' \| 'denoising' \| 'decoding' }`；分离：`{ jobId, phase: 'decoding' \| 'separating' \| 'encoding' }`；图片放大：`{ jobId, phase: 'upscaling' \| 'encoding' }`；说话人区分：`{ jobId, phase: 'decoding' \| 'diarizing' \| 'finalizing' }` | 阶段切换；第一个事件之前 `worker.status` 报告 `starting` |
+| `job.progress` | `{ jobId, phase, done: number, total: number \| null, unit: 'seconds' \| 'segments' \| 'steps' \| 'tiles' }` | `total` 未知时为 null，不伪造；`steps` 是生图的去噪步，分离的「窗口 × 子模型」，说话人区分的窗口；`tiles` 是图片放大的块 |
 | `job.segment` | `{ jobId, segment: Segment }` | 识别的一个段完成；与 `segmentsFile` 中的一行相同 |
 | `job.warning` | `{ jobId, warning: Warning }` | 识别的结构化警告，最终也出现在结果的 `warnings[]` |
 | `job.language` | `{ jobId, tag: string, confidence: number \| null }` | 识别自动检测到的语言 |
@@ -352,6 +385,7 @@ interface ModelBundle {
     tts?: ModelFiles;                 // 语音合成模型（audio.cpp 的单个 GGUF）；不与别的组件同在一个模型包里，Worker 不加载它（§4.4）
     separator?: ModelFiles;           // 人声分离模型（HTDemucs-FT）
     image?: ModelFiles;               // 文生图模型（Qwen-Image：一个仓库里的分词器、调度器配置、文本编码器、DiT 与 VAE）
+    upscale?: ModelFiles;             // 图片放大模型（Kandinsky ImageSR 2.0：一个仓库里的 DiT 与 VAE，§2.5.7）；不与别的组件同在一个模型包里
     music?: ModelFiles;               // 音乐生成模型（YuE2 的 GGUF：主模型、VAE 与分词表同在一个仓库）；不与别的组件同在一个模型包里，Worker 不加载它（§4.4）
     embedding?: ModelFiles;           // 文本嵌入模型（EmbeddingGemma 2 的单文件 `.litertlm`，§4.5）
     'litertlm-runtime'?: ModelFiles;  // LiteRT-LM 的 C 动态库（发布页组件，§4.5）；只与 `embedding` 同在
@@ -366,7 +400,7 @@ interface ModelFiles {
   family:
     | 'qwen3-asr' | 'whisper-mlx' | 'whisper-coreml' | 'whisper-ggml' | 'moss-transcribe-diarize' | 'whisper-tokenizer'
     | 'qwen3-forced-aligner' | 'silero-vad' | 'wespeaker' | 'pyannote-segmentation'
-    | 'qwen-image' | 'htdemucs-ft'
+    | 'qwen-image' | 'htdemucs-ft' | 'kandinsky-image-sr'
     | 'qwen3-tts' | 'indextts2' | 'indextts2.5' | 'voxcpm2' | 'omnivoice' | 'fish-s2-pro'   // 语音合成（§4.4），只由 audio.cpp 引擎读
     | 'embeddinggemma2-litert' | 'litertlm-runtime'   // 文本嵌入（§4.5）
     | 'yue2';                         // 音乐生成（§4.4），只由 audio.cpp 引擎读
@@ -376,7 +410,7 @@ interface ModelFiles {
 }
 ```
 
-模型目录的布局是 `<models-root>/<owner>/<repo>/`，`<models-root>` 默认为 `<runtime-home>/models`，可在设置里改（`models.dir`，经 `models.setDir`），`BAOCUT_MODELS_DIR` 优先（架构设计 §6.3）。下载时选了别的文件夹的仓库在 `<那个文件夹>/<owner>/<repo>/`，布局相同，位置记在 Runtime Home 的 `store/model-locations.json`（架构设计 §6.3「存放位置」）。Worker 只按 `load_bundle` 给的路径读文件，不关心模型目录在哪；换目录前 Runtime 先卸下所有 Worker。每个仓库目录带 `.bcut-manifest.json`（`format_version: 1`，含 `repo`、`revision`、`files[{path,size,sha256}]`，与旧版本 BaoCut 的下载器兼容）；Runtime 的模型目录以它为 `files` 的来源，缺清单或清单与磁盘不符即 `not-installed`。Worker 加载前逐个校验 `files` 的大小；sha256 的校验由 Runtime 在安装与登记时完成，Worker 只在 `files` 列出的文件之外不读任何文件。`family` 决定加载器；未知的 `family` 返回 `MODEL_UNSUPPORTED`。一个模型包要么是识别（`asr` 必有，其余组件按 `asr` 的 family），要么是文生图（只有 `image`，带别的组件是 `MODEL_UNSUPPORTED`），要么是分离（只有 `separator`，带别的组件是 `unexpected-component`），要么是说话人区分（`segmentation` 与 `speaker` 都必需，family 是 `pyannote-segmentation` 与 `wespeaker`，没有 `asr`，带别的组件是 `unexpected-component`；§2.5.5），要么是文本嵌入（`embedding` 与 `litertlm-runtime` 都必需，backend 是 `litert-lm`，带别的组件是 `unexpected-component`；§4.5），不混用。语音合成（`tts`）与音乐（`music`）的模型包由 audio.cpp 引擎执行（§4.4），Runtime 不交给 Worker。文生图不按 `memoryBudgetBytes` 检查权重大小：三段权重逐层流式读入、从不同时驻留，进程峰值远小于权重总量（candle 在 CUDA 上另把打包的 DiT 权重在一次生成里按空闲的显存留在显卡上，DiT 那段结束即放掉，所以显存用量可以高于登记的峰值，登记的是流式的下限），准入由 Runtime 按模型包登记的实测峰值做（架构设计 §6.5）。识别的组件：
+模型目录的布局是 `<models-root>/<owner>/<repo>/`，`<models-root>` 默认为 `<runtime-home>/models`，可在设置里改（`models.dir`，经 `models.setDir`），`BAOCUT_MODELS_DIR` 优先（架构设计 §6.3）。下载时选了别的文件夹的仓库在 `<那个文件夹>/<owner>/<repo>/`，布局相同，位置记在 Runtime Home 的 `store/model-locations.json`（架构设计 §6.3「存放位置」）。Worker 只按 `load_bundle` 给的路径读文件，不关心模型目录在哪；换目录前 Runtime 先卸下所有 Worker。每个仓库目录带 `.bcut-manifest.json`（`format_version: 1`，含 `repo`、`revision`、`files[{path,size,sha256}]`，与旧版本 BaoCut 的下载器兼容）；Runtime 的模型目录以它为 `files` 的来源，缺清单或清单与磁盘不符即 `not-installed`。Worker 加载前逐个校验 `files` 的大小；sha256 的校验由 Runtime 在安装与登记时完成，Worker 只在 `files` 列出的文件之外不读任何文件。`family` 决定加载器；未知的 `family` 返回 `MODEL_UNSUPPORTED`。一个模型包要么是识别（`asr` 必有，其余组件按 `asr` 的 family），要么是文生图（只有 `image`，带别的组件是 `MODEL_UNSUPPORTED`），要么是分离（只有 `separator`，带别的组件是 `unexpected-component`），要么是图片放大（只有 `upscale`，family 是 `kandinsky-image-sr`，带别的组件是 `unexpected-component`；§2.5.7），要么是说话人区分（`segmentation` 与 `speaker` 都必需，family 是 `pyannote-segmentation` 与 `wespeaker`，没有 `asr`，带别的组件是 `unexpected-component`；§2.5.5），要么是文本嵌入（`embedding` 与 `litertlm-runtime` 都必需，backend 是 `litert-lm`，带别的组件是 `unexpected-component`；§4.5），不混用。语音合成（`tts`）与音乐（`music`）的模型包由 audio.cpp 引擎执行（§4.4），Runtime 不交给 Worker。文生图不按 `memoryBudgetBytes` 检查权重大小：三段权重逐层流式读入、从不同时驻留，进程峰值远小于权重总量（candle 在 CUDA 上另把打包的 DiT 权重在一次生成里按空闲的显存留在显卡上，DiT 那段结束即放掉，所以显存用量可以高于登记的峰值，登记的是流式的下限），准入由 Runtime 按模型包登记的实测峰值做（架构设计 §6.5）。识别的组件：
 
 | `asr` family | `vad` | `tokenizer` | `aligner`、`speaker` | `segmentation` |
 | --- | --- | --- | --- | --- |
@@ -429,6 +463,8 @@ interface ModelFiles {
 - 人声与背景分开了：人声的均方根至少是背景的 2 倍（约 6 dB）。HTDemucs-FT 在这段样本上约高 40 dB。
 
 通过时记下时长、采样率与人声比背景高多少 dB，人声 WAV 作为产物留存；不通过记下原因（`MODEL_OUTPUT_WRONG`）。
+
+**图片放大**与「说话人区分」的模型包没有单独的检查：放大一块要几秒（MLX）到两分钟（candle 的 CPU），`models.test` 以 `unsupported` 拒绝，界面不给检查的按钮；用户在「图片超分」工具里直接放大一张图来试。
 
 ### 4.4 audio.cpp 引擎：音乐生成、人声分离与语音合成
 
@@ -671,7 +707,7 @@ interface ErrorBody {
 | `INVALID_PARAMS` / `UNKNOWN_METHOD` | 协议错误 | false |
 | `ALREADY_LOADED` / `WORKER_BUSY` / `NOT_FOUND` | 状态错误 | false |
 | `MODEL_NOT_INSTALLED` / `MODEL_UNSUPPORTED` / `MODEL_RESOURCE` | 加载失败，见 §2.2 | false |
-| `INPUT_UNREADABLE` | 输入文件（识别与分离的素材）不存在、不可解封装或解封装器不在白名单 | false |
+| `INPUT_UNREADABLE` | 输入文件（识别与分离的素材、放大的图片）不存在、不可解封装或解封装器不在白名单 | false |
 | `INPUT_TOO_LONG` | `embed.run` 的某条文本超过模型的输入上限（`details.index`，§2.5.6）；不算崩溃、不停用模型包 | false |
 | `OUTPUT_INVALID` | 组装好的结果没过写出前的自检（§6 的校验规则，`details.problems`）；同一输入再跑结果相同，不算崩溃、不停用模型包 | false |
 | `DECODE_FAILED` | 解码中途失败 | true |

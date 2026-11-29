@@ -249,6 +249,7 @@ const en = {
   separateAudioSummary: (p: { count: number; stems: number; model: string; dir: string }) => `Split audio (${p.count} files) into ${p.stems} stems with ${p.model}, save WAVs to ${p.dir}`,
   installUpscalerSummary: (p: { tool: string; version: string; size: string; license: string; url: string }) => `Install ${p.tool} ${p.version} (${p.size}, ${p.license}) from ${p.url} to upscale images`,
   upscaleSummary: (p: { count: number; scale: number; executor: string; dir: string }) => `Upscale images (${p.count}) ${p.scale}× with ${p.executor} and save PNGs to ${p.dir}`,
+  enhanceSummary: (p: { count: number; executor: string; dir: string }) => `Enhance images (${p.count}) at the same size with ${p.executor} and save PNGs to ${p.dir}`,
   imageEditSummary: (p: { tool: string; count: number; executor: string; dir: string }) => `${p.tool}: images (${p.count}) with ${p.executor}, save PNGs to ${p.dir}`,
   imageEditDefaultModel: 'the default image model',
   upscaleGenerativeSummary: (p: { count: number; scale: number; model: string; dir: string }) => `Send images (${p.count}) to ${p.model} to redraw them ${p.scale}× larger, and save PNGs to ${p.dir}`,

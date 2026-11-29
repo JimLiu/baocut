@@ -1,6 +1,6 @@
 import { defineMessages } from '@baocut/protocol';
 import type { EditImageAnchor, UpscaleImageDenoise, UpscaleImageModel } from '@baocut/protocol';
-import type { UpscaleGroup } from './tools-image-edit.ts';
+import type { CreativityLevel, UpscaleGroup } from './tools-image-edit.ts';
 import { zhHans } from './tools-image-edit-copy.zh-Hans.ts';
 import { zhHant } from './tools-image-edit-copy.zh-Hant.ts';
 import { ja } from './tools-image-edit-copy.ja.ts';
@@ -30,7 +30,7 @@ const en = {
   } satisfies Record<Tool, string>,
   verb: { upscale: 'Upscale', erase: 'Remove', watermark: 'Remove watermark', repaint: 'Repaint', expand: 'Expand' } satisfies Record<Tool, string>,
   lede: {
-    upscale: 'Enlarge images 2–4× on this computer with Real-ESRGAN or waifu2x, or have an image model redraw them larger.',
+    upscale: 'Enlarge images 2–4× on this computer with Real-ESRGAN, waifu2x or Kandinsky ImageSR, or have an image model redraw them larger.',
     erase: 'Paint over people or things you don’t want, and the area is filled in from its surroundings.',
     watermark: 'Box a watermark, logo or caption bar; images with it in the same place can be done in one go.',
     repaint: 'Paint an area and say what it should become; only that area changes.',
@@ -97,6 +97,7 @@ const en = {
   expandTooLarge: (max: number) => `The new canvas would be over ${max} px on a side`,
   upscaleTooLarge: (name: string, scale: number, max: number) => `${name} would be over ${max} px on a side at ${scale}×`,
   upscaleTooLargePeak: (name: string, peak: number, max: number) => `${name} is too large · this model first enlarges ${peak}×, which would be over ${max} px`,
+  upscaleTooLargeSame: (name: string, max: number) => `${name} is over ${max} px on a side · make the image smaller first`,
   noEditModel: 'No image model that can edit pictures · add one in Models',
   noUpscaleModel: 'No image model that takes reference images · add one in Models',
   guidanceTooLong: (max: number) => `Keep the extra guidance to ${max} characters or fewer`,
@@ -119,14 +120,27 @@ const en = {
   toolInstalling: (label: string) => `Downloading ${label}…`,
   toolInstallFailed: (label: string, reason: string) => `Couldn’t download ${label} · ${reason}`,
   recheck: 'Check again',
+  // 放大要用的本机模型（Kandinsky ImageSR，设置 › 模型 › 图片放大）
+  localMissing: (name: string, size: string | null) => `Download the ${name} weights first${size ? ` (about ${size})` : ''}`,
+  localUnavailable: (name: string) => `${name} isn’t available on this computer`,
+  localBody: (paused: boolean) =>
+    `A one-step diffusion upscaler that runs on this computer: it works offline and never uploads images. It uses about 15 GB of memory while upscaling. Downloading doesn’t use the task queue; upscaling shares one heavy-work slot with other local models, so only one runs at a time.${paused ? ' The download stopped partway; resuming continues from there.' : ''}`,
+  localUnavailableBody: 'Choose Real-ESRGAN or another model instead.',
   // 放大
   upscaleTitle: 'Upscale',
   upscaleModelTitle: 'Model',
-  upscaleGroup: { realesrgan: 'Real-ESRGAN', upscayl: 'Upscayl weights · run by Real-ESRGAN', waifu2x: 'waifu2x', other: 'Other ways' } satisfies Record<UpscaleGroup, string>,
+  upscaleGroup: {
+    realesrgan: 'Real-ESRGAN',
+    kandinsky: 'Kandinsky ImageSR · local model',
+    upscayl: 'Upscayl weights · run by Real-ESRGAN',
+    waifu2x: 'waifu2x',
+    other: 'Other ways',
+  } satisfies Record<UpscaleGroup, string>,
   upscaleModel: {
     photo: { name: 'Photo', sub: 'Camera shots, screenshots, realistic images' },
     anime: { name: 'Anime (fast)', sub: 'Anime frames and flat colors; native 2, 3 and 4×, the fastest' },
     illustration: { name: 'Anime illustration', sub: 'Anime-style illustrations and line art; sharper than Anime (fast)' },
+    kandinsky: { name: 'Kandinsky ImageSR', sub: 'Photos and realistic images; rebuilds detail from the original, more natural than Real-ESRGAN; adjustable creativity' },
     'upscayl-lite': { name: 'Upscayl Lite', sub: 'General and light; runs on computers with little GPU memory' },
     'high-fidelity': { name: 'High Fidelity', sub: 'Keeps texture and detail; good for photos' },
     remacri: { name: 'Remacri', sub: 'Natural detail without over-smoothing; good for photos' },
@@ -142,6 +156,20 @@ const en = {
   licenseNc: (spdx: string) => `These weights are licensed ${spdx}: upscaled results can’t be used commercially`,
   licenseUnstated: 'The authors of these weights haven’t stated a license: check before using the results commercially',
   scale: 'Scale',
+  /** 1 倍（只有 Kandinsky ImageSR）：不放大，只修画质。 */
+  sameSize: 'Original size',
+  creativity: 'Creativity',
+  creativityLevel: { low: 'Close to the original', mid: 'Balanced', high: 'More detail' } satisfies Record<CreativityLevel, string>,
+  creativityNote: 'Low levels stay close to the original and only remove blur and noise; high levels add texture the original doesn’t clearly show. The default is 4.',
+  /** 处理记录里的一段。 */
+  creativityMeta: (n: number) => `Creativity ${n}`,
+  sameSizeNote: 'Original size: nothing is enlarged; detail is rebuilt from the original and compression artifacts are removed.',
+  kandinskyCaveat: 'Upscaling guesses at detail: the higher the creativity, the more text, faces and small icons may differ from the original.',
+  /** Kandinsky ImageSR 的块数与预计时间（`time` 已按语言写好）。 */
+  estimate: (tiles: number, cpu: boolean, time: string, images: number) =>
+    `${tiles} ${tiles === 1 ? 'tile' : 'tiles'} of 1024² · ${cpu ? 'no usable GPU on this computer, so the CPU does it: about 2 min per tile' : 'about 5 sec per tile on the GPU'} · about ${time}${images > 1 ? ` for all ${images} images` : ''}`,
+  estimateShort: (time: string) => `about ${time}`,
+  cpuWarn: 'Upscaling this much on the CPU takes a long time: make the original smaller first, or switch to Real-ESRGAN.',
   denoise: 'Noise reduction',
   denoiseLevel: { '-1': 'Off', 0: 'Light', 1: 'Medium', 2: 'Strong', 3: 'Strongest' } satisfies Record<UpscaleImageDenoise, string>,
   denoiseNote: 'Noise reduction also removes JPEG blocks; higher levels are cleaner but can smooth away detail too.',

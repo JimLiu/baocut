@@ -27,6 +27,7 @@ export const zhHans: ModelsLocalMessages = {
     image: '生图',
     separate: '分离',
     music: '音乐',
+    upscale: '图片放大',
     diarize: '说话人区分',
     embed: '语义索引',
   },

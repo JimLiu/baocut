@@ -40,6 +40,8 @@ export const ptBR: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `Este Model Worker não pode usar o backend ${p.backend}`,
   cannotSeparate: "Este Model Worker ainda não separa voz e fundo localmente com este modelo",
   cannotGenerateImage: "Este Model Worker ainda não gera imagens localmente com este modelo",
+  cannotUpscale: 'Este Model Worker ainda não consegue ampliar imagens localmente com este modelo',
+  upscaleOutputWrong: (p: { file: string }) => `A imagem ampliada não é ${p.file} em staging`,
   cannotDiarize: "Este Model Worker ainda não identifica falantes localmente",
   cannotTranscribe: "Este Model Worker ainda não transcreve localmente com este modelo",
   loadFailed: (p: { reason: string }) => `O carregamento do pacote de modelo falhou: ${p.reason}`,

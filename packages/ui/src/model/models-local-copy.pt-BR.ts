@@ -27,6 +27,7 @@ export const ptBR: ModelsLocalMessages = {
     image: "Imagem",
     separate: "Separar",
     music: 'Música',
+    upscale: 'Ampliar',
     diarize: "Diarização de falantes",
     embed: "Índice semântico",
   },

@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const pl: JobsUpscaleImageMessages = {
   label: 'Powiększanie obrazu',
-  description: 'Powiększa obrazy 2–4× na tym komputerze (Real-ESRGAN, wagi Upscayl, waifu2x lub Lanczos) albo rysuje je od nowa modelem obrazu: z pliku do pliku, wynik w PNG, istniejące pliki nie są nadpisywane.',
+  description: 'Powiększa obrazy 2–4× na tym komputerze (Real-ESRGAN, wagi Upscayl, waifu2x, Kandinsky ImageSR lub Lanczos) albo rysuje je od nowa modelem obrazu: z pliku do pliku, wynik w PNG, istniejące pliki nie są nadpisywane.',
   stepProbe: 'Odczyt obrazów',
   stepUpscale: 'Powiększanie',
   stepVerify: 'Sprawdzenie wyniku',
@@ -23,4 +23,12 @@ export const pl: JobsUpscaleImageMessages = {
   modelTooSmall: (p: { name: string; modelId: string; size: string }) => `${p.modelId} rysuje najwyżej w ${p.size}, co nie powiększy ${p.name}. Wybierz silnik lokalny albo model z większymi rozmiarami.`,
   generativeInterpolated: (p: { name: string; size: string }) => `${p.name}: model narysował go w ${p.size}; reszta powiększenia to interpolacja Lanczos`,
   generativeRedraws: 'Generatywne powiększanie rysuje obraz od nowa: szczegóły, tekst i twarze mogą się różnić od oryginału',
+  outputTooLargePeak: (p: { name: string; peak: number; max: number }) => `${p.name} jest najpierw powiększany ${p.peak}×, co przekroczyłoby ${p.max} pikseli na bok. Wybierz inną skalę albo najpierw zmniejsz obraz.`,
+  outputTooLargeSame: (p: { name: string; max: number }) => `${p.name} ma bok większy niż ${p.max} pikseli. Najpierw go zmniejsz.`,
+  scaleUnsupported: (p: { model: string; scale: number; scales: string }) => `Model ${p.model} nie powiększa ${p.scale}×; obsługuje ${p.scales}`,
+  creativityOnly: (p: { model: string }) => `Tylko model kandinsky przyjmuje creativity; ${p.model} nie`,
+  localUnavailable: 'Powiększanie modelem lokalnym nie jest tu dostępne',
+  localNotListed: 'Kandinsky ImageSR nie działa na tym komputerze',
+  localNotInstalled: (p: { name: string }) => `${p.name} nie jest jeszcze pobrany. Pobierz go w Ustawienia › Modele › Powiększanie obrazów albo wybierz inny model.`,
+  kandinskyRebuilds: 'Kandinsky ImageSR odtwarza szczegóły na podstawie oryginału: drobny tekst i twarze mogą się zmienić, tym bardziej, im wyższa kreatywność',
 };

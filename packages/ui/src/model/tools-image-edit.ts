@@ -1,14 +1,21 @@
 import {
+  UPSCALE_IMAGE_CREATIVITY,
+  UPSCALE_IMAGE_MAX_SIDE,
   UPSCALE_IMAGE_MODEL_SPECS,
   UPSCALE_IMAGE_PROMPT_MAX,
+  UPSCALE_IMAGE_SCALES,
+  UPSCALE_KANDINSKY_TILE_SECONDS,
+  upscaleKandinskyTiles,
   upscaleNeedsResize,
   upscalePeakScale,
+  upscaleTooLarge,
   type EditImageAnchor,
   type EditImageMask,
   type EditImageMethod,
   type EditImageOp,
   type EditImageStartParams,
   type ImageModelInfo,
+  type ModelBundleStatus,
   type UpscaleImageDenoise,
   type UpscaleImageModel,
   type UpscaleImageScale,
@@ -17,10 +24,12 @@ import {
 import type { ToolId } from './tool-catalog.ts';
 import { entryIdOfInput } from './tools-transcode.ts';
 import { M } from './tools-image-edit-copy.ts';
+import { canDownload, downloadView } from './models-install.ts';
+import { bundleName, isBundleInstalled } from './models-local.ts';
 
 /**
  * 图片处理的五个工具（设计稿 model-image-edit.js `BC_IMAGE_EDIT`；架构设计 §7.9）：放大（`upscale-image`，Real-ESRGAN、waifu2x、
- * Lanczos 插值或图像模型重画）、去除物体、
+ * Kandinsky ImageSR（本机模型目录里的模型）、Lanczos 插值或图像模型重画）、去除物体、
  * 去水印、重绘局部、扩展画面（`remove-object` 等四个流程，ffmpeg 快速填充或能改图的图像模型）共用一页，页顶切换。都是文件到文件：
  * 输入是本机图片或 Space 里的图片条目，结果是保存位置里的 PNG，不动原图。这里只算：工具表、选区（笔画与框 → 覆盖率与外框 →
  * 送去修补的一块）、扩图的几何、表单检查与提交参数。坐标一律是原图像素。
@@ -69,24 +78,103 @@ export interface ImageSource {
 
 /* ---------- 放大 ---------- */
 
-export const UPSCALE_MAX_SIDE = 16384;
-export const UPSCALE_SCALES: readonly UpscaleImageScale[] = [2, 3, 4];
+export const UPSCALE_MAX_SIDE = UPSCALE_IMAGE_MAX_SIDE;
+export const UPSCALE_SCALES: readonly UpscaleImageScale[] = UPSCALE_IMAGE_SCALES;
+
+/** 这个模型能选的倍数；1 倍（原尺寸修画质）只有 Kandinsky ImageSR 有。 */
+export function upscaleScales(model: UpscaleImageModel): readonly UpscaleImageScale[] {
+  return UPSCALE_IMAGE_MODEL_SPECS[model].scales;
+}
+
+/** 换模型时倍数不在新模型里就回到 2 倍（设计稿 `fitScale`）。 */
+export function fitScale(model: UpscaleImageModel, scale: UpscaleImageScale): UpscaleImageScale {
+  return upscaleScales(model).includes(scale) ? scale : 2;
+}
+
+/** 输出每边的上限：Kandinsky ImageSR 8192，其余 16384。 */
+export function upscaleMaxSide(model: UpscaleImageModel): number {
+  return UPSCALE_IMAGE_MODEL_SPECS[model].maxSide;
+}
 
 /** 模型没有这个倍数时要先放大到它有的倍数再缩（ffmpeg Lanczos）。 */
 export function needsResize(model: UpscaleImageModel, scale: UpscaleImageScale): boolean {
   return upscaleNeedsResize(model, scale);
 }
 
-/** 放大后的尺寸；中间要先放大到模型有的倍数时，上限按中间那一步查。 */
+/** 放大后的尺寸；中间要先放大到模型有的倍数时，上限按中间那一步查（上限按模型）。 */
 export function upscaleSize(src: { width: number; height: number }, scale: UpscaleImageScale, model: UpscaleImageModel) {
-  const peak = upscalePeakScale(model, scale);
-  return { width: src.width * scale, height: src.height * scale, tooLarge: src.width * peak > UPSCALE_MAX_SIDE || src.height * peak > UPSCALE_MAX_SIDE };
+  return { width: src.width * scale, height: src.height * scale, tooLarge: upscaleTooLarge(model, scale, src) };
 }
 
-/** 放大模型菜单的四节（设计稿 `UPSCALE_GROUPS`）：Real-ESRGAN 自带的、Upscayl 权重（Real-ESRGAN 运行）、waifu2x、其他方式。 */
-export type UpscaleGroup = 'realesrgan' | 'upscayl' | 'waifu2x' | 'other';
+/** 「创意」（Kandinsky ImageSR）：0–8，缺省 4。 */
+export const UPSCALE_CREATIVITY = UPSCALE_IMAGE_CREATIVITY;
+export type CreativityLevel = 'low' | 'mid' | 'high';
+/** 滑杆旁那句：≤2 贴近原图，≥6 补更多细节，其余适中。 */
+export function creativityLevel(value: number): CreativityLevel {
+  return value <= 2 ? 'low' : value >= 6 ? 'high' : 'mid';
+}
+/** 表单里的创意（旧草稿没有这一项时用缺省）。 */
+export function formCreativity(form: Pick<ImageEditForm, 'creativity'>): number {
+  return typeof form.creativity === 'number' ? form.creativity : UPSCALE_IMAGE_CREATIVITY.default;
+}
+
+/** Kandinsky ImageSR 跑在哪：模型包的设备是 `cpu` 时只有 CPU（candle 没有 CUDA），否则有能用的显卡（Metal、CUDA）。 */
+export type UpscaleDevice = 'gpu' | 'cpu';
+export function upscaleDevice(bundle: Pick<ModelBundleStatus, 'device'> | null): UpscaleDevice {
+  return bundle?.device === 'cpu' ? 'cpu' : 'gpu';
+}
+
+/** 只有 CPU 时块数超过这些就提醒（设计稿 `SrEstimate`）。 */
+export const UPSCALE_CPU_WARN_TILES = 4;
+
+/**
+ * Kandinsky ImageSR 这一批要算几块、大概多久（设计稿 `srEstimate`）：块数按 `upscaleKandinskyTiles`，每块按实测秒数；时长取整到
+ * 5 秒（至少 5 秒）、整分钟或 10 分钟，给 `formatDuration` 用（毫秒）。
+ */
+export function upscaleEstimate(srcs: readonly { width: number; height: number }[], scale: UpscaleImageScale, device: UpscaleDevice) {
+  const tiles = srcs.reduce((n, s) => n + upscaleKandinskyTiles(scale, s), 0);
+  const sec = tiles * UPSCALE_KANDINSKY_TILE_SECONDS[device];
+  const rounded = sec < 60 ? Math.max(5, Math.round(sec / 5) * 5) : sec < 3600 ? Math.round(sec / 60) * 60 : Math.round(sec / 600) * 600;
+  return { tiles, ms: rounded * 1000 };
+}
+
+/**
+ * 选的放大模型要的本机模型包（Kandinsky ImageSR，设置 › 模型 › 图片放大）此刻怎样：不是本机模型 `none`；模型列表还没到 `checking`；
+ * 这台电脑没有列出它、或列出了但跑不了 `unavailable`；还没下载（或下载中、停在一半）`download`；装好了 `ready`。
+ * 每个平台只列一只放大模型包（Apple 芯片 MLX，别处 candle），按能力找。
+ */
+export type UpscaleLocalState =
+  | { kind: 'none' }
+  | { kind: 'checking' }
+  | { kind: 'unavailable'; bundle: ModelBundleStatus | null }
+  | { kind: 'download'; bundle: ModelBundleStatus }
+  | { kind: 'ready'; bundle: ModelBundleStatus };
+
+export function upscaleLocalState(model: UpscaleImageModel, bundles: readonly ModelBundleStatus[], ready: boolean): UpscaleLocalState {
+  if (!UPSCALE_IMAGE_MODEL_SPECS[model].localFamily) return { kind: 'none' };
+  if (!ready) return { kind: 'checking' };
+  const bundle = bundles.find((b) => b.capability === 'upscale') ?? null;
+  if (!bundle) return { kind: 'unavailable', bundle: null };
+  if (canDownload(bundle)) return { kind: 'download', bundle };
+  if (!isBundleInstalled(bundle) || (bundle.state === 'error' && (bundle.reason === 'unsupported' || bundle.reason === 'worker-missing'))) {
+    return { kind: 'unavailable', bundle };
+  }
+  return { kind: 'ready', bundle };
+}
+
+/** 本机模型挡住提交时页头那一句：还没下载给大小，跑不了说跑不了；能用、还在查时 null。 */
+export function upscaleLocalProblem(model: UpscaleImageModel, state: UpscaleLocalState): string | null {
+  const name = M.upscaleModel[model].name;
+  if (state.kind === 'unavailable') return M.localUnavailable(name);
+  if (state.kind !== 'download') return null;
+  return M.localMissing(state.bundle.label ? bundleName(state.bundle) : name, downloadView(state.bundle).size);
+}
+
+/** 放大模型菜单的五节（设计稿 `UPSCALE_GROUPS`）：Real-ESRGAN 自带的、Kandinsky ImageSR（本机模型）、Upscayl 权重（Real-ESRGAN 运行）、waifu2x、其他方式。 */
+export type UpscaleGroup = 'realesrgan' | 'kandinsky' | 'upscayl' | 'waifu2x' | 'other';
 export const UPSCALE_GROUPS: ReadonlyArray<{ id: UpscaleGroup; models: readonly UpscaleImageModel[] }> = [
   { id: 'realesrgan', models: ['photo', 'anime', 'illustration'] },
+  { id: 'kandinsky', models: ['kandinsky'] },
   { id: 'upscayl', models: ['upscayl-lite', 'high-fidelity', 'remacri', 'ultramix-balanced', 'ultrasharp'] },
   { id: 'waifu2x', models: ['waifu2x', 'waifu2x-anime', 'waifu2x-photo'] },
   { id: 'other', models: ['lanczos', 'generative'] },
@@ -297,6 +385,8 @@ export interface ImageEditForm {
   model: UpscaleImageModel;
   /** waifu2x 的去噪级别（别的模型不提交）。 */
   denoise: UpscaleImageDenoise;
+  /** Kandinsky ImageSR 的创意（`UPSCALE_CREATIVITY`；别的模型不提交）。 */
+  creativity: number;
   /** 重绘、扩图的提示词；生成式放大的补充说明。 */
   prompt: string;
   /** 笔刷半径（原图像素）。 */
@@ -327,6 +417,7 @@ export function blankForm(op: ImageEditTool, editReady = true): ImageEditForm {
     scale: 4,
     model: 'photo',
     denoise: 0,
+    creativity: UPSCALE_IMAGE_CREATIVITY.default,
     prompt: '',
     brush: 48,
     ratio: '16:9',
@@ -342,15 +433,15 @@ export function sourcesFor(op: ImageEditTool, sources: readonly ImageSource[]): 
 }
 
 /**
- * 提交前的问题（第一条是页头那句话）。`upscaleTool` 是放大的模型要用、还没装好的受管工具的名字；`modelReason` 是选的图像模型
- * 不能用的原因（AI 修补与生成式放大）。
+ * 提交前的问题（第一条是页头那句话）。`upscaleTool` 是放大的模型要用、还没装好的受管工具的名字；`upscaleLocal` 是放大的本机模型
+ * 挡住提交的那句（`upscaleLocalProblem`）；`modelReason` 是选的图像模型不能用的原因（AI 修补与生成式放大）。
  */
 export function imageEditProblems(
   op: ImageEditTool,
   form: ImageEditForm,
   sources: readonly ImageSource[],
   sel: Selection,
-  ctx: { upscaleTool: string | null; modelReason: string | null },
+  ctx: { upscaleTool: string | null; upscaleLocal?: string | null; modelReason: string | null },
 ): string[] {
   const o = imageEditOp(op);
   const src = sources[0];
@@ -359,7 +450,17 @@ export function imageEditProblems(
   if (op === 'upscale') {
     const big = sources.find((s) => upscaleSize(s, form.scale, form.model).tooLarge);
     const peak = upscalePeakScale(form.model, form.scale);
-    if (big) out.push(peak !== form.scale ? M.upscaleTooLargePeak(big.name, peak, UPSCALE_MAX_SIDE) : M.upscaleTooLarge(big.name, form.scale, UPSCALE_MAX_SIDE));
+    const max = upscaleMaxSide(form.model);
+    if (big) {
+      out.push(
+        peak !== form.scale
+          ? M.upscaleTooLargePeak(big.name, peak, max)
+          : form.scale === 1
+            ? M.upscaleTooLargeSame(big.name, max)
+            : M.upscaleTooLarge(big.name, form.scale, max),
+      );
+    }
+    if (ctx.upscaleLocal) out.push(ctx.upscaleLocal);
     if (ctx.upscaleTool) out.push(M.toolMissing(ctx.upscaleTool));
     if (UPSCALE_IMAGE_MODEL_SPECS[form.model].engine === 'generative') {
       if (ctx.modelReason) out.push(ctx.modelReason);
@@ -385,8 +486,8 @@ const inputOf = (input: string) => {
 };
 
 /**
- * 放大的提交参数（`upscale-image`）：只带这个模型收的参数——去噪只给 waifu2x，Provider、模型与补充说明只给生成式放大（表单里
- * 换模型前填的值留着，换回来还在，但不提交，流程会拒绝）。
+ * 放大的提交参数（`upscale-image`）：只带这个模型收的参数——去噪只给 waifu2x，创意只给 Kandinsky ImageSR，Provider、模型与补充
+ * 说明只给生成式放大（表单里换模型前填的值留着，换回来还在，但不提交，流程会拒绝）。
  */
 export function upscaleRequest(
   form: ImageEditForm,
@@ -402,6 +503,7 @@ export function upscaleRequest(
     scale: form.scale,
     model: form.model,
     ...(spec.denoise ? { denoise: form.denoise } : {}),
+    ...(spec.creativity ? { creativity: formCreativity(form) } : {}),
     ...(generative && engine ? { provider: engine.providerId, imageModel: engine.modelId } : {}),
     ...(generative && prompt ? { prompt } : {}),
     ...(outDir ? { outDir } : {}),

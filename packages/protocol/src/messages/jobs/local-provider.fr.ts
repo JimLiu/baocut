@@ -40,6 +40,8 @@ export const fr: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `Ce Model Worker ne peut pas utiliser le moteur ${p.backend}`,
   cannotSeparate: "Ce Model Worker ne peut pas encore séparer localement voix et fond sonore avec ce modèle",
   cannotGenerateImage: "Ce Model Worker ne peut pas encore générer localement des images avec ce modèle",
+  cannotUpscale: "Ce Model Worker ne peut pas encore agrandir des images en local avec ce modèle",
+  upscaleOutputWrong: (p: { file: string }) => `L'image agrandie n'est pas ${p.file} dans le dossier de préparation`,
   cannotDiarize: "Ce Model Worker ne peut pas encore identifier les locuteurs localement",
   cannotTranscribe: "Ce Model Worker ne peut pas encore transcrire localement avec ce modèle",
   loadFailed: (p: { reason: string }) => `Échec de chargement du paquet de modèle : ${p.reason}`,

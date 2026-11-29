@@ -46,11 +46,15 @@ import {
   EXPAND_RATIOS,
   IMAGE_EDIT_OPS,
   IMAGE_EDIT_PIPELINES,
+  UPSCALE_CPU_WARN_TILES,
+  UPSCALE_CREATIVITY,
   UPSCALE_GROUPS,
-  UPSCALE_SCALES,
   blankForm,
+  creativityLevel,
   editRequest,
   expandPlan,
+  fitScale,
+  formCreativity,
   imageEditOp,
   imageEditProblems,
   imageEditToolOfPipeline,
@@ -63,8 +67,13 @@ import {
   sourcesFor,
   upscalableImageModel,
   upscaleLicense,
+  upscaleDevice,
+  upscaleEstimate,
+  upscaleLocalProblem,
+  upscaleLocalState,
   upscaleManagedTools,
   upscaleRequest,
+  upscaleScales,
   upscaleSize,
   workArea,
   type ExpandRatio,
@@ -72,7 +81,10 @@ import {
   type ImageEditTool as ImageEditToolId,
   type ImageSource,
   type Selection,
+  type UpscaleDevice,
+  type UpscaleLocalState,
 } from '../../model/tools-image-edit.ts';
+import { formatDuration } from '../../model/format.ts';
 import { imageModelOptions, type ImageOption } from '../../model/tools-image.ts';
 import type { ImageCandidate } from '../../model/image-preview.ts';
 import { formatBytes } from '../../model/space.ts';
@@ -96,7 +108,8 @@ import { useEntryThumbnail } from '../use-entry-thumbnail.ts';
 import { BarStatus, detail, detailGrow, Gate, HeaderChip, hintText, RecordCard, recordHead, recordIcon, recordRow, recordText, recordTitle, Row, Section, SectionLink, SideFoot, SideHead, submitOnModEnter, ToolPage, ToolTextArea, Workbench } from './tool-parts.tsx';
 import { ModelRow, SaveDirRow } from './tool-frame.tsx';
 import { ToolOutputRow, useJobOutputs } from './tool-outputs.tsx';
-import { FORM_COPY, FRAME_COPY, IMAGE_COPY, RECORD_COPY } from './tools-copy.ts';
+import { FORM_COPY, FRAME_COPY, GATE_COPY, IMAGE_COPY, RECORD_COPY } from './tools-copy.ts';
+import { LocalDownloadGate } from './local-model-gate.tsx';
 import { GrantCard } from './tool-run-view.tsx';
 import { useImageEditStart } from './use-image-edit-start.ts';
 import { loadEntry, loadLocal } from './image-edit-sources.ts';
@@ -198,6 +211,7 @@ const marginField = style({ width: 120 });
 const progress = style({ width: 'full' });
 const errorTitle = style({ margin: 0, font: 'ui-sm', fontWeight: 'bold', color: 'orange-1000', overflowWrap: 'anywhere' });
 const warn = style({ margin: 0, font: 'ui-sm', color: 'orange-1000' });
+const creativitySlider = style({ flexShrink: 0, width: 200 });
 
 const fit = (w: number, h: number, maxH = FRAME_MAX_H) => ({ aspectRatio: `${w} / ${h}`, width: `min(100%, ${Math.round((maxH * w) / h)}px)` });
 
@@ -248,7 +262,12 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
   // 选的放大模型要下载的程序与权重：这一页有自己的下载卡（原型的 ToolCard），页头与提交跟着它说。浏览器里不开放
   // `externalTools.*`，不查也不下载，缺的看 `tools.list` 的限制。
   const managed = useManagedTools(op === 'upscale' ? upscaleManagedTools(form.model) : [], op === 'upscale' && !web);
-  const toolsChecking = managed.state === 'checking';
+  // 选的放大模型是本机模型（Kandinsky ImageSR）时它的模型包：没下载给下载卡，跑不了说跑不了；模型列表没到前不让提交。
+  const bundles = useModels((s) => s.bundles);
+  const modelsReady = useModels((s) => s.ready);
+  const localState: UpscaleLocalState = op === 'upscale' ? upscaleLocalState(form.model, bundles, modelsReady) : { kind: 'none' };
+  const device = upscaleDevice(localState.kind === 'ready' || localState.kind === 'download' ? localState.bundle : null);
+  const toolsChecking = managed.state === 'checking' || localState.kind === 'checking';
   // 这个模型要、下载卡又管不了的工具（ffmpeg；浏览器里是全部）没装：`tools.list` 的限制挡住提交。
   const toolLimit =
     op === 'upscale'
@@ -273,7 +292,11 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
       ? (engine.why ?? M.modelUnusable(engine.label))
       : null;
   const upscaleTool = managed.state === 'missing' ? (managed.tool?.label ?? managed.missing) : null;
-  const problems = imageEditProblems(op, form, srcs, sel, { upscaleTool, modelReason });
+  const problems = imageEditProblems(op, form, srcs, sel, {
+    upscaleTool,
+    upscaleLocal: op === 'upscale' ? upscaleLocalProblem(form.model, localState) : null,
+    modelReason,
+  });
   const generative = op === 'upscale' && UPSCALE_IMAGE_MODEL_SPECS[form.model].engine === 'generative';
   const local = op === 'upscale' ? !generative || !!engine?.local : form.method === 'fill' || !!engine?.local;
   const chip = local ? M.chipLocal : generative || (src && sendsWhole(op, sel, src)) ? M.chipWhole : M.chipRegion;
@@ -332,7 +355,7 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
       ? { text: problems[0]!, bad: tried }
       : starter.asking
         ? { text: FORM_COPY.needGrant, bad: false }
-        : { text: statusText(op, form, srcs), bad: false };
+        : { text: statusText(op, form, srcs, device), bad: false };
   const barNode = (
     <>
       <BarStatus text={status.text} bad={status.bad} />
@@ -348,6 +371,7 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
       <p className={lede}>{M.lede[op]}</p>
       {shownBlock ? <Gate title={M.unavailable} body={shownBlock} /> : null}
       {op === 'upscale' ? <ToolGate managed={managed} /> : null}
+      {op === 'upscale' ? <UpscaleLocalGate model={form.model} state={localState} /> : null}
 
       <Section
         title={o.batch ? M.imagesTitle : M.imageTitle}
@@ -387,7 +411,7 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
       ) : null}
 
       {op === 'upscale' ? (
-        <UpscaleOptions form={form} setForm={setForm} src={src} models={models} engine={engine} onSettings={() => go({ tab: 'models', category: 'image' })} />
+        <UpscaleOptions form={form} setForm={setForm} srcs={srcs} device={device} models={models} engine={engine} onSettings={() => go({ tab: 'models', category: 'image' })} />
       ) : null}
       {op === 'expand' ? <ExpandOptions form={form} setForm={setForm} src={src} /> : null}
       {op !== 'upscale' ? (
@@ -409,12 +433,14 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
 }
 
 /** 页头那句：这一次会得到什么。 */
-function statusText(op: ImageEditToolId, form: ImageEditForm, srcs: readonly ImageSource[]): string {
+function statusText(op: ImageEditToolId, form: ImageEditForm, srcs: readonly ImageSource[], device: UpscaleDevice): string {
   const src = srcs[0]!;
   const count = srcs.length > 1 ? `${M.images(srcs.length)} · ` : '';
   if (op === 'upscale') {
     const s = upscaleSize(src, form.scale, form.model);
-    return `${count}${M.upscaleModel[form.model].name} · ${s.width}×${s.height}`;
+    // Kandinsky ImageSR 接上大概多久（按块数与有没有能用的显卡）。
+    const eta = UPSCALE_IMAGE_MODEL_SPECS[form.model].localFamily ? ` · ${M.estimateShort(formatDuration(upscaleEstimate(srcs, form.scale, device).ms))}` : '';
+    return `${count}${M.upscaleModel[form.model].name} · ${s.width}×${s.height}${eta}`;
   }
   if (op === 'expand') {
     const p = expandPlan(src, form);
@@ -720,6 +746,24 @@ function ToolGate({ managed }: { managed: ManagedToolsState }) {
   );
 }
 
+/**
+ * 选的放大模型是本机模型（Kandinsky ImageSR）且还不能用时的门卡（设计稿 `LocalModelCard`）：没下载（或停在一半、在下）给下载卡，
+ * 走设置页同一个安装对话框；这台电脑没列出或跑不了的说跑不了、换别的模型。都带「管理本地模型…」（设置 › 模型 › 图片放大）。
+ */
+function UpscaleLocalGate({ model, state }: { model: UpscaleImageModel; state: UpscaleLocalState }) {
+  const go = useShell((s) => s.go);
+  const name = M.upscaleModel[model].name;
+  if (state.kind === 'download') return <LocalDownloadGate bundle={state.bundle} name={name} category="upscale" body={M.localBody} />;
+  if (state.kind !== 'unavailable') return null;
+  return (
+    <Gate
+      title={M.localUnavailable(name)}
+      body={M.localUnavailableBody}
+      actions={<SectionLink onPress={() => go({ tab: 'models', category: 'upscale' })}>{GATE_COPY.manageLocal}</SectionLink>}
+    />
+  );
+}
+
 /** 菜单里一行的说明：用途，权重不能商用或没写许可时接上提醒。 */
 function upscaleModelSub(model: UpscaleImageModel): string {
   const license = upscaleLicense(model);
@@ -731,24 +775,49 @@ function upscaleNote(form: ImageEditForm): string {
   const spec = UPSCALE_IMAGE_MODEL_SPECS[form.model];
   if (spec.engine === 'lanczos') return M.lanczosNote;
   if (spec.engine === 'generative') return M.generativeNote;
+  if (spec.creativity) {
+    const how = form.scale === 1 ? M.sameSizeNote : needsResize(form.model, form.scale) ? M.resizeNote(upscalePeakScale(form.model, form.scale), form.scale) : M.nativeNote;
+    return `${how} ${M.kandinskyCaveat}`;
+  }
   return `${needsResize(form.model, form.scale) ? M.resizeNote(upscalePeakScale(form.model, form.scale), form.scale) : M.nativeNote} ${M.upscaleCaveat}`;
+}
+
+/** 倍数那一格的字：1 倍是「原尺寸」（只修画质）。 */
+function scaleLabel(scale: number): string {
+  return scale === 1 ? M.sameSize : `${scale}×`;
+}
+
+/** Kandinsky ImageSR 这一批要算几块、大概多久（设计稿 `SrEstimate`）；只有 CPU 又很多块时提醒。 */
+function UpscaleEstimate({ form, srcs, device }: { form: ImageEditForm; srcs: readonly ImageSource[]; device: UpscaleDevice }) {
+  if (!srcs.length) return null;
+  const est = upscaleEstimate(srcs, form.scale, device);
+  return (
+    <>
+      <p className={hintText}>{M.estimate(est.tiles, device === 'cpu', formatDuration(est.ms), srcs.length)}</p>
+      {device === 'cpu' && est.tiles > UPSCALE_CPU_WARN_TILES ? <p className={warn}>{M.cpuWarn}</p> : null}
+    </>
+  );
 }
 
 function UpscaleOptions({
   form,
   setForm,
-  src,
+  srcs,
+  device,
   models,
   engine,
   onSettings,
 }: {
   form: ImageEditForm;
   setForm: (p: Partial<ImageEditForm>) => void;
-  src: ImageSource | null;
+  srcs: readonly ImageSource[];
+  device: UpscaleDevice;
   models: readonly ImageOption[];
   engine: ImageOption | null;
   onSettings: () => void;
 }) {
+  const src = srcs[0] ?? null;
+  const creativity = formCreativity(form);
   const size = src ? upscaleSize(src, form.scale, form.model) : null;
   const spec = UPSCALE_IMAGE_MODEL_SPECS[form.model];
   const license = upscaleLicense(form.model);
@@ -760,7 +829,10 @@ function UpscaleOptions({
           menuWidth={360}
           selectedKey={form.model}
           onSelectionChange={(k) => {
-            if (k !== null) setForm({ model: k as UpscaleImageModel });
+            if (k === null) return;
+            // 换模型时倍数不在新模型里（原尺寸只有 Kandinsky ImageSR 有）就回到 2 倍。
+            const model = k as UpscaleImageModel;
+            setForm({ model, scale: fitScale(model, form.scale) });
           }}>
           {UPSCALE_GROUPS.map((g) => (
             <PickerSection key={g.id} id={`group:${g.id}`}>
@@ -788,12 +860,33 @@ function UpscaleOptions({
         {license ? <p className={warn}>{license.kind === 'nc' ? M.licenseNc(license.spdx) : M.licenseUnstated}</p> : null}
         <Row label={M.scale}>
           <SegmentedControl aria-label={M.scale} selectedKey={String(form.scale)} onSelectionChange={(k) => setForm({ scale: Number(k) as UpscaleImageScale })}>
-            {UPSCALE_SCALES.map((s) => (
-              <SegmentedControlItem key={s} id={String(s)}>{`${s}×`}</SegmentedControlItem>
+            {upscaleScales(form.model).map((s) => (
+              <SegmentedControlItem key={s} id={String(s)}>
+                {scaleLabel(s)}
+              </SegmentedControlItem>
             ))}
           </SegmentedControl>
           {size ? <span className={detailGrow}>{`${size.width}×${size.height}`}</span> : null}
         </Row>
+        {spec.creativity ? (
+          <>
+            <Row label={M.creativity}>
+              <Slider
+                styles={creativitySlider}
+                aria-label={M.creativity}
+                size="S"
+                minValue={UPSCALE_CREATIVITY.min}
+                maxValue={UPSCALE_CREATIVITY.max}
+                step={1}
+                value={creativity}
+                formatOptions={{ maximumFractionDigits: 0 }}
+                onChange={(v) => setForm({ creativity: v })}
+              />
+              <span className={detailGrow}>{M.creativityLevel[creativityLevel(creativity)]}</span>
+            </Row>
+            <p className={hintText}>{M.creativityNote}</p>
+          </>
+        ) : null}
         {spec.denoise ? (
           <Row label={M.denoise}>
             <SegmentedControl aria-label={M.denoise} selectedKey={String(form.denoise)} onSelectionChange={(k) => setForm({ denoise: Number(k) as UpscaleImageDenoise })}>
@@ -807,6 +900,7 @@ function UpscaleOptions({
         ) : null}
         {spec.denoise ? <p className={hintText}>{M.denoiseNote}</p> : null}
         <p className={hintText}>{upscaleNote(form)}</p>
+        {spec.creativity ? <UpscaleEstimate form={form} srcs={srcs} device={device} /> : null}
       </Section>
       {spec.engine === 'generative' ? (
         <>
@@ -971,11 +1065,15 @@ function ImageEditRecord({ job, now }: { job: JobRecord; now: number }) {
   const outputs = useJobOutputs([job.jobId]);
   const cancel = useCancelJob();
   const hide = useTools((s) => s.hide);
-  const params = (job.pipeline?.params ?? {}) as { inputs?: unknown[]; model?: unknown };
+  const params = (job.pipeline?.params ?? {}) as { inputs?: unknown[]; model?: unknown; scale?: unknown; creativity?: unknown };
   const first = params.inputs?.[0];
   const name = typeof first === 'string' ? fileName(first) : M.title[tool];
   // 放大接上用的模型（参数是 Runtime 记下的，名字不认识就不写）。
   const upscaleModel = tool === 'upscale' && typeof params.model === 'string' && Object.hasOwn(M.upscaleModel, params.model) ? M.upscaleModel[params.model as UpscaleImageModel].name : null;
+  // Kandinsky ImageSR 再接上倍数（1 倍写「原尺寸」）与创意。
+  const kandinsky = !!upscaleModel && UPSCALE_IMAGE_MODEL_SPECS[params.model as UpscaleImageModel].creativity;
+  const scaleMeta = kandinsky && typeof params.scale === 'number' ? scaleLabel(params.scale) : null;
+  const creativityMeta = kandinsky && typeof params.creativity === 'number' ? M.creativityMeta(params.creativity) : null;
   const running = job.endedAt === null;
   const failed = didNotFinish(job);
   return (
@@ -988,7 +1086,7 @@ function ImageEditRecord({ job, now }: { job: JobRecord; now: number }) {
         <span className={detail}>{stateLabel(job, now)}</span>
       </div>
       <span className={recordText({ isOff: true })}>
-        {[M.title[tool], upscaleModel, (params.inputs?.length ?? 0) > 1 ? M.images(params.inputs!.length) : null].filter(Boolean).join(' · ')}
+        {[M.title[tool], upscaleModel, scaleMeta, creativityMeta, (params.inputs?.length ?? 0) > 1 ? M.images(params.inputs!.length) : null].filter(Boolean).join(' · ')}
       </span>
       {running ? (
         <div className={recordRow}>

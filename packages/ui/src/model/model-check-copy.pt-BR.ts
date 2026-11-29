@@ -1,7 +1,7 @@
 import type { ModelCheckCode } from '@baocut/protocol';
 import type { CheckSentence, CheckSubject, ModelCheckMessages, TrySubject } from './model-check-copy.ts';
 
-const outputWrong: Record<CheckSubject, string> = { transcribe: 'O modelo executa, mas não reconhece a fala da amostra', synthesize: 'O modelo executa, mas o áudio sintetizado está incorreto', image: 'O modelo executa, mas a imagem está incorreta', separate: 'O modelo executa, mas voz e fundo não foram separados', music: 'O modelo executa, mas o que gera é quase silêncio' };
+const outputWrong: Record<CheckSubject, string> = { transcribe: 'O modelo executa, mas não reconhece a fala da amostra', synthesize: 'O modelo executa, mas o áudio sintetizado está incorreto', image: 'O modelo executa, mas a imagem está incorreta', separate: 'O modelo executa, mas voz e fundo não foram separados', music: 'O modelo executa, mas o que gera é quase silêncio', upscale: 'O modelo executa, mas a imagem ampliada está incorreta' };
 const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSentence> = {
  APP_FILE_MISSING: () => ({ text: 'Falta um arquivo do BaoCut, não é problema do modelo', todo: 'Reinstale o BaoCut; modelos baixados não mudam.' }),
  MODEL_FILES_DAMAGED: () => ({ text: 'Arquivos do modelo danificados', todo: 'Reparar baixa os arquivos danificados novamente.' }),

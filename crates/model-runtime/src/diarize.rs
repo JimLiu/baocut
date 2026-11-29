@@ -380,6 +380,7 @@ mod tests {
             tokenizer: None,
             separator: None,
             image: None,
+            upscale: None,
             embedding: None,
             litertlm_runtime: None,
         }

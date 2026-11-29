@@ -39,6 +39,8 @@ export const zhHans: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `这个 Model Worker 用不了 ${p.backend} 后端`,
   cannotSeparate: '这个 Model Worker 还不能用这个模型做本地人声分离',
   cannotGenerateImage: '这个 Model Worker 还不能用这个模型在本机生图',
+  cannotUpscale: '这个 Model Worker 还不能用这个模型在本机放大图片',
+  upscaleOutputWrong: (p: { file: string }) => `放大的输出不是 staging 里的 ${p.file}`,
   cannotDiarize: '这个 Model Worker 还不能在本机区分说话人',
   cannotTranscribe: '这个 Model Worker 还不能用这个模型做本地转写',
   loadFailed: (p: { reason: string }) => `模型包加载失败：${p.reason}`,

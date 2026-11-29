@@ -8,6 +8,7 @@ export const zhHant: SettingsNavMessages = {
     image: { label: '影像生成', description: '生成影片所需的圖片和封面。' },
     sep: { label: '音源分離', description: '分離人聲、伴奏和背景音。' },
     music: { label: '音樂生成', description: '在本機生成歌曲與影片配樂。' },
+    upscale: { label: '圖片放大', description: '把圖片放大或修畫質，補出細節。只用這台電腦上的模型。' },
     vision: { label: '視覺理解', description: '辨識人物、說話者和畫面內容，協助智慧裁切。' },
   },
   page: { models: '模型', voices: '我的音色' },

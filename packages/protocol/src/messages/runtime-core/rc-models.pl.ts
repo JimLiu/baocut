@@ -6,6 +6,7 @@ export const pl: RcModelsMessages = {
   sizeChanged: "Liczba bajtów do pobrania zmieniona. Potwierdź ponownie nowy plan",
   bundleInUse: "Pakiet modelu używany. Usuń po ukończeniu lub anulowaniu zadań",
   diarizationNoCheck: "Pakiet rozróżniania mówców nie ma osobnej kontroli: używany z pakietem rozpoznawania podczas transkrypcji",
+  upscaleNoCheck: "Pakiet modelu do powiększania obrazów nie ma osobnej kontroli: powiększ nim obraz w narzędziu Powiększanie obrazu",
   bundleUnavailable: "Pakiet modelu jest teraz niedostępny",
   installFailed: "Błąd instalacji modelu",
   noSuchBundle: (p) => `Brak pakietu modelu: ${p.bundleId}`,

@@ -39,6 +39,8 @@ export const zhHant: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `這個 Model Worker 無法使用 ${p.backend} 後端`,
   cannotSeparate: '這個 Model Worker 目前還無法用這個模型在本機分離人聲與背景',
   cannotGenerateImage: '這個 Model Worker 目前還無法用這個模型在本機生成圖片',
+  cannotUpscale: '這個 Model Worker 還不能用這個模型在本機放大圖片',
+  upscaleOutputWrong: (p: { file: string }) => `放大的輸出不是 staging 裡的 ${p.file}`,
   cannotDiarize: '這個 Model Worker 目前還無法在本機辨識說話者',
   cannotTranscribe: '這個 Model Worker 目前還無法用這個模型在本機轉錄',
   loadFailed: (p: { reason: string }) => `無法載入模型套件：${p.reason}`,

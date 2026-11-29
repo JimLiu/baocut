@@ -19,7 +19,8 @@ use std::time::Instant;
 use serde_json::{Value, json};
 
 use super::{
-    Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedSeparation, ModelPhase, PhaseCallback, REASON_NO_METAL_DEVICE, RunMode,
+    Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedSeparation, LoadedUpscale, ModelPhase, PhaseCallback,
+    REASON_NO_METAL_DEVICE, RunMode,
 };
 use crate::bundle::{FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, FAMILY_WHISPER_MLX, VerifiedBundle, VerifiedFiles};
 use crate::pressure::{self, MemoryPressure};
@@ -117,6 +118,24 @@ impl Backend for MlxBackend {
         // 引擎先核对清单（缺文件是 MODEL_NOT_INSTALLED），再确认 Metal；三段权重留到生成时按阶段读。
         let engine = crate::image::load(files).map_err(|error| load_failed("image", &error))?;
         Ok(LoadedImage {
+            engine,
+            load_ms: started.elapsed().as_millis() as u64,
+            resident_bytes: Some(runtime::memory_snapshot().0 as u64),
+            memory,
+        })
+    }
+
+    /// 放大（Kandinsky ImageSR）：DiT 与 VAE 在加载时全部读进来、常驻到卸载（bf16 约 8 GB）。
+    fn load_upscale(&self, bundle: &VerifiedBundle, phase: &mut PhaseCallback<'_>) -> Result<LoadedUpscale, ErrorBody> {
+        check_device(bundle)?;
+        let Some(files) = &bundle.upscale else {
+            // backend::load 已经检查过；这里只为类型。
+            return Err(ErrorBody::new(codes::MODEL_UNSUPPORTED, "the bundle needs an upscale component"));
+        };
+        phase(ModelPhase::LoadingWeights, Some(files.family.as_str()));
+        let started = Instant::now();
+        let engine = crate::image::upscale::load(files).map_err(|error| load_failed("upscale", &error))?;
+        Ok(LoadedUpscale {
             engine,
             load_ms: started.elapsed().as_millis() as u64,
             resident_bytes: Some(runtime::memory_snapshot().0 as u64),

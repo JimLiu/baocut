@@ -4,6 +4,7 @@ const outputWrong: Record<CheckSubject, string> = {
  image: 'Modell läuft, aber das erzeugte Bild ist nicht richtig',
  separate: 'Modell läuft, hat Stimme und Hintergrund aber nicht getrennt',
  music: 'Modell läuft, erzeugt aber fast nur Stille',
+ upscale: 'Modell läuft, aber das vergrößerte Bild stimmt nicht',
 };
 const checkSentences = {
  APP_FILE_MISSING: () => ({ text: 'Eine mit BaoCut gelieferte Datei fehlt; kein Modellproblem', todo: 'BaoCut erneut installieren. Heruntergeladene Modelle bleiben unverändert.' }),

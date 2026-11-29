@@ -10,12 +10,13 @@ import type { MessageRef } from './message-ref.ts';
 
 /**
  * 模型包能做什么：`transcribe` / `align` 是语音识别的模型包，`synthesize` 是本地语音合成的模型包（对外即 `synthesizeSpeech`），
- * `separate` 是人声与伴奏分离的模型包（配音的 `separateAudio` 由它执行），`image` 是本地文生图的模型包（对外即 `generateImage`）。
+ * `separate` 是人声与伴奏分离的模型包（配音的 `separateAudio` 由它执行），`image` 是本地文生图的模型包（对外即 `generateImage`），
+ * `upscale` 是本地图片放大的模型包（Kandinsky ImageSR，只由「图片超分」流程调用，不对外暴露为生成能力）。
  * `diarize` 是「说话人区分」模型包（Pyannote 分段 + WeSpeaker 声纹，架构设计 §6.6）：它自己不跑任务，装好之后不自带区分的
  * 识别模型包（Qwen3-ASR、Whisper）转写时带上它的组件、给段与词标说话人。`embed` 是本地文本嵌入的模型包（EmbeddingGemma 2，
  * 语义检索规范 v0.1 §4）：不对外暴露为任务，只给 Space 的语义索引与检索算向量。
  */
-export type ModelCapability = 'transcribe' | 'align' | 'synthesize' | 'separate' | 'image' | 'diarize' | 'music' | 'embed';
+export type ModelCapability = 'transcribe' | 'align' | 'synthesize' | 'separate' | 'image' | 'upscale' | 'diarize' | 'music' | 'embed';
 /**
  * `mlx`、`coreml`（Whisper 的 CoreML 包）只在 Apple Silicon 的 macOS 上可用；`candle` 全平台；`ggml`（Whisper 的 whisper.cpp 包）
  * 全平台，Apple Silicon 上不列出。`audio-cpp` 是本地音乐生成的模型包（GGUF 权重，由 audio.cpp 的 `audiocpp_cli` 执行，

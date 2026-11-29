@@ -287,6 +287,7 @@ describe('ModelCatalog', () => {
         'fish-s2-pro@audio-cpp-q8',
         'qwen-image-2.1-turbo@candle',
         'qwen-image-2.1@candle',
+        'kandinsky-image-sr-2.0@candle',
         'yue2-3b@audio-cpp-q8',
         'embeddinggemma2-text@litert-lm',
         'embeddinggemma2-multimodal@litert-lm',
@@ -320,6 +321,7 @@ describe('ModelCatalog', () => {
       'Fish Audio S2 Pro',
       'Qwen-Image-2.1 Turbo',
       'Qwen-Image-2.1',
+      'Kandinsky ImageSR 2.0',
       'YuE2 3B',
       'EmbeddingGemma 2 Text 270M',
       'EmbeddingGemma 2 740M',
@@ -364,6 +366,7 @@ describe('ModelCatalog', () => {
     expect(changed.sort()).toEqual(
       [
         'htdemucs-ft@candle',
+        'kandinsky-image-sr-2.0@candle',
         'moss-transcribe-diarize@candle',
         'qwen-image-2.1@candle',
         'qwen-image-2.1-turbo@candle',

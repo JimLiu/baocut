@@ -370,6 +370,10 @@ export class ModelInstallService {
     if (def.capability === 'diarize') {
       throw new RpcError('unsupported', RcModels.diarizationNoCheck(), { bundleId: params.bundleId });
     }
+    // 图片放大的模型包没有固定样本的检查：一块就要几秒到几分钟，用户在放大图片的工具里直接试。
+    if (def.capability === 'upscale') {
+      throw new RpcError('unsupported', RcModels.upscaleNoCheck(), { bundleId: params.bundleId });
+    }
     if (params.commandId) {
       const existing = this.#jobs.jobForCommand(params.commandId);
       if (existing) return { jobId: existing };

@@ -7,6 +7,7 @@ const outputWrong: Record<CheckSubject, string> = {
   image: 'Mô hình chạy được nhưng hình vẽ không đúng',
   separate: 'Mô hình chạy được nhưng chưa tách giọng khỏi nền',
   music: 'Mô hình chạy được nhưng nhạc tạo ra gần như im lặng',
+  upscale: 'Mô hình chạy được nhưng ảnh phóng to ra không đúng',
 };
 
 const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSentence> = {

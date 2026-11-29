@@ -50,6 +50,13 @@ describe('localGroups', () => {
     expect(bundleFacts(bundles[1]!)).toMatch(/^分离 · MLX/);
   });
 
+  it('放大的模型包归图片放大', () => {
+    const bundles = [bundle(QWEN, { state: 'ready' }), bundle('kandinsky-image-sr-2.0@mlx', { capability: 'upscale', state: 'not-installed' })];
+    expect(bundleCategory(bundles[1]!)).toBe('upscale');
+    expect(localGroups(bundles, 'upscale').available.map((b) => b.bundleId)).toEqual(['kandinsky-image-sr-2.0@mlx']);
+    expect(localGroups(bundles, 'image').available).toEqual([]);
+  });
+
   it('可选组件缺了不影响已安装；权重没下、只有可选组件的仍在可下载里', () => {
     const component = (name: string, state: 'installed' | 'missing', optional = false) => ({
       component: name,

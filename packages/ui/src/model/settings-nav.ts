@@ -27,7 +27,7 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /** 「模型」组里排在能力页前面的两个分节。 */
 export const MODEL_GROUP_SECTIONS = ['providers', 'usage'] as const satisfies readonly SettingsSection[];
 
-export const MODEL_CATEGORIES = ['asr', 'tts', 'llm', 'image', 'music', 'sep', 'vision'] as const;
+export const MODEL_CATEGORIES = ['asr', 'tts', 'llm', 'image', 'upscale', 'music', 'sep', 'vision'] as const;
 export type ModelCategory = (typeof MODEL_CATEGORIES)[number];
 /** 能力页的页签：只有语音合成有两页（模型、我的声音）。 */
 export const MODEL_PAGES = ['models', 'voices'] as const;
@@ -59,6 +59,7 @@ export const MODEL_CATEGORY_INFO: readonly ModelCategoryInfo[] = [
   categoryInfo('tts', ['models', 'voices']),
   categoryInfo('llm', ['models']),
   categoryInfo('image', ['models']),
+  categoryInfo('upscale', ['models']),
   categoryInfo('music', ['models']),
   categoryInfo('sep', ['models']),
   categoryInfo('vision', ['models']),

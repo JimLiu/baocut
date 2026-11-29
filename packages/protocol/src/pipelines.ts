@@ -196,9 +196,11 @@ export interface TranscodeSummary {
  * - `realesrgan`：受管外部工具 Real-ESRGAN（`realesrgan-ncnn-vulkan`），用它自带的权重或另装的 Upscayl 权重包（`upscayl-models`）；
  * - `waifu2x`：受管外部工具 waifu2x（`waifu2x-ncnn-vulkan`），原生 2 倍（4 倍是两遍），能同时降噪；
  * - `lanczos`：ffmpeg 的 Lanczos 插值，不用模型、不下载，只是把像素放大，不补细节；
- * - `generative`：能收参考图的生图模型按高分辨率重画（要联网，经授权与预算），会补出原图没有的细节，也可能改动内容。
+ * - `generative`：能收参考图的生图模型按高分辨率重画（要联网，经授权与预算），会补出原图没有的细节，也可能改动内容；
+ * - `kandinsky`：本机模型目录里的 Kandinsky ImageSR 2.0（设置 › 模型 › 图片放大），由 Model Worker 执行（Apple 芯片上 MLX，别处
+ *   candle）：一步扩散，按 1024² 的输出块逐块重建细节，原生 1、2、4 倍（1 倍是原尺寸修画质），另有「创意」（`creativity`）。
  */
-export type UpscaleImageEngine = 'realesrgan' | 'waifu2x' | 'lanczos' | 'generative';
+export type UpscaleImageEngine = 'realesrgan' | 'waifu2x' | 'lanczos' | 'generative' | 'kandinsky';
 
 /**
  * 图片超分的模型（`UPSCALE_IMAGE_MODEL_SPECS` 是每种的引擎、权重与许可）：
@@ -207,12 +209,14 @@ export type UpscaleImageEngine = 'realesrgan' | 'waifu2x' | 'lanczos' | 'generat
  * - Upscayl 权重包：`upscayl-lite`（快）、`high-fidelity`（保真）、`remacri`（锐利的写实）、`ultramix-balanced`（均衡）、
  *   `ultrasharp`（最锐利）；
  * - waifu2x：`waifu2x`（CUnet，插画）、`waifu2x-anime`（UpConv7，动画风格）、`waifu2x-photo`（UpConv7，照片）；
+ * - `kandinsky`：Kandinsky ImageSR 2.0（本机模型包，照片与写实画面）；
  * - `lanczos`：插值放大；`generative`：生图模型重画。
  */
 export type UpscaleImageModel =
   | 'photo'
   | 'anime'
   | 'illustration'
+  | 'kandinsky'
   | 'upscayl-lite'
   | 'high-fidelity'
   | 'remacri'
@@ -223,8 +227,9 @@ export type UpscaleImageModel =
   | 'waifu2x-photo'
   | 'lanczos'
   | 'generative';
-/** 放大倍数。 */
-export type UpscaleImageScale = 2 | 3 | 4;
+/** 放大倍数；1 是原尺寸修画质，只有 `kandinsky` 收（`UpscaleImageModelSpec.scales`）。 */
+export type UpscaleImageScale = 1 | 2 | 3 | 4;
+/** 多数模型能选的倍数（模型自己的见 `UpscaleImageModelSpec.scales`）。 */
 export const UPSCALE_IMAGE_SCALES: readonly UpscaleImageScale[] = [2, 3, 4];
 
 /** 一种超分模型的静态描述（界面、智能体工具与流程共用这一张表）。 */
@@ -241,8 +246,16 @@ export interface UpscaleImageModelSpec {
    * `lanczos` 是全部倍数；`generative` 是空的（按模型的尺寸出图，再由 ffmpeg 缩放到目标尺寸）。
    */
   native: readonly UpscaleImageScale[];
+  /** 能选的倍数（`UpscaleImageParams.scale`）：多数是 `UPSCALE_IMAGE_SCALES`，`kandinsky` 另有 1。 */
+  scales: readonly UpscaleImageScale[];
+  /** 输出每边的上限（像素），按原生倍数那一步查（3 倍先放大 4 倍时按 4 倍）。 */
+  maxSide: number;
   /** 能不能同时降噪（`UpscaleImageParams.denoise`）。 */
   denoise: boolean;
+  /** 收不收「创意」（`UpscaleImageParams.creativity`）。 */
+  creativity: boolean;
+  /** 执行它的本机模型包的 family（`kandinsky-image-sr`，模型包的 `components.upscale.family`）；不是本机模型时 null。 */
+  localFamily: string | null;
   /**
    * 权重的许可：`spdx` 是许可的 SPDX 标识，null 是来源没有声明；`commercialUse` 为 false 时不能商用，null 是没有声明。
    * 没有权重（`lanczos`）或由服务商的条款决定（`generative`）时整个是 null。
@@ -250,32 +263,58 @@ export interface UpscaleImageModelSpec {
   license: { spdx: string | null; commercialUse: boolean | null } | null;
 }
 
+/** 输出每边的上限（像素）：再大 PNG 编码与查看都不现实，也超出常见图片软件的上限。 */
+export const UPSCALE_IMAGE_MAX_SIDE = 16384;
+/** Kandinsky ImageSR 的输出每边上限：Model Worker 的上限（`maxOutputEdge`），再大逐块重建要几个小时。 */
+export const UPSCALE_KANDINSKY_MAX_SIDE = 8192;
+/** 「创意」（`UpscaleImageParams.creativity`）：0–8，缺省 4；越高越敢补细节，也越会改动文字与人脸。 */
+export const UPSCALE_IMAGE_CREATIVITY = { min: 0, max: 8, default: 4 } as const;
+/** Kandinsky ImageSR 的一块（输出像素，见方）与相邻块在输入上的重叠（model-runtime 的 `kandinsky_sr::tiling`）。 */
+export const UPSCALE_KANDINSKY_TILE = 1024;
+const KANDINSKY_TILE_OVERLAP = 0.25;
+/** 一块的实测耗时（秒）：Apple 芯片（MLX）约 5 秒，只有 CPU（candle）约 130 秒。 */
+export const UPSCALE_KANDINSKY_TILE_SECONDS = { gpu: 5, cpu: 130 } as const;
+
 const REALESRGAN_TOOL = 'realesrgan-ncnn-vulkan';
 const WAIFU2X_TOOL = 'waifu2x-ncnn-vulkan';
 const BSD3 = { spdx: 'BSD-3-Clause', commercialUse: true };
 const MIT = { spdx: 'MIT', commercialUse: true };
 const NON_COMMERCIAL = { spdx: 'CC-BY-NC-SA-4.0', commercialUse: false };
 const UNSTATED = { spdx: null, commercialUse: null };
+const BASE = { scales: UPSCALE_IMAGE_SCALES, maxSide: UPSCALE_IMAGE_MAX_SIDE, denoise: false, creativity: false, localFamily: null } as const;
 const esrgan = (weights: string, native: readonly UpscaleImageScale[], license: UpscaleImageModelSpec['license']): UpscaleImageModelSpec => ({
+  ...BASE,
   engine: 'realesrgan',
   tool: REALESRGAN_TOOL,
   pack: null,
   weights,
   native,
-  denoise: false,
   license,
 });
 const upscayl = (weights: string, license: UpscaleImageModelSpec['license']): UpscaleImageModelSpec => ({
   ...esrgan(weights, [4], license),
   pack: 'upscayl-models',
 });
-const waifu2x = (weights: string): UpscaleImageModelSpec => ({ engine: 'waifu2x', tool: WAIFU2X_TOOL, pack: null, weights, native: [2, 4], denoise: true, license: MIT });
+const waifu2x = (weights: string): UpscaleImageModelSpec => ({ ...BASE, engine: 'waifu2x', tool: WAIFU2X_TOOL, pack: null, weights, native: [2, 4], denoise: true, license: MIT });
 
 /** 每种超分模型的引擎、权重与许可；键的顺序是界面里的顺序（按引擎分组）。 */
 export const UPSCALE_IMAGE_MODEL_SPECS: Readonly<Record<UpscaleImageModel, UpscaleImageModelSpec>> = {
   photo: esrgan('realesrgan-x4plus', [4], BSD3),
   anime: esrgan('realesr-animevideov3', [2, 3, 4], BSD3),
   illustration: esrgan('realesrgan-x4plus-anime', [4], BSD3),
+  kandinsky: {
+    ...BASE,
+    engine: 'kandinsky',
+    tool: null,
+    pack: null,
+    weights: 'Kandinsky-ImageSR-2.0',
+    native: [1, 2, 4],
+    scales: [1, 2, 3, 4],
+    maxSide: UPSCALE_KANDINSKY_MAX_SIDE,
+    creativity: true,
+    localFamily: 'kandinsky-image-sr',
+    license: MIT,
+  },
   'upscayl-lite': upscayl('upscayl-lite-4x', UNSTATED),
   'high-fidelity': upscayl('high-fidelity-4x', { spdx: 'CC-BY-4.0', commercialUse: true }),
   remacri: upscayl('remacri-4x', NON_COMMERCIAL),
@@ -284,8 +323,8 @@ export const UPSCALE_IMAGE_MODEL_SPECS: Readonly<Record<UpscaleImageModel, Upsca
   waifu2x: waifu2x('models-cunet'),
   'waifu2x-anime': waifu2x('models-upconv_7_anime_style_art_rgb'),
   'waifu2x-photo': waifu2x('models-upconv_7_photo'),
-  lanczos: { engine: 'lanczos', tool: null, pack: null, weights: null, native: [2, 3, 4], denoise: false, license: null },
-  generative: { engine: 'generative', tool: null, pack: null, weights: null, native: [], denoise: false, license: null },
+  lanczos: { ...BASE, engine: 'lanczos', tool: null, pack: null, weights: null, native: [2, 3, 4], license: null },
+  generative: { ...BASE, engine: 'generative', tool: null, pack: null, weights: null, native: [], license: null },
 };
 export const UPSCALE_IMAGE_MODELS = Object.keys(UPSCALE_IMAGE_MODEL_SPECS) as readonly UpscaleImageModel[];
 
@@ -306,6 +345,28 @@ export function upscalePeakScale(model: UpscaleImageModel, scale: UpscaleImageSc
   return UPSCALE_IMAGE_MODEL_SPECS[model].native.find((n) => n >= scale) ?? scale;
 }
 
+/** 这次放大会不会超出输出每边的上限（按原生倍数那一步查）。 */
+export function upscaleTooLarge(model: UpscaleImageModel, scale: UpscaleImageScale, size: { width: number; height: number }): boolean {
+  const peak = upscalePeakScale(model, scale);
+  const max = UPSCALE_IMAGE_MODEL_SPECS[model].maxSide;
+  return size.width * peak > max || size.height * peak > max;
+}
+
+/** 一维的块数（同 model-runtime 的 `tile_positions`）：不到一块按一块，否则按步长排、最后一块贴着末端。 */
+function tilesAlong(length: number, tile: number, stride: number): number {
+  if (length <= tile) return 1;
+  let n = Math.ceil((length - tile) / stride);
+  if ((n - 1) * stride + tile < length) n += 1;
+  return n;
+}
+
+/** Kandinsky ImageSR 放大一张图要算几块：按原生倍数那一步切（3 倍按 4 倍），输入上每块边长 1024 ÷ 倍数、重叠 25%。 */
+export function upscaleKandinskyTiles(scale: UpscaleImageScale, size: { width: number; height: number }): number {
+  const side = UPSCALE_KANDINSKY_TILE / upscalePeakScale('kandinsky', scale);
+  const stride = Math.max(1, Math.floor(side * (1 - KANDINSKY_TILE_OVERLAP)));
+  return tilesAlong(Math.max(size.width, side), side, stride) * tilesAlong(Math.max(size.height, side), side, stride);
+}
+
 /** 这次放大要的外部工具（受管工具名，去重、按执行顺序）：执行的工具、权重包，要缩放或本身就是插值时还有 ffmpeg。 */
 export function upscaleImageTools(model: UpscaleImageModel, scale: UpscaleImageScale): string[] {
   const spec = UPSCALE_IMAGE_MODEL_SPECS[model];
@@ -321,18 +382,23 @@ export function upscaleImageTools(model: UpscaleImageModel, scale: UpscaleImageS
 export interface UpscaleImageParams {
   /** 输入图片的绝对路径（PNG、JPEG、WebP，按文件头判断），1 到 50 张。 */
   inputs: string[];
-  /** 放大倍数，默认 4。 */
+  /** 放大倍数，默认 4；只能是这个模型的 `scales` 里的（1 只有 `kandinsky` 收）。 */
   scale?: UpscaleImageScale;
   /** 模型，默认 `photo`。 */
   model?: UpscaleImageModel;
   /** 降噪强度，只有能降噪的模型（waifu2x）收，默认 0；别的模型给了是 `invalid-request`。 */
   denoise?: UpscaleImageDenoise;
+  /** 创意（`UPSCALE_IMAGE_CREATIVITY`，0–8），只有 `kandinsky` 收，默认 4；别的模型给了是 `invalid-request`。 */
+  creativity?: number;
   /** `generative`：生图的 Provider 与模型（`imageModel` 是模型 ID）；不给时按默认值选能收参考图的模型。别的模型不收。 */
   provider?: string;
   imageModel?: string;
   /** `generative`：附加在内置提示词后面的说明（至多 `UPSCALE_IMAGE_PROMPT_MAX` 个字符）。别的模型不收。 */
   prompt?: string;
-  /** 输出目录，规则同 `TranscodeParams.outDir`。文件名是 `<源文件名>-upscaled-<倍数>x.png`，重名时加序号。 */
+  /**
+   * 输出目录，规则同 `TranscodeParams.outDir`。文件名是 `<源文件名>-upscaled-<倍数>x.png`（1 倍是 `<源文件名>-enhanced.png`），
+   * 重名时加序号。
+   */
   outDir?: string;
 }
 
@@ -342,7 +408,8 @@ export interface UpscaleImageSummary {
   scale: UpscaleImageScale;
   /**
    * 执行器：引擎、执行的外部工具与版本（`generative` 时 null）、权重名与降噪强度（没有时 null）、Upscayl 权重包的版本、
-   * 缩放用的 ffmpeg 的版本（不缩放时 null）；`generative` 时另记 Provider 与模型。
+   * 缩放用的 ffmpeg 的版本（不缩放时 null）；`generative` 时另记 Provider 与模型。`kandinsky` 时 `tool` 是 `model-worker`、
+   * `version` 是 Worker 的版本，`model` 是 `{ providerId: 'local', modelId: <模型包> }`，`creativity` 是这次的创意（别的引擎 null）。
    */
   executor: {
     engine: UpscaleImageEngine;
@@ -353,6 +420,7 @@ export interface UpscaleImageSummary {
     pack: { tool: 'upscayl-models'; version: string } | null;
     resize: { tool: 'ffmpeg'; version: string } | null;
     model: { providerId: string; modelId: string } | null;
+    creativity: number | null;
   };
   /**
    * 每张图：源文件、源尺寸与输出尺寸、输出文件的绝对路径（与 `result.outputs` 一一对应）；`generative` 时 `modelSize` 是

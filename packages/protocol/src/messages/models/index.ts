@@ -23,4 +23,5 @@ import './separation-self-test.ts';
 import './speech-bundles.ts';
 import './speech-self-test.ts';
 import './text-generation.ts';
+import './upscale-bundles.ts';
 import './usage-report.ts';

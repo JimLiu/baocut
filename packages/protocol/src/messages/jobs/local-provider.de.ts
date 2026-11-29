@@ -40,6 +40,8 @@ export const de: JobsLocalProviderMessages = {
   backendUnavailable: (p: { backend: string }) => `Dieser Model Worker kann nicht verwenden: ${p.backend}-Backend`,
   cannotSeparate: "Dieser Model Worker kann mit diesem Modell noch keine lokale Trennung von Stimme und Hintergrund ausführen",
   cannotGenerateImage: "Dieser Model Worker kann mit diesem Modell noch keine lokalen Bilder erzeugen",
+  cannotUpscale: 'Dieser Model Worker kann mit diesem Modell noch keine Bilder lokal hochskalieren',
+  upscaleOutputWrong: (p: { file: string }) => `Das hochskalierte Bild entspricht nicht ${p.file} im Bereitstellungsordner`,
   cannotDiarize: "Dieser Model Worker kann noch keine lokalen Sprecher erkennen",
   cannotTranscribe: "Dieser Model Worker kann mit diesem Modell noch nicht lokal transkribieren",
   loadFailed: (p: { reason: string }) => `Laden des Modellpakets fehlgeschlagen: ${p.reason}`,

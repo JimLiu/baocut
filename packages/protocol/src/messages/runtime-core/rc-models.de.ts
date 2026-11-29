@@ -8,6 +8,7 @@ export const de: RcModelsMessages = {
   bundleInUse: "Das Modellpaket wird verwendet. Nach Abschluss oder Abbruch der Aufgaben löschen",
   diarizationNoCheck:
     "Das Modellpaket zur Sprechertrennung hat keine eigene Prüfung: Es wird bei der Transkription zusammen mit dem Erkennungsmodellpaket verwendet",
+  upscaleNoCheck: "Das Modellpaket zum Hochskalieren von Bildern hat keine eigene Prüfung: Skaliere damit ein Bild im Werkzeug „Bild hochskalieren“",
   bundleUnavailable: "Das Modellpaket ist derzeit nicht verfügbar",
   installFailed: "Bei der Modellinstallation ist ein Fehler aufgetreten",
   noSuchBundle: (p: { bundleId: string }) => `Kein Modellpaket: ${p.bundleId}`,

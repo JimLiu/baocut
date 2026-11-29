@@ -27,6 +27,7 @@ export const ja: ModelsLocalMessages = {
     image: '画像',
     separate: '分離',
     music: '音楽',
+    upscale: '画像の拡大',
     diarize: '話者分離',
     embed: 'セマンティックインデックス',
   },

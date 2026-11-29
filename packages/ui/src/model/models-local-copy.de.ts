@@ -31,6 +31,7 @@ export const de: ModelsLocalMessages = {
     image: "Bild",
     separate: "Trennung",
     music: 'Musik',
+    upscale: 'Vergrößern',
     diarize: "Sprechertrennung",
     embed: "Semantischer Index",
   } as Record<ModelBundleStatus['capability'], string>,

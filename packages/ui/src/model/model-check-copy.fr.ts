@@ -7,6 +7,7 @@ const outputWrong: Record<CheckSubject, string> = {
  image: 'Le modèle fonctionne mais l’image est incorrecte',
  separate: 'Le modèle fonctionne mais voix et fond ne sont pas séparés',
  music: 'Le modèle fonctionne mais ce qu’il génère est presque silencieux',
+ upscale: 'Le modèle fonctionne mais l’image agrandie n’est pas correcte',
 };
 const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSentence> = {
  APP_FILE_MISSING: () => ({ text: 'Un fichier de BaoCut manque ; ce n’est pas un problème de modèle', todo: 'Réinstallez BaoCut. Modèles déjà téléchargés inchangés.' }),
