@@ -45,6 +45,8 @@ const ZOOM_MIN = Math.min(...WEB_ZOOM_STEPS);
 const ZOOM_MAX = Math.max(...WEB_ZOOM_STEPS);
 /** 视图位置变了而大小没变时（ResizeObserver 不报），隔这么久再量一次。 */
 const BOUNDS_POLL_MS = 500;
+/** 智能体的标签（宿主 ID）此刻有几个标签视图挂着它：降到 0 才 `release`。 */
+const agentTabHolders = new Map<string, number>();
 
 const root = style({ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0 });
 const toolbar = style({
@@ -422,11 +424,13 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
   useEffect(() => {
     let alive = true;
     if (agentTab) {
-      let adopted = false;
+      // 按挂着它的标签视图计数，最后一个卸下时才放回去。不能在迟到的 adopt 回答里放：卸下又马上挂上（开发态的
+      // StrictMode、换窗格）时，那一次放会排在新的 adopt 后面，把刚接过来的视图又放回停放窗口。
+      // IPC 按发送顺序处理，先发的 adopt 总在后发的 release 之前。
+      agentTabHolders.set(agentTab, (agentTabHolders.get(agentTab) ?? 0) + 1);
       web.adopt(agentTab).then(
         (id) => {
-          if (!alive) return web.release(id);
-          adopted = true;
+          if (!alive) return;
           target.current = item.url;
           setViewId(id);
         },
@@ -434,7 +438,12 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
       );
       return () => {
         alive = false;
-        if (adopted) web.release(agentTab);
+        const left = (agentTabHolders.get(agentTab) ?? 1) - 1;
+        if (left > 0) agentTabHolders.set(agentTab, left);
+        else {
+          agentTabHolders.delete(agentTab);
+          web.release(agentTab);
+        }
       };
     }
     let created: string | null = null;
@@ -745,7 +754,8 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
             }}>
             {share ? (
               <MenuSection>
-                <MenuItem id={share.key} textValue={share.label}>
+                {/* 交出去之后菜单还在收起时 id 从 share 变成 revoke：React Aria 不许改条目的 id，按 id 换一个新条目。 */}
+                <MenuItem key={share.key} id={share.key} textValue={share.label}>
                   <Text slot="label">{share.label}</Text>
                   {share.note ? <Text slot="description">{share.note}</Text> : null}
                 </MenuItem>
