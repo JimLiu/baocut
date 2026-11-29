@@ -36,6 +36,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | [`design/color-lut/`](design/color-lut/README.md) | **时间线上的 LUT 效果（方案稿）**：统一色调不再烧进新文件：LUT 存成素材、`fx.lut` 的引用与强度、整数四面体采样与一致性夹具、导出性能的实测与门槛、`match-color` 改写效果、版本号、分期与待裁决的问题 |
 | [`design/screen-recording/`](design/screen-recording/README.md) | **屏幕录制与可编辑的录制素材（方案稿；格式已定）**：屏幕、摄像头、麦克风、系统音频作为普通片段进时间线；录制清单与录制时间、指针轨、键盘轨、屏幕取景（鼠标跟随的缩放与另画的光标）、联动组；入口与录制过程（启动器、选取覆盖层、控制条、摄像头预览）、`record` 与 `recordings` 命令、智能体怎样唤起、录完怎样编辑；自己实现的 Recording Worker 的职责、与 Cap 数据的对照、分期与已定的裁决 |
 | [`design/bot-mode/`](design/bot-mode/README.md) | **Bot 模式（方案稿）**：按主题建频道、每个频道一条持续对话；协调者分派、后台线程做活并回报；任务的产生、状态与流转、Make（建议任务与周期任务）、对话里的智能提示、后台常驻服务；需求与交互设计、技术方案各一份 |
+| [`design/browser/`](design/browser/README.md) | **内置浏览器（设计稿，未实现）**：智能体读网页与操作网页：沿用功能区的网页标签，主进程经调试器驱动页面，Runtime 经浏览器宿主通道派发；`browser_*` 工具、正文与元素快照、标签归属与「交给智能体」、操作的风险分级与审批、登录与不可信内容、标签上的标记、接管与网页标注；实测门、分期与已定的裁决 |
 | [`glossary.md`](glossary.md) | **术语表**：同一概念只用一个词 |
 | [`repo-conventions.md`](repo-conventions.md) | **仓库约定**：顶层目录、代码放置与文件命名 |
 | [`development-workflow.md`](development-workflow.md) | **开发流程**：规范与实现同步、验证入口、多端同步、语言与平台、工作区与产物、新工具的入口；按任务读取相关章节 |
@@ -65,6 +66,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | 改剪成短视频的取景：多人全景分屏、版式、`panels` | [`design/shorts-framing/`](design/shorts-framing/README.md)；产品设计 §5.10；视频格式规范 §3.4、§3.5 |
 | 做非破坏的调色：LUT 效果、统一色调（`match-color`） | [`design/color-lut/`](design/color-lut/README.md)；视频格式规范 §3.9、§4.1；架构设计 §9.1、§9.3 |
 | 做屏幕录制：录制素材进时间线、摄像头、鼠标跟随的缩放、成组剪辑 | [`design/screen-recording/`](design/screen-recording/README.md)；视频格式规范 §3.18、§4.7–§4.10、§1.4 |
+| 让智能体读网页、操作网页：浏览器宿主通道、`browser_*` 工具、风险分级 | [`design/browser/`](design/browser/README.md)；架构设计 §12.10、§3.5、§3.12；产品设计 §3.3 |
 | 做 Bot 模式：频道、协调者与后台线程、任务状态、Make、智能提示、后台常驻 | [`design/bot-mode/`](design/bot-mode/README.md)；架构设计 §3、§3.13、§7.2；产品设计 §3.2.5、§7.8 |
 | 实现工具页任务、固定流程与各种导出 | 架构设计 §7.9、§9.13 |
 | 管理外部工具、安装动作与应用更新 | 架构设计 §12.9、§2.6 |
