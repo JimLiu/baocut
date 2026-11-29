@@ -21,6 +21,17 @@ test('notes number in draft order; removing one renumbers the rest; the same ele
   assert.equal(notes[0].note, '标题改成「从素材到成片」');
   assert.deepEqual(N.numbered(N.remove(notes, 'a')).map(n => [n.id, n.n]), [['b', 1]]);
 });
+test('a message carries at most MAX notes: a full draft stays the same array, the same element still updates', () => {
+  let notes = [];
+  for (let i = 0; i < N.MAX; i++) notes = N.add(notes, {...para, selector: `p:nth-of-type(${i + 1})`}, 'n' + i);
+  assert.equal(notes.length, 8);
+  assert.equal(N.add(notes, {...title}, 'extra'), notes);
+  assert.equal(N.add(notes, {...para, selector: 'p:nth-of-type(1)', note: '改'}, 'again')[0].note, '改');
+  // 点中时就知道：满了不开卡片，标过的元素还能改
+  assert.equal(N.full(notes, title.url, title.selector), true);
+  assert.equal(N.full(notes, para.url, 'p:nth-of-type(1)'), false);
+  assert.equal(N.full(notes.slice(1), title.url, title.selector), false);
+});
 test('badges belong to the same address, so a reload draws them again and another page does not', () => {
   const notes = [{...title, id: 'a'}, {...para, id: 'b', url: 'https://guide.example/subtitles'}];
   assert.deepEqual(N.badges(notes, 'https://guide.example/video').map(n => n.n), [1]);
@@ -50,7 +61,7 @@ test('the reply plan looks at each page once and answers note by note', () => {
 test('download notice, the downloads tag and the upload summary', () => {
   assert.deepEqual(N.downloadNotice({name: '制作清单.pdf', state: 'done'}), {text: '「制作清单.pdf」已存到「下载」', action: {id: 'reveal', label: '在文件夹中显示'}});
   assert.equal(N.downloadNotice({name: 'a.pdf', state: 'progress'}).action, null);
-  assert.equal(N.downloadNotice({name: 'a.pdf', state: 'failed', error: '网络中断了'}).text, '没能下载「a.pdf」：网络中断了');
+  assert.deepEqual(N.downloadNotice({name: 'a.pdf', state: 'failed', error: '网络中断了'}), {text: '没能下载「a.pdf」', action: null});
   assert.equal(N.downloadsMeta([{path: 'a'}]), '下载了 1 个文件');
   assert.equal(N.downloadsMeta([]), null);
   assert.deepEqual(N.uploadSummary({url: 'https://festival.example/submit', target: '作品文件', paths: ['/p/成片.mp4', '/p/字幕.srt']}),

@@ -226,7 +226,9 @@
     // A step's 查看 / a notice's 显示这个标签: show that tab in the split. A read by address used a
     // temporary tab that is gone, so its address opens in a new tab (the user's, who asked for it).
     const showBrowserTab = (target, sessionId = sid) => {
-      const tab = target.tab && (current[sessionId]?.tabs || []).find(t => t.kind === 'web' && t.id === target.tab);
+      const tabs = current[sessionId]?.tabs || [];
+      // `reuse`（已发送网页标注的「显示这个网页」）：已有网页标签停在这个地址就切过去
+      const tab = target.tab ? tabs.find(t => t.kind === 'web' && t.id === target.tab) : target.reuse && target.url ? tabs.find(t => t.kind === 'web' && t.url === target.url) : null;
       show(sessionId);
       if (tab) app.go(W.route(sessionId, tab));
       else if (target.url) app.go(W.route(sessionId, {kind: 'web', id: crypto.randomUUID(), url: target.url}));

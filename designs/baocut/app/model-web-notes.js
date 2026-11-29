@@ -5,6 +5,8 @@
   const root = typeof window !== 'undefined' ? window : globalThis;
   const KIND = {h1: '标题', h2: '标题', h3: '标题', p: '段落', a: '链接', button: '按钮', img: '图片', input: '输入框', li: '列表项'};
   const NAME_MAX = 16, TEXT_MAX = 500;
+  /** 一条消息最多带几条网页标注：和一条消息的附件上限一样（每条一张截图）。 */
+  const MAX = 8;
   const DEFAULT_TEXT = '请按这些网页标注修改。';
   const clip = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
   /** 元素的名字：种类加开头的字（「标题「视频制作指南」」）；没有字的用无障碍名，再没有就只写种类。 */
@@ -21,8 +23,12 @@
     // 同一个元素再标一次：改那一条的说法，不另加一条
     const same = list.find(n => n.url === note.url && n.selector === note.selector);
     if (same) return list.map(n => n === same ? {...n, note: note.note} : n);
+    // 满了加不进去，草稿不变（视图看到同一个数组就提示「满了」）
+    if (list.length >= MAX) return list;
     return [...list, {...note, id: id || note.id || 'wn' + (list.length + 1)}];
   }
+  /** 刚点中的元素加不进去了：草稿已满，它又不是标过的那几个。点中时就提示，不开卡片让人白写。 */
+  const full = (notes, url, selector) => (notes || []).length >= MAX && !(notes || []).some(n => n.url === url && n.selector === selector);
   const remove = (notes, id) => (notes || []).filter(n => n.id !== id);
   const numbered = notes => (notes || []).map((n, i) => ({...n, n: i + 1}));
   /** 这个页面上要画的序号钮：同一个地址的（重新加载后照样画；换了页面就不画，标签还在输入框上）。 */
@@ -57,7 +63,8 @@
   function downloadNotice(d) {
     if (!d) return null;
     if (d.state === 'progress') return {text: `正在下载「${d.name}」…`, action: null};
-    if (d.state === 'failed') return {text: `没能下载「${d.name}」：${d.error || '下载中断了'}`, action: {id: 'retry', label: '重试'}};
+    // 没存成只说一句：宿主不告诉界面下载地址，没有「重试」，要再下就在页面上再点一次
+    if (d.state === 'failed') return {text: `没能下载「${d.name}」`, action: null};
     return {text: `「${d.name}」已存到「${d.folder || '下载'}」`, action: {id: 'reveal', label: '在文件夹中显示'}};
   }
   /** 智能体那一步顺带下载了文件：步骤行末尾的一小段。 */
@@ -67,6 +74,6 @@
     const files = (paths || []).map(p => String(p).split('/').pop());
     return {site: host(url), input: target || '文件输入框', files, text: `在 ${host(url)} 的「${target || '文件输入框'}」上传${files.map(f => `「${f}」`).join('、')}`};
   }
-  root.BC_WEB_NOTES = {DEFAULT_TEXT, NAME_MAX, TEXT_MAX, elementName, infoLine, tokenLabel, add, remove, numbered, badges, elsewhere, pickState,
+  root.BC_WEB_NOTES = {DEFAULT_TEXT, MAX, NAME_MAX, TEXT_MAX, elementName, infoLine, tokenLabel, add, full, remove, numbered, badges, elsewhere, pickState,
     promptText, shotName, replyPlan, downloadNotice, downloadsMeta, uploadSummary};
 })();

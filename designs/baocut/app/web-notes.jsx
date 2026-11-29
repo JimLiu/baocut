@@ -14,7 +14,7 @@
   const find = (host, selector) => host && [...host.querySelectorAll('[data-wn]')].find(el => el.dataset.wn === selector);
 
   /** 页面上面的一层：选取模式的描框与信息行、选中后的卡片、已进草稿的序号钮。`host` 是示例页面的滚动容器。 */
-  function WebNotesLayer({hostRef, item, notes, pick, onAdd, onRemove, onExit, seed}) {
+  function WebNotesLayer({hostRef, item, notes, pick, onAdd, onFull, onRemove, onExit, seed}) {
     const [hoverSel, setHover] = useState(null);
     const [chosenSel, setChosen] = useState(null);
     const [text, setText] = useState('');
@@ -81,7 +81,7 @@
       {marks.map(m => { const el = find(host, m.selector); return el ? <WebNoteBadge key={m.id} note={m} rect={rectIn(el, host)} onRemove={() => onRemove(m.id)} /> : null; })}
       {pick ? <div className="wnote-pick" style={{width: size.w, height: size.h}} aria-hidden={!!chosen}
         onMouseMove={e => { if (!chosen) setHover(under(e)); }} onMouseLeave={() => !chosen && setHover(null)}
-        onClick={e => { const hit = under(e); if (hit) { setChosen(hit); setHover(null); setText(''); } }} /> : null}
+        onClick={e => { const hit = under(e); if (!hit) return; if (N.full(notes, item.url, hit.selector)) { onFull?.(); return; } setChosen(hit); setHover(null); setText(''); }} /> : null}
       {pick && hover && !chosen ? <div className="wnote-hover" style={box(hover)}>
         <span className={cx('wnote-hover__info', hover.y < 28 && 'is-below')}>{N.infoLine(hover)}</span></div> : null}
       {chosen ? <div className="wnote-hover is-chosen" style={box(chosen)} /> : null}
@@ -119,15 +119,15 @@
   }
 
   /* 元素截图的示意（原型里没有真截图）：一块浅底，按元素的种类排一行字，右上角带序号。 */
-  function WebNoteShot({note, size = 'm'}) {
+  function WebNoteShot({note, size = 'm', badge = true}) {
     return <span className={cx('wnote-shot', `wnote-shot--${size}`)} role="img" aria-label={`截图 · ${N.elementName(note)}`}>
       <span className={cx('wnote-shot__el', `is-${note.tag}`)}>{note.text || note.label || note.tag}</span>
-      <b className="wnote-shot__n">{note.n}</b>
+      {badge ? <b className="wnote-shot__n">{note.n}</b> : null}
     </span>;
   }
 
   /* 输入框上方与已发送消息里的「网页标注 / 元素的名字」：一条一个标签，前面是和页面上一样的序号。
-     点开看截图、说法和地址，「显示这个元素」回到那个标签。给了 `onRemove` 是草稿，可以移除（页面上的钮随之消失，后面的往前补号）。 */
+     点开看截图、说法和地址；草稿的「显示这个元素」回到那个标签，已发送的「显示这个网页」打开那个地址。给了 `onRemove` 是草稿，可以移除（页面上的钮随之消失，后面的往前补号）。 */
   function WebNoteToken({note, onRemove, sent}) {
     const app = useApp();
     const [open, setOpen] = useState(false);
@@ -143,12 +143,15 @@
           <p className="stnotes__note-label">{N.elementName(note)} · {Math.round(note.w)} × {Math.round(note.h)}</p>
           {note.note ? <p className="wnote-pop__said">{note.note}</p> : <p className="wnote-pop__none">没写说明</p>}
           <p className="wnote-pop__url">{window.BC_HOME_BROWSER.displayUrl(note.url)}</p>
-          <R.ActionButton size="S" onPress={() => {
-            setOpen(false);
-            if (!app.showBrowserTab) return;
-            app.showBrowserTab({tab: note.tab, url: note.url});
-            setTimeout(() => window.dispatchEvent(new CustomEvent('bc-web-note-show', {detail: {tab: note.tab, url: note.url, selector: note.selector}})), 300);
-          }}>显示这个元素</R.ActionButton>
+          {/* 草稿「显示这个元素」：回到那个标签，把元素滚到眼前、闪一下框。发出去之后页面上的钮已经摘掉、标签也可能关了，
+              所以已发送的是「显示这个网页」：已有标签停在那个地址就切过去，没有才在新标签里打开 */}
+          {sent ? <R.ActionButton size="S" onPress={() => { setOpen(false); if (app.showBrowserTab) app.showBrowserTab({url: note.url, reuse: true}); }}>显示这个网页</R.ActionButton>
+            : <R.ActionButton size="S" onPress={() => {
+              setOpen(false);
+              if (!app.showBrowserTab) return;
+              app.showBrowserTab({tab: note.tab, url: note.url});
+              setTimeout(() => window.dispatchEvent(new CustomEvent('bc-web-note-show', {detail: {tab: note.tab, url: note.url, selector: note.selector}})), 300);
+            }}>显示这个元素</R.ActionButton>}
         </div>
       </Popover>
     </div>;
@@ -157,11 +160,12 @@
     if (!notes || !notes.length) return null;
     return <div className={cx('wnote-tokens', sent && 'is-sent')}>{N.numbered(notes).map(n => <WebNoteToken key={n.id} note={n} sent={sent} onRemove={onRemove ? () => onRemove(n.id) : null} />)}</div>;
   }
-  /* 已发送消息的附件（放在标签下面、气泡上面，和引用标签一起右对齐）：每条标注一张元素截图（发给智能体的那张；角上的序号是界面画的，不在图里），名字是「网页标注 N.png」 */
+  /* 已发送消息的附件（放在标签下面、气泡上面，和引用标签一起右对齐）：每条标注一张元素截图（发给智能体的那张，干净的，不带序号），
+     名字是「网页标注 N.png」，和别的图片附件一样画；序号看文件名。元素不在画面里的那条没有截图，这里也不画。 */
   function WebNoteShots({notes}) {
     if (!notes || !notes.length) return null;
     return <div className="bc-ai-sent-attachments wnote-shots" aria-label="网页标注的截图">
-      {N.numbered(notes).map(n => <span key={n.id} className="bc-ai-sent-file"><WebNoteShot note={n} size="s" /><span>{N.shotName(n.n)}</span></span>)}
+      {N.numbered(notes).map(n => <span key={n.id} className="bc-ai-sent-file"><WebNoteShot note={n} size="s" badge={false} /><span>{N.shotName(n.n)}</span></span>)}
     </div>;
   }
   Object.assign(window, {WebNotesLayer, WebNoteTokens, WebNoteShots, WebNoteShot});

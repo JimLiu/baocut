@@ -156,7 +156,7 @@
       {pick && <div className="home-browser__notice wnote-bar" role="status"><R.Icons.Comment /><span className="grow">点选页面上的元素，加进对话 · Esc 退出{here ? ` · 这个页面有 ${here} 条标注` : ''}</span>
         <R.ActionButton size="S" onPress={() => setPick(false)}>完成</R.ActionButton></div>}
       {shown && <div className="home-browser__notice" role="status">{download.state === 'progress' ? <R.ProgressCircle aria-label="正在下载" isIndeterminate size="S" /> : <R.Icons.Download />}<span className="grow">{shown.text}</span>
-        {shown.action && <R.ActionButton size="S" onPress={() => shown.action.id === 'reveal' ? app.toast(`演示：会在访达里选中「${download.name}」`) : startDownload()}>{shown.action.label}</R.ActionButton>}
+        {shown.action && <R.ActionButton size="S" onPress={() => app.toast(`演示：会在访达里选中「${download.name}」`)}>{shown.action.label}</R.ActionButton>}
         <R.ActionButton isQuiet aria-label="关闭提示" onPress={() => setDownload(null)}><R.Icons.Close /></R.ActionButton></div>}
       {popup && <div className="home-browser__notice" role="status"><R.Icons.User /><span className="grow">这个页面开了一个登录窗口：accounts.example</span>
         <R.ActionButton size="S" onPress={() => app.toast('演示：会把登录窗口放到最前面')}>显示窗口</R.ActionButton></div>}
@@ -190,7 +190,12 @@
             <span data-wn=".actions > button:nth-of-type(2)" data-wn-tag="button"><R.ActionButton onPress={() => setStatus('error')}>查看加载失败</R.ActionButton></span>
           </div>}
           {window.WebNotesLayer ? <window.WebNotesLayer hostRef={demoRef} item={item} notes={notes} pick={pick} seed={reload ? null : SEEDS[item.demo]}
-            onAdd={note => app.setWebNotes(app.workspaceKey, N.add(notes, note, 'wn' + Date.now()))}
+            onAdd={note => {
+              const next = N.add(notes, note, 'wn' + Date.now());
+              if (next === notes) app.toast(`一条消息最多带 ${N.MAX} 条网页标注`, 'notice');
+              else app.setWebNotes(app.workspaceKey, next);
+            }}
+            onFull={() => app.toast(`一条消息最多带 ${N.MAX} 条网页标注`, 'notice')}
             onRemove={id => app.setWebNotes(app.workspaceKey, N.remove(notes, id))} onExit={() => setPick(false)} /> : null}
         </div> : item.url && !['stopped', 'error'].includes(status) ? <iframe key={item.url + ':' + reload} src={item.url} title={`网页：${item.url}`}
           style={{width: `${10000 / zoom}%`, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})`}}
