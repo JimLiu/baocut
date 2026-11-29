@@ -464,6 +464,48 @@ export const FN_SELECT = `/*baocut:select*/ function (values) {
   return { ok: true, selected: Array.from(el.selectedOptions).map((o) => o.value) };
 }`;
 
+/**
+ * 上传之前：元素是不是文件输入框、能不能用、收不收多个文件；在元素上挂 `input` 与 `change` 的监听（隔离世界里的记号），
+ * 设完文件后由 `FN_UPLOAD_AFTER` 看它们有没有触发。
+ */
+export const FN_UPLOAD_BEFORE = `/*baocut:upload-before*/ function () {
+  const el = this;
+  const tag = String(el.localName || '').toLowerCase();
+  const type = tag === 'input' ? String(el.type || '').toLowerCase() : '';
+  if (tag !== 'input' || type !== 'file') return { file: false, tag, type };
+  const seen = { input: false, change: false };
+  el.__baocutUpload = seen;
+  el.addEventListener('input', () => { seen.input = true; }, { once: true });
+  el.addEventListener('change', () => { seen.change = true; }, { once: true });
+  const disabled = Boolean(el.disabled) || Boolean(el.closest && el.closest('fieldset:disabled'));
+  return { file: true, tag, type, disabled, multiple: Boolean(el.multiple) };
+}`;
+
+/** 设完文件之后：没触发的 `input`、`change` 补发，交回框里的文件（名字与大小）。 */
+export const FN_UPLOAD_AFTER = `/*baocut:upload-after*/ function () {
+  const el = this;
+  const seen = el.__baocutUpload || { input: false, change: false };
+  delete el.__baocutUpload;
+  const dispatched = [];
+  if (!seen.input) { el.dispatchEvent(new Event('input', { bubbles: true, composed: true })); dispatched.push('input'); }
+  if (!seen.change) { el.dispatchEvent(new Event('change', { bubbles: true })); dispatched.push('change'); }
+  const files = Array.from(el.files || []).slice(0, 50).map((f) => ({ name: String(f.name).slice(0, 255), size: f.size }));
+  return { files, dispatched };
+}`;
+
+export interface UploadBefore {
+  file: boolean;
+  tag: string;
+  type: string;
+  disabled?: boolean;
+  multiple?: boolean;
+}
+
+export interface UploadAfter {
+  files: { name: string; size: number }[];
+  dispatched: string[];
+}
+
 export interface SelectResult {
   ok: boolean;
   reason?: 'not-select' | 'single' | 'missing' | 'disabled-option';

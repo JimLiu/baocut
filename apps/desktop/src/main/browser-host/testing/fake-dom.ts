@@ -43,6 +43,12 @@ export interface FakeElement {
   multiple?: boolean;
   selected?: string[];
   onClick?: (count: number) => void;
+  /** 文件输入框里的文件（`DOM.setFileInputFiles` 设，按路径的最后一段起名，大小是路径长度）。 */
+  files?: { name: string; size: number }[];
+  /** 设文件时 CDP 自己发了 `input` 与 `change`（Chromium 的行为）；假时宿主要补发。 */
+  fileEvents?: boolean;
+  /** 设文件时只留第一个（页面不收多个时的样子）。 */
+  keepOneFile?: boolean;
 }
 
 export class FakeDom {
@@ -55,6 +61,11 @@ export class FakeDom {
   readonly restored: string[] = [];
   focused: number | null = null;
   interceptFileChooser: boolean[] = [];
+  /** `DOM.setFileInputFiles` 收到的（节点与路径）。 */
+  readonly fileSets: { backendNodeId: number; files: string[] }[] = [];
+  /** 上传后宿主补发的事件。 */
+  readonly dispatched: string[] = [];
+  #fileEventsFired = false;
   readonly page: FakePage;
   #probeCount = 0;
   /** 有一条命令永远不回答（测试取消与超时）。 */
@@ -175,6 +186,16 @@ export class FakeDom {
         if (params.type === 'mouseReleased') this.#at(Number(params.x), Number(params.y))?.onClick?.(Number(params.clickCount));
         return {};
       }
+      case 'DOM.setFileInputFiles': {
+        const files = (params.files as string[]) ?? [];
+        const id = Number(params.backendNodeId);
+        this.fileSets.push({ backendNodeId: id, files });
+        const el = this.el(id);
+        const picked = el.keepOneFile ? files.slice(0, 1) : files;
+        el.files = picked.map((f) => ({ name: f.split('/').pop() ?? f, size: f.length }));
+        this.#fileEventsFired = el.fileEvents !== false;
+        return {};
+      }
       case 'Page.setInterceptFileChooserDialog':
         this.interceptFileChooser.push(Boolean(params.enabled));
         return {};
@@ -258,6 +279,17 @@ export class FakeDom {
         }
         el.selected = picked;
         return value({ ok: true, selected: picked });
+      }
+      case 'upload-before': {
+        const type = el.tag === 'input' ? (el.type ?? 'text') : '';
+        if (el.tag !== 'input' || type !== 'file') return value({ file: false, tag: el.tag, type });
+        this.#fileEventsFired = false;
+        return value({ file: true, tag: 'input', type, disabled: el.enabled === false, multiple: Boolean(el.multiple) });
+      }
+      case 'upload-after': {
+        const dispatched = this.#fileEventsFired ? [] : ['input', 'change'];
+        this.dispatched.push(...dispatched);
+        return value({ files: el.files ?? [], dispatched });
       }
       default:
         throw new Error(`Unexpected page function: ${fn.slice(0, 60)}`);

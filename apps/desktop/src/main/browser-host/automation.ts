@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { WebContents } from 'electron';
 import {
   BROWSER_ACTION_KINDS,
@@ -28,6 +29,8 @@ import {
   FN_SCROLL_INTO_VIEW,
   FN_SELECT,
   FN_SELECT_ALL_TEXT,
+  FN_UPLOAD_AFTER,
+  FN_UPLOAD_BEFORE,
   INTERACTION_KINDS,
   NAVIGATION_KINDS,
   isClipboardShortcut,
@@ -43,6 +46,8 @@ import {
   type PageFacts,
   type ProbeResult,
   type SelectResult,
+  type UploadAfter,
+  type UploadBefore,
 } from './actions.ts';
 import { AbortedError, NoFrameError, SerialQueue, TimeoutError, captureShot, elementRect, isBlankBitmap, sleep, throwIfAborted, withTimeout, type CaptureOptions, type FrameImage } from './capture.ts';
 import { DialogWatch, type ActionScope, type HostDownload } from './dialogs.ts';
@@ -1015,6 +1020,36 @@ export class BrowserAutomation {
       case 'wait':
         await this.#wait(call, action, timeoutMs, signal);
         return;
+      case 'upload':
+        await this.#upload(call, action);
+        return;
+    }
+  }
+
+  /**
+   * 上传（§7「上传」）：把文件直接设进文件输入框（`DOM.setFileInputFiles`），不点它、不弹选文件窗口。路径 Runtime 核对过
+   * （会话工作目录里的普通文件、个数与大小上限），这里再查是绝对路径、个数不超。Chromium 设文件时自己发 `input` 与 `change`；
+   * 没发的补发。设完读回框里的文件个数，对不上就报失败。
+   */
+  async #upload(call: PageCall, action: Extract<BrowserAction, { kind: 'upload' }>): Promise<void> {
+    const raw: unknown = action.paths;
+    const paths = Array.isArray(raw) ? raw.filter((p): p is string => typeof p === 'string' && p.length > 0) : [];
+    if (paths.length === 0 || paths.length !== (raw as unknown[]).length || !paths.every((p) => path.isAbsolute(p))) {
+      throw new HostError('BROWSER_FAILED', 'upload needs a non-empty list of absolute file paths');
+    }
+    if (paths.length > BROWSER_LIMITS.uploadFiles) throw new HostError('BROWSER_FAILED', `upload takes at most ${BROWSER_LIMITS.uploadFiles} files`);
+    const target = await this.#target(call, requireString(action.ref, 'ref'));
+    const before = await this.#call<UploadBefore>(call, target.objectId, FN_UPLOAD_BEFORE);
+    if (!before.file) {
+      const what = before.type ? `<${before.tag} type=${before.type}>` : `<${before.tag}>`;
+      throw new HostError('BROWSER_FAILED', `Ref ${target.ref} is not a file input (it is ${what}); upload needs an <input type=file>`);
+    }
+    if (before.disabled) throw new HostError('BROWSER_NOT_ACTIONABLE', `Ref ${target.ref} is a disabled file input`);
+    if (!before.multiple && paths.length > 1) throw new HostError('BROWSER_FAILED', `Ref ${target.ref} takes one file, not ${paths.length}`);
+    await this.#cdp(call.tab, call.wc, 'DOM.setFileInputFiles', { files: paths, backendNodeId: target.backendNodeId });
+    const after = await this.#call<UploadAfter>(call, target.objectId, FN_UPLOAD_AFTER);
+    if (after.files.length !== paths.length) {
+      throw new HostError('BROWSER_FAILED', `Ref ${target.ref} holds ${after.files.length} files after the upload instead of ${paths.length}`);
     }
   }
 

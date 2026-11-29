@@ -404,6 +404,48 @@ describe('act: navigation and wait', () => {
   });
 });
 
+describe('act: upload', () => {
+  const fileInput = (extra: Partial<FakeElement> = {}): FakeElement => ({ id: 30, role: 'button', name: 'Attach', tag: 'input', type: 'file', ...extra });
+
+  it('sets the files on a file input without opening a chooser, and fires input and change', async () => {
+    const { act, ref, dom } = await setup([fileInput({ multiple: true, fileEvents: false })]);
+    const out = await act({ kind: 'upload', ref: ref('Attach'), paths: ['/work/a.png', '/work/b.txt'] });
+    expect(out.error).toBeUndefined();
+    expect(out.result).toEqual({ url: 'https://shop.example/cart', title: 'Existing' });
+    expect(dom.fileSets).toEqual([{ backendNodeId: 30, files: ['/work/a.png', '/work/b.txt'] }]);
+    expect(dom.dispatched).toEqual(['input', 'change']);
+    expect(dom.interceptFileChooser).toEqual([]);
+    expect(dom.mouse).toEqual([]);
+  });
+
+  it('leaves the events to Chromium when it fired them', async () => {
+    const { act, ref, dom } = await setup([fileInput()]);
+    expect((await act({ kind: 'upload', ref: ref('Attach'), paths: ['/work/a.png'] })).error).toBeUndefined();
+    expect(dom.dispatched).toEqual([]);
+  });
+
+  it('refuses elements that are not file inputs, disabled inputs, too many files and relative paths', async () => {
+    const { act, ref, dom } = await setup([fileInput(), button({ name: 'Buy' }), textbox(), fileInput({ id: 31, name: 'Locked', enabled: false })]);
+    const notFile = await act({ kind: 'upload', ref: ref('Buy'), paths: ['/work/a.png'] });
+    expect(notFile.error).toEqual({ code: 'BROWSER_FAILED', message: expect.stringContaining('is not a file input (it is <button>)') });
+    expect((await act({ kind: 'upload', ref: ref('Search'), paths: ['/work/a.png'] })).error?.message).toContain('<input type=text>');
+    expect((await act({ kind: 'upload', ref: ref('Locked'), paths: ['/work/a.png'] })).error?.code).toBe('BROWSER_NOT_ACTIONABLE');
+    expect((await act({ kind: 'upload', ref: ref('Attach'), paths: ['/work/a.png', '/work/b.png'] })).error?.message).toContain('takes one file');
+    expect((await act({ kind: 'upload', ref: ref('Attach'), paths: ['a.png'] })).error?.message).toContain('absolute');
+    expect((await act({ kind: 'upload', ref: ref('Attach'), paths: [] })).error?.code).toBe('BROWSER_FAILED');
+    const many = Array.from({ length: 11 }, (_, i) => `/work/${i}.png`);
+    expect((await act({ kind: 'upload', ref: ref('Attach'), paths: many } as never)).error?.message).toContain('at most 10');
+    expect((await act({ kind: 'upload', ref: 'e999', paths: ['/work/a.png'] })).error?.code).toBe('BROWSER_REF_STALE');
+    expect(dom.fileSets).toEqual([]);
+  });
+
+  it('fails when the input does not end up holding the files', async () => {
+    const { act, ref } = await setup([fileInput({ multiple: true, keepOneFile: true })]);
+    const out = await act({ kind: 'upload', ref: ref('Attach'), paths: ['/work/a.png', '/work/b.png'] });
+    expect(out.error).toEqual({ code: 'BROWSER_FAILED', message: expect.stringContaining('holds 1 files after the upload instead of 2') });
+  });
+});
+
 describe('act: dialogs, file choosers and downloads', () => {
   const dialogOnClick = (dom: FakeDom, type: string, message: string, url = 'https://shop.example/cart') => {
     dom.onMouse = (params) => {
