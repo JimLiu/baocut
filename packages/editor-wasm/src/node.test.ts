@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   EditorWasmError,
   SENTENCE_DERIVATION,
+  agentAlign,
   applySpeakers,
+  blockTimedChunks,
   audioAnalysis,
   audioSheet,
   captionSceneSummary,
@@ -25,6 +27,7 @@ import {
   templateInstance,
   templateNewLayer,
   templateRatioEquivalent,
+  translationTiming,
 } from './node.ts';
 
 const built = editorWasmAvailable();
@@ -286,5 +289,89 @@ describe.skipIf(!built)('editor-wasm 模板字幕摘要（Node）', () => {
     expect(summary.placement).toEqual({});
     expect(captionSceneSummary(body, { width: 160, height: 90 }).placement).toEqual({ x: 0.5, y: 0.5, width: 0.875 });
     expect(() => captionSceneSummary({ schema: 'baocut.caption-style/1' })).toThrow(expect.objectContaining({ code: 'INVALID_STYLE' }));
+  });
+});
+
+describe('blockTimedChunks（纯函数）', () => {
+  const pieces = [
+    { chars: 4, start: 0, end: 1 },
+    { chars: 4, start: 3, end: 5 },
+  ];
+  it('每块的起止落在它首字、末字所在的片里，块缝正好在片缝上时各取各的', () => {
+    const chunks = [
+      { text: 'abcd', start: 0, end: 0 },
+      { text: 'ef', start: 0, end: 0 },
+      { text: 'gh', start: 0, end: 0 },
+    ];
+    expect(blockTimedChunks('abcd ef gh', chunks, pieces)).toEqual([
+      { text: 'abcd', start: 0, end: 1 },
+      { text: 'ef', start: 3, end: 4 },
+      { text: 'gh', start: 4, end: 5 },
+    ]);
+  });
+  it('跨片的块从前一片取起点、后一片取终点；字数对不上时 null', () => {
+    const chunks = [
+      { text: 'abc', start: 0, end: 0 },
+      { text: 'defgh', start: 0, end: 0 },
+    ];
+    expect(blockTimedChunks('abcdefgh', chunks, pieces)!.map((c) => [c.start, c.end])).toEqual([
+      [0, 0.75],
+      [0.75, 5],
+    ]);
+    expect(blockTimedChunks('abcdefg', chunks, pieces)).toBeNull();
+  });
+});
+
+describe.skipIf(!built)('editor-wasm 块草稿与按块取时间（Node）', () => {
+  const words = [
+    ['w0', 0, 400, 'alpha'],
+    ['w1', 400, 800, 'bravo'],
+    ['w2', 800, 1200, 'charlie'],
+    ['w3', 1200, 1600, 'delta'],
+    ['w4', 1600, 2000, 'echo,'],
+    ['w5', 2500, 2900, 'foxtrot'],
+    ['w6', 2900, 3300, 'golf'],
+    ['w7', 3300, 3700, 'hotel.'],
+  ] as const;
+  const body = {
+    schema: 'baocut.speech/1',
+    timescale: 1000,
+    words: words.map(([id, start, end, text]) => ({ id, start, end, text })),
+  };
+  it('验收落成的块对齐写进译文后，按片给出源词时间', () => {
+    const [accepted] = agentAlign({
+      speech: body,
+      sourceLanguage: 'en',
+      targetLanguage: 'zh-Hans',
+      units: [
+        {
+          unitId: 't-s-w0',
+          sourceSentenceId: 's-w0',
+          naturalText: '我们用GPU加速了第一段，第二段译文负责完整收尾。',
+          alignDraft: '|alpha..echo,|我们用GPU加速了第一段，|foxtrot..hotel.|第二段译文负责完整收尾。',
+        },
+      ],
+    });
+    expect(accepted!.alignment).toMatchObject({ correspondence: 'block' });
+    const translation = {
+      schema: 'baocut.translation/2',
+      language: 'zh-Hans',
+      sourceBasis: { speechRef: { id: 'speech', revision: '1' }, sequenceId: 'seq', scopeLineage: [], editViewHash: '' },
+      units: [
+        {
+          id: 't-s-w0',
+          sourceSentenceId: 's-w0',
+          sourceFingerprint: '',
+          naturalText: accepted!.naturalText,
+          alignment: accepted!.alignment,
+          status: 'draft',
+        },
+      ],
+    };
+    expect(translationTiming({ speech: body, sourceLanguage: 'en', translation }).get('t-s-w0')).toEqual([
+      { chars: 13, start: 0, end: 2 },
+      { chars: 12, start: 2.5, end: 3.7 },
+    ]);
+    expect(() => translationTiming({ speech: body, translation: { schema: 'nope' } })).toThrow(EditorWasmError);
   });
 });

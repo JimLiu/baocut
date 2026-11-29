@@ -24,7 +24,7 @@ import { readSpeechWords, speechCaptionBody, type SpeechWords } from '../../mode
 import { jobRemedy, rejectionRemedy, type Remedy } from '../../model/task-facts.ts';
 import { translateParams, type TextModelChoice, type TranslateSetup } from '../../model/translate-setup.ts';
 import { retryNote, translationOf } from '../../model/translate-progress.ts';
-import { derivedFrom, pairedOriginal, retextCaption, translationCaptionOperations, translationCues } from '../../model/translation-cues.ts';
+import { blockTiming, derivedFrom, pairedOriginal, retextCaption, translationCaptionOperations, translationCues } from '../../model/translation-cues.ts';
 import {
   editUnit,
   markUnit,
@@ -508,7 +508,7 @@ async function place(videoId: Id, translationDocumentId: Id, bilingual: boolean)
     const snapshot = video?.videoId === videoId && canEdit(video) ? video.state!.video : null;
     const sequence = snapshot ? rootSequence(snapshot) : null;
     if (!snapshot || !sequence) return pending();
-    const cues = translationCues(speech, translation.units);
+    const cues = translationCues(speech, translation.units, undefined, blockTiming(speechContent.body, content.body, speechContent.document.language));
     if (!cues.length) return { problem: { kind: 'empty', title: C.emptyTitle, message: C.empty, remedy: null, retry: null } };
     const body = speechCaptionBody(cues, speech.speakers);
     const language = translation.language || content.document.language || '';

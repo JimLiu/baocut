@@ -15,6 +15,8 @@ import { JobsCaptionLayer as J } from '@baocut/protocol/messages/jobs/caption-la
 import type { ArtifactStore } from '../artifact-store.ts';
 import { jobWarning } from '../job-text.ts';
 import {
+  CUE_PARAMS,
+  blockTiming,
   captionBody,
   deriveCues,
   readSpeechWords,
@@ -506,7 +508,8 @@ async function translationPlan(
 
 /**
  * 没有 Worker 字幕条的译文（智能体自己写的）：每个单元按句级对齐（`alignment.sourceWordIds`）取原句成员词的时间，按显示宽度
- * 切条（`translationCues`，与编辑器的「放到画面上」相同），不经 Worker 的模型对齐。没有对齐的单元（`alignment` 为 null）切不出
+ * 切条（`translationCues`，与编辑器的「放到画面上」相同），不经 Worker 的模型对齐；有块对齐的单元（智能体写入时附了块草稿）
+ * 断行照旧、按块取时间。没有对齐的单元（`alignment` 为 null）切不出
  * 时间：有这样的单元时以 `TRANSLATION_UNALIGNED` 拒绝，不悄悄少几句（重新写一次译文，Runtime 会按句子补上对齐）。
  */
 async function sentenceTranslationPlan(
@@ -532,7 +535,7 @@ async function sentenceTranslationPlan(
       },
     );
   }
-  const cues = translationCues(read.speech, units);
+  const cues = translationCues(read.speech, units, CUE_PARAMS, blockTiming(read.speechBody, read.translation, read.speechRecord.language));
   if (!cues.length) return { reason: 'empty' };
   return translationOperations(read, captionBody(cues, read.speech.speakers), sequence, documents, options);
 }
@@ -575,6 +578,8 @@ interface TranslationSource {
   /** 转写此刻的版本（读正文用的）：顺带建的原文字幕层记它。 */
   speechCurrentRevision: string;
   speech: CueWords;
+  /** 转写正文（按块取时间要它）。 */
+  speechBody: unknown;
   assetId: Id;
   placement: CaptionPlacement;
 }
@@ -612,6 +617,7 @@ async function readTranslationSource(
     speechRevision,
     speechCurrentRevision: speechContent.revision,
     speech,
+    speechBody: speechContent.body,
     assetId,
     placement,
   };

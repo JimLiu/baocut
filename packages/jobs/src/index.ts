@@ -287,6 +287,7 @@ export {
 } from './pipelines/caption-layer.ts';
 export {
   CUE_PARAMS,
+  blockTiming,
   hanInteriorGaps,
   readSpeechWords,
   retextCaption,

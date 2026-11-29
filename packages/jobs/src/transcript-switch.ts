@@ -12,7 +12,7 @@ import { JobsTranscribe } from '@baocut/protocol/messages/jobs/transcribe.ts';
 import { sha256Hex } from './input-hash.ts';
 import { ApplyRejected, StaleInput } from './job-application.ts';
 import { withCause } from './job-text.ts';
-import { captionBody, deriveCues, readSpeechWords, translationCues, type CueTranslationUnit } from './pipelines/caption-cues.ts';
+import { CUE_PARAMS, blockTiming, captionBody, deriveCues, readSpeechWords, translationCues, type CueTranslationUnit } from './pipelines/caption-cues.ts';
 import { SPEECH_CAPTION_EXTENSION, TRANSLATION_CAPTION_EXTENSION } from './pipelines/caption-layer.ts';
 import { DUB_EXTENSION } from './pipelines/dub.ts';
 import { TRANSLATION_SCHEMA, type TranslationBody, type TranslationUnit } from './pipelines/translation-document.ts';
@@ -355,7 +355,7 @@ export async function planTranscriptSwitch(
   const translations: TranscriptCarryTranslation[] = [];
   const dubs: TranscriptCarryDub[] = [];
   /** 结转了的译文：文档 → 新版本号、新单元与旧单元的去向。 */
-  const carried = new Map<Id, { revision: string; units: TranslationUnit[]; moves: Map<Id, UnitMove> }>();
+  const carried = new Map<Id, { revision: string; body: TranslationBody; units: TranslationUnit[]; moves: Map<Id, UnitMove> }>();
   const documents = Object.values(state.documents).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   if (replace.translations === 'carry') {
@@ -367,7 +367,7 @@ export async function planTranscriptSwitch(
       if (!isObject(translation) || translation.schema !== TRANSLATION_SCHEMA || !Array.isArray(translation.units)) continue;
       const result = carryTranslation(translation, previousSentences.sentences, nextSentences, pairs, speechRef);
       const revision = nextRevision(doc);
-      carried.set(doc.id, { revision, units: result.body.units, moves: result.moves });
+      carried.set(doc.id, { revision, body: result.body, units: result.body.units, moves: result.moves });
       const summary = doc.revisions[doc.currentRevision]?.summary;
       operations.push({
         type: 'putDocument',
@@ -391,7 +391,9 @@ export async function planTranscriptSwitch(
     if (!fromSpeech && !translation) continue;
     const content = await read(videoId, doc.id);
     if (!isObject(content.body)) continue;
-    const cues = fromSpeech ? deriveCues(words.words) : translationCues(words, translation!.units.map(cueUnit));
+    const cues = fromSpeech
+      ? deriveCues(words.words)
+      : translationCues(words, translation!.units.map(cueUnit), CUE_PARAMS, blockTiming(body, translation!.body, record.language));
     const extensions: Record<string, unknown> = {};
     const own = doc.extensions ?? {};
     if (isObject(own[SPEECH_CAPTION_EXTENSION])) {

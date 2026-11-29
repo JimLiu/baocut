@@ -1,3 +1,4 @@
+import { EditorWasmError, EditorWasmUnavailable, blockTimedChunks, translationTiming, type BlockPieceTiming } from '@baocut/editor-wasm';
 import type { DocumentRecord, EditOperation, Id, Sequence } from '@baocut/protocol';
 import { defaultStyleName } from './caption-presets.ts';
 import type { CaptionChip } from './caption-tracks.ts';
@@ -35,8 +36,17 @@ export const TRANSLATION_CAPTION_EXTENSION = 'baocut.translationCues';
 /** `w12~3`（没有词时间的段拆出来的块）→ `w12`。 */
 const baseWordId = (id: string) => id.replace(/~\d+$/, '');
 
-/** 译文单元 → 字幕条（素材时钟，秒）。标了过期的与没有译文的单元不出字幕（与文本导出同一条规矩）；原句的词都找不到的也没有。 */
-export function translationCues(speech: SpeechWords, units: readonly TranslationUnit[], params: CueParams = CUE_PARAMS): DerivedCue[] {
+/**
+ * 译文单元 → 字幕条（素材时钟，秒）。标了过期的与没有译文的单元不出字幕（与文本导出同一条规矩）；原句的词都找不到的也没有。
+ * 有块对齐的单元（`timing`，editor-wasm 的 `translationTiming`）断行照旧，拆开的每块按块取时间（`blockTimedChunks`，
+ * 智能体自译对齐设计 §4.6）。
+ */
+export function translationCues(
+  speech: SpeechWords,
+  units: readonly TranslationUnit[],
+  params: CueParams = CUE_PARAMS,
+  timing?: ReadonlyMap<Id, readonly BlockPieceTiming[]>,
+): DerivedCue[] {
   const byBase = new Map<string, SpeechWord[]>();
   for (const word of speech.words) {
     const base = baseWordId(word.id);
@@ -51,7 +61,9 @@ export function translationCues(speech: SpeechWords, units: readonly Translation
     const start = Math.min(...words.map((w) => w.start));
     const end = Math.max(...words.map((w) => w.end));
     const speaker = words.find((w) => w.start === start)!.speaker;
-    splitUntimed(text, start, end, params.maxChars).forEach((piece, n) => {
+    const chunks = splitUntimed(text, start, end, params.maxChars);
+    const pieces = timing?.get(unit.id);
+    ((pieces && blockTimedChunks(text, chunks, pieces)) ?? chunks).forEach((piece, n) => {
       pseudo.push({
         id: n === 0 ? unit.id : `${unit.id}~${n + 1}`,
         start: piece.start,
@@ -65,6 +77,19 @@ export function translationCues(speech: SpeechWords, units: readonly Translation
     });
   }
   return deriveCues(pseudo, params);
+}
+
+/**
+ * 译文里有块对齐的单元的片时间，交 `translationCues` 按块取时间（与 jobs 的 `blockTiming` 相同）；WASM 不在或正文读不懂时
+ * undefined（都按显示宽度插值）。`speech` 是译文译自的转写正文，`sourceLanguage` 是它的文档记录的 `language`。
+ */
+export function blockTiming(speech: unknown, translation: unknown, sourceLanguage?: string | null): Map<Id, BlockPieceTiming[]> | undefined {
+  try {
+    return translationTiming({ speech, translation, ...(sourceLanguage ? { sourceLanguage } : {}) });
+  } catch (error) {
+    if (error instanceof EditorWasmUnavailable || error instanceof EditorWasmError) return undefined;
+    throw error;
+  }
 }
 
 /** 字幕条是不是这一句译文的：`q-<单元 ID>` 之后要么结束，要么紧跟 `~`（`t-s-w1` 不吞掉 `t-s-w10`）。 */

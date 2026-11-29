@@ -1,6 +1,6 @@
 # 智能体自译的整体通读与分段对齐
 
-状态：**已定方案 C，§7 第 1 步已实施**（2026-11-29 提出并选定，同日实施第 1 步；§8 其余事项待评审）。
+状态：**已定方案 C，§7 第 1、2 步已实施**（2026-11-29 提出并选定，同日实施第 1、2 步；§8 其余事项待评审）。
 
 范围：会话里的智能体自己翻译视频转写（`agentTranslate`，[架构设计 §3.5](../../architecture/architecture-design.md#35-工具目录) 的 `documents_read` translateTo）这条路，从读句子、写译文到建字幕层。翻译流程（`translate`，[架构设计 §7.9](../../architecture/architecture-design.md#79-没有-task-的-job-与固定流程)）的行为不变。
 
@@ -151,6 +151,8 @@ alignment?: {
 - 只有句级对齐的单元仍走现在的 `translationCues`。
 - 这样 jobs 与 UI 里那两份 TypeScript 拷贝（[`caption-cues.ts`](../../../packages/jobs/src/pipelines/caption-cues.ts) 文件头写明的架构偏差）不再增加新规则；以后把句级切条也挪进 `speech-doc` 时，这两份可以一起删掉。
 - 字幕文件导出（[`text-export.ts`](../../../packages/runtime-core/src/exports/text-export.ts)）不用改：只要译文的导出读的是画面上的字幕层，跟着上一条变；双语导出是每句一条，不切片。
+
+实施（第 2 步）：判有效与取片时间是 `speech-doc` 的 [`split::block_piece_timings`](../../../crates/speech-doc/src/split.rs)（多对一、不是句级对应、至少两片、对齐对这门语言有效，每片取首个源词的起点与末个源词的终点）；`editor-wasm` 的入口是 `bc_translation_timing`（TypeScript 的 `translationTiming`），输入转写正文与译文正文，只给出有块时间的单元。按块取时间是同一个包里的纯函数 `blockTimedChunks`：断行照旧由 `splitUntimed` 按标点与宽度切出，按去掉空白后的字数把每条首字映射到所在片的时间（片内线性），末字同理；字数对不上时整句退回线性时间。jobs 与 UI 两份 `translationCues` 多收一个可选的片时间表，调用方（`captions_create`、`documents_put` 跟着换字幕条、固定流程的字幕层、换转写时带过去的译文、编辑器的「放到画面上」）从 `editor-wasm` 取；WASM 不可用时按句级切。编辑器里就地改一句译文（retext）不按块：改过的译文使块对齐失效。
 
 ### 4.7 进度与文案
 

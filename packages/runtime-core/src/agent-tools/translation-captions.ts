@@ -1,12 +1,12 @@
 import type { DocumentRecord, Id } from '@baocut/protocol';
-import { derivedFrom, readSpeechWords, retextCaption, translationCues, type CueTranslationUnit } from '@baocut/jobs';
+import { CUE_PARAMS, blockTiming, derivedFrom, readSpeechWords, retextCaption, translationCues, type CueTranslationUnit } from '@baocut/jobs';
 
 /**
  * 智能体改了一份已有译文之后，从它生成的字幕层跟着换字幕条（架构设计 §10.3，与编辑器就地改一句译文同一个规矩）。
  *
  * `documents_put` / `edits_apply` 给已有的译文（`putDocument` 带 `documentId`、`baocut.translation/2`）写新版本时，这里拿它与
- * 当前版本逐个单元比：译文、显示改写、状态或原句的词变了的单元，与这次去掉的单元，在每份从这份译文生成的字幕文档里
- * （`derivedFrom`）换掉这几句的字幕条（`retextCaption`，按句级对齐切条，与编辑器、`captions_create` 同一套切法；标了过期的与
+ * 当前版本逐个单元比：译文、显示改写、状态、原句的词或块切分变了的单元，与这次去掉的单元，在每份从这份译文生成的字幕文档里
+ * （`derivedFrom`）换掉这几句的字幕条（`retextCaption`，按句级对齐切条、有块对齐时按块取时间，与编辑器、`captions_create` 同一套切法；标了过期的与
  * 空的单元没有字幕条），别的条不动。字幕文档的新版本加进同一笔编辑：撤销一次两边一起回去。同一笔里已经写了的字幕文档
  * 不动；转写读不了时不跟（照原样交给引擎）。
  */
@@ -33,23 +33,28 @@ export async function syncTranslationCaptions(
     if (!record || !next) continue;
     const captions = Object.values(documents).filter((d) => derivedFrom(d, record.id) && !written.has(d.id));
     if (captions.length === 0 || !record.sourceDocumentId) continue;
-    const previous = unitsOf(await readBody(record.id, record.currentRevision).catch(() => null));
+    const previousBody = await readBody(record.id, record.currentRevision).catch(() => null);
+    const previous = unitsOf(previousBody);
     if (!previous) continue;
     const before = new Map(previous.map((u) => [u.id, u]));
     const after = new Map(next.map((u) => [u.id, u]));
-    const changed = next.filter((u) => !before.has(u.id) || cueKey(before.get(u.id)!) !== cueKey(u));
+    const splitsBefore = splitKeys(previousBody);
+    const splitsAfter = splitKeys(op.body);
+    const changed = next.filter(
+      (u) => !before.has(u.id) || cueKey(before.get(u.id)!) !== cueKey(u) || splitsBefore.get(u.id) !== splitsAfter.get(u.id),
+    );
     const removed = previous.filter((u) => !after.has(u.id)).map((u) => u.id);
     if (changed.length === 0 && removed.length === 0) continue;
     const speechRecord = documents[record.sourceDocumentId];
-    const speech = speechRecord
-      ? readSpeechWords(await readBody(speechRecord.id, speechRecord.currentRevision).catch(() => null))
-      : null;
+    const speechBody = speechRecord ? await readBody(speechRecord.id, speechRecord.currentRevision).catch(() => null) : null;
+    const speech = readSpeechWords(speechBody);
     if (!speech) continue;
+    const timing = blockTiming(speechBody, op.body, speechRecord?.language);
     for (const caption of captions) {
       const body = await readBody(caption.id, caption.currentRevision).catch(() => null);
       if (typeof body !== 'object' || body === null || Array.isArray(body)) continue;
       let cues = body as Json;
-      for (const unit of changed) cues = retextCaption(cues, unit.id, translationCues(speech, [unit]), speech.speakers);
+      for (const unit of changed) cues = retextCaption(cues, unit.id, translationCues(speech, [unit], CUE_PARAMS, timing), speech.speakers);
       for (const unitId of removed) cues = retextCaption(cues, unitId, [], speech.speakers);
       const summary = caption.revisions[caption.currentRevision]?.summary;
       added.push({
@@ -87,6 +92,19 @@ function unitsOf(body: unknown): CueTranslationUnit[] | null {
       },
     ];
   });
+}
+
+/** 各单元的块切分（片对应的源词下标）：块对齐变了时字幕条的时间跟着变。 */
+function splitKeys(body: unknown): Map<string, string> {
+  const units = (body as Json | null)?.units;
+  const out = new Map<string, string>();
+  for (const raw of Array.isArray(units) ? units : []) {
+    const unit = raw as Json | null;
+    if (!unit || typeof unit.id !== 'string') continue;
+    const split = (unit.alignment as { split?: { pieces?: unknown } } | null | undefined)?.split;
+    out.set(unit.id, JSON.stringify(split?.pieces ?? null));
+  }
+  return out;
 }
 
 /** 决定字幕条的那几项：画面上的文字、是否出字幕、时间取自哪些词。 */

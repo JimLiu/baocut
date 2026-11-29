@@ -24,6 +24,7 @@
 //! - `bc_template_*`：模板层的目录、新建一层、定义与实例互换、派生量、版面框几何与命中，见 [`templates`]。
 //! - `bc_caption_scene_summary`：模板字幕样式的场景摘要（颜色及用途、字体、词标签、可调项），见 [`caption_styles`]。
 //! - `bc_agent_align`：智能体自译写入时附带的块草稿（`alignDraft`）的验收，见 [`agent_align`]。
+//! - `bc_translation_timing`：块对齐译文每一片的源词时间（按块取时间的切条），见 [`translation_timing`]。
 
 pub mod agent_align;
 pub mod audio;
@@ -34,6 +35,7 @@ pub mod source_chapters;
 pub mod speakers;
 pub mod stage;
 pub mod templates;
+pub mod translation_timing;
 
 use std::cell::RefCell;
 
@@ -187,6 +189,7 @@ export! {
     bc_template_hit => templates::template_hit;
     bc_caption_scene_summary => caption_styles::caption_scene_summary;
     bc_agent_align => agent_align::agent_align;
+    bc_translation_timing => translation_timing::translation_timing;
 }
 
 export! {

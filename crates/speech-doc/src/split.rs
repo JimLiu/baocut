@@ -1360,6 +1360,42 @@ pub fn derive_trans_cues(doc: &TranscriptDoc, sentences: &[Sentence], lang: &str
     out
 }
 
+/// 块对齐译文的一片：片文字去掉空白之后的字数（Unicode code point），与它对应那段源词的时间（首词起点、末词终点）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PieceTiming {
+    pub chars: usize,
+    pub start: f64,
+    pub end: f64,
+}
+
+/// 按块取时间的切条（智能体自译对齐设计 §4.6）：一句的块对齐有效（[`align_entry_valid_for_lang`]）、是 manyToOne、
+/// 不是显式整句对应、至少两片时，按片给出时间，与 [`derive_trans_cues`] 的 manyToOne 分支同一口径；调用方按片文字
+/// 把译文的每个字映射到时间，自己决定在哪里断行。其余情况 `None`（调用方按整句处理）。
+pub fn block_piece_timings(doc: &TranscriptDoc, sentence: &Sentence, lang: &str) -> Option<Vec<PieceTiming>> {
+    let entry = doc.trans_align.get(lang)?.get(&sentence.id)?;
+    if entry.mode != AlignMode::ManyToOne
+        || entry.correspondence == Some(Correspondence::Sentence)
+        || entry.pieces.len() < 2
+        || !align_entry_valid_for_lang(doc, sentence, lang, entry)
+    {
+        return None;
+    }
+    let ordinals = ordered_anchor_ordinals(doc, sentence, &entry.words)?;
+    entry
+        .pieces
+        .iter()
+        .map(|piece| {
+            let first = ordinals[piece.from?];
+            let last = ordinals[piece.to?];
+            Some(PieceTiming {
+                chars: piece.text.chars().filter(|c| !c.is_whitespace()).count(),
+                start: doc.words[sentence.word_indices[first]].t0,
+                end: doc.words[sentence.word_indices[last]].t1,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

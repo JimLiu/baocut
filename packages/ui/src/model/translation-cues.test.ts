@@ -109,6 +109,32 @@ describe('译文 → 字幕条', () => {
     ]);
   });
 
+  it('有块对齐的单元：断行照旧，每条的起止按块取（智能体自译对齐设计 §4.6）；片的字数对不上时照旧插值', () => {
+    const first = 'This translated clause is long enough,';
+    const second = 'and this second clause follows it later.';
+    const text = `${first} ${second}`;
+    const chars = (value: string) => [...value.replace(/\s+/g, '')].length;
+    const timing = new Map([
+      [
+        't-s-w1',
+        [
+          { chars: chars(first), start: 0, end: 0.3 },
+          { chars: chars(second), start: 0.6, end: 1 },
+        ],
+      ],
+    ]);
+    const blocks = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)], CUE_PARAMS, timing);
+    expect(blocks.map((c) => [c.text, c.start, c.end])).toEqual([
+      [first, 0, 0.3],
+      [second, 0.6, 1],
+    ]);
+    const linear = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)]);
+    expect(linear.map((c) => c.text)).toEqual([first, second]);
+    expect(linear[0]!.end).toBeGreaterThan(0.4);
+    const stale = new Map([['t-s-w1', [{ chars: 3, start: 0, end: 0.3 }, { chars: 3, start: 0.6, end: 1 }]]]);
+    expect(translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)], CUE_PARAMS, stale)).toEqual(linear);
+  });
+
   it('长译文按 speech-cues 的规矩切成几条，时间按宽度插值，不跨出原句', () => {
     const long = 'This is a rather long translated sentence, which certainly needs to wrap onto more than one caption line.';
     const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], long)]);

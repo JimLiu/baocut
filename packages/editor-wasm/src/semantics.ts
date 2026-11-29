@@ -7,9 +7,10 @@
  * - 来源自带章节（架构设计 §3.5、§7.9）：平台的 `chapters[]`、简介里的时间戳大纲或显式大纲，吸附到转写的段落、句子起点；
  * - 模板层（视频格式规范 §3.17）：目录、新建一层、定义与实例互换、画幅锁与字幕避让、版面框几何与命中；
  * - 模板字幕样式的场景摘要（视频格式规范 §5.6「模板调整与来源」）：调整页、样式库的效果标签与适配判定只读它；
- * - 智能体自译写入时附带的块草稿（`alignDraft`，智能体自译对齐设计 §4.4）：与翻译流程接受 `lines/1` 草稿同一条验收路径。
+ * - 智能体自译写入时附带的块草稿（`alignDraft`，智能体自译对齐设计 §4.4）：与翻译流程接受 `lines/1` 草稿同一条验收路径；
+ * - 块对齐译文每一片的源词时间（同一设计 §4.6）：译文字幕条按标点与宽度断行、按块取时间。
  *
- * 实例化是同步的（WASM 不到 1 MB，浏览器主线程同步编译的上限是 8 MB），所以调用方可以在渲染里直接调。
+ * 实例化是同步的（WASM 约 6 MB，浏览器主线程同步编译的上限是 8 MB），所以调用方可以在渲染里直接调。
  * 载入字节的方式按环境分开：`node.ts` 从文件读，`browser.ts` 由 Vite 内联；两边导出同一组函数。
  */
 
@@ -431,6 +432,58 @@ export interface AgentAlignUnitResult {
   issue?: { code: AgentAlignIssueCode; message: string };
 }
 
+/** 块对齐译文的一片：片文字去掉空白后的字数，与它对应那段源词的时间（素材时钟，秒）。 */
+export interface BlockPieceTiming {
+  chars: number;
+  start: number;
+  end: number;
+}
+
+export interface TranslationTimingInput {
+  /** 译文的源转写（`baocut.speech/1` 正文）。 */
+  speech: unknown;
+  /** 转写的语言（文档记录的 `language`）。 */
+  sourceLanguage?: string;
+  /** 译文正文（`baocut.translation/2`）。 */
+  translation: unknown;
+}
+
+/**
+ * 一句译文拆成的几块（`text` 按顺序取自 `value`，去掉空白后首尾相接就是 `value` 去掉空白）换成按块取的时间：译文的第 k 个
+ * 非空白字落在第几片，就在那一片的 [start, end] 里按字数线性取时间；一块的起点取它第一个字所在的片，终点取最后一个字所在的片。
+ * 块与片的字数对不上（译文改过、显示改写与对齐的基准不同）时返回 null，调用方照旧按显示宽度插值。
+ */
+export function blockTimedChunks<T extends { text: string; start: number; end: number }>(
+  value: string,
+  chunks: readonly T[],
+  pieces: readonly BlockPieceTiming[],
+): T[] | null {
+  const strip = (text: string) => [...text.replace(/\s+/gu, '')].length;
+  const total = pieces.reduce((sum, piece) => sum + piece.chars, 0);
+  if (!pieces.length || total !== strip(value) || chunks.reduce((sum, chunk) => sum + strip(chunk.text), 0) !== total) return null;
+  // 第 k 个字（0 起）的起点时刻与第 k 个字之后（k 从 1 起）的终点时刻：都落在那个字所在的片里。
+  const at = (k: number, edge: 'start' | 'end'): number => {
+    let base = 0;
+    for (const piece of pieces) {
+      const inside = edge === 'start' ? k < base + piece.chars : k <= base + piece.chars;
+      if (inside && piece.chars > 0) return piece.start + ((piece.end - piece.start) * (k - base)) / piece.chars;
+      base += piece.chars;
+    }
+    return pieces.at(-1)!.end;
+  };
+  let offset = 0;
+  let last = -Infinity;
+  return chunks.map((chunk) => {
+    const n = strip(chunk.text);
+    if (n === 0) return { ...chunk, start: Math.max(last, chunk.start), end: Math.max(last, chunk.start) };
+    const start = Math.max(last, at(offset, 'start'));
+    offset += n;
+    const end = Math.max(start, at(offset, 'end'));
+    last = start;
+    return { ...chunk, start, end };
+  });
+}
+
 /** WASM 拒绝的输入：`INVALID_SPEECH`（转写正文不合格式）、`INVALID_INPUT`（输入不是约定的形状）、`INVALID_PROPOSAL`（说话人提案与正文对不上）。 */
 export class EditorWasmError extends Error {
   readonly code: string;
@@ -555,6 +608,7 @@ interface Exports {
   bc_template_hit(ptr: number, len: number): number;
   bc_caption_scene_summary(ptr: number, len: number): number;
   bc_agent_align(ptr: number, len: number): number;
+  bc_translation_timing(ptr: number, len: number): number;
   bc_output_ptr(): number;
   bc_output_len(): number;
 }
@@ -741,6 +795,15 @@ export class EditorSemantics {
     return this.call<{ units: AgentAlignUnitResult[] }>('bc_agent_align', input).units;
   }
 
+  /**
+   * 一份译文里有效块对齐的单元的片时间（单元 ID → 按顺序的片），交 `blockTimedChunks` 用；没有块对齐的单元不在里面。
+   * 正文不合格式时抛 `EditorWasmError`。
+   */
+  translationTiming(input: TranslationTimingInput): Map<string, BlockPieceTiming[]> {
+    const out = this.call<{ units: Array<{ unitId: string; pieces: BlockPieceTiming[] }> }>('bc_translation_timing', input);
+    return new Map(out.units.map((unit) => [unit.unitId, unit.pieces]));
+  }
+
   private ranges: EngineRanges | undefined;
   private presets: ElementPresets | undefined;
 
@@ -806,5 +869,6 @@ export function semanticsApi(get: () => EditorSemantics) {
     captionSceneSummary: (body: unknown, canvas?: { width: number; height: number }): CaptionSceneSummary =>
       get().captionSceneSummary(body, canvas),
     agentAlign: (input: AgentAlignInput): AgentAlignUnitResult[] => get().agentAlign(input),
+    translationTiming: (input: TranslationTimingInput): Map<string, BlockPieceTiming[]> => get().translationTiming(input),
   };
 }
