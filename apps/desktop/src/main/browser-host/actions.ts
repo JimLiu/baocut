@@ -339,11 +339,15 @@ export const FN_FACTS = `/*baocut:facts*/ function () {
   }
   if (form) {
     const fields = [];
+    // 先用用户看得见的：<label> 的文字、aria-label、placeholder，最后才是 name、id。
     const label = (f) => {
-      const byName = f.getAttribute('name') || f.id || f.getAttribute('aria-label') || f.getAttribute('placeholder') || '';
-      if (byName) return byName;
       const lab = f.labels && f.labels[0];
-      return lab ? String(lab.innerText || lab.textContent || '').trim() : '';
+      const candidates = [lab ? lab.innerText || lab.textContent : '', f.getAttribute('aria-label'), f.getAttribute('placeholder'), f.getAttribute('name'), f.id];
+      for (const c of candidates) {
+        const text = String(c || '').replace(/\\s+/g, ' ').trim();
+        if (text) return text;
+      }
+      return '';
     };
     for (const f of Array.from(form.elements || [])) {
       if (fields.length >= 20) break;

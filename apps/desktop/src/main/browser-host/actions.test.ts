@@ -203,6 +203,23 @@ describe('FN_FACTS in the page', () => {
       { name: 'note', value: 'Hello', sensitive: false },
     ]);
     expect(runPageFunction<{ editable: boolean; sensitive: boolean }>(FN_FACTS, fakeElement('input', { type: 'password' }))).toMatchObject({ editable: true, sensitive: true });
+  });
+
+  it('names form fields by what the user sees: label, aria-label, placeholder, then name, then id', () => {
+    const all = { 'aria-label': 'Aria', placeholder: 'Hint', name: 'raw' };
+    const text = (value: string) => ({ type: 'text', value, id: 'theId' });
+    const fields = [
+      fakeElement('input', { ...text('a'), labels: [{ innerText: '  Post\n title ' }] }, all),
+      fakeElement('input', { ...text('b'), labels: [{ innerText: '', textContent: 'From text' }] }, all),
+      fakeElement('input', { ...text('c'), labels: [{ innerText: '   ' }] }, all),
+      fakeElement('input', text('d'), { placeholder: 'Hint', name: 'raw' }),
+      fakeElement('input', text('e'), { name: 'raw' }),
+      fakeElement('input', text('f')),
+      fakeElement('input', { type: 'text', value: 'g', id: '' }),
+      fakeElement('input', { ...text('h'), labels: [{ innerText: 'L'.repeat(300) }] }),
+    ];
+    const submit = runPageFunction<{ form: { name: string; value: string }[] }>(FN_FACTS, fakeElement('button', { type: 'submit', form: { elements: fields } }));
+    expect(submit.form.map((f) => f.name)).toEqual(['Post title', 'From text', 'Aria', 'Hint', 'raw', 'theId', '', 'L'.repeat(200)]);
     expect(runPageFunction<{ sensitive: boolean }>(FN_FACTS, fakeElement('input', { type: 'text' }, { autocomplete: 'one-time-code' })).sensitive).toBe(true);
     expect(runPageFunction<{ editable: boolean }>(FN_FACTS, fakeElement('input', { type: 'text', readOnly: true })).editable).toBe(false);
     expect(runPageFunction<{ editable: boolean }>(FN_FACTS, fakeElement('input', { type: 'checkbox' })).editable).toBe(false);
