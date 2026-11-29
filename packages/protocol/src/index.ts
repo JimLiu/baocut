@@ -33,6 +33,8 @@ export * from './services.ts';
 export * from './catalog.ts';
 export * from './standalone-cli.ts';
 export * from './web.ts';
+export * from './web-url.ts';
+export * from './browser.ts';
 export * from './legacy-import.ts';
 export * from './wire.ts';
 export * from './runtime-reuse.ts';

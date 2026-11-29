@@ -183,6 +183,8 @@ export interface SettingValues {
   'updates.autoDownload': boolean;
   'diagnostics.enabled': boolean;
   'offline.strict': boolean;
+  /** 允许会话里的智能体使用内置浏览器（内置浏览器设计 §8「总开关」）：关掉后 `browser_*` 工具回答 `BROWSER_DISABLED`。 */
+  'browser.agentAccess': boolean;
   /**
    * Bot 模式的功能开关（docs/design/bot-mode）：默认关。关着时界面隐藏 Bot，桌面端不挂托盘、不发通知、不常驻，
    * Runtime 按暂停全部自动运行处理；频道与任务的数据留着。目前没有界面入口，用 `baocut settings set features.bot true` 打开。
@@ -233,6 +235,7 @@ export const SETTING_KEYS = [
   'updates.autoDownload',
   'diagnostics.enabled',
   'offline.strict',
+  'browser.agentAccess',
   'features.bot',
 ] as const satisfies readonly SettingKey[];
 
@@ -276,6 +279,7 @@ export const SETTING_DEFAULTS: Readonly<SettingValues> = Object.freeze({
   'updates.autoDownload': true,
   'diagnostics.enabled': false,
   'offline.strict': false,
+  'browser.agentAccess': true,
   'features.bot': false,
 });
 

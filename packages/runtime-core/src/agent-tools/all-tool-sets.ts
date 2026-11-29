@@ -21,6 +21,7 @@ import { ProjectTools } from './project-tools.ts';
 import { RecordingTools } from './recording-tools.ts';
 import { SkillTools } from './skill-tools.ts';
 import { ArtifactTools } from './artifact-tools.ts';
+import { BrowserTools } from './browser-tools.ts';
 import { SpaceTools } from './space-tools.ts';
 import { SemanticTools } from './semantic-tools.ts';
 import { SpeechSentenceTools } from './speech-sentence-tools.ts';
@@ -66,6 +67,7 @@ export function allToolSets(): ToolSet[] {
     new ImageTools(none),
     new FootageTools(none),
     new ArtifactTools(none),
+    new BrowserTools(none),
     new BotTools(none),
   ];
 }

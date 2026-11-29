@@ -5,6 +5,7 @@ import type { MessageBrandRef, SkillMessageRef } from './skill.ts';
 import type { MessageRef } from './message-ref.ts';
 import type { VideoAnnotation } from './video.ts';
 import type { ConversationRole, ProposalState, RelayBody, SuggestionsBody, UserMessageVia } from './bot.ts';
+import type { BrowserToolCallInfo } from './browser.ts';
 
 /**
  * 会话侧的领域对象（架构设计 §1.5、§3.10）。
@@ -202,13 +203,15 @@ export type ToolCallStatus = 'running' | 'completed' | 'failed' | 'declined' | '
 /**
  * 工具调用的结构化事实（架构设计 §3.1）：只放 `title` / `detail` / `output` 表达不了的，界面按它写步骤行，不再从标题猜。
  * `read` 的 `offset` 是起始行（从 1 数）、`limit` 是行数；`search` 的 `files` / `matches` 是命中的文件数与匹配数；
- * `fetch` 的 `status` 是 HTTP 状态码；`subAgent` 是交给子智能体去做的一件事。驱动拿不到的字段不写。
+ * `fetch` 的 `status` 是 HTTP 状态码；`subAgent` 是交给子智能体去做的一件事；`browser` 是内置浏览器的一步（`browser_*` 工具，
+ * 内置浏览器设计 §5，由 `browserToolCallInfo` 得出）。驱动拿不到的字段不写。
  */
 export type ToolCallInfo =
   | { type: 'read'; path: string; offset?: number; limit?: number }
   | { type: 'search'; pattern: string; path?: string; files?: number; matches?: number }
   | { type: 'fetch'; url: string; status?: number }
-  | { type: 'subAgent'; agentType?: string; description?: string };
+  | { type: 'subAgent'; agentType?: string; description?: string }
+  | BrowserToolCallInfo;
 
 /**
  * 审批的内容。`tool` 是工具调用（架构设计 §3.12）：BaoCut 自己的工具，或 Agent 自带的工具（Claude 的 WebFetch 之类）；

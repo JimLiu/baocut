@@ -241,6 +241,14 @@ export const TOOL_RISK: Readonly<Record<string, RiskLevel>> = {
   recordings_stop: 'command',
   recordings_recover: 'command',
   recordings_discard: 'high',
+  // 内置浏览器（内置浏览器设计 §8）：给地址读与开标签是一次对外请求（`command`）；给 `tab` 读已打开的标签是 `read`，在调用时按参数给出。
+  // 列标签、快照、截图只读；关掉自己开的标签不碰别的。
+  browser_read: 'command',
+  browser_open: 'command',
+  browser_tabs: 'read',
+  browser_snapshot: 'read',
+  browser_screenshot: 'read',
+  browser_close: 'read',
 };
 
 export function toolRisk(request: ToolConfirmation): RiskLevel {

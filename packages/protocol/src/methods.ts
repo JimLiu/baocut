@@ -1,4 +1,5 @@
 import type { BotRpcMethods } from './bot-methods.ts';
+import type { BrowserRpcMethods } from './browser.ts';
 import type { UserMessageVia, WorkItemTemplate } from './bot.ts';
 import type { AccessMode, AgentMode, PendingApproval, PendingApprovalDecision } from './access.ts';
 import type { MessageRef } from './message-ref.ts';
@@ -230,7 +231,7 @@ import type {
  * - 公共请求不携带 `actor` 或任何信任标记；身份由 Runtime 从已认证的连接构造（§4.2）。
  * - 会产生副作用的命令带 `commandId`，同一个 key 重试返回同一份结果。
  */
-export interface RpcMethods extends BotRpcMethods {
+export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
   'runtime.info': { params: Record<string, never>; result: RuntimeInfo };
   /** 连接、任务与空闲退出（架构设计 §2.2）：只给 `cli` 与 `desktop` 连接，其余 `forbidden`。 */
   'runtime.status': { params: Record<string, never>; result: RuntimeStatus };

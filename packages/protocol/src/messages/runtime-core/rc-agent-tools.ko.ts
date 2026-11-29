@@ -160,4 +160,7 @@ export const ko: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}: 이미지(${p.count}개)를 ${p.executor}(으)로 처리하고 PNG를 ${p.dir}에 저장`,
   imageEditDefaultModel: '기본 이미지 모델',
   upscaleGenerativeSummary: (p) => `이미지(${p.count}개)를 ${p.model}에 보내 ${p.scale}배 크기로 다시 그리고 PNG를 ${p.dir}에 저장`,
+  browserReadSummary: (p) => `웹 페이지 ${p.url} 읽기`,
+  browserReadManySummary: (p) => `${p.hosts}의 웹 페이지 ${p.count}개 읽기`,
+  browserOpenSummary: (p) => `내장 브라우저에서 ${p.url} 열기`,
 };

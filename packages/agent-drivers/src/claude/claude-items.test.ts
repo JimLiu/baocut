@@ -177,6 +177,22 @@ describe('ClaudeItemMapper', () => {
     expect(summarizeToolInput('Skill', { skill: 'pdf' })).toBe('Skill pdf');
   });
 
+  it('BaoCut 的内置浏览器工具带 browser 事实；别的 MCP 服务器上同名的工具不算', () => {
+    const mapper = new ClaudeItemMapper('turn_1');
+    const started = mapper.map(
+      assistant('m', [
+        { type: 'tool_use', id: 'b1', name: 'mcp__baocut__browser_read', input: { url: 'https://example.com/a' } },
+        { type: 'tool_use', id: 'b2', name: 'mcp__baocut__browser_snapshot', input: { tab: 'web_1' } },
+        { type: 'tool_use', id: 'b3', name: 'mcp__other__browser_read', input: { url: 'https://example.com/a' } },
+      ]),
+    );
+    expect(started.map((e) => (e.type === 'item.started' && e.item.kind === 'tool-call' ? (e.item.info ?? null) : 'x'))).toEqual([
+      { type: 'browser', op: 'read', url: 'https://example.com/a' },
+      { type: 'browser', op: 'snapshot', tab: 'web_1' },
+      null,
+    ]);
+  });
+
   it('结构化事实：读的行、搜的模式、取的网址、子智能体；完成时补上命中数与 HTTP 状态，出错时不补', () => {
     const mapper = new ClaudeItemMapper('turn_1');
     const started = mapper.map(

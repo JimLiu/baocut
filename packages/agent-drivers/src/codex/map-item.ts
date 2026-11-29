@@ -1,4 +1,4 @@
-import type { ToolCallStatus } from '@baocut/protocol';
+import { browserToolCallInfo, type ToolCallStatus } from '@baocut/protocol';
 import type { AgentItem } from '@baocut/harness';
 import type { CodexThreadItem } from './codex-protocol.ts';
 
@@ -52,7 +52,10 @@ export function mapCodexItem(raw: CodexThreadItem): AgentItem {
     case 'mcpToolCall': {
       const error = item.error as { message: string } | null;
       const result = item.result as { content: unknown[] } | null;
+      // BaoCut 自己的内置浏览器工具（内置浏览器设计 §5）：步骤行的结构化事实。
+      const info = item.server === 'baocut' ? browserToolCallInfo(String(item.tool), item.arguments) : undefined;
       return {
+        ...(info ? { info } : {}),
         kind: 'tool-call',
         id: item.id,
         tool: 'mcp',

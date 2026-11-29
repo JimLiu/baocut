@@ -27,7 +27,7 @@ export interface ToolDefinition {
   /** 第一句是一行摘要（以 `。` 或 `.` 结束，`--help` 与 MCP 列表只取它），后面才是细则；新写的说明用英文。 */
   description: string;
   inputSchema: Record<string, unknown>;
-  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
   /** 效果：`query` ⇔ `readOnlyHint`；`destructive` ⇒ `destructiveHint`；返回 `jobId` 的是 `job`。 */
   effect: ToolEffect;
   /** 一到三个最小调用示例，每个 `args` 都要通过工具自己的 schema。 */

@@ -88,6 +88,8 @@ import { AttachmentStore } from './attachments.ts';
 import { MediaRegistry } from './media.ts';
 import { ArtifactsService } from './artifacts/open-artifact.ts';
 import { ArtifactTools } from './agent-tools/artifact-tools.ts';
+import { BrowserTools } from './agent-tools/browser-tools.ts';
+import { BrowserService } from './browser/browser-service.ts';
 import { MediaAnalysis } from './media-analysis.ts';
 import { createFaceDetector } from './face-detection.ts';
 import { LibraryService } from './library/library-service.ts';
@@ -381,6 +383,8 @@ const STOP_ORDER = [
   'services',
   'nodes',
   'job-inbox',
+  // 内置浏览器：没回答的宿主请求随之失败，空闲计时停下。在会话的工具停下之前。
+  'browser',
   'recordings',
   'jobs',
   'grants',
@@ -1127,6 +1131,17 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
     // 一次调用会不会交给在线 Provider（花钱）：按模型服务此刻的选择判断（Bot 技术方案 §14.2）。
     const paid = servicesPaidProbe(models.services);
     // 随包贴纸与内置主播（`stickers.*` 与 `hosts_*` 工具共用一份）：动态贴纸、角色包用到时从素材 CDN 取。
+    // 内置浏览器（docs/design/browser §3、§4、§10）：宿主通道、标签归属与上限。回合结束时智能体开的标签开始算空闲。
+    const browser = new BrowserService({
+      log: log.child('browser'),
+      enabled: () => settings.store.get('browser.agentAccess'),
+      appOrigins: options.allowedOrigins ?? [],
+    });
+    stops.add('browser', () => browser.close(), null);
+    harness.subscribe('tasks', undefined, (event) => {
+      const tasksEvent = event.event as TasksEvent;
+      if (tasksEvent.type === 'task.upsert') browser.taskChanged(tasksEvent.task);
+    });
     const stickerPacks = new StickerPacks({
       dir: options.stickersDir === undefined ? resolveStickerPacksDir() : options.stickersDir,
       online: onlineAssets,
@@ -1243,6 +1258,8 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
         }),
         // Open Artifact 作品（docs/design/artifacts §3）：幻灯片、文档、设计稿、表格……都在 Open Artifact 的 daemon 里。
         ...(openArtifacts ? [new ArtifactTools({ scope: toolScope, backend: openArtifacts })] : []),
+        // 内置浏览器（docs/design/browser §5）：标签在桌面主进程里（浏览器宿主），没连上时工具回 BROWSER_NO_HOST。
+        new BrowserTools({ browser: () => browser, scope: toolScope }),
         // Bot 模式的工具（技术方案 §10）：只露给频道对话与线程会话（`roles`）。
         new BotTools({ bot: botService, harness }),
       ];
@@ -1504,6 +1521,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       bot: botService,
       recordings,
       artifacts: openArtifacts,
+      browser,
     };
     // Web 服务（§4.8）用同一组处理函数，只把媒体句柄换成它自己的（同源地址、要会话）；白名单在它的网关入口上。
     services.web.bind({
@@ -1548,6 +1566,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
         activity.disconnected(principal);
         present.delete(principal.connectionId);
         videos.connectionClosed(principal.connectionId);
+        browser.hostGone(principal.connectionId);
       },
     });
     // 监听失败时网关自己收拾干净；登记在监听之前，是为了之后写发现文件失败时也关掉它。

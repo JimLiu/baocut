@@ -13,7 +13,7 @@ export interface CatalogTool {
   title: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
   /** 动作的默认风险等级（架构设计 §3.12 的 `TOOL_RISK`；取决于参数的按调用时的为准）。 */
   risk: RiskLevel;
   /** 效果：`query` 只读、`mutation` 改状态、`job` 返回 `jobId`、`destructive` 不可撤销（CLI 要 `--yes`）。 */

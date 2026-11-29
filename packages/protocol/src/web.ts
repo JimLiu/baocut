@@ -322,6 +322,9 @@ export const WEB_TOPIC_METHODS: Readonly<Record<string, RpcMethod>> = {
   'legacy-import': 'legacyImport.get',
   // 屏幕录制（屏幕录制设计 §7）只录 Runtime 所在的这台电脑：`recordings.*` 不在默认集合里，主题也就订阅不了。
   recordings: 'recordings.list',
+  // 内置浏览器（内置浏览器设计 §3、§9）托管在本机的桌面应用里：`browser.*` 与 `browserHost.*` 不在默认集合里，两个主题也就订阅不了。
+  browser: 'browser.tabs',
+  'browser-host': 'browserHost.attach',
 };
 
 /** 白名单里的一项：方法名，或 `<命名空间>.*`（含更深的子命名空间）。 */

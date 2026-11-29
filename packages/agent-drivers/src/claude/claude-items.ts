@@ -1,4 +1,4 @@
-import type { ToolCallInfo, ToolCallKind, ToolCallStatus } from '@baocut/protocol';
+import { browserToolCallInfo, type ToolCallInfo, type ToolCallKind, type ToolCallStatus } from '@baocut/protocol';
 import type { AgentEvent, AgentItem } from '@baocut/harness';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { DriversCommon } from '@baocut/protocol/messages/agent-drivers';
@@ -361,8 +361,11 @@ function inputInfo(name: string, input: Record<string, unknown>): ToolCallInfo |
       const description = str(input.description);
       return { type: 'subAgent', ...(agentType ? { agentType } : {}), ...(description ? { description } : {}) };
     }
-    default:
-      return undefined;
+    default: {
+      // BaoCut 自己的内置浏览器工具（内置浏览器设计 §5）：步骤行写「读了 example.com」。
+      const mcp = splitMcpTool(name);
+      return mcp?.server === 'baocut' ? browserToolCallInfo(mcp.tool, input) : undefined;
+    }
   }
 }
 

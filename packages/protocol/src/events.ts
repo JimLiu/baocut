@@ -14,6 +14,7 @@ import type {
 import type { GrantsEvent, GrantsSnapshot } from './grants.ts';
 import type { JobsEvent, JobsSnapshot } from './jobs.ts';
 import type { RecordingsEvent, RecordingsSnapshot } from './recordings.ts';
+import type { BrowserEvent, BrowserHostEvent, BrowserHostSnapshot, BrowserSnapshot } from './browser.ts';
 import type { LegacyImportEvent, LegacyImportSnapshot } from './legacy-import.ts';
 import type { LibraryEvent, LibrarySnapshot } from './library.ts';
 import type { Schedule } from './schedule.ts';
@@ -67,6 +68,10 @@ export type Topic =
   /** 屏幕录制（屏幕录制设计 §7）：当前与没有收完的录制。只在本机：Web 服务不开放。 */
   | 'recordings'
   | 'artifacts'
+  /** 内置浏览器（内置浏览器设计 §4、§9）：标签的归属与状态，给界面。只在本机：Web 服务不开放。 */
+  | 'browser'
+  /** 浏览器宿主通道（内置浏览器设计 §3）：按连接各给一份，只送给已登记为宿主的那条连接（`browserHost.attach`）。 */
+  | 'browser-host'
   | `work-items:${Id}`
   | `conversation:${Id}`
   | `video:${Id}`;
@@ -227,6 +232,8 @@ export interface TopicMap {
   channels: { snapshot: ChannelsSnapshot; event: ChannelsEvent };
   recordings: { snapshot: RecordingsSnapshot; event: RecordingsEvent };
   artifacts: { snapshot: ArtifactsSnapshot; event: ArtifactsEvent };
+  browser: { snapshot: BrowserSnapshot; event: BrowserEvent };
+  'browser-host': { snapshot: BrowserHostSnapshot; event: BrowserHostEvent };
   'work-items': { snapshot: WorkItemsSnapshot; event: WorkItemsEvent };
   conversation: { snapshot: ConversationSnapshot; event: ConversationEvent };
   video: { snapshot: VideoTopicSnapshot; event: VideoTopicEvent };
@@ -262,6 +269,10 @@ export type SnapshotOf<T extends Topic> = T extends 'directory'
                         ? RecordingsSnapshot
                         : T extends 'artifacts'
                         ? ArtifactsSnapshot
+                        : T extends 'browser'
+                        ? BrowserSnapshot
+                        : T extends 'browser-host'
+                        ? BrowserHostSnapshot
                         : T extends `work-items:${string}`
                         ? WorkItemsSnapshot
                         : T extends `video:${string}`
@@ -297,6 +308,10 @@ export type EventOf<T extends Topic> = T extends 'directory'
                         ? RecordingsEvent
                         : T extends 'artifacts'
                         ? ArtifactsEvent
+                        : T extends 'browser'
+                        ? BrowserEvent
+                        : T extends 'browser-host'
+                        ? BrowserHostEvent
                         : T extends `work-items:${string}`
                         ? WorkItemsEvent
                         : T extends `video:${string}`

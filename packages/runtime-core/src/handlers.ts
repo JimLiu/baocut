@@ -79,17 +79,23 @@ import type { RuntimeActivity } from './runtime-activity.ts';
 import type { LegacyUpgrade } from './legacy-upgrade.ts';
 import type { ScheduleService } from './schedules/schedule-service.ts';
 import { catalogMethods } from './agent-tools/catalog-methods.ts';
+import type { BrowserService } from './browser/browser-service.ts';
+import { browserMethods, subscribeBrowser } from './browser/browser-methods.ts';
 
 type MethodHandler<M extends RpcMethod> = (params: RpcParams<M>, principal: TrustedPrincipal) => RpcResult<M> | Promise<RpcResult<M>>;
 
 export interface RpcHandlers {
   methods: { [M in Exclude<RpcMethod, 'subscribe' | 'unsubscribe'>]: MethodHandler<M> };
-  /** `tail`：会话主题的快照只送最近几个回合；别的主题不看。 */
+  /**
+   * `tail`：会话主题的快照只送最近几个回合；别的主题不看。`principal`：订阅的连接（网关给）；按连接给的主题（`browser-host`）
+   * 要它，别的主题不看。
+   */
   subscribe(
     topic: Topic,
     afterSeq: Seq | undefined,
     listener: (event: SequencedEvent<unknown>) => void,
     tail?: number,
+    principal?: TrustedPrincipal,
   ): TopicSubscription<unknown, unknown>;
 }
 
@@ -171,6 +177,8 @@ export interface HandlerDeps {
   recordings?: RecordingService | null;
   /** Open Artifact 作品（docs/design/artifacts §5）：没有时 `artifacts.*` 回 `ARTIFACTS_UNAVAILABLE`。 */
   artifacts?: ArtifactsService | null;
+  /** 内置浏览器（docs/design/browser §3、§4）：宿主通道与标签的归属；没有时 `browser.*` 与 `browserHost.*` 回 `unsupported`。 */
+  browser?: BrowserService | null;
 }
 
 /** 文件目标定位到来源目录与文件（Space 条目、会话工作目录或项目目录里的路径）。目录内的检查在媒体通道（或视频服务）里做。 */
@@ -255,6 +263,7 @@ export function createHandlers({
   bot,
   recordings = null,
   artifacts = null,
+  browser = null,
 }: HandlerDeps): RpcHandlers {
   const { catalog, jobs, services, pipelines } = models;
   const packages = new PackageImporter(videos);
@@ -558,6 +567,8 @@ export function createHandlers({
       ),
       // 屏幕录制（docs/design/screen-recording §7、§12）：只给桌面端与本机的 CLI。
       ...recordingMethods(() => recordings),
+      // 内置浏览器（docs/design/browser §3、§4）：宿主只能是本机的桌面主进程；交给会话与收回给桌面界面与 CLI。
+      ...browserMethods(() => browser),
       'media.subtitles': async (p) => {
         const { root, file, scope } = locateMedia(p);
         const found = await findSubtitles(root, file);
@@ -801,7 +812,8 @@ export function createHandlers({
         return {};
       },
     },
-    subscribe: (topic, afterSeq, listener, tail) => {
+    subscribe: (topic, afterSeq, listener, tail, principal) => {
+      if (topic === 'browser' || topic === 'browser-host') return subscribeBrowser(browser, topic, afterSeq, listener, principal);
       if (topic === 'space') return space.subscribe(afterSeq, listener) as TopicSubscription<unknown, unknown>;
       if (topic === 'jobs') return models.topic.subscribe(afterSeq, listener) as TopicSubscription<unknown, unknown>;
       if (topic === 'models') return models.modelsTopic.subscribe(afterSeq, listener) as TopicSubscription<unknown, unknown>;

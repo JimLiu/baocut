@@ -46,4 +46,7 @@ instructionsNotSet: 'Chưa đặt hướng dẫn phiên: thứ tự lắp ráp R
   imageEditSummary: (p) => `${p.tool}: xử lý ảnh (${p.count}) bằng ${p.executor} và lưu PNG vào ${p.dir}`,
   imageEditDefaultModel: 'mô hình ảnh mặc định',
   upscaleGenerativeSummary: (p) => `Gửi ảnh (${p.count}) cho ${p.model} vẽ lại lớn gấp ${p.scale} lần và lưu PNG vào ${p.dir}`,
+  browserReadSummary: (p) => `Đọc trang web ${p.url}`,
+  browserReadManySummary: (p) => `Đọc ${p.count} trang web trên ${p.hosts}`,
+  browserOpenSummary: (p) => `Mở ${p.url} trong trình duyệt tích hợp`,
 };

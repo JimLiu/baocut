@@ -156,4 +156,7 @@ export const zhHans: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}：图片（${p.count} 张）用 ${p.executor} 处理，PNG 存到 ${p.dir}`,
   imageEditDefaultModel: '生图的默认模型',
   upscaleGenerativeSummary: (p) => `把图片（${p.count} 张）发给 ${p.model} 按 ${p.scale} 倍重画，PNG 存到 ${p.dir}`,
+  browserReadSummary: (p) => `读网页 ${p.url}`,
+  browserReadManySummary: (p) => `读 ${p.hosts} 上的 ${p.count} 个网页`,
+  browserOpenSummary: (p) => `在内置浏览器里打开 ${p.url}`,
 };

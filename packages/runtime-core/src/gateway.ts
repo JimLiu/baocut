@@ -341,6 +341,7 @@ class Connection {
             this.#send({ type: 'event', topic, seq: event.seq, event: event.event });
           },
           tail,
+          this.#principal!,
         );
         this.#subscriptions.set(topic, subscription.unsubscribe);
         this.#send({ type: 'response', id, ok: true, result: subscription.result });

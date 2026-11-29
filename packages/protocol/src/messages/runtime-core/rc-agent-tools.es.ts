@@ -88,4 +88,7 @@ export const es: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}: procesar imágenes (${p.count}) con ${p.executor} y guardar los PNG en ${p.dir}`,
   imageEditDefaultModel: 'el modelo de imagen predeterminado',
   upscaleGenerativeSummary: (p) => `Enviar imágenes (${p.count}) a ${p.model} para redibujarlas ${p.scale}× más grandes y guardar los PNG en ${p.dir}`,
+  browserReadSummary: (p) => `Leer la página web ${p.url}`,
+  browserReadManySummary: (p) => `Leer ${p.count} páginas web de ${p.hosts}`,
+  browserOpenSummary: (p) => `Abrir ${p.url} en el navegador integrado`,
 };

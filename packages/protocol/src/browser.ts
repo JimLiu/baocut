@@ -1,0 +1,247 @@
+import type { Id } from './domain.ts';
+import type { WebBlockReason } from './web-url.ts';
+
+/**
+ * 内置浏览器（docs/design/browser/browser-design.md）：浏览器宿主通道、标签的归属与状态、`barrier`、错误码与步骤行的事实。
+ *
+ * 宿主通道（§3）不加新的帧种类，用现成的请求与订阅：
+ * - 桌面主进程以 `desktop` 连接调 `browserHost.attach { capabilities, tabs }` 登记自己能托管网页，再订阅 `browser-host` 主题。
+ *   这个主题按连接各给一份：只送给这条已登记的连接，不广播。快照是还没回答的请求，事件是新请求（`request`）与 Runtime 不再等的
+ *   请求（`cancel`，超时或调用方走了）。
+ * - 宿主做完一条请求调 `browserHost.respond { id, result | error }`；标签变了（开、关、导航、标题、用户碰过或显示过）调
+ *   `browserHost.report { events }`。
+ * - 连接断了，没回答的请求以 `BROWSER_NO_HOST`（可重试）失败，这个宿主的标签记为不可用；重连后宿主在 `attach` 里重新报告现存的
+ *   标签，没报告的就没了。每种请求的时限在 Runtime（`BROWSER_OP_TIMEOUT_MS`）。
+ *
+ * 界面经 `browser` 主题看标签的归属与状态，用 `browser.share` / `browser.revoke` 把用户开的标签交给一条会话、收回。
+ * 只在本机：Web 服务不开放 `browser.*`、`browserHost.*` 与这两个主题。
+ */
+
+/** 标签归谁（§4）：用户开的，或某条会话的智能体开的。归属在开的那一刻定下，不看界面焦点。 */
+export type BrowserTabOwner = 'user' | { agent: Id };
+
+/**
+ * 页面挡住智能体的原因（§7、§9）：要登录、要人机验证、用户接管了、页面要做智能体不能做的事（选文件、下载）、页面进程崩了。
+ * 它不是错误：结果照常回，带着 `barrier`，智能体据此停下、请用户处理。
+ */
+export type BrowserBarrier = 'login' | 'human-verification' | 'user-control' | 'blocked' | 'crashed';
+
+export const BROWSER_BARRIERS: readonly BrowserBarrier[] = ['login', 'human-verification', 'user-control', 'blocked', 'crashed'];
+
+/** 宿主报告的一个标签。`tab` 是宿主给的 ID（`web_…`）。 */
+export interface BrowserTabState {
+  tab: string;
+  url: string;
+  title: string;
+  owner: BrowserTabOwner;
+  loading: boolean;
+  /** 显示过（在功能区里被看见过）：智能体开的标签显示过就不自动关（§10）。 */
+  shown: boolean;
+  /** 用户在里面操作过：同上。 */
+  touched: boolean;
+  barrier?: BrowserBarrier;
+  /** 临时标签（`open` 带 `ephemeral` 开的）：不进标签条，宿主报告它时也要带上，Runtime 不把它当成智能体的标签。 */
+  ephemeral?: boolean;
+}
+
+/** 界面看到的一个标签：宿主报告的状态，加上 Runtime 记的交给了哪些会话、此刻能不能用、有没有智能体的调用在进行。 */
+export interface BrowserTabView extends BrowserTabState {
+  /** 用户交给了哪些会话（只对用户开的标签）。 */
+  sharedWith: Id[];
+  /** 托管它的宿主在线。 */
+  available: boolean;
+  /** 有智能体的调用正在这个标签上进行（标签条上的标记转动，§9）。 */
+  busy: boolean;
+}
+
+/** `browser` 主题的快照：在线的宿主数与界面能看到的标签（临时标签不进标签条，也不在这里）。 */
+export interface BrowserSnapshot {
+  hosts: number;
+  tabs: BrowserTabView[];
+}
+
+export type BrowserEvent =
+  | { type: 'hosts'; hosts: number }
+  | { type: 'tab'; tab: BrowserTabView }
+  | { type: 'tab.removed'; tab: string };
+
+// ---- 宿主通道 ----
+
+/** 宿主做的事（§3「宿主只做机械的事」）。阶段一没有 `act`。 */
+export type BrowserHostOp = 'open' | 'read' | 'snapshot' | 'screenshot' | 'close';
+
+export const BROWSER_HOST_OPS: readonly BrowserHostOp[] = ['open', 'read', 'snapshot', 'screenshot', 'close'];
+
+/**
+ * 每种请求的参数与结果。地址已经过 `checkWebUrl`（去掉了账号密码）；字符上限、分页、来源标注与截图落盘在 Runtime，宿主只交原始材料。
+ * - `open`：开一个标签并打开地址。`ephemeral` 是 `browser_read` 给地址时用的临时标签（不进标签条，读完就关）；`show` 请界面显示
+ *   （界面自己判断该不该，§9「不抢界面」）。等到主框架 `dom-ready` 就回答。
+ * - `read`：等内容稳定（§6，最多 15 秒，超时取当时有的并标 `partial`）后的正文文本、标题与最终地址。
+ * - `snapshot`：元素快照的缩进文本（每行 `- 角色 "名字" [ref=eN]`），宿主按 §6 的深度与个数上限取；`truncated` 是宿主那边截过。
+ * - `screenshot`：视口或一个元素（`ref`）的 JPEG，宽不超过 1280 px，base64；等不到非空画面时回错误 `BROWSER_SCREENSHOT_NO_FRAME`。
+ * - `close`：关掉标签。
+ */
+export interface BrowserHostOps {
+  open: {
+    args: { url: string; owner: BrowserTabOwner; ephemeral: boolean; show: boolean };
+    result: { tab: BrowserTabState; barrier?: BrowserBarrier };
+  };
+  read: {
+    args: { tab: string };
+    result: { url: string; title: string; text: string; partial?: boolean; barrier?: BrowserBarrier };
+  };
+  snapshot: {
+    args: { tab: string; mode: 'interactive' | 'full'; frame?: string };
+    result: { url: string; title: string; text: string; truncated: boolean; barrier?: BrowserBarrier };
+  };
+  screenshot: {
+    args: { tab: string; ref?: string };
+    result: { data: string; width: number; height: number };
+  };
+  close: {
+    args: { tab: string };
+    result: Record<string, never>;
+  };
+}
+
+export type BrowserHostArgs<O extends BrowserHostOp> = BrowserHostOps[O]['args'];
+export type BrowserHostResult<O extends BrowserHostOp> = BrowserHostOps[O]['result'];
+
+/** Runtime 派给宿主的一条请求。`timeoutMs` 是 Runtime 等它的时限，宿主可以据此放弃。 */
+export type BrowserHostRequest = {
+  [O in BrowserHostOp]: { id: Id; op: O; args: BrowserHostArgs<O>; timeoutMs: number };
+}[BrowserHostOp];
+
+/** 每种请求的时限（毫秒，§3）。`open` 等到 `dom-ready`，`read` 自己最多等 15 秒内容稳定，再加上取文本的余量。 */
+export const BROWSER_OP_TIMEOUT_MS: Readonly<Record<BrowserHostOp, number>> = {
+  open: 30_000,
+  read: 25_000,
+  snapshot: 15_000,
+  screenshot: 15_000,
+  close: 5_000,
+};
+
+/** `browser-host` 主题的快照：这个宿主还没回答的请求。 */
+export interface BrowserHostSnapshot {
+  requests: BrowserHostRequest[];
+}
+
+export type BrowserHostEvent = { type: 'request'; request: BrowserHostRequest } | { type: 'cancel'; id: Id };
+
+/** 宿主能做什么：认得的请求种类。 */
+export interface BrowserHostCapabilities {
+  ops: BrowserHostOp[];
+}
+
+/** 宿主回答失败：`code` 是 §11 的错误码之一（挡住页面的情况不是错误，在结果的 `barrier` 里）。 */
+export interface BrowserHostError {
+  code: BrowserErrorCode;
+  message: string;
+}
+
+/** 宿主报告的变化：一个标签的新状态（新开的也是），或一个标签没了。 */
+export type BrowserHostReport = { type: 'tab'; tab: BrowserTabState } | { type: 'tab.removed'; tab: string };
+
+// ---- 错误码（§11） ----
+
+export type BrowserErrorCode =
+  | 'BROWSER_NO_HOST'
+  | 'BROWSER_DISABLED'
+  | 'BROWSER_TAB_NOT_FOUND'
+  | 'BROWSER_TOO_MANY_TABS'
+  | 'BROWSER_URL_BLOCKED'
+  | 'BROWSER_REF_STALE'
+  | 'BROWSER_NOT_ACTIONABLE'
+  | 'BROWSER_SENSITIVE_FIELD'
+  | 'BROWSER_SCREENSHOT_NO_FRAME'
+  | 'BROWSER_TIMEOUT';
+
+/** 每个错误码能不能原样再试（工具错误带 `retryable`，模型据此决定再试还是换做法）。 */
+export const BROWSER_ERROR_RETRYABLE: Readonly<Record<BrowserErrorCode, boolean>> = {
+  BROWSER_NO_HOST: true,
+  BROWSER_DISABLED: false,
+  BROWSER_TAB_NOT_FOUND: false,
+  BROWSER_TOO_MANY_TABS: false,
+  BROWSER_URL_BLOCKED: false,
+  BROWSER_REF_STALE: false,
+  BROWSER_NOT_ACTIONABLE: true,
+  BROWSER_SENSITIVE_FIELD: false,
+  BROWSER_SCREENSHOT_NO_FRAME: true,
+  BROWSER_TIMEOUT: true,
+};
+
+export const BROWSER_ERROR_CODES = Object.keys(BROWSER_ERROR_RETRYABLE) as BrowserErrorCode[];
+
+export function isBrowserErrorCode(code: unknown): code is BrowserErrorCode {
+  return typeof code === 'string' && Object.hasOwn(BROWSER_ERROR_RETRYABLE, code);
+}
+
+/** `BROWSER_URL_BLOCKED` 的 `details`。 */
+export interface BrowserUrlBlockedDetails {
+  reason: WebBlockReason;
+}
+
+// ---- 上限（§6、§10） ----
+
+export const BROWSER_LIMITS = {
+  /** `browser_read` 每页默认与最多给多少字符。 */
+  readChars: 8_000,
+  readCharsMax: 20_000,
+  /** 一次调用的结果总量（UTF-8 字节）。 */
+  callBytes: 200 * 1024,
+  /** `browser_read` 一次最多几个地址。 */
+  urls: 8,
+  /** 每条会话最多几个智能体标签（不含临时标签）。 */
+  agentTabsPerConversation: 5,
+  /** 同一时刻最多几个临时标签（全局）。 */
+  ephemeralTabs: 4,
+  /** 元素快照的字符上限。 */
+  snapshotChars: { interactive: 8_000, full: 20_000 },
+  /** 智能体开的、没被看过也没被碰过的标签，回合结束多久后关掉。 */
+  idleCloseMs: 10 * 60 * 1000,
+} as const;
+
+// ---- 会话里的步骤行（§5） ----
+
+/** `ToolCallInfo` 的 `browser` 一种：`op` 是工具名去掉 `browser_` 前缀。 */
+export interface BrowserToolCallInfo {
+  type: 'browser';
+  op: string;
+  url?: string;
+  tab?: string;
+}
+
+/**
+ * 从工具名与参数得出步骤行的事实（各 Driver 共用）：`tool` 是 BaoCut 工具名（`browser_read`），不是 `browser_*` 时为 undefined。
+ * `browser_read` 给多个地址时取第一个。
+ */
+export function browserToolCallInfo(tool: string, input: unknown): BrowserToolCallInfo | undefined {
+  if (!/^browser_[a-z]+$/.test(tool)) return undefined;
+  const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+  const url = text(args.url) ?? (Array.isArray(args.urls) ? text(args.urls[0]) : undefined);
+  const tab = text(args.tab);
+  return { type: 'browser', op: tool.slice('browser_'.length), ...(url ? { url } : {}), ...(tab ? { tab } : {}) };
+}
+
+// ---- 方法（命令与协议规范 §4.1） ----
+
+/**
+ * 宿主通道与界面的方法。`browserHost.*` 只给本机的 `desktop` 连接（桌面主进程）；`browser.*` 给桌面界面与 CLI。
+ * - `browserHost.attach`：登记为浏览器宿主，报告现存的标签；之后订阅 `browser-host` 收请求。同一条连接再调是重新报告。
+ * - `browserHost.respond`：回答一条请求；`accepted` 为 false 是 Runtime 已经不等它了（超时、取消或不认识）。
+ * - `browserHost.report`：标签的变化。
+ * - `browser.tabs`：界面能看到的标签（同 `browser` 主题的快照）。
+ * - `browser.share` / `browser.revoke`：把用户开的标签交给一条会话、收回（§4「交给会话」）。
+ */
+export interface BrowserRpcMethods {
+  'browserHost.attach': { params: { capabilities: BrowserHostCapabilities; tabs: BrowserTabState[] }; result: { hostId: string } };
+  'browserHost.respond': {
+    params: { id: Id; result?: unknown; error?: BrowserHostError };
+    result: { accepted: boolean };
+  };
+  'browserHost.report': { params: { events: BrowserHostReport[] }; result: { ok: true } };
+  'browser.tabs': { params: Record<string, never>; result: BrowserSnapshot };
+  'browser.share': { params: { tab: string; conversationId: Id }; result: { tab: BrowserTabView } };
+  'browser.revoke': { params: { tab: string; conversationId: Id }; result: { tab: BrowserTabView } };
+}

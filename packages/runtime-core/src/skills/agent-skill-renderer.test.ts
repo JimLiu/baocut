@@ -384,6 +384,7 @@ describe('仓库里的说明书', () => {
 
   it('工具桥面：目录页、做法总览与约定成为内置页面，名字与说明取 front matter 或标题', () => {
     expect(guidance.pages.map((page) => page.id)).toEqual([
+      'baocut-catalog-browser',
       'baocut-catalog-editing',
       'baocut-catalog-export',
       'baocut-catalog-media',

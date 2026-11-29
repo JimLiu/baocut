@@ -166,4 +166,7 @@ export const ja: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}：画像（${p.count} 枚）を ${p.executor} で処理し、PNG を ${p.dir} に保存`,
   imageEditDefaultModel: '既定の画像モデル',
   upscaleGenerativeSummary: (p) => `画像（${p.count} 枚）を ${p.model} に送って ${p.scale} 倍の大きさで描き直し、PNG を ${p.dir} に保存`,
+  browserReadSummary: (p) => `ウェブページ ${p.url} を読む`,
+  browserReadManySummary: (p) => `${p.hosts} のウェブページ ${p.count} 件を読む`,
+  browserOpenSummary: (p) => `内蔵ブラウザーで ${p.url} を開く`,
 };
