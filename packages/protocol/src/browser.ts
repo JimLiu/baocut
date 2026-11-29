@@ -259,9 +259,13 @@ export interface BrowserHostSnapshot {
 
 export type BrowserHostEvent = { type: 'request'; request: BrowserHostRequest } | { type: 'cancel'; id: Id };
 
-/** 宿主能做什么：认得的请求种类。 */
+/**
+ * 宿主能做什么：认得的请求种类。`windowless` 是 Runtime 自己拉起的无窗口宿主（§3）：只做不带登录状态的临时标签读
+ * （`open` 带 `ephemeral` 与 `anonymous`、`read`、`close`），从不托管别的标签。经网关登记的宿主不能带它。
+ */
 export interface BrowserHostCapabilities {
   ops: BrowserHostOp[];
+  windowless?: boolean;
 }
 
 /** 宿主回答失败：`code` 是 §11 的错误码之一（挡住页面的情况不是错误，在结果的 `barrier` 里）。 */
@@ -358,6 +362,8 @@ export interface BrowserToolCallInfo {
   kind?: BrowserActionKind;
   target?: string;
   downloads?: number;
+  /** 这次读用的是不带用户登录状态的临时标签（结果带 `anonymous: true`：命令行、MCP 服务，或桌面应用没开时的会话）。 */
+  anonymous?: boolean;
 }
 
 /** 步骤行里 `target` 的上限（字符）。 */
@@ -389,6 +395,7 @@ export function browserToolCallInfo(tool: string, input: unknown, result?: unkno
     op === 'act' && Array.isArray(facts?.downloads)
       ? facts.downloads.filter((d) => d && typeof d === 'object' && typeof (d as Record<string, unknown>).file === 'string').length
       : 0;
+  const anonymous = op === 'read' && facts?.anonymous === true;
   return {
     type: 'browser',
     op,
@@ -398,6 +405,7 @@ export function browserToolCallInfo(tool: string, input: unknown, result?: unkno
     ...(kind ? { kind } : {}),
     ...(target ? { target } : {}),
     ...(downloads ? { downloads } : {}),
+    ...(anonymous ? { anonymous: true } : {}),
   };
 }
 

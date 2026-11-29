@@ -10,6 +10,14 @@ describe('browserToolCallInfo', () => {
     expect(browserToolCallInfo('browser_tabs', null)).toEqual({ type: 'browser', op: 'tabs' });
     expect(browserToolCallInfo('project_list', {})).toBeUndefined();
     expect(browserToolCallInfo('mcp__baocut__browser_read', {})).toBeUndefined();
+    // 不带登录状态的读：结果里有 anonymous 时步骤行也带上。
+    expect(browserToolCallInfo('browser_read', { url: 'https://example.com/' }, { anonymous: true, pages: [] })).toEqual({
+      type: 'browser',
+      op: 'read',
+      url: 'https://example.com/',
+      anonymous: true,
+    });
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, { anonymous: true, tab: 'web_1' })).not.toHaveProperty('anonymous');
   });
 
   it('从完整的结果补上 barrier 与 browser_open 开出来的标签：对象、JSON 文本、MCP 文本块都认', () => {

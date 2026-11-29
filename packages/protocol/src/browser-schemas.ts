@@ -36,7 +36,9 @@ const report = z.discriminatedUnion('type', [
 export const BROWSER_PARAM_SCHEMAS = {
   'browserHost.attach': z
     .object({
-      capabilities: z.object({ ops: z.array(z.enum(BROWSER_HOST_OPS as [BrowserHostOp, ...BrowserHostOp[]])).max(32) }).strict(),
+      capabilities: z
+        .object({ ops: z.array(z.enum(BROWSER_HOST_OPS as [BrowserHostOp, ...BrowserHostOp[]])).max(32), windowless: z.boolean().optional() })
+        .strict(),
       tabs: z.array(browserTabStateSchema).max(500),
     })
     .strict(),
