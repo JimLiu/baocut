@@ -1,0 +1,203 @@
+# 智能体自译的整体通读与分段对齐
+
+状态：**提案，待裁决，未实施**（2026-11-29）。
+
+范围：会话里的智能体自己翻译视频转写（`agentTranslate`，[架构设计 §3.5](../../architecture/architecture-design.md#35-工具目录) 的 `documents_read` translateTo）这条路，从读句子、写译文到建字幕层。翻译流程（`translate`，[架构设计 §7.9](../../architecture/architecture-design.md#79-没有-task-的-job-与固定流程)）的行为不变。
+
+## 目录
+
+1. [问题](#1-问题)
+2. [目标与不做的事](#2-目标与不做的事)
+3. [方案比较](#3-方案比较)
+4. [推荐方案](#4-推荐方案)
+5. [要改的规范、实现与测试](#5-要改的规范实现与测试)
+6. [验收](#6-验收)
+7. [实施顺序](#7-实施顺序)
+8. [待评审事项](#8-待评审事项)
+
+## 1. 问题
+
+### 1.1 两条翻译路径的差别
+
+视频转写的翻译有两条路径，翻译这一层大体对齐了，对齐这一层没有：
+
+| 环节 | 翻译流程（`translate`，配置好的文本模型） | 智能体自译（`agentTranslate`，当前默认） |
+| --- | --- | --- |
+| 整体通读 | 译向简报（[`engines/brief.rs`](../../../crates/speech-doc/src/engines/brief.rs)）：概要、术语、专名，存进检查点，续跑沿用；简报里的双语术语还会成为对齐的硬锚点（`bilingual_anchors`） | skill 要求先通读全文、定下概要与术语（[translate-subtitles §2](../../../skills/baocut/built-in-skills/translate-subtitles/SKILL.md)），但结果只留在智能体的上下文里，没有落盘；上下文被压缩或换回合之后就没了 |
+| 翻译 | 分页整句翻译，`lines/1` 载体（[精简载体设计 §3](bcut-lean-llm-carrier-design.md#3-行文本载体-lines1)） | 逐句整句翻译，每 50–100 句一批，用 `documents_put` / `patchDocument` 写进视频 |
+| 分段对齐 | 翻译时同时标首尾锚词块（`lines/1` 融合），落成 `llm-lines+anchor/1` 块对齐；没标好的句子再走一轮 `align-edges/1` | **没有**。Runtime 把每句补成句级对齐 `{correspondence: 'sentence', blocks: []}`（[`translation-alignment.ts`](../../../packages/runtime-core/src/agent-tools/translation-alignment.ts)） |
+| 字幕切条 | 按块切分，由 Speech Worker 在 `speech-doc` 里派生，每片取它对应那段源词的时间 | `translationCues`（[`caption-cues.ts`](../../../packages/jobs/src/pipelines/caption-cues.ts)，编辑器里是 [`translation-cues.ts`](../../../packages/ui/src/model/translation-cues.ts) 的一份拷贝）按标点与显示宽度切开整句译文，**句内时间按显示宽度线性插值** |
+
+[精简载体设计 §8.16](bcut-lean-llm-carrier-design.md#816-2026-10-14-v3-runtime-接入与默认载体) 已经把「Agent 路径」列为没接上的部分；skill 把智能体自译定为默认（[SKILL.md](../../../skills/baocut/SKILL.md)「文字工作自己做」），于是大多数视频的翻译走的是没有对齐的那条路。
+
+### 1.2 后果
+
+- 只有句首和句尾对得上声音。长句切成两三条字幕后，中间的切点和当时说的话没有语义对应；访谈、播客这类长句多的视频偏得最明显。精简载体的实测里，句级兜底按句时长摊开，就是对齐指标里算作「兜底」的那一类（[§8.16 对照表](bcut-lean-llm-carrier-design.md#816-2026-10-14-v3-runtime-接入与默认载体)）；智能体自译的每一句都是这一类。
+- skill 里「顺着原文语序翻译」那条规则（[translate-subtitles §3](../../../skills/baocut/built-in-skills/translate-subtitles/SKILL.md)）只能减轻这个问题，代替不了对齐：语序跟着原文，插值出来的切点也还是按字数，不按意思。
+- 长视频（例：1 小时 10 分、1124 句）要分十来页读完。先通读、再逐页翻译时，前面定下的术语和专名只在上下文里，一旦压缩就可能前后不一致。
+- 界面文案把单位叫 "lines"（`Agent translating line by line`、`Translated 105 / 1124 lines`），实际计的是原文句子数，和字幕的「行」混在一起。
+
+## 2. 目标与不做的事
+
+目标：
+
+- **G1 分段对齐。** 智能体自译的句子，凡是会切成两条及以上字幕的，都要落成块对齐（`correspondence: 'block'`，[视频格式规范 §5.3](../../spec/video-format-spec.md)）；只有一条放得下的句子和证据不足的句子才用句级，而且句级是明确标出的降级。
+- **G2 整体通读要落盘。** 通读的结果（概要、术语、专名）是这次翻译的产物，续跑和换回合时读得回来，对齐也用得上它的双语术语。
+- **G3 一套对齐核心。** 锚词解析、交叉判定、块规划和按块切条都用 `speech-doc` 里翻译流程那一套（经 `editor-wasm`）；不得在 TypeScript 里另写一份。
+- **G4 成本跟着需要走。** 一条字幕放得下的短句不要求标块，额外输出只花在要切的句子上。
+
+不做的事：
+
+- 不改翻译流程的步骤、载体和默认值。
+- 不改 `baocut.translation/2` 已有字段的含义：块、切分与对齐器标识都已在 §5.3 里。
+- 本版不给智能体开显示改写（`displayRewrite` / `lines/1` 的 `~`），见 §8。
+
+## 3. 方案比较
+
+| 方案 | 做法 | 好处 | 代价 |
+| --- | --- | --- | --- |
+| A 改路由 | 配了文本模型时，智能体改用 `translate` | 不用加机制，马上就有简报和对齐 | 译文质量受限于配置的模型（常是便宜的 Flash 档），用户付第二份模型费用并要外发授权；没配模型时问题照旧；和 skill「文字工作自己做」的定位相反 |
+| B 只对齐 | 智能体照常翻译；写完后 Runtime 用配置的文本模型对冻结的译文跑一遍只对齐的流程 | 保留智能体的译文质量；Speech Worker 已经能对预先填好的译文只做对齐（翻译记忆沿用的句子就是这样，[`translate.rs`](../../../crates/speech-worker/src/translate.rs)） | 仍然要配好模型；多一个任务、一份费用；独立对齐用 `align-edges/1`，不是效果最好的融合路径 |
+| C 智能体自己标块 | 智能体写译文时，给要切的句子按 `lines/1` 的写法标首尾锚词块；Runtime 用同一个解析器定位、规划，落成块对齐 | 不依赖配置的模型；一遍完成，等于把翻译流程里效果最好的融合路径（`llm-lines+anchor/1`）用到智能体上；和翻译流程共用一种载体和一套代码 | 要切的句子输出变多；要把 `speech-doc` 的解析与规划经 `editor-wasm` 暴露出来；要改 skill |
+
+**推荐 C 作为默认，A 保留为用户点名时的选项（现状），B 作为后续可选的兜底**（§8 第 4 项）。理由：智能体就是会话里最强的那个文本模型，让它多写锚词，比把翻译交给另一个更弱的模型划算；C 也是精简载体设计里「Agent 路径接入」的自然落点。
+
+## 4. 推荐方案
+
+### 4.1 流程
+
+1. **读全文。** `documents_read` 给 translateTo，用 `view: 'sentences'` 分页读完（现状）。
+2. **写简报。** 动笔翻译之前，把通读的结论写进译文文档的 `brief`（§4.2）：第一批用 `documents_put` 新建译文时一起写入。
+3. **逐页翻译与标块。** 按页翻译；`translationBasis` 标出要切的句子（§4.3），这些句子在单元里附 `alignDraft`（§4.4）。每页写进视频一批（现状的分批规则不变）。
+4. **处理回执。** 回执列出锚词定位失败的句子（§4.5）；智能体对这几句重标一次，再失败就保留句级对齐。
+5. **建字幕层。** `captions_create` 按块切条（§4.6）。
+
+上下文被压缩或换了回合时，智能体重新读译文文档就能拿回 `brief` 与覆盖进度，从 `nextSentenceId` 接着做。
+
+### 4.2 简报落盘
+
+`baocut.translation/2` 加一个可选字段：
+
+```ts
+interface TranslationBrief {
+  summary: string;                                   // 一两句话：视频讲什么
+  terms: Array<{ source: string; target: string }>;  // 术语与专名的译法，全文一种
+  notes?: string;                                    // 语气、风格等用户要求
+}
+// TranslationDocumentVersion 增加：brief?: TranslationBrief
+```
+
+- 写入方是智能体；翻译流程也可以把它的译向简报写进来（同一个形状），让编辑器和后续的就地刷新读得到。是否这样做列为 §8 第 2 项。
+- Runtime 解析 `alignDraft` 时，把 `terms` 里原样出现在源句和译句中的成对条目当作双语硬锚（与 Speech Worker 的 `bilingual_anchors` 同一种用法），让对齐不必只靠模型的端点。
+- 用户的术语表（`glossaryRef`）照旧优先；`brief.terms` 和它冲突时以术语表为准，skill 里写明。
+
+### 4.3 读句子时标出要切的句子
+
+`translationBasis.sentences[]` 的每一句加两个提示字段，口径与翻译流程的 `lines/1` 页相同：
+
+- `budget`：整句的阅读预算，按 `reading_budget_duration` 算（显示秒数 × 目标语言的 cps，向下取整），单位是显示宽度。
+- `pieces`：预计要切成几片时，给出带 `¦` 片标的源句（`piece_boundaries` + `with_pieces`）；一条放得下时没有这个字段。
+
+有 `pieces` 的句子要附 `alignDraft`，其余的不用。这两个字段只是读时的提示，不存进任何文档。
+
+### 4.4 写入：`alignDraft`
+
+单元在写入载荷里可以带一个临时字段 `alignDraft`：一条 `lines/1` 翻译输出去掉行首序号之后的那部分，例如
+
+```
+|I can..tell you|我可以告诉你，|that we..super excited|我们非常兴奋|to be..World Labs|能收购 World Labs。
+```
+
+- 语法、转义、`∅` / `?` 与无正文标记的含义完全按 [精简载体设计 §3.2](bcut-lean-llm-carrier-design.md#32-输出)。
+- Runtime 在交给引擎之前处理它（接在 `fillTranslationAlignments` 的位置）：解析 → 各块正文拼起来必须等于 `naturalText`（规范化之后）→ 按 §3.3 联合定位首尾引用、补 `AnchorAligner` 的硬边和 `brief` 的双语锚 → `safe_boundaries` / 最小单调块 / DP → 写成
+  `alignment: { basis: 'natural', correspondence: 'block', blocks, sourceWordIds, textHash, split: { mode: 'many-to-one', wordAnchored: true, aligner: 'agent-lines+anchor/1', pieces } }`。
+- 这一串步骤由 `speech-doc` 的同一套函数完成（翻译流程里接受 `FusionDraft.lines` 的那条路），经 `editor-wasm` 新增一个入口调用；Runtime 不另写解析器。
+- `alignDraft` 不进文档：处理完就从单元上去掉。没带它的单元仍按现状补句级对齐。
+- 块数超过阅读预算（单调块合不到预算以内）时不改写译文，按现有的块内拆分（`llm-lines+split/1`）处理，还不行就落句级，计入回执。
+
+### 4.5 回执与补做
+
+写入回执在 `translationCoverage` 旁边加：
+
+```ts
+alignment?: {
+  blockAligned: number;              // 这一笔写成块对齐的句数
+  sentenceLevel: number;             // 落成句级的句数（没带 alignDraft 的短句不算）
+  issues: Array<{
+    unitId: Id;
+    sourceSentenceId: Id;
+    code: 'syntax' | 'text-mismatch' | 'anchor-unresolved' | 'anchor-ambiguous' | 'over-budget';
+    message: string;                 // 给模型看的英文，指出哪一块、哪个引用
+  }>;
+};
+```
+
+- 智能体对 `issues` 里的句子用 `patchDocument` 重写一次（只换 `alignDraft`，`naturalText` 不变也可以重写），第二次还失败就留句级。
+- 落成句级不算没做完：回合结束的「没做完」检查（[架构设计 §3.2](../../architecture/architecture-design.md#32-taskcontract)）不因此叫醒智能体。交付报告里写明句级的句数。
+
+### 4.6 字幕切条按块
+
+- `captions_create` 与编辑器的「放到画面上」遇到有 `split` 且 `wordAnchored` 的单元时，切条交给 `speech-doc`（经 `editor-wasm`）：每片取它 `from..to` 那段源词的时间，和 Speech Worker 给翻译流程切的字幕条是同一种结果。
+- 只有句级对齐的单元仍走现在的 `translationCues`。
+- 这样 jobs 与 UI 里那两份 TypeScript 拷贝（[`caption-cues.ts`](../../../packages/jobs/src/pipelines/caption-cues.ts) 文件头写明的架构偏差）不再增加新规则；以后把句级切条也挪进 `speech-doc` 时，这两份可以一起删掉。
+- 字幕文件导出（[`text-export.ts`](../../../packages/runtime-core/src/exports/text-export.ts)）不用改：只要译文的导出读的是画面上的字幕层，跟着上一条变；双语导出是每句一条，不切片。
+
+### 4.7 进度与文案
+
+- 进度单位改叫「句」："Agent translating sentence by sentence"、"Translated 105 / 1124 sentences"；中文等语言现在已是「逐句」，核对 15 种界面语言的文案一致。
+- 视频卡在第一批写入之前显示「通读中」，写了 `brief` 之后显示「翻译中」。这是新加的状态，按 [开发流程 §3](../../development-workflow.md#3-多端同步) 先改原型。
+
+### 4.8 skill
+
+[translate-subtitles](../../../skills/baocut/built-in-skills/translate-subtitles/SKILL.md) 与 `references/craft/translate-subtitles.md` 一起改：
+
+- §2 通读之后把简报写进 `brief`；续做时先读它。
+- §3 加一节「给要切的句子标块」：哪些句子要标（有 `pieces` 的）、`alignDraft` 的写法与三个例子（顺序一致、局部调序要合块、功能词 `∅`），以及不要做的（为了标块改译文、用 `?` 糊过实义块）。载体说明只放这一份，不复制精简载体设计的全文。
+- §4 回执的 `alignment.issues` 怎么补做、几次为止。
+- §7 自查加一项：块对齐的句数与句级的句数。
+
+## 5. 要改的规范、实现与测试
+
+| 层 | 改什么 |
+| --- | --- |
+| 视频格式规范 §5.3 | `brief` 字段；`split.aligner` 的取值加 `agent-lines+anchor/1` |
+| 架构设计 §3.5 | `documents_read` 的 `translationBasis` 加 `budget`、`pieces`；`edits_apply` / `documents_put` 收 `alignDraft`、回执加 `alignment`；`captions_create` 按块切条 |
+| 精简载体设计 §8.16 | 「没接的」里去掉 Agent 路径，指向本文 |
+| `crates/speech-doc` | 把接受 `lines` 草稿的那段（`engines/align.rs` 的 `accept_fused_drafts` 一带）整理成可以单独调用的入口；按块派生译文字幕条的入口 |
+| `bindings/editor-wasm` | 暴露上面两个入口，以及 `piece_boundaries` / `with_pieces` / 阅读预算 |
+| `packages/runtime-core` | `documents_read` 的提示字段；`translation-alignment.ts` 处理 `alignDraft`；回执 |
+| `packages/jobs`、`packages/ui` | 有块的单元切条走 wasm；进度文案（15 种界面语言） |
+| skills | §4.8 |
+| 测试 | §6 |
+
+## 6. 验收
+
+单元与集成测试：
+
+- `alignDraft` 解析：顺序一致、局部交叉合块、`∅`、无正文标记、转义、各类 `issues` 的判定；块正文拼起来和 `naturalText` 对不上时拒收且不改译文。
+- 分批写入：`patchDocument` 追加的单元同样处理 `alignDraft`，回执按批给出 `alignment`。
+- 字幕条：有块的单元每片的起止落在对应源词的时间上；只有句级的单元结果和现在逐条相同。
+- 续做：压缩上下文后重新读译文文档，`brief` 和覆盖进度都在。
+
+对照测量（决定能不能当默认）：
+
+- 用 [`scripts/translate-carrier-compare`](../../../scripts/translate-carrier-compare/README.md) 的 7 个真实项目，智能体自译跑一遍新路径，和翻译流程 `lines` 那次（[§8.16](bcut-lean-llm-carrier-design.md#816-2026-10-14-v3-runtime-接入与默认载体)，合计对齐 / 兜底 / 改写 1,205 / 8 / 17）按同样口径比较。门槛：要切的句子里块对齐的比例不低于翻译流程的 95%；补做之后仍是句级的不超过要切句子的 3%。
+- 报告智能体这一边的输出 token 比现状多了多少；只计要切的句子，拿不到计费数据时写明是估算。
+- 多语言用 [多语言固定基准](../../../crates/speech-doc/bench/fixtures/lean-carrier-multilingual-2026-09-30/README.md) 里的中文、日文、泰文用例，检查片标与锚词落在词边界上。
+- 一个 1 小时以上的真实访谈视频，在编辑器里看几处长句的字幕条，和改动前的截图对比。
+
+## 7. 实施顺序
+
+1. `speech-doc` 入口与 `editor-wasm` 暴露；`alignDraft` 的写入处理与回执（先不改 skill，用测试驱动）。
+2. 字幕切条按块（`captions_create` 与编辑器）。
+3. `translationBasis` 的提示字段、`brief` 字段、skill 改写。
+4. 文案与进度状态（原型先行）。
+5. §6 的对照测量；过门后在 skill 里把标块定为必做。
+
+## 8. 待评审事项
+
+1. **默认路径。** 本文推荐维持「智能体自译」为默认，`translate` 只在用户点名时用。[架构设计 §3.5](../../architecture/architecture-design.md#35-工具目录) 写着「会话里的智能体优先用一级动词」，和 skill 的「文字工作自己做」对翻译这件事说法相反，裁决后两处改成一致。
+2. **简报放在哪。** 推荐放在译文文档里（`brief`，跟着译文走、编辑器也读得到）；另一个做法是记在 `agentTranslate` 任务记录上，不改格式，但换回合之后就读不到了。翻译流程要不要也把它的译向简报写进来，一起定。
+3. **补做次数。** 推荐 1 次；要不要把「还有要切的句子是句级」放进回合结束的检查。
+4. **方案 B 作为兜底。** 配了文本模型时，要不要对智能体补做之后仍是句级的句子自动跑一轮只对齐的流程。
+5. **显示改写。** 智能体能不能对超出阅读预算的句子写 `~` 改写（`displayRewrite`）。本版不开。
