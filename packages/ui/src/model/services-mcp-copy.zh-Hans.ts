@@ -66,6 +66,7 @@ export const zhHans: ServicesMcpMessages = {
     library_list: '列出用户库',
     library_show: '查看用户库条目',
     download: '从链接下载',
+    browser_read: '读取网页',
   },
   gates: {
     answer: '直接应答',

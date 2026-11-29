@@ -66,6 +66,7 @@ export const ja: ServicesMcpMessages = {
     library_list: 'ライブラリを一覧表示',
     library_show: 'ライブラリの項目を表示',
     download: 'リンクからダウンロード',
+    browser_read: 'Web ページを読む',
   },
   gates: {
     answer: 'そのまま応答',

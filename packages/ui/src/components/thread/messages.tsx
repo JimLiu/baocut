@@ -1,7 +1,7 @@
 import {ImageLightbox} from '../media/image-lightbox.tsx';
 import {useShell} from '../../state/shell-store.ts';
 import {IMAGE as IMAGE_COPY} from '../image-preview-copy.ts';
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { localizeText, messageBrand, messageSkills, type AttachmentRef, type Id, type MediaHandle, type TimelineItem } from '@baocut/protocol';
 import { UserMessage as UserBubble } from '@react-spectrum/ai';
 import { ActionButton, Card, Content, Text } from '@react-spectrum/s2';
@@ -26,6 +26,8 @@ import { AgentMarkdown } from './agent-markdown.tsx';
 import { useBotThreadExtras } from './bot-items.ts';
 import { CopyButton } from './copy-button.tsx';
 import { AnnotationsToken, videoTokenItems } from '../annotations-token.tsx';
+import { SentWebNoteTokens } from '../web-note-tokens.tsx';
+import { parseWebNotesMessage } from '../../model/web-notes.ts';
 import { BRAND_TOKEN_COPY } from '../skills/skills-copy.ts';
 
 type Item<K extends TimelineItem['kind']> = Extract<TimelineItem, { kind: K }>;
@@ -145,6 +147,8 @@ export const UserMessage = memo(function UserMessage({ item, conversationId }: {
   const skillCatalog = useSkills((s) => s.skills);
   const attachments = item.attachments ?? [];
   const bot = useBotThreadExtras()?.userMessage ?? null;
+  // 网页标注（产品设计 §3.2.3「网页标注」）：给智能体的那一段在正文末尾，气泡里只显示用户说的话，标注画成标签。
+  const { body, notes: webNotes } = useMemo(() => parseWebNotesMessage(item.text), [item.text]);
   return (
     <div className={userRow} data-role="user" data-find-item={item.id}>
       <UserBubble>
@@ -155,7 +159,7 @@ export const UserMessage = memo(function UserMessage({ item, conversationId }: {
             ))}
           </div>
         ) : null}
-        <div className={userText} data-find-body>{item.text}</div>
+        <div className={userText} data-find-body>{body}</div>
       </UserBubble>
       {context ? (
         <div className={contextLine} title={T.message.contextTitle}>
@@ -201,8 +205,13 @@ export const UserMessage = memo(function UserMessage({ item, conversationId }: {
           <AnnotationsToken items={videoTokenItems(item.videoAnnotations)} />
         </div>
       ) : null}
+      {webNotes.length ? (
+        <div className={contextLine}>
+          <SentWebNoteTokens notes={webNotes} />
+        </div>
+      ) : null}
       <div className={actions}>
-        <CopyButton text={item.text} />
+        <CopyButton text={body} />
         {bot ? bot(item, conversationId) : null}
       </div>
     </div>

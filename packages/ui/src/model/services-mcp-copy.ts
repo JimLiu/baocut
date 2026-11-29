@@ -81,6 +81,7 @@ const en = {
     library_list: 'List library',
     library_show: 'View library item',
     download: 'Download from link',
+    browser_read: 'Read web pages',
   },
   gates: {
     answer: 'Answers directly',

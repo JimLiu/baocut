@@ -41,11 +41,11 @@ export function browserStep(
   return { label, summary };
 }
 
-/** `browser_act` 的念法（原型 model-agent-tools.js 的 `ACTS`）：点、输入（`type` 与 `fill`）、滚动、选各有一句，`navigate` 念「打开了」，别的念「操作了页面」。 */
+/** `browser_act` 的念法（原型 model-agent-tools.js 的 `ACTS`）：点、输入（`type` 与 `fill`）、滚动、选、上传各有一句，`navigate` 念「打开了」，别的念「操作了页面」。 */
 function actWords(kind: BrowserToolCallInfo['kind']): { done: string; run: string } {
   if (kind === 'navigate') return M.op.open;
   if (kind === 'fill') return M.act.type;
-  if (kind === 'click' || kind === 'type' || kind === 'scroll' || kind === 'select') return M.act[kind];
+  if (kind === 'click' || kind === 'type' || kind === 'scroll' || kind === 'select' || kind === 'upload') return M.act[kind];
   return M.op.act;
 }
 
@@ -57,6 +57,11 @@ function actWords(kind: BrowserToolCallInfo['kind']): { done: string; run: strin
 export function browserBarrierMeta(info: BrowserToolCallInfo): string | null {
   const { barrier } = info;
   return barrier === 'blocked' || barrier === 'crashed' || barrier === 'user-control' ? M.barrier[barrier] : null;
+}
+
+/** 步骤行行尾的标签：卡住的原因（`browserBarrierMeta`）优先；没卡住时，这一步顺带存下了文件就写「下载了 N 个文件」。 */
+export function browserStepMeta(info: BrowserToolCallInfo): string | null {
+  return browserBarrierMeta(info) ?? (info.downloads ? M.downloads(info.downloads) : null);
 }
 
 /** 「查看」要显示的东西：一个标签（宿主 ID）或一个网址。`tabs` 那一步没有。`browser_open` 的标签由驱动从结果里补上（`info.tab`）。 */

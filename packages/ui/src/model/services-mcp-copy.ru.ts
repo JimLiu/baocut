@@ -66,6 +66,7 @@ export const ru: ServicesMcpMessages = {
     library_list: "Показать библиотеку",
     library_show: "Показать элемент библиотеки",
     download: "Скачать по ссылке",
+    browser_read: "Читать веб-страницы",
   },
   gates: {
     answer: "Отвечает напрямую",

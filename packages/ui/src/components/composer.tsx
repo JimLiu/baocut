@@ -118,6 +118,8 @@ import { AccessPicker } from './access-picker.tsx';
 import { AgentPicker } from './agent-picker.tsx';
 import { ComposerToken, composerTokenList } from './composer-token.tsx';
 import { AnnotationsToken, type AnnotationTokenItem } from './annotations-token.tsx';
+import { DraftWebNoteTokens } from './web-note-tokens.tsx';
+import type { DraftWebNote } from '../model/web-notes.ts';
 import { useVideoMentions } from './use-editor-reference.ts';
 import { useNarrow } from './use-narrow.ts';
 import { focusPromptEnd, usePromptValue } from './use-prompt-value.ts';
@@ -247,6 +249,11 @@ export interface ComposerProps {
    * 有标注时正文空着也能发（`onSend` 收到空正文，由调用方补一句）。
    */
   videoAnnotations?: ComposerAnnotations | null;
+  /**
+   * 输入框上方：网页标签里点选、还没发出的网页标注（产品设计 §3.2.3「网页标注」），一条一个「网页标注 / 元素的名字」标签，可以逐条移除。
+   * 有标注时正文空着也能发（`onSend` 收到空正文，由调用方补一句）。
+   */
+  webNotes?: { items: readonly DraftWebNote[]; onRemove(id: string): void } | null;
   /** 输入框上方：排队等发送的消息。 */
   queue?: ReactNode;
   /** 新会话起始页（原型 new-agent.jsx `AgentHero`）才传；会话里不传，输入区保持原样。 */
@@ -314,6 +321,8 @@ export interface ComposerStart {
 /** 发送时的附加选项。`skipProjectBrand`：用户点掉了「品牌：BRAND.md」，这一条不带项目的 `BRAND.md`（`conversations.send` 同名参数）。 */
 export interface ComposerSendOptions {
   skipProjectBrand: boolean;
+  /** 这条消息能不能带图片（选中的 Agent 收图片、宿主能传图片）：不能时网页标注只带文字，不传元素截图。 */
+  images: boolean;
 }
 
 export function Composer(props: ComposerProps) {
@@ -322,6 +331,7 @@ export function Composer(props: ComposerProps) {
   const spaceReferences = props.spaceReferences?.items.length ? props.spaceReferences : null;
   const readScope = props.readScope?.scope === 'unfiled' ? props.readScope : null;
   const videoAnnotations = props.videoAnnotations?.items.length ? props.videoAnnotations : null;
+  const webNotes = props.webNotes?.items.length ? props.webNotes : null;
   const runtime = useRuntime();
   const shellDraft = useShell((s) => s.drafts[draftKey] ?? '');
   const setShellDraft = useShell((s) => s.setDraft);
@@ -392,6 +402,7 @@ export function Composer(props: ComposerProps) {
     !!files.length ||
     !!images.length ||
     !!videoAnnotations ||
+    !!webNotes ||
     (!!start && start.canSendEmpty(images.length));
   const canSend = (!busy || !!queueWhileBusy) && !sending && !picking && !uploading && !blocked && hasContent && !tool?.isDisabled;
   const [over, setOver] = useState(false);
@@ -579,7 +590,7 @@ export function Composer(props: ComposerProps) {
     const picked = skillIds;
     const skipProjectBrand = brandSkipFor(draftKey, mentionScope.projectId);
     try {
-      const ok = await onSend(text, attachments, picked.map((id) => ({ id })), { skipProjectBrand });
+      const ok = await onSend(text, attachments, picked.map((id) => ({ id })), { skipProjectBrand, images: imagesOk });
       if (ok) {
         // 「这条不用 BRAND.md」只管这一条；发出去后重取一次品牌（Agent 可能在会话里改了项目或全局的 BRAND.md）。
         useDraftBrand.getState().set(draftKey, false);
@@ -906,7 +917,7 @@ export function Composer(props: ComposerProps) {
               ))}
             </div>
           ) : null}
-          {reference || spaceReferences || readScope || videoAnnotations ? (
+          {reference || spaceReferences || readScope || videoAnnotations || webNotes ? (
             <div className={tags}>
               {readScope ? (
                 <span className={tag} title={S.composer.readScopeHint}>
@@ -943,6 +954,7 @@ export function Composer(props: ComposerProps) {
               {videoAnnotations ? (
                 <AnnotationsToken items={videoAnnotations.items} onRemove={videoAnnotations.onRemove} onClear={videoAnnotations.onClear} />
               ) : null}
+              {webNotes ? <DraftWebNoteTokens notes={webNotes.items} onRemove={webNotes.onRemove} /> : null}
             </div>
           ) : null}
           <div

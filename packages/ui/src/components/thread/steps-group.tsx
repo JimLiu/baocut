@@ -200,7 +200,7 @@ function BrowserNotice({ items }: { items: StepsBlock['items'] }) {
  * 功能区里就切过去，标签没了或只有网址就开一个新的网页标签；Web 没有内嵌网页时灰掉，悬停说明为什么。
  * `variant="notice"` 是提示里的「显示这个标签」：Web 上不出现。
  */
-function BrowserViewButton({
+export function BrowserViewButton({
   target,
   summary = '',
   variant = 'row',

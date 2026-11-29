@@ -7,6 +7,7 @@ import {
   browserNotice,
   browserSite,
   browserStep,
+  browserStepMeta,
   browserStepTarget,
   browserStrip,
   resolveStepView,
@@ -124,6 +125,20 @@ describe('步骤行的念法', () => {
     expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'blocked' })).toBe('Blocked');
     expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'crashed' })).toBe('Page crashed');
     expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'user-control' })).toBe('You took over');
+  });
+
+  it('上传念「上传了」「正在上传」，摘要写文件框的名字；顺带存下了文件时行尾写「下载了 N 个文件」，卡住的原因优先', () => {
+    use('zh-Hans');
+    const upload = { type: 'browser', op: 'act', tab: 'web_1', kind: 'upload', target: '头像' } as Parameters<typeof browserStep>[0];
+    expect(browserStep(upload, 'completed')).toEqual({ label: '上传了', summary: '「头像」' });
+    expect(browserStep(upload, 'running').label).toBe('正在上传');
+    expect(browserStepMeta({ type: 'browser', op: 'act', kind: 'click', downloads: 2 })).toBe('下载了 2 个文件');
+    expect(browserStepMeta({ type: 'browser', op: 'act', kind: 'click', downloads: 2, barrier: 'blocked' })).toBe('被拦下了');
+    expect(browserStepMeta({ type: 'browser', op: 'act', kind: 'click' })).toBeNull();
+    use('en');
+    expect(browserStep(upload, 'completed').label).toBe('Uploaded to');
+    expect(browserStepMeta({ type: 'browser', op: 'act', downloads: 1 })).toBe('Downloaded 1 file');
+    expect(browserStepMeta({ type: 'browser', op: 'act', downloads: 3 })).toBe('Downloaded 3 files');
   });
 
   it('线程里是「内置浏览器」一类，组头写「用了内置浏览器」', () => {

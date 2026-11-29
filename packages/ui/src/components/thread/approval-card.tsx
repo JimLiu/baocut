@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import type { ApprovalDecision, TimelineItem } from '@baocut/protocol';
+import { parseApprovalDetails, type ApprovalDecision, type ApprovalDetails, type TimelineItem } from '@baocut/protocol';
 import { ActionButton, Button, Disclosure, DisclosurePanel, DisclosureTitle, Text, ToastQueue } from '@react-spectrum/s2';
 import Lock from '@react-spectrum/s2/icons/Lock';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
@@ -8,6 +8,11 @@ import { shortenPath } from '../../model/format.ts';
 import { approvalDecidedLabel, approvalSummary } from '../../model/thread.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { CopyButton } from './copy-button.tsx';
+import { M as BROWSER } from '../../model/browser-copy.ts';
+import { browserStepTarget } from '../../model/browser.ts';
+import { formatBytes } from '../../model/space.ts';
+import { useTimelineItems } from '../../state/timeline-store.ts';
+import { BrowserViewButton } from './steps-group.tsx';
 
 type Approval = Extract<TimelineItem, { kind: 'approval' }>;
 
@@ -44,6 +49,14 @@ const answers = style({ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 
 const decided = style({ marginStart: '[var(--bc-agent-indent, 36px)]', alignSelf: 'stretch' });
 const decidedTitle = style({ display: 'flex', alignItems: 'center', gap: 4, font: 'ui-sm', color: 'gray-600' });
 const decidedBody = style({ display: 'flex', flexDirection: 'column', gap: 8 });
+/** 上传的批准卡（原型 web-notes.css `.wperm__facts`）：网站、输入框、文件，两列。 */
+const facts = style({ display: 'grid', gridTemplateColumns: ['auto', '1fr'], columnGap: 12, rowGap: 4, margin: 0, font: 'ui-sm' });
+const factName = style({ color: 'orange-1000' });
+const factValue = style({ margin: 0, minWidth: 0, color: 'gray-900', overflowWrap: 'anywhere' });
+const fileList = style({ display: 'flex', flexDirection: 'column', gap: 4, margin: 0, padding: 0, listStyleType: 'none' });
+const fileItem = style({ display: 'flex', flexDirection: 'column' });
+const filePath = style({ font: 'code-xs', color: 'gray-600', overflowWrap: 'anywhere' });
+const spacer = style({ flexGrow: 1 });
 const sectionHead = style({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', font: 'ui-xs', color: 'gray-600' });
 
 /**
@@ -63,6 +76,9 @@ export const ApprovalCard = memo(function ApprovalCard({ item, conversationId }:
   const { title, kind, subject: text, copyText } = approvalSummary(item.request, item.risk);
   const reason = item.request.reason;
   const rule = item.request.rule;
+  const upload = item.request.kind === 'tool' ? parseApprovalDetails(item.request.details) : null;
+
+  if (upload) return <UploadApproval item={item} conversationId={conversationId} details={upload} />;
 
   if (item.status !== 'pending') {
     return (
@@ -132,3 +148,89 @@ export const ApprovalCard = memo(function ApprovalCard({ item, conversationId }:
     </div>
   );
 });
+
+const uploadFiles = (details: ApprovalDetails) => details.files.map((f) => f.name).join(', ');
+
+/**
+ * 智能体在网页上传文件的批准卡（内置浏览器设计 §7「上传」、§8；原型 agent-browser-upload.jsx）：写网站、文件框和每个文件的名字、路径与大小。
+ * 一次同意只管这一次上传，所以没有「总是允许」。「显示这个标签」找同一个任务里正在跑的那一步上传（批准不带标签），找不到时不出。
+ */
+function UploadApproval({ item, conversationId, details }: { item: Approval; conversationId: string; details: ApprovalDetails }) {
+  const runtime = useRuntime();
+  const items = useTimelineItems(conversationId);
+  const [pending, setPending] = useState<ApprovalDecision | null>(null);
+  const summary = BROWSER.upload.summary(details.site, details.field, uploadFiles(details));
+  const reason = item.request.reason;
+  if (item.status !== 'pending') {
+    return (
+      <Disclosure size="S" isQuiet styles={decided}>
+        <DisclosureTitle>
+          <span className={decidedTitle}>
+            <Lock />
+            {approvalDecidedLabel(item, chosenHere.get(item.approvalId))} · {BROWSER.upload.kind}
+          </span>
+        </DisclosureTitle>
+        <DisclosurePanel>
+          <div className={decidedBody}>
+            <p className={why}>{summary}</p>
+            {reason ? <p className={why}>{reason}</p> : null}
+          </div>
+        </DisclosurePanel>
+      </Disclosure>
+    );
+  }
+  const step = items.findLast(
+    (i): i is Extract<TimelineItem, { kind: 'tool-call' }> =>
+      i.kind === 'tool-call' && i.taskId === item.taskId && i.info?.type === 'browser' && i.info.op === 'act' && i.info.kind === 'upload',
+  );
+  const target = step ? browserStepTarget(step) : null;
+  const answer = async (decision: ApprovalDecision) => {
+    setPending(decision);
+    chosenHere.set(item.approvalId, decision);
+    try {
+      await runtime.respondToApproval(conversationId, item.approvalId, decision);
+    } catch (error) {
+      chosenHere.delete(item.approvalId);
+      ToastQueue.negative(APPROVAL_COPY.failed((error as Error).message), { timeout: 5000 });
+      setPending(null);
+    }
+  };
+  return (
+    <div className={card} role="group" aria-label={BROWSER.upload.title}>
+      <div className={head}>
+        <Lock />
+        <span>{BROWSER.upload.title}</span>
+      </div>
+      <dl className={facts}>
+        <dt className={factName}>{BROWSER.upload.site}</dt>
+        <dd className={factValue}>{details.site}</dd>
+        <dt className={factName}>{BROWSER.upload.field}</dt>
+        <dd className={factValue}>{BROWSER.quote(details.field)}</dd>
+        <dt className={factName}>{BROWSER.upload.files}</dt>
+        <dd className={factValue}>
+          <ul className={fileList}>
+            {details.files.map((f) => (
+              <li key={f.path} className={fileItem}>
+                <span>
+                  {f.name} · {formatBytes(f.bytes)}
+                </span>
+                <span className={filePath}>{f.path}</span>
+              </li>
+            ))}
+          </ul>
+        </dd>
+      </dl>
+      {reason ? <p className={why}>{reason}</p> : null}
+      <div className={answers}>
+        <Button size="S" variant="accent" isPending={pending === 'accept'} isDisabled={pending !== null} onPress={() => answer('accept')}>
+          {APPROVAL_COPY.allow}
+        </Button>
+        <ActionButton size="S" isQuiet isDisabled={pending !== null} onPress={() => answer('decline')}>
+          <Text>{APPROVAL_COPY.decline}</Text>
+        </ActionButton>
+        <span className={spacer} />
+        {target ? <BrowserViewButton target={target} variant="notice" /> : null}
+      </div>
+    </div>
+  );
+}

@@ -67,6 +67,7 @@ export const ptBR: ServicesMcpMessages = {
     library_list: "Listar biblioteca",
     library_show: "Ver item de biblioteca",
     download: "Baixar de link",
+    browser_read: "Ler páginas da web",
   },
   gates: {
     answer: "Respondido diretamente",

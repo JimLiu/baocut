@@ -10,6 +10,7 @@ import {
   Text,
   TextField,
   ToastQueue,
+  ToggleButton,
   Tooltip,
   TooltipTrigger,
   type TextFieldRef,
@@ -25,10 +26,14 @@ import Close from '@react-spectrum/s2/icons/Close';
 import StopProcessing from '@react-spectrum/s2/icons/StopProcessing';
 import Code from '@react-spectrum/s2/icons/Code';
 import Folder from '@react-spectrum/s2/icons/Folder';
+import Comment from '@react-spectrum/s2/icons/Comment';
+import Download from '@react-spectrum/s2/icons/Download';
+import User from '@react-spectrum/s2/icons/User';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { getLocale, type Id } from '@baocut/protocol';
+import { Focusable, useFocusRing } from 'react-aria';
+import { getLocale, newId, type Id } from '@baocut/protocol';
 import { WEB_TAB_COPY as COPY } from '../../copy.ts';
-import type { WebHost, WebTabError, WebTabState } from '../../host.ts';
+import type { WebHost, WebPick, WebTabError, WebTabState } from '../../host.ts';
 import { DEVICE_PRESETS, deviceFrame, type DeviceSize, WEB_SLOW_MS, WEB_ZOOM_STEPS, displayUrl, resolveAddress, webShortcut, zoomStep } from '../../model/web-address.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { PANEL as M } from '../panel-copy.ts';
@@ -40,6 +45,9 @@ import { M as BROWSER } from '../../model/browser-copy.ts';
 import { browserStrip, shareMenuItem } from '../../model/browser.ts';
 import { useBrowser, useBrowserTab } from '../../state/browser-store.ts';
 import { AgentIcon } from '../agent-icon.tsx';
+import { WEB_NOTES_MAX, annotateButton, noteFromPick, webNoteAnchors, webNoteNumber, webNoticeView, webNotesFull, webNotesHere } from '../../model/web-notes.ts';
+import { useDraftWebNoteList, useDraftWebNotes } from '../../state/draft-web-notes-store.ts';
+import { WebNoteCard, WebPickBar, WebPickCard } from './web-notes.tsx';
 import './web-tab.css';
 
 const ZOOM_MIN = Math.min(...WEB_ZOOM_STEPS);
@@ -67,6 +75,9 @@ const toolbar = style({
   borderColor: 'gray-100',
 });
 const addressField = style({ flexGrow: 1, minWidth: 0 });
+// 灰掉的「标注」外面那层壳（`DisabledAnnotate`）：只为了让提示出来，不占地方，键盘聚焦时画焦点环。
+const passThrough = style({ display: 'inline-flex', pointerEvents: 'none' });
+const disabledShell = style({ display: 'inline-flex', borderRadius: 'default', outlineStyle: { default: 'none', isFocusVisible: 'solid' }, outlineColor: 'focus-ring', outlineWidth: 2 });
 const invalidNote = style({ font: 'ui', color: 'negative', paddingX: 16, paddingY: 8, margin: 0, flexShrink: 0 });
 const loadingRow = style({
   display: 'flex',
@@ -200,6 +211,8 @@ const footer = style({
   borderColor: 'gray-100',
 });
 const footerText = style({ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' });
+const noticeText = style({ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' });
+const noticeIcon = iconStyle({ size: 'S', color: 'neutral' });
 
 export interface WebTabProps {
   /**
@@ -219,6 +232,11 @@ export interface WebTabProps {
   onTitleChange?: (title: string) => void;
   /** 这个功能区所属的会话：「···」里的「交给智能体」交给它（docs/design/browser §4）。没有会话时不出现。 */
   conversationId?: Id | null;
+  /**
+   * 这个标签所在的工作区（`workspaceKey`，同输入框草稿的键）：网页标注的草稿挂在它上面（产品设计 §3.2.3「网页标注」）。
+   * 不给时没有「标注」。
+   */
+  book?: string;
 }
 
 /**
@@ -402,6 +420,24 @@ function StartBlock({
   );
 }
 
+/** 灰掉的「标注」：按钮本身收不到悬停和焦点，外面套一层能聚焦的壳挂提示，用户才看得到为什么不能点（同原型）。 */
+function DisabledAnnotate({ tip }: { tip: string }) {
+  const { isFocusVisible, focusProps } = useFocusRing();
+  return (
+    <Focusable>
+      <span {...focusProps} className={disabledShell({ isFocusVisible })} tabIndex={0} role="button" aria-disabled="true" aria-label={`${BROWSER.annotate.button}: ${tip}`}>
+        {/* 灰掉的按钮把鼠标事件吞了（Chromium 不给禁用控件派发），让它透过去，悬停落在壳上。 */}
+        <span className={passThrough}>
+          <ToggleButton isQuiet isDisabled>
+            <Comment />
+            <Text>{BROWSER.annotate.button}</Text>
+          </ToggleButton>
+        </span>
+      </span>
+    </Focusable>
+  );
+}
+
 function IconButton({ label, isDisabled, onPress, children }: { label: string; isDisabled?: boolean; onPress: () => void; children: ReactNode }) {
   // 提示放在上方：下方是原生网页视图，会盖住它。
   return (
@@ -419,7 +455,12 @@ const isWebUrl = (url: string | undefined): url is string => !!url && /^https?:/
 
 type Mode = { kind: 'page' } | { kind: 'start' } | { kind: 'stopped' } | { kind: 'error'; error: WebTabError };
 
-function WebView({ item, active, visible = true, onUrlChange, onTitleChange, conversationId, web }: WebTabProps & { web: WebHost }) {
+/** 原生视图藏起来、在它的位置放截图和卡片时：选中了一个元素（问一句话），或点了页面上的徽标（看这一条）。 */
+type NoteCard =
+  | { kind: 'pick'; pick: WebPick }
+  | { kind: 'note'; noteId: string; still: string; rect: { x: number; y: number; width: number; height: number } };
+
+function WebView({ item, active, visible = true, onUrlChange, onTitleChange, conversationId, book, web }: WebTabProps & { web: WebHost }) {
   const runtime = useRuntime();
   const openOutside = useOpenOutside();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -444,6 +485,7 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
   const [menuOpen, setMenuOpen] = useState(false);
   const [stopped, setStopped] = useState(false);
   const [dismissed, setDismissed] = useState('');
+  const [noteCard, setNoteCard] = useState<NoteCard | null>(null);
   /** 视图正在显示或正在打开的网址：外面改 `item.url` 时据此判断要不要导航。 */
   const target = useRef('');
   const reported = useRef({ url: item.url, title: '' });
@@ -568,7 +610,7 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
         : !hasPage && !item.url && !target.current
           ? { kind: 'start' }
           : { kind: 'page' };
-  const showView = !!viewId && active && visible && !menuOpen && mode.kind === 'page';
+  const showView = !!viewId && active && visible && !menuOpen && mode.kind === 'page' && !noteCard;
 
   // 先报位置再显示：占位块的屏幕矩形（CSS 像素，主窗口不缩放时等于宿主的 DIP）交给宿主。
   useLayoutEffect(() => {
@@ -724,6 +766,75 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
       .finally(() => setControlPending(false));
   };
 
+  // 网页标注（产品设计 §3.3、§3.2.3「网页标注」，docs/design/browser §9）：宿主没有选取能力（旧宿主、Web 端）时整个不出现。
+  const notes = useDraftWebNoteList(book);
+  const pickable = !!(book && web.pickStart && web.pickStop && web.onPick);
+  const annotate = annotateButton({ supported: pickable, url: currentUrl, agentWorking: strip?.action === 'stop' });
+  const picking = !!page?.picking;
+  const togglePick = (on: boolean) => {
+    if (!viewId) return;
+    const call = on ? web.pickStart : web.pickStop;
+    void call?.(viewId).catch((error: Error) => ToastQueue.negative(BROWSER.annotate.failed(error.message), { timeout: 5000 }));
+  };
+  const pickRefs = useRef({ book, item, notes });
+  pickRefs.current = { book, item, notes };
+  useEffect(() => {
+    if (!viewId || !web.onPick) return;
+    return web.onPick((event) => {
+      if (event.id !== viewId) return;
+      if (event.type === 'picked') {
+        // 已经满了、又不是改标过的那几个：点的时候就说，不开卡片让人白写。
+        if (webNotesFull(pickRefs.current.notes, pickRefs.current.item.id, event.pick)) ToastQueue.neutral(BROWSER.annotate.full(WEB_NOTES_MAX), { timeout: 5000 });
+        else setNoteCard({ kind: 'pick', pick: event.pick });
+      } else if (event.reason === 'navigated' || event.reason === 'agent') ToastQueue.neutral(BROWSER.annotate.ended[event.reason], { timeout: 4000 });
+    });
+  }, [web, viewId]);
+  useEffect(() => {
+    if (!viewId || !web.onNoteClick) return;
+    return web.onNoteClick((event) => {
+      if (event.id !== viewId) return;
+      if (!pickRefs.current.notes.some((n) => n.id === event.noteId)) return;
+      setNoteCard({ kind: 'note', noteId: event.noteId, still: event.still, rect: event.rect });
+    });
+  }, [web, viewId]);
+  // 徽标：草稿或标签变了就把这个标签上的全部标注交给宿主（编号按整份草稿数，同输入框上的标签）。
+  const anchors = book && web.notesSet ? webNoteAnchors(notes, item.id) : null;
+  const anchorKey = anchors ? JSON.stringify(anchors) : '';
+  useEffect(() => {
+    if (!viewId || !anchors || !web.notesSet) return;
+    void web.notesSet(viewId, anchors).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [web, viewId, anchorKey]);
+  // 这个标签上那条标注被移除了（输入框上点了 ×、发出去了）：它的卡片跟着关。
+  const cardNote = noteCard?.kind === 'note' ? notes.find((n) => n.id === noteCard.noteId) : undefined;
+  useEffect(() => {
+    if (noteCard?.kind === 'note' && !cardNote) setNoteCard(null);
+  }, [noteCard, cardNote]);
+  const addPicked = (pick: WebPick, text: string) => {
+    const { book: key, item: tab } = pickRefs.current;
+    if (!key) return;
+    const error = useDraftWebNotes.getState().add(key, noteFromPick(pick, tab.id, text, newId('wnote')));
+    if (error === 'full') ToastQueue.neutral(BROWSER.annotate.full(WEB_NOTES_MAX), { timeout: 5000 });
+    setNoteCard(null);
+  };
+
+  // 页面里点出来的普通新标签（§7）：在这个标签后面开一个网页标签并选中它。
+  useEffect(() => {
+    if (!viewId || !web.onNewTab) return;
+    return web.onNewTab((request) => {
+      if (request.id !== viewId) return;
+      const shell = useShell.getState();
+      const id = newId('web');
+      shell.openPane({ kind: 'web', id, url: request.url });
+      shell.movePane(itemKey({ kind: 'web', id, url: '' }), itemKey({ kind: 'web', id: item.id, url: '' }), true);
+    });
+  }, [web, viewId, item.id]);
+
+  const notice = page?.notice && page.notice.serial !== dismissedNotice ? page.notice : null;
+  const download = webNoticeView(notice);
+  const noticeLine = download?.text ?? (notice?.kind === 'popup' ? M.popupBlocked : notice?.kind === 'permission' ? M.permissionBlocked : notice?.kind === 'download' ? M.downloadExternal : null);
+  const child = page?.child && web.childFocus ? page.child : null;
+
   const disabledKeys = [
     ...(share?.disabled ? [share.key] : []),
     ...(!currentUrl ? ['copy', 'external', 'reload', 'force-reload', 'duplicate', 'find'] : []),
@@ -776,6 +887,21 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
         <ActionButton type="submit" isDisabled={!address.trim()}>
           {COPY.go}
         </ActionButton>
+        {annotate ? (
+          // 标注（§9）：和视频的「标记」同一个图标；智能体正在操作时灰掉，提示写着为什么（按「停止」后可以）。
+          // 灰掉时的「为什么」要折两三行，上方放不下会翻到下面被原生网页视图盖住，所以放在按钮左边（下面是智能体那一行，不是网页）。
+          <TooltipTrigger placement={annotate.enabled ? 'top' : 'start'}>
+            {annotate.enabled ? (
+              <ToggleButton isQuiet isSelected={picking} isDisabled={!viewId} aria-label={BROWSER.annotate.button} onChange={togglePick}>
+                <Comment />
+                <Text>{BROWSER.annotate.button}</Text>
+              </ToggleButton>
+            ) : (
+              <DisabledAnnotate tip={annotate.tip} />
+            )}
+            <Tooltip>{annotate.tip}</Tooltip>
+          </TooltipTrigger>
+        ) : null}
         <IconButton label={M.find} isDisabled={!currentUrl} onPress={openFind}><Search /></IconButton>
         <IconButton label={M.device} onPress={() => setDevice(d => d ? null : DEVICE_PRESETS.phone)}><DeviceMultiscreen /></IconButton>
         <MenuTrigger onOpenChange={setMenuOpen}>
@@ -833,10 +959,36 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
       {device && <WebDeviceBar size={device} onChange={setDevice} onClose={() => setDevice(null)} onMenu={setMenuOpen} />}
       {findOpen && <WebFindBar query={findQuery} onQuery={setFindQuery} active={find.active} matches={find.matches}
         focusTick={findFocus} onClose={() => setFindOpen(false)} onStep={forward => { if (viewId && findQuery) web.find(viewId, findQuery, { forward, next: true }); }} />}
-      {page?.notice && page.notice.serial !== dismissedNotice && <div className={loadingRow} role="status">
-        <span>{page.notice.kind === 'popup' ? M.popupBlocked : page.notice.kind === 'download' ? M.downloadExternal : M.permissionBlocked}</span>
-        <ActionButton isQuiet aria-label={M.dismiss} onPress={() => setDismissedNotice(page.notice!.serial)}><Close /></ActionButton>
-      </div>}
+      {/* 卡片打开时横条照样在：截图是横条下面那块视图的大小，横条一收，占位块变高，截图与外框就对不上了。 */}
+      {picking ? <WebPickBar here={webNotesHere(notes, item.id, currentUrl)} onDone={() => togglePick(false)} /> : null}
+      {notice && noticeLine ? (
+        <div className={loadingRow} role="status">
+          {download?.progress ? (
+            <ProgressCircle aria-label={noticeLine} isIndeterminate size="S" />
+          ) : download ? (
+            <Download styles={noticeIcon} />
+          ) : null}
+          <span className={noticeText}>{noticeLine}</span>
+          {download?.reveal ? (
+            <ActionButton size="S" onPress={() => void runtime.host.revealPath(download.reveal!.path)}>
+              {download.reveal.label}
+            </ActionButton>
+          ) : null}
+          <ActionButton isQuiet aria-label={M.dismiss} onPress={() => setDismissedNotice(notice.serial)}>
+            <Close />
+          </ActionButton>
+        </div>
+      ) : null}
+      {child ? (
+        // 页面开着的登录小窗口（§7）：在别的窗口后面时叫回来。
+        <div className={loadingRow} role="status">
+          <User styles={noticeIcon} />
+          <span className={noticeText}>{BROWSER.child(child.host)}</span>
+          <ActionButton size="S" onPress={() => viewId && void web.childFocus?.(viewId)}>
+            {BROWSER.childShow}
+          </ActionButton>
+        </div>
+      ) : null}
       {invalid ? (
         <p className={invalidNote} role="alert">
           {COPY.invalid}
@@ -850,7 +1002,24 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
       ) : null}
       <div className={viewport} ref={stageRef} style={device ? { alignItems: 'center', justifyContent: 'center' } : undefined}>
         {mode.kind === 'page' ? (
-          <div className={placeholder} ref={viewportRef} style={size ? { flex: '0 0 auto', width: size.width, height: size.height } : undefined} />
+          <div className={placeholder} ref={viewportRef} style={size ? { flex: '0 0 auto', width: size.width, height: size.height, position: 'relative' } : { position: 'relative' }}>
+            {noteCard?.kind === 'pick' ? (
+              <WebPickCard pick={noteCard.pick} zoom={zoom} onAdd={(text) => addPicked(noteCard.pick, text)} onCancel={() => setNoteCard(null)} />
+            ) : noteCard?.kind === 'note' && cardNote && book ? (
+              <WebNoteCard
+                note={cardNote}
+                number={webNoteNumber(notes, cardNote.id)}
+                still={noteCard.still}
+                rect={noteCard.rect}
+                zoom={zoom}
+                onRemove={() => {
+                  useDraftWebNotes.getState().remove(book, cardNote.id);
+                  setNoteCard(null);
+                }}
+                onClose={() => setNoteCard(null)}
+              />
+            ) : null}
+          </div>
         ) : (
           <div className={centered}>
             <StateMessage

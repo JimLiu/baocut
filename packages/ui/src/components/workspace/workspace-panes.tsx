@@ -202,6 +202,7 @@ function PaneContent({
           onUrlChange={(url) => setWebUrl(book, item.id, url)}
           onTitleChange={(title) => setWebTitle(item.id, title)}
           conversationId={conversationId}
+          book={book}
         />
       );
     case 'artifact':

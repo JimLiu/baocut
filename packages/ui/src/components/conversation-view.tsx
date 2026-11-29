@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   DEFAULT_AGENT_MODE,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   RpcError,
   newId,
   nowIso,
@@ -30,6 +31,8 @@ import {
   useDraftVideoAnnotations,
   useDraftVideoShots,
 } from '../state/draft-video-annotations-store.ts';
+import { uploadWebNoteShots, useDraftWebNoteList, useDraftWebNotes } from '../state/draft-web-notes-store.ts';
+import { composeWebNotesMessage } from '../model/web-notes.ts';
 import { useContextTag } from '../state/agent-context.ts';
 import { closeConversationFind, openConversationFind, useConversationFind } from '../state/conversation-find-store.ts';
 import { useTimelineItems, useTimelineLoaded } from '../state/timeline-store.ts';
@@ -98,6 +101,8 @@ export function ConversationView({
   const noteVideoId = useContextTag(scope)?.videoId ?? null;
   const videoAnnotations = useDraftVideoAnnotationList(noteVideoId);
   const videoShots = useDraftVideoShots(noteVideoId);
+  // 网页标注的草稿挂在工作区上（会话的工作区键就是会话 id），徽标画在功能区的网页标签里。
+  const webNotes = useDraftWebNoteList(conversationId);
   const [sendingNow, setSendingNow] = useState<Id | null>(null);
 
   useEffect(() => runtime.watchConversation(conversationId), [runtime, conversationId]);
@@ -281,6 +286,7 @@ export function ConversationView({
             : null
         }
         videoAnnotations={noteVideoId ? draftVideoTokenItems(noteVideoId, videoAnnotations, videoShots) : null}
+        webNotes={webNotes.length ? { items: webNotes, onRemove: (id) => useDraftWebNotes.getState().remove(conversationId, id) } : null}
         mentionScope={{ projectId: meta.projectId, conversationId }}
         queue={
           <>
@@ -288,25 +294,36 @@ export function ConversationView({
             <QueuedMessages conversationId={conversationId} sending={sendingNow} onSendNow={(id) => void sendNow(id)} />
           </>
         }
-        onSend={async (input, attachments, skills, { skipProjectBrand }) => {
+        onSend={async (input, attachments, skills, { skipProjectBrand, images }) => {
           // 视频标注（产品设计 §3.2.3）：只带标注、没写话时补一句；发出去（或排进队列）后从草稿里摘掉。
           const draftedVideos = noteVideoId ? (useDraftVideoAnnotations.getState().annotations[noteVideoId] ?? []) : [];
           // 视频标注的截图随这条消息作为附件交出（lite-editor §4.1）：每帧一张，先传上去，标注的 `shot.attachment` 指着它；
           // 传不上去就不发，话与标注都留在输入框里。
           let videoNotes: ReturnType<typeof sentVideoAnnotations>;
+          const draftedWeb = useDraftWebNotes.getState().notes[conversationId] ?? [];
+          let webImages: (string | undefined)[] = [];
           try {
             const shots = noteVideoId
               ? await uploadDraftVideoShots(noteVideoId, draftedVideos, (file) => runtime.uploadAttachment(file))
               : { attachments: [], attachmentOf: () => undefined };
             videoNotes = sentVideoAnnotations(draftedVideos, shots.attachmentOf);
             attachments = [...attachments, ...shots.attachments];
+            // 网页标注（§3.2.3「网页标注」）：每条的元素截图作为附件「网页标注 N.png」，给智能体的那一段接在正文后面。
+            // Agent 不收图片时只带文字。
+            if (draftedWeb.length && images) {
+              const web = await uploadWebNoteShots(draftedWeb, MAX_ATTACHMENTS_PER_MESSAGE - attachments.length, (file) => runtime.uploadAttachment(file));
+              attachments = [...attachments, ...web.attachments];
+              webImages = web.images;
+            }
           } catch (error) {
             ToastQueue.negative(sendFailureMessage(error), { timeout: 5000 });
             return false;
           }
-          const text = input || (videoNotes.length ? VIDEO_NOTES.message : '');
+          const said = input || (videoNotes.length ? VIDEO_NOTES.message : '');
+          const text = draftedWeb.length ? composeWebNotesMessage(said, draftedWeb, webImages) : said;
           const sentNotes = () => {
             if (noteVideoId) useDraftVideoAnnotations.getState().sent(noteVideoId, draftedVideos.map((n) => n.id));
+            if (draftedWeb.length) useDraftWebNotes.getState().sent(conversationId, draftedWeb.map((n) => n.id));
           };
           // 前面还有排队的：排到最后，保持先后；会话空着就先发队首那一条。
           if (busy || useShell.getState().queues[conversationId]?.length) {

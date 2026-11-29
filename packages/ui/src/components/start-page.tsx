@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { DEFAULT_AGENT_MODE, type Id } from '@baocut/protocol';
+import { DEFAULT_AGENT_MODE, MAX_ATTACHMENTS_PER_MESSAGE, type Id } from '@baocut/protocol';
 import { ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { S } from './shell-copy.ts';
@@ -57,6 +57,8 @@ import { useTemplateCatalogLoader } from './start/use-templates.ts';
 import { useEditorReference } from './use-editor-reference.ts';
 import { focusPromptEnd } from './use-prompt-value.ts';
 import { useNarrow } from './use-narrow.ts';
+import { uploadWebNoteShots, useDraftWebNoteList, useDraftWebNotes } from '../state/draft-web-notes-store.ts';
+import { composeWebNotesMessage } from '../model/web-notes.ts';
 
 // 标题和输入框是这一页唯一的主角：一栏最宽 760，内容不满一屏时整块在视口里居中（上下 auto），模板网格超出一屏时照常滚动。
 const page = style({ display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, overflowY: 'auto' });
@@ -100,6 +102,8 @@ export function StartPage({ projectId: routeProjectId }: { projectId: string | n
   const lastTarget = useHomeMemory((s) => s.target);
   const go = useShell((s) => s.go);
   const draftKey = startDraftKey(routeProjectId);
+  // 网页标注的草稿挂在工作区上：起始页的工作区键就是这个草稿键（`workspaceKey(null, projectId)`）。
+  const webNotes = useDraftWebNoteList(draftKey);
   // 新会话的访问模式：草稿上选过的，否则设置里的默认（`agent.defaultAccessMode`，记着上次在这里选的）。
   const draftMode = useShell((s) => s.draftAccessModes[draftKey]);
   const defaultMode = useSetting('agent.defaultAccessMode');
@@ -241,6 +245,7 @@ export function StartPage({ projectId: routeProjectId }: { projectId: string | n
     useDraftImages.getState().move(draftKey, to);
     useDraftSkills.getState().move(draftKey, to);
     useStartBrief.getState().move(draftKey, to);
+    useDraftWebNotes.getState().move(draftKey, to);
     const mode = shell.draftAccessModes[draftKey];
     if (mode) {
       shell.setDraftAccessMode(to, mode);
@@ -313,6 +318,7 @@ export function StartPage({ projectId: routeProjectId }: { projectId: string | n
           reference={editor.reference}
           placeholder={brief.template ? HOME_COPY.templatePlaceholder : HOME_COPY.placeholder}
           mentionScope={{ projectId, conversationId: null }}
+          webNotes={webNotes.length ? { items: webNotes, onRemove: (id) => useDraftWebNotes.getState().remove(draftKey, id) } : null}
           start={{
             tokens: (
               <BriefTokens
@@ -338,7 +344,7 @@ export function StartPage({ projectId: routeProjectId }: { projectId: string | n
               onPick: pickRecent,
             },
           }}
-          onSend={async (raw, attachments, skills, { skipProjectBrand }) => {
+          onSend={async (raw, attachments, skills, { skipProjectBrand, images }) => {
             // 素材在发出去时写进这条消息（原型 `AgentHero` 的 brief），没填的待填项写成「[label]」（规范 §5.5，homeBrief）；挂着的场景模板与点选的 skill 只传标识，
             // 简报引导、模板正文与 SKILL.md 由 Runtime 拼给智能体（模板包规范 §5.2、产品设计 §6.9），
             // 会话里的消息另带「模板：标题」「Skill：名称」的标记。
@@ -348,10 +354,26 @@ export function StartPage({ projectId: routeProjectId }: { projectId: string | n
             // 「转录并翻译」填的目标语言记下来，下次点这条快捷开始直接沿用（认不出那句话就不记）。
             const target = starterTarget(raw);
             if (target) useHomeMemory.getState().setTarget(target);
-            const text = homeBrief(raw, {
+            const said = homeBrief(raw, {
               images: attachments.length,
               materials: brief.materials.map((m) => m.path),
             });
+            // 网页标注（产品设计 §3.2.3「网页标注」）：元素截图作为附件，给智能体的那一段接在正文后面；传不上去就不发。
+            const draftedWeb = useDraftWebNotes.getState().notes[draftKey] ?? [];
+            let text = said;
+            if (draftedWeb.length) {
+              try {
+                // Agent 不收图片时只带文字。
+                const web = images
+                  ? await uploadWebNoteShots(draftedWeb, MAX_ATTACHMENTS_PER_MESSAGE - attachments.length, (file) => runtime.uploadAttachment(file))
+                  : { attachments: [], images: [] };
+                attachments = [...attachments, ...web.attachments];
+                text = composeWebNotesMessage(said, draftedWeb, web.images);
+              } catch (error) {
+                ToastQueue.negative(sendFailureMessage(error), { timeout: 5000 });
+                return false;
+              }
+            }
             let conversationId: string | null = null;
             try {
               // 只传草稿上选过的；没选的由 Runtime 按偏好给（默认 Agent、它的默认模型与强度）。
@@ -386,15 +408,17 @@ export function StartPage({ projectId: routeProjectId }: { projectId: string | n
                 { skipProjectBrand },
               );
               editor.reset();
+              if (draftedWeb.length) useDraftWebNotes.getState().sent(draftKey, draftedWeb.map((n) => n.id));
               return true;
             } catch (error) {
               ToastQueue.negative(sendFailureMessage(error), { timeout: 5000 });
               // 会话已经建好：把整段话（含设置与素材）、图片与点选的 skill 放回那个会话的输入框，不吞掉用户的输入。
               // 场景模板挂不到会话的输入框上（那里没有模板），这一次的模板随之丢掉。
               if (conversationId) {
-                useShell.getState().setDraft(conversationId, text);
+                useShell.getState().setDraft(conversationId, said);
                 useDraftImages.getState().move(draftKey, conversationId);
                 useDraftSkills.getState().move(draftKey, conversationId);
+                useDraftWebNotes.getState().move(draftKey, conversationId);
                 return true;
               }
               // 会话没建成：输入框放回原话，模板、设置与素材还留在起始页上。

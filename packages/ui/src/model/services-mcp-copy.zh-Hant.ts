@@ -66,6 +66,7 @@ export const zhHant: ServicesMcpMessages = {
     library_list: '列出資料庫',
     library_show: '查看資料庫項目',
     download: '從連結下載',
+    browser_read: '讀取網頁',
   },
   gates: {
     answer: '直接回應',

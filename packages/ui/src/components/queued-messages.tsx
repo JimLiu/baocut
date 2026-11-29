@@ -12,6 +12,7 @@ import { editQueuedMessage, removeQueuedMessage, type QueuedMessage } from '../m
 import { useShell } from '../state/shell-store.ts';
 import { skillNameById } from '../model/agent-skills.ts';
 import { useSkills } from '../state/skills-store.ts';
+import { parseWebNotesMessage, withWebNotesBody } from '../model/web-notes.ts';
 
 const EMPTY: QueuedMessage[] = [];
 
@@ -68,7 +69,9 @@ export function QueuedMessages({
 
   const save = () => {
     if (!editing) return;
-    setQueue(conversationId, (q) => editQueuedMessage(q, editing.id, editing.text));
+    setQueue(conversationId, (q) =>
+      editQueuedMessage(q, editing.id, withWebNotesBody(q.find((m) => m.id === editing.id)?.text ?? '', editing.text)),
+    );
     setEditing(null);
   };
 
@@ -102,8 +105,8 @@ export function QueuedMessages({
               </div>
             ) : (
               <>
-                <span className={textCell} title={message.text}>
-                  {message.text}
+                <span className={textCell} title={parseWebNotesMessage(message.text).body}>
+                  {parseWebNotesMessage(message.text).body}
                 </span>
                 {message.attachments.length ? (
                   <span className={meta}>
@@ -117,7 +120,7 @@ export function QueuedMessages({
                     {SKILL_COPY.token(skillNameById(skills, skill.id))}
                   </span>
                 ))}
-                <ActionButton isQuiet size="S" aria-label={QUEUE_COPY.edit} onPress={() => setEditing({ id: message.id, text: message.text })}>
+                <ActionButton isQuiet size="S" aria-label={QUEUE_COPY.edit} onPress={() => setEditing({ id: message.id, text: parseWebNotesMessage(message.text).body })}>
                   <Edit />
                 </ActionButton>
                 <ActionButton

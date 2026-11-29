@@ -66,6 +66,7 @@ export const ko: ServicesMcpMessages = {
     library_list: '라이브러리 목록',
     library_show: '라이브러리 항목 보기',
     download: '링크에서 다운로드',
+    browser_read: '웹 페이지 읽기',
   },
   gates: {
     answer: '바로 응답',
