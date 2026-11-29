@@ -59,6 +59,8 @@ export interface FakePageScripts {
   barrier?: () => string | null;
   /** `wait` 看到的正文。 */
   waitText?: () => string;
+  /** 转 Markdown 的脚本：没给时抛错（`read` 退回纯文本）；返回 `null` 或空文字也退回。 */
+  markdown?: () => { text: string; truncated: boolean; root: string } | null;
 }
 
 export type FakeInput = { type: string; keyCode: string; modifiers?: string[] };
@@ -171,6 +173,10 @@ export class FakePage extends EventEmitter {
 
   async executeJavaScriptInIsolatedWorld(_world: number, scripts: { code: string }[]): Promise<unknown> {
     const code = scripts[0]?.code ?? '';
+    if (code.includes('baocut:markdown')) {
+      if (!this.scripts.markdown) throw new Error('markdown not scripted');
+      return this.scripts.markdown();
+    }
     if (code.includes('readyState')) return this.scripts.probe?.() ?? { state: 'complete', length: 10 };
     if (code.includes("querySelector('main')")) return this.scripts.text?.() ?? 'Page text';
     if (code.includes('challenge')) return this.scripts.barrier?.() ?? null;

@@ -106,6 +106,19 @@ describe('BrowserAutomation read', () => {
     expect(tabs.painted).toContain(id);
   });
 
+  it('returns Markdown with format markdown, and plain text without format when the conversion throws or is empty', async () => {
+    const { tabs, automation, signal } = setup();
+    const id = tabs.add(agent);
+    const page = tabs.page(id);
+    page.scripts = { text: () => 'Plain text', markdown: () => ({ text: '# Title\n\nBody', truncated: false, root: 'main' }) };
+    const md = (await automation.handle(req('read', { tab: id }), signal)) as { result: Record<string, unknown> };
+    expect(md.result).toEqual({ url: 'https://example.com/', title: 'Existing', text: '# Title\n\nBody', format: 'markdown' });
+    page.scripts = { text: () => 'Plain text', markdown: () => ({ text: '  ', truncated: false, root: 'body' }) };
+    expect(((await automation.handle(req('read', { tab: id }), signal)) as { result: Record<string, unknown> }).result).toEqual({ url: 'https://example.com/', title: 'Existing', text: 'Plain text' });
+    page.scripts = { text: () => 'Plain text' };
+    expect(((await automation.handle(req('read', { tab: id }), signal)) as { result: Record<string, unknown> }).result).toEqual({ url: 'https://example.com/', title: 'Existing', text: 'Plain text' });
+  });
+
   it('marks partial when the page never settles', async () => {
     const { tabs, automation, signal } = setup();
     const id = tabs.add(agent);

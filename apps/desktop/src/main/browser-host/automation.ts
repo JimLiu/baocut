@@ -45,6 +45,7 @@ import {
 } from './actions.ts';
 import { AbortedError, NoFrameError, SerialQueue, TimeoutError, captureShot, elementRect, isBlankBitmap, sleep, throwIfAborted, withTimeout, type CaptureOptions, type FrameImage } from './capture.ts';
 import { DialogWatch, type ActionScope } from './dialogs.ts';
+import { MARKDOWN_SCRIPT, type MarkdownResult } from './markdown.ts';
 import { RefTable, domFacts, fingerprintMatches, renderSnapshot, type AXNode, type DomNode } from './snapshot.ts';
 
 /**
@@ -469,16 +470,29 @@ export class BrowserAutomation {
     }
     const maxMs = Math.max(this.#options.pollMs, Math.min(this.#options.readMaxMs, timeoutMs - 8_000));
     let partial = !(await this.#waitContent(wc, maxMs, signal));
+    // 先转 Markdown（§6）；脚本出错或转出来是空的，退回纯文本、不带 `format`。
     let text = '';
+    let markdown = false;
     try {
-      text = String((await this.#evaluate<string>(wc, EXTRACT_SCRIPT)) ?? '');
+      const converted = await this.#evaluate<MarkdownResult | null>(wc, MARKDOWN_SCRIPT);
+      if (converted && typeof converted.text === 'string' && converted.text.trim()) {
+        text = converted.text;
+        markdown = true;
+      }
     } catch (error) {
       if (!this.#tabs.contents(tab)) throw error;
-      partial = true;
+    }
+    if (!markdown) {
+      try {
+        text = String((await this.#evaluate<string>(wc, EXTRACT_SCRIPT)) ?? '');
+      } catch (error) {
+        if (!this.#tabs.contents(tab)) throw error;
+        partial = true;
+      }
     }
     if (text.length > MAX_TEXT_CHARS) text = text.slice(0, MAX_TEXT_CHARS);
     const barrier = await this.#barrier(tab, wc);
-    return { url: wc.getURL(), title: wc.getTitle(), text, ...(partial ? { partial: true } : {}), ...(barrier ? { barrier } : {}) };
+    return { url: wc.getURL(), title: wc.getTitle(), text, ...(markdown ? { format: 'markdown' as const } : {}), ...(partial ? { partial: true } : {}), ...(barrier ? { barrier } : {}) };
   }
 
   /**
