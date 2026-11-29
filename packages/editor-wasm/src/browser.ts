@@ -61,6 +61,7 @@ export const {
   templateBox,
   templateHit,
   captionSceneSummary,
+  agentAlign,
 } = semanticsApi(editorSemantics);
 
 /** 与 Node 一侧同名，浏览器里没有文件路径。 */

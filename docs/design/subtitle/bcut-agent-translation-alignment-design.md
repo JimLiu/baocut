@@ -1,6 +1,6 @@
 # 智能体自译的整体通读与分段对齐
 
-状态：**已定方案 C，未实施**（2026-11-29 提出并选定；§8 其余事项待评审）。
+状态：**已定方案 C，§7 第 1 步已实施**（2026-11-29 提出并选定，同日实施第 1 步；§8 其余事项待评审）。
 
 范围：会话里的智能体自己翻译视频转写（`agentTranslate`，[架构设计 §3.5](../../architecture/architecture-design.md#35-工具目录) 的 `documents_read` translateTo）这条路，从读句子、写译文到建字幕层。翻译流程（`translate`，[架构设计 §7.9](../../architecture/architecture-design.md#79-没有-task-的-job-与固定流程)）的行为不变。
 
@@ -118,7 +118,10 @@ interface TranslationBrief {
   `alignment: { basis: 'natural', correspondence: 'block', blocks, sourceWordIds, textHash, split: { mode: 'many-to-one', wordAnchored: true, aligner: 'agent-lines+anchor/1', pieces } }`。
 - 这一串步骤由 `speech-doc` 的同一套函数完成（翻译流程里接受 `FusionDraft.lines` 的那条路），经 `editor-wasm` 新增一个入口调用；Runtime 不另写解析器。
 - `alignDraft` 不进文档：处理完就从单元上去掉。没带它的单元仍按现状补句级对齐。
-- 块数超过阅读预算（单调块合不到预算以内）时不改写译文，按现有的块内拆分（`llm-lines+split/1`）处理，还不行就落句级，计入回执。
+- 块数超过阅读预算（单调块合不到预算以内）时不改写译文，按现有的块内拆分处理（落成的写 `agent-lines+split/1`），还不行就落句级，计入回执。
+- 已有译文可以只补草稿：`patchDocument` 改 `["units", {id}, "alignDraft"]`。Runtime 按译文当前版本里这个单元的译文验收（同一笔前面改了它的 `naturalText` 时按改后的），换成改 `alignment`（格式化后的译文与原来不同时另加改 `naturalText`）的修改；没落成时去掉这条修改，一笔只剩它时留一条把 `alignment` 写回原值的修改（引擎不收空补丁）。
+
+实施（第 1 步）：核心入口是 `speech-doc` 的 [`agent_align::align_agent_drafts`](../../../crates/speech-doc/src/engines/agent_align.rs)，它把每句草稿当作 `FusionDraft.lines` 交给 `run_align_drafts_only`，与翻译流程走同一条 `accept_fused_drafts`，只是没有补做的载体轮（没有模型可调）；`editor-wasm` 的入口是 `bc_agent_align`（TypeScript 的 `agentAlign`），输入转写正文与单元，输出 v3 的 `alignment` 或 `issue`；Runtime 的处理在 [`translation-alignment.ts`](../../../packages/runtime-core/src/agent-tools/translation-alignment.ts)。`brief` 的双语锚（§4.2）入口已经收 `anchors`，Runtime 等 `brief` 字段（第 3 步）落地后再传。
 
 ### 4.5 回执与补做
 
@@ -131,12 +134,13 @@ alignment?: {
   issues: Array<{
     unitId: Id;
     sourceSentenceId: Id;
-    code: 'syntax' | 'text-mismatch' | 'anchor-unresolved' | 'anchor-ambiguous' | 'over-budget';
+    code: 'syntax' | 'text-mismatch' | 'anchor-unresolved' | 'anchor-ambiguous' | 'no-usable-cut' | 'over-budget';
     message: string;                 // 给模型看的英文，指出哪一块、哪个引用
   }>;
 };
 ```
 
+- `code` 的意思：`syntax` 草稿不合 `lines/1` 的写法（含智能体不该写的 `~` 改写）；`text-mismatch` 块正文拼起来不是 `naturalText`，或句子不在转写里；`anchor-unresolved` 某块的首尾引用在这句的原词里找不到（`|?|` 也算）；`anchor-ambiguous` 引用在句里匹配到不止一处；`no-usable-cut` 块都定位了，但没有一处块缝落在译文能切的地方；`over-budget` 块内再拆一次仍超出阅读预算，要把块标得更多、更短。核对不上（指纹不同、单元过期、转写读不到）而没验收的单元计入 `sentenceLevel`，不进 `issues`。
 - 智能体对 `issues` 里的句子用 `patchDocument` 重写一次（只换 `alignDraft`，`naturalText` 不变也可以重写），第二次还失败就留句级。
 - 落成句级不算没做完：回合结束的「没做完」检查（[架构设计 §3.2](../../architecture/architecture-design.md#32-taskcontract)）不因此叫醒智能体。交付报告里写明句级的句数。
 

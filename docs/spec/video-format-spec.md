@@ -2018,7 +2018,7 @@ interface AlignmentSplit {
   mode: 'independent' | 'many-to-one' | 'one-to-one';
   wordAnchored: boolean;
   correspondence?: 'block' | 'sentence';   // 写入方明写的粒度；没有时由 mode 推出
-  aligner?: string;                        // 对齐边的来源，如 'deterministic/1'
+  aligner?: string;                        // 对齐边的来源，如 'deterministic/1'；`lines/1` 块草稿落成的见下
   pieces: Array<{ text: string; from?: number; to?: number }>;   // 非空；from ≤ to
   legacy?: { crossing?: true; cueIds?: Id[] };                  // 旧项目留下的，只为无损导入保存
 }
@@ -2027,6 +2027,7 @@ interface AlignmentSplit {
 - 对齐块在源侧覆盖连续的词区间，在目标侧覆盖连续的文本区间；块与块之间单调，块内允许多对多。
 - 展示上的切分只能落在块的边界上。语序交叉时优先合并块；确实存在显示预算问题时才提出 `displayRewrite`，它不得覆盖 `naturalText`。
 - 缺少对齐时允许明确的句级降级（`correspondence: 'sentence'`）；不允许输出虚假的逐词同步。没有块的句级对齐写成 `{ basis: 'natural', correspondence: 'sentence', blocks: [], sourceWordIds: <源句的可见词>, textHash }`；智能体经 `edits_apply` 写入的单元 `alignment` 为 null 时，Runtime 按源句补成这样（架构设计 §3.5）。
+- `aligner` 是来源的记录，读取方不按它分支。`lines/1` 块草稿（首尾锚词块）落成的块对齐写 `<来源>-lines+anchor/1`，块太长、在块内再拆一次才放进阅读预算的写 `<来源>-lines+split/1`；来源是 `llm`（翻译流程里配置的模型写的草稿）或 `agent`（会话里的智能体写入时附的 `alignDraft`，Runtime 验收，架构设计 §3.5）。
 - 字符区间用 Unicode code point 索引，禁止在 grapheme cluster 内部切分。界面的 UTF-16 偏移必须经过转换。
 - 中文不假设空格等于词边界。标点与空格的规范化规则必须版本化，并由引擎共享。
 - 对齐块表达语义对应，不等于目标语言实际的发音时间。

@@ -4,6 +4,7 @@
 //! 重试退避的 sleep 由宿主闭包注入。全部引擎逻辑可用 [`crate::llm::FakeLlm`]
 //! 离线测试。
 
+pub mod agent_align;
 pub mod align;
 pub mod brief;
 pub mod broll;

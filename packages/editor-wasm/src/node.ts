@@ -84,4 +84,5 @@ export const {
   templateBox,
   templateHit,
   captionSceneSummary,
+  agentAlign,
 } = semanticsApi(editorSemantics);

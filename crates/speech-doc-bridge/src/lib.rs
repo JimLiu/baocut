@@ -13,6 +13,8 @@ mod speech;
 pub mod time;
 mod translation;
 
+pub use translation::unit_alignment;
+
 use std::fmt;
 
 use editor_semantics::MediaTime;

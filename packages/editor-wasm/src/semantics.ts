@@ -6,7 +6,8 @@
  * - 已有转写的识别说话人（架构设计 §6.6）：声纹区分的结果做成提案、确认后应用（字幕与翻译核心的说话人应用）；
  * - 来源自带章节（架构设计 §3.5、§7.9）：平台的 `chapters[]`、简介里的时间戳大纲或显式大纲，吸附到转写的段落、句子起点；
  * - 模板层（视频格式规范 §3.17）：目录、新建一层、定义与实例互换、画幅锁与字幕避让、版面框几何与命中；
- * - 模板字幕样式的场景摘要（视频格式规范 §5.6「模板调整与来源」）：调整页、样式库的效果标签与适配判定只读它。
+ * - 模板字幕样式的场景摘要（视频格式规范 §5.6「模板调整与来源」）：调整页、样式库的效果标签与适配判定只读它；
+ * - 智能体自译写入时附带的块草稿（`alignDraft`，智能体自译对齐设计 §4.4）：与翻译流程接受 `lines/1` 草稿同一条验收路径。
  *
  * 实例化是同步的（WASM 不到 1 MB，浏览器主线程同步编译的上限是 8 MB），所以调用方可以在渲染里直接调。
  * 载入字节的方式按环境分开：`node.ts` 从文件读，`browser.ts` 由 Vite 内联；两边导出同一组函数。
@@ -398,6 +399,38 @@ export interface SfxRecipe {
   seconds: number;
 }
 
+/** 一个带块草稿的译文单元。`alignDraft` 是 `lines/1` 的一行（`|首..尾|正文…`，行首序号可省）。 */
+export interface AgentAlignUnit {
+  unitId: string;
+  sourceSentenceId: string;
+  naturalText: string;
+  alignDraft: string;
+}
+
+export interface AgentAlignInput {
+  /** 译文的源转写（`baocut.speech/1` 正文）。 */
+  speech: unknown;
+  /** 转写的语言（文档记录的 `language`）。 */
+  sourceLanguage?: string;
+  targetLanguage: string;
+  units: readonly AgentAlignUnit[];
+  /** 双语术语锚：源与译文在一句里各只出现一次时必须落在同一片。 */
+  anchors?: ReadonlyArray<{ source: string; target: string }>;
+}
+
+/** 块草稿没能落成块对齐的原因（闭集）。 */
+export type AgentAlignIssueCode = 'syntax' | 'text-mismatch' | 'anchor-unresolved' | 'anchor-ambiguous' | 'no-usable-cut' | 'over-budget';
+
+export interface AgentAlignUnitResult {
+  unitId: string;
+  /** 按目标语格式化之后的译文：块对齐按它算，写回时替换 `naturalText`。 */
+  naturalText: string;
+  /** 落成的块对齐（`baocut.translation/2` 的 `alignment`）；null 时调用方给句级对应。 */
+  alignment: Record<string, unknown> | null;
+  /** 没落成的原因，`message` 是给智能体看的英文。译文一行放得下、不用切时没有。 */
+  issue?: { code: AgentAlignIssueCode; message: string };
+}
+
 /** WASM 拒绝的输入：`INVALID_SPEECH`（转写正文不合格式）、`INVALID_INPUT`（输入不是约定的形状）、`INVALID_PROPOSAL`（说话人提案与正文对不上）。 */
 export class EditorWasmError extends Error {
   readonly code: string;
@@ -521,6 +554,7 @@ interface Exports {
   bc_template_box(ptr: number, len: number): number;
   bc_template_hit(ptr: number, len: number): number;
   bc_caption_scene_summary(ptr: number, len: number): number;
+  bc_agent_align(ptr: number, len: number): number;
   bc_output_ptr(): number;
   bc_output_len(): number;
 }
@@ -699,6 +733,14 @@ export class EditorSemantics {
     return this.call('bc_caption_scene_summary', canvas ? { body, canvas: { width: canvas.width, height: canvas.height } } : { body });
   }
 
+  /**
+   * 验收智能体写入时附带的块草稿（不调模型）：结果与 `units` 一一对应。正文不合格式时抛 `EditorWasmError`（`INVALID_SPEECH`）；
+   * 草稿本身的问题不抛，写在各单元的 `issue` 里。
+   */
+  agentAlign(input: AgentAlignInput): AgentAlignUnitResult[] {
+    return this.call<{ units: AgentAlignUnitResult[] }>('bc_agent_align', input).units;
+  }
+
   private ranges: EngineRanges | undefined;
   private presets: ElementPresets | undefined;
 
@@ -763,5 +805,6 @@ export function semanticsApi(get: () => EditorSemantics) {
     templateHit: (doc: TemplateDocLike, x: number, y: number): string | null => get().templateHit(doc, x, y),
     captionSceneSummary: (body: unknown, canvas?: { width: number; height: number }): CaptionSceneSummary =>
       get().captionSceneSummary(body, canvas),
+    agentAlign: (input: AgentAlignInput): AgentAlignUnitResult[] => get().agentAlign(input),
   };
 }

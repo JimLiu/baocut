@@ -1162,6 +1162,7 @@ export class VideoTools implements ToolSet {
     return {
       ...submitted.digest,
       ...(submitted.filledAlignments ? { filledAlignments: submitted.filledAlignments } : {}),
+      ...(submitted.alignment ? { alignment: submitted.alignment } : {}),
       ...(submitted.syncedCaptions ? { syncedCaptions: submitted.syncedCaptions } : {}),
       ...(submitted.keptCaptionCues.length ? { keptCaptionCues: submitted.keptCaptionCues } : {}),
       ...(submitted.translationCoverage.length ? { translationCoverage: submitted.translationCoverage } : {}),
@@ -1269,7 +1270,7 @@ export class VideoTools implements ToolSet {
     // 字幕的样式补丁（setCaptionStyle 的 style）展开成写样式文档与挂样式的操作。
     await expandCaptionStyles(operations, current, readBody);
     // 智能体写的译文：alignment 为 null 或缺字段的单元按句子补上句级对齐（视频格式规范 §5.3）。
-    const filledAlignments = await fillTranslationAlignments(operations, documents, readBody);
+    const { filled: filledAlignments, alignment } = await fillTranslationAlignments(operations, documents, readBody);
     // 改了已有的译文：从它生成的字幕层在同一笔里换掉改过的几句的字幕条。
     const translated = await syncTranslationCaptions(operations, documents, readBody);
     // 改了转写的词文本：从它生成的原文字幕层在同一笔里跟着改字，手改过的句子不动（报在 keptCaptionCues）。
@@ -1297,7 +1298,7 @@ export class VideoTools implements ToolSet {
       this.#scope.translationWritten?.(access, { videoId: opened.ref.videoId, sourceDocumentId, language, documentId: written.documentId, coverage });
       if (coverage && written.documentId && coverage.covered < coverage.total) translationCoverage.push({ documentId: written.documentId, language, ...coverage });
     }
-    return { result, digest: this.#receipt(opened, result, access), filledAlignments, syncedCaptions, keptCaptionCues, translationCoverage };
+    return { result, digest: this.#receipt(opened, result, access), filledAlignments, alignment, syncedCaptions, keptCaptionCues, translationCoverage };
   }
 
   /**
@@ -1631,6 +1632,7 @@ export class VideoTools implements ToolSet {
       documentId: submitted.result.receipt.refs?.[PUT_DOCUMENT_REF] ?? args.document ?? null,
       ...(imported ? { imported: imported.imported } : {}),
       ...(submitted.filledAlignments ? { filledAlignments: submitted.filledAlignments } : {}),
+      ...(submitted.alignment ? { alignment: submitted.alignment } : {}),
       ...(submitted.syncedCaptions ? { syncedCaptions: submitted.syncedCaptions } : {}),
       ...(submitted.keptCaptionCues.length ? { keptCaptionCues: submitted.keptCaptionCues } : {}),
       ...(submitted.translationCoverage.length ? { translationCoverage: submitted.translationCoverage } : {}),

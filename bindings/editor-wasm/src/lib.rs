@@ -23,7 +23,9 @@
 //! - `bc_audio_analysis` / `bc_audio_sheet` / `bc_sfx_render` / `bc_sfx_recipes`：音频的逐帧特征与节拍、听音表、程序化音效，见 [`audio`]（前三个的输入或输出是二进制）。
 //! - `bc_template_*`：模板层的目录、新建一层、定义与实例互换、派生量、版面框几何与命中，见 [`templates`]。
 //! - `bc_caption_scene_summary`：模板字幕样式的场景摘要（颜色及用途、字体、词标签、可调项），见 [`caption_styles`]。
+//! - `bc_agent_align`：智能体自译写入时附带的块草稿（`alignDraft`）的验收，见 [`agent_align`]。
 
+pub mod agent_align;
 pub mod audio;
 pub mod caption_styles;
 pub mod presets;
@@ -184,6 +186,7 @@ export! {
     bc_template_box => templates::template_box;
     bc_template_hit => templates::template_hit;
     bc_caption_scene_summary => caption_styles::caption_scene_summary;
+    bc_agent_align => agent_align::agent_align;
 }
 
 export! {

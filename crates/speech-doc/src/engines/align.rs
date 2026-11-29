@@ -72,6 +72,11 @@ pub const LLM_LINES_ALIGNER_TAG: &str = "llm-lines+anchor/1";
 /// 被切的块内源时间按比例，其余块仍是模型证据。单独成一个标识，统计时不与
 /// 全证据条目混在一起。
 pub const LLM_LINES_SPLIT_ALIGNER_TAG: &str = "llm-lines+split/1";
+/// 智能体自译写入时附带的块草稿（`alignDraft`，智能体自译对齐设计 §4.4）落成的条目：与
+/// [`LLM_LINES_ALIGNER_TAG`] 同一条验收路径，只是答案出自对话里的智能体而不是翻译流程的模型调用。
+pub const AGENT_LINES_ALIGNER_TAG: &str = "agent-lines+anchor/1";
+/// 同上，块内再切一刀落成的条目（对应 [`LLM_LINES_SPLIT_ALIGNER_TAG`]）。
+pub const AGENT_LINES_SPLIT_ALIGNER_TAG: &str = "agent-lines+split/1";
 /// 表格载体（`align-table/1`）条目的来源标识。
 pub const TABLE_ALIGNER_TAG: &str = "llm-table/1";
 /// 单调化显示改写写入 `transDisplay.basis` 的标识。
@@ -565,10 +570,10 @@ struct PairedBaseline {
     previous_aligner: Option<String>,
 }
 
-/// `aligner` 标签是否出自模型答案（`llm-*`）。`deterministic/1`、`anchor/1`
-/// 与没有标签的旧条目都算模型缺席。
+/// `aligner` 标签是否出自模型答案（翻译流程的 `llm-*`、智能体块草稿的 `agent-*`）。
+/// `deterministic/1`、`anchor/1` 与没有标签的旧条目都算模型缺席。
 fn model_backed_aligner(aligner: Option<&str>) -> bool {
-    aligner.is_some_and(|tag| tag.starts_with("llm-"))
+    aligner.is_some_and(|tag| tag.starts_with("llm-") || tag.starts_with("agent-"))
 }
 
 fn paired_prompt_instructions(
@@ -763,6 +768,36 @@ pub struct AlignOutcome {
     pub row_repair: RowRepairOutcome,
     /// advisory 违例，不阻塞。
     pub violations: Vec<String>,
+    /// 只验收草稿（[`run_align_drafts_only`]）时没能落成块对齐的草稿，逐句一条；
+    /// 有模型调用的路径恒为空（那些句子交给 dedicated 轮）。
+    pub draft_issues: Vec<DraftIssue>,
+}
+
+/// 一句块草稿为什么没能落成块对齐（智能体自译对齐设计 §4.5）。`message` 是给写草稿的
+/// 智能体看的英文，指出哪一块、哪个引用。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftIssue {
+    pub sentence_id: String,
+    pub code: DraftIssueCode,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DraftIssueCode {
+    /// 不是一条合法的 `lines/1` 行，或带了改写标记 `~`。
+    Syntax,
+    /// 各块正文拼起来（规范化之后）不等于这句的译文。
+    TextMismatch,
+    /// 某个首尾引用在这句的源词里找不到。
+    AnchorUnresolved,
+    /// 某个首尾引用在这句里有不止一处、联合定位也分不开。
+    AnchorAmbiguous,
+    /// 引用都定位了，但没有一个块缝落在译文可以切开的位置上。
+    NoUsableCut,
+    /// 块内再切一刀之后仍有一块超过阅读预算。
+    OverBudget,
 }
 
 impl Default for AlignOutcome {
@@ -778,6 +813,7 @@ impl Default for AlignOutcome {
             rows_merged: 0,
             row_repair: RowRepairOutcome::default(),
             violations: Vec::new(),
+            draft_issues: Vec::new(),
         }
     }
 }
@@ -1211,7 +1247,7 @@ pub fn run_align(
 ) -> Result<AlignOutcome, LlmError> {
     run_align_with_projection(
         doc,
-        llm,
+        Some(ModelCarriers(llm)),
         options,
         None,
         &FusionDrafts::new(),
@@ -1234,7 +1270,7 @@ pub fn run_align_with_artifacts(
 ) -> Result<AlignOutcome, LlmError> {
     run_align_with_projection(
         doc,
-        llm,
+        Some(ModelCarriers(llm)),
         options,
         None,
         &FusionDrafts::new(),
@@ -1253,7 +1289,15 @@ pub fn run_align_with_drafts_and_artifacts(
     on_attempt: &mut dyn FnMut(&AlignBatchAttempt<'_>),
     sleep: &mut dyn FnMut(f64),
 ) -> Result<AlignOutcome, LlmError> {
-    run_align_with_projection(doc, llm, options, None, drafts, on_attempt, sleep)
+    run_align_with_projection(
+        doc,
+        Some(ModelCarriers(llm)),
+        options,
+        None,
+        drafts,
+        on_attempt,
+        sleep,
+    )
 }
 
 /// Align translations against the ordered word subset visible in the final
@@ -1269,7 +1313,7 @@ pub fn run_align_projected(
 ) -> Result<AlignOutcome, LlmError> {
     run_align_with_projection(
         doc,
-        llm,
+        Some(ModelCarriers(llm)),
         options,
         Some(visible_words),
         &FusionDrafts::new(),
@@ -1278,9 +1322,123 @@ pub fn run_align_projected(
     )
 }
 
-fn run_align_with_projection(
+/// 只验收块草稿、不调任何模型（智能体自译对齐设计 §4.4）：有草稿的句子走与
+/// [`run_align_with_drafts_and_artifacts`] 同一条验收路径（行文本草稿的联合定位、块核、块内再切一刀），
+/// 落成的条目标成 `agent-lines*`；没能落成的句子不写条目，原因逐句记在 [`AlignOutcome::draft_issues`]，
+/// 调用方给它们句级对应。没有草稿、或译文一行放得下而根本不需要条目的句子照常跳过。
+pub fn run_align_drafts_only(
     doc: &mut TranscriptDoc,
-    llm: &mut dyn LlmJson,
+    options: &AlignOptions,
+    drafts: &FusionDrafts,
+) -> Result<AlignOutcome, LlmError> {
+    run_align_with_projection(
+        doc,
+        None::<NoCarriers>,
+        options,
+        None,
+        drafts,
+        &mut |_| {},
+        &mut |_| {},
+    )
+}
+
+/// 草稿之后的模型轮（块对齐边或两列表格载体）。按类型分开实例化：只验收草稿的入口用
+/// [`NoCarriers`]，编进 WASM 的那一份因此不会链进任何载体与提示词。
+trait Carriers {
+    #[allow(clippy::too_many_arguments)]
+    fn run<'a>(
+        &mut self,
+        doc: &TranscriptDoc,
+        options: &AlignOptions,
+        params: &TransParams,
+        remaining: Vec<Pending<'a>>,
+        rewrites: Vec<(Pending<'a>, String)>,
+        paired_requirements: &BTreeMap<String, PairedRequirement>,
+        on_attempt: &mut dyn FnMut(&AlignBatchAttempt<'_>),
+        writes: &mut Vec<AlignWrite>,
+        display_writes: &mut Vec<(String, TransDisplay)>,
+        outcome: &mut AlignOutcome,
+    ) -> Result<(), LlmError>;
+}
+
+/// 调模型的载体：`options.carrier` 选块对齐边或表格。
+struct ModelCarriers<'l>(&'l mut dyn LlmJson);
+
+impl Carriers for ModelCarriers<'_> {
+    fn run<'a>(
+        &mut self,
+        doc: &TranscriptDoc,
+        options: &AlignOptions,
+        params: &TransParams,
+        remaining: Vec<Pending<'a>>,
+        rewrites: Vec<(Pending<'a>, String)>,
+        paired_requirements: &BTreeMap<String, PairedRequirement>,
+        on_attempt: &mut dyn FnMut(&AlignBatchAttempt<'_>),
+        writes: &mut Vec<AlignWrite>,
+        display_writes: &mut Vec<(String, TransDisplay)>,
+        outcome: &mut AlignOutcome,
+    ) -> Result<(), LlmError> {
+        match options.carrier {
+            AlignCarrier::Edges => run_edges_carrier(
+                doc,
+                self.0,
+                options,
+                params,
+                remaining,
+                rewrites,
+                LLM_CHUNK_ALIGNER_TAG,
+                on_attempt,
+                writes,
+                display_writes,
+                outcome,
+            ),
+            AlignCarrier::Table => {
+                // 表格载体自带 reorder/crossing 政策：需要改写的句一并进表格轮。
+                let pending: Vec<Pending> = remaining
+                    .into_iter()
+                    .chain(rewrites.into_iter().map(|(item, _)| item))
+                    .collect();
+                run_table_carrier(
+                    doc,
+                    self.0,
+                    options,
+                    params,
+                    pending,
+                    paired_requirements,
+                    on_attempt,
+                    writes,
+                    display_writes,
+                    outcome,
+                )
+            }
+        }
+    }
+}
+
+/// 只验收草稿时的类型占位：从不被调用（入口传 `None`）。
+struct NoCarriers;
+
+impl Carriers for NoCarriers {
+    fn run<'a>(
+        &mut self,
+        _doc: &TranscriptDoc,
+        _options: &AlignOptions,
+        _params: &TransParams,
+        _remaining: Vec<Pending<'a>>,
+        _rewrites: Vec<(Pending<'a>, String)>,
+        _paired_requirements: &BTreeMap<String, PairedRequirement>,
+        _on_attempt: &mut dyn FnMut(&AlignBatchAttempt<'_>),
+        _writes: &mut Vec<AlignWrite>,
+        _display_writes: &mut Vec<(String, TransDisplay)>,
+        _outcome: &mut AlignOutcome,
+    ) -> Result<(), LlmError> {
+        Ok(())
+    }
+}
+
+fn run_align_with_projection<C: Carriers>(
+    doc: &mut TranscriptDoc,
+    carriers: Option<C>,
     options: &AlignOptions,
     visible_words: Option<&BTreeMap<String, Vec<String>>>,
     drafts: &FusionDrafts,
@@ -1675,48 +1833,52 @@ fn run_align_with_projection(
     );
     let mut remaining = Vec::new();
     let mut rewrites = Vec::new();
+    let mut draft_issues = Vec::new();
     for verdict in verdicts {
         match verdict {
-            FusedVerdict::Pending(item) => remaining.push(item),
-            FusedVerdict::NeedsRewrite(item, hint) => rewrites.push((item, hint)),
+            FusedVerdict::Pending(item, issue) => {
+                draft_issues.extend(issue);
+                remaining.push(item);
+            }
+            FusedVerdict::NeedsRewrite(item, hint, issue) => {
+                draft_issues.push(issue.unwrap_or_else(|| DraftIssue {
+                    sentence_id: item.sentence.id.clone(),
+                    code: DraftIssueCode::OverBudget,
+                    message: format!(
+                        "a chunk is still too long to read in time after splitting it once ({hint}); mark more, shorter chunks so each one covers a shorter stretch of speech"
+                    ),
+                }));
+                rewrites.push((item, hint));
+            }
         }
     }
 
-    match options.carrier {
-        AlignCarrier::Edges => {
-            run_edges_carrier(
-                doc,
-                llm,
-                &execution_options,
-                &params,
-                remaining,
-                rewrites,
-                LLM_CHUNK_ALIGNER_TAG,
-                on_attempt,
-                &mut writes,
-                &mut display_writes,
-                &mut outcome,
-            )?;
+    match carriers {
+        None => {
+            // 只验收草稿：没落成的句子不进任何模型轮，原因交给调用方；落成的条目换成智能体的标识。
+            outcome.draft_issues = draft_issues;
+            for write in &mut writes {
+                write.entry.aligner = match write.entry.aligner.as_deref() {
+                    Some(LLM_LINES_ALIGNER_TAG) => Some(AGENT_LINES_ALIGNER_TAG.to_owned()),
+                    Some(LLM_LINES_SPLIT_ALIGNER_TAG) => {
+                        Some(AGENT_LINES_SPLIT_ALIGNER_TAG.to_owned())
+                    }
+                    _ => write.entry.aligner.take(),
+                };
+            }
         }
-        AlignCarrier::Table => {
-            // 表格载体自带 reorder/crossing 政策：需要改写的句一并进表格轮。
-            let pending: Vec<Pending> = remaining
-                .into_iter()
-                .chain(rewrites.into_iter().map(|(item, _)| item))
-                .collect();
-            run_table_carrier(
-                doc,
-                llm,
-                &execution_options,
-                &params,
-                pending,
-                &paired_requirements,
-                on_attempt,
-                &mut writes,
-                &mut display_writes,
-                &mut outcome,
-            )?;
-        }
+        Some(mut carriers) => carriers.run(
+            doc,
+            &execution_options,
+            &params,
+            remaining,
+            rewrites,
+            &paired_requirements,
+            on_attempt,
+            &mut writes,
+            &mut display_writes,
+            &mut outcome,
+        )?,
     }
 
     // Paired 是展示层重切，不允许借机写 `transDisplay`；结果按 `align-row-deficit`
@@ -1891,11 +2053,13 @@ fn run_align_with_projection(
 
 /// 融合草稿的逐句裁决。
 enum FusedVerdict<'a> {
-    /// 无草稿、草稿无证据或只够整句对应：进 dedicated 轮。
-    Pending(Pending<'a>),
+    /// 无草稿、草稿无证据或只够整句对应：进 dedicated 轮。有草稿时带上没落成的原因
+    /// （只验收草稿的调用方把它交给写草稿的一方）。
+    Pending(Pending<'a>, Option<DraftIssue>),
     /// 草稿对齐后某块超 hard：进单调化改写轮（表格载体则进表格轮）。带
-    /// `data-over-hard` 提示文案。
-    NeedsRewrite(Pending<'a>, String),
+    /// `data-over-hard` 提示文案；行文本草稿超 hard 只是因为引用没定位、没有切点放行时，
+    /// 另带指向那个引用的原因（缺省是超预算）。
+    NeedsRewrite(Pending<'a>, String, Option<DraftIssue>),
 }
 
 /// translate 融合草稿逐句走确定性块核（对齐块设计 §4.5）：`Aligned` 直接
@@ -1917,7 +2081,7 @@ fn accept_fused_drafts<'a>(
             .get(&item.sentence.id)
             .filter(|draft| !draft.chunks.is_empty() || draft.lines.is_some())
         else {
-            verdicts.push(FusedVerdict::Pending(item));
+            verdicts.push(FusedVerdict::Pending(item, None));
             continue;
         };
         // 行文本载体的草稿：块的源区间由首尾引用联合定位（分片边界优先），
@@ -1940,7 +2104,12 @@ fn accept_fused_drafts<'a>(
                     lines.source_words.len(),
                     source_words.len()
                 ));
-                verdicts.push(FusedVerdict::Pending(item));
+                let issue = draft_issue(
+                    &item,
+                    DraftIssueCode::TextMismatch,
+                    "the draft was written against different source words than this sentence has now; reread the sentence and write the draft again".to_owned(),
+                );
+                verdicts.push(FusedVerdict::Pending(item, Some(issue)));
                 continue;
             }
             let input = plan_input(
@@ -1965,7 +2134,12 @@ fn accept_fused_drafts<'a>(
                     "{}: lines draft dropped — its chunk text no longer matches the committed translation; dedicated align",
                     item.sentence.id
                 ));
-                verdicts.push(FusedVerdict::Pending(item));
+                let issue = draft_issue(
+                    &item,
+                    DraftIssueCode::TextMismatch,
+                    "the chunk texts joined together do not spell this unit's naturalText; keep the translation unchanged and only add chunk markers".to_owned(),
+                );
+                verdicts.push(FusedVerdict::Pending(item, Some(issue)));
                 continue;
             }
             let candidates = crate::align_block::target_cut_candidates(
@@ -2070,7 +2244,10 @@ fn accept_fused_drafts<'a>(
                         allowed.len()
                     ));
                     let hint = over_hard_hint(&blocks, over_hard_block, units, params);
-                    verdicts.push(FusedVerdict::NeedsRewrite(item, hint));
+                    // 没有切点放行（引用没定位或块缝都不可切）时整句就是一块，超 hard 不是块标得太粗。
+                    let issue = (allowed.is_empty() || lines_anchor_trouble(&evidence))
+                        .then(|| lines_draft_issue(&item, &lines.record, &evidence));
+                    verdicts.push(FusedVerdict::NeedsRewrite(item, hint, issue));
                 }
                 PlanOutcome::SentenceLevel(_) => {
                     outcome.violations.push(format!(
@@ -2081,7 +2258,8 @@ fn accept_fused_drafts<'a>(
                         allowed.len(),
                         evidence.issues
                     ));
-                    verdicts.push(FusedVerdict::Pending(item));
+                    let issue = lines_draft_issue(&item, &lines.record, &evidence);
+                    verdicts.push(FusedVerdict::Pending(item, Some(issue)));
                 }
             }
             continue;
@@ -2160,12 +2338,99 @@ fn accept_fused_drafts<'a>(
                 blocks,
             } => {
                 let hint = over_hard_hint(&blocks, over_hard_block, units, params);
-                verdicts.push(FusedVerdict::NeedsRewrite(item, hint));
+                verdicts.push(FusedVerdict::NeedsRewrite(item, hint, None));
             }
-            PlanOutcome::SentenceLevel(_) => verdicts.push(FusedVerdict::Pending(item)),
+            PlanOutcome::SentenceLevel(_) => verdicts.push(FusedVerdict::Pending(item, None)),
         }
     }
     verdicts
+}
+
+fn draft_issue(item: &Pending, code: DraftIssueCode, message: String) -> DraftIssue {
+    DraftIssue {
+        sentence_id: item.sentence.id.clone(),
+        code,
+        message,
+    }
+}
+
+/// 行文本草稿有引用没定位或分不开。
+fn lines_anchor_trouble(evidence: &crate::filepipe::lines::Evidence) -> bool {
+    use crate::filepipe::lines::Issue;
+    evidence.issues.iter().any(|issue| {
+        matches!(
+            issue,
+            Issue::AnchorUnresolved | Issue::AnchorAmbiguous | Issue::FrozenCutAmbiguous
+        )
+    })
+}
+
+/// 行文本草稿只够整句对应时，指出是哪一块、哪个引用：找不到的引用优先，其次分不开的引用；
+/// 引用都定位了还落不成块，就是块缝没有落在译文可切的位置上。块按它在行里的次序从 1 数。
+fn lines_draft_issue(
+    item: &Pending,
+    record: &crate::filepipe::lines::Record,
+    evidence: &crate::filepipe::lines::Evidence,
+) -> DraftIssue {
+    use crate::filepipe::lines::{Issue, Reference, candidate_spans};
+    let spans = |reference: &Reference| candidate_spans(&item.words, reference).len();
+    let quoted = |left: &str, right: &str| format!("|{left}..{right}|");
+    if evidence.issues.contains(&Issue::AnchorUnresolved) {
+        for (index, chunk) in record.chunks.iter().enumerate() {
+            match &chunk.reference {
+                Reference::Quote { left, right } if spans(&chunk.reference) == 0 => {
+                    return draft_issue(
+                        item,
+                        DraftIssueCode::AnchorUnresolved,
+                        format!(
+                            "chunk {} quote {} does not match this sentence's source words; quote the first and last source words of the span exactly as they appear in the sentence",
+                            index + 1,
+                            quoted(left, right)
+                        ),
+                    );
+                }
+                Reference::Unknown => {
+                    return draft_issue(
+                        item,
+                        DraftIssueCode::AnchorUnresolved,
+                        format!(
+                            "chunk {} is marked |?|; quote the first and last source words it translates, or attach its text to a neighbouring chunk",
+                            index + 1
+                        ),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    if evidence.issues.contains(&Issue::AnchorAmbiguous)
+        || evidence.issues.contains(&Issue::FrozenCutAmbiguous)
+    {
+        for (index, chunk) in record.chunks.iter().enumerate() {
+            if let Reference::Quote { left, right } = &chunk.reference {
+                let count = spans(&chunk.reference);
+                if count > 1 {
+                    return draft_issue(
+                        item,
+                        DraftIssueCode::AnchorAmbiguous,
+                        format!(
+                            "chunk {} quote {} matches {count} places in this sentence; quote more words at either end so it matches exactly one",
+                            index + 1,
+                            quoted(left, right)
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    draft_issue(
+        item,
+        DraftIssueCode::NoUsableCut,
+        format!(
+            "{} of {} chunks located, but no chunk boundary falls where the translation can be cut (between words or after punctuation, not inside a term); put chunk boundaries at natural breaks of the translation that follow the source order",
+            evidence.located, evidence.chunks
+        ),
+    )
 }
 
 /// `data-over-hard` 提示：只带相对预算（块序、源词序号区间、阅读单位），不带秒数。

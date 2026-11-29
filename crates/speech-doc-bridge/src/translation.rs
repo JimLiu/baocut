@@ -367,6 +367,12 @@ fn sentence_alignment(source_word_ids: Vec<Id>, natural: &str) -> UnitAlignment 
     }
 }
 
+/// 一句新落成的对齐条目（没有底稿）写成 v3 的 `alignment`：智能体块草稿验收之后由 Runtime 写回单元。
+/// `sentence_words` 是源句现在的可见词，条目没有词锚时用它。
+pub fn unit_alignment(entry: &TransAlign, natural: &str, sentence_words: Vec<Id>) -> Result<UnitAlignment, BridgeError> {
+    alignment_from(entry, None, natural, || sentence_words.clone())
+}
+
 fn alignment_from(
     entry: &TransAlign,
     prior: Option<&UnitAlignment>,
