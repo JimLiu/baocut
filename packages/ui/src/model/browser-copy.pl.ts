@@ -79,6 +79,7 @@ export const pl: BrowserMessages = {
     token: (name) => `Adnotacja strony / ${name}`,
     tokenLabel: (n, name) => `Adnotacja strony ${n}: ${name}`,
     sent: "Adnotacje strony",
+    sentShots: "Obrazy adnotacji strony",
     size: (width, height) => `${width} × ${height}`,
     show: "Pokaż ten element",
     showPage: "Pokaż tę stronę",

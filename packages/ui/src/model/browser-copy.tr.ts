@@ -78,6 +78,7 @@ export const tr: BrowserMessages = {
     token: (name) => `Web notu / ${name}`,
     tokenLabel: (n, name) => `Web notu ${n}: ${name}`,
     sent: "Web notları",
+    sentShots: "Web notu görselleri",
     size: (width, height) => `${width} × ${height}`,
     show: "Bu öğeyi göster",
     showPage: "Bu sayfayı göster",

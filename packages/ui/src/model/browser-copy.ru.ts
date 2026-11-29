@@ -79,6 +79,7 @@ export const ru: BrowserMessages = {
     token: (name) => `Пометка на странице / ${name}`,
     tokenLabel: (n, name) => `Пометка на странице ${n}: ${name}`,
     sent: "Пометки на странице",
+    sentShots: "Изображения пометок на странице",
     size: (width, height) => `${width} × ${height}`,
     show: "Показать этот элемент",
     showPage: "Показать эту страницу",

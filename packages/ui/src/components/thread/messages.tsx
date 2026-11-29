@@ -26,7 +26,8 @@ import { AgentMarkdown } from './agent-markdown.tsx';
 import { useBotThreadExtras } from './bot-items.ts';
 import { CopyButton } from './copy-button.tsx';
 import { AnnotationsToken, videoTokenItems } from '../annotations-token.tsx';
-import { SentWebNoteTokens } from '../web-note-tokens.tsx';
+import { SentWebNoteTokens, shotImg } from '../web-note-tokens.tsx';
+import { M } from '../../model/browser-copy.ts';
 import { parseWebNotesMessage } from '../../model/web-notes.ts';
 import { BRAND_TOKEN_COPY } from '../skills/skills-copy.ts';
 
@@ -36,6 +37,14 @@ const userRow = style({ display: 'flex', flexDirection: 'column', alignItems: 'e
 /** 已发送的图片排在正文上方（原型 spectrum.css `.bc-ai-sent-attachments` :53-54）。 */
 const sentAttachments = style({ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 });
 const sentPreview = style({ display: 'block', width: 80, height: 64, objectFit: 'cover' });
+/**
+ * 网页标注的截图（原型 web-notes.jsx `WebNoteShots`）：不进气泡，放在标签下面、气泡上面，一行右对齐；
+ * 每张是整块元素（contain，不裁），文件名「网页标注 N.png」在右边。普通图片附件还是气泡里的上图下名、裁成 80 × 64。
+ */
+const sentWebShots = style({ display: 'flex', flexWrap: 'wrap', justifyContent: 'end', gap: 8, maxWidth: 'full' });
+const sentWebPreview = style({ display: 'block', flexShrink: 0, width: 56, height: 32, objectFit: 'contain', borderRadius: 'sm', backgroundColor: 'gray-75' });
+/** 网页标注的标签一行：和截图一样占满整行宽度、右对齐，不受别的标记行 75% 的限制。 */
+const sentWebTags = style({ display: 'flex', justifyContent: 'end', maxWidth: 'full' });
 const sentPlaceholder = style({
   display: 'flex',
   alignItems: 'center',
@@ -120,16 +129,19 @@ function useAttachmentUrl(conversationId: Id, attachmentId: Id): { url: string |
   return { url: current.url, failed: current.failed };
 }
 
-/** 已发送的一张图（原型 `UserMsg` :45-50）：S2 Card S，上面是图，下面是文件名。图取不到时画图片图标。 */
-function SentAttachment({ conversationId, attachment, attachments }: { conversationId: Id; attachment: AttachmentRef; attachments: AttachmentRef[] }) {
+/**
+ * 已发送的一张图（原型 `UserMsg` :45-50）：上面是图，下面是文件名。图取不到时画图片图标。
+ * `web` 是网页标注的截图：图在左、文件名在右，整块显示不裁（media.css `.bc-sent-web-shot`）。
+ */
+function SentAttachment({ conversationId, attachment, attachments, web = false }: { conversationId: Id; attachment: AttachmentRef; attachments: AttachmentRef[]; web?: boolean }) {
   const [preview,setPreview]=useState(false);
   const isImage=(a:AttachmentRef)=>a.kind==='image'||/\.(png|jpe?g|gif|webp|svg|avif)$/i.test(a.fileName);
   const candidate=(a:AttachmentRef)=>({target:{conversationId,attachmentId:a.id},name:a.fileName});
   const { url } = useAttachmentUrl(conversationId, attachment.id);
   return (
-    <><ActionButton UNSAFE_className="bc-sent-attachment" aria-label={`${IMAGE_COPY.openAttachment}: ${attachment.fileName}`} onPress={()=>{if(isImage(attachment))setPreview(true);else useShell.getState().openPane({kind:'file',target:{conversationId,attachmentId:attachment.id},name:attachment.fileName});}}>
+    <><ActionButton size={web ? 'S' : 'M'} UNSAFE_className={web ? 'bc-sent-web-shot' : 'bc-sent-attachment'} aria-label={`${IMAGE_COPY.openAttachment}: ${attachment.fileName}`} onPress={()=>{if(isImage(attachment))setPreview(true);else useShell.getState().openPane({kind:'file',target:{conversationId,attachmentId:attachment.id},name:attachment.fileName});}}>
       {url && isImage(attachment) ? (
-        <img className={sentPreview} src={url} alt={attachment.fileName} decoding="async" />
+        <img className={web ? sentWebPreview : sentPreview} src={url} alt={attachment.fileName} decoding="async" />
       ) : (
         <span className={sentPlaceholder} aria-hidden>
           <ImageIcon />
@@ -142,6 +154,12 @@ function SentAttachment({ conversationId, attachment, attachments }: { conversat
   );
 }
 
+/** 已发送标签点开后的截图：同一条消息里那张「网页标注 N.png」，整块显示。 */
+function SentWebShotImage({ conversationId, attachment }: { conversationId: Id; attachment: AttachmentRef }) {
+  const { url } = useAttachmentUrl(conversationId, attachment.id);
+  return url ? <img className={shotImg} src={url} alt="" /> : null;
+}
+
 export const UserMessage = memo(function UserMessage({ item, conversationId }: { item: Item<'user-message'>; conversationId: Id }) {
   const context = item.context;
   const skillCatalog = useSkills((s) => s.skills);
@@ -149,13 +167,37 @@ export const UserMessage = memo(function UserMessage({ item, conversationId }: {
   const bot = useBotThreadExtras()?.userMessage ?? null;
   // 网页标注（产品设计 §3.2.3「网页标注」）：给智能体的那一段在正文末尾，气泡里只显示用户说的话，标注画成标签。
   const { body, notes: webNotes } = useMemo(() => parseWebNotesMessage(item.text), [item.text]);
+  // 那一段里点了名的附件是标注的截图，单独排在气泡上面；别的附件照旧在气泡里。
+  const [webShots, files] = useMemo(() => {
+    const names = new Set(webNotes.flatMap((n) => (n.image ? [n.image] : [])));
+    return [attachments.filter((a) => names.has(a.fileName)), attachments.filter((a) => !names.has(a.fileName))];
+  }, [attachments, webNotes]);
   return (
     <div className={userRow} data-role="user" data-find-item={item.id}>
+      {webNotes.length ? (
+        // 网页标注（原型 agent-thread.jsx `UserMsg`）：标签一行在最上面，截图一行在下面，再是气泡。
+        <div className={sentWebTags}>
+          <SentWebNoteTokens
+            notes={webNotes}
+            shot={(note) => {
+              const attachment = note.image ? webShots.find((a) => a.fileName === note.image) : undefined;
+              return attachment ? <SentWebShotImage conversationId={conversationId} attachment={attachment} /> : null;
+            }}
+          />
+        </div>
+      ) : null}
+      {webShots.length ? (
+        <div className={sentWebShots} role="group" aria-label={M.annotate.sentShots}>
+          {webShots.map((attachment) => (
+            <SentAttachment key={attachment.id} conversationId={conversationId} attachment={attachment} attachments={webShots} web />
+          ))}
+        </div>
+      ) : null}
       <UserBubble>
-        {attachments.length ? (
+        {files.length ? (
           <div className={sentAttachments} role="group" aria-label={sentAttachmentsLabel()}>
-            {attachments.map((attachment) => (
-              <SentAttachment key={attachment.id} conversationId={conversationId} attachment={attachment} attachments={attachments} />
+            {files.map((attachment) => (
+              <SentAttachment key={attachment.id} conversationId={conversationId} attachment={attachment} attachments={files} />
             ))}
           </div>
         ) : null}
@@ -203,11 +245,6 @@ export const UserMessage = memo(function UserMessage({ item, conversationId }: {
         // 随这条消息交出去的视频标注（产品设计 §3.2.3「视频标注」）：一帧一条，点一条打开那部视频，播放头放到那一帧。
         <div className={contextLine}>
           <AnnotationsToken items={videoTokenItems(item.videoAnnotations)} />
-        </div>
-      ) : null}
-      {webNotes.length ? (
-        <div className={contextLine}>
-          <SentWebNoteTokens notes={webNotes} />
         </div>
       ) : null}
       <div className={actions}>

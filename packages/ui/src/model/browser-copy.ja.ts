@@ -78,6 +78,7 @@ export const ja: BrowserMessages = {
     token: (name) => `Web 注釈 / ${name}`,
     tokenLabel: (n, name) => `Web 注釈 ${n}：${name}`,
     sent: "Web 注釈",
+    sentShots: "Web 注釈の画像",
     size: (width, height) => `${width} × ${height}`,
     show: "この要素を表示",
     showPage: "このページを表示",

@@ -78,6 +78,7 @@ export const de: BrowserMessages = {
     token: (name) => `Web-Anmerkung / ${name}`,
     tokenLabel: (n, name) => `Web-Anmerkung ${n}: ${name}`,
     sent: "Web-Anmerkungen",
+    sentShots: "Bilder der Web-Anmerkungen",
     size: (width, height) => `${width} × ${height}`,
     show: "Dieses Element zeigen",
     showPage: "Diese Seite zeigen",

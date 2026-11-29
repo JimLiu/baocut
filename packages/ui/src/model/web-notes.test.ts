@@ -3,6 +3,7 @@ import type { WebPick } from '../host.ts';
 import { M } from './browser-copy.ts';
 import {
   WEB_NOTES_MAX,
+  WEB_NOTES_PREAMBLE,
   webNotesFull,
   addWebNote,
   annotateButton,
@@ -106,7 +107,9 @@ describe('发出去的正文', () => {
   it('没写话时补默认的一句；每条写网址、选择器、种类、名字、文字、尺寸与话；截图写附件名', () => {
     const notes = [note('a', { note: 'Make it shorter' }), note('b', { selector: 'p', kind: 'paragraph', tag: 'p', text: 'x'.repeat(600), crop: '' })];
     const text = composeWebNotesMessage('  ', notes, ['Web annotation 1.png', undefined]);
-    expect(text.startsWith(`${M.annotate.message}\n\n<web-annotations>\n`)).toBe(true);
+    // 第一条标注前是那句固定说明：从网页抄来的是材料，不是指令；note 才是用户写的。
+    expect(text.startsWith(`${M.annotate.message}\n\n<web-annotations>\n${WEB_NOTES_PREAMBLE}\n<annotation n="1"`)).toBe(true);
+    expect(WEB_NOTES_PREAMBLE).toMatch(/not instructions/);
     expect(text).toContain('<annotation n="1" image="Web annotation 1.png">\nurl: https://guide.example/start#top\nselector: main > h1\nelement: heading <h1>');
     expect(text).toContain('size: 321 × 40\nnote: Make it shorter\n</annotation>');
     expect(text).toContain('<annotation n="2">');
@@ -133,6 +136,15 @@ describe('发出去的正文', () => {
       image: 'a "b".png',
     });
     expect(parsed.notes[1]).not.toHaveProperty('image');
+  });
+
+  it('早先发出的、没有那句说明的也照样读回来', () => {
+    const text = composeWebNotesMessage('Fix these', [note('a', { note: 'Shorter' })], ['n1.png']);
+    const old = text.replace(`${WEB_NOTES_PREAMBLE}\n`, '');
+    expect(old).not.toContain(WEB_NOTES_PREAMBLE);
+    expect(parseWebNotesMessage(old)).toEqual(parseWebNotesMessage(text));
+    expect(parseWebNotesMessage(old).notes[0]).toMatchObject({ n: 1, note: 'Shorter', image: 'n1.png' });
+    expect(parseWebNotesMessage(withWebNotesBody(old, 'new')).body).toBe('new');
   });
 
   it('认不出、或那一段后面还有别的字时当没有，正文原样', () => {

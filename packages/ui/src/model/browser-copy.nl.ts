@@ -78,6 +78,7 @@ export const nl: BrowserMessages = {
     token: (name) => `Webannotatie / ${name}`,
     tokenLabel: (n, name) => `Webannotatie ${n}: ${name}`,
     sent: "Webannotaties",
+    sentShots: "Afbeeldingen van webannotaties",
     size: (width, height) => `${width} × ${height}`,
     show: "Dit element tonen",
     showPage: "Deze pagina tonen",

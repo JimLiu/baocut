@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { newId } from '@baocut/protocol';
 import { ActionButton, Popover, ToastQueue } from '@react-spectrum/s2';
 import Close from '@react-spectrum/s2/icons/Close';
@@ -58,7 +58,7 @@ const badge = style({
 const label = style({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
 const list = style({ display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: 'full', justifyContent: { default: 'start', isSent: 'end' } });
 const panel = style({ display: 'flex', flexDirection: 'column', alignItems: 'start', gap: 8, width: 320, maxWidth: '[calc(100vw - 32px)]' });
-const shot = style({ display: 'block', maxWidth: 'full', maxHeight: 160, borderRadius: 'sm', backgroundColor: 'gray-100', objectFit: 'contain' });
+export const shotImg = style({ display: 'block', maxWidth: 'full', maxHeight: 160, borderRadius: 'sm', backgroundColor: 'gray-100', objectFit: 'contain' });
 const facts = style({ margin: 0, font: 'ui-xs', color: 'gray-700', overflowWrap: 'anywhere' });
 const said = style({ margin: 0, font: 'ui-sm', color: 'gray-900', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
 const none = style({ margin: 0, font: 'ui-xs', color: 'gray-600' });
@@ -117,7 +117,7 @@ function useRevealNote() {
  * 「网页标注 / 元素的名字」。点开看元素截图、尺寸、用户的话与网址。草稿（给了 `onRemove`）可以移除、「显示这个元素」回到那个标签；
  * 已发送的消息里只读，桌面端有「显示这个网页」（发出去后页面上的徽标已经去掉，只能回到那一页）。
  */
-function WebNoteToken({ note, onRemove, sent }: { note: TokenNote; onRemove?: () => void; sent: boolean }) {
+function WebNoteToken({ note, onRemove, sent, shot }: { note: TokenNote; onRemove?: () => void; sent: boolean; shot?: ReactNode }) {
   const embedded = !!useRuntime().host.web;
   const reveal = useRevealNote();
   const [isOpen, setOpen] = useState(false);
@@ -142,7 +142,7 @@ function WebNoteToken({ note, onRemove, sent }: { note: TokenNote; onRemove?: ()
       <Popover triggerRef={anchor} isOpen={isOpen} onOpenChange={setOpen} placement={sent ? 'bottom end' : 'top start'} aria-label={M.annotate.tokenLabel(note.n, name)}>
         <div className={panel}>
           {/* 元素不在视口里时宿主没截到图：不画坏图。 */}
-          {crop ? <img className={shot} src={crop} alt="" /> : null}
+          {crop ? <img className={shotImg} src={crop} alt="" /> : (shot ?? null)}
           <p className={facts}>
             {name} · {M.annotate.size(note.width, note.height)}
           </p>
@@ -199,13 +199,16 @@ export function DraftWebNoteTokens({ notes, onRemove }: { notes: readonly DraftW
   );
 }
 
-/** 已发送消息里的网页标注（从正文末尾那一段读回来的）：只读，和别的引用标签一起右对齐。 */
-export function SentWebNoteTokens({ notes }: { notes: readonly SentWebNote[] }) {
+/**
+ * 已发送消息里的网页标注（从正文末尾那一段读回来的）：只读，和别的引用标签一起右对齐。
+ * `shot` 画点开后的那张截图（同一条消息里的附件，由消息那边去要地址）；没有截图的那条不画。
+ */
+export function SentWebNoteTokens({ notes, shot }: { notes: readonly SentWebNote[]; shot?: (note: SentWebNote) => ReactNode }) {
   if (!notes.length) return null;
   return (
     <span className={list({ isSent: true })} role="group" aria-label={M.annotate.sent}>
       {notes.map((n) => (
-        <WebNoteToken key={n.n} note={n} sent />
+        <WebNoteToken key={n.n} note={n} sent shot={shot?.(n)} />
       ))}
     </span>
   );

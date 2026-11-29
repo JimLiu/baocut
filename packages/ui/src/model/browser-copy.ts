@@ -111,6 +111,7 @@ const en = {
     token: (name: string) => `Web annotation / ${name}`,
     tokenLabel: (n: number, name: string) => `Web annotation ${n}: ${name}`,
     sent: 'Web annotations',
+    sentShots: 'Web annotation images',
     size: (width: number, height: number) => `${width} × ${height}`,
     show: 'Show this element',
     showPage: 'Show this page',

@@ -78,6 +78,7 @@ export const ptBR: BrowserMessages = {
     token: (name) => `Anotação web / ${name}`,
     tokenLabel: (n, name) => `Anotação web ${n}: ${name}`,
     sent: "Anotações web",
+    sentShots: "Imagens das anotações web",
     size: (width, height) => `${width} × ${height}`,
     show: "Mostrar este elemento",
     showPage: "Mostrar esta página",

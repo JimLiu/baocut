@@ -78,6 +78,7 @@ export const zhHant: BrowserMessages = {
     token: (name) => `網頁標註 / ${name}`,
     tokenLabel: (n, name) => `網頁標註 ${n}：${name}`,
     sent: "網頁標註",
+    sentShots: "網頁標註的截圖",
     size: (width, height) => `${width} × ${height}`,
     show: "顯示這個元素",
     showPage: "顯示這個網頁",

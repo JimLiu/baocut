@@ -78,6 +78,7 @@ export const ko: BrowserMessages = {
     token: (name) => `웹 주석 / ${name}`,
     tokenLabel: (n, name) => `웹 주석 ${n}: ${name}`,
     sent: "웹 주석",
+    sentShots: "웹 주석 이미지",
     size: (width, height) => `${width} × ${height}`,
     show: "이 요소 보기",
     showPage: "이 페이지 보기",

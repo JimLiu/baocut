@@ -78,6 +78,7 @@ export const zhHans: BrowserMessages = {
     token: (name) => `网页标注 / ${name}`,
     tokenLabel: (n, name) => `网页标注 ${n}：${name}`,
     sent: "网页标注",
+    sentShots: "网页标注的截图",
     size: (width, height) => `${width} × ${height}`,
     show: "显示这个元素",
     showPage: "显示这个网页",

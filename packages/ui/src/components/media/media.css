@@ -494,3 +494,20 @@
   max-width: 180px;
   padding: 8px !important;
 }
+/* 网页标注的截图（messages.tsx `sentWebShots`）：图在左、文件名在右，文件名放不下时省略。 */
+.bc-sent-web-shot {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: auto !important;
+  max-width: 200px;
+  min-width: 0;
+  padding: 4px 8px 4px 4px !important;
+}
+.bc-sent-web-shot [slot='title'] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

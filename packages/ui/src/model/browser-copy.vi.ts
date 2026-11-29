@@ -78,6 +78,7 @@ export const vi: BrowserMessages = {
     token: (name) => `Chú thích web / ${name}`,
     tokenLabel: (n, name) => `Chú thích web ${n}: ${name}`,
     sent: "Chú thích web",
+    sentShots: "Ảnh chú thích web",
     size: (width, height) => `${width} × ${height}`,
     show: "Hiện phần tử này",
     showPage: "Hiện trang này",

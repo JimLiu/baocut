@@ -78,6 +78,7 @@ export const it: BrowserMessages = {
     token: (name) => `Annotazione web / ${name}`,
     tokenLabel: (n, name) => `Annotazione web ${n}: ${name}`,
     sent: "Annotazioni web",
+    sentShots: "Immagini delle annotazioni web",
     size: (width, height) => `${width} × ${height}`,
     show: "Mostra questo elemento",
     showPage: "Mostra questa pagina",
