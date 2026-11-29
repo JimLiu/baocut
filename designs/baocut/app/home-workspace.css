@@ -106,6 +106,22 @@
 .home-browser__demo-text mark { color: var(--gray-900); background: var(--yellow-200); }
 .home-browser__demo-text mark.is-active { background: var(--orange-300); outline: 1px solid var(--orange-800); }
 .home-browser__demo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 32px; }
+.home-browser__login { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 320px; }
+.home-browser__login > div { width: 100%; }
+/* docs/design/browser §9: the agent's mark on a web tab (opened by the agent, or handed to it).
+   While the agent works in the tab a ring turns around the mark; reduced motion keeps the ring still. */
+.home-agent-mark { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; color: var(--blue-900); --iconPrimary: currentColor; }
+.home-agent-mark svg { width: 16px; height: 16px; }
+.home-agent-mark.is-spinning::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--blue-200); border-top-color: var(--blue-900); animation: home-agent-turn 1s linear infinite; }
+@keyframes home-agent-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .home-agent-mark.is-spinning::after { animation: none; } }
+/* The strip under the address bar: the agent is working here / the user took over. */
+.home-browser__agent { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--gray-100); font-size: 12px; background: var(--blue-100); color: var(--blue-1000); }
+.home-browser__agent.is-user { background: var(--gray-75); color: var(--gray-800); }
+.home-browser__agent-mark { display: inline-flex; width: 16px; height: 16px; position: relative; --iconPrimary: currentColor; }
+.home-browser__agent-mark.is-spinning::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid var(--blue-200); border-top-color: var(--blue-900); animation: home-agent-turn 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .home-browser__agent-mark.is-spinning::after { animation: none; } }
+.shell-tab-preview__owner { display: flex; align-items: center; gap: 6px; padding: 0 12px 8px; font-size: 12px; color: var(--blue-1000); }
 @media (max-width: 1000px) {
   .home-resource__bar { flex-wrap: wrap; }
   .home-tabs__item { flex-basis: 160px; }

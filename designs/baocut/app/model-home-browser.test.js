@@ -61,3 +61,37 @@ test('新建网页 creates a uniquely named HTML document in the session project
   assert.equal(B.newPage(items, {id: 'n4', dir: 'd2'}).name, '新网页.html');
   assert.equal(B.newPage(items, {id: 'n5'}).dir, null);
 });
+test('docs/design/browser §9: agent mark, strip and the hand-over item follow the tab', () => {
+  const user = {key: 'web:u', kind: 'web', id: 'u', url: 'https://guide.example/video'};
+  assert.equal(B.mark(user), null);
+  assert.deepEqual(B.shareItem(user), {id: 'share', label: '交给智能体'});
+  assert.equal(B.shareItem({...user, url: ''}), null);
+  const shared = B.share(user);
+  assert.deepEqual(B.mark(shared), {spinning: false, label: '已交给智能体'});
+  assert.deepEqual(B.shareItem(shared), {id: 'revoke', label: '收回'});
+  assert.equal(B.strip(shared), null);
+  const busy = {...shared, busy: true};
+  assert.equal(B.mark(busy).spinning, true);
+  assert.deepEqual(B.strip(busy), {text: '智能体正在操作这个页面', action: 'stop', label: '停止'});
+  const stopped = B.stop(busy);
+  assert.equal(B.mark(stopped).spinning, false);
+  assert.deepEqual(B.strip(stopped), {text: '你在操作', action: 'resume', label: '交还给智能体'});
+  assert.deepEqual(B.strip(B.resume(stopped)), B.strip(busy));
+  assert.deepEqual(B.revoke(stopped), user);
+  const agent = {...user, owner: 'agent'};
+  assert.equal(B.mark(agent).label, '由智能体打开');
+  assert.equal(B.shareItem(agent), null);
+  assert.equal(B.mark({key: 'file:x', kind: 'file', id: 'x', owner: 'agent'}), null);
+});
+test('demo tabs open behind the conversation; steps point 查看 at a tab or an address', () => {
+  const book = B.seedBook([{id: 's', browserTabs: [{id: 'a', url: 'https://a.example/', owner: 'agent'}, {id: 'b', url: 'https://b.example/', later: 3000}]}, {id: 't'}]);
+  assert.deepEqual(book, {s: {tabs: [{key: 'web:a', kind: 'web', id: 'a', url: 'https://a.example/', owner: 'agent'}], active: null}});
+  assert.deepEqual(B.stepTarget({tool: 'browser_read', args: {url: 'https://a.example/'}}), {tab: null, url: 'https://a.example/'});
+  assert.deepEqual(B.stepTarget({tool: 'browser_screenshot', args: {tab: 'a'}}), {tab: 'a', url: null});
+  assert.equal(B.stepTarget({tool: 'browser_tabs', args: {}}), null);
+  assert.equal(B.stepTarget({tool: 'videos_inspect', args: {url: 'x'}}), null);
+  assert.equal(B.notice('login').title, '这个页面要登录');
+  assert.equal(B.notice('human-verification').title, '这个页面要人机验证');
+  assert.equal(B.notice('blocked'), null);
+  assert.equal(B.demoPage('https://members.example/courses').login, true);
+});

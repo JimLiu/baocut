@@ -17,8 +17,17 @@
   const workspaceTabName = (app, item) => item.id === '__browse__' ? '项目文件' : (item.kind === 'file' && app.workspaceFileTitles[item.id])
     || W.title(item, app.spaceItems, () => artifactInfo(app, item)?.title);
   const workspaceTabIcon = (item, app) => {
+    // docs/design/browser §9: a web tab the agent opened, or that the user handed to it, wears the agent's mark.
+    const agent = window.BC_HOME_BROWSER.mark(item);
+    if (agent) return <span className={cx('home-agent-mark', agent.spinning && 'is-spinning')} aria-hidden="true"><Ic n="agent" className="ic--16" /></span>;
     if (item.kind === 'artifact') { const Icon = R.Icons[window.BC_HOME_ARTIFACTS.iconName(app && artifactInfo(app, item)?.type)]; return <Icon />; }
     return item.kind === 'file' && item.id !== '__browse__' ? <R.Icons.FileText /> : <Ic n={item.kind === 'movie' ? 'film' : item.kind === 'web' ? 'web' : 'folder'} className="ic--16" />;
+  };
+
+  // The agent's part in a web tab, for the tab's accessible name: 由智能体打开 / 已交给智能体, and whether it is working there.
+  const agentNote = item => {
+    const agent = window.BC_HOME_BROWSER.mark(item);
+    return agent ? agent.label + (agent.spinning ? '，智能体正在操作' : '') : '';
   };
 
   function ConversationTab({hover}) {
@@ -197,7 +206,7 @@
           }} onClickCapture={e => { if (suppressClick.current) { e.preventDefault(); e.stopPropagation(); } }}
           onAuxClick={e => { if (e.button === 1) { e.preventDefault(); close(item); } }}>
           <div role="tab" id={tabId(item.key)} aria-controls={panelId(item.key)} aria-selected={active === item.key}
-            aria-label={name(item)} tabIndex={active === item.key ? 0 : -1} className="home-tabs__target">
+            aria-label={agentNote(item) ? `${name(item)}，${agentNote(item)}` : name(item)} tabIndex={active === item.key ? 0 : -1} className="home-tabs__target">
           <span className="home-tabs__button" aria-hidden="true"><BCAction excludeFromTabOrder className="home-tabs__select" title={name(item)}
             onClick={() => { app.selectWorkspaceTab(item.key); document.getElementById(tabId(item.key))?.focus(); }}>
             {icon(item)}

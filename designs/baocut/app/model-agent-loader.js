@@ -49,6 +49,8 @@
     edit: ['pencil', 'brush', 'document'],
     search: ['mag', 'filter', 'eye'],
     fetch: ['cloud', 'page', 'eye'],
+    /* 内置浏览器（docs/design/browser §5）：看页面、点、读 */
+    browser: ['page', 'eye', 'arrow'],
     agent: ['aiLogo', 'journey', 'flower'],
     /* Open Artifact 的作品工具（docs/design/artifacts §3）：起稿、上色、修改 */
     'open-artifact': ['page', 'brush', 'pencil'],

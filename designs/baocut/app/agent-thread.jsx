@@ -166,6 +166,7 @@
     if (m.role === 'question') return <window.AgentQuestionMsg m={m} sid={sess.id} />;
     if (m.role === 'plan') return <window.AgentPlanMsg m={m} sid={sess.id} />;
     if (m.role === 'marker') return <window.AgentMarker m={m} />;
+    if (m.role === 'browser-notice') return <window.AgentBrowserNotice m={m} />;
     return null;
   }
 

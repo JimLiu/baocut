@@ -921,11 +921,13 @@
   const WORK_KINDS = {
     command: '运行了命令', file_change: '修改了', file_read: '读取了',
     search: '搜索了', fetch: '读取了网页', agent: '用了子智能体', plan: '做了计划', tool: '调用了工具', video: '提交了',
+    browser: '用了内置浏览器',
   };
   const KIND_ALIAS = {read: 'file_read', edit: 'file_change', other: 'tool'};
   const INFO_KIND = {read: 'file_read', search: 'search', fetch: 'fetch', subAgent: 'agent'};
   function workKind(item) {
     if (item.role === 'receipt') return 'video'; // 变更回执：写进视频的一笔修改
+    if (/^browser_/.test(item.tool || '')) return 'browser'; // 内置浏览器（docs/design/browser §5）：组头念一个短语
     if (item.tool) return 'tool'; // BaoCut 自己的工具（model-agent-tools.js）
     if (item.info && INFO_KIND[item.info.type]) return INFO_KIND[item.info.type]; // 结构化事实（架构设计 §3.1）
     const k = KIND_ALIAS[item.kind] || item.kind;

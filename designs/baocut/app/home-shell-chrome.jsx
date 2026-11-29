@@ -173,6 +173,7 @@
       target.current.replaceChildren(copy);
     }, [item.key]);
     const file = item.kind === 'file' ? app.spaceItems.find(x => x.id === item.id) : null;
+    const agent = window.BC_HOME_BROWSER.mark(item);
     const dir = file?.dir ? app.dirById(file.dir) : null;
     const sub = item.key === W.CONVERSATION ? '会话'
       : item.kind === 'web' ? item.url || '新标签页'
@@ -183,6 +184,8 @@
       <div className={cx('shell-tab-preview__image', empty && 'is-empty')} ref={target} />
       <strong className="shell-tab-preview__title">{title}</strong>
       <span className="shell-tab-preview__path">{sub}</span>
+      {/* docs/design/browser §9: the hover card says who the tab is for */}
+      {agent ? <span className="shell-tab-preview__owner"><Ic n="agent" className="ic--14" />{agent.label}{agent.spinning ? ' · 正在操作' : ''}</span> : null}
     </div>, document.body);
   }
 

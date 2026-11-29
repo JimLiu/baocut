@@ -2498,6 +2498,49 @@
          {id: 'm1', role: 'user', text: '接着把 v4 的口播稿配上中英字幕。', ...turnDone(60 * 20, 48)},
          {id: 'm2', role: 'assistant', text: '中英字幕都按 v4 的分句做好了，英文行控制在 42 个字符以内。要导出 SRT 还是直接烧进成片？'},
        ])},
+      /* 内置浏览器（docs/design/browser §4、§5、§9）。`browserTabs` 是这条会话在功能区里已有的网页标签：
+         `owner: 'agent'` 是智能体开的，没有 owner 的是用户自己开的；`busy` 是智能体正在里面操作；`later`（毫秒）是会话显示之后才在后台开出来的，
+         带一步 `step` 一起进线程。后台开的标签不展开功能区、不切走当前标签（product-design §2.5），只进标签页列表。 */
+      /* 只读了一个网页：给地址时用临时标签，读完就关，线程里只有步骤行，没有标签 */
+      {id: 's60', title: '总结这页制作指南', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'done', ago: 3,
+       messages: [
+         {id: 'm1', role: 'user', text: '帮我读一下 https://guide.example/video ，说说要点。', ...turnDone(3, 14)},
+         {id: 'm2', role: 'tool', tool: 'browser_read', args: {url: 'https://guide.example/video'}, status: 'done', took: '1.2s', out: '视频制作指南 · 412 字'},
+         {id: 'm3', role: 'assistant', text: '这页讲从素材到成片的顺序：\n\n- 先整理素材，再写分镜\n- 一个镜头只讲一个重点，画面和字幕互相补充\n- 剪完完整播放一遍，查画幅、字幕、声音和最后一帧，再导出\n\n我是在后台读的，没在功能区开标签。想自己看，展开上面那一步点「查看」。'},
+       ]},
+      /* 智能体在后台开了两个标签：第一个进会话时已经在，第二个 3 秒后才开出来，正在里面操作（标记转动） */
+      {id: 's61', title: '对比制作指南和字幕交付两页', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'running', ago: 0,
+       browserTabs: [
+         {id: 'bt61a', url: 'https://guide.example/video', owner: 'agent'},
+         {id: 'bt61b', url: 'https://guide.example/subtitles', owner: 'agent', busy: true, later: 3000,
+          step: {role: 'tool', tool: 'browser_open', args: {url: 'https://guide.example/subtitles', tab: 'bt61b'}, status: 'done', took: '0.9s'}},
+       ],
+       messages: [
+         {id: 'm1', role: 'user', text: '把 guide.example 上视频制作和字幕交付这两页对比一下，列出字幕要注意的地方。', ...turnLive(40)},
+         {id: 'm2', role: 'assistant', text: '好。我在后台开标签分别看这两页，不动你现在的界面。'},
+         {id: 'm3', role: 'tool', tool: 'browser_open', args: {url: 'https://guide.example/video', tab: 'bt61a'}, status: 'done', took: '1.1s', out: '视频制作指南'},
+         {id: 'm4', role: 'tool', tool: 'browser_screenshot', args: {tab: 'bt61a', tabUrl: 'https://guide.example/video'}, status: 'done', took: '0.3s', out: '.baocut-out/browser/bt61a/shot-1.jpg · 1280 × 800'},
+       ]},
+      /* 页面要登录：线程里一条提示，带「显示这个标签」；账号密码由用户自己在标签里填 */
+      {id: 's62', title: '看看会员中心有哪些新课', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'idle', ago: 8,
+       browserTabs: [{id: 'bt62', url: 'https://members.example/courses', owner: 'agent'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '去 members.example 看看这个月有哪些新课。', ...turnDone(8, 9)},
+         {id: 'm2', role: 'tool', tool: 'browser_open', args: {url: 'https://members.example/courses', tab: 'bt62'}, status: 'done', took: '1.4s', out: '登录会员中心 · 页面上有密码输入框'},
+         {id: 'm3', role: 'browser-notice', kind: 'login', tab: 'bt62', url: 'https://members.example/courses', site: 'members.example'},
+         {id: 'm4', role: 'assistant', text: '这个页面要先登录才能看到课程。账号密码我不替你填：请在标签里登录，好了跟我说一声，我接着看。'},
+       ]},
+      /* 用户自己开的标签：在标签的「···」里交给智能体，之后可以收回 */
+      {id: 's63', title: '照着制作指南检查分镜', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'idle', ago: 12,
+       browserTabs: [{id: 'bt63', url: 'https://guide.example/video'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '我在右边开着那篇制作指南，你照着它检查一下我的分镜。', ...turnDone(12, 6)},
+         {id: 'm2', role: 'assistant', text: '我还看不到你开的标签。在那个标签工具栏的「···」里选「交给智能体」，我就能读它；用完可以在同一个地方收回。'},
+       ]},
       /* 已归档的会话（product-design §3.1：归档只影响列表显示）：不进侧栏，在 Home ›「已归档会话」页里恢复或删除。
          archivedAgo：多少分钟前归档的 */
       {id: 's40', title: '片头动画的三个方案先各做一版', project: 'p1', harness: 'claude', model: 'sonnet', effort: 'mid',

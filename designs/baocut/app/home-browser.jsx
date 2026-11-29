@@ -17,6 +17,7 @@
     const [device, setDevice] = useState(null);
     const [notice, setNotice] = useState('');
     const demo = B.demoPage(item.url);
+    const shareItem = B.shareItem(item), agentStrip = B.strip(item);
     const found = B.matches(demo?.body || '', query);
     const findStep = delta => setMatch(n => B.nextMatch(n, delta, found.length));
     useEffect(() => {
@@ -82,6 +83,8 @@
             if (key === 'zoom-in') setZoom(z => B.zoom(z, 1));
             if (key === 'zoom-out') setZoom(z => B.zoom(z, -1));
             if (key === 'zoom-reset') setZoom(100);
+            if (key === 'share') app.shareWorkspaceTab(item.key);
+            if (key === 'revoke') app.revokeWorkspaceTab(item.key);
           }} disabledKeys={[...(!item.url ? ['copy','reload','external'] : []), ...(zoom === 200 ? ['zoom-in'] : []), ...(zoom === 50 ? ['zoom-out'] : [])]}>
             <R.MenuItem id="copy">复制网页地址</R.MenuItem>
             <R.MenuItem id="external" href={item.url || undefined} target="_blank" rel="noopener noreferrer">在外部浏览器打开</R.MenuItem>
@@ -90,9 +93,16 @@
             <R.MenuItem id="find">在网页中查找</R.MenuItem>
             <R.MenuItem id="duplicate">在新标签页打开</R.MenuItem>
             <R.MenuItem id="zoom-in">放大</R.MenuItem><R.MenuItem id="zoom-out">缩小</R.MenuItem><R.MenuItem id="zoom-reset">恢复 100% 缩放</R.MenuItem>
+            {/* docs/design/browser §4, §9: the user hands their own tab to this conversation's agent, and takes it back */}
+            {shareItem ? <R.MenuSection><R.MenuItem key={shareItem.id} id={shareItem.id}>{shareItem.label}</R.MenuItem></R.MenuSection> : null}
           </R.Menu>
         </R.MenuTrigger>
       </form>
+      {agentStrip && <div className={cx('home-browser__agent', agentStrip.action === 'resume' && 'is-user')} role="status">
+        <span className={cx('home-browser__agent-mark', agentStrip.action === 'stop' && 'is-spinning')} aria-hidden="true"><Ic n="agent" className="ic--16" /></span>
+        <span className="grow">{agentStrip.text}</span>
+        <R.ActionButton size="S" onPress={() => agentStrip.action === 'stop' ? app.stopAgentInTab(item.key) : app.resumeAgentInTab(item.key)}>{agentStrip.label}</R.ActionButton>
+      </div>}
       {device && <div className="home-browser__device">
         <R.Picker aria-label="设备尺寸" selectedKey={Object.keys(B.devices).find(k => B.devices[k].width === device.width && B.devices[k].height === device.height) || 'custom'} onSelectionChange={key => B.devices[key] && setDevice(B.devices[key])}>
           <R.PickerItem id="custom">自定义</R.PickerItem><R.PickerItem id="phone">手机</R.PickerItem><R.PickerItem id="tablet">平板</R.PickerItem><R.PickerItem id="laptop">笔记本</R.PickerItem>
@@ -118,14 +128,18 @@
       <div className={cx('home-browser__viewport', device && 'home-browser__viewport--device')}>
         <div className="home-browser__surface" style={device ? {width: `${device.width}px`, height: `${device.height}px`} : undefined}>
         {demo && !['stopped', 'error'].includes(status) ? <div className="home-browser__demo bc-scroll" style={{zoom: zoom / 100}}>
-          <p className="home-browser__demo-label">制作指南 · 浏览器交互演示</p><h1>{demo.title}</h1>
+          <p className="home-browser__demo-label">{demo.login ? '会员中心' : '制作指南'} · 浏览器交互演示</p><h1>{demo.title}</h1>
           <div className="home-browser__demo-text">{highlight(demo.body, findOpen ? query : '', match)}</div>
-          <R.Link onPress={() => navigate('https://guide.example' + demo.next)}>{demo.nextLabel}</R.Link>
-          <div className="home-browser__demo-actions">
+          {demo.login ? <div className="home-browser__login">
+            <R.TextField label="账号" />
+            <R.TextField label="密码" type="password" />
+            <R.Button variant="accent" onPress={() => setNotice('演示页面不会真的登录。')}>登录</R.Button>
+          </div> : <R.Link onPress={() => navigate('https://guide.example' + demo.next)}>{demo.nextLabel}</R.Link>}
+          {demo.login ? null : <div className="home-browser__demo-actions">
             <R.ActionButton onPress={() => setNotice('下载由系统浏览器处理；演示不会保存文件。')}>下载制作清单</R.ActionButton>
             <R.ActionButton onPress={() => setNotice('已拦截网页弹窗。可复制地址或在外部浏览器打开。')}>查看弹窗处理</R.ActionButton>
             <R.ActionButton onPress={() => setStatus('error')}>查看加载失败</R.ActionButton>
-          </div>
+          </div>}
         </div> : item.url && !['stopped', 'error'].includes(status) ? <iframe key={item.url + ':' + reload} src={item.url} title={`网页：${item.url}`}
           style={{width: `${10000 / zoom}%`, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})`}}
           sandbox="allow-scripts allow-forms allow-popups" referrerPolicy="no-referrer" onLoad={() => setStatus('ready')} onError={() => setStatus('error')} />

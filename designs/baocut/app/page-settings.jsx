@@ -147,6 +147,15 @@
         </Row>
         {/* macOS 主机的完全磁盘访问权限：外置硬盘与桌面、文稿、下载里的素材、Safari 的 Cookie 都要它；随时可以先授权（只有 App 入口） */}
         {window.FullDiskRow ? <window.FullDiskRow /> : null}
+        {/* 网页数据（同真实应用的设置 › 隐私）与内置浏览器的总开关（docs/design/browser §8、§9）：只有 App 有网页标签与智能体 */}
+        {window.BC_SURFACE.agent ? <>
+          <Row label="网页数据" desc="功能区里打开过的网页留下的 Cookie、登录状态与缓存。清除后这些网站需要重新登录。">
+            <Btn variant="secondary" size="s" onClick={() => app.toast('已清除网页数据', 'positive')}>清除</Btn>
+          </Row>
+          <Row label="允许智能体使用内置浏览器" desc="智能体可以读网页、开标签、在页面上操作，用的是你在网页标签里的登录状态。关掉后它就用不了。">
+            <Switch on={app.prefs.browserAgentAccess !== false} onChange={(on) => { app.setPref('browserAgentAccess', on); app.toast(on ? '已允许智能体使用内置浏览器' : '智能体不能再使用内置浏览器'); }} />
+          </Row>
+        </> : null}
         <Row label="本地分析缓存" desc="波形、缩略图这类派生数据，随时可以重建。">
           <Btn variant="secondary" size="s" onClick={() => app.toast('已清空缓存', 'positive')}>清空</Btn>
         </Row>

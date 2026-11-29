@@ -18,7 +18,7 @@
   /** 一条工具消息的类别与摘要。演示数据带 `kind` / `summary`；只有 `cmd` 的老数据按写法推。 */
   function toolStep(m) {
     /* BaoCut 自己的工具（架构设计 §3.5）：类别名与摘要按工具与参数定（model-agent-tools.js），带图标 */
-    const own = m && m.tool && window.BC_AGENT_TOOLS ? window.BC_AGENT_TOOLS.describe(m.tool, m.args) : null;
+    const own = m && m.tool && window.BC_AGENT_TOOLS ? window.BC_AGENT_TOOLS.describe(m.tool, m.args, toolStatus(m.status)) : null;
     if (own) return own;
     const fact = infoStep(m && m.info);
     if (fact) return fact;

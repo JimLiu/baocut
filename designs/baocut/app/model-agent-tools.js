@@ -98,13 +98,30 @@
     artifact_data: (a) => ({kind: 'open-artifact', label: '读写作品数据', icon: 'list', summary: a.collection || ''}),
     artifact_comments: () => ({kind: 'open-artifact', label: '处理作品评论', icon: 'edit', summary: ''}),
   };
+  /* 内置浏览器（docs/design/browser §5、§9）：步骤行念「读了 guide.example」「打开了 …」「截了一张图」，摘要是站点与路径；
+     还在做时念「正在读」「正在打开」……。`browser_act` 按动作 `kind` 念，`target` 是按钮或链接的名字。 */
+  const site = (u) => { try { const x = new URL(u); return x.host + (x.pathname === '/' ? '' : x.pathname); } catch (e) { return String(u || ''); } };
+  const ACTS = {click: ['点了', '正在点'], type: ['输入了', '正在输入'], scroll: ['滚动了页面', '正在滚动页面'], select: ['选了', '正在选'], navigate: ['打开了', '正在打开']};
+  const browser = (done, run, summary) => (a, status) => ({kind: 'browser', label: status === 'run' ? run : done, icon: 'web', summary: summary(a)});
+  Object.assign(CATALOG, {
+    browser_read: browser('读了', '正在读', (a) => site(a.url || a.tabUrl)),
+    browser_open: browser('打开了', '正在打开', (a) => site(a.url)),
+    browser_screenshot: browser('截了一张图', '正在截图', (a) => site(a.tabUrl)),
+    browser_snapshot: browser('看了页面上的控件', '正在看页面上的控件', (a) => site(a.tabUrl)),
+    browser_tabs: browser('看了能用的标签', '正在看能用的标签', () => ''),
+    browser_close: browser('关掉了标签', '正在关标签', (a) => site(a.tabUrl)),
+    browser_act: (a, status) => {
+      const [done, run] = ACTS[a.kind] || ['操作了页面', '正在操作页面'];
+      return {kind: 'browser', label: status === 'run' ? run : done, icon: 'web', summary: a.target ? `「${a.target}」` : site(a.tabUrl)};
+    },
+  });
   const NAMES = Object.keys(CATALOG);
 
-  /** 一次 BaoCut 工具调用在步骤行上的样子；不是 BaoCut 的工具返回 null。 */
-  function describe(tool, args) {
+  /** 一次 BaoCut 工具调用在步骤行上的样子；不是 BaoCut 的工具返回 null。`status` 只有浏览器的几项用（在做时换个念法）。 */
+  function describe(tool, args, status) {
     const f = CATALOG[normalize(tool)];
     if (!f) return null;
-    const out = f(args || {});
+    const out = f(args || {}, status);
     return {kind: out.kind, label: out.label, summary: String(out.summary || '').trim(), icon: out.icon};
   }
 

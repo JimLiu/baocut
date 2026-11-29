@@ -1,8 +1,10 @@
 /* Per-conversation workspace metadata; editor state stays inside its view. */
 (function () {
   const W = window.BC_HOME_WORKSPACE;
+  const B = window.BC_HOME_BROWSER;
   function useHomeWorkspace(app) {
-    const [book, setBook] = React.useState({});
+    // Demo sessions can start with tabs their agent opened in the background (docs/design/browser §9).
+    const [book, setBook] = React.useState(() => B.seedBook(window.BC_DATA.agent.sessions));
     const [workspaceAttachments, setWorkspaceAttachments] = React.useState({});
     const [mediaBook, setMediaBook] = React.useState({});
     const [views, setViews] = React.useState({});
@@ -189,12 +191,62 @@
       if (!options?.sid && workspace.tabs.length) carryDraft(session);
       return session;
     };
+    /* The built-in browser shared with the agent (docs/design/browser §4, §9). Tab ownership and
+       the agent's state live on the web tab item; routes only carry the address. */
+    const patchTab = (sessionId, key, update) => setBook(previous => {
+      const synced = sessionId === sid ? W.reconcile(previous, app.route) : previous;
+      const s = synced[sessionId];
+      if (!s || !s.tabs.some(t => t.key === key)) return previous;
+      return {...synced, [sessionId]: {...s, tabs: s.tabs.map(t => t.key === key ? update(t) : t)}};
+    });
+    const addBrowserStep = (sessionId, msg) => {
+      if (!app.sessionById(sessionId)) return;
+      app.patchSession(sessionId, s => ({messages: [...s.messages, {id: 'mb-' + Date.now(), ...msg}]}));
+    };
+    const timers = React.useRef(new Set());
+    React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
+    const later = (ms, fn) => { const t = setTimeout(() => { timers.current.delete(t); fn(); }, ms); timers.current.add(t); };
+    // Handing a tab over is the user's explicit act. In the demo the agent starts working in it shortly after.
+    const shareWorkspaceTab = key => {
+      const session = sid;
+      const tab = workspace.tabs.find(t => t.key === key);
+      patchTab(session, key, B.share);
+      app.toast('已交给智能体');
+      later(1500, () => {
+        patchTab(session, key, t => t.shared ? {...t, busy: true} : t);
+        if (tab) addBrowserStep(session, {role: 'tool', tool: 'browser_read', args: {tab: tab.id, tabUrl: tab.url}, status: 'done', took: '0.4s'});
+      });
+    };
+    const revokeWorkspaceTab = key => { patchTab(sid, key, B.revoke); app.toast('已收回，智能体不能再用这个标签'); };
+    const stopAgentInTab = key => patchTab(sid, key, B.stop);
+    const resumeAgentInTab = key => patchTab(sid, key, B.resume);
+    // A step's 查看 / a notice's 显示这个标签: show that tab in the split. A read by address used a
+    // temporary tab that is gone, so its address opens in a new tab (the user's, who asked for it).
+    const showBrowserTab = (target, sessionId = sid) => {
+      const tab = target.tab && (current[sessionId]?.tabs || []).find(t => t.kind === 'web' && t.id === target.tab);
+      show(sessionId);
+      if (tab) app.go(W.route(sessionId, tab));
+      else if (target.url) app.go(W.route(sessionId, {kind: 'web', id: crypto.randomUUID(), url: target.url}));
+    };
+    // Demo tabs with `later` (ms) arrive while their session is on screen: added behind, nothing switches (product-design §2.5).
+    const arrived = React.useRef(new Set());
+    React.useEffect(() => {
+      const session = sid && app.sessionById(sid);
+      (session?.browserTabs || []).filter(t => t.later && !arrived.current.has(t.id)).forEach(t => {
+        arrived.current.add(t.id);
+        later(t.later, () => {
+          setBook(previous => ({...previous, [session.id]: W.add(previous[session.id] || W.empty(), B.tabItem(t))}));
+          if (t.step) addBrowserStep(session.id, t.step);
+        });
+      });
+    }, [sid]);
     const moveWorkspaceTab = (key, targetKey, after) => setBook(previous => {
       const synced = W.reconcile(previous, app.route);
       return {...synced, [sid]: W.move(synced[sid] || W.empty(), key, targetKey, after)};
     });
     return {workspaceKey: sid, workspaceSessionId, workspaceSingle, showWorkspaceTab, finishDraftWorkspace, openAgent, createWorkspacePage, browseWorkspaceFiles, workspaceAttachments, openWorkspaceAttachment, workspaceMediaState, updateWorkspaceMediaState, workspaceFileTitles, setWorkspaceFileTitle, workspace, workspaceVisible, workspaceFull, workspaceNarrow, workspaceConversation, workspaceRef, showConversation,
       workspaceWidth, workspaceDockW, resizeWorkspace, toggleWorkspace, toggleWorkspaceFull,
+      shareWorkspaceTab, revokeWorkspaceTab, stopAgentInTab, resumeAgentInTab, showBrowserTab,
       selectWorkspaceTab, closeWorkspaceTab, moveWorkspaceTab, openWorkspaceFile, openWorkspaceArtifact, openWorkspaceBrowser, openMovie, openMovieBeside};
   }
   Object.assign(window, {useHomeWorkspace});

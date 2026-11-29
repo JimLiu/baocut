@@ -89,3 +89,12 @@ test('按主题读取（embedding §2.10）：写明读了几段；没装模型�
     {kind: 'speech-search', label: '按主题读取', icon: 'search', summary: '12 段 · 「为什么要做本地」'});
   assert.match(T.describe('speech_relevant', {paragraphs: 5, mode: 'lexical'}).summary, /字面匹配$/);
 });
+
+test('内置浏览器的步骤行（docs/design/browser §5）：做完念「读了」「打开了」「截了一张图」，在做时念「正在…」', () => {
+  assert.deepEqual(T.describe('browser_read', {url: 'https://guide.example/video'}), {kind: 'browser', label: '读了', summary: 'guide.example/video', icon: 'web'});
+  assert.equal(T.describe('browser_read', {url: 'https://guide.example/'}, 'run').label, '正在读');
+  assert.equal(T.describe('browser_open', {url: 'https://guide.example/subtitles'}).label, '打开了');
+  assert.deepEqual(T.describe('browser_screenshot', {tab: 'a', tabUrl: 'https://guide.example/video'}), {kind: 'browser', label: '截了一张图', summary: 'guide.example/video', icon: 'web'});
+  assert.equal(T.describe('browser_act', {kind: 'click', target: '下一页'}).summary, '「下一页」');
+  assert.equal(T.describe('browser_act', {kind: 'click', target: '下一页'}).label, '点了');
+});

@@ -59,8 +59,9 @@
     /* 合成语音 / 生成图片失败不另出卡（视频卡与下载卡只收视频上的活）：去处按钮留在展开的步骤行里 */
     const CARDS = window.BC_AGENT_CARDS;
     const fix = status === 'failed' && task && CARDS && CARDS.CANDIDATE_KINDS[task.kind] && task.status === 'error' ? CARDS.remedy(task) : null;
-    return <li className={cx('astep', `is-${status}`)}>
-      <BCAction className="astep__row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+    /* 内置浏览器的一步（docs/design/browser §5、§9）：行尾一个「查看」，在功能区显示那个标签；与展开行的按钮并排，不套在里面 */
+    const browse = window.BC_HOME_BROWSER && app.showBrowserTab ? window.BC_HOME_BROWSER.stepTarget(m) : null;
+    const row = <BCAction className="astep__row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {/* 14px 的像素图放进 16px 的图标画布（S2 图标的紧凑档），换图标时这一行不动 */}
         {status === 'run' && !still ? <span className="astep__ic astep__loader"><A.PixelLoader icon={agentLoader(step.kind)} size={14} /></span>
           : <Ic n={status === 'failed' ? 'alert' : step.icon || KIND_ICON[step.kind]} className="ic--14 astep__ic" />}
@@ -68,7 +69,11 @@
         <span className={cx('astep__sum', step.icon && 'astep__sum--plain')}>{step.summary}</span>
         {meta.map((x) => <span key={x} className="astep__meta">{x}</span>)}
         <Ic n={open ? 'chevdown' : 'chevright'} className="ic--14 astep__chev" />
-      </BCAction>
+      </BCAction>;
+    return <li className={cx('astep', `is-${status}`)}>
+      {browse ? <div className="astep__line">{row}
+        <window.RSP.ActionButton size="XS" isQuiet UNSAFE_className="astep__view" aria-label={`查看 ${step.summary || '这个标签'}`}
+          onPress={() => app.showBrowserTab(browse)}>查看</window.RSP.ActionButton></div> : row}
       {open ? <div className="astep__detail">
         {m.substeps && m.substeps.length ? <ol className="asteps asteps--nested" aria-label={step.label}>
           {m.substeps.map((s) => <ToolStep key={s.id} m={s} still={still} />)}</ol> : null}
@@ -192,5 +197,18 @@
     </div>;
   }
 
-  Object.assign(window, {AgentWorkMsg: WorkMsg, AgentToolSteps: ToolSteps, AgentTurnFooter: TurnFooter});
+  /* 网页要用户来（docs/design/browser §7 的 barrier：login、human-verification）：线程里一条提示，带「显示这个标签」。
+     消息是 {role: 'browser-notice', kind, tab, url}。 */
+  function BrowserNotice({m}) {
+    const app = useApp();
+    const text = window.BC_HOME_BROWSER && window.BC_HOME_BROWSER.notice(m.kind);
+    if (!text) return null;
+    return <div className="abnote" role="note" data-find-id={m.id}>
+      <Ic n="web" className="ic--16 abnote__ic" />
+      <div className="abnote__body"><b>{text.title}</b><span>{m.site ? `${m.site} · ` : ''}{text.body}</span></div>
+      {app.showBrowserTab ? <Btn variant="secondary" size="s" onClick={() => app.showBrowserTab({tab: m.tab, url: m.url})}>显示这个标签</Btn> : null}
+    </div>;
+  }
+
+  Object.assign(window, {AgentWorkMsg: WorkMsg, AgentToolSteps: ToolSteps, AgentTurnFooter: TurnFooter, AgentBrowserNotice: BrowserNotice});
 })();

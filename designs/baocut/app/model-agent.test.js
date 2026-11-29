@@ -659,3 +659,8 @@ test('conversationRows leaves artifact receipts out of the rows; they become car
   const rows = A.conversationRows(messages);
   assert.deepEqual(rows.map((r) => r.role), ['user', 'work', 'assistant']);
 });
+
+test('workSummary：内置浏览器的几步合成一个短语（docs/design/browser §5）', () => {
+  const items = [{role: 'tool', tool: 'browser_open'}, {role: 'tool', tool: 'browser_screenshot'}, {role: 'tool', tool: 'videos_inspect'}];
+  assert.equal(A.workSummary(items), '用了内置浏览器、调用了工具');
+});
