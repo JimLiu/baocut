@@ -9,6 +9,9 @@ import {
   type Session,
   type WebContents,
 } from 'electron';
+import type { BrowserBarrier, BrowserTabOwner, BrowserTabState } from '@baocut/protocol';
+import type { HostTabInfo, PageContents, TabHost } from './browser-host/automation.ts';
+import { ParkingLot } from './browser-host/parking.ts';
 import type { HostBridge } from '@baocut/ui';
 import { M } from './main-copy.ts';
 import { OpenThrottle, browserUserAgent, checkWebUrl, clampZoom, isRequestAllowed, isWebTabId, parseBounds, parseDeviceSize, parseFindRequest, nativeWebShortcut } from './web-policy.ts';
@@ -16,9 +19,14 @@ import { OpenThrottle, browserUserAgent, checkWebUrl, clampZoom, isRequestAllowe
 /**
  * 网页标签的宿主一侧（架构设计 §12.10）。
  *
- * 每个标签一个 WebContentsView，挂在发起它的窗口上：独立的 `persist:web` 分区，沙箱、上下文隔离、
- * 没有 Node、没有预加载脚本，网页拿不到任何 BaoCut 能力。只允许 http/https；回环地址、`file:` 与应用自己的页面
- * 一律拒绝（导航前拦一次，分区的每个请求再拦一次）。新窗口与权限请求一律拒绝并提示；下载交给系统浏览器。
+ * 每个标签一个 WebContentsView：独立的 `persist:web` 分区，沙箱、上下文隔离、没有 Node、没有预加载脚本，网页拿不到任何 BaoCut
+ * 能力。只允许 http/https；回环地址、`file:` 与应用自己的页面一律拒绝（导航前拦一次，分区的每个请求再拦一次）。新窗口与权限请求
+ * 一律拒绝并提示；下载交给系统浏览器。网页标签都关掉 `focusOnNavigation`（页面加载不抢走应用里的键盘焦点）与后台节流。
+ *
+ * 标签有两种来源（内置浏览器设计 §4、§10）：
+ * - **用户开的**（界面经 `baocut:web-*` IPC）：挂在发起它的窗口上，随窗口关闭、界面重新加载而销毁；每个窗口最多 24 个。
+ *   智能体要用它而它此刻不在绘制时（视图隐藏，或窗口隐藏、最小化），临时挪进停放窗口，界面下次显示它时挪回来。
+ * - **智能体开的与临时标签**（浏览器宿主经 `WebTabs` 的方法）：不属于哪个窗口，放在停放窗口里；窗口关闭、界面重新加载都不销毁。
  *
  * 渲染进程传来的每个参数都重新校验；标签 id 由这里生成，只认发起窗口自己的标签。
  */
@@ -26,13 +34,26 @@ import { OpenThrottle, browserUserAgent, checkWebUrl, clampZoom, isRequestAllowe
 type WebTabState = Parameters<Parameters<NonNullable<HostBridge['web']>['onState']>[0]>[0];
 
 export const WEB_PARTITION = 'persist:web';
-/** 每个窗口最多开多少个网页视图。 */
+/** 每个窗口最多开多少个用户的网页视图（智能体的标签不算）。 */
 const MAX_TABS_PER_WINDOW = 24;
 
 interface Tab {
   id: string;
-  owner: BrowserWindow;
+  owner: BrowserTabOwner;
+  ephemeral: boolean;
+  createdAt: number;
+  /** 所在的应用窗口：用户的标签是开它的窗口；智能体的标签是正显示它的窗口，没在显示时为 null。 */
+  window: BrowserWindow | null;
   view: WebContentsView;
+  /** 视图此刻在停放窗口里。 */
+  parked: boolean;
+  /** 界面要它显示（`baocut:web-visible`）。 */
+  visible: boolean;
+  /** 显示过、用户操作过（§10 空闲关闭据此不关）。 */
+  shown: boolean;
+  touched: boolean;
+  crashed: boolean;
+  barrier: BrowserBarrier | undefined;
   zoom: number;
   error: WebTabState['error'];
   ready: boolean;
@@ -47,42 +68,178 @@ interface Tab {
 export interface WebTabsOptions {
   /** 应用自己的来源（开发时的渲染服务器）；网页标签不许打开。 */
   appOrigins: readonly string[];
+  /** 停放窗口；测试里换成假的。 */
+  parking?: ParkingLot;
 }
 
-export function installWebTabs({ appOrigins }: WebTabsOptions): void {
-  const tabs = new Map<string, Tab>();
-  const watchedOwners = new WeakSet<BrowserWindow>();
-  const popups = new OpenThrottle(1000);
-  let counter = 0;
-  let partition: Session | null = null;
+/** 用户在页面里操作过：这些输入事件来自真人（阶段一宿主不往页面里发输入）。 */
+const TOUCH_INPUTS = new Set(['mouseDown', 'keyDown', 'rawKeyDown', 'char', 'mouseWheel', 'touchStart', 'gestureTap', 'gestureScrollBegin']);
+
+const clip = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
+
+/**
+ * 网页标签表：界面的 IPC 与浏览器宿主共用。`installWebTabs` 建好并注册 IPC。
+ */
+export class WebTabs implements TabHost {
+  readonly #appOrigins: readonly string[];
+  readonly parking: ParkingLot;
+  readonly #tabs = new Map<string, Tab>();
+  readonly #watchedWindows = new WeakSet<BrowserWindow>();
+  readonly #popups = new OpenThrottle(1000);
+  readonly #changeListeners = new Set<(id: string) => void>();
+  readonly #removeListeners = new Set<(id: string) => void>();
+  readonly #navigationListeners = new Set<(id: string) => void>();
+  #counter = 0;
+  #partition: Session | null = null;
+
+  constructor(options: WebTabsOptions) {
+    this.#appOrigins = options.appOrigins;
+    this.parking = options.parking ?? new ParkingLot();
+  }
+
+  // ---- 浏览器宿主用（TabHost） ----
+
+  list(): HostTabInfo[] {
+    return [...this.#tabs.values()].filter((t) => !t.view.webContents.isDestroyed()).map((t) => ({ id: t.id, owner: t.owner, ephemeral: t.ephemeral, createdAt: t.createdAt }));
+  }
+
+  state(id: string): BrowserTabState | null {
+    const tab = this.#tabs.get(id);
+    if (!tab || tab.view.webContents.isDestroyed()) return null;
+    const wc = tab.view.webContents;
+    const barrier = tab.crashed ? 'crashed' : tab.barrier;
+    return {
+      tab: tab.id,
+      url: clip(wc.getURL(), 8192),
+      title: clip(wc.getTitle(), 2000),
+      owner: tab.owner,
+      loading: wc.isLoading(),
+      shown: tab.shown,
+      touched: tab.touched,
+      ...(barrier ? { barrier } : {}),
+      ...(tab.ephemeral ? { ephemeral: true } : {}),
+    };
+  }
+
+  contents(id: string): PageContents | null {
+    const tab = this.#tabs.get(id);
+    return tab && !tab.view.webContents.isDestroyed() ? tab.view.webContents : null;
+  }
+
+  crashed(id: string): boolean {
+    return this.#tabs.get(id)?.crashed ?? false;
+  }
+
+  setBarrier(id: string, barrier: BrowserBarrier | undefined): void {
+    const tab = this.#tabs.get(id);
+    if (!tab || tab.barrier === barrier) return;
+    tab.barrier = barrier;
+    this.#changed(tab);
+  }
+
+  /** 开一个智能体的标签或临时标签：放在停放窗口里。地址由调用方加载。 */
+  create(options: { owner: BrowserTabOwner; ephemeral: boolean }): string {
+    const tab = this.#newTab(options.owner, options.ephemeral, null);
+    this.#park(tab);
+    this.#changed(tab);
+    return tab.id;
+  }
+
+  destroy(id: string): void {
+    const tab = this.#tabs.get(id);
+    if (tab) this.#destroy(tab);
+  }
+
+  /**
+   * 要读、要截图之前：视图此刻不在绘制（隐藏的视图，或窗口隐藏、最小化、关了）就挪进停放窗口。界面下次显示它时挪回去。
+   */
+  ensurePainting(id: string): void {
+    const tab = this.#tabs.get(id);
+    if (!tab || tab.parked || this.#painting(tab)) return;
+    this.#park(tab);
+  }
+
+  onChange(listener: (id: string) => void): () => void {
+    this.#changeListeners.add(listener);
+    return () => this.#changeListeners.delete(listener);
+  }
+
+  onRemoved(listener: (id: string) => void): () => void {
+    this.#removeListeners.add(listener);
+    return () => this.#removeListeners.delete(listener);
+  }
+
+  /** 主框架换了文档（不是页内导航）：元素编号作废。 */
+  onNavigated(listener: (id: string) => void): () => void {
+    this.#navigationListeners.add(listener);
+    return () => this.#navigationListeners.delete(listener);
+  }
+
+  /**
+   * 界面的钩子（还没接，§9）：把智能体的标签显示在一个窗口里。窗口隐藏或最小化时不挪进去，等它回来；
+   * 之后 `hideFromWindow` 把它挪回停放窗口。
+   */
+  showInWindow(id: string, win: BrowserWindow, bounds: { x: number; y: number; width: number; height: number }): void {
+    const tab = this.#tabs.get(id);
+    if (!tab || tab.owner === 'user' || win.isDestroyed()) return;
+    this.#watchWindow(win);
+    tab.window = win;
+    tab.bounds = bounds;
+    tab.visible = true;
+    if (win.isVisible() && !win.isMinimized()) this.#unpark(tab);
+  }
+
+  /** 界面的钩子（还没接，§9）：智能体的标签不再显示，挪回停放窗口。 */
+  hideFromWindow(id: string): void {
+    const tab = this.#tabs.get(id);
+    if (!tab || tab.owner === 'user') return;
+    tab.visible = false;
+    if (!tab.parked) this.#park(tab);
+    tab.window = null;
+  }
+
+  /** 应用退出前：关掉所有网页标签，销毁停放窗口。 */
+  dispose(): void {
+    for (const tab of [...this.#tabs.values()]) this.#destroy(tab);
+    this.parking.dispose();
+  }
+
+  // ---- 内部 ----
 
   /** 网页分区只配置一次：权限、下载、请求拦截、User-Agent。 */
-  const webSession = (): Session => {
-    if (partition) return partition;
+  #webSession(): Session {
+    if (this.#partition) return this.#partition;
+    const appOrigins = this.#appOrigins;
     const ses = session.fromPartition(WEB_PARTITION);
     ses.setPermissionRequestHandler((wc, _permission, callback) => {
       callback(false);
-      const tab = [...tabs.values()].find(t => t.view.webContents === wc);
-      if (tab) notice(tab, 'permission');
+      const tab = this.#byContents(wc);
+      if (tab) this.#notice(tab, 'permission');
     });
     ses.setPermissionCheckHandler(() => false);
     ses.setDevicePermissionHandler(() => false);
     ses.on('will-download', (event, item, wc) => {
       event.preventDefault();
       const target = checkWebUrl(item.getURL(), { appOrigins });
-      const tab = [...tabs.values()].find(t => t.view.webContents === wc);
-      if (target.ok && tab && popups.allow(tab.id, Date.now())) {
-        void shell.openExternal(target.url).then(() => notice(tab, 'download')).catch(() => {});
+      const tab = this.#byContents(wc);
+      if (target.ok && tab && this.#popups.allow(tab.id, Date.now())) {
+        void shell.openExternal(target.url).then(() => this.#notice(tab, 'download')).catch(() => {});
       }
     });
     // 不带过滤条件：每个请求自己判，挡住网页里对本机服务（包括 Runtime 网关）的子资源与 WebSocket 请求。
     ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isRequestAllowed(details.url, appOrigins) }));
     ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
-    partition = ses;
+    this.#partition = ses;
     return ses;
-  };
+  }
 
-  const stateOf = (tab: Tab): WebTabState => {
+  #byContents(wc: WebContents | null | undefined): Tab | undefined {
+    if (!wc) return undefined;
+    for (const tab of this.#tabs.values()) if (tab.view.webContents === wc) return tab;
+    return undefined;
+  }
+
+  #rendererState(tab: Tab): WebTabState {
     const wc = tab.view.webContents;
     return {
       id: tab.id,
@@ -95,133 +252,138 @@ export function installWebTabs({ appOrigins }: WebTabsOptions): void {
       find: tab.find,
       notice: tab.notice,
     };
-  };
+  }
 
-  const emit = (tab: Tab): void => {
-    if (tab.owner.isDestroyed() || tab.view.webContents.isDestroyed()) return;
-    tab.owner.webContents.send('baocut:web-state', stateOf(tab));
-  };
+  /** 状态变了：推给显示它的界面，并告诉浏览器宿主。 */
+  #emit(tab: Tab): void {
+    if (tab.view.webContents.isDestroyed()) return;
+    const win = tab.window;
+    if (win && !win.isDestroyed()) win.webContents.send('baocut:web-state', this.#rendererState(tab));
+    this.#changed(tab);
+  }
 
-  const notice = (tab: Tab, kind: 'popup' | 'download' | 'permission'): void => {
+  #changed(tab: Tab): void {
+    for (const listener of this.#changeListeners) listener(tab.id);
+  }
+
+  #notice(tab: Tab, kind: 'popup' | 'download' | 'permission'): void {
     tab.notice = { serial: (tab.notice?.serial ?? 0) + 1, kind };
-    emit(tab);
-  };
-  const applyDevice = (tab: Tab): void => {
+    this.#emit(tab);
+  }
+
+  #applyDevice(tab: Tab): void {
     const wc = tab.view.webContents;
     if (!tab.ready) return;
-    if (!tab.device) { if (tab.emulating) wc.disableDeviceEmulation(); tab.emulating = false; return; }
+    if (!tab.device) {
+      if (tab.emulating) wc.disableDeviceEmulation();
+      tab.emulating = false;
+      return;
+    }
     const size = tab.device;
     const scale = Math.min(1, tab.bounds.width / size.width, tab.bounds.height / size.height);
     if (scale <= 0) return;
-    wc.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: size, viewPosition: { x: 0, y: 0 },
-      deviceScaleFactor: 1, viewSize: size, scale });
+    wc.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: size, viewPosition: { x: 0, y: 0 }, deviceScaleFactor: 1, viewSize: size, scale });
     tab.emulating = true;
-  };
+  }
 
-  const destroy = (tab: Tab): void => {
-    tabs.delete(tab.id);
-    popups.forget(tab.id);
-    if (!tab.owner.isDestroyed()) tab.owner.contentView.removeChildView(tab.view);
+  /** 视图此刻在一个看得见的窗口里绘制。 */
+  #painting(tab: Tab): boolean {
+    if (tab.parked) return true;
+    const win = tab.window;
+    return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && tab.visible);
+  }
+
+  #detachFromWindow(tab: Tab): void {
+    const win = tab.window;
+    if (!tab.parked && win && !win.isDestroyed()) {
+      try {
+        win.contentView.removeChildView(tab.view);
+      } catch {
+        // 窗口已经在销毁。
+      }
+    }
+  }
+
+  #park(tab: Tab): void {
+    if (tab.parked) return;
+    this.#detachFromWindow(tab);
+    tab.parked = this.parking.park(tab.view);
+  }
+
+  /** 从停放窗口挪回所在的窗口（只往看得见的窗口里挪），按界面给的位置与可见性摆好。 */
+  #unpark(tab: Tab): void {
+    const win = tab.window;
+    if (!tab.parked || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
+    this.parking.release(tab.view);
+    tab.parked = false;
+    win.contentView.addChildView(tab.view);
+    tab.view.setBounds(tab.bounds);
+    tab.view.setVisible(tab.visible);
+  }
+
+  #destroy(tab: Tab): void {
+    if (!this.#tabs.delete(tab.id)) return;
+    this.#popups.forget(tab.id);
+    if (tab.parked) this.parking.release(tab.view);
+    else this.#detachFromWindow(tab);
+    tab.parked = false;
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
-  };
+    for (const listener of this.#removeListeners) listener(tab.id);
+  }
 
-  const destroyAllOf = (owner: BrowserWindow): void => {
-    for (const tab of [...tabs.values()]) if (tab.owner === owner) destroy(tab);
-  };
-
-  /** 窗口关掉、界面重新加载或崩溃时，它开的网页视图都没人管了，一并销毁。 */
-  const watchOwner = (owner: BrowserWindow): void => {
-    if (watchedOwners.has(owner)) return;
-    watchedOwners.add(owner);
-    owner.on('closed', () => destroyAllOf(owner));
-    owner.webContents.on('did-navigate', () => destroyAllOf(owner));
-    owner.webContents.on('render-process-gone', () => destroyAllOf(owner));
-  };
+  /**
+   * 窗口关掉、界面重新加载或崩溃时：它开的用户标签没人管了，一并销毁；显示在它里面的智能体标签挪回停放窗口。
+   * 窗口隐藏或最小化时：显示在里面的智能体标签挪回停放窗口；回来时，界面要显示的标签挪回去。
+   */
+  #watchWindow(win: BrowserWindow): void {
+    if (this.#watchedWindows.has(win)) return;
+    this.#watchedWindows.add(win);
+    const release = () => {
+      for (const tab of [...this.#tabs.values()]) {
+        if (tab.window !== win) continue;
+        if (tab.owner === 'user') this.#destroy(tab);
+        else {
+          this.#park(tab);
+          tab.window = null;
+          tab.visible = false;
+        }
+      }
+    };
+    win.on('closed', release);
+    win.webContents.on('did-navigate', release);
+    win.webContents.on('render-process-gone', release);
+    const away = () => {
+      for (const tab of this.#tabs.values()) if (tab.window === win && tab.owner !== 'user') this.#park(tab);
+    };
+    const back = () => {
+      for (const tab of this.#tabs.values()) if (tab.window === win && tab.visible) this.#unpark(tab);
+    };
+    win.on('hide', away);
+    win.on('minimize', away);
+    win.on('show', back);
+    win.on('restore', back);
+  }
 
   /** 只认窗口主框架里的界面发来的请求；网页视图（没有预加载脚本）和子框架都不行。 */
-  const ownerOf = (event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    if (!owner || owner.webContents !== event.sender) return null;
+  #ownerOf(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.webContents !== event.sender) return null;
     if (!event.senderFrame || event.senderFrame.parent !== null) return null;
-    return owner;
-  };
+    return win;
+  }
 
-  const tabOf = (event: IpcMainEvent | IpcMainInvokeEvent, id: unknown): Tab | null => {
-    const owner = ownerOf(event);
-    if (!owner || !isWebTabId(id)) return null;
-    const tab = tabs.get(id);
-    return tab && tab.owner === owner && !tab.view.webContents.isDestroyed() ? tab : null;
-  };
+  /** 界面只够得着自己窗口里的用户标签。 */
+  #tabOf(event: IpcMainEvent | IpcMainInvokeEvent, id: unknown): Tab | null {
+    const win = this.#ownerOf(event);
+    if (!win || !isWebTabId(id)) return null;
+    const tab = this.#tabs.get(id);
+    return tab && tab.window === win && !tab.view.webContents.isDestroyed() ? tab : null;
+  }
 
-  const wire = (tab: Tab, wc: WebContents): void => {
-    // 网页里的新窗口一律拒绝并提示；外部打开只由界面上的用户动作触发。
-    wc.setWindowOpenHandler(({ url }) => {
-      const target = checkWebUrl(url, { appOrigins });
-      // 保留当前页，告知用户；不让脚本弹窗自动启动外部应用。
-      if (target.ok) notice(tab, 'popup');
-      return { action: 'deny' };
-    });
-    // 网页自己发起的导航与重定向：主框架按规则判，拒绝时停下并推一条「被拒绝」状态。子框架交给请求拦截。
-    const guard = (details: Electron.Event<{ url: string; isMainFrame: boolean }>): void => {
-      if (!details.isMainFrame) return;
-      const check = checkWebUrl(details.url, { appOrigins });
-      if (check.ok) return;
-      details.preventDefault();
-      tab.error = { kind: 'blocked', reason: check.reason, url: details.url };
-      emit(tab);
-    };
-    wc.on('will-navigate', (details) => guard(details));
-    wc.on('will-redirect', (details) => guard(details));
-    wc.on('found-in-page', (_event, result) => {
-      if (result.requestId !== tab.findRequest) return;
-      tab.find = { ...tab.find, active: result.activeMatchOrdinal, matches: result.matches };
-      emit(tab);
-    });
-    wc.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown') return;
-      const action = nativeWebShortcut(input, process.platform === 'darwin');
-      if (!action) return;
-      event.preventDefault();
-      tab.owner.webContents.focus();
-      tab.owner.webContents.send('baocut:web-shortcut', { id: tab.id, action });
-    });
-    wc.on('did-start-navigation', (details) => { if (details.isMainFrame && !details.isSameDocument) tab.ready = false; });
-    wc.on('dom-ready', () => { tab.ready = true; applyDevice(tab); emit(tab); });
-    wc.on('did-start-loading', () => emit(tab));
-    wc.on('did-stop-loading', () => emit(tab));
-    wc.on('did-navigate', () => {
-      // 缩放按来源记在分区里：换了站点要把这个标签的缩放重新放上去。
-      wc.setZoomFactor(tab.zoom / 100);
-      applyDevice(tab);
-      tab.findRequest = 0;
-      tab.find = { query: '', active: 0, matches: 0 };
-      tab.error = null;
-      emit(tab);
-    });
-    wc.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
-      if (isMainFrame) emit(tab);
-    });
-    wc.on('page-title-updated', () => emit(tab));
-    wc.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
-      // -3（ERR_ABORTED）是停止、被拦下或换了导航，不算失败。
-      if (!isMainFrame || code === -3) return;
-      tab.error = { kind: 'failed', code, description, url };
-      emit(tab);
-    });
-    wc.on('render-process-gone', () => {
-      tab.error = { kind: 'crashed' };
-      emit(tab);
-    });
-  };
-
-  ipcMain.handle('baocut:web-create', (event) => {
-    const owner = ownerOf(event);
-    if (!owner) throw new Error(M.webCreateNotWindow);
-    if ([...tabs.values()].filter((t) => t.owner === owner).length >= MAX_TABS_PER_WINDOW) throw new Error(M.webTooManyTabs);
-    watchOwner(owner);
+  #newTab(owner: BrowserTabOwner, ephemeral: boolean, win: BrowserWindow | null): Tab {
     const view = new WebContentsView({
       webPreferences: {
-        session: webSession(),
+        session: this.#webSession(),
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -231,100 +393,248 @@ export function installWebTabs({ appOrigins }: WebTabsOptions): void {
         safeDialogs: true,
         navigateOnDragDrop: false,
         spellcheck: false,
+        // 页面加载不抢焦点：不关的话用户正在会话输入框里打的字会打进页面（§7）。
+        focusOnNavigation: false,
+        // 智能体要在后台读、截图（§10）。
+        backgroundThrottling: false,
       },
     });
-    view.setVisible(false);
-    view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
-    owner.contentView.addChildView(view);
-    const tab: Tab = { id: `web_${++counter}_${Math.random().toString(36).slice(2, 10)}`, owner, view, zoom: 100, error: null, ready: false, emulating: false, device: null, bounds: { x: 0, y: 0, width: 0, height: 0 }, find: { query: '', active: 0, matches: 0 }, findRequest: 0, notice: null };
-    tabs.set(tab.id, tab);
-    wire(tab, view.webContents);
-    return tab.id;
-  });
+    const tab: Tab = {
+      id: `web_${++this.#counter}_${Math.random().toString(36).slice(2, 10)}`,
+      owner,
+      ephemeral,
+      createdAt: Date.now(),
+      window: win,
+      view,
+      parked: false,
+      visible: false,
+      shown: false,
+      touched: false,
+      crashed: false,
+      barrier: undefined,
+      zoom: 100,
+      error: null,
+      ready: false,
+      emulating: false,
+      device: null,
+      bounds: { x: 0, y: 0, width: 0, height: 0 },
+      find: { query: '', active: 0, matches: 0 },
+      findRequest: 0,
+      notice: null,
+    };
+    this.#tabs.set(tab.id, tab);
+    this.#wire(tab, view.webContents);
+    return tab;
+  }
 
-  ipcMain.handle('baocut:web-navigate', (event, id: unknown, url: unknown) => {
-    const tab = tabOf(event, id);
-    if (!tab) throw new Error(M.webTabMissing);
-    // 主进程的 loadURL 不经过 will-navigate：这里是唯一一道门。
-    const check = checkWebUrl(url, { appOrigins });
-    if (!check.ok) {
-      tab.error = { kind: 'blocked', reason: check.reason, url: typeof url === 'string' ? url.slice(0, 2048) : '' };
-      emit(tab);
-      return check;
-    }
-    tab.error = null;
-    // 失败由 did-fail-load 报给界面；这里不再抛。
-    tab.view.webContents.loadURL(check.url).catch(() => {});
-    return check;
-  });
-
-  const onTab = (channel: string, act: (tab: Tab, value: unknown) => void): void => {
-    ipcMain.on(channel, (event, id: unknown, value: unknown) => {
-      const tab = tabOf(event, id);
-      if (tab) act(tab, value);
+  #wire(tab: Tab, wc: WebContents): void {
+    const appOrigins = this.#appOrigins;
+    // 网页里的新窗口一律拒绝并提示；外部打开只由界面上的用户动作触发。
+    wc.setWindowOpenHandler(({ url }) => {
+      const target = checkWebUrl(url, { appOrigins });
+      // 保留当前页，告知用户；不让脚本弹窗自动启动外部应用。
+      if (target.ok) this.#notice(tab, 'popup');
+      return { action: 'deny' };
     });
-  };
+    // 网页自己发起的导航与重定向：主框架按规则判，拒绝时停下并推一条「被拒绝」状态。子框架交给请求拦截。
+    const guard = (details: Electron.Event<{ url: string; isMainFrame: boolean }>): void => {
+      if (!details.isMainFrame) return;
+      const check = checkWebUrl(details.url, { appOrigins });
+      if (check.ok) return;
+      details.preventDefault();
+      tab.error = { kind: 'blocked', reason: check.reason, url: details.url };
+      this.#emit(tab);
+    };
+    wc.on('will-navigate', (details) => guard(details));
+    wc.on('will-redirect', (details) => guard(details));
+    wc.on('found-in-page', (_event, result) => {
+      if (result.requestId !== tab.findRequest) return;
+      tab.find = { ...tab.find, active: result.activeMatchOrdinal, matches: result.matches };
+      this.#emit(tab);
+    });
+    wc.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      const win = tab.window;
+      if (!win || win.isDestroyed()) return;
+      const action = nativeWebShortcut(input, process.platform === 'darwin');
+      if (!action) return;
+      event.preventDefault();
+      win.webContents.focus();
+      win.webContents.send('baocut:web-shortcut', { id: tab.id, action });
+    });
+    wc.on('input-event', (_event, input) => {
+      if (tab.touched || !TOUCH_INPUTS.has(input.type)) return;
+      tab.touched = true;
+      this.#changed(tab);
+    });
+    wc.on('did-start-navigation', (details) => {
+      if (!details.isMainFrame || details.isSameDocument) return;
+      tab.ready = false;
+      tab.barrier = undefined;
+      for (const listener of this.#navigationListeners) listener(tab.id);
+    });
+    wc.on('dom-ready', () => {
+      tab.ready = true;
+      tab.crashed = false;
+      this.#applyDevice(tab);
+      this.#emit(tab);
+    });
+    wc.on('did-start-loading', () => this.#emit(tab));
+    wc.on('did-stop-loading', () => this.#emit(tab));
+    wc.on('did-navigate', () => {
+      // 缩放按来源记在分区里：换了站点要把这个标签的缩放重新放上去。
+      wc.setZoomFactor(tab.zoom / 100);
+      this.#applyDevice(tab);
+      tab.findRequest = 0;
+      tab.find = { query: '', active: 0, matches: 0 };
+      tab.error = null;
+      this.#emit(tab);
+    });
+    wc.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+      if (isMainFrame) this.#emit(tab);
+    });
+    wc.on('page-title-updated', () => this.#emit(tab));
+    wc.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      // -3（ERR_ABORTED）是停止、被拦下或换了导航，不算失败。
+      if (!isMainFrame || code === -3) return;
+      tab.error = { kind: 'failed', code, description, url };
+      this.#emit(tab);
+    });
+    wc.on('render-process-gone', () => {
+      tab.error = { kind: 'crashed' };
+      tab.crashed = true;
+      this.#emit(tab);
+    });
+    // 页面自己关掉（或被别处销毁）时把记录也去掉。
+    wc.once('destroyed', () => {
+      if (this.#tabs.get(tab.id) === tab) this.#destroy(tab);
+    });
+  }
 
-  onTab('baocut:web-back', (tab) => { if (tab.view.webContents.navigationHistory.canGoBack()) tab.view.webContents.navigationHistory.goBack(); });
-  onTab('baocut:web-forward', (tab) => { if (tab.view.webContents.navigationHistory.canGoForward()) tab.view.webContents.navigationHistory.goForward(); });
-  onTab('baocut:web-reload', (tab, ignoreCache) => {
-    tab.error = null;
-    if (ignoreCache === true) tab.view.webContents.reloadIgnoringCache();
-    else tab.view.webContents.reload();
-  });
-  onTab('baocut:web-find', (tab, raw) => {
-    const request = parseFindRequest(raw);
-    if (!request || !tab.ready) return;
-    tab.find = { query: request.query, active: 0, matches: 0 };
-    tab.findRequest = tab.view.webContents.findInPage(request.query, { forward: request.forward, findNext: !request.next });
-    emit(tab);
-  });
-  onTab('baocut:web-find-stop', (tab) => {
-    if (tab.findRequest) tab.view.webContents.stopFindInPage('clearSelection');
-    tab.findRequest = 0;
-    tab.find = { query: '', active: 0, matches: 0 };
-    emit(tab);
-  });
-  onTab('baocut:web-viewport', (tab, raw) => {
-    if (raw !== null) {
-      const size = parseDeviceSize(raw);
-      if (!size) return;
-      tab.device = size;
-    } else tab.device = null;
-    applyDevice(tab);
-  });
-  onTab('baocut:web-stop', (tab) => tab.view.webContents.stop());
-  onTab('baocut:web-zoom', (tab, value) => {
-    const zoom = clampZoom(value);
-    if (zoom === null) return;
-    tab.zoom = zoom;
-    tab.view.webContents.setZoomFactor(zoom / 100);
-  });
-  onTab('baocut:web-bounds', (tab, value) => {
-    const bounds = parseBounds(value);
-    if (bounds) { tab.bounds = bounds; tab.view.setBounds(bounds); applyDevice(tab); }
-  });
-  onTab('baocut:web-visible', (tab, value) => {
-    if (typeof value === 'boolean') {
-      if (value) { tab.view.webContents.setZoomFactor(tab.zoom / 100); applyDevice(tab); }
+  /** 注册界面的 `baocut:web-*` IPC。 */
+  installIpc(): void {
+    const appOrigins = this.#appOrigins;
+    ipcMain.handle('baocut:web-create', (event) => {
+      const win = this.#ownerOf(event);
+      if (!win) throw new Error(M.webCreateNotWindow);
+      const own = [...this.#tabs.values()].filter((t) => t.window === win && t.owner === 'user').length;
+      if (own >= MAX_TABS_PER_WINDOW) throw new Error(M.webTooManyTabs);
+      this.#watchWindow(win);
+      const tab = this.#newTab('user', false, win);
+      tab.view.setVisible(false);
+      tab.view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+      win.contentView.addChildView(tab.view);
+      this.#changed(tab);
+      return tab.id;
+    });
+
+    ipcMain.handle('baocut:web-navigate', (event, id: unknown, url: unknown) => {
+      const tab = this.#tabOf(event, id);
+      if (!tab) throw new Error(M.webTabMissing);
+      // 主进程的 loadURL 不经过 will-navigate：这里是唯一一道门。
+      const check = checkWebUrl(url, { appOrigins });
+      if (!check.ok) {
+        tab.error = { kind: 'blocked', reason: check.reason, url: typeof url === 'string' ? url.slice(0, 2048) : '' };
+        this.#emit(tab);
+        return check;
+      }
+      tab.error = null;
+      // 失败由 did-fail-load 报给界面；这里不再抛。
+      tab.view.webContents.loadURL(check.url).catch(() => {});
+      return check;
+    });
+
+    const onTab = (channel: string, act: (tab: Tab, value: unknown) => void): void => {
+      ipcMain.on(channel, (event, id: unknown, value: unknown) => {
+        const tab = this.#tabOf(event, id);
+        if (tab) act(tab, value);
+      });
+    };
+
+    onTab('baocut:web-back', (tab) => { if (tab.view.webContents.navigationHistory.canGoBack()) tab.view.webContents.navigationHistory.goBack(); });
+    onTab('baocut:web-forward', (tab) => { if (tab.view.webContents.navigationHistory.canGoForward()) tab.view.webContents.navigationHistory.goForward(); });
+    onTab('baocut:web-reload', (tab, ignoreCache) => {
+      tab.error = null;
+      if (ignoreCache === true) tab.view.webContents.reloadIgnoringCache();
+      else tab.view.webContents.reload();
+    });
+    onTab('baocut:web-find', (tab, raw) => {
+      const request = parseFindRequest(raw);
+      if (!request || !tab.ready) return;
+      tab.find = { query: request.query, active: 0, matches: 0 };
+      tab.findRequest = tab.view.webContents.findInPage(request.query, { forward: request.forward, findNext: !request.next });
+      this.#emit(tab);
+    });
+    onTab('baocut:web-find-stop', (tab) => {
+      if (tab.findRequest) tab.view.webContents.stopFindInPage('clearSelection');
+      tab.findRequest = 0;
+      tab.find = { query: '', active: 0, matches: 0 };
+      this.#emit(tab);
+    });
+    onTab('baocut:web-viewport', (tab, raw) => {
+      if (raw !== null) {
+        const size = parseDeviceSize(raw);
+        if (!size) return;
+        tab.device = size;
+      } else tab.device = null;
+      this.#applyDevice(tab);
+    });
+    onTab('baocut:web-stop', (tab) => tab.view.webContents.stop());
+    onTab('baocut:web-zoom', (tab, value) => {
+      const zoom = clampZoom(value);
+      if (zoom === null) return;
+      tab.zoom = zoom;
+      tab.view.webContents.setZoomFactor(zoom / 100);
+    });
+    onTab('baocut:web-bounds', (tab, value) => {
+      const bounds = parseBounds(value);
+      if (!bounds) return;
+      tab.bounds = bounds;
+      // 停放着的视图按停放窗口的大小排版，回到窗口时再用这个位置。
+      if (!tab.parked) tab.view.setBounds(bounds);
+      this.#applyDevice(tab);
+    });
+    onTab('baocut:web-visible', (tab, value) => {
+      if (typeof value !== 'boolean') return;
+      tab.visible = value;
+      if (value) {
+        tab.view.webContents.setZoomFactor(tab.zoom / 100);
+        this.#applyDevice(tab);
+        if (!tab.shown) {
+          tab.shown = true;
+          this.#changed(tab);
+        }
+      }
+      // 借去停放的标签：界面要显示它时挪回窗口（窗口看不见时等它回来）；要隐藏时留在停放窗口里，反正看不见。
+      if (tab.parked) {
+        if (value) this.#unpark(tab);
+        return;
+      }
       tab.view.setVisible(value);
-    }
-  });
-  onTab('baocut:web-destroy', (tab) => destroy(tab));
+    });
+    onTab('baocut:web-destroy', (tab) => this.#destroy(tab));
 
-  ipcMain.handle('baocut:web-clear-data', async (event) => {
-    if (!ownerOf(event)) throw new Error(M.webClearNotWindow);
-    const ses = webSession();
-    await ses.clearStorageData();
-    await ses.clearCache();
-    await ses.clearAuthCache();
-  });
+    ipcMain.handle('baocut:web-clear-data', async (event) => {
+      if (!this.#ownerOf(event)) throw new Error(M.webClearNotWindow);
+      const ses = this.#webSession();
+      await ses.clearStorageData();
+      await ses.clearCache();
+      await ses.clearAuthCache();
+    });
 
-  // 界面主动「在浏览器中打开」：只收 http/https，去掉账号密码；本机地址（用户自己的开发服务器）可以交给系统浏览器。
-  ipcMain.handle('baocut:open-external', async (event, url: unknown) => {
-    if (!ownerOf(event)) throw new Error(M.webOpenNotWindow);
-    const target = checkWebUrl(url, { allowLoopback: true });
-    if (!target.ok) throw new Error(M.webOpenScheme);
-    await shell.openExternal(target.url);
-  });
+    // 界面主动「在浏览器中打开」：只收 http/https，去掉账号密码；本机地址（用户自己的开发服务器）可以交给系统浏览器。
+    ipcMain.handle('baocut:open-external', async (event, url: unknown) => {
+      if (!this.#ownerOf(event)) throw new Error(M.webOpenNotWindow);
+      const target = checkWebUrl(url, { allowLoopback: true });
+      if (!target.ok) throw new Error(M.webOpenScheme);
+      await shell.openExternal(target.url);
+    });
+  }
+}
+
+/** 建网页标签表并注册界面的 IPC。浏览器宿主拿返回的对象开、读、关标签。 */
+export function installWebTabs(options: WebTabsOptions): WebTabs {
+  const tabs = new WebTabs(options);
+  tabs.installIpc();
+  return tabs;
 }

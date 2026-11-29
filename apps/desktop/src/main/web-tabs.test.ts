@@ -6,18 +6,19 @@ const env = vi.hoisted(() => ({ handlers: new Map<string, Function>(), listeners
 vi.mock('electron', () => ({
   ipcMain: { handle: (key: string, fn: Function) => env.handlers.set(key, fn), on: (key: string, fn: Function) => env.listeners.set(key, fn) },
   BrowserWindow: { fromWebContents: (wc: any) => wc === env.owner.webContents ? env.owner : null },
-  WebContentsView: class { webContents = makeContents(); setVisible = vi.fn(); setBounds = vi.fn(); constructor() { env.views.push(this); } },
+  WebContentsView: class { webContents = makeContents(); setVisible = vi.fn(); setBounds = vi.fn(); options: any; constructor(options: any) { this.options = options; env.views.push(this); } },
   session: { fromPartition: () => env.session }, shell: { openExternal: env.openExternal },
 }));
-import { installWebTabs } from './web-tabs.ts';
+import { installWebTabs, type WebTabs } from './web-tabs.ts';
+import { ParkingLot } from './browser-host/parking.ts';
 import { nativeWebShortcut, parseDeviceSize, parseFindRequest } from './web-policy.ts';
 
 function makeContents() {
   let request = 0;
   return Object.assign(new EventEmitter(), {
-    mainFrame: { parent: null }, isDestroyed: () => false, getURL: () => 'https://example.com/', getTitle: () => 'Example', isLoading: () => false,
+    mainFrame: { parent: null }, destroyed: false, isDestroyed() { return this.destroyed; }, getURL: () => 'https://example.com/', getTitle: () => 'Example', isLoading: () => false,
     navigationHistory: { canGoBack: () => true, canGoForward: () => false, goBack: vi.fn(), goForward: vi.fn() },
-    send: vi.fn(), close: vi.fn(), setWindowOpenHandler: vi.fn(), setZoomFactor: vi.fn(), loadURL: vi.fn(async () => {}),
+    send: vi.fn(), close: vi.fn(function (this: any) { this.destroyed = true; this.emit('destroyed'); }), setWindowOpenHandler: vi.fn(), setZoomFactor: vi.fn(), loadURL: vi.fn(async () => {}),
     reload: vi.fn(), reloadIgnoringCache: vi.fn(), stop: vi.fn(), enableDeviceEmulation: vi.fn(), disableDeviceEmulation: vi.fn(),
     findInPage: vi.fn(() => ++request), stopFindInPage: vi.fn(), focus: vi.fn(),
   });
@@ -28,7 +29,8 @@ const send = (name: string, ...args: unknown[]) => env.listeners.get(`baocut:web
 
 beforeEach(() => {
   env.views = []; env.handlers.clear(); env.listeners.clear(); env.openExternal.mockClear();
-  env.owner = Object.assign(new EventEmitter(), { webContents: makeContents(), contentView: { addChildView: vi.fn(), removeChildView: vi.fn() }, isDestroyed: () => false });
+  env.owner = Object.assign(new EventEmitter(), { webContents: makeContents(), contentView: { addChildView: vi.fn(), removeChildView: vi.fn() }, isDestroyed: () => false,
+    visible: true, minimized: false, isVisible() { return this.visible; }, isMinimized() { return this.minimized; } });
   env.session = Object.assign(new EventEmitter(), { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), setDevicePermissionHandler: vi.fn(),
     webRequest: { onBeforeRequest: vi.fn() }, setUserAgent: vi.fn(), getUserAgent: () => 'Chrome/140', clearStorageData: vi.fn(), clearCache: vi.fn(), clearAuthCache: vi.fn() });
   installWebTabs({ appOrigins: ['http://localhost:5173'] });
@@ -94,5 +96,92 @@ describe('原生浏览器能力', () => {
     expect(parseDeviceSize({ width: Infinity, height: 400 })).toBeNull();
     expect(parseFindRequest({ query: 'x'.repeat(4097) })).toBeNull();
     expect(nativeWebShortcut({ key: 'r', meta: false, control: true, alt: false, shift: true }, false)).toBe('force-reload');
+  });
+});
+
+function parkingLot() {
+  const parked = new Set<unknown>();
+  const lot = new ParkingLot(() => ({ contentView: { addChildView: (v: unknown) => parked.add(v), removeChildView: (v: unknown) => parked.delete(v) }, isDestroyed: () => false, destroy: () => {} }));
+  return { lot, parked };
+}
+
+describe('网页标签表（浏览器宿主用）', () => {
+  let tabs: WebTabs;
+  let parked: Set<unknown>;
+  beforeEach(() => {
+    const parking = parkingLot();
+    parked = parking.parked;
+    tabs = installWebTabs({ appOrigins: [], parking: parking.lot });
+  });
+
+  it('网页视图不抢焦点、不在后台节流', () => {
+    invoke('create');
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: true });
+    for (const view of env.views) expect(view.options.webPreferences).toMatchObject({ focusOnNavigation: false, backgroundThrottling: false, sandbox: true });
+  });
+
+  it('每个窗口 24 个只数用户的标签', () => {
+    for (let i = 0; i < 3; i++) tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    for (let i = 0; i < 24; i++) invoke('create');
+    expect(() => invoke('create')).toThrow();
+    expect(tabs.list()).toHaveLength(27);
+  });
+
+  it('智能体的标签放在停放窗口里，状态带归属、临时、显示过与碰过', () => {
+    const changes: string[] = [];
+    tabs.onChange((id) => changes.push(id));
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: true });
+    expect(parked.has(env.views[0])).toBe(true);
+    expect(tabs.state(id)).toMatchObject({ tab: id, owner: { agent: 'c1' }, ephemeral: true, shown: false, touched: false, loading: false });
+    env.views[0].webContents.emit('input-event', {}, { type: 'mouseMove' });
+    expect(tabs.state(id)!.touched).toBe(false);
+    env.views[0].webContents.emit('input-event', {}, { type: 'mouseDown' });
+    expect(tabs.state(id)!.touched).toBe(true);
+    expect(changes).toContain(id);
+  });
+
+  it('窗口关掉或界面重新加载：用户的标签销毁，智能体的标签回到停放窗口', () => {
+    const user = invoke('create');
+    const mine = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const shown = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    tabs.showInWindow(shown, env.owner, { x: 0, y: 0, width: 400, height: 300 });
+    expect(parked.has(env.views[2])).toBe(false);
+    expect(env.owner.contentView.addChildView).toHaveBeenCalledWith(env.views[2]);
+    env.owner.webContents.emit('did-navigate');
+    expect(tabs.state(user)).toBeNull();
+    expect(env.views[0].webContents.close).toHaveBeenCalled();
+    expect(tabs.state(mine)).not.toBeNull();
+    expect(tabs.state(shown)).not.toBeNull();
+    expect(parked.has(env.views[2])).toBe(true);
+  });
+
+  it('用户的标签不在绘制时借去停放，界面再显示时挪回窗口（窗口最小化时等它恢复）', () => {
+    const id = invoke('create');
+    const view = env.views[0];
+    send('bounds', id, { x: 10, y: 20, width: 300, height: 200 });
+    tabs.ensurePainting(id);
+    expect(parked.has(view)).toBe(true);
+    expect(env.owner.contentView.removeChildView).toHaveBeenCalledWith(view);
+    env.owner.minimized = true;
+    send('visible', id, true);
+    expect(parked.has(view)).toBe(true);
+    expect(tabs.state(id)!.shown).toBe(true);
+    env.owner.minimized = false;
+    env.owner.emit('restore');
+    expect(parked.has(view)).toBe(false);
+    expect(view.setBounds).toHaveBeenLastCalledWith({ x: 10, y: 20, width: 300, height: 200 });
+    // 显示着、窗口看得见：不用挪。
+    tabs.ensurePainting(id);
+    expect(parked.has(view)).toBe(false);
+  });
+
+  it('关掉的标签从表里去掉并通知', () => {
+    const removed: string[] = [];
+    tabs.onRemoved((id) => removed.push(id));
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: true });
+    tabs.destroy(id);
+    expect(removed).toEqual([id]);
+    expect(tabs.contents(id)).toBeNull();
+    expect(parked.size).toBe(0);
   });
 });

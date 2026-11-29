@@ -1,0 +1,257 @@
+import { EventEmitter } from 'node:events';
+import type { BrowserBarrier, BrowserTabOwner, BrowserTabState } from '@baocut/protocol';
+import type { HostTabInfo, PageContents, TabHost } from '../automation.ts';
+import type { FrameImage } from '../capture.ts';
+
+/** 假图：`alpha` 为 0 是全透明。 */
+export function fakeImage(width: number, height: number, alpha = 255): FrameImage {
+  const bitmap = new Uint8Array(Math.max(0, width * height * 4));
+  for (let i = 3; i < bitmap.length; i += 4) bitmap[i] = alpha;
+  return {
+    isEmpty: () => width === 0 || height === 0,
+    getSize: () => ({ width, height }),
+    toBitmap: () => bitmap,
+    resize: ({ width: w, height: h }) => fakeImage(w, h ?? Math.round((height * w) / width), alpha),
+    toJPEG: () => new Uint8Array([0xff, 0xd8, width & 0xff, height & 0xff]),
+  };
+}
+
+export type CdpHandler = (method: string, params: Record<string, unknown>) => unknown;
+
+/** 假的调试器：命令交给 `handler`；`attach` 两次会抛（与真的一样）。 */
+export class FakeDebugger extends EventEmitter {
+  attached = false;
+  attachCount = 0;
+  commands: { method: string; params: Record<string, unknown> }[] = [];
+  handler: CdpHandler = () => ({});
+
+  attach(): void {
+    if (this.attached) throw new Error('Debugger is already attached to the target');
+    this.attached = true;
+    this.attachCount++;
+  }
+
+  isAttached(): boolean {
+    return this.attached;
+  }
+
+  detach(): void {
+    this.attached = false;
+  }
+
+  /** 像 DevTools 抢走连接那样断开。 */
+  forceDetach(reason = 'target closed'): void {
+    this.attached = false;
+    this.emit('detach', {}, reason);
+  }
+
+  async sendCommand(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    if (!this.attached) throw new Error('Debugger is not attached');
+    this.commands.push({ method, params });
+    return this.handler(method, params);
+  }
+}
+
+export interface FakePageScripts {
+  /** `read` 每次探测时页面的状态。 */
+  probe?: () => { state: string; length: number };
+  text?: () => string;
+  barrier?: () => string | null;
+}
+
+/** 假的页面。`loadURL` 之后按 `loadBehavior` 发事件。 */
+export class FakePage extends EventEmitter {
+  url = '';
+  title = '';
+  loading = false;
+  destroyed = false;
+  crashed = false;
+  zoom = 1;
+  readonly debugger = new FakeDebugger();
+  scripts: FakePageScripts = {};
+  /** `dom-ready`：加载后马上发；`never`：不发；`fail`：主框架加载失败。 */
+  loadBehavior: 'dom-ready' | 'never' | 'fail' = 'dom-ready';
+  capture: (rect?: { x: number; y: number; width: number; height: number }) => Promise<FrameImage> = async () => fakeImage(800, 600);
+  captureRects: ({ x: number; y: number; width: number; height: number } | undefined)[] = [];
+  loads: string[] = [];
+
+  async loadURL(url: string): Promise<void> {
+    this.loads.push(url);
+    this.url = url;
+    this.loading = true;
+    queueMicrotask(() => {
+      if (this.destroyed) return;
+      if (this.loadBehavior === 'dom-ready') {
+        this.title = `Title of ${url}`;
+        this.emit('dom-ready');
+        this.loading = false;
+        this.emit('did-stop-loading');
+      } else if (this.loadBehavior === 'fail') {
+        this.loading = false;
+        this.emit('did-fail-load', {}, -105, 'NAME_NOT_RESOLVED', url, true);
+      }
+    });
+  }
+
+  getURL(): string {
+    return this.url;
+  }
+  getTitle(): string {
+    return this.title;
+  }
+  isLoading(): boolean {
+    return this.loading;
+  }
+  isDestroyed(): boolean {
+    return this.destroyed;
+  }
+  isCrashed(): boolean {
+    return this.crashed;
+  }
+  getZoomFactor(): number {
+    return this.zoom;
+  }
+  capturePage(rect?: { x: number; y: number; width: number; height: number }): Promise<FrameImage> {
+    this.captureRects.push(rect);
+    return this.capture(rect);
+  }
+
+  async executeJavaScriptInIsolatedWorld(_world: number, scripts: { code: string }[]): Promise<unknown> {
+    const code = scripts[0]?.code ?? '';
+    if (code.includes('readyState')) return this.scripts.probe?.() ?? { state: 'complete', length: 10 };
+    if (code.includes("querySelector('main')")) return this.scripts.text?.() ?? 'Page text';
+    if (code.includes('challenge')) return this.scripts.barrier?.() ?? null;
+    throw new Error(`Unexpected script: ${code.slice(0, 40)}`);
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.emit('destroyed');
+  }
+}
+
+interface FakeTab {
+  info: HostTabInfo;
+  page: FakePage;
+  shown: boolean;
+  touched: boolean;
+  barrier: BrowserBarrier | undefined;
+}
+
+/** 假的网页标签表。 */
+export class FakeTabs implements TabHost {
+  readonly tabs = new Map<string, FakeTab>();
+  readonly painted: string[] = [];
+  readonly destroyed: string[] = [];
+  /** 新开的标签的页面怎么表现。 */
+  configure: (page: FakePage) => void = () => {};
+  #counter = 0;
+  readonly #change = new Set<(id: string) => void>();
+  readonly #removed = new Set<(id: string) => void>();
+  readonly #navigated = new Set<(id: string) => void>();
+  now: () => number = Date.now;
+
+  add(owner: BrowserTabOwner, ephemeral = false, url = 'https://example.com/'): string {
+    const id = this.create({ owner, ephemeral });
+    const page = this.page(id);
+    page.url = url;
+    page.title = 'Existing';
+    return id;
+  }
+
+  page(id: string): FakePage {
+    const tab = this.tabs.get(id);
+    if (!tab) throw new Error(`no tab ${id}`);
+    return tab.page;
+  }
+
+  list(): HostTabInfo[] {
+    return [...this.tabs.values()].map((t) => t.info);
+  }
+
+  state(id: string): BrowserTabState | null {
+    const tab = this.tabs.get(id);
+    if (!tab) return null;
+    const barrier = tab.page.crashed ? 'crashed' : tab.barrier;
+    return {
+      tab: id,
+      url: tab.page.url,
+      title: tab.page.title,
+      owner: tab.info.owner,
+      loading: tab.page.loading,
+      shown: tab.shown,
+      touched: tab.touched,
+      ...(barrier ? { barrier } : {}),
+      ...(tab.info.ephemeral ? { ephemeral: true } : {}),
+    };
+  }
+
+  contents(id: string): PageContents | null {
+    const tab = this.tabs.get(id);
+    return tab && !tab.page.destroyed ? (tab.page as unknown as PageContents) : null;
+  }
+
+  create(options: { owner: BrowserTabOwner; ephemeral: boolean }): string {
+    const id = `web_${++this.#counter}_fake`;
+    const page = new FakePage();
+    this.configure(page);
+    this.tabs.set(id, { info: { id, owner: options.owner, ephemeral: options.ephemeral, createdAt: this.now() }, page, shown: false, touched: false, barrier: undefined });
+    this.changed(id);
+    return id;
+  }
+
+  destroy(id: string): void {
+    const tab = this.tabs.get(id);
+    if (!tab) return;
+    this.tabs.delete(id);
+    this.destroyed.push(id);
+    tab.page.destroy();
+    for (const l of this.#removed) l(id);
+  }
+
+  ensurePainting(id: string): void {
+    this.painted.push(id);
+  }
+
+  setBarrier(id: string, barrier: BrowserBarrier | undefined): void {
+    const tab = this.tabs.get(id);
+    if (!tab || tab.barrier === barrier) return;
+    tab.barrier = barrier;
+    this.changed(id);
+  }
+
+  crashed(id: string): boolean {
+    return this.tabs.get(id)?.page.crashed ?? false;
+  }
+
+  touch(id: string): void {
+    const tab = this.tabs.get(id);
+    if (!tab) return;
+    tab.touched = true;
+    this.changed(id);
+  }
+
+  navigate(id: string, url: string): void {
+    this.page(id).url = url;
+    for (const l of this.#navigated) l(id);
+    this.changed(id);
+  }
+
+  changed(id: string): void {
+    for (const l of this.#change) l(id);
+  }
+
+  onChange(listener: (id: string) => void): () => void {
+    this.#change.add(listener);
+    return () => this.#change.delete(listener);
+  }
+  onRemoved(listener: (id: string) => void): () => void {
+    this.#removed.add(listener);
+    return () => this.#removed.delete(listener);
+  }
+  onNavigated(listener: (id: string) => void): () => void {
+    this.#navigated.add(listener);
+    return () => this.#navigated.delete(listener);
+  }
+}

@@ -14,6 +14,7 @@ import { quitChoice, quitPrompt, relaunchPrompt, restartChoice, type QuitChoice 
 import { openFullDiskAccess, relaunchForAccess } from './system-access.ts';
 import { RuntimeSupervisor } from './runtime-supervisor.ts';
 import { installWebTabs } from './web-tabs.ts';
+import { installBrowserHost, type BrowserHost } from './browser-host/host-channel.ts';
 import { installNotifications } from './notifications.ts';
 import { BUNDLE_ID } from './app-update-rules.ts';
 import { openLocalFile } from './open-local-file.ts';
@@ -359,8 +360,11 @@ export function startDesktopApp(): void {
     if (app.isReady()) installAppMenu();
   });
 
-  // 网页标签：独立分区的原生网页视图（架构设计 §12.10）。
-  installWebTabs({ appOrigins: devServerUrl ? [new URL(devServerUrl).origin] : [] });
+  // 网页标签：独立分区的原生网页视图（架构设计 §12.10）。界面与浏览器宿主共用这张表。
+  const webOrigins = devServerUrl ? [new URL(devServerUrl).origin] : [];
+  const webTabs = installWebTabs({ appOrigins: webOrigins });
+  /** 浏览器宿主（内置浏览器设计 §3）：主进程自己连 Runtime，替智能体开、读、截图网页标签。就绪之前还没有。 */
+  let browserHost: BrowserHost | null = null;
   // 系统通知与徽标（产品设计 §3.1「提醒」）。Windows 的通知认进程的 AppUserModelID，要与安装器给开始菜单快捷方式设的 appId 一致。
   installNotifications();
   if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(BUNDLE_ID);
@@ -420,6 +424,7 @@ export function startDesktopApp(): void {
       },
       loginItemApi: app,
     });
+    browserHost = installBrowserHost({ connection, version: app.getVersion(), tabs: webTabs, appOrigins: webOrigins });
     // 开机自动启动（隐藏方式）：只起 Runtime，不开窗口（托盘按设置挂，Windows / Linux 上没有窗口时总会挂上）；没有活要等就直接退出。
     if (launchedHidden(process.platform, process.argv, app)) {
       void bot.monitor.ready.then(() => {
@@ -445,13 +450,23 @@ export function startDesktopApp(): void {
     app.on('second-instance', () => showWindow());
   });
 
-  app.on('window-all-closed', () => {
+  function onAllWindowsClosed(): void {
     // Bot 后台服务常驻时窗口全关不退出（所有平台）。Windows / Linux 上这时托盘是回来的唯一入口，设置里没开也挂上。
     if (bot?.monitor.resident) {
       bot.monitor.syncTray();
       return;
     }
     if (process.platform !== 'darwin') app.quit();
+  }
+  app.on('window-all-closed', onAllWindowsClosed);
+  // 停放窗口（内置浏览器设计 §10）是 BaseWindow：Electron 的 `window-all-closed` 数它，它在时不发。最后一个 BrowserWindow
+  // 关掉而它还在时代发一次。
+  app.on('browser-window-created', (_event, win) => {
+    win.once('closed', () => {
+      setImmediate(() => {
+        if (webTabs.parking.alive && BrowserWindow.getAllWindows().length === 0) onAllWindowsClosed();
+      });
+    });
   });
 
   /** `asking`：退出对话框开着；`stopping`：在停 Runtime，之后的退出（再按一次退出，或最后的 `app.quit`）直接放行。 */
@@ -486,6 +501,9 @@ export function startDesktopApp(): void {
       }
       quitState = 'stopping';
       bot?.dispose();
+      // 网页标签与停放窗口先关：停放窗口在，Electron 不认为窗口都关了。
+      browserHost?.dispose();
+      webTabs.dispose();
       // 录制中退出（屏幕录制设计 §11「退出」）：先停止并保存，停下 Runtime 时就不是「没收完」。选了停止时等它导入完（有上限）；
       // 留在后台时 Runtime 自己导完。等不得的退出不在这里停，Runtime 停下时把它留成可以恢复的。
       if (!quitInHurry) await recording?.stopForQuit({ wait: choice === 'stop', asked: recordingAsked });
