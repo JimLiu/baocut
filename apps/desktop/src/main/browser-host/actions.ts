@@ -249,7 +249,7 @@ export function elementFacts(page: PageFacts, ax: { role?: string; name?: string
 // 都是 `Runtime.callFunctionOn` 的 `functionDeclaration`：`this` 是目标元素，跑在宿主自己建的隔离环境里。
 
 /** 页面里判断敏感输入框的那一段（与 `isSensitiveAutocomplete` 同一条规则）。 */
-const SENSITIVE_JS = `const sensitive = (el) => {
+export const SENSITIVE_JS = `const sensitive = (el) => {
     if (!el || el.nodeType !== 1) return false;
     if (el.localName === 'input' && String(el.type).toLowerCase() === 'password') return true;
     const tokens = String(el.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/).filter(Boolean);

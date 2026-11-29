@@ -104,6 +104,20 @@ describe('选取模式', () => {
     expect(picked?.type === 'picked' && picked.pick.crop).toBe('');
   });
 
+  it('敏感输入框不给元素图，整页图照给；普通输入框照给元素图', async () => {
+    const { ann, id, page, events, state } = setup();
+    await ann.pickStart(id);
+    const field = { tag: 'input', role: 'textbox', kind: 'input', label: 'Password', text: 'Password', selector: '#pw', rect: { x: 10, y: 20, width: 100, height: 20 }, viewport: { width: 800, height: 600 } };
+    state.pickInfo = { ...field, sensitive: true };
+    page.debugger.emit('message', {}, 'Overlay.inspectNodeRequested', { backendNodeId: 5 });
+    await sleep(30);
+    state.pickInfo = { ...field, selector: '#email', sensitive: false };
+    page.debugger.emit('message', {}, 'Overlay.inspectNodeRequested', { backendNodeId: 6 });
+    await sleep(30);
+    const picks = events.flatMap(([, e]) => (e.type === 'picked' ? [e.pick] : []));
+    expect(picks.map((p) => [p.selector, p.crop === '', p.still.startsWith('data:image/png;base64,')])).toEqual([['#pw', true, true], ['#email', false, true]]);
+  });
+
   it('结束：主动停、换页、关标签各报一次原因；没在选取时停什么都不发', async () => {
     const { tabs, ann, id, events, methods } = setup();
     await ann.pickStop(id, 'stopped');

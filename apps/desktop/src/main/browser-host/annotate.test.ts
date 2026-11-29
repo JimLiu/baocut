@@ -87,6 +87,12 @@ describe('取元素信息的页面函数', () => {
     expect(at('li:nth-of-type(2)')).toMatchObject({ kind: 'list-item', text: 'two' });
     expect(at('[type=submit]')).toMatchObject({ kind: 'button', text: 'Send' });
     expect(at('textarea')).toMatchObject({ kind: 'input', label: 'Body' });
+    expect(at('#e').sensitive).toBe(false);
+    expect(at('[type=password]').sensitive).toBe(true);
+    expect(at('h1').sensitive).toBe(false);
+    document.body.insertAdjacentHTML('beforeend', '<input id="otp" autocomplete="one-time-code"><input id="cc" autocomplete="billing cc-number">');
+    expect(at('#otp').sensitive).toBe(true);
+    expect(at('#cc').sensitive).toBe(true);
     const all = JSON.stringify(['#e', '[type=password]', 'textarea'].map(at));
     expect(all).not.toContain('typed@example.com');
     expect(all).not.toContain('hunter2');

@@ -339,7 +339,8 @@ export class PageAnnotations implements TabAnnotations {
       const image = await this.#still(tab, state);
       const size = image.getSize();
       const area = cropRect(rect, info.viewport, size);
-      const crop = area ? dataUrl(fitCrop(image.crop(area))) : '';
+      // 敏感输入框的元素图会把填的内容直接给智能体（元素图作为附件发出去）：不给。
+      const crop = area && !info.sensitive ? dataUrl(fitCrop(image.crop(area))) : '';
       return {
         pickId: `pick_${Date.now().toString(36)}_${++pickCounter}`,
         url: wc.getURL(),

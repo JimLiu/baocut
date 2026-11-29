@@ -8,6 +8,8 @@
  * - 选中的元素只报看得见的文字；输入框、文本域、下拉框、可编辑区只报标签文字，从不读用户填的值。
  */
 
+import { SENSITIVE_JS } from './actions.ts';
+
 /** 宿主画徽标、取元素信息用的隔离环境。 */
 export const NOTES_WORLD = 'baocut-notes';
 /** 点徽标时页面里调的绑定（只在 `NOTES_WORLD` 里有）。 */
@@ -45,6 +47,8 @@ export interface PickInfo {
   text: string;
   selector: string;
   rect: Rect;
+  /** 敏感输入框（密码框、`autocomplete` 是卡号、验证码、密码一类，同 `actions.ts` 的规则）：不给元素截图。 */
+  sensitive?: boolean;
   /** 此刻视口的 CSS 宽高（截图换算用）。 */
   viewport: { width: number; height: number };
 }
@@ -151,6 +155,7 @@ export function parseRect(raw: unknown): Rect | null {
  */
 export const FN_PICK_INFO = `/*baocut:pick-info*/ function () {
   const el = this;
+  ${SENSITIVE_JS}
   const host = document.querySelector('baocut-notes');
   // Our own badges are never a pick.
   if (host && (el === host || host.contains(el))) return { ours: true };
@@ -217,7 +222,7 @@ export const FN_PICK_INFO = `/*baocut:pick-info*/ function () {
   }
   const r = el.getBoundingClientRect();
   return {
-    tag, role, kind, label: labelText, text, selector,
+    tag, role, kind, label: labelText, text, selector, sensitive: sensitive(el),
     rect: { x: r.left, y: r.top, width: r.width, height: r.height },
     viewport: { width: innerWidth, height: innerHeight },
   };

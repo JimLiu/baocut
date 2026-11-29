@@ -369,7 +369,7 @@ export interface WebPick {
   rect: { x: number; y: number; width: number; height: number };
   /** 选中那一刻整个视口的 PNG（data URL），不带选取高亮和标注徽标；按设备像素，宽高都不超过 2560。 */
   still: string;
-  /** 只有这个元素的 PNG（data URL），不带高亮和徽标：元素在视口里的部分，缩到长边不超过 1024 像素；元素不在视口里时是空字符串。 */
+  /** 只有这个元素的 PNG（data URL），不带高亮和徽标：元素在视口里的部分，缩到长边不超过 1024 像素；元素不在视口里或是敏感输入框（密码框、`autocomplete` 为 `cc-*`、`one-time-code`、`current-password`、`new-password`）时是空字符串。 */
   crop: string;
 }
 
