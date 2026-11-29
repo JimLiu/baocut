@@ -1,0 +1,433 @@
+import { describe, expect, it } from 'vitest';
+import type { BrowserAction, BrowserHostRequest, BrowserTabOwner } from '@baocut/protocol';
+import { BrowserAutomation } from './automation.ts';
+import { AbortedError, SerialQueue } from './capture.ts';
+import { FakeDom, type FakeElement } from './testing/fake-dom.ts';
+import { FakeTabs } from './testing/fake-tabs.ts';
+
+const agent = { agent: 'conv_1' };
+let nextId = 0;
+const req = (op: BrowserHostRequest['op'], args: Record<string, unknown>, timeoutMs = 25_000) => ({ id: `req_${++nextId}`, op, args, timeoutMs }) as BrowserHostRequest;
+
+type Outcome = { result?: Record<string, unknown>; error?: { code: string; message: string } };
+
+async function setup(elements: FakeElement[], options: { owner?: BrowserTabOwner; actionableMs?: number } = {}) {
+  const tabs = new FakeTabs();
+  const automation = new BrowserAutomation(tabs, {
+    stableMs: 10,
+    pollMs: 5,
+    readMaxMs: 200,
+    commandMs: 200,
+    actionableMs: options.actionableMs ?? 80,
+    actionablePollMs: 5,
+    afterInputMs: 5,
+    navigateMaxMs: 300,
+    waitMaxMs: 150,
+    shotQueue: new SerialQueue(),
+  });
+  const tab = tabs.add(options.owner ?? agent, false, 'https://shop.example/cart');
+  const page = tabs.page(tab);
+  const dom = new FakeDom(page, elements);
+  const signal = new AbortController().signal;
+  const snap = (await automation.handle(req('snapshot', { tab, mode: 'interactive' }), signal)) as Outcome;
+  const text = String(snap.result?.text ?? '');
+  const ref = (name: string) => {
+    const hit = new RegExp(`"${name}"[^\\n]*\\[ref=(e\\d+)\\]`).exec(text);
+    if (!hit) throw new Error(`no ref for ${name} in\n${text}`);
+    return hit[1]!;
+  };
+  const act = async (action: BrowserAction, extra: Record<string, unknown> = {}, sig = signal) => (await automation.handle(req('act', { tab, action, ...extra }, 75_000), sig)) as Outcome;
+  const facts = async (ref?: string) => (await automation.handle(req('facts', { tab, ...(ref ? { ref } : {}) }), signal)) as Outcome;
+  return { tabs, automation, tab, page, dom, ref, act, facts };
+}
+
+const button = (extra: Partial<FakeElement> = {}): FakeElement => ({ id: 10, role: 'button', name: 'Buy', tag: 'button', type: 'submit', rect: { x: 10, y: 20, width: 100, height: 40 }, ...extra });
+const textbox = (extra: Partial<FakeElement> = {}): FakeElement => ({ id: 20, role: 'textbox', name: 'Search', tag: 'input', type: 'text', editable: true, value: '', rect: { x: 10, y: 100, width: 200, height: 30 }, ...extra });
+
+const mouseTypes = (dom: FakeDom) => dom.mouse.map((m) => m.type);
+
+describe('facts', () => {
+  it('reports the facts of the element behind a ref', async () => {
+    const { facts, ref } = await setup([button({ inForm: true, submits: true, form: [{ name: 'email', value: 'me@example.com', sensitive: false }, { name: 'password', value: 'x', sensitive: true }] })]);
+    const out = await facts(ref('Buy'));
+    expect(out.result).toEqual({
+      url: 'https://shop.example/cart',
+      facts: {
+        role: 'button',
+        name: 'Buy',
+        tag: 'button',
+        type: 'submit',
+        inForm: true,
+        submits: true,
+        editable: false,
+        sensitive: false,
+        disabled: false,
+        form: [
+          { name: 'email', value: 'me@example.com', sensitive: false },
+          { name: 'password', value: '', sensitive: true },
+        ],
+      },
+    });
+  });
+
+  it('reports the focused element without a ref, and null when nothing has focus', async () => {
+    const { facts, dom } = await setup([textbox()]);
+    expect((await facts()).result).toEqual({ url: 'https://shop.example/cart', facts: null });
+    dom.focused = 20;
+    const out = await facts();
+    expect((out.result?.facts as { role: string; editable: boolean }).role).toBe('textbox');
+    expect((out.result?.facts as { editable: boolean }).editable).toBe(true);
+    // 找焦点的脚本跑在宿主的隔离环境里。
+    expect(dom.evaluated.find((e) => e.expression.includes('baocut:active'))?.world).toBe('isolated');
+  });
+
+  it('answers REF_STALE when the element changed', async () => {
+    const { facts, ref, dom } = await setup([button()]);
+    const r = ref('Buy');
+    dom.el(10).name = 'Delete account';
+    expect((await facts(r)).error?.code).toBe('BROWSER_REF_STALE');
+    expect((await facts('e999')).error?.code).toBe('BROWSER_REF_STALE');
+  });
+
+  it('finds an element inside a same-process child frame', async () => {
+    const { facts, ref, dom } = await setup([button({ frame: 'child' })]);
+    dom.frames.push('child');
+    const out = await facts(ref('Buy'));
+    expect((out.result?.facts as { name: string }).name).toBe('Buy');
+  });
+});
+
+describe('act: click and the actionability wait', () => {
+  it('clicks the centre with trusted CDP mouse events and reports where it ended up', async () => {
+    let clicks = 0;
+    const { act, ref, dom, tabs, tab } = await setup([button({ onClick: () => clicks++ })]);
+    const out = await act({ kind: 'click', ref: ref('Buy') });
+    expect(out.result).toEqual({ url: 'https://shop.example/cart', title: 'Existing' });
+    expect(mouseTypes(dom)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+    expect(dom.mouse[1]).toMatchObject({ x: 60, y: 40, button: 'left', clickCount: 1 });
+    expect(clicks).toBe(1);
+    // 期间的输入不算用户碰过；选文件的拦截开了又关。
+    expect(tabs.agentInputs).toEqual([
+      [tab, true],
+      [tab, false],
+    ]);
+    expect(dom.interceptFileChooser).toEqual([true, false]);
+  });
+
+  it('double-clicks', async () => {
+    const counts: number[] = [];
+    const { act, ref, dom } = await setup([button({ onClick: (n) => counts.push(n) })]);
+    await act({ kind: 'click', ref: ref('Buy'), double: true });
+    expect(mouseTypes(dom)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased', 'mousePressed', 'mouseReleased']);
+    expect(counts).toEqual([1, 2]);
+  });
+
+  it('waits for a hidden element and gives up with NOT_ACTIONABLE', async () => {
+    const { act, ref, dom } = await setup([button({ visible: false })]);
+    const out = await act({ kind: 'click', ref: ref('Buy') });
+    expect(out.error).toEqual({ code: 'BROWSER_NOT_ACTIONABLE', message: expect.stringContaining('not visible') });
+    expect(dom.mouse).toEqual([]);
+  });
+
+  it('clicks once a hidden element shows up', async () => {
+    const { act, ref, dom } = await setup([button({ visible: false })], { actionableMs: 1_000 });
+    setTimeout(() => (dom.el(10).visible = true), 30);
+    expect((await act({ kind: 'click', ref: ref('Buy') })).result).toBeDefined();
+    expect(mouseTypes(dom)).toContain('mousePressed');
+  });
+
+  it('refuses disabled, covered and moving elements', async () => {
+    const disabled = await setup([button({ enabled: false })]);
+    expect((await disabled.act({ kind: 'click', ref: disabled.ref('Buy') })).error?.message).toContain('disabled');
+    const covered = await setup([button({ hit: 99 }), { id: 99, role: 'dialog', name: 'Cookie banner', tag: 'div', rect: { x: 500, y: 500, width: 10, height: 10 } }]);
+    expect((await covered.act({ kind: 'click', ref: covered.ref('Buy') })).error).toEqual({ code: 'BROWSER_NOT_ACTIONABLE', message: expect.stringContaining('covered') });
+    expect(covered.dom.mouse).toEqual([]);
+    const moving = await setup([button({ moving: true })]);
+    expect((await moving.act({ kind: 'click', ref: moving.ref('Buy') })).error?.message).toContain('moving');
+  });
+
+  it('accepts a hit on a descendant and scrolls an element into view first', async () => {
+    const { act, ref, dom } = await setup([button({ hit: 11, descendants: [11], offscreen: true }), { id: 11, role: 'generic', name: '', tag: 'span', rect: { x: 900, y: 900, width: 1, height: 1 } }]);
+    expect((await act({ kind: 'click', ref: ref('Buy') })).result).toBeDefined();
+    expect(dom.el(10).offscreen).toBe(false);
+  });
+
+  it('answers REF_STALE for a changed element and for one removed while waiting', async () => {
+    const changed = await setup([button()]);
+    const r = changed.ref('Buy');
+    changed.dom.el(10).role = 'link';
+    expect((await changed.act({ kind: 'click', ref: r })).error?.code).toBe('BROWSER_REF_STALE');
+    expect(changed.dom.mouse).toEqual([]);
+    const removed = await setup([button({ visible: false })], { actionableMs: 1_000 });
+    setTimeout(() => (removed.dom.el(10).connected = false), 30);
+    expect((await removed.act({ kind: 'click', ref: removed.ref('Buy') })).error?.code).toBe('BROWSER_REF_STALE');
+  });
+
+  it('does nothing on a human-verification page and on a crashed one', async () => {
+    const { act, ref, dom, page } = await setup([button()]);
+    const r = ref('Buy');
+    page.scripts.barrier = () => 'human-verification';
+    expect((await act({ kind: 'click', ref: r })).result).toEqual({ url: 'https://shop.example/cart', title: 'Existing', barrier: 'human-verification' });
+    expect(dom.mouse).toEqual([]);
+    page.scripts.barrier = () => null;
+    page.crashed = true;
+    expect((await act({ kind: 'click', ref: r })).result?.barrier).toBe('crashed');
+  });
+
+  it('reports a login barrier the action led to', async () => {
+    const { act, ref, page } = await setup([button({ onClick: () => (page.scripts.barrier = () => 'login') })]);
+    expect((await act({ kind: 'click', ref: ref('Buy') })).result?.barrier).toBe('login');
+  });
+
+  it('stops on cancel and cleans up', async () => {
+    const { automation, ref, tab, tabs, dom } = await setup([button({ visible: false })], { actionableMs: 5_000 });
+    const controller = new AbortController();
+    const pending = automation.handle(req('act', { tab, action: { kind: 'click', ref: ref('Buy') } }, 75_000), controller.signal);
+    setTimeout(() => controller.abort(), 30);
+    await expect(pending).rejects.toBeInstanceOf(AbortedError);
+    expect(tabs.agentInputs.at(-1)).toEqual([tab, false]);
+    expect(dom.interceptFileChooser.at(-1)).toBe(false);
+    expect(dom.mouse).toEqual([]);
+  });
+});
+
+describe('act: typing', () => {
+  it('clicks in, types with insertText, reads the value back and submits with Enter plus a char event', async () => {
+    const { act, ref, dom, page } = await setup([textbox({ value: 'red ' })]);
+    const out = await act({ kind: 'type', ref: ref('Search'), text: 'shoes', submit: true });
+    expect(out.error).toBeUndefined();
+    expect(mouseTypes(dom)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+    expect(page.inserted).toEqual(['shoes']);
+    expect(dom.el(20).value).toBe('red shoes');
+    expect(page.keys).toEqual([
+      { type: 'keyDown', keyCode: 'Return', modifiers: [] },
+      { type: 'char', keyCode: '\r', modifiers: [] },
+      { type: 'keyUp', keyCode: 'Return', modifiers: [] },
+    ]);
+  });
+
+  it('fails when the field does not hold what was typed', async () => {
+    const { act, ref, page } = await setup([textbox({ overrideValue: 'sho' })]);
+    const out = await act({ kind: 'type', ref: ref('Search'), text: 'shoes', submit: true });
+    expect(out.error?.code).toBe('BROWSER_FAILED');
+    expect(out.error?.message).toContain('"sho"');
+    expect(page.keys).toEqual([]);
+  });
+
+  it('refuses sensitive fields without touching them', async () => {
+    const { act, ref, page, dom } = await setup([textbox({ name: 'Password', type: 'password', sensitive: true })]);
+    for (const action of [
+      { kind: 'type', ref: ref('Password'), text: 'hunter2' },
+      { kind: 'fill', ref: ref('Password'), value: 'hunter2' },
+    ] as BrowserAction[]) {
+      expect((await act(action)).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+    }
+    expect(page.inserted).toEqual([]);
+    expect(dom.mouse).toEqual([]);
+  });
+
+  it('refuses a field that turned sensitive after the click', async () => {
+    const { act, ref, page, dom } = await setup([textbox({ onClick: () => (dom.el(20).sensitive = true) })]);
+    expect((await act({ kind: 'type', ref: ref('Search'), text: 'x' })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+    expect(page.inserted).toEqual([]);
+  });
+
+  it('waits for an editable field', async () => {
+    const { act, ref } = await setup([textbox({ editable: false })]);
+    expect((await act({ kind: 'type', ref: ref('Search'), text: 'x' })).error?.message).toContain('not editable');
+  });
+
+  it('fills with the native setter and reads back; contenteditable goes through insertText', async () => {
+    const plain = await setup([textbox({ value: 'old' })]);
+    expect((await plain.act({ kind: 'fill', ref: plain.ref('Search'), value: 'new' })).error).toBeUndefined();
+    expect(plain.dom.el(20).value).toBe('new');
+    expect(plain.page.inserted).toEqual([]);
+    const reverted = await setup([textbox({ overrideValue: 'old' })]);
+    expect((await reverted.act({ kind: 'fill', ref: reverted.ref('Search'), value: 'new' })).error?.code).toBe('BROWSER_FAILED');
+    const rich = await setup([textbox({ tag: 'div', type: undefined, rich: true, value: 'draft' })]);
+    expect((await rich.act({ kind: 'fill', ref: rich.ref('Search'), value: 'Hello' })).error).toBeUndefined();
+    expect(rich.page.inserted).toEqual(['Hello']);
+    expect(rich.dom.el(20).value).toBe('Hello');
+  });
+});
+
+describe('act: select, press, hover, scroll', () => {
+  const select = (extra: Partial<FakeElement> = {}): FakeElement => ({
+    id: 30,
+    role: 'combobox',
+    name: 'Size',
+    tag: 'select',
+    options: [
+      { value: 's', label: 'Small' },
+      { value: 'l', label: 'Large' },
+    ],
+    ...extra,
+  });
+
+  it('selects on a native select by label or value', async () => {
+    const { act, ref, dom } = await setup([select()]);
+    expect((await act({ kind: 'select', ref: ref('Size'), values: ['Large'] })).error).toBeUndefined();
+    expect(dom.el(30).selected).toEqual(['l']);
+    const missing = await act({ kind: 'select', ref: ref('Size'), values: ['Huge'] });
+    expect(missing.error).toEqual({ code: 'BROWSER_FAILED', message: expect.stringContaining('no option "Huge"') });
+  });
+
+  it('refuses custom listboxes and sensitive selects', async () => {
+    const custom = await setup([select({ tag: 'div', role: 'listbox' })]);
+    expect((await custom.act({ kind: 'select', ref: custom.ref('Size'), values: ['Large'] })).error?.message).toContain('not a native select');
+    const card = await setup([select({ sensitive: true })]);
+    expect((await card.act({ kind: 'select', ref: card.ref('Size'), values: ['Large'] })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+  });
+
+  it('presses keys on the focused element or on a ref', async () => {
+    const { act, ref, dom, page } = await setup([textbox()]);
+    expect((await act({ kind: 'press', key: 'Escape' })).error).toBeUndefined();
+    expect(page.keys.map((k) => k.type)).toEqual(['keyDown', 'keyUp']);
+    page.keys.length = 0;
+    expect((await act({ kind: 'press', key: 'Control+A', ref: ref('Search') })).error).toBeUndefined();
+    expect(dom.focused).toBe(20);
+    expect(page.keys[0]).toEqual({ type: 'keyDown', keyCode: 'A', modifiers: ['control'] });
+    expect((await act({ kind: 'press', key: 'Hyper+Q' })).error?.code).toBe('BROWSER_FAILED');
+  });
+
+  it('refuses keys that would type into a focused sensitive field', async () => {
+    const { act, dom, page } = await setup([textbox({ name: 'Code', sensitive: true })]);
+    dom.focused = 20;
+    expect((await act({ kind: 'press', key: 'a' })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+    expect((await act({ kind: 'press', key: 'Backspace' })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+    expect(page.keys).toEqual([]);
+    expect((await act({ kind: 'press', key: 'Enter' })).error).toBeUndefined();
+  });
+
+  it('hovers and scrolls with mouse events', async () => {
+    const { act, ref, dom } = await setup([button()]);
+    await act({ kind: 'hover', ref: ref('Buy') });
+    expect(dom.mouse).toEqual([{ type: 'mouseMoved', x: 60, y: 40, button: 'none' }]);
+    dom.mouse.length = 0;
+    await act({ kind: 'scroll', dy: 600 });
+    expect(dom.mouse.at(-1)).toEqual({ type: 'mouseWheel', x: 400, y: 300, deltaX: 0, deltaY: 600, button: 'none' });
+    await act({ kind: 'scroll', ref: ref('Buy'), dx: -50, dy: 0 });
+    expect(dom.mouse.at(-1)).toEqual({ type: 'mouseWheel', x: 60, y: 40, deltaX: -50, deltaY: 0, button: 'none' });
+  });
+});
+
+describe('act: navigation and wait', () => {
+  it('navigates after checking the address again and waits for the content', async () => {
+    const { act, page } = await setup([]);
+    expect((await act({ kind: 'navigate', url: 'http://127.0.0.1:9000/' })).error?.code).toBe('BROWSER_URL_BLOCKED');
+    expect((await act({ kind: 'navigate', url: 'file:///etc/passwd' })).error?.code).toBe('BROWSER_URL_BLOCKED');
+    const out = await act({ kind: 'navigate', url: 'https://shop.example/next' });
+    expect(out.result).toMatchObject({ url: 'https://shop.example/next', title: 'Title of https://shop.example/next' });
+    expect(page.loads).toEqual(['https://shop.example/next']);
+  });
+
+  it('goes back and forward, and says when there is nowhere to go', async () => {
+    const { act } = await setup([]);
+    expect((await act({ kind: 'back' })).error?.code).toBe('BROWSER_FAILED');
+    await act({ kind: 'navigate', url: 'https://shop.example/next' });
+    expect((await act({ kind: 'back' })).result?.url).toBe('https://shop.example/cart');
+    expect((await act({ kind: 'forward' })).result?.url).toBe('https://shop.example/next');
+    expect((await act({ kind: 'reload' })).result?.url).toBe('https://shop.example/next');
+  });
+
+  it('waits for text to appear or go, for the address, or for a time', async () => {
+    const { act, page } = await setup([]);
+    let text = 'Loading…';
+    page.scripts.waitText = () => text;
+    setTimeout(() => (text = 'Order placed'), 30);
+    expect((await act({ kind: 'wait', text: 'Order placed' })).error).toBeUndefined();
+    expect((await act({ kind: 'wait', gone: 'Loading' })).error).toBeUndefined();
+    expect((await act({ kind: 'wait', url: '/cart' })).error).toBeUndefined();
+    const started = Date.now();
+    expect((await act({ kind: 'wait', ms: 40 })).error).toBeUndefined();
+    expect(Date.now() - started).toBeGreaterThanOrEqual(35);
+  });
+
+  it('answers BROWSER_TIMEOUT when the condition never holds', async () => {
+    const { act, page } = await setup([]);
+    page.scripts.waitText = () => 'nothing here';
+    expect((await act({ kind: 'wait', text: 'Order placed' })).error).toEqual({ code: 'BROWSER_TIMEOUT', message: expect.stringContaining('Order placed') });
+    expect((await act({ kind: 'wait', text: 'Order placed', ms: 20 })).error?.code).toBe('BROWSER_TIMEOUT');
+    expect((await act({ kind: 'wait' })).error?.code).toBe('BROWSER_FAILED');
+  });
+});
+
+describe('act: dialogs, file choosers and downloads', () => {
+  const dialogOnClick = (dom: FakeDom, type: string, message: string, url = 'https://shop.example/cart') => {
+    dom.onMouse = (params) => {
+      if (params.type === 'mouseReleased') dom.emit('Page.javascriptDialogOpening', { type, message, url });
+    };
+  };
+
+  it('reports an alert and a dismissed confirm during a click', async () => {
+    const { act, ref, dom } = await setup([button()]);
+    dialogOnClick(dom, 'alert', 'Saved');
+    expect((await act({ kind: 'click', ref: ref('Buy') })).result?.dialogs).toEqual([{ type: 'alert', message: 'Saved', handled: 'accepted' }]);
+    dialogOnClick(dom, 'confirm', 'Really buy?');
+    expect((await act({ kind: 'click', ref: ref('Buy') })).result?.dialogs).toEqual([{ type: 'confirm', message: 'Really buy?', handled: 'dismissed' }]);
+  });
+
+  it('accepts a confirm with onDialog accept by swapping confirm in the main world, and restores it', async () => {
+    const { act, ref, dom } = await setup([button()]);
+    dialogOnClick(dom, 'confirm', 'Really buy?');
+    const out = await act({ kind: 'click', ref: ref('Buy') }, { onDialog: 'accept' });
+    expect(out.result?.dialogs).toEqual([{ type: 'confirm', message: 'Really buy?', handled: 'accepted' }]);
+    expect(dom.evaluated.find((e) => e.expression.includes('baocut:accept-confirm'))?.world).toBe('main');
+    expect(dom.restored).toEqual(['restore:confirm']);
+  });
+
+  it('answers native dialogs on user tabs through CDP', async () => {
+    const { act, ref, dom, page } = await setup([button()], { owner: 'user' });
+    dialogOnClick(dom, 'confirm', 'Leave?');
+    await act({ kind: 'click', ref: ref('Buy') }, { onDialog: 'accept' });
+    expect(page.debugger.commands.filter((c) => c.method === 'Page.handleJavaScriptDialog').map((c) => c.params)).toEqual([{ accept: true }]);
+    expect(dom.evaluated.some((e) => e.expression.includes('baocut:accept-confirm'))).toBe(false);
+  });
+
+  it('leaves dialogs alone when no action is running', async () => {
+    const { act, ref, dom, page } = await setup([button()], { owner: 'user' });
+    await act({ kind: 'click', ref: ref('Buy') });
+    dom.emit('Page.javascriptDialogOpening', { type: 'alert', message: 'later', url: 'https://shop.example/' });
+    expect(page.debugger.commands.some((c) => c.method === 'Page.handleJavaScriptDialog')).toBe(false);
+    expect((await act({ kind: 'wait', ms: 1 })).result?.dialogs).toBeUndefined();
+  });
+
+  it('lets a beforeunload through only with onDialog accept', async () => {
+    const { act, page } = await setup([]);
+    const prevented: boolean[] = [];
+    const original = page.loadURL.bind(page);
+    const navigateWithGuard = async (extra: Record<string, unknown>) => {
+      page.loadURL = async (url: string) => {
+        const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+        page.debugger.emit('message', {}, 'Page.javascriptDialogOpening', { type: 'beforeunload', message: '', url: page.url });
+        page.emit('will-prevent-unload', event);
+        prevented.push(event.defaultPrevented);
+        if (event.defaultPrevented) return original(url);
+      };
+      return act({ kind: 'navigate', url: 'https://shop.example/away' }, extra);
+    };
+    const stay = await navigateWithGuard({});
+    expect(stay.result).toMatchObject({ url: 'https://shop.example/cart', dialogs: [{ type: 'beforeunload', message: '', handled: 'dismissed' }] });
+    const leave = await navigateWithGuard({ onDialog: 'accept' });
+    expect(leave.result).toMatchObject({ url: 'https://shop.example/away', dialogs: [{ type: 'beforeunload', handled: 'accepted' }] });
+    expect(prevented).toEqual([false, true]);
+    expect(page.listenerCount('will-prevent-unload')).toBe(0);
+  });
+
+  it('answers blocked when the action opened a file chooser or started a download', async () => {
+    const chooser = await setup([button({ name: 'Upload' })]);
+    chooser.dom.onMouse = (params) => {
+      if (params.type === 'mouseReleased') chooser.dom.emit('Page.fileChooserOpened', { mode: 'selectSingle' });
+    };
+    expect((await chooser.act({ kind: 'click', ref: chooser.ref('Upload') })).result?.barrier).toBe('blocked');
+    expect(chooser.dom.interceptFileChooser).toEqual([true, false]);
+
+    const download = await setup([button({ name: 'Export' })]);
+    download.dom.onMouse = (params) => {
+      if (params.type === 'mouseReleased') expect(download.tabs.download(download.tab)).toBe(true);
+    };
+    expect((await download.act({ kind: 'click', ref: download.ref('Export') })).result?.barrier).toBe('blocked');
+    // 动作之外的下载照旧由网页标签表交给系统浏览器。
+    expect(download.tabs.download(download.tab)).toBe(false);
+  });
+});

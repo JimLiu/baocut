@@ -32,6 +32,10 @@ import { OpenThrottle, browserUserAgent, checkWebUrl, clampZoom, isRequestAllowe
  *   `baocut:web-destroy`。`browser_open` 带 `show` 时向各个窗口发 `baocut:web-show-request`，显不显示由界面判断（§9）。
  *
  * 渲染进程传来的每个参数都重新校验；标签 id 由这里生成，只认发起窗口自己的标签。
+ *
+ * 智能体操作页面（§7）时：智能体与临时标签开 `disableDialogs`（Electron 当场关掉页面的对话框，不弹原生窗口、不抢焦点；
+ * 宿主经 CDP 记下它们）；宿主往页面里发输入期间（`agentInput`）这些输入不算用户碰过、按键不当成应用快捷键；这期间开始的下载由宿主
+ * 认领（`onDownload`），不交给系统浏览器。
  */
 
 type WebTabState = Parameters<Parameters<NonNullable<HostBridge['web']>['onState']>[0]>[0];
@@ -55,6 +59,8 @@ interface Tab {
   /** 显示过、用户操作过（§10 空闲关闭据此不关）。 */
   shown: boolean;
   touched: boolean;
+  /** 智能体正往页面里发输入（嵌套计数）。 */
+  agentInput: number;
   crashed: boolean;
   barrier: BrowserBarrier | undefined;
   zoom: number;
@@ -75,7 +81,7 @@ export interface WebTabsOptions {
   parking?: ParkingLot;
 }
 
-/** 用户在页面里操作过：这些输入事件来自真人（阶段一宿主不往页面里发输入）。 */
+/** 用户在页面里操作过：这些输入事件来自真人（宿主自己发输入时由 `agentInput` 挡开）。 */
 const TOUCH_INPUTS = new Set(['mouseDown', 'keyDown', 'rawKeyDown', 'char', 'mouseWheel', 'touchStart', 'gestureTap', 'gestureScrollBegin']);
 
 const clip = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
@@ -92,6 +98,7 @@ export class WebTabs implements TabHost {
   readonly #changeListeners = new Set<(id: string) => void>();
   readonly #removeListeners = new Set<(id: string) => void>();
   readonly #navigationListeners = new Set<(id: string) => void>();
+  readonly #downloadListeners = new Set<(id: string) => boolean>();
   #counter = 0;
   #partition: Session | null = null;
 
@@ -185,6 +192,16 @@ export class WebTabs implements TabHost {
     return () => this.#navigationListeners.delete(listener);
   }
 
+  onDownload(listener: (id: string) => boolean): () => void {
+    this.#downloadListeners.add(listener);
+    return () => this.#downloadListeners.delete(listener);
+  }
+
+  agentInput(id: string, active: boolean): void {
+    const tab = this.#tabs.get(id);
+    if (tab) tab.agentInput = Math.max(0, tab.agentInput + (active ? 1 : -1));
+  }
+
   /**
    * 把智能体的标签显示在一个窗口里。窗口隐藏或最小化时不挪进去，等它回来；之后 `hideFromWindow` 把它挪回停放窗口。
    * 界面经 `baocut:web-adopt` 接过来、再用 `baocut:web-visible` 显示，走的是同一条路（`#adopt` + `#unpark`）。
@@ -244,6 +261,8 @@ export class WebTabs implements TabHost {
       event.preventDefault();
       const target = checkWebUrl(item.getURL(), { appOrigins });
       const tab = this.#byContents(wc);
+      // 智能体的动作引出的下载：宿主报 `blocked`，不替它打开系统浏览器。
+      if (tab && [...this.#downloadListeners].some((listener) => listener(tab.id))) return;
       if (target.ok && tab && this.#popups.allow(tab.id, Date.now())) {
         void shell.openExternal(target.url).then(() => this.#notice(tab, 'download')).catch(() => {});
       }
@@ -419,6 +438,8 @@ export class WebTabs implements TabHost {
         safeDialogs: true,
         navigateOnDragDrop: false,
         spellcheck: false,
+        // 智能体与临时标签：页面的对话框当场关掉，不弹原生窗口（停放窗口上弹出来的会抢走应用的焦点）；宿主经 CDP 记下（§7）。
+        disableDialogs: owner !== 'user',
         // 页面加载不抢焦点：不关的话用户正在会话输入框里打的字会打进页面（§7）。
         focusOnNavigation: false,
         // 智能体要在后台读、截图（§10）。
@@ -436,6 +457,7 @@ export class WebTabs implements TabHost {
       visible: false,
       shown: false,
       touched: false,
+      agentInput: 0,
       crashed: false,
       barrier: undefined,
       zoom: 100,
@@ -479,7 +501,8 @@ export class WebTabs implements TabHost {
       this.#emit(tab);
     });
     wc.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown') return;
+      // 宿主发的按键只进页面，不当成应用的快捷键。
+      if (input.type !== 'keyDown' || tab.agentInput > 0) return;
       const win = tab.window;
       if (!win || win.isDestroyed()) return;
       const action = nativeWebShortcut(input, process.platform === 'darwin');
@@ -489,7 +512,7 @@ export class WebTabs implements TabHost {
       win.webContents.send('baocut:web-shortcut', { id: tab.id, action });
     });
     wc.on('input-event', (_event, input) => {
-      if (tab.touched || !TOUCH_INPUTS.has(input.type)) return;
+      if (tab.touched || tab.agentInput > 0 || !TOUCH_INPUTS.has(input.type)) return;
       tab.touched = true;
       this.#changed(tab);
     });

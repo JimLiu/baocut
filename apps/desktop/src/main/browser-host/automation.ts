@@ -1,8 +1,11 @@
 import type { WebContents } from 'electron';
 import {
+  BROWSER_ACTION_KINDS,
   BROWSER_LIMITS,
   checkWebUrl,
+  type BrowserAction,
   type BrowserBarrier,
+  type BrowserElementFacts,
   type BrowserErrorCode,
   type BrowserHostError,
   type BrowserHostOps,
@@ -10,18 +13,51 @@ import {
   type BrowserTabOwner,
   type BrowserTabState,
 } from '@baocut/protocol';
+import {
+  AFTER_INPUT_GRACE_MS,
+  EXPR_ACCEPT_CONFIRM,
+  EXPR_ACTIVE_ELEMENT,
+  FN_CONTAINS,
+  FN_FACTS,
+  FN_FILL,
+  FN_FOCUS,
+  FN_FOCUS_END,
+  FN_PROBE,
+  FN_READ_VALUE,
+  FN_SCROLL_INTO_VIEW,
+  FN_SELECT,
+  FN_SELECT_ALL_TEXT,
+  INTERACTION_KINDS,
+  NAVIGATION_KINDS,
+  WAIT_TEXT_SCRIPT,
+  elementFacts,
+  normalizeText,
+  parseKey,
+  quadBox,
+  sameBox,
+  waitSatisfied,
+  type KeyStroke,
+  type PageFacts,
+  type ProbeResult,
+  type SelectResult,
+} from './actions.ts';
 import { AbortedError, NoFrameError, SerialQueue, TimeoutError, captureShot, elementRect, isBlankBitmap, sleep, throwIfAborted, withTimeout, type CaptureOptions, type FrameImage } from './capture.ts';
+import { DialogWatch, type ActionScope } from './dialogs.ts';
 import { RefTable, domFacts, fingerprintMatches, renderSnapshot, type AXNode, type DomNode } from './snapshot.ts';
 
 /**
- * 浏览器宿主做事的那一半（docs/design/browser/browser-design.md §3、§6）：拿到 Runtime 派来的一条请求，在网页标签上做完，交回结果或
- * `{ code: BROWSER_*, message }`。阶段一只读：`open`、`read`、`snapshot`、`screenshot`、`close`。
+ * 浏览器宿主做事的那一半（docs/design/browser/browser-design.md §3、§6、§7）：拿到 Runtime 派来的一条请求，在网页标签上做完，交回结果或
+ * `{ code: BROWSER_*, message }`。阶段一只读：`open`、`read`、`snapshot`、`screenshot`、`close`；阶段二加 `facts`（元素的事实，
+ * 给 Runtime 定风险）与 `act`（做一个动作）。
  *
  * - 每个标签一条命令队列，一条做完再做下一条；`close` 不排队。
  * - CDP 经 `webContents.debugger`：第一次要用时连上，已经连着的沿用；被断开（`detach`）后下次重连，编号作废。
  *   每条 CDP 命令、每次 `capturePage` 都带超时。
  * - 页面里的脚本都在隔离环境（isolated world）里跑，页面自己的脚本看不到、改不了。
  * - 挡住页面的情况（要登录、人机验证、页面崩了）不是错误：结果照常回，带 `barrier`。
+ * - 动作（§7）：带编号的先核对编号、等元素可用；鼠标走 CDP `Input.dispatchMouseEvent`，文字走 `webContents.insertText`，按键走
+ *   `webContents.sendInputEvent`（回车补一个 `char`）。都只进这个标签自己的页面，不碰应用窗口的焦点。动作期间网页标签表不把这些
+ *   输入算作用户碰过（`agentInput`），也不把它们当成应用的快捷键。对话框、选文件、下载见 `dialogs.ts`。
  */
 
 /** 标签的页面里这里用得到的部分（测试里换成假的）。 */
@@ -37,6 +73,10 @@ export type PageContents = Pick<
   | 'getZoomFactor'
   | 'capturePage'
   | 'executeJavaScriptInIsolatedWorld'
+  | 'insertText'
+  | 'sendInputEvent'
+  | 'navigationHistory'
+  | 'reload'
   | 'on'
   | 'removeListener'
 >;
@@ -63,6 +103,13 @@ export interface TabHost {
   onChange(listener: (id: string) => void): () => void;
   onRemoved(listener: (id: string) => void): () => void;
   onNavigated(listener: (id: string) => void): () => void;
+  /** 标签开始下载：监听者交回真就是「这是智能体动作引出的，已经处理了」，标签表不再交给系统浏览器。 */
+  onDownload(listener: (id: string) => boolean): () => void;
+  /**
+   * 智能体正往这个标签里发输入（可以嵌套）：期间的输入事件不算用户碰过（§10 空闲关闭据此判断），按键也不当成应用的快捷键
+   * （不然 Cmd+R 一类会被应用接走、焦点被拉回应用窗口）。
+   */
+  agentInput(id: string, active: boolean): void;
 }
 
 /** 带错误码的失败。 */
@@ -86,6 +133,14 @@ export interface AutomationOptions {
   pollMs?: number;
   /** 一条 CDP 命令、一次页面脚本的时限。 */
   commandMs?: number;
+  /** 带编号的动作等元素可用最多多久、多久看一次（§7：5 秒；用定时器，不用动画帧）。 */
+  actionableMs?: number;
+  actionablePollMs?: number;
+  /** 动作做完再留多久看选文件、下载（`AFTER_INPUT_GRACE_MS`）。 */
+  afterInputMs?: number;
+  /** 导航类动作等内容最多多久、`wait` 最多等多久（§7：60 秒、30 秒）。 */
+  navigateMaxMs?: number;
+  waitMaxMs?: number;
   capture?: Omit<CaptureOptions, 'signal'>;
   /** 截图排队用的队列；缺省是全局那一条。 */
   shotQueue?: SerialQueue;
@@ -102,6 +157,32 @@ export interface HandleHooks {
 }
 
 type Rect = { x: number; y: number; width: number; height: number };
+
+/** 一次请求里解析出来的东西：各框架的隔离环境、远程对象组。 */
+interface PageCall {
+  tab: string;
+  wc: PageContents;
+  group: string;
+  /** 框架 ID → 宿主在它里面建的隔离环境。 */
+  worlds: Map<string, number>;
+  frames: string[] | null;
+}
+
+/** 解析好的目标元素：节点、核对编号时取到的无障碍节点、隔离环境里的远程对象。 */
+interface Target {
+  ref?: string;
+  backendNodeId: number;
+  ax: AXNode | undefined;
+  objectId: string;
+  /** 它所在框架的隔离环境。 */
+  contextId: number;
+}
+
+/** 宿主自己的隔离环境的名字（`Page.createIsolatedWorld`）。 */
+const HOST_WORLD = 'baocut-host';
+/** 子框架最多找多少个。 */
+const MAX_FRAMES = 50;
+let groupCounter = 0;
 
 /** 页面脚本跑在这个隔离环境里（与页面、扩展的都不同）。 */
 const WORLD_ID = 4242;
@@ -153,6 +234,10 @@ interface TabSession {
   refs: RefTable;
   /** 这个标签的调试器由这里连上并在听 `detach`。 */
   wired: boolean;
+  /** 对话框与选文件的监听（第一次连调试器时装上）。 */
+  watch: DialogWatch | null;
+  /** 这次连接上开过 `Page.enable`（对话框、选文件的事件要它）。 */
+  pageEnabled: boolean;
 }
 
 export class BrowserAutomation {
@@ -168,12 +253,21 @@ export class BrowserAutomation {
       readMaxMs: options.readMaxMs ?? 15_000,
       pollMs: options.pollMs ?? 100,
       commandMs: options.commandMs ?? 5_000,
+      actionableMs: options.actionableMs ?? 5_000,
+      actionablePollMs: options.actionablePollMs ?? 50,
+      afterInputMs: options.afterInputMs ?? AFTER_INPUT_GRACE_MS,
+      navigateMaxMs: options.navigateMaxMs ?? 60_000,
+      waitMaxMs: options.waitMaxMs ?? 30_000,
       capture: options.capture,
       shotQueue: options.shotQueue,
       decodeImage: options.decodeImage,
     };
     tabs.onNavigated((id) => this.#sessions.get(id)?.refs.clear());
-    tabs.onRemoved((id) => this.#sessions.delete(id));
+    tabs.onRemoved((id) => {
+      this.#sessions.get(id)?.watch?.dispose();
+      this.#sessions.delete(id);
+    });
+    tabs.onDownload((id) => this.#sessions.get(id)?.watch?.markDownload() ?? false);
   }
 
   /** 这个标签的编号表（测试用）。 */
@@ -199,6 +293,10 @@ export class BrowserAutomation {
           return { result: await this.#queued(request.args.tab, signal, (wc) => this.#snapshot(request.args, wc, signal)) };
         case 'screenshot':
           return { result: await this.#queued(request.args.tab, signal, (wc) => this.#screenshot(request.args, wc, signal)) };
+        case 'facts':
+          return { result: await this.#queued(request.args.tab, signal, (wc) => this.#facts(request.args, wc, signal)) };
+        case 'act':
+          return { result: await this.#queued(request.args.tab, signal, (wc) => this.#act(request.args, wc, request.timeoutMs, signal)) };
         default:
           return { error: { code: 'BROWSER_FAILED', message: `Unknown browser host op: ${(request as { op: string }).op}` } };
       }
@@ -220,7 +318,7 @@ export class BrowserAutomation {
   #session(tab: string): TabSession {
     let session = this.#sessions.get(tab);
     if (!session) {
-      session = { queue: new SerialQueue(), refs: new RefTable(), wired: false };
+      session = { queue: new SerialQueue(), refs: new RefTable(), wired: false, watch: null, pageEnabled: false };
       this.#sessions.set(tab, session);
     }
     return session;
@@ -251,7 +349,9 @@ export class BrowserAutomation {
       session.wired = true;
       wc.debugger.on('detach', () => {
         session.refs.clear();
+        session.pageEnabled = false;
       });
+      session.watch = new DialogWatch(wc.debugger);
     }
     if (wc.debugger.isAttached()) return;
     try {
@@ -359,12 +459,28 @@ export class BrowserAutomation {
       this.#tabs.setBarrier(tab, 'crashed');
       return { url: wc.getURL(), title: wc.getTitle(), text: '', partial: true, barrier: 'crashed' };
     }
+    const maxMs = Math.max(this.#options.pollMs, Math.min(this.#options.readMaxMs, timeoutMs - 8_000));
+    let partial = !(await this.#waitContent(wc, maxMs, signal));
+    let text = '';
+    try {
+      text = String((await this.#evaluate<string>(wc, EXTRACT_SCRIPT)) ?? '');
+    } catch (error) {
+      if (!this.#tabs.contents(tab)) throw error;
+      partial = true;
+    }
+    if (text.length > MAX_TEXT_CHARS) text = text.slice(0, MAX_TEXT_CHARS);
+    const barrier = await this.#barrier(tab, wc);
+    return { url: wc.getURL(), title: wc.getTitle(), text, ...(partial ? { partial: true } : {}), ...(barrier ? { barrier } : {}) };
+  }
+
+  /**
+   * §6 的内容条件：`document.readyState` 为 `complete`、不在加载，而且正文长度连续 `stableMs` 不变。等到了交回真，到点没等到交回假。
+   */
+  async #waitContent(wc: PageContents, maxMs: number, signal: AbortSignal): Promise<boolean> {
     const { stableMs, pollMs } = this.#options;
-    const maxMs = Math.max(pollMs, Math.min(this.#options.readMaxMs, timeoutMs - 8_000));
-    const deadline = Date.now() + maxMs;
+    const deadline = Date.now() + Math.max(0, maxMs);
     let lastLength = -1;
     let stableSince = Date.now();
-    let partial = true;
     for (;;) {
       throwIfAborted(signal);
       let probe: { state: string; length: number } | null = null;
@@ -379,26 +495,15 @@ export class BrowserAutomation {
           lastLength = probe.length;
           stableSince = now;
         } else if (now - stableSince >= stableMs) {
-          partial = false;
-          break;
+          return true;
         }
       } else {
         lastLength = -1;
         stableSince = now;
       }
-      if (now >= deadline) break;
+      if (now >= deadline) return false;
       await sleep(Math.min(pollMs, Math.max(0, deadline - now)), signal);
     }
-    let text = '';
-    try {
-      text = String((await this.#evaluate<string>(wc, EXTRACT_SCRIPT)) ?? '');
-    } catch (error) {
-      if (!this.#tabs.contents(tab)) throw error;
-      partial = true;
-    }
-    if (text.length > MAX_TEXT_CHARS) text = text.slice(0, MAX_TEXT_CHARS);
-    const barrier = await this.#barrier(tab, wc);
-    return { url: wc.getURL(), title: wc.getTitle(), text, ...(partial ? { partial: true } : {}), ...(barrier ? { barrier } : {}) };
   }
 
   // ---- snapshot ----
@@ -455,10 +560,12 @@ export class BrowserAutomation {
   }
 
   /** 编号 → 截图区域：先核对编号还是原来那个元素（只查这一个节点的无障碍信息），再滚进视口、取盒子、乘缩放。 */
-  async #elementRect(tab: string, wc: PageContents, ref: string, signal: AbortSignal): Promise<{ rect: Rect; clip: Rect }> {
+  /**
+   * 核对编号（§6）：只对这一个节点取无障碍信息与 DOM 描述，取不到、已被忽略或不再渲染、指纹变了都是 `BROWSER_REF_STALE`。
+   */
+  async #checkRef(tab: string, wc: PageContents, ref: string): Promise<{ backendNodeId: number; ax: AXNode | undefined }> {
     const entry = this.#session(tab).refs.get(ref);
-    const stale = (why: string) => new HostError('BROWSER_REF_STALE', `Ref ${ref} ${why}; take a new snapshot`);
-    if (!entry) throw stale('is not from the current page');
+    if (!entry) throw staleRef(ref, 'is not from the current page');
     const backendNodeId = entry.backendNodeId;
     let node: AXNode | undefined;
     let described: DomNode | undefined;
@@ -468,10 +575,15 @@ export class BrowserAutomation {
       described = (await this.#cdp<{ node: DomNode }>(tab, wc, 'DOM.describeNode', { backendNodeId })).node;
     } catch (error) {
       if (error instanceof TimeoutError) throw error;
-      throw stale('points at an element that is gone');
+      throw staleRef(ref, 'points at an element that is gone');
     }
     const facts = described ? domFacts({ ...described, backendNodeId, children: [], shadowRoots: [], contentDocument: undefined }).get(backendNodeId) : undefined;
-    if (!fingerprintMatches(entry, node, facts)) throw stale('points at a different element now');
+    if (!fingerprintMatches(entry, node, facts)) throw staleRef(ref, 'points at a different element now');
+    return { backendNodeId, ax: node };
+  }
+
+  async #elementRect(tab: string, wc: PageContents, ref: string, signal: AbortSignal): Promise<{ rect: Rect; clip: Rect }> {
+    const { backendNodeId } = await this.#checkRef(tab, wc, ref);
     throwIfAborted(signal);
     await this.#cdp(tab, wc, 'DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => {});
     let quad: number[];
@@ -495,5 +607,583 @@ export class BrowserAutomation {
     const page = metrics.cssVisualViewport ?? { pageX: 0, pageY: 0 };
     const clip = { x: rect.x / zoom + page.pageX, y: rect.y / zoom + page.pageY, width: rect.width / zoom, height: rect.height / zoom };
     return { rect, clip };
+  }
+  // ---- 页面里的元素（facts 与 act 共用） ----
+
+  #pageCall(tab: string, wc: PageContents): PageCall {
+    return { tab, wc, group: `baocut-${++groupCounter}`, worlds: new Map(), frames: null };
+  }
+
+  async #release(call: PageCall): Promise<void> {
+    if (call.worlds.size === 0) return;
+    await this.#cdp(call.tab, call.wc, 'Runtime.releaseObjectGroup', { objectGroup: call.group }).catch(() => {});
+  }
+
+  /** 页面的框架，主框架在前。 */
+  async #frames(call: PageCall): Promise<string[]> {
+    if (call.frames) return call.frames;
+    type FrameTree = { frame: { id: string }; childFrames?: FrameTree[] };
+    const { frameTree } = await this.#cdp<{ frameTree: FrameTree }>(call.tab, call.wc, 'Page.getFrameTree');
+    const out: string[] = [];
+    const queue: FrameTree[] = [frameTree];
+    while (queue.length > 0 && out.length < MAX_FRAMES) {
+      const next = queue.shift()!;
+      out.push(next.frame.id);
+      queue.push(...(next.childFrames ?? []));
+    }
+    call.frames = out;
+    return out;
+  }
+
+  /** 宿主在这个框架里的隔离环境（页面自己的脚本看不到）。 */
+  async #world(call: PageCall, frameId: string): Promise<number> {
+    const known = call.worlds.get(frameId);
+    if (known !== undefined) return known;
+    const { executionContextId } = await this.#cdp<{ executionContextId: number }>(call.tab, call.wc, 'Page.createIsolatedWorld', { frameId, worldName: HOST_WORLD, grantUniveralAccess: false });
+    call.worlds.set(frameId, executionContextId);
+    return executionContextId;
+  }
+
+  async #mainWorld(call: PageCall): Promise<number> {
+    const [main] = await this.#frames(call);
+    if (!main) throw new HostError('BROWSER_FAILED', 'The page has no main frame');
+    return this.#world(call, main);
+  }
+
+  /**
+   * 节点 → 它所在框架的隔离环境里的远程对象。先试主框架；对象的 `ownerDocument` 不是那个环境的 `document` 就换下一个框架
+   * （`DOM.resolveNode` 给错了环境也不一定报错）。都不行就是编号失效。
+   */
+  async #resolve(call: PageCall, backendNodeId: number, ref: string | undefined): Promise<{ objectId: string; contextId: number }> {
+    for (const frameId of await this.#frames(call)) {
+      let contextId: number;
+      try {
+        contextId = await this.#world(call, frameId);
+      } catch (error) {
+        if (error instanceof TimeoutError) throw error;
+        continue; // 跨进程的子框架建不了。
+      }
+      let objectId: string | undefined;
+      try {
+        const resolved = await this.#cdp<{ object: { objectId?: string } }>(call.tab, call.wc, 'DOM.resolveNode', { backendNodeId, executionContextId: contextId, objectGroup: call.group });
+        objectId = resolved.object.objectId;
+      } catch (error) {
+        if (error instanceof TimeoutError) throw error;
+        continue;
+      }
+      if (!objectId) continue;
+      const here = await this.#call<boolean>(call, objectId, 'function () { return this.ownerDocument === document; }').catch(() => false);
+      if (here) return { objectId, contextId };
+    }
+    throw ref !== undefined ? staleRef(ref, 'points at an element that is gone') : new HostError('BROWSER_FAILED', 'The focused element cannot be reached');
+  }
+
+  /** 在隔离环境里对着一个远程对象调一个页面函数，交回值。页面函数抛错时以 `PageScriptError` 失败。 */
+  async #call<T>(call: PageCall, objectId: string, fn: string, args: unknown[] = []): Promise<T> {
+    const res = await this.#cdp<{ result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } }>(call.tab, call.wc, 'Runtime.callFunctionOn', {
+      objectId,
+      functionDeclaration: fn,
+      arguments: args.map((arg) => (arg !== null && typeof arg === 'object' && 'objectId' in arg ? arg : { value: arg })),
+      returnByValue: true,
+      awaitPromise: false,
+    });
+    if (res.exceptionDetails) throw new PageScriptError(res.exceptionDetails.exception?.description ?? res.exceptionDetails.text ?? 'Page script failed');
+    return res.result?.value as T;
+  }
+
+  /** 编号 → 解析好的目标元素。 */
+  async #target(call: PageCall, ref: string): Promise<Target> {
+    const { backendNodeId, ax } = await this.#checkRef(call.tab, call.wc, ref);
+    const { objectId, contextId } = await this.#resolve(call, backendNodeId, ref);
+    return { ref, backendNodeId, ax, objectId, contextId };
+  }
+
+  /** 此刻有焦点的元素（没有就是 null）。 */
+  async #focused(call: PageCall): Promise<Target | null> {
+    const contextId = await this.#mainWorld(call);
+    const res = await this.#cdp<{ result?: { objectId?: string; subtype?: string } }>(call.tab, call.wc, 'Runtime.evaluate', {
+      expression: EXPR_ACTIVE_ELEMENT,
+      contextId,
+      objectGroup: call.group,
+      returnByValue: false,
+    });
+    const objectId = res.result?.objectId;
+    if (!objectId || res.result?.subtype === 'null') return null;
+    const { node } = await this.#cdp<{ node: DomNode }>(call.tab, call.wc, 'DOM.describeNode', { objectId });
+    let ax: AXNode | undefined;
+    try {
+      const partial = await this.#cdp<{ nodes: AXNode[] }>(call.tab, call.wc, 'Accessibility.getPartialAXTree', { backendNodeId: node.backendNodeId, fetchRelatives: false });
+      ax = partial.nodes.find((n) => n.backendDOMNodeId === node.backendNodeId) ?? partial.nodes[0];
+    } catch (error) {
+      if (error instanceof TimeoutError) throw error;
+      ax = undefined;
+    }
+    return { backendNodeId: node.backendNodeId, ax, objectId, contextId };
+  }
+
+  async #factsOf(call: PageCall, target: Target): Promise<BrowserElementFacts> {
+    let page: PageFacts;
+    try {
+      page = await this.#call<PageFacts>(call, target.objectId, FN_FACTS);
+    } catch (error) {
+      if (error instanceof TimeoutError || target.ref === undefined) throw error;
+      throw staleRef(target.ref, 'points at an element that is gone');
+    }
+    const role = typeof target.ax?.role?.value === 'string' ? target.ax.role.value : undefined;
+    const name = typeof target.ax?.name?.value === 'string' ? target.ax.name.value : undefined;
+    return elementFacts(page, { role, name });
+  }
+
+  // ---- facts ----
+
+  async #facts(args: BrowserHostOps['facts']['args'], wc: PageContents, signal: AbortSignal): Promise<BrowserHostOps['facts']['result']> {
+    const tab = args.tab;
+    if (this.#tabs.crashed(tab) || wc.isCrashed()) return { url: wc.getURL(), facts: null };
+    const call = this.#pageCall(tab, wc);
+    try {
+      const target = args.ref !== undefined ? await this.#target(call, args.ref) : await this.#focused(call);
+      throwIfAborted(signal);
+      return { url: wc.getURL(), facts: target ? await this.#factsOf(call, target) : null };
+    } finally {
+      await this.#release(call);
+    }
+  }
+
+  // ---- act ----
+
+  async #ensurePage(tab: string, wc: PageContents): Promise<void> {
+    const session = this.#session(tab);
+    this.#attach(tab, wc);
+    if (session.pageEnabled) return;
+    await this.#cdp(tab, wc, 'Page.enable');
+    session.pageEnabled = true;
+  }
+
+  async #act(args: BrowserHostOps['act']['args'], wc: PageContents, timeoutMs: number, signal: AbortSignal): Promise<BrowserHostOps['act']['result']> {
+    const tab = args.tab;
+    const action = args.action;
+    if (!action || typeof action !== 'object' || !BROWSER_ACTION_KINDS.includes(action.kind)) {
+      throw new HostError('BROWSER_FAILED', `Unknown action kind: ${String((action as { kind?: unknown } | undefined)?.kind)}`);
+    }
+    const finish = (barrier?: BrowserBarrier, scope?: ActionScope): BrowserHostOps['act']['result'] => ({
+      url: wc.getURL(),
+      title: wc.getTitle(),
+      ...(scope && scope.dialogs.length > 0 ? { dialogs: [...scope.dialogs] } : {}),
+      ...(barrier ? { barrier } : {}),
+    });
+    if (this.#tabs.crashed(tab) || wc.isCrashed()) {
+      this.#tabs.setBarrier(tab, 'crashed');
+      return finish('crashed');
+    }
+    // 页面上有人机验证：不动它，请用户自己过（§7）。
+    if (INTERACTION_KINDS.has(action.kind) && (await this.#barrier(tab, wc)) === 'human-verification') return finish('human-verification');
+    await this.#ensurePage(tab, wc);
+    const watch = this.#session(tab).watch!;
+    const accept = args.onDialog === 'accept';
+    const nativeDialogs = this.#tabs.state(tab)?.owner === 'user';
+    const scope = watch.begin({ accept, nativeDialogs, mainOrigin: originOf(wc.getURL()) });
+    const call = this.#pageCall(tab, wc);
+    // 离开页面的确认：Electron 不弹窗，发这个事件；不处理就留在原页（取消），`accept` 时放行。
+    const onUnload = (event: Electron.Event) => {
+      if (accept) event.preventDefault();
+    };
+    wc.on('will-prevent-unload', onUnload);
+    this.#tabs.agentInput(tab, true);
+    let intercepting = false;
+    let restoreConfirm: string | undefined;
+    try {
+      if (INTERACTION_KINDS.has(action.kind)) {
+        await this.#cdp(tab, wc, 'Page.setInterceptFileChooserDialog', { enabled: true });
+        intercepting = true;
+      }
+      if (accept && !nativeDialogs) restoreConfirm = await this.#acceptConfirm(call);
+      await this.#perform(call, action, timeoutMs, signal);
+      // 点击与按键引出的选文件、下载是异步到的：留一会儿。
+      if (INTERACTION_KINDS.has(action.kind) && action.kind !== 'hover' && action.kind !== 'scroll' && action.kind !== 'fill' && action.kind !== 'select') {
+        await sleep(this.#options.afterInputMs, signal);
+      }
+    } finally {
+      if (restoreConfirm) await this.#cdp(tab, wc, 'Runtime.callFunctionOn', { objectId: restoreConfirm, functionDeclaration: 'function () { this(); }' }).catch(() => {});
+      if (intercepting && !wc.isDestroyed()) await this.#cdp(tab, wc, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
+      await this.#release(call);
+      wc.removeListener('will-prevent-unload', onUnload);
+      this.#tabs.agentInput(tab, false);
+      watch.end(scope);
+    }
+    if (scope.blocked) return finish('blocked', scope);
+    return finish(await this.#barrier(tab, wc), scope);
+  }
+
+  /** 主世界里换掉 `confirm`，交回还原函数的远程对象（见 `EXPR_ACCEPT_CONFIRM`）。 */
+  async #acceptConfirm(call: PageCall): Promise<string | undefined> {
+    try {
+      const res = await this.#cdp<{ result?: { objectId?: string } }>(call.tab, call.wc, 'Runtime.evaluate', { expression: EXPR_ACCEPT_CONFIRM, returnByValue: false });
+      return res.result?.objectId;
+    } catch (error) {
+      if (error instanceof TimeoutError) throw error;
+      return undefined;
+    }
+  }
+
+  async #perform(call: PageCall, action: BrowserAction, timeoutMs: number, signal: AbortSignal): Promise<void> {
+    const { tab, wc } = call;
+    switch (action.kind) {
+      case 'click': {
+        const target = await this.#target(call, requireString(action.ref, 'ref'));
+        const point = await this.#actionable(call, target, false, signal);
+        await this.#click(call, point, action.double === true);
+        return;
+      }
+      case 'hover': {
+        const target = await this.#target(call, requireString(action.ref, 'ref'));
+        const point = await this.#actionable(call, target, false, signal);
+        await this.#mouse(call, { type: 'mouseMoved', x: point.x, y: point.y, button: 'none' });
+        return;
+      }
+      case 'type': {
+        const text = requireString(action.text, 'text', true);
+        const target = await this.#target(call, requireString(action.ref, 'ref'));
+        await this.#refuseSensitive(call, target);
+        const point = await this.#actionable(call, target, true, signal);
+        await this.#click(call, point, false);
+        const before = await this.#call<{ focused: boolean; value: string; text: boolean }>(call, target.objectId, FN_FOCUS_END);
+        if (!before.focused) throw new HostError('BROWSER_NOT_ACTIONABLE', `Ref ${target.ref} did not take the keyboard focus`);
+        // 点进去之后页面可能换了输入框的类型（显示密码之类）：输入之前再查一次。
+        await this.#refuseSensitive(call, target);
+        if (text.length > 0) await withTimeout(wc.insertText(text), this.#options.commandMs, 'insertText');
+        const after = await this.#call<{ value: string; text: boolean }>(call, target.objectId, FN_READ_VALUE);
+        const ok = after.text ? normalizeText(after.value).includes(normalizeText(text)) : after.value === before.value + text;
+        if (!ok) throw new HostError('BROWSER_FAILED', `Typed into ${target.ref} but the field now holds ${JSON.stringify(clipValue(after.value))} instead of ${JSON.stringify(clipValue(before.value + text))}`);
+        if (action.submit === true) this.#sendKey(wc, parseKey('Enter')!);
+        return;
+      }
+      case 'fill': {
+        const value = requireString(action.value, 'value', true);
+        const target = await this.#target(call, requireString(action.ref, 'ref'));
+        await this.#refuseSensitive(call, target);
+        await this.#actionable(call, target, true, signal);
+        const current = await this.#call<{ value: string; text: boolean }>(call, target.objectId, FN_READ_VALUE);
+        let after: string;
+        if (current.text) {
+          await this.#call(call, target.objectId, FN_SELECT_ALL_TEXT);
+          await withTimeout(wc.insertText(value), this.#options.commandMs, 'insertText');
+          after = (await this.#call<{ value: string }>(call, target.objectId, FN_READ_VALUE)).value;
+          if (normalizeText(after) !== normalizeText(value)) throw fillMismatch(target, after, value);
+        } else {
+          after = (await this.#call<{ value: string }>(call, target.objectId, FN_FILL, [value])).value;
+          // 受控输入框可能在事件之后把值改回去：再读一次。
+          after = (await this.#call<{ value: string }>(call, target.objectId, FN_READ_VALUE)).value;
+          if (after !== value) throw fillMismatch(target, after, value);
+        }
+        return;
+      }
+      case 'select': {
+        const values = Array.isArray(action.values) ? action.values.filter((v): v is string => typeof v === 'string') : [];
+        if (values.length === 0 || values.length !== action.values.length) throw new HostError('BROWSER_FAILED', 'select needs a non-empty list of values');
+        const target = await this.#target(call, requireString(action.ref, 'ref'));
+        const facts = await this.#factsOf(call, target);
+        if (facts.tag !== 'select') {
+          throw new HostError('BROWSER_FAILED', `Ref ${target.ref} is not a native select (it is ${facts.role} <${facts.tag}>); click it to open the list, then click the option`);
+        }
+        if (facts.sensitive) throw sensitiveField(target.ref);
+        await this.#actionable(call, target, false, signal);
+        const out = await this.#call<SelectResult>(call, target.objectId, FN_SELECT, [values]);
+        if (!out.ok) {
+          const why = out.reason === 'single' ? 'takes one value' : out.reason === 'disabled-option' ? `has the option ${JSON.stringify(out.value)} disabled` : out.reason === 'missing' ? `has no option ${JSON.stringify(out.value)}` : 'is not a native select';
+          throw new HostError('BROWSER_FAILED', `Ref ${target.ref} ${why}`);
+        }
+        return;
+      }
+      case 'press': {
+        const stroke = parseKey(requireString(action.key, 'key'));
+        if (!stroke) throw new HostError('BROWSER_FAILED', `Unknown key ${JSON.stringify(String(action.key).slice(0, 64))}; use names like Enter, Escape, Tab, ArrowDown or Control+A`);
+        if (action.ref !== undefined) {
+          const target = await this.#target(call, requireString(action.ref, 'ref'));
+          if (stroke.edits) await this.#refuseSensitive(call, target);
+          await this.#actionable(call, target, false, signal);
+          await this.#call(call, target.objectId, FN_FOCUS);
+        } else if (stroke.edits) {
+          const focused = await this.#focused(call);
+          if (focused && (await this.#factsOf(call, focused)).sensitive) throw sensitiveField(undefined);
+        }
+        this.#sendKey(wc, stroke);
+        return;
+      }
+      case 'scroll': {
+        const dy = finiteNumber(action.dy, 'dy');
+        const dx = action.dx === undefined ? 0 : finiteNumber(action.dx, 'dx');
+        let point: { x: number; y: number };
+        if (action.ref !== undefined) {
+          const target = await this.#target(call, requireString(action.ref, 'ref'));
+          point = await this.#actionable(call, target, false, signal);
+        } else {
+          const metrics = await this.#cdp<{ cssLayoutViewport?: { clientWidth: number; clientHeight: number } }>(tab, wc, 'Page.getLayoutMetrics');
+          const vp = metrics.cssLayoutViewport ?? { clientWidth: 1280, clientHeight: 800 };
+          point = { x: Math.round(vp.clientWidth / 2), y: Math.round(vp.clientHeight / 2) };
+        }
+        await this.#mouse(call, { type: 'mouseMoved', x: point.x, y: point.y, button: 'none' });
+        await this.#mouse(call, { type: 'mouseWheel', x: point.x, y: point.y, deltaX: dx, deltaY: dy, button: 'none' });
+        return;
+      }
+      case 'navigate': {
+        const check = checkWebUrl(action.url, { appOrigins: this.#options.appOrigins });
+        if (!check.ok) throw new HostError('BROWSER_URL_BLOCKED', `The address is not allowed (${check.reason})`);
+        await this.#navigation(call, () => wc.loadURL(check.url), timeoutMs, signal);
+        return;
+      }
+      case 'back':
+      case 'forward': {
+        const history = wc.navigationHistory;
+        const can = action.kind === 'back' ? history.canGoBack() : history.canGoForward();
+        if (!can) throw new HostError('BROWSER_FAILED', action.kind === 'back' ? 'There is no earlier page in this tab' : 'There is no later page in this tab');
+        await this.#navigation(call, () => (action.kind === 'back' ? history.goBack() : history.goForward()), timeoutMs, signal);
+        return;
+      }
+      case 'reload':
+        await this.#navigation(call, () => wc.reload(), timeoutMs, signal);
+        return;
+      case 'wait':
+        await this.#wait(call, action, timeoutMs, signal);
+        return;
+    }
+  }
+
+  async #refuseSensitive(call: PageCall, target: Target): Promise<void> {
+    if ((await this.#factsOf(call, target)).sensitive) throw sensitiveField(target.ref);
+  }
+
+  /**
+   * 等元素可用（§7）：看得见、可用、要输入的可编辑、中心在视口里（不在就滚过去）、位置连续两次取样不变、中心的命中测试落在它
+   * 自己或它里面。用定时器，不用动画帧。交回点击的位置（主框架视口里的 CSS 像素）。
+   */
+  async #actionable(call: PageCall, target: Target, editable: boolean, signal: AbortSignal): Promise<{ x: number; y: number }> {
+    const deadline = Date.now() + this.#options.actionableMs;
+    const ref = target.ref ?? 'the element';
+    let last: ReturnType<typeof quadBox> = null;
+    let reason = 'not visible';
+    for (;;) {
+      throwIfAborted(signal);
+      let probe: ProbeResult;
+      try {
+        probe = await this.#call<ProbeResult>(call, target.objectId, FN_PROBE);
+      } catch (error) {
+        if (error instanceof TimeoutError) throw error;
+        throw staleRef(ref, 'points at an element that is gone');
+      }
+      if (!probe || !probe.connected) throw staleRef(ref, 'points at an element that was removed from the page');
+      if (!probe.visible) reason = 'not visible';
+      else if (!probe.enabled) reason = 'disabled';
+      else if (editable && !probe.editable) reason = 'not editable';
+      else if (!probe.inView) {
+        reason = 'outside the visible part of the page';
+        await this.#call(call, target.objectId, FN_SCROLL_INTO_VIEW).catch(() => {});
+        last = null;
+      } else {
+        const quads = await this.#cdp<{ quads: number[][] }>(call.tab, call.wc, 'DOM.getContentQuads', { backendNodeId: target.backendNodeId }).catch((error: unknown) => {
+          if (error instanceof TimeoutError) throw error;
+          return { quads: [] };
+        });
+        const box = quads.quads.map(quadBox).find((b) => b !== null) ?? null;
+        if (!box) {
+          reason = 'not rendered';
+          last = null;
+        } else if (!sameBox(last, box)) {
+          reason = 'still moving';
+          last = box;
+        } else {
+          const point = { x: Math.round(box.cx), y: Math.round(box.cy) };
+          if (await this.#hits(call, target, point)) return point;
+          reason = 'covered by another element';
+        }
+      }
+      if (Date.now() >= deadline) throw new HostError('BROWSER_NOT_ACTIONABLE', `Ref ${ref} is ${reason}`);
+      await sleep(this.#options.actionablePollMs, signal);
+    }
+  }
+
+  /** 中心的命中测试：落在目标自己或它里面（穿过 shadow DOM）。 */
+  async #hits(call: PageCall, target: Target, point: { x: number; y: number }): Promise<boolean> {
+    let hit: { backendNodeId?: number };
+    try {
+      hit = await this.#cdp<{ backendNodeId?: number }>(call.tab, call.wc, 'DOM.getNodeForLocation', { x: point.x, y: point.y, includeUserAgentShadowDOM: false, ignorePointerEventsNone: false });
+    } catch (error) {
+      if (error instanceof TimeoutError) throw error;
+      return false;
+    }
+    if (hit.backendNodeId === undefined) return false;
+    if (hit.backendNodeId === target.backendNodeId) return true;
+    try {
+      const resolved = await this.#cdp<{ object: { objectId?: string } }>(call.tab, call.wc, 'DOM.resolveNode', {
+        backendNodeId: hit.backendNodeId,
+        executionContextId: target.contextId,
+        objectGroup: call.group,
+      });
+      if (!resolved.object.objectId) return false;
+      return await this.#call<boolean>(call, target.objectId, FN_CONTAINS, [{ objectId: resolved.object.objectId }]);
+    } catch (error) {
+      if (error instanceof TimeoutError) throw error;
+      return false;
+    }
+  }
+
+  /** 一条鼠标事件（CDP，可信事件）。页面不在绘制时它不报错、只是不返回，所以带超时（`#cdp`）。 */
+  async #mouse(call: PageCall, params: Record<string, unknown>): Promise<void> {
+    await this.#cdp(call.tab, call.wc, 'Input.dispatchMouseEvent', params);
+  }
+
+  async #click(call: PageCall, point: { x: number; y: number }, double: boolean): Promise<void> {
+    const at = { x: point.x, y: point.y };
+    await this.#mouse(call, { type: 'mouseMoved', ...at, button: 'none' });
+    await this.#mouse(call, { type: 'mousePressed', ...at, button: 'left', buttons: 1, clickCount: 1 });
+    await this.#mouse(call, { type: 'mouseReleased', ...at, button: 'left', buttons: 0, clickCount: 1 });
+    if (double) {
+      await this.#mouse(call, { type: 'mousePressed', ...at, button: 'left', buttons: 1, clickCount: 2 });
+      await this.#mouse(call, { type: 'mouseReleased', ...at, button: 'left', buttons: 0, clickCount: 2 });
+    }
+  }
+
+  /** 一个按键：按下、（回车与可打印字符）`char`、抬起。只进这个标签的页面。 */
+  #sendKey(wc: PageContents, stroke: KeyStroke): void {
+    const modifiers = stroke.modifiers;
+    wc.sendInputEvent({ type: 'keyDown', keyCode: stroke.keyCode, modifiers });
+    if (stroke.char !== undefined) wc.sendInputEvent({ type: 'char', keyCode: stroke.char, modifiers });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: stroke.keyCode, modifiers });
+  }
+
+  /**
+   * 导航类动作：开始导航，等它提交或结束（加载失败、页内导航、页面崩了也算；1 秒内没开始就是被拦下或被离开页面的确认取消了），
+   * 再等 §6 的内容条件，合起来最多 `navigateMaxMs`，并比 Runtime 的时限早一点交回。
+   */
+  async #navigation(call: PageCall, start: () => unknown, timeoutMs: number, signal: AbortSignal): Promise<void> {
+    const { wc } = call;
+    const budget = Math.max(1_000, Math.min(this.#options.navigateMaxMs, timeoutMs - 10_000));
+    const deadline = Date.now() + budget;
+    await new Promise<void>((resolve) => {
+      let started = false;
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const events: [string, (...args: unknown[]) => void][] = [];
+      const done = () => {
+        for (const timer of timers) clearTimeout(timer);
+        for (const [name, fn] of events) wc.removeListener(name as never, fn as never);
+        signal.removeEventListener('abort', done);
+        resolve();
+      };
+      const on = (name: string, fn: (...args: unknown[]) => void) => {
+        events.push([name, fn]);
+        wc.on(name as never, fn as never);
+      };
+      on('did-start-loading', () => {
+        started = true;
+      });
+      on('did-navigate', done);
+      on('did-stop-loading', done);
+      on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+        if (isMainFrame !== false) done();
+      });
+      on('did-fail-load', (_event, _code, _description, _url, isMainFrame) => {
+        if (isMainFrame !== false) done();
+      });
+      on('render-process-gone', done);
+      on('destroyed', done);
+      signal.addEventListener('abort', done, { once: true });
+      timers.push(setTimeout(done, Math.max(0, deadline - Date.now())));
+      timers.push(
+        setTimeout(() => {
+          if (!started && !wc.isLoading()) done();
+        }, 1_000),
+      );
+      try {
+        const out = start();
+        if (out && typeof (out as Promise<unknown>).catch === 'function') (out as Promise<unknown>).catch(() => {});
+      } catch {
+        done();
+      }
+    });
+    throwIfAborted(signal);
+    if (wc.isDestroyed()) throw new HostError('BROWSER_TAB_NOT_FOUND', `Tab ${call.tab} closed while loading`);
+    if (this.#tabs.crashed(call.tab) || wc.isCrashed()) return;
+    await this.#waitContent(wc, deadline - Date.now(), signal);
+  }
+
+  /** `wait`：等文字出现或消失、地址里出现一段字符，或只等一段时间；最多 `waitMaxMs`，到点没等到回 `BROWSER_TIMEOUT`。 */
+  async #wait(call: PageCall, action: Extract<BrowserAction, { kind: 'wait' }>, timeoutMs: number, signal: AbortSignal): Promise<void> {
+    const { wc } = call;
+    const budget = Math.max(0, Math.min(this.#options.waitMaxMs, timeoutMs - 10_000));
+    const ms = action.ms === undefined ? undefined : Math.max(0, finiteNumber(action.ms, 'ms'));
+    const condition = {
+      ...(action.text !== undefined ? { text: requireString(action.text, 'text') } : {}),
+      ...(action.gone !== undefined ? { gone: requireString(action.gone, 'gone') } : {}),
+      ...(action.url !== undefined ? { url: requireString(action.url, 'url') } : {}),
+    };
+    const hasCondition = Object.keys(condition).length > 0;
+    if (!hasCondition) {
+      if (ms === undefined) throw new HostError('BROWSER_FAILED', 'wait needs text, gone, url or ms');
+      await sleep(Math.min(ms, budget), signal);
+      return;
+    }
+    // 给了条件时 `ms` 是最多等多久。
+    const limit = ms === undefined ? budget : Math.min(ms, budget);
+    const deadline = Date.now() + limit;
+    const needsText = condition.text !== undefined || condition.gone !== undefined;
+    for (;;) {
+      throwIfAborted(signal);
+      let text: string | null = '';
+      if (needsText) {
+        try {
+          text = String((await this.#evaluate<string>(wc, WAIT_TEXT_SCRIPT)) ?? '');
+        } catch {
+          text = null; // 页面正在换文档：这次不算。
+        }
+      }
+      if (text !== null && waitSatisfied(condition, { text, url: wc.getURL() })) return;
+      if (Date.now() >= deadline) {
+        const what = condition.text !== undefined ? `the text ${JSON.stringify(condition.text.slice(0, 100))} to appear` : condition.gone !== undefined ? `the text ${JSON.stringify(condition.gone.slice(0, 100))} to go away` : `the address to contain ${JSON.stringify(String(condition.url).slice(0, 200))}`;
+        throw new HostError('BROWSER_TIMEOUT', `Waited ${Math.round(limit / 100) / 10} s for ${what}`);
+      }
+      await sleep(Math.min(this.#options.pollMs, Math.max(0, deadline - Date.now())), signal);
+    }
+  }
+}
+
+/** 页面函数抛了错。 */
+class PageScriptError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PageScriptError';
+  }
+}
+
+function staleRef(ref: string, why: string): HostError {
+  return new HostError('BROWSER_REF_STALE', `Ref ${ref} ${why}; take a new snapshot`);
+}
+
+function sensitiveField(ref: string | undefined): HostError {
+  return new HostError('BROWSER_SENSITIVE_FIELD', `${ref ? `Ref ${ref}` : 'The focused element'} is a password, one-time code or card field; the user fills it in themselves`);
+}
+
+function fillMismatch(target: Target, actual: string, wanted: string): HostError {
+  return new HostError('BROWSER_FAILED', `Set ${target.ref} but the field now holds ${JSON.stringify(clipValue(actual))} instead of ${JSON.stringify(clipValue(wanted))}`);
+}
+
+function clipValue(value: string): string {
+  return value.length > 200 ? `${value.slice(0, 200)}…` : value;
+}
+
+function requireString(value: unknown, name: string, allowEmpty = false): string {
+  if (typeof value !== 'string' || (!allowEmpty && value.length === 0)) throw new HostError('BROWSER_FAILED', `The action needs ${name}`);
+  return value;
+}
+
+function finiteNumber(value: unknown, name: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new HostError('BROWSER_FAILED', `${name} must be a number`);
+  return value;
+}
+
+function originOf(url: string): string | null {
+  try {
+    const origin = new URL(url).origin;
+    return origin === 'null' ? null : origin;
+  } catch {
+    return null;
   }
 }

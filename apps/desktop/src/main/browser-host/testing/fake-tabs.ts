@@ -57,7 +57,11 @@ export interface FakePageScripts {
   probe?: () => { state: string; length: number };
   text?: () => string;
   barrier?: () => string | null;
+  /** `wait` 看到的正文。 */
+  waitText?: () => string;
 }
+
+export type FakeInput = { type: string; keyCode: string; modifiers?: string[] };
 
 /** 假的页面。`loadURL` 之后按 `loadBehavior` 发事件。 */
 export class FakePage extends EventEmitter {
@@ -74,9 +78,58 @@ export class FakePage extends EventEmitter {
   capture: (rect?: { x: number; y: number; width: number; height: number }) => Promise<FrameImage> = async () => fakeImage(800, 600);
   captureRects: ({ x: number; y: number; width: number; height: number } | undefined)[] = [];
   loads: string[] = [];
+  /** `insertText` 与 `sendInputEvent` 收到的（测试据此判断输入只进了页面）。 */
+  inserted: string[] = [];
+  keys: FakeInput[] = [];
+  onInsertText: (text: string) => void = () => {};
+  onKey: (input: FakeInput) => void = () => {};
+  history = { back: [] as string[], forward: [] as string[] };
+  readonly navigationHistory = {
+    canGoBack: () => this.history.back.length > 0,
+    canGoForward: () => this.history.forward.length > 0,
+    goBack: () => {
+      const url = this.history.back.pop();
+      if (url === undefined) return;
+      this.history.forward.push(this.url);
+      this.#navigateTo(url);
+    },
+    goForward: () => {
+      const url = this.history.forward.pop();
+      if (url === undefined) return;
+      this.history.back.push(this.url);
+      this.#navigateTo(url);
+    },
+  };
+
+  async insertText(text: string): Promise<void> {
+    this.inserted.push(text);
+    this.onInsertText(text);
+  }
+
+  sendInputEvent(input: FakeInput): void {
+    this.keys.push(input);
+    this.onKey(input);
+  }
+
+  reload(): void {
+    this.#navigateTo(this.url);
+  }
+
+  #navigateTo(url: string): void {
+    this.url = url;
+    this.loading = true;
+    queueMicrotask(() => {
+      if (this.destroyed) return;
+      this.emit('did-start-loading');
+      this.emit('did-navigate', {}, url);
+      this.loading = false;
+      this.emit('did-stop-loading');
+    });
+  }
 
   async loadURL(url: string): Promise<void> {
     this.loads.push(url);
+    if (this.url) this.history.back.push(this.url);
     this.url = url;
     this.loading = true;
     queueMicrotask(() => {
@@ -121,6 +174,7 @@ export class FakePage extends EventEmitter {
     if (code.includes('readyState')) return this.scripts.probe?.() ?? { state: 'complete', length: 10 };
     if (code.includes("querySelector('main')")) return this.scripts.text?.() ?? 'Page text';
     if (code.includes('challenge')) return this.scripts.barrier?.() ?? null;
+    if (code.includes('baocut:wait-text')) return this.scripts.waitText?.() ?? '';
     throw new Error(`Unexpected script: ${code.slice(0, 40)}`);
   }
 
@@ -150,6 +204,9 @@ export class FakeTabs implements TabHost {
   readonly #change = new Set<(id: string) => void>();
   readonly #removed = new Set<(id: string) => void>();
   readonly #navigated = new Set<(id: string) => void>();
+  readonly #download = new Set<(id: string) => boolean>();
+  /** `agentInput` 的调用（`[id, active]`）。 */
+  readonly agentInputs: [string, boolean][] = [];
   now: () => number = Date.now;
 
   add(owner: BrowserTabOwner, ephemeral = false, url = 'https://example.com/'): string {
@@ -253,5 +310,16 @@ export class FakeTabs implements TabHost {
   onNavigated(listener: (id: string) => void): () => void {
     this.#navigated.add(listener);
     return () => this.#navigated.delete(listener);
+  }
+  onDownload(listener: (id: string) => boolean): () => void {
+    this.#download.add(listener);
+    return () => this.#download.delete(listener);
+  }
+  /** 像网页标签表那样报一次下载：交回有没有人认领。 */
+  download(id: string): boolean {
+    return [...this.#download].some((l) => l(id));
+  }
+  agentInput(id: string, active: boolean): void {
+    this.agentInputs.push([id, active]);
   }
 }

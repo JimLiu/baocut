@@ -1,4 +1,5 @@
 import { BROWSER_LIMITS } from '@baocut/protocol';
+import { isSensitiveAutocomplete } from './actions.ts';
 
 /**
  * 元素快照（docs/design/browser/browser-design.md §6「元素快照」）：CDP 的无障碍树 → 缩进文本，加上「编号 → 节点 + 指纹」的表。
@@ -8,7 +9,7 @@ import { BROWSER_LIMITS } from '@baocut/protocol';
  * - 只给看得见、可用、可交互的角色编号，上限 2 000 个；`interactive` 模式只列可交互的元素（加上标题与地标给出上下文），
  *   缩进最多 6 层，更深的按第 6 层排；`full` 模式列全部。
  * - 状态写在行里：`checked`、`expanded` / `collapsed`、`selected`、`disabled`、标题的 `level`。
- * - 密码框、`autocomplete` 是 `cc-*` 或 `one-time-code` 的输入框不写 `value`。
+ * - 密码框、`autocomplete` 是 `cc-*`、`one-time-code`、`current-password`、`new-password` 的输入框不写 `value`。
  * - 文本到了字符上限就停下，末尾写一行说明；被截掉的元素不编号。
  * - 编号按节点（`backendDOMNodeId`）稳定：同一个页面上再取快照，同一个元素还是同一个编号。指纹（角色、名字、标签名、`type`）
  *   用来在用编号时核对元素还是不是原来那个；输入框的值不进指纹。
@@ -96,12 +97,11 @@ export function domFacts(root: DomNode | undefined): Map<number, DomFacts> {
   return facts;
 }
 
-/** 输入框是不是敏感的（§6、§8）：密码、卡号一类（`cc-*`）、一次性验证码。快照里不写它的值。 */
+/** 输入框是不是敏感的（§6、§8）：密码框，`autocomplete` 是卡号一类（`cc-*`）、一次性验证码、密码的。快照里不写它的值。 */
 export function isSensitiveField(facts: DomFacts | undefined): boolean {
   if (!facts) return false;
   if (facts.type === 'password') return true;
-  const tokens = (facts.autocomplete ?? '').split(/\s+/).filter(Boolean);
-  return tokens.some((token) => token.startsWith('cc-') || token === 'one-time-code');
+  return isSensitiveAutocomplete(facts.autocomplete);
 }
 
 /** 可交互的角色（小写比较）：能点、能输入、能选、能展开的。 */

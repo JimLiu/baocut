@@ -272,3 +272,63 @@ describe('网页标签表（浏览器宿主用）', () => {
     expect(env.owner.webContents.send).not.toHaveBeenCalledWith('baocut:web-show-request', expect.anything());
   });
 });
+
+describe('网页标签表：智能体操作页面（§7）', () => {
+  let tabs: WebTabs;
+  beforeEach(() => {
+    tabs = installWebTabs({ appOrigins: [], parking: parkingLot().lot });
+  });
+
+  it('只有用户的标签用原生对话框', () => {
+    invoke('create');
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: true });
+    expect(env.views.map((view) => view.options.webPreferences.disableDialogs)).toEqual([false, true, true]);
+  });
+
+  it('宿主发输入期间不算碰过、按键不当成应用快捷键；计数配对', () => {
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const wc = env.views[0].webContents;
+    wc.emit('dom-ready');
+    tabs.agentInput(id, true);
+    tabs.agentInput(id, true);
+    tabs.agentInput(id, false);
+    wc.emit('input-event', {}, { type: 'mouseDown' });
+    expect(tabs.state(id)!.touched).toBe(false);
+    tabs.agentInput(id, false);
+    tabs.agentInput(id, false);
+    wc.emit('input-event', {}, { type: 'mouseDown' });
+    expect(tabs.state(id)!.touched).toBe(true);
+
+    // 快捷键只在有窗口的标签上起作用：用用户的标签看。
+    const user = invoke('create');
+    const uwc = env.views[1].webContents;
+    uwc.emit('dom-ready');
+    const findKey = { type: 'keyDown', key: 'f', code: 'KeyF', meta: process.platform === 'darwin', control: process.platform !== 'darwin', alt: false, shift: false };
+    tabs.agentInput(user, true);
+    const held = vi.fn();
+    uwc.emit('before-input-event', { preventDefault: held }, findKey);
+    expect(held).not.toHaveBeenCalled();
+    tabs.agentInput(user, false);
+    const free = vi.fn();
+    uwc.emit('before-input-event', { preventDefault: free }, findKey);
+    expect(free).toHaveBeenCalledOnce();
+  });
+
+  it('动作期间的下载由宿主认领，不交给系统浏览器；没人认领的照旧', async () => {
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const wc = env.views[0].webContents;
+    let claim = true;
+    const seen: string[] = [];
+    tabs.onDownload((tab) => (seen.push(tab), claim));
+    const download = () => env.session.emit('will-download', { preventDefault: vi.fn() }, { getURL: () => 'https://example.com/a.zip' }, wc);
+    download();
+    expect(seen).toEqual([id]);
+    await Promise.resolve();
+    expect(env.openExternal).not.toHaveBeenCalled();
+    claim = false;
+    download();
+    await Promise.resolve();
+    expect(env.openExternal).toHaveBeenCalledWith('https://example.com/a.zip');
+  });
+});
