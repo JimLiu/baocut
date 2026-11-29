@@ -97,6 +97,8 @@ export const BROWSER_HOST_RESULT_SCHEMAS: { [O in BrowserHostOp]: z.ZodType } = 
           editable: z.boolean(),
           sensitive: z.boolean(),
           disabled: z.boolean(),
+          search: z.boolean().optional(),
+          expandable: z.boolean().optional(),
           form: z
             .array(z.object({ name: z.string().max(200), value: z.string().max(200), sensitive: z.boolean() }).strict())
             .max(20)

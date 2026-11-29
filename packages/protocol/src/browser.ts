@@ -127,7 +127,10 @@ export const BROWSER_ACTION_KINDS: readonly BrowserActionKind[] = [
  * - `submits`：按下它会提交所在的表单（`button` 的 `type` 是 `submit` 或没写而它在 `form` 里，`input` 的 `type` 是
  *   `submit` / `image`）。
  * - `form`：所在表单里已经填了的字段（给审批摘要「要交出去的内容」）。敏感字段只报名字，`value` 为空串、`sensitive` 为真；
- *   最多 20 个，每个值最多 200 字符。
+ *   最多 20 个，每个值最多 200 字符。隐藏字段（`type="hidden"`）不算。
+ * - `search`：这是一个搜索框：`input` 的 `type` 是 `search`，或角色是 `searchbox`，或它在 `role="search"` 的表单或地标里
+ *   （`<search>` 元素也算）。在搜索框里按回车是普通操作（表单里除它以外没有别的已填字段时），不算提交类。
+ * - `expandable`：按下它只是展开或收起别的东西：带 `aria-expanded` 或 `aria-haspopup` 的控件、`details` 的 `summary`。
  */
 export interface BrowserElementFacts {
   /** 无障碍角色（`button`、`link`、`textbox`、`checkbox`、`combobox`……）。 */
@@ -146,6 +149,10 @@ export interface BrowserElementFacts {
   editable: boolean;
   sensitive: boolean;
   disabled: boolean;
+  /** 搜索框（见上）。没有就是不是。 */
+  search?: boolean;
+  /** 可展开的控件（见上）。没有就是不是。 */
+  expandable?: boolean;
   form?: { name: string; value: string; sensitive: boolean }[];
 }
 
