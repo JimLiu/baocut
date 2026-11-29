@@ -2,6 +2,7 @@ import { nativeImage } from 'electron';
 import { BaoCutClient, type ConnectionState, type TopicHandlers } from '@baocut/client';
 import {
   BROWSER_HOST_OPS,
+  type BrowserHostCapabilities,
   type BrowserHostEvent,
   type BrowserHostReport,
   type BrowserHostRequest,
@@ -48,8 +49,13 @@ export interface HostChannelOptions {
   attachRetryMs?: number;
   /** 标签的变化攒多久一起报（毫秒）。 */
   reportDelayMs?: number;
+  /** 登记时报的能力；默认全部请求种类。无窗口宿主报 `open`、`read`、`close` 加 `windowless`。 */
+  capabilities?: BrowserHostCapabilities;
   now?: () => number;
 }
+
+/** 做事的那一半里这里用得到的部分（无窗口宿主包一层只放行匿名临时标签读的）。 */
+export type HostAutomation = Pick<BrowserAutomation, 'handle'>;
 
 interface InFlight {
   request: BrowserHostRequest;
@@ -65,7 +71,7 @@ const MAX_REPORTS = 500;
 export class BrowserHostChannel {
   readonly #connection: HostConnection;
   readonly #tabs: TabHost;
-  readonly #automation: BrowserAutomation;
+  readonly #automation: HostAutomation;
   readonly #options: Required<HostChannelOptions>;
   readonly #inFlight = new Map<string, InFlight>();
   /** `open` 开出、回答还没被 Runtime 收下的标签：它们的变化先不报。 */
@@ -84,7 +90,7 @@ export class BrowserHostChannel {
   #sweepTimer: ReturnType<typeof setInterval> | null = null;
   #disposed = false;
 
-  constructor(connection: HostConnection, tabs: TabHost, automation: BrowserAutomation, options: HostChannelOptions = {}) {
+  constructor(connection: HostConnection, tabs: TabHost, automation: HostAutomation, options: HostChannelOptions = {}) {
     this.#connection = connection;
     this.#tabs = tabs;
     this.#automation = automation;
@@ -93,6 +99,7 @@ export class BrowserHostChannel {
       sweepMs: options.sweepMs ?? 30_000,
       attachRetryMs: options.attachRetryMs ?? 2_000,
       reportDelayMs: options.reportDelayMs ?? 50,
+      capabilities: options.capabilities ?? { ops: [...BROWSER_HOST_OPS] },
       now: options.now ?? Date.now,
     };
     this.#disposers.push(tabs.onChange((id) => this.#queueReport(id, false)));
@@ -150,7 +157,7 @@ export class BrowserHostChannel {
       .map((t) => this.#tabs.state(t.id))
       .filter((s) => s !== null);
     try {
-      await this.#connection.attach({ capabilities: { ops: [...BROWSER_HOST_OPS] }, tabs });
+      await this.#connection.attach({ capabilities: this.#options.capabilities, tabs });
     } catch {
       if (generation !== this.#generation || this.#disposed) return;
       this.#attachTimer = setTimeout(() => void this.#attach(generation), this.#options.attachRetryMs);

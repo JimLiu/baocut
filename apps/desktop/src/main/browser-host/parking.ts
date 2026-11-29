@@ -12,6 +12,10 @@ import { BaseWindow, type BaseWindowConstructorOptions, type View } from 'electr
  *
  * macOS 上用 `type: 'panel'`（实测过的做法）。Windows 与 Linux 没有这种窗口类型，只用同样的透明、不透明度 0、不能聚焦、
  * 不接鼠标、不进任务栏：**没有实测过**（§13「还没试的」第 1 条），任务栏、Alt+Tab 与绘制是否正常都要在那边再过一遍。
+ *
+ * 无窗口宿主（`browser-host-entry.ts`）用 `new ParkingLot(null)`：不建任何窗口，视图不挂进窗口，只按 1280 × 800 设好大小。
+ * 这样的视图照常排版、跑脚本（2026-11-29 macOS 实测：`innerWidth` 1280、`visibilityState` 为 visible），够读正文；截图没有试过，
+ * 无窗口宿主也不截图。
  */
 
 export const PARKING_SIZE = { width: 1280, height: 800 } as const;
@@ -65,12 +69,13 @@ export interface ParkableView {
 }
 
 export class ParkingLot {
-  readonly #create: () => ParkingWindow;
+  readonly #create: (() => ParkingWindow) | null;
   readonly #views = new Set<View>();
   #window: ParkingWindow | null = null;
   #closing = false;
 
-  constructor(create: () => ParkingWindow = () => createParkingWindow()) {
+  /** `create` 为 null：不建窗口（无窗口宿主），视图只设大小。 */
+  constructor(create: (() => ParkingWindow) | null = () => createParkingWindow()) {
     this.#create = create;
   }
 
@@ -95,10 +100,13 @@ export class ParkingLot {
   /** 把视图放进停放窗口（调用方先把它从原来的窗口拿下来）。应用退出途中不再建窗口，返回 false。 */
   park(view: View & ParkableView): boolean {
     if (this.#closing) return false;
-    if (!this.#window || this.#window.isDestroyed()) this.#window = this.#create();
-    if (!this.#views.has(view)) {
-      this.#window.contentView.addChildView(view);
-      this.#views.add(view);
+    if (this.#create === null) this.#views.add(view);
+    else {
+      if (!this.#window || this.#window.isDestroyed()) this.#window = this.#create();
+      if (!this.#views.has(view)) {
+        this.#window.contentView.addChildView(view);
+        this.#views.add(view);
+      }
     }
     view.setBounds({ x: 0, y: 0, width: PARKING_SIZE.width, height: PARKING_SIZE.height });
     view.setVisible(true);

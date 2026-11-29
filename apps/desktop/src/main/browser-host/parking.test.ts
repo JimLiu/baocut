@@ -22,6 +22,20 @@ function fakeView() {
 }
 
 describe('ParkingLot', () => {
+  it('without a window factory (the windowless browser host) never creates a window and only sizes the views', () => {
+    const lot = new ParkingLot(null);
+    const a = fakeView();
+    expect(lot.park(a as never)).toBe(true);
+    expect(a.bounds).toEqual({ x: 0, y: 0, ...PARKING_SIZE });
+    expect(a.visible).toBe(true);
+    expect(lot.alive).toBe(false);
+    expect(lot.has(a as never)).toBe(true);
+    lot.release(a as never);
+    expect(lot.size).toBe(0);
+    lot.dispose();
+    expect(lot.park(a as never)).toBe(false);
+  });
+
   it('creates the window on first use, stacks views in it, and destroys it when empty', () => {
     const windows: ReturnType<typeof fakeWindow>[] = [];
     const lot = new ParkingLot(() => {
