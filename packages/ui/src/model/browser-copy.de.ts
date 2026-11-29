@@ -25,7 +25,7 @@ export const de: BrowserMessages = {
     'human-verification': { title: "Diese Seite verlangt eine Prüfung durch einen Menschen", body: "Schließen Sie die Prüfung im Tab selbst ab. Der Agent wartet." },
   },
   showTab: "Diesen Tab anzeigen",
-  barrier: { blocked: "Blockiert", crashed: "Seite abgestürzt" },
+  barrier: { blocked: "Blockiert", crashed: "Seite abgestürzt", "user-control": "Du hattest übernommen" },
   strip: {
     agent: "Der Agent arbeitet auf dieser Seite",
     stop: "Stoppen",

@@ -25,7 +25,7 @@ export const ko: BrowserMessages = {
     'human-verification': { title: "이 페이지는 사람 확인이 필요합니다", body: "탭에서 직접 확인을 마쳐 주세요. 에이전트가 기다립니다." },
   },
   showTab: "이 탭 표시",
-  barrier: { blocked: "차단됨", crashed: "페이지가 중단됨" },
+  barrier: { blocked: "차단됨", crashed: "페이지가 중단됨", "user-control": "직접 조작함" },
   strip: {
     agent: "에이전트가 이 페이지를 조작하는 중",
     stop: "중지",

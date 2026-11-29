@@ -50,12 +50,13 @@ function actWords(kind: BrowserToolCallInfo['kind']): { done: string; run: strin
 }
 
 /**
- * 步骤行行尾说一句这一步卡在哪（§7 的 `blocked`、`crashed`）：被拦下的（地址被规则拒绝、页面要选文件或下载）与页面崩了。
- * 这两种只告诉用户发生了什么，模型自己换办法或重新加载，所以不放提示、不带按钮；`login`、`human-verification` 有提示（`browserNotice`），
- * `user-control` 由标签里的提示条说。
+ * 步骤行行尾说一句这一步卡在哪（§7 的 `blocked`、`crashed`、`user-control`）：被拦下的（地址被规则拒绝、页面要选文件或下载）、
+ * 页面崩了，以及用户接管着这个标签（按「停止」时还没做完的那一步，和接管期间回来的步骤：行首照常写「点了」，不标出来就像点成了）。
+ * 这几种只告诉用户发生了什么，模型自己换办法、重新加载或等交还，所以不放提示、不带按钮；`login`、`human-verification` 有提示（`browserNotice`）。
  */
 export function browserBarrierMeta(info: BrowserToolCallInfo): string | null {
-  return info.barrier === 'blocked' || info.barrier === 'crashed' ? M.barrier[info.barrier] : null;
+  const { barrier } = info;
+  return barrier === 'blocked' || barrier === 'crashed' || barrier === 'user-control' ? M.barrier[barrier] : null;
 }
 
 /** 「查看」要显示的东西：一个标签（宿主 ID）或一个网址。`tabs` 那一步没有。`browser_open` 的标签由驱动从结果里补上（`info.tab`）。 */

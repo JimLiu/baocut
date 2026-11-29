@@ -25,7 +25,7 @@ export const vi: BrowserMessages = {
     'human-verification': { title: "Trang này cần xác minh bạn là người", body: "Hãy tự hoàn tất bước xác minh trong thẻ. Agent sẽ chờ." },
   },
   showTab: "Hiện thẻ này",
-  barrier: { blocked: "Bị chặn", crashed: "Trang bị sập" },
+  barrier: { blocked: "Bị chặn", crashed: "Trang bị sập", "user-control": "Bạn đang điều khiển" },
   strip: {
     agent: "Agent đang thao tác trên trang này",
     stop: "Dừng",

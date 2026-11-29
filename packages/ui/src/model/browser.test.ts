@@ -112,16 +112,18 @@ describe('步骤行的念法', () => {
     expect(toolStep(step('act', {}, { info: act('click', { target: '发布' }) }))).toEqual({ kind: 'browser', label: '点了', summary: '「发布」' });
   });
 
-  it('被拦下与页面崩了：行尾一个标签；要登录、人机验证、你在操作：不在行尾写', () => {
+  it('被拦下、页面崩了、用户接管着：行尾一个标签；要登录、人机验证：不在行尾写（有提示）', () => {
     use('zh-Hans');
     expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'blocked' })).toBe('被拦下了');
     expect(browserBarrierMeta({ type: 'browser', op: 'read', barrier: 'crashed' })).toBe('页面崩溃了');
-    for (const barrier of ['login', 'human-verification', 'user-control', undefined] as const) {
+    expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'user-control' })).toBe('你接管了');
+    for (const barrier of ['login', 'human-verification', undefined] as const) {
       expect(browserBarrierMeta({ type: 'browser', op: 'act', ...(barrier ? { barrier } : {}) }), barrier).toBeNull();
     }
     use('en');
     expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'blocked' })).toBe('Blocked');
     expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'crashed' })).toBe('Page crashed');
+    expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'user-control' })).toBe('You took over');
   });
 
   it('线程里是「内置浏览器」一类，组头写「用了内置浏览器」', () => {

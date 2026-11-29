@@ -25,7 +25,7 @@ export const ru: BrowserMessages = {
     'human-verification': { title: "Эта страница требует проверки человеком", body: "Пройдите проверку во вкладке сами. Агент подождёт." },
   },
   showTab: "Показать эту вкладку",
-  barrier: { blocked: "Заблокировано", crashed: "Страница упала" },
+  barrier: { blocked: "Заблокировано", crashed: "Страница упала", "user-control": "Управляли вы" },
   strip: {
     agent: "Агент работает на этой странице",
     stop: "Остановить",

@@ -25,7 +25,7 @@ export const fr: BrowserMessages = {
     'human-verification': { title: "Cette page demande une vérification humaine", body: "Effectuez la vérification vous-même dans l’onglet. L’agent attendra." },
   },
   showTab: "Afficher cet onglet",
-  barrier: { blocked: "Bloqué", crashed: "La page a planté" },
+  barrier: { blocked: "Bloqué", crashed: "La page a planté", "user-control": "Vous aviez la main" },
   strip: {
     agent: "L’agent travaille dans cette page",
     stop: "Arrêter",

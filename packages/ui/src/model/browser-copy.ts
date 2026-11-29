@@ -49,8 +49,8 @@ const en = {
     'human-verification': { title: 'This page needs a human check', body: 'Complete the check in the tab yourself. The agent will wait.' },
   },
   showTab: 'Show this tab',
-  /** 步骤行行尾的一个标签：这一步被拦下（`blocked`），或页面崩了（`crashed`）。 */
-  barrier: { blocked: 'Blocked', crashed: 'Page crashed' },
+  /** 步骤行行尾的一个标签：这一步被拦下（`blocked`），页面崩了（`crashed`），或用户接管着标签、这一步没做或做到一半停了（`user-control`）。 */
+  barrier: { blocked: 'Blocked', crashed: 'Page crashed', 'user-control': 'You took over' },
   /** 网页标签地址栏下面的提示条（§9）：智能体在操作时「停止」，没在操作时「我来操作」，用户接管后「交还给智能体」。 */
   strip: {
     agent: 'The agent is working in this page',

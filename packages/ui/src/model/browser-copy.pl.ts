@@ -25,7 +25,7 @@ export const pl: BrowserMessages = {
     'human-verification': { title: "Ta strona wymaga weryfikacji przez człowieka", body: "Przejdź weryfikację w karcie samodzielnie. Agent poczeka." },
   },
   showTab: "Pokaż tę kartę",
-  barrier: { blocked: "Zablokowano", crashed: "Strona uległa awarii" },
+  barrier: { blocked: "Zablokowano", crashed: "Strona uległa awarii", "user-control": "Przejęto sterowanie" },
   strip: {
     agent: "Agent działa na tej stronie",
     stop: "Zatrzymaj",

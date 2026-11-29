@@ -25,7 +25,7 @@ export const zhHans: BrowserMessages = {
     'human-verification': { title: "这个页面要人机验证", body: "请在标签里自己完成验证，智能体会等你。" },
   },
   showTab: "显示这个标签",
-  barrier: { blocked: "被拦下了", crashed: "页面崩溃了" },
+  barrier: { blocked: "被拦下了", crashed: "页面崩溃了", "user-control": "你接管了" },
   strip: {
     agent: "智能体正在操作这个页面",
     stop: "停止",

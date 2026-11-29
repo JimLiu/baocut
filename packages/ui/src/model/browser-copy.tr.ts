@@ -25,7 +25,7 @@ export const tr: BrowserMessages = {
     'human-verification': { title: "Bu sayfa insan doğrulaması istiyor", body: "Doğrulamayı sekmede kendiniz tamamlayın. Ajan bekleyecek." },
   },
   showTab: "Bu sekmeyi göster",
-  barrier: { blocked: "Engellendi", crashed: "Sayfa çöktü" },
+  barrier: { blocked: "Engellendi", crashed: "Sayfa çöktü", "user-control": "Kontrol sizdeydi" },
   strip: {
     agent: "Ajan bu sayfada çalışıyor",
     stop: "Durdur",

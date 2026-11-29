@@ -25,7 +25,7 @@ export const es: BrowserMessages = {
     'human-verification': { title: "Esta página requiere una verificación humana", body: "Completa la verificación en la pestaña. El agente esperará." },
   },
   showTab: "Mostrar esta pestaña",
-  barrier: { blocked: "Bloqueado", crashed: "La página falló" },
+  barrier: { blocked: "Bloqueado", crashed: "La página falló", "user-control": "Tenías el control" },
   strip: {
     agent: "El agente está trabajando en esta página",
     stop: "Detener",

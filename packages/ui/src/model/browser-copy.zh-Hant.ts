@@ -25,7 +25,7 @@ export const zhHant: BrowserMessages = {
     'human-verification': { title: "這個頁面要人機驗證", body: "請在分頁裡自己完成驗證，智慧體會等你。" },
   },
   showTab: "顯示這個分頁",
-  barrier: { blocked: "被攔下了", crashed: "頁面當掉了" },
+  barrier: { blocked: "被攔下了", crashed: "頁面當掉了", "user-control": "你接手了" },
   strip: {
     agent: "智慧體正在操作這個頁面",
     stop: "停止",

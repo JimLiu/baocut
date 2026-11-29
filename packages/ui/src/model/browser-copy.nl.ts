@@ -25,7 +25,7 @@ export const nl: BrowserMessages = {
     'human-verification': { title: "Deze pagina vraagt om een menselijke controle", body: "Voltooi de controle zelf in het tabblad. De agent wacht." },
   },
   showTab: "Dit tabblad tonen",
-  barrier: { blocked: "Geblokkeerd", crashed: "Pagina gecrasht" },
+  barrier: { blocked: "Geblokkeerd", crashed: "Pagina gecrasht", "user-control": "Je had het overgenomen" },
   strip: {
     agent: "De agent werkt op deze pagina",
     stop: "Stoppen",

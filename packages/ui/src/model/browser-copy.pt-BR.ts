@@ -25,7 +25,7 @@ export const ptBR: BrowserMessages = {
     'human-verification': { title: "Esta página pede uma verificação humana", body: "Conclua a verificação na aba você mesmo. O agente vai esperar." },
   },
   showTab: "Mostrar esta aba",
-  barrier: { blocked: "Bloqueado", crashed: "A página travou" },
+  barrier: { blocked: "Bloqueado", crashed: "A página travou", "user-control": "Você estava no controle" },
   strip: {
     agent: "O agente está trabalhando nesta página",
     stop: "Parar",

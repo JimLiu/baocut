@@ -25,7 +25,7 @@ export const ja: BrowserMessages = {
     'human-verification': { title: "このページは人間による確認が必要です", body: "タブで確認を自分で済ませてください。エージェントは待っています。" },
   },
   showTab: "このタブを表示",
-  barrier: { blocked: "ブロックされました", crashed: "ページがクラッシュしました" },
+  barrier: { blocked: "ブロックされました", crashed: "ページがクラッシュしました", "user-control": "あなたが操作中でした" },
   strip: {
     agent: "エージェントがこのページを操作しています",
     stop: "停止",
