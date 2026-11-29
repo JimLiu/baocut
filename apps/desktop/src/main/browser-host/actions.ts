@@ -340,7 +340,7 @@ export const FN_FACTS = `/*baocut:facts*/ function () {
   }
   if (form) {
     const fields = [];
-    // 先用用户看得见的：<label> 的文字、aria-label、placeholder，最后才是 name、id。
+    // What the user sees first: label text, aria-label, placeholder; then name, id.
     const label = (f) => {
       const lab = f.labels && f.labels[0];
       const candidates = [lab ? lab.innerText || lab.textContent : '', f.getAttribute('aria-label'), f.getAttribute('placeholder'), f.getAttribute('name'), f.id];
