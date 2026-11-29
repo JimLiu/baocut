@@ -142,7 +142,10 @@ export class WebTabs implements TabHost {
   readonly #sweepTimer: ReturnType<typeof setInterval>;
   #counter = 0;
   #anonymousCounter = 0;
+  /** 清空过、没有标签在用的匿名分区（Electron 不能销毁分区，所以重用，不每个标签新建一个）。 */
+  readonly #freeAnonymous: Session[] = [];
   #partition: Session | null = null;
+  #disposed = false;
 
   constructor(options: WebTabsOptions) {
     this.#appOrigins = options.appOrigins;
@@ -294,6 +297,8 @@ export class WebTabs implements TabHost {
 
   /** 应用退出前：关掉所有网页标签，销毁停放窗口，取消智能体的下载并删掉临时目录。 */
   dispose(): void {
+    this.#disposed = true;
+    this.#freeAnonymous.length = 0;
     for (const tab of [...this.#tabs.values()]) this.#destroy(tab);
     this.parking.dispose();
     clearInterval(this.#sweepTimer);
@@ -311,11 +316,33 @@ export class WebTabs implements TabHost {
   }
 
   /**
-   * 匿名标签的分区（§5）：名字不带 `persist:`，只在内存里；每个标签一个、名字不重用。规则与 `persist:web` 完全一样
-   * （同一个 `#configure`）。关标签时清空（`#destroy`）。
+   * 匿名标签的分区（§5）：名字不带 `persist:`，只在内存里；同一时刻一个分区只给一个标签。Electron 不能销毁分区，所以分区放进
+   * 一个池子重用：标签关掉时清空（`#releaseAnonymous`），清空全部完成才放回空闲表；空闲表空着才新建一个分区。规则与
+   * `persist:web` 完全一样（同一个 `#configure`，每个分区只装一次）。
    */
   #anonymousSession(): Session {
+    const reused = this.#freeAnonymous.pop();
+    if (reused) return reused;
     return this.#configure(session.fromPartition(`baocut-anonymous-${++this.#anonymousCounter}-${Math.random().toString(36).slice(2, 10)}`));
+  }
+
+  /**
+   * 匿名标签关掉了：清空它的分区（存储、缓存、认证缓存、在途连接、主机名解析缓存），全部成功才放回空闲表；有一步失败就丢掉这个分区，
+   * 不再给别的标签用。
+   */
+  #releaseAnonymous(ses: Session): void {
+    void Promise.resolve()
+      .then(() => ses.clearStorageData())
+      .then(() => ses.clearCache())
+      .then(() => ses.clearAuthCache())
+      .then(() => (typeof ses.closeAllConnections === 'function' ? ses.closeAllConnections() : undefined))
+      .then(() => (typeof ses.clearHostResolverCache === 'function' ? ses.clearHostResolverCache() : undefined))
+      .then(
+        () => {
+          if (!this.#disposed && !this.#freeAnonymous.includes(ses)) this.#freeAnonymous.push(ses);
+        },
+        () => {},
+      );
   }
 
   /** 给一个网页分区装上规则：权限一律拒绝、下载、每个请求的地址检查、User-Agent。 */
@@ -498,15 +525,8 @@ export class WebTabs implements TabHost {
     const child = tab.child;
     tab.child = null;
     if (child && !child.isDestroyed()) child.destroy();
-    // 匿名标签的分区清空后不再用（Electron 不能销毁分区，这里不留引用、名字不重用）。
-    if (tab.anonymous) {
-      const ses = tab.session;
-      void Promise.resolve()
-        .then(() => ses.clearStorageData())
-        .then(() => ses.clearCache())
-        .then(() => ses.clearAuthCache())
-        .catch(() => {});
-    }
+    // 匿名标签的分区清空后放回池子（`#releaseAnonymous`）。
+    if (tab.anonymous) this.#releaseAnonymous(tab.session);
     for (const listener of this.#removeListeners) listener(tab.id);
   }
 

@@ -31,7 +31,8 @@ function makeContents() {
 }
 function makeSession() {
   return Object.assign(new EventEmitter(), { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), setDevicePermissionHandler: vi.fn(),
-    webRequest: { onBeforeRequest: vi.fn() }, setUserAgent: vi.fn(), getUserAgent: () => 'Chrome/140', clearStorageData: vi.fn(async () => {}), clearCache: vi.fn(async () => {}), clearAuthCache: vi.fn(async () => {}) });
+    webRequest: { onBeforeRequest: vi.fn() }, setUserAgent: vi.fn(), getUserAgent: () => 'Chrome/140', clearStorageData: vi.fn(async () => {}), clearCache: vi.fn(async () => {}), clearAuthCache: vi.fn(async () => {}),
+    closeAllConnections: vi.fn(async () => {}), clearHostResolverCache: vi.fn(async () => {}) });
 }
 const event = () => ({ sender: env.owner.webContents, senderFrame: env.owner.webContents.mainFrame });
 const invoke = (name: string, ...args: unknown[]) => env.handlers.get(`baocut:web-${name}`)!(event(), ...args);
@@ -281,6 +282,40 @@ describe('网页标签表（浏览器宿主用）', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(env.session.clearStorageData).not.toHaveBeenCalled();
     expect(tabs.list().map((t) => t.id)).toEqual([b]);
+  });
+
+  it('reuses an anonymous partition only after its clear finished, never for two live tabs, and never after a failed clear', async () => {
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const sessionOf = (index: number) => env.views[index].options.webPreferences.session;
+    const a = tabs.create({ owner: { agent: 'c1' }, ephemeral: true, anonymous: true });
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: true, anonymous: true });
+    const [sa, sb] = [sessionOf(0), sessionOf(1)];
+    expect(sa).not.toBe(sb);
+    // 清空还没完：新标签拿新的分区。
+    let finish!: () => void;
+    sa.clearCache.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+    tabs.destroy(a);
+    await flush();
+    const c = tabs.create({ owner: { agent: 'c1' }, ephemeral: true, anonymous: true });
+    const sc = sessionOf(2);
+    expect([sa, sb]).not.toContain(sc);
+    finish();
+    await flush();
+    expect(sa.closeAllConnections).toHaveBeenCalledOnce();
+    expect(sa.clearHostResolverCache).toHaveBeenCalledOnce();
+    // 清空完了：下一个标签重用它，规则不再装一次。
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: true, anonymous: true });
+    expect(sessionOf(3)).toBe(sa);
+    expect(sa.listenerCount('will-download')).toBe(1);
+    expect(sa.setPermissionRequestHandler).toHaveBeenCalledOnce();
+    expect(env.partitions.size).toBe(3);
+    // 清空失败：丢掉，不再重用。
+    sc.clearStorageData.mockImplementationOnce(async () => { throw new Error('nope'); });
+    tabs.destroy(c);
+    await flush();
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: true, anonymous: true });
+    expect(sessionOf(4)).not.toBe(sc);
+    expect(env.partitions.size).toBe(4);
   });
 
   it('智能体的标签放在停放窗口里，状态带归属、临时、显示过与碰过', () => {
