@@ -86,6 +86,10 @@
             if (key === 'share') app.shareWorkspaceTab(item.key);
             if (key === 'revoke') app.revokeWorkspaceTab(item.key);
           }} disabledKeys={[...(!item.url ? ['copy','reload','external'] : []), ...(zoom === 200 ? ['zoom-in'] : []), ...(zoom === 50 ? ['zoom-out'] : [])]}>
+            {/* docs/design/browser §4, §9: the user hands their own tab to this conversation's agent, and takes it back.
+                First, in its own group: it changes who can use the tab, not how the page looks */}
+            {shareItem ? <R.MenuSection><R.MenuItem key={shareItem.id} id={shareItem.id}>{shareItem.label}</R.MenuItem></R.MenuSection> : null}
+            <R.MenuSection>
             <R.MenuItem id="copy">复制网页地址</R.MenuItem>
             <R.MenuItem id="external" href={item.url || undefined} target="_blank" rel="noopener noreferrer">在外部浏览器打开</R.MenuItem>
             <R.MenuItem id="reload">重新加载网页</R.MenuItem>
@@ -93,8 +97,7 @@
             <R.MenuItem id="find">在网页中查找</R.MenuItem>
             <R.MenuItem id="duplicate">在新标签页打开</R.MenuItem>
             <R.MenuItem id="zoom-in">放大</R.MenuItem><R.MenuItem id="zoom-out">缩小</R.MenuItem><R.MenuItem id="zoom-reset">恢复 100% 缩放</R.MenuItem>
-            {/* docs/design/browser §4, §9: the user hands their own tab to this conversation's agent, and takes it back */}
-            {shareItem ? <R.MenuSection><R.MenuItem key={shareItem.id} id={shareItem.id}>{shareItem.label}</R.MenuItem></R.MenuSection> : null}
+            </R.MenuSection>
           </R.Menu>
         </R.MenuTrigger>
       </form>
