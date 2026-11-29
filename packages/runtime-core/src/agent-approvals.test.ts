@@ -9,6 +9,7 @@ import {
   newId,
   type AccessMode,
   type AgentMode,
+  type ApprovalDetails,
   type ApprovalRequest,
   type ApprovalVerdict,
   type DriverModel,
@@ -244,6 +245,37 @@ describe('审批、附件与模型校验（假 Agent）', () => {
     expect(asked.risk).toBe('high');
     await respond(conversationId, asked.approvalId, 'decline');
     expect(await high).toMatchObject({ status: 'denied', decidedBy: 'user' });
+    await finish(conversationId, session);
+  });
+
+  it('BaoCut 工具：审批带的结构化内容（上传）原样进会话卡片与统一列表；不带的两处都没有', async () => {
+    await start();
+    const { conversationId, session } = await begin('ask');
+    const harness = runtime!.harness;
+    const details: ApprovalDetails = {
+      kind: 'browser-upload',
+      site: 'example.com',
+      field: 'Cover image',
+      files: [{ name: 'cover.png', path: 'img/cover.png', bytes: 3 }],
+    };
+    const pending = (summary: string) =>
+      until(async () => (await approvals(conversationId)).find((a) => a.status === 'pending' && JSON.stringify(a.request).includes(summary)));
+
+    const upload = harness.approveToolCall(conversationId, { tool: 'browser_act', targets: ['https://example.com/'], summary: 'upload', risk: 'high', rule: null, details });
+    const card = await pending('upload');
+    expect(card.request).toMatchObject({ kind: 'tool', tool: 'browser_act', reason: 'upload', details });
+    const listed = (await rpc().request('approvals.list', {})).approvals.find((a) => a.approvalId === card.approvalId);
+    expect(listed?.action).toEqual({ kind: 'tool', name: 'browser_act', targets: ['https://example.com/'], summary: 'upload', details });
+    await respond(conversationId, card.approvalId, 'accept');
+    expect(await upload).toMatchObject({ status: 'allowed' });
+
+    const click = harness.approveToolCall(conversationId, { tool: 'browser_act', targets: ['https://example.com/'], summary: 'click', risk: 'high', rule: null });
+    const plain = await pending('click');
+    expect('details' in plain.request).toBe(false);
+    const plainListed = (await rpc().request('approvals.list', {})).approvals.find((a) => a.approvalId === plain.approvalId);
+    expect(plainListed && 'details' in plainListed.action).toBe(false);
+    await respond(conversationId, plain.approvalId, 'decline');
+    await click;
     await finish(conversationId, session);
   });
 

@@ -1,6 +1,6 @@
 // i18n-ignore-file: 给模型的工具说明与错误（英文）
 import { z } from 'zod';
-import { BROWSER_ACTION_KINDS, BROWSER_LIMITS, type BrowserAction, type BrowserActionKind, type Localized, type RiskLevel } from '@baocut/protocol';
+import { BROWSER_ACTION_KINDS, BROWSER_LIMITS, type ApprovalDetails, type BrowserAction, type BrowserActionKind, type Localized, type RiskLevel } from '@baocut/protocol';
 import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
 import type { BrowserActPlan, BrowserReadArgs, BrowserService } from '../browser/browser-service.ts';
 import { ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
@@ -333,10 +333,26 @@ function formFields(form: NonNullable<BrowserActPlan['facts']>['form'], separato
   return fields.length > shown.length ? `${shown.join(separator)}${separator}(+${fields.length - shown.length})` : shown.join(separator);
 }
 
+/** 摘要与审批卡片里目标元素的名字：先取标签（无障碍名），没有时写成 `[角色]`。 */
+function actTarget({ facts }: BrowserActPlan): string {
+  return facts ? clip(facts.name, 60) || `[${facts.role || facts.tag}]` : '';
+}
+
+/** `browser_act` 审批的结构化内容（`ApprovalDetails`）：只有 `upload` 有，卡片列出网站、文件框与每个文件相对工作目录的路径。 */
+export function browserActDetails(plan: BrowserActPlan): ApprovalDetails | undefined {
+  if (plan.action.kind !== 'upload' || !plan.uploads) return undefined;
+  return {
+    kind: 'browser-upload',
+    site: plan.site,
+    field: actTarget(plan),
+    files: plan.uploads.map((f) => ({ name: f.name, path: f.path, bytes: f.bytes })),
+  };
+}
+
 /** `browser_act` 的审批摘要（§8）：Runtime 按元素的事实写站点、动作与目标；提交类列出表单里要交出去的字段；接受对话框写明。 */
 export function browserActSummary(plan: BrowserActPlan): Localized {
   const { site, action, facts } = plan;
-  const target = facts ? clip(facts.name, 60) || `[${facts.role || facts.tag}]` : '';
+  const target = actTarget(plan);
   let summary: Localized;
   switch (action.kind) {
     case 'click':
@@ -474,7 +490,14 @@ export class BrowserTools implements ToolSet {
             workDir: scope.saveRoot(access),
           },
           async (plan) => {
-            note = await scope.confirm(access, { tool: name, risk: plan.risk, ...confirmSummary(browserActSummary(plan)), targets: [plan.url] });
+            const details = browserActDetails(plan);
+            note = await scope.confirm(access, {
+              tool: name,
+              risk: plan.risk,
+              ...confirmSummary(browserActSummary(plan)),
+              targets: [plan.url],
+              ...(details ? { details } : {}),
+            });
           },
         );
         return { ...result, ...approvalField(note) };

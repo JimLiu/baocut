@@ -713,7 +713,8 @@ Claude 的兜底模型表只保留 `opus`、`fable`、`sonnet`、`haiku` 别名�
 
 - 会话里的 Driver 审批与 BaoCut 工具调用都先查表。自动允许或拒绝的在会话里留一张已决定的审批卡（`decidedBy: 'auto'`）；要询问的放一张待处理的审批卡，同时进统一的待处理列表，等用户处理。
 - **会话审批没有时限**，用户处理、停止任务、停止回复（`agents.interrupt`）或任务结束时才结束；停止与打断把待处理的一律取消，Driver 收到取消，等待中的工具调用返回 `APPROVAL_CANCELLED`。拒绝返回 `APPROVAL_DENIED`（带 `mode` 与 `risk`，说明是用户拒绝的还是模式不允许）。服务审批有时限（§4.8）。
-- **一处列出全部待处理的审批**：`tasks` 主题的快照带 `approvals`（`PendingApproval`：主体是会话或服务与客户端，动作、目标、摘要、风险、依据的模式或服务等级、到期时间），出现与结束发 `approval.upsert` 与 `approval.removed`；`approvals.list` 与 `approvals.respond { approvalId, decision: 'allow' | 'deny' }` 读取与处理。原有的入口照常可用，处理的是同一条：会话审批用 `agents.respondToApproval`，服务审批用 `services.respondToApproval` 与 `services` 主题。
+- **审批卡上的结构化内容**：一句摘要说不清的确认，工具在 `confirm` 里另给 `details`（`ApprovalDetails`，按 `kind` 区分），Harness 原样放进会话审批卡的 `request` 与统一列表的 `action`，界面按它画专门的卡片；没有或认不出时照常显示摘要，摘要始终要写全。目前只有 `browser_act` 的上传给它（`browser-upload`：网站、文件框的名字、每个文件的文件名、相对工作目录的路径与字节数），只在会话的审批里，对外服务与终端的确认不带。
+- **一处列出全部待处理的审批**：`tasks` 主题的快照带 `approvals`（`PendingApproval`：主体是会话或服务与客户端，动作、目标、摘要、风险、依据的模式或服务等级、到期时间；有的动作另带结构化内容 `details`，与会话卡片上的相同，见下一条），出现与结束发 `approval.upsert` 与 `approval.removed`；`approvals.list` 与 `approvals.respond { approvalId, decision: 'allow' | 'deny' }` 读取与处理。原有的入口照常可用，处理的是同一条：会话审批用 `agents.respondToApproval`，服务审批用 `services.respondToApproval` 与 `services` 主题。
 - CLI：`baocut approvals` 列出待处理的会话与服务审批，`baocut approvals allow|deny <id>` 处理一条；`baocut chat --mode ask|auto-accept-edits|auto|full-access|plan` 切换会话的模式，回合里遇到审批时在终端里问。
 - `agents.respondToApproval` 的 `accept-for-session` 对 Driver 原样转交；对 BaoCut 工具是「这个任务里同一个工具不再问」，只在内存里，任务结束即失效。它与「总是允许」的规则一样不放开 `high`：同名工具之后的高风险调用（覆盖、越出工作目录、把会话放进别的项目）照样询问。
 

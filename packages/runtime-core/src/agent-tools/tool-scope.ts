@@ -2,6 +2,7 @@ import { refOf, withRef } from '@baocut/protocol';
 import type {
   AgentMode,
   ApprovalGrantChoice,
+  ApprovalDetails,
   GeneratedOutput,
   GrantRequestItem,
   Id,
@@ -94,6 +95,11 @@ export interface ToolConfirmation {
    * 对外服务的 `auto` 等级不是外发授权，直接以 `GRANT_REQUIRED` 拒绝。
    */
   grants?: GrantRequestItem[];
+  /**
+   * 给界面画专门卡片的结构化内容（`browser_act` 的上传，`ApprovalDetails`）：会话的审批原样带上，`summary` 仍是退路。
+   * 只有智能体范围用；对外服务与终端的确认不画卡片，不看它。
+   */
+  details?: ApprovalDetails;
 }
 
 /** 审批里给人看的一句话：当前语言的文字与它的引用。 */

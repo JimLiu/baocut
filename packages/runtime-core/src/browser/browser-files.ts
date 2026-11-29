@@ -26,13 +26,21 @@ function inside(root: string, target: string): boolean {
   return relative === '' ? false : !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
-/** 核对要上传的文件，返回解开符号链接之后的绝对路径（与给的顺序相同）。 */
-export async function resolveUploadPaths(paths: readonly string[], workDir: string): Promise<string[]> {
+/** 一个核对过的上传文件：解开符号链接之后的绝对路径，相对工作目录（解开之后）的路径（用 `/` 分隔）、文件名与字节数。 */
+export interface UploadFile {
+  real: string;
+  path: string;
+  name: string;
+  bytes: number;
+}
+
+/** 核对要上传的文件，与给的顺序相同。 */
+export async function resolveUploadPaths(paths: readonly string[], workDir: string): Promise<UploadFile[]> {
   if (paths.length === 0 || paths.length > BROWSER_LIMITS.uploadFiles) {
     throw new ToolError('INVALID_ARGUMENT', `upload takes 1 to ${BROWSER_LIMITS.uploadFiles} files`);
   }
   const root = await fs.realpath(workDir);
-  const resolved: string[] = [];
+  const resolved: UploadFile[] = [];
   for (const given of paths) {
     const absolute = path.resolve(workDir, given);
     let real: string;
@@ -52,7 +60,7 @@ export async function resolveUploadPaths(paths: readonly string[], workDir: stri
     if (stat.size > BROWSER_LIMITS.uploadBytes) {
       throw new ToolError('INVALID_ARGUMENT', `${given} is larger than ${BROWSER_LIMITS.uploadBytes / 1024 / 1024} MB, the upload limit`);
     }
-    resolved.push(real);
+    resolved.push({ real, path: path.relative(root, real).split(path.sep).join('/'), name: path.basename(real), bytes: stat.size });
   }
   return resolved;
 }

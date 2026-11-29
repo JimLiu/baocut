@@ -131,6 +131,7 @@ export class AgentScope implements ToolScope<AgentAccess> {
       // 「总是允许」按工具名存；高风险的这一次（不可撤销的覆盖、外发、付费）不提供，每次都问。
       rule: risk === 'high' ? null : request.tool,
       ...(request.grants?.length ? { grants: request.grants } : {}),
+      ...(request.details ? { details: request.details } : {}),
     });
     switch (result.status) {
       case 'allowed':

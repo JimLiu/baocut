@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger, unattendedMode } from '@baocut/harness';
 import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
-import { AGENT_MODES, decideApproval, type AgentMode, type BrowserElementFacts, type RiskLevel } from '@baocut/protocol';
+import { AGENT_MODES, decideApproval, parseApprovalDetails, type AgentMode, type ApprovalDetails, type BrowserElementFacts, type RiskLevel } from '@baocut/protocol';
 import { BrowserService } from '../browser/browser-service.ts';
 import { FakeBrowserHost } from '../browser/testing/fake-browser-host.ts';
 import { BrowserTools, browserRisk } from './browser-tools.ts';
@@ -215,10 +215,10 @@ describe('browser_act', () => {
       e6: facts({ role: 'searchbox', name: 'Search videos', tag: 'input', type: 'search', editable: true, inForm: true, search: true }),
       e7: facts({ name: 'Cover image', tag: 'input', type: 'file', inForm: true }),
     };
-    const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[]; summary: string }> = [];
+    const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[]; summary: string; details?: ApprovalDetails }> = [];
     const effective = options.unattended ? unattendedMode(mode) : mode;
     let answer: 'approved' | 'declined' = 'approved';
-    const confirm = vi.fn(async (_access: unknown, request: { tool: string; risk: RiskLevel; targets?: string[]; summary: string }) => {
+    const confirm = vi.fn(async (_access: unknown, request: { tool: string; risk: RiskLevel; targets?: string[]; summary: string; details?: ApprovalDetails }) => {
       const risk = confirmRisk(request as never, options.unattended ? { role: 'thread', attended: false } : null);
       const verdict = decideApproval(effective, risk);
       if (verdict === 'deny') throw new ToolError('PLAN_ONLY', 'denied');
@@ -268,6 +268,8 @@ describe('browser_act', () => {
     expect(asked[2]!.summary).toBe(RcAgentTools.browserActTypeSubmit({ site: 'example.com', target: 'Search', text: 'baocut' }).text);
     await act({ kind: 'click', ref: 'e1', onDialog: 'accept' });
     expect(asked[3]!.summary).toBe(RcAgentTools.browserActAcceptDialog({ summary: RcAgentTools.browserActClick({ site: 'example.com', target: 'Docs' }) }).text);
+    // 结构化内容只有上传有：别的动作只带摘要。
+    expect(asked.every((a) => !('details' in a))).toBe(true);
     expect(host.ops().filter((op) => op === 'act')).toHaveLength(9);
   });
 
@@ -341,6 +343,18 @@ describe('browser_act', () => {
         RcAgentTools.browserActUpload({ site: 'example.com', target: 'Cover image', files: ['cover.png', 'notes.txt'].join(RcAgentTools.listSeparator().text) }).text,
       );
       expect(asked[0]!.summary).not.toContain(work);
+      // 卡片的结构化内容：网站、文件框（与摘要同一个名字）、每个文件相对工作目录的路径与字节数，不带绝对路径。
+      expect(asked[0]!.details).toEqual({
+        kind: 'browser-upload',
+        site: 'example.com',
+        field: 'Cover image',
+        files: [
+          { name: 'cover.png', path: 'img/cover.png', bytes: 3 },
+          { name: 'notes.txt', path: 'notes.txt', bytes: 5 },
+        ],
+      });
+      expect(JSON.stringify(asked[0]!.details)).not.toContain(work);
+      expect(parseApprovalDetails(JSON.parse(JSON.stringify(asked[0]!.details)))).toEqual(asked[0]!.details);
       expect(host.uploads).toEqual([[path.join(work, 'img', 'cover.png'), path.join(work, 'notes.txt')]]);
       await expect(act({ kind: 'upload', ref: 'e7', paths: ['/etc/hosts'] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
       expect(asked).toHaveLength(1);

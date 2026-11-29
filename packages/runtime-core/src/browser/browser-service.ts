@@ -37,7 +37,7 @@ import { TopicLog, type Logger, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import { framesDirectory } from '../agent-tools/video-frames.ts';
 import { actionNeedsFacts, isClipboardShortcut, gradeBrowserAction, type BrowserActionReason } from './action-risk.ts';
-import { collectDownloads, resolveUploadPaths, type BrowserDownloadResult } from './browser-files.ts';
+import { collectDownloads, resolveUploadPaths, type BrowserDownloadResult, type UploadFile } from './browser-files.ts';
 
 /**
  * 内置浏览器的 Runtime 一侧（docs/design/browser/browser-design.md §3、§4、§6、§10）：
@@ -138,6 +138,8 @@ export interface BrowserActPlan {
   risk: 'command' | 'high';
   reason: BrowserActionReason;
   onDialog?: 'accept';
+  /** `upload` 时核对过的文件（与 `action.paths` 同序），审批卡片按它列出相对工作目录的路径与大小。 */
+  uploads?: UploadFile[];
 }
 
 /** `browser_act` 的结果（§5）。`ok` 为 false 是页面挡住了（`barrier`，`login` 除外：动作做了，页面要登录）。 */
@@ -722,10 +724,12 @@ export class BrowserService {
       throw new ToolError('INVALID_ARGUMENT', `Clipboard shortcuts (${args.action.key}) are not available in the built-in browser; use type or fill to enter text`);
     }
     let action: BrowserAction = args.action.kind === 'navigate' ? { kind: 'navigate', url: this.checkUrl(args.action.url) } : args.action;
+    let uploads: UploadFile[] | undefined;
     // 上传的文件在问宿主、问用户之前核对：查不过不生成审批。宿主拿到解开符号链接之后的绝对路径。
     if (action.kind === 'upload') {
       if (!args.workDir) throw new ToolError('FORBIDDEN', 'This conversation has no working directory to upload files from', { retryable: false });
-      action = { kind: 'upload', ref: action.ref, paths: await resolveUploadPaths(action.paths, args.workDir) };
+      uploads = await resolveUploadPaths(action.paths, args.workDir);
+      action = { kind: 'upload', ref: action.ref, paths: uploads.map((f) => f.real) };
     }
     if (record.userControl) return this.#actControlled(record);
     const host = this.#hostOf(record);
@@ -764,6 +768,7 @@ export class BrowserService {
       risk: grade.risk,
       reason: grade.reason,
       ...(args.onDialog ? { onDialog: args.onDialog } : {}),
+      ...(uploads ? { uploads } : {}),
     });
     const target = facts ? { role: facts.role, name: oneLine(facts.name) } : undefined;
     let done: BrowserHostResult<'act'>;

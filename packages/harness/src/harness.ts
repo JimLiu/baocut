@@ -30,6 +30,7 @@ import {
   type AgentsSnapshot,
   type AgentsView,
   type ApprovalAction,
+  type ApprovalDetails,
   type ApprovalGrantChoice,
   type GrantRequestItem,
   type AgentQuestion,
@@ -360,6 +361,8 @@ export interface ToolCallApprovalRequest {
   grants?: GrantRequestItem[];
   /** 「总是允许」存的规则（通常是工具名）。不给或 null 表示这次不提供（例如不可撤销的覆盖）。 */
   rule?: string | null;
+  /** 给界面画专门卡片的结构化内容（`browser_act` 的上传），原样放进会话卡片与待处理列表；`summary` 仍是退路。 */
+  details?: ApprovalDetails;
 }
 
 /**
@@ -2977,7 +2980,13 @@ export class Harness {
     const { outcome, forSession, grant } = await this.#askUser(state, run, {
       itemApprovalId: newId('apv'),
       request: toolRequest(request),
-      action: { kind: 'tool', name: request.tool, targets: request.targets, summary: request.summary },
+      action: {
+        kind: 'tool',
+        name: request.tool,
+        targets: request.targets,
+        summary: request.summary,
+        ...(request.details ? { details: request.details } : {}),
+      },
       risk,
       session: null,
       ...(outbound ? { grants: request.grants } : {}),
@@ -4150,6 +4159,7 @@ function toolRequest(request: ToolCallApprovalRequest): ApprovalRequest {
     files: request.targets,
     server: 'baocut',
     ...(request.rule !== undefined ? { rule: request.rule } : {}),
+    ...(request.details ? { details: request.details } : {}),
   };
 }
 
