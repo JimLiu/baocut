@@ -107,6 +107,7 @@ const en = {
   webClearNotWindow: 'Only app windows can clear web data',
   webOpenNotWindow: 'Only app windows can open external links',
   webOpenScheme: 'Only http and https URLs can be opened',
+  webPickUnavailable: 'This page can’t be annotated right now',
 };
 
 export type MainMessages = typeof en;

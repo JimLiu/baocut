@@ -49,11 +49,12 @@ import {
   type UploadAfter,
   type UploadBefore,
 } from './actions.ts';
-import { AbortedError, NoFrameError, SerialQueue, TimeoutError, captureShot, elementRect, isBlankBitmap, sleep, throwIfAborted, withTimeout, type CaptureOptions, type FrameImage } from './capture.ts';
+import { AbortedError, NoFrameError, SerialQueue, TimeoutError, captureShot, elementRect, frameWithFallback, sleep, throwIfAborted, withTimeout, type CaptureOptions, type FrameImage } from './capture.ts';
 import { DialogWatch, type ActionScope, type HostDownload } from './dialogs.ts';
 
 export type { HostDownload } from './dialogs.ts';
 import { MARKDOWN_SCRIPT, type MarkdownResult } from './markdown.ts';
+import { PageAnnotations, type StillImage, type TabAnnotations } from './picker.ts';
 import { RefTable, domFacts, fingerprintMatches, renderSnapshot, type AXNode, type DomNode } from './snapshot.ts';
 
 /**
@@ -129,6 +130,8 @@ export interface TabHost {
    * （不然 Cmd+R 一类会被应用接走、焦点被拉回应用窗口）。
    */
   agentInput(id: string, active: boolean): void;
+  /** 网页标注（`picker.ts`）：`BrowserAutomation` 建好后交给标签表，界面的 IPC 经它进选取模式、画徽标。 */
+  attachAnnotations?(annotations: TabAnnotations): void;
 }
 
 /** 带错误码的失败。 */
@@ -167,7 +170,7 @@ export interface AutomationOptions {
    * 把 PNG 解成图（Electron 的 `nativeImage.createFromBuffer`）。给了才有 CDP 截图这条后路：屏幕锁着时 `capturePage` 对
    * 子视图报「Current display surface not available for capture」，`Page.captureScreenshot` 照常能截（2026-11-28 macOS 实测）。
    */
-  decodeImage?: (png: Buffer) => FrameImage;
+  decodeImage?: (png: Buffer) => StillImage;
 }
 
 export interface HandleHooks {
@@ -265,6 +268,8 @@ export class BrowserAutomation {
   readonly #tabs: TabHost;
   readonly #options: Required<Omit<AutomationOptions, 'capture' | 'shotQueue' | 'decodeImage'>> & Pick<AutomationOptions, 'capture' | 'shotQueue' | 'decodeImage'>;
   readonly #sessions = new Map<string, TabSession>();
+  /** 网页标注：与智能体共用每个标签的调试器连接。 */
+  readonly annotations: PageAnnotations;
 
   constructor(tabs: TabHost, options: AutomationOptions = {}) {
     this.#tabs = tabs;
@@ -290,6 +295,15 @@ export class BrowserAutomation {
     });
     tabs.onDownload((id, download) => this.#sessions.get(id)?.watch?.markDownload(download) ?? false);
     tabs.onPopup((id, url) => this.#sessions.get(id)?.watch?.markPopup(url) ?? false);
+    this.annotations = new PageAnnotations({
+      tabs,
+      cdp: (tab, method, params) => this.#cdp(tab, this.#page(tab), method, params),
+      busy: (tab) => (this.#sessions.get(tab)?.queue.length ?? 0) > 0,
+      decodeImage: options.decodeImage,
+      shotQueue: options.shotQueue,
+      capture: options.capture,
+    });
+    tabs.attachAnnotations?.(this.annotations);
   }
 
   /** 这个标签的编号表（测试用）。 */
@@ -358,7 +372,13 @@ export class BrowserAutomation {
     return this.#session(tab).queue.run(async () => {
       const wc = this.#page(tab);
       this.#tabs.ensurePainting(tab);
-      return task(wc);
+      // 智能体开始操作这个标签：用户的选取模式结束（`agent`），徽标藏起来（不进截图、不挡点击），做完再放出来。
+      await this.annotations.agentStarted(tab);
+      try {
+        return await task(wc);
+      } finally {
+        await this.annotations.agentFinished(tab);
+      }
     }, signal);
   }
 
@@ -583,16 +603,11 @@ export class BrowserAutomation {
     const decode = this.#options.decodeImage;
     if (!decode) return captureShot(viaPage, { ...this.#options.capture, signal }, this.#options.shotQueue);
     // 先用 capturePage；报错或是空图就改用 CDP 截（同一块区域，CSS 像素、文档坐标）。
-    const grab = async (): Promise<FrameImage> => {
-      try {
-        const image = await withTimeout(viaPage(), 1_500, 'capturePage');
-        if (!image.isEmpty() && !isBlankBitmap(image.toBitmap())) return image;
-      } catch {
-        // 往下走 CDP。
-      }
-      const shot = await this.#cdp<{ data: string }>(tab, wc, 'Page.captureScreenshot', { format: 'png', ...(element ? { clip: { ...element.clip, scale: 1 } } : {}) });
-      return decode(Buffer.from(shot.data, 'base64'));
-    };
+    const grab = () =>
+      frameWithFallback(viaPage, async () => {
+        const shot = await this.#cdp<{ data: string }>(tab, wc, 'Page.captureScreenshot', { format: 'png', ...(element ? { clip: { ...element.clip, scale: 1 } } : {}) });
+        return decode(Buffer.from(shot.data, 'base64'));
+      });
     return captureShot(grab, { attemptMs: 6_000, totalMs: 10_000, ...this.#options.capture, signal }, this.#options.shotQueue);
   }
 

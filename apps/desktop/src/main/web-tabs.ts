@@ -17,6 +17,8 @@ import { BROWSER_LIMITS, type BrowserBarrier, type BrowserDownloadRecord, type B
 import type { HostDownload, HostTabInfo, PageContents, TabHost } from './browser-host/automation.ts';
 import { AgentDownloadDir, safeDownloadName, uniqueDownloadPath } from './web-downloads.ts';
 import { ParkingLot } from './browser-host/parking.ts';
+import type { TabAnnotations } from './browser-host/picker.ts';
+import { NOTE_LIMITS, parseNotes } from './browser-host/annotate.ts';
 import type { HostBridge } from '@baocut/ui';
 import { M } from './main-copy.ts';
 import { OpenThrottle, browserUserAgent, checkWebUrl, childWindowTitle, clampZoom, isRequestAllowed, isWebTabId, parseBounds, parseDeviceSize, parseFindRequest, nativeWebShortcut, popupKind } from './web-policy.ts';
@@ -87,6 +89,8 @@ interface Tab {
   notice: Notice | null;
   /** 页面开出的子窗口（第三方登录的小窗口，§7）：一个标签同时只有一个。 */
   child: BrowserWindow | null;
+  /** 子窗口要打开的地址（它还没导航时用来报主机名）。 */
+  childUrl: string;
 }
 
 export interface WebTabsOptions {
@@ -115,6 +119,15 @@ const AGENT_DOWNLOAD_SWEEP_MS = 60 * 60 * 1000;
 const TOUCH_INPUTS = new Set(['mouseDown', 'keyDown', 'rawKeyDown', 'char', 'mouseWheel', 'touchStart', 'gestureTap', 'gestureScrollBegin']);
 
 const clip = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
+
+/** 网址的主机名；解析不了时为空字符串。 */
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+};
 
 /**
  * 网页标签表：界面的 IPC 与浏览器宿主共用。`installWebTabs` 建好并注册 IPC。
@@ -146,6 +159,8 @@ export class WebTabs implements TabHost {
   readonly #freeAnonymous: Session[] = [];
   #partition: Session | null = null;
   #disposed = false;
+  /** 网页标注（浏览器宿主建好后交来，`attachAnnotations`）；没有时标注的 IPC 失败。 */
+  #annotations: TabAnnotations | null = null;
 
   constructor(options: WebTabsOptions) {
     this.#appOrigins = options.appOrigins;
@@ -295,6 +310,24 @@ export class WebTabs implements TabHost {
     tab.window = win;
   }
 
+  /**
+   * 网页标注（§9）：选中的元素、选取模式结束、点了徽标只发给显示这个标签的窗口；进出选取模式推一次状态（`picking`）。
+   */
+  attachAnnotations(annotations: TabAnnotations): void {
+    this.#annotations = annotations;
+    const send = (id: string, channel: string, body: object) => {
+      const tab = this.#tabs.get(id);
+      const win = tab?.window;
+      if (tab && win && !win.isDestroyed()) win.webContents.send(channel, { id, ...body });
+    };
+    annotations.onPick((id, event) => send(id, 'baocut:web-pick', event));
+    annotations.onNoteClick((id, event) => send(id, 'baocut:web-note-click', event));
+    annotations.onPickingChange((id) => {
+      const tab = this.#tabs.get(id);
+      if (tab) this.#emit(tab);
+    });
+  }
+
   /** 应用退出前：关掉所有网页标签，销毁停放窗口，取消智能体的下载并删掉临时目录。 */
   dispose(): void {
     this.#disposed = true;
@@ -384,6 +417,8 @@ export class WebTabs implements TabHost {
       error: tab.error,
       find: tab.find,
       notice: tab.notice,
+      picking: this.#annotations?.picking(tab.id) ?? false,
+      child: tab.child && !tab.child.isDestroyed() ? { host: hostOf(tab.child.webContents.getURL() || tab.childUrl) } : null,
     };
   }
 
@@ -499,6 +534,8 @@ export class WebTabs implements TabHost {
 
   #park(tab: Tab): void {
     if (tab.parked) return;
+    // 选取模式只在用户看得见的标签上：挪去停放就结束。
+    void this.#annotations?.pickStop(tab.id, 'stopped');
     this.#detachFromWindow(tab);
     tab.parked = this.parking.park(tab.view);
   }
@@ -627,6 +664,7 @@ export class WebTabs implements TabHost {
       findRequest: 0,
       notice: null,
       child: null,
+      childUrl: '',
     };
     this.#tabs.set(tab.id, tab);
     this.#wire(tab, view.webContents);
@@ -680,7 +718,7 @@ export class WebTabs implements TabHost {
         },
       };
     });
-    wc.on('did-create-window', (child) => this.#wireChild(tab, child));
+    wc.on('did-create-window', (child, details) => this.#wireChild(tab, child, details?.url ?? ''));
     // 网页自己发起的导航与重定向：主框架按规则判，拒绝时停下并推一条「被拒绝」状态。子框架交给请求拦截。
     const guard = (details: Electron.Event<{ url: string; isMainFrame: boolean }>): void => {
       if (!details.isMainFrame) return;
@@ -698,6 +736,12 @@ export class WebTabs implements TabHost {
       this.#emit(tab);
     });
     wc.on('before-input-event', (event, input) => {
+      // 选取模式里 Esc 退出，不进页面（按下与抬起都拦）。
+      if (input.key === 'Escape' && tab.agentInput === 0 && this.#annotations?.picking(tab.id)) {
+        event.preventDefault();
+        if (input.type === 'keyDown') void this.#annotations.pickStop(tab.id, 'escape');
+        return;
+      }
       // 宿主发的按键只进页面，不当成应用的快捷键。
       if (input.type !== 'keyDown' || tab.agentInput > 0) return;
       const win = tab.window;
@@ -724,6 +768,8 @@ export class WebTabs implements TabHost {
       tab.crashed = false;
       this.#applyDevice(tab);
       this.#emit(tab);
+      // 重新加载、换页后回到标注过的网址：重画徽标。
+      this.#annotations?.pageReady(tab.id);
     });
     wc.on('did-start-loading', () => this.#emit(tab));
     wc.on('did-stop-loading', () => this.#emit(tab));
@@ -737,7 +783,9 @@ export class WebTabs implements TabHost {
       this.#emit(tab);
     });
     wc.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
-      if (isMainFrame) this.#emit(tab);
+      if (!isMainFrame) return;
+      this.#emit(tab);
+      this.#annotations?.pageReady(tab.id);
     });
     wc.on('page-title-updated', () => this.#emit(tab));
     wc.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
@@ -761,12 +809,15 @@ export class WebTabs implements TabHost {
    * 页面开出的子窗口（§7）：与标签同一个分区（请求规则、权限、下载跟着分区走）、同样的沙箱；里面再弹的一律拒绝；导航按同样的规则；
    * 标题前写主机名；`window.opener` 留着，登录页好回传；标签没了它也关掉。
    */
-  #wireChild(tab: Tab, child: BrowserWindow): void {
+  #wireChild(tab: Tab, child: BrowserWindow, url: string): void {
     if (tab.child && tab.child !== child && !tab.child.isDestroyed()) {
       child.destroy();
       return;
     }
     tab.child = child;
+    tab.childUrl = url;
+    // 界面在标签上显示「登录窗口开着」（`child.host` 跟着它换页），关掉后去掉。
+    this.#emit(tab);
     const appOrigins = this.#appOrigins;
     const wc = child.webContents;
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -782,9 +833,14 @@ export class WebTabs implements TabHost {
       event.preventDefault();
       retitle();
     });
-    wc.on('did-navigate', retitle);
+    wc.on('did-navigate', () => {
+      retitle();
+      if (this.#tabs.get(tab.id) === tab) this.#emit(tab);
+    });
     child.once('closed', () => {
-      if (tab.child === child) tab.child = null;
+      if (tab.child !== child) return;
+      tab.child = null;
+      if (this.#tabs.get(tab.id) === tab) this.#emit(tab);
     });
   }
 
@@ -894,6 +950,7 @@ export class WebTabs implements TabHost {
         return;
       }
       tab.visible = value;
+      if (!value) void this.#annotations?.pickStop(tab.id, 'stopped');
       if (value) {
         tab.view.webContents.setZoomFactor(tab.zoom / 100);
         this.#applyDevice(tab);
@@ -926,6 +983,51 @@ export class WebTabs implements TabHost {
     // 不再显示（换了标签、功能区收起、换了会话、标签视图卸载）：挪回停放窗口，不销毁。只认这个窗口接过的智能体标签。
     onTab('baocut:web-release', (tab) => {
       if (tab.owner !== 'user') this.hideFromWindow(tab.id);
+    });
+
+    // ---- 网页标注（§9）：只认显示这个标签的窗口；选取模式还要标签此刻显示着、不是临时或匿名的。 ----
+    const annotated = (event: IpcMainInvokeEvent, id: unknown): { tab: Tab; annotations: TabAnnotations } => {
+      const tab = this.#tabOf(event, id);
+      const annotations = this.#annotations;
+      if (!tab || !annotations) throw new Error(M.webTabMissing);
+      return { tab, annotations };
+    };
+    ipcMain.handle('baocut:web-pick-start', async (event, id: unknown) => {
+      const { tab, annotations } = annotated(event, id);
+      const win = tab.window;
+      const shown = !tab.parked && tab.visible && win !== null && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+      if (!shown || tab.ephemeral || tab.anonymous || tab.crashed || !tab.ready) throw new Error(M.webPickUnavailable);
+      try {
+        await annotations.pickStart(tab.id);
+      } catch {
+        throw new Error(M.webPickUnavailable);
+      }
+    });
+    ipcMain.handle('baocut:web-pick-stop', async (event, id: unknown) => {
+      const { tab, annotations } = annotated(event, id);
+      await annotations.pickStop(tab.id, 'stopped');
+    });
+    ipcMain.handle('baocut:web-notes-set', async (event, id: unknown, raw: unknown) => {
+      const { tab, annotations } = annotated(event, id);
+      const notes = parseNotes(raw);
+      if (!notes) throw new Error(M.webTabMissing);
+      await annotations.notesSet(tab.id, notes).catch(() => {
+        // 页面在换文档：dom-ready 时按存下的列表重画。
+      });
+    });
+    ipcMain.handle('baocut:web-note-reveal', async (event, id: unknown, noteId: unknown) => {
+      const { tab, annotations } = annotated(event, id);
+      if (typeof noteId !== 'string' || noteId.length === 0 || noteId.length > NOTE_LIMITS.noteId) return false;
+      return annotations.noteReveal(tab.id, noteId).catch(() => false);
+    });
+    // 用户点了「登录窗口」：把子窗口显示出来并给它焦点（是用户要的，所以抢焦点）。
+    ipcMain.handle('baocut:web-child-focus', (event, id: unknown) => {
+      const tab = this.#tabOf(event, id);
+      const child = tab?.child;
+      if (!child || child.isDestroyed()) return;
+      if (child.isMinimized()) child.restore();
+      child.show();
+      child.focus();
     });
 
     ipcMain.handle('baocut:web-clear-data', async (event) => {

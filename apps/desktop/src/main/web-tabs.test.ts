@@ -641,3 +641,108 @@ describe('网页标签里的下载（§7）', () => {
     expect(fs.existsSync(path.join(downloads, 'e.zip')) || fs.existsSync(path.join(downloads, 'h.zip'))).toBe(false);
   });
 });
+
+describe('网页标注（§9）', () => {
+  function fakeAnnotations() {
+    const pick = new Set<Function>(), click = new Set<Function>(), change = new Set<Function>();
+    const picking = new Set<string>();
+    const a = {
+      busy: false,
+      picking: (id: string) => picking.has(id),
+      pickStart: vi.fn(async (id: string) => { if (a.busy) throw new Error('busy'); picking.add(id); for (const l of change) l(id); }),
+      pickStop: vi.fn(async (id: string, reason: string) => { if (!picking.delete(id)) return; for (const l of pick) l(id, { type: 'ended', reason }); for (const l of change) l(id); }),
+      notesSet: vi.fn(async () => {}),
+      noteReveal: vi.fn(async () => true),
+      pageReady: vi.fn(),
+      onPick: (l: Function) => { pick.add(l); return () => pick.delete(l); },
+      onNoteClick: (l: Function) => { click.add(l); return () => click.delete(l); },
+      onPickingChange: (l: Function) => { change.add(l); return () => change.delete(l); },
+      firePick: (id: string, e: unknown) => { for (const l of pick) l(id, e); },
+      fireClick: (id: string, e: unknown) => { for (const l of click) l(id, e); },
+    };
+    return a;
+  }
+  const sent = (channel: string) => env.owner.webContents.send.mock.calls.filter((c: unknown[]) => c[0] === channel).map((c: unknown[]) => c[1]);
+  function shownTab() {
+    const tabs = installWebTabs({ appOrigins: [], showChildWindows: false });
+    const a = fakeAnnotations();
+    tabs.attachAnnotations(a as never);
+    const id = invoke('create'), wc = env.views.at(-1).webContents;
+    wc.emit('dom-ready');
+    send('visible', id, true);
+    return { tabs, a, id, wc };
+  }
+
+  it('进选取模式要标签正显示着、加载好了；不显示、窗口最小化、智能体在做事都拒绝', async () => {
+    const { a, id, wc } = shownTab();
+    send('visible', id, false);
+    await expect(invoke('pick-start', id)).rejects.toThrow(/标注|annotated/);
+    send('visible', id, true);
+    env.owner.minimized = true;
+    await expect(invoke('pick-start', id)).rejects.toThrow(/标注|annotated/);
+    env.owner.minimized = false;
+    wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    await expect(invoke('pick-start', id)).rejects.toThrow(/标注|annotated/);
+    wc.emit('dom-ready');
+    a.busy = true;
+    await expect(invoke('pick-start', id)).rejects.toThrow(/标注|annotated/);
+    a.busy = false;
+    await invoke('pick-start', id);
+    expect(a.picking(id)).toBe(true);
+    expect(sent('baocut:web-state').at(-1).picking).toBe(true);
+    await expect(invoke('pick-start', 'web_nope')).rejects.toThrow();
+  });
+
+  it('Esc 在选取模式里不进页面并结束；平时照常进页面；藏起标签结束选取模式', async () => {
+    const { a, id, wc } = shownTab();
+    const esc = (type: string) => { const preventDefault = vi.fn(); wc.emit('before-input-event', { preventDefault }, { type, key: 'Escape', code: 'Escape', meta: false, control: false, alt: false, shift: false }); return preventDefault; };
+    expect(esc('keyDown')).not.toHaveBeenCalled();
+    await invoke('pick-start', id);
+    expect(esc('keyDown')).toHaveBeenCalled();
+    expect(a.pickStop).toHaveBeenLastCalledWith(id, 'escape');
+    await invoke('pick-start', id);
+    send('visible', id, false);
+    expect(a.pickStop).toHaveBeenLastCalledWith(id, 'stopped');
+    expect(sent('baocut:web-pick').map((e: any) => e.reason)).toEqual(['escape', 'stopped']);
+  });
+
+  it('选中与点徽标发给显示这个标签的窗口，带上标签编号', () => {
+    const { a, id } = shownTab();
+    a.firePick(id, { type: 'picked', pick: { pickId: 'p1' } });
+    a.fireClick(id, { noteId: 'n1', still: 'data:', rect: { x: 0, y: 0, width: 1, height: 1 } });
+    expect(sent('baocut:web-pick')).toEqual([{ id, type: 'picked', pick: { pickId: 'p1' } }]);
+    expect(sent('baocut:web-note-click')).toEqual([{ id, noteId: 'n1', still: 'data:', rect: { x: 0, y: 0, width: 1, height: 1 } }]);
+  });
+
+  it('标注列表在主进程里再校验一遍：不对的整个不收', async () => {
+    const { a, id } = shownTab();
+    const ok = { noteId: 'n1', number: 1, selector: '#a', url: 'https://example.com/' };
+    await invoke('notes-set', id, [ok]);
+    expect(a.notesSet).toHaveBeenLastCalledWith(id, [ok]);
+    await expect(invoke('notes-set', id, [{ ...ok, url: 'javascript:alert(1)' }])).rejects.toThrow();
+    await expect(invoke('notes-set', id, 'nope')).rejects.toThrow();
+    expect(a.notesSet).toHaveBeenCalledOnce();
+    expect(await invoke('note-reveal', id, 'n1')).toBe(true);
+    expect(await invoke('note-reveal', id, 42)).toBe(false);
+    expect(await invoke('note-reveal', id, 'x'.repeat(200))).toBe(false);
+    expect(a.noteReveal).toHaveBeenCalledOnce();
+  });
+
+  it('登录子窗口：开着时状态里有它的主机名，跟着换页，关掉后去掉；childFocus 显示并聚焦它', async () => {
+    const { id, wc } = shownTab();
+    const child = Object.assign(childWindow(), { isMinimized: () => true, restore: vi.fn(), show: vi.fn(), focus: vi.fn() });
+    child.webContents.getURL = () => '';
+    await invoke('child-focus', id);
+    wc.emit('did-create-window', child, { url: 'https://accounts.example/oauth' });
+    expect(sent('baocut:web-state').at(-1).child).toEqual({ host: 'accounts.example' });
+    child.webContents.getURL = () => 'https://login.other.example/consent';
+    child.webContents.emit('did-navigate');
+    expect(sent('baocut:web-state').at(-1).child).toEqual({ host: 'login.other.example' });
+    await invoke('child-focus', id);
+    expect(child.restore).toHaveBeenCalledOnce();
+    expect(child.show).toHaveBeenCalledOnce();
+    expect(child.focus).toHaveBeenCalledOnce();
+    child.destroy();
+    expect(sent('baocut:web-state').at(-1).child).toBeNull();
+  });
+});

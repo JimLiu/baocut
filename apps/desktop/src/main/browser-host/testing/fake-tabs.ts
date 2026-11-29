@@ -2,9 +2,10 @@ import { EventEmitter } from 'node:events';
 import type { BrowserBarrier, BrowserDownloadRecord, BrowserTabOwner, BrowserTabState } from '@baocut/protocol';
 import type { HostDownload, HostTabInfo, PageContents, TabHost } from '../automation.ts';
 import type { FrameImage } from '../capture.ts';
+import type { StillImage } from '../picker.ts';
 
 /** 假图：`alpha` 为 0 是全透明。 */
-export function fakeImage(width: number, height: number, alpha = 255): FrameImage {
+export function fakeImage(width: number, height: number, alpha = 255): StillImage {
   const bitmap = new Uint8Array(Math.max(0, width * height * 4));
   for (let i = 3; i < bitmap.length; i += 4) bitmap[i] = alpha;
   return {
@@ -13,6 +14,8 @@ export function fakeImage(width: number, height: number, alpha = 255): FrameImag
     toBitmap: () => bitmap,
     resize: ({ width: w, height: h }) => fakeImage(w, h ?? Math.round((height * w) / width), alpha),
     toJPEG: () => new Uint8Array([0xff, 0xd8, width & 0xff, height & 0xff]),
+    crop: (rect) => fakeImage(rect.width, rect.height, alpha),
+    toPNG: () => new Uint8Array([0x89, 0x50, width & 0xff, height & 0xff]),
   };
 }
 

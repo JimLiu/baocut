@@ -55,6 +55,27 @@ const web: WebHost = {
       if (--newTabListeners === 0) ipcRenderer.send('baocut:web-new-tab-listening', false);
     };
   },
+  // 网页标注（内置浏览器设计 §9）：选取模式、徽标、点徽标；登录子窗口。
+  pickStart: (id) => ipcRenderer.invoke('baocut:web-pick-start', id),
+  pickStop: (id) => ipcRenderer.invoke('baocut:web-pick-stop', id),
+  onPick: (listener) => {
+    const handler = (_event: IpcRendererEvent, event: Parameters<typeof listener>[0]) => listener(event);
+    ipcRenderer.on('baocut:web-pick', handler);
+    return () => void ipcRenderer.removeListener('baocut:web-pick', handler);
+  },
+  notesSet: (id, notes) =>
+    ipcRenderer.invoke(
+      'baocut:web-notes-set',
+      id,
+      notes.map((n) => ({ noteId: n.noteId, number: n.number, selector: n.selector, url: n.url })),
+    ),
+  noteReveal: (id, noteId) => ipcRenderer.invoke('baocut:web-note-reveal', id, noteId),
+  onNoteClick: (listener) => {
+    const handler = (_event: IpcRendererEvent, event: Parameters<typeof listener>[0]) => listener(event);
+    ipcRenderer.on('baocut:web-note-click', handler);
+    return () => void ipcRenderer.removeListener('baocut:web-note-click', handler);
+  },
+  childFocus: (id) => ipcRenderer.invoke('baocut:web-child-focus', id),
 };
 
 /**

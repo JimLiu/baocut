@@ -163,10 +163,30 @@ const shots = new SerialQueue();
  * 到 `totalMs` 还没有就以 `NoFrameError` 失败。
  */
 export function captureShot(grab: () => Promise<FrameImage>, options: CaptureOptions = {}, queue: SerialQueue = shots): Promise<Shot> {
+  const quality = options.quality ?? 80;
+  return captureFrame(
+    grab,
+    (image) => {
+      const size = image.getSize();
+      const target = fitWidth(size);
+      const scaled = target.width === size.width ? image : image.resize({ width: target.width, height: target.height, quality: 'good' });
+      const final = scaled.getSize();
+      if (!(final.width > 0 && final.height > 0)) return null;
+      return { data: Buffer.from(scaled.toJPEG(quality)).toString('base64'), width: final.width, height: final.height };
+    },
+    options,
+    queue,
+  );
+}
+
+/**
+ * 取一张非空的画面交给 `use`（交回 null 算没取到，再试）。全局排队、每次带超时、空图与全透明的重试，到 `totalMs` 还没有就以
+ * `NoFrameError` 失败。`captureShot` 与网页标注的截图（`picker.ts`）共用。
+ */
+export function captureFrame<I extends FrameImage, T>(grab: () => Promise<I>, use: (image: I) => T | null, options: CaptureOptions = {}, queue: SerialQueue = shots): Promise<T> {
   const attemptMs = options.attemptMs ?? 2_000;
   const totalMs = options.totalMs ?? 4_000;
   const retryMs = options.retryMs ?? 50;
-  const quality = options.quality ?? 80;
   const signal = options.signal;
   return queue.run(async () => {
     const deadline = Date.now() + totalMs;
@@ -176,13 +196,8 @@ export function captureShot(grab: () => Promise<FrameImage>, options: CaptureOpt
       try {
         const image = await withTimeout(grab(), attemptMs, 'capturePage');
         if (!image.isEmpty() && !isBlankBitmap(image.toBitmap())) {
-          const size = image.getSize();
-          const target = fitWidth(size);
-          const scaled = target.width === size.width ? image : image.resize({ width: target.width, height: target.height, quality: 'good' });
-          const final = scaled.getSize();
-          if (final.width > 0 && final.height > 0) {
-            return { data: Buffer.from(scaled.toJPEG(quality)).toString('base64'), width: final.width, height: final.height };
-          }
+          const out = use(image);
+          if (out !== null) return out;
         }
         reason = 'the page has not painted a frame';
       } catch (error) {
@@ -193,4 +208,19 @@ export function captureShot(grab: () => Promise<FrameImage>, options: CaptureOpt
       await sleep(retryMs, signal);
     }
   }, signal);
+}
+
+/**
+ * 取一帧，先 `capturePage`（1.5 秒时限，空图不算），不行再走 CDP 的 `Page.captureScreenshot`（屏幕锁着时 `capturePage` 报错，
+ * CDP 照常能截，2026-11-28 macOS 实测）。没给 `viaCdp` 时只有前一条。
+ */
+export async function frameWithFallback<I extends FrameImage>(viaPage: () => Promise<I>, viaCdp?: () => Promise<I>): Promise<I> {
+  if (!viaCdp) return viaPage();
+  try {
+    const image = await withTimeout(viaPage(), 1_500, 'capturePage');
+    if (!image.isEmpty() && !isBlankBitmap(image.toBitmap())) return image;
+  } catch {
+    // 往下走 CDP。
+  }
+  return viaCdp();
 }
