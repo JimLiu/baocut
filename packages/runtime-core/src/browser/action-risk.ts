@@ -6,11 +6,13 @@ import type { BrowserAction, BrowserElementFacts } from '@baocut/protocol';
  * （`BrowserElementFacts`），不看页面里对智能体说的话。
  *
  * - 敏感输入框（密码、验证码、卡号）里输入一律不做：`refused: 'sensitive'`，不生成审批，请用户自己在标签里填。
- * - `command`：换地址（`navigate`、`back`、`forward`、`reload`）、滚动、悬停、等待；在普通输入框里输入；点链接、复选框、单选、
- *   下拉、标签页、可展开的控件；文字明确是「展开」「更多」「下一页」「关闭」这类的按钮（`NAVIGATION_NAMES`，短而保守）。
- * - `high`（提交类）：会提交表单的按钮；`type` 带 `submit`；在输入框里按回车；文字像发送、发布、付款、购买、删除、同意、登录、
- *   注册的控件（`RISKY_WORDS`，比 §8 的表多管一步：链接、复选框写着这些字也按 `high`）；认不出用途的按钮与别的可点元素；
- *   带 `onDialog: 'accept'` 的动作。
+ * - `command`：换地址（`navigate`、`back`、`forward`、`reload`）、滚动、悬停、等待；在普通输入框里输入；在搜索框里搜索（表单里
+ *   没有别的已填字段时按回车）；点链接、复选框、单选、下拉、标签页、可展开的控件（`expandable`）；文字明确是「展开」「更多」
+ *   「下一页」「关闭」这类的按钮（`NAVIGATION_NAMES`，短而保守）。
+ * - `high`（提交类）：会提交表单的按钮；`type` 带 `submit`、在输入框里按回车（上面的搜索除外）；文字像发送、发布、付款、购买、
+ *   删除、同意、登录、注册的控件（`RISKY_WORDS`；复选框、单选、标签页写着这些字也按 `high`，链接只在名字短时算，长的是标题）；
+ *   认不出用途的按钮与别的可点元素；带 `onDialog: 'accept'` 的动作。
+ * - 剪贴板快捷键（Ctrl / Meta 加 V、C、X，Shift+Insert）不在分级里：`isClipboardShortcut`，调用方在要事实之前就拒绝。
  *
  * 反过来认：只有明确无害的算普通操作，其余都按 `high`。
  */
@@ -30,6 +32,8 @@ export type BrowserActionReason =
   | 'submits'
   /** `type` 带 `submit`，或在输入框里按回车。 */
   | 'enter'
+  /** 在搜索框里按回车，表单里没有别的已填字段：普通操作。 */
+  | 'search'
   /** 文字像发送、发布、付款、删除、同意、登录、注册。 */
   | 'risky-name'
   /** 认不出用途的按钮。 */
@@ -68,7 +72,7 @@ function baseGrade(action: BrowserAction, facts: BrowserElementFacts | null): Br
     case 'fill': {
       if (!facts) return { risk: 'high', reason: 'unknown-target' };
       if (facts.sensitive) return { refused: 'sensitive' };
-      if (action.kind === 'type' && action.submit) return { risk: 'high', reason: 'enter' };
+      if (action.kind === 'type' && action.submit) return enterGrade(facts);
       return { risk: 'command', reason: 'field' };
     }
     case 'select': {
@@ -87,27 +91,49 @@ function baseGrade(action: BrowserAction, facts: BrowserElementFacts | null): Br
 function clickGrade(facts: BrowserElementFacts): BrowserActionGrade {
   // 点进输入框只是给它焦点（敏感输入框也一样：点进去不输入）；输入框的名字（「回复」「发一条消息」）不算按钮文字。
   if (facts.editable && !facts.submits) return { risk: 'command', reason: 'field' };
-  if (hasRiskyName(facts.name)) return { risk: 'high', reason: 'risky-name' };
+  const link = isLink(facts);
+  // 链接的长名字是标题（「How to publish your first video」），不是按钮文字；短的（「Sign in」「删除」）照算。
+  if (hasRiskyName(facts.name) && (!link || isShortName(facts.name))) return { risk: 'high', reason: 'risky-name' };
   if (facts.submits) return { risk: 'high', reason: 'submits' };
-  if (isHarmlessControl(facts)) return { risk: 'command', reason: 'control' };
+  if (link || isHarmlessControl(facts)) return { risk: 'command', reason: 'control' };
   const button = isButtonLike(facts);
+  // 只是展开或收起别的东西（`aria-expanded`、`aria-haspopup`、`summary`）。
+  if (facts.expandable && button) return { risk: 'command', reason: 'control' };
   if (isNavigationName(facts.name)) return { risk: 'command', reason: 'navigation-button' };
   return { risk: 'high', reason: button ? 'unknown-button' : 'unknown-target' };
 }
 
 /**
- * 按键：输入框里的回车是提交（`high`，表单外的输入框也算：聊天框按回车就发出去了）；有焦点的不是输入框时，回车与空格会按下
- * 那个元素，按点它定级；没有焦点元素时什么也按不下（`command`）；往敏感输入框里打字
- * （能打出字的键、退格、删除）不做；别的键（Tab、Escape、方向键、翻页键、带 Ctrl/Meta 的快捷键）不碰内容。
+ * 在输入框里提交（`type` 带 `submit`，或按回车）：是 `high`（表单外的输入框也算：聊天框按回车就发出去了），只有搜索框、而且
+ * 表单里除它以外没有别的已填字段时是普通操作。
+ */
+function enterGrade(facts: BrowserElementFacts): BrowserActionGrade {
+  return facts.search && !hasOtherFilledFields(facts) ? { risk: 'command', reason: 'search' } : { risk: 'high', reason: 'enter' };
+}
+
+/** 表单里有没有这个字段以外的已填字段：按名字比；认不出时一项当它自己，两项以上就是有别的。 */
+function hasOtherFilledFields(facts: BrowserElementFacts): boolean {
+  const form = facts.form ?? [];
+  if (form.length === 0) return false;
+  const own = normalizeName(facts.name);
+  if (own && form.some((field) => normalizeName(field.name) === own)) return form.some((field) => normalizeName(field.name) !== own);
+  return form.length > 1;
+}
+
+/** 只是挪焦点、挪视野的键：敏感输入框里只许按这些（带不带修饰键都行）。 */
+const NAVIGATION_KEYS = new Set(['tab', 'escape', 'esc', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown']);
+
+/**
+ * 按键：输入框里的回车是提交（`enterGrade`）；有焦点的不是输入框时，回车与空格会按下那个元素，按点它定级；没有焦点元素时
+ * 什么也按不下（`command`）；敏感输入框里除了只挪焦点、挪视野的键（Tab、Escape、方向键、Home、End、翻页键）一律不做，
+ * 组合键也一样；别的键（Tab、Escape、方向键、翻页键、带 Ctrl/Meta 的快捷键）不碰内容。
  */
 function pressGrade(key: string, facts: BrowserElementFacts | null): BrowserActionGrade {
   const { main, command } = parseKey(key);
   const enter = main === 'enter' || main === 'numpadenter';
   if (facts?.editable) {
-    if (enter) {
-      if (facts.sensitive) return { refused: 'sensitive' };
-      return { risk: 'high', reason: 'enter' };
-    }
+    if (facts.sensitive && !NAVIGATION_KEYS.has(main)) return { refused: 'sensitive' };
+    if (enter) return enterGrade(facts);
     const edits = !command && ([...main].length === 1 || main === 'backspace' || main === 'delete' || main === 'space');
     if (edits && facts.sensitive) return { refused: 'sensitive' };
     return edits ? { risk: 'command', reason: 'field' } : { risk: 'command', reason: 'page' };
@@ -117,12 +143,25 @@ function pressGrade(key: string, facts: BrowserElementFacts | null): BrowserActi
 }
 
 /** `Control+Shift+A` → 主键 `a`，带了 Ctrl / Meta / Alt；`+` 本身也是一个键。 */
-function parseKey(key: string): { main: string; command: boolean } {
+function parseKey(key: string): { main: string; command: boolean; modifiers: string[] } {
   const parts = key === '+' ? ['+'] : key.endsWith('++') ? [...key.slice(0, -2).split('+'), '+'] : key.split('+');
   const main = (parts.at(-1) ?? '').toLowerCase();
   const modifiers = parts.slice(0, -1).map((p) => p.toLowerCase());
   const command = modifiers.some((m) => ['control', 'ctrl', 'meta', 'cmd', 'command', 'alt', 'option', 'commandorcontrol'].includes(m));
-  return { main, command };
+  return { main, command, modifiers };
+}
+
+const CLIPBOARD_MODIFIERS = ['control', 'ctrl', 'meta', 'cmd', 'command', 'commandorcontrol', 'super', 'win'];
+
+/**
+ * 剪贴板快捷键：Ctrl / Meta 加 V、C、X，与 Shift+Insert（粘贴）、Ctrl+Insert（复制）。粘贴会把用户剪贴板里的东西放进页面，
+ * 智能体随后就读得到；复制、剪切会改用户的剪贴板。一律不做。
+ */
+export function isClipboardShortcut(key: string): boolean {
+  const { main, modifiers } = parseKey(key);
+  const primary = modifiers.some((m) => CLIPBOARD_MODIFIERS.includes(m));
+  if (primary && (main === 'v' || main === 'c' || main === 'x' || main === 'keyv' || main === 'keyc' || main === 'keyx')) return true;
+  return main === 'insert' && (modifiers.includes('shift') || primary);
 }
 
 const HARMLESS_ROLES = new Set([
@@ -140,11 +179,23 @@ const HARMLESS_ROLES = new Set([
   'disclosuretriangle',
 ]);
 
+/** 真的链接：`a` 带 `href`，或角色是 `link`。 */
+function isLink(facts: BrowserElementFacts): boolean {
+  return facts.role.toLowerCase() === 'link' || (facts.tag.toLowerCase() === 'a' && !!facts.href);
+}
+
+/** 短名字：不超过 3 个词、24 个字符；不带空格的（中日韩）不超过 8 个字符。 */
+function isShortName(name: string): boolean {
+  const text = normalizeName(name);
+  const chars = [...text].length;
+  if (!text.includes(' ')) return chars <= 8;
+  return chars <= 24 && text.split(' ').length <= 3;
+}
+
 function isHarmlessControl(facts: BrowserElementFacts): boolean {
   const role = facts.role.toLowerCase();
   if (HARMLESS_ROLES.has(role)) return true;
   const tag = facts.tag.toLowerCase();
-  if (tag === 'a' && facts.href) return true;
   // `<details>` 的 `<summary>`：展开与收起。
   if (tag === 'summary' || tag === 'select' || tag === 'option') return true;
   const type = facts.type?.toLowerCase();

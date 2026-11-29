@@ -36,7 +36,7 @@ import { BROWSER_HOST_RESULT_SCHEMAS } from '@baocut/protocol/schemas';
 import { TopicLog, type Logger, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import { framesDirectory } from '../agent-tools/video-frames.ts';
-import { actionNeedsFacts, gradeBrowserAction, type BrowserActionReason } from './action-risk.ts';
+import { actionNeedsFacts, isClipboardShortcut, gradeBrowserAction, type BrowserActionReason } from './action-risk.ts';
 
 /**
  * 内置浏览器的 Runtime 一侧（docs/design/browser/browser-design.md §3、§4、§6、§10）：
@@ -141,6 +141,8 @@ export interface BrowserActResult {
   title: string;
   target?: { role: string; name: string };
   dialogs?: BrowserDialogRecord[];
+  /** 页面想另开窗口或标签的地址：没有打开，要看用 `navigate` 或 `browser_open`。 */
+  popups?: string[];
   snapshot?: Record<string, unknown>;
   snapshotError?: { code: string; message: string; retryable: boolean };
   barrier?: BrowserBarrier;
@@ -702,6 +704,9 @@ export class BrowserService {
   async act(conversationId: Id, args: BrowserActArgs, confirm: (plan: BrowserActPlan) => Promise<void>): Promise<BrowserActResult> {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, args.tab);
+    if (args.action.kind === 'press' && isClipboardShortcut(args.action.key)) {
+      throw new ToolError('INVALID_ARGUMENT', `Clipboard shortcuts (${args.action.key}) are not available in the built-in browser; use type or fill to enter text`);
+    }
     const action: BrowserAction = args.action.kind === 'navigate' ? { kind: 'navigate', url: this.checkUrl(args.action.url) } : args.action;
     if (record.userControl) return this.#actControlled(record);
     const host = this.#hostOf(record);
@@ -750,6 +755,7 @@ export class BrowserService {
       title: done.title,
       ...(target ? { target } : {}),
       ...(done.dialogs?.length ? { dialogs: done.dialogs } : {}),
+      ...(done.popups?.length ? { popups: done.popups } : {}),
       ...(done.barrier ? { barrier: done.barrier } : {}),
       source: { kind: 'web', url: done.url },
     };

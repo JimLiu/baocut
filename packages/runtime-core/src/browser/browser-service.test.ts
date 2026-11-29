@@ -669,6 +669,29 @@ describe('BrowserService', () => {
       expect(partial).not.toHaveProperty('snapshot');
     });
 
+    it('页面想开的新窗口没开，地址放在 popups 里；没有就不带', async () => {
+      host.attach();
+      host.elements = { e1: { ...link, name: 'Open in new tab' } };
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      host.popups = ['https://example.org/new'];
+      expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, allow)).toMatchObject({ ok: true, popups: ['https://example.org/new'] });
+      host.popups = [];
+      expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, allow)).not.toHaveProperty('popups');
+    });
+
+    it('剪贴板快捷键在要事实、问用户之前就拒绝', async () => {
+      host.attach();
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      const before = host.requests.length;
+      const asked = vi.fn(allow);
+      for (const key of ['Control+V', 'Meta+C', 'Shift+Insert']) {
+        const error = await rejection(browser.act('conv_a', { tab: opened.tab, action: { kind: 'press', key } }, asked));
+        expect(error).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('type or fill') });
+      }
+      expect(host.requests.length).toBe(before);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
     it('问不过：动作不做', async () => {
       host.attach();
       host.elements = { e1: link };

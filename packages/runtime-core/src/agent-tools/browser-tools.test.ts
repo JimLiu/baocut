@@ -164,8 +164,9 @@ describe('browser_act', () => {
         { name: 'Password', value: '', sensitive: true },
       ] }),
       e3: facts({ role: 'textbox', name: 'Password', tag: 'input', type: 'password', editable: true, sensitive: true, inForm: true }),
-      e4: facts({ role: 'textbox', name: 'Search', tag: 'input', type: 'search', editable: true }),
+      e4: facts({ role: 'textbox', name: 'Search', tag: 'input', type: 'text', editable: true }),
       e5: facts({ name: 'Next' }),
+      e6: facts({ role: 'searchbox', name: 'Search videos', tag: 'input', type: 'search', editable: true, inForm: true, search: true }),
     };
     const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[]; summary: string }> = [];
     const effective = options.unattended ? unattendedMode(mode) : mode;
@@ -219,6 +220,21 @@ describe('browser_act', () => {
     await act({ kind: 'click', ref: 'e1', onDialog: 'accept' });
     expect(asked[3]!.summary).toBe(RcAgentTools.browserActAcceptDialog({ summary: RcAgentTools.browserActClick({ site: 'example.com', target: 'Docs' }) }).text);
     expect(host.ops().filter((op) => op === 'act')).toHaveLength(9);
+  });
+
+  it('在搜索框里打字带 submit 在 auto 下不问；同样的动作在普通输入框里问', async () => {
+    const { act, asked } = await setup('auto');
+    expect(await act({ kind: 'type', ref: 'e6', text: 'baocut', submit: true })).toMatchObject({ ok: true, approval: { risk: 'command', decidedBy: 'auto' } });
+    expect(asked).toEqual([]);
+    await act({ kind: 'type', ref: 'e4', text: 'baocut', submit: true });
+    expect(asked).toMatchObject([{ risk: 'high' }]);
+  });
+
+  it('剪贴板快捷键：参数错误，不问也不做', async () => {
+    const { act, confirm, host } = await setup('fullAccess');
+    await expect(act({ kind: 'press', key: 'Control+V' })).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(host.ops()).not.toContain('facts');
   });
 
   it('敏感输入框：不生成审批、不发 act，带下一步', async () => {

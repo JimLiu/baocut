@@ -31,10 +31,15 @@ export class FakeBrowserHost {
   /** `facts` 的答案：按编号；`focused` 是不带 `ref` 时（有焦点的元素），不给就是没有。 */
   elements: Record<string, BrowserElementFacts> = {};
   focused: BrowserElementFacts | null = null;
+  /** 默认的 `act` 回答里带的 `popups`（页面想另开窗口的地址），给了才带。 */
+  popups: string[] = [];
   /** 登记时报告的能力；测旧宿主时去掉 `facts` / `act`。 */
   capabilities: BrowserHostOp[] = ['open', 'read', 'snapshot', 'screenshot', 'close', 'facts', 'act'];
   readonly handlers: { [O in BrowserHostOp]?: Handler<O> } = {};
   #next = 0;
+  #popups(): { popups?: string[] } {
+    return this.popups.length ? { popups: [...this.popups] } : {};
+  }
   #unsubscribe: (() => void) | null = null;
 
   readonly service: BrowserService;
@@ -139,9 +144,9 @@ export class FakeBrowserHost {
           const next = { ...state, url: action.url, title: this.pages[action.url]?.title ?? 'Untitled' };
           this.tabs.set(state.tab, next);
           this.service.report(this.id, [{ type: 'tab', tab: next }]);
-          return { url: next.url, title: next.title };
+          return { url: next.url, title: next.title, ...this.#popups() };
         }
-        return { url: state.url, title: state.title };
+        return { url: state.url, title: state.title, ...this.#popups() };
       }
     }
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowserAction, BrowserElementFacts } from '@baocut/protocol';
-import { actionNeedsFacts, gradeBrowserAction, hasRiskyName, isNavigationName } from './action-risk.ts';
+import { actionNeedsFacts, gradeBrowserAction, hasRiskyName, isClipboardShortcut, isNavigationName } from './action-risk.ts';
 
 function el(over: Partial<BrowserElementFacts> = {}): BrowserElementFacts {
   return { role: 'button', name: '', tag: 'button', inForm: false, submits: false, editable: false, sensitive: false, disabled: false, ...over };
@@ -9,6 +9,8 @@ function el(over: Partial<BrowserElementFacts> = {}): BrowserElementFacts {
 const field = el({ role: 'textbox', name: 'Search', tag: 'input', type: 'text', editable: true });
 const password = el({ role: 'textbox', name: 'Password', tag: 'input', type: 'password', editable: true, sensitive: true, inForm: true });
 const link = el({ role: 'link', name: 'Docs', tag: 'a', href: 'https://example.com/docs' });
+const searchBox = el({ role: 'searchbox', name: 'Search', tag: 'input', type: 'search', editable: true, inForm: true, search: true });
+const anchor = (name: string) => el({ role: 'link', tag: 'a', href: 'https://example.com/x', name });
 
 type Row = [title: string, action: BrowserAction, facts: BrowserElementFacts | null, want: string, onDialog?: 'accept'];
 
@@ -30,6 +32,14 @@ const rows: Row[] = [
   ['fill a password field', { kind: 'fill', ref: 'e1', value: 'secret' }, password, 'refused'],
   ['type with submit into a password field', { kind: 'type', ref: 'e1', text: 'secret', submit: true }, password, 'refused'],
   ['sensitive refusal wins over onDialog', { kind: 'fill', ref: 'e1', value: 'x' }, password, 'refused', 'accept'],
+  // 搜索框：表单里没有别的已填字段时按回车是普通操作
+  ['type with submit into a search box', { kind: 'type', ref: 'e1', text: 'baocut', submit: true }, searchBox, 'command:search'],
+  ['type with submit into a search box, form lists only itself', { kind: 'type', ref: 'e1', text: 'q', submit: true }, el({ ...searchBox, form: [{ name: 'Search', value: 'q', sensitive: false }] }), 'command:search'],
+  ['type with submit into a search box, one unnamed entry counts as itself', { kind: 'type', ref: 'e1', text: 'q', submit: true }, el({ ...searchBox, name: '', form: [{ name: 'q', value: 'x', sensitive: false }] }), 'command:search'],
+  ['type with submit into a search box with another filled field', { kind: 'type', ref: 'e1', text: 'q', submit: true }, el({ ...searchBox, form: [{ name: 'Search', value: 'q', sensitive: false }, { name: 'Email', value: 'a@b.c', sensitive: false }] }), 'high:enter'],
+  ['type with submit into a search box, two entries of unknown names', { kind: 'type', ref: 'e1', text: 'q', submit: true }, el({ ...searchBox, name: '', form: [{ name: 'q', value: 'x', sensitive: false }, { name: 'lang', value: 'en', sensitive: false }] }), 'high:enter'],
+  ['Enter in a search box', { kind: 'press', key: 'Enter' }, searchBox, 'command:search'],
+  ['Enter in a sensitive search box is still refused', { kind: 'press', key: 'Enter' }, el({ ...searchBox, sensitive: true }), 'refused'],
   ['type without facts', { kind: 'type', ref: 'e1', text: 'x' }, null, 'high:unknown-target'],
   // 下拉
   ['select', { kind: 'select', ref: 'e1', values: ['de'] }, el({ role: 'combobox', tag: 'select', name: 'Language' }), 'command:control'],
@@ -70,7 +80,18 @@ const rows: Row[] = [
   ['click 購入する', { kind: 'click', ref: 'e1' }, el({ name: '購入する' }), 'high:risky-name'],
   ['click 결제하기', { kind: 'click', ref: 'e1' }, el({ name: '결제하기' }), 'high:risky-name'],
   ['click Отправить', { kind: 'click', ref: 'e1' }, el({ name: 'Отправить' }), 'high:risky-name'],
-  ['a link named Delete', { kind: 'click', ref: 'e1' }, el({ role: 'link', tag: 'a', href: 'https://example.com/x', name: 'Delete post' }), 'high:risky-name'],
+  ['a link named Delete', { kind: 'click', ref: 'e1' }, anchor('Delete post'), 'high:risky-name'],
+  ['a short link 登录', { kind: 'click', ref: 'e1' }, anchor('登录'), 'high:risky-name'],
+  ['a role=link named Sign in', { kind: 'click', ref: 'e1' }, el({ role: 'link', tag: 'span', name: 'Sign in' }), 'high:risky-name'],
+  ['a long link title is not a button', { kind: 'click', ref: 'e1' }, anchor('How to publish your first video'), 'command:control'],
+  ['a link of four short words', { kind: 'click', ref: 'e1' }, anchor('Send us a note'), 'command:control'],
+  ['a long CJK link title', { kind: 'click', ref: 'e1' }, anchor('怎样发布你的第一个视频'), 'command:control'],
+  ['a radio keeps the rule with a long name', { kind: 'click', ref: 'e1' }, el({ role: 'radio', tag: 'input', type: 'radio', name: 'Delete my account and all of its data' }), 'high:risky-name'],
+  // 可展开的控件
+  ['an expandable button', { kind: 'click', ref: 'e1' }, el({ name: 'Filters', expandable: true }), 'command:control'],
+  ['an expandable button with a risky name', { kind: 'click', ref: 'e1' }, el({ name: 'Delete', expandable: true }), 'high:risky-name'],
+  ['an expandable submit button', { kind: 'click', ref: 'e1' }, el({ name: 'Options', expandable: true, submits: true, inForm: true }), 'high:submits'],
+  ['Enter on an expandable button', { kind: 'press', key: 'Enter' }, el({ name: 'Menu', expandable: true }), 'command:control'],
   ['a checkbox named I agree to the terms', { kind: 'click', ref: 'e1' }, el({ role: 'checkbox', tag: 'input', type: 'checkbox', name: 'I agree to the terms' }), 'high:risky-name'],
   ['an unknown button', { kind: 'click', ref: 'e1' }, el({ name: 'Do the thing' }), 'high:unknown-button'],
   ['a button with no name', { kind: 'click', ref: 'e1' }, el({ name: '' }), 'high:unknown-button'],
@@ -84,7 +105,14 @@ const rows: Row[] = [
   ['a letter into a password field', { kind: 'press', key: 'a' }, password, 'refused'],
   ['Backspace in a password field', { kind: 'press', key: 'Backspace' }, password, 'refused'],
   ['Tab out of a password field', { kind: 'press', key: 'Tab' }, password, 'command:page'],
-  ['Control+A in a password field', { kind: 'press', key: 'Control+A' }, password, 'command:page'],
+  ['Control+A in a password field', { kind: 'press', key: 'Control+A' }, password, 'refused'],
+  ['Shift+Tab out of a password field', { kind: 'press', key: 'Shift+Tab' }, password, 'command:page'],
+  ['Escape in a password field', { kind: 'press', key: 'Escape' }, password, 'command:page'],
+  ['ArrowLeft in a password field', { kind: 'press', key: 'ArrowLeft' }, password, 'command:page'],
+  ['Shift+End in a password field', { kind: 'press', key: 'Shift+End' }, password, 'command:page'],
+  ['PageDown in a password field', { kind: 'press', key: 'PageDown' }, password, 'command:page'],
+  ['Delete in a password field', { kind: 'press', key: 'Delete' }, password, 'refused'],
+  ['F5 in a password field', { kind: 'press', key: 'F5' }, password, 'refused'],
   ['a letter into a field', { kind: 'press', key: 'a' }, field, 'command:field'],
   ['Escape', { kind: 'press', key: 'Escape' }, field, 'command:page'],
   ['Enter on a link', { kind: 'press', key: 'Enter' }, link, 'command:control'],
@@ -115,6 +143,13 @@ describe('gradeBrowserAction（§8）', () => {
     expect(actionNeedsFacts({ kind: 'scroll', dy: 100 })).toBe(false);
     expect(actionNeedsFacts({ kind: 'navigate', url: 'https://example.com/' })).toBe(false);
     expect(actionNeedsFacts({ kind: 'wait', ms: 100 })).toBe(false);
+  });
+
+  it('剪贴板快捷键', () => {
+    for (const key of ['Control+V', 'Meta+v', 'Control+Shift+V', 'Control+C', 'Meta+X', 'Shift+Insert', 'CommandOrControl+V', 'Control+KeyV']) {
+      expect(isClipboardShortcut(key), key).toBe(true);
+    }
+    for (const key of ['v', 'Shift+V', 'Alt+V', 'Control+A', 'Insert', 'Enter', '+']) expect(isClipboardShortcut(key), key).toBe(false);
   });
 
   it('词表：按词比，不误伤含有同样字母的词', () => {
