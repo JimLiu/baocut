@@ -6,6 +6,8 @@ import {
   dialogHandling,
   dialogRecord,
   elementFacts,
+  isClipboardShortcut,
+  isNavigationKey,
   isSensitiveAutocomplete,
   parseKey,
   quadBox,
@@ -126,7 +128,45 @@ describe('elementFacts', () => {
   });
 });
 
+describe('clipboard and navigation keys', () => {
+  const key = (spec: string) => parseKey(spec)!;
+  it('treats paste, copy and cut chords as clipboard shortcuts', () => {
+    for (const spec of ['Control+V', 'Meta+v', 'Control+C', 'Meta+X', 'Control+Shift+V', 'Shift+Insert', 'Control+Insert', 'Shift+Delete']) expect(isClipboardShortcut(key(spec)), spec).toBe(true);
+    for (const spec of ['v', 'Shift+V', 'Alt+V', 'Control+A', 'Insert', 'Delete', 'Enter']) expect(isClipboardShortcut(key(spec)), spec).toBe(false);
+  });
+  it('lets only plain navigation keys and Shift+Tab through', () => {
+    for (const spec of ['Tab', 'Shift+Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']) expect(isNavigationKey(key(spec)), spec).toBe(true);
+    for (const spec of ['Enter', 'a', 'Backspace', 'Control+A', 'Shift+ArrowLeft', 'Control+Tab', 'Alt+Tab', 'Meta+ArrowLeft', 'F5', 'Space']) expect(isNavigationKey(key(spec)), spec).toBe(false);
+  });
+});
+
 describe('FN_FACTS in the page', () => {
+  it('reports search boxes (editable only) and expandable controls', () => {
+    const facts = (el: unknown) => runPageFunction<{ search?: boolean; expandable?: boolean }>(FN_FACTS, el);
+    const inside = (selector: string) => (sel: string) => (sel === selector ? {} : null);
+    expect(facts(fakeElement('input', { type: 'search' })).search).toBe(true);
+    expect(facts(fakeElement('input', { type: 'text' }, { role: 'searchbox' })).search).toBe(true);
+    expect(facts(fakeElement('input', { type: 'text', closest: inside('[role~="search"], search') })).search).toBe(true);
+    expect(facts(fakeElement('button', { type: 'submit', closest: inside('[role~="search"], search') })).search).toBeUndefined();
+    expect(facts(fakeElement('input', { type: 'text' })).search).toBeUndefined();
+    expect(facts(fakeElement('button', { type: 'button' }, { 'aria-expanded': 'false' })).expandable).toBe(true);
+    expect(facts(fakeElement('button', { type: 'button' }, { 'aria-haspopup': 'menu' })).expandable).toBe(true);
+    expect(facts(fakeElement('button', { type: 'button' }, { 'aria-haspopup': 'false' })).expandable).toBeUndefined();
+    expect(facts(fakeElement('summary', { parentElement: { localName: 'details' } })).expandable).toBe(true);
+    expect(facts(fakeElement('summary', { parentElement: { localName: 'div' } })).expandable).toBeUndefined();
+    expect(facts(fakeElement('button', { type: 'button' })).expandable).toBeUndefined();
+  });
+
+  it('adds search from the searchbox role, only for editable elements, and omits false flags', () => {
+    const base = { tag: 'input', inForm: false, submits: false, editable: true, sensitive: false, disabled: false };
+    expect(elementFacts(base, { role: 'searchbox', name: 'Search' }).search).toBe(true);
+    expect(elementFacts({ ...base, editable: false, search: true }, { role: 'searchbox' })).not.toHaveProperty('search');
+    expect(elementFacts({ ...base, expandable: true }, { role: 'button' }).expandable).toBe(true);
+    const plain = elementFacts(base, { role: 'textbox' });
+    expect(plain).not.toHaveProperty('search');
+    expect(plain).not.toHaveProperty('expandable');
+    expect(BROWSER_HOST_RESULT_SCHEMAS.facts.safeParse({ url: 'https://a.example/', facts: elementFacts({ ...base, search: true, expandable: true }, { role: 'combobox' }) }).success).toBe(true);
+  });
   it('reports submits per the contract', () => {
     const form = { elements: [] };
     const inForm = (attrs: Attrs) => runPageFunction<{ submits: boolean; inForm: boolean; type?: string }>(FN_FACTS, fakeElement('button', { type: attrs.type ?? 'submit', form }, attrs));

@@ -55,6 +55,16 @@ describe('DialogWatch', () => {
     expect(watch.markDownload()).toBe(false);
   });
 
+  it('records distinct popups during an action, at most five', () => {
+    const { watch } = setup();
+    expect(watch.markPopup('https://a.example/before')).toBe(false);
+    const scope = watch.begin({ accept: false, nativeDialogs: false, mainOrigin: null });
+    for (const n of [1, 1, 2, 3, 4, 5, 6]) expect(watch.markPopup(`https://a.example/${n}`)).toBe(true);
+    watch.end(scope);
+    expect(scope.popups).toEqual([1, 2, 3, 4, 5].map((n) => `https://a.example/${n}`));
+    expect(watch.markPopup('https://a.example/after')).toBe(false);
+  });
+
   it('stops listening when disposed', () => {
     const { dbg, watch } = setup();
     watch.dispose();

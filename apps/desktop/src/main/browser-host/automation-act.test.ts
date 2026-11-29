@@ -89,6 +89,14 @@ describe('facts', () => {
     expect((await facts('e999')).error?.code).toBe('BROWSER_REF_STALE');
   });
 
+  it('reports search and expandable when the page says so', async () => {
+    const { facts, ref } = await setup([textbox({ search: true }), button({ id: 11, name: 'Menu', expandable: true, rect: { x: 300, y: 20, width: 50, height: 20 } })]);
+    expect((await facts(ref('Search'))).result?.facts).toMatchObject({ search: true });
+    const menu = (await facts(ref('Menu'))).result?.facts as Record<string, unknown>;
+    expect(menu.expandable).toBe(true);
+    expect(menu).not.toHaveProperty('search');
+  });
+
   it('finds an element inside a same-process child frame', async () => {
     const { facts, ref, dom } = await setup([button({ frame: 'child' })]);
     dom.frames.push('child');
@@ -295,8 +303,30 @@ describe('act: select, press, hover, scroll', () => {
     dom.focused = 20;
     expect((await act({ kind: 'press', key: 'a' })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
     expect((await act({ kind: 'press', key: 'Backspace' })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+    // 组合键与回车也不行，只放纯导航键。
+    for (const key of ['Enter', 'Control+A', 'Shift+ArrowLeft', 'Alt+Tab']) expect((await act({ kind: 'press', key })).error?.code, key).toBe('BROWSER_SENSITIVE_FIELD');
     expect(page.keys).toEqual([]);
-    expect((await act({ kind: 'press', key: 'Enter' })).error).toBeUndefined();
+    for (const key of ['Tab', 'Shift+Tab', 'Escape', 'ArrowDown', 'End']) expect((await act({ kind: 'press', key })).error, key).toBeUndefined();
+  });
+
+  it('refuses every non-navigation key on a sensitive ref', async () => {
+    const { act, ref, page, dom } = await setup([textbox({ name: 'Code', sensitive: true })]);
+    expect((await act({ kind: 'press', key: 'Control+A', ref: ref('Code') })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+    expect((await act({ kind: 'press', key: 'Enter', ref: ref('Code') })).error?.code).toBe('BROWSER_SENSITIVE_FIELD');
+    expect(page.keys).toEqual([]);
+    expect(dom.mouse).toEqual([]);
+    expect((await act({ kind: 'press', key: 'Tab', ref: ref('Code') })).error).toBeUndefined();
+  });
+
+  it('never sends clipboard shortcuts', async () => {
+    const { act, ref, page, dom } = await setup([textbox()]);
+    dom.focused = 20;
+    for (const key of ['Meta+V', 'Control+V', 'Control+C', 'Meta+X', 'Shift+Insert']) {
+      expect((await act({ kind: 'press', key })).error, key).toEqual({ code: 'BROWSER_FAILED', message: 'Clipboard shortcuts are not available; use type or fill' });
+    }
+    expect((await act({ kind: 'press', key: 'Control+V', ref: ref('Search') })).error?.code).toBe('BROWSER_FAILED');
+    expect(page.keys).toEqual([]);
+    expect(dom.mouse).toEqual([]);
   });
 
   it('hovers and scrolls with mouse events', async () => {
@@ -412,6 +442,19 @@ describe('act: dialogs, file choosers and downloads', () => {
     expect(leave.result).toMatchObject({ url: 'https://shop.example/away', dialogs: [{ type: 'beforeunload', handled: 'accepted' }] });
     expect(prevented).toEqual([false, true]);
     expect(page.listenerCount('will-prevent-unload')).toBe(0);
+  });
+
+  it('reports the windows the page tried to open during the action, and nothing outside it', async () => {
+    const { act, ref, dom, tabs, tab } = await setup([button({ name: 'Open docs' })]);
+    dom.onMouse = (params) => {
+      if (params.type !== 'mouseReleased') return;
+      for (const url of ['https://docs.example/a', 'https://docs.example/a', 'https://docs.example/b']) expect(tabs.popup(tab, url)).toBe(true);
+    };
+    const out = await act({ kind: 'click', ref: ref('Open docs') });
+    expect(out.result).toEqual({ url: 'https://shop.example/cart', title: 'Existing', popups: ['https://docs.example/a', 'https://docs.example/b'] });
+    expect(tabs.popup(tab, 'https://docs.example/later')).toBe(false);
+    dom.onMouse = () => {};
+    expect((await act({ kind: 'click', ref: ref('Open docs') })).result).not.toHaveProperty('popups');
   });
 
   it('answers blocked when the action opened a file chooser or started a download', async () => {

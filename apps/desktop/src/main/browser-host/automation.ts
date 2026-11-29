@@ -29,6 +29,8 @@ import {
   FN_SELECT_ALL_TEXT,
   INTERACTION_KINDS,
   NAVIGATION_KINDS,
+  isClipboardShortcut,
+  isNavigationKey,
   WAIT_TEXT_SCRIPT,
   elementFacts,
   normalizeText,
@@ -105,6 +107,11 @@ export interface TabHost {
   onNavigated(listener: (id: string) => void): () => void;
   /** 标签开始下载：监听者交回真就是「这是智能体动作引出的，已经处理了」，标签表不再交给系统浏览器。 */
   onDownload(listener: (id: string) => boolean): () => void;
+  /**
+   * 页面想另开窗口或标签，地址已过 `checkWebUrl`（不过的不报）：监听者交回真就是「动作期间的，记下了」，标签表不再提示用户。
+   * 窗口照样不开。
+   */
+  onPopup(listener: (id: string, url: string) => boolean): () => void;
   /**
    * 智能体正往这个标签里发输入（可以嵌套）：期间的输入事件不算用户碰过（§10 空闲关闭据此判断），按键也不当成应用的快捷键
    * （不然 Cmd+R 一类会被应用接走、焦点被拉回应用窗口）。
@@ -268,6 +275,7 @@ export class BrowserAutomation {
       this.#sessions.delete(id);
     });
     tabs.onDownload((id) => this.#sessions.get(id)?.watch?.markDownload() ?? false);
+    tabs.onPopup((id, url) => this.#sessions.get(id)?.watch?.markPopup(url) ?? false);
   }
 
   /** 这个标签的编号表（测试用）。 */
@@ -769,6 +777,7 @@ export class BrowserAutomation {
       url: wc.getURL(),
       title: wc.getTitle(),
       ...(scope && scope.dialogs.length > 0 ? { dialogs: [...scope.dialogs] } : {}),
+      ...(scope && scope.popups.length > 0 ? { popups: [...scope.popups] } : {}),
       ...(barrier ? { barrier } : {}),
     });
     if (this.#tabs.crashed(tab) || wc.isCrashed()) {
@@ -897,12 +906,16 @@ export class BrowserAutomation {
       case 'press': {
         const stroke = parseKey(requireString(action.key, 'key'));
         if (!stroke) throw new HostError('BROWSER_FAILED', `Unknown key ${JSON.stringify(String(action.key).slice(0, 64))}; use names like Enter, Escape, Tab, ArrowDown or Control+A`);
+        // 粘贴会把用户的剪贴板放进页面（Runtime 先拒，这里是第二道）。
+        if (isClipboardShortcut(stroke)) throw new HostError('BROWSER_FAILED', 'Clipboard shortcuts are not available; use type or fill');
+        // 敏感输入框上只放纯导航键，组合键也不行。
+        const guarded = !isNavigationKey(stroke);
         if (action.ref !== undefined) {
           const target = await this.#target(call, requireString(action.ref, 'ref'));
-          if (stroke.edits) await this.#refuseSensitive(call, target);
+          if (guarded) await this.#refuseSensitive(call, target);
           await this.#actionable(call, target, false, signal);
           await this.#call(call, target.objectId, FN_FOCUS);
-        } else if (stroke.edits) {
+        } else if (guarded) {
           const focused = await this.#focused(call);
           if (focused && (await this.#factsOf(call, focused)).sensitive) throw sensitiveField(undefined);
         }

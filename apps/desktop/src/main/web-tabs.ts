@@ -35,7 +35,7 @@ import { OpenThrottle, browserUserAgent, checkWebUrl, clampZoom, isRequestAllowe
  *
  * 智能体操作页面（§7）时：智能体与临时标签开 `disableDialogs`（Electron 当场关掉页面的对话框，不弹原生窗口、不抢焦点；
  * 宿主经 CDP 记下它们）；宿主往页面里发输入期间（`agentInput`）这些输入不算用户碰过、按键不当成应用快捷键；这期间开始的下载由宿主
- * 认领（`onDownload`），不交给系统浏览器。
+ * 认领（`onDownload`），不交给系统浏览器；页面想另开的窗口照样不开，地址交给宿主记下（`onPopup`），不再提示用户。
  */
 
 type WebTabState = Parameters<Parameters<NonNullable<HostBridge['web']>['onState']>[0]>[0];
@@ -99,6 +99,7 @@ export class WebTabs implements TabHost {
   readonly #removeListeners = new Set<(id: string) => void>();
   readonly #navigationListeners = new Set<(id: string) => void>();
   readonly #downloadListeners = new Set<(id: string) => boolean>();
+  readonly #popupListeners = new Set<(id: string, url: string) => boolean>();
   #counter = 0;
   #partition: Session | null = null;
 
@@ -195,6 +196,11 @@ export class WebTabs implements TabHost {
   onDownload(listener: (id: string) => boolean): () => void {
     this.#downloadListeners.add(listener);
     return () => this.#downloadListeners.delete(listener);
+  }
+
+  onPopup(listener: (id: string, url: string) => boolean): () => void {
+    this.#popupListeners.add(listener);
+    return () => this.#popupListeners.delete(listener);
   }
 
   agentInput(id: string, active: boolean): void {
@@ -480,8 +486,8 @@ export class WebTabs implements TabHost {
     // 网页里的新窗口一律拒绝并提示；外部打开只由界面上的用户动作触发。
     wc.setWindowOpenHandler(({ url }) => {
       const target = checkWebUrl(url, { appOrigins });
-      // 保留当前页，告知用户；不让脚本弹窗自动启动外部应用。
-      if (target.ok) this.#notice(tab, 'popup');
+      // 保留当前页，告知用户；不让脚本弹窗自动启动外部应用。智能体的动作引出的由宿主记进结果（`popups`），不提示。
+      if (target.ok && ![...this.#popupListeners].some((listener) => listener(tab.id, target.url))) this.#notice(tab, 'popup');
       return { action: 'deny' };
     });
     // 网页自己发起的导航与重定向：主框架按规则判，拒绝时停下并推一条「被拒绝」状态。子框架交给请求拦截。

@@ -315,6 +315,27 @@ describe('网页标签表：智能体操作页面（§7）', () => {
     expect(free).toHaveBeenCalledOnce();
   });
 
+  it('动作期间另开的窗口照样不开：过了地址检查的交给宿主，认领了就不提示；没人认领照旧提示', () => {
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const user = invoke('create');
+    const uwc = env.views[1].webContents;
+    uwc.emit('dom-ready');
+    let claim = true;
+    const seen: [string, string][] = [];
+    tabs.onPopup((tab, url) => (seen.push([tab, url]), claim));
+    const open = (wc: any, url: string) => wc.setWindowOpenHandler.mock.lastCall[0]({ url });
+    expect(open(env.views[0].webContents, 'https://docs.example/a')).toEqual({ action: 'deny' });
+    expect(open(env.views[0].webContents, 'file:///etc/passwd')).toEqual({ action: 'deny' });
+    expect(seen).toEqual([[id, 'https://docs.example/a']]);
+    const notices = () => env.owner.webContents.send.mock.calls.filter((c: any[]) => c[1]?.notice?.kind === 'popup').length;
+    expect(open(uwc, 'https://docs.example/b')).toEqual({ action: 'deny' });
+    expect(notices()).toBe(0);
+    claim = false;
+    expect(open(uwc, 'https://docs.example/c')).toEqual({ action: 'deny' });
+    expect(notices()).toBe(1);
+    expect(seen.map(([tab]) => tab)).toEqual([id, user, user]);
+  });
+
   it('动作期间的下载由宿主认领，不交给系统浏览器；没人认领的照旧', async () => {
     const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
     const wc = env.views[0].webContents;

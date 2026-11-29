@@ -18,7 +18,12 @@ import { MAX_DIALOGS, dialogHandling, dialogRecord, isDialogType } from './actio
  *   用户的标签上那是用户自己的对话框，由用户回答。
  * - 选文件：动作期间开着 `Page.setInterceptFileChooserDialog`，原生的选文件窗口不弹，记成 `blocked`。
  * - 下载：网页标签表在动作期间不把下载交给系统浏览器，记成 `blocked`（`markDownload`）。
+ * - 另开窗口（`target="_blank"`、`window.open`）：网页标签照旧不开；动作期间网页标签表把过了 `checkWebUrl` 的地址交过来
+ *   （`markPopup`），不同的至多记 `MAX_POPUPS` 个，作为结果的 `popups`；也不发「拦下了弹窗」的提示。
  */
+
+/** 一个动作的结果里最多报几个另开窗口的地址（契约 `popups`）。 */
+export const MAX_POPUPS = 5;
 
 export interface DialogDebugger {
   on(event: 'message', listener: (event: unknown, method: string, params: Record<string, unknown>) => void): unknown;
@@ -39,6 +44,7 @@ export class ActionScope {
   readonly options: ScopeOptions;
   readonly dialogs: BrowserDialogRecord[] = [];
   blocked: 'file-chooser' | 'download' | null = null;
+  readonly popups: string[] = [];
 
   constructor(options: ScopeOptions) {
     this.options = options;
@@ -73,6 +79,14 @@ export class DialogWatch {
   markDownload(): boolean {
     if (!this.#scope) return false;
     this.#scope.blocked ??= 'download';
+    return true;
+  }
+
+  /** 页面想另开窗口：动作期间的记下（去重，至多 `MAX_POPUPS` 个），交回真（网页标签表就不再提示用户）。 */
+  markPopup(url: string): boolean {
+    const scope = this.#scope;
+    if (!scope) return false;
+    if (scope.popups.length < MAX_POPUPS && !scope.popups.includes(url)) scope.popups.push(url);
     return true;
   }
 

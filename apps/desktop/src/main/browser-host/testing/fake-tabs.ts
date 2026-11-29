@@ -205,6 +205,7 @@ export class FakeTabs implements TabHost {
   readonly #removed = new Set<(id: string) => void>();
   readonly #navigated = new Set<(id: string) => void>();
   readonly #download = new Set<(id: string) => boolean>();
+  readonly #popup = new Set<(id: string, url: string) => boolean>();
   /** `agentInput` 的调用（`[id, active]`）。 */
   readonly agentInputs: [string, boolean][] = [];
   now: () => number = Date.now;
@@ -318,6 +319,14 @@ export class FakeTabs implements TabHost {
   /** 像网页标签表那样报一次下载：交回有没有人认领。 */
   download(id: string): boolean {
     return [...this.#download].some((l) => l(id));
+  }
+  onPopup(listener: (id: string, url: string) => boolean): () => void {
+    this.#popup.add(listener);
+    return () => this.#popup.delete(listener);
+  }
+  /** 像网页标签表那样报一次另开窗口（地址当作已过 `checkWebUrl`）：交回有没有人认领。 */
+  popup(id: string, url: string): boolean {
+    return [...this.#popup].some((l) => l(id, url));
   }
   agentInput(id: string, active: boolean): void {
     this.agentInputs.push([id, active]);

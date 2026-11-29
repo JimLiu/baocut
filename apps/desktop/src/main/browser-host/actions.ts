@@ -127,6 +127,27 @@ export function parseKey(spec: string): KeyStroke | null {
   return null;
 }
 
+/**
+ * 剪贴板快捷键（Control 或 Meta 加 V、C、X，Shift+Insert；连同 Windows 上的 Control+Insert 复制与 Shift+Delete 剪切）：
+ * 一律不发。粘贴会把用户的剪贴板放进页面，智能体就读得到；复制、剪切会改掉用户的剪贴板。
+ */
+export function isClipboardShortcut(stroke: KeyStroke): boolean {
+  const mods = stroke.modifiers;
+  const ctrlOrMeta = mods.includes('control') || mods.includes('meta');
+  if (ctrlOrMeta && ['V', 'C', 'X'].includes(stroke.keyCode.toUpperCase())) return true;
+  if (stroke.keyCode === 'Insert' && (mods.includes('shift') || mods.includes('control'))) return true;
+  return stroke.keyCode === 'Delete' && mods.includes('shift');
+}
+
+const NAVIGATION_KEY_CODES = new Set(['Tab', 'Escape', 'Up', 'Down', 'Left', 'Right', 'Home', 'End', 'PageUp', 'PageDown']);
+
+/** 纯导航键：敏感输入框上只放这些（不带修饰键；Tab 可以带 Shift）。别的键、组合键一律不发。 */
+export function isNavigationKey(stroke: KeyStroke): boolean {
+  if (!NAVIGATION_KEY_CODES.has(stroke.keyCode)) return false;
+  if (stroke.modifiers.length === 0) return true;
+  return stroke.keyCode === 'Tab' && stroke.modifiers.length === 1 && stroke.modifiers[0] === 'shift';
+}
+
 // ---- 对话框 ----
 
 export type DialogType = BrowserDialogRecord['type'];
@@ -185,6 +206,9 @@ export interface PageFacts {
   editable: boolean;
   sensitive: boolean;
   disabled: boolean;
+  /** 搜索框（见 `BrowserElementFacts.search`）。无障碍角色 `searchbox` 由 `elementFacts` 补上。 */
+  search?: boolean;
+  expandable?: boolean;
   form?: { name: string; value: string; sensitive: boolean }[];
 }
 
@@ -207,6 +231,9 @@ export function elementFacts(page: PageFacts, ax: { role?: string; name?: string
   };
   if (page.type) facts.type = clipTo(page.type, 50);
   if (page.href) facts.href = clipTo(page.href, 8192);
+  // 搜索框只说可编辑的：页面里的判断（`type="search"`、`role="search"` 里的）加上无障碍角色 `searchbox`。
+  if (facts.editable && (page.search || ax.role === 'searchbox')) facts.search = true;
+  if (page.expandable) facts.expandable = true;
   if (Array.isArray(page.form)) {
     facts.form = page.form.slice(0, 20).map((field) => ({
       name: clipTo(field.name, 200),
@@ -294,6 +321,15 @@ export const FN_FACTS = `/*baocut:facts*/ function () {
   out.disabled = (typeof el.matches === 'function' && el.matches(':disabled')) || el.getAttribute('aria-disabled') === 'true';
   const form = el.form || (typeof el.closest === 'function' ? el.closest('form') : null);
   out.inForm = Boolean(form);
+  const roles = (node) => String((node && node.getAttribute && node.getAttribute('role')) || '').toLowerCase().split(/\\s+/);
+  if (out.editable) {
+    const inSearch = typeof el.closest === 'function' && Boolean(el.closest('[role~="search"], search'));
+    if ((tag === 'input' && out.type === 'search') || roles(el).includes('searchbox') || inSearch) out.search = true;
+  }
+  const expanded = el.getAttribute('aria-expanded');
+  const popup = el.getAttribute('aria-haspopup');
+  const summary = tag === 'summary' && el.parentElement && String(el.parentElement.localName).toLowerCase() === 'details';
+  if (expanded !== null || (popup !== null && popup.trim().toLowerCase() !== 'false') || summary) out.expandable = true;
   if (tag === 'button') {
     const raw = el.getAttribute('type');
     const declared = raw === null ? null : raw.trim().toLowerCase();

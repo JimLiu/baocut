@@ -33,6 +33,8 @@ export interface FakeElement {
   /** 页面把输入的值改掉（受控输入框不认）：给了就是回读到的值。 */
   overrideValue?: string;
   sensitive?: boolean;
+  search?: boolean;
+  expandable?: boolean;
   submits?: boolean;
   inForm?: boolean;
   href?: string;
@@ -225,6 +227,8 @@ export class FakeDom {
           editable: el.editable ?? false,
           sensitive: el.sensitive ?? false,
           disabled: el.enabled === false,
+          ...(el.search ? { search: true } : {}),
+          ...(el.expandable ? { expandable: true } : {}),
           ...(el.form ? { form: el.form } : {}),
         } satisfies PageFacts);
       case 'focus-end':
