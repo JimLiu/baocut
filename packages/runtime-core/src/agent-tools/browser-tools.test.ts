@@ -163,7 +163,7 @@ describe('browser_act', () => {
         { name: 'Title', value: 'Hello world', sensitive: false },
         { name: 'Password', value: '', sensitive: true },
       ] }),
-      e3: facts({ role: 'textbox', name: 'Password', tag: 'input', type: 'password', editable: true, sensitive: true, inForm: true }),
+      e3: facts({ role: 'textbox', name: ' Password \n', tag: 'input', type: 'password', editable: true, sensitive: true, inForm: true }),
       e4: facts({ role: 'textbox', name: 'Search', tag: 'input', type: 'text', editable: true }),
       e5: facts({ name: 'Next' }),
       e6: facts({ role: 'searchbox', name: 'Search videos', tag: 'input', type: 'search', editable: true, inForm: true, search: true }),
@@ -208,9 +208,11 @@ describe('browser_act', () => {
     expect(asked[0]!.summary).toBe(
       RcAgentTools.browserActSends({
         summary: RcAgentTools.browserActClick({ site: 'example.com', target: 'Publish' }),
-        fields: `Title: "Hello world"${sep}Password: •••`,
+        fields: [RcAgentTools.browserActField({ name: 'Title', value: 'Hello world' }).text, RcAgentTools.browserActFieldHidden({ name: 'Password' }).text].join(sep),
       }).text,
     );
+    // 字段的值用各语言自己的引号，不用直引号。
+    expect(asked[0]!.summary).not.toContain('"');
     // 一次同意只管这一个动作：同样的点击再问一次。
     await act({ kind: 'click', ref: 'e2' });
     expect(asked).toHaveLength(2);
@@ -241,6 +243,7 @@ describe('browser_act', () => {
     const { act, confirm, host } = await setup('fullAccess');
     const error = await act({ kind: 'type', ref: 'e3', text: 'hunter2' }).catch((e: unknown) => e as ToolError);
     expect(error).toMatchObject({ code: 'BROWSER_SENSITIVE_FIELD', extra: { retryable: false, next: expect.stringContaining('Ask the user') } });
+    expect((error as ToolError).message).toMatch(/^"Password" is a password/);
     host.focused = host.elements.e3!;
     await expect(act({ kind: 'press', key: 'a' })).rejects.toMatchObject({ code: 'BROWSER_SENSITIVE_FIELD' });
     expect(confirm).not.toHaveBeenCalled();

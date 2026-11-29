@@ -243,6 +243,11 @@ export function siteOf(url: string): string {
   }
 }
 
+/** 可访问名里的换行、连串空白与首尾空白收成一行。 */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 function clip(text: string, chars: number): string {
   const all = [...text];
   return all.length > chars ? `${all.slice(0, chars - 1).join('')}…` : text;
@@ -725,7 +730,8 @@ export class BrowserService {
     }
     const grade = gradeBrowserAction(action, facts, args.onDialog);
     if ('refused' in grade) {
-      throw browserError('BROWSER_SENSITIVE_FIELD', `${facts?.name ? `"${clip(facts.name, 80)}"` : 'This field'} is a password, one-time code or card field; the agent never types into it`, {
+      const name = oneLine(facts?.name ?? '');
+      throw browserError('BROWSER_SENSITIVE_FIELD', `${name ? `"${clip(name, 80)}"` : 'This field'} is a password, one-time code or card field; the agent never types into it`, {
         next: NEXT_SENSITIVE,
       });
     }
@@ -740,7 +746,7 @@ export class BrowserService {
       reason: grade.reason,
       ...(args.onDialog ? { onDialog: args.onDialog } : {}),
     });
-    const target = facts ? { role: facts.role, name: facts.name } : undefined;
+    const target = facts ? { role: facts.role, name: oneLine(facts.name) } : undefined;
     let done: BrowserHostResult<'act'>;
     try {
       done = await this.#onTab(record, conversationId, 'act', { tab: record.state.tab, action, ...(args.onDialog ? { onDialog: args.onDialog } : {}) });

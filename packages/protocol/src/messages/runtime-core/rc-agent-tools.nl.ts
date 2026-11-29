@@ -208,5 +208,7 @@ export const nl: RcAgentToolsMessages = {
   browserActReload: (p) => `De pagina op ${p.site} opnieuw laden`,
   browserActWait: (p) => `Op ${p.site} op de pagina wachten`,
   browserActSends: (p) => `${p.summary}. Dit verstuurt: ${p.fields}`,
+  browserActField: (p) => `${p.name}: ‘${p.value}’`,
+  browserActFieldHidden: (p) => `${p.name}: •••`,
   browserActAcceptDialog: (p) => `${p.summary}, en de bevestiging van de pagina accepteren`,
 };

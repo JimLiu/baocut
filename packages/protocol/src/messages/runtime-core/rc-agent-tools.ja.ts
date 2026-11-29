@@ -185,5 +185,7 @@ export const ja: RcAgentToolsMessages = {
   browserActReload: (p) => `${p.site} のページを再読み込み`,
   browserActWait: (p) => `${p.site} でページを待つ`,
   browserActSends: (p) => `${p.summary}。送信される内容：${p.fields}`,
+  browserActField: (p) => `${p.name}：「${p.value}」`,
+  browserActFieldHidden: (p) => `${p.name}：•••`,
   browserActAcceptDialog: (p) => `${p.summary}。ページの確認ダイアログも承認する`,
 };

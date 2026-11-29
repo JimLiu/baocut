@@ -200,7 +200,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
       'New windows never open: when a click or script tries to open a new window or tab, the address is listed in popups instead; go there with navigate or browser_open if you need it. Dialogs never block: alert is accepted; confirm, prompt and leave-page dialogs are dismissed. Every dialog that opened is listed in dialogs. To accept one, repeat the action that opened it with onDialog: "accept".',
       'Ordinary actions are navigating, scrolling, waiting, links, checkboxes, radios, selects, tabs, expand or collapse controls, more and next-page buttons, and typing into ordinary fields. Submitting is different and asks the user every time (refused in plan mode): submit buttons, type with submit or Enter in a field (search boxes aside, see below), buttons like send, post, pay, buy, delete, agree, sign in or sign up, any button whose purpose is unclear, and onDialog: "accept". The user sees the site, the action, the element and the form fields being sent. Searching is ordinary: type with submit, or Enter, in a search box whose form has no other filled field does not ask. Clipboard shortcuts are refused.',
       'Passwords, one-time codes and card numbers are never typed: BROWSER_SENSITIVE_FIELD. Ask the user to type it in the tab themselves, then continue.',
-      'The result has ok, tab, url, title, target (role and name of the element), dialogs, popups, snapshot (when asked; snapshotError when only the snapshot failed) and barrier. ok is false when a barrier stopped the action. Barriers: login: the page wants a sign-in; ask the user to sign in in that tab. human-verification: nothing was done; ask the user to complete the check, then continue. user-control: the user took over this tab; stop using it until they hand it back (ask with conversations_ask if you need to wait). blocked: the page wanted a file chooser or a download, which you cannot do; tell the user. crashed: reload or open the page again.',
+      'The result has ok, tab, url, title, target (role and name of the element), dialogs, popups, snapshot (when asked; snapshotError when only the snapshot failed) and barrier. ok is false when a barrier stopped the action. Barriers: login: the page wants a sign-in; ask the user to sign in in that tab. human-verification: nothing was done; ask the user to complete the check, then continue. user-control: the user took over this tab; stop using it until they hand it back (ask with conversations_ask if you need to wait). After a hand-back the user may have changed the page: take a new snapshot before acting. blocked: the page wanted a file chooser or a download, which you cannot do; tell the user. crashed: reload or open the page again.',
       MATERIAL,
     ].join('\n'),
     annotations: { openWorldHint: true, destructiveHint: true },
@@ -289,7 +289,10 @@ function clip(text: string, chars: number): string {
 
 /** 审批摘要里要交出去的字段：名字与截短的值，敏感字段只写名字；最多 8 个，多的记个数。 */
 function formFields(form: NonNullable<BrowserActPlan['facts']>['form'], separator: string): string {
-  const fields = (form ?? []).map((f) => `${clip(f.name, 40) || '?'}: ${f.sensitive ? '•••' : `"${clip(f.value, 40)}"`}`);
+  const fields = (form ?? []).map((f) => {
+    const name = clip(f.name, 40) || '?';
+    return (f.sensitive ? RcAgentTools.browserActFieldHidden({ name }) : RcAgentTools.browserActField({ name, value: clip(f.value, 40) })).text;
+  });
   const shown = fields.slice(0, 8);
   return fields.length > shown.length ? `${shown.join(separator)}${separator}(+${fields.length - shown.length})` : shown.join(separator);
 }

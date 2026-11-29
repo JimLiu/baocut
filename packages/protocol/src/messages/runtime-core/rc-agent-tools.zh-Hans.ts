@@ -175,5 +175,7 @@ export const zhHans: RcAgentToolsMessages = {
   browserActReload: (p) => `重新载入 ${p.site} 上的页面`,
   browserActWait: (p) => `在 ${p.site} 上等页面`,
   browserActSends: (p) => `${p.summary}。会交出去：${p.fields}`,
+  browserActField: (p) => `${p.name}：「${p.value}」`,
+  browserActFieldHidden: (p) => `${p.name}：•••`,
   browserActAcceptDialog: (p) => `${p.summary}，并确定页面弹出的确认`,
 };

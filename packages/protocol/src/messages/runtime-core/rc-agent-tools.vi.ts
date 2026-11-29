@@ -65,5 +65,7 @@ instructionsNotSet: 'Chưa đặt hướng dẫn phiên: thứ tự lắp ráp R
   browserActReload: (p) => `Tải lại trang trên ${p.site}`,
   browserActWait: (p) => `Chờ trang trên ${p.site}`,
   browserActSends: (p) => `${p.summary}. Sẽ gửi đi: ${p.fields}`,
+  browserActField: (p) => `${p.name}: “${p.value}”`,
+  browserActFieldHidden: (p) => `${p.name}: •••`,
   browserActAcceptDialog: (p) => `${p.summary}, và chấp nhận xác nhận mà trang yêu cầu`,
 };

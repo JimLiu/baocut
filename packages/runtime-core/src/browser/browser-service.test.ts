@@ -671,10 +671,10 @@ describe('BrowserService', () => {
 
     it('页面想开的新窗口没开，地址放在 popups 里；没有就不带', async () => {
       host.attach();
-      host.elements = { e1: { ...link, name: 'Open in new tab' } };
+      host.elements = { e1: { ...link, name: ' Open in\n new tab ' } };
       const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
       host.popups = ['https://example.org/new'];
-      expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, allow)).toMatchObject({ ok: true, popups: ['https://example.org/new'] });
+      expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, allow)).toMatchObject({ ok: true, target: { name: 'Open in new tab' }, popups: ['https://example.org/new'] });
       host.popups = [];
       expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, allow)).not.toHaveProperty('popups');
     });

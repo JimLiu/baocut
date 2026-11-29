@@ -179,5 +179,7 @@ export const zhHant: RcAgentToolsMessages = {
   browserActReload: (p) => `重新載入 ${p.site} 上的頁面`,
   browserActWait: (p) => `在 ${p.site} 上等待頁面`,
   browserActSends: (p) => `${p.summary}。會送出：${p.fields}`,
+  browserActField: (p) => `${p.name}：「${p.value}」`,
+  browserActFieldHidden: (p) => `${p.name}：•••`,
   browserActAcceptDialog: (p) => `${p.summary}，並確定頁面跳出的確認`,
 };

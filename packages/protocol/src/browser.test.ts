@@ -40,6 +40,7 @@ describe('browserToolCallInfo', () => {
     expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'click', ref: 'e3' }, result)).toEqual({
       type: 'browser',
       op: 'act',
+      url: 'https://example.com/',
       tab: 'web_1',
       kind: 'click',
       target: 'Search now',
@@ -48,6 +49,11 @@ describe('browserToolCallInfo', () => {
     const long = browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'click' }, { target: { role: 'link', name: 'x'.repeat(200) } })!;
     expect([...long.target!].length).toBe(80);
     expect(long.target!.endsWith('…')).toBe(true);
+    // 地址：navigate 用输入的，别的用结果里的；wait 的 url 是要等的字符，不当地址。
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'navigate', url: 'https://example.org/next' }, { url: 'https://example.org/next?redirected' })).toMatchObject({ url: 'https://example.org/next' });
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'scroll', dy: 300 }, { url: 'https://example.com/a' })).toMatchObject({ url: 'https://example.com/a' });
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'wait', url: '/done' }, { url: 'https://example.com/done' })).toMatchObject({ url: 'https://example.com/done' });
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'wait', url: '/done' })).not.toHaveProperty('url');
     // 不认识的 kind 不报；别的工具的结果里的 target 不当成这一步的。
     expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'drag' })).toEqual({ type: 'browser', op: 'act', tab: 'web_1' });
     expect(browserToolCallInfo('browser_snapshot', { tab: 'web_1', kind: 'click' }, { target: { role: 'link', name: 'x' } })).toEqual({ type: 'browser', op: 'snapshot', tab: 'web_1' });

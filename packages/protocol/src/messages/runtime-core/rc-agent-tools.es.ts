@@ -107,5 +107,7 @@ export const es: RcAgentToolsMessages = {
   browserActReload: (p) => `Recargar la página en ${p.site}`,
   browserActWait: (p) => `Esperar a la página en ${p.site}`,
   browserActSends: (p) => `${p.summary}. Esto envía: ${p.fields}`,
+  browserActField: (p) => `${p.name}: «${p.value}»`,
+  browserActFieldHidden: (p) => `${p.name}: •••`,
   browserActAcceptDialog: (p) => `${p.summary}, y aceptar la confirmación que pide la página`,
 };

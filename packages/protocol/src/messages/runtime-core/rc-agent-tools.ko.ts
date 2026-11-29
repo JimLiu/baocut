@@ -179,5 +179,7 @@ export const ko: RcAgentToolsMessages = {
   browserActReload: (p) => `${p.site}의 페이지 새로 고침`,
   browserActWait: (p) => `${p.site}에서 페이지 기다리기`,
   browserActSends: (p) => `${p.summary}. 보내는 내용: ${p.fields}`,
+  browserActField: (p) => `${p.name}: “${p.value}”`,
+  browserActFieldHidden: (p) => `${p.name}: •••`,
   browserActAcceptDialog: (p) => `${p.summary}, 페이지의 확인 창도 수락`,
 };

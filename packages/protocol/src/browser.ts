@@ -345,8 +345,14 @@ export function browserToolCallInfo(tool: string, input: unknown, result?: unkno
   const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
   const op = tool.slice('browser_'.length);
-  const url = text(args.url) ?? (Array.isArray(args.urls) ? text(args.urls[0]) : undefined);
   const facts = toolResultObject(result);
+  // `browser_act` 的地址是动作所在的页面：`navigate` 用输入里的地址，别的取结果里的（`wait` 的 `url` 是要等的一段字符，不是地址）。
+  const url =
+    op === 'act'
+      ? args.kind === 'navigate'
+        ? (text(args.url) ?? text(facts?.url))
+        : text(facts?.url)
+      : (text(args.url) ?? (Array.isArray(args.urls) ? text(args.urls[0]) : undefined));
   const tab = text(args.tab) ?? (op === 'open' ? text(facts?.tab) : undefined);
   const barrier = facts ? resultBarrier(facts) : undefined;
   const kind = op === 'act' && (BROWSER_ACTION_KINDS as readonly unknown[]).includes(args.kind) ? (args.kind as BrowserActionKind) : undefined;

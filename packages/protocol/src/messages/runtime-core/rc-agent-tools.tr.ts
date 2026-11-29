@@ -66,5 +66,7 @@ instructionsNotSet: 'Oturum yönergeleri ayarlanmadı: Runtime birleştirme sır
   browserActReload: (p) => `${p.site} üzerindeki sayfayı yeniden yükle`,
   browserActWait: (p) => `${p.site} üzerinde sayfayı bekle`,
   browserActSends: (p) => `${p.summary}. Gönderilecekler: ${p.fields}`,
+  browserActField: (p) => `${p.name}: “${p.value}”`,
+  browserActFieldHidden: (p) => `${p.name}: •••`,
   browserActAcceptDialog: (p) => `${p.summary} ve sayfanın istediği onayı kabul et`,
 };

@@ -206,5 +206,7 @@ export const ptBR: RcAgentToolsMessages = {
   browserActReload: (p) => `Recarregar a página em ${p.site}`,
   browserActWait: (p) => `Esperar a página em ${p.site}`,
   browserActSends: (p) => `${p.summary}. Isto envia: ${p.fields}`,
+  browserActField: (p) => `${p.name}: “${p.value}”`,
+  browserActFieldHidden: (p) => `${p.name}: •••`,
   browserActAcceptDialog: (p) => `${p.summary}, e aceitar a confirmação que a página pede`,
 };
