@@ -113,6 +113,15 @@ interface TabRecord {
   sharedWith: Set<Id>;
   busy: number;
   idle: ReturnType<typeof setTimeout> | null;
+  /** 用户接管了（§9「提示条与接管」）：智能体的调用不问宿主，带 `barrier: 'user-control'` 回去。 */
+  userControl: boolean;
+}
+
+/** 标签在用户手里：`#onTab` 抛出、接管时没回答的请求以它结束，各个工具方法把它换成带 `barrier: 'user-control'` 的结果。 */
+class UserControl extends Error {
+  constructor() {
+    super('The user took over this tab');
+  }
 }
 
 interface HostRecord {
@@ -352,10 +361,43 @@ export class BrowserService {
     return { tab: this.#view(record) };
   }
 
-  /** `browser.revoke`：收回。之后这条会话的调用回 `BROWSER_TAB_NOT_FOUND`。 */
+  /** `browser.revoke`：收回。之后这条会话的调用回 `BROWSER_TAB_NOT_FOUND`；再没有会话够得着它时接管随之清掉。 */
   revoke(tabId: string, conversationId: Id): { tab: BrowserTabView } {
     const record = this.#userTab(tabId);
-    if (record.sharedWith.delete(conversationId)) this.#publishTab(record);
+    if (record.sharedWith.delete(conversationId)) {
+      this.#dropUnreachableControl(record);
+      this.#publishTab(record);
+    }
+    return { tab: this.#view(record) };
+  }
+
+  /**
+   * `browser.takeover`：用户按了「停止」（§9）。只对智能体够得着的标签（智能体开的、交给了会话的），别的 `not-found`。
+   * 这个标签上没回答的智能体请求以 `user-control` 结束（结果照常回，带 `barrier`），宿主收到 `cancel`；关标签的请求照常等。
+   */
+  takeover(tabId: string): { tab: BrowserTabView } {
+    const record = this.#reachableTab(tabId);
+    if (!record.userControl) {
+      record.userControl = true;
+      for (const [id, pending] of [...this.#pending]) {
+        if (pending.request.op === 'close' || pending.request.op === 'open') continue;
+        if ((pending.request.args as { tab?: string }).tab !== tabId) continue;
+        this.#settle(id);
+        this.#hosts.get(pending.hostId)?.topic.publish({ type: 'cancel', id });
+        pending.reject(new UserControl());
+      }
+      this.#publishTab(record);
+    }
+    return { tab: this.#view(record) };
+  }
+
+  /** `browser.handback`：交还给智能体。 */
+  handback(tabId: string): { tab: BrowserTabView } {
+    const record = this.#reachableTab(tabId);
+    if (record.userControl) {
+      record.userControl = false;
+      this.#publishTab(record);
+    }
     return { tab: this.#view(record) };
   }
 
@@ -405,6 +447,7 @@ export class BrowserService {
           );
         }
       } else if (record.sharedWith.delete(conversationId)) {
+        this.#dropUnreachableControl(record);
         this.#publishTab(record);
       }
     }
@@ -461,8 +504,14 @@ export class BrowserService {
     const budget = { bytes: BROWSER_LIMITS.callBytes };
     if (args.tab !== undefined) {
       const record = this.#visibleTab(conversationId, args.tab);
-      const raw = await this.#onTab(record, conversationId, 'read', { tab: record.state.tab });
-      return { pages: [{ tab: record.state.tab, ...this.#page(raw, offset, chars, budget) }] };
+      try {
+        const raw = await this.#onTab(record, conversationId, 'read', { tab: record.state.tab });
+        return { pages: [{ tab: record.state.tab, ...this.#page(raw, offset, chars, budget) }] };
+      } catch (error) {
+        if (!(error instanceof UserControl)) throw error;
+        const { url, title } = record.state;
+        return { pages: [{ tab: record.state.tab, url, title, text: '', offset, totalChars: 0, barrier: 'user-control', source: { kind: 'web', url } }] };
+      }
     }
     const urls = args.urls ?? (args.url !== undefined ? [args.url] : []);
     if (urls.length === 0) throw new ToolError('INVALID_ARGUMENT', 'Give url, urls or tab');
@@ -527,7 +576,13 @@ export class BrowserService {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, args.tab);
     const mode = args.mode ?? 'interactive';
-    const raw = await this.#onTab(record, conversationId, 'snapshot', { tab: record.state.tab, mode, ...(args.frame ? { frame: args.frame } : {}) });
+    let raw: BrowserHostResult<'snapshot'>;
+    try {
+      raw = await this.#onTab(record, conversationId, 'snapshot', { tab: record.state.tab, mode, ...(args.frame ? { frame: args.frame } : {}) });
+    } catch (error) {
+      if (!(error instanceof UserControl)) throw error;
+      return { ...this.#controlled(record), mode, text: '', truncated: false };
+    }
     const limit = BROWSER_LIMITS.snapshotChars[mode];
     const end = sliceText(raw.text, 0, limit, BROWSER_LIMITS.callBytes);
     const cut = end < raw.text.length;
@@ -550,7 +605,13 @@ export class BrowserService {
   async screenshot(conversationId: Id, args: { tab: string; ref?: string }, root: string): Promise<Record<string, unknown>> {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, args.tab);
-    const raw = await this.#onTab(record, conversationId, 'screenshot', { tab: record.state.tab, ...(args.ref ? { ref: args.ref } : {}) });
+    let raw: BrowserHostResult<'screenshot'>;
+    try {
+      raw = await this.#onTab(record, conversationId, 'screenshot', { tab: record.state.tab, ...(args.ref ? { ref: args.ref } : {}) });
+    } catch (error) {
+      if (!(error instanceof UserControl)) throw error;
+      return this.#controlled(record);
+    }
     const data = Buffer.from(raw.data, 'base64');
     if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8 || data[2] !== 0xff) {
       throw new ToolError('INTERNAL', 'The browser host did not send a JPEG image', { retryable: false });
@@ -567,13 +628,17 @@ export class BrowserService {
     return { tab: record.state.tab, file, width: raw.width, height: raw.height, source: { kind: 'web', url: record.state.url } };
   }
 
-  /** `browser_close`：只关这条会话自己开的标签；用户交来的用 `browser.revoke` 由用户收回。 */
-  async closeTab(conversationId: Id, tabId: string): Promise<{ ok: true; tab: string }> {
+  /**
+   * `browser_close`：只关这条会话自己开的标签；用户交来的用 `browser.revoke` 由用户收回。用户接管着的标签不关（不从用户手里
+   * 拿走页面）：回 `ok: false` 带 `barrier: 'user-control'`。
+   */
+  async closeTab(conversationId: Id, tabId: string): Promise<Record<string, unknown>> {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, tabId);
     if (!this.#ownedBy(record, conversationId)) {
       throw new ToolError('FORBIDDEN', 'This tab belongs to the user; only tabs this conversation opened can be closed', { retryable: false });
     }
+    if (record.userControl) return { ok: false, tab: tabId, barrier: 'user-control' };
     await this.#closeOnHost(record, conversationId);
     return { ok: true, tab: tabId };
   }
@@ -661,7 +726,8 @@ export class BrowserService {
   }
 
   #agentTab(record: TabRecord, conversationId: Id): AgentBrowserTab {
-    const { tab, url, title, loading, barrier } = record.state;
+    const { tab, url, title, loading } = record.state;
+    const barrier = record.userControl ? 'user-control' : record.state.barrier;
     return {
       tab,
       url,
@@ -679,7 +745,28 @@ export class BrowserService {
       sharedWith: [...record.sharedWith],
       available: record.hostId !== null && this.#hosts.has(record.hostId),
       busy: record.busy > 0,
+      ...(record.userControl ? { control: 'user' as const } : {}),
     };
+  }
+
+  /** 用户接管着的标签上，智能体的调用拿到的结果（不问宿主）。 */
+  #controlled(record: TabRecord): { tab: string; url: string; title: string; barrier: 'user-control'; source: WebSource } {
+    const { tab, url, title } = record.state;
+    return { tab, url, title, barrier: 'user-control', source: { kind: 'web', url } };
+  }
+
+  /** 接管与交还的对象：智能体够得着的标签（智能体开的，或交给了至少一条会话的用户标签）。 */
+  #reachableTab(tabId: string): TabRecord {
+    const record = this.#tabs.get(tabId);
+    if (!record || record.ephemeral || (record.state.owner === 'user' && record.sharedWith.size === 0)) {
+      throw new RpcError('not-found', `No browser tab ${tabId} that an agent can reach`, { code: 'BROWSER_TAB_NOT_FOUND' });
+    }
+    return record;
+  }
+
+  /** 再没有会话够得着的用户标签，接管没有意义：清掉。 */
+  #dropUnreachableControl(record: TabRecord): void {
+    if (record.state.owner === 'user' && record.sharedWith.size === 0) record.userControl = false;
   }
 
   #upsertTab(hostId: string, state: BrowserTabState, ephemeral: boolean): TabRecord {
@@ -688,7 +775,7 @@ export class BrowserService {
       record.state = state;
       record.hostId = hostId;
     } else {
-      record = { state, hostId, ephemeral: ephemeral || state.ephemeral === true, sharedWith: new Set(), busy: 0, idle: null };
+      record = { state, hostId, ephemeral: ephemeral || state.ephemeral === true, sharedWith: new Set(), busy: 0, idle: null, userControl: false };
       this.#tabs.set(state.tab, record);
     }
     // 交给会话只对用户开的标签有意义。
@@ -782,6 +869,8 @@ export class BrowserService {
   /** 在一个标签上派一条请求：托管它的宿主不在时 `BROWSER_NO_HOST`；进行中标签带 `busy`。 */
   async #onTab<O extends BrowserHostOp>(record: TabRecord, conversationId: Id, op: O, args: BrowserHostArgs<O>): Promise<BrowserHostResult<O>> {
     const host = record.hostId !== null ? this.#hosts.get(record.hostId) : undefined;
+    // 用户接管着：除了关标签（收尾），都不问宿主。
+    if (record.userControl && op !== 'close') throw new UserControl();
     if (!host || host.subscribers === 0) {
       throw browserError('BROWSER_NO_HOST', `Browser tab ${record.state.tab} is not available right now: the desktop app is not connected`, { next: NEXT_NO_HOST });
     }

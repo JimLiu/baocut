@@ -308,7 +308,8 @@ export const BROWSER_LIMITS = {
 
 /**
  * `ToolCallInfo` 的 `browser` 一种：`op` 是工具名去掉 `browser_` 前缀。
- * 完成后从结果补上：`barrier` 是结果里报的挡路原因（`browser_read` 多个页面时取第一个带的），`browser_open` 的 `tab` 是开出来的标签。
+ * 完成后从结果补上：`barrier` 是结果里报的挡路原因（`browser_read` 多个页面时取第一个带的），`browser_open` 的 `tab` 是开出来的标签，
+ * `browser_act` 的 `target` 是动了的元素的简称（结果里 `target` 的角色与名字，最多 80 字符）。`kind` 是 `browser_act` 参数里的动作。
  */
 export interface BrowserToolCallInfo {
   type: 'browser';
@@ -316,7 +317,12 @@ export interface BrowserToolCallInfo {
   url?: string;
   tab?: string;
   barrier?: BrowserBarrier;
+  kind?: BrowserActionKind;
+  target?: string;
 }
+
+/** 步骤行里 `target` 的上限（字符）。 */
+export const BROWSER_TARGET_CHARS = 80;
 
 /**
  * 从工具名、参数与结果得出步骤行的事实（各 Driver 共用）：`tool` 是 BaoCut 工具名（`browser_read`），不是 `browser_*` 时为 undefined。
@@ -332,7 +338,27 @@ export function browserToolCallInfo(tool: string, input: unknown, result?: unkno
   const facts = toolResultObject(result);
   const tab = text(args.tab) ?? (op === 'open' ? text(facts?.tab) : undefined);
   const barrier = facts ? resultBarrier(facts) : undefined;
-  return { type: 'browser', op, ...(url ? { url } : {}), ...(tab ? { tab } : {}), ...(barrier ? { barrier } : {}) };
+  const kind = op === 'act' && (BROWSER_ACTION_KINDS as readonly unknown[]).includes(args.kind) ? (args.kind as BrowserActionKind) : undefined;
+  const target = op === 'act' ? resultTarget(facts?.target) : undefined;
+  return {
+    type: 'browser',
+    op,
+    ...(url ? { url } : {}),
+    ...(tab ? { tab } : {}),
+    ...(barrier ? { barrier } : {}),
+    ...(kind ? { kind } : {}),
+    ...(target ? { target } : {}),
+  };
+}
+
+/** `browser_act` 结果里的 `target`（`{ role, name }`）写成一句简称：有名字用名字，没有用角色；截到 `BROWSER_TARGET_CHARS`。 */
+function resultTarget(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { role, name } = value as Record<string, unknown>;
+  const label = (typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '') || (typeof role === 'string' ? role.trim() : '');
+  if (!label) return undefined;
+  const chars = [...label];
+  return chars.length > BROWSER_TARGET_CHARS ? `${chars.slice(0, BROWSER_TARGET_CHARS - 1).join('')}…` : label;
 }
 
 function isBarrier(value: unknown): value is BrowserBarrier {
@@ -385,6 +411,9 @@ function toolResultObject(result: unknown, depth = 0): Record<string, unknown> |
  * - `browserHost.report`：标签的变化。
  * - `browser.tabs`：界面能看到的标签（同 `browser` 主题的快照）。
  * - `browser.share` / `browser.revoke`：把用户开的标签交给一条会话、收回（§4「交给会话」）。
+ * - `browser.takeover` / `browser.handback`：用户按「停止」接管一个智能体够得着的标签（智能体开的，或交给了会话的）、交还（§9
+ *   「提示条与接管」）。接管时这个标签上没回答的智能体请求带着 `barrier: 'user-control'` 结束、宿主收到 `cancel`；交还之前
+ *   智能体对它的调用都不问宿主、这样回。收回、标签没了、会话删了都清掉接管。别的标签回 `not-found`。
  */
 export interface BrowserRpcMethods {
   'browserHost.attach': { params: { capabilities: BrowserHostCapabilities; tabs: BrowserTabState[] }; result: { hostId: string } };
@@ -396,4 +425,6 @@ export interface BrowserRpcMethods {
   'browser.tabs': { params: Record<string, never>; result: BrowserSnapshot };
   'browser.share': { params: { tab: string; conversationId: Id }; result: { tab: BrowserTabView } };
   'browser.revoke': { params: { tab: string; conversationId: Id }; result: { tab: BrowserTabView } };
+  'browser.takeover': { params: { tab: string }; result: { tab: BrowserTabView } };
+  'browser.handback': { params: { tab: string }; result: { tab: BrowserTabView } };
 }

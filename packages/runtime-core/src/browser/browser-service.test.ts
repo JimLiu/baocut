@@ -570,4 +570,71 @@ describe('BrowserService', () => {
       }
     });
   });
+  describe('接管', () => {
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+
+    it('接管：没回答的调用带着 user-control 照常结束、宿主收到 cancel；之后不问宿主，交还后照常', async () => {
+      host.attach();
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      host.handlers.snapshot = () => 'hang';
+      const pending = browser.snapshotOf('conv_a', { tab: opened.tab });
+      for (let i = 0; i < 10 && !host.ops().includes('snapshot'); i++) await tick();
+      const request = host.requests.find((r) => r.op === 'snapshot')!;
+
+      const events: BrowserEvent[] = [];
+      browser.topic.subscribe(undefined, (e) => events.push(e.event));
+      expect(browser.takeover(opened.tab).tab).toMatchObject({ tab: opened.tab, control: 'user' });
+      expect(await pending).toMatchObject({ tab: opened.tab, barrier: 'user-control', text: '' });
+      expect(host.cancelled).toEqual([request.id]);
+      expect(events.some((e) => e.type === 'tab' && e.tab.control === 'user')).toBe(true);
+
+      const before = host.requests.length;
+      expect((await browser.read('conv_a', { tab: opened.tab })).pages[0]).toMatchObject({ barrier: 'user-control', text: '' });
+      expect(await browser.snapshotOf('conv_a', { tab: opened.tab })).toMatchObject({ barrier: 'user-control' });
+      expect(await browser.screenshot('conv_a', { tab: opened.tab }, os.tmpdir())).toMatchObject({ barrier: 'user-control' });
+      expect(await browser.closeTab('conv_a', opened.tab)).toEqual({ ok: false, tab: opened.tab, barrier: 'user-control' });
+      expect(browser.tabs('conv_a').tabs[0]).toMatchObject({ tab: opened.tab, barrier: 'user-control' });
+      expect(host.requests.length).toBe(before);
+
+      expect(browser.handback(opened.tab).tab.control).toBeUndefined();
+      delete host.handlers.snapshot;
+      expect(await browser.snapshotOf('conv_a', { tab: opened.tab })).not.toHaveProperty('barrier');
+    });
+
+    it('只接管智能体够得着的标签：没交出去的用户标签与不存在的回 not-found；收回、会话删掉清掉接管', async () => {
+      host.attach();
+      host.userTab('web_user1');
+      expect(() => browser.takeover('web_user1')).toThrow(expect.objectContaining({ code: 'not-found' }));
+      expect(() => browser.takeover('web_nope')).toThrow(expect.objectContaining({ code: 'not-found' }));
+
+      browser.share('web_user1', 'conv_a');
+      browser.takeover('web_user1');
+      expect(browser.revoke('web_user1', 'conv_a').tab.control).toBeUndefined();
+
+      browser.share('web_user1', 'conv_a');
+      browser.share('web_user1', 'conv_b');
+      browser.takeover('web_user1');
+      browser.conversationRemoved('conv_a');
+      // 还交给了 conv_b：接管留着。
+      expect(browser.snapshot().tabs[0]).toMatchObject({ tab: 'web_user1', control: 'user' });
+      browser.conversationRemoved('conv_b');
+      expect(browser.snapshot().tabs[0]!.control).toBeUndefined();
+      browser.share('web_user1', 'conv_c');
+      expect((await browser.read('conv_c', { tab: 'web_user1' })).pages[0]).not.toHaveProperty('barrier');
+    });
+
+    it('接管不碰别的标签与关标签的请求', async () => {
+      host.attach();
+      const a = (await browser.open('conv_a', { url: 'https://example.com/a' })) as { tab: string };
+      const b = (await browser.open('conv_a', { url: 'https://example.com/b' })) as { tab: string };
+      host.handlers.read = () => 'hang';
+      const other = browser.read('conv_a', { tab: b.tab }).catch((e: unknown) => e);
+      for (let i = 0; i < 10 && !host.ops().includes('read'); i++) await tick();
+      browser.takeover(a.tab);
+      expect(host.cancelled).toEqual([]);
+      const read = host.requests.find((r) => r.op === 'read')!;
+      browser.respond(host.id, { id: read.id, result: { url: 'https://example.com/b', title: 'B', text: 'still here' } });
+      expect(await other).toMatchObject({ pages: [{ text: 'still here' }] });
+    });
+  });
 });

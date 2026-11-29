@@ -49,6 +49,8 @@ export const BROWSER_PARAM_SCHEMAS = {
   'browser.tabs': z.object({}).strict(),
   'browser.share': z.object({ tab: tabId, conversationId: id }).strict(),
   'browser.revoke': z.object({ tab: tabId, conversationId: id }).strict(),
+  'browser.takeover': z.object({ tab: tabId }).strict(),
+  'browser.handback': z.object({ tab: tabId }).strict(),
 };
 
 /** 宿主回答的结果按请求种类的校验：宿主是本机的桌面主进程，但结果会进模型的上下文与磁盘，形状不对就当宿主出错。 */

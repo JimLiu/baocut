@@ -94,6 +94,8 @@ describe('浏览器宿主通道（经网关）', () => {
     expect(await cli.call('subscribe', { topic: 'browser' })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
     expect(await cli.call('browser.tabs', {})).toMatchObject({ ok: false, error: { code: 'forbidden' } });
     expect(await cli.call('browser.share', { tab: 'web_x', conversationId: 'conv_a' })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
+    expect(await cli.call('browser.takeover', { tab: 'web_x' })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
+    expect(await cli.call('browser.handback', { tab: 'web_x' })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
     const ui = await client(endpoint, 'desktop');
     expect(await ui.call('subscribe', { topic: 'browser' })).toMatchObject({ ok: true, result: { snapshot: { hosts: 1, tabs: [] } } });
 
@@ -105,6 +107,9 @@ describe('浏览器宿主通道（经网关）', () => {
     expect(await opening).toMatchObject({ tab: 'web_t1' });
     // UI 主题收到了标签；别的桌面连接收不到宿主请求。
     await ui.until((f) => f.type === 'event' && f.topic === 'browser');
+    expect(await ui.call('browser.takeover', { tab: 'web_t1' })).toMatchObject({ ok: true, result: { tab: { tab: 'web_t1', control: 'user' } } });
+    expect(await ui.call('browser.handback', { tab: 'web_t1' })).toMatchObject({ ok: true, result: { tab: { tab: 'web_t1' } } });
+    expect(await ui.call('browser.takeover', { tab: 'web_nope' })).toMatchObject({ ok: false, error: { code: 'not-found' } });
     expect(bystander.events('browser-host')).toEqual([]);
     expect(await bystander.call('browserHost.respond', { id: request.request.id, result: { tab } })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
 

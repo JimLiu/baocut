@@ -35,6 +35,24 @@ describe('browserToolCallInfo', () => {
     });
   });
 
+  it('browser_act：kind 取自参数，target 取自结果（名字优先，没有用角色，最多 80 字符）', () => {
+    const result = { ok: true, tab: 'web_1', url: 'https://example.com/', target: { role: 'button', name: ' Search \n now ' } };
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'click', ref: 'e3' }, result)).toEqual({
+      type: 'browser',
+      op: 'act',
+      tab: 'web_1',
+      kind: 'click',
+      target: 'Search now',
+    });
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'press', key: 'Enter' }, { target: { role: 'textbox', name: '' } })).toMatchObject({ target: 'textbox' });
+    const long = browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'click' }, { target: { role: 'link', name: 'x'.repeat(200) } })!;
+    expect([...long.target!].length).toBe(80);
+    expect(long.target!.endsWith('…')).toBe(true);
+    // 不认识的 kind 不报；别的工具的结果里的 target 不当成这一步的。
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'drag' })).toEqual({ type: 'browser', op: 'act', tab: 'web_1' });
+    expect(browserToolCallInfo('browser_snapshot', { tab: 'web_1', kind: 'click' }, { target: { role: 'link', name: 'x' } })).toEqual({ type: 'browser', op: 'snapshot', tab: 'web_1' });
+  });
+
   it('结果解析不了、barrier 不认识时当没有结果', () => {
     const plain = { type: 'browser', op: 'open', url: 'https://example.com/' };
     expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, '…\n{"tab":"web_9"}')).toEqual(plain);
