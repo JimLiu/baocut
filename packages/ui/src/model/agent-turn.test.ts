@@ -248,6 +248,9 @@ describe('步骤行的元数据', () => {
     expect(meta({ type: 'fetch', url: 'u', status: 404 })).toEqual([{ text: 'HTTP 404', code: true }]);
     expect(meta({ type: 'fetch', url: 'u', status: 200 })).toEqual([]);
     expect(meta({ type: 'subAgent', agentType: 'Explore' })).toEqual([{ text: 'Explore', code: true }]);
+    expect(meta({ type: 'browser', op: 'act', barrier: 'blocked' })).toEqual([{ text: '被拦下了' }]);
+    expect(meta({ type: 'browser', op: 'act', barrier: 'crashed' })).toEqual([{ text: '页面崩溃了' }]);
+    expect(meta({ type: 'browser', op: 'act', barrier: 'user-control' })).toEqual([]);
     expect(stepMeta(call({ info: { type: 'search', pattern: 'x', matches: 1 }, durationMs: 400 }), 'declined')).toEqual([
       { text: '已拒绝' },
       { text: '1 处匹配' },

@@ -34,10 +34,27 @@ export function browserStep(
   tabUrl?: string,
 ): { label: string; summary: string } {
   const op = known(info.op) ? info.op : 'act';
-  const words = M.op[op];
+  const words = op === 'act' ? actWords(info.kind) : M.op[op];
   const label = status === 'running' ? words.run : words.done;
+  if (op === 'act' && info.target) return { label, summary: M.quote(info.target) };
   const summary = op === 'tabs' ? '' : browserSite(info.url ?? tabUrl);
   return { label, summary };
+}
+
+/** `browser_act` 的念法（原型 model-agent-tools.js 的 `ACTS`）：点、输入、滚动、选各有一句，`navigate` 念「打开了」，别的念「操作了页面」。 */
+function actWords(kind: BrowserToolCallInfo['kind']): { done: string; run: string } {
+  if (kind === 'navigate') return M.op.open;
+  if (kind === 'click' || kind === 'type' || kind === 'scroll' || kind === 'select') return M.act[kind];
+  return M.op.act;
+}
+
+/**
+ * 步骤行行尾说一句这一步卡在哪（§7 的 `blocked`、`crashed`）：被拦下的（地址被规则拒绝、页面要选文件或下载）与页面崩了。
+ * 这两种只告诉用户发生了什么，模型自己换办法或重新加载，所以不放提示、不带按钮；`login`、`human-verification` 有提示（`browserNotice`），
+ * `user-control` 由标签里的提示条说。
+ */
+export function browserBarrierMeta(info: BrowserToolCallInfo): string | null {
+  return info.barrier === 'blocked' || info.barrier === 'crashed' ? M.barrier[info.barrier] : null;
 }
 
 /** 「查看」要显示的东西：一个标签（宿主 ID）或一个网址。`tabs` 那一步没有。`browser_open` 的标签由驱动从结果里补上（`info.tab`）。 */
@@ -108,12 +125,26 @@ export function browserNotice(
   return { barrier, title: copy.title, body: copy.body, site: browserSite(url), ...(tab ? { tab } : {}), ...(url ? { url } : {}) };
 }
 
-/** 标签条上的智能体标记（§9）：交给了智能体的用户标签，或智能体开的标签。智能体在上面干活时转动。 */
+/** 智能体够得着的标签：智能体开的，或交给了会话的。 */
+const forAgent = (view: BrowserTabView) => view.owner !== 'user' || view.sharedWith.length > 0;
+
+/** 标签条上的智能体标记（§9）：交给了智能体的用户标签，或智能体开的标签。智能体在上面干活时转动，用户接管了就不转。 */
 export function browserMark(view: BrowserTabView | undefined): { label: string; spinning: boolean } | null {
   if (!view) return null;
+  if (!forAgent(view)) return null;
   const agent = view.owner !== 'user';
-  if (!agent && view.sharedWith.length === 0) return null;
-  return { label: agent ? M.mark.opened : M.mark.shared, spinning: view.busy };
+  return { label: agent ? M.mark.opened : M.mark.shared, spinning: view.busy && view.control !== 'user' };
+}
+
+/**
+ * 网页标签地址栏下面的提示条（§9「提示条与接管」）：智能体够得着的标签上一直有，免得网页视图随智能体一停一动上下跳。
+ * 智能体在操作（`control` 没有或是 `agent`）念「智能体正在操作这个页面」带「停止」（`browser.takeover`）；用户接管后（`user`）
+ * 念「你在操作」带「交还给智能体」（`browser.handback`）。浏览器那边不知道这个标签（`available` 为假）时没有：按了也到不了。
+ */
+export function browserStrip(view: BrowserTabView | undefined): { action: 'stop' | 'resume'; text: string; label: string } | null {
+  if (!view || !view.available || !forAgent(view)) return null;
+  if (view.control === 'user') return { action: 'resume', text: M.strip.user, label: M.strip.resume };
+  return { action: 'stop', text: M.strip.agent, label: M.strip.stop };
 }
 
 /**

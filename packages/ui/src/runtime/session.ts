@@ -217,6 +217,15 @@ export class RuntimeSession {
     useBrowser.getState().apply({ type: 'tab', tab: result.tab });
   }
 
+  /**
+   * 用户按「停止」接管智能体够得着的标签、交还给智能体（docs/design/browser §9，`browser.takeover` / `browser.handback`）。
+   * `tab` 是宿主 ID。回来的标签先写进镜像，不等主题推送；失败时镜像不动，标签照主题说的样子。
+   */
+  async setBrowserTabControl(tab: string, takeover: boolean): Promise<void> {
+    const result = await this.client.request(takeover ? 'browser.takeover' : 'browser.handback', { tab });
+    useBrowser.getState().apply({ type: 'tab', tab: result.tab });
+  }
+
   /** 在等的视频里条目已经有内容的：不再等，各试着打开一次。都等到了就不再看着 Space 镜像。 */
   #openWatchable(entries: readonly SpaceEntry[]): void {
     for (const entry of entries) {

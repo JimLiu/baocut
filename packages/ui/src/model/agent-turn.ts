@@ -1,6 +1,7 @@
 import { defineMessages, live as liveMessages, type TaskStatus, type TimelineItem } from '@baocut/protocol';
 import { formatClock } from './format.ts';
 import { relativePath, type ThreadBlock } from './thread.ts';
+import { browserBarrierMeta } from './browser.ts';
 import { zhHans } from './agent-turn.zh-Hans.ts';
 import { zhHant } from './agent-turn.zh-Hant.ts';
 import { ja } from './agent-turn.ja.ts';
@@ -257,7 +258,8 @@ export function stepMeta(item: ToolCall, status: ToolCall['status'], substeps = 
 }
 
 /**
- * 结构化事实（§3.1）给的一个标签：读了哪几行、搜到几处（没有匹配数时按文件数）、取网页失败的 HTTP 状态、子智能体的类型。
+ * 结构化事实（§3.1）给的一个标签：读了哪几行、搜到几处（没有匹配数时按文件数）、取网页失败的 HTTP 状态、子智能体的类型、
+ * 内置浏览器的一步被拦下或页面崩了（model/browser.ts `browserBarrierMeta`）。
  * 整个文件读完、取网页成功时不写。
  */
 function infoMeta(info: ToolCall['info']): { text: string; code?: boolean } | null {
@@ -274,6 +276,10 @@ function infoMeta(info: ToolCall['info']): { text: string; code?: boolean } | nu
       return info.status !== undefined && info.status >= 400 ? { text: M.stepHttp(info.status), code: true } : null;
     case 'subAgent':
       return info.agentType ? { text: info.agentType, code: true } : null;
+    case 'browser': {
+      const barrier = browserBarrierMeta(info);
+      return barrier ? { text: barrier } : null;
+    }
     default:
       return null;
   }

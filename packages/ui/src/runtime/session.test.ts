@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import type { LegacyImportEvent, LegacyImportSnapshot, SpaceEntry } from '@baocut/protocol';
+import type { BrowserTabView, LegacyImportEvent, LegacyImportSnapshot, SpaceEntry } from '@baocut/protocol';
 import type { HostBridge } from '../host.ts';
+import { useBrowser } from '../state/browser-store.ts';
 import { useDirectory } from '../state/directory-store.ts';
 import { useShell } from '../state/shell-store.ts';
 import { useSpace } from '../state/space-store.ts';
@@ -92,4 +93,32 @@ it('checks whether the conversation is busy when the waiting video gets timeline
   useSpace.setState({ entries: [videoEntry('v3', 8), videoEntry('v4', 12)] });
   expect(openExternalVideo.mock.calls.map(([, busy]) => busy)).toEqual([true, false]);
   session.dispose();
+});
+
+it('takes over and hands back a browser tab, writing the returned tab into the mirror; a failure leaves it as the topic said', async () => {
+  const view = {
+    tab: 'web_1',
+    url: 'https://a.example/',
+    title: 'A',
+    owner: { agent: 'c1' },
+    loading: false,
+    shown: true,
+    touched: false,
+    sharedWith: [],
+    available: true,
+    busy: false,
+  } as unknown as BrowserTabView;
+  useBrowser.setState({ tabs: [view] });
+  const request = vi.fn(async (method: string) => ({ tab: { ...view, ...(method === 'browser.takeover' ? { control: 'user' } : {}) } }));
+  const control = RuntimeSession.prototype.setBrowserTabControl.bind({ client: { request } } as unknown as RuntimeSession);
+  await control('web_1', true);
+  expect(request).toHaveBeenLastCalledWith('browser.takeover', { tab: 'web_1' });
+  expect(useBrowser.getState().tabs[0]?.control).toBe('user');
+  await control('web_1', false);
+  expect(request).toHaveBeenLastCalledWith('browser.handback', { tab: 'web_1' });
+  expect(useBrowser.getState().tabs[0]?.control).toBeUndefined();
+  request.mockRejectedValueOnce(new Error('not-found'));
+  await expect(control('web_1', true)).rejects.toThrow('not-found');
+  expect(useBrowser.getState().tabs[0]?.control).toBeUndefined();
+  useBrowser.setState({ tabs: [] });
 });

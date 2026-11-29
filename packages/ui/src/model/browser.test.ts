@@ -1,7 +1,17 @@
 import { LOCALES, setLocale, type BrowserTabView, type Locale, type TimelineItem } from '@baocut/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { M } from './browser-copy.ts';
-import { browserMark, browserNotice, browserSite, browserStep, browserStepTarget, resolveStepView, shareMenuItem } from './browser.ts';
+import {
+  browserBarrierMeta,
+  browserMark,
+  browserNotice,
+  browserSite,
+  browserStep,
+  browserStepTarget,
+  browserStrip,
+  resolveStepView,
+  shareMenuItem,
+} from './browser.ts';
 import { stepsSummary, toolStep } from './thread.ts';
 
 /** 智能体用内置浏览器在界面上的样子（docs/design/browser §5、§7、§9）。 */
@@ -72,6 +82,44 @@ describe('步骤行的念法', () => {
     expect(browserStep({ type: 'browser', op: 'open' }, 'running').label).toBe('Opening');
   });
 
+  it('操作页面按动作念（原型 ACTS），有元素的名字时摘要写「名字」，没有时写标签此刻的网址', () => {
+    use('zh-Hans');
+    const act = (kind: string | undefined, extra: { target?: string; url?: string } = {}) =>
+      ({ type: 'browser', op: 'act', tab: 'web_1', ...(kind ? { kind } : {}), ...extra }) as Parameters<typeof browserStep>[0];
+    expect(browserStep(act('click', { target: '发布' }), 'completed')).toEqual({ label: '点了', summary: '「发布」' });
+    expect(browserStep(act('click', { target: '发布' }), 'running')).toEqual({ label: '正在点', summary: '「发布」' });
+    expect(browserStep(act('type', { target: '搜索' }), 'completed').label).toBe('输入了');
+    expect(browserStep(act('type'), 'running').label).toBe('正在输入');
+    expect(browserStep(act('scroll'), 'completed', 'https://a.example/list')).toEqual({ label: '滚动了页面', summary: 'a.example/list' });
+    expect(browserStep(act('select', { target: '城市' }), 'completed').label).toBe('选了');
+    expect(browserStep(act('navigate', { url: 'https://b.example/x' }), 'running')).toEqual({ label: '正在打开', summary: 'b.example/x' });
+    for (const kind of ['fill', 'press', 'hover', 'back', 'forward', 'reload', 'wait', undefined]) {
+      expect(browserStep(act(kind), 'completed').label, kind).toBe('操作了页面');
+      expect(browserStep(act(kind), 'running').label, kind).toBe('正在操作页面');
+    }
+    use('en');
+    expect(browserStep(act('click', { target: 'Publish' }), 'completed')).toEqual({ label: 'Clicked', summary: '“Publish”' });
+    expect(browserStep(act('type', { target: 'Search' }), 'running')).toEqual({ label: 'Typing in', summary: '“Search”' });
+    expect(browserStep(act('scroll'), 'completed').label).toBe('Scrolled the page');
+    expect(browserStep(act('select'), 'running').label).toBe('Selecting');
+    expect(browserStep(act('wait'), 'completed').label).toBe('Worked in the page');
+    // 线程里的一步（model/thread.ts toolStep）用同一套念法。
+    use('zh-Hans');
+    expect(toolStep(step('act', {}, { info: act('click', { target: '发布' }) }))).toEqual({ kind: 'browser', label: '点了', summary: '「发布」' });
+  });
+
+  it('被拦下与页面崩了：行尾一个标签；要登录、人机验证、你在操作：不在行尾写', () => {
+    use('zh-Hans');
+    expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'blocked' })).toBe('被拦下了');
+    expect(browserBarrierMeta({ type: 'browser', op: 'read', barrier: 'crashed' })).toBe('页面崩溃了');
+    for (const barrier of ['login', 'human-verification', 'user-control', undefined] as const) {
+      expect(browserBarrierMeta({ type: 'browser', op: 'act', ...(barrier ? { barrier } : {}) }), barrier).toBeNull();
+    }
+    use('en');
+    expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'blocked' })).toBe('Blocked');
+    expect(browserBarrierMeta({ type: 'browser', op: 'act', barrier: 'crashed' })).toBe('Page crashed');
+  });
+
   it('线程里是「内置浏览器」一类，组头写「用了内置浏览器」', () => {
     use('zh-Hans');
     expect(toolStep(step('read', { url: 'https://guide.example/video' }))).toEqual({ kind: 'browser', label: '读了', summary: 'guide.example/video' });
@@ -88,6 +136,13 @@ describe('步骤行的念法', () => {
       else expect(read, locale).not.toBe('Read');
       expect(M.share, locale).toBeTruthy();
       expect(M.notice.login.title, locale).toBeTruthy();
+      const click = browserStep({ type: 'browser', op: 'act', kind: 'click', target: 'X' }, 'completed');
+      if (locale !== 'en') expect(click.label, locale).not.toBe('Clicked');
+      expect(click.summary, locale).toContain('X');
+      expect(click.summary, locale).not.toBe('X');
+      for (const text of [M.strip.agent, M.strip.stop, M.strip.user, M.strip.resume, M.barrier.blocked, M.barrier.crashed]) expect(text, locale).toBeTruthy();
+      expect(M.takeoverFailed('E'), locale).toContain('E');
+      expect(M.handbackFailed('E'), locale).toContain('E');
     }
   });
 });
@@ -163,6 +218,27 @@ describe('标签条上的标记与「交给智能体」', () => {
     expect(browserMark(tab())).toBeNull();
     expect(browserMark(tab({ sharedWith: ['c1'] }))).toEqual({ label: '已交给智能体', spinning: false });
     expect(browserMark(tab({ owner: { agent: 'c1' }, busy: true }))).toEqual({ label: '由智能体打开', spinning: true });
+    // 用户接管了：标记还在，不转。
+    expect(browserMark(tab({ owner: { agent: 'c1' }, busy: true, control: 'user' }))).toEqual({ label: '由智能体打开', spinning: false });
+  });
+
+  it('地址栏下面的提示条：智能体够得着的标签上「停止」，接管后「你在操作 · 交还给智能体」', () => {
+    use('zh-Hans');
+    const stop = { action: 'stop', text: '智能体正在操作这个页面', label: '停止' };
+    const resume = { action: 'resume', text: '你在操作', label: '交还给智能体' };
+    expect(browserStrip(undefined)).toBeNull();
+    expect(browserStrip(tab())).toBeNull();
+    expect(browserStrip(tab({ owner: { agent: 'c1' } }))).toEqual(stop);
+    // 一直在，不随智能体一停一动出现、消失（网页视图不跟着上下跳）。
+    expect(browserStrip(tab({ owner: { agent: 'c1' }, busy: true }))).toEqual(stop);
+    expect(browserStrip(tab({ sharedWith: ['c1'], control: 'agent' }))).toEqual(stop);
+    expect(browserStrip(tab({ sharedWith: ['c1'], control: 'user' }))).toEqual(resume);
+    expect(browserStrip(tab({ owner: { agent: 'c1' }, control: 'user', busy: true }))).toEqual(resume);
+    // 浏览器那边不知道这个标签：按了也到不了，不出现。
+    expect(browserStrip(tab({ owner: { agent: 'c1' }, available: false }))).toBeNull();
+    use('en');
+    expect(browserStrip(tab({ owner: { agent: 'c1' } }))).toEqual({ action: 'stop', text: 'The agent is working in this page', label: 'Stop' });
+    expect(browserStrip(tab({ owner: { agent: 'c1' }, control: 'user' }))).toEqual({ action: 'resume', text: 'You’re in control', label: 'Hand back to the agent' });
   });
 
   it('没交给这条会话念「交给智能体」，交过了念「收回」', () => {

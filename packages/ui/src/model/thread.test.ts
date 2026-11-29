@@ -376,6 +376,23 @@ describe('审批卡', () => {
     expect(approvalSummary(risky).copyText).toBe('X\n/a/b/c/d/e.mp4');
   });
 
+  it('智能体在页面上的提交类操作（docs/design/browser §8）：普通的工具审批，摘要与目标由 Runtime 写', () => {
+    const act: ApprovalRequest = {
+      kind: 'tool',
+      tool: 'browser_act',
+      server: 'baocut',
+      reason: '在 social.example 点「发布」',
+      files: ['https://social.example/compose'],
+      rule: null,
+    };
+    expect(approvalSummary(act, 'high')).toEqual({
+      title: 'Agent 想要做一个高风险的操作',
+      kind: '使用工具',
+      subject: 'browser_act\nhttps://social.example/compose',
+      copyText: 'browser_act\nhttps://social.example/compose',
+    });
+  });
+
   it('决定过的一行：用户点的、总是允许、规则、访问模式、拒绝、停止', () => {
     expect(approvalDecidedLabel(approval(), 'accept')).toBe('已允许');
     expect(approvalDecidedLabel(approval(), 'accept-always')).toBe('已允许 · 之后 npm test 不再问');

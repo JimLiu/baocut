@@ -37,8 +37,9 @@ import { useShell } from '../../state/shell-store.ts';
 import { useDirectory } from '../../state/directory-store.ts';
 import { itemKey } from '../../model/workspace.ts';
 import { M as BROWSER } from '../../model/browser-copy.ts';
-import { shareMenuItem } from '../../model/browser.ts';
+import { browserStrip, shareMenuItem } from '../../model/browser.ts';
 import { useBrowser, useBrowserTab } from '../../state/browser-store.ts';
+import { AgentIcon } from '../agent-icon.tsx';
 import './web-tab.css';
 
 const ZOOM_MIN = Math.min(...WEB_ZOOM_STEPS);
@@ -83,6 +84,36 @@ const loadingRow = style({
   borderStyle: 'solid',
   borderColor: 'gray-100',
 });
+/**
+ * 地址栏下面智能体的提示条（docs/design/browser §9，原型 home-workspace.css `.home-browser__agent`）：智能体在操作时是蓝底，
+ * 用户接管后（`isUser`）是灰底。它在网页视图的占位块上面，视图按占位块量出来的位置放，所以不会盖住它。
+ */
+const agentStrip = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  paddingX: 12,
+  paddingY: 4,
+  font: 'ui-sm',
+  flexShrink: 0,
+  backgroundColor: { default: 'blue-100', isUser: 'gray-75' },
+  color: { default: 'blue-1000', isUser: 'gray-800' },
+  borderBottomWidth: 1,
+  borderTopWidth: 0,
+  borderStartWidth: 0,
+  borderEndWidth: 0,
+  borderStyle: 'solid',
+  borderColor: 'gray-100',
+});
+const stripMark = style({
+  position: 'relative',
+  display: 'inline-flex',
+  flexShrink: 0,
+  '--bc-agent-ring': { type: 'borderColor', value: 'blue-200' },
+  '--bc-agent-ring-head': { type: 'borderColor', value: 'blue-900' },
+});
+const stripIcon = { width: 16, height: 16 };
+const stripText = style({ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' });
 const viewport = style({ position: 'relative', display: 'flex', flexGrow: 1, minHeight: 0, overflow: 'hidden' });
 const placeholder = style({ flexGrow: 1, minWidth: 0, minHeight: 0, backgroundColor: 'gray-25' });
 const centered = style({ display: 'flex', flexGrow: 1, minWidth: 0, minHeight: 0, overflow: 'auto' });
@@ -680,6 +711,19 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
     );
   };
 
+  // 地址栏下面的提示条（docs/design/browser §9）：「停止」接管、「交还给智能体」。失败时只提示，状态照 `browser` 主题。
+  const strip = browserStrip(browserTab);
+  const [controlPending, setControlPending] = useState(false);
+  const toggleControl = () => {
+    if (!strip || !browserTab || controlPending) return;
+    const takeover = strip.action === 'stop';
+    setControlPending(true);
+    runtime
+      .setBrowserTabControl(browserTab.tab, takeover)
+      .catch((error: Error) => ToastQueue.negative((takeover ? BROWSER.takeoverFailed : BROWSER.handbackFailed)(error.message), { timeout: 5000 }))
+      .finally(() => setControlPending(false));
+  };
+
   const disabledKeys = [
     ...(share?.disabled ? [share.key] : []),
     ...(!currentUrl ? ['copy', 'external', 'reload', 'force-reload', 'duplicate', 'find'] : []),
@@ -775,6 +819,17 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
           </Menu>
         </MenuTrigger>
       </form>
+      {strip ? (
+        <div className={agentStrip({ isUser: strip.action === 'resume' })} role="status">
+          <span className={`${stripMark} bc-agent-mark${strip.action === 'stop' && browserTab?.busy ? ' is-spinning' : ''}`} aria-hidden="true">
+            <AgentIcon UNSAFE_style={stripIcon} />
+          </span>
+          <span className={stripText}>{strip.text}</span>
+          <ActionButton size="S" isDisabled={controlPending} onPress={toggleControl}>
+            {strip.label}
+          </ActionButton>
+        </div>
+      ) : null}
       {device && <WebDeviceBar size={device} onChange={setDevice} onClose={() => setDevice(null)} onMenu={setMenuOpen} />}
       {findOpen && <WebFindBar query={findQuery} onQuery={setFindQuery} active={find.active} matches={find.matches}
         focusTick={findFocus} onClose={() => setFindOpen(false)} onStep={forward => { if (viewId && findQuery) web.find(viewId, findQuery, { forward, next: true }); }} />}

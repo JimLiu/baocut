@@ -29,6 +29,15 @@ const en = {
     close: { done: 'Closed a tab', run: 'Closing a tab' },
     act: { done: 'Worked in the page', run: 'Working in the page' },
   },
+  /** `browser_act` 按动作（`info.kind`）的念法；没列的念 `op.act`，`navigate` 念 `op.open`。 */
+  act: {
+    click: { done: 'Clicked', run: 'Clicking' },
+    type: { done: 'Typed in', run: 'Typing in' },
+    scroll: { done: 'Scrolled the page', run: 'Scrolling the page' },
+    select: { done: 'Selected', run: 'Selecting' },
+  },
+  /** 步骤行里元素的名字（`info.target`）加引号。 */
+  quote: (target: string) => `“${target}”`,
   /** 步骤行行尾的按钮：在功能区显示那个标签。 */
   view: 'View',
   viewLabel: (what: string) => (what ? `View ${what}` : 'View this tab'),
@@ -40,6 +49,17 @@ const en = {
     'human-verification': { title: 'This page needs a human check', body: 'Complete the check in the tab yourself. The agent will wait.' },
   },
   showTab: 'Show this tab',
+  /** 步骤行行尾的一个标签：这一步被拦下（`blocked`），或页面崩了（`crashed`）。 */
+  barrier: { blocked: 'Blocked', crashed: 'Page crashed' },
+  /** 网页标签地址栏下面的提示条（§9）：智能体在操作时「停止」，用户接管后「交还给智能体」。 */
+  strip: {
+    agent: 'The agent is working in this page',
+    stop: 'Stop',
+    user: 'You’re in control',
+    resume: 'Hand back to the agent',
+  },
+  takeoverFailed: (message: string) => `Couldn’t stop the agent: ${message}`,
+  handbackFailed: (message: string) => `Couldn’t hand back this tab: ${message}`,
   /** 网页标签工具栏「···」里的一项。 */
   share: 'Hand to the agent',
   revoke: 'Take back',
