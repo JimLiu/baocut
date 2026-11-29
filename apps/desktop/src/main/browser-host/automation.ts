@@ -155,6 +155,12 @@ export interface AutomationOptions {
   pollMs?: number;
   /** 一条 CDP 命令、一次页面脚本的时限。 */
   commandMs?: number;
+  /**
+   * 要页面出一帧才返回的输入（鼠标事件、`insertText`）过了多久还没返回，就用一张很小的 CDP 截图让页面出一帧（`wakeAfterMs`），
+   * 那张截图自己的时限（`wakeMs`）。屏幕锁着、显示器睡着时新开的停放标签几十秒不出帧，这期间输入不返回（2026-11-29 macOS 实测）。
+   */
+  wakeAfterMs?: number;
+  wakeMs?: number;
   /** 带编号的动作等元素可用最多多久、多久看一次（§7：5 秒；用定时器，不用动画帧）。 */
   actionableMs?: number;
   actionablePollMs?: number;
@@ -279,6 +285,8 @@ export class BrowserAutomation {
       readMaxMs: options.readMaxMs ?? 15_000,
       pollMs: options.pollMs ?? 100,
       commandMs: options.commandMs ?? 5_000,
+      wakeAfterMs: options.wakeAfterMs ?? 300,
+      wakeMs: options.wakeMs ?? 1_000,
       actionableMs: options.actionableMs ?? 5_000,
       actionablePollMs: options.actionablePollMs ?? 50,
       afterInputMs: options.afterInputMs ?? AFTER_INPUT_GRACE_MS,
@@ -407,6 +415,37 @@ export class BrowserAutomation {
   async #cdp<T>(tab: string, wc: PageContents, method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.#attach(tab, wc);
     return (await withTimeout(wc.debugger.sendCommand(method, params) as Promise<T>, this.#options.commandMs, method)) as T;
+  }
+
+  /**
+   * 等一条要页面出帧才返回的输入（鼠标事件、`insertText`），时限同 `#cdp`。`wakeAfterMs` 后还没返回，就截一张 4×4 的 CDP 截图让页面
+   * 出帧，接着等同一条输入：输入只发一次（一次点击就是一次）。截图失败、超时都不管（可能开着对话框、标签在关）。
+   */
+  async #framed<T>(tab: string, wc: PageContents, pending: Promise<T>, label: string): Promise<T> {
+    let settled = false;
+    const done = pending.then(
+      (value) => {
+        settled = true;
+        return value;
+      },
+      (error: unknown) => {
+        settled = true;
+        throw error;
+      },
+    );
+    const timer = setTimeout(() => {
+      if (settled || wc.isDestroyed()) return;
+      void withTimeout(
+        wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 4, height: 4, scale: 1 } }) as Promise<unknown>,
+        this.#options.wakeMs,
+        'wake-up screenshot',
+      ).catch(() => {});
+    }, this.#options.wakeAfterMs);
+    try {
+      return await withTimeout(done, this.#options.commandMs, label);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async #evaluate<T>(wc: PageContents, code: string): Promise<T> {
@@ -936,7 +975,7 @@ export class BrowserAutomation {
         if (!before.focused) throw new HostError('BROWSER_NOT_ACTIONABLE', `Ref ${target.ref} did not take the keyboard focus`);
         // 点进去之后页面可能换了输入框的类型（显示密码之类）：输入之前再查一次。
         await this.#refuseSensitive(call, target);
-        if (text.length > 0) await withTimeout(wc.insertText(text), this.#options.commandMs, 'insertText');
+        if (text.length > 0) await this.#framed(call.tab, wc, wc.insertText(text), 'insertText');
         const after = await this.#call<{ value: string; text: boolean }>(call, target.objectId, FN_READ_VALUE);
         const ok = after.text ? normalizeText(after.value).includes(normalizeText(text)) : after.value === before.value + text;
         if (!ok) throw new HostError('BROWSER_FAILED', `Typed into ${target.ref} but the field now holds ${JSON.stringify(clipValue(after.value))} instead of ${JSON.stringify(clipValue(before.value + text))}`);
@@ -952,7 +991,7 @@ export class BrowserAutomation {
         let after: string;
         if (current.text) {
           await this.#call(call, target.objectId, FN_SELECT_ALL_TEXT);
-          await withTimeout(wc.insertText(value), this.#options.commandMs, 'insertText');
+          await this.#framed(call.tab, wc, wc.insertText(value), 'insertText');
           after = (await this.#call<{ value: string }>(call, target.objectId, FN_READ_VALUE)).value;
           if (normalizeText(after) !== normalizeText(value)) throw fillMismatch(target, after, value);
         } else {
@@ -1148,7 +1187,8 @@ export class BrowserAutomation {
 
   /** 一条鼠标事件（CDP，可信事件）。页面不在绘制时它不报错、只是不返回，所以带超时（`#cdp`）。 */
   async #mouse(call: PageCall, params: Record<string, unknown>): Promise<void> {
-    await this.#cdp(call.tab, call.wc, 'Input.dispatchMouseEvent', params);
+    this.#attach(call.tab, call.wc);
+    await this.#framed(call.tab, call.wc, call.wc.debugger.sendCommand('Input.dispatchMouseEvent', params), 'Input.dispatchMouseEvent');
   }
 
   async #click(call: PageCall, point: { x: number; y: number }, double: boolean): Promise<void> {

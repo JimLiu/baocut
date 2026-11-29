@@ -11,13 +11,15 @@ const req = (op: BrowserHostRequest['op'], args: Record<string, unknown>, timeou
 
 type Outcome = { result?: Record<string, unknown>; error?: { code: string; message: string } };
 
-async function setup(elements: FakeElement[], options: { owner?: BrowserTabOwner; actionableMs?: number } = {}) {
+async function setup(elements: FakeElement[], options: { owner?: BrowserTabOwner; actionableMs?: number; commandMs?: number; wakeAfterMs?: number; wakeMs?: number } = {}) {
   const tabs = new FakeTabs();
   const automation = new BrowserAutomation(tabs, {
     stableMs: 10,
     pollMs: 5,
     readMaxMs: 200,
-    commandMs: 200,
+    commandMs: options.commandMs ?? 200,
+    wakeAfterMs: options.wakeAfterMs ?? 30,
+    wakeMs: options.wakeMs ?? 50,
     actionableMs: options.actionableMs ?? 80,
     actionablePollMs: 5,
     afterInputMs: 5,
@@ -576,5 +578,100 @@ describe('act: dialogs, file choosers and downloads', () => {
     setTimeout(() => controller.abort(), 50);
     await expect(pending).rejects.toBeInstanceOf(AbortedError);
     expect(file.cancels).toEqual(['failed']);
+  });
+});
+
+describe('act: a page that produces no frames (screen locked, new parked tab)', () => {
+  /** 鼠标事件不返回，直到有人截一张图（那之后页面出帧，挂着的这条返回）。 */
+  function stall(page: { debugger: { handler: (m: string, p: Record<string, unknown>) => unknown } }, wake: 'works' | 'fails' | 'hangs' = 'works') {
+    const inner = page.debugger.handler;
+    const log = { wakes: 0, mouse: 0 };
+    let release: (() => void) | null = null;
+    let awake = false;
+    page.debugger.handler = (method, params) => {
+      if (method === 'Page.captureScreenshot' && (params.clip as { width?: number } | undefined)?.width === 4) {
+        log.wakes++;
+        if (wake === 'fails') {
+          awake = true;
+          release?.();
+          return Promise.reject(new Error('dialog open'));
+        }
+        if (wake === 'hangs') {
+          awake = true;
+          release?.();
+          return new Promise(() => {});
+        }
+        awake = true;
+        release?.();
+        return { data: '' };
+      }
+      if (method === 'Input.dispatchMouseEvent') {
+        log.mouse++;
+        const value = inner(method, params);
+        if (awake) return value;
+        return new Promise((resolve) => {
+          release = () => {
+            release = null;
+            resolve(value);
+          };
+        });
+      }
+      return inner(method, params);
+    };
+    return log;
+  }
+
+  it('a stalled mouse event gets exactly one wake-up screenshot, then lands; each event is sent once', async () => {
+    const { act, ref, dom, page } = await setup([button()], { commandMs: 500 });
+    let clicks = 0;
+    dom.elements.get(10)!.onClick = () => clicks++;
+    const log = stall(page);
+    const out = await act({ kind: 'click', ref: ref('Buy') });
+    expect(out.error).toBeUndefined();
+    expect(log.wakes).toBe(1);
+    expect(mouseTypes(dom)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+    expect(log.mouse).toBe(3);
+    expect(clicks).toBe(1);
+  });
+
+  it('no wake-up screenshot when the events return quickly', async () => {
+    const { act, ref, dom, page } = await setup([button()]);
+    const shots: unknown[] = [];
+    const inner = page.debugger.handler;
+    page.debugger.handler = (method, params) => {
+      if (method === 'Page.captureScreenshot') shots.push(params);
+      return inner(method, params);
+    };
+    await act({ kind: 'click', ref: ref('Buy') });
+    await act({ kind: 'scroll', dy: 300 });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(shots).toEqual([]);
+    expect(mouseTypes(dom)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased', 'mouseMoved', 'mouseWheel']);
+  });
+
+  it('a wake-up that fails or hangs does not fail the action by itself', async () => {
+    for (const mode of ['fails', 'hangs'] as const) {
+      const { act, ref, dom, page } = await setup([button()], { commandMs: 500 });
+      const log = stall(page, mode);
+      const out = await act({ kind: 'click', ref: ref('Buy') });
+      expect(out.error, mode).toBeUndefined();
+      expect(log.wakes, mode).toBe(1);
+      expect(mouseTypes(dom), mode).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+    }
+  });
+
+  it('a page that stays stalled still times out after the command limit (no second event)', async () => {
+    const { act, ref, dom, page } = await setup([button()], { commandMs: 150 });
+    const inner = page.debugger.handler;
+    page.debugger.handler = (method, params) => {
+      if (method === 'Input.dispatchMouseEvent') {
+        dom.mouse.push(params);
+        return new Promise(() => {});
+      }
+      return inner(method, params);
+    };
+    const out = await act({ kind: 'click', ref: ref('Buy') });
+    expect(out.error?.code).toBe('BROWSER_TIMEOUT');
+    expect(mouseTypes(dom)).toEqual(['mouseMoved']);
   });
 });
