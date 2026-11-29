@@ -8,6 +8,7 @@ type WebTabState = Parameters<Parameters<WebHost['onState']>[0]>[0];
 /**
  * 网页标签（架构设计 §12.10）：视图在主进程里，这里只转发调用与状态。参数在主进程里重新校验。
  */
+let newTabListeners = 0;
 const web: WebHost = {
   create: () => ipcRenderer.invoke('baocut:web-create'),
   navigate: (id, url) => ipcRenderer.invoke('baocut:web-navigate', id, url),
@@ -41,6 +42,19 @@ const web: WebHost = {
     return () => void ipcRenderer.removeListener('baocut:web-state', handler);
   },
   clearData: () => ipcRenderer.invoke('baocut:web-clear-data'),
+  onNewTab: (listener) => {
+    const handler = (_event: IpcRendererEvent, request: { id: string; url: string }) => listener({ id: request.id, url: request.url });
+    ipcRenderer.on('baocut:web-new-tab', handler);
+    // 主进程据此知道界面接得住：没有人接时它照旧提示「页面想开新窗口」。
+    if (++newTabListeners === 1) ipcRenderer.send('baocut:web-new-tab-listening', true);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      ipcRenderer.removeListener('baocut:web-new-tab', handler);
+      if (--newTabListeners === 0) ipcRenderer.send('baocut:web-new-tab-listening', false);
+    };
+  },
 };
 
 /**

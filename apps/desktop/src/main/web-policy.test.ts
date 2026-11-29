@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   OpenThrottle,
+  childWindowTitle,
+  popupKind,
   browserUserAgent,
   checkWebUrl,
   clampZoom,
@@ -112,5 +114,24 @@ describe('网页标签的参数校验', () => {
     expect(gate.allow('a', 1000)).toBe(true);
     gate.forget('a');
     expect(gate.allow('a', 1001)).toBe(true);
+  });
+});
+
+describe('popupKind and childWindowTitle', () => {
+  it('tells plain new tabs from sign-in windows', () => {
+    expect(popupKind({ disposition: 'foreground-tab', features: '', frameName: '' })).toBe('tab');
+    expect(popupKind({ disposition: 'foreground-tab', features: 'noopener,noreferrer', frameName: '_blank' })).toBe('tab');
+    expect(popupKind({ disposition: 'background-tab' })).toBe('tab');
+    expect(popupKind({ disposition: 'new-window', features: 'width=400,height=600' })).toBe('window');
+    expect(popupKind({ disposition: 'foreground-tab', features: 'popup' })).toBe('window');
+    expect(popupKind({ disposition: 'foreground-tab', frameName: 'login' })).toBe('window');
+    expect(popupKind({ disposition: 'foreground-tab', postBody: { data: [] } })).toBe('window');
+    expect(popupKind({ disposition: 'new-window' })).toBe('window');
+  });
+  it('puts the host in front of the title', () => {
+    expect(childWindowTitle('https://accounts.example:8443/o', 'Sign in')).toBe('accounts.example:8443 — Sign in');
+    expect(childWindowTitle('https://accounts.example/o', '  ')).toBe('accounts.example');
+    expect(childWindowTitle('https://accounts.example/o', 'accounts.example')).toBe('accounts.example');
+    expect(childWindowTitle('not a url', 'Title')).toBe('Title');
   });
 });

@@ -14,7 +14,7 @@ import type { HostTabInfo, PageContents, TabHost } from './browser-host/automati
 import { ParkingLot } from './browser-host/parking.ts';
 import type { HostBridge } from '@baocut/ui';
 import { M } from './main-copy.ts';
-import { OpenThrottle, browserUserAgent, checkWebUrl, clampZoom, isRequestAllowed, isWebTabId, parseBounds, parseDeviceSize, parseFindRequest, nativeWebShortcut } from './web-policy.ts';
+import { OpenThrottle, browserUserAgent, checkWebUrl, childWindowTitle, clampZoom, isRequestAllowed, isWebTabId, parseBounds, parseDeviceSize, parseFindRequest, nativeWebShortcut, popupKind } from './web-policy.ts';
 
 /**
  * 网页标签的宿主一侧（架构设计 §12.10）。
@@ -76,6 +76,8 @@ interface Tab {
   find: { query: string; active: number; matches: number };
   findRequest: number;
   notice: NonNullable<WebTabState['notice']> | null;
+  /** 页面开出的子窗口（第三方登录的小窗口，§7）：一个标签同时只有一个。 */
+  child: BrowserWindow | null;
 }
 
 export interface WebTabsOptions {
@@ -83,6 +85,8 @@ export interface WebTabsOptions {
   appOrigins: readonly string[];
   /** 停放窗口；测试里换成假的。 */
   parking?: ParkingLot;
+  /** 子窗口建好就显示（默认）；真实 Electron 的测试设成假，窗口不出现在用户面前。 */
+  showChildWindows?: boolean;
 }
 
 /** 用户在页面里操作过：这些输入事件来自真人（宿主自己发输入时由 `agentInput` 挡开）。 */
@@ -104,6 +108,10 @@ export class WebTabs implements TabHost {
   readonly #navigationListeners = new Set<(id: string) => void>();
   readonly #downloadListeners = new Set<(id: string) => boolean>();
   readonly #popupListeners = new Set<(id: string, url: string) => boolean>();
+  /** 界面挂了 `web.onNewTab` 的窗口（预加载经 `baocut:web-new-tab-listening` 报来；界面重新加载时作废）。 */
+  readonly #newTabWindows = new WeakSet<WebContents>();
+  readonly #newTabWatched = new WeakSet<WebContents>();
+  readonly #showChildWindows: boolean;
   #counter = 0;
   #anonymousCounter = 0;
   #partition: Session | null = null;
@@ -111,6 +119,7 @@ export class WebTabs implements TabHost {
   constructor(options: WebTabsOptions) {
     this.#appOrigins = options.appOrigins;
     this.parking = options.parking ?? new ParkingLot();
+    this.#showChildWindows = options.showChildWindows ?? true;
   }
 
   // ---- 浏览器宿主用（TabHost） ----
@@ -299,9 +308,13 @@ export class WebTabs implements TabHost {
     return ses;
   }
 
+  /** 页面所在的标签；子窗口里的页面算开它的那个标签。 */
   #byContents(wc: WebContents | null | undefined): Tab | undefined {
     if (!wc) return undefined;
-    for (const tab of this.#tabs.values()) if (tab.view.webContents === wc) return tab;
+    for (const tab of this.#tabs.values()) {
+      if (tab.view.webContents === wc) return tab;
+      if (tab.child && !tab.child.isDestroyed() && tab.child.webContents === wc) return tab;
+    }
     return undefined;
   }
 
@@ -398,6 +411,10 @@ export class WebTabs implements TabHost {
     else this.#detachFromWindow(tab);
     tab.parked = false;
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+    // 子窗口跟着标签走（页面的离开确认拦不住）。
+    const child = tab.child;
+    tab.child = null;
+    if (child && !child.isDestroyed()) child.destroy();
     // 匿名标签的分区清空后不再用（Electron 不能销毁分区，这里不留引用、名字不重用）。
     if (tab.anonymous) {
       const ses = tab.session;
@@ -506,6 +523,7 @@ export class WebTabs implements TabHost {
       find: { query: '', active: 0, matches: 0 },
       findRequest: 0,
       notice: null,
+      child: null,
     };
     this.#tabs.set(tab.id, tab);
     this.#wire(tab, view.webContents);
@@ -514,13 +532,52 @@ export class WebTabs implements TabHost {
 
   #wire(tab: Tab, wc: WebContents): void {
     const appOrigins = this.#appOrigins;
-    // 网页里的新窗口一律拒绝并提示；外部打开只由界面上的用户动作触发。
-    wc.setWindowOpenHandler(({ url }) => {
-      const target = checkWebUrl(url, { appOrigins });
-      // 保留当前页，告知用户；不让脚本弹窗自动启动外部应用。智能体的动作引出的由宿主记进结果（`popups`），不提示。
-      if (target.ok && ![...this.#popupListeners].some((listener) => listener(tab.id, target.url))) this.#notice(tab, 'popup');
-      return { action: 'deny' };
+    // 页面想另开窗口（§7，三种）：智能体的动作引出的不开、交给宿主记进结果；用户点出来的普通链接请界面开成新的网页标签；
+    // 带窗口特性、命名目标或表单提交的（第三方登录）开成一个子窗口。地址不过规则的什么都不开；弹得太密的拦下并提示。
+    wc.setWindowOpenHandler((details) => {
+      const target = checkWebUrl(details.url, { appOrigins });
+      if (!target.ok) return { action: 'deny' };
+      if ([...this.#popupListeners].some((listener) => listener(tab.id, target.url))) return { action: 'deny' };
+      // 临时标签（含匿名的）不显示给用户：不开、不提示。
+      if (tab.ephemeral) return { action: 'deny' };
+      if (!this.#popups.allow(tab.id, Date.now())) {
+        this.#notice(tab, 'popup');
+        return { action: 'deny' };
+      }
+      const win = tab.window;
+      if (popupKind(details) === 'tab') {
+        if (win && !win.isDestroyed() && this.#newTabWindows.has(win.webContents)) win.webContents.send('baocut:web-new-tab', { id: tab.id, url: target.url });
+        else this.#notice(tab, 'popup');
+        return { action: 'deny' };
+      }
+      // 子窗口：标签要正显示在一个窗口里（用户看得见它，才会是用户点的）；同时只留一个。
+      if (!win || win.isDestroyed() || (tab.child && !tab.child.isDestroyed())) {
+        this.#notice(tab, 'popup');
+        return { action: 'deny' };
+      }
+      return {
+        action: 'allow',
+        outlivesOpener: false,
+        overrideBrowserWindowOptions: {
+          show: this.#showChildWindows,
+          title: childWindowTitle(target.url, ''),
+          autoHideMenuBar: true,
+          webPreferences: {
+            // 分区跟开它的页面一样（Electron 子窗口沿用开它的页面的分区）；其余写明，不靠继承。
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            nodeIntegrationInSubFrames: false,
+            nodeIntegrationInWorker: false,
+            webviewTag: false,
+            safeDialogs: true,
+            navigateOnDragDrop: false,
+            spellcheck: false,
+          },
+        },
+      };
     });
+    wc.on('did-create-window', (child) => this.#wireChild(tab, child));
     // 网页自己发起的导航与重定向：主框架按规则判，拒绝时停下并推一条「被拒绝」状态。子框架交给请求拦截。
     const guard = (details: Electron.Event<{ url: string; isMainFrame: boolean }>): void => {
       if (!details.isMainFrame) return;
@@ -597,9 +654,54 @@ export class WebTabs implements TabHost {
     });
   }
 
+  /**
+   * 页面开出的子窗口（§7）：与标签同一个分区（请求规则、权限、下载跟着分区走）、同样的沙箱；里面再弹的一律拒绝；导航按同样的规则；
+   * 标题前写主机名；`window.opener` 留着，登录页好回传；标签没了它也关掉。
+   */
+  #wireChild(tab: Tab, child: BrowserWindow): void {
+    if (tab.child && tab.child !== child && !tab.child.isDestroyed()) {
+      child.destroy();
+      return;
+    }
+    tab.child = child;
+    const appOrigins = this.#appOrigins;
+    const wc = child.webContents;
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const guard = (details: Electron.Event<{ url: string; isMainFrame: boolean }>): void => {
+      if (details.isMainFrame && !checkWebUrl(details.url, { appOrigins }).ok) details.preventDefault();
+    };
+    wc.on('will-navigate', (details) => guard(details));
+    wc.on('will-redirect', (details) => guard(details));
+    const retitle = () => {
+      if (!child.isDestroyed()) child.setTitle(childWindowTitle(wc.getURL(), wc.getTitle()));
+    };
+    child.on('page-title-updated', (event) => {
+      event.preventDefault();
+      retitle();
+    });
+    wc.on('did-navigate', retitle);
+    child.once('closed', () => {
+      if (tab.child === child) tab.child = null;
+    });
+  }
+
   /** 注册界面的 `baocut:web-*` IPC。 */
   installIpc(): void {
     const appOrigins = this.#appOrigins;
+    // 界面挂上、摘掉 `web.onNewTab`。只认窗口主框架的界面；界面重新加载时作废，等它再挂。
+    ipcMain.on('baocut:web-new-tab-listening', (event, listening: unknown) => {
+      const win = this.#ownerOf(event);
+      if (!win) return;
+      const wc = win.webContents;
+      if (listening === true) this.#newTabWindows.add(wc);
+      else this.#newTabWindows.delete(wc);
+      if (!this.#newTabWatched.has(wc)) {
+        this.#newTabWatched.add(wc);
+        wc.on('did-start-navigation', (details) => {
+          if (details.isMainFrame && !details.isSameDocument) this.#newTabWindows.delete(wc);
+        });
+      }
+    });
     ipcMain.handle('baocut:web-create', (event) => {
       const win = this.#ownerOf(event);
       if (!win) throw new Error(M.webCreateNotWindow);

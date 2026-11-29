@@ -106,6 +106,118 @@ describe('原生浏览器能力', () => {
   });
 });
 
+function childWindow(): any {
+  return Object.assign(new EventEmitter(), { webContents: makeContents(), destroyed: false, isDestroyed() { return this.destroyed; },
+    setTitle: vi.fn(), destroy: vi.fn(function (this: any) { this.destroyed = true; this.emit('closed'); }) });
+}
+
+describe('页面想另开窗口（§7 三种）', () => {
+  const open = (wc: any, details: Record<string, unknown>) => wc.setWindowOpenHandler.mock.lastCall[0]({ disposition: 'foreground-tab', features: '', frameName: '', ...details });
+  const listening = (on: boolean) => env.listeners.get('baocut:web-new-tab-listening')!(event(), on);
+  const sentNewTab = () => env.owner.webContents.send.mock.calls.filter((c: unknown[]) => c[0] === 'baocut:web-new-tab');
+  const notices = () => env.owner.webContents.send.mock.calls.filter((c: any[]) => c[0] === 'baocut:web-state' && c[1].notice?.kind === 'popup').length;
+  let now = 1_000_000;
+  beforeEach(() => {
+    now += 10_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+
+  it('普通的新标签交给挂了监听的界面，不开窗口；没人接时照旧提示', () => {
+    const id = invoke('create'), wc = env.views[0].webContents;
+    expect(open(wc, { url: 'https://example.org/a' })).toEqual({ action: 'deny' });
+    expect(sentNewTab()).toEqual([]);
+    expect(notices()).toBe(1);
+    listening(true);
+    now += 2_000;
+    expect(open(wc, { url: 'https://example.org/b', features: 'noopener,noreferrer' })).toEqual({ action: 'deny' });
+    expect(sentNewTab()).toEqual([['baocut:web-new-tab', { id, url: 'https://example.org/b' }]]);
+    expect(notices()).toBe(1);
+    // 界面重新加载：监听作废，等它再挂。
+    env.owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    now += 2_000;
+    open(wc, { url: 'https://example.org/c' });
+    expect(sentNewTab()).toHaveLength(1);
+    expect(notices()).toBe(2);
+    listening(true);
+    listening(false);
+    now += 2_000;
+    open(wc, { url: 'https://example.org/d' });
+    expect(sentNewTab()).toHaveLength(1);
+  });
+
+  it('不过地址规则的什么都不开、不提示；弹得太密的拦下并提示；临时标签不开', () => {
+    invoke('create');
+    const wc = env.views[0].webContents;
+    listening(true);
+    expect(open(wc, { url: 'file:///etc/passwd' })).toEqual({ action: 'deny' });
+    expect(open(wc, { url: 'http://127.0.0.1:8080/' })).toEqual({ action: 'deny' });
+    expect(sentNewTab()).toEqual([]);
+    expect(notices()).toBe(0);
+    open(wc, { url: 'https://example.org/1' });
+    open(wc, { url: 'https://example.org/2' });
+    expect(sentNewTab()).toHaveLength(1);
+    expect(notices()).toBe(1);
+  });
+
+  it('智能体动作期间的交给宿主记下，不开、不提示', () => {
+    const tabs = installWebTabs({ appOrigins: [] });
+    const seen: string[] = [];
+    tabs.onPopup((_id, url) => (seen.push(url), true));
+    invoke('create');
+    const wc = env.views.at(-1).webContents;
+    listening(true);
+    expect(open(wc, { url: 'https://example.org/x', features: 'width=400,height=500' })).toEqual({ action: 'deny' });
+    expect(seen).toEqual(['https://example.org/x']);
+    expect(sentNewTab()).toEqual([]);
+    expect(notices()).toBe(0);
+  });
+
+  it('带窗口特性、命名目标或表单提交的开成一个子窗口：同样的沙箱、里面不再弹、导航守规则、标题带主机名、随标签关闭', () => {
+    const tabs = installWebTabs({ appOrigins: [], showChildWindows: false });
+    const id = invoke('create'), wc = env.views.at(-1).webContents;
+    const allowed = open(wc, { url: 'https://accounts.example/oauth', features: 'popup,width=480,height=640', disposition: 'new-window' });
+    expect(allowed).toMatchObject({ action: 'allow', outlivesOpener: false, overrideBrowserWindowOptions: { show: false, title: 'accounts.example', webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } } });
+    expect(allowed.overrideBrowserWindowOptions.webPreferences).not.toHaveProperty('preload');
+    const child = childWindow();
+    wc.emit('did-create-window', child);
+    // 同时只留一个：再要一个拒绝并提示。
+    now += 2_000;
+    expect(open(wc, { url: 'https://accounts.example/again', frameName: 'login' })).toEqual({ action: 'deny' });
+    expect(notices()).toBe(1);
+    expect(child.webContents.setWindowOpenHandler.mock.lastCall[0]({ url: 'https://ads.example/' })).toEqual({ action: 'deny' });
+    const blocked = { url: 'http://localhost:3000/', isMainFrame: true, preventDefault: vi.fn() };
+    child.webContents.emit('will-navigate', blocked);
+    expect(blocked.preventDefault).toHaveBeenCalled();
+    const fine = { url: 'https://accounts.example/consent', isMainFrame: true, preventDefault: vi.fn() };
+    child.webContents.emit('will-redirect', fine);
+    expect(fine.preventDefault).not.toHaveBeenCalled();
+    child.webContents.getURL = () => 'https://accounts.example/oauth';
+    child.webContents.getTitle = () => 'Sign in';
+    const titled = { preventDefault: vi.fn() };
+    child.emit('page-title-updated', titled, 'Sign in');
+    expect(titled.preventDefault).toHaveBeenCalled();
+    expect(child.setTitle).toHaveBeenLastCalledWith('accounts.example — Sign in');
+    tabs.destroy(id);
+    expect(child.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('子窗口关掉后可以再开；表单提交与命名目标也算子窗口；没在显示的标签不开', () => {
+    installWebTabs({ appOrigins: [], showChildWindows: false });
+    invoke('create');
+    const wc = env.views.at(-1).webContents;
+    expect(open(wc, { url: 'https://pay.example/', postBody: { data: [] } }).action).toBe('allow');
+    const child = childWindow();
+    wc.emit('did-create-window', child);
+    child.destroy();
+    now += 2_000;
+    expect(open(wc, { url: 'https://pay.example/2', frameName: 'checkout' }).action).toBe('allow');
+    const tabs = installWebTabs({ appOrigins: [], showChildWindows: false, parking: parkingLot().lot });
+    const agentTab = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    expect(open(env.views.at(-1).webContents, { url: 'https://accounts.example/', features: 'width=400' })).toEqual({ action: 'deny' });
+    expect(tabs.state(agentTab)).not.toBeNull();
+  });
+});
+
 function parkingLot() {
   const parked = new Set<unknown>();
   const lot = new ParkingLot(() => ({ contentView: { addChildView: (v: unknown) => parked.add(v), removeChildView: (v: unknown) => parked.delete(v) }, isDestroyed: () => false, destroy: () => {} }));

@@ -311,6 +311,12 @@ export interface WebHost {
   onState(listener: (state: WebTabState) => void): () => void;
   /** 清掉网页分区里的 Cookie、存储与缓存（给设置页的按钮用）。 */
   clearData(): Promise<void>;
+  /**
+   * 用户在网页里点出来的普通新标签（`target="_blank"` 的链接、不带窗口特性的 `window.open`，内置浏览器设计 §7）：宿主不开窗口，
+   * 告诉显示来源标签（`id`）的窗口要开的地址（已过地址规则）。界面在同一个标签条上开成新的网页标签。挂了监听的窗口才收到；
+   * 没有人挂时宿主照旧推 `notice: popup`。返回取消订阅。
+   */
+  onNewTab?(listener: (request: { id: string; url: string }) => void): () => void;
 }
 
 /** 被宿主拒绝的原因：不是网址、不是 http/https、本机回环地址、应用自己的页面。 */

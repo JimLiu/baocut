@@ -120,3 +120,34 @@ export class OpenThrottle {
     this.#last.delete(key);
   }
 }
+
+/**
+ * 页面想另开的窗口算哪一种（内置浏览器设计 §7「页面想另开窗口」）：普通的新标签（`target="_blank"` 的链接、不带窗口特性的
+ * `window.open`）是 `tab`；带窗口特性、有命名目标或带表单提交的（第三方登录的小窗口）是 `window`。`noopener`、`noreferrer`
+ * 不算窗口特性。
+ */
+export function popupKind(details: { disposition?: string; features?: string; frameName?: string; postBody?: unknown }): 'tab' | 'window' {
+  if (details.postBody) return 'window';
+  const features = String(details.features ?? '')
+    .split(',')
+    .map((f) => f.trim().toLowerCase())
+    .filter((f) => f && !/^(noopener|noreferrer|attributionsrc)(=.*)?$/.test(f));
+  if (features.length) return 'window';
+  const name = String(details.frameName ?? '');
+  if (name && name.toLowerCase() !== '_blank') return 'window';
+  if (details.disposition === 'new-window') return 'window';
+  return 'tab';
+}
+
+/** 子窗口的标题：前面写页面的主机名，用户看得出是哪个站在要登录。 */
+export function childWindowTitle(url: string, title: string): string {
+  let host = '';
+  try {
+    host = new URL(url).host;
+  } catch {
+    host = '';
+  }
+  const text = title.trim();
+  if (!host) return text;
+  return text && text !== host ? `${host} — ${text}` : host;
+}
