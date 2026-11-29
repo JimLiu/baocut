@@ -29,10 +29,12 @@ export const tr: BrowserMessages = {
   strip: {
     agent: "Ajan bu sayfada çalışıyor",
     stop: "Durdur",
+    idle: "Ajan bu sayfada çalışabilir",
+    takeover: "Devral",
     user: "Kontrol sizde",
     resume: "Ajana geri ver",
   },
-  takeoverFailed: (message: string) => `Ajan durdurulamadı: ${message}`,
+  takeoverFailed: (message: string) => `Bu sekme devralınamadı: ${message}`,
   handbackFailed: (message: string) => `Bu sekme geri verilemedi: ${message}`,
   share: "Ajana ver",
   revoke: "Geri al",

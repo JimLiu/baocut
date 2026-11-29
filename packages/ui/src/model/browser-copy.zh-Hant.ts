@@ -29,10 +29,12 @@ export const zhHant: BrowserMessages = {
   strip: {
     agent: "智慧體正在操作這個頁面",
     stop: "停止",
+    idle: "智慧體可以操作這個頁面",
+    takeover: "我來操作",
     user: "你在操作",
     resume: "交還給智慧體",
   },
-  takeoverFailed: (message: string) => `沒能停下智慧體：${message}`,
+  takeoverFailed: (message: string) => `沒能接管這個分頁：${message}`,
   handbackFailed: (message: string) => `沒能交還這個分頁：${message}`,
   share: "交給智慧體",
   revoke: "收回",

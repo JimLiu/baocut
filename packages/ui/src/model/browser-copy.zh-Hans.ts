@@ -29,10 +29,12 @@ export const zhHans: BrowserMessages = {
   strip: {
     agent: "智能体正在操作这个页面",
     stop: "停止",
+    idle: "智能体可以操作这个页面",
+    takeover: "我来操作",
     user: "你在操作",
     resume: "交还给智能体",
   },
-  takeoverFailed: (message: string) => `没能停下智能体：${message}`,
+  takeoverFailed: (message: string) => `没能接管这个标签：${message}`,
   handbackFailed: (message: string) => `没能交还这个标签：${message}`,
   share: "交给智能体",
   revoke: "收回",

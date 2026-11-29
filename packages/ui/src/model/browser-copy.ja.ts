@@ -29,10 +29,12 @@ export const ja: BrowserMessages = {
   strip: {
     agent: "エージェントがこのページを操作しています",
     stop: "停止",
+    idle: "エージェントがこのページを操作できます",
+    takeover: "自分で操作",
     user: "あなたが操作中",
     resume: "エージェントに戻す",
   },
-  takeoverFailed: (message: string) => `エージェントを停止できませんでした：${message}`,
+  takeoverFailed: (message: string) => `このタブを引き継げませんでした：${message}`,
   handbackFailed: (message: string) => `このタブを戻せませんでした：${message}`,
   share: "エージェントに渡す",
   revoke: "取り戻す",

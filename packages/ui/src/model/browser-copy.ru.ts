@@ -29,10 +29,12 @@ export const ru: BrowserMessages = {
   strip: {
     agent: "Агент работает на этой странице",
     stop: "Остановить",
+    idle: "Агент может работать на этой странице",
+    takeover: "Взять управление",
     user: "Управляете вы",
     resume: "Вернуть агенту",
   },
-  takeoverFailed: (message: string) => `Не удалось остановить агента: ${message}`,
+  takeoverFailed: (message: string) => `Не удалось взять управление вкладкой: ${message}`,
   handbackFailed: (message: string) => `Не удалось вернуть вкладку: ${message}`,
   share: "Передать агенту",
   revoke: "Забрать",

@@ -29,10 +29,12 @@ export const nl: BrowserMessages = {
   strip: {
     agent: "De agent werkt op deze pagina",
     stop: "Stoppen",
+    idle: "De agent kan op deze pagina werken",
+    takeover: "Overnemen",
     user: "Jij hebt de controle",
     resume: "Teruggeven aan de agent",
   },
-  takeoverFailed: (message: string) => `Kon de agent niet stoppen: ${message}`,
+  takeoverFailed: (message: string) => `Kon dit tabblad niet overnemen: ${message}`,
   handbackFailed: (message: string) => `Kon dit tabblad niet teruggeven: ${message}`,
   share: "Aan de agent geven",
   revoke: "Terugnemen",

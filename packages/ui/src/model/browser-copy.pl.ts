@@ -29,10 +29,12 @@ export const pl: BrowserMessages = {
   strip: {
     agent: "Agent działa na tej stronie",
     stop: "Zatrzymaj",
+    idle: "Agent może działać na tej stronie",
+    takeover: "Przejmij",
     user: "Ty sterujesz",
     resume: "Oddaj agentowi",
   },
-  takeoverFailed: (message: string) => `Nie udało się zatrzymać agenta: ${message}`,
+  takeoverFailed: (message: string) => `Nie udało się przejąć karty: ${message}`,
   handbackFailed: (message: string) => `Nie udało się oddać karty: ${message}`,
   share: "Przekaż agentowi",
   revoke: "Odbierz",

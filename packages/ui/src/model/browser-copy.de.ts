@@ -29,10 +29,12 @@ export const de: BrowserMessages = {
   strip: {
     agent: "Der Agent arbeitet auf dieser Seite",
     stop: "Stoppen",
+    idle: "Der Agent kann auf dieser Seite arbeiten",
+    takeover: "Übernehmen",
     user: "Sie haben die Kontrolle",
     resume: "An den Agenten zurückgeben",
   },
-  takeoverFailed: (message: string) => `Agent konnte nicht gestoppt werden: ${message}`,
+  takeoverFailed: (message: string) => `Tab konnte nicht übernommen werden: ${message}`,
   handbackFailed: (message: string) => `Tab konnte nicht zurückgegeben werden: ${message}`,
   share: "An den Agenten übergeben",
   revoke: "Zurücknehmen",

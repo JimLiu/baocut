@@ -711,12 +711,12 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
     );
   };
 
-  // 地址栏下面的提示条（docs/design/browser §9）：「停止」接管、「交还给智能体」。失败时只提示，状态照 `browser` 主题。
+  // 地址栏下面的提示条（docs/design/browser §9）：「停止」或「我来操作」接管、「交还给智能体」。失败时只提示，状态照 `browser` 主题。
   const strip = browserStrip(browserTab);
   const [controlPending, setControlPending] = useState(false);
   const toggleControl = () => {
     if (!strip || !browserTab || controlPending) return;
-    const takeover = strip.action === 'stop';
+    const takeover = strip.action !== 'resume';
     setControlPending(true);
     runtime
       .setBrowserTabControl(browserTab.tab, takeover)
@@ -821,7 +821,7 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
       </form>
       {strip ? (
         <div className={agentStrip({ isUser: strip.action === 'resume' })} role="status">
-          <span className={`${stripMark} bc-agent-mark${strip.action === 'stop' && browserTab?.busy ? ' is-spinning' : ''}`} aria-hidden="true">
+          <span className={`${stripMark} bc-agent-mark${strip.action === 'stop' ? ' is-spinning' : ''}`} aria-hidden="true">
             <AgentIcon UNSAFE_style={stripIcon} />
           </span>
           <span className={stripText}>{strip.text}</span>

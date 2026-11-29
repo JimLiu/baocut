@@ -29,10 +29,12 @@ export const ko: BrowserMessages = {
   strip: {
     agent: "에이전트가 이 페이지를 조작하는 중",
     stop: "중지",
+    idle: "에이전트가 이 페이지를 조작할 수 있음",
+    takeover: "직접 조작",
     user: "직접 조작하는 중",
     resume: "에이전트에게 돌려주기",
   },
-  takeoverFailed: (message: string) => `에이전트를 중지하지 못했습니다: ${message}`,
+  takeoverFailed: (message: string) => `이 탭을 넘겨받지 못했습니다: ${message}`,
   handbackFailed: (message: string) => `이 탭을 돌려주지 못했습니다: ${message}`,
   share: "에이전트에게 넘기기",
   revoke: "회수",

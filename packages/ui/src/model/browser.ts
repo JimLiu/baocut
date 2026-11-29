@@ -41,9 +41,10 @@ export function browserStep(
   return { label, summary };
 }
 
-/** `browser_act` 的念法（原型 model-agent-tools.js 的 `ACTS`）：点、输入、滚动、选各有一句，`navigate` 念「打开了」，别的念「操作了页面」。 */
+/** `browser_act` 的念法（原型 model-agent-tools.js 的 `ACTS`）：点、输入（`type` 与 `fill`）、滚动、选各有一句，`navigate` 念「打开了」，别的念「操作了页面」。 */
 function actWords(kind: BrowserToolCallInfo['kind']): { done: string; run: string } {
   if (kind === 'navigate') return M.op.open;
+  if (kind === 'fill') return M.act.type;
   if (kind === 'click' || kind === 'type' || kind === 'scroll' || kind === 'select') return M.act[kind];
   return M.op.act;
 }
@@ -137,14 +138,19 @@ export function browserMark(view: BrowserTabView | undefined): { label: string; 
 }
 
 /**
- * 网页标签地址栏下面的提示条（§9「提示条与接管」）：智能体够得着的标签上一直有，免得网页视图随智能体一停一动上下跳。
- * 智能体在操作（`control` 没有或是 `agent`）念「智能体正在操作这个页面」带「停止」（`browser.takeover`）；用户接管后（`user`）
- * 念「你在操作」带「交还给智能体」（`browser.handback`）。浏览器那边不知道这个标签（`available` 为假）时没有：按了也到不了。
+ * 网页标签地址栏下面的提示条（§9「提示条与接管」）：智能体够得着的标签上一直有，免得网页视图随智能体一停一动上下跳。三种样子：
+ * - `stop`：智能体管着（`control` 没有或是 `agent`）、正在操作（`busy`）：「智能体正在操作这个页面」带「停止」。
+ * - `takeover`：智能体管着、此刻没在操作：「智能体可以操作这个页面」带「我来操作」。与「停止」是同一个请求（`browser.takeover`）。
+ * - `resume`：用户接管了（`user`）：「你在操作」带「交还给智能体」（`browser.handback`）。
+ * 浏览器那边不知道这个标签（`available` 为假）时没有：按了也到不了。
  */
-export function browserStrip(view: BrowserTabView | undefined): { action: 'stop' | 'resume'; text: string; label: string } | null {
+export function browserStrip(
+  view: BrowserTabView | undefined,
+): { action: 'stop' | 'takeover' | 'resume'; text: string; label: string } | null {
   if (!view || !view.available || !forAgent(view)) return null;
   if (view.control === 'user') return { action: 'resume', text: M.strip.user, label: M.strip.resume };
-  return { action: 'stop', text: M.strip.agent, label: M.strip.stop };
+  if (view.busy) return { action: 'stop', text: M.strip.agent, label: M.strip.stop };
+  return { action: 'takeover', text: M.strip.idle, label: M.strip.takeover };
 }
 
 /**

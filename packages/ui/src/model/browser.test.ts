@@ -93,7 +93,10 @@ describe('步骤行的念法', () => {
     expect(browserStep(act('scroll'), 'completed', 'https://a.example/list')).toEqual({ label: '滚动了页面', summary: 'a.example/list' });
     expect(browserStep(act('select', { target: '城市' }), 'completed').label).toBe('选了');
     expect(browserStep(act('navigate', { url: 'https://b.example/x' }), 'running')).toEqual({ label: '正在打开', summary: 'b.example/x' });
-    for (const kind of ['fill', 'press', 'hover', 'back', 'forward', 'reload', 'wait', undefined]) {
+    // 整体设值也念输入。
+    expect(browserStep(act('fill', { target: '标题' }), 'completed')).toEqual({ label: '输入了', summary: '「标题」' });
+    expect(browserStep(act('fill'), 'running').label).toBe('正在输入');
+    for (const kind of ['press', 'hover', 'back', 'forward', 'reload', 'wait', undefined]) {
       expect(browserStep(act(kind), 'completed').label, kind).toBe('操作了页面');
       expect(browserStep(act(kind), 'running').label, kind).toBe('正在操作页面');
     }
@@ -103,6 +106,7 @@ describe('步骤行的念法', () => {
     expect(browserStep(act('scroll'), 'completed').label).toBe('Scrolled the page');
     expect(browserStep(act('select'), 'running').label).toBe('Selecting');
     expect(browserStep(act('wait'), 'completed').label).toBe('Worked in the page');
+    expect(browserStep(act('fill'), 'completed').label).toBe('Typed in');
     // 线程里的一步（model/thread.ts toolStep）用同一套念法。
     use('zh-Hans');
     expect(toolStep(step('act', {}, { info: act('click', { target: '发布' }) }))).toEqual({ kind: 'browser', label: '点了', summary: '「发布」' });
@@ -140,7 +144,10 @@ describe('步骤行的念法', () => {
       if (locale !== 'en') expect(click.label, locale).not.toBe('Clicked');
       expect(click.summary, locale).toContain('X');
       expect(click.summary, locale).not.toBe('X');
-      for (const text of [M.strip.agent, M.strip.stop, M.strip.user, M.strip.resume, M.barrier.blocked, M.barrier.crashed]) expect(text, locale).toBeTruthy();
+      for (const text of [M.strip.agent, M.strip.stop, M.strip.idle, M.strip.takeover, M.strip.user, M.strip.resume, M.barrier.blocked, M.barrier.crashed]) expect(text, locale).toBeTruthy();
+      expect(M.strip.idle, locale).not.toBe(M.strip.agent);
+      expect(M.strip.takeover, locale).not.toBe(M.strip.stop);
+      if (locale !== 'en') expect(M.strip.idle, locale).not.toBe('The agent can work in this page');
       expect(M.takeoverFailed('E'), locale).toContain('E');
       expect(M.handbackFailed('E'), locale).toContain('E');
     }
@@ -222,23 +229,28 @@ describe('标签条上的标记与「交给智能体」', () => {
     expect(browserMark(tab({ owner: { agent: 'c1' }, busy: true, control: 'user' }))).toEqual({ label: '由智能体打开', spinning: false });
   });
 
-  it('地址栏下面的提示条：智能体够得着的标签上「停止」，接管后「你在操作 · 交还给智能体」', () => {
+  it('地址栏下面的提示条：在操作时「停止」，没在操作时「我来操作」，接管后「你在操作 · 交还给智能体」', () => {
     use('zh-Hans');
     const stop = { action: 'stop', text: '智能体正在操作这个页面', label: '停止' };
+    const takeover = { action: 'takeover', text: '智能体可以操作这个页面', label: '我来操作' };
     const resume = { action: 'resume', text: '你在操作', label: '交还给智能体' };
     expect(browserStrip(undefined)).toBeNull();
     expect(browserStrip(tab())).toBeNull();
-    expect(browserStrip(tab({ owner: { agent: 'c1' } }))).toEqual(stop);
-    // 一直在，不随智能体一停一动出现、消失（网页视图不跟着上下跳）。
+    // 一直在，不随智能体一停一动出现、消失（网页视图不跟着上下跳），只换说法。
+    expect(browserStrip(tab({ owner: { agent: 'c1' } }))).toEqual(takeover);
     expect(browserStrip(tab({ owner: { agent: 'c1' }, busy: true }))).toEqual(stop);
-    expect(browserStrip(tab({ sharedWith: ['c1'], control: 'agent' }))).toEqual(stop);
+    expect(browserStrip(tab({ sharedWith: ['c1'], control: 'agent' }))).toEqual(takeover);
+    expect(browserStrip(tab({ sharedWith: ['c1'], control: 'agent', busy: true }))).toEqual(stop);
     expect(browserStrip(tab({ sharedWith: ['c1'], control: 'user' }))).toEqual(resume);
     expect(browserStrip(tab({ owner: { agent: 'c1' }, control: 'user', busy: true }))).toEqual(resume);
     // 浏览器那边不知道这个标签：按了也到不了，不出现。
     expect(browserStrip(tab({ owner: { agent: 'c1' }, available: false }))).toBeNull();
+    expect(M.takeoverFailed('x')).toBe('没能接管这个标签：x');
     use('en');
-    expect(browserStrip(tab({ owner: { agent: 'c1' } }))).toEqual({ action: 'stop', text: 'The agent is working in this page', label: 'Stop' });
+    expect(browserStrip(tab({ owner: { agent: 'c1' }, busy: true }))).toEqual({ action: 'stop', text: 'The agent is working in this page', label: 'Stop' });
+    expect(browserStrip(tab({ owner: { agent: 'c1' } }))).toEqual({ action: 'takeover', text: 'The agent can work in this page', label: 'Take over' });
     expect(browserStrip(tab({ owner: { agent: 'c1' }, control: 'user' }))).toEqual({ action: 'resume', text: 'You’re in control', label: 'Hand back to the agent' });
+    expect(M.takeoverFailed('x')).toBe('Couldn’t take over this tab: x');
   });
 
   it('没交给这条会话念「交给智能体」，交过了念「收回」', () => {

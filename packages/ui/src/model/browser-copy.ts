@@ -51,14 +51,16 @@ const en = {
   showTab: 'Show this tab',
   /** 步骤行行尾的一个标签：这一步被拦下（`blocked`），或页面崩了（`crashed`）。 */
   barrier: { blocked: 'Blocked', crashed: 'Page crashed' },
-  /** 网页标签地址栏下面的提示条（§9）：智能体在操作时「停止」，用户接管后「交还给智能体」。 */
+  /** 网页标签地址栏下面的提示条（§9）：智能体在操作时「停止」，没在操作时「我来操作」，用户接管后「交还给智能体」。 */
   strip: {
     agent: 'The agent is working in this page',
     stop: 'Stop',
+    idle: 'The agent can work in this page',
+    takeover: 'Take over',
     user: 'You’re in control',
     resume: 'Hand back to the agent',
   },
-  takeoverFailed: (message: string) => `Couldn’t stop the agent: ${message}`,
+  takeoverFailed: (message: string) => `Couldn’t take over this tab: ${message}`,
   handbackFailed: (message: string) => `Couldn’t hand back this tab: ${message}`,
   /** 网页标签工具栏「···」里的一项。 */
   share: 'Hand to the agent',

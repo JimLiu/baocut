@@ -29,10 +29,12 @@ export const ptBR: BrowserMessages = {
   strip: {
     agent: "O agente está trabalhando nesta página",
     stop: "Parar",
+    idle: "O agente pode trabalhar nesta página",
+    takeover: "Assumir",
     user: "Você está no controle",
     resume: "Devolver ao agente",
   },
-  takeoverFailed: (message: string) => `Não foi possível parar o agente: ${message}`,
+  takeoverFailed: (message: string) => `Não foi possível assumir esta aba: ${message}`,
   handbackFailed: (message: string) => `Não foi possível devolver esta aba: ${message}`,
   share: "Passar para o agente",
   revoke: "Retomar",

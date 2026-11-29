@@ -29,10 +29,12 @@ export const it: BrowserMessages = {
   strip: {
     agent: "L’agente sta lavorando in questa pagina",
     stop: "Ferma",
+    idle: "L’agente può lavorare in questa pagina",
+    takeover: "Prendi il controllo",
     user: "Hai il controllo",
     resume: "Restituisci all’agente",
   },
-  takeoverFailed: (message: string) => `Impossibile fermare l’agente: ${message}`,
+  takeoverFailed: (message: string) => `Impossibile prendere il controllo di questa scheda: ${message}`,
   handbackFailed: (message: string) => `Impossibile restituire questa scheda: ${message}`,
   share: "Affida all’agente",
   revoke: "Riprendi",

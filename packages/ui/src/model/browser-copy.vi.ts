@@ -29,10 +29,12 @@ export const vi: BrowserMessages = {
   strip: {
     agent: "Agent đang thao tác trên trang này",
     stop: "Dừng",
+    idle: "Agent có thể thao tác trên trang này",
+    takeover: "Tự thao tác",
     user: "Bạn đang điều khiển",
     resume: "Trả lại cho agent",
   },
-  takeoverFailed: (message: string) => `Không dừng được agent: ${message}`,
+  takeoverFailed: (message: string) => `Không tiếp quản được thẻ này: ${message}`,
   handbackFailed: (message: string) => `Không trả lại được thẻ này: ${message}`,
   share: "Giao cho agent",
   revoke: "Lấy lại",
