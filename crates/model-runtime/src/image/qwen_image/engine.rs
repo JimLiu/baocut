@@ -15,7 +15,7 @@ use super::prompt::{IMAGE_PAD, Prompter};
 use super::scheduler::Schedule;
 use super::vision::VisionTower;
 use super::{inputs, text_encoder, vae};
-use crate::backend::mlx::runtime::{clear_memory_cache, ensure_metal_device, memory_snapshot};
+use crate::backend::mlx::runtime::{CacheLimit, clear_memory_cache, ensure_metal_device, memory_snapshot, synchronize};
 use crate::bundle::{FAMILY_QWEN_IMAGE, VerifiedFiles};
 use crate::image::{Cancelled, ImageEngine, ImageInputs, ImageProgress, ImageRequest, RawImage};
 use crate::protocol::{ErrorBody, codes};
@@ -31,48 +31,6 @@ pub const VAE_CACHE_LIMIT: usize = 0;
 #[cfg(test)]
 /// 引擎析构之后 MLX 活跃内存的上限：三段权重、条件与 latent 都已析构，只剩 MLX 自己的小常驻；门槛留到 64 MB 容抖动。
 pub const UNLOADED_ACTIVE_MAX: usize = 64 << 20;
-
-/// 缓存上限的 RAII：进门记下进程当前上限并换成本阶段的，出门（正常返回、`?` 提前返回、panic 展开都算）先等 GPU
-/// 做完已提交的工作，再还原原上限、清空缓存。还原是必须的：同一 Worker 之后的任务不能继承 VAE 阶段的 0。
-pub struct CacheLimit {
-    previous: usize,
-}
-
-impl CacheLimit {
-    pub fn enter(limit: usize) -> Self {
-        let previous = memory::set_cache_limit(limit);
-        Self { previous }
-    }
-
-    /// 换阶段：设新上限并把旧阶段留下的空闲缓冲还给系统。
-    pub fn phase(&self, limit: usize) -> Result<()> {
-        memory::set_cache_limit(limit);
-        clear_memory_cache()
-    }
-
-    /// 进门前的上限（出门时还原成它）。
-    #[cfg(test)]
-    pub fn previous(&self) -> usize {
-        self.previous
-    }
-}
-
-impl Drop for CacheLimit {
-    fn drop(&mut self) {
-        synchronize();
-        memory::set_cache_limit(self.previous);
-        let _ = clear_memory_cache();
-    }
-}
-
-/// 等缺省 stream 上已提交的工作做完：eval 提交的命令可能仍持有数组，不等的话它们会在 clear 之后才回到缓存。
-fn synchronize() {
-    let stream = mlx_rs::Stream::task_local_or_default();
-    // SAFETY: stream 在本调用期间存活；只等待该 stream 上已提交的工作。
-    unsafe {
-        let _ = mlx_sys::mlx_synchronize(stream.as_ptr());
-    }
-}
 
 /// 进程当前与生命周期最大的 phys_footprint（活动监视器里「内存」一栏的口径，含 Metal 缓冲）。
 pub fn footprint() -> (u64, u64) {

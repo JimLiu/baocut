@@ -109,6 +109,48 @@ impl Drop for ModelMemoryCacheGuard {
     }
 }
 
+/// 缓存上限的 RAII：进门记下进程当前上限并换成本阶段的，出门（正常返回、`?` 提前返回、panic 展开都算）先等 GPU
+/// 做完已提交的工作，再还原原上限、清空缓存。还原是必须的：同一 Worker 之后的任务不能继承 VAE 阶段的 0。
+pub struct CacheLimit {
+    previous: usize,
+}
+
+impl CacheLimit {
+    pub fn enter(limit: usize) -> Self {
+        let previous = mlx_rs::memory::set_cache_limit(limit);
+        Self { previous }
+    }
+
+    /// 换阶段：设新上限并把旧阶段留下的空闲缓冲还给系统。
+    pub fn phase(&self, limit: usize) -> Result<()> {
+        mlx_rs::memory::set_cache_limit(limit);
+        clear_memory_cache()
+    }
+
+    /// 进门前的上限（出门时还原成它）。
+    #[cfg(test)]
+    pub fn previous(&self) -> usize {
+        self.previous
+    }
+}
+
+impl Drop for CacheLimit {
+    fn drop(&mut self) {
+        synchronize();
+        mlx_rs::memory::set_cache_limit(self.previous);
+        let _ = clear_memory_cache();
+    }
+}
+
+/// 等缺省 stream 上已提交的工作做完：eval 提交的命令可能仍持有数组，不等的话它们会在 clear 之后才回到缓存。
+pub fn synchronize() {
+    let stream = mlx_rs::Stream::task_local_or_default();
+    // SAFETY: stream 在本调用期间存活；只等待该 stream 上已提交的工作。
+    unsafe {
+        let _ = mlx_sys::mlx_synchronize(stream.as_ptr());
+    }
+}
+
 fn cache_limit_for_physical_memory(physical_memory: usize) -> usize {
     MAX_CACHE_BYTES.min(physical_memory / PHYSICAL_MEMORY_CACHE_DIVISOR)
 }

@@ -1,4 +1,8 @@
 //! MLX 引擎：常驻 DiT 与 VAE，一块一块跑「编码 → 预测速度 → `z − t·v` → 解码」。
+//!
+//! 每块按阶段限 MLX 的空闲缓冲（[`CacheLimit`]），块结束还原上限并清空：运行时缺省的缓存会留住整块的临时缓冲。
+//! 实测（M5 Max，1200×630 ×2，6 块）：VAE 分条加阶段缓存上限之前活跃峰值 15.2 GiB、进程 footprint 峰值 24.0 GiB、29.1 s；
+//! 之后 8.9 GiB、10.0 GiB、30.0 s。
 
 use anyhow::Result;
 use mlx_rs::{Array, Dtype, ops};
@@ -6,8 +10,15 @@ use mlx_rs::{Array, Dtype, ops};
 use super::dit::Dit;
 use super::vae::Vae;
 use super::{DitConfig, TILE, TileModel, VAE_SCALING};
-use crate::backend::mlx::runtime::ensure_metal_device;
+use crate::backend::mlx::runtime::{CacheLimit, ensure_metal_device};
 use crate::bundle::VerifiedFiles;
+
+/// DiT 阶段的空闲缓冲上限：50 层的权重与激活尺寸逐层重复，256 MB 够分配器复用。
+const DIT_CACHE_LIMIT: usize = 256 << 20;
+
+/// VAE 阶段的空闲缓冲上限。VAE 按行分条后各条尺寸重复，缓存复用得上：上限 0 时慢约 40%（6 块 30.0 → 42.0 s），
+/// 512 MB 慢约 20%；1 GiB 与不限只差 3%，footprint 少 1.7 GiB。
+const VAE_CACHE_LIMIT: usize = 1 << 30;
 
 pub struct KandinskySr {
     config: DitConfig,
@@ -35,9 +46,13 @@ impl TileModel for KandinskySr {
         let side = TILE as i32;
         let pixels = Array::from_slice(tile, &[1, side, side, 3]);
         let input = pixels.multiply(Array::from_f32(2.0))?.subtract(Array::from_f32(1.0))?;
+        let cache = CacheLimit::enter(VAE_CACHE_LIMIT);
         let lq = self.vae.encode(&input)?.multiply(Array::from_f32(VAE_SCALING))?;
+        cache.phase(DIT_CACHE_LIMIT)?;
         let v = self.dit.forward(&lq, timestep_index)?;
         let corrected = lq.subtract(&v.multiply(Array::from_f32(t))?)?;
+        corrected.eval()?;
+        cache.phase(VAE_CACHE_LIMIT)?;
         let decoded = self.vae.decode(&corrected.divide(Array::from_f32(VAE_SCALING))?)?;
         let out = ops::clip(&decoded, (-1.0f32, 1.0f32))?
             .add(Array::from_f32(1.0))?

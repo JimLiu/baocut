@@ -38,14 +38,15 @@ const KANDINSKY_SR_MLX: BundleDefinition = {
     factors: [1, 2, 4],
     creativity: { min: 0, max: 8, default: 4 },
     maxOutputEdge: 8192,
-    // 实测（M5 Max，bf16）：DiT 与 VAE 常驻约 8 GB，一块 1024² 的 MLX 峰值约 15.2 GiB（出在 VAE 解码），块数多少都一样。留到 16 GiB。
-    peakBytes: 16 * GiB,
+    // 实测（M5 Max，bf16，1200×630 放大 2 倍、6 块）：DiT 与 VAE 常驻约 8 GB，VAE 分条后 MLX 活跃峰值约 8.9 GiB，
+    // 加上限住的缓存，进程峰值约 10.0 GiB，块数多少都一样。输出 8192² 时拼接缓冲再多约 1.3 GiB，留到 12 GiB。
+    peakBytes: 12 * GiB,
   },
 };
 
 /**
  * candle 后端的同一个模型包：同一个仓库，CPU 上权重升成 f32 常驻（约 16 GB），实测进程常驻约 18 GB、一块 1024² 约 130 秒；
- * CUDA 上 bf16，与 MLX 同一个量级（没有实测，按 MLX 的峰值登记）。
+ * CUDA 上 bf16（没有实测；candle 的 VAE 不分条，按 MLX 分条前的峰值 15.2 GiB 登记成 16 GiB）。
  */
 const KANDINSKY_SR_CANDLE: BundleDefinition = {
   ...KANDINSKY_SR_MLX,
