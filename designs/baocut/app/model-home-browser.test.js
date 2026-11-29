@@ -69,7 +69,7 @@ test('docs/design/browser §9: agent mark, strip and the hand-over item follow t
   const shared = B.share(user);
   assert.deepEqual(B.mark(shared), {spinning: false, label: '已交给智能体'});
   assert.deepEqual(B.shareItem(shared), {id: 'revoke', label: '收回'});
-  assert.equal(B.strip(shared), null);
+  assert.deepEqual(B.strip(shared), {text: '智能体正在操作这个页面', action: 'stop', label: '停止'});
   const busy = {...shared, busy: true};
   assert.equal(B.mark(busy).spinning, true);
   assert.deepEqual(B.strip(busy), {text: '智能体正在操作这个页面', action: 'stop', label: '停止'});
