@@ -5,6 +5,7 @@ import {
   UPSCALE_IMAGE_PROMPT_MAX,
   UPSCALE_IMAGE_SCALES,
   UPSCALE_KANDINSKY_TILE_SECONDS,
+  upscaleImageDefaultModel,
   upscaleKandinskyTiles,
   upscaleNeedsResize,
   upscalePeakScale,
@@ -162,6 +163,14 @@ export function upscaleLocalState(model: UpscaleImageModel, bundles: readonly Mo
   return { kind: 'ready', bundle };
 }
 
+/**
+ * 还没动过表单时用的放大模型（`upscaleImageDefaultModel`，同流程与智能体不给 `model` 时）：Kandinsky ImageSR 的模型包装好了、这台
+ * 电脑能跑（`upscaleLocalState` 是 `ready`）时 `kandinsky`，否则（包括模型列表还没到）`photo`。
+ */
+export function upscaleDefaultModel(bundles: readonly ModelBundleStatus[], ready: boolean): UpscaleImageModel {
+  return upscaleImageDefaultModel(upscaleLocalState('kandinsky', bundles, ready).kind === 'ready');
+}
+
 /** 本机模型挡住提交时页头那一句：还没下载给大小，跑不了说跑不了；能用、还在查时 null。 */
 export function upscaleLocalProblem(model: UpscaleImageModel, state: UpscaleLocalState): string | null {
   const name = M.upscaleModel[model].name;
@@ -170,11 +179,14 @@ export function upscaleLocalProblem(model: UpscaleImageModel, state: UpscaleLoca
   return M.localMissing(state.bundle.label ? bundleName(state.bundle) : name, downloadView(state.bundle).size);
 }
 
-/** 放大模型菜单的五节（设计稿 `UPSCALE_GROUPS`）：Real-ESRGAN 自带的、Kandinsky ImageSR（本机模型）、Upscayl 权重（Real-ESRGAN 运行）、waifu2x、其他方式。 */
+/**
+ * 放大模型菜单的五节（设计稿 `UPSCALE_GROUPS`）：Kandinsky ImageSR（本机模型，排第一）、Real-ESRGAN 自带的、Upscayl 权重（Real-ESRGAN
+ * 运行）、waifu2x、其他方式。
+ */
 export type UpscaleGroup = 'realesrgan' | 'kandinsky' | 'upscayl' | 'waifu2x' | 'other';
 export const UPSCALE_GROUPS: ReadonlyArray<{ id: UpscaleGroup; models: readonly UpscaleImageModel[] }> = [
-  { id: 'realesrgan', models: ['photo', 'anime', 'illustration'] },
   { id: 'kandinsky', models: ['kandinsky'] },
+  { id: 'realesrgan', models: ['photo', 'anime', 'illustration'] },
   { id: 'upscayl', models: ['upscayl-lite', 'high-fidelity', 'remacri', 'ultramix-balanced', 'ultrasharp'] },
   { id: 'waifu2x', models: ['waifu2x', 'waifu2x-anime', 'waifu2x-photo'] },
   { id: 'other', models: ['lanczos', 'generative'] },
@@ -408,14 +420,14 @@ export interface ImageEditDraft {
 
 export const BLANK_IMAGE_EDIT: ImageEditDraft = { sources: [], forms: {}, selections: {}, outDir: null };
 
-/** 空表单；`editReady` 为 false（没有能改图的模型）时能快速填充的工具缺省快速填充。 */
-export function blankForm(op: ImageEditTool, editReady = true): ImageEditForm {
+/** 空表单；`editReady` 为 false（没有能改图的模型）时能快速填充的工具缺省快速填充；`upscaleModel` 是放大的缺省模型（`upscaleDefaultModel`）。 */
+export function blankForm(op: ImageEditTool, editReady = true, upscaleModel: UpscaleImageModel = upscaleImageDefaultModel(false)): ImageEditForm {
   const o = imageEditOp(op);
   const method: EditImageMethod = !editReady && o.methods.includes('fill') ? 'fill' : (o.methods[0] ?? 'fill');
   return {
     method,
     scale: 4,
-    model: 'photo',
+    model: upscaleModel,
     denoise: 0,
     creativity: UPSCALE_IMAGE_CREATIVITY.default,
     prompt: '',

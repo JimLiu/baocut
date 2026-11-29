@@ -3,7 +3,8 @@
    保存位置，右栏是任务队列（五个工具共用，本机一次跑一条）。都是文件到文件：结果是保存位置里的一个 PNG、Space 里的一个图片条目，
    不动原图。选区与表单离开这一页还在（模块级草稿），换一个工具时来源图跟着走、选区不跟（各工具的选区意思不同）。
    页上的图（来源、画布、结果）都能点开全窗口图片查看器；查看器表头的「用工具处理」把那张图带进任一图片工具（openWith）。
-   - 放大：一个分组的模型菜单（Real-ESRGAN、Kandinsky ImageSR、Upscayl 权重、waifu2x、Lanczos 插值与 AI 重画）。本机的引擎是受管外部工具，选到的模型
+   - 放大：一个分组的模型菜单（Kandinsky ImageSR、Real-ESRGAN、Upscayl 权重、waifu2x、Lanczos 插值与 AI 重画）。缺省：Kandinsky ImageSR 的模型包
+     装好了就用它，没装用 Real-ESRGAN 照片（2026-11-29）。本机的引擎是受管外部工具，选到的模型
      要的工具（执行的程序、权重包）第一次用之前在这一页下载（显示来源、版本、大小与许可，用户点了才下，一次一个）；waifu2x 多一行
      去噪；不能商用或没写许可的权重在菜单与选项下面各提醒一次；AI 重画选一个收参考图的图像模型，整张图发给它；
      Kandinsky ImageSR 是本机模型目录里的模型：下载卡与生成图片的本机模型同一种（走 app.downloadModel，设置 › 模型 › 图片放大里管理），
@@ -489,7 +490,7 @@
     const engines = window.useImageEngines(app);
     const models = op === 'upscale' ? upscaleModels(engines) : editModels(engines);
     const [srcs, setSrcsState] = useState(store.drafts.srcs);
-    const [f, setF] = useState(() => store.drafts.forms[op] || E.blank(op, models.some((m) => m.ok)));
+    const [f, setF] = useState(() => store.drafts.forms[op] || E.blank(op, models.some((m) => m.ok), app.modelInstalled(E.upscaleLocalModel('kandinsky'))));
     const [sel, setSelState] = useState(() => store.drafts.sels[op] || {strokes: [], boxes: []});
     const [tried, setTried] = useState(false);
     // 正在看大图的一组图与从哪一张看起；查看器是会话里同一个全窗口图片查看器（media-preview-attachment.jsx）

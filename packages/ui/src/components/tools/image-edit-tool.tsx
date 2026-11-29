@@ -70,6 +70,7 @@ import {
   upscaleDevice,
   upscaleEstimate,
   upscaleLocalProblem,
+  upscaleDefaultModel,
   upscaleLocalState,
   upscaleManagedTools,
   upscaleRequest,
@@ -250,7 +251,11 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
     [view, op],
   );
   const editReady = models.some((m) => m.usable);
-  const form: ImageEditForm = draft.forms[op] ?? blankForm(op, editReady);
+  // 选的放大模型是本机模型（Kandinsky ImageSR）时它的模型包：没下载给下载卡，跑不了说跑不了；模型列表没到前不让提交。
+  const bundles = useModels((s) => s.bundles);
+  const modelsReady = useModels((s) => s.ready);
+  // 还没动过表单时：Kandinsky ImageSR 装好了就缺省用它（模型列表到了才知道，之前先是 photo）。
+  const form: ImageEditForm = draft.forms[op] ?? blankForm(op, editReady, upscaleDefaultModel(bundles, modelsReady));
   const sel: Selection = draft.selections[op] ?? EMPTY_SELECTION;
   const srcs = sourcesFor(op, draft.sources);
   const src = srcs[0] ?? null;
@@ -262,9 +267,6 @@ function ImageEditPage({ op }: { op: ImageEditToolId }) {
   // 选的放大模型要下载的程序与权重：这一页有自己的下载卡（原型的 ToolCard），页头与提交跟着它说。浏览器里不开放
   // `externalTools.*`，不查也不下载，缺的看 `tools.list` 的限制。
   const managed = useManagedTools(op === 'upscale' ? upscaleManagedTools(form.model) : [], op === 'upscale' && !web);
-  // 选的放大模型是本机模型（Kandinsky ImageSR）时它的模型包：没下载给下载卡，跑不了说跑不了；模型列表没到前不让提交。
-  const bundles = useModels((s) => s.bundles);
-  const modelsReady = useModels((s) => s.ready);
   const localState: UpscaleLocalState = op === 'upscale' ? upscaleLocalState(form.model, bundles, modelsReady) : { kind: 'none' };
   const device = upscaleDevice(localState.kind === 'ready' || localState.kind === 'download' ? localState.bundle : null);
   const toolsChecking = managed.state === 'checking' || localState.kind === 'checking';

@@ -91,7 +91,7 @@ description: 媒体的机制：从链接下载、检索与下载网上素材、�
 
 | 要做的事 | 调用 |
 | --- | --- |
-| 放大（超分辨率，补出细节，不是拉伸） | {{tool:upscale}}，{{arg:files}}；{{arg:scale}} 2、3、4（默认 4，输出边长不超过 16384）；{{arg:model}} 按画面选（见下面的「放大选模型」），默认 `photo` |
+| 放大（超分辨率，补出细节，不是拉伸） | {{tool:upscale}}，{{arg:files}}；{{arg:scale}} 2、3、4（默认 4，输出边长不超过 16384）；{{arg:model}} 按画面选（见下面的「放大选模型」）；不给时本机的 `kandinsky` 模型下载好了用它，否则 `photo` |
 | 去水印、角标、字幕条 | {{tool:retouch}}，{{arg:op}} `watermark` + {{arg:mask}}；可以一次几张，选区按第一张记、按比例用于每一张 |
 | 去掉画面里的物体 | {{tool:retouch}}，{{arg:op}} `erase` + {{arg:mask}} |
 | 把一块重画成别的 | {{tool:retouch}}，{{arg:op}} `repaint` + {{arg:mask}} + {{arg:prompt}}（选区改成什么） |
@@ -114,8 +114,9 @@ baocut retouch shot.png --op watermark --mask '{"boxes":[{"x":1500,"y":980,"widt
 - `model`：把选区周围的一块（扩图是整张新画布）交给能按提示词改图的图像模型，回来后只贴回选区，选区外的像素不变；适合大块物体与复杂背景。`erase` 默认用它，`repaint` 与 `expand` 只有它。云端模型每次调用经授权与预算；本机模型一张要几分钟，和别的本机任务排同一个队。
 - 不给 {{arg:model}} 时用生图的默认模型，它不能改图时自动换第一个能改图的；回执里的 `provider`、`model` 是实际用的。要指定时先 {{tool:models_capabilities}}（{{arg:capability}} `generateImage`）找 `referenceImages.edit` 为 true 的模型。一个能改图的都没有时以 `IMAGE_EDIT_UNSUPPORTED` 拒绝：小块的去水印、去物体改用 `fill`，否则照 `remedy` 请用户装一个，不拿不能改图的模型硬试。
 
-**放大选模型**（{{arg:model}}，默认 `photo`）：
+**放大选模型**（{{arg:model}}；不给时 `kandinsky` 的模型包下载好了用它，否则 `photo`）：
 
+- `kandinsky`（Kandinsky ImageSR，本机的扩散模型）：照片、写实画面细节最好，不联网，但较慢；{{arg:scale}} 多一档 1（原尺寸修画质），{{arg:creativity}} 0–8（默认 4，越大补的细节越多、也越会改动内容）。小字（尤其中日韩文字）可能被改成别的字：截图、文字多的图显式用 `photo`。没下载时显式选它会以 `MODEL_NOT_INSTALLED` 拒绝。
 - 照片、截图 `photo`；动画、视频截图 `anime`；插画、线稿 `illustration`。这三种用 Real-ESRGAN 自带的权重。
 - 要别的观感时用 Upscayl 的权重：`upscayl-lite` 快、`high-fidelity` 保真、`remacri` 锐利的写实、`ultramix-balanced` 均衡、`ultrasharp` 最锐利。`remacri` 与 `ultrasharp` 不可商用，用户要商用时别选。
 - 有 JPEG 噪点时用 waifu2x 并给 {{arg:denoise}}（-1 不降噪，0 默认，3 最强）：`waifu2x` 插画、`waifu2x-anime` 动画、`waifu2x-photo` 照片。别的模型不收 {{arg:denoise}}。

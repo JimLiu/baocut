@@ -154,6 +154,10 @@ test('Kandinsky ImageSR：本机模型，原生 1、2、4 倍，3 倍先放大 4
   assert.equal(m.engine, 'kandinsky');
   assert.equal(E.upscaleLocalModel('kandinsky'), 'kandinsky-image-sr-2.0');
   assert.equal(E.upscaleLocalModel('photo'), null);
+  // 缺省：Kandinsky 的模型包装好了用它，没装用照片；菜单里 Kandinsky 一节排第一
+  assert.equal(E.blank('upscale').model, 'photo');
+  assert.equal(E.blank('upscale', true, true).model, 'kandinsky');
+  assert.equal(E.UPSCALE_GROUPS[0].k, 'kandinsky');
   assert.deepEqual(E.upscaleTools('kandinsky'), [], '不要受管外部工具');
   assert.deepEqual(E.scalesOf('kandinsky'), [1, 2, 3, 4]);
   assert.deepEqual(E.scalesOf('photo'), [2, 3, 4]);

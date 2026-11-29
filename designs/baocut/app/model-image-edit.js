@@ -46,9 +46,10 @@
     'upscayl-models': {name: 'Upscayl 权重', version: 'e1aeaf12', size: '130.3 MB', contents: '五套权重文件', license: '各套不同：CC BY 4.0、CC BY-NC-SA 4.0 或作者没写',
       source: 'github.com/upscayl/upscayl', body: '开源项目 Upscayl 整理的五套权重，只是模型文件，由已装好的 Real-ESRGAN 运行。'},
   };
+  /** 菜单里 Kandinsky ImageSR 排第一（2026-11-29：效果最好，下载好了就是缺省），Real-ESRGAN 其次 */
   const UPSCALE_GROUPS = [
-    {k: 'realesrgan', name: 'Real-ESRGAN'},
     {k: 'kandinsky', name: 'Kandinsky ImageSR · 本机模型'},
+    {k: 'realesrgan', name: 'Real-ESRGAN'},
     {k: 'upscayl', name: 'Upscayl 权重 · 由 Real-ESRGAN 运行'},
     {k: 'waifu2x', name: 'waifu2x'},
     {k: 'other', name: '其他方式'},
@@ -141,6 +142,8 @@
   }
   /** 这个模型要下载的本地模型（设置 › 本地模型的 id）；用受管工具的模型给 null */
   const upscaleLocalModel = (model) => upscaleModel(model).localModel || null;
+  /** 缺省的放大模型：Kandinsky ImageSR 的模型包装好了（这台电脑能跑）用它，否则 Real-ESRGAN 照片；流程与智能体不给 model 时同一条规则 */
+  const defaultUpscaleModel = (localReady) => (localReady ? 'kandinsky' : 'photo');
   /** 这个模型要下载的受管工具：执行的程序在前，权重包在后（一次装一个） */
   const upscaleTools = (model) => { const m = upscaleModel(model); return [m.tool, m.pack].filter(Boolean); };
   /** 权重的许可提醒：不能商用、或作者没写许可时一句话；其他 null */
@@ -280,11 +283,14 @@
   }
 
   /* ---------- 表单 ---------- */
-  /** `editReady`：有没有能改图的模型就绪；没有时能快速填充的工具缺省快速填充 */
-  function blank(op, editReady) {
+  /**
+   * `editReady`：有没有能改图的模型就绪；没有时能快速填充的工具缺省快速填充。`upscaleReady`：Kandinsky ImageSR 的模型包装好了没有，
+   * 装好了放大缺省用它（`defaultUpscaleModel`）
+   */
+  function blank(op, editReady, upscaleReady) {
     const o = opById(op);
     const method = editReady === false && o.methods.indexOf('fill') >= 0 ? 'fill' : o.methods[0];
-    return {op, method, scale: 4, model: 'photo', denoise: 0, creativity: CREATIVITY.dflt, prompt: '', brush: 48, ratio: '16:9', anchor: 'center',
+    return {op, method, scale: 4, model: defaultUpscaleModel(!!upscaleReady), denoise: 0, creativity: CREATIVITY.dflt, prompt: '', brush: 48, ratio: '16:9', anchor: 'center',
       margins: {left: 25, right: 25, top: 0, bottom: 0}, engine: null, seed: '', sameForAll: true};
   }
   /** 开始前的检查：第一条不过就是导航栏上的那句话；`bad` 时按钮按下只提示 */
@@ -351,7 +357,7 @@
   }
 
   const api = {OPS, opById, METHODS, MAX_SIDE, PROMPT_MAX, UPSCALE_TOOLS, UPSCALE_GROUPS, UPSCALE_MODELS, SCALES, DENOISE, upscaleModel, needsResize,
-    scalesOf, scaleLabel, fitScale, CREATIVITY, creativityLabel, SR_TILE, srTiles, SR_SECONDS, srEstimate, maxSideOf, upscaleLocalModel,
+    scalesOf, scaleLabel, fitScale, CREATIVITY, creativityLabel, SR_TILE, srTiles, SR_SECONDS, srEstimate, maxSideOf, upscaleLocalModel, defaultUpscaleModel,
     peakScale, upscaleSize, upscaleTools, licenseNote, licenseTag, upscaleRequest,
     GRID, selectionStats, workArea, scaleSelection, ratioDiffers, BOX_PRESETS, ANCHOR_LABEL, sendsWhole, ROI_MIN, RATIOS, ANCHORS, EXPAND_MAX_SIDE, expandPlan, outputName, blank, problems, statusLine, jobMeta};
   if (typeof window !== 'undefined') Object.assign(window, {BC_IMAGE_EDIT: api});

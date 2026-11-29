@@ -87,8 +87,11 @@ fs.writeFileSync(get('-o'), Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d
 `;
 
 describe('超分参数', () => {
-  it('补上默认值（4 倍、photo）；相对路径、不支持的倍数与模型、多余的键拒绝', () => {
-    expect(parseUpscaleImageParams({ inputs: ['/a.png'] })).toEqual({ inputs: ['/a.png'], scale: 4, model: 'photo' });
+  it('补上默认倍数 4；不给模型时留到启动再定；相对路径、不支持的倍数与模型、多余的键拒绝', () => {
+    expect(parseUpscaleImageParams({ inputs: ['/a.png'] })).toEqual({ inputs: ['/a.png'], scale: 4 });
+    // 1 倍与创意只有 kandinsky 收：没给模型时先放过，启动定了模型再查。
+    expect(parseUpscaleImageParams({ inputs: ['/a.png'], scale: 1, creativity: 2 })).toEqual({ inputs: ['/a.png'], scale: 1, creativity: 2 });
+    expect(parseUpscaleImageParams({ inputs: ['/a.png'], model: 'kandinsky' })).toEqual({ inputs: ['/a.png'], scale: 4, model: 'kandinsky', creativity: 4 });
     expect(parseUpscaleImageParams({ inputs: ['/a.png'], scale: 2, model: 'anime', outDir: '/out' })).toEqual({
       inputs: ['/a.png'],
       scale: 2,
@@ -152,10 +155,10 @@ describe('超分参数', () => {
   it('kandinsky 收 1 倍与创意（默认 4）；别的模型给 1 倍或创意、创意越界都拒绝', () => {
     expect(parseUpscaleImageParams({ inputs: ['/a.png'], model: 'kandinsky' })).toEqual({ inputs: ['/a.png'], scale: 4, model: 'kandinsky', creativity: 4 });
     expect(parseUpscaleImageParams({ inputs: ['/a.png'], model: 'kandinsky', scale: 1, creativity: 0 })).toMatchObject({ scale: 1, creativity: 0 });
+    // 没给模型时 1 倍与创意留到启动再查（见「不给 model」那条）。
     for (const bad of [
-      { inputs: ['/a.png'], scale: 1 },
       { inputs: ['/a.png'], model: 'anime', scale: 1 },
-      { inputs: ['/a.png'], creativity: 2 },
+      { inputs: ['/a.png'], model: 'photo', creativity: 2 },
       { inputs: ['/a.png'], model: 'kandinsky', creativity: 9 },
       { inputs: ['/a.png'], model: 'kandinsky', creativity: 1.5 },
       { inputs: ['/a.png'], model: 'kandinsky', localBundle: 'x@mlx' },
@@ -555,6 +558,22 @@ describe('图片超分（假的本机模型包）', () => {
     const failed = await upscale({ inputs: [a], model: 'kandinsky', scale: 2, outDir: out });
     expect(failed.state).toBe('failed');
     expect(await fs.readdir(out)).toEqual([]);
+  });
+
+  it('不给 model：模型包能用时用 kandinsky（冻结的参数写明，补上创意）；没下载时退回 photo，这时 1 倍与创意在启动时拒绝', async () => {
+    const a = await input('a.png');
+    const record = await upscale({ inputs: [a], scale: 2 });
+    expect(record).toMatchObject({ state: 'completed', providerId: 'local', modelId: 'kandinsky-image-sr-2.0@mlx' });
+    expect(record.pipeline!.params).toMatchObject({ model: 'kandinsky', creativity: 4, localBundle: 'kandinsky-image-sr-2.0@mlx' });
+    expect(calls).toHaveLength(1);
+    installed = false;
+    // 退回 photo：要 Real-ESRGAN，这里没装，按受管工具的缺失拒绝（不是 MODEL_NOT_INSTALLED）。
+    await expect(runner.start({ pipeline: 'upscale-image', params: { inputs: [a] } }, { kind: 'connection', id: 'c' })).rejects.toMatchObject({
+      message: expect.stringContaining('realesrgan-ncnn-vulkan'),
+    });
+    for (const params of [{ inputs: [a], scale: 1 }, { inputs: [a], creativity: 3 }]) {
+      await expect(runner.start({ pipeline: 'upscale-image', params }, { kind: 'connection', id: 'c' })).rejects.toMatchObject({ code: 'invalid-request' });
+    }
   });
 
   it('没有接本机模型时（目录生成）启动就拒绝', async () => {

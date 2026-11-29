@@ -12,9 +12,11 @@ import {
   imageEditToolOfPipeline,
   selectionStats,
   sendsWhole,
+  UPSCALE_GROUPS,
   upscaleDevice,
   upscaleEstimate,
   upscaleLocalProblem,
+  upscaleDefaultModel,
   upscaleLocalState,
   upscaleRequest,
   upscaleScales,
@@ -122,6 +124,18 @@ describe('图片处理', () => {
     expect(upscaleLocalProblem('kandinsky', { kind: 'download', bundle: missing })).toBe(M.localMissing('Kandinsky ImageSR 2.0', null));
     expect(upscaleLocalProblem('kandinsky', { kind: 'unavailable', bundle: null })).toBe(M.localUnavailable('Kandinsky ImageSR'));
     expect(upscaleLocalProblem('kandinsky', { kind: 'ready', bundle: ready })).toBeNull();
+  });
+
+  it('放大的缺省模型：Kandinsky ImageSR 装好了用它，没下载、列表还没到时 photo；菜单里 Kandinsky 一节排第一', () => {
+    const missing = bundle('kandinsky-image-sr-2.0@mlx', { capability: 'upscale', state: 'not-installed' });
+    const ready = { ...missing, state: 'installed' as const };
+    expect(upscaleDefaultModel([ready], true)).toBe('kandinsky');
+    expect(upscaleDefaultModel([ready], false)).toBe('photo');
+    expect(upscaleDefaultModel([missing], true)).toBe('photo');
+    expect(upscaleDefaultModel([], true)).toBe('photo');
+    expect(blankForm('upscale').model).toBe('photo');
+    expect(blankForm('upscale', true, upscaleDefaultModel([ready], true)).model).toBe('kandinsky');
+    expect(UPSCALE_GROUPS[0]!.id).toBe('kandinsky');
   });
 
   it('选区：外框与覆盖率按格子算；工作区每边至少 512、不出界，盖满整张时整张发出去', () => {

@@ -75,7 +75,7 @@ describe('upscale', () => {
     expect(confirmed[0]!.summary).toContain('/Users/me/Downloads');
   });
 
-  it('默认 4 倍、photo；给了 outDir 时进流程参数与摘要', async () => {
+  it('没有本机模型时默认 4 倍、photo；给了 outDir 时进流程参数与摘要', async () => {
     const { tools, started, confirmed } = harness('installed');
     await tools.dispatch('upscale', { files: ['a.png'], outDir: 'out' }, agent);
     expect(started[0]!.params).toEqual({ inputs: ['/work/conv_1/a.png'], scale: 4, model: 'photo', outDir: '/work/conv_1/out' });
@@ -128,6 +128,22 @@ describe('upscale', () => {
     expect(started[0]!.params).toEqual({ inputs: ['/work/conv_1/a.png'], scale: 1, model: 'kandinsky', creativity: 2 });
     expect(result.next).toContain('a-enhanced.png');
     expect(result.next).toContain('may change details');
+  });
+
+  it('不给 model：Kandinsky ImageSR 的模型包能用时用 kandinsky，没下载时退回 photo（不报 MODEL_NOT_INSTALLED）', async () => {
+    const ready = { prepare: async () => ({ bundleId: 'kandinsky-image-sr-2.0@mlx', device: 'gpu' as const }) };
+    const withLocal = harness('installed', { localUpscale: ready });
+    await withLocal.tools.dispatch('upscale', { files: ['a.png'] }, agent);
+    expect(withLocal.started[0]!.params).toEqual({ inputs: ['/work/conv_1/a.png'], scale: 4, model: 'kandinsky' });
+    const missing = {
+      prepare: async () => {
+        throw new RpcError('conflict', 'not downloaded', { code: 'MODEL_NOT_INSTALLED' });
+      },
+    };
+    const fallback = harness('installed', { localUpscale: missing });
+    await fallback.tools.dispatch('upscale', { files: ['a.png'] }, agent);
+    expect(fallback.started[0]!.params).toMatchObject({ model: 'photo' });
+    await expect(fallback.tools.dispatch('upscale', { files: ['a.png'], creativity: 3 }, agent)).rejects.toMatchObject({ code: 'INVALID_ARGUMENTS' });
   });
 
   it('kandinsky：模型包没下载时在确认前以 MODEL_NOT_INSTALLED 拒绝，补救是 models_install；别的模型给 1 倍或创意也在确认前拒绝', async () => {

@@ -13,6 +13,7 @@ import {
   UPSCALE_IMAGE_MODELS,
   UPSCALE_IMAGE_PROMPT_MAX,
   upscaleNeedsResize,
+  upscaleImageDefaultModel,
   upscaleKandinskyTiles,
   upscalePeakScale,
   type GeneratedOutput,
@@ -163,6 +164,25 @@ export interface FrozenUpscaleImageParams extends UpscaleImageParams {
   localBundle?: string;
 }
 
+/**
+ * 校验过、还没冻结的参数：不给 `model` 时到启动才定（`defaultUpscaleModel`），这时只跟模型有关的倍数与创意也到那时再查、再补默认。
+ */
+export type ParsedUpscaleImageParams = Omit<FrozenUpscaleImageParams, 'model'> & { model?: UpscaleImageModel };
+
+/**
+ * 不给 `model` 时用哪个（`upscaleImageDefaultModel`）：本机的 Kandinsky ImageSR 模型包下载好了、这台机器能跑（`local.prepare` 不抛）
+ * 时 `kandinsky`，否则 `photo`。流程启动与智能体工具（确认前）共用。
+ */
+export async function defaultUpscaleModel(local: Pick<LocalUpscaler, 'prepare'> | undefined): Promise<UpscaleImageModel> {
+  const family = UPSCALE_IMAGE_MODEL_SPECS.kandinsky.localFamily;
+  if (!local || !family) return upscaleImageDefaultModel(false);
+  const ready = await local.prepare(family).then(
+    () => true,
+    () => false,
+  );
+  return upscaleImageDefaultModel(ready);
+}
+
 const PARAMS_SCHEMA = {
   type: 'object',
   properties: {
@@ -177,9 +197,8 @@ const PARAMS_SCHEMA = {
     model: {
       type: 'string',
       enum: [...UPSCALE_IMAGE_MODELS],
-      default: 'photo',
       description:
-        'Real-ESRGAN：photo 照片与写实、anime 动画与视频截图、illustration 插画与线稿；Upscayl 权重包（要另装）：upscayl-lite 快、' +
+        '不给时：本机的 kandinsky 模型下载好了就用它，否则 photo。Real-ESRGAN：photo 照片与写实、anime 动画与视频截图、illustration 插画与线稿；Upscayl 权重包（要另装）：upscayl-lite 快、' +
         'high-fidelity 保真、remacri 锐利写实（不可商用）、ultramix-balanced 均衡、ultrasharp 最锐利（不可商用）；waifu2x：waifu2x 插画、' +
         'waifu2x-anime 动画、waifu2x-photo 照片（可降噪）；kandinsky 本机的 Kandinsky ImageSR 模型（照片与写实，按原图重建细节，倍数 1–4、' +
         '可调创意，要先在模型设置里下载）；lanczos 插值，不用模型；generative 用生图模型重画（联网，可能改动内容）',
@@ -250,14 +269,16 @@ function padPlan(width: number, height: number, model: { width: number; height: 
   return { padWidth, padHeight, x: Math.floor((padWidth - width) / 2), y: Math.floor((padHeight - height) / 2) };
 }
 
-export function upscaleImagePipeline(deps: UpscaleImageDeps): PipelineDefinition<FrozenUpscaleImageParams> {
+export function upscaleImagePipeline(deps: UpscaleImageDeps): PipelineDefinition<FrozenUpscaleImageParams, ParsedUpscaleImageParams> {
   return {
     name: UPSCALE_IMAGE_PIPELINE,
     label: () => J.label(),
     description: () => J.description(),
     paramsSchema: PARAMS_SCHEMA,
     parse: parseUpscaleImageParams,
-    async prepare(params) {
+    async prepare(parsed) {
+      // 没给模型时这时才定（本机模型包能用时 kandinsky），再查只跟模型有关的参数。
+      const params = parsed.model ? (parsed as FrozenUpscaleImageParams) : withModel(parsed, await defaultUpscaleModel(deps.local));
       const spec = UPSCALE_IMAGE_MODEL_SPECS[params.model];
       // 生成式放大先选定模型：每张图出图的尺寸由它的尺寸表定。
       let chosen: Awaited<ReturnType<ImageUpscaler['prepare']>> | null = null;
@@ -446,7 +467,11 @@ export function upscaleImagePipeline(deps: UpscaleImageDeps): PipelineDefinition
   };
 }
 
-export function parseUpscaleImageParams(raw: Record<string, unknown>): FrozenUpscaleImageParams {
+/**
+ * 校验参数。给了 `model` 时按它查完、补上默认值；没给时只查与模型无关的（降噪与生成式的参数两个默认模型都不收），倍数与创意留到
+ * 启动定了模型再查（`withModel`）。
+ */
+export function parseUpscaleImageParams(raw: Record<string, unknown>): ParsedUpscaleImageParams {
   const reader = new ParamReader(raw, ['inputs', 'scale', 'model', 'denoise', 'creativity', 'provider', 'imageModel', 'prompt', 'outDir']);
   const inputs = reader.array('inputs', { min: 1, max: 50 })!;
   for (const input of inputs) {
@@ -454,32 +479,41 @@ export function parseUpscaleImageParams(raw: Record<string, unknown>): FrozenUps
     if (typeof input !== 'string' || !path.isAbsolute(input)) throw invalid('inputs', JobsParams.itemsMustBeAbsolutePaths());
   }
   const scale = (reader.int('scale', 1, 4) ?? 4) as UpscaleImageScale;
-  const model = reader.oneOf('model', UPSCALE_IMAGE_MODELS) ?? 'photo';
-  const spec = UPSCALE_IMAGE_MODEL_SPECS[model];
-  if (!spec.scales.includes(scale)) throw invalid('scale', J.scaleUnsupported({ model, scale, scales: spec.scales.map((s) => `${s}×`).join(', ') }));
+  const model = reader.oneOf('model', UPSCALE_IMAGE_MODELS);
+  // 没给模型时按默认模型里的 `photo` 查降噪与生成式的参数：`kandinsky` 也都不收。
+  const named = model ?? upscaleImageDefaultModel(false);
+  const spec = UPSCALE_IMAGE_MODEL_SPECS[named];
   const denoise = reader.int('denoise', -1, 3) as UpscaleImageDenoise | undefined;
-  if (denoise !== undefined && !spec.denoise) throw invalid('denoise', J.denoiseUnsupported({ model }));
+  if (denoise !== undefined && !spec.denoise) throw invalid('denoise', J.denoiseUnsupported({ model: named }));
   const creativity = reader.int('creativity', UPSCALE_IMAGE_CREATIVITY.min, UPSCALE_IMAGE_CREATIVITY.max);
-  if (creativity !== undefined && !spec.creativity) throw invalid('creativity', J.creativityOnly({ model }));
   const generative = {
     provider: reader.string('provider', { optional: true, max: 200 }),
     imageModel: reader.string('imageModel', { optional: true, max: 200 }),
     prompt: reader.string('prompt', { optional: true, max: UPSCALE_IMAGE_PROMPT_MAX }),
   };
   if (spec.engine !== 'generative') {
-    for (const [key, value] of Object.entries(generative)) if (value !== undefined) throw invalid(key, J.generativeOnly({ model }));
+    for (const [key, value] of Object.entries(generative)) if (value !== undefined) throw invalid(key, J.generativeOnly({ model: named }));
   }
   const outDir = reader.string('outDir', { optional: true, max: 4096 });
   if (outDir !== undefined && !path.isAbsolute(outDir)) throw invalid('outDir', JobsParams.mustBeAbsolutePath());
-  return {
+  const parsed: ParsedUpscaleImageParams = {
     inputs: inputs as string[],
     scale,
-    model,
     ...(spec.denoise ? { denoise: denoise ?? 0 } : {}),
-    ...(spec.creativity ? { creativity: creativity ?? UPSCALE_IMAGE_CREATIVITY.default } : {}),
+    ...(creativity !== undefined ? { creativity } : {}),
     ...Object.fromEntries(Object.entries(generative).filter(([, value]) => value !== undefined)),
     ...(outDir !== undefined ? { outDir } : {}),
   };
+  return model ? withModel(parsed, model) : parsed;
+}
+
+/** 定下模型：查它收不收这个倍数与创意，收创意的补上默认。不合时抛 `invalid-request`。 */
+function withModel(parsed: ParsedUpscaleImageParams, model: UpscaleImageModel): FrozenUpscaleImageParams {
+  const spec = UPSCALE_IMAGE_MODEL_SPECS[model];
+  const { scale, creativity } = parsed;
+  if (!spec.scales.includes(scale)) throw invalid('scale', J.scaleUnsupported({ model, scale, scales: spec.scales.map((s) => `${s}×`).join(', ') }));
+  if (creativity !== undefined && !spec.creativity) throw invalid('creativity', J.creativityOnly({ model }));
+  return { ...parsed, model, ...(spec.creativity ? { creativity: creativity ?? UPSCALE_IMAGE_CREATIVITY.default } : {}) };
 }
 
 /** 这次要不要 ffmpeg：插值、生成式放大的补边与缩放，或模型没有原生的这个倍数。 */

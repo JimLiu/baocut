@@ -269,6 +269,13 @@ export const UPSCALE_IMAGE_MAX_SIDE = 16384;
 export const UPSCALE_KANDINSKY_MAX_SIDE = 8192;
 /** 「创意」（`UpscaleImageParams.creativity`）：0–8，缺省 4；越高越敢补细节，也越会改动文字与人脸。 */
 export const UPSCALE_IMAGE_CREATIVITY = { min: 0, max: 8, default: 4 } as const;
+/**
+ * 不指定模型时用哪个（流程、智能体工具与界面同一条规则）：`kandinsky` 的本机模型包已下载、这台机器能跑时用它（Kandinsky ImageSR，
+ * 细节最好），否则用 `photo`（Real-ESRGAN，不用先下载约 8 GB 的模型）。
+ */
+export function upscaleImageDefaultModel(localReady: boolean): UpscaleImageModel {
+  return localReady ? 'kandinsky' : 'photo';
+}
 /** Kandinsky ImageSR 的一块（输出像素，见方）与相邻块在输入上的重叠（model-runtime 的 `kandinsky_sr::tiling`）。 */
 export const UPSCALE_KANDINSKY_TILE = 1024;
 const KANDINSKY_TILE_OVERLAP = 0.25;
@@ -384,7 +391,7 @@ export interface UpscaleImageParams {
   inputs: string[];
   /** 放大倍数，默认 4；只能是这个模型的 `scales` 里的（1 只有 `kandinsky` 收）。 */
   scale?: UpscaleImageScale;
-  /** 模型，默认 `photo`。 */
+  /** 模型；不给时按 `upscaleImageDefaultModel`：本机的 Kandinsky ImageSR 能用时 `kandinsky`，否则 `photo`。 */
   model?: UpscaleImageModel;
   /** 降噪强度，只有能降噪的模型（waifu2x）收，默认 0；别的模型给了是 `invalid-request`。 */
   denoise?: UpscaleImageDenoise;

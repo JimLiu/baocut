@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { EDIT_IMAGE_PIPELINES, UPSCALE_IMAGE_PIPELINE, type LocalUpscaler, type PipelineRunner } from '@baocut/jobs';
+import { EDIT_IMAGE_PIPELINES, UPSCALE_IMAGE_PIPELINE, defaultUpscaleModel, type LocalUpscaler, type PipelineRunner } from '@baocut/jobs';
 import {
   EDIT_IMAGE_ANCHORS,
   EDIT_IMAGE_METHODS,
@@ -75,9 +75,9 @@ const schemas = {
       .enum(UPSCALE_IMAGE_MODELS)
       .optional()
       .describe(
-        '可选，默认 photo。Real-ESRGAN：photo 照片、实拍、截图；anime 动画、视频截图；illustration 插画、线稿。Upscayl 权重（第一次用时要装权重包）：' +
+        '可选。不给时：本机的 kandinsky 模型包下载好了就用它，否则 photo。Real-ESRGAN：photo 照片、实拍、截图；anime 动画、视频截图；illustration 插画、线稿。Upscayl 权重（第一次用时要装权重包）：' +
           'upscayl-lite 快；high-fidelity 保真；remacri 锐利的写实（不可商用）；ultramix-balanced 均衡；ultrasharp 最锐利（不可商用）。waifu2x（可降噪）：' +
-          'waifu2x 插画；waifu2x-anime 动画；waifu2x-photo 照片。kandinsky 本机的扩散模型（Kandinsky ImageSR，要先下载模型包、约 16 GB 内存，细节最多、很慢，可能改动细节与文字）。lanczos 插值，不用模型、不补细节。generative 把图发给生图模型重画（联网、计费，可能改动细节与文字）',
+          'waifu2x 插画；waifu2x-anime 动画；waifu2x-photo 照片。kandinsky 本机的扩散模型（Kandinsky ImageSR，要先下载模型包、约 16 GB 内存，细节最多、较慢，可能改动细节与文字）。lanczos 插值，不用模型、不补细节。generative 把图发给生图模型重画（联网、计费，可能改动细节与文字）',
       ),
     denoise: z
       .union([z.literal(-1), z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
@@ -174,8 +174,9 @@ const DEFINITIONS: Record<'upscale' | 'retouch', ToolInfo> = {
     title: '放大图片',
     description: [
       '把图片放大 2–4 倍，或用 kandinsky 按原尺寸修画质（超分辨率，补出细节，不是简单拉伸）。文件到文件：每张输出一个 <原名>-upscaled-<倍数>x.png（kandinsky 的 1 倍是 <原名>-enhanced.png），不动原图。',
-      '默认在本机用 Real-ESRGAN：照片、截图用 model photo（默认）；动画、视频截图用 anime；插画、线稿用 illustration。要别的风格时换 Upscayl 的权重或 waifu2x（有 JPEG 噪点时加 denoise）；lanczos 不用模型。没有原生倍数时先放大到原生倍数再缩到目标尺寸。',
-      'kandinsky 在本机用扩散模型重建：细节多、不联网，但很慢（每块 1024 像素在 GPU 上约 5 秒、CPU 上约 2 分钟），scale 1 时原尺寸增强；模型包没下载时以 MODEL_NOT_INSTALLED 拒绝，先用 models_install 下载（bundleId 在错误里）。',
+      '不给 model 时：本机的 Kandinsky ImageSR 模型包下载好了、这台电脑能跑，就用 kandinsky；否则用 Real-ESRGAN 的 photo。返回的 next 里写着实际用的模型。',
+      'kandinsky 在本机用扩散模型重建：细节最多、不联网，但较慢（每块 1024 像素在 GPU 上约 5 秒、CPU 上约 2 分钟），scale 1 时原尺寸增强；小字（尤其中日韩文字）可能被改成别的字，截图、文字多的图用 photo。显式选 kandinsky 而模型包没下载时以 MODEL_NOT_INSTALLED 拒绝，先用 models_install 下载（bundleId 在错误里）。',
+      'Real-ESRGAN：照片、截图用 photo；动画、视频截图用 anime；插画、线稿用 illustration。要别的风格时换 Upscayl 的权重或 waifu2x（有 JPEG 噪点时加 denoise）；lanczos 不用模型。没有原生倍数时先放大到原生倍数再缩到目标尺寸。',
       'generative 把图发给生图模型重画：细节最多，但会改动内容，只在用户要「AI 重画」或本机效果不够时用；remacri、ultrasharp 的权重不可商用，用户要商用时别选。',
       '会按访问模式向用户确认；选的模型要的工具或权重包没有安装时会请用户同意下载（显示来源、版本、大小与许可），这次只提交安装并返回 installJobId：用 jobs_wait 等它 completed，再调用一次本工具。',
       '立即返回 jobId。用 jobs_wait 等它结束；state 为 completed 时 outputs 里是放大后的 PNG（path），要放进视频时用 assets_import 导入。失败时 error.code 是 UPSCALE_FAILED、UPSCALE_OUTPUT_TOO_LARGE、UPSCALE_MODEL_TOO_SMALL、INPUT_UNREADABLE 等；不要自己运行放大程序绕过。',
@@ -243,7 +244,7 @@ async function upscale(deps: ImageToolsDeps, args: Args, principal: ToolPrincipa
   const inputs = args.files.map((file) => resolveUserPath(file, base));
   const outDir = args.outDir !== undefined ? resolveUserPath(args.outDir, base) : undefined;
   const scale = args.scale ?? 4;
-  const model = args.model ?? 'photo';
+  const model = args.model ?? (await defaultUpscaleModel(deps.localUpscale));
   const spec = UPSCALE_IMAGE_MODEL_SPECS[model];
   // 确认之前先挡住这个模型不收的参数，免得用户同意了再失败。
   if (args.denoise !== undefined && !spec.denoise) {

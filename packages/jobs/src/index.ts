@@ -154,6 +154,7 @@ export { TRANSCODE_PIPELINE, transcodePipeline, type TranscodeDeps } from './pip
 export {
   MAX_OUTPUT_SIDE as UPSCALE_MAX_OUTPUT_SIDE,
   UPSCALE_IMAGE_PIPELINE,
+  defaultUpscaleModel,
   upscaleImagePipeline,
   upscaleModelSize,
   type ImageUpscaler,
