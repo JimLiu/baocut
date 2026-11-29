@@ -48,6 +48,10 @@ interface Tab {
   id: string;
   owner: BrowserTabOwner;
   ephemeral: boolean;
+  /** 匿名的临时标签（§5，CLI 与 MCP 的读）：自己的、只在内存里的分区，关掉时清空。 */
+  anonymous: boolean;
+  /** 标签所在的分区：`persist:web`，匿名标签是它自己的。 */
+  session: Session;
   createdAt: number;
   /** 所在的应用窗口：用户的标签是开它的窗口；智能体的标签是正显示它的窗口，没在显示时为 null。 */
   window: BrowserWindow | null;
@@ -101,6 +105,7 @@ export class WebTabs implements TabHost {
   readonly #downloadListeners = new Set<(id: string) => boolean>();
   readonly #popupListeners = new Set<(id: string, url: string) => boolean>();
   #counter = 0;
+  #anonymousCounter = 0;
   #partition: Session | null = null;
 
   constructor(options: WebTabsOptions) {
@@ -152,8 +157,10 @@ export class WebTabs implements TabHost {
    * 开一个智能体的标签或临时标签：放在停放窗口里。地址由调用方加载。`show`（`browser_open` 请界面显示）只对智能体的
    * 非临时标签有效：告诉各个应用窗口哪个标签想显示，窗口自己判断该不该（§9「不抢界面」）。
    */
-  create(options: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean }): string {
-    const tab = this.#newTab(options.owner, options.ephemeral, null);
+  create(options: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean; anonymous?: boolean }): string {
+    const anonymous = options.anonymous === true;
+    if (anonymous && !options.ephemeral) throw new Error('Anonymous tabs are ephemeral');
+    const tab = this.#newTab(options.owner, options.ephemeral, null, anonymous);
     this.#park(tab);
     this.#changed(tab);
     if (options.show && options.owner !== 'user' && !options.ephemeral) {
@@ -214,7 +221,7 @@ export class WebTabs implements TabHost {
    */
   showInWindow(id: string, win: BrowserWindow, bounds: { x: number; y: number; width: number; height: number }): void {
     const tab = this.#tabs.get(id);
-    if (!tab || tab.owner === 'user' || win.isDestroyed()) return;
+    if (!tab || tab.owner === 'user' || tab.anonymous || win.isDestroyed()) return;
     this.#adopt(tab, win);
     tab.bounds = bounds;
     tab.visible = true;
@@ -254,8 +261,21 @@ export class WebTabs implements TabHost {
   /** 网页分区只配置一次：权限、下载、请求拦截、User-Agent。 */
   #webSession(): Session {
     if (this.#partition) return this.#partition;
+    this.#partition = this.#configure(session.fromPartition(WEB_PARTITION));
+    return this.#partition;
+  }
+
+  /**
+   * 匿名标签的分区（§5）：名字不带 `persist:`，只在内存里；每个标签一个、名字不重用。规则与 `persist:web` 完全一样
+   * （同一个 `#configure`）。关标签时清空（`#destroy`）。
+   */
+  #anonymousSession(): Session {
+    return this.#configure(session.fromPartition(`baocut-anonymous-${++this.#anonymousCounter}-${Math.random().toString(36).slice(2, 10)}`));
+  }
+
+  /** 给一个网页分区装上规则：权限一律拒绝、下载、每个请求的地址检查、User-Agent。 */
+  #configure(ses: Session): Session {
     const appOrigins = this.#appOrigins;
-    const ses = session.fromPartition(WEB_PARTITION);
     ses.setPermissionRequestHandler((wc, _permission, callback) => {
       callback(false);
       const tab = this.#byContents(wc);
@@ -276,7 +296,6 @@ export class WebTabs implements TabHost {
     // 不带过滤条件：每个请求自己判，挡住网页里对本机服务（包括 Runtime 网关）的子资源与 WebSocket 请求。
     ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isRequestAllowed(details.url, appOrigins) }));
     ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
-    this.#partition = ses;
     return ses;
   }
 
@@ -379,6 +398,15 @@ export class WebTabs implements TabHost {
     else this.#detachFromWindow(tab);
     tab.parked = false;
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+    // 匿名标签的分区清空后不再用（Electron 不能销毁分区，这里不留引用、名字不重用）。
+    if (tab.anonymous) {
+      const ses = tab.session;
+      void Promise.resolve()
+        .then(() => ses.clearStorageData())
+        .then(() => ses.clearCache())
+        .then(() => ses.clearAuthCache())
+        .catch(() => {});
+    }
     for (const listener of this.#removeListeners) listener(tab.id);
   }
 
@@ -431,10 +459,11 @@ export class WebTabs implements TabHost {
     return tab && tab.window === win && !tab.view.webContents.isDestroyed() ? tab : null;
   }
 
-  #newTab(owner: BrowserTabOwner, ephemeral: boolean, win: BrowserWindow | null): Tab {
+  #newTab(owner: BrowserTabOwner, ephemeral: boolean, win: BrowserWindow | null, anonymous = false): Tab {
+    const ses = anonymous ? this.#anonymousSession() : this.#webSession();
     const view = new WebContentsView({
       webPreferences: {
-        session: this.#webSession(),
+        session: ses,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -456,6 +485,8 @@ export class WebTabs implements TabHost {
       id: `web_${++this.#counter}_${Math.random().toString(36).slice(2, 10)}`,
       owner,
       ephemeral,
+      anonymous,
+      session: ses,
       createdAt: Date.now(),
       window: win,
       view,
@@ -682,7 +713,7 @@ export class WebTabs implements TabHost {
       const win = this.#ownerOf(event);
       if (!win || !isWebTabId(id)) throw new Error(M.webTabMissing);
       const tab = this.#tabs.get(id);
-      if (!tab || tab.view.webContents.isDestroyed() || tab.owner === 'user' || tab.ephemeral) throw new Error(M.webTabMissing);
+      if (!tab || tab.view.webContents.isDestroyed() || tab.owner === 'user' || tab.ephemeral || tab.anonymous) throw new Error(M.webTabMissing);
       this.#adopt(tab, win);
       this.#emit(tab);
       return tab.id;

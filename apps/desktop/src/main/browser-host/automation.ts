@@ -97,7 +97,7 @@ export interface TabHost {
   state(id: string): BrowserTabState | null;
   contents(id: string): PageContents | null;
   /** 开一个智能体的标签或临时标签（放在停放窗口里），返回 ID。`show` 是 `browser_open` 请界面显示（§9，界面自己判断）。 */
-  create(options: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean }): string;
+  create(options: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean; anonymous?: boolean }): string;
   destroy(id: string): void;
   /** 视图此刻不在绘制就挪进停放窗口。 */
   ensurePainting(id: string): void;
@@ -403,7 +403,9 @@ export class BrowserAutomation {
   async #open(args: BrowserHostOps['open']['args'], timeoutMs: number, signal: AbortSignal, hooks: HandleHooks): Promise<BrowserHostOps['open']['result']> {
     const check = checkWebUrl(args.url, { appOrigins: this.#options.appOrigins });
     if (!check.ok) throw new HostError('BROWSER_URL_BLOCKED', `The address is not allowed (${check.reason})`);
-    const id = this.#tabs.create({ owner: args.owner, ephemeral: args.ephemeral, show: args.show });
+    // 匿名（§5）只和临时标签一起：CLI 与 MCP 的读，不带用户的登录状态。
+    if (args.anonymous === true && !args.ephemeral) throw new HostError('BROWSER_FAILED', 'anonymous tabs must be ephemeral');
+    const id = this.#tabs.create({ owner: args.owner, ephemeral: args.ephemeral, show: args.show, ...(args.anonymous === true ? { anonymous: true } : {}) });
     hooks.onCreated?.(id);
     const wc = this.#page(id);
     // 等主框架 dom-ready；加载失败、停止加载、页面崩了也回答（标签开着，页面上是错误页）。比 Runtime 的时限早一点交回。

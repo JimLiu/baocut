@@ -61,6 +61,18 @@ describe('BrowserAutomation open', () => {
     expect(tabs.page(created!).loads).toEqual(['https://example.com/a']);
   });
 
+  it('opens anonymous tabs only as ephemeral ones', async () => {
+    const { tabs, automation, signal } = setup();
+    const out = await automation.handle(req('open', { url: 'https://example.com/a', owner: agent, ephemeral: true, show: false, anonymous: true }), signal);
+    expect('result' in out).toBe(true);
+    expect(tabs.created.at(-1)).toEqual({ owner: agent, ephemeral: true, show: false, anonymous: true });
+    await automation.handle(req('open', { url: 'https://example.com/b', owner: agent, ephemeral: true, show: false }), signal);
+    expect(tabs.created.at(-1)).not.toHaveProperty('anonymous');
+    const refused = await automation.handle(req('open', { url: 'https://example.com/c', owner: agent, ephemeral: false, show: false, anonymous: true }), signal);
+    expect(refused).toEqual({ error: { code: 'BROWSER_FAILED', message: expect.stringContaining('ephemeral') } });
+    expect(tabs.created).toHaveLength(2);
+  });
+
   it('refuses blocked addresses before creating a tab', async () => {
     const { tabs, automation, signal } = setup();
     const out = await automation.handle(req('open', { url: 'http://127.0.0.1:9/', owner: agent, ephemeral: true, show: false }), signal);

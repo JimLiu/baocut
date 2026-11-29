@@ -2,12 +2,15 @@ import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const env = vi.hoisted(() => ({ handlers: new Map<string, Function>(), listeners: new Map<string, Function>(), views: [] as any[], owner: null as any,
-  session: null as any, openExternal: vi.fn(async () => {}) }));
+  session: null as any, partitions: new Map<string, any>(), openExternal: vi.fn(async () => {}) }));
 vi.mock('electron', () => ({
   ipcMain: { handle: (key: string, fn: Function) => env.handlers.set(key, fn), on: (key: string, fn: Function) => env.listeners.set(key, fn) },
   BrowserWindow: { fromWebContents: (wc: any) => wc === env.owner.webContents ? env.owner : null, getAllWindows: () => [env.owner] },
   WebContentsView: class { webContents = makeContents(); setVisible = vi.fn(); setBounds = vi.fn(); options: any; constructor(options: any) { this.options = options; env.views.push(this); } },
-  session: { fromPartition: () => env.session }, shell: { openExternal: env.openExternal },
+  session: { fromPartition: (name: string) => {
+    if (name === 'persist:web') return env.session;
+    const ses = makeSession(); env.partitions.set(name, ses); return ses;
+  } }, shell: { openExternal: env.openExternal },
 }));
 import { installWebTabs, type WebTabs } from './web-tabs.ts';
 import { ParkingLot } from './browser-host/parking.ts';
@@ -23,6 +26,10 @@ function makeContents() {
     findInPage: vi.fn(() => ++request), stopFindInPage: vi.fn(), focus: vi.fn(),
   });
 }
+function makeSession() {
+  return Object.assign(new EventEmitter(), { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), setDevicePermissionHandler: vi.fn(),
+    webRequest: { onBeforeRequest: vi.fn() }, setUserAgent: vi.fn(), getUserAgent: () => 'Chrome/140', clearStorageData: vi.fn(async () => {}), clearCache: vi.fn(async () => {}), clearAuthCache: vi.fn(async () => {}) });
+}
 const event = () => ({ sender: env.owner.webContents, senderFrame: env.owner.webContents.mainFrame });
 const invoke = (name: string, ...args: unknown[]) => env.handlers.get(`baocut:web-${name}`)!(event(), ...args);
 const send = (name: string, ...args: unknown[]) => env.listeners.get(`baocut:web-${name}`)!(event(), ...args);
@@ -31,8 +38,8 @@ beforeEach(() => {
   env.views = []; env.handlers.clear(); env.listeners.clear(); env.openExternal.mockClear();
   env.owner = Object.assign(new EventEmitter(), { webContents: makeContents(), contentView: { addChildView: vi.fn(), removeChildView: vi.fn() }, isDestroyed: () => false,
     visible: true, minimized: false, isVisible() { return this.visible; }, isMinimized() { return this.minimized; } });
-  env.session = Object.assign(new EventEmitter(), { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), setDevicePermissionHandler: vi.fn(),
-    webRequest: { onBeforeRequest: vi.fn() }, setUserAgent: vi.fn(), getUserAgent: () => 'Chrome/140', clearStorageData: vi.fn(), clearCache: vi.fn(), clearAuthCache: vi.fn() });
+  env.session = makeSession();
+  env.partitions.clear();
   installWebTabs({ appOrigins: ['http://localhost:5173'] });
 });
 
@@ -125,6 +132,40 @@ describe('网页标签表（浏览器宿主用）', () => {
     for (let i = 0; i < 24; i++) invoke('create');
     expect(() => invoke('create')).toThrow();
     expect(tabs.list()).toHaveLength(27);
+  });
+
+  it('匿名标签各用一个内存分区，规则与 persist:web 相同；不能接过、不能显示；关掉时清空', async () => {
+    const user = tabs.create({ owner: { agent: 'c1' }, ephemeral: true });
+    const a = tabs.create({ owner: { agent: 'c1' }, ephemeral: true, anonymous: true });
+    const b = tabs.create({ owner: { agent: 'c1' }, ephemeral: true, anonymous: true });
+    expect(() => tabs.create({ owner: { agent: 'c1' }, ephemeral: false, anonymous: true })).toThrow();
+    const names = [...env.partitions.keys()];
+    expect(names).toHaveLength(2);
+    for (const name of names) expect(name.startsWith('persist:')).toBe(false);
+    expect(env.views[0].options.webPreferences.session).toBe(env.session);
+    const [sa, sb] = names.map((n) => env.partitions.get(n));
+    expect(env.views[1].options.webPreferences.session).toBe(sa);
+    expect(env.views[2].options.webPreferences.session).toBe(sb);
+    for (const ses of [env.session, sa, sb]) {
+      expect(ses.setPermissionRequestHandler).toHaveBeenCalledOnce();
+      expect(ses.setPermissionCheckHandler).toHaveBeenCalledOnce();
+      expect(ses.setDevicePermissionHandler).toHaveBeenCalledOnce();
+      expect(ses.webRequest.onBeforeRequest).toHaveBeenCalledOnce();
+      expect(ses.setUserAgent).toHaveBeenCalledWith(expect.stringContaining('Chrome/140'));
+      expect(ses.listenerCount('will-download')).toBe(1);
+    }
+    expect(() => invoke('adopt', a)).toThrow();
+    tabs.showInWindow(a, env.owner, { x: 0, y: 0, width: 100, height: 100 });
+    expect(env.owner.contentView.addChildView).not.toHaveBeenCalled();
+    tabs.destroy(a);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sa.clearStorageData).toHaveBeenCalledOnce();
+    expect(sa.clearCache).toHaveBeenCalledOnce();
+    expect(sb.clearStorageData).not.toHaveBeenCalled();
+    tabs.destroy(user);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(env.session.clearStorageData).not.toHaveBeenCalled();
+    expect(tabs.list().map((t) => t.id)).toEqual([b]);
   });
 
   it('智能体的标签放在停放窗口里，状态带归属、临时、显示过与碰过', () => {

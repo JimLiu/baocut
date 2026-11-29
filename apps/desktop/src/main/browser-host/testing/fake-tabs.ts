@@ -256,7 +256,11 @@ export class FakeTabs implements TabHost {
     return tab && !tab.page.destroyed ? (tab.page as unknown as PageContents) : null;
   }
 
-  create(options: { owner: BrowserTabOwner; ephemeral: boolean }): string {
+  /** `create` 收到的参数（测试看 `anonymous`）。 */
+  readonly created: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean; anonymous?: boolean }[] = [];
+
+  create(options: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean; anonymous?: boolean }): string {
+    this.created.push(options);
     const id = `web_${++this.#counter}_fake`;
     const page = new FakePage();
     this.configure(page);
