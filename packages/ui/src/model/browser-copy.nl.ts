@@ -13,7 +13,6 @@ export const nl: BrowserMessages = {
   view: "Bekijken",
   viewLabel: (what: string) => (what ? `${what} bekijken` : 'Dit tabblad bekijken'),
   viewDesktopOnly: "Beschikbaar in de desktopapp",
-  viewAgentTab: "Tabbladen die de agent opende, kunnen hier nog niet worden getoond",
   notice: {
     login: { title: "Voor deze pagina moet je inloggen", body: "Log in in het tabblad en zeg de agent daarna dat hij verder kan." },
     'human-verification': { title: "Deze pagina vraagt om een menselijke controle", body: "Voltooi de controle zelf in het tabblad. De agent wacht." },

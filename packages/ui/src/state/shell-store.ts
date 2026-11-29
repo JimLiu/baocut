@@ -36,6 +36,7 @@ import {
   clampDock,
   closeTab,
   fullViewEntry,
+  isAgentTabItem,
   itemKey,
   moveTab,
   narrowShowsConversation,
@@ -192,7 +193,8 @@ export interface ShellStore {
    * 不在 Home、或功能区正显示着视频（编辑器里开着别的视频）时不打开，之后也不补。
    */
   openExternalVideo(video: FileTarget, busy?: boolean): void;
-  selectPane(key: string): void;
+  /** 选中这条会话的标签 `key`。智能体的标签不在标签组里，由调用方带上它的条目（`item`，model/workspace.ts `agentTabItem`）。 */
+  selectPane(key: string, item?: WorkspaceItem): void;
   replaceFilePane(key: string, target: MediaTarget): void;
   /**
    * 把当前 Home 会话的标签 `key` 原地换成 `item`（新标签页起始页的工具卡：新建网页、浏览项目文件）：位置不变、路由换到新标签、不进历史；
@@ -351,10 +353,12 @@ export const useShell = create<ShellStore>()(
         const idle = !busy && !(drafts[workspaceKey(route.conversationId, route.projectId)] ?? '').trim();
         showVideoBeside(get, set, video, idle);
       },
-      selectPane: (key) => {
+      selectPane: (key, item) => {
         const { route, workspaces, replace } = get();
         if (route.tab !== 'home') return;
-        const pane = (workspaces[workspaceKey(route.conversationId, route.projectId)] ?? EMPTY_WORKSPACE).tabs.find((t) => itemKey(t) === key);
+        const pane =
+          (workspaces[workspaceKey(route.conversationId, route.projectId)] ?? EMPTY_WORKSPACE).tabs.find((t) => itemKey(t) === key) ??
+          (isAgentTabItem(item) && itemKey(item) === key ? item : undefined);
         if (pane) replace({ ...route, pane });
         set((s) => ({ ...patchView(s, { hidden: false }), hiddenBeforeNarrow: false }));
       },
@@ -853,6 +857,7 @@ function paneQuery(pane: WorkspaceItem): string {
   else {
     query.set('web', pane.id);
     if (pane.url) query.set('url', pane.url);
+    if (pane.agentTab) query.set('agentTab', pane.agentTab);
   }
   return query.toString();
 }
@@ -952,7 +957,8 @@ function parsePane(query: URLSearchParams): WorkspaceItem | undefined {
   if (file) return { kind: 'file', target: file, ...(query.get('fileName')?{name:query.get('fileName')!}:{}) };
   if (query.get('files') === '1') return { kind: 'files' };
   const web = query.get('web');
-  if (web) return { kind: 'web', id: web, url: query.get('url') ?? '' };
+  const agentTab = query.get('agentTab');
+  if (web) return { kind: 'web', id: web, url: query.get('url') ?? '', ...(agentTab ? { agentTab } : {}) };
   return undefined;
 }
 

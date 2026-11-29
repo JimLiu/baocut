@@ -13,7 +13,6 @@ export const ptBR: BrowserMessages = {
   view: "Ver",
   viewLabel: (what: string) => (what ? `Ver ${what}` : 'Ver esta aba'),
   viewDesktopOnly: "Disponível no app para desktop",
-  viewAgentTab: "As abas que o agente abriu ainda não podem ser mostradas aqui",
   notice: {
     login: { title: "Esta página pede que você entre na conta", body: "Entre na conta pela aba e depois diga ao agente para continuar." },
     'human-verification': { title: "Esta página pede uma verificação humana", body: "Conclua a verificação na aba você mesmo. O agente vai esperar." },

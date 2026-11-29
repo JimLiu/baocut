@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { Id } from '@baocut/protocol';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
@@ -12,10 +12,13 @@ import {
   dockFor,
   isNarrow,
   itemKey,
+  stripTabs,
   workspaceKey,
   workspaceMode,
   type WorkspaceItem,
 } from '../model/workspace.ts';
+import { useRuntime } from '../runtime/context.tsx';
+import { honourShowRequest, staleAgentPane, useAgentTabItems, useBrowser } from '../state/browser-store.ts';
 import { useConversationMeta } from '../state/directory-store.ts';
 import { useShell } from '../state/shell-store.ts';
 import { ArchivedBanner } from './archived-banner.tsx';
@@ -104,6 +107,43 @@ function dockedColumn(element: HTMLElement) {
 }
 
 /**
+ * 智能体的标签（内置浏览器设计 §9）：当前那一格的标签没了（智能体关了、空闲关掉了）就关掉这一格；`browser_open` 带 `show` 时，
+ * 等标签进了 `browser` 主题再按 `honourShowRequest` 判断显不显示（只等 30 秒）。窗口在后台（看不见）时不显示。
+ */
+function useAgentTabUpkeep(pane: WorkspaceItem | null, agentTabs: readonly WorkspaceItem[]): void {
+  const ready = useBrowser((s) => s.ready);
+  const web = useRuntime().host.web;
+  useEffect(() => {
+    const stale = staleAgentPane(pane, agentTabs, ready);
+    if (stale) useShell.getState().closePane(stale);
+  }, [pane, agentTabs, ready]);
+  useEffect(() => {
+    if (!web) return;
+    const pending = new Map<string, { request: { tab: string; conversationId: Id }; until: number }>();
+    const flush = () => {
+      for (const [tab, entry] of pending) {
+        if (Date.now() > entry.until) pending.delete(tab);
+        else if (useBrowser.getState().tabs.some((t) => t.tab === tab)) {
+          pending.delete(tab);
+          honourShowRequest(entry.request, document.visibilityState === 'visible');
+        }
+      }
+    };
+    const off = web.onShowRequest((request) => {
+      pending.set(request.tab, { request, until: Date.now() + 30_000 });
+      flush();
+    });
+    const unsubscribe = useBrowser.subscribe(() => {
+      if (pending.size) flush();
+    });
+    return () => {
+      off();
+      unsubscribe();
+    };
+  }, [web]);
+}
+
+/**
  * Home：左边会话侧栏，中间是当前会话或新会话的起始页，右边是功能区（产品设计 §3，原型 home-workspace.jsx `HomeWorkspace`）。
  * 功能区是一组标签（视频、文件、项目文件、网页），按会话记住；当前标签跟着路由走（§2.5、§3.3 用户修订）。
  * 标签条、会话头与视图控件在标题栏里（HomeTitleBar）；会话列与右侧标签共用一个宽度。
@@ -112,7 +152,11 @@ function dockedColumn(element: HTMLElement) {
  */
 export function HomePage({ conversationId, projectId, pane }: { conversationId: Id | null; projectId: Id | null; pane: WorkspaceItem | null }) {
   const book = workspaceKey(conversationId, projectId);
-  const tabs = useShell((s) => s.workspaces[book]?.tabs ?? NO_TABS);
+  const stored = useShell((s) => s.workspaces[book]?.tabs ?? NO_TABS);
+  // 智能体开的标签排在这组标签后面（内置浏览器设计 §9）：从 `browser` 主题得出，不存进标签组。
+  const agentTabs = useAgentTabItems(conversationId);
+  const tabs = useMemo(() => stripTabs(stored, agentTabs), [stored, agentTabs]);
+  useAgentTabUpkeep(pane, agentTabs);
   const view = useShell((s) => s.views[book] ?? DEFAULT_VIEW);
   const narrow = useShell((s) => s.workspaceNarrow);
   const dockWidth = useShell((s) => s.dockWidth);

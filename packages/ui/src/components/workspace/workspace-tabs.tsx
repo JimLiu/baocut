@@ -12,7 +12,8 @@ import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { M as BROWSER } from '../../model/browser-copy.ts';
 import { browserMark } from '../../model/browser.ts';
-import { useBrowserTab } from '../../state/browser-store.ts';
+import { useBrowser, useBrowserTab } from '../../state/browser-store.ts';
+import { useRuntime } from '../../runtime/context.tsx';
 import { AgentIcon } from '../agent-icon.tsx';
 import { Focusable, VisuallyHidden } from 'react-aria-components';
 import { WORKSPACE_COPY } from '../../copy.ts';
@@ -23,6 +24,7 @@ import {
   dragOffsets,
   dragTarget,
   entryOfTarget,
+  isAgentTabItem,
   itemKey,
   tabKeyIndex,
   targetKey,
@@ -88,7 +90,7 @@ const agentMark = style({
 
 /** 网页标签在 `browser` 主题里的标记（不是网页标签、或智能体没碰过它时为 null）。 */
 export function useWebTabMark(item: WorkspaceItem | null | undefined): ReturnType<typeof browserMark> {
-  const view = useBrowserTab(item?.kind === 'web' ? item.id : '');
+  const view = useBrowserTab(item?.kind === 'web' ? item.id : '', item?.kind === 'web' ? item.agentTab : undefined);
   return item?.kind === 'web' ? browserMark(view) : null;
 }
 
@@ -374,7 +376,9 @@ export function WorkspaceTabs({
     target?.focus();
   };
 
-  const select = (item: WorkspaceItem) => selectPane(itemKey(item));
+  // 智能体的标签不在标签组里：带上它的条目。
+  const select = (item: WorkspaceItem) => selectPane(itemKey(item), item);
+  const web = useRuntime().host.web;
   const selectConversation = () => {
     showConversation();
     focusTab(CONVERSATION_TAB);
@@ -383,6 +387,11 @@ export function WorkspaceTabs({
   const close = (item: WorkspaceItem) => {
     const key = itemKey(item);
     const next = closeTab({ tabs, active }, key);
+    // 用户关掉智能体的标签就是真的关掉（内置浏览器设计 §9）：先从标签条上拿掉，宿主销毁后报「没了」。
+    if (isAgentTabItem(item)) {
+      useBrowser.getState().markClosing(item.agentTab);
+      web?.destroy(item.agentTab);
+    }
     closePane(key);
     // 选中的是会话标签时，关掉别的标签不把视图带走，焦点回到会话标签。
     requestAnimationFrame(() => focusTab(conversation?.selected ? CONVERSATION_TAB : next.active));
@@ -548,7 +557,7 @@ export function WorkspaceTabs({
       event.stopPropagation();
       const key = order[next]!;
       if (key === CONVERSATION_TAB) showConversation();
-      else selectPane(key);
+      else selectPane(key, tabs.find((t) => itemKey(t) === key));
       focusTab(key);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();

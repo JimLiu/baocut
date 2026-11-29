@@ -193,6 +193,27 @@ describe('ClaudeItemMapper', () => {
     ]);
   });
 
+  it('内置浏览器工具完成时从 tool_result 的完整文本补上 barrier 与开出来的标签；失败时不补', () => {
+    const mapper = new ClaudeItemMapper('turn_1');
+    mapper.map(
+      assistant('m', [
+        { type: 'tool_use', id: 'o', name: 'mcp__baocut__browser_open', input: { url: 'https://example.com/' } },
+        { type: 'tool_use', id: 'x', name: 'mcp__baocut__browser_open', input: { url: 'https://example.com/' } },
+      ]),
+    );
+    const long = 'x'.repeat(40_000);
+    const text = JSON.stringify({ tab: 'web_7', url: 'https://example.com/login', title: 'Sign in', barrier: 'login', snapshot: { text: long } });
+    expect(mapper.map(toolResult('o', [{ type: 'text', text }]))).toMatchObject([
+      { item: { info: { type: 'browser', op: 'open', url: 'https://example.com/', tab: 'web_7', barrier: 'login' } } },
+    ]);
+    const [failed] = mapper.map(toolResult('x', JSON.stringify({ error: { code: 'BROWSER_NO_HOST' } }), true));
+    expect(failed?.type === 'item.completed' && failed.item.kind === 'tool-call' ? failed.item.info : null).toEqual({
+      type: 'browser',
+      op: 'open',
+      url: 'https://example.com/',
+    });
+  });
+
   it('结构化事实：读的行、搜的模式、取的网址、子智能体；完成时补上命中数与 HTTP 状态，出错时不补', () => {
     const mapper = new ClaudeItemMapper('turn_1');
     const started = mapper.map(

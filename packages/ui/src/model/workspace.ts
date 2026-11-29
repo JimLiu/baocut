@@ -29,12 +29,15 @@ const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es,
  * Home 功能区的标签页（产品设计 §2.5、§3.3 用户修订）：视频、单个文件、项目文件浏览、网页、Open Artifact 作品（docs/design/artifacts §5：
  * 按作品链接 `url` 打开，`title` 与 `type` 是打开时知道的标题与类型，`conversationId` 是从哪条会话打开的，交给 `artifacts.open`）。
  * 每条会话各自记着一组标签；路由只带当前那一个。预览不改变会话的写入目标。
+ *
+ * 网页标签带 `agentTab` 的是智能体开的标签（内置浏览器设计 §9，`agentTabItem`）：从 `browser` 主题得出，排在这条会话的标签后面，
+ * 不存进标签组（`tabs`），可以是路由上的当前标签；重启后不会变成用户的标签。
  */
 export type WorkspaceItem =
   | { kind: 'video'; target: FileTarget }
   | { kind: 'file'; target: MediaTarget; name?:string }
   | { kind: 'files' }
-  | { kind: 'web'; id: string; url: string }
+  | { kind: 'web'; id: string; url: string; agentTab?: string }
   | { kind: 'artifact'; url: string; title?: string; type?: string; conversationId?: Id | null };
 
 export interface WorkspaceTabs {
@@ -77,6 +80,20 @@ export function targetKey(target: MediaTarget): string {
   return `c:${target.conversationId}:${target.path}`;
 }
 
+/** 智能体开的标签（宿主 ID `tab`）在功能区里的条目：条目 id 由宿主 ID 定，同一个标签每次得出同一个 key。 */
+export function agentTabItem(view: { tab: string; url: string }): WorkspaceItem {
+  return { kind: 'web', id: `agent_${view.tab}`, url: view.url, agentTab: view.tab };
+}
+
+export function isAgentTabItem(item: WorkspaceItem | null | undefined): item is Extract<WorkspaceItem, { kind: 'web' }> & { agentTab: string } {
+  return item?.kind === 'web' && typeof item.agentTab === 'string';
+}
+
+/** 标签条上的标签：这组标签，后面接这条会话里智能体开的（`agents`，已经是 `agentTabItem`）。 */
+export function stripTabs(tabs: readonly WorkspaceItem[], agents: readonly WorkspaceItem[]): WorkspaceItem[] {
+  return agents.length ? [...tabs, ...agents] : (tabs as WorkspaceItem[]);
+}
+
 /** 打开（或换到）一个标签：已有同 key 的就地更新，否则排到最后。 */
 export function openTab(state: WorkspaceTabs, item: WorkspaceItem): WorkspaceTabs {
   const key = itemKey(item);
@@ -107,10 +124,17 @@ export function replaceTab(state: WorkspaceTabs, key: string, item: WorkspaceIte
   return { tabs, active: next };
 }
 
-/** 关掉一个标签：关的是当前标签时，同一位置的下一个（没有就前一个）接上。 */
+/**
+ * 关掉一个标签：关的是当前标签时，同一位置的下一个（没有就前一个）接上。
+ * 智能体的标签不在 `tabs` 里：关的是当前标签时由最后一个标签接上，没有就收起。
+ */
 export function closeTab(state: WorkspaceTabs, key: string): WorkspaceTabs {
   const index = state.tabs.findIndex((t) => itemKey(t) === key);
-  if (index < 0) return state;
+  if (index < 0) {
+    if (state.active !== key) return state;
+    const tail = state.tabs.at(-1);
+    return { tabs: state.tabs, active: tail ? itemKey(tail) : null };
+  }
   const tabs = state.tabs.filter((_, i) => i !== index);
   const next = tabs[Math.min(index, tabs.length - 1)];
   const active = state.active === key ? (next ? itemKey(next) : null) : state.active;
@@ -134,7 +158,14 @@ export function isVideoReferenced(workspaces: Record<string, WorkspaceTabs>, key
 
 /** 路由换到这条会话的某个标签（或没有标签）时，标签组跟着变；收起时记下刚才的标签。没有变化时返回原对象。 */
 export function reconcileTabs(state: WorkspaceTabs, pane: WorkspaceItem | undefined): WorkspaceTabs {
-  const next = pane ? openTab(state, pane) : state.active === null ? state : { tabs: state.tabs, active: null, last: state.active };
+  // 智能体的标签只当当前标签，不进标签组。
+  const next = pane
+    ? isAgentTabItem(pane)
+      ? { tabs: state.tabs, active: itemKey(pane) }
+      : openTab(state, pane)
+    : state.active === null
+      ? state
+      : { tabs: state.tabs, active: null, last: state.active };
   return JSON.stringify(next) === JSON.stringify(state) ? state : next;
 }
 

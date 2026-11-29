@@ -11,6 +11,37 @@ describe('browserToolCallInfo', () => {
     expect(browserToolCallInfo('project_list', {})).toBeUndefined();
     expect(browserToolCallInfo('mcp__baocut__browser_read', {})).toBeUndefined();
   });
+
+  it('从完整的结果补上 barrier 与 browser_open 开出来的标签：对象、JSON 文本、MCP 文本块都认', () => {
+    const opened = { tab: 'web_9', url: 'https://example.com/login', title: 'Sign in', barrier: 'login', source: { kind: 'web' } };
+    const want = { type: 'browser', op: 'open', url: 'https://example.com/', tab: 'web_9', barrier: 'login' };
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, opened)).toEqual(want);
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, JSON.stringify(opened))).toEqual(want);
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, [{ type: 'text', text: JSON.stringify(opened) }])).toEqual(want);
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, { content: [{ type: 'text', text: JSON.stringify(opened) }] })).toEqual(want);
+    // read：多个页面取第一个带 barrier 的；不是 open 时结果里的 tab 不当成这一步的标签。
+    const pages = { pages: [{ url: 'https://a.example/', text: 'ok' }, { url: 'https://b.example/', tab: 'web_2', barrier: 'human-verification' }] };
+    expect(browserToolCallInfo('browser_read', { urls: ['https://a.example/', 'https://b.example/'] }, JSON.stringify(pages))).toEqual({
+      type: 'browser',
+      op: 'read',
+      url: 'https://a.example/',
+      barrier: 'human-verification',
+    });
+    expect(browserToolCallInfo('browser_snapshot', { tab: 'web_1' }, { tab: 'web_1', text: '', barrier: 'blocked' })).toEqual({
+      type: 'browser',
+      op: 'snapshot',
+      tab: 'web_1',
+      barrier: 'blocked',
+    });
+  });
+
+  it('结果解析不了、barrier 不认识时当没有结果', () => {
+    const plain = { type: 'browser', op: 'open', url: 'https://example.com/' };
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, '…\n{"tab":"web_9"}')).toEqual(plain);
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, 'not json')).toEqual(plain);
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, { barrier: 'nope' })).toEqual(plain);
+    expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, null)).toEqual(plain);
+  });
 });
 
 describe('浏览器错误码', () => {

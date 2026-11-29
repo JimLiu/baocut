@@ -27,6 +27,9 @@ import { OpenThrottle, browserUserAgent, checkWebUrl, clampZoom, isRequestAllowe
  * - **用户开的**（界面经 `baocut:web-*` IPC）：挂在发起它的窗口上，随窗口关闭、界面重新加载而销毁；每个窗口最多 24 个。
  *   智能体要用它而它此刻不在绘制时（视图隐藏，或窗口隐藏、最小化），临时挪进停放窗口，界面下次显示它时挪回来。
  * - **智能体开的与临时标签**（浏览器宿主经 `WebTabs` 的方法）：不属于哪个窗口，放在停放窗口里；窗口关闭、界面重新加载都不销毁。
+ *   界面在标签条里显示智能体的标签时用 `baocut:web-adopt` 接过现成的视图（不新建），之后位置、可见性、导航、缩放与查找同用户的标签；
+ *   不再显示时 `baocut:web-release`（或隐藏、窗口关闭、界面重新加载）把它挪回停放窗口，不销毁。用户在标签条里关掉它才
+ *   `baocut:web-destroy`。`browser_open` 带 `show` 时向各个窗口发 `baocut:web-show-request`，显不显示由界面判断（§9）。
  *
  * 渲染进程传来的每个参数都重新校验；标签 id 由这里生成，只认发起窗口自己的标签。
  */
@@ -137,11 +140,18 @@ export class WebTabs implements TabHost {
     this.#changed(tab);
   }
 
-  /** 开一个智能体的标签或临时标签：放在停放窗口里。地址由调用方加载。 */
-  create(options: { owner: BrowserTabOwner; ephemeral: boolean }): string {
+  /**
+   * 开一个智能体的标签或临时标签：放在停放窗口里。地址由调用方加载。`show`（`browser_open` 请界面显示）只对智能体的
+   * 非临时标签有效：告诉各个应用窗口哪个标签想显示，窗口自己判断该不该（§9「不抢界面」）。
+   */
+  create(options: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean }): string {
     const tab = this.#newTab(options.owner, options.ephemeral, null);
     this.#park(tab);
     this.#changed(tab);
+    if (options.show && options.owner !== 'user' && !options.ephemeral) {
+      const request = { tab: tab.id, conversationId: options.owner.agent };
+      for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send('baocut:web-show-request', request);
+    }
     return tab.id;
   }
 
@@ -176,26 +186,38 @@ export class WebTabs implements TabHost {
   }
 
   /**
-   * 界面的钩子（还没接，§9）：把智能体的标签显示在一个窗口里。窗口隐藏或最小化时不挪进去，等它回来；
-   * 之后 `hideFromWindow` 把它挪回停放窗口。
+   * 把智能体的标签显示在一个窗口里。窗口隐藏或最小化时不挪进去，等它回来；之后 `hideFromWindow` 把它挪回停放窗口。
+   * 界面经 `baocut:web-adopt` 接过来、再用 `baocut:web-visible` 显示，走的是同一条路（`#adopt` + `#unpark`）。
    */
   showInWindow(id: string, win: BrowserWindow, bounds: { x: number; y: number; width: number; height: number }): void {
     const tab = this.#tabs.get(id);
     if (!tab || tab.owner === 'user' || win.isDestroyed()) return;
-    this.#watchWindow(win);
-    tab.window = win;
+    this.#adopt(tab, win);
     tab.bounds = bounds;
     tab.visible = true;
     if (win.isVisible() && !win.isMinimized()) this.#unpark(tab);
   }
 
-  /** 界面的钩子（还没接，§9）：智能体的标签不再显示，挪回停放窗口。 */
+  /** 智能体的标签不再显示，挪回停放窗口（不销毁）。 */
   hideFromWindow(id: string): void {
     const tab = this.#tabs.get(id);
     if (!tab || tab.owner === 'user') return;
     tab.visible = false;
     if (!tab.parked) this.#park(tab);
     tab.window = null;
+  }
+
+  /**
+   * 一个窗口接过智能体的标签：先挪回停放窗口（正显示在别的窗口里时从那里拿下来），再记在这个窗口名下，等界面给位置、
+   * 要它显示。之后这个窗口的 `baocut:web-*` 请求够得着它，别的窗口够不着。
+   */
+  #adopt(tab: Tab, win: BrowserWindow): void {
+    if (tab.window !== win) {
+      this.#park(tab);
+      tab.visible = false;
+    }
+    this.#watchWindow(win);
+    tab.window = win;
   }
 
   /** 应用退出前：关掉所有网页标签，销毁停放窗口。 */
@@ -257,9 +279,13 @@ export class WebTabs implements TabHost {
   /** 状态变了：推给显示它的界面，并告诉浏览器宿主。 */
   #emit(tab: Tab): void {
     if (tab.view.webContents.isDestroyed()) return;
-    const win = tab.window;
-    if (win && !win.isDestroyed()) win.webContents.send('baocut:web-state', this.#rendererState(tab));
+    this.#sendState(tab);
     this.#changed(tab);
+  }
+
+  #sendState(tab: Tab): void {
+    const win = tab.window;
+    if (win && !win.isDestroyed() && !tab.view.webContents.isDestroyed()) win.webContents.send('baocut:web-state', this.#rendererState(tab));
   }
 
   #changed(tab: Tab): void {
@@ -596,6 +622,12 @@ export class WebTabs implements TabHost {
     });
     onTab('baocut:web-visible', (tab, value) => {
       if (typeof value !== 'boolean') return;
+      // 智能体的标签藏起来就回停放窗口：在窗口里藏着的视图不绘制，读与截图都要它照常绘制。
+      if (tab.owner !== 'user' && !value) {
+        tab.visible = false;
+        this.#park(tab);
+        return;
+      }
       tab.visible = value;
       if (value) {
         tab.view.webContents.setZoomFactor(tab.zoom / 100);
@@ -604,6 +636,8 @@ export class WebTabs implements TabHost {
           tab.shown = true;
           this.#changed(tab);
         }
+        // 接过来的智能体标签在界面订阅之前就推过一次状态：显示时再推一次。
+        if (tab.owner !== 'user') this.#sendState(tab);
       }
       // 借去停放的标签：界面要显示它时挪回窗口（窗口看不见时等它回来）；要隐藏时留在停放窗口里，反正看不见。
       if (tab.parked) {
@@ -613,6 +647,21 @@ export class WebTabs implements TabHost {
       tab.view.setVisible(value);
     });
     onTab('baocut:web-destroy', (tab) => this.#destroy(tab));
+
+    // 界面在标签条里显示智能体开的标签：接过现成的视图。只给主框架的界面；标签要在、归智能体、不是临时标签。
+    ipcMain.handle('baocut:web-adopt', (event, id: unknown) => {
+      const win = this.#ownerOf(event);
+      if (!win || !isWebTabId(id)) throw new Error(M.webTabMissing);
+      const tab = this.#tabs.get(id);
+      if (!tab || tab.view.webContents.isDestroyed() || tab.owner === 'user' || tab.ephemeral) throw new Error(M.webTabMissing);
+      this.#adopt(tab, win);
+      this.#emit(tab);
+      return tab.id;
+    });
+    // 不再显示（换了标签、功能区收起、换了会话、标签视图卸载）：挪回停放窗口，不销毁。只认这个窗口接过的智能体标签。
+    onTab('baocut:web-release', (tab) => {
+      if (tab.owner !== 'user') this.hideFromWindow(tab.id);
+    });
 
     ipcMain.handle('baocut:web-clear-data', async (event) => {
       if (!this.#ownerOf(event)) throw new Error(M.webClearNotWindow);

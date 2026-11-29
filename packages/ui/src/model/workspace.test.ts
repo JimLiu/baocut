@@ -6,6 +6,7 @@ import {
   EDITOR_MIN_WIDTH,
   EMPTY_WORKSPACE,
   addTab,
+  agentTabItem,
   clampDock,
   closeTab,
   dockFor,
@@ -14,6 +15,7 @@ import {
   entryOfTarget,
   fullViewEntry,
   homeBarBounds,
+  isAgentTabItem,
   isNarrow,
   isVideoReferenced,
   itemKey,
@@ -25,6 +27,7 @@ import {
   restoreKey,
   resizeSplit,
   safeUrl,
+  stripTabs,
   summaryInHead,
   tabKeyIndex,
   tabsButton,
@@ -317,5 +320,36 @@ describe('地址栏输入', () => {
     expect(safeUrl('localhost:3000')).toBe('http://localhost:3000/');
     expect(safeUrl('javascript:alert(1)')).toBeNull();
     expect(safeUrl('https://u:p@example.com')).toBeNull();
+  });
+});
+
+describe('智能体开的标签（内置浏览器设计 §9）', () => {
+  const agent = agentTabItem({ tab: 'web_3_x', url: 'https://a.example/' });
+  const web: WorkspaceItem = { kind: 'web', id: 'w1', url: 'https://b.example/' };
+
+  it('条目 id 由宿主 ID 定，排在这组标签后面', () => {
+    expect(agent).toEqual({ kind: 'web', id: 'agent_web_3_x', url: 'https://a.example/', agentTab: 'web_3_x' });
+    expect(itemKey(agentTabItem({ tab: 'web_3_x', url: 'https://c.example/' }))).toBe(itemKey(agent));
+    expect(isAgentTabItem(agent)).toBe(true);
+    expect(isAgentTabItem(web)).toBe(false);
+    expect(stripTabs([web], [agent])).toEqual([web, agent]);
+    const tabs = [web];
+    expect(stripTabs(tabs, [])).toBe(tabs);
+  });
+
+  it('当当前标签时不存进标签组；路由离开后照常记下收起前的那一格', () => {
+    const state = { tabs: [web], active: itemKey(web) };
+    const shown = reconcileTabs(state, agent);
+    expect(shown).toEqual({ tabs: [web], active: itemKey(agent) });
+    expect(reconcileTabs(shown, web)).toEqual({ tabs: [web], active: itemKey(web) });
+    // 重启后（记着的 active 指向它，但标签组里没有）回到最后一个标签。
+    expect(restoreKey({ tabs: [web], active: null, last: itemKey(agent) })).toBe(itemKey(web));
+  });
+
+  it('关掉当前的智能体标签：最后一个标签接上，没有就收起；不是当前的不动', () => {
+    expect(closeTab({ tabs: [web], active: itemKey(agent) }, itemKey(agent))).toEqual({ tabs: [web], active: itemKey(web) });
+    expect(closeTab({ tabs: [], active: itemKey(agent) }, itemKey(agent))).toEqual({ tabs: [], active: null });
+    const state = { tabs: [web], active: itemKey(web) };
+    expect(closeTab(state, itemKey(agent))).toBe(state);
   });
 });

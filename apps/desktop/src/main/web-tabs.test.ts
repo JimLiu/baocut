@@ -5,7 +5,7 @@ const env = vi.hoisted(() => ({ handlers: new Map<string, Function>(), listeners
   session: null as any, openExternal: vi.fn(async () => {}) }));
 vi.mock('electron', () => ({
   ipcMain: { handle: (key: string, fn: Function) => env.handlers.set(key, fn), on: (key: string, fn: Function) => env.listeners.set(key, fn) },
-  BrowserWindow: { fromWebContents: (wc: any) => wc === env.owner.webContents ? env.owner : null },
+  BrowserWindow: { fromWebContents: (wc: any) => wc === env.owner.webContents ? env.owner : null, getAllWindows: () => [env.owner] },
   WebContentsView: class { webContents = makeContents(); setVisible = vi.fn(); setBounds = vi.fn(); options: any; constructor(options: any) { this.options = options; env.views.push(this); } },
   session: { fromPartition: () => env.session }, shell: { openExternal: env.openExternal },
 }));
@@ -183,5 +183,92 @@ describe('网页标签表（浏览器宿主用）', () => {
     expect(removed).toEqual([id]);
     expect(tabs.contents(id)).toBeNull();
     expect(parked.size).toBe(0);
+  });
+
+  it('界面接过智能体的标签：只认归智能体、不是临时、还在的；之后位置与可见性照用户标签走，藏起来、放手都回停放窗口', async () => {
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const temp = tabs.create({ owner: { agent: 'c1' }, ephemeral: true });
+    const user = invoke('create');
+    const view = env.views[0];
+    expect(() => invoke('adopt', temp)).toThrow();
+    expect(() => invoke('adopt', user)).toThrow();
+    expect(() => invoke('adopt', 'web_9_nope')).toThrow();
+    expect(() => invoke('adopt', 42)).toThrow();
+    // 子框架不行。
+    expect(() => env.handlers.get('baocut:web-adopt')!({ sender: env.owner.webContents, senderFrame: { parent: {} } }, id)).toThrow();
+    // 接过来之前，这个窗口够不着它。
+    send('visible', id, true);
+    expect(parked.has(view)).toBe(true);
+    expect(tabs.state(id)!.shown).toBe(false);
+
+    expect(invoke('adopt', id)).toBe(id);
+    expect(parked.has(view)).toBe(true);
+    expect(env.owner.webContents.send).toHaveBeenLastCalledWith('baocut:web-state', expect.objectContaining({ id }));
+    send('bounds', id, { x: 10, y: 20, width: 300, height: 200 });
+    send('visible', id, true);
+    expect(parked.has(view)).toBe(false);
+    expect(env.owner.contentView.addChildView).toHaveBeenCalledWith(view);
+    expect(view.setBounds).toHaveBeenLastCalledWith({ x: 10, y: 20, width: 300, height: 200 });
+    expect(tabs.state(id)!.shown).toBe(true);
+    send('zoom', id, 150);
+    expect(view.webContents.setZoomFactor).toHaveBeenLastCalledWith(1.5);
+    send('back', id);
+    expect(view.webContents.navigationHistory.goBack).toHaveBeenCalled();
+
+    // 换了标签：藏起来就回停放窗口（藏在窗口里的视图不绘制）。
+    send('visible', id, false);
+    expect(parked.has(view)).toBe(true);
+    expect(env.owner.contentView.removeChildView).toHaveBeenCalledWith(view);
+    send('visible', id, true);
+    expect(parked.has(view)).toBe(false);
+    // 标签视图卸下：放手，回停放窗口，不销毁；之后这个窗口够不着它。
+    send('release', id);
+    expect(parked.has(view)).toBe(true);
+    expect(tabs.state(id)).not.toBeNull();
+    send('visible', id, true);
+    expect(parked.has(view)).toBe(true);
+    // 放手只对智能体的标签：用户的标签不受影响。
+    send('release', user);
+    expect(tabs.state(user)).not.toBeNull();
+  });
+
+  it('接过来的标签：界面重新加载回停放窗口不销毁，用户在标签条里关掉才销毁', () => {
+    const removed: string[] = [];
+    tabs.onRemoved((t) => removed.push(t));
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const view = env.views[0];
+    invoke('adopt', id);
+    send('visible', id, true);
+    expect(parked.has(view)).toBe(false);
+    env.owner.webContents.emit('did-navigate');
+    expect(parked.has(view)).toBe(true);
+    expect(tabs.state(id)).not.toBeNull();
+    invoke('adopt', id);
+    send('destroy', id);
+    expect(tabs.state(id)).toBeNull();
+    expect(removed).toEqual([id]);
+  });
+
+  it('窗口最小化时不挪进去，恢复后再挪', () => {
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const view = env.views[0];
+    invoke('adopt', id);
+    env.owner.minimized = true;
+    send('visible', id, true);
+    expect(parked.has(view)).toBe(true);
+    env.owner.minimized = false;
+    env.owner.emit('restore');
+    expect(parked.has(view)).toBe(false);
+    env.owner.emit('minimize');
+    expect(parked.has(view)).toBe(true);
+  });
+
+  it('browser_open 带 show：只为智能体的非临时标签告诉各个窗口', () => {
+    const shown = tabs.create({ owner: { agent: 'c1' }, ephemeral: false, show: true });
+    expect(env.owner.webContents.send).toHaveBeenCalledWith('baocut:web-show-request', { tab: shown, conversationId: 'c1' });
+    env.owner.webContents.send.mockClear();
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: true, show: true });
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    expect(env.owner.webContents.send).not.toHaveBeenCalledWith('baocut:web-show-request', expect.anything());
   });
 });

@@ -27,6 +27,7 @@ const routes: Route[] = [
   { tab: 'home', conversationId: 'c1', projectId: null, pane: { kind: 'file', target: { conversationId: 'c1', path: 'notes.md' } } },
   { tab: 'home', conversationId: null, projectId: 'p1', pane: { kind: 'files' } },
   { tab: 'home', conversationId: 'c1', projectId: null, pane: { kind: 'web', id: 'w1', url: 'https://example.com/a?b=1&c=2' } },
+  { tab: 'home', conversationId: 'c1', projectId: null, pane: { kind: 'web', id: 'agent_web_1_x', url: 'https://example.com/', agentTab: 'web_1_x' } },
   { tab: 'home', conversationId: 'c1', projectId: null, pane: { kind: 'artifact', url: 'open-artifact://artifact/abc123', title: '季度 回顾', conversationId: 'c1' } },
   { tab: 'space', category: 'video', projectId: null, video: { entryId: 'e1' } },
   { tab: 'settings', section: 'diagnostics' },

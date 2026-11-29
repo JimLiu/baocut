@@ -53,8 +53,8 @@ export interface TabHost {
   list(): HostTabInfo[];
   state(id: string): BrowserTabState | null;
   contents(id: string): PageContents | null;
-  /** 开一个智能体的标签或临时标签（放在停放窗口里），返回 ID。 */
-  create(options: { owner: BrowserTabOwner; ephemeral: boolean }): string;
+  /** 开一个智能体的标签或临时标签（放在停放窗口里），返回 ID。`show` 是 `browser_open` 请界面显示（§9，界面自己判断）。 */
+  create(options: { owner: BrowserTabOwner; ephemeral: boolean; show?: boolean }): string;
   destroy(id: string): void;
   /** 视图此刻不在绘制就挪进停放窗口。 */
   ensurePainting(id: string): void;
@@ -294,7 +294,7 @@ export class BrowserAutomation {
   async #open(args: BrowserHostOps['open']['args'], timeoutMs: number, signal: AbortSignal, hooks: HandleHooks): Promise<BrowserHostOps['open']['result']> {
     const check = checkWebUrl(args.url, { appOrigins: this.#options.appOrigins });
     if (!check.ok) throw new HostError('BROWSER_URL_BLOCKED', `The address is not allowed (${check.reason})`);
-    const id = this.#tabs.create({ owner: args.owner, ephemeral: args.ephemeral });
+    const id = this.#tabs.create({ owner: args.owner, ephemeral: args.ephemeral, show: args.show });
     hooks.onCreated?.(id);
     const wc = this.#page(id);
     // 等主框架 dom-ready；加载失败、停止加载、页面崩了也回答（标签开着，页面上是错误页）。比 Runtime 的时限早一点交回。

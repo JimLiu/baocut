@@ -13,7 +13,6 @@ export const de: BrowserMessages = {
   view: "Ansehen",
   viewLabel: (what: string) => (what ? `${what} ansehen` : 'Diesen Tab ansehen'),
   viewDesktopOnly: "In der Desktop-App verfügbar",
-  viewAgentTab: "Vom Agenten geöffnete Tabs können hier noch nicht angezeigt werden",
   notice: {
     login: { title: "Für diese Seite müssen Sie sich anmelden", body: "Melden Sie sich im Tab an und sagen Sie dem Agenten dann, dass er weitermachen soll." },
     'human-verification': { title: "Diese Seite verlangt eine Prüfung durch einen Menschen", body: "Schließen Sie die Prüfung im Tab selbst ab. Der Agent wartet." },

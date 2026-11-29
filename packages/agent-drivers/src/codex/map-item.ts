@@ -52,8 +52,8 @@ export function mapCodexItem(raw: CodexThreadItem): AgentItem {
     case 'mcpToolCall': {
       const error = item.error as { message: string } | null;
       const result = item.result as { content: unknown[] } | null;
-      // BaoCut 自己的内置浏览器工具（内置浏览器设计 §5）：步骤行的结构化事实。
-      const info = item.server === 'baocut' ? browserToolCallInfo(String(item.tool), item.arguments) : undefined;
+      // BaoCut 自己的内置浏览器工具（内置浏览器设计 §5）：步骤行的结构化事实；完成时从完整的结果补上 barrier 与开出来的标签。
+      const info = item.server === 'baocut' ? browserToolCallInfo(String(item.tool), item.arguments, error ? undefined : result?.content) : undefined;
       return {
         ...(info ? { info } : {}),
         kind: 'tool-call',

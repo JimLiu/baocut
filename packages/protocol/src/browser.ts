@@ -206,25 +206,74 @@ export const BROWSER_LIMITS = {
 
 // ---- 会话里的步骤行（§5） ----
 
-/** `ToolCallInfo` 的 `browser` 一种：`op` 是工具名去掉 `browser_` 前缀。 */
+/**
+ * `ToolCallInfo` 的 `browser` 一种：`op` 是工具名去掉 `browser_` 前缀。
+ * 完成后从结果补上：`barrier` 是结果里报的挡路原因（`browser_read` 多个页面时取第一个带的），`browser_open` 的 `tab` 是开出来的标签。
+ */
 export interface BrowserToolCallInfo {
   type: 'browser';
   op: string;
   url?: string;
   tab?: string;
+  barrier?: BrowserBarrier;
 }
 
 /**
- * 从工具名与参数得出步骤行的事实（各 Driver 共用）：`tool` 是 BaoCut 工具名（`browser_read`），不是 `browser_*` 时为 undefined。
- * `browser_read` 给多个地址时取第一个。
+ * 从工具名、参数与结果得出步骤行的事实（各 Driver 共用）：`tool` 是 BaoCut 工具名（`browser_read`），不是 `browser_*` 时为 undefined。
+ * `browser_read` 给多个地址时取第一个。`result` 是完整、没截短的工具结果：对象、它的 JSON 文本，或 MCP 的
+ * `content` 块（`[{ type: 'text', text }]`，或包着它的 `{ content }`）。解析不了就当没有结果。
  */
-export function browserToolCallInfo(tool: string, input: unknown): BrowserToolCallInfo | undefined {
+export function browserToolCallInfo(tool: string, input: unknown, result?: unknown): BrowserToolCallInfo | undefined {
   if (!/^browser_[a-z]+$/.test(tool)) return undefined;
   const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+  const op = tool.slice('browser_'.length);
   const url = text(args.url) ?? (Array.isArray(args.urls) ? text(args.urls[0]) : undefined);
-  const tab = text(args.tab);
-  return { type: 'browser', op: tool.slice('browser_'.length), ...(url ? { url } : {}), ...(tab ? { tab } : {}) };
+  const facts = toolResultObject(result);
+  const tab = text(args.tab) ?? (op === 'open' ? text(facts?.tab) : undefined);
+  const barrier = facts ? resultBarrier(facts) : undefined;
+  return { type: 'browser', op, ...(url ? { url } : {}), ...(tab ? { tab } : {}), ...(barrier ? { barrier } : {}) };
+}
+
+function isBarrier(value: unknown): value is BrowserBarrier {
+  return typeof value === 'string' && (BROWSER_BARRIERS as readonly string[]).includes(value);
+}
+
+function resultBarrier(facts: Record<string, unknown>): BrowserBarrier | undefined {
+  if (isBarrier(facts.barrier)) return facts.barrier;
+  if (!Array.isArray(facts.pages)) return undefined;
+  for (const page of facts.pages) {
+    const barrier = page && typeof page === 'object' ? (page as Record<string, unknown>).barrier : undefined;
+    if (isBarrier(barrier)) return barrier;
+  }
+  return undefined;
+}
+
+/** 工具结果里的那个 JSON 对象；MCP 的文本块取第一个能解析成对象的。 */
+function toolResultObject(result: unknown, depth = 0): Record<string, unknown> | undefined {
+  if (result === undefined || result === null || depth > 4) return undefined;
+  if (typeof result === 'string') {
+    const trimmed = result.trim();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return undefined;
+    try {
+      return toolResultObject(JSON.parse(trimmed), depth + 1);
+    } catch {
+      return undefined;
+    }
+  }
+  if (Array.isArray(result)) {
+    for (const block of result) {
+      const item = block && typeof block === 'object' ? (block as Record<string, unknown>) : null;
+      if (item?.type !== 'text' || typeof item.text !== 'string') continue;
+      const found = toolResultObject(item.text, depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (typeof result !== 'object') return undefined;
+  const record = result as Record<string, unknown>;
+  if (Array.isArray(record.content) && !('pages' in record) && !('tab' in record)) return toolResultObject(record.content, depth + 1);
+  return record;
 }
 
 // ---- 方法（命令与协议规范 §4.1） ----

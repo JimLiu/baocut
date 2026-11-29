@@ -13,7 +13,6 @@ export const ko: BrowserMessages = {
   view: "보기",
   viewLabel: (what: string) => (what ? `${what} 보기` : '이 탭 보기'),
   viewDesktopOnly: "데스크톱 앱에서 볼 수 있습니다",
-  viewAgentTab: "에이전트가 연 탭은 아직 여기에 표시할 수 없습니다",
   notice: {
     login: { title: "이 페이지는 로그인이 필요합니다", body: "탭에서 로그인한 뒤 에이전트에게 계속하라고 알려 주세요." },
     'human-verification': { title: "이 페이지는 사람 확인이 필요합니다", body: "탭에서 직접 확인을 마쳐 주세요. 에이전트가 기다립니다." },

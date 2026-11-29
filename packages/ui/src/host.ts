@@ -298,6 +298,15 @@ export interface WebHost {
   setBounds(id: string, bounds: { x: number; y: number; width: number; height: number }): void;
   setVisible(id: string, visible: boolean): void;
   destroy(id: string): void;
+  /**
+   * 接过智能体开的标签（内置浏览器设计 §9）：不新建视图，用宿主现成的那个；之后这个窗口的请求够得着它。
+   * 标签不在、不归智能体、是临时标签时失败。返回标签 id。
+   */
+  adopt(id: string): Promise<string>;
+  /** 智能体的标签不再显示：挪回停放窗口，不销毁（用户关掉它用 `destroy`）。 */
+  release(id: string): void;
+  /** `browser_open` 带 `show`：宿主告诉界面哪条会话的哪个标签想显示，显不显示由界面判断；返回取消订阅。 */
+  onShowRequest(listener: (request: { tab: string; conversationId: string }) => void): () => void;
   /** 所有标签的状态变化；返回取消订阅。 */
   onState(listener: (state: WebTabState) => void): () => void;
   /** 清掉网页分区里的 Cookie、存储与缓存（给设置页的按钮用）。 */

@@ -13,7 +13,6 @@ export const tr: BrowserMessages = {
   view: "Görüntüle",
   viewLabel: (what: string) => (what ? `${what} görüntüle` : 'Bu sekmeyi görüntüle'),
   viewDesktopOnly: "Masaüstü uygulamasında kullanılabilir",
-  viewAgentTab: "Ajanın açtığı sekmeler henüz burada gösterilemiyor",
   notice: {
     login: { title: "Bu sayfa oturum açmanızı istiyor", body: "Sekmede oturum açın, ardından ajana devam etmesini söyleyin." },
     'human-verification': { title: "Bu sayfa insan doğrulaması istiyor", body: "Doğrulamayı sekmede kendiniz tamamlayın. Ajan bekleyecek." },

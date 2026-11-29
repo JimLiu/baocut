@@ -13,7 +13,6 @@ export const zhHant: BrowserMessages = {
   view: "查看",
   viewLabel: (what: string) => (what ? `查看 ${what}` : '查看這個分頁'),
   viewDesktopOnly: "在桌面應用程式裡可以查看",
-  viewAgentTab: "智慧體開的分頁暫時不能在這裡顯示",
   notice: {
     login: { title: "這個頁面要登入", body: "請在分頁裡登入，登入好了告訴智慧體繼續。" },
     'human-verification': { title: "這個頁面要人機驗證", body: "請在分頁裡自己完成驗證，智慧體會等你。" },

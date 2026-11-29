@@ -13,7 +13,6 @@ export const pl: BrowserMessages = {
   view: "Pokaż",
   viewLabel: (what: string) => (what ? `Pokaż ${what}` : 'Pokaż tę kartę'),
   viewDesktopOnly: "Dostępne w aplikacji na komputer",
-  viewAgentTab: "Kart otwartych przez agenta nie można jeszcze tu pokazać",
   notice: {
     login: { title: "Ta strona wymaga zalogowania", body: "Zaloguj się w karcie, a potem powiedz agentowi, żeby kontynuował." },
     'human-verification': { title: "Ta strona wymaga weryfikacji przez człowieka", body: "Przejdź weryfikację w karcie samodzielnie. Agent poczeka." },

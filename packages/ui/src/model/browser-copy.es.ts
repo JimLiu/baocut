@@ -13,7 +13,6 @@ export const es: BrowserMessages = {
   view: "Ver",
   viewLabel: (what: string) => (what ? `Ver ${what}` : 'Ver esta pestaña'),
   viewDesktopOnly: "Disponible en la app de escritorio",
-  viewAgentTab: "Las pestañas que abrió el agente aún no se pueden mostrar aquí",
   notice: {
     login: { title: "Esta página requiere que inicies sesión", body: "Inicia sesión en la pestaña y luego dile al agente que continúe." },
     'human-verification': { title: "Esta página requiere una verificación humana", body: "Completa la verificación en la pestaña. El agente esperará." },

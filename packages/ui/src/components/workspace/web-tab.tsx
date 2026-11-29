@@ -169,8 +169,11 @@ const footer = style({
 const footerText = style({ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' });
 
 export interface WebTabProps {
-  /** 工作区里的网页标签（`WorkspaceItem` 的 `{ kind: 'web', id, url }`）。`url` 为空是新标签页。 */
-  item: { id: string; url: string };
+  /**
+   * 工作区里的网页标签（`WorkspaceItem` 的 `{ kind: 'web', id, url }`）。`url` 为空是新标签页。
+   * `agentTab` 是智能体开的标签的宿主 ID（内置浏览器设计 §9）：接过现成的视图，不新建；页面由智能体导航，`url` 只是它报来的地址。
+   */
+  item: { id: string; url: string; agentTab?: string };
   /** 是不是当前标签：不是时原生视图隐藏，⌘L / ⌘R 也不响应。 */
   active: boolean;
   /**
@@ -414,9 +417,26 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
   const callbacks = useRef({ onUrlChange, onTitleChange });
   callbacks.current = { onUrlChange, onTitleChange };
 
-  // 每个标签一个原生视图：挂上时建，卸下时销毁。
+  // 每个标签一个原生视图：挂上时建，卸下时销毁。智能体的标签接过宿主现成的视图，卸下时挪回停放窗口（不销毁）。
+  const agentTab = item.agentTab;
   useEffect(() => {
     let alive = true;
+    if (agentTab) {
+      let adopted = false;
+      web.adopt(agentTab).then(
+        (id) => {
+          if (!alive) return web.release(id);
+          adopted = true;
+          target.current = item.url;
+          setViewId(id);
+        },
+        (error: Error) => alive && setViewError(error.message),
+      );
+      return () => {
+        alive = false;
+        if (adopted) web.release(agentTab);
+      };
+    }
     let created: string | null = null;
     web.create().then(
       (id) => {
@@ -430,7 +450,8 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
       alive = false;
       if (created) web.destroy(created);
     };
-  }, [web]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [web, agentTab]);
 
   // 登记功能区条目 → 视图 ID：`browser` 主题按视图 ID 说标签，步骤行的「查看」按它找回这个标签。
   useEffect(() => {
@@ -438,7 +459,7 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
     useBrowser.getState().setView(item.id, viewId);
     return () => useBrowser.getState().setView(item.id, null);
   }, [item.id, viewId]);
-  const browserTab = useBrowserTab(item.id);
+  const browserTab = useBrowserTab(item.id, agentTab);
 
   useEffect(() => {
     if (!viewId) return;
@@ -473,10 +494,10 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page]);
 
-  // 外面改了 `item.url`（路由恢复、从别处打开）：视图没在显示它就打开它。
+  // 外面改了 `item.url`（路由恢复、从别处打开）：视图没在显示它就打开它。智能体的标签不跟：它的地址是页面自己报来的。
   useEffect(() => {
-    if (!editing) setAddress(item.url);
-    if (!viewId || !item.url || item.url === target.current) return;
+    if (!editing && !agentTab) setAddress(item.url);
+    if (agentTab || !viewId || !item.url || item.url === target.current) return;
     target.current = item.url;
     reported.current.url = item.url;
     setStopped(false);

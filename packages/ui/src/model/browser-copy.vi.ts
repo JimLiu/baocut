@@ -13,7 +13,6 @@ export const vi: BrowserMessages = {
   view: "Xem",
   viewLabel: (what: string) => (what ? `Xem ${what}` : 'Xem thẻ này'),
   viewDesktopOnly: "Có trong ứng dụng máy tính",
-  viewAgentTab: "Chưa thể hiển thị ở đây các thẻ do agent mở",
   notice: {
     login: { title: "Trang này cần bạn đăng nhập", body: "Hãy đăng nhập trong thẻ, rồi bảo agent tiếp tục." },
     'human-verification': { title: "Trang này cần xác minh bạn là người", body: "Hãy tự hoàn tất bước xác minh trong thẻ. Agent sẽ chờ." },

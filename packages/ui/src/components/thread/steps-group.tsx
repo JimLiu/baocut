@@ -175,7 +175,7 @@ export const StepsGroup = memo(function StepsGroup({
 
 /**
  * 网页要用户来（docs/design/browser §7 的 `login`、`human-verification`）：步骤组下面一条提示，带「显示这个标签」。
- * 事实来自这一组最后一步浏览器调用的结果文字（model/browser.ts `browserNotice`）；Web 没有内嵌网页，不放按钮。
+ * 事实来自这一组最后一步浏览器调用的 `info.barrier`（驱动从结果里补上，model/browser.ts `browserNotice`）；Web 没有内嵌网页，不放按钮。
  */
 function BrowserNotice({ items }: { items: StepsBlock['items'] }) {
   const tabs = useBrowser((s) => s.tabs);
@@ -196,8 +196,8 @@ function BrowserNotice({ items }: { items: StepsBlock['items'] }) {
 }
 
 /**
- * 内置浏览器一步的「查看」（§9）：标签在这个窗口的功能区里就切过去，只有网址就开一个新的网页标签，
- * 智能体开的标签还挪不进来（state/browser-store.ts `agentTabViewer`）、Web 没有内嵌网页时灰掉，悬停说明为什么。
+ * 内置浏览器一步的「查看」（§9）：智能体开的标签在标签条上选中它（state/browser-store.ts `agentTabViewer`），用户的标签在这个窗口的
+ * 功能区里就切过去，标签没了或只有网址就开一个新的网页标签；Web 没有内嵌网页时灰掉，悬停说明为什么。
  * `variant="notice"` 是提示里的「显示这个标签」：Web 上不出现。
  */
 function BrowserViewButton({
@@ -217,7 +217,10 @@ function BrowserViewButton({
   if (variant === 'notice' && !embedded) return null;
   const press = () => {
     const shell = useShell.getState();
-    if (action.kind === 'select') shell.selectPane(itemKey({ kind: 'web', id: action.itemId, url: '' }));
+    if (action.kind === 'agent') {
+      const viewer = agentTabViewer(action.tab);
+      if (viewer.available) viewer.show();
+    } else if (action.kind === 'select') shell.selectPane(itemKey({ kind: 'web', id: action.itemId, url: '' }));
     else if (action.kind === 'open') shell.openPane({ kind: 'web', id: newId('web'), url: action.url });
   };
   const disabled = action.kind === 'unavailable';

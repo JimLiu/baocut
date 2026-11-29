@@ -13,7 +13,6 @@ export const fr: BrowserMessages = {
   view: "Voir",
   viewLabel: (what: string) => (what ? `Voir ${what}` : 'Voir cet onglet'),
   viewDesktopOnly: "Disponible dans l’app de bureau",
-  viewAgentTab: "Les onglets ouverts par l’agent ne peuvent pas encore s’afficher ici",
   notice: {
     login: { title: "Cette page demande une connexion", body: "Connectez-vous dans l’onglet, puis dites à l’agent de continuer." },
     'human-verification': { title: "Cette page demande une vérification humaine", body: "Effectuez la vérification vous-même dans l’onglet. L’agent attendra." },

@@ -13,7 +13,6 @@ export const zhHans: BrowserMessages = {
   view: "查看",
   viewLabel: (what: string) => (what ? `查看 ${what}` : '查看这个标签'),
   viewDesktopOnly: "在桌面应用里可以查看",
-  viewAgentTab: "智能体开的标签暂时不能在这里显示",
   notice: {
     login: { title: "这个页面要登录", body: "请在标签里登录，登录好了告诉智能体继续。" },
     'human-verification': { title: "这个页面要人机验证", body: "请在标签里自己完成验证，智能体会等你。" },

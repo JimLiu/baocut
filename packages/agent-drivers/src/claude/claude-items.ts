@@ -189,7 +189,7 @@ export class ClaudeItemMapper {
           : 'completed';
       const structured = results.length === 1 ? toolUseResult : undefined;
       const diff = status === 'completed' && open.item.tool === 'file-change' ? this.#fileChangeDiff(open, output, structured) : null;
-      const info = status === 'completed' ? resultInfo(open.item.info, structured) : open.item.info;
+      const info = status === 'completed' ? resultInfo(open.item.info, structured, open, output) : open.item.info;
       events.push(
         this.#completed({
           ...open.item,
@@ -373,7 +373,12 @@ function inputInfo(name: string, input: Record<string, unknown>): ToolCallInfo |
  * 完成时从 SDK 的结构化结果补上的事实：Grep / Glob 的 `numFiles` / `numMatches`，WebFetch 的 `code`。
  * 形状取自 paseo 的解析（tool-call-detail-primitives.ts），没有用真实会话核对过；对不上时原样返回。
  */
-function resultInfo(info: ToolCallInfo | undefined, toolUseResult: unknown): ToolCallInfo | undefined {
+function resultInfo(info: ToolCallInfo | undefined, toolUseResult: unknown, open: OpenTool, resultText: string): ToolCallInfo | undefined {
+  // 内置浏览器：tool_result 的文本是完整的 JSON 结果（还没截短），从里面补上 barrier 与开出来的标签。
+  if (info?.type === 'browser') {
+    const mcp = splitMcpTool(open.name);
+    return (mcp ? browserToolCallInfo(mcp.tool, open.input, resultText) : undefined) ?? info;
+  }
   const result = toolUseResult && typeof toolUseResult === 'object' ? (toolUseResult as Record<string, unknown>) : null;
   if (!info || !result) return info;
   if (info.type === 'search') {

@@ -13,7 +13,6 @@ export const ja: BrowserMessages = {
   view: "表示",
   viewLabel: (what: string) => (what ? `${what} を表示` : 'このタブを表示'),
   viewDesktopOnly: "デスクトップアプリで表示できます",
-  viewAgentTab: "エージェントが開いたタブはまだここに表示できません",
   notice: {
     login: { title: "このページはサインインが必要です", body: "タブでサインインしてから、エージェントに続けるよう伝えてください。" },
     'human-verification': { title: "このページは人間による確認が必要です", body: "タブで確認を自分で済ませてください。エージェントは待っています。" },

@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Id } from '@baocut/protocol';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { homeBarBounds, itemKey, summaryInHead, workspaceKey, type WorkspaceItem } from '../../model/workspace.ts';
+import { homeBarBounds, itemKey, stripTabs, summaryInHead, workspaceKey, type WorkspaceItem } from '../../model/workspace.ts';
+import { useAgentTabItems } from '../../state/browser-store.ts';
 import { untitled } from '../../copy.ts';
 import { liveWord } from '../../model/sidebar.ts';
 import { useConversationMeta } from '../../state/directory-store.ts';
@@ -43,7 +44,10 @@ export function HomeTitleBar({
   bar: RefObject<HTMLElement | null>;
   nav: RefObject<HTMLElement | null>;
 }) {
-  const tabs = useShell((s) => s.workspaces[workspaceKey(conversationId, projectId)]?.tabs ?? NO_TABS);
+  const stored = useShell((s) => s.workspaces[workspaceKey(conversationId, projectId)]?.tabs ?? NO_TABS);
+  // 智能体开的标签排在后面（内置浏览器设计 §9）：带智能体标记，不切走当前标签。
+  const agentTabs = useAgentTabItems(conversationId);
+  const tabs = useMemo(() => stripTabs(stored, agentTabs), [stored, agentTabs]);
   const mode = useShell(useShallow(homeMode));
   const conversation = useConversationMeta(conversationId) ?? null;
   const regions = usePaneRegions();

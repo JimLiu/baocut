@@ -56,3 +56,20 @@ describe('mapCodexItem', () => {
     expect(mapCodexItem({ type: 'webSearch', id: 'w2', query: '' } as never)).not.toHaveProperty('info');
   });
 });
+
+describe('mapCodexItem：内置浏览器工具', () => {
+  it('完成时从 result.content 补上 barrier 与开出来的标签；别的服务器、出错时不补', () => {
+    const text = JSON.stringify({ tab: 'web_7', url: 'https://example.com/login', title: 'Sign in', barrier: 'login', snapshot: { text: 'x'.repeat(40_000) } });
+    const base = { type: 'mcpToolCall', id: 'm1', server: 'baocut', tool: 'browser_open', arguments: { url: 'https://example.com/' }, status: 'completed' };
+    expect(mapCodexItem({ ...base, result: { content: [{ type: 'text', text }] }, error: null } as never)).toMatchObject({
+      info: { type: 'browser', op: 'open', url: 'https://example.com/', tab: 'web_7', barrier: 'login' },
+    });
+    expect(mapCodexItem({ ...base, status: 'inProgress', result: null, error: null } as never)).toMatchObject({
+      info: { type: 'browser', op: 'open', url: 'https://example.com/' },
+    });
+    expect(mapCodexItem({ ...base, status: 'failed', result: null, error: { message: 'boom' } } as never)).toMatchObject({
+      info: { type: 'browser', op: 'open', url: 'https://example.com/' },
+    });
+    expect(mapCodexItem({ ...base, server: 'other', result: { content: [{ type: 'text', text }] }, error: null } as never)).not.toHaveProperty('info');
+  });
+});

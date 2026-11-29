@@ -34,8 +34,6 @@ const en = {
   viewLabel: (what: string) => (what ? `View ${what}` : 'View this tab'),
   /** Web 客户端没有内嵌网页。 */
   viewDesktopOnly: 'Available in the desktop app',
-  /** 智能体自己开的标签：还不能挪进窗口里显示。 */
-  viewAgentTab: 'Tabs the agent opened can’t be shown here yet',
   /** 网页要用户来（§7 的 `barrier`）。 */
   notice: {
     login: { title: 'This page needs you to sign in', body: 'Sign in in the tab, then tell the agent to continue.' },

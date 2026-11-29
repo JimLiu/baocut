@@ -28,6 +28,13 @@ const web: WebHost = {
     ipcRenderer.send('baocut:web-bounds', id, { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }),
   setVisible: (id, visible) => ipcRenderer.send('baocut:web-visible', id, visible),
   destroy: (id) => ipcRenderer.send('baocut:web-destroy', id),
+  adopt: (id) => ipcRenderer.invoke('baocut:web-adopt', id),
+  release: (id) => ipcRenderer.send('baocut:web-release', id),
+  onShowRequest: (listener) => {
+    const handler = (_event: IpcRendererEvent, request: { tab: string; conversationId: string }) => listener(request);
+    ipcRenderer.on('baocut:web-show-request', handler);
+    return () => void ipcRenderer.removeListener('baocut:web-show-request', handler);
+  },
   onState: (listener) => {
     const handler = (_event: IpcRendererEvent, state: WebTabState) => listener(state);
     ipcRenderer.on('baocut:web-state', handler);

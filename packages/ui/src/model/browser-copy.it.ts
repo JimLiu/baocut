@@ -13,7 +13,6 @@ export const it: BrowserMessages = {
   view: "Vedi",
   viewLabel: (what: string) => (what ? `Vedi ${what}` : 'Vedi questa scheda'),
   viewDesktopOnly: "Disponibile nell’app desktop",
-  viewAgentTab: "Le schede aperte dall’agente non si possono ancora mostrare qui",
   notice: {
     login: { title: "Questa pagina richiede l’accesso", body: "Accedi nella scheda, poi di’ all’agente di continuare." },
     'human-verification': { title: "Questa pagina richiede una verifica umana", body: "Completa tu la verifica nella scheda. L’agente aspetterà." },

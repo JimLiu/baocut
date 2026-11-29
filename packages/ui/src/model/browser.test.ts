@@ -1,7 +1,7 @@
 import { LOCALES, setLocale, type BrowserTabView, type Locale, type TimelineItem } from '@baocut/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { M } from './browser-copy.ts';
-import { browserMark, browserNotice, browserResult, browserSite, browserStep, browserStepTarget, resolveStepView, shareMenuItem } from './browser.ts';
+import { browserMark, browserNotice, browserSite, browserStep, browserStepTarget, resolveStepView, shareMenuItem } from './browser.ts';
 import { stepsSummary, toolStep } from './thread.ts';
 
 /** 智能体用内置浏览器在界面上的样子（docs/design/browser §5、§7、§9）。 */
@@ -92,29 +92,15 @@ describe('步骤行的念法', () => {
   });
 });
 
-describe('工具结果里的标签、网址与 barrier', () => {
-  it('Claude 的结果是 JSON；Codex 包在 content 数组里；被截断或解析不了就当没有', () => {
-    const open = { tab: 'web_2_b', url: 'https://shop.example/login', title: 'Sign in', barrier: 'login', source: 'web_2_b' };
-    expect(browserResult({ output: JSON.stringify(open) })).toEqual({ tab: 'web_2_b', url: 'https://shop.example/login', barrier: 'login' });
-    expect(browserResult({ output: JSON.stringify([{ type: 'text', text: JSON.stringify(open) }]) })).toEqual({ tab: 'web_2_b', url: 'https://shop.example/login', barrier: 'login' });
-    expect(browserResult({ output: `…\n${JSON.stringify(open).slice(10)}` })).toEqual({});
-    expect(browserResult({ output: 'Error: BROWSER_DISABLED' })).toEqual({});
-  });
-
-  it('读多个页面时取挡住的那一页', () => {
-    const read = { pages: [{ url: 'https://a.example/', text: '' }, { url: 'https://b.example/', tab: 'web_3', barrier: 'human-verification' }] };
-    expect(browserResult({ output: JSON.stringify(read) })).toEqual({ url: 'https://b.example/', tab: 'web_3', barrier: 'human-verification' });
-  });
-});
-
 describe('「查看」', () => {
   const ctx = { embedded: true, views: { web_item: 'web_1_a' }, tabs: [tab()], agentTab: () => ({ available: false }) };
 
-  it('打开网页那一步的标签在结果里；看标签那一步没有「查看」', () => {
-    expect(browserStepTarget(step('open', { url: 'https://a.example/' }, { output: JSON.stringify({ tab: 'web_9', url: 'https://a.example/' }) }))).toEqual({
+  it('打开网页那一步的标签由驱动从结果里补上（info.tab），不再读 output；看标签那一步没有「查看」', () => {
+    expect(browserStepTarget(step('open', { url: 'https://a.example/', tab: 'web_9' }))).toEqual({
       tab: 'web_9',
       url: 'https://a.example/',
     });
+    expect(browserStepTarget(step('open', { url: 'https://a.example/' }, { output: JSON.stringify({ tab: 'web_9' }) }))).toEqual({ url: 'https://a.example/' });
     expect(browserStepTarget(step('snapshot', { tab: 'web_1_a' }))).toEqual({ tab: 'web_1_a' });
     expect(browserStepTarget(step('tabs'))).toBeNull();
   });
@@ -126,34 +112,45 @@ describe('「查看」', () => {
     expect(resolveStepView({ tab: 'web_gone' }, ctx)).toBeNull();
   });
 
-  it('智能体开的标签还挪不进来、Web 没有内嵌网页：灰掉并说明', () => {
+  it('智能体开的标签显示得了就在标签条上选中它（即使它登记在 views 里）；显示不了、没了就按网址开新标签', () => {
+    const agent = { ...ctx, views: { agent_web_7: 'web_7' }, tabs: [tab({ tab: 'web_7', owner: { agent: 'c1' } })] };
+    expect(resolveStepView({ tab: 'web_7', url: 'https://a.example/' }, { ...agent, agentTab: () => ({ available: true }) })).toEqual({ kind: 'agent', tab: 'web_7' });
+    expect(resolveStepView({ tab: 'web_7', url: 'https://a.example/' }, agent)).toEqual({ kind: 'open', url: 'https://a.example/' });
+    expect(resolveStepView({ tab: 'web_7' }, agent)).toBeNull();
+    expect(resolveStepView({ tab: 'web_gone', url: 'https://a.example/' }, { ...agent, agentTab: () => ({ available: true }) })).toEqual({ kind: 'open', url: 'https://a.example/' });
+  });
+
+  it('Web 没有内嵌网页：灰掉并说明', () => {
     use('zh-Hans');
-    const agent = { ...ctx, tabs: [tab({ tab: 'web_7', owner: { agent: 'c1' } })] };
-    expect(resolveStepView({ tab: 'web_7', url: 'https://a.example/' }, agent)).toEqual({ kind: 'unavailable', note: '智能体开的标签暂时不能在这里显示' });
     expect(resolveStepView({ url: 'https://a.example/' }, { ...ctx, embedded: false })).toEqual({ kind: 'unavailable', note: '在桌面应用里可以查看' });
   });
 });
 
 describe('要用户来的提示', () => {
-  const login = (output: object, patch: Partial<ToolCall> = {}) => step('open', { url: 'https://shop.example/' }, { output: JSON.stringify(output), ...patch });
+  const login = (barrier: string, patch: Partial<ToolCall> = {}) =>
+    step('open', { url: 'https://shop.example/', tab: 'web_5', ...({ barrier } as object) }, patch);
 
-  it('最后一步浏览器调用要登录：提示带网址与标签', () => {
+  it('最后一步浏览器调用要登录（info.barrier）：提示带网址与标签，标签还在时用它此刻的网址', () => {
     use('zh-Hans');
-    expect(browserNotice([login({ tab: 'web_5', url: 'https://shop.example/login', barrier: 'login' })])).toEqual({
+    expect(browserNotice([login('login')])).toEqual({
       barrier: 'login',
       title: '这个页面要登录',
       body: '请在标签里登录，登录好了告诉智能体继续。',
-      site: 'shop.example/login',
+      site: 'shop.example',
       tab: 'web_5',
-      url: 'https://shop.example/login',
+      url: 'https://shop.example/',
     });
+    const live = tab({ tab: 'web_5', url: 'https://shop.example/login', barrier: 'login' });
+    expect(browserNotice([login('login')], [live])).toMatchObject({ site: 'shop.example/login', url: 'https://shop.example/login' });
+    // 结果文字不再看：只有 output 里写着 barrier 不算。
+    expect(browserNotice([step('open', { url: 'https://shop.example/' }, { output: JSON.stringify({ tab: 'web_5', barrier: 'login' }) })])).toBeNull();
   });
 
   it('之后又读成了、还在跑、别的挡法、或标签此刻已经不挡了：不提示', () => {
-    const blocked = login({ tab: 'web_5', url: 'https://shop.example/login', barrier: 'login' });
-    expect(browserNotice([blocked, step('read', { tab: 'web_5' }, { output: JSON.stringify({ pages: [{ url: 'https://shop.example/' }] }) })])).toBeNull();
+    const blocked = login('login');
+    expect(browserNotice([blocked, step('read', { tab: 'web_5' })])).toBeNull();
     expect(browserNotice([{ ...blocked, status: 'running' }])).toBeNull();
-    expect(browserNotice([login({ tab: 'web_5', barrier: 'crashed' })])).toBeNull();
+    expect(browserNotice([login('crashed')])).toBeNull();
     expect(browserNotice([blocked], [tab({ tab: 'web_5' })])).toBeNull();
     expect(browserNotice([blocked], [tab({ tab: 'web_5', barrier: 'login' })])?.barrier).toBe('login');
   });

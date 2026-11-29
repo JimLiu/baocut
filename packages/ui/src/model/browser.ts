@@ -1,4 +1,4 @@
-import type { BrowserBarrier, BrowserTabView, BrowserToolCallInfo, Id, TimelineItem, ToolCallStatus } from '@baocut/protocol';
+import type { BrowserTabView, BrowserToolCallInfo, Id, TimelineItem, ToolCallStatus } from '@baocut/protocol';
 import { M } from './browser-copy.ts';
 
 /**
@@ -40,74 +40,27 @@ export function browserStep(
   return { label, summary };
 }
 
-/**
- * 工具结果里能看到的那一点：标签、网址与 `barrier`（§7）。Runtime 只把结果当文字放进 `output`，
- * Claude 是结果的 JSON，Codex 是 `[{type:'text', text:<JSON>}]`；被截掉开头（`…\n`）或解析不了就当没有。
- */
-export interface BrowserResultFacts {
-  tab?: string;
-  url?: string;
-  barrier?: BrowserBarrier;
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-function unwrap(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    const part = value.find((p) => p && typeof p === 'object' && (p as { type?: unknown }).type === 'text');
-    const text = part && (part as { text?: unknown }).text;
-    return typeof text === 'string' ? parseJson(text) : undefined;
-  }
-  return value;
-}
-
-const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
-
-export function browserResult(item: Pick<ToolCall, 'output'>): BrowserResultFacts {
-  const output = item.output?.trim();
-  if (!output || output.startsWith('…')) return {};
-  const value = unwrap(parseJson(output));
-  if (!value || typeof value !== 'object') return {};
-  const record = value as Record<string, unknown>;
-  // `browser_read` 回 `{ pages: [...] }`：取第一个挡住的页面，没有就取第一页。
-  const pages = Array.isArray(record.pages) ? (record.pages as Record<string, unknown>[]).filter((p) => p && typeof p === 'object') : null;
-  const source = pages ? (pages.find((p) => str(p.barrier)) ?? pages[0]) : record;
-  if (!source) return {};
-  const facts: BrowserResultFacts = {};
-  const tab = str(source.tab);
-  const url = str(source.url);
-  const barrier = str(source.barrier);
-  if (tab) facts.tab = tab;
-  if (url) facts.url = url;
-  if (barrier) facts.barrier = barrier as BrowserBarrier;
-  return facts;
-}
-
-/** 「查看」要显示的东西：一个标签（宿主 ID）或一个网址。`tabs` 那一步没有。 */
+/** 「查看」要显示的东西：一个标签（宿主 ID）或一个网址。`tabs` 那一步没有。`browser_open` 的标签由驱动从结果里补上（`info.tab`）。 */
 export function browserStepTarget(item: ToolCall): { tab?: string; url?: string } | null {
   const info = item.info;
   if (info?.type !== 'browser' || info.op === 'tabs') return null;
-  const facts = browserResult(item);
-  const tab = info.tab ?? facts.tab;
-  const url = info.url ?? facts.url;
+  const { tab, url } = info;
   if (!tab && !url) return null;
   return { ...(tab ? { tab } : {}), ...(url ? { url } : {}) };
 }
 
 /**
  * 「查看」按下去做什么。
- * - `select`：标签就在这个窗口的功能区里（`views`：功能区条目 id → 宿主 ID），切过去。
- * - `open`：只有网址，或标签不在这里：在功能区开一个新的网页标签。
- * - `unavailable`：做不了，按钮灰掉，`note` 说为什么（Web 没有内嵌网页；智能体开的标签还挪不进窗口）。
- * `agentTab` 是把智能体开的标签挪进窗口的接口（state/browser-store.ts 的 `agentTabViewer`）。
+ * - `agent`：智能体开的标签还在、这里显示得了（`agentTab`，state/browser-store.ts 的 `agentTabViewer`）：在标签条上选中它。
+ * - `select`：用户的标签就在这个窗口的功能区里（`views`：功能区条目 id → 宿主 ID），切过去。
+ * - `open`：只有网址，或标签已经没了、显示不了：在功能区开一个新的网页标签。
+ * - `unavailable`：做不了，按钮灰掉，`note` 说为什么（Web 没有内嵌网页）。
  */
-export type StepViewAction = { kind: 'select'; itemId: string } | { kind: 'open'; url: string } | { kind: 'unavailable'; note: string };
+export type StepViewAction =
+  | { kind: 'agent'; tab: string }
+  | { kind: 'select'; itemId: string }
+  | { kind: 'open'; url: string }
+  | { kind: 'unavailable'; note: string };
 
 export function resolveStepView(
   target: { tab?: string; url?: string } | null,
@@ -121,18 +74,21 @@ export function resolveStepView(
   if (!target) return null;
   if (!ctx.embedded) return { kind: 'unavailable', note: M.viewDesktopOnly };
   if (target.tab) {
-    const itemId = Object.keys(ctx.views).find((id) => ctx.views[id] === target.tab);
-    if (itemId) return { kind: 'select', itemId };
     const view = ctx.tabs.find((t) => t.tab === target.tab);
-    if (view && view.owner !== 'user' && !ctx.agentTab(target.tab).available) return { kind: 'unavailable', note: M.viewAgentTab };
+    if (view && view.owner !== 'user') {
+      if (ctx.agentTab(target.tab).available) return { kind: 'agent', tab: target.tab };
+    } else {
+      const itemId = Object.keys(ctx.views).find((id) => ctx.views[id] === target.tab);
+      if (itemId) return { kind: 'select', itemId };
+    }
   }
   if (target.url) return { kind: 'open', url: target.url };
   return null;
 }
 
 /**
- * 要用户来的提示（§7）：这一组里最后一步浏览器调用回了 `login` 或 `human-verification` 才有。
- * 标签还在、此刻已经不挡了（用户登好了），就不再提示。
+ * 要用户来的提示（§7）：这一组里最后一步浏览器调用回了 `login` 或 `human-verification` 才有（驱动从完整的结果补上的
+ * `info.barrier`）。标签还在、此刻已经不挡了（用户登好了），就不再提示。
  */
 export type BrowserNoticeKind = 'login' | 'human-verification';
 
@@ -143,13 +99,11 @@ export function browserNotice(
   let last: ToolCall | undefined;
   for (const item of items) if (item.kind === 'tool-call' && item.info?.type === 'browser') last = item;
   if (!last || last.info?.type !== 'browser' || last.status === 'running') return null;
-  const facts = browserResult(last);
-  const barrier = facts.barrier;
+  const { barrier, tab } = last.info;
   if (barrier !== 'login' && barrier !== 'human-verification') return null;
-  const tab = last.info.tab ?? facts.tab;
   const live = tab ? tabs.find((t) => t.tab === tab) : undefined;
   if (live && live.barrier !== barrier) return null;
-  const url = facts.url ?? last.info.url ?? live?.url;
+  const url = live?.url ?? last.info.url;
   const copy = M.notice[barrier];
   return { barrier, title: copy.title, body: copy.body, site: browserSite(url), ...(tab ? { tab } : {}), ...(url ? { url } : {}) };
 }
