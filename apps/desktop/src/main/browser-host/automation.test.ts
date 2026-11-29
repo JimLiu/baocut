@@ -256,6 +256,13 @@ describe('BrowserAutomation screenshot fallback', () => {
   });
 });
 
+describe('BrowserAutomation unknown op', () => {
+  it('answers BROWSER_FAILED for an op it does not know', async () => {
+    const { automation, signal } = setup();
+    expect(await automation.handle(req('fly' as BrowserHostRequest['op'], {}), signal)).toMatchObject({ error: { code: 'BROWSER_FAILED' } });
+  });
+});
+
 describe('BrowserAutomation close', () => {
   it('closes agent tabs, refuses user tabs, and reports missing ones', async () => {
     const { tabs, automation, signal } = setup();
@@ -263,7 +270,7 @@ describe('BrowserAutomation close', () => {
     const users = tabs.add('user');
     expect(await automation.handle(req('close', { tab: mine }), signal)).toEqual({ result: {} });
     expect(tabs.tabs.has(mine)).toBe(false);
-    expect(await automation.handle(req('close', { tab: users }), signal)).toMatchObject({ error: { code: 'BROWSER_NOT_ACTIONABLE' } });
+    expect(await automation.handle(req('close', { tab: users }), signal)).toMatchObject({ error: { code: 'BROWSER_FAILED' } });
     expect(await automation.handle(req('close', { tab: mine }), signal)).toMatchObject({ error: { code: 'BROWSER_TAB_NOT_FOUND' } });
   });
 });

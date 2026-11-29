@@ -19,6 +19,8 @@ describe('浏览器错误码', () => {
       ['BROWSER_NOT_ACTIONABLE', 'BROWSER_NO_HOST', 'BROWSER_SCREENSHOT_NO_FRAME', 'BROWSER_TIMEOUT'].sort(),
     );
     expect(isBrowserErrorCode('BROWSER_DISABLED')).toBe(true);
+    expect(isBrowserErrorCode('BROWSER_FAILED')).toBe(true);
+    expect(BROWSER_ERROR_RETRYABLE.BROWSER_FAILED).toBe(false);
     expect(isBrowserErrorCode('NOT_FOUND')).toBe(false);
   });
 });

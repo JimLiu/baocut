@@ -202,7 +202,7 @@ export class BrowserHostChannel {
       (outcome) => void this.#finish(entry, generation, outcome),
       (error: unknown) => {
         // 取消：不回答（#abort 已经收拾过）。
-        if (!(error instanceof AbortedError)) void this.#finish(entry, generation, { error: { code: 'BROWSER_NOT_ACTIONABLE', message: error instanceof Error ? error.message : String(error) } });
+        if (!(error instanceof AbortedError)) void this.#finish(entry, generation, { error: { code: 'BROWSER_FAILED', message: error instanceof Error ? error.message : String(error) } });
       },
     );
   }

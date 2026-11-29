@@ -101,6 +101,17 @@ describe('BrowserHostChannel', () => {
     expect(connection.responds[0]).toMatchObject({ id: 'r1', result: { text: 'Page text' } });
   });
 
+  it('answers BROWSER_FAILED (not retryable) when the automation throws unexpectedly', async () => {
+    const { connection } = setup();
+    connection.connect();
+    await until(() => connection.handlers !== null);
+    const spy = vi.spyOn(BrowserAutomation.prototype, 'handle').mockRejectedValueOnce(new Error('boom'));
+    connection.request({ id: 'r1', op: 'read', args: { tab: 'web_missing' }, timeoutMs: 25_000 });
+    await until(() => connection.responds.length === 1);
+    expect(connection.responds[0]).toMatchObject({ id: 'r1', error: { code: 'BROWSER_FAILED' } });
+    spy.mockRestore();
+  });
+
   it('retries attach and only subscribes once it succeeds', async () => {
     const { connection } = setup();
     connection.attachFails = 2;

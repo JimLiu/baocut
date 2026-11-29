@@ -200,7 +200,7 @@ export class BrowserAutomation {
         case 'screenshot':
           return { result: await this.#queued(request.args.tab, signal, (wc) => this.#screenshot(request.args, wc, signal)) };
         default:
-          return { error: { code: 'BROWSER_NOT_ACTIONABLE', message: `Unknown browser host op: ${(request as { op: string }).op}` } };
+          return { error: { code: 'BROWSER_FAILED', message: `Unknown browser host op: ${(request as { op: string }).op}` } };
       }
     } catch (error) {
       if (error instanceof AbortedError || signal.aborted) throw error instanceof AbortedError ? error : new AbortedError();
@@ -213,8 +213,8 @@ export class BrowserAutomation {
     if (tab !== undefined && !this.#tabs.contents(tab)) return { code: 'BROWSER_TAB_NOT_FOUND', message: `Tab ${tab} is gone` };
     if (error instanceof NoFrameError) return { code: 'BROWSER_SCREENSHOT_NO_FRAME', message: error.message };
     if (error instanceof TimeoutError) return { code: 'BROWSER_TIMEOUT', message: error.message };
-    // 契约里没有「宿主内部错误」这一码：用可重试的「暂时做不了」。
-    return { code: 'BROWSER_NOT_ACTIONABLE', message: error instanceof Error ? error.message : String(error) };
+    // 意料之外的宿主错误：不可重试。
+    return { code: 'BROWSER_FAILED', message: error instanceof Error ? error.message : String(error) };
   }
 
   #session(tab: string): TabSession {
@@ -347,7 +347,7 @@ export class BrowserAutomation {
     const state = this.#tabs.state(tab);
     if (!state) throw new HostError('BROWSER_TAB_NOT_FOUND', `Tab ${tab} is not open`);
     // 用户的标签只由用户关。
-    if (state.owner === 'user') throw new HostError('BROWSER_NOT_ACTIONABLE', 'Tabs the user opened are closed by the user');
+    if (state.owner === 'user') throw new HostError('BROWSER_FAILED', 'Tabs the user opened are closed by the user');
     this.#tabs.destroy(tab);
     return {};
   }

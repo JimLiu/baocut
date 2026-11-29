@@ -510,7 +510,8 @@ export class BrowserService {
       ...(barrier ? { barrier } : {}),
       source: { kind: 'web', url: record.state.url },
     };
-    if (args.snapshot && !barrier) {
+    // 要登录时照样取快照（同 browser_read）；崩了的页面不取。
+    if (args.snapshot && barrier !== 'crashed') {
       // 标签已经开好了：快照失败不让整次失败，智能体可以再调 browser_snapshot。
       try {
         result.snapshot = await this.snapshotOf(conversationId, { tab: record.state.tab, mode: 'interactive' });
@@ -739,8 +740,11 @@ export class BrowserService {
       const opened = await this.#dispatch(host, conversationId, 'open', { url, owner: { agent: conversationId }, ephemeral: true, show: false });
       tabId = opened.tab.tab;
       const record = this.#upsertTab(host.id, { ...opened.tab, owner: { agent: conversationId } }, true);
-      if (opened.barrier) return { url: opened.tab.url, title: opened.tab.title, text: '', barrier: opened.barrier };
-      return await this.#onTab(record, conversationId, 'read', { tab: tabId });
+      // 只有崩了的页面不读。要登录、人机验证时照样读：宿主看到页面上有密码框就报 login，页头侧栏的登录框也算，正文多半还在。
+      if (opened.barrier === 'crashed') return { url: opened.tab.url, title: opened.tab.title, text: '', barrier: opened.barrier };
+      const raw = await this.#onTab(record, conversationId, 'read', { tab: tabId });
+      const barrier = raw.barrier ?? opened.barrier;
+      return barrier ? { ...raw, barrier } : raw;
     } finally {
       if (tabId !== null) {
         const id = tabId;

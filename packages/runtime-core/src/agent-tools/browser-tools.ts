@@ -77,7 +77,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     description: [
       "Read the text of web pages in BaoCut's built-in browser, including pages the user is signed in to.",
       'Give url (or up to 8 urls) to open each in a temporary tab, wait for the content, take its text and close it; or give tab to read a tab that is already open. Start here for any web reading; use browser_open with snapshot only when you need to see the page structure or keep the page open.',
-      `Each page has url (after redirects), title, text, totalChars, nextOffset when there is more (call again with offset), partial when the page never settled, and barrier when the page is in the way (login, human-verification, user-control, blocked, crashed: tell the user and stop). One call returns at most ${BROWSER_LIMITS.callBytes / 1024} KB of text in all; pages cut by that have capped.`,
+      `Each page has url (after redirects), title, text, totalChars, nextOffset when there is more (call again with offset), partial when the page never settled, and barrier when the page may be in the way. For login the text is still returned (a sign-in box on an ordinary page also counts): use it; if what the user wanted is not in it, ask the user to sign in in a BaoCut browser tab, then read again. For human-verification, user-control, blocked or crashed, tell the user and stop. One call returns at most ${BROWSER_LIMITS.callBytes / 1024} KB of text in all; pages cut by that have capped.`,
       'Only http and https; addresses on this computer (localhost, loopback) and BaoCut\'s own pages are refused with BROWSER_URL_BLOCKED. Reading an address is an outside request and may ask the user first; reading an open tab does not.',
       MATERIAL,
       'BROWSER_NO_HOST means the desktop app is not open: tell the user. Errors carry retryable.',
@@ -95,7 +95,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: 'Open a browser tab',
     description: [
       'Open an address in a new tab of the built-in browser that stays open for this conversation.',
-      'Use it when browser_read is not enough: to see the page structure (snapshot), take a screenshot, or come back to the page later. The tab opens in the background; show asks the app to show it to the user. The result has tab, url, title, snapshot (when asked) and barrier when the page is in the way (for login, ask the user to sign in in that tab, then read again).',
+      'Use it when browser_read is not enough: to see the page structure (snapshot), take a screenshot, or come back to the page later. The tab opens in the background; show asks the app to show it to the user. The result has tab, url, title, snapshot (when asked) and barrier when the page may be in the way. For login the snapshot is still returned: use it; if what you need is not there, ask the user to sign in in that tab, then read again. For human-verification, user-control, blocked or crashed, tell the user and stop.',
       `A conversation has at most ${BROWSER_LIMITS.agentTabsPerConversation} tabs (BROWSER_TOO_MANY_TABS): close the ones you are done with. Tabs nobody looked at close by themselves 10 minutes after your turn ends.`,
       'Opening an address is an outside request and may ask the user first. Same address rules as browser_read.',
       MATERIAL,

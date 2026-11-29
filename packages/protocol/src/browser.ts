@@ -154,7 +154,9 @@ export type BrowserErrorCode =
   | 'BROWSER_NOT_ACTIONABLE'
   | 'BROWSER_SENSITIVE_FIELD'
   | 'BROWSER_SCREENSHOT_NO_FRAME'
-  | 'BROWSER_TIMEOUT';
+  | 'BROWSER_TIMEOUT'
+  /** 宿主自己出了意料之外的错（不认识的 `op`、内部异常、不该由它关的标签）：不是暂时的，不重试。 */
+  | 'BROWSER_FAILED';
 
 /** 每个错误码能不能原样再试（工具错误带 `retryable`，模型据此决定再试还是换做法）。 */
 export const BROWSER_ERROR_RETRYABLE: Readonly<Record<BrowserErrorCode, boolean>> = {
@@ -168,6 +170,7 @@ export const BROWSER_ERROR_RETRYABLE: Readonly<Record<BrowserErrorCode, boolean>
   BROWSER_SENSITIVE_FIELD: false,
   BROWSER_SCREENSHOT_NO_FRAME: true,
   BROWSER_TIMEOUT: true,
+  BROWSER_FAILED: false,
 };
 
 export const BROWSER_ERROR_CODES = Object.keys(BROWSER_ERROR_RETRYABLE) as BrowserErrorCode[];

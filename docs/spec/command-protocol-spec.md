@@ -902,10 +902,11 @@ interface ErrorBody {
 | `BROWSER_TOO_MANY_TABS` | 这条会话的智能体标签到了 5 个（还在打开的也算）。与 `BROWSER_DISABLED`、`BROWSER_NO_HOST` 一样在问用户之前查，做不了的调用不生成审批 | 先 `browser_close` 不用的 |
 | `BROWSER_URL_BLOCKED` | 地址没过 `checkWebUrl`：不是 http(s)、回环地址、应用自己的来源或解析不了（`details.reason` 为 `invalid`、`scheme`、`loopback` 或 `app-origin`）；地址里的账号密码先去掉再判断。在审批之前、问宿主之前就拒绝；几个地址里有一个不行整次拒绝 | 不重试，不换写法 |
 | `BROWSER_REF_STALE` | 元素编号对应的元素已经变了（阶段二） | 重取快照 |
-| `BROWSER_NOT_ACTIONABLE` | 元素现在不能操作（阶段二，`retryable: true`） | 稍后重试或换元素 |
+| `BROWSER_NOT_ACTIONABLE` | 元素现在不能操作：没有框（没渲染）或在可见区域之外（`retryable: true`） | 稍后重试或换元素 |
 | `BROWSER_SENSITIVE_FIELD` | 要在密码、验证码、卡号等输入框里输入，不做、不生成审批（阶段二） | 请用户自己在标签里填 |
 | `BROWSER_SCREENSHOT_NO_FRAME` | 宿主截不到画面（`retryable: true`）；宿主回的数据不是 JPEG 时调用以 `INTERNAL` 失败、不写文件 | 重试一次 |
 | `BROWSER_TIMEOUT` | 宿主在这种 `op` 的期限内没有回答（`retryable: true`），Runtime 给宿主发 `cancel`，晚到的回答回 `accepted: false` | 重试一次 |
+| `BROWSER_FAILED` | 宿主自己出了意料之外的错：不认识的 `op`、内部异常，或要它关一个用户开的标签（`retryable: false`）。`BROWSER_NOT_ACTIONABLE` 只用于元素没有框或在可见区域之外 | 不重试；告诉用户 |
 | `TEMPLATE_NOT_FOUND` | `templates.get`、`templates.openHandle` 或 `conversations.send` 的 `template.id` 不在模板目录里，或那个模板没能加载（原因见 `templates.list` 的 `diagnostics`；`details.templateId`）。放在 `RpcError.details.code`，`RpcError.code` 为 `not-found` | 重新列出模板目录，选一个可用的 |
 | `TEMPLATE_NOT_SCENE` | `conversations.send` 挂的是作品示例（`details.kind: 'example'`，模板包规范 §5.1）。`RpcError.code` 为 `invalid-request` | 不挂模板，把示例的正文放进输入框直接发送 |
 | `TEMPLATE_FILE_NOT_FOUND` | `templates.openHandle` 的 `path`、`conversations.send` 的 `template.assets` 里有清单没登记的路径（`details.templateId`、`details.path`）。`templates.openHandle` 时 `RpcError.code` 为 `not-found`，发送时为 `invalid-request` | 只用清单里的 `cover.file`、`preview.file` 与 `assets[].path` |

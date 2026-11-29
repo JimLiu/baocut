@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger } from '@baocut/harness';
-import { BROWSER_LIMITS, BROWSER_OP_TIMEOUT_MS, type BrowserEvent } from '@baocut/protocol';
+import { BROWSER_LIMITS, BROWSER_OP_TIMEOUT_MS, type BrowserEvent, type BrowserTabOwner } from '@baocut/protocol';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import { BrowserService, sliceText } from './browser-service.ts';
 import { FakeBrowserHost } from './testing/fake-browser-host.ts';
@@ -303,15 +303,26 @@ describe('BrowserService', () => {
       expect(sliceText(text, 0, 10, 5)).toBe(3);
     });
 
-    it('页面挡住时结果带 barrier', async () => {
+    const blockedOpen = (barrier: 'login' | 'crashed') => (args: { url: string; owner: BrowserTabOwner }) => {
+      const tab = { tab: 'web_login', url: args.url, title: 'Sign in', owner: args.owner, loading: false, shown: false, touched: false, ephemeral: true };
+      host.tabs.set(tab.tab, tab);
+      return { tab, barrier };
+    };
+
+    it('页面上有登录框（login）：照样读，正文与 barrier 一起回', async () => {
       host.attach();
-      host.handlers.open = (args) => {
-        const tab = { tab: 'web_login', url: args.url, title: 'Sign in', owner: args.owner, loading: false, shown: false, touched: false, ephemeral: true };
-        host.tabs.set(tab.tab, tab);
-        return { tab, barrier: 'login' };
-      };
+      host.pages['https://example.com/article'] = { title: 'Article', text: 'Article body' };
+      host.handlers.open = blockedOpen('login');
+      const read = await browser.read('conv_a', { url: 'https://example.com/article' });
+      expect(read.pages[0]).toMatchObject({ barrier: 'login', text: 'Article body' });
+      expect(host.ops()).toEqual(['open', 'read', 'close']);
+    });
+
+    it('页面崩了（crashed）：不读，只回 barrier', async () => {
+      host.attach();
+      host.handlers.open = blockedOpen('crashed');
       const read = await browser.read('conv_a', { url: 'https://example.com/private' });
-      expect(read.pages[0]).toMatchObject({ barrier: 'login', text: '' });
+      expect(read.pages[0]).toMatchObject({ barrier: 'crashed', text: '' });
       expect(host.ops()).toEqual(['open', 'close']);
     });
   });
