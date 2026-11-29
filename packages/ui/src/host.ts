@@ -338,8 +338,20 @@ export interface WebTabState {
   loading: boolean;
   error: WebTabError | null;
   find?: { query: string; active: number; matches: number };
-  notice?: { serial: number; kind: 'popup' | 'download' | 'permission' } | null;
+  notice?: WebTabNotice | null;
 }
+
+/**
+ * 网页标签上的一条提示（`serial` 每条递增，界面据此判断是不是新的、关掉的是哪条）：
+ * - `popup`：拦下了页面想开的窗口（太密，或界面没挂 `onNewTab`）；`permission`：拒绝了页面要的权限。
+ * - `downloading`、`downloaded`、`download-failed`：用户在这个标签里点的下载开始了、存好了（`path` 是存到的绝对路径，在用户的
+ *   下载目录里，不覆盖已有的文件）、没存成（太密、目录不能写、中断）。`filename` 是存下的文件名。
+ * - `download`：旧版把下载交给系统浏览器时用的，宿主不再发。
+ */
+export type WebTabNotice =
+  | { serial: number; kind: 'popup' | 'download' | 'permission' }
+  | { serial: number; kind: 'downloading' | 'download-failed'; filename: string }
+  | { serial: number; kind: 'downloaded'; filename: string; path: string };
 
 /**
  * 应用自动更新（架构设计 §2.6、设计稿 §17.7）：检查更新源、后台下载、校验大小与摘要、换包都在宿主的主进程里，

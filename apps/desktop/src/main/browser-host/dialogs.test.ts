@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DialogWatch } from './dialogs.ts';
 import { FakeDebugger } from './testing/fake-tabs.ts';
 
@@ -42,17 +42,23 @@ describe('DialogWatch', () => {
     expect(dbg.commands).toEqual([]);
   });
 
-  it('caps the records and marks file choosers and downloads as blocked', () => {
+  it('caps the records, marks file choosers as blocked and claims downloads during an action', () => {
     const { watch, emit } = setup();
-    expect(watch.markDownload()).toBe(false);
+    const download = (name: string) => ({ filename: name, url: `https://a.example/${name}`, done: new Promise<never>(() => {}), cancel: vi.fn() });
+    expect(watch.markDownload(download('before'))).toBe(false);
     const scope = watch.begin({ accept: false, nativeDialogs: false, mainOrigin: null });
     for (let i = 0; i < 30; i++) emit('Page.javascriptDialogOpening', { type: 'alert', message: String(i) });
     expect(scope.dialogs).toHaveLength(20);
     emit('Page.fileChooserOpened', { mode: 'selectSingle' });
-    expect(watch.markDownload()).toBe(true);
+    const four = ['a', 'b', 'c', 'd'].map(download);
+    for (const d of four) expect(watch.markDownload(d)).toBe(true);
     expect(scope.blocked).toBe('file-chooser');
+    // 至多三个；第四个认领了但当场取消。
+    expect(scope.downloads.map((d) => d.filename)).toEqual(['a', 'b', 'c']);
+    expect(four[3]!.cancel).toHaveBeenCalledWith('failed');
+    expect(four[0]!.cancel).not.toHaveBeenCalled();
     watch.end(scope);
-    expect(watch.markDownload()).toBe(false);
+    expect(watch.markDownload(download('after'))).toBe(false);
   });
 
   it('records distinct popups during an action, at most five', () => {

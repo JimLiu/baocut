@@ -1,6 +1,15 @@
 import { nativeImage } from 'electron';
 import { BaoCutClient, type ConnectionState, type TopicHandlers } from '@baocut/client';
-import { BROWSER_HOST_OPS, type BrowserHostEvent, type BrowserHostReport, type BrowserHostRequest, type BrowserHostSnapshot, type BrowserRpcMethods } from '@baocut/protocol';
+import {
+  BROWSER_HOST_OPS,
+  type BrowserHostEvent,
+  type BrowserHostReport,
+  type BrowserHostRequest,
+  type BrowserHostSnapshot,
+  type BrowserRpcMethods,
+  type SettingsEvent,
+  type SettingsSnapshot,
+} from '@baocut/protocol';
 import { AbortedError } from './capture.ts';
 import { BrowserAutomation, type HostOutcome, type TabHost } from './automation.ts';
 
@@ -299,6 +308,11 @@ export interface InstallBrowserHostOptions {
   version: string;
   tabs: TabHost;
   appOrigins: readonly string[];
+  /**
+   * 设置 `downloads.directory`（同 `downloads_save` 的下载目录）：连上时与每次改动时报一次，没设时是 null（用系统的下载文件夹）。
+   * 网页标签表把用户的下载存到那里。
+   */
+  onDownloadsDirectory?: (dir: string | null) => void;
 }
 
 export interface BrowserHost {
@@ -321,6 +335,15 @@ export function installBrowserHost(options: InstallBrowserHostOptions): BrowserH
   };
   const automation = new BrowserAutomation(options.tabs, { appOrigins: options.appOrigins, decodeImage: (png) => nativeImage.createFromBuffer(png) });
   const channel = new BrowserHostChannel(connection, options.tabs, automation);
+  const onDirectory = options.onDownloadsDirectory;
+  if (onDirectory) {
+    client.subscribe<SettingsSnapshot, SettingsEvent>('settings', {
+      snapshot: (snapshot) => onDirectory(snapshot.settings['downloads.directory'] ?? null),
+      event: (event) => {
+        if (event.type === 'settings.updated' && 'downloads.directory' in event.changed) onDirectory(event.changed['downloads.directory'] ?? null);
+      },
+    });
+  }
   client.connect().catch(() => {
     // 连不上时客户端自己按退避重连；状态经 onState 进来。
   });

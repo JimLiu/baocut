@@ -362,7 +362,14 @@ export function startDesktopApp(): void {
 
   // 网页标签：独立分区的原生网页视图（架构设计 §12.10）。界面与浏览器宿主共用这张表。
   const webOrigins = devServerUrl ? [new URL(devServerUrl).origin] : [];
-  const webTabs = installWebTabs({ appOrigins: webOrigins });
+  // 用户在网页标签里点的下载存进下载目录：设置 `downloads.directory`（浏览器宿主连上 Runtime 后报来），没设时是系统的下载文件夹，
+  // 与 `downloads_save` 同一个（Runtime 那边没设置时用 `BAOCUT_DOWNLOADS_DIR`，即这里的 `systemDownloadsDir()`）。
+  let configuredDownloadsDir: string | null = null;
+  const webTabs = installWebTabs({
+    appOrigins: webOrigins,
+    downloadsDirectory: () => configuredDownloadsDir ?? systemDownloadsDir(),
+    agentDownloadsRoot: path.join(app.getPath('userData'), 'browser-downloads'),
+  });
   /** 浏览器宿主（内置浏览器设计 §3）：主进程自己连 Runtime，替智能体开、读、截图网页标签。就绪之前还没有。 */
   let browserHost: BrowserHost | null = null;
   // 系统通知与徽标（产品设计 §3.1「提醒」）。Windows 的通知认进程的 AppUserModelID，要与安装器给开始菜单快捷方式设的 appId 一致。
@@ -424,7 +431,15 @@ export function startDesktopApp(): void {
       },
       loginItemApi: app,
     });
-    browserHost = installBrowserHost({ connection, version: app.getVersion(), tabs: webTabs, appOrigins: webOrigins });
+    browserHost = installBrowserHost({
+      connection,
+      version: app.getVersion(),
+      tabs: webTabs,
+      appOrigins: webOrigins,
+      onDownloadsDirectory: (dir) => {
+        configuredDownloadsDir = dir;
+      },
+    });
     // 开机自动启动（隐藏方式）：只起 Runtime，不开窗口（托盘按设置挂，Windows / Linux 上没有窗口时总会挂上）；没有活要等就直接退出。
     if (launchedHidden(process.platform, process.argv, app)) {
       void bot.monitor.ready.then(() => {

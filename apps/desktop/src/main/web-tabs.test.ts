@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const env = vi.hoisted(() => ({ handlers: new Map<string, Function>(), listeners: new Map<string, Function>(), views: [] as any[], owner: null as any,
@@ -489,20 +492,117 @@ describe('网页标签表：智能体操作页面（§7）', () => {
     expect(seen.map(([tab]) => tab)).toEqual([id, user, user]);
   });
 
-  it('动作期间的下载由宿主认领，不交给系统浏览器；没人认领的照旧', async () => {
+});
+
+function downloadItem(url: string, filename: string, total = 10) {
+  return Object.assign(new EventEmitter(), {
+    savePath: '', received: 0, getURL: () => url, getFilename: () => filename, getTotalBytes: () => total, getReceivedBytes() { return this.received; },
+    setSavePath: vi.fn(function (this: any, file: string) { this.savePath = file; }),
+    cancel: vi.fn(function (this: any) { this.emit('done', {}, 'cancelled'); }),
+    finish(this: any, bytes: number) { this.received = bytes; fs.mkdirSync(path.dirname(this.savePath), { recursive: true }); fs.writeFileSync(this.savePath, 'x'.repeat(bytes)); this.emit('done', {}, 'completed'); },
+  });
+}
+
+describe('网页标签里的下载（§7）', () => {
+  let root: string, downloads: string, temp: string, tabs: WebTabs;
+  const willDownload = (item: any, wc: any) => {
+    const ev = { preventDefault: vi.fn() };
+    env.session.emit('will-download', ev, item, wc);
+    return ev;
+  };
+  const lastNotice = () => env.owner.webContents.send.mock.calls.filter((c: any[]) => c[0] === 'baocut:web-state').at(-1)?.[1].notice;
+  let now = 2_000_000;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'baocut-web-dl-'));
+    downloads = path.join(root, 'Downloads');
+    temp = path.join(root, 'agent');
+    tabs = installWebTabs({ appOrigins: [], parking: parkingLot().lot, downloadsDirectory: () => downloads, agentDownloadsRoot: temp });
+    now += 10_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+
+  it('saves a download the agent action claimed into its own temp folder and reports the bytes', async () => {
     const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
-    const wc = env.views[0].webContents;
-    let claim = true;
-    const seen: string[] = [];
-    tabs.onDownload((tab) => (seen.push(tab), claim));
-    const download = () => env.session.emit('will-download', { preventDefault: vi.fn() }, { getURL: () => 'https://example.com/a.zip' }, wc);
-    download();
-    expect(seen).toEqual([id]);
-    await Promise.resolve();
+    const wc = env.views.at(-1).webContents;
+    const runs: any[] = [];
+    tabs.onDownload((tab, run) => (tab === id ? (runs.push(run), true) : false));
+    const item = downloadItem('https://example.com/r.csv', '../../r.csv');
+    const ev = willDownload(item, wc);
+    expect(ev.preventDefault).not.toHaveBeenCalled();
+    expect(path.dirname(path.dirname(item.savePath))).toBe(temp);
+    expect(path.basename(item.savePath)).toBe('r.csv');
+    item.finish(12);
+    expect(await runs[0].done).toEqual({ filename: 'r.csv', url: 'https://example.com/r.csv', path: item.savePath, bytes: 12 });
+    expect(fs.readFileSync(item.savePath, 'utf8')).toBe('x'.repeat(12));
     expect(env.openExternal).not.toHaveBeenCalled();
-    claim = false;
-    download();
-    await Promise.resolve();
-    expect(env.openExternal).toHaveBeenCalledWith('https://example.com/a.zip');
+    // 退出时整个临时目录删掉。
+    tabs.dispose();
+    expect(fs.existsSync(temp)).toBe(false);
+  });
+
+  it('refuses an oversize agent download by its total size or by the bytes received, and removes the folder', async () => {
+    const id = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const wc = env.views.at(-1).webContents;
+    const runs: any[] = [];
+    tabs.onDownload((tab, run) => (tab === id ? (runs.push(run), true) : false));
+    const big = downloadItem('https://example.com/big.iso', 'big.iso', 300 * 1024 * 1024);
+    willDownload(big, wc);
+    expect(big.cancel).toHaveBeenCalledOnce();
+    expect(await runs[0].done).toEqual({ filename: 'big.iso', url: 'https://example.com/big.iso', error: 'too-large' });
+    expect(fs.existsSync(path.dirname(big.savePath))).toBe(false);
+    const unknown = downloadItem('https://example.com/stream.bin', 'stream.bin', 0);
+    willDownload(unknown, wc);
+    expect(unknown.cancel).not.toHaveBeenCalled();
+    unknown.received = 201 * 1024 * 1024;
+    unknown.emit('updated', {}, 'progressing');
+    expect(await runs[1].done).toMatchObject({ error: 'too-large' });
+    // 动作做完时被宿主以 timeout 取消。
+    const slow = downloadItem('https://example.com/slow.bin', 'slow.bin');
+    willDownload(slow, wc);
+    runs[2].cancel('timeout');
+    expect(await runs[2].done).toMatchObject({ filename: 'slow.bin', error: 'timeout' });
+  });
+
+  it('saves a user download into the downloads directory without overwriting, with notices carrying the path', () => {
+    const id = invoke('create'), wc = env.views.at(-1).webContents;
+    fs.mkdirSync(downloads, { recursive: true });
+    fs.writeFileSync(path.join(downloads, 'report.pdf'), 'old');
+    const first = downloadItem('https://example.com/report.pdf', 'report.pdf');
+    willDownload(first, wc);
+    expect(first.savePath).toBe(path.join(downloads, 'report (1).pdf'));
+    expect(lastNotice()).toMatchObject({ kind: 'downloading', filename: 'report (1).pdf' });
+    // 同名的第二个还没下完的第一个也不撞。
+    now += 2_000;
+    const second = downloadItem('https://example.com/report.pdf', 'report.pdf');
+    willDownload(second, wc);
+    expect(second.savePath).toBe(path.join(downloads, 'report (2).pdf'));
+    first.finish(5);
+    expect(lastNotice()).toMatchObject({ kind: 'downloaded', filename: 'report (1).pdf', path: path.join(downloads, 'report (1).pdf') });
+    second.emit('done', {}, 'interrupted');
+    expect(lastNotice()).toMatchObject({ kind: 'download-failed', filename: 'report (2).pdf' });
+    expect(fs.readFileSync(path.join(downloads, 'report.pdf'), 'utf8')).toBe('old');
+    expect(env.openExternal).not.toHaveBeenCalled();
+    expect(id).toMatch(/^web_/);
+  });
+
+  it('keeps the address check and the throttle, and does not download where nobody is looking', () => {
+    invoke('create');
+    const wc = env.views.at(-1).webContents;
+    const blocked = downloadItem('http://127.0.0.1:8787/secret', 'secret');
+    expect(willDownload(blocked, wc).preventDefault).toHaveBeenCalled();
+    expect(blocked.setSavePath).not.toHaveBeenCalled();
+    const a = downloadItem('https://example.com/a.zip', 'a.zip');
+    willDownload(a, wc);
+    const b = downloadItem('https://example.com/b.zip', 'b.zip');
+    expect(willDownload(b, wc).preventDefault).toHaveBeenCalled();
+    expect(lastNotice()).toMatchObject({ kind: 'download-failed', filename: 'b.zip' });
+    // 临时标签、没在显示的智能体标签：不下、不提示。
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: true });
+    const eph = downloadItem('https://example.com/e.zip', 'e.zip');
+    expect(willDownload(eph, env.views.at(-1).webContents).preventDefault).toHaveBeenCalled();
+    tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    const hidden = downloadItem('https://example.com/h.zip', 'h.zip');
+    expect(willDownload(hidden, env.views.at(-1).webContents).preventDefault).toHaveBeenCalled();
+    expect(fs.existsSync(path.join(downloads, 'e.zip')) || fs.existsSync(path.join(downloads, 'h.zip'))).toBe(false);
   });
 });

@@ -3,7 +3,7 @@ import type { BrowserAction, BrowserHostRequest, BrowserTabOwner } from '@baocut
 import { BrowserAutomation } from './automation.ts';
 import { AbortedError, SerialQueue } from './capture.ts';
 import { FakeDom, type FakeElement } from './testing/fake-dom.ts';
-import { FakeTabs } from './testing/fake-tabs.ts';
+import { FakeDownload, FakeTabs } from './testing/fake-tabs.ts';
 
 const agent = { agent: 'conv_1' };
 let nextId = 0;
@@ -479,20 +479,60 @@ describe('act: dialogs, file choosers and downloads', () => {
     expect((await act({ kind: 'click', ref: ref('Open docs') })).result).not.toHaveProperty('popups');
   });
 
-  it('answers blocked when the action opened a file chooser or started a download', async () => {
+  it('answers blocked when the action opened a file chooser', async () => {
     const chooser = await setup([button({ name: 'Upload' })]);
     chooser.dom.onMouse = (params) => {
       if (params.type === 'mouseReleased') chooser.dom.emit('Page.fileChooserOpened', { mode: 'selectSingle' });
     };
     expect((await chooser.act({ kind: 'click', ref: chooser.ref('Upload') })).result?.barrier).toBe('blocked');
     expect(chooser.dom.interceptFileChooser).toEqual([true, false]);
+  });
 
-    const download = await setup([button({ name: 'Export' })]);
-    download.dom.onMouse = (params) => {
-      if (params.type === 'mouseReleased') expect(download.tabs.download(download.tab)).toBe(true);
+  it('waits for the downloads the action started and reports them, at most three, without a barrier', async () => {
+    const { act, ref, dom, tabs, tab } = await setup([button({ name: 'Export' })]);
+    const files = ['a.csv', 'b.csv', 'c.csv', 'd.csv'].map((name) => new FakeDownload(name));
+    dom.onMouse = (params) => {
+      if (params.type !== 'mouseReleased') return;
+      for (const file of files) expect(tabs.download(tab, file)).toBe(true);
+      setTimeout(() => {
+        files[0]!.finish({ path: '/tmp/x/a.csv', bytes: 12 });
+        files[1]!.finish({ error: 'too-large' });
+      }, 20);
+      setTimeout(() => files[2]!.finish({ path: '/tmp/y/c.csv', bytes: 3 }), 40);
     };
-    expect((await download.act({ kind: 'click', ref: download.ref('Export') })).result?.barrier).toBe('blocked');
-    // 动作之外的下载照旧由网页标签表交给系统浏览器。
-    expect(download.tabs.download(download.tab)).toBe(false);
+    const out = await act({ kind: 'click', ref: ref('Export') });
+    expect(out.result).toEqual({
+      url: 'https://shop.example/cart',
+      title: 'Existing',
+      downloads: [
+        { filename: 'a.csv', url: 'https://example.com/a.csv', path: '/tmp/x/a.csv', bytes: 12 },
+        { filename: 'b.csv', url: 'https://example.com/b.csv', error: 'too-large' },
+        { filename: 'c.csv', url: 'https://example.com/c.csv', path: '/tmp/y/c.csv', bytes: 3 },
+      ],
+    });
+    expect(files[3]!.cancels).toEqual(['failed']);
+    // 动作之外的下载不归宿主：网页标签表按用户的下载存。
+    expect(tabs.download(tab)).toBe(false);
+  });
+
+  it('cancels the downloads still running when the action runs out of time, and when it is cancelled', async () => {
+    const { automation, ref, dom, tabs, tab } = await setup([button({ name: 'Export' })]);
+    let file = new FakeDownload('big.iso');
+    dom.onMouse = (params) => {
+      if (params.type === 'mouseReleased') tabs.download(tab, file);
+    };
+    // 时限 1.2 秒，回答要留 1 秒：等 0.2 秒左右就取消。
+    const started = Date.now();
+    const out = (await automation.handle(req('act', { tab, action: { kind: 'click', ref: ref('Export') } }, 1_200), new AbortController().signal)) as Outcome;
+    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(out.result?.downloads).toEqual([{ filename: 'big.iso', url: 'https://example.com/big.iso', error: 'timeout' }]);
+    expect(file.cancels).toEqual(['timeout']);
+
+    file = new FakeDownload('big.iso');
+    const controller = new AbortController();
+    const pending = automation.handle(req('act', { tab, action: { kind: 'click', ref: ref('Export') } }, 60_000), controller.signal);
+    setTimeout(() => controller.abort(), 50);
+    await expect(pending).rejects.toBeInstanceOf(AbortedError);
+    expect(file.cancels).toEqual(['failed']);
   });
 });

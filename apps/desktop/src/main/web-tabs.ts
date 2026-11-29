@@ -5,12 +5,17 @@ import {
   session,
   shell,
   type IpcMainEvent,
+  type DownloadItem,
   type IpcMainInvokeEvent,
   type Session,
   type WebContents,
 } from 'electron';
-import type { BrowserBarrier, BrowserTabOwner, BrowserTabState } from '@baocut/protocol';
-import type { HostTabInfo, PageContents, TabHost } from './browser-host/automation.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { BROWSER_LIMITS, type BrowserBarrier, type BrowserDownloadRecord, type BrowserTabOwner, type BrowserTabState } from '@baocut/protocol';
+import type { HostDownload, HostTabInfo, PageContents, TabHost } from './browser-host/automation.ts';
+import { AgentDownloadDir, safeDownloadName, uniqueDownloadPath } from './web-downloads.ts';
 import { ParkingLot } from './browser-host/parking.ts';
 import type { HostBridge } from '@baocut/ui';
 import { M } from './main-copy.ts';
@@ -20,8 +25,12 @@ import { OpenThrottle, browserUserAgent, checkWebUrl, childWindowTitle, clampZoo
  * 网页标签的宿主一侧（架构设计 §12.10）。
  *
  * 每个标签一个 WebContentsView：独立的 `persist:web` 分区，沙箱、上下文隔离、没有 Node、没有预加载脚本，网页拿不到任何 BaoCut
- * 能力。只允许 http/https；回环地址、`file:` 与应用自己的页面一律拒绝（导航前拦一次，分区的每个请求再拦一次）。新窗口与权限请求
- * 一律拒绝并提示；下载交给系统浏览器。网页标签都关掉 `focusOnNavigation`（页面加载不抢走应用里的键盘焦点）与后台节流。
+ * 能力。只允许 http/https；回环地址、`file:` 与应用自己的页面一律拒绝（导航前拦一次，分区的每个请求再拦一次）。权限请求一律拒绝
+ * 并提示。网页标签都关掉 `focusOnNavigation`（页面加载不抢走应用里的键盘焦点）与后台节流。
+ *
+ * 页面想另开窗口（§7）：普通链接请界面开成新的网页标签（`baocut:web-new-tab`，界面没挂监听时提示「拦下了弹窗」）；带窗口特性、
+ * 命名目标或表单提交的（第三方登录）开成一个子窗口，与标签同分区、同沙箱。下载（§7）不交给系统浏览器：用户点的存进用户的下载
+ * 目录（不覆盖，提示里带存到的路径）；智能体的动作引出的存进应用的临时目录，交给浏览器宿主。
  *
  * 标签有两种来源（内置浏览器设计 §4、§10）：
  * - **用户开的**（界面经 `baocut:web-*` IPC）：挂在发起它的窗口上，随窗口关闭、界面重新加载而销毁；每个窗口最多 24 个。
@@ -35,7 +44,7 @@ import { OpenThrottle, browserUserAgent, checkWebUrl, childWindowTitle, clampZoo
  *
  * 智能体操作页面（§7）时：智能体与临时标签开 `disableDialogs`（Electron 当场关掉页面的对话框，不弹原生窗口、不抢焦点；
  * 宿主经 CDP 记下它们）；宿主往页面里发输入期间（`agentInput`）这些输入不算用户碰过、按键不当成应用快捷键；这期间开始的下载由宿主
- * 认领（`onDownload`），不交给系统浏览器；页面想另开的窗口照样不开，地址交给宿主记下（`onPopup`），不再提示用户。
+ * 认领（`onDownload`），存进临时目录（每个一个文件夹，有大小上限）；页面想另开的窗口不开，地址交给宿主记下（`onPopup`），不提示用户。
  */
 
 type WebTabState = Parameters<Parameters<NonNullable<HostBridge['web']>['onState']>[0]>[0];
@@ -75,7 +84,7 @@ interface Tab {
   bounds: { x: number; y: number; width: number; height: number };
   find: { query: string; active: number; matches: number };
   findRequest: number;
-  notice: NonNullable<WebTabState['notice']> | null;
+  notice: Notice | null;
   /** 页面开出的子窗口（第三方登录的小窗口，§7）：一个标签同时只有一个。 */
   child: BrowserWindow | null;
 }
@@ -87,7 +96,20 @@ export interface WebTabsOptions {
   parking?: ParkingLot;
   /** 子窗口建好就显示（默认）；真实 Electron 的测试设成假，窗口不出现在用户面前。 */
   showChildWindows?: boolean;
+  /**
+   * 用户在网页标签里点的下载存到哪里（同 `downloads_save` 的下载目录）。交回 null 时不下载、提示失败。
+   * 默认 `~/Downloads`。
+   */
+  downloadsDirectory?: () => string | null;
+  /** 智能体下载的临时目录（应用自己的数据目录下）；默认系统临时目录下的 `baocut-browser-downloads`。 */
+  agentDownloadsRoot?: string;
 }
+
+type Notice = NonNullable<WebTabState['notice']>;
+type NoticeBody = Notice extends infer N ? (N extends unknown ? Omit<N, 'serial'> : never) : never;
+
+/** 多久查一次过期的智能体下载。 */
+const AGENT_DOWNLOAD_SWEEP_MS = 60 * 60 * 1000;
 
 /** 用户在页面里操作过：这些输入事件来自真人（宿主自己发输入时由 `agentInput` 挡开）。 */
 const TOUCH_INPUTS = new Set(['mouseDown', 'keyDown', 'rawKeyDown', 'char', 'mouseWheel', 'touchStart', 'gestureTap', 'gestureScrollBegin']);
@@ -106,12 +128,18 @@ export class WebTabs implements TabHost {
   readonly #changeListeners = new Set<(id: string) => void>();
   readonly #removeListeners = new Set<(id: string) => void>();
   readonly #navigationListeners = new Set<(id: string) => void>();
-  readonly #downloadListeners = new Set<(id: string) => boolean>();
+  readonly #downloadListeners = new Set<(id: string, download: HostDownload) => boolean>();
   readonly #popupListeners = new Set<(id: string, url: string) => boolean>();
   /** 界面挂了 `web.onNewTab` 的窗口（预加载经 `baocut:web-new-tab-listening` 报来；界面重新加载时作废）。 */
   readonly #newTabWindows = new WeakSet<WebContents>();
   readonly #newTabWatched = new WeakSet<WebContents>();
   readonly #showChildWindows: boolean;
+  readonly #downloadsDirectory: () => string | null;
+  readonly #agentDownloads: AgentDownloadDir;
+  readonly #agentRuns = new Set<AgentDownload>();
+  /** 用户的下载正写着的路径（还没下完的不在磁盘上占名字）。 */
+  readonly #userDownloadPaths = new Set<string>();
+  readonly #sweepTimer: ReturnType<typeof setInterval>;
   #counter = 0;
   #anonymousCounter = 0;
   #partition: Session | null = null;
@@ -120,6 +148,11 @@ export class WebTabs implements TabHost {
     this.#appOrigins = options.appOrigins;
     this.parking = options.parking ?? new ParkingLot();
     this.#showChildWindows = options.showChildWindows ?? true;
+    this.#downloadsDirectory = options.downloadsDirectory ?? (() => path.join(os.homedir(), 'Downloads'));
+    this.#agentDownloads = new AgentDownloadDir(options.agentDownloadsRoot ?? path.join(os.tmpdir(), 'baocut-browser-downloads'));
+    this.#agentDownloads.sweep();
+    this.#sweepTimer = setInterval(() => this.#agentDownloads.sweep(), AGENT_DOWNLOAD_SWEEP_MS);
+    this.#sweepTimer.unref?.();
   }
 
   // ---- 浏览器宿主用（TabHost） ----
@@ -209,7 +242,7 @@ export class WebTabs implements TabHost {
     return () => this.#navigationListeners.delete(listener);
   }
 
-  onDownload(listener: (id: string) => boolean): () => void {
+  onDownload(listener: (id: string, download: HostDownload) => boolean): () => void {
     this.#downloadListeners.add(listener);
     return () => this.#downloadListeners.delete(listener);
   }
@@ -259,10 +292,13 @@ export class WebTabs implements TabHost {
     tab.window = win;
   }
 
-  /** 应用退出前：关掉所有网页标签，销毁停放窗口。 */
+  /** 应用退出前：关掉所有网页标签，销毁停放窗口，取消智能体的下载并删掉临时目录。 */
   dispose(): void {
     for (const tab of [...this.#tabs.values()]) this.#destroy(tab);
     this.parking.dispose();
+    clearInterval(this.#sweepTimer);
+    for (const run of [...this.#agentRuns]) run.cancel('failed');
+    this.#agentDownloads.clear();
   }
 
   // ---- 内部 ----
@@ -292,16 +328,7 @@ export class WebTabs implements TabHost {
     });
     ses.setPermissionCheckHandler(() => false);
     ses.setDevicePermissionHandler(() => false);
-    ses.on('will-download', (event, item, wc) => {
-      event.preventDefault();
-      const target = checkWebUrl(item.getURL(), { appOrigins });
-      const tab = this.#byContents(wc);
-      // 智能体的动作引出的下载：宿主报 `blocked`，不替它打开系统浏览器。
-      if (tab && [...this.#downloadListeners].some((listener) => listener(tab.id))) return;
-      if (target.ok && tab && this.#popups.allow(tab.id, Date.now())) {
-        void shell.openExternal(target.url).then(() => this.#notice(tab, 'download')).catch(() => {});
-      }
-    });
+    ses.on('will-download', (event, item, wc) => this.#onDownload(event, item, wc));
     // 不带过滤条件：每个请求自己判，挡住网页里对本机服务（包括 Runtime 网关）的子资源与 WebSocket 请求。
     ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isRequestAllowed(details.url, appOrigins) }));
     ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
@@ -349,9 +376,65 @@ export class WebTabs implements TabHost {
     for (const listener of this.#changeListeners) listener(tab.id);
   }
 
-  #notice(tab: Tab, kind: 'popup' | 'download' | 'permission'): void {
-    tab.notice = { serial: (tab.notice?.serial ?? 0) + 1, kind };
+  #notice(tab: Tab, body: NoticeBody | 'popup' | 'permission'): void {
+    const next = typeof body === 'string' ? { kind: body } : body;
+    tab.notice = { serial: (tab.notice?.serial ?? 0) + 1, ...next } as Notice;
     this.#emit(tab);
+  }
+
+  /**
+   * 下载开始了（§7「下载」）。地址不过规则的、找不到标签的不下。智能体的动作期间开始的（主框架页面里的，监听者认领）存进临时目录，
+   * 交给浏览器宿主；别的算用户的：存进下载目录，提示里带路径。临时标签、没在显示的智能体标签没有用户在看，不下。
+   * 都不交给系统浏览器。`setSavePath` 必须在这个事件里同步调用，不然 Electron 弹保存窗口。
+   */
+  #onDownload(event: Electron.Event, item: DownloadItem, wc: WebContents): void {
+    const tab = this.#byContents(wc);
+    const target = checkWebUrl(item.getURL(), { appOrigins: this.#appOrigins });
+    const filename = safeDownloadName(item.getFilename());
+    const run = new AgentDownload(item, filename, clip(target.ok ? target.url : item.getURL(), 8192), this.#agentDownloads);
+    const claimed = Boolean(tab && wc === tab.view.webContents && [...this.#downloadListeners].some((listener) => listener(tab.id, run)));
+    if (!tab || !target.ok) {
+      event.preventDefault();
+      run.refuse();
+      return;
+    }
+    if (claimed) {
+      this.#agentRuns.add(run);
+      void run.done.finally(() => this.#agentRuns.delete(run));
+      run.start(event);
+      return;
+    }
+    run.refuse();
+    const seen = !tab.ephemeral && (tab.owner === 'user' || (tab.window !== null && !tab.window.isDestroyed()));
+    if (!seen) {
+      event.preventDefault();
+      return;
+    }
+    const dir = this.#popups.allow(tab.id, Date.now()) ? this.#downloadsDirectory() : null;
+    let file: string | null = null;
+    if (dir) {
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        file = uniqueDownloadPath(dir, filename, this.#userDownloadPaths);
+      } catch {
+        file = null;
+      }
+    }
+    if (!file) {
+      event.preventDefault();
+      this.#notice(tab, { kind: 'download-failed', filename });
+      return;
+    }
+    const saved = file;
+    this.#userDownloadPaths.add(saved);
+    item.setSavePath(saved);
+    this.#notice(tab, { kind: 'downloading', filename: path.basename(saved) });
+    item.once('done', (_event, state) => {
+      this.#userDownloadPaths.delete(saved);
+      if (this.#tabs.get(tab.id) !== tab) return;
+      if (state === 'completed') this.#notice(tab, { kind: 'downloaded', filename: path.basename(saved), path: saved });
+      else this.#notice(tab, { kind: 'download-failed', filename: path.basename(saved) });
+    });
   }
 
   #applyDevice(tab: Tab): void {
@@ -848,4 +931,84 @@ export function installWebTabs(options: WebTabsOptions): WebTabs {
   const tabs = new WebTabs(options);
   tabs.installIpc();
   return tabs;
+}
+
+/**
+ * 智能体的动作引出的一次下载（§7「下载」）：网页标签表在 `will-download` 里建好交给监听者；认领了才 `start`（存进临时目录里它自己的
+ * 文件夹）。超过 `BROWSER_LIMITS.downloadBytes`（先看总大小，再看收到的字节）以 `too-large` 取消。没存成的删掉文件夹。
+ */
+class AgentDownload implements HostDownload {
+  readonly filename: string;
+  readonly url: string;
+  readonly done: Promise<BrowserDownloadRecord>;
+  readonly #item: DownloadItem;
+  readonly #dir: AgentDownloadDir;
+  #resolve!: (record: BrowserDownloadRecord) => void;
+  #reason: NonNullable<BrowserDownloadRecord['error']> | null = null;
+  #started = false;
+  #settled = false;
+  #file: string | null = null;
+
+  constructor(item: DownloadItem, filename: string, url: string, dir: AgentDownloadDir) {
+    this.#item = item;
+    this.#dir = dir;
+    this.filename = filename;
+    this.url = url;
+    this.done = new Promise((resolve) => (this.#resolve = resolve));
+  }
+
+  cancel(reason: NonNullable<BrowserDownloadRecord['error']>): void {
+    if (this.#settled || this.#reason) return;
+    this.#reason = reason;
+    if (this.#started) this.#item.cancel();
+  }
+
+  /** 没人认领、或不下的：结束掉（没人等它）。 */
+  refuse(): void {
+    this.#settle({ error: 'failed' });
+  }
+
+  start(event: Electron.Event): void {
+    if (this.#reason) {
+      event.preventDefault();
+      this.#settle({ error: this.#reason });
+      return;
+    }
+    try {
+      this.#file = this.#dir.reserve(this.filename);
+    } catch {
+      event.preventDefault();
+      this.#settle({ error: 'failed' });
+      return;
+    }
+    this.#started = true;
+    this.#item.setSavePath(this.#file);
+    const limit = BROWSER_LIMITS.downloadBytes;
+    this.#item.on('updated', () => {
+      if (this.#item.getReceivedBytes() > limit) this.cancel('too-large');
+    });
+    this.#item.once('done', (_event, state) => {
+      const bytes = this.#item.getReceivedBytes();
+      if (state === 'completed' && !this.#reason && bytes <= limit && this.#file) {
+        this.#settle({ path: this.#file, bytes });
+        return;
+      }
+      if (this.#file) {
+        try {
+          this.#dir.discard(this.#file);
+        } catch {
+          // 留给 24 小时的清理。
+        }
+      }
+      this.#settle({ error: this.#reason ?? (bytes > limit ? 'too-large' : 'failed') });
+    });
+    // 总大小已知且超了：当场取消（监听先装好，`done` 才接得住）。
+    if (this.#item.getTotalBytes() > limit) this.cancel('too-large');
+  }
+
+  #settle(outcome: Pick<BrowserDownloadRecord, 'path' | 'bytes' | 'error'>): void {
+    if (this.#settled) return;
+    this.#settled = true;
+    this.#resolve({ filename: this.filename, url: this.url, ...outcome });
+  }
 }

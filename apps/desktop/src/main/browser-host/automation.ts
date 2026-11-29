@@ -5,6 +5,7 @@ import {
   checkWebUrl,
   type BrowserAction,
   type BrowserBarrier,
+  type BrowserDownloadRecord,
   type BrowserElementFacts,
   type BrowserErrorCode,
   type BrowserHostError,
@@ -44,7 +45,9 @@ import {
   type SelectResult,
 } from './actions.ts';
 import { AbortedError, NoFrameError, SerialQueue, TimeoutError, captureShot, elementRect, isBlankBitmap, sleep, throwIfAborted, withTimeout, type CaptureOptions, type FrameImage } from './capture.ts';
-import { DialogWatch, type ActionScope } from './dialogs.ts';
+import { DialogWatch, type ActionScope, type HostDownload } from './dialogs.ts';
+
+export type { HostDownload } from './dialogs.ts';
 import { MARKDOWN_SCRIPT, type MarkdownResult } from './markdown.ts';
 import { RefTable, domFacts, fingerprintMatches, renderSnapshot, type AXNode, type DomNode } from './snapshot.ts';
 
@@ -106,8 +109,11 @@ export interface TabHost {
   onChange(listener: (id: string) => void): () => void;
   onRemoved(listener: (id: string) => void): () => void;
   onNavigated(listener: (id: string) => void): () => void;
-  /** 标签开始下载：监听者交回真就是「这是智能体动作引出的，已经处理了」，标签表不再交给系统浏览器。 */
-  onDownload(listener: (id: string) => boolean): () => void;
+  /**
+   * 标签开始下载：监听者交回真就是「这是智能体动作引出的，归这个动作」，标签表把它存进应用的临时目录（有大小上限），
+   * 不当成用户的下载；交回假的按用户的下载存进下载目录。
+   */
+  onDownload(listener: (id: string, download: HostDownload) => boolean): () => void;
   /**
    * 页面想另开窗口或标签，地址已过 `checkWebUrl`（不过的不报）：监听者交回真就是「动作期间的，记下了」，标签表不再提示用户。
    * 窗口照样不开。
@@ -194,6 +200,8 @@ let groupCounter = 0;
 
 /** 页面脚本跑在这个隔离环境里（与页面、扩展的都不同）。 */
 const WORLD_ID = 4242;
+/** 动作的下载要在请求时限之前这么久停下来回答（Runtime 那边到点就不等了）。 */
+const ACT_ANSWER_MARGIN_MS = 1_000;
 /** 正文最多交回多少字符：分页与上限在 Runtime，这里只防一条回答大得离谱。 */
 const MAX_TEXT_CHARS = 1_000_000;
 
@@ -275,7 +283,7 @@ export class BrowserAutomation {
       this.#sessions.get(id)?.watch?.dispose();
       this.#sessions.delete(id);
     });
-    tabs.onDownload((id) => this.#sessions.get(id)?.watch?.markDownload() ?? false);
+    tabs.onDownload((id, download) => this.#sessions.get(id)?.watch?.markDownload(download) ?? false);
     tabs.onPopup((id, url) => this.#sessions.get(id)?.watch?.markPopup(url) ?? false);
   }
 
@@ -789,11 +797,13 @@ export class BrowserAutomation {
     if (!action || typeof action !== 'object' || !BROWSER_ACTION_KINDS.includes(action.kind)) {
       throw new HostError('BROWSER_FAILED', `Unknown action kind: ${String((action as { kind?: unknown } | undefined)?.kind)}`);
     }
-    const finish = (barrier?: BrowserBarrier, scope?: ActionScope): BrowserHostOps['act']['result'] => ({
+    const started = Date.now();
+    const finish = (barrier?: BrowserBarrier, scope?: ActionScope, downloads?: BrowserDownloadRecord[]): BrowserHostOps['act']['result'] => ({
       url: wc.getURL(),
       title: wc.getTitle(),
       ...(scope && scope.dialogs.length > 0 ? { dialogs: [...scope.dialogs] } : {}),
       ...(scope && scope.popups.length > 0 ? { popups: [...scope.popups] } : {}),
+      ...(downloads && downloads.length > 0 ? { downloads } : {}),
       ...(barrier ? { barrier } : {}),
     });
     if (this.#tabs.crashed(tab) || wc.isCrashed()) {
@@ -835,8 +845,39 @@ export class BrowserAutomation {
       this.#tabs.agentInput(tab, false);
       watch.end(scope);
     }
-    if (scope.blocked) return finish('blocked', scope);
-    return finish(await this.#barrier(tab, wc), scope);
+    const downloads = await this.#settleDownloads(scope.downloads, started + timeoutMs - ACT_ANSWER_MARGIN_MS, signal);
+    if (scope.blocked) return finish('blocked', scope, downloads);
+    return finish(await this.#barrier(tab, wc), scope, downloads);
+  }
+
+  /**
+   * 动作引出的下载：在动作剩下的时限里等它们下完；到点还没完的以 `timeout` 取消。取消（`signal`）时全部取消再抛出。
+   */
+  async #settleDownloads(downloads: readonly HostDownload[], deadline: number, signal: AbortSignal): Promise<BrowserDownloadRecord[]> {
+    if (downloads.length === 0) return [];
+    const all = Promise.all(downloads.map((d) => d.done));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onAbort = () => {
+      for (const d of downloads) d.cancel('failed');
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const timedOut = await Promise.race([
+        all.then(() => false),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(true), Math.max(0, deadline - Date.now()));
+        }),
+      ]);
+      throwIfAborted(signal);
+      if (timedOut) for (const d of downloads) d.cancel('timeout');
+      // 取消之后 Electron 很快给出 `done`；万一不给，不把回答拖住。
+      return await withTimeout(all, this.#options.commandMs, 'download cancel').catch(() =>
+        downloads.map((d) => ({ filename: d.filename, url: d.url, error: 'timeout' as const })),
+      );
+    } finally {
+      if (timer) clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    }
   }
 
   /** 主世界里换掉 `confirm`，交回还原函数的远程对象（见 `EXPR_ACCEPT_CONFIRM`）。 */

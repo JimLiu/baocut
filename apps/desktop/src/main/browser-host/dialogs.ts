@@ -1,4 +1,4 @@
-import type { BrowserDialogRecord } from '@baocut/protocol';
+import { BROWSER_LIMITS, type BrowserDialogRecord, type BrowserDownloadRecord } from '@baocut/protocol';
 import { MAX_DIALOGS, dialogHandling, dialogRecord, isDialogType } from './actions.ts';
 
 /**
@@ -17,7 +17,8 @@ import { MAX_DIALOGS, dialogHandling, dialogRecord, isDialogType } from './actio
  * - 没有动作在进行时弹的对话框这里不管：智能体的标签上 Electron 已经按取消关掉了（页面不会卡住），记录丢掉，不挂到下一个动作上；
  *   用户的标签上那是用户自己的对话框，由用户回答。
  * - 选文件：动作期间开着 `Page.setInterceptFileChooserDialog`，原生的选文件窗口不弹，记成 `blocked`。
- * - 下载：网页标签表在动作期间不把下载交给系统浏览器，记成 `blocked`（`markDownload`）。
+ * - 下载：动作期间开始的由宿主认领（`markDownload`），网页标签表把它存进应用的临时目录；至多 `downloadsPerAction` 个，多的取消。
+ *   动作做完时在剩下的时限里等它们下完，作为结果的 `downloads`（`HostDownload`）。不再记成 `blocked`。
  * - 另开窗口（`target="_blank"`、`window.open`）：网页标签照旧不开；动作期间网页标签表把过了 `checkWebUrl` 的地址交过来
  *   （`markPopup`），不同的至多记 `MAX_POPUPS` 个，作为结果的 `popups`；也不发「拦下了弹窗」的提示。
  */
@@ -40,11 +41,22 @@ export interface ScopeOptions {
   mainOrigin: string | null;
 }
 
+/**
+ * 一次下载（网页标签表建的）：`done` 在下完、失败或取消时给出契约里的记录；`cancel` 让它以给定的原因结束。
+ */
+export interface HostDownload {
+  readonly filename: string;
+  readonly url: string;
+  readonly done: Promise<BrowserDownloadRecord>;
+  cancel(reason: NonNullable<BrowserDownloadRecord['error']>): void;
+}
+
 export class ActionScope {
   readonly options: ScopeOptions;
   readonly dialogs: BrowserDialogRecord[] = [];
-  blocked: 'file-chooser' | 'download' | null = null;
+  blocked: 'file-chooser' | null = null;
   readonly popups: string[] = [];
+  readonly downloads: HostDownload[] = [];
 
   constructor(options: ScopeOptions) {
     this.options = options;
@@ -75,10 +87,15 @@ export class DialogWatch {
     if (this.#scope === scope) this.#scope = null;
   }
 
-  /** 下载开始了：动作期间的算这个动作的，交回真（网页标签表就不交给系统浏览器）。 */
-  markDownload(): boolean {
-    if (!this.#scope) return false;
-    this.#scope.blocked ??= 'download';
+  /**
+   * 下载开始了：动作期间的算这个动作的，交回真（网页标签表就存进临时目录，不当成用户的下载）。超过 `downloadsPerAction` 个的
+   * 也认领，但当场取消、不报。
+   */
+  markDownload(download: HostDownload): boolean {
+    const scope = this.#scope;
+    if (!scope) return false;
+    if (scope.downloads.length < BROWSER_LIMITS.downloadsPerAction) scope.downloads.push(download);
+    else download.cancel('failed');
     return true;
   }
 

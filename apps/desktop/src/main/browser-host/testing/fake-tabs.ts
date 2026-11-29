@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
-import type { BrowserBarrier, BrowserTabOwner, BrowserTabState } from '@baocut/protocol';
-import type { HostTabInfo, PageContents, TabHost } from '../automation.ts';
+import type { BrowserBarrier, BrowserDownloadRecord, BrowserTabOwner, BrowserTabState } from '@baocut/protocol';
+import type { HostDownload, HostTabInfo, PageContents, TabHost } from '../automation.ts';
 import type { FrameImage } from '../capture.ts';
 
 /** 假图：`alpha` 为 0 是全透明。 */
@@ -210,7 +210,7 @@ export class FakeTabs implements TabHost {
   readonly #change = new Set<(id: string) => void>();
   readonly #removed = new Set<(id: string) => void>();
   readonly #navigated = new Set<(id: string) => void>();
-  readonly #download = new Set<(id: string) => boolean>();
+  readonly #download = new Set<(id: string, download: HostDownload) => boolean>();
   readonly #popup = new Set<(id: string, url: string) => boolean>();
   /** `agentInput` 的调用（`[id, active]`）。 */
   readonly agentInputs: [string, boolean][] = [];
@@ -322,13 +322,13 @@ export class FakeTabs implements TabHost {
     this.#navigated.add(listener);
     return () => this.#navigated.delete(listener);
   }
-  onDownload(listener: (id: string) => boolean): () => void {
+  onDownload(listener: (id: string, download: HostDownload) => boolean): () => void {
     this.#download.add(listener);
     return () => this.#download.delete(listener);
   }
   /** 像网页标签表那样报一次下载：交回有没有人认领。 */
-  download(id: string): boolean {
-    return [...this.#download].some((l) => l(id));
+  download(id: string, download: HostDownload = new FakeDownload('file.bin')): boolean {
+    return [...this.#download].some((l) => l(id, download));
   }
   onPopup(listener: (id: string, url: string) => boolean): () => void {
     this.#popup.add(listener);
@@ -340,5 +340,32 @@ export class FakeTabs implements TabHost {
   }
   agentInput(id: string, active: boolean): void {
     this.agentInputs.push([id, active]);
+  }
+}
+
+/** 一次假的下载：测试里 `finish` 让它下完，`cancel` 记下原因并以那个原因结束。 */
+export class FakeDownload implements HostDownload {
+  readonly filename: string;
+  readonly url: string;
+  readonly done: Promise<BrowserDownloadRecord>;
+  readonly cancels: string[] = [];
+  #resolve!: (record: BrowserDownloadRecord) => void;
+  #settled = false;
+
+  constructor(filename: string, url = `https://example.com/${filename}`) {
+    this.filename = filename;
+    this.url = url;
+    this.done = new Promise((resolve) => (this.#resolve = resolve));
+  }
+
+  finish(record: Partial<BrowserDownloadRecord> = {}): void {
+    if (this.#settled) return;
+    this.#settled = true;
+    this.#resolve({ filename: this.filename, url: this.url, ...record });
+  }
+
+  cancel(reason: NonNullable<BrowserDownloadRecord['error']>): void {
+    this.cancels.push(reason);
+    this.finish({ error: reason });
   }
 }
