@@ -142,20 +142,42 @@ export interface VideoDetails {
   rotation: number;
 }
 
+/** 第一条真正的画面流的格式：新建视频的帧率与画布用它（`video-create.ts`）。 */
+export interface VideoFormatProbe {
+  /** 名义帧率与平均帧率，ffprobe 原文（`30000/1001`）。 */
+  rate: string;
+  average: string | null;
+  /** 编码的宽高（转正之前）。 */
+  width: number;
+  height: number;
+  /** 显示时要转的角度（与 `probeVideoDetails` 同一种读法）；没有时 0。 */
+  rotation: number;
+  /** 像素宽高比（`sample_aspect_ratio`，`32:27`）；没有标或 `0:1` 时 null。 */
+  sampleAspectRatio: string | null;
+}
+
 /**
- * 第一条真正的画面流（不算音频文件里的封面图）的名义帧率与平均帧率（ffprobe 原文，`30000/1001`）。没有画面流时 null；
- * 读不出时抛 `INPUT_UNREADABLE`。
+ * 读第一条真正的画面流（不算音频文件里的封面图）的格式。没有画面流时 null；读不出时抛 `INPUT_UNREADABLE`。
  */
-export async function probeFrameRates(
-  resolve: MediaToolResolver,
-  file: string,
-  signal?: AbortSignal,
-): Promise<{ rate: string; average: string | null } | null> {
-  const args = ['-v', 'error', '-show_entries', 'stream=codec_type,r_frame_rate,avg_frame_rate:stream_disposition=attached_pic', '-of', 'json', `file:${file}`];
+export async function probeVideoFormat(resolve: MediaToolResolver, file: string, signal?: AbortSignal): Promise<VideoFormatProbe | null> {
+  const entries =
+    'stream=codec_type,width,height,r_frame_rate,avg_frame_rate,sample_aspect_ratio:stream_disposition=attached_pic:stream_side_data=rotation:stream_tags=rotate';
+  const args = ['-v', 'error', '-show_entries', entries, '-of', 'json', `file:${file}`];
   const run = await runTool(await resolve(), args, signal ? { signal } : {});
-  let streams: Array<{ codec_type?: string; r_frame_rate?: string; avg_frame_rate?: string; disposition?: { attached_pic?: number } }> | undefined;
+  type Stream = {
+    codec_type?: string;
+    width?: number;
+    height?: number;
+    r_frame_rate?: string;
+    avg_frame_rate?: string;
+    sample_aspect_ratio?: string;
+    disposition?: { attached_pic?: number };
+    side_data_list?: Array<{ rotation?: number }>;
+    tags?: { rotate?: string };
+  };
+  let streams: Stream[] | undefined;
   try {
-    streams = (JSON.parse(run.stdout) as { streams?: typeof streams }).streams;
+    streams = (JSON.parse(run.stdout) as { streams?: Stream[] }).streams;
   } catch {
     streams = undefined;
   }
@@ -164,7 +186,16 @@ export async function probeFrameRates(
   }
   const video = streams.find((s) => s.codec_type === 'video' && !s.disposition?.attached_pic);
   if (!video) return null;
-  return { rate: String(video.r_frame_rate ?? ''), average: video.avg_frame_rate ?? null };
+  const rotation = video.side_data_list?.find((data) => typeof data.rotation === 'number')?.rotation ?? Number(video.tags?.rotate ?? 0);
+  const sar = video.sample_aspect_ratio;
+  return {
+    rate: String(video.r_frame_rate ?? ''),
+    average: video.avg_frame_rate ?? null,
+    width: Number(video.width ?? 0),
+    height: Number(video.height ?? 0),
+    rotation: Number.isFinite(rotation) ? rotation : 0,
+    sampleAspectRatio: sar && sar !== '0:1' && sar !== 'N/A' ? sar : null,
+  };
 }
 
 /** 读第一条视频流的这几项。 */

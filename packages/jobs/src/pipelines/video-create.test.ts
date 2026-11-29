@@ -4,11 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { VideoPlace } from '../application-ledger.ts';
-import { createHeldVideo, mediaFrameRate, sequenceFrameRate } from './video-create.ts';
+import { createHeldVideo, mediaFormat, sequenceCanvas, sequenceFrameRate } from './video-create.ts';
 import type { PipelineTargets } from './video-target.ts';
 
 /**
- * 从媒体新建的视频按媒体的帧率编辑（架构设计 §7.9「新建视频是流程的一步」）：帧率怎么选、怎么读、怎么交给新建。
+ * 从媒体新建的视频按媒体的帧率与画面大小定编辑帧率与画布（架构设计 §7.9「新建视频是流程的一步」）：怎么选、怎么读、怎么交给新建。
  * 读真实文件的部分要 ffmpeg 与 ffprobe，没有时跳过。
  */
 
@@ -21,7 +21,7 @@ const hasFfmpeg = (() => {
     return false;
   }
 })();
-if (!hasFfmpeg) console.warn('Skipping the media frame rate tests that read files: ffmpeg or ffprobe is missing');
+if (!hasFfmpeg) console.warn('Skipping the media format tests that read files: ffmpeg or ffprobe is missing');
 
 describe('新视频的编辑帧率', () => {
   it('恒定帧率照用，NTSC 帧率保持精确分数', () => {
@@ -53,7 +53,41 @@ describe('新视频的编辑帧率', () => {
   });
 });
 
-describe.runIf(hasFfmpeg)('读媒体文件的帧率', () => {
+describe('新视频的画布', () => {
+  const canvas = (width: number, height: number, rotation = 0, sampleAspectRatio: string | null = null) =>
+    sequenceCanvas({ width, height, rotation, sampleAspectRatio });
+
+  it('横屏与竖屏照原样', () => {
+    expect(canvas(1920, 1080)).toEqual({ width: 1920, height: 1080 });
+    expect(canvas(1080, 1920)).toEqual({ width: 1080, height: 1920 });
+    expect(canvas(3840, 2160)).toEqual({ width: 3840, height: 2160 });
+  });
+
+  it('手机竖拍（编码是横的、转 ±90°）宽高对调', () => {
+    expect(canvas(1920, 1080, -90)).toEqual({ width: 1080, height: 1920 });
+    expect(canvas(1920, 1080, 90)).toEqual({ width: 1080, height: 1920 });
+    expect(canvas(1920, 1080, 180)).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it('像素不是方的时按显示宽', () => {
+    expect(canvas(720, 480, 0, '32:27')).toEqual({ width: 854, height: 480 });
+    expect(canvas(1440, 1080, 0, '4:3')).toEqual({ width: 1920, height: 1080 });
+    expect(canvas(1920, 1080, 0, '1:1')).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it('奇数边取偶数，太小的不小于 16，太大的按比例缩进 8192', () => {
+    expect(canvas(853, 481)).toEqual({ width: 854, height: 482 });
+    expect(canvas(8, 8)).toEqual({ width: 16, height: 16 });
+    expect(canvas(10240, 4320)).toEqual({ width: 8192, height: 3456 });
+  });
+
+  it('读不出宽高时没有（用缺省）', () => {
+    expect(canvas(0, 0)).toBeNull();
+    expect(canvas(Number.NaN, 1080)).toBeNull();
+  });
+});
+
+describe.runIf(hasFfmpeg)('读媒体文件的格式', () => {
   let dir: string;
   const ffprobe = async () => ({ command: 'ffprobe', env: process.env });
   const signal = new AbortController().signal;
@@ -62,6 +96,8 @@ describe.runIf(hasFfmpeg)('读媒体文件的帧率', () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-media-rate-'));
     const ffmpeg = (...args: string[]) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'ignore' });
     ffmpeg('-f', 'lavfi', '-i', 'testsrc2=size=64x36:rate=24000/1001:duration=1', '-pix_fmt', 'yuv420p', path.join(dir, 'film.mp4'));
+    // 手机竖拍的样子：编码是横的，带 -90° 的显示矩阵。
+    ffmpeg('-display_rotation', '90', '-i', path.join(dir, 'film.mp4'), '-c', 'copy', path.join(dir, 'portrait.mp4'));
     ffmpeg('-f', 'lavfi', '-i', 'sine=duration=1', path.join(dir, 'voice.m4a'));
     // 带封面的音频：封面是一条 attached_pic 的画面流，不能把它的时基当帧率。
     ffmpeg('-f', 'lavfi', '-i', 'color=c=red:size=64x64:duration=1', '-frames:v', '1', path.join(dir, 'cover.png'));
@@ -87,21 +123,22 @@ describe.runIf(hasFfmpeg)('读媒体文件的帧率', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it('视频取它的帧率', async () => {
-    expect(await mediaFrameRate(ffprobe, path.join(dir, 'film.mp4'), signal)).toEqual({ num: 24000, den: 1001 });
+  it('视频取它的帧率与显示大小', async () => {
+    expect(await mediaFormat(ffprobe, path.join(dir, 'film.mp4'), signal)).toEqual({ fps: { num: 24000, den: 1001 }, width: 64, height: 36 });
+    expect(await mediaFormat(ffprobe, path.join(dir, 'portrait.mp4'), signal)).toEqual({ fps: { num: 24000, den: 1001 }, width: 36, height: 64 });
   });
 
-  it('音频、带封面的音频、读不出的文件、没有 ffprobe 时没有', async () => {
-    expect(await mediaFrameRate(ffprobe, path.join(dir, 'voice.m4a'), signal)).toBeNull();
-    expect(await mediaFrameRate(ffprobe, path.join(dir, 'song.m4a'), signal)).toBeNull();
-    expect(await mediaFrameRate(ffprobe, path.join(dir, 'broken.mp4'), signal)).toBeNull();
-    expect(await mediaFrameRate(undefined, path.join(dir, 'film.mp4'), signal)).toBeNull();
+  it('音频、带封面的音频、读不出的文件、没有 ffprobe 时是空的', async () => {
+    expect(await mediaFormat(ffprobe, path.join(dir, 'voice.m4a'), signal)).toEqual({});
+    expect(await mediaFormat(ffprobe, path.join(dir, 'song.m4a'), signal)).toEqual({});
+    expect(await mediaFormat(ffprobe, path.join(dir, 'broken.mp4'), signal)).toEqual({});
+    expect(await mediaFormat(undefined, path.join(dir, 'film.mp4'), signal)).toEqual({});
   });
 
   it('中止照样抛出', async () => {
     const controller = new AbortController();
     controller.abort();
-    await expect(mediaFrameRate(ffprobe, path.join(dir, 'film.mp4'), controller.signal)).rejects.toThrow();
+    await expect(mediaFormat(ffprobe, path.join(dir, 'film.mp4'), controller.signal)).rejects.toThrow();
   });
 });
 
@@ -125,17 +162,18 @@ describe('新建时交给目标', () => {
     return { staging, reserved, created, targets, context, place };
   };
 
-  it('给了帧率时随新建交出，占位不带它', async () => {
+  it('给了格式时随新建交出，占位不带它', async () => {
     const { staging, reserved, created, targets, context, place } = await setup();
-    await createHeldVideo(targets, context, { projectId: 'prj_1', name: 'Clip', fps: { num: 24000, den: 1001 } });
+    const format = { fps: { num: 24000, den: 1001 }, width: 1080, height: 1920 };
+    await createHeldVideo(targets, context, { projectId: 'prj_1', name: 'Clip', format });
     expect(reserved).toEqual([{ projectId: 'prj_1', name: 'Clip' }]);
-    expect(created).toEqual([{ projectId: 'prj_1', name: 'Clip', fps: { num: 24000, den: 1001 }, commandId: 'job_1:create', place }]);
+    expect(created).toEqual([{ projectId: 'prj_1', name: 'Clip', ...format, commandId: 'job_1:create', place }]);
     await fs.rm(staging, { recursive: true, force: true });
   });
 
-  it('没有帧率时不写这个键（用缺省）', async () => {
+  it('格式是空的时不写这些键（用缺省）', async () => {
     const { staging, created, targets, context, place } = await setup();
-    await createHeldVideo(targets, context, { projectId: 'prj_1', name: 'Clip', fps: null });
+    await createHeldVideo(targets, context, { projectId: 'prj_1', name: 'Clip', format: {} });
     expect(created).toEqual([{ projectId: 'prj_1', name: 'Clip', commandId: 'job_1:create', place }]);
     await fs.rm(staging, { recursive: true, force: true });
   });

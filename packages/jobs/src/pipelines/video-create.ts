@@ -5,7 +5,7 @@ import type { DocumentRecord, Id, JobRecord, JobState, JobSubmitter, PipelineCre
 import type { VideoPlace } from '../application-ledger.ts';
 import { JobsVideoCreate } from '@baocut/protocol/messages/jobs/video-create.ts';
 import { asLocalized } from '../job-text.ts';
-import { probeFrameRates, type MediaToolResolver } from './ffmpeg.ts';
+import { probeVideoFormat, type MediaToolResolver, type VideoFormatProbe } from './ffmpeg.ts';
 import { chooseFrameRate, parseFrameRate } from './footage-frames.ts';
 import { PipelineStepError, type PipelineStepContext, type ProgressReporter } from './pipeline.ts';
 import type { PipelineVideos } from './translate.ts';
@@ -65,30 +65,65 @@ export function sequenceFrameRate(rates: { rate: string; average: string | null 
   return distance(nearest) < 0.005 ? { ...nearest } : { num: Math.max(1, Math.round(value)), den: 1 };
 }
 
+/** 新视频的画布不超过它（导出的上限，`export-worker` 的输出尺寸检查）：更大的按比例缩进来。 */
+const MAX_CANVAS = 8192;
+/** 画布的最小边（`videos_create` 的下限）。 */
+const MIN_CANVAS = 16;
+
 /**
- * 媒体文件的编辑帧率（`sequenceFrameRate`）。没有画面（音频）、没有 ffprobe 或读不出时 null：新建照常，用缺省帧率；只有中止会抛出。
+ * 从媒体新建的视频用多大的画布（架构设计 §7.9「新建视频是流程的一步」）：媒体显示出来的大小，与引擎导入时算的显示尺寸同一种
+ * 算法（像素宽高比乘在编码宽上，转 ±90° 时宽高对调），按比例缩进 8192 以内，各边取最近的偶数（导出只收偶数尺寸），不小于 16。
+ * 读不出宽高时 null（用 `videos.create` 的缺省）。
  */
-export async function mediaFrameRate(ffprobe: MediaToolResolver | undefined, file: string, signal: AbortSignal): Promise<Rate | null> {
-  if (!ffprobe) return null;
-  try {
-    const rates = await probeFrameRates(ffprobe, file, signal);
-    return rates ? sequenceFrameRate(rates) : null;
-  } catch {
-    signal.throwIfAborted();
-    return null;
-  }
+export function sequenceCanvas(probe: Pick<VideoFormatProbe, 'width' | 'height' | 'rotation' | 'sampleAspectRatio'>): { width: number; height: number } | null {
+  if (!(probe.width > 0) || !(probe.height > 0)) return null;
+  const sar = /^(\d+):(\d+)$/.exec(probe.sampleAspectRatio ?? '');
+  const aspect = sar && Number(sar[1]) > 0 && Number(sar[2]) > 0 ? Number(sar[1]) / Number(sar[2]) : 1;
+  let width = probe.width * aspect;
+  let height = probe.height;
+  const quarter = ((Math.round(probe.rotation / 90) % 4) + 4) % 4;
+  if (quarter % 2 === 1) [width, height] = [height, width];
+  const scale = Math.min(1, MAX_CANVAS / width, MAX_CANVAS / height);
+  const even = (value: number) => Math.max(MIN_CANVAS, Math.min(MAX_CANVAS, 2 * Math.round((value * scale) / 2)));
+  return { width: even(width), height: even(height) };
+}
+
+/** 新视频按媒体定下的格式：编辑帧率与画布；读不出的项不给，用 `videos.create` 的缺省。 */
+export interface MediaFormat {
+  fps?: Rate;
+  width?: number;
+  height?: number;
 }
 
 /**
- * 新建视频（`target.create`）：占位、记下意图、新建（或认回），交给流程持有。`fps` 是新视频的编辑帧率（`mediaFrameRate`），
- * 不给时用缺省；认回的视频不改。
+ * 媒体文件的格式（`sequenceFrameRate`、`sequenceCanvas`）。没有画面（音频）、没有 ffprobe 或读不出时是空的：新建照常，用缺省的
+ * 帧率与画布；只有中止会抛出。
+ */
+export async function mediaFormat(ffprobe: MediaToolResolver | undefined, file: string, signal: AbortSignal): Promise<MediaFormat> {
+  if (!ffprobe) return {};
+  let probe: VideoFormatProbe | null;
+  try {
+    probe = await probeVideoFormat(ffprobe, file, signal);
+  } catch {
+    signal.throwIfAborted();
+    return {};
+  }
+  if (!probe) return {};
+  const fps = sequenceFrameRate(probe);
+  const canvas = sequenceCanvas(probe);
+  return { ...(fps ? { fps } : {}), ...(canvas ?? {}) };
+}
+
+/**
+ * 新建视频（`target.create`）：占位、记下意图、新建（或认回），交给流程持有。`format` 是新视频的编辑帧率与画布（`mediaFormat`），
+ * 没有的项用缺省；认回的视频不改。
  */
 export async function createHeldVideo(
   targets: Pick<PipelineTargets, 'reserve' | 'create'>,
   context: Pick<PipelineStepContext<unknown>, 'staging' | 'parentJobId' | 'hold'>,
-  request: PipelineCreateScope & { name: string; fps?: Rate | null },
+  request: PipelineCreateScope & { name: string; format?: MediaFormat },
 ): Promise<VideoLease> {
-  const { fps, ...scope } = request;
+  const { format, ...scope } = request;
   const file = path.join(context.staging, CREATE_INTENT);
   let intent = await readJson<{ place?: VideoPlace }>(file);
   if (!intent?.place) {
@@ -102,7 +137,7 @@ export async function createHeldVideo(
     }
     intent = { place };
   }
-  const lease = await targets.create({ ...scope, ...(fps ? { fps } : {}), commandId: `${context.parentJobId}:create`, place: intent.place });
+  const lease = await targets.create({ ...scope, ...format, commandId: `${context.parentJobId}:create`, place: intent.place });
   context.hold(lease);
   return lease;
 }

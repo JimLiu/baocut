@@ -29,7 +29,7 @@ import { ParamReader, invalid } from './params.ts';
 import { PipelineStepError, type PipelineDefinition, type PipelineStepContext, type StepOutputs } from './pipeline.ts';
 import { ensureSaveDirectory, ensureSaveDirectoryForStep } from './save-location.ts';
 import type { MediaToolResolver } from './ffmpeg.ts';
-import { createHeldVideo, importMedia, mediaFrameRate, speakerCountOf, transcribeInVideo, type MediaVideos, type PipelineTranscriber } from './video-create.ts';
+import { createHeldVideo, importMedia, mediaFormat, speakerCountOf, transcribeInVideo, type MediaVideos, type PipelineTranscriber } from './video-create.ts';
 import { createScopeOf, readCreateTarget, targetSchema, targetStep, type PipelineTargets } from './video-target.ts';
 
 /**
@@ -67,7 +67,7 @@ export interface TranscribeDeps {
   transcriber: PipelineTranscriber;
   /** 新建视频（`target.create`）。没有时 `create` 被拒绝。 */
   targets?: Pick<PipelineTargets, 'reserve' | 'create'>;
-  /** 读媒体的帧率，新建的视频按它编辑（`mediaFrameRate`）；没有时用 `videos.create` 的缺省帧率。 */
+  /** 读媒体的帧率与画面大小，新建的视频按它们定编辑帧率与画布（`mediaFormat`）；没有时用 `videos.create` 的缺省。 */
   ffprobe?: MediaToolResolver;
   /** 视频里启用、此刻还在库里的转写术语表（§5.9，按启用的顺序）；不给时不套术语表。 */
   enabledGlossaries?: (videoId: Id) => Promise<Id[]>;
@@ -586,8 +586,8 @@ async function createLinkedVideo(
   const stat = file ? await fs.stat(file).catch(() => null) : null;
   if (!file || !stat?.isFile()) throw new PipelineStepError('INPUT_NOT_FOUND', JobsTranscribe.mediaToImportNotFound(), {});
   context.progress(null, 'applying');
-  const fps = await mediaFrameRate(deps.ffprobe, file, context.signal);
-  const lease = await createHeldVideo(deps.targets, context, { ...landing.scope, name: landing.name, fps });
+  const format = await mediaFormat(deps.ffprobe, file, context.signal);
+  const lease = await createHeldVideo(deps.targets, context, { ...landing.scope, name: landing.name, format });
   const { assetId } = await importMedia(deps.videos, context, {
     videoId: lease.videoId,
     file,
@@ -607,8 +607,8 @@ async function createVideo(deps: TranscribeDeps, context: PipelineStepContext<Fr
   if (!stat?.isFile()) throw new PipelineStepError('INPUT_NOT_FOUND', JobsTranscribe.mediaToImportNotFound(), {});
   context.progress(null, 'applying');
   const base = path.basename(create.media, path.extname(create.media)).trim() || path.basename(create.media);
-  const fps = await mediaFrameRate(deps.ffprobe, create.media, context.signal);
-  const lease = await createHeldVideo(deps.targets, context, { ...createScopeOf(create), name: create.name ?? base, fps });
+  const format = await mediaFormat(deps.ffprobe, create.media, context.signal);
+  const lease = await createHeldVideo(deps.targets, context, { ...createScopeOf(create), name: create.name ?? base, format });
   const { assetId } = await importMedia(deps.videos, context, {
     videoId: lease.videoId,
     file: create.media,
