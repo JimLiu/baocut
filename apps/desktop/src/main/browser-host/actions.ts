@@ -221,7 +221,8 @@ const clipTo = (value: unknown, max: number): string => {
 export function elementFacts(page: PageFacts, ax: { role?: string; name?: string }): BrowserElementFacts {
   const facts: BrowserElementFacts = {
     role: clipTo(ax.role || 'generic', 100),
-    name: clipTo(ax.name, 200),
+    // 和快照里显示的一样：空白并成一个空格、去掉首尾，再截。
+    name: clipTo(typeof ax.name === 'string' ? ax.name.replace(/\s+/g, ' ').trim() : ax.name, 200),
     tag: clipTo(page.tag, 50),
     inForm: Boolean(page.inForm),
     submits: Boolean(page.submits),

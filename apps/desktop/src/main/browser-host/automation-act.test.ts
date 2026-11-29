@@ -171,6 +171,28 @@ describe('act: click and the actionability wait', () => {
     expect((await removed.act({ kind: 'click', ref: removed.ref('Buy') })).error?.code).toBe('BROWSER_REF_STALE');
   });
 
+  it('keeps refs across a cancelled wait; only a change to the element itself makes it stale', async () => {
+    // 点“Show more” → 15 s 的 wait 被接手取消 → 交回后再点同一个编号。
+    const same = await setup([button({ name: 'Show more', type: 'button' })]);
+    const r = same.ref('Show more');
+    expect((await same.act({ kind: 'click', ref: r })).error).toBeUndefined();
+    same.page.scripts.waitText = () => 'nothing yet';
+    const controller = new AbortController();
+    const waiting = same.automation.handle(req('act', { tab: same.tab, action: { kind: 'wait', text: 'Never', ms: 15_000 } }, 75_000), controller.signal);
+    setTimeout(() => controller.abort(), 30);
+    await expect(waiting).rejects.toBeInstanceOf(AbortedError);
+    expect(same.automation.refs(same.tab)?.get(r)).toBeDefined();
+    expect((await same.act({ kind: 'click', ref: r })).error).toBeUndefined();
+    expect(same.dom.mouse.filter((m) => m.type === 'mouseReleased')).toHaveLength(2);
+
+    // 点了之后按钮自己改了名字（“Show less”）：指纹对不上，是对的。
+    const renamed = await setup([button({ name: 'Show more', type: 'button' })]);
+    renamed.dom.el(10).onClick = () => (renamed.dom.el(10).name = 'Show less');
+    const r2 = renamed.ref('Show more');
+    expect((await renamed.act({ kind: 'click', ref: r2 })).error).toBeUndefined();
+    expect((await renamed.act({ kind: 'click', ref: r2 })).error).toEqual({ code: 'BROWSER_REF_STALE', message: expect.stringContaining('points at a different element now') });
+  });
+
   it('does nothing on a human-verification page and on a crashed one', async () => {
     const { act, ref, dom, page } = await setup([button()]);
     const r = ref('Buy');

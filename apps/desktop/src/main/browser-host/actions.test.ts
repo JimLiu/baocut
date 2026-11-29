@@ -123,6 +123,14 @@ describe('elementFacts', () => {
     expect(BROWSER_HOST_RESULT_SCHEMAS.facts.safeParse({ url: 'https://a.example/', facts: null }).success).toBe(true);
   });
 
+  it('collapses and trims the accessible name the way the snapshot shows it, then clips', () => {
+    const base = { tag: 'input', inForm: false, submits: false, editable: true, sensitive: false, disabled: false };
+    expect(elementFacts(base, { role: 'textbox', name: '标题 ' }).name).toBe('标题');
+    expect(elementFacts(base, { role: 'textbox', name: '\n  Post \t title\n' }).name).toBe('Post title');
+    expect(elementFacts(base, { role: 'textbox', name: ` ${'a '.repeat(150)}` }).name).toBe('a '.repeat(100).slice(0, 200));
+    expect(elementFacts(base, { role: 'textbox' }).name).toBe('');
+  });
+
   it('falls back to a generic role', () => {
     expect(elementFacts({ tag: 'div', inForm: false, submits: false, editable: true, sensitive: false, disabled: false }, {}).role).toBe('generic');
   });
