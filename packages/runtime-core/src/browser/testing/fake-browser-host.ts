@@ -1,4 +1,5 @@
 import type {
+  BrowserElementFacts,
   BrowserHostArgs,
   BrowserHostError,
   BrowserHostEvent,
@@ -27,6 +28,11 @@ export class FakeBrowserHost {
   readonly cancelled: string[] = [];
   readonly tabs = new Map<string, BrowserTabState>();
   pages: Record<string, { title: string; text: string }> = {};
+  /** `facts` 的答案：按编号；`focused` 是不带 `ref` 时（有焦点的元素），不给就是没有。 */
+  elements: Record<string, BrowserElementFacts> = {};
+  focused: BrowserElementFacts | null = null;
+  /** 登记时报告的能力；测旧宿主时去掉 `facts` / `act`。 */
+  capabilities: BrowserHostOp[] = ['open', 'read', 'snapshot', 'screenshot', 'close', 'facts', 'act'];
   readonly handlers: { [O in BrowserHostOp]?: Handler<O> } = {};
   #next = 0;
   #unsubscribe: (() => void) | null = null;
@@ -40,7 +46,7 @@ export class FakeBrowserHost {
 
   attach(tabs: BrowserTabState[] = [...this.tabs.values()]): this {
     for (const tab of tabs) this.tabs.set(tab.tab, tab);
-    this.service.attach(this.id, { capabilities: { ops: ['open', 'read', 'snapshot', 'screenshot', 'close'] }, tabs });
+    this.service.attach(this.id, { capabilities: { ops: this.capabilities }, tabs });
     const sub = this.service.subscribeHost(this.id, undefined, (event: SequencedEvent<BrowserHostEvent>) => this.#onEvent(event.event));
     this.#unsubscribe = sub.unsubscribe;
     return this;
@@ -118,6 +124,25 @@ export class FakeBrowserHost {
       case 'close':
         this.tabs.delete(request.args.tab);
         return {};
+      case 'facts': {
+        const state = this.tabs.get(request.args.tab)!;
+        const ref = request.args.ref;
+        if (ref === undefined) return { url: state.url, facts: this.focused };
+        const facts = this.elements[ref];
+        if (!facts) return { error: { code: 'BROWSER_REF_STALE', message: `No element ${ref}` } };
+        return { url: state.url, facts };
+      }
+      case 'act': {
+        const state = this.tabs.get(request.args.tab)!;
+        const action = request.args.action;
+        if (action.kind === 'navigate') {
+          const next = { ...state, url: action.url, title: this.pages[action.url]?.title ?? 'Untitled' };
+          this.tabs.set(state.tab, next);
+          this.service.report(this.id, [{ type: 'tab', tab: next }]);
+          return { url: next.url, title: next.title };
+        }
+        return { url: state.url, title: state.title };
+      }
     }
   }
 }

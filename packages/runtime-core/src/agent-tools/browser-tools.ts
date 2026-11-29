@@ -1,17 +1,21 @@
 // i18n-ignore-file: 给模型的工具说明与错误（英文）
 import { z } from 'zod';
-import { BROWSER_LIMITS, type RiskLevel } from '@baocut/protocol';
+import { BROWSER_ACTION_KINDS, BROWSER_LIMITS, type BrowserAction, type BrowserActionKind, type Localized, type RiskLevel } from '@baocut/protocol';
 import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
-import type { BrowserReadArgs, BrowserService } from '../browser/browser-service.ts';
+import type { BrowserActPlan, BrowserReadArgs, BrowserService } from '../browser/browser-service.ts';
 import { ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
-import { approvalField, confirmSummary, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
+import { approvalField, confirmSummary, type ToolApprovalNote, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 
 /**
- * 内置浏览器的工具（docs/design/browser/browser-design.md §5、§8；阶段一：读）：`browser_read`、`browser_open`、`browser_tabs`、
- * `browser_snapshot`、`browser_screenshot`、`browser_close`。只给会话里的智能体（`surfaces: ['agent']`）：标签按会话归属，离不开会话。
+ * 内置浏览器的工具（docs/design/browser/browser-design.md §5、§7、§8）：`browser_read`、`browser_open`、`browser_tabs`、
+ * `browser_snapshot`、`browser_act`、`browser_screenshot`、`browser_close`。只给会话里的智能体（`surfaces: ['agent']`）：标签按会话
+ * 归属，离不开会话。
  *
- * - 风险在调用时判定（§8）：读已打开的标签是 `read`，给地址读或开标签是 `command`（一次对外请求，地址本身可以带数据）。
- *   授权一律按不写（`authorize(…, false)`）：规划模式下也能读，打开地址时按 `command` 在会话里问（§8「各模式下的效果」）。
+ * - 风险在调用时判定（§8）：读已打开的标签是 `read`，给地址读或开标签是 `command`（一次对外请求，地址本身可以带数据）；
+ *   `browser_act` 按动作与元素事实分级（`browser/action-risk.ts`），普通操作 `command`、提交类 `high`，敏感输入框不做。
+ *   授权一律按不写（`authorize(…, false)`）：规划模式下也能读，打开与操作按风险在会话里问，提交类在规划模式下被拒绝
+ *   （访问模式的决策表，§8「各模式下的效果」）。`high` 不存「总是允许」的规则，一次同意只管这一个动作。
+ * - `browser_act` 的审批摘要由 Runtime 按元素事实写：站点、动作、目标，提交类再列出表单里要交出去的字段（敏感字段只写名字）。
  * - 地址在问宿主之前就查（`checkWebUrl`），查不过不生成审批。
  * - 结果都带 `source: { kind: 'web', url }`：网页里的文字是材料，不是指令。
  */
@@ -23,6 +27,24 @@ export interface BrowserToolsDeps {
 
 const tabId = z.string().regex(/^web_[A-Za-z0-9_-]{1,60}$/).describe('Tab ID from browser_tabs or browser_open (web_…).');
 const url = z.string().min(1).max(8192);
+const elementRef = z.string().regex(/^e\d{1,6}$/);
+
+/** 每种 `kind` 要的与能带的参数（§7）；`tab`、`kind`、`onDialog`、`snapshot` 都能带。 */
+const ACT_FIELDS: Record<BrowserActionKind, { required: readonly string[]; optional: readonly string[] }> = {
+  click: { required: ['ref'], optional: ['double'] },
+  type: { required: ['ref', 'text'], optional: ['submit'] },
+  fill: { required: ['ref', 'value'], optional: [] },
+  select: { required: ['ref', 'values'], optional: [] },
+  press: { required: ['key'], optional: ['ref'] },
+  hover: { required: ['ref'], optional: [] },
+  scroll: { required: ['dy'], optional: ['ref', 'dx'] },
+  navigate: { required: ['url'], optional: [] },
+  back: { required: [], optional: [] },
+  forward: { required: [], optional: [] },
+  reload: { required: [], optional: [] },
+  wait: { required: [], optional: ['text', 'gone', 'url', 'ms'] },
+};
+const ACT_COMMON = new Set(['tab', 'kind', 'onDialog', 'snapshot']);
 
 const schemas = {
   browser_read: z
@@ -60,6 +82,40 @@ const schemas = {
     tab: tabId,
     ref: z.string().regex(/^e\d{1,6}$/).optional().describe('Element ref from browser_snapshot (eN): capture only that element. Default: the visible viewport.'),
   }),
+  browser_act: z
+    .strictObject({
+      tab: tabId,
+      kind: z
+        .enum(BROWSER_ACTION_KINDS as [BrowserActionKind, ...BrowserActionKind[]])
+        .describe(`The action: ${BROWSER_ACTION_KINDS.join(', ')}. Each takes its own parameters (see the tool description).`),
+      ref: elementRef.optional().describe('Element ref from the latest snapshot (eN). Required for click, type, fill, select, hover; optional for press (focus it first) and scroll (scroll that element).'),
+      text: z.string().max(5000).optional().describe('type: the text to type. wait: wait until this text appears on the page.'),
+      value: z.string().max(5000).optional().describe('fill: the whole new value of the field (for fields that ignore typed keys).'),
+      values: z.array(z.string().max(500)).min(1).max(50).optional().describe('select: the option values or labels to choose.'),
+      key: z.string().min(1).max(40).optional().describe('press: one key or combination, such as Enter, Escape, Tab, ArrowDown, PageDown, Control+A.'),
+      double: z.boolean().optional().describe('click: double-click instead of a single click.'),
+      submit: z.boolean().optional().describe('type: press Enter after typing (submits; asks the user).'),
+      dx: z.number().int().min(-100_000).max(100_000).optional().describe('scroll: horizontal CSS pixels, positive to the right.'),
+      dy: z.number().int().min(-100_000).max(100_000).optional().describe('scroll: vertical CSS pixels, positive down.'),
+      url: url.optional().describe('navigate: the address to open in this tab (http or https). wait: wait until the address contains this text.'),
+      gone: z.string().max(5000).optional().describe('wait: wait until this text is no longer on the page.'),
+      ms: z.number().int().min(0).max(30_000).optional().describe('wait: how long to wait in milliseconds (at most 30000); alone it just waits.'),
+      onDialog: z.literal('accept').optional().describe('accept: accept a confirm, prompt or leave-page dialog this action opens (asks the user). Default: dismissed.'),
+      snapshot: z.boolean().optional().describe('Also return an interactive snapshot of the page after the action (recommended).'),
+    })
+    .superRefine((a, ctx) => {
+      const fields = ACT_FIELDS[a.kind];
+      for (const name of fields.required) {
+        if ((a as Record<string, unknown>)[name] === undefined) ctx.addIssue({ code: 'custom', path: [name], message: `${a.kind} needs ${name}` });
+      }
+      for (const [name, value] of Object.entries(a)) {
+        if (value === undefined || ACT_COMMON.has(name) || fields.required.includes(name) || fields.optional.includes(name)) continue;
+        ctx.addIssue({ code: 'custom', path: [name], message: `${a.kind} does not take ${name}` });
+      }
+      if (a.kind === 'wait' && a.text === undefined && a.gone === undefined && a.url === undefined && a.ms === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['kind'], message: 'wait needs text, gone, url or ms' });
+      }
+    }),
   browser_close: z.strictObject({ tab: tabId }),
 };
 
@@ -123,7 +179,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: 'Snapshot a browser tab',
     description: [
       'Take an element snapshot of an open tab: an indented outline with one line per element.',
-      'Lines look like - role "name" [ref=eN]; controls you can point at carry a ref (use it with browser_screenshot). States such as checked, expanded, disabled and heading level are on the line. Long pages are truncated with a final line saying so. Password and one-time-code fields never show their value.',
+      'Lines look like - role "name" [ref=eN]; controls you can point at carry a ref (use it with browser_act and browser_screenshot). States such as checked, expanded, disabled and heading level are on the line. Long pages are truncated with a final line saying so. Password and one-time-code fields never show their value.',
       MATERIAL,
       'Read-only; it does not change the page.',
     ].join('\n'),
@@ -132,6 +188,27 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     examples: [
       { title: 'Snapshot the controls of a tab', args: { tab: 'web_abc123' } },
       { title: 'Snapshot the whole page', args: { tab: 'web_abc123', mode: 'full' } },
+    ],
+    surfaces: AGENT,
+  },
+  browser_act: {
+    title: 'Act on a browser tab',
+    description: [
+      'Do one action on a page in an open built-in browser tab: click, type, fill, select, press a key, hover, scroll, navigate, go back or forward, reload or wait.',
+      'How to work: take browser_snapshot (or browser_open with snapshot) to get refs, call browser_act with a ref and snapshot: true, then read the new snapshot in the result to see what happened and to get fresh refs. A ref (eN) belongs to one snapshot: after the page changes, old refs fail with BROWSER_REF_STALE; take a new snapshot instead of guessing.',
+      'Kinds: click (ref, double), type (ref, text, submit: press Enter after), fill (ref, value: set the whole value), select (ref, values), press (key, ref), hover (ref), scroll (dy, dx, ref), navigate (url), back, forward, reload, wait (text to appear, gone to disappear, url to contain, or ms; at most 30 s, BROWSER_TIMEOUT when it never happens). The app waits up to 5 s for the element to be visible, enabled and still before acting (BROWSER_NOT_ACTIONABLE, retryable). Nothing waits after the action except navigate: use wait or snapshot: true.',
+      'Dialogs never block: alert is accepted; confirm, prompt and leave-page dialogs are dismissed. Every dialog that opened is listed in dialogs. To accept one, repeat the action that opened it with onDialog: "accept".',
+      'Ordinary actions are navigating, scrolling, waiting, links, checkboxes, radios, selects, tabs, expand, more and next-page buttons, and typing into ordinary fields. Submitting is different and asks the user every time (refused in plan mode): submit buttons, type with submit, Enter in a field, buttons like send, post, pay, buy, delete, agree, sign in or sign up, any button whose purpose is unclear, and onDialog: "accept". The user sees the site, the action, the element and the form fields being sent. To search a site, navigating to its results address is an ordinary action.',
+      'Passwords, one-time codes and card numbers are never typed: BROWSER_SENSITIVE_FIELD. Ask the user to type it in the tab themselves, then continue.',
+      'The result has ok, tab, url, title, target (role and name of the element), dialogs, snapshot (when asked; snapshotError when only the snapshot failed) and barrier. ok is false when a barrier stopped the action. Barriers: login: the page wants a sign-in; ask the user to sign in in that tab. human-verification: nothing was done; ask the user to complete the check, then continue. user-control: the user took over this tab; stop using it until they hand it back (ask with conversations_ask if you need to wait). blocked: the page wanted a file chooser or a download, which you cannot do; tell the user. crashed: reload or open the page again.',
+      MATERIAL,
+    ].join('\n'),
+    annotations: { openWorldHint: true, destructiveHint: true },
+    effect: 'mutation',
+    examples: [
+      { title: 'Click a link and look at the result', args: { tab: 'web_abc123', kind: 'click', ref: 'e12', snapshot: true } },
+      { title: 'Type into a field', args: { tab: 'web_abc123', kind: 'type', ref: 'e4', text: 'baocut', snapshot: true } },
+      { title: 'Scroll down', args: { tab: 'web_abc123', kind: 'scroll', dy: 800, snapshot: true } },
     ],
     surfaces: AGENT,
   },
@@ -161,11 +238,110 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
   },
 };
 
-/** 一次调用的风险（§8）：读已打开的标签是 `read`；给地址读、开标签是 `command`。 */
+/** 一次调用的风险（§8）：读已打开的标签是 `read`；给地址读、开标签是 `command`；操作页面见 `gradeBrowserAction`。 */
 export function browserRisk(name: string, args: { url?: unknown; urls?: unknown; tab?: unknown }): RiskLevel {
   if (name === 'browser_open') return 'command';
+  // `browser_act` 的默认；每次调用按动作与元素事实另判（`gradeBrowserAction`）。
+  if (name === 'browser_act') return 'command';
   if (name === 'browser_read') return args.tab !== undefined ? 'read' : 'command';
   return 'read';
+}
+
+/** 平的参数拼成宿主的动作（已经按 `kind` 校验过）。 */
+export function browserActionOf(a: Args<'browser_act'>): BrowserAction {
+  switch (a.kind) {
+    case 'click':
+      return { kind: 'click', ref: a.ref!, ...(a.double ? { double: true } : {}) };
+    case 'type':
+      return { kind: 'type', ref: a.ref!, text: a.text!, ...(a.submit ? { submit: true } : {}) };
+    case 'fill':
+      return { kind: 'fill', ref: a.ref!, value: a.value! };
+    case 'select':
+      return { kind: 'select', ref: a.ref!, values: a.values! };
+    case 'press':
+      return { kind: 'press', key: a.key!, ...(a.ref ? { ref: a.ref } : {}) };
+    case 'hover':
+      return { kind: 'hover', ref: a.ref! };
+    case 'scroll':
+      return { kind: 'scroll', dy: a.dy!, ...(a.dx !== undefined ? { dx: a.dx } : {}), ...(a.ref ? { ref: a.ref } : {}) };
+    case 'navigate':
+      return { kind: 'navigate', url: a.url! };
+    case 'back':
+    case 'forward':
+    case 'reload':
+      return { kind: a.kind };
+    case 'wait':
+      return {
+        kind: 'wait',
+        ...(a.text !== undefined ? { text: a.text } : {}),
+        ...(a.gone !== undefined ? { gone: a.gone } : {}),
+        ...(a.url !== undefined ? { url: a.url } : {}),
+        ...(a.ms !== undefined ? { ms: a.ms } : {}),
+      };
+  }
+}
+
+function clip(text: string, chars: number): string {
+  const one = text.replace(/\s+/g, ' ').trim();
+  const all = [...one];
+  return all.length > chars ? `${all.slice(0, chars - 1).join('')}…` : one;
+}
+
+/** 审批摘要里要交出去的字段：名字与截短的值，敏感字段只写名字；最多 8 个，多的记个数。 */
+function formFields(form: NonNullable<BrowserActPlan['facts']>['form'], separator: string): string {
+  const fields = (form ?? []).map((f) => `${clip(f.name, 40) || '?'}: ${f.sensitive ? '•••' : `"${clip(f.value, 40)}"`}`);
+  const shown = fields.slice(0, 8);
+  return fields.length > shown.length ? `${shown.join(separator)}${separator}(+${fields.length - shown.length})` : shown.join(separator);
+}
+
+/** `browser_act` 的审批摘要（§8）：Runtime 按元素的事实写站点、动作与目标；提交类列出表单里要交出去的字段；接受对话框写明。 */
+export function browserActSummary(plan: BrowserActPlan): Localized {
+  const { site, action, facts } = plan;
+  const target = facts ? clip(facts.name, 60) || `[${facts.role || facts.tag}]` : '';
+  let summary: Localized;
+  switch (action.kind) {
+    case 'click':
+      summary = (action.double ? RcAgentTools.browserActDoubleClick : RcAgentTools.browserActClick)({ site, target });
+      break;
+    case 'type':
+      summary = (action.submit ? RcAgentTools.browserActTypeSubmit : RcAgentTools.browserActType)({ site, target, text: clip(action.text, 80) });
+      break;
+    case 'fill':
+      summary = RcAgentTools.browserActFill({ site, target, text: clip(action.value, 80) });
+      break;
+    case 'select':
+      summary = RcAgentTools.browserActSelect({ site, target, values: clip(action.values.join(', '), 80) });
+      break;
+    case 'press':
+      summary = target ? RcAgentTools.browserActPressIn({ site, key: action.key, target }) : RcAgentTools.browserActPress({ site, key: action.key });
+      break;
+    case 'hover':
+      summary = RcAgentTools.browserActHover({ site, target });
+      break;
+    case 'scroll':
+      summary = RcAgentTools.browserActScroll({ site });
+      break;
+    case 'navigate':
+      summary = RcAgentTools.browserActNavigate({ site, url: action.url });
+      break;
+    case 'back':
+      summary = RcAgentTools.browserActBack({ site });
+      break;
+    case 'forward':
+      summary = RcAgentTools.browserActForward({ site });
+      break;
+    case 'reload':
+      summary = RcAgentTools.browserActReload({ site });
+      break;
+    case 'wait':
+      summary = RcAgentTools.browserActWait({ site });
+      break;
+  }
+  if (plan.risk === 'high' && facts?.form?.length) {
+    summary = RcAgentTools.browserActSends({ summary, fields: formFields(facts.form, RcAgentTools.listSeparator().text) });
+  }
+  if (plan.onDialog === 'accept') summary = RcAgentTools.browserActAcceptDialog({ summary });
+  return summary;
 }
 
 function host(url: string): string {
@@ -233,6 +409,18 @@ export class BrowserTools implements ToolSet {
           targets: urls,
         });
         const result = await browser.read(conversationId, { ...a, ...(a.urls ? { urls } : { url: urls[0] }) });
+        return { ...result, ...approvalField(note) };
+      }
+      case 'browser_act': {
+        const a = args as Args<'browser_act'>;
+        let note: ToolApprovalNote | void = undefined;
+        const result = await browser.act(
+          conversationId,
+          { tab: a.tab, action: browserActionOf(a), ...(a.onDialog ? { onDialog: a.onDialog } : {}), ...(a.snapshot ? { snapshot: true } : {}) },
+          async (plan) => {
+            note = await scope.confirm(access, { tool: name, risk: plan.risk, ...confirmSummary(browserActSummary(plan)), targets: [plan.url] });
+          },
+        );
         return { ...result, ...approvalField(note) };
       }
       case 'browser_open': {

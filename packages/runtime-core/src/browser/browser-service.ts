@@ -9,7 +9,10 @@ import {
   RpcError,
   checkWebUrl,
   newId,
+  type BrowserAction,
   type BrowserBarrier,
+  type BrowserDialogRecord,
+  type BrowserElementFacts,
   type BrowserErrorCode,
   type BrowserEvent,
   type BrowserHostArgs,
@@ -33,6 +36,7 @@ import { BROWSER_HOST_RESULT_SCHEMAS } from '@baocut/protocol/schemas';
 import { TopicLog, type Logger, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import { framesDirectory } from '../agent-tools/video-frames.ts';
+import { actionNeedsFacts, gradeBrowserAction, type BrowserActionReason } from './action-risk.ts';
 
 /**
  * 内置浏览器的 Runtime 一侧（docs/design/browser/browser-design.md §3、§4、§6、§10）：
@@ -105,6 +109,44 @@ export interface BrowserReadArgs {
   maxChars?: number;
 }
 
+/** `browser_act` 的参数（工具已按 `kind` 校验过）。 */
+export interface BrowserActArgs {
+  tab: string;
+  action: BrowserAction;
+  onDialog?: 'accept';
+  snapshot?: boolean;
+}
+
+/**
+ * 动手之前交给工具去问用户的东西（§8）：动作、目标元素的事实、分级与站点。工具据此写审批摘要、按风险问；问不过就抛错，
+ * 动作不做。
+ */
+export interface BrowserActPlan {
+  tab: string;
+  /** 标签此刻的地址（`navigate` 时是要去的地址）与站点（标签此刻的主机名）。 */
+  url: string;
+  site: string;
+  action: BrowserAction;
+  facts: BrowserElementFacts | null;
+  risk: 'command' | 'high';
+  reason: BrowserActionReason;
+  onDialog?: 'accept';
+}
+
+/** `browser_act` 的结果（§5）。`ok` 为 false 是页面挡住了（`barrier`，`login` 除外：动作做了，页面要登录）。 */
+export interface BrowserActResult {
+  ok: boolean;
+  tab: string;
+  url: string;
+  title: string;
+  target?: { role: string; name: string };
+  dialogs?: BrowserDialogRecord[];
+  snapshot?: Record<string, unknown>;
+  snapshotError?: { code: string; message: string; retryable: boolean };
+  barrier?: BrowserBarrier;
+  source: WebSource;
+}
+
 interface TabRecord {
   state: BrowserTabState;
   /** 托管它的宿主（连接 ID）；宿主断线时为 null（不可用）。 */
@@ -144,6 +186,14 @@ interface Pending {
 
 const NEXT_NO_HOST = 'Ask the user to open the BaoCut desktop app on this computer; the built-in browser lives there. Then try again.';
 const NEXT_NOT_FOUND = 'Call browser_tabs to see the tabs this conversation can use, or open one with browser_open.';
+/** 宿主回的错误码带上的下一步。 */
+const NEXT_FOR: Partial<Record<BrowserErrorCode, string>> = {
+  BROWSER_NO_HOST: NEXT_NO_HOST,
+  BROWSER_REF_STALE: 'The page changed since your snapshot. Call browser_snapshot again and use the new refs.',
+  BROWSER_NOT_ACTIONABLE: 'The element is covered, hidden, disabled or still moving. Take a new snapshot (it may have changed) or wait, then try again.',
+};
+const NEXT_SENSITIVE =
+  'Never type passwords, one-time codes or card numbers. Ask the user to type it in that tab themselves (they can open it from the browser step), then continue.';
 const OUT_DIR = path.join('.baocut-out', 'browser');
 const BLOCK_TEXT: Record<WebBlockReason, string> = {
   invalid: 'is not a valid web address',
@@ -180,6 +230,20 @@ export function sliceText(text: string, offset: number, chars: number, bytes: nu
     i += code >= 0x10000 ? 2 : 1;
   }
   return i;
+}
+
+/** 地址的主机名（审批摘要里的站点）；不是地址时原样。 */
+export function siteOf(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
+function clip(text: string, chars: number): string {
+  const all = [...text];
+  return all.length > chars ? `${all.slice(0, chars - 1).join('')}…` : text;
 }
 
 function isHighSurrogate(code: number): boolean {
@@ -298,7 +362,8 @@ export class BrowserService {
     this.#settle(params.id);
     if (params.error) {
       const { code, message } = params.error;
-      pending.reject(browserError(code, message, code === 'BROWSER_NO_HOST' ? { next: NEXT_NO_HOST } : {}));
+      const next = code === 'BROWSER_SENSITIVE_FIELD' ? NEXT_SENSITIVE : NEXT_FOR[code];
+      pending.reject(browserError(code, message, next ? { next } : {}));
       return { accepted: true };
     }
     const parsed = BROWSER_HOST_RESULT_SCHEMAS[pending.request.op].safeParse(params.result);
@@ -629,6 +694,81 @@ export class BrowserService {
   }
 
   /**
+   * `browser_act`（§7、§8）：问宿主之前先查总开关、标签、宿主、`navigate` 的地址与接管；带 `ref` 的动作与 `press` 先向宿主要
+   * 目标元素的事实（`facts`），敏感输入框里输入回 `BROWSER_SENSITIVE_FIELD`（不生成审批）；然后分级，交给 `confirm` 问用户
+   * （问不过就抛错，动作不做），再让宿主做（`act`）。`snapshot` 为真时做完取一份交互快照，快照失败不让动作失败。
+   * 用户接管着时（之前或中途）不问宿主，结果带 `barrier: 'user-control'`。
+   */
+  async act(conversationId: Id, args: BrowserActArgs, confirm: (plan: BrowserActPlan) => Promise<void>): Promise<BrowserActResult> {
+    this.#ensureEnabled();
+    const record = this.#visibleTab(conversationId, args.tab);
+    const action: BrowserAction = args.action.kind === 'navigate' ? { kind: 'navigate', url: this.checkUrl(args.action.url) } : args.action;
+    if (record.userControl) return this.#actControlled(record);
+    const host = this.#hostOf(record);
+    if (!host.capabilities.ops.includes('act') || !host.capabilities.ops.includes('facts')) {
+      throw browserError('BROWSER_FAILED', 'The desktop app on this computer cannot act on pages yet', { next: 'Tell the user to update BaoCut.' });
+    }
+    let facts: BrowserElementFacts | null = null;
+    try {
+      if (actionNeedsFacts(action)) {
+        const ref = 'ref' in action ? action.ref : undefined;
+        facts = (await this.#onTab(record, conversationId, 'facts', { tab: record.state.tab, ...(ref ? { ref } : {}) })).facts;
+      }
+    } catch (error) {
+      if (error instanceof UserControl) return this.#actControlled(record);
+      throw error;
+    }
+    const grade = gradeBrowserAction(action, facts, args.onDialog);
+    if ('refused' in grade) {
+      throw browserError('BROWSER_SENSITIVE_FIELD', `${facts?.name ? `"${clip(facts.name, 80)}"` : 'This field'} is a password, one-time code or card field; the agent never types into it`, {
+        next: NEXT_SENSITIVE,
+      });
+    }
+    const url = action.kind === 'navigate' ? action.url : record.state.url;
+    await confirm({
+      tab: record.state.tab,
+      url,
+      site: siteOf(record.state.url || url),
+      action,
+      facts,
+      risk: grade.risk,
+      reason: grade.reason,
+      ...(args.onDialog ? { onDialog: args.onDialog } : {}),
+    });
+    const target = facts ? { role: facts.role, name: facts.name } : undefined;
+    let done: BrowserHostResult<'act'>;
+    try {
+      done = await this.#onTab(record, conversationId, 'act', { tab: record.state.tab, action, ...(args.onDialog ? { onDialog: args.onDialog } : {}) });
+    } catch (error) {
+      if (error instanceof UserControl) return { ...this.#actControlled(record), ...(target ? { target } : {}) };
+      throw error;
+    }
+    const result: BrowserActResult = {
+      ok: !done.barrier || done.barrier === 'login',
+      tab: record.state.tab,
+      url: done.url,
+      title: done.title,
+      ...(target ? { target } : {}),
+      ...(done.dialogs?.length ? { dialogs: done.dialogs } : {}),
+      ...(done.barrier ? { barrier: done.barrier } : {}),
+      source: { kind: 'web', url: done.url },
+    };
+    // 崩了的页面与人机验证不取快照（取不到，或验证消失之前什么也不该做）；要登录时照取（同 browser_read）。
+    if (args.snapshot && done.barrier !== 'crashed' && done.barrier !== 'human-verification') {
+      try {
+        const snapshot = await this.snapshotOf(conversationId, { tab: record.state.tab, mode: 'interactive' });
+        if (snapshot.barrier === 'user-control') {
+          result.barrier = 'user-control';
+          result.ok = false;
+        } else result.snapshot = snapshot;
+      } catch (error) {
+        result.snapshotError = errorBody(error);
+      }
+    }
+    return result;
+  }
+
+  /**
    * `browser_close`：只关这条会话自己开的标签；用户交来的用 `browser.revoke` 由用户收回。用户接管着的标签不关（不从用户手里
    * 拿走页面）：回 `ok: false` 带 `barrier: 'user-control'`。
    */
@@ -747,6 +887,19 @@ export class BrowserService {
       busy: record.busy > 0,
       ...(record.userControl ? { control: 'user' as const } : {}),
     };
+  }
+
+  #actControlled(record: TabRecord): BrowserActResult {
+    return { ok: false, ...this.#controlled(record) };
+  }
+
+  /** 托管这个标签、此刻连着的宿主；不在时 `BROWSER_NO_HOST`。 */
+  #hostOf(record: TabRecord): HostRecord {
+    const host = record.hostId !== null ? this.#hosts.get(record.hostId) : undefined;
+    if (!host || host.subscribers === 0) {
+      throw browserError('BROWSER_NO_HOST', `Browser tab ${record.state.tab} is not available right now: the desktop app is not connected`, { next: NEXT_NO_HOST });
+    }
+    return host;
   }
 
   /** 用户接管着的标签上，智能体的调用拿到的结果（不问宿主）。 */
@@ -868,12 +1021,9 @@ export class BrowserService {
 
   /** 在一个标签上派一条请求：托管它的宿主不在时 `BROWSER_NO_HOST`；进行中标签带 `busy`。 */
   async #onTab<O extends BrowserHostOp>(record: TabRecord, conversationId: Id, op: O, args: BrowserHostArgs<O>): Promise<BrowserHostResult<O>> {
-    const host = record.hostId !== null ? this.#hosts.get(record.hostId) : undefined;
     // 用户接管着：除了关标签（收尾），都不问宿主。
     if (record.userControl && op !== 'close') throw new UserControl();
-    if (!host || host.subscribers === 0) {
-      throw browserError('BROWSER_NO_HOST', `Browser tab ${record.state.tab} is not available right now: the desktop app is not connected`, { next: NEXT_NO_HOST });
-    }
+    const host = this.#hostOf(record);
     record.busy++;
     if (record.busy === 1) this.#publishTab(record);
     try {

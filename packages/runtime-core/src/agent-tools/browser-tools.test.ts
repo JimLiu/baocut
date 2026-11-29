@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { silentLogger } from '@baocut/harness';
-import { AGENT_MODES, decideApproval, type AgentMode, type RiskLevel } from '@baocut/protocol';
+import { silentLogger, unattendedMode } from '@baocut/harness';
+import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
+import { AGENT_MODES, decideApproval, type AgentMode, type BrowserElementFacts, type RiskLevel } from '@baocut/protocol';
 import { BrowserService } from '../browser/browser-service.ts';
 import { FakeBrowserHost } from '../browser/testing/fake-browser-host.ts';
 import { BrowserTools, browserRisk } from './browser-tools.ts';
+import { PAID_TOOLS } from './paid-calls.ts';
 import { ToolError } from './tool-catalog.ts';
-import type { ToolPrincipal, ToolScope } from './tool-scope.ts';
+import { confirmRisk, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 
 const agent = { kind: 'agent', conversationId: 'conv_a' } as unknown as ToolPrincipal;
 
@@ -24,15 +26,18 @@ describe('BrowserTools.dispatch', () => {
   afterEach(() => browser?.close());
 
   /** 像 ToolScope 那样按访问模式定：自动就放行，问就记下来并放行（当用户同意了），拒绝就抛。 */
-  const setup = (mode: AgentMode = 'auto', options: { enabled?: () => boolean; attach?: boolean } = {}) => {
+  const setup = (mode: AgentMode = 'auto', options: { enabled?: () => boolean; attach?: boolean; unattended?: boolean } = {}) => {
     browser = new BrowserService({ log: silentLogger, enabled: options.enabled ?? (() => true) });
     const host = new FakeBrowserHost(browser);
     if (options.attach !== false) host.attach();
     host.pages['https://example.com/'] = { title: 'Example', text: 'Hello' };
-    const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[] }> = [];
+    const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[]; summary?: string }> = [];
     const authorize = vi.fn((principal: ToolPrincipal, write: boolean) => ({ principal, write, mode }));
-    const confirm = vi.fn(async (_access: unknown, request: { tool: string; risk: RiskLevel; targets?: string[] }) => {
-      const verdict = decideApproval(mode, request.risk);
+    // 无人在场的回合：Harness 把模式降到不高于 auto（Bot 技术方案 §14.2），付费调用另升 `high`（`confirmRisk`）。
+    const effective = options.unattended ? unattendedMode(mode) : mode;
+    const confirm = vi.fn(async (_access: unknown, request: { tool: string; risk: RiskLevel; targets?: string[]; summary?: string }) => {
+      const risk = confirmRisk(request as never, options.unattended ? { role: 'thread', attended: false } : null);
+      const verdict = decideApproval(effective, risk);
       if (verdict === 'deny') throw new ToolError('PLAN_ONLY', 'denied');
       if (verdict === 'ask') {
         asked.push(request);
@@ -118,9 +123,163 @@ describe('BrowserTools.dispatch', () => {
     await expect(bare.dispatch('browser_tabs', {}, agent)).rejects.toMatchObject({ code: 'BROWSER_NO_HOST' });
   });
 
-  it('六个工具只在智能体的面上', () => {
+  it('七个工具只在智能体的面上', () => {
     const { tools } = setup();
-    expect(Object.keys(tools.definitions).sort()).toEqual(['browser_close', 'browser_open', 'browser_read', 'browser_screenshot', 'browser_snapshot', 'browser_tabs']);
+    expect(Object.keys(tools.definitions).sort()).toEqual([
+      'browser_act',
+      'browser_close',
+      'browser_open',
+      'browser_read',
+      'browser_screenshot',
+      'browser_snapshot',
+      'browser_tabs',
+    ]);
     for (const info of Object.values(tools.definitions)) expect(info.surfaces).toEqual(['agent']);
+  });
+});
+
+describe('browser_act', () => {
+  let browser: BrowserService;
+  afterEach(() => browser?.close());
+
+  const facts = (over: Partial<BrowserElementFacts>): BrowserElementFacts => ({
+    role: 'button',
+    name: '',
+    tag: 'button',
+    inForm: false,
+    submits: false,
+    editable: false,
+    sensitive: false,
+    disabled: false,
+    ...over,
+  });
+
+  const setup = async (mode: AgentMode = 'auto', options: { unattended?: boolean } = {}) => {
+    browser = new BrowserService({ log: silentLogger, enabled: () => true });
+    const host = new FakeBrowserHost(browser).attach();
+    host.elements = {
+      e1: facts({ role: 'link', name: 'Docs', tag: 'a', href: 'https://example.com/docs' }),
+      e2: facts({ name: 'Publish', submits: true, inForm: true, form: [
+        { name: 'Title', value: 'Hello world', sensitive: false },
+        { name: 'Password', value: '', sensitive: true },
+      ] }),
+      e3: facts({ role: 'textbox', name: 'Password', tag: 'input', type: 'password', editable: true, sensitive: true, inForm: true }),
+      e4: facts({ role: 'textbox', name: 'Search', tag: 'input', type: 'search', editable: true }),
+      e5: facts({ name: 'Next' }),
+    };
+    const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[]; summary: string }> = [];
+    const effective = options.unattended ? unattendedMode(mode) : mode;
+    let answer: 'approved' | 'declined' = 'approved';
+    const confirm = vi.fn(async (_access: unknown, request: { tool: string; risk: RiskLevel; targets?: string[]; summary: string }) => {
+      const risk = confirmRisk(request as never, options.unattended ? { role: 'thread', attended: false } : null);
+      const verdict = decideApproval(effective, risk);
+      if (verdict === 'deny') throw new ToolError('PLAN_ONLY', 'denied');
+      if (verdict === 'ask') {
+        asked.push(request);
+        if (answer === 'declined') throw new ToolError('APPROVAL_DENIED', 'declined');
+        return { mode: effective, risk, decidedBy: 'user' } as never;
+      }
+      return { mode: effective, risk, decidedBy: 'auto' } as never;
+    });
+    const tools = new BrowserTools({
+      browser: () => browser,
+      scope: { authorize: (principal: ToolPrincipal) => ({ principal }), confirm, saveRoot: () => process.cwd() } as unknown as ToolScope,
+    });
+    const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+    const act = (args: Record<string, unknown>) => tools.dispatch('browser_act', { tab: opened.tab, ...args }, agent) as Promise<Record<string, unknown>>;
+    return { tools, host, confirm, asked, tab: opened.tab, act, decline: () => (answer = 'declined') };
+  };
+
+  it('普通操作在 auto 下不问；提交类每次都问，摘要写站点、动作、目标与要交出去的字段（敏感字段只写名字）', async () => {
+    const { act, asked, host } = await setup('auto');
+    expect(await act({ kind: 'click', ref: 'e1' })).toMatchObject({ ok: true, target: { role: 'link', name: 'Docs' }, approval: { risk: 'command', decidedBy: 'auto' } });
+    await act({ kind: 'click', ref: 'e5' });
+    await act({ kind: 'type', ref: 'e4', text: 'baocut' });
+    await act({ kind: 'scroll', dy: 500 });
+    await act({ kind: 'navigate', url: 'https://example.com/search?q=baocut' });
+    expect(asked).toEqual([]);
+
+    const published = await act({ kind: 'click', ref: 'e2' });
+    expect(published).toMatchObject({ ok: true, approval: { risk: 'high', decidedBy: 'user' } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ tool: 'browser_act', risk: 'high', targets: ['https://example.com/search?q=baocut'] });
+    const sep = RcAgentTools.listSeparator().text;
+    expect(asked[0]!.summary).toBe(
+      RcAgentTools.browserActSends({
+        summary: RcAgentTools.browserActClick({ site: 'example.com', target: 'Publish' }),
+        fields: `Title: "Hello world"${sep}Password: •••`,
+      }).text,
+    );
+    // 一次同意只管这一个动作：同样的点击再问一次。
+    await act({ kind: 'click', ref: 'e2' });
+    expect(asked).toHaveLength(2);
+    await act({ kind: 'type', ref: 'e4', text: 'baocut', submit: true });
+    expect(asked).toHaveLength(3);
+    expect(asked[2]!.summary).toBe(RcAgentTools.browserActTypeSubmit({ site: 'example.com', target: 'Search', text: 'baocut' }).text);
+    await act({ kind: 'click', ref: 'e1', onDialog: 'accept' });
+    expect(asked[3]!.summary).toBe(RcAgentTools.browserActAcceptDialog({ summary: RcAgentTools.browserActClick({ site: 'example.com', target: 'Docs' }) }).text);
+    expect(host.ops().filter((op) => op === 'act')).toHaveLength(9);
+  });
+
+  it('敏感输入框：不生成审批、不发 act，带下一步', async () => {
+    const { act, confirm, host } = await setup('fullAccess');
+    const error = await act({ kind: 'type', ref: 'e3', text: 'hunter2' }).catch((e: unknown) => e as ToolError);
+    expect(error).toMatchObject({ code: 'BROWSER_SENSITIVE_FIELD', extra: { retryable: false, next: expect.stringContaining('Ask the user') } });
+    host.focused = host.elements.e3!;
+    await expect(act({ kind: 'press', key: 'a' })).rejects.toMatchObject({ code: 'BROWSER_SENSITIVE_FIELD' });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(host.ops()).not.toContain('act');
+  });
+
+  it('用户拒绝了：动作不做', async () => {
+    const { act, host, decline } = await setup('ask');
+    decline();
+    await expect(act({ kind: 'click', ref: 'e1' })).rejects.toMatchObject({ code: 'APPROVAL_DENIED' });
+    expect(host.ops()).not.toContain('act');
+  });
+
+  it('plan：打开与普通操作问，提交类拒绝', async () => {
+    const { act, asked, host } = await setup('plan');
+    await act({ kind: 'click', ref: 'e1' });
+    expect(asked).toMatchObject([{ risk: 'command' }]);
+    await expect(act({ kind: 'click', ref: 'e2' })).rejects.toMatchObject({ code: 'PLAN_ONLY' });
+    await expect(act({ kind: 'press', key: 'Enter', ref: 'e4' })).rejects.toMatchObject({ code: 'PLAN_ONLY' });
+    expect(host.ops().filter((op) => op === 'act')).toHaveLength(1);
+  });
+
+  it('fullAccess 不问；无人在场的回合里 fullAccess 降到 auto：普通操作照做，提交类要问', async () => {
+    const full = await setup('fullAccess');
+    await full.act({ kind: 'click', ref: 'e2' });
+    expect(full.asked).toEqual([]);
+    browser.close();
+
+    const unattended = await setup('fullAccess', { unattended: true });
+    await unattended.act({ kind: 'click', ref: 'e1' });
+    expect(unattended.asked).toEqual([]);
+    await unattended.act({ kind: 'click', ref: 'e2' });
+    expect(unattended.asked).toMatchObject([{ risk: 'high' }]);
+    // 操作页面不花钱：不在付费工具里，无人在场时不另升。
+    expect(PAID_TOOLS.has('browser_act')).toBe(false);
+  });
+
+  it('navigate 到不行的地址：问之前就拒绝，不问宿主', async () => {
+    const { act, confirm, host } = await setup('ask');
+    await expect(act({ kind: 'navigate', url: 'http://localhost:3000/' })).rejects.toMatchObject({ code: 'BROWSER_URL_BLOCKED' });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(host.ops().filter((op) => op === 'act' || op === 'facts')).toEqual([]);
+  });
+
+  it('按 kind 校验参数', () => {
+    const schema = new BrowserTools({ browser: () => null, scope: {} as ToolScope }).schemas.browser_act!;
+    const tab = 'web_x';
+    expect(schema.safeParse({ tab, kind: 'click', ref: 'e1' }).success).toBe(true);
+    expect(schema.safeParse({ tab, kind: 'click' }).success).toBe(false);
+    expect(schema.safeParse({ tab, kind: 'click', ref: 'e1', text: 'x' }).success).toBe(false);
+    expect(schema.safeParse({ tab, kind: 'type', ref: 'e1' }).success).toBe(false);
+    expect(schema.safeParse({ tab, kind: 'scroll', dy: 100 }).success).toBe(true);
+    expect(schema.safeParse({ tab, kind: 'wait' }).success).toBe(false);
+    expect(schema.safeParse({ tab, kind: 'wait', ms: 500 }).success).toBe(true);
+    expect(schema.safeParse({ tab, kind: 'back', snapshot: true, onDialog: 'accept' }).success).toBe(true);
+    expect(schema.safeParse({ tab, kind: 'drag', ref: 'e1' }).success).toBe(false);
   });
 });

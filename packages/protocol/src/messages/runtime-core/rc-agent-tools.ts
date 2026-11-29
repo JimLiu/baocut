@@ -256,6 +256,23 @@ const en = {
   browserReadSummary: (p: { url: string }) => `Read the web page ${p.url}`,
   browserReadManySummary: (p: { count: number; hosts: string }) => `Read ${p.count} web pages on ${p.hosts}`,
   browserOpenSummary: (p: { url: string }) => `Open ${p.url} in the built-in browser`,
+  browserActClick: (p: { site: string; target: string }) => `Click “${p.target}” on ${p.site}`,
+  browserActDoubleClick: (p: { site: string; target: string }) => `Double-click “${p.target}” on ${p.site}`,
+  browserActType: (p: { site: string; target: string; text: string }) => `Type “${p.text}” into “${p.target}” on ${p.site}`,
+  browserActTypeSubmit: (p: { site: string; target: string; text: string }) => `Type “${p.text}” into “${p.target}” on ${p.site} and press Enter`,
+  browserActFill: (p: { site: string; target: string; text: string }) => `Fill “${p.target}” with “${p.text}” on ${p.site}`,
+  browserActSelect: (p: { site: string; target: string; values: string }) => `Choose “${p.values}” in “${p.target}” on ${p.site}`,
+  browserActPress: (p: { site: string; key: string }) => `Press ${p.key} on ${p.site}`,
+  browserActPressIn: (p: { site: string; key: string; target: string }) => `Press ${p.key} in “${p.target}” on ${p.site}`,
+  browserActHover: (p: { site: string; target: string }) => `Point at “${p.target}” on ${p.site}`,
+  browserActScroll: (p: { site: string }) => `Scroll the page on ${p.site}`,
+  browserActNavigate: (p: { site: string; url: string }) => `Go from ${p.site} to ${p.url} in the same tab`,
+  browserActBack: (p: { site: string }) => `Go back a page on ${p.site}`,
+  browserActForward: (p: { site: string }) => `Go forward a page on ${p.site}`,
+  browserActReload: (p: { site: string }) => `Reload the page on ${p.site}`,
+  browserActWait: (p: { site: string }) => `Wait for the page on ${p.site}`,
+  browserActSends: (p: { summary: string; fields: string }) => `${p.summary}. This sends: ${p.fields}`,
+  browserActAcceptDialog: (p: { summary: string }) => `${p.summary}, and accept the confirmation the page asks for`,
 };
 
 export type RcAgentToolsMessages = typeof en;

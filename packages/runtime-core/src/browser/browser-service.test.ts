@@ -637,4 +637,110 @@ describe('BrowserService', () => {
       expect(await other).toMatchObject({ pages: [{ text: 'still here' }] });
     });
   });
+
+  describe('操作页面', () => {
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const link = { role: 'link', name: 'Docs', tag: 'a', href: 'https://example.com/docs', inForm: false, submits: false, editable: false, sensitive: false, disabled: false };
+    const allow = async () => {};
+
+    it('先要事实、分级、问，再做；结果带目标、对话框；snapshot 一起回，快照失败不让动作失败', async () => {
+      host.attach();
+      host.elements = { e1: link };
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      const plans: unknown[] = [];
+      host.handlers.act = () => ({ url: 'https://example.com/docs', title: 'Docs', dialogs: [{ type: 'confirm', message: 'Leave?', handled: 'dismissed' }] });
+      const result = await browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' }, snapshot: true }, async (plan) => {
+        plans.push(plan);
+      });
+      expect(plans).toMatchObject([{ tab: opened.tab, site: 'example.com', risk: 'command', reason: 'control', facts: { name: 'Docs' } }]);
+      expect(host.ops().slice(-3)).toEqual(['facts', 'act', 'snapshot']);
+      expect(result).toMatchObject({
+        ok: true,
+        url: 'https://example.com/docs',
+        target: { role: 'link', name: 'Docs' },
+        dialogs: [{ type: 'confirm', handled: 'dismissed' }],
+        snapshot: { text: '- link "Next" [ref=e1]' },
+        source: { kind: 'web', url: 'https://example.com/docs' },
+      });
+
+      host.handlers.snapshot = () => ({ error: { code: 'BROWSER_TIMEOUT', message: 'slow' } });
+      const partial = await browser.act('conv_a', { tab: opened.tab, action: { kind: 'scroll', dy: 300 }, snapshot: true }, allow);
+      expect(partial).toMatchObject({ ok: true, snapshotError: { code: 'BROWSER_TIMEOUT', retryable: true } });
+      expect(partial).not.toHaveProperty('snapshot');
+    });
+
+    it('问不过：动作不做', async () => {
+      host.attach();
+      host.elements = { e1: link };
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      const denied = new ToolError('APPROVAL_DENIED', 'no');
+      await expect(browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, async () => Promise.reject(denied))).rejects.toBe(denied);
+      expect(host.ops()).not.toContain('act');
+    });
+
+    it('页面挡住：ok 为 false 带 barrier；要登录时动作照算做了', async () => {
+      host.attach();
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      host.handlers.act = () => ({ url: 'https://example.com/', title: 'Check', barrier: 'human-verification' });
+      expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'reload' }, snapshot: true }, allow)).toMatchObject({ ok: false, barrier: 'human-verification' });
+      expect(host.ops()).not.toContain('snapshot');
+      host.handlers.act = () => ({ url: 'https://example.com/login', title: 'Sign in', barrier: 'login' });
+      expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'back' } }, allow)).toMatchObject({ ok: true, barrier: 'login' });
+    });
+
+    it('宿主的错误带下一步；看不到的标签、不认 act 的旧宿主在问之前就失败', async () => {
+      host.capabilities = ['open', 'read', 'snapshot', 'screenshot', 'close'];
+      host.attach();
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      const asked = vi.fn(allow);
+      expect((await rejection(browser.act('conv_a', { tab: opened.tab, action: { kind: 'reload' } }, asked))).code).toBe('BROWSER_FAILED');
+      expect((await rejection(browser.act('conv_b', { tab: opened.tab, action: { kind: 'reload' } }, asked))).code).toBe('BROWSER_TAB_NOT_FOUND');
+      expect(asked).not.toHaveBeenCalled();
+
+      host.capabilities = ['open', 'read', 'snapshot', 'screenshot', 'close', 'facts', 'act'];
+      host.attach();
+      const stale = await rejection(browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e9' } }, asked));
+      expect(stale).toMatchObject({ code: 'BROWSER_REF_STALE', extra: { retryable: false, next: expect.stringContaining('browser_snapshot') } });
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('navigate 的地址先查（去掉账号密码），不行的不问宿主', async () => {
+      host.attach();
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      const before = host.requests.length;
+      expect((await rejection(browser.act('conv_a', { tab: opened.tab, action: { kind: 'navigate', url: 'file:///etc/passwd' } }, allow))).code).toBe('BROWSER_URL_BLOCKED');
+      expect(host.requests.length).toBe(before);
+      await browser.act('conv_a', { tab: opened.tab, action: { kind: 'navigate', url: 'https://me:pw@example.org/' } }, allow);
+      expect(host.requests.at(-1)!.args).toMatchObject({ action: { kind: 'navigate', url: 'https://example.org/' } });
+      expect(browser.tabs('conv_a').tabs[0]).toMatchObject({ url: 'https://example.org/' });
+    });
+
+    it('接管：之后的操作不问宿主；问用户时被接管，动作不做；做到一半被接管，带 user-control 回来', async () => {
+      host.attach();
+      host.elements = { e1: link };
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+
+      // 等用户同意的时候用户接管了。
+      const waiting = browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, async () => {
+        browser.takeover(opened.tab);
+      });
+      expect(await waiting).toMatchObject({ ok: false, barrier: 'user-control', target: { name: 'Docs' } });
+      expect(host.ops()).not.toContain('act');
+
+      // 接管着：facts 也不问。
+      const before = host.requests.length;
+      expect(await browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, allow)).toMatchObject({ ok: false, barrier: 'user-control' });
+      expect(host.requests.length).toBe(before);
+
+      // 交还之后，做到一半被接管：宿主收到 cancel。
+      browser.handback(opened.tab);
+      host.handlers.act = () => 'hang';
+      const running = browser.act('conv_a', { tab: opened.tab, action: { kind: 'click', ref: 'e1' } }, allow);
+      for (let i = 0; i < 10 && !host.ops().includes('act'); i++) await tick();
+      const request = host.requests.find((r) => r.op === 'act')!;
+      browser.takeover(opened.tab);
+      expect(await running).toMatchObject({ ok: false, barrier: 'user-control' });
+      expect(host.cancelled).toContain(request.id);
+    });
+  });
 });

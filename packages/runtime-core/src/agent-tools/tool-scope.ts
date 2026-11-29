@@ -249,6 +249,8 @@ export const TOOL_RISK: Readonly<Record<string, RiskLevel>> = {
   browser_snapshot: 'read',
   browser_screenshot: 'read',
   browser_close: 'read',
+  // 按动作与元素事实在调用时分级（`browser/action-risk.ts`）：普通操作 `command`，提交类 `high`。这里是目录里显示的默认。
+  browser_act: 'command',
 };
 
 export function toolRisk(request: ToolConfirmation): RiskLevel {
