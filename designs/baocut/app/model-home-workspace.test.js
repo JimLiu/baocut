@@ -198,3 +198,11 @@ test('a start page is replaced in place by the page it creates', () => {
   // A missing key falls back to opening the tab.
   assert.deepEqual(W.replace({tabs:[other], active:'web:b'}, 'web:x', page), {tabs:[other, page], active:'file:p'});
 });
+test('a link that opens a new tab puts the web tab right after its tab and selects it', () => {
+  const state = W.open(W.open(W.open(W.empty(), web), file), movie);
+  const opened = {key: 'web:w2', kind: 'web', id: 'w2', url: 'https://example.com/b'};
+  const next = W.insertAfter({...state, active: web.key}, web.key, opened);
+  assert.deepEqual(next.tabs.map(t => t.key), [web.key, opened.key, file.key, movie.key]);
+  assert.equal(next.active, opened.key);
+  assert.deepEqual(W.insertAfter(W.empty(), 'web:gone', opened).tabs.map(t => t.key), [opened.key]);
+});

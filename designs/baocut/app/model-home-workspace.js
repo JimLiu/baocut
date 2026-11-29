@@ -40,6 +40,15 @@
     const s = state || empty();
     return s.tabs.some(t => t.key === item.key) ? s : {...s, tabs: [...s.tabs, item]};
   }
+  // A page that asks for a new tab (a `target="_blank"` link, docs/design/browser §7): the new web tab
+  // goes right after the tab it came from and is selected, the way a browser opens a link in a new tab.
+  function insertAfter(state, afterKey, item) {
+    const s = state || empty();
+    const tabs = s.tabs.filter(t => t.key !== item.key);
+    const at = tabs.findIndex(t => t.key === afterKey);
+    tabs.splice(at < 0 ? tabs.length : at + 1, 0, item);
+    return {tabs, active: item.key};
+  }
   // Swap a tab for another in the same slot (a new tab's start page turning into the
   // page it created), the way a browser replaces a tab in place.
   function replace(state, key, item) {
@@ -136,6 +145,6 @@
   // Which tab a wide → narrow switch selects: the conversation when it holds focus
   // or when no pane is showing; otherwise the visible pane stays.
   function narrowShowsConversation(focusInConversation, paneVisible) { return !!focusInConversation || !paneVisible; }
-  window.BC_HOME_WORKSPACE = {CONVERSATION, keyFor, carry, fullViewEntry, tabsButton, empty, fromRoute, safeUrl, open, add, replace, close, move, route, reconcile, title, dragTarget, dragOffsets,
+  window.BC_HOME_WORKSPACE = {CONVERSATION, keyFor, carry, fullViewEntry, tabsButton, empty, fromRoute, safeUrl, open, add, insertAfter, replace, close, move, route, reconcile, title, dragTarget, dragOffsets,
     NARROW_WIDTH, isNarrow, narrowShowsConversation, PANE_MIN_WIDTH, PANE_HIDE_WIDTH, resizeSplit};
 })();

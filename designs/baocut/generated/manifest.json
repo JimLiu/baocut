@@ -47,6 +47,7 @@
       "app/model-media-preview.js",
       "app/model-media-gif.js",
       "app/model-home-browser.js",
+      "app/model-web-notes.js",
       "app/model-nav.js",
       "app/browser-nav.js",
       "app/model-settings-nav.js",
@@ -452,6 +453,8 @@
       "app/editor.jsx",
       "app/home-workspace-store.jsx",
       "app/home-browser.jsx",
+      "app/web-notes.jsx",
+      "app/agent-browser-upload.jsx",
       "app/home-shell-chrome.jsx",
       "app/home-workspace.jsx",
       "app/file-tab-preview.jsx",
@@ -529,6 +532,7 @@
       "app/space-search.css",
       "app/home-artifact.css",
       "app/stage-notes.css",
+      "app/web-notes.css",
       "app/stage-markup.css",
       "app/spectrum.css",
       "app/video-versions.css",
@@ -543,9 +547,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=0985a10237c5",
-    "css": "generated/app.css?v=58caec06cb2f",
-    "bytes": 5266638
+    "js": "generated/app.js?v=f66dcc4727b4",
+    "css": "generated/app.css?v=9818c1c90c34",
+    "bytes": 5300487
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -823,9 +827,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=3f186f1dc9b6",
+    "js": "generated/web.js?v=54809eb8ff4b",
     "css": "generated/web.css?v=b7730d2721ed",
-    "bytes": 2911939
+    "bytes": 2925024
   },
   "components": {
     "file": "Components.html",

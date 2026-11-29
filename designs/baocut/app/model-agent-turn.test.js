@@ -33,6 +33,7 @@ test('toolStatus / nextToolStatus：fail 与 failed 同义，失败之后不再�
 test('stepMeta：非零退出码与耗时', () => {
   assert.deepEqual(T.stepMeta({exitCode: 1, took: '0.4s'}), ['退出码 1', '0.4s']);
   assert.deepEqual(T.stepMeta({exitCode: 0, took: '0.4s'}), ['0.4s']);
+  assert.deepEqual(T.stepMeta({downloads: [{path: '.baocut-out/browser/downloads/a.pdf'}], took: '1.2s'}), ['下载了 1 个文件', '1.2s']);
   assert.deepEqual(T.stepMeta({took: 2}), ['2s']);
   assert.deepEqual(T.stepMeta({}), []);
   // 子智能体走了几步：写在结构化事实之后、耗时之前

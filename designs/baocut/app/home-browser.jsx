@@ -2,7 +2,9 @@
    Keep the sandboxed iframe: native webview-only features need the desktop host. */
 (function () {
   const {useState, useRef, useEffect} = React;
-  const R = window.RSP, B = window.BC_HOME_BROWSER, W = window.BC_HOME_WORKSPACE;
+  const R = window.RSP, B = window.BC_HOME_BROWSER, W = window.BC_HOME_WORKSPACE, N = window.BC_WEB_NOTES;
+  // Prototype only: a demo tab can open in a given state so each state has its own URL (data.js `browserTabs[].demo`).
+  const SEEDS = {pick: {state: 'pick', selector: '.actions > button:nth-of-type(1)'}, card: {state: 'card', selector: 'main > p:nth-of-type(2)', note: '这句太长，拆成两句'}};
   function WorkspaceBrowser({item, active}) {
     const app = useApp();
     const root = useRef(null), field = useRef(null);
@@ -16,6 +18,13 @@
     const [findOpen, setFindOpen] = useState(false), [query, setQuery] = useState(''), [match, setMatch] = useState(0);
     const [device, setDevice] = useState(null);
     const [notice, setNotice] = useState('');
+    // docs/design/browser §9 网页标注: pick mode, and the draft (per conversation workspace) drawn as badges on this page.
+    const demoRef = useRef(null), first = useRef(true);
+    const [pick, setPick] = useState(!!SEEDS[item.demo]);
+    // §7 下载 / 弹窗: the user's own download (saved to the downloads folder) and a sign-in pop-up (a separate small window).
+    const [download, setDownload] = useState(item.demo === 'download' ? {name: '制作清单.pdf', state: 'done'} : null);
+    const [popup, setPopup] = useState(item.demo === 'popup');
+    const notes = (app.webNotes && app.webNotes[app.workspaceKey]) || [];
     const demo = B.demoPage(item.url);
     const shareItem = B.shareItem(item), agentStrip = B.strip(item);
     const found = B.matches(demo?.body || '', query);
@@ -24,8 +33,24 @@
       setAddress(item.url || ''); setInvalid(false); setEditing(false);
       setHistory(h => B.visit(h, item.url || ''));
       setStatus(B.demoPage(item.url) ? 'ready' : item.url ? 'loading' : 'idle');
-      setMatch(0); setNotice('');
+      setMatch(0);
+      if (first.current) { first.current = false; return; }
+      setNotice(''); setDownload(null); setPopup(false);
     }, [item.url, reload]);
+    const pickInfo = N.pickState(item, !!demo);
+    // The agent starts acting in this tab: pick mode ends, the draft stays.
+    useEffect(() => { if (!pickInfo.enabled) setPick(false); }, [pickInfo.enabled]);
+    useEffect(() => { if (!demo) setPick(false); }, [!!demo]);
+    const togglePick = on => {
+      if (on && pickInfo.demoOnly) { app.toast('原型里只能标注示例页面（guide.example）'); return; }
+      setPick(on); if (on) setFindOpen(false);
+    };
+    const startDownload = () => {
+      setDownload({name: '制作清单.pdf', state: 'progress'});
+      setTimeout(() => setDownload(d => d && d.state === 'progress' ? {...d, state: 'done'} : d), 900);
+    };
+    const shown = N.downloadNotice(download);
+    const here = N.badges(notes, item.url).length;
     useEffect(() => {
       if (status !== 'loading') return;
       const timer = setTimeout(() => setStatus('slow'), 15000);
@@ -71,6 +96,9 @@
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setInvalid(false); setAddress(item.url || ''); e.target.blur(); } }}
           isInvalid={invalid} UNSAFE_className={cx('home-browser__address', !editing && 'is-resting')} />
         <R.ActionButton type="submit" isDisabled={!address.trim()}>前往</R.ActionButton>
+        {/* 网页标注：和视频的「标记」同一个图标；智能体正在操作时不可用（下面那条横幅写着为什么，按「停止」后可以） */}
+        <Tip label={pick ? '退出标注 · Esc' : pickInfo.enabled ? pickInfo.tip : ''}><R.ToggleButton isQuiet isSelected={pick} isDisabled={!pickInfo.enabled} onChange={togglePick}
+          aria-label={pickInfo.enabled ? '标注' : `标注：${pickInfo.tip}`}><R.Icons.Comment /><R.Text>标注</R.Text></R.ToggleButton></Tip>
         <R.ActionButton isQuiet aria-label="在网页中查找" isDisabled={!item.url} onPress={() => setFindOpen(v => !v)}><R.Icons.Search /></R.ActionButton>
         <R.ActionButton isQuiet aria-label="设备预览" onPress={() => setDevice(d => d ? null : B.devices.phone)}><R.Icons.DeviceMultiscreen /></R.ActionButton>
         <R.MenuTrigger><R.ActionButton isQuiet aria-label="网页选项"><R.Icons.More /></R.ActionButton>
@@ -125,24 +153,45 @@
         <R.ActionButton isQuiet aria-label="下一个匹配" isDisabled={!found.length} onPress={() => findStep(1)}><R.Icons.ChevronRight /></R.ActionButton>
         <R.ActionButton isQuiet aria-label="关闭网页查找" onPress={() => setFindOpen(false)}><R.Icons.Close /></R.ActionButton>
       </div>}
+      {pick && <div className="home-browser__notice wnote-bar" role="status"><R.Icons.Comment /><span className="grow">点选页面上的元素，加进对话 · Esc 退出{here ? ` · 这个页面有 ${here} 条标注` : ''}</span>
+        <R.ActionButton size="S" onPress={() => setPick(false)}>完成</R.ActionButton></div>}
+      {shown && <div className="home-browser__notice" role="status">{download.state === 'progress' ? <R.ProgressCircle aria-label="正在下载" isIndeterminate size="S" /> : <R.Icons.Download />}<span className="grow">{shown.text}</span>
+        {shown.action && <R.ActionButton size="S" onPress={() => shown.action.id === 'reveal' ? app.toast(`演示：会在访达里选中「${download.name}」`) : startDownload()}>{shown.action.label}</R.ActionButton>}
+        <R.ActionButton isQuiet aria-label="关闭提示" onPress={() => setDownload(null)}><R.Icons.Close /></R.ActionButton></div>}
+      {popup && <div className="home-browser__notice" role="status"><R.Icons.User /><span className="grow">这个页面开了一个登录窗口：accounts.example</span>
+        <R.ActionButton size="S" onPress={() => app.toast('演示：会把登录窗口放到最前面')}>显示窗口</R.ActionButton></div>}
       {notice && <div className="home-browser__notice" role="status"><span className="grow">{notice}</span><R.ActionButton isQuiet aria-label="关闭提示" onPress={() => setNotice('')}><R.Icons.Close /></R.ActionButton></div>}
       {invalid && <p className="home-browser__error" role="alert">请输入 http / https 网址或搜索词；网址不能包含账号密码。</p>}
       {loading && <div className="home-browser__loading" role="status"><R.ProgressCircle aria-label="正在加载网页" isIndeterminate size="S" /><span>{status === 'slow' ? '网页加载较慢，可重试或在外部浏览器打开。' : '正在加载网页…'}</span></div>}
       <div className={cx('home-browser__viewport', device && 'home-browser__viewport--device')}>
         <div className="home-browser__surface" style={device ? {width: `${device.width}px`, height: `${device.height}px`} : undefined}>
-        {demo && !['stopped', 'error'].includes(status) ? <div className="home-browser__demo bc-scroll" style={{zoom: zoom / 100}}>
-          <p className="home-browser__demo-label">{demo.login ? '会员中心' : '制作指南'} · 浏览器交互演示</p><h1>{demo.title}</h1>
-          <div className="home-browser__demo-text">{highlight(demo.body, findOpen ? query : '', match)}</div>
-          {demo.login ? <div className="home-browser__login">
+        {demo && !['stopped', 'error'].includes(status) ? <div key={reload} ref={demoRef} className={cx('home-browser__demo bc-scroll wnote-host', pick && 'is-picking')} style={{zoom: zoom / 100}}>
+          {/* 可标注的元素带 `data-wn`（选择器）；S2 控件包一层，`data-wn-tag` 写它在页面里是什么 */}
+          <p className="home-browser__demo-label" data-wn="header > p">{demo.login ? '会员中心' : demo.upload ? '短片节' : '制作指南'} · 浏览器交互演示</p><h1 data-wn="main > h1">{demo.title}</h1>
+          <div className="home-browser__demo-text">{paragraphs(demo.body, findOpen ? query : '', match)}</div>
+          {demo.upload ? <div className="home-browser__login">
+            <R.TextField label="作品名称" defaultValue={item.demo === 'uploaded' ? '从素材到成片' : ''} />
+            <span data-wn="input[type=file]" data-wn-tag="input"><R.ActionButton><R.Icons.Upload /><R.Text>{item.demo === 'uploaded' ? '作品文件：从素材到成片.mp4、从素材到成片.srt' : '作品文件：选择文件'}</R.Text></R.ActionButton></span>
+            <R.Button variant="accent" onPress={() => setNotice('演示页面不会真的提交。')}>提交</R.Button>
+          </div> : demo.login ? <div className="home-browser__login">
             <R.TextField label="账号" />
             <R.TextField label="密码" type="password" />
-            <R.Button variant="accent" onPress={() => setNotice('演示页面不会真的登录。')}>登录</R.Button>
-          </div> : <R.Link onPress={() => navigate('https://guide.example' + demo.next)}>{demo.nextLabel}</R.Link>}
-          {demo.login ? null : <div className="home-browser__demo-actions">
-            <R.ActionButton onPress={() => setNotice('下载由系统浏览器处理；演示不会保存文件。')}>下载制作清单</R.ActionButton>
-            <R.ActionButton onPress={() => setNotice('已拦截网页弹窗。可复制地址或在外部浏览器打开。')}>查看弹窗处理</R.ActionButton>
-            <R.ActionButton onPress={() => setStatus('error')}>查看加载失败</R.ActionButton>
+            <span data-wn="form > button" data-wn-tag="button"><R.Button variant="accent" onPress={() => setNotice('演示页面不会真的登录。')}>登录</R.Button></span>
+            {/* §7 弹窗：带窗口特性的弹窗（第三方登录）开成单独的小窗口，标题是网站的主机名；每个标签最多一个 */}
+            <span className="home-browser__or">或者</span>
+            <span data-wn="form + button" data-wn-tag="button"><R.Button variant="secondary" onPress={() => setPopup(true)}>用 Example 账号登录</R.Button></span>
+          </div> : <div className="home-browser__links">
+            <span data-wn={`a[href="${demo.next}"]`} data-wn-tag="a"><R.Link onPress={() => navigate('https://guide.example' + demo.next)}>{demo.nextLabel}</R.Link></span>
+            {/* §7：`target="_blank"` 的链接开成新的网页标签，紧跟在这个标签后面并选中 */}
+            <span data-wn={`a[target="_blank"]`} data-wn-tag="a"><R.Link onPress={() => app.openWebTabAfter(item.key, 'https://guide.example' + demo.next)}>在新标签页打开</R.Link></span>
           </div>}
+          {demo.login || demo.upload ? null : <div className="home-browser__demo-actions">
+            <span data-wn=".actions > button:nth-of-type(1)" data-wn-tag="button"><R.ActionButton onPress={startDownload}>下载制作清单</R.ActionButton></span>
+            <span data-wn=".actions > button:nth-of-type(2)" data-wn-tag="button"><R.ActionButton onPress={() => setStatus('error')}>查看加载失败</R.ActionButton></span>
+          </div>}
+          {window.WebNotesLayer ? <window.WebNotesLayer hostRef={demoRef} item={item} notes={notes} pick={pick} seed={reload ? null : SEEDS[item.demo]}
+            onAdd={note => app.setWebNotes(app.workspaceKey, N.add(notes, note, 'wn' + Date.now()))}
+            onRemove={id => app.setWebNotes(app.workspaceKey, N.remove(notes, id))} onExit={() => setPick(false)} /> : null}
         </div> : item.url && !['stopped', 'error'].includes(status) ? <iframe key={item.url + ':' + reload} src={item.url} title={`网页：${item.url}`}
           style={{width: `${10000 / zoom}%`, height: `${10000 / zoom}%`, transform: `scale(${zoom / 100})`}}
           sandbox="allow-scripts allow-forms allow-popups" referrerPolicy="no-referrer" onLoad={() => setStatus('ready')} onError={() => setStatus('error')} />
@@ -151,6 +200,7 @@
             <p>{item.url ? B.displayUrl(item.url) : '输入网址或搜索词，在这里查看资料并继续对话。'}</p>
             {item.url ? <><R.ActionButton onPress={() => setReload(n => n + 1)}>重新加载</R.ActionButton><R.LinkButton href={item.url} target="_blank" rel="noopener noreferrer">在外部浏览器打开</R.LinkButton></> : <R.ActionButton onPress={focusAddress}>输入网址</R.ActionButton>}
           </div>}
+        {popup ? <SignInPopup onClose={() => setPopup(false)} onDone={() => { setPopup(false); setNotice('演示：登录完成后小窗口自己关上，会员中心按登录后的样子重新加载。'); }} /> : null}
         </div>
       </div>
       {item.url && <footer className="home-resource__path home-browser__footer"><span className="grow">部分网站限制内嵌浏览；前进和后退记录从地址栏打开的页面。</span>
@@ -181,11 +231,34 @@
       </section>
     </div>;
   }
-  function highlight(text, query, active) {
-    if (!query) return text;
-    const positions = B.matches(text, query), nodes = []; let from = 0;
-    positions.forEach((at, i) => { nodes.push(text.slice(from, at), <mark key={at} className={i === active ? 'is-active' : undefined}>{text.slice(at, at + query.length)}</mark>); from = at + query.length; });
-    nodes.push(text.slice(from)); return nodes;
+  /* 正文按空行分段，每段是一个可标注的 <p>；查找的高亮按整篇正文的位置算 */
+  function paragraphs(text, query, active) {
+    const positions = query ? B.matches(text, query) : [];
+    let offset = 0;
+    return text.split('\n\n').map((part, i) => {
+      const from = offset; offset += part.length + 2;
+      const nodes = []; let at = 0;
+      positions.forEach((p, k) => { if (p < from || p >= from + part.length) return; nodes.push(part.slice(at, p - from), <mark key={p} className={k === active ? 'is-active' : undefined}>{part.slice(p - from, p - from + query.length)}</mark>); at = p - from + query.length; });
+      nodes.push(part.slice(at));
+      return <p key={i} data-wn={`main > p:nth-of-type(${i + 1})`}>{nodes}</p>;
+    });
+  }
+  /* 第三方登录的弹窗（§7）：桌面版是一个单独的原生小窗口，标题是网站的主机名，和这个标签同一个分区。
+     原型开不了原生窗口，这里画一个静态的窗口框，盖在页面上面示意。 */
+  function SignInPopup({onClose, onDone}) {
+    return <div className="wpop" role="dialog" aria-label="登录窗口示意：accounts.example">
+      <p className="wpop__caption">示意：桌面版是一个单独的小窗口</p>
+      <div className="wpop__window">
+        <div className="wpop__title"><span className="wpop__lights" aria-hidden="true"><i /><i /><i /></span><span className="wpop__host"><R.Icons.Lock />accounts.example</span>
+          <R.ActionButton isQuiet size="XS" aria-label="关闭登录窗口" onPress={onClose}><R.Icons.Close /></R.ActionButton></div>
+        <div className="wpop__body">
+          <h2>登录 Example 账号</h2>
+          <p>members.example 想用你的 Example 账号登录。</p>
+          <R.TextField label="邮箱" />
+          <R.Button variant="accent" onPress={onDone}>继续</R.Button>
+        </div>
+      </div>
+    </div>;
   }
   Object.assign(window, {WorkspaceBrowser});
 })();

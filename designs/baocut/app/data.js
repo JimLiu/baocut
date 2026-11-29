@@ -2541,6 +2541,108 @@
          {id: 'm1', role: 'user', text: '我在右边开着那篇制作指南，你照着它检查一下我的分镜。', ...turnDone(12, 6)},
          {id: 'm2', role: 'assistant', text: '我还看不到你开的标签。在那个标签工具栏的「···」里选「交给智能体」，我就能读它；用完可以在同一个地方收回。'},
        ]},
+      /* 网页标注（docs/design/browser §9「网页标注」）：s64 选取中、s65 选中后问一句话、s66 草稿里三条（页面上三枚钮、输入框上三个标签）、
+         s67 发出去之后。`draftWebNotes` 是功能区里还没发的标注；标签的 `demo` 只在原型里用，让每个状态有自己的地址。 */
+      {id: 's64', title: '标几处制作指南给你改', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'idle', ago: 2,
+       browserTabs: [{id: 'bt64', url: 'https://guide.example/video', demo: 'pick'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '这页制作指南是我们自己的站，我标几处要改的地方给你。', ...turnDone(2, 4)},
+         {id: 'm2', role: 'assistant', text: '好。在标签工具栏点「标注」，点页面上的元素、说一句要改什么；标好了一起发给我。'},
+       ]},
+      {id: 's65', title: '标几处制作指南给你改（写一句）', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'idle', ago: 2,
+       browserTabs: [{id: 'bt65', url: 'https://guide.example/video', demo: 'card'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '这页制作指南是我们自己的站，我标几处要改的地方给你。', ...turnDone(2, 4)},
+         {id: 'm2', role: 'assistant', text: '好。在标签工具栏点「标注」，点页面上的元素、说一句要改什么；标好了一起发给我。'},
+       ]},
+      {id: 's66', title: '标几处制作指南给你改（草稿）', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'idle', ago: 2,
+       browserTabs: [{id: 'bt66', url: 'https://guide.example/video'}],
+       draftWebNotes: [
+         {id: 'wn66a', tab: 'bt66', url: 'https://guide.example/video', selector: 'main > h1', tag: 'h1', text: '视频制作指南', w: 412, h: 34, note: '标题改成「从素材到成片」'},
+         {id: 'wn66b', tab: 'bt66', url: 'https://guide.example/video', selector: 'main > p:nth-of-type(2)', tag: 'p', text: '先整理素材，再写分镜。每个镜头只表达一个重点，让画面与字幕互相补充。', w: 560, h: 58, note: '这句太长，拆成两句'},
+         {id: 'wn66c', tab: 'bt66', url: 'https://guide.example/video', selector: '.actions > button:nth-of-type(1)', tag: 'button', text: '下载制作清单', w: 112, h: 32, note: ''},
+       ],
+       messages: [
+         {id: 'm1', role: 'user', text: '这页制作指南是我们自己的站，我标几处要改的地方给你。', ...turnDone(2, 4)},
+         {id: 'm2', role: 'assistant', text: '好。在标签工具栏点「标注」，点页面上的元素、说一句要改什么；标好了一起发给我。'},
+       ]},
+      {id: 's67', title: '按网页标注改制作指南', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'done', ago: 1,
+       browserTabs: [{id: 'bt67', url: 'https://guide.example/video'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '这三处帮我改一下，按钮换成主色。', ...turnDone(1, 22),
+          webAnnotations: [
+            {id: 'wn67a', tab: 'bt67', url: 'https://guide.example/video', selector: 'main > h1', tag: 'h1', text: '视频制作指南', w: 412, h: 34, note: '标题改成「从素材到成片」'},
+            {id: 'wn67b', tab: 'bt67', url: 'https://guide.example/video', selector: 'main > p:nth-of-type(2)', tag: 'p', text: '先整理素材，再写分镜。每个镜头只表达一个重点，让画面与字幕互相补充。', w: 560, h: 58, note: '这句太长，拆成两句'},
+            {id: 'wn67c', tab: 'bt67', url: 'https://guide.example/video', selector: '.actions > button:nth-of-type(1)', tag: 'button', text: '下载制作清单', w: 112, h: 32, note: ''},
+          ]},
+         {id: 'm2', role: 'tool', tool: 'browser_screenshot', args: {tab: 'bt67', tabUrl: 'https://guide.example/video'}, status: 'done', took: '0.3s', out: '.baocut-out/browser/bt67/shot-1.jpg · 1280 × 800'},
+         {id: 'm3', role: 'tool', cmd: 'rg -n "视频制作指南" site/', kind: 'search', summary: 'site/', status: 'done', took: '0.1s', out: 'site/video.html:12:  <h1>视频制作指南</h1>'},
+         {id: 'm4', role: 'assistant', text: '三处都找到了，在 `site/video.html`：\n\n1. 标题「视频制作指南」：改成「从素材到成片」。\n2. 第二段：拆成「先整理素材，再写分镜。」和「每个镜头只表达一个重点，让画面与字幕互相补充。」两句。\n3. 按钮「下载制作清单」：没写说明，按你消息里说的换成主色。\n\n要我直接改源文件吗？改完重新加载这个标签给你看。'},
+       ]},
+      /* 智能体在用的标签上标注：s68 三个标签——智能体正在操作（「标注」不可用）、你接管了（可以标）、交给智能体但它没在动（可以标） */
+      {id: 's68', title: '在三个标签里查字幕规范', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'running', ago: 0,
+       browserTabs: [
+         {id: 'bt68a', url: 'https://guide.example/video', owner: 'agent', busy: true},
+         {id: 'bt68b', url: 'https://guide.example/subtitles', owner: 'agent', control: 'user'},
+         {id: 'bt68c', url: 'https://guide.example/subtitles', shared: true},
+       ],
+       messages: [
+         {id: 'm1', role: 'user', text: '把制作指南和字幕交付两页里讲字幕的地方都找出来。', ...turnLive(30)},
+         {id: 'm2', role: 'tool', tool: 'browser_open', args: {url: 'https://guide.example/video', tab: 'bt68a'}, status: 'done', took: '1.0s', out: '视频制作指南'},
+         {id: 'm3', role: 'tool', tool: 'browser_act', args: {kind: 'scroll', tab: 'bt68a', tabUrl: 'https://guide.example/video'}, status: 'run'},
+       ]},
+      /* 用户自己在网页标签里点的下载（§7「下载」）与 `target="_blank"` 的链接（开成紧跟着的新标签） */
+      {id: 's69', title: '下载制作清单', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'idle', ago: 4,
+       browserTabs: [{id: 'bt69a', url: 'https://guide.example/video', demo: 'download'}, {id: 'bt69b', url: 'https://members.example/courses'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '制作指南页面上有个清单可以下载，我自己点了。', ...turnDone(4, 3)},
+         {id: 'm2', role: 'assistant', text: '下载的文件在「下载」文件夹里。要我对照清单检查分镜的话，把文件拖进来就行。'},
+       ]},
+      /* 第三方登录的弹窗（§7）：单独的小窗口，标题是网站的主机名 */
+      {id: 's70', title: '用 Example 账号登录会员中心', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'idle', ago: 6,
+       browserTabs: [{id: 'bt70', url: 'https://members.example/courses', demo: 'popup'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '会员中心我用 Example 账号登录。', ...turnDone(6, 3)},
+         {id: 'm2', role: 'assistant', text: '好，登录窗口里的账号你自己填，我不碰。登录好了说一声，我接着看课程。'},
+       ]},
+      /* 智能体上传（§7「上传」，一律 high）：s71 等你批准，s72 传完了、又顺带下载了一个回执 */
+      {id: 's71', title: '把成片交到短片节投稿页', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'waiting', ago: 0,
+       browserTabs: [{id: 'bt71', url: 'https://festival.example/submit', owner: 'agent'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '把成片和字幕交到 festival.example 的投稿页，作品名填「从素材到成片」。先别点提交。', ...turnLive(25)},
+         {id: 'm2', role: 'tool', tool: 'browser_open', args: {url: 'https://festival.example/submit', tab: 'bt71'}, status: 'done', took: '1.2s', out: '提交参赛作品 · 页面上有一个文件输入框'},
+         {id: 'm3', role: 'tool', tool: 'browser_act', args: {kind: 'fill', target: '作品名称', tab: 'bt71', tabUrl: 'https://festival.example/submit'}, status: 'done', took: '0.4s'},
+         {id: 'm4', role: 'permission', browser: true, state: 'pending',
+          args: {kind: 'upload', tab: 'bt71', tabUrl: 'https://festival.example/submit', target: '作品文件', paths: ['成片/从素材到成片.mp4', '成片/从素材到成片.srt']},
+          why: '投稿页要成片和字幕两个文件；都在这条会话的工作目录里。',
+          after: [
+            {role: 'tool', tool: 'browser_act', args: {kind: 'upload', target: '作品文件', tab: 'bt71', tabUrl: 'https://festival.example/submit', paths: ['成片/从素材到成片.mp4', '成片/从素材到成片.srt']}, status: 'done', took: '2.1s', out: '已选 2 个文件'},
+            {role: 'assistant', text: '两个文件都传上去了。「提交」我没点：提交会把投稿发出去，要提交的话跟我说，我会再问你一次。'},
+          ]},
+       ]},
+      {id: 's72', title: '把成片交到短片节投稿页（传完了）', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'done', ago: 9,
+       browserTabs: [{id: 'bt72', url: 'https://festival.example/submit', owner: 'agent', demo: 'uploaded'}],
+       messages: [
+         {id: 'm1', role: 'user', text: '把成片和字幕交到 festival.example 的投稿页，作品名填「从素材到成片」，再把投稿须知下载下来。', ...turnDone(9, 41)},
+         {id: 'm2', role: 'tool', tool: 'browser_open', args: {url: 'https://festival.example/submit', tab: 'bt72'}, status: 'done', took: '1.2s', out: '提交参赛作品 · 页面上有一个文件输入框'},
+         {id: 'm3', role: 'tool', tool: 'browser_act', args: {kind: 'fill', target: '作品名称', tab: 'bt72', tabUrl: 'https://festival.example/submit'}, status: 'done', took: '0.4s'},
+         {id: 'm4', role: 'permission', browser: true, state: 'allowed',
+          args: {kind: 'upload', tab: 'bt72', tabUrl: 'https://festival.example/submit', target: '作品文件', paths: ['成片/从素材到成片.mp4', '成片/从素材到成片.srt']}},
+         {id: 'm5', role: 'tool', tool: 'browser_act', args: {kind: 'upload', target: '作品文件', tab: 'bt72', tabUrl: 'https://festival.example/submit', paths: ['成片/从素材到成片.mp4', '成片/从素材到成片.srt']}, status: 'done', took: '2.1s', out: '已选 2 个文件'},
+         {id: 'm6', role: 'tool', tool: 'browser_act', args: {kind: 'click', target: '下载投稿须知', tab: 'bt72', tabUrl: 'https://festival.example/submit'}, status: 'done', took: '1.6s',
+          downloads: [{path: '.baocut-out/browser/downloads/投稿须知.pdf', bytes: 182000}], out: '下载了 .baocut-out/browser/downloads/投稿须知.pdf（178 KB）'},
+         {id: 'm7', role: 'tool', tool: 'downloads_save', args: {name: '投稿须知.pdf', path: '.baocut-out/browser/downloads/投稿须知.pdf'}, status: 'done', took: '0.1s', out: '~/Downloads/投稿须知.pdf'},
+         {id: 'm8', role: 'assistant', text: '成片和字幕都传上去了，作品名填好了，「提交」没点。投稿须知我放进了你的「下载」文件夹：成片要 1080p 以上，字幕要 SRT，和我们传的一致。'},
+       ]},
       /* 已归档的会话（product-design §3.1：归档只影响列表显示）：不进侧栏，在 Home ›「已归档会话」页里恢复或删除。
          archivedAgo：多少分钟前归档的 */
       {id: 's40', title: '片头动画的三个方案先各做一版', project: 'p1', harness: 'claude', model: 'sonnet', effort: 'mid',

@@ -9,6 +9,9 @@
     const [mediaBook, setMediaBook] = React.useState({});
     const [views, setViews] = React.useState({});
     const [fileTitleBook, setFileTitles] = React.useState({});
+    // 网页标注的草稿（docs/design/browser §9）：按会话的功能区挂着，随下一条消息发出。演示会话可以带 `draftWebNotes`。
+    const [webNotes, setWebNoteBook] = React.useState(() => Object.fromEntries((window.BC_DATA.agent.sessions || []).filter(s => s.draftWebNotes).map(s => [s.id, s.draftWebNotes])));
+    const setWebNotes = (key, notes) => setWebNoteBook(previous => ({...previous, [key]: notes || []}));
     const remembered = React.useRef({});
     const current = W.reconcile(book, app.route);
     React.useEffect(() => { if (current !== book) setBook(current); }, [current, book]);
@@ -240,12 +243,23 @@
         });
       });
     }, [sid]);
+    // A `target="_blank"` link in a web tab (docs/design/browser §7): a new web tab right after it, selected.
+    const openWebTabAfter = (afterKey, url) => {
+      const item = {key: '', kind: 'web', id: crypto.randomUUID(), url};
+      item.key = 'web:' + item.id;
+      setBook(previous => {
+        const synced = W.reconcile(previous, app.route);
+        return {...synced, [sid]: W.insertAfter(synced[sid] || W.empty(), afterKey, item)};
+      });
+      app.go(W.route(sid, item));
+    };
     const moveWorkspaceTab = (key, targetKey, after) => setBook(previous => {
       const synced = W.reconcile(previous, app.route);
       return {...synced, [sid]: W.move(synced[sid] || W.empty(), key, targetKey, after)};
     });
     return {workspaceKey: sid, workspaceSessionId, workspaceSingle, showWorkspaceTab, finishDraftWorkspace, openAgent, createWorkspacePage, browseWorkspaceFiles, workspaceAttachments, openWorkspaceAttachment, workspaceMediaState, updateWorkspaceMediaState, workspaceFileTitles, setWorkspaceFileTitle, workspace, workspaceVisible, workspaceFull, workspaceNarrow, workspaceConversation, workspaceRef, showConversation,
       workspaceWidth, workspaceDockW, resizeWorkspace, toggleWorkspace, toggleWorkspaceFull,
+      webNotes, setWebNotes, openWebTabAfter,
       shareWorkspaceTab, revokeWorkspaceTab, stopAgentInTab, resumeAgentInTab, showBrowserTab,
       selectWorkspaceTab, closeWorkspaceTab, moveWorkspaceTab, openWorkspaceFile, openWorkspaceArtifact, openWorkspaceBrowser, openMovie, openMovieBeside};
   }

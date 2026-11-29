@@ -32,6 +32,8 @@
     return <div className="amsg amsg--user" data-role="user" data-find-id={m.id}>
       {m.reference && window.ComposerRefToken ? <div className="bc-ai-sent-attachments" style={{marginBottom: 0}} aria-label="引用的 Space 条目"><window.ComposerRefToken reference={m.reference} /></div> : null}
       {m.videoAnnotations?.length && window.VideoNotesToken ? <div className="bc-ai-sent-attachments" style={{marginBottom: 0}} aria-label="视频标注"><window.VideoNotesToken notes={m.videoAnnotations} /></div> : null}
+      {m.webAnnotations?.length && window.WebNoteTokens ? <div className="bc-ai-sent-attachments" style={{marginBottom: 0}} aria-label="网页标注"><window.WebNoteTokens notes={m.webAnnotations} sent /></div> : null}
+      {m.webAnnotations?.length && window.WebNoteShots ? <window.WebNoteShots notes={m.webAnnotations} /> : null}
       <A.UserMessage>
       {!!m.attachments?.length && <div className="bc-ai-sent-attachments" aria-label="已发送的文件">
         {m.attachments.map((a, i) => <BCAction key={a.id || i} className="bc-ai-sent-file" aria-label={`打开附件：${a.name}`} onClick={() => setPreview(a)}>
@@ -162,6 +164,7 @@
     if (m.role === 'work') return <WorkMsg m={m} live={sess.status === 'running'} className="awork--row" />;
     if (m.role === 'assistant') return <AssistantMsg m={m} live={sess.status === 'running'} sess={sess} />;
     if (m.role === 'tool') return <AgentToolSteps items={[m]} />;
+    if (m.role === 'permission' && m.browser && window.AgentBrowserPermission) return <window.AgentBrowserPermission m={m} sid={sess.id} />;
     if (m.role === 'permission') return <PermissionMsg m={m} sid={sess.id} />;
     if (m.role === 'question') return <window.AgentQuestionMsg m={m} sid={sess.id} />;
     if (m.role === 'plan') return <window.AgentPlanMsg m={m} sid={sess.id} />;
@@ -300,14 +303,18 @@
     /* 编辑器预览画面上加进来的标注（product-design §3.2.3「视频标注」）：按会话的视频挂在 store 上，随下一条消息发出，发之前可以逐条去掉。
        作品页面上的评论不经过输入框，直接回到拥有作品的会话（docs/design/artifacts §4） */
     const videoNotes = (sess.project && app.videoNotes[sess.project]) || [];
-    const notesCount = videoNotes.length;
+    /* 网页标注（docs/design/browser §9；web-notes.jsx）：按这条会话的功能区挂着，和视频标注一样随下一条消息发出 */
+    const webKey = app.workspaceKey && (app.workspaceKey === sess.id || String(app.workspaceKey).startsWith('draft:')) ? app.workspaceKey : sess.id;
+    const webNotes = (app.webNotes && app.webNotes[webKey]) || [];
+    const notesCount = videoNotes.length + webNotes.length;
     const send = () => {
       if (off || reading || busy || (!draft.trim() && !attachments.length && !reference && !notesCount)) return;
       const PB = window.BC_PROJECT_BRAND;
       const text = window.BC_AGENT_SKILLS.withSkill(draft.trim(), skill);
-      onSend(brandOff && PB && PB.layers(app.projectBrands, dirId).length ? PB.withoutBrand(text) : text, attachments, reference, videoNotes);
+      onSend(brandOff && PB && PB.layers(app.projectBrands, dirId).length ? PB.withoutBrand(text) : text, attachments, reference, videoNotes, webNotes);
       setDraft(''); setSkillId(null); setBrandOff(false);
       if (videoNotes.length) app.setVideoNotes(sess.project, []);
+      if (webNotes.length) app.setWebNotes(webKey, []);
       setAttachments([]); onPatch({draftAttachments: [], ...(reference ? {draftReference: null} : {})});
     };
     const completions = filter => {
@@ -373,6 +380,7 @@
             }} />
             {window.VideoNotesToken ? <window.VideoNotesToken notes={videoNotes} onClear={() => app.setVideoNotes(sess.project, [])}
               onRemove={id => app.setVideoNotes(sess.project, window.BC_STAGE_NOTES.remove(videoNotes, id))} /> : null}
+            {window.WebNoteTokens ? <window.WebNoteTokens notes={webNotes} onRemove={id => app.setWebNotes(webKey, window.BC_WEB_NOTES.remove(webNotes, id))} /> : null}
             <ComposerAttachments items={attachments} onRemove={i => {
               const all = attachments.filter((_, n) => n !== i); setAttachments(all); onPatch({draftAttachments: all});
             }} /></>} inputProps={{rows: compact ? 2 : 3, value: draft, disabled: off,
@@ -559,17 +567,17 @@
       app.patchSession(sess.id, next);
       /* 2026-10-01：选了写入目标的会话仍住在 Home——视频从消息卡片打开（第 110 轮「搬进项目编辑器」退场） */
     };
-    const send = (text, attachments = [], reference = null, videoNotes = []) => {
+    const send = (text, attachments = [], reference = null, videoNotes = [], webNotes = []) => {
       // product-design §5.1：Space 首条消息带当前视频卡，随后进入 Home 会话。
       const artifacts = videoCard && !cur.messages.length && cur.project ? [cur.project] : [];
       if (sess) {
-        app.sendAgent(sess.id, text, undefined, attachments, reference, artifacts, videoNotes);
+        app.sendAgent(sess.id, text, undefined, attachments, reference, artifacts, videoNotes, webNotes);
         if (onSent) onSent(sess);
         return;
       }
       const s = app.newSession({project: draftSess.project, dir: draftSess.dir, harness: draftSess.harness, model: draftSess.model,
         effort: draftSess.effort, mode: draftSess.mode});
-      app.sendAgent(s.id, text, s, attachments, reference, artifacts, videoNotes);
+      app.sendAgent(s.id, text, s, attachments, reference, artifacts, videoNotes, webNotes);
       if (onCreated) onCreated(s);
       if (onSent) onSent(s);
     };

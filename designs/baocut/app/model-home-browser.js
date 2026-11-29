@@ -41,6 +41,8 @@
       const u = new URL(url);
       // A page behind a sign-in (docs/design/browser §7 `barrier.login`): the form is the user's to fill.
       if (u.hostname === 'members.example') return {title: '登录会员中心', body: '登录后才能看到课程列表。', login: true};
+      // A form with a file input (§7 上传): the agent fills it with browser_act `upload`, always asked (`high`).
+      if (u.hostname === 'festival.example') return {title: '提交参赛作品', body: '填写作品名称，上传成片和字幕文件。提交后不能修改。', upload: true};
       if (u.hostname !== 'guide.example') return null;
       return u.pathname === '/subtitles'
         ? {title: '字幕与交付', body: '字幕要清楚，也要读得完。\n\n将字幕导出为 SRT，保留独立的文稿。检查字幕的起止时间，避免挡住画面里的重要内容。\n\n交付时同时保留可编辑视频与成片。', next: '/video', nextLabel: '返回视频制作'}
@@ -94,6 +96,9 @@
     if (t.owner) item.owner = t.owner;
     if (t.shared) item.shared = true;
     if (t.busy) item.busy = true;
+    if (t.control) item.control = t.control;
+    // Prototype only: a demo tab can open in a given state (`download`, `popup`, `pick`, `card`) so each state has its own URL.
+    if (t.demo) item.demo = t.demo;
     return item;
   }
   function seedBook(sessions) {

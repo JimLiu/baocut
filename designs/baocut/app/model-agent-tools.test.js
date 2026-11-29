@@ -98,4 +98,7 @@ test('内置浏览器的步骤行（docs/design/browser §5）：做完念「读
   assert.equal(T.describe('browser_act', {kind: 'click', target: '下一页'}).summary, '「下一页」');
   assert.equal(T.describe('browser_act', {kind: 'click', target: '下一页'}).label, '点了');
   assert.equal(T.describe('browser_act', {kind: 'fill', target: '标题'}).label, '输入了');
+  assert.equal(T.describe('browser_act', {kind: 'upload', target: '作品文件'}).label, '上传了');
+  assert.equal(T.describe('browser_act', {kind: 'upload', target: '作品文件'}, 'run').label, '正在上传');
+  assert.equal(T.describe('browser_act', {kind: 'upload', target: '作品文件'}).summary, '「作品文件」');
 });

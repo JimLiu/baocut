@@ -481,23 +481,24 @@
     /** 发一句话：写入 user 消息，按脚本推进。 */
     /* `reference`：输入框里的 Space 条目引用（product-design §4.7），随这条消息发出
        `videoAnnotations`：编辑器预览画面上加进草稿的标注（product-design §3.2.3「视频标注」），随这条消息记入会话 */
-    const sendAgent = useCallback((sid, text, fresh, attachments = [], reference = null, artifactIds = [], videoAnnotations = []) => {
+    const sendAgent = useCallback((sid, text, fresh, attachments = [], reference = null, artifactIds = [], videoAnnotations = [], webAnnotations = []) => {
       const t = String(text || '').trim();
-      if (!t && !attachments.length && !reference && !videoAnnotations.length) return;
+      if (!t && !attachments.length && !reference && !videoAnnotations.length && !webAnnotations.length) return;
       const sess = sessionsRef.current.find((x) => x.id === sid) || fresh;
       if (!sess) return;
-      const title = sess.title || AG.sessionTitle(t || attachments[0]?.name || (reference && reference.name) || (videoAnnotations.length ? '视频标注' : '图片'));
+      const title = sess.title || AG.sessionTitle(t || attachments[0]?.name || (reference && reference.name) || (videoAnnotations.length ? '视频标注' : webAnnotations.length ? '网页标注' : '图片'));
       /* 带着视频标注发出去：原型按标注模拟逐处修改（model-stage-notes.js）；以 `/artifacts` 开头的消息模拟做一份作品
          （docs/design/artifacts §6，model-home-artifacts.js）。这两个模块只在 App 入口 */
       const VN = window.BC_STAGE_NOTES, ART = window.BC_HOME_ARTIFACTS;
-      const plan = videoAnnotations.length && VN ? VN.replyPlan(videoAnnotations, (id) => (projects.find((p) => p.id === id) || {}).title || id)
+      const WN = window.BC_WEB_NOTES;
+      const plan = webAnnotations.length && WN ? WN.replyPlan(webAnnotations) : videoAnnotations.length && VN ? VN.replyPlan(videoAnnotations, (id) => (projects.find((p) => p.id === id) || {}).title || id)
         : ART && ART.isCommand(t) ? ART.replyPlan(t, sessionsRef.current) : agentSim.planFor(t, !!sess.project, sess);
       /* 只带标注、没写话时正文是固定的一句（原型只写中文） */
-      const said = t || (attachments.length || reference ? '' : videoAnnotations.length ? '请按这些视频标注修改。' : '');
+      const said = t || (attachments.length || reference ? '' : videoAnnotations.length ? '请按这些视频标注修改。' : webAnnotations.length ? WN.DEFAULT_TEXT : '');
       /* 提问卡或方案卡还在等：这句话就是回复（product-design §6.6），卡片记成「已在输入框回复」「已用消息回复」 */
       mapMsgs(sid, (ms) => ms.map((m) => ((m.role === 'question' || m.role === 'plan') && m.state === 'pending' ? {...m, state: 'byMessage'} : m)));
       appendMsg(sid, {role: 'user', text: said, attachments, ...(reference ? {reference} : {}),
-        ...(artifactIds.length ? {artifactIds} : {}), ...(videoAnnotations.length ? {videoAnnotations} : {}), startedAt: Date.now()});
+        ...(artifactIds.length ? {artifactIds} : {}), ...(videoAnnotations.length ? {videoAnnotations} : {}), ...(webAnnotations.length ? {webAnnotations} : {}), startedAt: Date.now()});
       patchSession(sid, {title, status: 'running', draft: '', activeModel: null});
       // 原型用 fixture 模拟 CLI 握手：只在回报模型后展示具体名字，目录默认不冒充运行值。
       const h = harnessList.find((item) => item.id === sess.harness);
@@ -574,6 +575,14 @@
       const msg = sess && sess.messages.find((m) => m.id === mid);
       if (!msg || msg.state !== 'pending') return;
       const o = opts || {};
+      /* 网页上的高风险操作（agent-browser-upload.jsx）：只管这一次，允许后接着放 `after` 里的步骤 */
+      if (msg.browser) {
+        patchMsg(sid, mid, {state: mode === 'deny' ? 'denied' : 'allowed'});
+        (mode === 'deny' ? [{role: 'assistant', text: '好，没有上传。文件还在原处，要换文件或者你自己传都行。'}] : msg.after || [])
+          .forEach((x, i) => later(sid, 300 + i * 600, () => appendMsg(sid, x)));
+        later(sid, 300 + (msg.after || [1]).length * 600, () => { endTurn(sid); patchSession(sid, {status: 'idle'}); });
+        return;
+      }
       if (mode === 'deny') {
         patchMsg(sid, mid, {state: 'denied', plan: null});
         appendMsg(sid, {role: 'assistant', text: '好，没有改任何文件。要换个做法，或者缩小范围再试？'});

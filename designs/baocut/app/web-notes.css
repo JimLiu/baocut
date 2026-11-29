@@ -1,0 +1,83 @@
+/* 网页标注（web-notes.jsx；docs/design/browser §9）与网页标签里的下载、登录小窗口（home-browser.jsx；§7）。
+   标注层是应用画在页面上面的一层：选取时的描框和信息行、选中后的小卡片、已进草稿的序号钮。钮的样子和视频标注同一套（stage-notes.css）。 */
+.wnote-host { position: relative; }
+.wnote-host.is-picking { cursor: crosshair; }
+.wnote-layer { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
+.wnote-pick { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: crosshair; }
+/* 指针下的元素：一圈蓝框，右上角上面一行标签名和尺寸（左上角留给序号钮；贴着顶边时放到框下面） */
+.wnote-hover { position: absolute; box-sizing: border-box; border: 2px solid var(--blue-900); border-radius: 4px; background: var(--blue-100); background: color-mix(in srgb, var(--blue-900) 8%, transparent); pointer-events: none; }
+.wnote-hover.is-chosen { border-style: solid; background: transparent; }
+.wnote-hover.is-flash { animation: wnote-flash 1.6s ease-out forwards; }
+@keyframes wnote-flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wnote-hover.is-flash { animation: none; } }
+.wnote-hover__info { position: absolute; right: -2px; bottom: 100%; margin-bottom: 4px; padding: 2px 6px; border-radius: 4px; background: var(--blue-900); color: var(--gray-25); font-size: 11px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wnote-hover__info.is-below { bottom: auto; top: 100%; margin: 4px 0 0; }
+/* 选中后问一句话的小卡片：落在元素下面（下面放不下就放上面） */
+.wnote-card { position: absolute; width: 320px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--gray-25); box-shadow: var(--sh-pop); pointer-events: auto; z-index: 3; }
+.wnote-card__name { margin: 0; font-size: 12px; color: var(--gray-700); overflow-wrap: anywhere; }
+.wnote-card > div { width: 100%; }
+.wnote-card__acts { display: flex; justify-content: flex-end; gap: 8px; }
+/* 已进草稿的标注：元素描一圈细框，左上角一枚序号钮 */
+.wnote-mark { position: absolute; box-sizing: border-box; border: 1px solid var(--blue-900); border-radius: 4px; pointer-events: none; }
+.wnote-badge { position: absolute; width: 0; height: 0; pointer-events: auto; z-index: 1; }
+.wnote-badge > button { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); min-width: 24px; height: 24px; border-radius: 999px;
+  background: var(--blue-900); color: var(--gray-25); font-weight: 700; box-shadow: 0 0 0 2px var(--gray-25); }
+.wnote-badge > button:hover { filter: brightness(0.85); }
+/* 选取模式的横条：在地址栏下面，和别的提示同一行样子 */
+.wnote-bar { --iconPrimary: currentColor; }
+.home-browser__notice > svg { flex: none; width: 16px; height: 16px; --iconPrimary: currentColor; }
+
+/* 输入框上方与已发送消息里的「网页标注 / 元素的名字」：一条一个，序号和页面上的钮一样 */
+.wnote-tokens { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; margin-bottom: 12px; }
+.wnote-tokens.is-sent { justify-content: flex-end; margin-bottom: 0; }
+.wnote-token { max-width: 100%; margin-bottom: 0; }
+.wnote-token .stnotes-token__open { min-width: 0; }
+.wnote-token__n { width: 16px; height: 16px; font-size: 10px; line-height: 16px; }
+.wnote-token__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wnote-pop { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.wnote-pop p { margin: 0; }
+.wnote-pop__said { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wnote-pop__none { font-size: 12px; color: var(--gray-600); }
+.wnote-pop__url { font-size: 12px; color: var(--gray-600); overflow-wrap: anywhere; }
+/* 元素截图的示意：浅底一块，按元素种类排字；右上角是界面画的序号 */
+.wnote-shot { position: relative; display: flex; align-items: center; box-sizing: border-box; overflow: hidden; border-radius: 4px; background: var(--gray-25); box-shadow: inset 0 0 0 1px var(--gray-200); color: var(--gray-900); }
+.wnote-shot--s { width: 96px; height: 40px; padding: 4px 6px; }
+.wnote-shot--m { width: 160px; height: 56px; padding: 6px 8px; }
+.wnote-shot--l { width: 100%; height: 72px; padding: 8px 12px; }
+.wnote-shot__el { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 10px; line-height: 1.4; }
+.wnote-shot--l .wnote-shot__el { font-size: 12px; }
+.wnote-shot__el.is-h1 { font-size: 12px; font-weight: 700; }
+.wnote-shot--l .wnote-shot__el.is-h1 { font-size: 16px; }
+.wnote-shot__el.is-a { color: var(--blue-900); text-decoration: underline; }
+.wnote-shot__el.is-button { padding: 2px 8px; border-radius: 8px; background: var(--gray-100); font-weight: 600; }
+.wnote-shot__n { position: absolute; right: 4px; top: 4px; min-width: 16px; height: 16px; border-radius: 999px; background: var(--blue-900); color: var(--gray-25); font-size: 10px; line-height: 16px; text-align: center; }
+.wnote-shots { justify-content: flex-end; margin-bottom: 0; }
+.wnote-shots > .bc-ai-sent-file { border-radius: 8px; background: var(--gray-75); font-size: 12px; color: var(--gray-800); }
+
+/* 示例页面上新加的链接一行与登录页的「或者」 */
+.home-browser__links { display: flex; flex-wrap: wrap; gap: 16px; }
+.home-browser__or { font-size: 12px; color: var(--gray-500); }
+.home-browser__demo-text p { margin: 0 0 16px; }
+
+/* 第三方登录的小窗口（示意）：桌面版是单独的原生窗口，标题是网站的主机名 */
+.wpop { position: absolute; right: 24px; top: 24px; z-index: 4; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.wpop__caption { margin: 0; padding: 2px 8px; border-radius: 4px; background: var(--gray-800); color: var(--gray-25); font-size: 11px; }
+.wpop__window { width: 360px; overflow: hidden; border-radius: 10px; background: var(--gray-25); box-shadow: var(--sh-pop), 0 0 0 1px var(--gray-300); }
+.wpop__title { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; background: var(--gray-75); border-bottom: 1px solid var(--gray-200); font-size: 12px; color: var(--gray-700); }
+.wpop__lights { display: inline-flex; gap: 6px; }
+.wpop__lights i { width: 12px; height: 12px; border-radius: 999px; background: var(--gray-300); }
+.wpop__host { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; --iconPrimary: var(--gray-600); }
+.wpop__host svg { width: 12px; height: 12px; }
+.wpop__body { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; }
+.wpop__body h2 { margin: 0; font-size: 16px; color: var(--gray-900); }
+.wpop__body p { margin: 0; font-size: 14px; color: var(--gray-700); }
+.wpop__body > div { width: 100%; }
+
+/* 上传的批准卡（agent-browser-upload.jsx）：站点、输入框、文件 */
+.wperm__facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 12px 0 0; font-size: 12px; }
+.wperm__facts dt { color: var(--orange-1000); }
+.wperm__facts dd { margin: 0; color: var(--gray-900); min-width: 0; }
+.wperm__facts ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.wperm__facts li { display: flex; flex-direction: column; }
+.wperm__facts small { color: var(--gray-600); font-size: 11px; overflow-wrap: anywhere; }
+.wperm .aperm__acts { align-items: center; }
