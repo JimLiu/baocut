@@ -40,6 +40,8 @@ export interface ToolDefinition {
   cliSwitches?: ReadonlyArray<CatalogCliSwitch>;
   /** 只给这些会话角色（Bot 技术方案 §10.1）；不写时所有角色都有。 */
   roles?: ReadonlyArray<ConversationRole>;
+  /** 某个面上换一份说明（同一个工具在终端、MCP 里行为不同时）；列出时换掉 `description`，这个字段本身不列出。 */
+  surfaceDescriptions?: Partial<Record<ToolSurface, string>>;
 }
 
 export interface ToolExample {
@@ -123,7 +125,9 @@ export class ToolCatalog {
         .filter((name) => this.#exposed(set, name))
         .map((name) => {
           const { $schema: _, ...inputSchema } = (set.inputSchemas?.[name] ?? z.toJSONSchema(set.schemas[name]!, { io: 'input' })) as Record<string, unknown>;
-          const info = set.definitions[name]!;
+          const { surfaceDescriptions, ...own } = set.definitions[name]!;
+          const surfaced = this.#view.surface ? surfaceDescriptions?.[this.#view.surface] : undefined;
+          const info: ToolInfo = surfaced ? { ...own, description: surfaced } : own;
           return { name, ...(this.#view.describe ? this.#view.describe(name, info) : info), inputSchema };
         }),
     );

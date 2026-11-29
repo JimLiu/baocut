@@ -37,6 +37,7 @@ import { TopicLog, type Logger, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import { framesDirectory } from '../agent-tools/video-frames.ts';
 import { actionNeedsFacts, isClipboardShortcut, gradeBrowserAction, type BrowserActionReason } from './action-risk.ts';
+import { collectDownloads, resolveUploadPaths, type BrowserDownloadResult } from './browser-files.ts';
 
 /**
  * 内置浏览器的 Runtime 一侧（docs/design/browser/browser-design.md §3、§4、§6、§10）：
@@ -98,6 +99,8 @@ export interface BrowserReadPage {
   error?: { code: string; message: string; retryable: boolean };
   /** 给 `tab` 读时是哪个标签。 */
   tab?: string;
+  /** `markdown`：`text` 是正文转成的 Markdown；没有是纯文本。 */
+  format?: 'markdown';
   source: WebSource;
 }
 
@@ -107,6 +110,8 @@ export interface BrowserReadArgs {
   tab?: string;
   offset?: number;
   maxChars?: number;
+  /** 用一个不带用户登录状态的临时标签读（命令行与 MCP 服务读页面时）。只用于给地址读。 */
+  anonymous?: boolean;
 }
 
 /** `browser_act` 的参数（工具已按 `kind` 校验过）。 */
@@ -115,6 +120,8 @@ export interface BrowserActArgs {
   action: BrowserAction;
   onDialog?: 'accept';
   snapshot?: boolean;
+  /** 会话工作目录：`upload` 的文件只能从这里来，引出的下载挪进这里的 `.baocut-out/browser/downloads/`。 */
+  workDir?: string;
 }
 
 /**
@@ -143,6 +150,8 @@ export interface BrowserActResult {
   dialogs?: BrowserDialogRecord[];
   /** 页面想另开窗口或标签的地址：没有打开，要看用 `navigate` 或 `browser_open`。 */
   popups?: string[];
+  /** 动作引出的下载：挪进了工作目录的给 `file`，没成的给 `error`。 */
+  downloads?: BrowserDownloadResult[];
   snapshot?: Record<string, unknown>;
   snapshotError?: { code: string; message: string; retryable: boolean };
   barrier?: BrowserBarrier;
@@ -592,7 +601,7 @@ export class BrowserService {
     const host = this.#pickHost();
     const raws = await Promise.all(
       checked.map((url) =>
-        this.#readEphemeral(host, conversationId, url).then(
+        this.#readEphemeral(host, conversationId, url, args.anonymous === true).then(
           (raw) => ({ ok: true as const, raw, url }),
           (error: unknown) => ({ ok: false as const, error, url }),
         ),
@@ -709,14 +718,15 @@ export class BrowserService {
   async act(conversationId: Id, args: BrowserActArgs, confirm: (plan: BrowserActPlan) => Promise<void>): Promise<BrowserActResult> {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, args.tab);
-    if (args.action.kind === 'upload') {
-      // 路径的核对在下一步加上；在那之前不交给宿主。
-      throw new ToolError('INVALID_ARGUMENT', 'upload is not available yet');
-    }
     if (args.action.kind === 'press' && isClipboardShortcut(args.action.key)) {
       throw new ToolError('INVALID_ARGUMENT', `Clipboard shortcuts (${args.action.key}) are not available in the built-in browser; use type or fill to enter text`);
     }
-    const action: BrowserAction = args.action.kind === 'navigate' ? { kind: 'navigate', url: this.checkUrl(args.action.url) } : args.action;
+    let action: BrowserAction = args.action.kind === 'navigate' ? { kind: 'navigate', url: this.checkUrl(args.action.url) } : args.action;
+    // 上传的文件在问宿主、问用户之前核对：查不过不生成审批。宿主拿到解开符号链接之后的绝对路径。
+    if (action.kind === 'upload') {
+      if (!args.workDir) throw new ToolError('FORBIDDEN', 'This conversation has no working directory to upload files from', { retryable: false });
+      action = { kind: 'upload', ref: action.ref, paths: await resolveUploadPaths(action.paths, args.workDir) };
+    }
     if (record.userControl) return this.#actControlled(record);
     const host = this.#hostOf(record);
     if (!host.capabilities.ops.includes('act') || !host.capabilities.ops.includes('facts')) {
@@ -731,6 +741,11 @@ export class BrowserService {
     } catch (error) {
       if (error instanceof UserControl) return this.#actControlled(record);
       throw error;
+    }
+    if (action.kind === 'upload' && (facts?.tag !== 'input' || facts.type !== 'file')) {
+      throw new ToolError('INVALID_ARGUMENT', `${action.ref} is not a file input; upload only sets files on <input type="file">`, {
+        next: 'Take a fresh snapshot and pick the file input (it may be hidden behind a styled button; look for a file or upload control).',
+      });
     }
     const grade = gradeBrowserAction(action, facts, args.onDialog);
     if ('refused' in grade) {
@@ -758,6 +773,7 @@ export class BrowserService {
       if (error instanceof UserControl) return { ...this.#actControlled(record), ...(target ? { target } : {}) };
       throw error;
     }
+    const downloads = done.downloads?.length ? await collectDownloads(done.downloads, args.workDir) : [];
     const result: BrowserActResult = {
       ok: !done.barrier || done.barrier === 'login',
       tab: record.state.tab,
@@ -766,6 +782,7 @@ export class BrowserService {
       ...(target ? { target } : {}),
       ...(done.dialogs?.length ? { dialogs: done.dialogs } : {}),
       ...(done.popups?.length ? { popups: done.popups } : {}),
+      ...(downloads.length ? { downloads } : {}),
       ...(done.barrier ? { barrier: done.barrier } : {}),
       source: { kind: 'web', url: done.url },
     };
@@ -989,11 +1006,17 @@ export class BrowserService {
   }
 
   /** 一个临时标签：占一个名额，打开、读、关掉；读失败也关，宿主断线时随宿主去掉。 */
-  async #readEphemeral(host: HostRecord, conversationId: Id, url: string): Promise<BrowserHostResult<'read'>> {
+  async #readEphemeral(host: HostRecord, conversationId: Id, url: string, anonymous: boolean): Promise<BrowserHostResult<'read'>> {
     const release = await this.#ephemeral.take();
     let tabId: string | null = null;
     try {
-      const opened = await this.#dispatch(host, conversationId, 'open', { url, owner: { agent: conversationId }, ephemeral: true, show: false });
+      const opened = await this.#dispatch(host, conversationId, 'open', {
+        url,
+        owner: { agent: conversationId },
+        ephemeral: true,
+        show: false,
+        ...(anonymous ? { anonymous: true } : {}),
+      });
       tabId = opened.tab.tab;
       const record = this.#upsertTab(host.id, { ...opened.tab, owner: { agent: conversationId } }, true);
       // 只有崩了的页面不读。要登录、人机验证时照样读：宿主看到页面上有密码框就报 login，页头侧栏的登录框也算，正文多半还在。
@@ -1031,6 +1054,7 @@ export class BrowserService {
       ...(end < wanted ? { capped: true } : {}),
       ...(raw.partial ? { partial: true } : {}),
       ...(raw.barrier ? { barrier: raw.barrier } : {}),
+      ...(raw.format === 'markdown' ? { format: 'markdown' as const } : {}),
       source: { kind: 'web', url: raw.url },
     };
   }

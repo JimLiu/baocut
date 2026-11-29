@@ -111,6 +111,7 @@ export const MCP_SERVICE_TOOL_NAMES: readonly McpServiceTool[] = [
   { name: 'library_list', title: '列出用户库', effect: 'query' },
   { name: 'library_show', title: '查看用户库条目', effect: 'query' },
   { name: 'download', title: '从链接下载', effect: 'job' },
+  { name: 'browser_read', title: 'Read web pages', effect: 'mutation' },
 ];
 // i18n-ignore-end
 /** 模型接口服务的默认端口（默认只监听回环，可开局域网访问），与 MCP 服务相邻。 */

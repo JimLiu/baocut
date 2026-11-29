@@ -766,4 +766,164 @@ describe('BrowserService', () => {
       expect(host.cancelled).toContain(request.id);
     });
   });
+
+  describe('上传与下载', () => {
+    const fileInput = { role: 'button', name: 'Cover image', tag: 'input', type: 'file', inForm: true, submits: false, editable: false, sensitive: false, disabled: false };
+    let work: string;
+    let outside: string;
+
+    beforeEach(async () => {
+      const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-browser-files-')));
+      work = path.join(base, 'work');
+      outside = path.join(base, 'outside');
+      await fs.mkdir(work);
+      await fs.mkdir(outside);
+    });
+
+    afterEach(async () => {
+      await fs.rm(path.dirname(work), { recursive: true, force: true });
+    });
+
+    async function openTab(): Promise<string> {
+      host.attach();
+      host.elements = { e1: fileInput, e2: { ...fileInput, tag: 'button', type: 'button' } };
+      return ((await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string }).tab;
+    }
+
+    it('上传：相对路径按工作目录解析，宿主拿到绝对路径；总是 high（reason upload）', async () => {
+      const tab = await openTab();
+      await fs.mkdir(path.join(work, 'img'));
+      await fs.writeFile(path.join(work, 'img', 'cover.png'), 'png');
+      await fs.writeFile(path.join(work, 'b.txt'), 'b');
+      const plans: { risk: string; reason: string; action: unknown }[] = [];
+      const result = await browser.act('conv_a', { tab, action: { kind: 'upload', ref: 'e1', paths: ['img/cover.png', path.join(work, 'b.txt')] }, workDir: work }, async (plan) => {
+        plans.push(plan);
+      });
+      expect(plans).toMatchObject([{ risk: 'high', reason: 'upload' }]);
+      expect(host.uploads).toEqual([[path.join(work, 'img', 'cover.png'), path.join(work, 'b.txt')]]);
+      expect(result).toMatchObject({ ok: true, target: { name: 'Cover image' } });
+    });
+
+    it('上传：工作目录以外、经符号链接出去、不存在、目录、不是文件输入框，都在问之前拒绝', async () => {
+      const tab = await openTab();
+      await fs.writeFile(path.join(outside, 'secret.txt'), 'secret');
+      await fs.symlink(path.join(outside, 'secret.txt'), path.join(work, 'link.txt'));
+      await fs.writeFile(path.join(work, 'ok.txt'), 'ok');
+      await fs.mkdir(path.join(work, 'dir'));
+      const asked = vi.fn(async () => {});
+      const upload = (paths: string[], ref = 'e1') => rejection(browser.act('conv_a', { tab, action: { kind: 'upload', ref, paths }, workDir: work }, asked));
+
+      expect(await upload([path.join(outside, 'secret.txt')])).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining('outside the conversation working directory') });
+      expect(await upload(['../outside/secret.txt'])).toMatchObject({ code: 'FORBIDDEN' });
+      expect(await upload(['link.txt'])).toMatchObject({ code: 'FORBIDDEN' });
+      expect(await upload(['missing.txt'])).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('No such file') });
+      expect(await upload(['dir'])).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('not a regular file') });
+      expect(await upload(['ok.txt'], 'e2')).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('not a file input') });
+      expect((await rejection(browser.act('conv_a', { tab, action: { kind: 'upload', ref: 'e1', paths: ['ok.txt'] } }, asked))).code).toBe('FORBIDDEN');
+      expect(asked).not.toHaveBeenCalled();
+      expect(host.ops()).not.toContain('act');
+    });
+
+    it('上传：超过大小上限的文件拒绝', async () => {
+      const tab = await openTab();
+      const big = path.join(work, 'big.bin');
+      const handle = await fs.open(big, 'w');
+      await handle.truncate(BROWSER_LIMITS.uploadBytes + 1);
+      await handle.close();
+      const error = await rejection(browser.act('conv_a', { tab, action: { kind: 'upload', ref: 'e1', paths: ['big.bin'] }, workDir: work }, async () => {}));
+      expect(error).toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('upload limit') });
+    });
+
+    it('下载挪进工作目录的 downloads/：站点给的文件名只当文件名，重名加序号，失败的记成错误', async () => {
+      const tab = await openTab();
+      host.elements.e3 = { role: 'link', name: 'Get', tag: 'a', href: 'https://example.com/f', inForm: false, submits: false, editable: false, sensitive: false, disabled: false };
+      const temp = path.join(outside, 'host-temp');
+      await fs.mkdir(temp);
+      const stage = async (name: string, body: string) => {
+        const file = path.join(temp, `${name}.part`);
+        await fs.writeFile(file, body);
+        return file;
+      };
+      host.downloads = [
+        { filename: '../../x', url: 'https://example.com/x', path: await stage('a', 'hostile') },
+        { filename: 'report.pdf', url: 'https://example.com/r', bytes: 5, path: await stage('b', 'first') },
+        { filename: 'big.iso', url: 'https://example.com/big', error: 'too-large' },
+      ];
+      const first = await browser.act('conv_a', { tab, action: { kind: 'click', ref: 'e3' }, workDir: work }, async () => {});
+      const dir = path.join(work, '.baocut-out', 'browser', 'downloads');
+      expect(first.downloads).toEqual([
+        { file: path.join(dir, 'x'), filename: 'x', bytes: 7, url: 'https://example.com/x' },
+        { file: path.join(dir, 'report.pdf'), filename: 'report.pdf', bytes: 5, url: 'https://example.com/r' },
+        { filename: 'big.iso', url: 'https://example.com/big', error: 'too-large' },
+      ]);
+      expect(await fs.readFile(path.join(dir, 'x'), 'utf8')).toBe('hostile');
+      expect(await fs.readdir(temp)).toEqual([]);
+      expect(await fs.readdir(path.dirname(work))).toEqual(['outside', 'work']);
+
+      // 重名不覆盖；宿主给的路径不是普通文件（符号链接）的记成失败，动作照样成功。
+      await fs.symlink(path.join(outside, 'host-temp'), path.join(outside, 'dir-link'));
+      host.downloads = [
+        { filename: 'report.pdf', url: 'https://example.com/r', path: await stage('c', 'second') },
+        { filename: 'linked.txt', url: 'https://example.com/l', path: path.join(outside, 'dir-link') },
+      ];
+      const second = await browser.act('conv_a', { tab, action: { kind: 'click', ref: 'e3' }, workDir: work }, async () => {});
+      expect(second.ok).toBe(true);
+      expect(second.downloads).toEqual([
+        { file: path.join(dir, 'report (1).pdf'), filename: 'report (1).pdf', bytes: 6, url: 'https://example.com/r' },
+        { filename: 'linked.txt', url: 'https://example.com/l', error: 'failed' },
+      ]);
+      expect(await fs.readFile(path.join(dir, 'report.pdf'), 'utf8')).toBe('first');
+
+      host.downloads = [];
+      expect(await browser.act('conv_a', { tab, action: { kind: 'click', ref: 'e3' }, workDir: work }, async () => {})).not.toHaveProperty('downloads');
+    });
+
+    it('下载：超过大小上限的不挪、删掉宿主的临时文件；.baocut-out 经符号链接出了工作目录时一个也不挪', async () => {
+      const tab = await openTab();
+      host.elements.e3 = { role: 'link', name: 'Get', tag: 'a', href: 'https://example.com/f', inForm: false, submits: false, editable: false, sensitive: false, disabled: false };
+      const temp = path.join(outside, 'host-temp');
+      await fs.mkdir(temp);
+      const big = path.join(temp, 'big.part');
+      const handle = await fs.open(big, 'w');
+      await handle.truncate(BROWSER_LIMITS.downloadBytes + 1);
+      await handle.close();
+      host.downloads = [{ filename: 'big.iso', url: 'https://example.com/big', bytes: 1, path: big }];
+      const tooBig = await browser.act('conv_a', { tab, action: { kind: 'click', ref: 'e3' }, workDir: work }, async () => {});
+      expect(tooBig.downloads).toEqual([{ filename: 'big.iso', url: 'https://example.com/big', error: 'too-large' }]);
+      expect(await fs.readdir(temp)).toEqual([]);
+
+      const elsewhere = path.join(outside, 'elsewhere');
+      await fs.mkdir(elsewhere);
+      await fs.symlink(elsewhere, path.join(work, '.baocut-out'));
+      const small = path.join(temp, 'a.part');
+      await fs.writeFile(small, 'a');
+      host.downloads = [
+        { filename: 'a.txt', url: 'https://example.com/a', path: small },
+        { filename: 'b.txt', url: 'https://example.com/b', error: 'timeout' },
+      ];
+      const escaped = await browser.act('conv_a', { tab, action: { kind: 'click', ref: 'e3' }, workDir: work }, async () => {});
+      expect(escaped.ok).toBe(true);
+      expect(escaped.downloads).toEqual([
+        { filename: 'a.txt', url: 'https://example.com/a', error: 'failed' },
+        { filename: 'b.txt', url: 'https://example.com/b', error: 'timeout' },
+      ]);
+      expect(await fs.readdir(path.join(elsewhere, 'browser', 'downloads'))).toEqual([]);
+      expect(await fs.readFile(small, 'utf8')).toBe('a');
+    });
+  });
+
+  describe('Markdown 与不带登录状态的读', () => {
+    it('宿主给了 format: markdown 就带上，分页照字符算；anonymous 交给临时标签的 open', async () => {
+      host.attach();
+      const text = `# Title\n\n${'word '.repeat(100)}`;
+      host.pages['https://example.com/md'] = { title: 'MD', text, format: 'markdown' };
+      host.pages['https://example.com/plain'] = { title: 'Plain', text: 'plain' };
+      const md = await browser.read('conv_a', { url: 'https://example.com/md', maxChars: 100 });
+      expect(md.pages[0]).toMatchObject({ format: 'markdown', text: text.slice(0, 100), totalChars: text.length, nextOffset: 100 });
+      const plain = await browser.read('conv_a', { url: 'https://example.com/plain' });
+      expect(plain.pages[0]).not.toHaveProperty('format');
+      await browser.read('cli_conn1', { url: 'https://example.com/plain', anonymous: true });
+      expect(host.opened.map((o) => o.anonymous)).toEqual([false, false, true]);
+    });
+  });
 });

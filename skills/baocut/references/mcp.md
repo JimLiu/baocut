@@ -40,6 +40,7 @@ MCP 工具 `<名词>_<动词>` 就是 CLI 的 `baocut <名词> <动词>`，参�
 | `assets_prune` | `baocut assets prune` | mutation |
 | `assets_search` | `baocut assets search` | query |
 | `assets_sfx` | `baocut assets sfx` | mutation |
+| `browser_read` | `baocut browser read` | mutation |
 | `captions_create` | `baocut captions create` | mutation |
 | `chapters_adopt` | `baocut chapters adopt` | mutation |
 | `compositions_import` | `baocut compositions import` | mutation |

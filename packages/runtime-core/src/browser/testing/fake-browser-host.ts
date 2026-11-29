@@ -1,4 +1,5 @@
 import type {
+  BrowserDownloadRecord,
   BrowserElementFacts,
   BrowserHostArgs,
   BrowserHostError,
@@ -27,7 +28,13 @@ export class FakeBrowserHost {
   readonly requests: BrowserHostRequest[] = [];
   readonly cancelled: string[] = [];
   readonly tabs = new Map<string, BrowserTabState>();
-  pages: Record<string, { title: string; text: string }> = {};
+  pages: Record<string, { title: string; text: string; format?: 'markdown' }> = {};
+  /** 每次 `open` 的地址与是不是不带登录状态（`anonymous`）。 */
+  readonly opened: { url: string; anonymous: boolean }[] = [];
+  /** 默认的 `act` 回答里带的下载记录（宿主存好的文件），给了才带。 */
+  downloads: BrowserDownloadRecord[] = [];
+  /** 默认的 `act` 收到的 `upload` 路径（每次一组）。 */
+  readonly uploads: string[][] = [];
   /** `facts` 的答案：按编号；`focused` 是不带 `ref` 时（有焦点的元素），不给就是没有。 */
   elements: Record<string, BrowserElementFacts> = {};
   focused: BrowserElementFacts | null = null;
@@ -37,8 +44,11 @@ export class FakeBrowserHost {
   capabilities: BrowserHostOp[] = ['open', 'read', 'snapshot', 'screenshot', 'close', 'facts', 'act'];
   readonly handlers: { [O in BrowserHostOp]?: Handler<O> } = {};
   #next = 0;
-  #popups(): { popups?: string[] } {
-    return this.popups.length ? { popups: [...this.popups] } : {};
+  #popups(): { popups?: string[]; downloads?: BrowserDownloadRecord[] } {
+    return {
+      ...(this.popups.length ? { popups: [...this.popups] } : {}),
+      ...(this.downloads.length ? { downloads: this.downloads.map((d) => ({ ...d })) } : {}),
+    };
   }
   #unsubscribe: (() => void) | null = null;
 
@@ -99,6 +109,7 @@ export class FakeBrowserHost {
     switch (request.op) {
       case 'open': {
         const tab = `web_fake${++this.#next}`;
+        this.opened.push({ url: request.args.url, anonymous: request.args.anonymous === true });
         const page = this.pages[request.args.url];
         const state: BrowserTabState = {
           tab,
@@ -117,7 +128,7 @@ export class FakeBrowserHost {
         const state = this.tabs.get(request.args.tab);
         if (!state) return { error: { code: 'BROWSER_TAB_NOT_FOUND', message: 'gone' } };
         const page = this.pages[state.url] ?? { title: state.title, text: '' };
-        return { url: state.url, title: page.title, text: page.text };
+        return { url: state.url, title: page.title, text: page.text, ...(page.format ? { format: page.format } : {}) };
       }
       case 'snapshot': {
         const state = this.tabs.get(request.args.tab)!;
@@ -146,6 +157,7 @@ export class FakeBrowserHost {
           this.service.report(this.id, [{ type: 'tab', tab: next }]);
           return { url: next.url, title: next.title, ...this.#popups() };
         }
+        if (action.kind === 'upload') this.uploads.push([...action.paths]);
         return { url: state.url, title: state.title, ...this.#popups() };
       }
     }

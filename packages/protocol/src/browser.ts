@@ -346,7 +346,8 @@ export const BROWSER_LIMITS = {
 /**
  * `ToolCallInfo` 的 `browser` 一种：`op` 是工具名去掉 `browser_` 前缀。
  * 完成后从结果补上：`barrier` 是结果里报的挡路原因（`browser_read` 多个页面时取第一个带的），`browser_open` 的 `tab` 是开出来的标签，
- * `browser_act` 的 `target` 是动了的元素的简称（结果里 `target` 的角色与名字，最多 80 字符）。`kind` 是 `browser_act` 参数里的动作。
+ * `browser_act` 的 `target` 是动了的元素的简称（结果里 `target` 的角色与名字，最多 80 字符；`upload` 是文件输入框的名字），
+ * `downloads` 是动作引出、挪进了工作目录的下载有几个（没有就不带）。`kind` 是 `browser_act` 参数里的动作。
  */
 export interface BrowserToolCallInfo {
   type: 'browser';
@@ -356,6 +357,7 @@ export interface BrowserToolCallInfo {
   barrier?: BrowserBarrier;
   kind?: BrowserActionKind;
   target?: string;
+  downloads?: number;
 }
 
 /** 步骤行里 `target` 的上限（字符）。 */
@@ -383,6 +385,10 @@ export function browserToolCallInfo(tool: string, input: unknown, result?: unkno
   const barrier = facts ? resultBarrier(facts) : undefined;
   const kind = op === 'act' && (BROWSER_ACTION_KINDS as readonly unknown[]).includes(args.kind) ? (args.kind as BrowserActionKind) : undefined;
   const target = op === 'act' ? resultTarget(facts?.target) : undefined;
+  const downloads =
+    op === 'act' && Array.isArray(facts?.downloads)
+      ? facts.downloads.filter((d) => d && typeof d === 'object' && typeof (d as Record<string, unknown>).file === 'string').length
+      : 0;
   return {
     type: 'browser',
     op,
@@ -391,6 +397,7 @@ export function browserToolCallInfo(tool: string, input: unknown, result?: unkno
     ...(barrier ? { barrier } : {}),
     ...(kind ? { kind } : {}),
     ...(target ? { target } : {}),
+    ...(downloads ? { downloads } : {}),
   };
 }
 

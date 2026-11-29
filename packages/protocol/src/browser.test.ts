@@ -59,6 +59,29 @@ describe('browserToolCallInfo', () => {
     expect(browserToolCallInfo('browser_snapshot', { tab: 'web_1', kind: 'click' }, { target: { role: 'link', name: 'x' } })).toEqual({ type: 'browser', op: 'snapshot', tab: 'web_1' });
   });
 
+  it('browser_act 的 upload：kind 是 upload、target 是输入框的名字；动作引出的下载记有几个挪好了', () => {
+    const uploaded = { ok: true, url: 'https://example.com/new', target: { role: 'button', name: 'Cover image' } };
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'upload', ref: 'e7', paths: ['a.png'] }, uploaded)).toEqual({
+      type: 'browser',
+      op: 'act',
+      url: 'https://example.com/new',
+      tab: 'web_1',
+      kind: 'upload',
+      target: 'Cover image',
+    });
+    const downloaded = {
+      ok: true,
+      url: 'https://example.com/',
+      downloads: [
+        { file: '/w/.baocut-out/browser/downloads/a.pdf', filename: 'a.pdf', bytes: 3, url: 'https://example.com/a.pdf' },
+        { file: '/w/.baocut-out/browser/downloads/b.pdf', filename: 'b.pdf', bytes: 3, url: 'https://example.com/b.pdf' },
+        { filename: 'c.iso', url: 'https://example.com/c.iso', error: 'too-large' },
+      ],
+    };
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'click', ref: 'e1' }, downloaded)).toMatchObject({ downloads: 2 });
+    expect(browserToolCallInfo('browser_act', { tab: 'web_1', kind: 'click', ref: 'e1' }, { downloads: [{ filename: 'c', url: 'u', error: 'failed' }] })).not.toHaveProperty('downloads');
+  });
+
   it('结果解析不了、barrier 不认识时当没有结果', () => {
     const plain = { type: 'browser', op: 'open', url: 'https://example.com/' };
     expect(browserToolCallInfo('browser_open', { url: 'https://example.com/' }, '…\n{"tab":"web_9"}')).toEqual(plain);

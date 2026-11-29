@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { silentLogger, unattendedMode } from '@baocut/harness';
 import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
@@ -123,7 +126,44 @@ describe('BrowserTools.dispatch', () => {
     await expect(bare.dispatch('browser_tabs', {}, agent)).rejects.toMatchObject({ code: 'BROWSER_NO_HOST' });
   });
 
-  it('七个工具只在智能体的面上', () => {
+  it('终端与 MCP 服务只能给地址读：不带登录状态的临时标签，结果写明；会话里的读带登录状态', async () => {
+    const { tools, host } = setup('ask');
+    const cli = { kind: 'local', client: 'cli', connectionId: 'conn_1', cwd: process.cwd(), projectDir: null } as unknown as ToolPrincipal;
+    const service = { kind: 'service', serviceId: 'svc_1', clientId: 'client_1', clientName: 'Claude', signal: new AbortController().signal } as unknown as ToolPrincipal;
+    host.pages['https://example.com/account'] = { title: 'Account', text: 'Please sign in' };
+    host.handlers.read = (args) => {
+      const state = host.tabs.get(args.tab)!;
+      const page = host.pages[state.url]!;
+      return { url: state.url, title: page.title, text: page.text, ...(state.url.endsWith('/account') ? { barrier: 'login' as const } : {}) };
+    };
+
+    await tools.dispatch('browser_read', { url: 'https://example.com/' }, agent);
+    const read = (await tools.dispatch('browser_read', { urls: ['https://example.com/', 'https://example.com/account'] }, cli)) as Record<string, unknown> & { pages: Array<Record<string, unknown>> };
+    expect(read).toMatchObject({ anonymous: true, note: expect.stringContaining("without the user's sign-ins") });
+    expect(read.pages[0]).toMatchObject({ text: 'Hello' });
+    expect(read.pages[0]).not.toHaveProperty('next');
+    expect(read.pages[1]).toMatchObject({ barrier: 'login', next: expect.stringContaining('BaoCut conversation') });
+    await tools.dispatch('browser_read', { url: 'https://example.com/' }, service);
+    expect(host.opened.map((o) => o.anonymous)).toEqual([false, true, true, true]);
+
+    for (const principal of [cli, service]) {
+      await expect(tools.dispatch('browser_read', { tab: 'web_user1' }, principal)).rejects.toMatchObject({ code: 'INVALID_ARGUMENT', message: expect.stringContaining('Give url or urls') });
+      await expect(tools.dispatch('browser_open', { url: 'https://example.com/' }, principal)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(tools.dispatch('browser_act', { tab: 'web_x', kind: 'back' }, principal)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    }
+  });
+
+  it('终端读时没有宿主：BROWSER_NO_HOST，下一步是打开桌面应用；不生成审批', async () => {
+    const { tools, confirm } = setup('ask', { attach: false });
+    const cli = { kind: 'local', client: 'cli', connectionId: 'conn_1', cwd: process.cwd(), projectDir: null } as unknown as ToolPrincipal;
+    await expect(tools.dispatch('browser_read', { url: 'https://example.com/' }, cli)).rejects.toMatchObject({
+      code: 'BROWSER_NO_HOST',
+      extra: { next: expect.stringContaining('Open the BaoCut desktop app') },
+    });
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('只有 browser_read 也在终端与 MCP 服务的面上，别的只在智能体的面上', () => {
     const { tools } = setup();
     expect(Object.keys(tools.definitions).sort()).toEqual([
       'browser_act',
@@ -134,7 +174,13 @@ describe('BrowserTools.dispatch', () => {
       'browser_snapshot',
       'browser_tabs',
     ]);
-    for (const info of Object.values(tools.definitions)) expect(info.surfaces).toEqual(['agent']);
+    for (const [name, info] of Object.entries(tools.definitions)) expect(info.surfaces).toEqual(name === 'browser_read' ? ['agent', 'mcp', 'cli'] : ['agent']);
+    const read = tools.definitions.browser_read!;
+    expect(read.positional).toBe('url');
+    expect(read.surfaceDescriptions?.cli).toMatch(/^Read the text of public web pages in BaoCut's built-in browser, without the user's sign-ins\./);
+    expect(read.surfaceDescriptions?.mcp).toContain('ask level');
+    // 示例在三个面上都能用：不给 tab。
+    for (const example of read.examples) expect(example.args).not.toHaveProperty('tab');
   });
 });
 
@@ -154,7 +200,7 @@ describe('browser_act', () => {
     ...over,
   });
 
-  const setup = async (mode: AgentMode = 'auto', options: { unattended?: boolean } = {}) => {
+  const setup = async (mode: AgentMode = 'auto', options: { unattended?: boolean; workDir?: string } = {}) => {
     browser = new BrowserService({ log: silentLogger, enabled: () => true });
     const host = new FakeBrowserHost(browser).attach();
     host.elements = {
@@ -167,6 +213,7 @@ describe('browser_act', () => {
       e4: facts({ role: 'textbox', name: 'Search', tag: 'input', type: 'text', editable: true }),
       e5: facts({ name: 'Next' }),
       e6: facts({ role: 'searchbox', name: 'Search videos', tag: 'input', type: 'search', editable: true, inForm: true, search: true }),
+      e7: facts({ name: 'Cover image', tag: 'input', type: 'file', inForm: true }),
     };
     const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[]; summary: string }> = [];
     const effective = options.unattended ? unattendedMode(mode) : mode;
@@ -184,7 +231,7 @@ describe('browser_act', () => {
     });
     const tools = new BrowserTools({
       browser: () => browser,
-      scope: { authorize: (principal: ToolPrincipal) => ({ principal }), confirm, saveRoot: () => process.cwd() } as unknown as ToolScope,
+      scope: { authorize: (principal: ToolPrincipal) => ({ principal }), confirm, saveRoot: () => options.workDir ?? process.cwd() } as unknown as ToolScope,
     });
     const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
     const act = (args: Record<string, unknown>) => tools.dispatch('browser_act', { tab: opened.tab, ...args }, agent) as Promise<Record<string, unknown>>;
@@ -281,6 +328,32 @@ describe('browser_act', () => {
     expect(PAID_TOOLS.has('browser_act')).toBe(false);
   });
 
+  it('上传：每次都问（high），摘要写站点、输入框与文件名；规划模式下拒绝；路径不行时不问', async () => {
+    const work = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-browser-upload-')));
+    try {
+      await fs.mkdir(path.join(work, 'img'));
+      await fs.writeFile(path.join(work, 'img', 'cover.png'), 'png');
+      await fs.writeFile(path.join(work, 'notes.txt'), 'notes');
+      const { act, asked, host } = await setup('auto', { workDir: work });
+      expect(await act({ kind: 'upload', ref: 'e7', paths: ['img/cover.png', 'notes.txt'] })).toMatchObject({ ok: true, target: { name: 'Cover image' }, approval: { risk: 'high' } });
+      expect(asked).toHaveLength(1);
+      expect(asked[0]!.summary).toBe(
+        RcAgentTools.browserActUpload({ site: 'example.com', target: 'Cover image', files: ['cover.png', 'notes.txt'].join(RcAgentTools.listSeparator().text) }).text,
+      );
+      expect(asked[0]!.summary).not.toContain(work);
+      expect(host.uploads).toEqual([[path.join(work, 'img', 'cover.png'), path.join(work, 'notes.txt')]]);
+      await expect(act({ kind: 'upload', ref: 'e7', paths: ['/etc/hosts'] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(asked).toHaveLength(1);
+      browser.close();
+
+      const plan = await setup('plan', { workDir: work });
+      await expect(plan.act({ kind: 'upload', ref: 'e7', paths: ['notes.txt'] })).rejects.toMatchObject({ code: 'PLAN_ONLY' });
+      expect(plan.host.ops()).not.toContain('act');
+    } finally {
+      await fs.rm(work, { recursive: true, force: true });
+    }
+  });
+
   it('navigate 到不行的地址：问之前就拒绝，不问宿主', async () => {
     const { act, confirm, host } = await setup('ask');
     await expect(act({ kind: 'navigate', url: 'http://localhost:3000/' })).rejects.toMatchObject({ code: 'BROWSER_URL_BLOCKED' });
@@ -300,5 +373,9 @@ describe('browser_act', () => {
     expect(schema.safeParse({ tab, kind: 'wait', ms: 500 }).success).toBe(true);
     expect(schema.safeParse({ tab, kind: 'back', snapshot: true, onDialog: 'accept' }).success).toBe(true);
     expect(schema.safeParse({ tab, kind: 'drag', ref: 'e1' }).success).toBe(false);
+    expect(schema.safeParse({ tab, kind: 'upload', ref: 'e1', paths: ['a.png'] }).success).toBe(true);
+    expect(schema.safeParse({ tab, kind: 'upload', ref: 'e1' }).success).toBe(false);
+    expect(schema.safeParse({ tab, kind: 'upload', ref: 'e1', paths: [] }).success).toBe(false);
+    expect(schema.safeParse({ tab, kind: 'upload', ref: 'e1', paths: Array.from({ length: 11 }, (_, i) => `${i}.png`) }).success).toBe(false);
   });
 });
