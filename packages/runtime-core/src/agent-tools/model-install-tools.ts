@@ -36,7 +36,7 @@ const schemas = {
       .max(200)
       .optional()
       .describe(
-        `可选。要下载的本地模型包；不给时是这台机器默认的转写模型包 ${defaultTranscribeBundle(process.platform, process.arch)}，本机语音合成、生图与音乐生成必须给出。models_capabilities 里本机 Provider 的模型就是模型包（转写在 transcribe 下，合成在 synthesizeSpeech 下，生图在 generateImage 下，音乐在 generateMusic 下）`,
+        `可选。要下载的本地模型包；不给时是这台机器默认的转写模型包 ${defaultTranscribeBundle(process.platform, process.arch)}，本机语音合成、生图、音乐生成与图片放大必须给出。models_capabilities 里本机 Provider 的模型就是模型包（转写在 transcribe 下，合成在 synthesizeSpeech 下，生图在 generateImage 下，音乐在 generateMusic 下）；图片放大的模型包不在那里，用 upscale 的 MODEL_NOT_INSTALLED 错误里的 bundleId，或 models_list 里能力为 upscale 的那个`,
       ),
     commandId: commandIdArg.optional().describe('可选。重试同一次提交时带上同一个值，不会重复创建任务'),
   }),
@@ -55,7 +55,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: '下载本地模型',
     description: [
       '下载并安装一个本机模型包（几百 MB 到几 GB）。',
-      '装好之后才能用本机转写、语音合成、生图或音乐生成。只在本机模型没有安装（CAPABILITY_NOT_CONFIGURED 的 remedy.action 为 install-model）时用。',
+      '装好之后才能用本机转写、语音合成、生图、音乐生成或 upscale 的 kandinsky 模型。只在本机模型没有安装（CAPABILITY_NOT_CONFIGURED 或 MODEL_NOT_INSTALLED 的 remedy.action 为 install-model）时用。',
       '提交前会把大小告诉用户并按访问模式确认；已经装好时不下载（jobId 为 null）。只下载缺的部分，之前没下完的会续传。',
       '立即返回 jobId 与大小（downloadBytes；大小未知时为 null，estimatedBytes 是估计值）。用 jobs_wait 等它结束（要看进度用 jobs_inspect，progress.unit 为 bytes），state 为 completed 才算装好；之后再提交转写，或带上 provider: local 与这个模型包提交合成或生图（合成没有出厂默认；生图不指定时可能先用 Codex）。不要重复提交同一件事。',
     ].join('\n'),
@@ -72,7 +72,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: '列出本地模型包',
     description: [
       '列出这台机器上的本地模型包与各自的状态。',
-      '每个模型包：bundleId、名字、能力（transcribe、align、synthesize、separate、image、music、diarize）、后端、状态（not-installed、downloading、installed、ready 等）与原因、下载大小的估计、权重许可、安装进度与最近一次检查的结果。',
+      '每个模型包：bundleId、名字、能力（transcribe、align、synthesize、separate、image、music、diarize、upscale、embed）、后端、状态（not-installed、downloading、installed、ready 等）与原因、下载大小的估计、权重许可、安装进度与最近一次检查的结果。',
       '只读。要用本机模型时先看这里装没装；没装的用 models_install 下载（会话与终端里），能力与默认值看 models_capabilities。',
     ].join('\n'),
     annotations: { readOnlyHint: true },
@@ -84,7 +84,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: '检查本地模型包',
     description: [
       '用固定样本把一个已装好的本地模型包完整跑一遍，检查它能不能用。',
-      '识别的模型包识别一段固定录音，合成的合成一句固定短句，生图的出一张小图，分离的分一段录音；说话人区分模型包没有单独的检查。不含用户的内容。',
+      '识别的模型包识别一段固定录音，合成的合成一句固定短句，生图的出一张小图，分离的分一段录音；说话人区分与图片放大（upscale）的模型包没有单独的检查。不含用户的内容。',
       '立即返回 jobId；用 jobs_wait 等它结束：completed 是通过，failed 时 error.details.check 是原因（MODEL_FILES_DAMAGED 可以请用户修复）；没有 details.check 时看 error.code（MEDIA_TOOL_UNAVAILABLE 是这台电脑缺 ffmpeg，不是模型的问题，按 details.remedy 请用户安装）。结果也记进 models_list 的 selfTest。',
     ].join('\n'),
     annotations: { destructiveHint: false },

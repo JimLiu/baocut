@@ -10,7 +10,7 @@ export const vi: ToolsImageEditMessages = {
   },
   verb: { upscale: 'Phóng to', erase: 'Xóa', watermark: 'Xóa hình mờ', repaint: 'Vẽ lại', expand: 'Mở rộng' },
   lede: {
-    upscale: 'Phóng to hình ảnh 2–4× trên máy tính này bằng Real-ESRGAN, waifu2x hoặc Kandinsky ImageSR, hoặc để một mô hình hình ảnh vẽ lại ảnh lớn hơn.',
+    upscale: 'Phóng to hình ảnh 2–4× trên máy tính này bằng Real-ESRGAN, waifu2x hoặc Kandinsky ImageSR, hoặc để một mô hình hình ảnh vẽ lại ảnh lớn hơn. Kandinsky ImageSR cũng có thể cải thiện chất lượng ảnh ở kích thước gốc.',
     erase: 'Tô lên người hoặc vật bạn không muốn, vùng đó sẽ được lấp đầy dựa trên xung quanh.',
     watermark: 'Khoanh hình mờ, logo hoặc dải phụ đề; các hình có nó ở cùng vị trí có thể xử lý một lần.',
     repaint: 'Tô một vùng và nói nó nên trở thành gì; chỉ vùng đó thay đổi.',

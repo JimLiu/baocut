@@ -10,7 +10,7 @@ export const es: ToolsImageEditMessages = {
   },
   verb: { upscale: 'Ampliar', erase: 'Quitar', watermark: 'Quitar marca de agua', repaint: 'Redibujar', expand: 'Expandir' },
   lede: {
-    upscale: 'Amplía imágenes de 2 a 4× en este ordenador con Real-ESRGAN, waifu2x o Kandinsky ImageSR, o haz que un modelo de imagen las redibuje más grandes.',
+    upscale: 'Amplía imágenes de 2 a 4× en este ordenador con Real-ESRGAN, waifu2x o Kandinsky ImageSR, o haz que un modelo de imagen las redibuje más grandes. Kandinsky ImageSR también puede mejorar la calidad al tamaño original.',
     erase: 'Pinta sobre las personas o cosas que no quieras y la zona se rellena a partir de lo que la rodea.',
     watermark: 'Enmarca una marca de agua, un logotipo o una barra de subtítulos; las imágenes que la tengan en el mismo sitio se procesan de una vez.',
     repaint: 'Pinta una zona y di en qué debe convertirse; solo cambia esa zona.',

@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const ja: JobsUpscaleImageMessages = {
   label: '画像の高解像度化',
-  description: 'このコンピュータの Real-ESRGAN、Upscayl の重み、waifu2x、Kandinsky ImageSR、Lanczos で画像を 2〜4 倍に拡大するか、画像モデルで描き直します。ファイルからファイルへ、出力は PNG で、既存のファイルは上書きしません。',
+  description: 'このコンピュータの Real-ESRGAN、Upscayl の重み、waifu2x、Kandinsky ImageSR、Lanczos で画像を 2〜4 倍に拡大するか、画像モデルで描き直します。ファイルからファイルへ、出力は PNG で、既存のファイルは上書きしません。Kandinsky ImageSR は元のサイズのまま画質を補正することもできます。',
   stepProbe: '画像を読み込む',
   stepUpscale: '拡大',
   stepVerify: '出力を検証',

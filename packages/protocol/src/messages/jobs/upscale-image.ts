@@ -17,7 +17,7 @@ import { vi } from './upscale-image.vi.ts';
 /** `packages/jobs/src/pipelines/upscale-image.ts` 给人看的文字。 */
 const en = {
   label: 'Upscale image',
-  description: `Enlarge images 2–4× on this computer (Real-ESRGAN, Upscayl weights, waifu2x, Kandinsky ImageSR or Lanczos) or redraw them with an image model: file to file, output is PNG, and outputs don't overwrite existing files.`,
+  description: `Enlarge images 2–4× on this computer (Real-ESRGAN, Upscayl weights, waifu2x, Kandinsky ImageSR or Lanczos) or redraw them with an image model: file to file, output is PNG, and outputs don't overwrite existing files. Kandinsky ImageSR can also restore quality at the original size.`,
   stepProbe: 'Read images',
   stepUpscale: 'Upscale',
   stepVerify: 'Verify output',

@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const it: JobsUpscaleImageMessages = {
   label: 'Ingrandisci immagine',
-  description: 'Ingrandisce le immagini da 2 a 4× su questo computer (Real-ESRGAN, pesi Upscayl, waifu2x, Kandinsky ImageSR o Lanczos) oppure le ridisegna con un modello di immagini: da file a file, output in PNG, senza sovrascrivere i file esistenti.',
+  description: 'Ingrandisce le immagini da 2 a 4× su questo computer (Real-ESRGAN, pesi Upscayl, waifu2x, Kandinsky ImageSR o Lanczos) oppure le ridisegna con un modello di immagini: da file a file, output in PNG, senza sovrascrivere i file esistenti. Kandinsky ImageSR può anche migliorare la qualità alle dimensioni originali.',
   stepProbe: 'Leggi immagini',
   stepUpscale: 'Ingrandisci',
   stepVerify: 'Verifica output',

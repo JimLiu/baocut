@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const tr: JobsUpscaleImageMessages = {
   label: 'Görüntü büyütme',
-  description: 'Görüntüleri bu bilgisayarda 2–4 kat büyütür (Real-ESRGAN, Upscayl ağırlıkları, waifu2x, Kandinsky ImageSR veya Lanczos) ya da bir görüntü modeline yeniden çizdirir: dosyadan dosyaya, çıktı PNG’dir ve mevcut dosyaların üzerine yazılmaz.',
+  description: 'Görüntüleri bu bilgisayarda 2–4 kat büyütür (Real-ESRGAN, Upscayl ağırlıkları, waifu2x, Kandinsky ImageSR veya Lanczos) ya da bir görüntü modeline yeniden çizdirir: dosyadan dosyaya, çıktı PNG’dir ve mevcut dosyaların üzerine yazılmaz. Kandinsky ImageSR görüntü kalitesini orijinal boyutta da iyileştirebilir.',
   stepProbe: 'Görüntüleri oku',
   stepUpscale: 'Büyüt',
   stepVerify: 'Çıktıyı doğrula',

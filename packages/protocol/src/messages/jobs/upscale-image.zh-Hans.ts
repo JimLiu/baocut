@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const zhHans: JobsUpscaleImageMessages = {
   label: '图片超分',
-  description: '用本机的 Real-ESRGAN、Upscayl 权重、waifu2x、Kandinsky ImageSR 或 Lanczos 把图片放大 2–4 倍，或交给图像模型重画：文件到文件，输出 PNG，不覆盖已有的文件。',
+  description: '用本机的 Real-ESRGAN、Upscayl 权重、waifu2x、Kandinsky ImageSR 或 Lanczos 把图片放大 2–4 倍，或交给图像模型重画：文件到文件，输出 PNG，不覆盖已有的文件。Kandinsky ImageSR 也能按原尺寸只修画质、不放大。',
   stepProbe: '读取图片',
   stepUpscale: '放大',
   stepVerify: '校验输出',

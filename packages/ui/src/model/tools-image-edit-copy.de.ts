@@ -10,7 +10,7 @@ export const de: ToolsImageEditMessages = {
   },
   verb: { upscale: 'Vergrößern', erase: 'Entfernen', watermark: 'Wasserzeichen entfernen', repaint: 'Neu malen', expand: 'Erweitern' },
   lede: {
-    upscale: 'Bilder auf diesem Computer mit Real-ESRGAN, waifu2x oder Kandinsky ImageSR 2–4× vergrößern oder von einem Bildmodell größer neu zeichnen lassen.',
+    upscale: 'Bilder auf diesem Computer mit Real-ESRGAN, waifu2x oder Kandinsky ImageSR 2–4× vergrößern oder von einem Bildmodell größer neu zeichnen lassen. Kandinsky ImageSR kann die Qualität auch in Originalgröße verbessern.',
     erase: 'Übermalen Sie unerwünschte Personen oder Dinge; der Bereich wird aus der Umgebung aufgefüllt.',
     watermark: 'Wasserzeichen, Logo oder Untertitelleiste markieren; Bilder mit derselben Position lassen sich in einem Durchgang bearbeiten.',
     repaint: 'Einen Bereich übermalen und angeben, was daraus werden soll; nur dieser Bereich ändert sich.',

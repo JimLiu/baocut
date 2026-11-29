@@ -173,7 +173,7 @@ const DEFINITIONS: Record<'upscale' | 'retouch', ToolInfo> = {
   upscale: {
     title: '放大图片',
     description: [
-      '把图片放大 2–4 倍（超分辨率，补出细节，不是简单拉伸）。文件到文件：每张输出一个 <原名>-upscaled-<倍数>x.png（kandinsky 的 1 倍是 <原名>-enhanced.png），不动原图。',
+      '把图片放大 2–4 倍，或用 kandinsky 按原尺寸修画质（超分辨率，补出细节，不是简单拉伸）。文件到文件：每张输出一个 <原名>-upscaled-<倍数>x.png（kandinsky 的 1 倍是 <原名>-enhanced.png），不动原图。',
       '默认在本机用 Real-ESRGAN：照片、截图用 model photo（默认）；动画、视频截图用 anime；插画、线稿用 illustration。要别的风格时换 Upscayl 的权重或 waifu2x（有 JPEG 噪点时加 denoise）；lanczos 不用模型。没有原生倍数时先放大到原生倍数再缩到目标尺寸。',
       'kandinsky 在本机用扩散模型重建：细节多、不联网，但很慢（每块 1024 像素在 GPU 上约 5 秒、CPU 上约 2 分钟），scale 1 时原尺寸增强；模型包没下载时以 MODEL_NOT_INSTALLED 拒绝，先用 models_install 下载（bundleId 在错误里）。',
       'generative 把图发给生图模型重画：细节最多，但会改动内容，只在用户要「AI 重画」或本机效果不够时用；remacri、ultrasharp 的权重不可商用，用户要商用时别选。',

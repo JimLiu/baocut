@@ -30,7 +30,7 @@ const en = {
   } satisfies Record<Tool, string>,
   verb: { upscale: 'Upscale', erase: 'Remove', watermark: 'Remove watermark', repaint: 'Repaint', expand: 'Expand' } satisfies Record<Tool, string>,
   lede: {
-    upscale: 'Enlarge images 2–4× on this computer with Real-ESRGAN, waifu2x or Kandinsky ImageSR, or have an image model redraw them larger.',
+    upscale: 'Enlarge images 2–4× on this computer with Real-ESRGAN, waifu2x or Kandinsky ImageSR, or have an image model redraw them larger. Kandinsky ImageSR can also restore quality at the original size.',
     erase: 'Paint over people or things you don’t want, and the area is filled in from its surroundings.',
     watermark: 'Box a watermark, logo or caption bar; images with it in the same place can be done in one go.',
     repaint: 'Paint an area and say what it should become; only that area changes.',

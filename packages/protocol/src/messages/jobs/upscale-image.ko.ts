@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const ko: JobsUpscaleImageMessages = {
   label: '이미지 업스케일',
-  description: '이 컴퓨터의 Real-ESRGAN, Upscayl 가중치, waifu2x, Kandinsky ImageSR 또는 Lanczos로 이미지를 2–4배 확대하거나 이미지 모델로 다시 그립니다. 파일에서 파일로, 출력은 PNG이며 기존 파일을 덮어쓰지 않습니다.',
+  description: '이 컴퓨터의 Real-ESRGAN, Upscayl 가중치, waifu2x, Kandinsky ImageSR 또는 Lanczos로 이미지를 2–4배 확대하거나 이미지 모델로 다시 그립니다. 파일에서 파일로, 출력은 PNG이며 기존 파일을 덮어쓰지 않습니다. Kandinsky ImageSR는 원본 크기 그대로 화질을 개선할 수도 있습니다.',
   stepProbe: '이미지 읽기',
   stepUpscale: '확대',
   stepVerify: '출력 검증',

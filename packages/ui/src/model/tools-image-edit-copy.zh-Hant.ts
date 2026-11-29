@@ -10,7 +10,7 @@ export const zhHant: ToolsImageEditMessages = {
   },
   verb: { upscale: '放大圖片', erase: '去除', watermark: '去浮水印', repaint: '重繪', expand: '擴圖' },
   lede: {
-    upscale: '在這台電腦上用 Real-ESRGAN、waifu2x 或 Kandinsky ImageSR 把圖片放大 2–4 倍，或讓圖像模型照著原圖重畫一張大的。',
+    upscale: '在這台電腦上用 Real-ESRGAN、waifu2x 或 Kandinsky ImageSR 把圖片放大 2–4 倍，或讓圖像模型照著原圖重畫一張大的。Kandinsky ImageSR 也能按原尺寸只修畫質、不放大。',
     erase: '塗掉畫面裡不要的人或物，依周圍的畫面補上。',
     watermark: '框出浮水印、角標或字幕條；同一位置可以一次處理多張圖。',
     repaint: '塗出一塊區域，寫一句改成什麼，只改這一塊。',

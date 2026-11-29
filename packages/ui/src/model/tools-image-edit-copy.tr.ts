@@ -10,7 +10,7 @@ export const tr: ToolsImageEditMessages = {
   },
   verb: { upscale: 'Büyüt', erase: 'Kaldır', watermark: 'Filigranı kaldır', repaint: 'Yeniden çiz', expand: 'Genişlet' },
   lede: {
-    upscale: 'Görselleri bu bilgisayarda Real-ESRGAN, waifu2x veya Kandinsky ImageSR ile 2–4× büyütün ya da bir görsel modeline daha büyük olarak yeniden çizdirin.',
+    upscale: 'Görselleri bu bilgisayarda Real-ESRGAN, waifu2x veya Kandinsky ImageSR ile 2–4× büyütün ya da bir görsel modeline daha büyük olarak yeniden çizdirin. Kandinsky ImageSR görüntü kalitesini orijinal boyutta da iyileştirebilir.',
     erase: 'İstemediğiniz kişi veya nesnelerin üzerini boyayın; alan çevresine göre doldurulur.',
     watermark: 'Bir filigranı, logoyu veya altyazı şeridini kutuya alın; aynı yerde olan görseller tek seferde işlenebilir.',
     repaint: 'Bir alanı boyayın ve neye dönüşmesi gerektiğini yazın; yalnızca o alan değişir.',

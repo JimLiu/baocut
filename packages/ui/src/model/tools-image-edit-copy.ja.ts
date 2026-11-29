@@ -10,7 +10,7 @@ export const ja: ToolsImageEditMessages = {
   },
   verb: { upscale: '拡大', erase: '消去', watermark: '透かしを除去', repaint: '描き直す', expand: '拡張' },
   lede: {
-    upscale: 'このコンピューターで Real-ESRGAN、waifu2x、Kandinsky ImageSR を使って画像を 2–4 倍に拡大するか、画像モデルに大きく描き直させます。',
+    upscale: 'このコンピューターで Real-ESRGAN、waifu2x、Kandinsky ImageSR を使って画像を 2–4 倍に拡大するか、画像モデルに大きく描き直させます。Kandinsky ImageSR は元のサイズのまま画質を補正することもできます。',
     erase: '不要な人や物を塗りつぶすと、その部分が周囲から補われます。',
     watermark: '透かし、ロゴ、字幕バーを囲みます。同じ位置にある画像はまとめて処理できます。',
     repaint: '範囲を塗って何に変えるかを書くと、その範囲だけが変わります。',

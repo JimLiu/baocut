@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const nl: JobsUpscaleImageMessages = {
   label: 'Afbeelding opschalen',
-  description: 'Vergroot afbeeldingen 2–4× op deze computer (Real-ESRGAN, Upscayl-gewichten, waifu2x, Kandinsky ImageSR of Lanczos) of laat ze opnieuw tekenen door een beeldmodel: bestand naar bestand, uitvoer is PNG en bestaande bestanden worden niet overschreven.',
+  description: 'Vergroot afbeeldingen 2–4× op deze computer (Real-ESRGAN, Upscayl-gewichten, waifu2x, Kandinsky ImageSR of Lanczos) of laat ze opnieuw tekenen door een beeldmodel: bestand naar bestand, uitvoer is PNG en bestaande bestanden worden niet overschreven. Kandinsky ImageSR kan ook de kwaliteit op het oorspronkelijke formaat verbeteren.',
   stepProbe: 'Afbeeldingen lezen',
   stepUpscale: 'Opschalen',
   stepVerify: 'Uitvoer controleren',

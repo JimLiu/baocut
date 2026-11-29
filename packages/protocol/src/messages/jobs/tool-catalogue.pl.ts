@@ -27,5 +27,5 @@ export const pl: JobsToolCatalogueMessages = {
   extractAudioDescription:
     "Wyodrębnij ścieżkę audio z pliku wideo lub audio. Kodeki zgodne z popularnym kontenerem są kopiowane bez zmian; inne kodowane ponownie do AAC. Plik do pliku, bez tworzenia wideo i nadpisywania istniejących plików.",
   upscaleImageLabel: 'Powiększanie obrazu',
-  upscaleImageDescription: 'Powiększa obrazy 2–4× na tym komputerze (Real-ESRGAN, waifu2x, wagi Upscayl lub Lanczos) albo zleca modelowi obrazów narysowanie ich od nowa w większym rozmiarze. Z pliku do pliku: wynik w PNG trafia do miejsca zapisu, oryginały pozostają nietknięte.',
+  upscaleImageDescription: 'Powiększa obrazy 2–4× na tym komputerze (Real-ESRGAN, waifu2x, wagi Upscayl, Kandinsky ImageSR lub Lanczos) albo zleca modelowi obrazów narysowanie ich od nowa w większym rozmiarze. Z pliku do pliku: wynik w PNG trafia do miejsca zapisu, oryginały pozostają nietknięte. Kandinsky ImageSR może też poprawić jakość w oryginalnym rozmiarze.',
 };

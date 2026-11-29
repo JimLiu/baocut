@@ -10,7 +10,7 @@ export const nl: ToolsImageEditMessages = {
   },
   verb: { upscale: 'Vergroten', erase: 'Verwijderen', watermark: 'Watermerk verwijderen', repaint: 'Opnieuw tekenen', expand: 'Uitbreiden' },
   lede: {
-    upscale: 'Vergroot afbeeldingen 2–4× op deze computer met Real-ESRGAN, waifu2x of Kandinsky ImageSR, of laat een afbeeldingsmodel ze groter opnieuw tekenen.',
+    upscale: 'Vergroot afbeeldingen 2–4× op deze computer met Real-ESRGAN, waifu2x of Kandinsky ImageSR, of laat een afbeeldingsmodel ze groter opnieuw tekenen. Kandinsky ImageSR kan ook de kwaliteit op het oorspronkelijke formaat verbeteren.',
     erase: 'Schilder over mensen of dingen die je niet wilt, en het gebied wordt aangevuld vanuit de omgeving.',
     watermark: 'Omkader een watermerk, logo of ondertitelbalk; afbeeldingen met het op dezelfde plek kunnen in één keer.',
     repaint: 'Schilder een gebied en zeg wat het moet worden; alleen dat gebied verandert.',

@@ -10,7 +10,7 @@ export const ko: ToolsImageEditMessages = {
   },
   verb: { upscale: '확대', erase: '지우기', watermark: '워터마크 제거', repaint: '다시 그리기', expand: '확장' },
   lede: {
-    upscale: '이 컴퓨터에서 Real-ESRGAN, waifu2x, Kandinsky ImageSR로 이미지를 2–4배 확대하거나, 이미지 모델이 더 크게 다시 그리게 합니다.',
+    upscale: '이 컴퓨터에서 Real-ESRGAN, waifu2x, Kandinsky ImageSR로 이미지를 2–4배 확대하거나, 이미지 모델이 더 크게 다시 그리게 합니다. Kandinsky ImageSR는 원본 크기 그대로 화질을 개선할 수도 있습니다.',
     erase: '원하지 않는 사람이나 사물을 칠하면 주변 화면으로 그 부분을 채웁니다.',
     watermark: '워터마크, 로고, 자막 바를 박스로 지정합니다. 같은 위치에 있는 이미지는 한 번에 처리할 수 있습니다.',
     repaint: '영역을 칠하고 무엇으로 바꿀지 적으면 그 영역만 바뀝니다.',

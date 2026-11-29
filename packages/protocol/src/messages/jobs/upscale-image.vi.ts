@@ -2,7 +2,7 @@ import type { JobsUpscaleImageMessages } from './upscale-image.ts';
 
 export const vi: JobsUpscaleImageMessages = {
   label: 'Phóng to ảnh',
-  description: 'Phóng to ảnh 2–4 lần trên máy này (Real-ESRGAN, trọng số Upscayl, waifu2x, Kandinsky ImageSR hoặc Lanczos) hoặc để mô hình ảnh vẽ lại: từ tệp sang tệp, đầu ra là PNG và không ghi đè tệp có sẵn.',
+  description: 'Phóng to ảnh 2–4 lần trên máy này (Real-ESRGAN, trọng số Upscayl, waifu2x, Kandinsky ImageSR hoặc Lanczos) hoặc để mô hình ảnh vẽ lại: từ tệp sang tệp, đầu ra là PNG và không ghi đè tệp có sẵn. Kandinsky ImageSR cũng có thể cải thiện chất lượng ảnh ở kích thước gốc.',
   stepProbe: 'Đọc ảnh',
   stepUpscale: 'Phóng to',
   stepVerify: 'Kiểm tra đầu ra',

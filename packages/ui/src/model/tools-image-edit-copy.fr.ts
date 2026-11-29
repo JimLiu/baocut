@@ -10,7 +10,7 @@ export const fr: ToolsImageEditMessages = {
   },
   verb: { upscale: 'Agrandir', erase: 'Supprimer', watermark: 'Supprimer le filigrane', repaint: 'Redessiner', expand: 'Étendre' },
   lede: {
-    upscale: 'Agrandissez des images de 2 à 4× sur cet ordinateur avec Real-ESRGAN, waifu2x ou Kandinsky ImageSR, ou faites-les redessiner en plus grand par un modèle d’image.',
+    upscale: 'Agrandissez des images de 2 à 4× sur cet ordinateur avec Real-ESRGAN, waifu2x ou Kandinsky ImageSR, ou faites-les redessiner en plus grand par un modèle d’image. Kandinsky ImageSR peut aussi améliorer la qualité à la taille d’origine.',
     erase: 'Peignez sur les personnes ou objets indésirables : la zone est complétée à partir de son entourage.',
     watermark: 'Encadrez un filigrane, un logo ou une bande de sous-titres ; les images où il est au même endroit sont traitées d’un coup.',
     repaint: 'Peignez une zone et indiquez ce qu’elle doit devenir ; seule cette zone change.',
