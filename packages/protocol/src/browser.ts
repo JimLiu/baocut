@@ -164,27 +164,43 @@ export interface BrowserDialogRecord {
 }
 
 /**
+ * 动作引出的一次下载（§7、§8「上传与下载」）。宿主把文件存进自己的临时目录，存好了给 `path`（绝对路径），Runtime 挪进会话
+ * 工作目录；没存成给 `error`：超过 `BROWSER_LIMITS.downloadBytes`、动作的时限内没下完、失败或被取消。`filename` 是站点给的
+ * 文件名（最多 255 字符，不带目录）。
+ */
+export interface BrowserDownloadRecord {
+  filename: string;
+  url: string;
+  bytes?: number;
+  path?: string;
+  error?: 'too-large' | 'timeout' | 'failed';
+}
+
+/**
  * 每种请求的参数与结果。地址已经过 `checkWebUrl`（去掉了账号密码）；字符上限、分页、来源标注与截图落盘在 Runtime，宿主只交原始材料。
  * - `open`：开一个标签并打开地址。`ephemeral` 是 `browser_read` 给地址时用的临时标签（不进标签条，读完就关）；`show` 请界面显示
- *   （界面自己判断该不该，§9「不抢界面」）。等到主框架 `dom-ready` 就回答。
- * - `read`：等内容稳定（§6，最多 15 秒，超时取当时有的并标 `partial`）后的正文文本、标题与最终地址。
+ *   （界面自己判断该不该，§9「不抢界面」）。等到主框架 `dom-ready` 就回答。`anonymous`（只和 `ephemeral` 一起）：这个标签用
+ *   自己的、只在内存里的分区，没有用户的登录状态，关掉时清空；给 CLI 与 MCP 服务的 `browser_read` 用（§5）。
+ * - `read`：等内容稳定（§6，最多 15 秒，超时取当时有的并标 `partial`）后的正文、标题与最终地址。`format` 是 `markdown` 时
+ *   `text` 是正文提取后转成的 Markdown（标题层级、链接的绝对地址、列表、代码、表格）；没有 `format` 是纯文本。
  * - `snapshot`：元素快照的缩进文本（每行 `- 角色 "名字" [ref=eN]`），宿主按 §6 的深度与个数上限取；`truncated` 是宿主那边截过。
  * - `screenshot`：视口或一个元素（`ref`）的 JPEG，宽不超过 1280 px，base64；等不到非空画面时回错误 `BROWSER_SCREENSHOT_NO_FRAME`。
  * - `close`：关掉标签。
  * - `facts`：一个元素的事实（`ref`，核对编号同 §6）；不给 `ref` 时是页面里此刻有焦点的元素，没有就是 `null`。只读，不动页面。
  * - `act`：做一个动作。结果是做完那一刻的地址与标题；动作期间页面弹过的对话框在 `dialogs` 里（`alert` 自动确定，
  *   `confirm`、`prompt`、离开页面的确认自动取消；`onDialog: 'accept'` 时都确定）。页面上有人机验证时不做，带
- *   `barrier: 'human-verification'` 回来；动作引出了选文件或下载，取消掉并带 `barrier: 'blocked'`。往敏感输入框里输入回错误
+ *   `barrier: 'human-verification'` 回来；动作引出了选文件，取消掉并带 `barrier: 'blocked'`（要上传用 `upload` 动作）；引出的
+ *   下载存进宿主的临时目录，记在 `downloads` 里（最多 3 个）。往敏感输入框里输入回错误
  *   `BROWSER_SENSITIVE_FIELD`。动作之后不等页面稳定（`navigate`、`back`、`forward`、`reload` 例外）。
  */
 export interface BrowserHostOps {
   open: {
-    args: { url: string; owner: BrowserTabOwner; ephemeral: boolean; show: boolean };
+    args: { url: string; owner: BrowserTabOwner; ephemeral: boolean; show: boolean; anonymous?: boolean };
     result: { tab: BrowserTabState; barrier?: BrowserBarrier };
   };
   read: {
     args: { tab: string };
-    result: { url: string; title: string; text: string; partial?: boolean; barrier?: BrowserBarrier };
+    result: { url: string; title: string; text: string; format?: 'markdown'; partial?: boolean; barrier?: BrowserBarrier };
   };
   snapshot: {
     args: { tab: string; mode: 'interactive' | 'full'; frame?: string };
@@ -208,7 +224,7 @@ export interface BrowserHostOps {
      * `popups`：动作期间页面想另开窗口或标签的地址（`target="_blank"` 的链接、`window.open`）。网页标签不让页面自己开窗口，
      * 这些都没有打开；地址过了 `checkWebUrl` 的才报，最多 5 个。智能体要看就用 `navigate` 或 `browser_open` 打开。
      */
-    result: { url: string; title: string; dialogs?: BrowserDialogRecord[]; popups?: string[]; barrier?: BrowserBarrier };
+    result: { url: string; title: string; dialogs?: BrowserDialogRecord[]; popups?: string[]; downloads?: BrowserDownloadRecord[]; barrier?: BrowserBarrier };
   };
 }
 
@@ -313,6 +329,12 @@ export const BROWSER_LIMITS = {
   snapshotChars: { interactive: 8_000, full: 20_000 },
   /** 智能体开的、没被看过也没被碰过的标签，回合结束多久后关掉。 */
   idleCloseMs: 10 * 60 * 1000,
+  /** 智能体的动作引出的下载，一个文件最多多大（字节）；一次动作最多记几个。 */
+  downloadBytes: 200 * 1024 * 1024,
+  downloadsPerAction: 3,
+  /** `upload` 一次最多几个文件，一个文件最多多大（字节）。 */
+  uploadFiles: 10,
+  uploadBytes: 200 * 1024 * 1024,
 } as const;
 
 // ---- 会话里的步骤行（§5） ----

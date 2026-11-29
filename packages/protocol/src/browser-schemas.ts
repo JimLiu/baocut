@@ -61,6 +61,7 @@ export const BROWSER_HOST_RESULT_SCHEMAS: { [O in BrowserHostOp]: z.ZodType } = 
       url: z.string().max(8192),
       title: z.string().max(2000),
       text: z.string().max(10_000_000),
+      format: z.literal('markdown').optional(),
       partial: z.boolean().optional(),
       barrier: barrier.optional(),
     })
@@ -125,6 +126,20 @@ export const BROWSER_HOST_RESULT_SCHEMAS: { [O in BrowserHostOp]: z.ZodType } = 
         .max(20)
         .optional(),
       popups: z.array(z.string().max(8192)).max(5).optional(),
+      downloads: z
+        .array(
+          z
+            .object({
+              filename: z.string().min(1).max(255),
+              url: z.string().max(8192),
+              bytes: z.number().int().nonnegative().optional(),
+              path: z.string().max(4096).optional(),
+              error: z.enum(['too-large', 'timeout', 'failed']).optional(),
+            })
+            .strict(),
+        )
+        .max(3)
+        .optional(),
       barrier: barrier.optional(),
     })
     .strict(),
