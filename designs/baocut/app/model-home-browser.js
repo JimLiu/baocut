@@ -69,11 +69,13 @@
     return {spinning: !!tab.busy && tab.control !== 'user', label: tab.owner === 'agent' ? '由智能体打开' : '已交给智能体'};
   }
   // The strip under the address bar: always on a tab the agent can reach, so the page does not jump
-  // as the agent starts and stops; after the user took over it offers to hand the tab back.
+  // as the agent starts and stops. 停止 while it works, 我来操作 while it is idle (the same takeover),
+  // and after the user took over it offers to hand the tab back.
   function strip(tab) {
     if (!forAgent(tab)) return null;
     if (tab.control === 'user') return {text: '你在操作', action: 'resume', label: '交还给智能体'};
-    return {text: '智能体正在操作这个页面', action: 'stop', label: '停止'};
+    if (tab.busy) return {text: '智能体正在操作这个页面', action: 'stop', label: '停止'};
+    return {text: '智能体可以操作这个页面', action: 'take', label: '我来操作'};
   }
   // The toolbar ··· item: only on the user's own tabs that have a page.
   function shareItem(tab) {

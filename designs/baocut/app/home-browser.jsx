@@ -102,9 +102,9 @@
         </R.MenuTrigger>
       </form>
       {agentStrip && <div className={cx('home-browser__agent', agentStrip.action === 'resume' && 'is-user')} role="status">
-        <span className={cx('home-browser__agent-mark', agentStrip.action === 'stop' && item.busy && 'is-spinning')} aria-hidden="true"><Ic n="agent" className="ic--16" /></span>
+        <span className={cx('home-browser__agent-mark', agentStrip.action === 'stop' && 'is-spinning')} aria-hidden="true"><Ic n="agent" className="ic--16" /></span>
         <span className="grow">{agentStrip.text}</span>
-        <R.ActionButton size="S" onPress={() => agentStrip.action === 'stop' ? app.stopAgentInTab(item.key) : app.resumeAgentInTab(item.key)}>{agentStrip.label}</R.ActionButton>
+        <R.ActionButton size="S" onPress={() => agentStrip.action === 'resume' ? app.resumeAgentInTab(item.key) : app.stopAgentInTab(item.key)}>{agentStrip.label}</R.ActionButton>
       </div>}
       {device && <div className="home-browser__device">
         <R.Picker aria-label="设备尺寸" selectedKey={Object.keys(B.devices).find(k => B.devices[k].width === device.width && B.devices[k].height === device.height) || 'custom'} onSelectionChange={key => B.devices[key] && setDevice(B.devices[key])}>

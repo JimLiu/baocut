@@ -97,4 +97,5 @@ test('内置浏览器的步骤行（docs/design/browser §5）：做完念「读
   assert.deepEqual(T.describe('browser_screenshot', {tab: 'a', tabUrl: 'https://guide.example/video'}), {kind: 'browser', label: '截了一张图', summary: 'guide.example/video', icon: 'web'});
   assert.equal(T.describe('browser_act', {kind: 'click', target: '下一页'}).summary, '「下一页」');
   assert.equal(T.describe('browser_act', {kind: 'click', target: '下一页'}).label, '点了');
+  assert.equal(T.describe('browser_act', {kind: 'fill', target: '标题'}).label, '输入了');
 });
