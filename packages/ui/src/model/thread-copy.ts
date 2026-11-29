@@ -34,6 +34,7 @@ const en = {
     fetch: 'Fetch web page',
     agent: 'Subagent',
     other: 'Other tool',
+    browser: 'Built-in browser',
   },
   /** 组头摘要的各个短语（按首次出现的顺序由 `summary` 连起来）。 */
   phrase: {
@@ -44,6 +45,7 @@ const en = {
     video: (count: number) => `committed ${count} video ${count === 1 ? 'edit' : 'edits'}`,
     fetch: 'fetched web pages',
     agent: 'used subagents',
+    browser: 'used the built-in browser',
     tool: 'called tools',
   },
   summary: (phrases: readonly string[]) => {

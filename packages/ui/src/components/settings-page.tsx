@@ -11,6 +11,7 @@ import {
   SideNavItemContent,
   SideNavItemLink,
   SideNavSection,
+  Switch,
   Text,
   ToastQueue,
   Tooltip,
@@ -46,7 +47,9 @@ import { useRuntime } from '../runtime/context.tsx';
 import { useAppUpdate } from '../state/app-update-store.ts';
 import { useConnection } from '../state/connection-store.ts';
 import { useHelp } from '../state/help-store.ts';
-import { useBotEnabled } from '../state/settings-store.ts';
+import { useBotEnabled, useSetting } from '../state/settings-store.ts';
+import { M as BROWSER } from '../model/browser-copy.ts';
+import { useSaveSettings, useSettingsReady } from './settings/save-settings.ts';
 import { hrefFor, useShell, type ProvidersFrom, type SettingsSection, type Route } from '../state/shell-store.ts';
 import { CATEGORY_ICON, ModelSettings } from './models-page.tsx';
 import { ProvidersSection } from './models/api-providers-page.tsx';
@@ -396,6 +399,7 @@ function Privacy() {
         <PathRow label={S.settingsPage.dataDir} path={info?.home ?? null} />
         <PathRow label={S.settingsPage.projectsDir} path={info?.projectsDir ?? null} />
         <WebDataRow />
+        <BrowserAccessRow />
         <FullDiskRow />
       </Group>
       <DataGrants />
@@ -425,6 +429,28 @@ function WebDataRow() {
       <Button variant="secondary" size="S" isDisabled={!web} isPending={busy} onPress={clear}>
         {S.settingsPage.clear}
       </Button>
+    </Row>
+  );
+}
+
+/**
+ * 智能体能不能用内置浏览器（`browser.agentAccess`，docs/design/browser §13）：挨着网页数据，因为它用的就是网页标签的登录状态。
+ * 只有内嵌网页的桌面显示。
+ */
+function BrowserAccessRow() {
+  const web = useRuntime().host.web;
+  const allowed = useSetting('browser.agentAccess') ?? true;
+  const ready = useSettingsReady();
+  const save = useSaveSettings();
+  if (!web) return null;
+  return (
+    <Row label={BROWSER.setting} desc={BROWSER.settingDesc}>
+      <Switch
+        aria-label={BROWSER.setting}
+        isDisabled={!ready}
+        isSelected={allowed}
+        onChange={(on) => void save({ 'browser.agentAccess': on }, on ? BROWSER.settingOn : BROWSER.settingOff)}
+      />
     </Row>
   );
 }

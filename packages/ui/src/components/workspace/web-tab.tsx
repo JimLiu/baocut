@@ -4,8 +4,10 @@ import {
   Button,
   Menu,
   MenuItem,
+  MenuSection,
   MenuTrigger,
   ProgressCircle,
+  Text,
   TextField,
   ToastQueue,
   Tooltip,
@@ -24,7 +26,7 @@ import StopProcessing from '@react-spectrum/s2/icons/StopProcessing';
 import Code from '@react-spectrum/s2/icons/Code';
 import Folder from '@react-spectrum/s2/icons/Folder';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { getLocale } from '@baocut/protocol';
+import { getLocale, type Id } from '@baocut/protocol';
 import { WEB_TAB_COPY as COPY } from '../../copy.ts';
 import type { WebHost, WebTabError, WebTabState } from '../../host.ts';
 import { DEVICE_PRESETS, deviceFrame, type DeviceSize, WEB_SLOW_MS, WEB_ZOOM_STEPS, displayUrl, resolveAddress, webShortcut, zoomStep } from '../../model/web-address.ts';
@@ -34,6 +36,9 @@ import { WebFindBar, WebDeviceBar } from './web-view-controls.tsx';
 import { useShell } from '../../state/shell-store.ts';
 import { useDirectory } from '../../state/directory-store.ts';
 import { itemKey } from '../../model/workspace.ts';
+import { M as BROWSER } from '../../model/browser-copy.ts';
+import { shareMenuItem } from '../../model/browser.ts';
+import { useBrowser, useBrowserTab } from '../../state/browser-store.ts';
 import './web-tab.css';
 
 const ZOOM_MIN = Math.min(...WEB_ZOOM_STEPS);
@@ -176,6 +181,8 @@ export interface WebTabProps {
   onUrlChange?: (url: string) => void;
   /** 页面标题变了：用作标签名。 */
   onTitleChange?: (title: string) => void;
+  /** 这个功能区所属的会话：「···」里的「交给智能体」交给它（docs/design/browser §4）。没有会话时不出现。 */
+  conversationId?: Id | null;
 }
 
 /**
@@ -376,7 +383,7 @@ const isWebUrl = (url: string | undefined): url is string => !!url && /^https?:/
 
 type Mode = { kind: 'page' } | { kind: 'start' } | { kind: 'stopped' } | { kind: 'error'; error: WebTabError };
 
-function WebView({ item, active, visible = true, onUrlChange, onTitleChange, web }: WebTabProps & { web: WebHost }) {
+function WebView({ item, active, visible = true, onUrlChange, onTitleChange, conversationId, web }: WebTabProps & { web: WebHost }) {
   const runtime = useRuntime();
   const openOutside = useOpenOutside();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -424,6 +431,14 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, web
       if (created) web.destroy(created);
     };
   }, [web]);
+
+  // 登记功能区条目 → 视图 ID：`browser` 主题按视图 ID 说标签，步骤行的「查看」按它找回这个标签。
+  useEffect(() => {
+    if (!viewId) return;
+    useBrowser.getState().setView(item.id, viewId);
+    return () => useBrowser.getState().setView(item.id, null);
+  }, [item.id, viewId]);
+  const browserTab = useBrowserTab(item.id);
 
   useEffect(() => {
     if (!viewId) return;
@@ -624,7 +639,19 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, web
     );
   };
 
+  // 「交给智能体」/「收回」（docs/design/browser §4）：只对用户开的、有网址的标签，交给这个功能区的会话。
+  const share = shareMenuItem({ view: browserTab, url: isWebUrl(currentUrl) ? currentUrl : undefined, conversationId });
+  const toggleShare = () => {
+    if (!share || share.disabled || !viewId || !conversationId) return;
+    const revoke = share.key === 'revoke';
+    runtime.setBrowserTabShared(viewId, conversationId, !revoke).then(
+      () => ToastQueue.neutral(revoke ? BROWSER.revoked : BROWSER.shared, { timeout: 3000 }),
+      (error: Error) => ToastQueue.negative((revoke ? BROWSER.revokeFailed : BROWSER.shareFailed)(error.message), { timeout: 5000 }),
+    );
+  };
+
   const disabledKeys = [
+    ...(share?.disabled ? [share.key] : []),
     ...(!currentUrl ? ['copy', 'external', 'reload', 'force-reload', 'duplicate', 'find'] : []),
     ...(zoom >= ZOOM_MAX ? ['zoom-in'] : []),
     ...(zoom <= ZOOM_MIN ? ['zoom-out'] : []),
@@ -684,7 +711,8 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, web
           <Menu
             disabledKeys={disabledKeys}
             onAction={(key) => {
-              if (key === 'copy') copyUrl();
+              if (key === 'share' || key === 'revoke') toggleShare();
+              else if (key === 'copy') copyUrl();
               else if (key === 'external') openOutside(currentUrl);
               else if (key === 'reload') reload();
               else if (key === 'force-reload') reload(true);
@@ -694,6 +722,15 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, web
               else if (key === 'zoom-out') setZoom((z) => zoomStep(z, -1));
               else if (key === 'zoom-reset') setZoom(100);
             }}>
+            {share ? (
+              <MenuSection>
+                <MenuItem id={share.key} textValue={share.label}>
+                  <Text slot="label">{share.label}</Text>
+                  {share.note ? <Text slot="description">{share.note}</Text> : null}
+                </MenuItem>
+              </MenuSection>
+            ) : null}
+            <MenuSection>
             <MenuItem id="copy">{COPY.copy}</MenuItem>
             <MenuItem id="external">{COPY.external}</MenuItem>
             <MenuItem id="reload">{COPY.reload}</MenuItem>
@@ -703,6 +740,7 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, web
             <MenuItem id="zoom-in">{COPY.zoomIn}</MenuItem>
             <MenuItem id="zoom-out">{COPY.zoomOut}</MenuItem>
             <MenuItem id="zoom-reset">{COPY.zoomReset}</MenuItem>
+            </MenuSection>
           </Menu>
         </MenuTrigger>
       </form>

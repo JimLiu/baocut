@@ -40,6 +40,7 @@ import type { HostBridge } from '../host.ts';
 import { importAndPlace } from '../model/editor-ops.ts';
 import { insertVisual, type VisualLayer } from '../model/new-items.ts';
 import { artifactsFeed, onArtifactShow, rememberPreopened } from '../state/artifacts-store.ts';
+import { useBrowser } from '../state/browser-store.ts';
 import { useChannels } from '../state/channels-store.ts';
 import { useConnection } from '../state/connection-store.ts';
 import { useDirectory } from '../state/directory-store.ts';
@@ -166,6 +167,15 @@ export class RuntimeSession {
       this.client.subscribe<import('@baocut/protocol').ArtifactsSnapshot, import('@baocut/protocol').ArtifactsEvent>('artifacts', artifactsFeed),
       onArtifactShow((conversationId, open) => this.showArtifact(conversationId, open)),
     );
+    // 内置浏览器的标签（docs/design/browser §4、§9）：只有内嵌网页的桌面订阅，Web 服务不给这个主题。
+    if (this.host.web) {
+      this.#disposers.push(
+        this.client.subscribe<import('@baocut/protocol').BrowserSnapshot, import('@baocut/protocol').BrowserEvent>('browser', {
+          snapshot: (snapshot) => useBrowser.getState().replace(snapshot),
+          event: (event) => useBrowser.getState().apply(event),
+        }),
+      );
+    }
     void this.client.connect().catch(() => {});
   }
 
@@ -196,6 +206,15 @@ export class RuntimeSession {
       { kind: 'artifact', url: open.url, title: open.title, type: open.type, conversationId },
       { conversationId: route.conversationId, projectId: route.projectId },
     );
+  }
+
+  /**
+   * 把用户开的网页标签交给一条会话、收回（docs/design/browser §4，`browser.share` / `browser.revoke`）。`tab` 是视图 ID。
+   * 回来的标签先写进镜像，不等主题推送。
+   */
+  async setBrowserTabShared(tab: string, conversationId: Id, shared: boolean): Promise<void> {
+    const result = await this.client.request(shared ? 'browser.share' : 'browser.revoke', { tab, conversationId });
+    useBrowser.getState().apply({ type: 'tab', tab: result.tab });
   }
 
   /** 在等的视频里条目已经有内容的：不再等，各试着打开一次。都等到了就不再看着 Space 镜像。 */

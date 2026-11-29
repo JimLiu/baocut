@@ -12,7 +12,7 @@ export const nl: ThreadMessages = {
   } as Record<string, string>,
 
   toolTitle: (action: string, label: string) => `${action}: ${label}`,
-  steps: { command: "Opdracht uitvoeren", read: "Bestand lezen", edit: "Bestand bewerken", search: "Zoeken", fetch: "Webpagina ophalen", agent: "Subagent", other: "Andere tool" },
+  steps: { command: "Opdracht uitvoeren", read: "Bestand lezen", edit: "Bestand bewerken", search: "Zoeken", fetch: "Webpagina ophalen", agent: "Subagent", other: "Andere tool", browser: "Ingebouwde browser" },
 
   phrase: {
     command: "opdrachten uitgevoerd",
@@ -22,6 +22,7 @@ export const nl: ThreadMessages = {
     video: (count: number) => `vastgelegd: ${count} video ${pluralForm('nl', count, { one: "bewerking", other: "bewerkingen" })}`,
     fetch: "webpagina’s opgehaald",
     agent: "subagents ingezet",
+    browser: "ingebouwde browser gebruikt",
     tool: "tools aangeroepen",
   },
   summary: (phrases: readonly string[]) => {

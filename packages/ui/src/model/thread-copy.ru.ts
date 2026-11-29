@@ -10,7 +10,7 @@ export const ru: ThreadMessages = {
     edits_undo: "Отменить правки",
   },
   toolTitle: (action: string, label: string) => `${action}: ${label}`,
-  steps: { command: "Выполнить команду", read: "Прочитать файл", edit: "Изменить файл", search: "Поиск", fetch: "Загрузить веб-страницу", agent: "Субагент", other: "Другой инструмент" },
+  steps: { command: "Выполнить команду", read: "Прочитать файл", edit: "Изменить файл", search: "Поиск", fetch: "Загрузить веб-страницу", agent: "Субагент", other: "Другой инструмент", browser: "Встроенный браузер" },
   phrase: {
     command: "выполнены команды",
     read: (count: number) => pluralForm('ru', count, { one: `прочитан ${count} файл`, few: `прочитано ${count} файла`, many: `прочитано ${count} файлов`, other: `прочитано ${count} файла` }),
@@ -19,6 +19,7 @@ export const ru: ThreadMessages = {
     video: (count: number) => pluralForm('ru', count, { one: `записана ${count} правка видео`, few: `записаны ${count} правки видео`, many: `записано ${count} правок видео`, other: `записано ${count} правки видео` }),
     fetch: "загружены веб-страницы",
     agent: "задействованы субагенты",
+    browser: "задействован встроенный браузер",
     tool: "вызваны инструменты",
   },
   summary: (phrases: readonly string[]) => {

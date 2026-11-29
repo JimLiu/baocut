@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const tr: BrowserMessages = {
+  op: {
+    read: { done: "Okudu", run: "Okuyor" },
+    open: { done: "Açtı", run: "Açıyor" },
+    screenshot: { done: "Ekran görüntüsü aldı", run: "Ekran görüntüsü alıyor" },
+    snapshot: { done: "Sayfanın denetimlerine baktı", run: "Sayfanın denetimlerine bakıyor" },
+    tabs: { done: "Kullanılabilir sekmelere baktı", run: "Kullanılabilir sekmelere bakıyor" },
+    close: { done: "Bir sekme kapattı", run: "Bir sekme kapatıyor" },
+    act: { done: "Sayfada işlem yaptı", run: "Sayfada işlem yapıyor" },
+  },
+  view: "Görüntüle",
+  viewLabel: (what: string) => (what ? `${what} görüntüle` : 'Bu sekmeyi görüntüle'),
+  viewDesktopOnly: "Masaüstü uygulamasında kullanılabilir",
+  viewAgentTab: "Ajanın açtığı sekmeler henüz burada gösterilemiyor",
+  notice: {
+    login: { title: "Bu sayfa oturum açmanızı istiyor", body: "Sekmede oturum açın, ardından ajana devam etmesini söyleyin." },
+    'human-verification': { title: "Bu sayfa insan doğrulaması istiyor", body: "Doğrulamayı sekmede kendiniz tamamlayın. Ajan bekleyecek." },
+  },
+  showTab: "Bu sekmeyi göster",
+  share: "Ajana ver",
+  revoke: "Geri al",
+  shareUnavailable: "Yerleşik tarayıcı bağlı değil",
+  shared: "Ajana verildi",
+  revoked: "Geri alındı. Ajan artık bu sekmeyi kullanamaz",
+  shareFailed: (message: string) => `Bu sekme verilemedi: ${message}`,
+  revokeFailed: (message: string) => `Bu sekme geri alınamadı: ${message}`,
+  mark: { shared: "Ajana verildi", opened: "Ajan tarafından açıldı" },
+  markWorking: (label: string) => `${label} · Çalışıyor`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, ajan çalışıyor` : `${name}, ${mark}`),
+  setting: "Ajanın yerleşik tarayıcıyı kullanmasına izin ver",
+  settingDesc: "Ajan, web sekmelerindeki oturumlarınızı kullanarak sayfaları okuyabilir, sekme açabilir ve sayfalarda işlem yapabilir. Kapalıyken bunları yapamaz.",
+  settingOn: "Ajan yerleşik tarayıcıyı kullanabilir",
+  settingOff: "Ajan artık yerleşik tarayıcıyı kullanamaz",
+};

@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const it: BrowserMessages = {
+  op: {
+    read: { done: "Ha letto", run: "Sta leggendo" },
+    open: { done: "Ha aperto", run: "Sta aprendo" },
+    screenshot: { done: "Ha fatto uno screenshot", run: "Sta facendo uno screenshot" },
+    snapshot: { done: "Ha esaminato i controlli della pagina", run: "Sta esaminando i controlli della pagina" },
+    tabs: { done: "Ha esaminato le schede disponibili", run: "Sta esaminando le schede disponibili" },
+    close: { done: "Ha chiuso una scheda", run: "Sta chiudendo una scheda" },
+    act: { done: "Ha agito nella pagina", run: "Sta agendo nella pagina" },
+  },
+  view: "Vedi",
+  viewLabel: (what: string) => (what ? `Vedi ${what}` : 'Vedi questa scheda'),
+  viewDesktopOnly: "Disponibile nell’app desktop",
+  viewAgentTab: "Le schede aperte dall’agente non si possono ancora mostrare qui",
+  notice: {
+    login: { title: "Questa pagina richiede l’accesso", body: "Accedi nella scheda, poi di’ all’agente di continuare." },
+    'human-verification': { title: "Questa pagina richiede una verifica umana", body: "Completa tu la verifica nella scheda. L’agente aspetterà." },
+  },
+  showTab: "Mostra questa scheda",
+  share: "Affida all’agente",
+  revoke: "Riprendi",
+  shareUnavailable: "Il browser integrato non è collegato",
+  shared: "Affidata all’agente",
+  revoked: "Ripresa. L’agente non può più usare questa scheda",
+  shareFailed: (message: string) => `Impossibile affidare questa scheda: ${message}`,
+  revokeFailed: (message: string) => `Impossibile riprendere questa scheda: ${message}`,
+  mark: { shared: "Affidata all’agente", opened: "Aperta dall’agente" },
+  markWorking: (label: string) => `${label} · Al lavoro`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, l’agente è al lavoro` : `${name}, ${mark}`),
+  setting: "Consenti all’agente di usare il browser integrato",
+  settingDesc: "L’agente può leggere pagine, aprire schede e agire nelle pagine usando gli accessi delle tue schede web. Se è disattivato, non può.",
+  settingOn: "L’agente può usare il browser integrato",
+  settingOff: "L’agente non può più usare il browser integrato",
+};

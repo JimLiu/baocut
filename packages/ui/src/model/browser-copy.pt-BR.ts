@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const ptBR: BrowserMessages = {
+  op: {
+    read: { done: "Leu", run: "Lendo" },
+    open: { done: "Abriu", run: "Abrindo" },
+    screenshot: { done: "Fez uma captura de tela", run: "Fazendo uma captura de tela" },
+    snapshot: { done: "Examinou os controles da página", run: "Examinando os controles da página" },
+    tabs: { done: "Examinou as abas disponíveis", run: "Examinando as abas disponíveis" },
+    close: { done: "Fechou uma aba", run: "Fechando uma aba" },
+    act: { done: "Agiu na página", run: "Agindo na página" },
+  },
+  view: "Ver",
+  viewLabel: (what: string) => (what ? `Ver ${what}` : 'Ver esta aba'),
+  viewDesktopOnly: "Disponível no app para desktop",
+  viewAgentTab: "As abas que o agente abriu ainda não podem ser mostradas aqui",
+  notice: {
+    login: { title: "Esta página pede que você entre na conta", body: "Entre na conta pela aba e depois diga ao agente para continuar." },
+    'human-verification': { title: "Esta página pede uma verificação humana", body: "Conclua a verificação na aba você mesmo. O agente vai esperar." },
+  },
+  showTab: "Mostrar esta aba",
+  share: "Passar para o agente",
+  revoke: "Retomar",
+  shareUnavailable: "O navegador integrado não está conectado",
+  shared: "Passada para o agente",
+  revoked: "Retomada. O agente não pode mais usar esta aba",
+  shareFailed: (message: string) => `Não foi possível passar esta aba: ${message}`,
+  revokeFailed: (message: string) => `Não foi possível retomar esta aba: ${message}`,
+  mark: { shared: "Passada para o agente", opened: "Aberta pelo agente" },
+  markWorking: (label: string) => `${label} · Trabalhando`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, o agente está trabalhando` : `${name}, ${mark}`),
+  setting: "Permitir que o agente use o navegador integrado",
+  settingDesc: "O agente pode ler páginas, abrir abas e agir nas páginas usando os logins das suas abas da web. Desligado, ele não pode.",
+  settingOn: "O agente pode usar o navegador integrado",
+  settingOff: "O agente não pode mais usar o navegador integrado",
+};

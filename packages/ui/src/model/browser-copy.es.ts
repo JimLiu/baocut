@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const es: BrowserMessages = {
+  op: {
+    read: { done: "Leyó", run: "Leyendo" },
+    open: { done: "Abrió", run: "Abriendo" },
+    screenshot: { done: "Tomó una captura", run: "Tomando una captura" },
+    snapshot: { done: "Revisó los controles de la página", run: "Revisando los controles de la página" },
+    tabs: { done: "Revisó las pestañas disponibles", run: "Revisando las pestañas disponibles" },
+    close: { done: "Cerró una pestaña", run: "Cerrando una pestaña" },
+    act: { done: "Actuó en la página", run: "Actuando en la página" },
+  },
+  view: "Ver",
+  viewLabel: (what: string) => (what ? `Ver ${what}` : 'Ver esta pestaña'),
+  viewDesktopOnly: "Disponible en la app de escritorio",
+  viewAgentTab: "Las pestañas que abrió el agente aún no se pueden mostrar aquí",
+  notice: {
+    login: { title: "Esta página requiere que inicies sesión", body: "Inicia sesión en la pestaña y luego dile al agente que continúe." },
+    'human-verification': { title: "Esta página requiere una verificación humana", body: "Completa la verificación en la pestaña. El agente esperará." },
+  },
+  showTab: "Mostrar esta pestaña",
+  share: "Pasar al agente",
+  revoke: "Recuperar",
+  shareUnavailable: "El navegador integrado no está conectado",
+  shared: "Pasada al agente",
+  revoked: "Recuperada. El agente ya no puede usar esta pestaña",
+  shareFailed: (message: string) => `No se pudo pasar esta pestaña: ${message}`,
+  revokeFailed: (message: string) => `No se pudo recuperar esta pestaña: ${message}`,
+  mark: { shared: "Pasada al agente", opened: "Abierta por el agente" },
+  markWorking: (label: string) => `${label} · Trabajando`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, el agente está trabajando` : `${name}, ${mark}`),
+  setting: "Permitir que el agente use el navegador integrado",
+  settingDesc: "El agente puede leer páginas, abrir pestañas y actuar en ellas con tus sesiones de las pestañas web. Si lo desactivas, no podrá.",
+  settingOn: "El agente puede usar el navegador integrado",
+  settingOff: "El agente ya no puede usar el navegador integrado",
+};

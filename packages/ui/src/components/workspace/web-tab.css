@@ -9,3 +9,27 @@
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px;
 }
+
+/*
+ * 标签条上智能体的标记（docs/design/browser §9，原型 home-workspace.css `.home-agent-mark`）：智能体在这个标签里干活时
+ * 外面一圈转动；减少动态效果时这一圈停住不转。颜色变量由 workspace-tabs.tsx 的 `agentMark` 给。
+ */
+.bc-agent-mark.is-spinning::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--bc-agent-ring);
+  border-top-color: var(--bc-agent-ring-head);
+  animation: bc-agent-turn 1s linear infinite;
+}
+@keyframes bc-agent-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bc-agent-mark.is-spinning::after {
+    animation: none;
+  }
+}

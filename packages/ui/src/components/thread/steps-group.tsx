@@ -1,5 +1,6 @@
 import { memo, useRef, useState, type ReactNode } from 'react';
-import type { Id, TimelineItem } from '@baocut/protocol';
+import { newId, type Id, type TimelineItem } from '@baocut/protocol';
+import { ActionButton, Button } from '@react-spectrum/s2';
 import { PixelLoader } from '@react-spectrum/ai/loader';
 import AlertTriangle from '@react-spectrum/s2/icons/AlertTriangle';
 import Asset from '@react-spectrum/s2/icons/Asset';
@@ -40,7 +41,12 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { T } from './thread-copy.ts';
 import type { BaoCutStepKind } from '../../model/agent-tool-steps.ts';
 import { diffLines, elapsedLabel, looksLikeDiff, nextToolStatus, stepError, stepMeta } from '../../model/agent-turn.ts';
+import { M as BROWSER } from '../../model/browser-copy.ts';
+import { browserNotice, browserStep, browserStepTarget, resolveStepView } from '../../model/browser.ts';
 import { changedFiles, stepsSummary, toolStep, type StepKind, type StepsBlock } from '../../model/thread.ts';
+import { itemKey } from '../../model/workspace.ts';
+import { useRuntime } from '../../runtime/context.tsx';
+import { agentTabViewer, useBrowser } from '../../state/browser-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useNow } from '../use-now.ts';
 import { loaderSequence } from './agent-loader-icons.ts';
@@ -71,6 +77,7 @@ const KIND_ICON: Record<StepKind, ReactNode> = {
   search: <Search />,
   fetch: <GlobeGrid />,
   agent: <AIMark />,
+  browser: <GlobeGrid />,
   other: <More />,
 };
 
@@ -161,9 +168,79 @@ export const StepsGroup = memo(function StepsGroup({
           ))}
         </ol>
       ) : null}
+      <BrowserNotice items={items} />
     </section>
   );
 });
+
+/**
+ * 网页要用户来（docs/design/browser §7 的 `login`、`human-verification`）：步骤组下面一条提示，带「显示这个标签」。
+ * 事实来自这一组最后一步浏览器调用的结果文字（model/browser.ts `browserNotice`）；Web 没有内嵌网页，不放按钮。
+ */
+function BrowserNotice({ items }: { items: StepsBlock['items'] }) {
+  const tabs = useBrowser((s) => s.tabs);
+  const notice = browserNotice(items, tabs);
+  if (!notice) return null;
+  return (
+    <div className="bc-browser-note" role="note">
+      <span className="bc-browser-note__ic">
+        <GlobeGrid />
+      </span>
+      <div className="bc-browser-note__body">
+        <b>{notice.title}</b>
+        <span>{notice.site ? `${notice.site} · ${notice.body}` : notice.body}</span>
+      </div>
+      <BrowserViewButton target={{ ...(notice.tab ? { tab: notice.tab } : {}), ...(notice.url ? { url: notice.url } : {}) }} variant="notice" />
+    </div>
+  );
+}
+
+/**
+ * 内置浏览器一步的「查看」（§9）：标签在这个窗口的功能区里就切过去，只有网址就开一个新的网页标签，
+ * 智能体开的标签还挪不进来（state/browser-store.ts `agentTabViewer`）、Web 没有内嵌网页时灰掉，悬停说明为什么。
+ * `variant="notice"` 是提示里的「显示这个标签」：Web 上不出现。
+ */
+function BrowserViewButton({
+  target,
+  summary = '',
+  variant = 'row',
+}: {
+  target: { tab?: string; url?: string } | null;
+  summary?: string;
+  variant?: 'row' | 'notice';
+}) {
+  const embedded = !!useRuntime().host.web;
+  const views = useBrowser((s) => s.views);
+  const tabs = useBrowser((s) => s.tabs);
+  const action = resolveStepView(target, { embedded, views, tabs, agentTab: agentTabViewer });
+  if (!action) return null;
+  if (variant === 'notice' && !embedded) return null;
+  const press = () => {
+    const shell = useShell.getState();
+    if (action.kind === 'select') shell.selectPane(itemKey({ kind: 'web', id: action.itemId, url: '' }));
+    else if (action.kind === 'open') shell.openPane({ kind: 'web', id: newId('web'), url: action.url });
+  };
+  const disabled = action.kind === 'unavailable';
+  const note = disabled ? action.note : undefined;
+  const button =
+    variant === 'notice' ? (
+      <Button variant="secondary" size="S" isDisabled={disabled} onPress={press}>
+        {BROWSER.showTab}
+      </Button>
+    ) : (
+      <ActionButton size="XS" isQuiet isDisabled={disabled} aria-label={BROWSER.viewLabel(summary)} onPress={press}>
+        {BROWSER.view}
+      </ActionButton>
+    );
+  // 灰掉的按钮收不到悬停：说明挂在外面一层上，读屏念的是同一句。
+  return disabled ? (
+    <span className="bc-step__view" title={note} aria-label={note} role="group">
+      {button}
+    </span>
+  ) : (
+    <span className="bc-step__view">{button}</span>
+  );
+}
 
 /** 在跑的摘要行：那一步的类别名与已用时间（自己每秒跳，组不跟着重渲）。几步一起跑时不写时间，写「等 N 项」。 */
 function LiveHead({ item, count, cwd }: { item: ToolCall | Reasoning; count: number; cwd?: string | null }) {
@@ -278,25 +355,40 @@ function ToolRow({
   const [open, setOpen] = useState(false);
   const openPane = useShell((s) => s.openPane);
   const status = useLatchedStatus(item.status);
-  const step = toolStep(item, cwd);
+  const info = item.info;
+  const tabUrl = useBrowser((s) => (info?.type === 'browser' && info.tab && !info.url ? s.tabs.find((t) => t.tab === info.tab)?.url : undefined));
+  const base = toolStep(item, cwd);
+  // 只带标签的那几步（看控件、截图）用标签此刻的网址补上摘要。
+  const step = info?.type === 'browser' && tabUrl ? { ...base, ...browserStep(info, status, tabUrl) } : base;
+  const browse = step.kind === 'browser' ? browserStepTarget(item) : null;
   const failed = status === 'failed';
   const running = status === 'running';
   const changed = status === 'completed' ? changedFiles(item) : [];
   const icon = failed ? <AlertTriangle /> : status === 'interrupted' ? <Clock /> : step.tool ? TOOL_ICON[step.tool] : KIND_ICON[step.kind];
   const loaderKey = step.tool ?? step.kind;
+  const row = (
+    <button type="button" className="bc-step__row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      {running && !still ? <RowLoader kind={loaderKey} /> : <span className="bc-step__ic">{icon}</span>}
+      <span className={`bc-step__label${running ? ' bc-shimmer' : ''}`}>{step.label}</span>
+      <span className="bc-step__sum">{step.summary}</span>
+      {stepMeta(item, status, substeps?.length).map((meta) => (
+        <span key={meta.text} className={`bc-step__meta${meta.code ? ' bc-step__meta--code' : ''}`}>
+          {meta.text}
+        </span>
+      ))}
+      <span className="bc-step__chev">{open ? <ChevronDown /> : <ChevronRight />}</span>
+    </button>
+  );
   return (
     <li className={`bc-step${failed ? ' is-failed' : ''}`}>
-      <button type="button" className="bc-step__row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {running && !still ? <RowLoader kind={loaderKey} /> : <span className="bc-step__ic">{icon}</span>}
-        <span className={`bc-step__label${running ? ' bc-shimmer' : ''}`}>{step.label}</span>
-        <span className="bc-step__sum">{step.summary}</span>
-        {stepMeta(item, status, substeps?.length).map((meta) => (
-          <span key={meta.text} className={`bc-step__meta${meta.code ? ' bc-step__meta--code' : ''}`}>
-            {meta.text}
-          </span>
-        ))}
-        <span className="bc-step__chev">{open ? <ChevronDown /> : <ChevronRight />}</span>
-      </button>
+      {browse ? (
+        <div className="bc-step__line">
+          {row}
+          <BrowserViewButton target={browse} summary={step.summary} />
+        </div>
+      ) : (
+        row
+      )}
       {open ? (
         <div className="bc-step__detail">
           {substeps?.length ? (

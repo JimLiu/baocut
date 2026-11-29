@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const nl: BrowserMessages = {
+  op: {
+    read: { done: "Gelezen", run: "Leest" },
+    open: { done: "Geopend", run: "Opent" },
+    screenshot: { done: "Schermafbeelding gemaakt", run: "Maakt schermafbeelding" },
+    snapshot: { done: "Bedieningselementen van de pagina bekeken", run: "Bekijkt bedieningselementen van de pagina" },
+    tabs: { done: "Beschikbare tabbladen bekeken", run: "Bekijkt beschikbare tabbladen" },
+    close: { done: "Tabblad gesloten", run: "Sluit tabblad" },
+    act: { done: "Op de pagina gewerkt", run: "Werkt op de pagina" },
+  },
+  view: "Bekijken",
+  viewLabel: (what: string) => (what ? `${what} bekijken` : 'Dit tabblad bekijken'),
+  viewDesktopOnly: "Beschikbaar in de desktopapp",
+  viewAgentTab: "Tabbladen die de agent opende, kunnen hier nog niet worden getoond",
+  notice: {
+    login: { title: "Voor deze pagina moet je inloggen", body: "Log in in het tabblad en zeg de agent daarna dat hij verder kan." },
+    'human-verification': { title: "Deze pagina vraagt om een menselijke controle", body: "Voltooi de controle zelf in het tabblad. De agent wacht." },
+  },
+  showTab: "Dit tabblad tonen",
+  share: "Aan de agent geven",
+  revoke: "Terugnemen",
+  shareUnavailable: "De ingebouwde browser is niet verbonden",
+  shared: "Aan de agent gegeven",
+  revoked: "Teruggenomen. De agent kan dit tabblad niet meer gebruiken",
+  shareFailed: (message: string) => `Kon dit tabblad niet overdragen: ${message}`,
+  revokeFailed: (message: string) => `Kon dit tabblad niet terugnemen: ${message}`,
+  mark: { shared: "Aan de agent gegeven", opened: "Geopend door de agent" },
+  markWorking: (label: string) => `${label} · Bezig`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, de agent is bezig` : `${name}, ${mark}`),
+  setting: "De agent de ingebouwde browser laten gebruiken",
+  settingDesc: "De agent kan pagina’s lezen, tabbladen openen en op pagina’s werken, met je aanmeldingen uit de webtabbladen. Staat dit uit, dan kan hij dat niet.",
+  settingOn: "De agent kan de ingebouwde browser gebruiken",
+  settingOff: "De agent kan de ingebouwde browser niet meer gebruiken",
+};

@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const zhHans: BrowserMessages = {
+  op: {
+    read: { done: "读了", run: "正在读" },
+    open: { done: "打开了", run: "正在打开" },
+    screenshot: { done: "截了一张图", run: "正在截图" },
+    snapshot: { done: "看了页面上的控件", run: "正在看页面上的控件" },
+    tabs: { done: "看了能用的标签", run: "正在看能用的标签" },
+    close: { done: "关掉了标签", run: "正在关标签" },
+    act: { done: "操作了页面", run: "正在操作页面" },
+  },
+  view: "查看",
+  viewLabel: (what: string) => (what ? `查看 ${what}` : '查看这个标签'),
+  viewDesktopOnly: "在桌面应用里可以查看",
+  viewAgentTab: "智能体开的标签暂时不能在这里显示",
+  notice: {
+    login: { title: "这个页面要登录", body: "请在标签里登录，登录好了告诉智能体继续。" },
+    'human-verification': { title: "这个页面要人机验证", body: "请在标签里自己完成验证，智能体会等你。" },
+  },
+  showTab: "显示这个标签",
+  share: "交给智能体",
+  revoke: "收回",
+  shareUnavailable: "内置浏览器没有连上",
+  shared: "已交给智能体",
+  revoked: "已收回，智能体不能再用这个标签",
+  shareFailed: (message: string) => `没能交出这个标签：${message}`,
+  revokeFailed: (message: string) => `没能收回这个标签：${message}`,
+  mark: { shared: "已交给智能体", opened: "由智能体打开" },
+  markWorking: (label: string) => `${label} · 正在操作`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}，${mark}，智能体正在操作` : `${name}，${mark}`),
+  setting: "允许智能体使用内置浏览器",
+  settingDesc: "智能体可以读网页、开标签、在页面上操作，用的是你在网页标签里的登录状态。关掉后它就用不了。",
+  settingOn: "已允许智能体使用内置浏览器",
+  settingOff: "智能体不能再使用内置浏览器",
+};

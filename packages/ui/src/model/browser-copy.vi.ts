@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const vi: BrowserMessages = {
+  op: {
+    read: { done: "Đã đọc", run: "Đang đọc" },
+    open: { done: "Đã mở", run: "Đang mở" },
+    screenshot: { done: "Đã chụp màn hình", run: "Đang chụp màn hình" },
+    snapshot: { done: "Đã xem các điều khiển trên trang", run: "Đang xem các điều khiển trên trang" },
+    tabs: { done: "Đã xem các thẻ dùng được", run: "Đang xem các thẻ dùng được" },
+    close: { done: "Đã đóng một thẻ", run: "Đang đóng một thẻ" },
+    act: { done: "Đã thao tác trên trang", run: "Đang thao tác trên trang" },
+  },
+  view: "Xem",
+  viewLabel: (what: string) => (what ? `Xem ${what}` : 'Xem thẻ này'),
+  viewDesktopOnly: "Có trong ứng dụng máy tính",
+  viewAgentTab: "Chưa thể hiển thị ở đây các thẻ do agent mở",
+  notice: {
+    login: { title: "Trang này cần bạn đăng nhập", body: "Hãy đăng nhập trong thẻ, rồi bảo agent tiếp tục." },
+    'human-verification': { title: "Trang này cần xác minh bạn là người", body: "Hãy tự hoàn tất bước xác minh trong thẻ. Agent sẽ chờ." },
+  },
+  showTab: "Hiện thẻ này",
+  share: "Giao cho agent",
+  revoke: "Lấy lại",
+  shareUnavailable: "Trình duyệt tích hợp chưa kết nối",
+  shared: "Đã giao cho agent",
+  revoked: "Đã lấy lại. Agent không dùng được thẻ này nữa",
+  shareFailed: (message: string) => `Không giao được thẻ này: ${message}`,
+  revokeFailed: (message: string) => `Không lấy lại được thẻ này: ${message}`,
+  mark: { shared: "Đã giao cho agent", opened: "Do agent mở" },
+  markWorking: (label: string) => `${label} · Đang làm việc`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, agent đang làm việc` : `${name}, ${mark}`),
+  setting: "Cho phép agent dùng trình duyệt tích hợp",
+  settingDesc: "Agent có thể đọc trang, mở thẻ và thao tác trên trang, dùng trạng thái đăng nhập trong các thẻ web của bạn. Khi tắt, agent không làm được.",
+  settingOn: "Agent có thể dùng trình duyệt tích hợp",
+  settingOff: "Agent không thể dùng trình duyệt tích hợp nữa",
+};

@@ -15,6 +15,7 @@ import { PLAN_COPY } from '../components/thread/plan-copy.ts';
 import { QUESTION_COPY } from '../components/thread/question-copy.ts';
 import { ACCESS_MODE_LABEL, APPROVAL_COPY } from '../copy.ts';
 import { baocutStep, type BaoCutStepKind } from './agent-tool-steps.ts';
+import { browserStep } from './browser.ts';
 import { shortenPath } from './format.ts';
 import { M } from './thread-copy.ts';
 
@@ -152,7 +153,7 @@ export function toolTitle(item: Item<'tool-call'>): string {
 }
 
 /** 步骤行的类别（产品设计 §3.2.2）：协议的工具种类没有「读取」，读取与搜索由 `(tool, title)` 推出来。 */
-export type StepKind = 'command' | 'read' | 'edit' | 'search' | 'fetch' | 'agent' | 'other';
+export type StepKind = 'command' | 'read' | 'edit' | 'search' | 'fetch' | 'agent' | 'browser' | 'other';
 
 export const STEP_LABELS: Record<StepKind, string> = live(() => M.steps);
 
@@ -206,6 +207,11 @@ export function toolStep(
       return step('fetch', info.url);
     case 'subAgent':
       return step('agent', info.description ?? toolTitle(item));
+    case 'browser': {
+      // 内置浏览器的一步念它的动作（「读了」「正在打开」）与网址，组头写「用了内置浏览器」（docs/design/browser §5）。
+      const browser = browserStep(info, item.status);
+      return { kind: 'browser', label: browser.label, summary: browser.summary };
+    }
   }
   switch (item.tool) {
     case 'command':
@@ -273,6 +279,7 @@ export function stepsSummary(items: StepsBlock['items'], cwd?: string | null): s
     search: P.search,
     fetch: P.fetch,
     agent: P.agent,
+    browser: P.browser,
     video: P.video(videoEdits),
     tool: P.tool,
   };

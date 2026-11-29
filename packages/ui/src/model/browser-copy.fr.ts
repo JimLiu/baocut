@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const fr: BrowserMessages = {
+  op: {
+    read: { done: "A lu", run: "Lecture de" },
+    open: { done: "A ouvert", run: "Ouverture de" },
+    screenshot: { done: "A pris une capture", run: "Capture en cours" },
+    snapshot: { done: "A examiné les contrôles de la page", run: "Examen des contrôles de la page" },
+    tabs: { done: "A examiné les onglets disponibles", run: "Examen des onglets disponibles" },
+    close: { done: "A fermé un onglet", run: "Fermeture d’un onglet" },
+    act: { done: "A agi dans la page", run: "Action dans la page" },
+  },
+  view: "Voir",
+  viewLabel: (what: string) => (what ? `Voir ${what}` : 'Voir cet onglet'),
+  viewDesktopOnly: "Disponible dans l’app de bureau",
+  viewAgentTab: "Les onglets ouverts par l’agent ne peuvent pas encore s’afficher ici",
+  notice: {
+    login: { title: "Cette page demande une connexion", body: "Connectez-vous dans l’onglet, puis dites à l’agent de continuer." },
+    'human-verification': { title: "Cette page demande une vérification humaine", body: "Effectuez la vérification vous-même dans l’onglet. L’agent attendra." },
+  },
+  showTab: "Afficher cet onglet",
+  share: "Confier à l’agent",
+  revoke: "Reprendre",
+  shareUnavailable: "Le navigateur intégré n’est pas connecté",
+  shared: "Confié à l’agent",
+  revoked: "Repris. L’agent ne peut plus utiliser cet onglet",
+  shareFailed: (message: string) => `Impossible de confier cet onglet : ${message}`,
+  revokeFailed: (message: string) => `Impossible de reprendre cet onglet : ${message}`,
+  mark: { shared: "Confié à l’agent", opened: "Ouvert par l’agent" },
+  markWorking: (label: string) => `${label} · En cours`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, l’agent travaille` : `${name}, ${mark}`),
+  setting: "Autoriser l’agent à utiliser le navigateur intégré",
+  settingDesc: "L’agent peut lire des pages, ouvrir des onglets et agir dans les pages, avec vos connexions des onglets web. Désactivé, il ne le peut plus.",
+  settingOn: "L’agent peut utiliser le navigateur intégré",
+  settingOff: "L’agent ne peut plus utiliser le navigateur intégré",
+};

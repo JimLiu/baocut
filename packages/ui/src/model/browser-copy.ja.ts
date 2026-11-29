@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const ja: BrowserMessages = {
+  op: {
+    read: { done: "読み取りました", run: "読み取っています" },
+    open: { done: "開きました", run: "開いています" },
+    screenshot: { done: "スクリーンショットを撮りました", run: "スクリーンショットを撮っています" },
+    snapshot: { done: "ページのコントロールを確認しました", run: "ページのコントロールを確認しています" },
+    tabs: { done: "使えるタブを確認しました", run: "使えるタブを確認しています" },
+    close: { done: "タブを閉じました", run: "タブを閉じています" },
+    act: { done: "ページを操作しました", run: "ページを操作しています" },
+  },
+  view: "表示",
+  viewLabel: (what: string) => (what ? `${what} を表示` : 'このタブを表示'),
+  viewDesktopOnly: "デスクトップアプリで表示できます",
+  viewAgentTab: "エージェントが開いたタブはまだここに表示できません",
+  notice: {
+    login: { title: "このページはサインインが必要です", body: "タブでサインインしてから、エージェントに続けるよう伝えてください。" },
+    'human-verification': { title: "このページは人間による確認が必要です", body: "タブで確認を自分で済ませてください。エージェントは待っています。" },
+  },
+  showTab: "このタブを表示",
+  share: "エージェントに渡す",
+  revoke: "取り戻す",
+  shareUnavailable: "内蔵ブラウザが接続されていません",
+  shared: "エージェントに渡しました",
+  revoked: "取り戻しました。エージェントはこのタブを使えなくなりました",
+  shareFailed: (message: string) => `このタブを渡せませんでした：${message}`,
+  revokeFailed: (message: string) => `このタブを取り戻せませんでした：${message}`,
+  mark: { shared: "エージェントに渡し済み", opened: "エージェントが開いたタブ" },
+  markWorking: (label: string) => `${label} · 操作中`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}、${mark}、エージェントが操作中` : `${name}、${mark}`),
+  setting: "エージェントに内蔵ブラウザの使用を許可",
+  settingDesc: "エージェントは Web タブでのサインイン状態を使って、ページを読み、タブを開き、ページを操作できます。オフにすると使えなくなります。",
+  settingOn: "エージェントが内蔵ブラウザを使えるようにしました",
+  settingOff: "エージェントは内蔵ブラウザを使えなくなりました",
+};

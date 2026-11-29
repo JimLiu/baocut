@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const pl: BrowserMessages = {
+  op: {
+    read: { done: "Przeczytano", run: "Czyta" },
+    open: { done: "Otwarto", run: "Otwiera" },
+    screenshot: { done: "Zrobiono zrzut ekranu", run: "Robi zrzut ekranu" },
+    snapshot: { done: "Przejrzano elementy sterujące strony", run: "Przegląda elementy sterujące strony" },
+    tabs: { done: "Przejrzano dostępne karty", run: "Przegląda dostępne karty" },
+    close: { done: "Zamknięto kartę", run: "Zamyka kartę" },
+    act: { done: "Działano na stronie", run: "Działa na stronie" },
+  },
+  view: "Pokaż",
+  viewLabel: (what: string) => (what ? `Pokaż ${what}` : 'Pokaż tę kartę'),
+  viewDesktopOnly: "Dostępne w aplikacji na komputer",
+  viewAgentTab: "Kart otwartych przez agenta nie można jeszcze tu pokazać",
+  notice: {
+    login: { title: "Ta strona wymaga zalogowania", body: "Zaloguj się w karcie, a potem powiedz agentowi, żeby kontynuował." },
+    'human-verification': { title: "Ta strona wymaga weryfikacji przez człowieka", body: "Przejdź weryfikację w karcie samodzielnie. Agent poczeka." },
+  },
+  showTab: "Pokaż tę kartę",
+  share: "Przekaż agentowi",
+  revoke: "Odbierz",
+  shareUnavailable: "Wbudowana przeglądarka nie jest połączona",
+  shared: "Przekazano agentowi",
+  revoked: "Odebrano. Agent nie może już używać tej karty",
+  shareFailed: (message: string) => `Nie udało się przekazać karty: ${message}`,
+  revokeFailed: (message: string) => `Nie udało się odebrać karty: ${message}`,
+  mark: { shared: "Przekazano agentowi", opened: "Otwarta przez agenta" },
+  markWorking: (label: string) => `${label} · Pracuje`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, agent pracuje` : `${name}, ${mark}`),
+  setting: "Pozwól agentowi używać wbudowanej przeglądarki",
+  settingDesc: "Agent może czytać strony, otwierać karty i działać na stronach, korzystając z Twoich zalogowań w kartach internetowych. Po wyłączeniu nie może.",
+  settingOn: "Agent może używać wbudowanej przeglądarki",
+  settingOff: "Agent nie może już używać wbudowanej przeglądarki",
+};

@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const zhHant: BrowserMessages = {
+  op: {
+    read: { done: "讀了", run: "正在讀" },
+    open: { done: "打開了", run: "正在打開" },
+    screenshot: { done: "截了一張圖", run: "正在截圖" },
+    snapshot: { done: "看了頁面上的控制項", run: "正在看頁面上的控制項" },
+    tabs: { done: "看了能用的分頁", run: "正在看能用的分頁" },
+    close: { done: "關掉了分頁", run: "正在關分頁" },
+    act: { done: "操作了頁面", run: "正在操作頁面" },
+  },
+  view: "查看",
+  viewLabel: (what: string) => (what ? `查看 ${what}` : '查看這個分頁'),
+  viewDesktopOnly: "在桌面應用程式裡可以查看",
+  viewAgentTab: "智慧體開的分頁暫時不能在這裡顯示",
+  notice: {
+    login: { title: "這個頁面要登入", body: "請在分頁裡登入，登入好了告訴智慧體繼續。" },
+    'human-verification': { title: "這個頁面要人機驗證", body: "請在分頁裡自己完成驗證，智慧體會等你。" },
+  },
+  showTab: "顯示這個分頁",
+  share: "交給智慧體",
+  revoke: "收回",
+  shareUnavailable: "內建瀏覽器沒有連上",
+  shared: "已交給智慧體",
+  revoked: "已收回，智慧體不能再用這個分頁",
+  shareFailed: (message: string) => `沒能交出這個分頁：${message}`,
+  revokeFailed: (message: string) => `沒能收回這個分頁：${message}`,
+  mark: { shared: "已交給智慧體", opened: "由智慧體打開" },
+  markWorking: (label: string) => `${label} · 正在操作`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}，${mark}，智慧體正在操作` : `${name}，${mark}`),
+  setting: "允許智慧體使用內建瀏覽器",
+  settingDesc: "智慧體可以讀網頁、開分頁、在頁面上操作，用的是你在網頁分頁裡的登入狀態。關掉後它就用不了。",
+  settingOn: "已允許智慧體使用內建瀏覽器",
+  settingOff: "智慧體不能再使用內建瀏覽器",
+};

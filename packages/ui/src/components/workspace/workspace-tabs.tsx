@@ -10,6 +10,10 @@ import Filmstrip from '@react-spectrum/s2/icons/Filmstrip';
 import Folder from '@react-spectrum/s2/icons/Folder';
 import GlobeGrid from '@react-spectrum/s2/icons/GlobeGrid';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { M as BROWSER } from '../../model/browser-copy.ts';
+import { browserMark } from '../../model/browser.ts';
+import { useBrowserTab } from '../../state/browser-store.ts';
+import { AgentIcon } from '../agent-icon.tsx';
 import { Focusable, VisuallyHidden } from 'react-aria-components';
 import { WORKSPACE_COPY } from '../../copy.ts';
 import { TAB_PREVIEW_DELAY_MS, tabPreviewCover, tabPreviewSubtitle } from '../../model/shell-peek.ts';
@@ -35,6 +39,7 @@ import { STATUS_WORD } from '../conversation-header.tsx';
 import { artifactIcon } from './artifact-icon.tsx';
 import { useWorkspaceOverlay } from './workspace-overlay.ts';
 import { WorkspaceTabPreview } from './workspace-tab-preview.tsx';
+import './web-tab.css';
 
 /** 标签与它的内容面板互相指向（role=tab 的 aria-controls / role=tabpanel 的 aria-labelledby）。 */
 export const workspaceTabId = (key: string) => `workspace-tab-${encodeURIComponent(key)}`;
@@ -66,7 +71,36 @@ export function useWorkspaceTitle(): (item: WorkspaceItem) => string {
 // Compact workflow canvas; independent of the tab label's font size.
 const icon = { width: 'var(--bc-icon-compact)', height: 'var(--bc-icon-compact)' };
 
+/**
+ * 智能体的标记（docs/design/browser §9）：交给了智能体的网页标签、智能体开的标签换成智能体图标，
+ * 智能体在上面干活时外面一圈转动（web-tab.css，减少动态效果时不转）。
+ */
+const agentMark = style({
+  position: 'relative',
+  display: 'inline-flex',
+  flexShrink: 0,
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: 'blue-900',
+  '--bc-agent-ring': { type: 'borderColor', value: 'blue-200' },
+  '--bc-agent-ring-head': { type: 'borderColor', value: 'blue-900' },
+});
+
+/** 网页标签在 `browser` 主题里的标记（不是网页标签、或智能体没碰过它时为 null）。 */
+export function useWebTabMark(item: WorkspaceItem | null | undefined): ReturnType<typeof browserMark> {
+  const view = useBrowserTab(item?.kind === 'web' ? item.id : '');
+  return item?.kind === 'web' ? browserMark(view) : null;
+}
+
 export function WorkspaceTabIcon({ item }: { item: WorkspaceItem }) {
+  const mark = useWebTabMark(item);
+  if (mark) {
+    return (
+      <span className={`${agentMark} bc-agent-mark${mark.spinning ? ' is-spinning' : ''}`} aria-hidden="true">
+        <AgentIcon UNSAFE_style={icon} />
+      </span>
+    );
+  }
   if (item.kind === 'video') return <Filmstrip UNSAFE_style={icon} />;
   if (item.kind === 'web') return <GlobeGrid UNSAFE_style={icon} />;
   if (item.kind === 'files') return <Folder UNSAFE_style={icon} />;
@@ -308,6 +342,7 @@ export function WorkspaceTabs({
   const openVideo = useVideo((s) => (s.video ? targetKey(s.video.target) : null));
   // 悬停缩略卡（产品设计 §3.3）：指针停留 500 ms 显示；离开、按下或拖动时取消。
   const [hoverTab, setHoverTab] = useState<HoverTab | null>(null);
+  const hoverMark = useWebTabMark(hoverTab && hoverTab.item !== 'conversation' ? hoverTab.item : null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const clearHover = () => {
@@ -597,6 +632,7 @@ export function WorkspaceTabs({
             newTab: webTitle(''),
             entries,
           })}
+          owner={hoverMark ? (hoverMark.spinning ? BROWSER.markWorking(hoverMark.label) : hoverMark.label) : undefined}
         />
       ) : null}
       {/* 遮罩挂在 body 上（原型同）。 */}
@@ -707,6 +743,7 @@ function TabItem({
   const key = itemKey(item);
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
+  const mark = useWebTabMark(item);
   return (
     <div
       role="presentation"
@@ -754,7 +791,7 @@ function TabItem({
             id={workspaceTabId(key)}
             aria-controls={workspacePanelId(key)}
             aria-selected={isActive}
-            aria-label={name}
+            aria-label={mark ? BROWSER.tabName(name, mark.label, mark.spinning) : name}
             tabIndex={isActive ? 0 : -1}
             className={tabTarget}
             onClick={onSelect}>

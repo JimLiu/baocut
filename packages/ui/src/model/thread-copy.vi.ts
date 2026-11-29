@@ -9,7 +9,7 @@ export const vi: ThreadMessages = {
     edits_undo: 'Hoàn tác chỉnh sửa',
   },
   toolTitle: (action: string, label: string) => `${action}: ${label}`,
-  steps: { command: 'Chạy lệnh', read: 'Đọc tệp', edit: 'Chỉnh sửa tệp', search: 'Tìm kiếm', fetch: 'Tải trang web', agent: 'Agent phụ', other: 'Công cụ khác' },
+  steps: { command: 'Chạy lệnh', read: 'Đọc tệp', edit: 'Chỉnh sửa tệp', search: 'Tìm kiếm', fetch: 'Tải trang web', agent: 'Agent phụ', other: 'Công cụ khác', browser: 'Trình duyệt tích hợp' },
   phrase: {
     command: 'đã chạy lệnh',
     read: (count: number) => `đã đọc ${count} tệp`,
@@ -18,6 +18,7 @@ export const vi: ThreadMessages = {
     video: (count: number) => `đã lưu ${count} chỉnh sửa video`,
     fetch: 'đã tải trang web',
     agent: 'đã dùng agent phụ',
+    browser: 'đã dùng trình duyệt tích hợp',
     tool: 'đã gọi công cụ',
   },
   summary: (phrases: readonly string[]) => phrases.join(', '),

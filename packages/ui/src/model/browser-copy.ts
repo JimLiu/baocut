@@ -1,0 +1,66 @@
+import { defineMessages } from '@baocut/protocol';
+import { zhHans } from './browser-copy.zh-Hans.ts';
+import { zhHant } from './browser-copy.zh-Hant.ts';
+import { ja } from './browser-copy.ja.ts';
+import { ko } from './browser-copy.ko.ts';
+import { es } from './browser-copy.es.ts';
+import { fr } from './browser-copy.fr.ts';
+import { de } from './browser-copy.de.ts';
+import { nl } from './browser-copy.nl.ts';
+import { ptBR } from './browser-copy.pt-BR.ts';
+import { it } from './browser-copy.it.ts';
+import { ru } from './browser-copy.ru.ts';
+import { pl } from './browser-copy.pl.ts';
+import { tr } from './browser-copy.tr.ts';
+import { vi } from './browser-copy.vi.ts';
+
+/**
+ * 智能体用内置浏览器的界面文案（docs/design/browser §5、§9；原型 model-agent-tools.js、model-home-browser.js）：
+ * 会话里的步骤行与提示、网页标签的「交给智能体」与标记、设置里的总开关。译文在 `browser-copy.<语言>.ts`。
+ */
+const en = {
+  /** 步骤行的动作：做完的念法与还在做的念法（`browser_<op>`）。认不出的动作念 `act`。 */
+  op: {
+    read: { done: 'Read', run: 'Reading' },
+    open: { done: 'Opened', run: 'Opening' },
+    screenshot: { done: 'Took a screenshot', run: 'Taking a screenshot' },
+    snapshot: { done: 'Looked at the page controls', run: 'Looking at the page controls' },
+    tabs: { done: 'Looked at the available tabs', run: 'Looking at the available tabs' },
+    close: { done: 'Closed a tab', run: 'Closing a tab' },
+    act: { done: 'Worked in the page', run: 'Working in the page' },
+  },
+  /** 步骤行行尾的按钮：在功能区显示那个标签。 */
+  view: 'View',
+  viewLabel: (what: string) => (what ? `View ${what}` : 'View this tab'),
+  /** Web 客户端没有内嵌网页。 */
+  viewDesktopOnly: 'Available in the desktop app',
+  /** 智能体自己开的标签：还不能挪进窗口里显示。 */
+  viewAgentTab: 'Tabs the agent opened can’t be shown here yet',
+  /** 网页要用户来（§7 的 `barrier`）。 */
+  notice: {
+    login: { title: 'This page needs you to sign in', body: 'Sign in in the tab, then tell the agent to continue.' },
+    'human-verification': { title: 'This page needs a human check', body: 'Complete the check in the tab yourself. The agent will wait.' },
+  },
+  showTab: 'Show this tab',
+  /** 网页标签工具栏「···」里的一项。 */
+  share: 'Hand to the agent',
+  revoke: 'Take back',
+  /** 交不了：Runtime 不知道这个标签（浏览器宿主没连上，或标签还没报上去）。 */
+  shareUnavailable: 'The built-in browser isn’t connected',
+  shared: 'Handed to the agent',
+  revoked: 'Taken back. The agent can no longer use this tab',
+  shareFailed: (message: string) => `Couldn’t hand over this tab: ${message}`,
+  revokeFailed: (message: string) => `Couldn’t take back this tab: ${message}`,
+  /** 标签条上的标记与悬停卡。 */
+  mark: { shared: 'Handed to the agent', opened: 'Opened by the agent' },
+  markWorking: (label: string) => `${label} · Working`,
+  /** 标签的无障碍名：标签名，加上智能体的那一段。 */
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, the agent is working` : `${name}, ${mark}`),
+  /** 设置 › 隐私。 */
+  setting: 'Let the agent use the built-in browser',
+  settingDesc: 'The agent can read pages, open tabs and work in pages, using your sign-ins from web tabs. When this is off, it can’t.',
+  settingOn: 'The agent can use the built-in browser',
+  settingOff: 'The agent can no longer use the built-in browser',
+};
+export type BrowserMessages = typeof en;
+export const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });

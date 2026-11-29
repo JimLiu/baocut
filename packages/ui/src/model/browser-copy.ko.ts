@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const ko: BrowserMessages = {
+  op: {
+    read: { done: "읽음", run: "읽는 중" },
+    open: { done: "열었음", run: "여는 중" },
+    screenshot: { done: "스크린샷을 찍었음", run: "스크린샷을 찍는 중" },
+    snapshot: { done: "페이지의 컨트롤을 살펴봄", run: "페이지의 컨트롤을 살펴보는 중" },
+    tabs: { done: "쓸 수 있는 탭을 살펴봄", run: "쓸 수 있는 탭을 살펴보는 중" },
+    close: { done: "탭을 닫았음", run: "탭을 닫는 중" },
+    act: { done: "페이지를 조작했음", run: "페이지를 조작하는 중" },
+  },
+  view: "보기",
+  viewLabel: (what: string) => (what ? `${what} 보기` : '이 탭 보기'),
+  viewDesktopOnly: "데스크톱 앱에서 볼 수 있습니다",
+  viewAgentTab: "에이전트가 연 탭은 아직 여기에 표시할 수 없습니다",
+  notice: {
+    login: { title: "이 페이지는 로그인이 필요합니다", body: "탭에서 로그인한 뒤 에이전트에게 계속하라고 알려 주세요." },
+    'human-verification': { title: "이 페이지는 사람 확인이 필요합니다", body: "탭에서 직접 확인을 마쳐 주세요. 에이전트가 기다립니다." },
+  },
+  showTab: "이 탭 표시",
+  share: "에이전트에게 넘기기",
+  revoke: "회수",
+  shareUnavailable: "내장 브라우저가 연결되지 않았습니다",
+  shared: "에이전트에게 넘겼습니다",
+  revoked: "회수했습니다. 에이전트는 이제 이 탭을 쓸 수 없습니다",
+  shareFailed: (message: string) => `이 탭을 넘기지 못했습니다: ${message}`,
+  revokeFailed: (message: string) => `이 탭을 회수하지 못했습니다: ${message}`,
+  mark: { shared: "에이전트에게 넘김", opened: "에이전트가 연 탭" },
+  markWorking: (label: string) => `${label} · 작업 중`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, 에이전트가 작업 중` : `${name}, ${mark}`),
+  setting: "에이전트가 내장 브라우저를 쓰도록 허용",
+  settingDesc: "에이전트가 웹 탭의 로그인 상태로 페이지를 읽고, 탭을 열고, 페이지에서 작업할 수 있습니다. 끄면 쓸 수 없습니다.",
+  settingOn: "에이전트가 내장 브라우저를 쓸 수 있습니다",
+  settingOff: "에이전트가 더 이상 내장 브라우저를 쓸 수 없습니다",
+};

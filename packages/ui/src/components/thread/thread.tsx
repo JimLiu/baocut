@@ -85,6 +85,10 @@ const threadVars = style({
   '--bc-at-line': { type: 'borderColor', value: 'gray-200' },
   '--bc-at-quote': { type: 'borderColor', value: 'gray-300' },
   '--bc-at-err-line': { type: 'borderColor', value: 'red-300' },
+  // 网页要用户来的提示（docs/design/browser §7）：橙色底与描边、橙色图标。
+  '--bc-at-note-bg': { type: 'backgroundColor', value: 'orange-100' },
+  '--bc-at-note-line': { type: 'borderColor', value: 'orange-300' },
+  '--bc-at-note-icon': { type: 'color', value: 'orange-900' },
   '--bc-at-focus': { type: 'outlineColor', value: 'focus-ring' },
 });
 

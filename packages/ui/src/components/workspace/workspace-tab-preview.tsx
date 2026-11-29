@@ -4,6 +4,7 @@ import type { SpaceEntry } from '@baocut/protocol';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { tabPreviewPosition } from '../../model/shell-peek.ts';
 import { useEntryThumbnail } from '../use-entry-thumbnail.ts';
+import { AgentIcon } from '../agent-icon.tsx';
 import { useWorkspaceOverlay } from './workspace-overlay.ts';
 
 /** 宽 280（同 model/shell-peek.ts `TAB_PREVIEW_WIDTH`；宏只收字面量）。 */
@@ -55,6 +56,17 @@ const pathText = style({
   fontSize: '[11px]',
   color: 'gray-600',
 });
+/** 智能体那一行（docs/design/browser §9）：路径下面，蓝字带智能体图标。 */
+const ownerText = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '[6px]',
+  paddingBottom: 8,
+  paddingX: 12,
+  fontSize: '[12px]',
+  color: 'blue-1000',
+});
+const ownerIcon = { width: 14, height: 14, flexShrink: 0 };
 
 /**
  * 页签悬停缩略卡（产品设计 §3.3「页签条」；原型 home-shell-chrome.jsx `WorkspaceTabPreview`）：把该页签的面板克隆成
@@ -69,6 +81,7 @@ export function WorkspaceTabPreview({
   rect,
   title,
   subtitle,
+  owner,
 }: {
   panelId: string;
   /** 画封面而不克隆面板时给：封面所属的 Space 条目，找不到为 null。 */
@@ -76,6 +89,8 @@ export function WorkspaceTabPreview({
   rect: { left: number; bottom: number };
   title: string;
   subtitle: string;
+  /** 网页标签交给了智能体、或是智能体开的（docs/design/browser §9）：卡片最后一行写明，智能体在干活时加「正在操作」。 */
+  owner?: string;
 }) {
   const target = useRef<HTMLDivElement>(null);
   const [empty, setEmpty] = useState(false);
@@ -132,6 +147,12 @@ export function WorkspaceTabPreview({
       )}
       <strong className={titleText}>{title}</strong>
       <span className={pathText}>{subtitle}</span>
+      {owner ? (
+        <span className={ownerText}>
+          <AgentIcon UNSAFE_style={ownerIcon} />
+          {owner}
+        </span>
+      ) : null}
     </div>,
     document.body,
   );

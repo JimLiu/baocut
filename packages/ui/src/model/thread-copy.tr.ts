@@ -9,7 +9,7 @@ export const tr: ThreadMessages = {
     edits_undo: 'Düzenlemeleri geri al',
   },
   toolTitle: (action: string, label: string) => `${action}: ${label}`,
-  steps: { command: 'Komut çalıştır', read: 'Dosyayı oku', edit: 'Dosyayı düzenle', search: 'Ara', fetch: 'Web sayfasını getir', agent: 'Alt ajan', other: 'Diğer araç' },
+  steps: { command: 'Komut çalıştır', read: 'Dosyayı oku', edit: 'Dosyayı düzenle', search: 'Ara', fetch: 'Web sayfasını getir', agent: 'Alt ajan', other: 'Diğer araç', browser: 'Yerleşik tarayıcı' },
   phrase: {
     command: 'komutlar çalıştırdı',
     read: (count: number) => `${count} dosya okudu`,
@@ -18,6 +18,7 @@ export const tr: ThreadMessages = {
     video: (count: number) => `${count} video düzenlemesi kaydetti`,
     fetch: 'web sayfaları getirdi',
     agent: 'alt ajanlar kullandı',
+    browser: 'yerleşik tarayıcıyı kullandı',
     tool: 'araçlar çağırdı',
   },
   summary: (phrases: readonly string[]) => phrases.join(', '),

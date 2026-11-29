@@ -1,0 +1,36 @@
+import type { BrowserMessages } from './browser-copy.ts';
+
+export const de: BrowserMessages = {
+  op: {
+    read: { done: "Gelesen", run: "Liest" },
+    open: { done: "Geöffnet", run: "Öffnet" },
+    screenshot: { done: "Screenshot aufgenommen", run: "Nimmt Screenshot auf" },
+    snapshot: { done: "Bedienelemente der Seite angesehen", run: "Sieht Bedienelemente der Seite an" },
+    tabs: { done: "Verfügbare Tabs angesehen", run: "Sieht verfügbare Tabs an" },
+    close: { done: "Tab geschlossen", run: "Schließt Tab" },
+    act: { done: "Auf der Seite gearbeitet", run: "Arbeitet auf der Seite" },
+  },
+  view: "Ansehen",
+  viewLabel: (what: string) => (what ? `${what} ansehen` : 'Diesen Tab ansehen'),
+  viewDesktopOnly: "In der Desktop-App verfügbar",
+  viewAgentTab: "Vom Agenten geöffnete Tabs können hier noch nicht angezeigt werden",
+  notice: {
+    login: { title: "Für diese Seite müssen Sie sich anmelden", body: "Melden Sie sich im Tab an und sagen Sie dem Agenten dann, dass er weitermachen soll." },
+    'human-verification': { title: "Diese Seite verlangt eine Prüfung durch einen Menschen", body: "Schließen Sie die Prüfung im Tab selbst ab. Der Agent wartet." },
+  },
+  showTab: "Diesen Tab anzeigen",
+  share: "An den Agenten übergeben",
+  revoke: "Zurücknehmen",
+  shareUnavailable: "Der integrierte Browser ist nicht verbunden",
+  shared: "An den Agenten übergeben",
+  revoked: "Zurückgenommen. Der Agent kann diesen Tab nicht mehr verwenden",
+  shareFailed: (message: string) => `Tab konnte nicht übergeben werden: ${message}`,
+  revokeFailed: (message: string) => `Tab konnte nicht zurückgenommen werden: ${message}`,
+  mark: { shared: "An den Agenten übergeben", opened: "Vom Agenten geöffnet" },
+  markWorking: (label: string) => `${label} · Arbeitet`,
+  tabName: (name: string, mark: string, working: boolean) => (working ? `${name}, ${mark}, der Agent arbeitet` : `${name}, ${mark}`),
+  setting: "Dem Agenten den integrierten Browser erlauben",
+  settingDesc: "Der Agent kann Seiten lesen, Tabs öffnen und auf Seiten arbeiten – mit Ihren Anmeldungen aus den Web-Tabs. Ist das aus, kann er es nicht.",
+  settingOn: "Der Agent kann den integrierten Browser verwenden",
+  settingOff: "Der Agent kann den integrierten Browser nicht mehr verwenden",
+};

@@ -99,6 +99,7 @@ export const KINDS: Readonly<Record<LoaderKind, readonly LoaderIcon[]>> = Object
   search: seq('mag', 'filter', 'eye'),
   fetch: seq('cloud', 'page', 'eye'),
   agent: seq('aiLogo', 'journey', 'flower'),
+  browser: seq('page', 'eye', 'arrow'),
   other: FALLBACK,
   reasoning: seq('aiLogo', 'flower', 'potion'),
   /* 声音与文字 */
