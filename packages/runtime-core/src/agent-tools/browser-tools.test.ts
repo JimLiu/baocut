@@ -24,9 +24,10 @@ describe('BrowserTools.dispatch', () => {
   afterEach(() => browser?.close());
 
   /** 像 ToolScope 那样按访问模式定：自动就放行，问就记下来并放行（当用户同意了），拒绝就抛。 */
-  const setup = (mode: AgentMode = 'auto') => {
-    browser = new BrowserService({ log: silentLogger, enabled: () => true });
-    const host = new FakeBrowserHost(browser).attach();
+  const setup = (mode: AgentMode = 'auto', options: { enabled?: () => boolean; attach?: boolean } = {}) => {
+    browser = new BrowserService({ log: silentLogger, enabled: options.enabled ?? (() => true) });
+    const host = new FakeBrowserHost(browser);
+    if (options.attach !== false) host.attach();
     host.pages['https://example.com/'] = { title: 'Example', text: 'Hello' };
     const asked: Array<{ tool: string; risk: RiskLevel; targets?: string[] }> = [];
     const authorize = vi.fn((principal: ToolPrincipal, write: boolean) => ({ principal, write, mode }));
@@ -73,6 +74,28 @@ describe('BrowserTools.dispatch', () => {
     await expect(tools.dispatch('browser_read', { urls: ['https://example.com/', 'http://localhost/'] }, agent)).rejects.toMatchObject({ code: 'BROWSER_URL_BLOCKED' });
     expect(confirm).not.toHaveBeenCalled();
     expect(host.requests).toEqual([]);
+  });
+
+  it('做不了的调用不生成审批：总开关关着、没有宿主、标签到了上限', async () => {
+    const off = setup('ask', { enabled: () => false });
+    await expect(off.tools.dispatch('browser_read', { url: 'https://example.com/' }, agent)).rejects.toMatchObject({ code: 'BROWSER_DISABLED' });
+    await expect(off.tools.dispatch('browser_open', { url: 'https://example.com/' }, agent)).rejects.toMatchObject({ code: 'BROWSER_DISABLED' });
+    expect(off.confirm).not.toHaveBeenCalled();
+    browser.close();
+
+    const hostless = setup('ask', { attach: false });
+    await expect(hostless.tools.dispatch('browser_read', { urls: ['https://example.com/', 'https://example.org/'] }, agent)).rejects.toMatchObject({ code: 'BROWSER_NO_HOST' });
+    await expect(hostless.tools.dispatch('browser_open', { url: 'https://example.com/' }, agent)).rejects.toMatchObject({ code: 'BROWSER_NO_HOST' });
+    expect(hostless.confirm).not.toHaveBeenCalled();
+    browser.close();
+
+    const full = setup('ask');
+    for (let i = 0; i < 5; i++) await browser.open('conv_a', { url: `https://example.com/${i}` });
+    await expect(full.tools.dispatch('browser_open', { url: 'https://example.com/6' }, agent)).rejects.toMatchObject({ code: 'BROWSER_TOO_MANY_TABS' });
+    expect(full.confirm).not.toHaveBeenCalled();
+    // 读不开新标签，不受这个上限。
+    await full.tools.dispatch('browser_read', { url: 'https://example.com/' }, agent);
+    expect(full.confirm).toHaveBeenCalledTimes(1);
   });
 
   it('问的是去掉账号密码后的地址', async () => {

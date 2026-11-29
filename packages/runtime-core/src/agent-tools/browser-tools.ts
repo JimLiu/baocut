@@ -220,8 +220,9 @@ export class BrowserTools implements ToolSet {
           browser.requireTab(conversationId, a.tab);
           return browser.read(conversationId, a as BrowserReadArgs);
         }
-        // 地址先查：查不过的不生成审批。
+        // 地址、总开关与宿主先查：做不了的调用不生成审批。
         const urls = (a.urls ?? [a.url!]).map((u) => browser.checkUrl(u));
+        browser.preflight(conversationId, 'read');
         const hosts = [...new Set(urls.map(host))];
         const note = await scope.confirm(access, {
           tool: name,
@@ -237,6 +238,7 @@ export class BrowserTools implements ToolSet {
       case 'browser_open': {
         const a = args as Args<'browser_open'>;
         const checked = browser.checkUrl(a.url);
+        browser.preflight(conversationId, 'open');
         const note = await scope.confirm(access, { tool: name, risk: browserRisk(name, a), ...confirmSummary(RcAgentTools.browserOpenSummary({ url: checked })), targets: [checked] });
         const result = await browser.open(conversationId, { ...a, url: checked });
         return { ...result, ...approvalField(note) };

@@ -1141,6 +1141,11 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
     harness.subscribe('tasks', undefined, (event) => {
       const tasksEvent = event.event as TasksEvent;
       if (tasksEvent.type === 'task.upsert') browser.taskChanged(tasksEvent.task);
+      else if (tasksEvent.type === 'task.removed') browser.taskRemoved(tasksEvent.taskId);
+    });
+    harness.subscribe('directory', undefined, (event) => {
+      const directoryEvent = event.event as DirectoryEvent;
+      if (directoryEvent.type === 'conversation.removed') browser.conversationRemoved(directoryEvent.conversationId);
     });
     const stickerPacks = new StickerPacks({
       dir: options.stickersDir === undefined ? resolveStickerPacksDir() : options.stickersDir,

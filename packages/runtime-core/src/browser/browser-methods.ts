@@ -9,7 +9,7 @@ type BrowserMethod = 'browserHost.attach' | 'browserHost.respond' | 'browserHost
 /**
  * `browserHost.*` 与 `browser.*` 的处理函数（内置浏览器设计 §3、§4）。
  * - 宿主只能是本机的桌面主进程：连接种类 `desktop`，经网关（不是 Web 服务、对外服务或目录调用的 `local`）。
- * - `browser.*` 给桌面界面与本机的 CLI；浏览器（Web 服务）与对外服务一律拒绝。
+ * - `browser.*` 与 `browser` 主题只给桌面界面：交给智能体是用户在应用里的显式动作，CLI（智能体也能跑）、Web 服务与对外服务一律拒绝。
  * 没有浏览器服务（嵌入式的 Runtime）时回 `unsupported`。
  */
 export function browserMethods(browser: () => BrowserService | null): Pick<RpcHandlers['methods'], BrowserMethod> {
@@ -22,10 +22,9 @@ export function browserMethods(browser: () => BrowserService | null): Pick<RpcHa
     if (principal.kind !== 'desktop') throw new RpcError('forbidden', 'Only the BaoCut desktop app can host the built-in browser');
     return service();
   };
+  // 交给智能体是用户在应用里的显式动作：会跑命令的智能体也能用 CLI，所以列出与交出用户的标签只给桌面界面。
   const user = (principal: TrustedPrincipal): BrowserService => {
-    if (principal.kind !== 'desktop' && principal.kind !== 'cli') {
-      throw new RpcError('forbidden', 'The built-in browser is only available on the computer that runs BaoCut');
-    }
+    if (principal.kind !== 'desktop') throw new RpcError('forbidden', 'Only the BaoCut desktop app can list or share browser tabs');
     return service();
   };
   return {
@@ -54,9 +53,7 @@ export function subscribeBrowser(
       BrowserHostEvent
     > as TopicSubscription<unknown, unknown>;
   }
-  if (principal && principal.kind !== 'desktop' && principal.kind !== 'cli') {
-    throw new RpcError('forbidden', 'The built-in browser is only available on the computer that runs BaoCut');
-  }
+  if (!principal || principal.kind !== 'desktop') throw new RpcError('forbidden', 'Only the BaoCut desktop app can list or share browser tabs');
   return browser.topic.subscribe(afterSeq, listener as (event: SequencedEvent<BrowserEvent>) => void) as TopicSubscription<
     BrowserSnapshot,
     BrowserEvent

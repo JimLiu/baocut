@@ -90,7 +90,12 @@ describe('浏览器宿主通道（经网关）', () => {
       result: { hostId: desktop.connectionId },
     });
     expect(await desktop.call('subscribe', { topic: 'browser-host' })).toMatchObject({ ok: true, result: { mode: 'snapshot', snapshot: { requests: [] } } });
-    expect(await cli.call('subscribe', { topic: 'browser' })).toMatchObject({ ok: true, result: { snapshot: { hosts: 1, tabs: [] } } });
+    // 交给智能体是用户在应用里的显式动作：CLI 列不了、交不了用户的标签，也订不了 browser 主题。
+    expect(await cli.call('subscribe', { topic: 'browser' })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
+    expect(await cli.call('browser.tabs', {})).toMatchObject({ ok: false, error: { code: 'forbidden' } });
+    expect(await cli.call('browser.share', { tab: 'web_x', conversationId: 'conv_a' })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
+    const ui = await client(endpoint, 'desktop');
+    expect(await ui.call('subscribe', { topic: 'browser' })).toMatchObject({ ok: true, result: { snapshot: { hosts: 1, tabs: [] } } });
 
     const opening = browser.open('conv_a', { url: 'https://example.com/' });
     const request = (await desktop.until((f) => f.type === 'event' && f.topic === 'browser-host')).event as { type: string; request: { id: string; op: string } };
@@ -99,7 +104,7 @@ describe('浏览器宿主通道（经网关）', () => {
     expect(await desktop.call('browserHost.respond', { id: request.request.id, result: { tab } })).toMatchObject({ ok: true, result: { accepted: true } });
     expect(await opening).toMatchObject({ tab: 'web_t1' });
     // UI 主题收到了标签；别的桌面连接收不到宿主请求。
-    await cli.until((f) => f.type === 'event' && f.topic === 'browser');
+    await ui.until((f) => f.type === 'event' && f.topic === 'browser');
     expect(bystander.events('browser-host')).toEqual([]);
     expect(await bystander.call('browserHost.respond', { id: request.request.id, result: { tab } })).toMatchObject({ ok: false, error: { code: 'forbidden' } });
 
@@ -114,6 +119,6 @@ describe('浏览器宿主通道（经网关）', () => {
     await again.call('browserHost.attach', { capabilities: { ops: ['open', 'read', 'snapshot', 'screenshot', 'close'] }, tabs: [tab] });
     await again.call('subscribe', { topic: 'browser-host' });
     expect(browser.snapshot()).toMatchObject({ hosts: 1, tabs: [{ tab: 'web_t1', available: true }] });
-    for (const c of [cli, bystander, again]) c.socket.terminate();
+    for (const c of [cli, ui, bystander, again]) c.socket.terminate();
   });
 });

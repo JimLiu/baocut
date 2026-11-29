@@ -360,7 +360,7 @@ describe('BrowserService', () => {
     it('没被看过也没被碰过的智能体标签，回合结束 10 分钟后关掉；看过的留着', async () => {
       vi.useFakeTimers();
       host.attach();
-      browser.taskChanged({ conversationId: 'conv_a', status: 'running' });
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'running' });
       const idle = (await browser.open('conv_a', { url: 'https://example.com/idle' })) as { tab: string };
       const seen = (await browser.open('conv_a', { url: 'https://example.com/seen' })) as { tab: string };
       browser.report(host.id, [{ type: 'tab', tab: { ...host.tabs.get(seen.tab)!, shown: true } }]);
@@ -368,7 +368,7 @@ describe('BrowserService', () => {
       await vi.advanceTimersByTimeAsync(BROWSER_LIMITS.idleCloseMs * 2);
       expect(browser.tabs('conv_a').tabs).toHaveLength(2);
 
-      browser.taskChanged({ conversationId: 'conv_a', status: 'completed' });
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'completed' });
       await vi.advanceTimersByTimeAsync(BROWSER_LIMITS.idleCloseMs - 1000);
       expect(browser.tabs('conv_a').tabs).toHaveLength(2);
       await vi.advanceTimersByTimeAsync(2000);
@@ -379,13 +379,101 @@ describe('BrowserService', () => {
     it('新回合开始时停下空闲计时', async () => {
       vi.useFakeTimers();
       host.attach();
-      browser.taskChanged({ conversationId: 'conv_a', status: 'running' });
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'running' });
       await browser.open('conv_a', { url: 'https://example.com/' });
-      browser.taskChanged({ conversationId: 'conv_a', status: 'completed' });
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'completed' });
       await vi.advanceTimersByTimeAsync(BROWSER_LIMITS.idleCloseMs / 2);
-      browser.taskChanged({ conversationId: 'conv_a', status: 'running' });
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'running' });
       await vi.advanceTimersByTimeAsync(BROWSER_LIMITS.idleCloseMs);
       expect(browser.tabs('conv_a').tabs).toHaveLength(1);
+    });
+  });
+
+  describe('回合与会话', () => {
+    it('一条会话有两个任务在跑：先结束的那个不让标签开始算空闲，都结束了才算', async () => {
+      vi.useFakeTimers();
+      host.attach();
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'running' });
+      browser.taskChanged({ taskId: 'task_2', conversationId: 'conv_a', status: 'running' });
+      await browser.open('conv_a', { url: 'https://example.com/' });
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'completed' });
+      await vi.advanceTimersByTimeAsync(BROWSER_LIMITS.idleCloseMs * 2);
+      expect(browser.tabs('conv_a').tabs).toHaveLength(1);
+      browser.taskRemoved('task_2');
+      await vi.advanceTimersByTimeAsync(BROWSER_LIMITS.idleCloseMs + 1000);
+      expect(browser.tabs('conv_a').tabs).toEqual([]);
+    });
+
+    it('回合停下：这条会话没回答的请求以 CANCELLED 失败、宿主收到 cancel，临时标签照样关掉；别的会话不受影响', async () => {
+      host.attach();
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'running' });
+      host.userTab('web_user1');
+      browser.share('web_user1', 'conv_b');
+      host.handlers.read = () => 'hang';
+      const mine = rejection(browser.read('conv_a', { url: 'https://example.com/' }));
+      const theirs = browser.read('conv_b', { tab: 'web_user1' }).catch((e: unknown) => e);
+      for (let i = 0; i < 10 && host.ops().filter((op) => op === 'read').length < 2; i++) await new Promise((r) => setTimeout(r, 0));
+      const tabOf = (r: { args: unknown }) => (r.args as { tab?: string }).tab;
+      const myRead = host.requests.find((r) => r.op === 'read' && tabOf(r) !== 'web_user1')!;
+
+      browser.taskChanged({ taskId: 'task_1', conversationId: 'conv_a', status: 'stopping' });
+      const error = await mine;
+      expect(error.code).toBe('CANCELLED');
+      expect(error.extra.retryable).toBe(false);
+      expect(host.cancelled).toEqual([myRead.id]);
+      expect(host.ops().at(-1)).toBe('close');
+      expect(host.requests.at(-1)!.args).toEqual({ tab: tabOf(myRead) });
+      expect(browser.respond(host.id, { id: myRead.id, result: { url: 'x', title: '', text: '' } })).toEqual({ accepted: false });
+      // 别的会话的请求还在等。
+      const theirRead = host.requests.find((r) => r.op === 'read' && tabOf(r) === 'web_user1')!;
+      browser.respond(host.id, { id: theirRead.id, result: { url: 'https://example.com/', title: 'Example', text: 'ok' } });
+      expect(await theirs).toMatchObject({ pages: [{ text: 'ok' }] });
+    });
+
+    it('会话删掉：关掉它开的标签，把它从交出去的标签上去掉', async () => {
+      host.attach();
+      host.userTab('web_user1');
+      browser.share('web_user1', 'conv_a');
+      browser.share('web_user1', 'conv_b');
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      const kept = (await browser.open('conv_b', { url: 'https://example.com/b' })) as { tab: string };
+      browser.conversationRemoved('conv_a');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.requests.filter((r) => r.op === 'close').map((r) => r.args)).toEqual([{ tab: opened.tab }]);
+      expect(browser.snapshot().tabs.map((t) => [t.tab, t.sharedWith])).toEqual([
+        ['web_user1', ['conv_b']],
+        [kept.tab, []],
+      ]);
+    });
+
+    it('宿主已经没有这个标签（关时回 BROWSER_TAB_NOT_FOUND）：算关掉了', async () => {
+      host.attach();
+      const opened = (await browser.open('conv_a', { url: 'https://example.com/' })) as { tab: string };
+      host.tabs.delete(opened.tab);
+      host.handlers.close = () => ({ error: { code: 'BROWSER_TAB_NOT_FOUND', message: 'gone' } });
+      expect(await browser.closeTab('conv_a', opened.tab)).toEqual({ ok: true, tab: opened.tab });
+      expect(browser.tabs('conv_a').tabs).toEqual([]);
+    });
+
+    it('空闲关闭时宿主已经没有这个标签：记录照样去掉', async () => {
+      vi.useFakeTimers();
+      host.attach();
+      await browser.open('conv_a', { url: 'https://example.com/' });
+      host.handlers.close = () => ({ error: { code: 'BROWSER_TAB_NOT_FOUND', message: 'gone' } });
+      await vi.advanceTimersByTimeAsync(BROWSER_LIMITS.idleCloseMs + 1000);
+      expect(browser.tabs('conv_a').tabs).toEqual([]);
+    });
+  });
+
+  describe('问之前先查', () => {
+    it('preflight：总开关、宿主与标签上限', async () => {
+      expect((await rejection(() => browser.preflight('conv_a', 'read'))).code).toBe('BROWSER_NO_HOST');
+      host.attach();
+      browser.preflight('conv_a', 'read');
+      for (let i = 0; i < 5; i++) await browser.open('conv_a', { url: `https://example.com/${i}` });
+      browser.preflight('conv_a', 'read');
+      expect((await rejection(() => browser.preflight('conv_a', 'open'))).code).toBe('BROWSER_TOO_MANY_TABS');
+      browser.preflight('conv_b', 'open');
     });
   });
 

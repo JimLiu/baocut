@@ -126,6 +126,8 @@ interface HostRecord {
 interface Pending {
   request: BrowserHostRequest;
   hostId: string;
+  /** 为哪条会话发的：回合停下或会话删除时取消它的请求。 */
+  conversationId: Id;
   timer: ReturnType<typeof setTimeout>;
   resolve: (result: unknown) => void;
   reject: (error: unknown) => void;
@@ -213,8 +215,8 @@ export class BrowserService {
   readonly #pending = new Map<Id, Pending>();
   /** 正在开、还没登记进 `#tabs` 的智能体标签：按会话数，上限一起算。 */
   readonly #opening = new Map<Id, number>();
-  /** 有回合在跑的会话：回合结束才开始算空闲。 */
-  readonly #running = new Set<Id>();
+  /** 每条会话在跑的任务：一个都不剩才开始算空闲、取消没回答的请求。 */
+  readonly #running = new Map<Id, Set<Id>>();
   readonly #ephemeral = new Slots(BROWSER_LIMITS.ephemeralTabs);
   readonly #shots = new Map<string, number>();
   readonly topic: TopicLog<BrowserSnapshot, BrowserEvent>;
@@ -357,16 +359,55 @@ export class BrowserService {
     return { tab: this.#view(record) };
   }
 
-  /** 任务中心的任务变了：会话的回合开始时停下空闲计时，结束时给它开的、没被看过也没被碰过的标签开始计时。 */
-  taskChanged(task: { conversationId: Id; status: string }): void {
-    const running = task.status === 'running' || task.status === 'stopping';
-    if (running) {
-      this.#running.add(task.conversationId);
+  /**
+   * 任务中心的任务变了。按任务记：一条会话可以同时有几个任务在跑。
+   * - 有任务在跑（`running`）：停下这条会话的标签的空闲计时。
+   * - 任务停下（`stopping`）或结束，而这条会话再没有在跑的任务：没回答的请求以 `CANCELLED` 失败、给宿主发 `cancel`
+   *   （关标签的请求除外，临时标签照样关掉），它开的、没被看过也没被碰过的标签开始算空闲。
+   * 别的任务还在跑时不取消：请求不知道是哪个任务发的。
+   */
+  taskChanged(task: { taskId: Id; conversationId: Id; status: string }): void {
+    if (task.status === 'running') {
+      let set = this.#running.get(task.conversationId);
+      if (!set) this.#running.set(task.conversationId, (set = new Set()));
+      set.add(task.taskId);
       for (const record of this.#tabs.values()) if (this.#ownedBy(record, task.conversationId)) this.#clearIdle(record);
       return;
     }
+    const set = this.#running.get(task.conversationId);
+    set?.delete(task.taskId);
+    if (set && set.size > 0) return;
     this.#running.delete(task.conversationId);
-    for (const record of this.#tabs.values()) if (this.#ownedBy(record, task.conversationId)) this.#armIdle(record);
+    this.#turnEnded(task.conversationId);
+  }
+
+  /** 任务记录删掉了：当它结束处理。 */
+  taskRemoved(taskId: Id): void {
+    for (const [conversationId, set] of [...this.#running]) {
+      if (!set.delete(taskId) || set.size > 0) continue;
+      this.#running.delete(conversationId);
+      this.#turnEnded(conversationId);
+    }
+  }
+
+  /** 会话删掉了：关掉它的智能体开的标签，把它从交出去的标签上去掉，取消它没回答的请求。 */
+  conversationRemoved(conversationId: Id): void {
+    this.#running.delete(conversationId);
+    this.#cancelRequests(conversationId, 'The conversation was deleted', true);
+    for (const record of [...this.#tabs.values()]) {
+      if (this.#ownedBy(record, conversationId)) {
+        const tabId = record.state.tab;
+        const host = record.hostId !== null ? this.#hosts.get(record.hostId) : undefined;
+        this.#removeTab(tabId);
+        if (host && host.subscribers > 0) {
+          void this.#dispatch(host, conversationId, 'close', { tab: tabId }).catch((error: unknown) =>
+            this.#log.warn('Closing a deleted conversation\'s browser tab failed', { tab: tabId, error: errorBody(error).message }),
+          );
+        }
+      } else if (record.sharedWith.delete(conversationId)) {
+        this.#publishTab(record);
+      }
+    }
   }
 
   close(): void {
@@ -382,11 +423,21 @@ export class BrowserService {
 
   /** 地址过 `checkWebUrl`（与网页标签同一份）：只 http/https，不开回环地址与应用自己的页面，去掉账号密码。在问宿主之前。 */
   checkUrl(raw: string): string {
+    this.#ensureEnabled();
     const checked = checkWebUrl(raw, { appOrigins: this.#appOrigins });
     if (checked.ok) return checked.url;
     throw browserError('BROWSER_URL_BLOCKED', `The address ${raw.length > 200 ? `${raw.slice(0, 200)}…` : raw} ${BLOCK_TEXT[checked.reason]}`, {
       details: { reason: checked.reason },
     });
+  }
+
+  /**
+   * 给地址读、开标签之前（工具在问用户之前）：总开关开着、有宿主连着，开标签时还没到上限。做不了的调用不生成审批。
+   */
+  preflight(conversationId: Id, op: 'read' | 'open'): void {
+    this.#ensureEnabled();
+    this.#pickHost();
+    if (op === 'open') this.#checkTabLimit(conversationId);
   }
 
   /** 这条会话能用的标签。 */
@@ -410,7 +461,7 @@ export class BrowserService {
     const budget = { bytes: BROWSER_LIMITS.callBytes };
     if (args.tab !== undefined) {
       const record = this.#visibleTab(conversationId, args.tab);
-      const raw = await this.#onTab(record, 'read', { tab: record.state.tab });
+      const raw = await this.#onTab(record, conversationId, 'read', { tab: record.state.tab });
       return { pages: [{ tab: record.state.tab, ...this.#page(raw, offset, chars, budget) }] };
     }
     const urls = args.urls ?? (args.url !== undefined ? [args.url] : []);
@@ -439,16 +490,11 @@ export class BrowserService {
     this.#ensureEnabled();
     const url = this.checkUrl(args.url);
     const host = this.#pickHost();
-    const owned = [...this.#tabs.values()].filter((r) => this.#ownedBy(r, conversationId)).length + (this.#opening.get(conversationId) ?? 0);
-    if (owned >= BROWSER_LIMITS.agentTabsPerConversation) {
-      throw browserError('BROWSER_TOO_MANY_TABS', `This conversation already has ${BROWSER_LIMITS.agentTabsPerConversation} browser tabs open`, {
-        next: 'Close a tab you no longer need with browser_close, or reuse one: browser_tabs lists them.',
-      });
-    }
+    this.#checkTabLimit(conversationId);
     this.#opening.set(conversationId, (this.#opening.get(conversationId) ?? 0) + 1);
     let opened: BrowserHostResult<'open'>;
     try {
-      opened = await this.#dispatch(host, 'open', { url, owner: { agent: conversationId }, ephemeral: false, show: args.show === true });
+      opened = await this.#dispatch(host, conversationId, 'open', { url, owner: { agent: conversationId }, ephemeral: false, show: args.show === true });
     } finally {
       const left = (this.#opening.get(conversationId) ?? 1) - 1;
       if (left > 0) this.#opening.set(conversationId, left);
@@ -480,7 +526,7 @@ export class BrowserService {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, args.tab);
     const mode = args.mode ?? 'interactive';
-    const raw = await this.#onTab(record, 'snapshot', { tab: record.state.tab, mode, ...(args.frame ? { frame: args.frame } : {}) });
+    const raw = await this.#onTab(record, conversationId, 'snapshot', { tab: record.state.tab, mode, ...(args.frame ? { frame: args.frame } : {}) });
     const limit = BROWSER_LIMITS.snapshotChars[mode];
     const end = sliceText(raw.text, 0, limit, BROWSER_LIMITS.callBytes);
     const cut = end < raw.text.length;
@@ -503,7 +549,7 @@ export class BrowserService {
   async screenshot(conversationId: Id, args: { tab: string; ref?: string }, root: string): Promise<Record<string, unknown>> {
     this.#ensureEnabled();
     const record = this.#visibleTab(conversationId, args.tab);
-    const raw = await this.#onTab(record, 'screenshot', { tab: record.state.tab, ...(args.ref ? { ref: args.ref } : {}) });
+    const raw = await this.#onTab(record, conversationId, 'screenshot', { tab: record.state.tab, ...(args.ref ? { ref: args.ref } : {}) });
     const data = Buffer.from(raw.data, 'base64');
     if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8 || data[2] !== 0xff) {
       throw new ToolError('INTERNAL', 'The browser host did not send a JPEG image', { retryable: false });
@@ -527,12 +573,47 @@ export class BrowserService {
     if (!this.#ownedBy(record, conversationId)) {
       throw new ToolError('FORBIDDEN', 'This tab belongs to the user; only tabs this conversation opened can be closed', { retryable: false });
     }
-    await this.#onTab(record, 'close', { tab: tabId });
-    this.#removeTab(tabId);
+    await this.#closeOnHost(record, conversationId);
     return { ok: true, tab: tabId };
   }
 
   // ---- 内部 ----
+
+  #checkTabLimit(conversationId: Id): void {
+    const owned = [...this.#tabs.values()].filter((r) => this.#ownedBy(r, conversationId)).length + (this.#opening.get(conversationId) ?? 0);
+    if (owned >= BROWSER_LIMITS.agentTabsPerConversation) {
+      throw browserError('BROWSER_TOO_MANY_TABS', `This conversation already has ${BROWSER_LIMITS.agentTabsPerConversation} browser tabs open`, {
+        next: 'Close a tab you no longer need with browser_close, or reuse one: browser_tabs lists them.',
+      });
+    }
+  }
+
+  /** 回合结束（这条会话再没有在跑的任务）：取消没回答的请求，智能体的标签开始算空闲。 */
+  #turnEnded(conversationId: Id): void {
+    this.#cancelRequests(conversationId, 'The turn was stopped before the browser answered', false);
+    for (const record of this.#tabs.values()) if (this.#ownedBy(record, conversationId)) this.#armIdle(record);
+  }
+
+  /** 取消这条会话没回答的请求：以 `CANCELLED`（不可重试）失败，给宿主发 `cancel`。`close` 是收尾，只在会话删除时一起取消。 */
+  #cancelRequests(conversationId: Id, message: string, includeClose: boolean): void {
+    for (const [id, pending] of [...this.#pending]) {
+      if (pending.conversationId !== conversationId) continue;
+      if (pending.request.op === 'close' && !includeClose) continue;
+      this.#settle(id);
+      this.#hosts.get(pending.hostId)?.topic.publish({ type: 'cancel', id });
+      pending.reject(new ToolError('CANCELLED', message, { retryable: false }));
+    }
+  }
+
+  /** 关一个标签：宿主已经没有它（`BROWSER_TAB_NOT_FOUND`）也算关掉了。 */
+  async #closeOnHost(record: TabRecord, conversationId: Id): Promise<void> {
+    try {
+      await this.#onTab(record, conversationId, 'close', { tab: record.state.tab });
+    } catch (error) {
+      if (!(error instanceof ToolError && error.code === 'BROWSER_TAB_NOT_FOUND')) throw error;
+    }
+    this.#removeTab(record.state.tab);
+  }
 
   #ensureEnabled(): void {
     if (this.#closed) throw browserError('BROWSER_NO_HOST', 'BaoCut is shutting down');
@@ -636,10 +717,9 @@ export class BrowserService {
       const current = this.#tabs.get(record.state.tab);
       if (current !== record || record.state.shown || record.state.touched) return;
       const owner = record.state.owner;
-      if (owner !== 'user' && this.#running.has(owner.agent)) return;
+      if (owner === 'user' || this.#running.has(owner.agent)) return;
       this.#log.info('Closing an idle agent browser tab', { tab: record.state.tab });
-      void this.#onTab(record, 'close', { tab: record.state.tab }).then(
-        () => this.#removeTab(record.state.tab),
+      void this.#closeOnHost(record, owner.agent).catch(
         (error: unknown) => this.#log.warn('Closing an idle browser tab failed', { tab: record.state.tab, error: errorBody(error).message }),
       );
     }, BROWSER_LIMITS.idleCloseMs);
@@ -656,16 +736,16 @@ export class BrowserService {
     const release = await this.#ephemeral.take();
     let tabId: string | null = null;
     try {
-      const opened = await this.#dispatch(host, 'open', { url, owner: { agent: conversationId }, ephemeral: true, show: false });
+      const opened = await this.#dispatch(host, conversationId, 'open', { url, owner: { agent: conversationId }, ephemeral: true, show: false });
       tabId = opened.tab.tab;
       const record = this.#upsertTab(host.id, { ...opened.tab, owner: { agent: conversationId } }, true);
       if (opened.barrier) return { url: opened.tab.url, title: opened.tab.title, text: '', barrier: opened.barrier };
-      return await this.#onTab(record, 'read', { tab: tabId });
+      return await this.#onTab(record, conversationId, 'read', { tab: tabId });
     } finally {
       if (tabId !== null) {
         const id = tabId;
         if (this.#tabs.get(id)?.hostId === host.id && this.#hosts.has(host.id)) {
-          await this.#dispatch(host, 'close', { tab: id }).catch((error: unknown) =>
+          await this.#dispatch(host, conversationId, 'close', { tab: id }).catch((error: unknown) =>
             this.#log.warn('Closing a temporary browser tab failed', { tab: id, error: errorBody(error).message }),
           );
         }
@@ -696,7 +776,7 @@ export class BrowserService {
   }
 
   /** 在一个标签上派一条请求：托管它的宿主不在时 `BROWSER_NO_HOST`；进行中标签带 `busy`。 */
-  async #onTab<O extends BrowserHostOp>(record: TabRecord, op: O, args: BrowserHostArgs<O>): Promise<BrowserHostResult<O>> {
+  async #onTab<O extends BrowserHostOp>(record: TabRecord, conversationId: Id, op: O, args: BrowserHostArgs<O>): Promise<BrowserHostResult<O>> {
     const host = record.hostId !== null ? this.#hosts.get(record.hostId) : undefined;
     if (!host || host.subscribers === 0) {
       throw browserError('BROWSER_NO_HOST', `Browser tab ${record.state.tab} is not available right now: the desktop app is not connected`, { next: NEXT_NO_HOST });
@@ -704,14 +784,14 @@ export class BrowserService {
     record.busy++;
     if (record.busy === 1) this.#publishTab(record);
     try {
-      return await this.#dispatch(host, op, args);
+      return await this.#dispatch(host, conversationId, op, args);
     } finally {
       record.busy--;
       if (record.busy === 0 && this.#tabs.get(record.state.tab) === record) this.#publishTab(record);
     }
   }
 
-  #dispatch<O extends BrowserHostOp>(host: HostRecord, op: O, args: BrowserHostArgs<O>): Promise<BrowserHostResult<O>> {
+  #dispatch<O extends BrowserHostOp>(host: HostRecord, conversationId: Id, op: O, args: BrowserHostArgs<O>): Promise<BrowserHostResult<O>> {
     if (!this.#hosts.has(host.id) || host.subscribers === 0) {
       return Promise.reject(browserError('BROWSER_NO_HOST', 'The browser host is not connected', { next: NEXT_NO_HOST }));
     }
@@ -725,7 +805,7 @@ export class BrowserService {
         reject(browserError('BROWSER_TIMEOUT', `The browser did not answer ${op} within ${Math.round(timeoutMs / 1000)} seconds`));
       }, timeoutMs);
       timer.unref?.();
-      this.#pending.set(request.id, { request, hostId: host.id, timer, resolve: resolve as (r: unknown) => void, reject });
+      this.#pending.set(request.id, { request, hostId: host.id, conversationId, timer, resolve: resolve as (r: unknown) => void, reject });
       host.topic.publish({ type: 'request', request });
     });
   }
