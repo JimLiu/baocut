@@ -81,6 +81,33 @@ describe('转写完成的 next 点出说话人实名', () => {
   });
 });
 
+/** 装模型包或外部工具没有产物：完成的 next 不能说「输出已发布为产物」，要回去重新调用原来的工具。 */
+describe('安装完成的 next', () => {
+  const inspect = (kind: 'modelInstall' | 'toolInstall') => {
+    const record = {
+      jobId: 'job_1',
+      kind,
+      state: 'completed',
+      attempt: 1,
+      videoId: null,
+      submitter: { kind: 'agent', id: 'conv_1' },
+      warnings: [],
+      result: { outputs: [] },
+    } as unknown as JobRecord;
+    const deps = { jobs: {}, pipelines: {}, scope: { authorize: () => ({}), visibleJob: async () => record } } as unknown as JobToolsDeps;
+    const agent = { kind: 'agent', conversationId: 'conv_1' } as unknown as ToolPrincipal;
+    return new JobTools(deps).dispatch('jobs_inspect', { jobId: 'job_1' }, agent) as Promise<{ next: string }>;
+  };
+
+  it('模型包与外部工具都说可以用了、回去重新调用，不提产物', async () => {
+    for (const kind of ['modelInstall', 'toolInstall'] as const) {
+      const { next } = await inspect(kind);
+      expect(next).toContain('Call the tool that asked for it again');
+      expect(next).not.toContain('artifactId');
+    }
+  });
+});
+
 describe('从链接下载要求登录', () => {
   const failed = (params: Record<string, unknown>) =>
     ({

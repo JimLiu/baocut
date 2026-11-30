@@ -165,7 +165,7 @@ export class ModelInstallTools implements ToolSet {
     });
     // i18n-ignore-start: 给模型的工具说明、错误与下一步
     if (first.jobId) return { ...resultOf(first.plan, first.jobId), next: '这个模型包已经在下载：用 jobs_wait 等它结束，不要重复提交。' };
-    if (first.plan.upToDate) return { ...resultOf(first.plan, null), next: '模型包已经装好，不用下载；可以直接提交转写。' };
+    if (first.plan.upToDate) return { ...resultOf(first.plan, null), next: '模型包已经装好，不用下载；可以直接提交要用它的任务（转写、合成、生图、音乐或放大）。' };
     // i18n-ignore-end
     const approval = await this.#scope.confirm(access, { tool: 'models_install', ...confirmSummary(summaryOf(first.plan)), risk: 'command' });
     const submitted = await this.#installs
@@ -184,7 +184,7 @@ export class ModelInstallTools implements ToolSet {
       ...resultOf(submitted.plan, submitted.jobId),
       ...approvalField(approval),
       // i18n-ignore: 给模型的工具说明、错误与下一步
-      next: '下载已提交。用 jobs_wait 等它结束（看进度用 jobs_inspect），state 为 completed 才算装好，之后再提交转写；失败时 error.details.remedy 说明怎么补救。',
+      next: '下载已提交。用 jobs_wait 等它结束（看进度用 jobs_inspect），state 为 completed 才算装好，之后再提交要用它的任务（转写、合成、生图、音乐或放大）；失败时 error.details.remedy 说明怎么补救。',
     };
   }
 }

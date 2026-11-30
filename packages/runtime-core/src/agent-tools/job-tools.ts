@@ -634,6 +634,9 @@ function nextFor(record: JobRecord): string {
         const done = pipelineNext(record.pipeline.name, record.pipeline.summary, record.videoId);
         if (done) return done;
       }
+      if (record.kind === 'modelInstall' || record.kind === 'toolInstall') {
+        return 'Installed: it is ready to use now. Call the tool that asked for it again (the same request as before); this job has no outputs.';
+      }
       if (record.videoId !== null) {
         const imported = record.result?.outputs?.every((o) => o.assetId !== null) ?? false;
         return imported
