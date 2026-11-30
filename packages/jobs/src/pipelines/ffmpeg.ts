@@ -131,6 +131,13 @@ export async function ffmpegFilters(resolve: MediaToolResolver): Promise<Set<str
   return new Set(names);
 }
 
+/** 这个滤镜认不认 `option`（`ffmpeg -h filter=<名字>` 的选项表）：同名滤镜的选项随 ffmpeg 版本增减。读不出时 false。 */
+export async function ffmpegFilterHasOption(resolve: MediaToolResolver, filter: string, option: string): Promise<boolean> {
+  const run = await runTool(await resolve(), ['-hide_banner', '-h', `filter=${filter}`]);
+  if (run.code !== 0) return false;
+  return run.stdout.split('\n').some((line) => new RegExp(`^\\s+${option}\\s`).test(line));
+}
+
 /** `probeMedia` 不读的画面事实。 */
 export interface VideoDetails {
   /** 标的色彩空间与传递特性；没有标（`unknown`、`unspecified` 或读不出）时 null。 */

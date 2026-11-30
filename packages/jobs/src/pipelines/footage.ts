@@ -27,7 +27,7 @@ import { canonicalJson, sha256Hex } from '../input-hash.ts';
 import { footageDemand } from '../resource-profiles.ts';
 import { colorTransfer, formatCube, pixelsFromRgb24 } from './color-transfer.ts';
 import { fileInputSchema, rejectUnresolvedEntry } from './entry-input.ts';
-import { ffmpegFilters, ffmpegVersion, probeMedia, probeVideoDetails, runFfmpeg, type MediaToolResolver, type ProbedMedia } from './ffmpeg.ts';
+import { ffmpegFilterHasOption, ffmpegFilters, ffmpegVersion, probeMedia, probeVideoDetails, runFfmpeg, type MediaToolResolver, type ProbedMedia } from './ffmpeg.ts';
 import { upright } from './edit-image.ts';
 import { FrameEncoder, captureOutput, chooseFrameRate, decodeFrames, filterPath } from './footage-frames.ts';
 import { readImageHeader } from './image-header.ts';
@@ -977,13 +977,16 @@ async function stabilize(deps: FootageDeps, params: FrozenFootageParams, work: W
   let filter: string;
   if (vidstab) {
     const transforms = filterPath(path.join(staging, `transforms-${index + 1}.trf`));
+    // 认 `fileformat` 的 ffmpeg 缺省写二进制的变换文件，Homebrew 的 ffmpeg 8.0.1 + libvidstab 1.1.1 第二遍读不回它
+    // （Cannot parse localmotion，整个去抖失败）。文本格式两遍都认；没有这个选项的老版本照旧。
+    const ascii = (await ffmpegFilterHasOption(deps.ffmpeg, 'vidstabdetect', 'fileformat')) ? ':fileformat=ascii' : '';
     await runFfmpeg(
       deps.ffmpeg,
       [
         ...['-hide_banner', '-v', 'error', '-y', '-progress', 'pipe:1', '-nostats'],
         ...input,
         ...['-map', '0:v:0', '-an', '-sn', '-dn'],
-        ...['-vf', `vidstabdetect=stepsize=6:shakiness=${preset.shakiness}:accuracy=9:result=${transforms}`],
+        ...['-vf', `vidstabdetect=stepsize=6:shakiness=${preset.shakiness}:accuracy=9${ascii}:result=${transforms}`],
         ...['-f', 'null', '-'],
       ],
       { signal, onTime: report(0.5, 0) },
