@@ -54,6 +54,12 @@ node scripts/translate-carrier-compare/compare.ts --generator claude --model son
 node scripts/translate-carrier-compare/timing.ts /tmp/carrier-corpus /tmp/carrier-agent/video_a4c847fbd673460d.lines.none
 ```
 
+`agent-path.ts` 复测智能体自译的实现路径（[智能体自译对齐设计 §6](../../docs/design/subtitle/bcut-agent-translation-alignment-design.md#6-验收)）：让 `claude -p` 读 translate-subtitles skill，拿 `documents_read`（带 `translateTo`）会给的句子与提示（`budget`、`pieces`，同一套 editor-wasm 算出）先写简报，再按批翻译、给要切的句子写 `alignDraft`；每批交给 Runtime 写入时用的 `fillTranslationAlignments` 验收，回执的 `issues` 让它照着重写一次。不走工具循环（分页读与 `patchDocument` 追加），模型只回 JSON。`--skill` 换一份 skill 文本，用来比较写法的改动。某批回答漏掉的句子不计；补做轮两次都答不成 JSON 时，那批的问题句留成句级。每个视频的 `result.json` 记要切的句子、首轮与补做后的块对齐、补做后仍是句级的、首轮的问题分布与用量，`summary.json` 汇总：
+
+```bash
+node scripts/translate-carrier-compare/agent-path.ts --corpus /tmp/carrier-corpus --out /tmp/carrier-agent-path --videos video_a4c847fbd673460d --model sonnet --batch 60
+```
+
 `pages.py` 每个 `--out` 出一行：整页首次回答的标注覆盖（全页、最低一页、页末三分之一）、碰到输出上限的次数、重发与补做页、对齐结果、token、按 DeepSeek 空闲时段公价折算的费用与耗时。
 
 ## 参数
