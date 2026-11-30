@@ -56,6 +56,21 @@ describe('CodexRpcConnection pipe failures', () => {
     await expect(conn.request('after-close', {})).rejects.toThrow();
   });
 
+  it('reports the stderr reason when the broken pipe comes just before the exit', async () => {
+    const { conn, ready } = start(`
+      require('node:fs').closeSync(0);
+      ${readyFrame}
+      setTimeout(() => { process.stderr.write('Please log in first\\n'); process.exit(1); }, 100);
+    `);
+    const exits: Array<Error | null> = [];
+    conn.onExit((error) => exits.push(error));
+    await ready;
+    const failed = await conn.request('initialize', {}, 5000).catch((error: unknown) => error);
+    expect(String(failed)).toContain('Please log in first');
+    expect(exits).toHaveLength(1);
+    expect(String(exits[0])).toContain('Please log in first');
+  });
+
   it('still exchanges replies and closes a healthy child with a pending request', async () => {
     const { child, conn, ready } = start(`
       const lines = require('node:readline').createInterface({ input: process.stdin });

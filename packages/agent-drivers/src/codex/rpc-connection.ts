@@ -39,6 +39,23 @@ interface Pending {
 }
 
 const STDERR_LIMIT = 8192;
+const STDIN_ERROR_EXIT_GRACE_MS = 250;
+
+/** Whether the child has exited, or does within `ms`. */
+function exitedWithin(child: ChildProcessWithoutNullStreams, ms: number): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.off('exit', onExit);
+      resolve(false);
+    }, ms);
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    child.once('exit', onExit);
+  });
+}
 
 export class CodexRpcConnection {
   readonly #child: ChildProcessWithoutNullStreams;
@@ -71,9 +88,14 @@ export class CodexRpcConnection {
     });
     // A child can close its input before its exit event reaches us. Writable
     // stream errors are separate from ChildProcess errors and must be handled.
+    // A broken pipe usually means the process just exited (on Linux the EPIPE can
+    // arrive first): give the exit a moment so it reports the stderr reason.
     child.stdin.on('error', (error) => {
-      this.#terminate(error);
-      void this.close();
+      void exitedWithin(child, STDIN_ERROR_EXIT_GRACE_MS).then((exited) => {
+        if (exited) return;
+        this.#terminate(error);
+        void this.close();
+      });
     });
     child.on('error', (error) => this.#terminate(error));
     child.on('exit', (code, signal) => {
