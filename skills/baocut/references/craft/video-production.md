@@ -8,7 +8,7 @@
 
 1. 简报与能力盘点（第 1 节）。
 2. 全局定义：风格与贯穿全片的视觉主意、重复出现的元素、声音、配乐，只写文字（第 2 节）。
-3. 分镜与声音规划：每镜一张卡，旁白按镜头算预算，列出参考图需求与配乐情绪弧（第 3 节）。
+3. 故事、分镜与声音规划：先想清观众为什么会看下去，再每镜一张卡，旁白按镜头算预算，列出参考图需求与配乐情绪弧（第 3 节）。
 4. 参考图或风格样张（第 4 节）。
 5. 先把开头一小段做到成片水准、定下质感，再逐镜做完（第 5 节）。
 6. 混音与成片（第 6 节）。
@@ -19,7 +19,7 @@
 
 第 2、3 节写完，把整理好的制作计划给用户过目再执行：改一张卡比重做一个镜头便宜。用户说过「直接做」时不停下，把计划附在交付里。
 
-本做法的分阶段流程借鉴了 Manus 官方 skill video-generator，并按 BaoCut 的工具与能力改写。开头样段、视觉参考图、稿子与材料的对应表、按条处理修改意见，以及旁白用真人录音还是合成的取舍，受「大师的AI小灶」（@dashiAIxz）分享的 Opus 5.5 剪辑经验启发（https://x.com/dashiAIxz/status/2108785099663867916）。代码场景里整首歌按整帧分段、样段带上第一次高潮、角色分开画再在代码里同框这几条，参考了 makevoid 的 motion-graphics-music-video-skill（https://github.com/makevoid/motion-graphics-music-video-skill）。
+本做法的分阶段流程借鉴了 Manus 官方 skill video-generator，并按 BaoCut 的工具与能力改写。开头样段、视觉参考图、稿子与材料的对应表、按条处理修改意见，以及旁白用真人录音还是合成的取舍，受「大师的AI小灶」（@dashiAIxz）分享的 Opus 5.5 剪辑经验启发（https://x.com/dashiAIxz/status/2108785099663867916）。代码场景里整首歌按整帧分段、样段带上第一次高潮、角色分开画再在代码里同框这几条，参考了 makevoid 的 motion-graphics-music-video-skill（https://github.com/makevoid/motion-graphics-music-video-skill）。第 3 节「先想清故事」与 [故事：观众为什么停下、看完、讲给别人](video-production/references/story.md) 里讲观众心理的几条（熟悉与意外、好奇的缺口、先交代再入戏、因果推进、转发是在说自己），参考了 Tuan Le 的《A Masterclass On The Psychology Behind Addictive Storytelling》（https://x.com/tuanle/status/2127094045239566601）。
 
 ## 1. 简报与能力盘点
 
@@ -92,6 +92,7 @@
 
 ## 3. 分镜与声音规划
 
+- **先想清故事，再切镜**：分镜是把故事切成镜头；故事没想清，卡填得再细也只是一串画面。切镜之前用几行自己的话写下：观众刷到开头时知道自己在看什么吗、想知道什么；什么让他一路看下去；看完他带走什么、会怎么跟别人说起。写法不拘，按这部片子的目的来：推广片要有人停下，讲解要有人听懂，MV 跟着歌走。这几问背后的原因（注意力、好奇、入戏、因果、转发）与常见的做法，读 [故事：观众为什么停下、看完、讲给别人](video-production/references/story.md)；它讲的是原因，不是要逐条填的表。这几行和分镜一起给用户过目。
 - **切镜**：每镜 3–10 秒，一镜一个动作、一个场景；排版与数据类的镜头一镜一个信息点。各镜目标时长加起来对照简报的时长；时长是目标不是配额。
 - **每镜一张卡**：叙事作用、节奏、场景、动作、过渡描述、目标时长、运镜、首帧构图与可见内容、镜间边界（连续或切）、首帧是否复用上一镜末帧、画面来源、对白、音效、配乐线索、旁白预算与旁白文本。每个字段怎么填、过渡描述的写法与例子、运镜的物理一致性检查，读 [分镜卡、过渡描述与运镜检查](video-production/references/shot-plan.md)。
 - **过渡描述是卡上最要紧的一栏**：2–4 句，写清主体的外观、怎么运动、状态怎么变、哪些东西从头到尾都在。一句话的描述交给生成或代码，出来的东西会在镜头中途凭空出现或消失。
@@ -182,4 +183,5 @@
 - [代码场景：整镜整段用 Canvas 或 SVG 画](video-production/references/code-scenes.md)
 - [分镜卡、过渡描述与运镜检查](video-production/references/shot-plan.md)
 - [声音设计：发布片、产品演示与屏幕录制](video-production/references/sound-design.md)
+- [故事：观众为什么停下、看完、讲给别人](video-production/references/story.md)
 - [画面：风格、版式、效果与画面来源](video-production/references/visuals.md)
