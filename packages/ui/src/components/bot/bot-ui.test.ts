@@ -773,7 +773,8 @@ describe('任务的产物与资源卡（BOT-VE-03、需求 §11.6）', () => {
 });
 
 function resolvedItem(n: number): WorkItem {
-  const at = `2026-10-${String(30 - n).padStart(2, '0')}T09:00:00Z`;
+  // 已解决的只列最近 30 天，时间跟着当前日期走，不写死日期。
+  const at = new Date(Date.now() - n * 86_400_000).toISOString();
   return {
     id: `wi_r${n}`,
     channelId: 'c1',
