@@ -20,7 +20,7 @@
    - 通用：kind、project（视频 id）、session、status（queued / running / done / error）、outcome、canceled、pct、
      elapsedMs、leftMs、model、runsOn、error、errorCode、cancellable、queuePos
    - 阶段：转录与导出是 Job 阶段 `jobPhase`，翻译是流程步骤 `step`；智能体自己翻译（`byAgent`）没有步骤，分批写进视频之后
-     才有 `linesDone`（已经写进视频的句数），百分比按它算
+     才有 `linesDone`（已经写进视频的句数），百分比按它算；没有它时智能体还在通读文稿、定下译法
    - 计数：转录 `mediaSec`（按 pct 折算已识别的时长）、翻译 `linesDone / linesTotal`、导出 `framesDone / framesTotal`、
      下载 `sizeMB`（按 pct 折算已下）、`saveDir`（保存目录）
    - 结果：转录 `result`（句数、说话人数、警告）、翻译 `lang` 与 `result`（条数、过期、未对齐）、导出 `files` 与 `checks`、
@@ -101,7 +101,8 @@
   function phaseLabel(task) {
     if (task.status === 'queued') return task.queuePos ? `排队中 · 第 ${task.queuePos} 位` : '排队中';
     if (task.kind === 'download') return task.pct >= 100 ? '验证媒体' : '下载中';
-    if (task.kind === 'translate' && task.byAgent) return '智能体逐句翻译';
+    /* 智能体自己翻译：第一批写进视频之前是在通读文稿、写下译法简报，之后逐句翻译（智能体自译对齐设计 §4.7）。 */
+    if (task.kind === 'translate' && task.byAgent) return has(task.linesDone) ? '智能体逐句翻译' : '智能体通读文稿';
     if (task.kind === 'translate') return TRANSLATE_STEP[task.step] || '准备中';
     if (task.kind === 'export' && task.jobPhase === 'generating') return '编码中';
     if (task.kind === 'export' && task.jobPhase === 'publishing') return '保存文件';

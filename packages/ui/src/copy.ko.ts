@@ -214,6 +214,7 @@ export const ko: CopyMessages = {
     messageOutputs: '메시지 결과물',
   },
   videoCard: {
+    agentReading: 'Agent가 전사본을 읽는 중',
     agentTranslating: 'Agent가 문장별로 번역 중',
     sentenceTotal: (n: number) => `총 ${n}문장`,
     status: { translating: '번역 중', transcribing: '전사 중', queued: '대기 중', transcribed: '전사 완료', failed: '실패' },

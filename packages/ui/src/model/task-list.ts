@@ -263,7 +263,9 @@ export function jobRow(job: JobRecord, ctx: TaskContext): TaskRow {
         : isLinkImport(job)
           ? linkPhaseText(job)
           : job.kind === 'agentTranslate'
-            ? VIDEO_CARD_COPY.agentTranslating
+            ? job.progress
+              ? VIDEO_CARD_COPY.agentTranslating
+              : VIDEO_CARD_COPY.agentReading
             : job.kind === 'generateImage'
               ? (imageStepPhase(job) ?? JOB_PHASE_LABEL[job.phase])
               : JOB_PHASE_LABEL[job.phase]

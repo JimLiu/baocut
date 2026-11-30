@@ -42,13 +42,13 @@ test('badge：转录没在跑、有翻译在跑时写「翻译中」；智能体
   assert.ok(!Object.values(D.BADGE).some((b) => b.label === '翻译中'), '翻译中不进视频的状态词表');
 });
 
-test('jobRow：智能体自己翻译是不确定的细条、写一共多少句，不给取消', () => {
+test('jobRow：智能体自己翻译第一批写进视频之前在通读文稿，是不确定的细条、写一共多少句，不给取消', () => {
   const r = C.jobRow({id: 'l1', kind: 'translate', project: 'v1', status: 'running', pct: null, byAgent: true, lang: '英语',
     linesTotal: 62, elapsedMs: 40000, cancellable: true});
   assert.equal(r.name, '翻译 · 英语');
   assert.equal(r.pct, null);
   assert.equal(r.tail, null);
-  assert.equal(r.line, '智能体逐句翻译 · 共 62 句');
+  assert.equal(r.line, '智能体通读文稿 · 共 62 句');
   assert.equal(r.time, '已用 0:40');
   assert.deepEqual(r.actions, []);
   const done = C.jobRow({id: 'l1', kind: 'translate', project: 'v1', status: 'done', byAgent: true, lang: '英语', result: {units: 62}});

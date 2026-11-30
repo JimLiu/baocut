@@ -52,6 +52,7 @@ export const trTranslate: TranslateMessages = {
   cancelFailed: (message) => `Çeviri iptal edilemedi: ${message}`,
   liveNote: "Bitince otomatik görüntüye yerleştirilir; her zaman geri alınabilir. Bu sayfadan ayrılabilirsiniz.",
   foreign: "Bu çeviri buradan başlatılmadı. Bitince karşılaştırma listesinde “Ekrana yerleştir” kullanın.",
+  agentReadingNote: 'Agent önce dökümün tamamını okuyup terimleri belirler, sonra cümle cümle çevirir',
   agentNote: "Agent cümle cümle çevirir ve çeviriyi videoya parça parça yazar",
   agentSession: "Bir Agent oturumu çeviriyor. Durdurmak için oturumu durdurun.",
   chipTip: (step) => `Çevriliyor · ${step}`,

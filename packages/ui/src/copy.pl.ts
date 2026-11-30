@@ -258,6 +258,7 @@ export const pl: CopyMessages = {
    * 状态词与 Space 的视频状态同一套说法。
    */
   videoCard: {
+    agentReading: 'Agent czyta transkrypcję',
     agentTranslating: 'Agent tłumaczy zdanie po zdaniu',
     sentenceTotal: (n: number) => pluralForm('pl', n, { one: `${n} zdanie łącznie`, few: `${n} zdania łącznie`, many: `${n} zdań łącznie`, other: `${n} zdania łącznie` }),
     status: { translating: 'Tłumaczenie', transcribing: "Transkrypcja", queued: "W kolejce", transcribed: "Transkrybowano", failed: "Niepowodzenie" },
@@ -268,7 +269,7 @@ export const pl: CopyMessages = {
     elapsed: (clock: string) => `${clock} upłynęło`,
     recognized: (done: string, total: string | null) => (total ? `Rozpoznano: ${done} / ${total}` : `Rozpoznano: ${done}`),
     segments: (done: number, total: number | null) => total != null ? `Rozpoznano ${done} / ${total} ${pluralForm('pl', total, {one: "segment", few: "segmenty", many: "segmentów", other: "segmentu"})}` : `Rozpoznano ${done} ${pluralForm('pl', done, {one: "segment", few: "segmenty", many: "segmentów", other: "segmentu"})}`,
-    translated: (done: number, total: number | null) => total != null ? `Przetłumaczono ${done} / ${total} ${pluralForm('pl', total, {one: "wiersz", few: "wiersze", many: "wierszy", other: "wiersza"})}` : `Przetłumaczono ${done} ${pluralForm('pl', done, {one: "wiersz", few: "wiersze", many: "wierszy", other: "wiersza"})}`,
+    translated: (done: number, total: number | null) => total != null ? `Przetłumaczono ${done} / ${total} ${pluralForm('pl', total, {one: "zdanie", few: "zdania", many: "zdań", other: "zdania"})}` : `Przetłumaczono ${done} ${pluralForm('pl', done, {one: "zdanie", few: "zdania", many: "zdań", other: "zdania"})}`,
     downloaded: (text: string) => `Pobrano: ${text}`,
     documentWritten: "Transkrypcja zapisana w wideo",
     notFinished: "Ten krok nie został ukończony",

@@ -215,6 +215,7 @@ export const zhHans: CopyMessages = {
     messageOutputs: '消息产物',
   },
   videoCard: {
+    agentReading: 'Agent 通读文稿',
     agentTranslating: 'Agent 逐句翻译',
     sentenceTotal: (n: number) => `共 ${n} 句`,
     status: { translating: '翻译中', transcribing: '转录中', queued: '排队中', transcribed: '已转录', failed: '失败' },

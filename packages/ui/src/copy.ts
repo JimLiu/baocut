@@ -272,8 +272,9 @@ const en = {
    * 状态词与 Space 的视频状态同一套说法。
    */
   videoCard: {
-    agentTranslating: 'Agent translating line by line',
-    sentenceTotal: (n: number) => (n === 1 ? '1 line total' : `${n} lines total`),
+    agentReading: 'Agent reading the transcript',
+    agentTranslating: 'Agent translating sentence by sentence',
+    sentenceTotal: (n: number) => (n === 1 ? '1 sentence total' : `${n} sentences total`),
     status: { translating: 'Translating', transcribing: 'Transcribing', queued: 'Queued', transcribed: 'Transcribed', failed: 'Failed' },
     rows: 'Work on this video',
     retranscribe: 'Re-transcribe',
@@ -282,7 +283,7 @@ const en = {
     elapsed: (clock: string) => `${clock} elapsed`,
     recognized: (done: string, total: string | null) => (total ? `Recognized ${done} / ${total}` : `Recognized ${done}`),
     segments: (done: number, total: number | null) => (total != null ? `Recognized ${done} / ${total} segments` : `Recognized ${done} segments`),
-    translated: (done: number, total: number | null) => (total != null ? `Translated ${done} / ${total} lines` : `Translated ${done} lines`),
+    translated: (done: number, total: number | null) => (total != null ? `Translated ${done} / ${total} sentences` : `Translated ${done} sentences`),
     downloaded: (text: string) => `Downloaded ${text}`,
     documentWritten: 'Transcript written to the video',
     notFinished: 'This step didn’t finish',

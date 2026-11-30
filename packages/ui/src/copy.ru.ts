@@ -258,6 +258,7 @@ export const ru: CopyMessages = {
    * 状态词与 Space 的视频状态同一套说法。
    */
   videoCard: {
+    agentReading: 'Агент читает расшифровку',
     agentTranslating: 'Агент переводит по предложениям',
     sentenceTotal: (n: number) => pluralForm('ru', n, { one: `Всего ${n} предложение`, few: `Всего ${n} предложения`, many: `Всего ${n} предложений`, other: `Всего ${n} предложения` }),
     status: { translating: 'Идёт перевод', transcribing: "Расшифровка", queued: "В очереди", transcribed: "Расшифровано", failed: "Ошибка" },
@@ -268,7 +269,7 @@ export const ru: CopyMessages = {
     elapsed: (clock: string) => `${clock} прошло`,
     recognized: (done: string, total: string | null) => (total ? `Распознано: ${done} / ${total}` : `Распознано: ${done}`),
     segments: (done: number, total: number | null) => total != null ? `Распознано: ${done} / ${total} ${pluralForm('ru', total, {one: "сегмент", few: "сегмента", many: "сегментов", other: "сегмента"})}` : `Распознано: ${done} ${pluralForm('ru', done, {one: "сегмент", few: "сегмента", many: "сегментов", other: "сегмента"})}`,
-    translated: (done: number, total: number | null) => total != null ? `Переведено: ${done} / ${total} ${pluralForm('ru', total, {one: "строка", few: "строки", many: "строк", other: "строки"})}` : `Переведено: ${done} ${pluralForm('ru', done, {one: "строка", few: "строки", many: "строк", other: "строки"})}`,
+    translated: (done: number, total: number | null) => total != null ? `Переведено: ${done} / ${total} ${pluralForm('ru', total, {one: "предложение", few: "предложения", many: "предложений", other: "предложения"})}` : `Переведено: ${done} ${pluralForm('ru', done, {one: "предложение", few: "предложения", many: "предложений", other: "предложения"})}`,
     downloaded: (text: string) => `Скачано: ${text}`,
     documentWritten: "Расшифровка записана в видео",
     notFinished: "Этот шаг не завершён",

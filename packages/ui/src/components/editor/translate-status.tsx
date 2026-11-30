@@ -112,7 +112,11 @@ export function liveChip(live: TranslateLive | null): { label: string; percent: 
   if (!live.run || live.run.status === 'running') {
     const progress = live.progress;
     if (!progress) return { label, percent: null, step: C.submitting };
-    if (progress.agent) return { label, percent: progress.percent, step: VIDEO_CARD_COPY.agentTranslating };
+    if (progress.agent) {
+      // 第一批写进视频之前是在通读（智能体自译对齐设计 §4.7）。
+      const step = progress.agent.done === null ? VIDEO_CARD_COPY.agentReading : VIDEO_CARD_COPY.agentTranslating;
+      return { label, percent: progress.percent, step };
+    }
     return { label, percent: progress.queued ? null : progress.percent, step: progress.queued ? C.queued : (progress.step ?? C.queued) };
   }
   return { label, percent: null, step: C.submitting };
@@ -216,7 +220,7 @@ function AgentRunHead({
       <div className={meta}>
         {count ? <span className="bc-tabular">{count}</span> : null}
         {count ? <span className={sep}>·</span> : null}
-        <span>{C.agentNote}</span>
+        <span>{done === null ? C.agentReadingNote : C.agentNote}</span>
       </div>
       <div className={actions}>
         <span className={note}>{C.agentSession}</span>

@@ -365,7 +365,8 @@
           ? <Progress value={pct} thin className="livehd__pg" label={label} />
           : <Progress indeterminate thin className="livehd__pg" label={label} />}
         <div className="livehd__m">
-          <span>{count}智能体逐句翻译，分批写进视频</span>
+          {/* 第一批写进视频之前是在通读、定译法（智能体自译对齐设计 §4.7） */}
+          <span>{count}{pct != null ? '智能体逐句翻译，分批写进视频' : '智能体先通读文稿、定下译法，再逐句翻译'}</span>
         </div>
         <div className="livehd__m">
           <span className="t-truncate">Agent 会话正在翻译{sessTitle ? ' · 会话「' + sessTitle + '」' : ''}</span>

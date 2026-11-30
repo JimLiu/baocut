@@ -214,6 +214,7 @@ export const ja: CopyMessages = {
     messageOutputs: 'メッセージの生成物',
   },
   videoCard: {
+    agentReading: 'Agent が文字起こしを通読中',
     agentTranslating: 'Agent が一文ずつ翻訳中',
     sentenceTotal: (n: number) => `全 ${n} 文`,
     status: { translating: '翻訳中', transcribing: '文字起こし中', queued: '待機中', transcribed: '文字起こし済み', failed: '失敗' },
@@ -224,7 +225,7 @@ export const ja: CopyMessages = {
     elapsed: (clock: string) => `経過時間 ${clock}`,
     recognized: (done: string, total: string | null) => (total ? `認識済み ${done} / ${total}` : `認識済み ${done}`),
     segments: (done: number, total: number | null) => (total != null ? `${done} / ${total} 区間を認識済み` : `${done} 区間を認識済み`),
-    translated: (done: number, total: number | null) => (total != null ? `${done} / ${total} 行を翻訳済み` : `${done} 行を翻訳済み`),
+    translated: (done: number, total: number | null) => (total != null ? `${done} / ${total} 文を翻訳済み` : `${done} 文を翻訳済み`),
     downloaded: (text: string) => `ダウンロード済み ${text}`,
     documentWritten: '文字起こしを動画に書き込みました',
     notFinished: 'このステップは完了しませんでした',

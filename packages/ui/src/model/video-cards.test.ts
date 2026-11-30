@@ -607,7 +607,7 @@ describe('jobRowView', () => {
     expect(jobRowView(retrying, [retrying], now)).toMatchObject({ state: 'running', canRetry: false, canCancel: false });
   });
 
-  it('智能体自己翻译：一行「翻译 · 语言」，写进第一批之前不确定的进度、写一共多少句，不给取消；完成写语言', () => {
+  it('智能体自己翻译：一行「翻译 · 语言」，写进第一批之前是在通读、不确定的进度、写一共多少句，不给取消；完成写语言', () => {
     const j = agentTranslateJob({ startedAt: at(0) });
     expect(jobRowView(j, [j], now)).toMatchObject({
       kind: 'translate',
@@ -615,7 +615,7 @@ describe('jobRowView', () => {
       state: 'running',
       tail: null,
       pct: null,
-      line: 'Agent 逐句翻译 · 共 62 句',
+      line: 'Agent 通读文稿 · 共 62 句',
       canCancel: false,
       canRetry: false,
     });

@@ -206,6 +206,7 @@ export const zhHant: CopyMessages = {
     messageOutputs: '訊息產出',
   },
   videoCard: {
+    agentReading: 'Agent 通讀文稿',
     agentTranslating: 'Agent 逐句翻譯',
     sentenceTotal: (n: number) => `共 ${n} 句`,
     status: { translating: '翻譯中', transcribing: '轉錄中', queued: '排隊中', transcribed: '已轉錄', failed: '失敗' },

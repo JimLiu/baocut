@@ -59,6 +59,7 @@ export const ptBRTranslate: TranslateMessages = {
   cancelFailed: (message: string) => `Não foi possível cancelar tradução: ${message}`,
   liveNote: "Colocado automaticamente na tela, desfazível. Você pode sair desta página.",
   foreign: "Esta tradução não começou aqui. Ao terminar, use “Colocar na tela” na comparação.",
+  agentReadingNote: 'O Agent lê primeiro a transcrição inteira e define os termos; depois traduz frase por frase',
   agentNote: "O Agent traduz frase por frase e grava a tradução no vídeo em lotes",
   agentSession: "Uma sessão do Agent está traduzindo. Para parar, pare a sessão.",
   chipTip: (step: string) => `Traduzindo · ${step}`,

@@ -240,6 +240,7 @@ export const fr: CopyMessages = {
   },
 
   videoCard: {
+    agentReading: 'L’Agent lit la transcription',
     agentTranslating: 'L’Agent traduit phrase par phrase',
     sentenceTotal: (n: number) => pluralForm('fr', n, { one: `${n} phrase au total`, other: `${n} phrases au total` }),
     status: { translating: 'Traduction en cours', transcribing: "Transcription en cours", queued: "En file", transcribed: "Transcrit", failed: "Échec" },
@@ -250,7 +251,7 @@ export const fr: CopyMessages = {
     elapsed: (clock: string) => `${clock} écoulées`,
     recognized: (done: string, total: string | null) => (total ? `Reconnu : ${done} / ${total}` : `Reconnu : ${done}`),
     segments: (done: number, total: number | null) => (total != null ? `Reconnu : ${done} / ${total} segments` : `Reconnu : ${done} segments`),
-    translated: (done: number, total: number | null) => (total != null ? `Traduit : ${done} / ${total} lignes` : `Traduit : ${done} lignes`),
+    translated: (done: number, total: number | null) => (total != null ? `Traduit : ${done} / ${total} phrases` : `Traduit : ${done} phrases`),
     downloaded: (text: string) => `Téléchargé : ${text}`,
     documentWritten: "Transcription écrite dans la vidéo",
     notFinished: "Étape inachevée",

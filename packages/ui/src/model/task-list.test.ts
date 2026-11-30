@@ -295,7 +295,7 @@ describe('liveJobRowCount', () => {
 });
 
 describe('jobRow：智能体自己翻译', () => {
-  it('标题是「翻译 · 视频 · 语言」，在哪只写本机 · Driver，阶段是逐句翻译，进度转圈，不给取消；能打开会话', () => {
+  it('标题是「翻译 · 视频 · 语言」，在哪只写本机 · Driver，第一批写进视频之前阶段是通读文稿，进度转圈，不给取消；能打开会话', () => {
     const row = jobRow(
       job({
         jobId: 'at1',
@@ -313,8 +313,8 @@ describe('jobRow：智能体自己翻译', () => {
       kind: 'agentTranslate',
       title: '翻译 · 主视频 · 英语',
       where: '本机 · Codex',
-      phase: 'Agent 逐句翻译',
-      label: 'Agent 逐句翻译',
+      phase: 'Agent 通读文稿',
+      label: 'Agent 通读文稿',
       pct: null,
       progress: 'indet',
       action: null,
@@ -324,7 +324,7 @@ describe('jobRow：智能体自己翻译', () => {
     });
   });
 
-  it('分批写进视频之后按已覆盖的句数画百分比', () => {
+  it('分批写进视频之后阶段是逐句翻译，按已覆盖的句数画百分比', () => {
     const row = jobRow(
       job({
         jobId: 'at2',
