@@ -112,7 +112,9 @@ describe('JsonLineWorker authenticated socket', () => {
         const socket = net.connect(Number(process.env.BAOCUT_WORKER_PORT), '127.0.0.1');
         socket.on('error', () => {});
         socket.on('connect', () => {
-          socket.write(JSON.stringify({ token: process.env.BAD_TOKEN ? 'wrong' : process.env.BAOCUT_WORKER_TOKEN }) + '\\n');
+          const token = JSON.stringify({ token: process.env.BAD_TOKEN ? 'wrong' : process.env.BAOCUT_WORKER_TOKEN }) + '\\n';
+          // HELLO_EVENT: the first event rides in the same write as the token, as the windowless browser host does.
+          socket.write(process.env.HELLO_EVENT ? token + JSON.stringify({ event: 'hello', params: {} }) + '\\n' : token);
           const lines = readline.createInterface({ input: socket });
           lines.on('line', line => {
             const { id, method, params } = JSON.parse(line);
@@ -188,6 +190,16 @@ describe('JsonLineWorker authenticated socket', () => {
     const worker = await start({ IGNORE_CLOSE: '1' });
     await expect(worker.request('reset', {})).rejects.toBeInstanceOf(WorkerExitedError);
     expect(worker.alive).toBe(false);
+  });
+
+  it('delivers lines sent with the token to listeners added right after start resolves', async () => {
+    const worker = await start({ HELLO_EVENT: '1' });
+    try {
+      const events: WorkerEvent[] = [];
+      worker.onEvent(event => events.push(event));
+      expect(await worker.request('echo', { n: 1 })).toEqual({ n: 1 });
+      expect(events).toEqual([{ event: 'hello', params: {} }]);
+    } finally { await worker.close(); }
   });
 
   it('drains the last socket response before rejecting other pending calls on exit', async () => {

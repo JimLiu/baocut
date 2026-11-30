@@ -274,14 +274,17 @@ export class JsonLineWorker {
           cleanup(socket);
           child.stderr.removeListener('data', capture);
           const worker = new JsonLineWorker(child, options, socket);
+          socket.pause(); // readline resumed its input; keep the buffered lines until the caller can listen.
           if (stderr.length) {
             worker.#onStderr(stderr);
             for (const line of stderr.toString('utf8').split(/\r?\n/).filter(Boolean)) {
               try { options.onStderrLine?.(line); } catch { /* Diagnostics cannot interrupt authentication. */ }
             }
           }
-          socket.resume();
           resolve(worker);
+          // Lines that arrived with the token are already buffered; flowing now would emit them on the next tick,
+          // before the caller's `await start()` continues and adds its listeners. Resume after the microtasks.
+          setImmediate(() => socket.resume());
         };
         socket.on('data', authenticate);
       });
