@@ -191,59 +191,104 @@ impl Plan {
     }
 }
 
-/// 按窗加权累加各块的输出，最后归一化、裁回、截断成 8 位 RGBA。
+/// 按窗加权累加各块的输出，归一化、裁回、截断成 8 位 RGBA。块必须按行优先送进来（[`Plan::cell`] 的次序）。
+///
+/// 一块的权重是行窗乘列窗，每一对 (行, 列) 都有一块，所以某个像素的权重和可以拆成「行窗之和 × 列窗之和」，存两条一维的
+/// 就够。累加缓冲只留一块高的那几行：开始新的一行块时，它上边的行不会再有块落进来，先归一化写进输出、再把窗口往下挪。
+/// 8192² 的输出原来要 1 GiB 的整图 f32 缓冲，现在约 0.1 GiB。
 pub struct Blender {
     plan: Plan,
     width: usize,
+    /// 每一行 / 每一列的窗之和（补齐后的输出坐标）。
+    row_weight: Vec<f32>,
+    col_weight: Vec<f32>,
+    /// 窗口里第一行在补齐后的输出里的行号，与当前这一行块的上边对齐。
+    base: usize,
+    /// 当前这一行块的序号。
+    row: usize,
+    /// `tile × width × 3` 的加权和。
     acc: Vec<f32>,
-    weight: Vec<f32>,
+    /// 裁回之后的 RGBA。
+    out: Vec<u8>,
 }
 
 impl Blender {
     pub fn new(plan: Plan) -> Self {
         let width = plan.padded_width * plan.factor;
         let height = plan.padded_height * plan.factor;
+        let sums = |len: usize, starts: &[usize]| {
+            let mut sum = vec![0.0f32; len];
+            for (i, &start) in starts.iter().enumerate() {
+                let w = window_1d(plan.tile, i == 0, i + 1 == starts.len());
+                for (k, v) in w.iter().enumerate() {
+                    sum[start * plan.factor + k] += v;
+                }
+            }
+            sum
+        };
         Self {
-            acc: vec![0.0; width * height * 3],
-            weight: vec![0.0; width * height],
+            row_weight: sums(height, &plan.tops),
+            col_weight: sums(width, &plan.lefts),
+            base: 0,
+            row: 0,
+            acc: vec![0.0; plan.tile * width * 3],
+            out: vec![255u8; plan.out_width * plan.out_height * 4],
             width,
             plan,
         }
     }
 
-    /// 第 `(row, col)` 块的模型输出（NHWC 交错，`tile × tile × 3`，0..1）。
+    /// 第 `(row, col)` 块的模型输出（NHWC 交错，`tile × tile × 3`，0..1）。`row` 不能比上一块的小。
     pub fn add(&mut self, row: usize, col: usize, tile: &[f32]) {
+        assert!(row >= self.row, "tiles must be blended in row-major order");
+        if row > self.row {
+            let base = self.plan.tops[row] * self.plan.factor;
+            self.flush(base - self.base);
+            self.row = row;
+            self.base = base;
+        }
         let plan = &self.plan;
         let n = plan.tile;
         let wy = window_1d(n, row == 0, row + 1 == plan.tops.len());
         let wx = window_1d(n, col == 0, col + 1 == plan.lefts.len());
-        let (top, left) = (plan.tops[row] * plan.factor, plan.lefts[col] * plan.factor);
+        let left = plan.lefts[col] * plan.factor;
         for y in 0..n {
             for x in 0..n {
                 let w = wy[y] * wx[x];
-                let o = (top + y) * self.width + left + x;
-                self.weight[o] += w;
+                let o = (y * self.width + left + x) * 3;
                 for c in 0..3 {
-                    self.acc[o * 3 + c] += tile[(y * n + x) * 3 + c] * w;
+                    self.acc[o + c] += tile[(y * n + x) * 3 + c] * w;
                 }
             }
         }
     }
 
-    /// 归一化（权重下限 1e−6），裁到原图乘倍数，`x·255` 夹到 [0, 255] 后截断；alpha 填 255。
-    pub fn finish(self) -> (usize, usize, Vec<u8>) {
-        let (w, h) = (self.plan.out_width, self.plan.out_height);
-        let mut out = vec![255u8; w * h * 4];
-        for y in 0..h {
-            for x in 0..w {
-                let o = y * self.width + x;
-                let norm = self.weight[o].max(1e-6);
+    /// 把窗口最上边的 `count` 行归一化（权重下限 1e−6）、`x·255` 夹到 [0, 255] 后截断写进输出，再把窗口往下挪 `count` 行。
+    fn flush(&mut self, count: usize) {
+        let (out_w, out_h) = (self.plan.out_width, self.plan.out_height);
+        for y in 0..count {
+            let oy = self.base + y;
+            if oy >= out_h {
+                break;
+            }
+            for x in 0..out_w {
+                let norm = (self.row_weight[oy] * self.col_weight[x]).max(1e-6);
                 for c in 0..3 {
-                    out[(y * w + x) * 4 + c] = (self.acc[o * 3 + c] / norm * 255.0).clamp(0.0, 255.0) as u8;
+                    let v = self.acc[(y * self.width + x) * 3 + c];
+                    self.out[(oy * out_w + x) * 4 + c] = (v / norm * 255.0).clamp(0.0, 255.0) as u8;
                 }
             }
         }
-        (w, h, out)
+        let keep = count.min(self.plan.tile) * self.width * 3;
+        self.acc.copy_within(keep.., 0);
+        let len = self.acc.len();
+        self.acc[len - keep..].fill(0.0);
+    }
+
+    /// 写出剩下的行，返回输出的宽、高与 RGBA（alpha 填 255）。
+    pub fn finish(mut self) -> (usize, usize, Vec<u8>) {
+        self.flush(self.plan.tile);
+        (self.plan.out_width, self.plan.out_height, self.out)
     }
 }
 
@@ -299,6 +344,68 @@ mod tests {
         let (w, h, px) = blender.finish();
         assert_eq!((w, h), (1200, 800));
         assert!(px.as_chunks::<4>().0.iter().all(|p| *p == [127, 127, 127, 255]));
+    }
+
+    /// 分行窗口之前的写法：整图累加加权和与权重和，最后一次归一化。
+    fn blend_whole(plan: &Plan, tiles: &[Vec<f32>]) -> Vec<u8> {
+        let (width, height, n) = (plan.padded_width * plan.factor, plan.padded_height * plan.factor, plan.tile);
+        let (mut acc, mut weight) = (vec![0.0f32; width * height * 3], vec![0.0f32; width * height]);
+        for (i, tile) in tiles.iter().enumerate() {
+            let (row, col) = plan.cell(i);
+            let wy = window_1d(n, row == 0, row + 1 == plan.tops.len());
+            let wx = window_1d(n, col == 0, col + 1 == plan.lefts.len());
+            let (top, left) = (plan.tops[row] * plan.factor, plan.lefts[col] * plan.factor);
+            for y in 0..n {
+                for x in 0..n {
+                    let (w, o) = (wy[y] * wx[x], (top + y) * width + left + x);
+                    weight[o] += w;
+                    for c in 0..3 {
+                        acc[o * 3 + c] += tile[(y * n + x) * 3 + c] * w;
+                    }
+                }
+            }
+        }
+        let mut out = vec![255u8; plan.out_width * plan.out_height * 4];
+        for y in 0..plan.out_height {
+            for x in 0..plan.out_width {
+                let o = y * width + x;
+                for c in 0..3 {
+                    let v = acc[o * 3 + c] / weight[o].max(1e-6) * 255.0;
+                    out[(y * plan.out_width + x) * 4 + c] = v.clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn rolling_rows_match_the_whole_image_blend() {
+        // 3 × 3 块、×2、边上贴着末端的块；块的内容是伪随机的，测归一化与窗口挪动。
+        let plan = Plan::new(160, 150, 2, 128, 0.25);
+        assert_eq!((plan.tops.len(), plan.lefts.len()), (3, 3));
+        let mut state = 12345u32;
+        let tiles: Vec<Vec<f32>> = (0..plan.tile_count())
+            .map(|_| {
+                (0..128 * 128 * 3)
+                    .map(|_| {
+                        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        (state >> 8) as f32 / (1u32 << 24) as f32
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut blender = Blender::new(plan.clone());
+        for (i, tile) in tiles.iter().enumerate() {
+            let (r, c) = plan.cell(i);
+            blender.add(r, c, tile);
+        }
+        let (w, h, ours) = blender.finish();
+        assert_eq!((w, h), (320, 300));
+        let theirs = blend_whole(&plan, &tiles);
+        // 权重和换成了行和 × 列和，只差浮点舍入：截断成 8 位时个别值差 1。
+        let differ = ours.iter().zip(&theirs).filter(|(a, b)| a != b).count();
+        assert!(ours.iter().zip(&theirs).all(|(a, b)| a.abs_diff(*b) <= 1));
+        assert!(differ * 1000 < ours.len(), "{differ} of {} bytes differ", ours.len());
     }
 
     #[test]

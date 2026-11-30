@@ -38,16 +38,17 @@ const KANDINSKY_SR_MLX: BundleDefinition = {
     factors: [1, 2, 4],
     creativity: { min: 0, max: 8, default: 4 },
     maxOutputEdge: 8192,
-    // 实测（M5 Max，bf16，1200×630 放大 2 倍、6 块）：DiT 与 VAE 常驻约 8 GB，VAE 分条后 MLX 活跃峰值约 8.9 GiB，
-    // 加上限住的缓存，进程峰值约 10.0 GiB，块数多少都一样。输出 8192² 时拼接缓冲再多约 1.3 GiB，留到 12 GiB。
-    peakBytes: 12 * GiB,
+    // 实测（M5 Max，1200×630 放大 2 倍与 4 倍）：DiT 加载时量化成 8 bit，与 VAE 常驻约 4.1 GiB；VAE 分条后 MLX 活跃
+    // 峰值约 5.5 GiB，加上限住的缓存，进程峰值约 6.7 GiB，块数多少都一样。拼接只留一块高的行，输出 8192² 时再多约
+    // 0.35 GiB，留到 8 GiB：16 GiB 的 Mac 上资源调度给的约 10 GiB 放得下。
+    peakBytes: 8 * GiB,
   },
 };
 
 /**
  * candle 后端的同一个模型包：同一个仓库，CPU 上 f32 计算，DiT 的 bf16 权重按层从映射的文件现读（文件页约 7.8 GB 算在常驻里），
  * 一块 1024² 约 140 秒。实测（M5 Max CPU，512² 放大 2 倍）：VAE 分条后进程常驻峰值约 11.3 GiB（分条前 16.9 GiB）；
- * 输出 8192² 时拼接缓冲再多约 1.3 GiB，留到 14 GiB。CUDA 上 bf16，与 MLX 同一结构（没有实测，按 MLX 登记 12 GiB）。
+ * 输出 8192² 时拼接缓冲再多约 0.35 GiB，留到 12 GiB。CUDA 上 bf16、DiT 不量化，没有实测，按 MLX 量化前的峰值登记 12 GiB。
  */
 const KANDINSKY_SR_CANDLE: BundleDefinition = {
   ...KANDINSKY_SR_MLX,
@@ -56,7 +57,7 @@ const KANDINSKY_SR_CANDLE: BundleDefinition = {
   device: 'cpu',
   upscale: {
     ...KANDINSKY_SR_MLX.upscale!,
-    peakBytes: 14 * GiB,
+    peakBytes: 12 * GiB,
     devicePeakBytes: { cuda: 12 * GiB },
   },
 };

@@ -216,11 +216,9 @@ impl ResNet {
     fn forward(&self, x: &Array) -> Result<Array> {
         let (height, width) = (x.dim(1), x.dim(2));
         let n1 = self.norm1.stats(x)?;
-        let h = self.conv1.forward_rows(
-            (height, width, x.dim(3)),
-            |s, e| self.norm1.apply(&rows(x, s, e), &n1, true),
-            None,
-        )?;
+        let h = self
+            .conv1
+            .forward_rows((height, width, x.dim(3)), |s, e| self.norm1.apply(&rows(x, s, e), &n1, true), None)?;
         let n2 = self.norm2.stats(&h)?;
         let skip = |s: i32, e: i32| -> Result<Array> {
             let x = rows(x, s, e);
@@ -587,4 +585,3 @@ mod tests {
         assert!(decode_db > 50.0, "decode PSNR {decode_db:.2} dB vs f32");
     }
 }
-

@@ -58,13 +58,13 @@ describe('本地图片放大的模型包', () => {
     expect(ids('linux', 'x64')).toEqual([CANDLE.bundleId]);
   });
 
-  it('Worker 的峰值：MLX 12 GiB 计 GPU 内存；candle 的 CPU 14 GiB 计内存、CUDA 12 GiB 计 GPU 内存；别的模型包没有', () => {
+  it('Worker 的峰值：MLX 8 GiB 计 GPU 内存；candle 的 CPU 12 GiB 计内存、CUDA 12 GiB 计 GPU 内存；别的模型包没有', () => {
     const mac = new ModelCatalog({ root: dir, platform: 'darwin', arch: 'arm64', workerAvailable: () => true });
-    expect(mac.upscalePeak(MLX.bundleId)).toEqual({ bytes: 12 * GiB, pool: 'gpuMemory' });
+    expect(mac.upscalePeak(MLX.bundleId)).toEqual({ bytes: 8 * GiB, pool: 'gpuMemory' });
     expect(mac.upscalePeak('qwen-image-2.1@mlx-4bit')).toBeNull();
     expect(mac.upscalePeak('no-such-bundle')).toBeNull();
     const win = new ModelCatalog({ root: dir, platform: 'win32', arch: 'x64', workerAvailable: () => true });
-    expect(win.upscalePeak(CANDLE.bundleId)).toEqual({ bytes: 14 * GiB, pool: 'memory' });
+    expect(win.upscalePeak(CANDLE.bundleId)).toEqual({ bytes: 12 * GiB, pool: 'memory' });
     win.setWorkerDevice('candle', 'cuda');
     expect(win.upscalePeak(CANDLE.bundleId)).toEqual({ bytes: 12 * GiB, pool: 'gpuMemory' });
   });

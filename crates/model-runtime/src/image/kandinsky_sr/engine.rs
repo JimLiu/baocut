@@ -2,7 +2,7 @@
 //!
 //! 每块按阶段限 MLX 的空闲缓冲（[`CacheLimit`]），块结束还原上限并清空：运行时缺省的缓存会留住整块的临时缓冲。
 //! 实测（M5 Max，1200×630 ×2，6 块）：VAE 分条加阶段缓存上限之前活跃峰值 15.2 GiB、进程 footprint 峰值 24.0 GiB、29.1 s；
-//! 之后 8.9 GiB、10.0 GiB、30.0 s。
+//! 之后 8.9 GiB、10.0 GiB、30.0 s；DiT 再量化成 8 bit（见 [`super::dit`]）后 5.5 GiB、6.6 GiB、31.4 s。
 
 use anyhow::Result;
 use mlx_rs::{Array, Dtype, ops};

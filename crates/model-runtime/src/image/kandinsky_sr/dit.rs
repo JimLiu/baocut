@@ -1,8 +1,12 @@
 //! Kandinsky 5 的视觉 DiT（ImageSR 的烘表版，MLX）：50 层，每层 = 自注意力（q/k 做 RMSNorm、3D RoPE）+ 烘好的交叉注意力
-//! 常量 + GELU 前馈，调制参数按时间步查表。权重 bf16（约 7.4 GB）全部常驻：每块都要过一遍 50 层，流式读入会让每块重读一次。
+//! 常量 + GELU 前馈，调制参数按时间步查表。权重全部常驻：每块都要过一遍 50 层，流式读入会让每块重读一次。
+//!
+//! 每层 6 个大线性层（q / k / v / out 与前馈的两层，占参数的 99%）加载时量化成 8 bit（[`ops::quantize`]，每 64 个一组的
+//! 仿射），常驻从 bf16 的 7.5 GiB 降到 4.1 GiB；模型包里仍是 bf16，量化在加载时按张量做，不需要整份 bf16 的峰值。实测
+//! （M5 Max）：放大结果与 bf16 比 PSNR 40–48 dB（BaoCut 的 bf16 与上游 Python 比是 35–38 dB），慢约 5%。别的层不量化。
 //!
 //! 精度对照上游在 CUDA 上的 bf16 autocast：残差流是 bf16；LayerNorm、调制、门控与残差相加在 f32 里算完再转回 bf16；
-//! q/k 的 RMSNorm 与 RoPE 在 f32 里算；线性层、注意力与 GELU 是 bf16。
+//! q/k 的 RMSNorm 与 RoPE 在 f32 里算；线性层（8-bit 权重、bf16 激活）、注意力与 GELU 是 bf16。
 
 use anyhow::{Context, Result, bail};
 use mlx_rs::ops::indexing::IndexOp;
@@ -16,21 +20,47 @@ const LN_EPS: f32 = 1e-5;
 /// `nn.RMSNorm(eps=None)` 对 f32 输入用 `torch.finfo(float32).eps`。
 const RMS_EPS: f32 = f32::EPSILON;
 
+/// 分块线性层的 8-bit 仿射量化：每 64 个输入一组，组内 `w ≈ q · scale + bias`。
+const QUANT_GROUP: i32 = 64;
+const QUANT_BITS: i32 = 8;
+
+enum Weight {
+    Dense(Array),
+    /// [`ops::quantize`] 的结果：打包的 `q` 与每组的 scale / bias。
+    Quantized {
+        q: Array,
+        scales: Array,
+        biases: Array,
+    },
+}
+
 struct Linear {
-    w: Array,
+    w: Weight,
     b: Option<Array>,
 }
 
 impl Linear {
     fn take(map: &mut HashMap<String, Array>, prefix: &str, bias: bool) -> Result<Self> {
         Ok(Self {
-            w: take(map, &format!("{prefix}.weight"))?,
+            w: Weight::Dense(take(map, &format!("{prefix}.weight"))?),
+            b: if bias { Some(take(map, &format!("{prefix}.bias"))?) } else { None },
+        })
+    }
+
+    /// 同 [`Self::take`]，权重量化成 8 bit（惰性的：[`Dit::load`] 逐张量求值时才读 bf16、量化，读完即丢）。
+    fn take_quantized(map: &mut HashMap<String, Array>, prefix: &str, bias: bool) -> Result<Self> {
+        let (q, scales, biases) = ops::quantize(take(map, &format!("{prefix}.weight"))?, QUANT_GROUP, QUANT_BITS)?;
+        Ok(Self {
+            w: Weight::Quantized { q, scales, biases },
             b: if bias { Some(take(map, &format!("{prefix}.bias"))?) } else { None },
         })
     }
 
     fn forward(&self, x: &Array) -> Result<Array> {
-        let y = ops::matmul(x, self.w.t())?;
+        let y = match &self.w {
+            Weight::Dense(w) => ops::matmul(x, w.t())?,
+            Weight::Quantized { q, scales, biases } => ops::quantized_matmul(x, q, scales, biases, true, QUANT_GROUP, QUANT_BITS)?,
+        };
         Ok(match &self.b {
             Some(b) => y.add(b)?,
             None => y,
@@ -38,7 +68,11 @@ impl Linear {
     }
 
     fn arrays(&self) -> Vec<&Array> {
-        std::iter::once(&self.w).chain(self.b.as_ref()).collect()
+        let w: Vec<&Array> = match &self.w {
+            Weight::Dense(w) => vec![w],
+            Weight::Quantized { q, scales, biases } => vec![q, scales, biases],
+        };
+        w.into_iter().chain(self.b.as_ref()).collect()
     }
 }
 
@@ -64,15 +98,16 @@ struct Block {
 impl Block {
     fn load(map: &mut HashMap<String, Array>, i: usize) -> Result<Self> {
         let p = format!("visual_transformer_blocks.{i}");
+        let linear = |map: &mut HashMap<String, Array>, name: &str, bias: bool| Linear::take_quantized(map, &format!("{p}.{name}"), bias);
         Ok(Self {
-            to_q: Linear::take(map, &format!("{p}.self_attention.to_query"), true)?,
-            to_k: Linear::take(map, &format!("{p}.self_attention.to_key"), true)?,
-            to_v: Linear::take(map, &format!("{p}.self_attention.to_value"), true)?,
-            to_out: Linear::take(map, &format!("{p}.self_attention.out_layer"), true)?,
+            to_q: linear(map, "self_attention.to_query", true)?,
+            to_k: linear(map, "self_attention.to_key", true)?,
+            to_v: linear(map, "self_attention.to_value", true)?,
+            to_out: linear(map, "self_attention.out_layer", true)?,
             q_norm: take(map, &format!("{p}.self_attention.query_norm.weight"))?.as_dtype(Dtype::Float32)?,
             k_norm: take(map, &format!("{p}.self_attention.key_norm.weight"))?.as_dtype(Dtype::Float32)?,
-            ff_in: Linear::take(map, &format!("{p}.feed_forward.in_layer"), false)?,
-            ff_out: Linear::take(map, &format!("{p}.feed_forward.out_layer"), false)?,
+            ff_in: linear(map, "feed_forward.in_layer", false)?,
+            ff_out: linear(map, "feed_forward.out_layer", false)?,
             modulation: take(map, &format!("{p}.visual_modulation_table"))?,
             xattn_bias: take(map, &format!("{p}.xattn_bias_table"))?,
         })

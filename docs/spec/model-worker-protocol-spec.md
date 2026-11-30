@@ -340,7 +340,7 @@ result: {
 - 输入读不出、解不开是 `INPUT_UNREADABLE`（`details: { input: 'image', index: 0 }`）。模型做不到这个请求（倍数、档位不在表里，或输出的长边超过 8192）在开跑前报 `MODEL_UNSUPPORTED`（`details: { family, reason: 'unsupported-request', factor, creativity, width, height }`）；Runtime 在提交时已按同样的规则拒绝，这里是兜底。引擎内部的其余失败与输出尺寸不对是 `INFERENCE_FAILED`（`details.reason` 为 `upscale-failed` 或 `size-mismatch`，细节只写 stderr），写不出输出是 `INFERENCE_FAILED`（`details.reason: 'write-failed'`）。
 - `kandinsky-image-sr`（Kandinsky ImageSR 2.0：一步流匹配的 DiT 加 FLUX.1 的 VAE，零文本条件已烘进表里）把源图切成重叠 25% 的块（小于一块时按边缘复制补齐），每块按 bicubic 放到 1024² 的输出块，经 VAE 编码、DiT 预测一次、VAE 解码重建，再按汉宁窗加权拼回、裁到源图乘倍数。`creativity` 与 `factor` 一起定流匹配的起点（表里没有的组合是 `unsupported-request`）。引擎只放大 RGB；源图带透明时，透明通道按 Lanczos 单独缩放后并回。输出是 8 位 RGBA PNG。
 - 阶段依次是 `upscaling`（`job.progress` 的 `unit` 是 `tiles`：开始时报 `0/n`，每完成一块报一次）与 `encoding`。取消时引擎在块间（candle 另在块内）查看取消标志，结果是 `outcome: 'cancelled'`，不写输出。
-- 资源：DiT 与 VAE 加载后常驻；一块的峰值与块数无关。实测 MLX（bf16，M5 Max）的进程峰值约 10.0 GiB（VAE 分条编解码，按阶段限住 MLX 缓存）、一块约 5 秒；candle 的 CPU 上 f32 计算、DiT 权重按层现读，进程常驻峰值约 11.3 GiB、一块约 140 秒；CUDA 上 bf16，没有实测。Runtime 按模型包登记的峰值准入（架构设计 §6.3）。
+- 资源：DiT 与 VAE 加载后常驻；一块的峰值与块数无关。实测 MLX（M5 Max；DiT 的大线性层加载时量化成 8 bit，其余 bf16）的进程峰值约 6.7 GiB（VAE 分条编解码，按阶段限住 MLX 缓存）、一块约 5 秒；candle 的 CPU 上 f32 计算、DiT 权重按层现读，进程常驻峰值约 11.3 GiB、一块约 140 秒；CUDA 上 bf16，没有实测。Runtime 按模型包登记的峰值准入（架构设计 §6.3）。
 
 ### 2.6 `job.cancel`
 
