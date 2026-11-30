@@ -1,6 +1,7 @@
 import type { DocumentRecord, Id } from '@baocut/protocol';
 import { EditorWasmError, agentAlign, type AgentAlignIssueCode, type AgentAlignUnit, type AgentAlignUnitResult } from '@baocut/editor-wasm';
 import { EditorWasmUnavailable, sha256Hex, sourceSentences } from '@baocut/jobs';
+import { briefAnchors, patchedBrief } from './translation-brief.ts';
 
 /**
  * 智能体写译文时 Runtime 补上的句级对齐（视频格式规范 §5.3，架构设计 §3.5 的 `documents_read`）。
@@ -21,6 +22,7 @@ import { EditorWasmUnavailable, sha256Hex, sourceSentences } from '@baocut/jobs'
  * 没落成的保留单元原来的对齐（null 照上面补成句级），原因记进回执的 `alignment.issues`。`alignDraft` 不进文档，处理完一律去掉。
  * 已有译文也可以只补草稿：`patchDocument` 改 `["units", {id}, "alignDraft"]`，按那份译文的当前版本里这个单元的译文验收，
  * 换成改 `alignment`（与格式化后不同时还有 `naturalText`）的修改。
+ * 验收时译文简报 `brief` 的术语（同一笔写的，没写时那份译文当前版本里的）作双语术语锚（智能体自译对齐设计 §4.2）。
  */
 
 /** 块草稿没能落成块对齐的一个单元。`message` 是给智能体看的英文。 */
@@ -82,7 +84,8 @@ export async function fillTranslationAlignments(
     const speech = speechId ? await speechOf(readSpeech, speechId, stringOf(speechRef?.revision) ?? undefined) : null;
     const sentences = speech?.sentences ?? new Map();
     const target = stringOf(op.language) ?? stringOf(body.language);
-    const drafted = acceptDrafts(body.units as unknown[], speech, target, speechId ? documents[speechId]?.language : undefined, drafts);
+    const anchors = briefAnchors(body.brief);
+    const drafted = acceptDrafts(body.units as unknown[], speech, target, speechId ? documents[speechId]?.language : undefined, anchors, drafts);
     let changed = 0;
     const units = drafted.map((raw) => {
       const next = filledUnit(raw, sentences);
@@ -119,6 +122,8 @@ class DraftReceipt {
 
 type Speech = { body: unknown; sentences: Sentences };
 
+type Anchors = ReadonlyArray<{ source: string; target: string }>;
+
 /** 草稿能不能验收：单元没过期、有译文，句子在转写里找得到且指纹对得上（或没写）。 */
 function checkable(unit: Json, sentences: Sentences): boolean {
   if (unit.status === 'stale' || typeof unit.naturalText !== 'string' || unit.naturalText.trim() === '') return false;
@@ -130,9 +135,21 @@ function checkable(unit: Json, sentences: Sentences): boolean {
 }
 
 /** 经 editor-wasm 验收一批草稿；WASM 不在、正文不合格式时 null（这些单元按没法验收处理）。 */
-function runAgentAlign(speech: Speech, target: string, sourceLanguage: string | undefined, units: AgentAlignUnit[]): AgentAlignUnitResult[] | null {
+function runAgentAlign(
+  speech: Speech,
+  target: string,
+  sourceLanguage: string | undefined,
+  anchors: Anchors,
+  units: AgentAlignUnit[],
+): AgentAlignUnitResult[] | null {
   try {
-    return agentAlign({ speech: speech.body, ...(sourceLanguage ? { sourceLanguage } : {}), targetLanguage: target, units });
+    return agentAlign({
+      speech: speech.body,
+      ...(sourceLanguage ? { sourceLanguage } : {}),
+      targetLanguage: target,
+      units,
+      ...(anchors.length ? { anchors } : {}),
+    });
   } catch (error) {
     if (error instanceof EditorWasmUnavailable || error instanceof EditorWasmError) return null;
     throw error;
@@ -147,6 +164,7 @@ function acceptDrafts(
   speech: Speech | null,
   target: string | null,
   sourceLanguage: string | undefined,
+  anchors: Anchors,
   receipt: DraftReceipt,
 ): unknown[] {
   const drafted = units.flatMap((raw, index) =>
@@ -170,7 +188,7 @@ function acceptDrafts(
     });
   }
   if (!candidates.length) return next;
-  const results = runAgentAlign(speech!, target!, sourceLanguage, candidates.map((c) => c.input));
+  const results = runAgentAlign(speech!, target!, sourceLanguage, anchors, candidates.map((c) => c.input));
   candidates.forEach(({ index, unit, input }, i) => {
     const result = results?.[i];
     if (!result) {
@@ -213,8 +231,17 @@ async function fillPatchedUnits(
   let speech: Speech | null | undefined;
   const loadSpeech = async () =>
     speech !== undefined ? speech : (speech = record.sourceDocumentId ? await speechOf(readSpeech, record.sourceDocumentId, undefined) : null);
+  // 简报的术语：同一笔整体替换了 brief 时用它，否则用那份译文当前版本里的。
+  let anchors: Anchors | undefined;
+  const loadAnchors = async (): Promise<Anchors> => {
+    if (anchors) return anchors;
+    const patched = patchedBrief(op.changes as unknown[]);
+    if (patched) return (anchors = briefAnchors(patched));
+    const current = (await readSpeech(op.documentId as Id).catch(() => null)) as Json | null;
+    return (anchors = briefAnchors(current?.brief));
+  };
   if ((op.changes as unknown[]).some(draftField)) {
-    await patchDraftFields(op, op.documentId as Id, record.language ?? null, await loadSpeech(), sourceLanguage, readSpeech, receipt);
+    await patchDraftFields(op, op.documentId as Id, record.language ?? null, await loadSpeech(), sourceLanguage, await loadAnchors(), readSpeech, receipt);
   }
   const whole = (change: unknown): change is Json & { value: Json } => {
     const c = change as Json | null;
@@ -235,7 +262,8 @@ async function fillPatchedUnits(
   const sentences = loaded?.sentences ?? new Map();
   const wholeChanges = (op.changes as unknown[]).filter(whole);
   const values = wholeChanges.map((change) => change.value);
-  const drafted = acceptDrafts(values, loaded, record.language ?? null, sourceLanguage, receipt);
+  const hasDraft = values.some((value) => Object.hasOwn(value, 'alignDraft'));
+  const drafted = acceptDrafts(values, loaded, record.language ?? null, sourceLanguage, hasDraft ? await loadAnchors() : [], receipt);
   let changed = 0;
   let cursor = 0;
   const changes = (op.changes as unknown[]).map((change) => {
@@ -274,6 +302,7 @@ async function patchDraftFields(
   target: string | null,
   speech: Speech | null,
   sourceLanguage: string | undefined,
+  anchors: Anchors,
   readBody: SpeechBodyReader,
   receipt: DraftReceipt,
 ): Promise<void> {
@@ -315,7 +344,7 @@ async function patchDraftFields(
       input: { unitId: id, sourceSentenceId: unit.sourceSentenceId as string, naturalText: unit.naturalText as string, alignDraft: value },
     });
   }
-  const results = candidates.length && speech && target ? runAgentAlign(speech, target, sourceLanguage, candidates.map((c) => c.input)) : null;
+  const results = candidates.length && speech && target ? runAgentAlign(speech, target, sourceLanguage, anchors, candidates.map((c) => c.input)) : null;
   candidates.forEach(({ unit, input }, i) => {
     const result = results?.[i];
     if (!result) {

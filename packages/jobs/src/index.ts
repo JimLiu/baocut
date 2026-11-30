@@ -218,11 +218,13 @@ export { MAX_DUB_TEMPO, alignDub, type DubAlignment, type DubFit, type DubSlot }
 export { EditorWasmUnavailable, editorWasmAvailable } from '@baocut/editor-wasm';
 export {
   TRANSLATION_SCHEMA,
+  isTranslationBrief,
   sourceSentences,
   translationProblems,
   translationShapeProblems,
   type FrozenSource,
   type SourceSentence,
+  type TranslationBrief,
 } from './pipelines/translation-document.ts';
 export { refreshPlan, refreshableTranslation, type RefreshPlan } from './pipelines/translation-refresh.ts';
 export { TOOL_CATALOGUE, TRANSCRIBE_PIPELINE, toolDefinition } from './tool-catalogue.ts';

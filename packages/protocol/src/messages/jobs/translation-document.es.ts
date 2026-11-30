@@ -7,4 +7,5 @@ export const es: JobsTranslationDocumentMessages = {
  unitNoText: (p) => `La unidad de traducción ${p.id} no tiene traducción`, unitBadStatus: (p) => `La unidad de traducción ${p.id} tiene un estado no válido`, unitBadAlignment: (p) => `La unidad de traducción ${p.id} tiene una alineación no válida`, unitBadReuse: (p) => `La unidad de traducción ${p.id} tiene un reuse no válido (necesita fromVideoId y unitId)`,
  unitAlignmentFields: (p) => `Faltan campos en la alineación de la unidad de traducción ${p.id}`, unitHashMismatch: (p) => `textHash de la unidad de traducción ${p.id} no coincide con la traducción`,
  unitExtraFields: (p) => `La unidad de traducción ${p.id} tiene campos fuera de §5.3: ${p.fields}`, bodyExtraFields: (p) => `El cuerpo tiene campos fuera de §5.3: ${p.fields}`,
+  badBrief: "brief tiene una estructura incorrecta: requiere summary (texto) y terms ([{source, target}]); notes (texto) es opcional",
 };

@@ -21,4 +21,5 @@ export const ru: JobsTranslationDocumentMessages = {
   unitHashMismatch: (p: { id: string }) => `textHash единицы перевода ${p.id} не совпадает с переводом`,
   unitExtraFields: (p: { id: string; fields: string }) => `Единица перевода ${p.id} содержит поля вне §5.3: ${p.fields}`,
   bodyExtraFields: (p: { fields: string }) => `Тело содержит поля вне §5.3: ${p.fields}`,
+  badBrief: "brief имеет неверную структуру: нужны summary (текст) и terms ([{source, target}]), notes (текст) необязательно",
 };

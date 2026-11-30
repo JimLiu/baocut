@@ -1504,7 +1504,7 @@ fn translate_page_sizes(source_words: &[usize], page_budget: usize) -> Vec<usize
 /// "characters excluding whitespace"，对短句 + 必带 Latin 锁定术语（rt）的
 /// 组合是恒不可满足的预算（"description" 11 字符对预算 11），worker 只能
 /// 违约或砍语义。
-fn reading_budget(doc: &TranscriptDoc, sentence: &Sentence, target_lang: &str) -> usize {
+pub(crate) fn reading_budget(doc: &TranscriptDoc, sentence: &Sentence, target_lang: &str) -> usize {
     let first = &doc.words[*sentence.word_indices.first().expect("sentence non-empty")];
     let last = &doc.words[*sentence.word_indices.last().expect("sentence non-empty")];
     let duration = (last.t1 - first.t0).max(0.0);

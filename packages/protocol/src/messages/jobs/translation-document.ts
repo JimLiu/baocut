@@ -38,6 +38,7 @@ const en = {
   unitHashMismatch: (p: { id: string }) => `The textHash of translation unit ${p.id} doesn't match the translation`,
   unitExtraFields: (p: { id: string; fields: string }) => `Translation unit ${p.id} has fields outside §5.3: ${p.fields}`,
   bodyExtraFields: (p: { fields: string }) => `The body has fields outside §5.3: ${p.fields}`,
+  badBrief: "brief has the wrong shape: it needs summary (text) and terms ([{source, target}]); notes (text) is optional",
 };
 
 export type JobsTranslationDocumentMessages = typeof en;

@@ -51,6 +51,10 @@ export interface CompactSentence {
   speaker?: string;
   start: number;
   end: number;
+  /** 读来翻译（`translateTo`）时：整句的阅读预算（显示宽度）。 */
+  budget?: number;
+  /** 读来翻译时、预计要切的句子：带 `¦` 片标的源句。 */
+  pieces?: string;
 }
 
 type Rec = Record<string, unknown>;
@@ -102,6 +106,8 @@ export interface PageInput {
   budget: number | null;
   /** 句子 ID → 首词的说话人（`sourceSentences` 的 `speaker`）。只用于句子视图。 */
   speakers?: ReadonlyMap<string, string | undefined>;
+  /** 读来翻译时的目标语言：接着读要再给它，句子才带 `budget` 与 `pieces`。 */
+  translateTo?: string;
 }
 
 /**
@@ -181,6 +187,8 @@ function sentencesPage(input: PageInput): Rec {
       ...(speaker ? { speaker } : {}),
       start: s.start as number,
       end: s.end as number,
+      ...(typeof s.budget === 'number' ? { budget: s.budget } : {}),
+      ...(typeof s.pieces === 'string' ? { pieces: s.pieces } : {}),
     };
   });
   const speakers = isRecord(body) && Array.isArray(body.speakers) ? body.speakers : [];
@@ -244,7 +252,8 @@ function withPaging(page: Rec, input: PageInput, coverage: DocumentReadCoverage)
 /** 给模型的下一步（不翻译）。 */
 function nextOf(input: PageInput, coverage: DocumentReadCoverage, cursor: string): string {
   const range = `${coverage.unit} ${coverage.from + 1}-${coverage.to} of ${coverage.total}`;
-  const head = `Partial read (revision ${String(input.result.revision)}): this page has ${range}. Call documents_read again with the same documentId and cursor "${cursor}" for the rest, page by page until nextCursor is absent; do not treat this page as the whole document.`;
+  const again = input.translateTo !== undefined ? `documentId, translateTo "${input.translateTo}"` : 'documentId';
+  const head = `Partial read (revision ${String(input.result.revision)}): this page has ${range}. Call documents_read again with the same ${again} and cursor "${cursor}" for the rest, page by page until nextCursor is absent; do not treat this page as the whole document.`;
   const speech = isRecord(input.result.document) && input.result.document.kind === 'speech';
   if (speech && input.view === 'full') {
     return `${head} To translate, summarize, name speakers or find sentence bounds, read with view "sentences" instead: it lists only the sentences and fits about ten times more per page. Read the full view page by page only for word-level work such as polishing.`;

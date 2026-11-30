@@ -22,4 +22,5 @@ export const ja: JobsTranslationDocumentMessages = {
   unitHashMismatch: (p: { id: string }) => `翻訳ユニット ${p.id} の textHash が翻訳と一致しません`,
   unitExtraFields: (p: { id: string; fields: string }) => `翻訳ユニット ${p.id} に §5.3 にないフィールドがあります：${p.fields}`,
   bodyExtraFields: (p: { fields: string }) => `本文に §5.3 にないフィールドがあります：${p.fields}`,
+  badBrief: "brief の形式が正しくありません：summary（テキスト）と terms（[{source, target}]）が必要で、notes（テキスト）は任意です",
 };

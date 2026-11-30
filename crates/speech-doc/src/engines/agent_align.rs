@@ -10,11 +10,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::autocorrect::format_translation_map;
 use crate::doc::{AlignMode, TransAlign, TranscriptDoc};
+use crate::engines::translate::reading_budget;
 use crate::engines::align::{
     AlignOptions, BilingualAnchor, DraftIssue, DraftIssueCode, FusionDraft, FusionDrafts,
     run_align_drafts_only,
 };
-use crate::filepipe::TranslateLinesDraft;
+use crate::filepipe::{TranslateAlignmentInput, TranslateLinesDraft, TranslatePage, TranslateSentence};
 use crate::filepipe::lines::{self, Record};
 use crate::filepipe::lines_translation;
 use crate::sentence::derive_sentences;
@@ -195,6 +196,75 @@ fn parse_draft(draft: &str) -> Result<Record, String> {
         );
     }
     Ok(record)
+}
+
+/// 智能体读句子时的一句提示（智能体自译对齐设计 §4.3），口径与翻译流程的 `lines/1` 页相同。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentenceHint {
+    pub sentence_id: String,
+    /// 整句的阅读预算：显示秒数 × 目标语言的 cps，向下取整，单位是阅读单位（显示宽度）。
+    pub budget: usize,
+    /// 预计要切成几片时，带 `¦` 片标的源句；一条放得下时 `None`。
+    pub pieces: Option<String>,
+}
+
+/// 每句的阅读预算与片标提示：与翻译流程给 `lines/1` 页算 `data-budget` 和片标同一套函数
+/// （[`reading_budget`]、[`lines_translation::pieces_with_dictionary`]、[`lines_translation::with_pieces`]），
+/// 参数与验收草稿时相同（[`TransParams::for_delivery`]）。只是读时的提示，不写进文稿。
+///
+/// `dictionary` 给出一段文字里词典分词器的词界（与 [`crate::word_breaks::dictionary_word_boundaries`] 同形）：
+/// 片标不开在它不认的字间。原生调用方直接传那个函数；编辑器的 WebAssembly 由调用方用 `Intl.Segmenter` 算好传进来。
+pub fn agent_sentence_hints(
+    doc: &TranscriptDoc,
+    lang: &str,
+    dictionary: &dyn Fn(&str) -> Vec<usize>,
+) -> Vec<SentenceHint> {
+    let params = TransParams::for_delivery(lang, None);
+    let page = TranslatePage {
+        source_lang: doc.lang.clone(),
+        target_lang: lang.to_owned(),
+        project_fingerprint: String::new(),
+        context_before: None,
+        context_after: None,
+        sections: Vec::new(),
+    };
+    derive_sentences(doc, &[])
+        .iter()
+        .map(|sentence| {
+            let budget = reading_budget(doc, sentence, lang);
+            let words: Vec<String> = sentence
+                .word_indices
+                .iter()
+                .map(|&index| doc.words[index].text.clone())
+                .collect();
+            let glue = sentence.word_indices.iter().map(|&index| doc.words[index].glue).collect();
+            let item = TranslateSentence {
+                id: sentence.id.clone(),
+                source: sentence.source_text.clone(),
+                editable: true,
+                budget: Some(budget),
+                alignment: Some(TranslateAlignmentInput {
+                    source_words: words.clone(),
+                    source_glue: glue,
+                    needs_split: false,
+                    groups: Vec::new(),
+                }),
+                ..TranslateSentence::default()
+            };
+            let boundaries =
+                lines_translation::pieces_with_dictionary(&page, &item, &params, dictionary);
+            let pieces = if boundaries.is_empty() {
+                None
+            } else {
+                lines_translation::with_pieces(&sentence.source_text, &words, &boundaries)
+            };
+            SentenceHint {
+                sentence_id: sentence.id.clone(),
+                budget,
+                pieces,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -442,5 +512,51 @@ mod tests {
             ["s-g2.0", "s-g1.0"]
         );
         assert!(results[0].entry.is_none() && results[1].entry.is_some());
+    }
+
+    /// 长句给出片标与预算，一行放得下的短句只有预算。
+    #[test]
+    fn hints_mark_pieces_only_where_a_split_is_expected() {
+        let text = "So the thing I keep coming back to is that the model you train today will be obsolete \
+                    before the paper about it even gets published, and that changes everything.";
+        let mut words: Vec<Word> = text
+            .split(' ')
+            .filter(|word| !word.is_empty())
+            .enumerate()
+            .map(|(i, word)| w(&format!("g1.{i}"), i as f64 * 0.4, i as f64 * 0.4 + 0.35, word))
+            .collect();
+        let end = words.last().unwrap().t1;
+        words.push(w("g2.0", end + 0.5, end + 0.9, "Done."));
+        let hints = agent_sentence_hints(
+            &doc(words),
+            "zh",
+            &crate::word_breaks::dictionary_word_boundaries,
+        );
+        assert_eq!(hints.len(), 2);
+        assert_eq!(hints[0].sentence_id, "s-g1.0");
+        assert_eq!(hints[0].budget, (end * 9.0).floor() as usize);
+        let pieces = hints[0].pieces.as_deref().expect("the long sentence is split");
+        assert!(pieces.contains(" \u{a6} "), "{pieces}");
+        assert_eq!(pieces.replace(" \u{a6} ", " "), text.split_whitespace().collect::<Vec<_>>().join(" "));
+        assert_eq!(hints[1], SentenceHint { sentence_id: "s-g2.0".to_owned(), budget: 3, pieces: None });
+    }
+
+    /// 中文一字一词：片标开在词典认的词界上。编辑器经 `Intl.Segmenter`（ICU4C）给的片只在叠词处不同
+    /// （「再看看 ¦ 它们」，见 editor-wasm 的 Node 测试）：两边的 `cjdict` 同源，分词实现不同。
+    #[test]
+    fn chinese_hints_cut_at_dictionary_word_boundaries() {
+        let text = "今天这期视频我会分享最终筛选出来的一些工具，然后我们再看看它们在真实项目里到底表现怎么样，最后给大家一个推荐。";
+        let words: Vec<Word> = text
+            .chars()
+            .enumerate()
+            .map(|(i, ch)| w(&format!("g1.{i}"), i as f64 * 0.25, i as f64 * 0.25 + 0.2, &ch.to_string()))
+            .collect();
+        let mut source = doc(words);
+        source.lang = "zh".to_owned();
+        let hints = agent_sentence_hints(&source, "en", &crate::word_breaks::dictionary_word_boundaries);
+        assert_eq!(
+            hints[0].pieces.as_deref(),
+            Some("今天这期视频我会分享 ¦ 最终筛选出来的一些工具， ¦ 然后我们再看 ¦ 看它们在真实项目里 ¦ 到底表现怎么样， ¦ 最后给大家一个推荐。")
+        );
     }
 }

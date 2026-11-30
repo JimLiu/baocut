@@ -99,7 +99,36 @@ export interface TranslationBody {
   language: string;
   sourceBasis: { speechRef: { id: Id; revision: string }; sequenceId: Id; scopeLineage: Id[]; editViewHash: string };
   glossaryRef?: GlossaryRef;
+  /** 通读之后的翻译简报（§5.3，智能体自译对齐设计 §4.2）：智能体动笔前写，续做时先读。 */
+  brief?: TranslationBrief;
   units: TranslationUnit[];
+}
+
+/** 译文的翻译简报：一两句话的内容概述、全文统一的术语与专名译法、语气与风格要求。 */
+export interface TranslationBrief {
+  summary: string;
+  terms: Array<{ source: string; target: string }>;
+  notes?: string;
+}
+
+/** 合 §5.3 的 `brief`：`summary` 是文字，`terms` 是 `{source, target}`（都是非空文字、没有别的字段）的数组，`notes` 可选，没有别的字段。 */
+export function isTranslationBrief(value: unknown): value is TranslationBrief {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const brief = value as Record<string, unknown>;
+  if (Object.keys(brief).some((k) => k !== 'summary' && k !== 'terms' && k !== 'notes')) return false;
+  if (typeof brief.summary !== 'string' || !Array.isArray(brief.terms)) return false;
+  if (brief.notes !== undefined && typeof brief.notes !== 'string') return false;
+  return brief.terms.every((term) => {
+    if (!term || typeof term !== 'object' || Array.isArray(term)) return false;
+    const t = term as Record<string, unknown>;
+    return (
+      Object.keys(t).every((k) => k === 'source' || k === 'target') &&
+      typeof t.source === 'string' &&
+      t.source.trim() !== '' &&
+      typeof t.target === 'string' &&
+      t.target.trim() !== ''
+    );
+  });
 }
 
 /**
@@ -144,6 +173,7 @@ function documentProblems(
     problems.push(J.basisDerivationMismatch().text);
   }
   problems.push(...glossaryRefProblems(t.glossaryRef));
+  if (t.brief !== undefined && !isTranslationBrief(t.brief)) problems.push(J.badBrief().text);
   if (!Array.isArray(t.units)) return [...problems, J.missingUnits().text];
   if (source && t.units.length !== source.sentences.length) {
     problems.push(J.unitCountMismatch({ units: t.units.length, sentences: source.sentences.length }).text);
@@ -194,7 +224,7 @@ function documentProblems(
     );
     if (extra.length > 0) problems.push(J.unitExtraFields({ id: unit.id, fields: joinList(extra) }).text);
   });
-  const extra = Object.keys(t).filter((k) => !['schema', 'language', 'sourceBasis', 'glossaryRef', 'units'].includes(k));
+  const extra = Object.keys(t).filter((k) => !['schema', 'language', 'sourceBasis', 'glossaryRef', 'brief', 'units'].includes(k));
   if (extra.length > 0) problems.push(J.bodyExtraFields({ fields: joinList(extra) }).text);
   return problems;
 }

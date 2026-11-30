@@ -1,6 +1,6 @@
 # 智能体自译的整体通读与分段对齐
 
-状态：**已定方案 C，§7 第 1、2 步已实施**（2026-11-29 提出并选定，同日实施第 1、2 步；§8 其余事项待评审）。
+状态：**已定方案 C，§7 第 1–3 步已实施**（2026-11-29 提出并选定，同日实施第 1–3 步；§8 第 2–4 项按推荐定下，第 1、5 项待评审）。
 
 范围：会话里的智能体自己翻译视频转写（`agentTranslate`，[架构设计 §3.5](../../architecture/architecture-design.md#35-工具目录) 的 `documents_read` translateTo）这条路，从读句子、写译文到建字幕层。翻译流程（`translate`，[架构设计 §7.9](../../architecture/architecture-design.md#79-没有-task-的-job-与固定流程)）的行为不变。
 
@@ -96,6 +96,11 @@ interface TranslationBrief {
 - Runtime 解析 `alignDraft` 时，把 `terms` 里原样出现在源句和译句中的成对条目当作双语硬锚（与 Speech Worker 的 `bilingual_anchors` 同一种用法），让对齐不必只靠模型的端点。
 - 用户的术语表（`glossaryRef`）照旧优先；`brief.terms` 和它冲突时以术语表为准，skill 里写明。
 
+实施记录（第 3 步）：
+- 翻译流程不写 `brief`（§8 第 2 项）；视频模型把它当作不认识的字段原样保存（`extra`），Rust 一侧没有读它的地方。
+- 形状由 Runtime 在智能体写入时核对（`translation-brief.ts`），错的是 `INVALID_ARGUMENTS`；补丁只收整体替换或去掉 `["brief"]`，不收改其中一条术语，免得核对半截的形状。
+- `terms` 作为 `anchors` 交给 `bc_agent_align`，在核心里成为受保护的术语（块内再切不切开它）与锚点同片检查（与翻译流程的 `bilingual_anchors` 同一种用法）：源与译文在一句里各只出现一次时必须落在同一片。
+
 ### 4.3 读句子时标出要切的句子
 
 `translationBasis.sentences[]` 的每一句加两个提示字段，口径与翻译流程的 `lines/1` 页相同：
@@ -104,6 +109,10 @@ interface TranslationBrief {
 - `pieces`：预计要切成几片时，给出带 `¦` 片标的源句（`piece_boundaries` + `with_pieces`）；一条放得下时没有这个字段。
 
 有 `pieces` 的句子要附 `alignDraft`，其余的不用。这两个字段只是读时的提示，不存进任何文档。
+
+实施记录（第 3 步）：
+- 由 editor-wasm 的 `bc_agent_hints` 算（`agent_sentence_hints`），只在带 `translateTo` 读时给，`budget` 用 `reading_budget`，`pieces` 用 `TransParams::for_delivery(目标语)` 的切法。
+- 中日文等要词典找词边界。ICU4X 的词典放进 WASM 会让 editor.wasm 多 1.8 MB（逼近 8 MB 的上限），所以 WASM 版不带词典：调用方用 `Intl.Segmenter` 算好每句的词边界（UTF-8 字节偏移）传进来，原生版照旧用 ICU4X。两者对叠词的分法略有不同（ICU4X 给「再看 ¦ 看」，ICU4C 给「再看看」），只影响提示，不影响验收。
 
 ### 4.4 写入：`alignDraft`
 
@@ -233,7 +242,7 @@ alignment?: {
 ## 8. 待评审事项
 
 1. **一级动词与点名用配置模型。**（S 还是 C 已定为 C，见 §3。）[架构设计 §3.5](../../architecture/architecture-design.md#35-工具目录) 那句「会话里的智能体优先用一级动词」要按 §3 的约束改：翻译不在其中。用户点名要用配置的模型翻译时，skill 现在让智能体调用 `translate`，这条也要按约束重新定。
-2. **简报放在哪。** 推荐放在译文文档里（`brief`，跟着译文走、编辑器也读得到）；另一个做法是记在 `agentTranslate` 任务记录上，不改格式，但换回合之后就读不到了。翻译流程要不要也把它的译向简报写进来，一起定。
-3. **补做次数。** 推荐 1 次；要不要把「还有要切的句子是句级」放进回合结束的检查。
-4. **显示改写。** 智能体能不能对超出阅读预算的句子写 `~` 改写（`displayRewrite`）。本版不开。
+2. **简报放在哪。**（已定：放在译文文档里，翻译流程不写。）推荐放在译文文档里（`brief`，跟着译文走、编辑器也读得到）；另一个做法是记在 `agentTranslate` 任务记录上，不改格式，但换回合之后就读不到了。翻译流程要不要也把它的译向简报写进来，一起定。
+3. **补做次数。**（已定：1 次，不进回合结束的检查。）推荐 1 次；要不要把「还有要切的句子是句级」放进回合结束的检查。
+4. **显示改写。**（已定：本版不开。）智能体能不能对超出阅读预算的句子写 `~` 改写（`displayRewrite`）。本版不开。
 5. **翻译流程的切条。** §6.1 看到 Speech Worker 在块缝上断行会切出半截短语。要不要让翻译流程也改成「按标点与宽度断行、按块取时间」（§4.6），和本提案一起定还是另开。

@@ -8,6 +8,7 @@
  * - 模板层（视频格式规范 §3.17）：目录、新建一层、定义与实例互换、画幅锁与字幕避让、版面框几何与命中；
  * - 模板字幕样式的场景摘要（视频格式规范 §5.6「模板调整与来源」）：调整页、样式库的效果标签与适配判定只读它；
  * - 智能体自译写入时附带的块草稿（`alignDraft`，智能体自译对齐设计 §4.4）：与翻译流程接受 `lines/1` 草稿同一条验收路径；
+ * - 智能体读句子时的阅读预算与片标提示（同一设计 §4.3）：与翻译流程的 `lines/1` 页同一口径；
  * - 块对齐译文每一片的源词时间（同一设计 §4.6）：译文字幕条按标点与宽度断行、按块取时间。
  *
  * 实例化是同步的（WASM 约 6 MB，浏览器主线程同步编译的上限是 8 MB），所以调用方可以在渲染里直接调。
@@ -419,6 +420,27 @@ export interface AgentAlignInput {
   anchors?: ReadonlyArray<{ source: string; target: string }>;
 }
 
+export interface AgentHintsInput {
+  /** 要翻译的转写（`baocut.speech/1` 正文）。 */
+  speech: unknown;
+  /** 转写的语言（文档记录的 `language`）。 */
+  sourceLanguage?: string;
+  targetLanguage: string;
+  /**
+   * 句子的源文（`speechSentences` 的 `text`）：给出时按它们算词典词界一起传进去，片标不开在中日文、泰文等一个词的字间。
+   * 不给时这些文字没有可信的字间词界，片标只开在空格、标点与换文字处。
+   */
+  texts?: readonly string[];
+}
+
+/** 智能体读句子时的一句提示（智能体自译对齐设计 §4.3）。 */
+export interface AgentSentenceHint {
+  /** 整句的阅读预算：显示秒数 × 目标语言的 cps，向下取整，单位是显示宽度。 */
+  budget: number;
+  /** 预计要切成几片时，带 `¦` 片标的源句；一条放得下时没有。 */
+  pieces?: string;
+}
+
 /** 块草稿没能落成块对齐的原因（闭集）。 */
 export type AgentAlignIssueCode = 'syntax' | 'text-mismatch' | 'anchor-unresolved' | 'anchor-ambiguous' | 'no-usable-cut' | 'over-budget';
 
@@ -446,6 +468,23 @@ export interface TranslationTimingInput {
   sourceLanguage?: string;
   /** 译文正文（`baocut.translation/2`）。 */
   translation: unknown;
+}
+
+/**
+ * 词典分词器在 `text` 里的词界：UTF-8 字节偏移，不含 0 与末尾（与字幕与翻译核心的 `dictionary_word_boundaries` 同形）。
+ * 用 `Intl.Segmenter`（ICU 的中日文 `cjdict` 与泰、老、高棉、缅文词表，与 ICU4X 的同源）；运行环境没有它时空数组。
+ */
+export function dictionaryBreaks(text: string): number[] {
+  if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') return [];
+  const out: number[] = [];
+  let bytes = 0;
+  let at = 0;
+  for (const { index } of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) {
+    bytes += encoder.encode(text.slice(at, index)).length;
+    at = index;
+    if (index > 0) out.push(bytes);
+  }
+  return out;
 }
 
 /**
@@ -608,6 +647,7 @@ interface Exports {
   bc_template_hit(ptr: number, len: number): number;
   bc_caption_scene_summary(ptr: number, len: number): number;
   bc_agent_align(ptr: number, len: number): number;
+  bc_agent_hints(ptr: number, len: number): number;
   bc_translation_timing(ptr: number, len: number): number;
   bc_output_ptr(): number;
   bc_output_len(): number;
@@ -795,6 +835,14 @@ export class EditorSemantics {
     return this.call<{ units: AgentAlignUnitResult[] }>('bc_agent_align', input).units;
   }
 
+  /** 每句的阅读预算与片标提示（句子 ID → 提示），与翻译流程的 `lines/1` 页同一口径。正文不合格式时抛 `EditorWasmError`。 */
+  agentHints(input: AgentHintsInput): Map<string, AgentSentenceHint> {
+    const { texts, ...rest } = input;
+    const payload = texts ? { ...rest, dictionaryBreaks: Object.fromEntries(texts.map((text) => [text, dictionaryBreaks(text)])) } : rest;
+    const out = this.call<{ sentences: Array<AgentSentenceHint & { sentenceId: string }> }>('bc_agent_hints', payload);
+    return new Map(out.sentences.map(({ sentenceId, ...hint }) => [sentenceId, hint]));
+  }
+
   /**
    * 一份译文里有效块对齐的单元的片时间（单元 ID → 按顺序的片），交 `blockTimedChunks` 用；没有块对齐的单元不在里面。
    * 正文不合格式时抛 `EditorWasmError`。
@@ -869,6 +917,7 @@ export function semanticsApi(get: () => EditorSemantics) {
     captionSceneSummary: (body: unknown, canvas?: { width: number; height: number }): CaptionSceneSummary =>
       get().captionSceneSummary(body, canvas),
     agentAlign: (input: AgentAlignInput): AgentAlignUnitResult[] => get().agentAlign(input),
+    agentHints: (input: AgentHintsInput): Map<string, AgentSentenceHint> => get().agentHints(input),
     translationTiming: (input: TranslationTimingInput): Map<string, BlockPieceTiming[]> => get().translationTiming(input),
   };
 }

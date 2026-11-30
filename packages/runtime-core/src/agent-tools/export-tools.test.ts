@@ -270,37 +270,55 @@ describe.skipIf(!engine || !ffmpeg)('导出工具（真实引擎）', () => {
     expect(compact.body.nextCursor).toBeUndefined();
     const foreign = await tool(session, 'documents_read', { video: videoPath, documentId: speechId, cursor: 'page-2' });
     expect(foreign.body.error.code).toBe('INVALID_ARGUMENTS');
+    // 读来翻译（translateTo）：每句另带阅读预算；一行放得下的短句没有片标（智能体自译对齐设计 §4.3）。
+    const hinted = await tool(session, 'documents_read', { video: videoPath, documentId: speechId, view: 'sentences', translateTo: 'zh-Hans' });
+    expect(hinted.body.translationBasis.sentences[0]).toMatchObject({ id: 's-w1', budget: expect.any(Number) });
+    expect(hinted.body.translationBasis.sentences[0]).not.toHaveProperty('pieces');
+    expect(compact.body.translationBasis.sentences[0]).not.toHaveProperty('budget');
 
     const inspected = await tool(session, 'videos_inspect', { video: videoPath });
+    const brief = { summary: 'A greeting.', terms: [{ source: 'Hello', target: '你好' }] };
+    const translationOp = (extra: Record<string, unknown>) => ({
+      type: 'putDocument',
+      kind: 'translation',
+      language: 'zh-Hans',
+      sourceDocument: { documentId: speechId },
+      body: {
+        schema: 'baocut.translation/2',
+        language: 'zh-Hans',
+        sourceBasis: basis.sourceBasis,
+        ...extra,
+        units: basis.sentences.map((s: Loose) => ({
+          id: `t-${s.id}`,
+          sourceSentenceId: s.id,
+          sourceFingerprint: s.fingerprint,
+          naturalText: '你好。',
+          alignment: null,
+          status: 'draft',
+        })),
+      },
+    });
+    // 形状不对的简报：写入前拒绝，视频不变。
+    const badBrief = await tool(session, 'edits_apply', {
+      video: videoPath,
+      expectedRevision: inspected.body.revision,
+      label: '写入中文译文',
+      operations: [translationOp({ brief: { summary: 'x', terms: [{ source: 'Hello' }] } })],
+    });
+    expect(badBrief.body.error.code).toBe('INVALID_ARGUMENTS');
+    expect(badBrief.body.error.message).toMatch(/brief must be/);
     const put = await tool(session, 'edits_apply', {
       video: videoPath,
       expectedRevision: inspected.body.revision,
       label: '写入中文译文',
-      operations: [
-        {
-          type: 'putDocument',
-          kind: 'translation',
-          language: 'zh-Hans',
-          sourceDocument: { documentId: speechId },
-          body: {
-            schema: 'baocut.translation/2',
-            language: 'zh-Hans',
-            sourceBasis: basis.sourceBasis,
-            units: basis.sentences.map((s: Loose) => ({
-              id: `t-${s.id}`,
-              sourceSentenceId: s.id,
-              sourceFingerprint: s.fingerprint,
-              naturalText: '你好。',
-              alignment: null,
-              status: 'draft',
-            })),
-          },
-        },
-      ],
+      operations: [translationOp({ brief })],
     });
     expect(put.isError).toBe(false);
     // alignment 写成 null 的单元由 Runtime 按句子补成句级对齐（双语导出与 captions_create 按它取成员与时间）。
     expect(put.body.filledAlignments).toBe(1);
+    const translationId = Object.values(runtime.videos.mirror(videoId)!.video.documents).find((d) => d.kind === 'translation')!.id;
+    // 简报跟着译文落盘，续做时读得回来。
+    expect((await tool(session, 'documents_read', { video: videoPath, documentId: translationId })).body.body.brief).toEqual(brief);
     const after = await tool(session, 'videos_inspect', { video: videoPath });
     expect(after.body.documents).toContainEqual(
       expect.objectContaining({ kind: 'translation', language: 'zh-Hans', sourceDocumentId: speechId }),

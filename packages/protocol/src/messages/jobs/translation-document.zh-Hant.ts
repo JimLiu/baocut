@@ -21,4 +21,5 @@ export const zhHant: JobsTranslationDocumentMessages = {
   unitHashMismatch: (p: { id: string }) => `譯文單元 ${p.id} 的 textHash 與譯文不符`,
   unitExtraFields: (p: { id: string; fields: string }) => `譯文單元 ${p.id} 含有 §5.3 以外的欄位：${p.fields}`,
   bodyExtraFields: (p: { fields: string }) => `內文含有 §5.3 以外的欄位：${p.fields}`,
+  badBrief: "brief 的結構不對：需要 summary（文字）和 terms（[{source, target}]），notes（文字）可選",
 };

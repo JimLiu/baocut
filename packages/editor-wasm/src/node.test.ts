@@ -6,8 +6,10 @@ import {
   EditorWasmError,
   SENTENCE_DERIVATION,
   agentAlign,
+  agentHints,
   applySpeakers,
   blockTimedChunks,
+  dictionaryBreaks,
   audioAnalysis,
   audioSheet,
   captionSceneSummary,
@@ -373,5 +375,26 @@ describe.skipIf(!built)('editor-wasm 块草稿与按块取时间（Node）', () 
       { chars: 12, start: 2.5, end: 3.7 },
     ]);
     expect(() => translationTiming({ speech: body, translation: { schema: 'nope' } })).toThrow(EditorWasmError);
+  });
+});
+
+describe.skipIf(!built)('editor-wasm 读句子时的提示（Node）', () => {
+  it('dictionaryBreaks 给出 UTF-8 字节偏移的词界，不含首尾', () => {
+    expect(dictionaryBreaks('视频我会')).toEqual([6, 9]);
+    expect(dictionaryBreaks('a 视频')).toEqual([1, 2]);
+    expect(dictionaryBreaks('')).toEqual([]);
+  });
+
+  it('长句给出片标：传了句子源文时片标开在词典词界上，没传时只开在标点处', () => {
+    const text = '今天这期视频我会分享最终筛选出来的一些工具，然后我们再看看它们在真实项目里到底表现怎么样，最后给大家一个推荐。';
+    const words = [...text].map((ch, i) => ({ id: `w${i}`, text: ch, start: i * 250, end: i * 250 + 200 }));
+    const speech = { schema: 'baocut.speech/1', timescale: 1000, words };
+    const hinted = agentHints({ speech, sourceLanguage: 'zh', targetLanguage: 'en', texts: [text] }).get('s-w0');
+    expect(hinted?.budget).toBe(Math.floor(((words.length - 1) * 250 + 200) / 1000 * 21));
+    // 与原生（ICU4X）只在叠词处不同：这里是「再看看 ¦ 它们」，见 speech-doc 的 agent_align 测试。
+    expect(hinted?.pieces).toBe('今天这期视频我会分享 ¦ 最终筛选出来的一些工具， ¦ 然后我们再看看 ¦ 它们在真实项目里 ¦ 到底表现怎么样， ¦ 最后给大家一个推荐。');
+    const bare = agentHints({ speech, sourceLanguage: 'zh', targetLanguage: 'en' }).get('s-w0');
+    expect(bare?.pieces?.replaceAll(' ¦ ', '')).toBe(text);
+    expect(bare?.pieces).not.toBe(hinted?.pieces);
   });
 });

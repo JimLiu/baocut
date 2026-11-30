@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use speech_doc::engines::agent_align::{AgentDraft, align_agent_drafts};
+use speech_doc::engines::agent_align::{AgentDraft, agent_sentence_hints, align_agent_drafts};
 use speech_doc::engines::align::{BilingualAnchor, DraftIssueCode};
 use speech_doc::sentence::derive_sentences;
 use speech_doc_bridge::{V3Documents, to_transcript_doc, unit_alignment};
@@ -121,11 +121,68 @@ pub fn agent_align(input: &[u8]) -> Result<String, EntryError> {
     Ok(serde_json::to_string(&Output { units }).expect("output always serializes"))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct HintsInput {
+    speech: SpeechBody,
+    #[serde(default)]
+    source_language: Option<String>,
+    target_language: String,
+    /// 句子源文 → 词典分词器在它里面的词界（UTF-8 字节偏移，不含首尾）：调用方用 `Intl.Segmenter` 算好传进来，
+    /// 这里不带 ICU4X 的词表。缺了的文字当作没有可信的字间词界（片标只开在空格、标点与换文字处）。
+    #[serde(default)]
+    dictionary_breaks: HashMap<String, Vec<usize>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HintsOutput {
+    sentences: Vec<HintOutput>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HintOutput {
+    sentence_id: String,
+    /// 整句的阅读预算（显示宽度）。
+    budget: usize,
+    /// 预计要切成几片时带 `¦` 片标的源句；一条放得下时没有。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pieces: Option<String>,
+}
+
+/// 智能体读句子时的提示（智能体自译对齐设计 §4.3）：每句的阅读预算，要切的句子另给带片标的源句。正文读不懂是 `INVALID_SPEECH`。
+pub fn agent_hints(input: &[u8]) -> Result<String, EntryError> {
+    let input: HintsInput = serde_json::from_slice(input).map_err(invalid_input)?;
+    let media = media_for(&input.speech);
+    let doc = to_transcript_doc(&V3Documents {
+        media: &media,
+        language: input.source_language.as_deref(),
+        speech: &input.speech,
+        translations: &[],
+    })
+    .map_err(|error| EntryError {
+        code: "INVALID_SPEECH",
+        message: error.message,
+    })?;
+    let breaks = &input.dictionary_breaks;
+    let dictionary = |text: &str| breaks.get(text).cloned().unwrap_or_default();
+    let sentences = agent_sentence_hints(&doc, &input.target_language, &dictionary)
+        .into_iter()
+        .map(|hint| HintOutput {
+            sentence_id: hint.sentence_id,
+            budget: hint.budget,
+            pieces: hint.pieces,
+        })
+        .collect();
+    Ok(serde_json::to_string(&HintsOutput { sentences }).expect("output always serializes"))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
 
-    use super::agent_align;
+    use super::{agent_align, agent_hints};
 
     fn speech() -> Value {
         let words = [
@@ -209,5 +266,19 @@ mod tests {
         let input = json!({ "speech": { "schema": "nope" }, "targetLanguage": "zh", "units": [] });
         let error = agent_align(&serde_json::to_vec(&input).unwrap()).unwrap_err();
         assert!(matches!(error.code, "INVALID_INPUT" | "INVALID_SPEECH"), "{error:?}");
+    }
+
+    /// 每句一条提示；一行放得下的短句没有 `pieces`。
+    #[test]
+    fn hints_give_every_sentence_a_budget() {
+        let output: Value = serde_json::from_str(
+            &agent_hints(&serde_json::to_vec(&json!({ "speech": speech(), "sourceLanguage": "en", "targetLanguage": "zh-Hans" })).unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        let sentences = output["sentences"].as_array().unwrap();
+        assert_eq!(sentences.len(), 2);
+        assert_eq!(sentences[1], json!({ "sentenceId": "s-w8", "budget": 3 }));
+        assert!(sentences[0]["budget"].as_u64().unwrap() >= 28);
     }
 }

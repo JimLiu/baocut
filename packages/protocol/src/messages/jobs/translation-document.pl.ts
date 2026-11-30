@@ -21,4 +21,5 @@ export const pl: JobsTranslationDocumentMessages = {
   unitHashMismatch: (p: { id: string }) => `textHash jednostki tłumaczenia ${p.id} nie odpowiada tłumaczeniu`,
   unitExtraFields: (p: { id: string; fields: string }) => `Jednostka tłumaczenia ${p.id} zawiera pola spoza §5.3: ${p.fields}`,
   bodyExtraFields: (p: { fields: string }) => `Treść zawiera pola spoza §5.3: ${p.fields}`,
+  badBrief: "brief ma nieprawidłową strukturę: wymagane są summary (tekst) i terms ([{source, target}]), notes (tekst) jest opcjonalne",
 };

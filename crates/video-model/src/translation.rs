@@ -1,6 +1,6 @@
 //! 译文文档的正文 `baocut.translation/2`（视频格式规范 §5.3）。
 //!
-//! 不认识的字段收进 `extra`，写回时原样带上（§1.4）。`glossaryRef` 只原样保存，这里不解释。
+//! 不认识的字段收进 `extra`，写回时原样带上（§1.4）。`glossaryRef` 与智能体写的翻译简报 `brief` 只原样保存，这里不解释。
 
 use message_ref::{Text, msg};
 use serde::{Deserialize, Serialize};

@@ -24,6 +24,7 @@ import {
 } from '@baocut/protocol';
 import {
   EditorWasmError,
+  agentHints,
   sourceChapters,
   type SourceChapterAnchor,
   type SourceChapterRow,
@@ -54,6 +55,7 @@ import { importElevenLabsTranscript } from './elevenlabs-transcript.ts';
 import { approvalField, bindingConfirmation, confirmSummary, type ToolAccess, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 import { assetSegments, projectChapters, type ProjectedChapter } from './source-chapters.ts';
 import { fillTranslationAlignments } from './translation-alignment.ts';
+import { translationBriefProblem } from './translation-brief.ts';
 import { translationCoverage, writtenTranslations, type TranslationCoverage, type WrittenTranslation } from './translation-coverage.ts';
 import { DOCUMENT_READ_BUDGET_BYTES, decodeCursor, pageDocument } from './document-pages.ts';
 import { syncSpeechCaptions } from './speech-captions.ts';
@@ -557,7 +559,8 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
       '读取视频里一份文档（转写、译文、字幕等）的正文。',
       '返回文档头（kind、名字、语言、来源素材与来源文档、各版本）、读到的版本与正文。',
       '改已有文档的几个字段时用 edits_apply 的 renameSpeakers、updateWords 或 patchDocument（用 edits_ops 查格式）；只传变化的字段与稳定 ID。新建或整体替换才用 documents_put 写完整正文。',
-      '转写（kind speech）另带 translationBasis：写译文要用的 sourceBasis 与按规则切好的句子（id、fingerprint、text、wordIds，以及 start、end：素材时钟上的秒，首个可见词的起点到末个可见词的终点；父视频从 0 秒原速播放这个素材、没有剪口时就是 videos_derive 的 start、end，否则先按时间线换算）。找句子边界读这里就够，不用读整份正文。要自己翻译时读转写给 translateTo（目标语言）：BaoCut 在视频卡与字幕面板显示「正在翻译」，写进视频的这门语言的译文覆盖了每一句时结束（结果的 translationJob 是这条进度记录的 jobId）。自己翻译后用 documents_put 新建译文：kind "translation"、language 为目标语言、sourceDocument 为这份转写的 documentId，body 为 {"schema":"baocut.translation/2","language":目标语言,"sourceBasis":translationBasis.sourceBasis,"units":[每句一个 {"id":"t-<句子 id>","sourceSentenceId":句子 id,"sourceFingerprint":句子 fingerprint,"naturalText":译文,"alignment":{"basis":"natural","correspondence":"sentence","blocks":[],"sourceWordIds":句子 wordIds},"status":"draft"}]}，字段不多不少。上百句的长转写分批写进视频：第一批用 documents_put 新建，之后每批用 edits_apply 的 patchDocument 追加单元（{"path":["units",{"id":"t-<句子 id>"}],"value":单元,"beforeId":null}）；还没覆盖全文时写入的结果带 translationCoverage（covered 已覆盖几句、total 一共几句、nextSentenceId 下一句没译的），一直写到它不再出现。',
+      '转写（kind speech）另带 translationBasis：写译文要用的 sourceBasis 与按规则切好的句子（id、fingerprint、text、wordIds，以及 start、end：素材时钟上的秒，首个可见词的起点到末个可见词的终点；父视频从 0 秒原速播放这个素材、没有剪口时就是 videos_derive 的 start、end，否则先按时间线换算）。找句子边界读这里就够，不用读整份正文。要自己翻译时读转写给 translateTo（目标语言）：BaoCut 在视频卡与字幕面板显示「正在翻译」，写进视频的这门语言的译文覆盖了每一句时结束（结果的 translationJob 是这条进度记录的 jobId）。自己翻译后用 documents_put 新建译文：kind "translation"、language 为目标语言、sourceDocument 为这份转写的 documentId，body 为 {"schema":"baocut.translation/2","language":目标语言,"sourceBasis":translationBasis.sourceBasis,"brief":简报,"units":[每句一个 {"id":"t-<句子 id>","sourceSentenceId":句子 id,"sourceFingerprint":句子 fingerprint,"naturalText":译文,"alignment":{"basis":"natural","correspondence":"sentence","blocks":[],"sourceWordIds":句子 wordIds},"status":"draft"}]}，字段不多不少（brief 可省；要切的句子的单元另带 alignDraft，见下）。上百句的长转写分批写进视频：第一批用 documents_put 新建，之后每批用 edits_apply 的 patchDocument 追加单元（{"path":["units",{"id":"t-<句子 id>"}],"value":单元,"beforeId":null}）；还没覆盖全文时写入的结果带 translationCoverage（covered 已覆盖几句、total 一共几句、nextSentenceId 下一句没译的），一直写到它不再出现。',
+      '给了 translateTo 时每句另带 budget（整句的阅读预算，按显示宽度）；预计要切成几条字幕的句子另带 pieces（带 ¦ 片标的原句）。有 pieces 的句子，单元写入时附 alignDraft：一行 |首词..尾词|译文块|首词..尾词|译文块…，首尾词照原句抄，块正文连起来就是 naturalText；Runtime 验收后写成块对齐（alignDraft 不进文档），字幕条按块取时间。写入回执的 alignment 报这一笔落成块对齐（blockAligned）与句级（sentenceLevel）的句数，issues 逐句给出原因：照着用 patchDocument 改 ["units",{"id":单元 id},"alignDraft"] 重写一次，仍不行就留句级。写法与例子见 translate-subtitles skill。动笔前把通读的结论写进第一批译文的 brief：{"summary":一两句话讲视频讲什么,"terms":[{"source":原文术语,"target":译法}],"notes":语气风格要求（可省）}，续做时先读译文里的它；要改时用 patchDocument 整体替换 ["brief"]。',
       'alignment 是这句译文对应的原文词（句级对齐）：导出双语字幕与建字幕层都按它取时间。textHash（"sha256:" 加 naturalText 的 SHA-256）不用自己算，Runtime 写入时补上；写成 null 的，句子与指纹核对得上时 Runtime 同样补成句级对齐（回执的 filledAlignments 是补了几句）。',
       '要把转写或译文显示在画面上，用 captions_create 建字幕层，不要自己写字幕文档。',
       `会话与 MCP 里一次结果不超过 ${DOCUMENT_READ_BUDGET_BYTES / 1024} KiB：放不下时只给一页，带 coverage（这一页是第几项到第几项、共几项，truncated）与 nextCursor，用 cursor 一页页接着读到没有 nextCursor 为止；只读到一页时不要当成整份。转写按句分页，正文的 words 只给这几句的词。翻译、写速览、给说话人实名、找句界时给 view "sentences"：只给每句的 id、fingerprint、text、speaker 与起止秒，一页能放下的句子多得多；它没有 wordIds，写译文时 alignment 写 null，由 Runtime 补。只有逐词润色才一页页读整份正文。`,
@@ -710,7 +713,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     description: [
       '写入视频里一份文档（转写、译文等）的新版本，或新建一份文档。',
       '编译成一个 putDocument 操作，一笔修改、可以撤销。局部改名、校订或编辑字段用 edits_apply 的 renameSpeakers、updateWords 或 patchDocument；本工具的 body 是完整的正文对象，只用于新建或整体替换。替换时给 document，新建时不给 document、给 kind。',
-      '新建译文：kind "translation"、language 为目标语言、sourceDocument 为它译自的转写，body 照 documents_read 返回的 translationBasis 填（形状见 documents_read 的说明）；alignment 写成 null 时 Runtime 按句子补上句级对齐（结果的 filledAlignments 是补了几句）。上百句的长译文分批写：这里写第一批，其余用 edits_apply 的 patchDocument 追加单元；还没覆盖全文时结果带 translationCoverage（covered、total、nextSentenceId）。覆盖全文后再用 captions_create 把译文做成字幕。',
+      '新建译文：kind "translation"、language 为目标语言、sourceDocument 为它译自的转写，body 照 documents_read 返回的 translationBasis 填（形状见 documents_read 的说明）；alignment 写成 null 时 Runtime 按句子补上句级对齐（结果的 filledAlignments 是补了几句）；body 可带简报 brief，单元可带块草稿 alignDraft（两者的写法见 documents_read 的说明），回执的 alignment 报草稿的验收结果。上百句的长译文分批写：这里写第一批，其余用 edits_apply 的 patchDocument 追加单元；还没覆盖全文时结果带 translationCoverage（covered、total、nextSentenceId）。覆盖全文后再用 captions_create 把译文做成字幕。',
       '改已有的译文（给 document）：从它生成的字幕层由 Runtime 在同一笔里只换改过的几句的字幕条，时间照旧（结果的 syncedCaptions 是跟着换了几份字幕文档）；不要再建一层字幕。',
       '整份替换已有的转写（给 document）：词文本改了的，从它生成的原文字幕层由 Runtime 在同一笔里跟着改字，时间与切条不动（同 edits_apply 的 updateWords；手改过的句子不动，列在 keptCaptionCues）。',
       '正文与原来相同时不产生新版本。不给 revision 时用最新的版本。',
@@ -1114,7 +1117,7 @@ export class VideoTools implements ToolSet {
     // 游标钉住它读到的版本：接着读的每一页都是同一个版本。
     const content = await this.#videos.document(videoId, args.documentId, cursor?.revision ?? args.revision);
     const sequenceId = this.#videos.mirror(videoId)?.video.rootSequenceId ?? opened.snapshot.video.rootSequenceId;
-    const { basis, speakers } = translationBasis(content, sequenceId);
+    const { basis, speakers } = translationBasis(content, sequenceId, args.translateTo);
     if ((args.translateTo !== undefined || view === 'sentences') && content.document.kind !== 'speech') {
       const arg = args.translateTo !== undefined ? 'translateTo' : 'view "sentences"';
       throw new ToolError('INVALID_ARGUMENTS', `${arg} only applies to a transcript (kind speech); document ${args.documentId} is ${content.document.kind}`);
@@ -1124,7 +1127,14 @@ export class VideoTools implements ToolSet {
     }
     const full = { videoId, ...content, ...basis };
     const page =
-      pageDocument({ result: full, view, from: cursor?.from ?? 0, budget: principal.kind === 'local' ? null : DOCUMENT_READ_BUDGET_BYTES, speakers }) ??
+      pageDocument({
+        result: full,
+        view,
+        from: cursor?.from ?? 0,
+        budget: principal.kind === 'local' ? null : DOCUMENT_READ_BUDGET_BYTES,
+        speakers,
+        ...(args.translateTo !== undefined ? { translateTo: args.translateTo } : {}),
+      }) ??
       full;
     if (args.translateTo === undefined) return page;
     const sentences = (basis.translationBasis?.sentences as unknown[] | undefined)?.length ?? 0;
@@ -1269,6 +1279,9 @@ export class VideoTools implements ToolSet {
     const readBody = async (documentId: Id, revision?: string) => (await this.#videos.document(opened.ref.videoId, documentId, revision)).body;
     // 字幕的样式补丁（setCaptionStyle 的 style）展开成写样式文档与挂样式的操作。
     await expandCaptionStyles(operations, current, readBody);
+    // 译文的翻译简报 brief：引擎不核对它的形状，这里核对（视频格式规范 §5.3）。
+    const badBrief = translationBriefProblem(operations, documents);
+    if (badBrief) throw new ToolError('INVALID_ARGUMENTS', badBrief);
     // 智能体写的译文：alignment 为 null 或缺字段的单元按句子补上句级对齐（视频格式规范 §5.3）。
     const { filled: filledAlignments, alignment } = await fillTranslationAlignments(operations, documents, readBody);
     // 改了已有的译文：从它生成的字幕层在同一笔里换掉改过的几句的字幕条。
@@ -2515,10 +2528,14 @@ function sourceSeconds(ticks: number, timescale: number): number {
   return Math.round((ticks / timescale) * 1e6) / 1e6;
 }
 
-/** 转写的 `translationBasis`，以及句子视图要的每句首词的说话人。读不出句子时两者都没有。 */
+/**
+ * 转写的 `translationBasis`，以及句子视图要的每句首词的说话人。读不出句子时两者都没有。给了 `translateTo` 时每句另带
+ * 阅读预算 `budget` 与要切的句子的片标 `pieces`（智能体自译对齐设计 §4.3）；提示算不出来时照样给句子，只是不带它们。
+ */
 function translationBasis(
   content: DocumentContent,
   sequenceId: Id,
+  translateTo?: string,
 ): { basis: { translationBasis?: Record<string, unknown> }; speakers?: Map<string, string | undefined> } {
   if (content.document.kind !== 'speech') return { basis: {} };
   let read: ReturnType<typeof sourceSentences>;
@@ -2530,6 +2547,7 @@ function translationBasis(
   }
   if ('problem' in read) return { basis: {} };
   const speakers = new Map(read.sentences.map((s) => [s.id, s.speaker]));
+  const hints = translateTo ? sentenceHints(content, translateTo, read.sentences.map((s) => s.text)) : null;
   return {
     speakers,
     basis: {
@@ -2548,8 +2566,29 @@ function translationBasis(
           wordIds: s.wordIds,
           start: sourceSeconds(s.start, read.timescale),
           end: sourceSeconds(s.end, read.timescale),
+          ...hintOf(hints?.get(s.id)),
         })),
       },
     },
   };
+}
+
+/** 每句的阅读预算与片标（经 editor-wasm，与翻译流程的 `lines/1` 页同一口径）；WASM 不在或正文读不懂时 null。 */
+function sentenceHints(content: DocumentContent, targetLanguage: string, texts: string[]): ReturnType<typeof agentHints> | null {
+  try {
+    return agentHints({
+      speech: content.body,
+      ...(content.document.language ? { sourceLanguage: content.document.language } : {}),
+      targetLanguage,
+      texts,
+    });
+  } catch (error) {
+    if (error instanceof EditorWasmUnavailable || error instanceof EditorWasmError) return null;
+    throw error;
+  }
+}
+
+function hintOf(hint: { budget: number; pieces?: string } | undefined): { budget?: number; pieces?: string } {
+  if (!hint) return {};
+  return { budget: hint.budget, ...(hint.pieces ? { pieces: hint.pieces } : {}) };
 }

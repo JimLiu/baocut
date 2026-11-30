@@ -422,6 +422,25 @@ pub fn pieces_with_params(
     sentence: &TranslateSentence,
     params: &TransParams,
 ) -> Vec<usize> {
+    pieces_with_dictionary(
+        page,
+        sentence,
+        params,
+        &crate::word_breaks::dictionary_word_boundaries,
+    )
+}
+
+/// [`pieces_with_params`] with the dictionary word boundaries supplied by the
+/// caller, in the shape of [`crate::word_breaks::dictionary_word_boundaries`]
+/// (byte offsets strictly inside the text). The editor's WebAssembly build
+/// takes them from `Intl.Segmenter`, which reads the same ICU dictionaries,
+/// instead of linking ICU4X's word lists (about 1.8 MB).
+pub fn pieces_with_dictionary(
+    page: &TranslatePage,
+    sentence: &TranslateSentence,
+    params: &TransParams,
+    dictionary: &dyn Fn(&str) -> Vec<usize>,
+) -> Vec<usize> {
     let chunks = chunk_hint(sentence, &page.source_lang, &page.target_lang, params);
     // Only pre-0.5 per-syllable Korean words count here: glue on words of a
     // script split into words (Thai and the like) says nothing about the
@@ -437,7 +456,7 @@ pub fn pieces_with_params(
         || (glued && crate::autocorrect::is_cjk_language(&page.source_lang));
     let words = source_words(sentence);
     let unsure = if chunks > 1 {
-        unsure_boundaries(&sentence.source, &words)
+        unsure_boundaries_with(&sentence.source, &words, dictionary)
     } else {
         BTreeSet::new()
     };
@@ -462,7 +481,21 @@ pub fn pieces_with_params(
 /// too (see [`inside_delimiter`]): the model keeps the opener with the piece
 /// before it, and the joined translation reads `“ confirmed”`. Empty when
 /// the words cannot be found in `source` in order.
+#[cfg(test)]
 fn unsure_boundaries(source: &str, words: &[String]) -> BTreeSet<usize> {
+    unsure_boundaries_with(
+        source,
+        words,
+        &crate::word_breaks::dictionary_word_boundaries,
+    )
+}
+
+/// [`unsure_boundaries`] with the dictionary boundaries from `dictionary`.
+fn unsure_boundaries_with(
+    source: &str,
+    words: &[String],
+    dictionary: &dyn Fn(&str) -> Vec<usize>,
+) -> BTreeSet<usize> {
     let mut spans = Vec::with_capacity(words.len());
     let mut cursor = 0;
     for word in words {
@@ -495,7 +528,7 @@ fn unsure_boundaries(source: &str, words: &[String]) -> BTreeSet<usize> {
     if seams.is_empty() {
         return unsure;
     }
-    let sure: BTreeSet<usize> = crate::word_breaks::dictionary_word_boundaries(source)
+    let sure: BTreeSet<usize> = dictionary(source)
         .into_iter()
         .collect();
     unsure.extend(seams.into_iter().filter(|&p| !sure.contains(&spans[p].0)));

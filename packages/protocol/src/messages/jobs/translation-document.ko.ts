@@ -23,4 +23,5 @@ export const ko: JobsTranslationDocumentMessages = {
   unitHashMismatch: (p: { id: string }) => `${p.id} 번역 단위의 textHash가 번역과 일치하지 않습니다`,
   unitExtraFields: (p: { id: string; fields: string }) => `${p.id} 번역 단위에 §5.3 밖의 필드가 있습니다: ${p.fields}`,
   bodyExtraFields: (p: { fields: string }) => `본문에 §5.3 밖의 필드가 있습니다: ${p.fields}`,
+  badBrief: "brief 형식이 잘못되었습니다: summary(텍스트)와 terms([{source, target}])가 필요하고 notes(텍스트)는 선택입니다",
 };

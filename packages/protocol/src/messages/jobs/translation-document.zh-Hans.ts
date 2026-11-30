@@ -21,4 +21,5 @@ export const zhHans: JobsTranslationDocumentMessages = {
   unitHashMismatch: (p: { id: string }) => `译文单元 ${p.id} 的 textHash 与译文不符`,
   unitExtraFields: (p: { id: string; fields: string }) => `译文单元 ${p.id} 有 §5.3 之外的字段：${p.fields}`,
   bodyExtraFields: (p: { fields: string }) => `正文有 §5.3 之外的字段：${p.fields}`,
+  badBrief: "brief 的形状不对：要有 summary（文字）和 terms（[{source, target}]），notes（文字）可选",
 };
