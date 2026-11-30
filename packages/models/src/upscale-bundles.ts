@@ -45,8 +45,9 @@ const KANDINSKY_SR_MLX: BundleDefinition = {
 };
 
 /**
- * candle 后端的同一个模型包：同一个仓库，CPU 上权重升成 f32 常驻（约 16 GB），实测进程常驻约 18 GB、一块 1024² 约 130 秒；
- * CUDA 上 bf16（没有实测；candle 的 VAE 不分条，按 MLX 分条前的峰值 15.2 GiB 登记成 16 GiB）。
+ * candle 后端的同一个模型包：同一个仓库，CPU 上 f32 计算，DiT 的 bf16 权重按层从映射的文件现读（文件页约 7.8 GB 算在常驻里），
+ * 一块 1024² 约 140 秒。实测（M5 Max CPU，512² 放大 2 倍）：VAE 分条后进程常驻峰值约 11.3 GiB（分条前 16.9 GiB）；
+ * 输出 8192² 时拼接缓冲再多约 1.3 GiB，留到 14 GiB。CUDA 上 bf16，与 MLX 同一结构（没有实测，按 MLX 登记 12 GiB）。
  */
 const KANDINSKY_SR_CANDLE: BundleDefinition = {
   ...KANDINSKY_SR_MLX,
@@ -55,8 +56,8 @@ const KANDINSKY_SR_CANDLE: BundleDefinition = {
   device: 'cpu',
   upscale: {
     ...KANDINSKY_SR_MLX.upscale!,
-    peakBytes: 20 * GiB,
-    devicePeakBytes: { cuda: 16 * GiB },
+    peakBytes: 14 * GiB,
+    devicePeakBytes: { cuda: 12 * GiB },
   },
 };
 
