@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ModelBundleStatus } from '@baocut/protocol';
 import { BUNDLES, backendSupported } from './bundle-registry.ts';
+import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
 import { localSpeechModelInfo, LOCAL_SPEECH_MAX_CHARS } from './local-speech.ts';
 import { MANIFEST_FILE, ModelCatalog } from './model-catalog.ts';
 import { REPO_MANIFESTS, repoManifestFor } from './repo-manifests.ts';
@@ -63,6 +64,21 @@ describe('本地语音合成模型包的登记', () => {
     // 同一仓库版本只登记一次。
     const keys = REPO_MANIFESTS.map((m) => `${m.repo}@${m.revision}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it.each(SPEECH_BUNDLES)('$bundleId matches the pinned audio.cpp catalog download metadata', (bundle) => {
+    const source = bundle.components.tts!;
+    const pkg = AUDIO_CPP_CATALOG_DATA.families
+      .flatMap((family) => family.packages)
+      .find((candidate) => candidate.repo === 'audio-cpp/audio.cpp-gguf' && candidate.files.some((file) => file.path === bundle.speech!.engine.file));
+    expect(pkg, bundle.bundleId).toBeDefined();
+    expect(source.revision).toBe(pkg!.revision);
+    expect(repoManifestFor(source.repo, source.revision)).toMatchObject({
+      sourceRepo: pkg!.repo,
+      revision: pkg!.revision,
+      files: pkg!.files,
+      estimatedBytes: pkg!.files.reduce((sum, file) => sum + file.size, 0),
+    });
   });
 
   it('列出的语言都在引擎认得的语言里（请求的语言原样交给引擎）', () => {
