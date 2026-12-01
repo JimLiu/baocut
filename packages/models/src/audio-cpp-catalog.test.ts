@@ -9,9 +9,12 @@ import {
   idleReason,
   localFileBundle,
   localVariant,
+  packageFamily,
+  partsOf,
   repoFileBundle,
 } from './audio-cpp-catalog.ts';
 import { BUNDLES } from './bundle-registry.ts';
+import { repoManifestFor } from './repo-manifests.ts';
 import type { SpeechParameters } from './generation-options.ts';
 import { audioCppSpeechRequestOf } from './local-speech.ts';
 
@@ -50,6 +53,22 @@ describe('audio.cpp 模型目录', () => {
     const yue = families.find((f) => f.family === 'yue2')!;
     expect(yue.packages.find((p) => p.id === 'yue2_main_q8_0')).toMatchObject({ state: 'builtin', bundleId: 'yue2-3b@audio-cpp-q8' });
     expect(addableFamilies(new Set(['yue2-main-bf16@audio-cpp'])).find((f) => f.family === 'yue2')!.packages.find((p) => p.id === 'yue2_main_bf16')!.state).toBe('added');
+  });
+
+  // ModelScope 只给 master，按内置清单的 sha256 核对；内置清单落后于目录（重新生成时取的上游提交）就装不上（#144）。
+  it('内置的包与目录同一个上游提交：仓库、版本一致，目录列的文件（连同配件）在内置清单里大小与 sha256 都一样', () => {
+    for (const [pkgId, bundleId] of Object.entries(BUILTIN_PACKAGES)) {
+      const family = packageFamily(pkgId)!;
+      const pkg = family.packages.find((p) => p.id === pkgId)!;
+      const [source] = Object.values(BUNDLES.find((b) => b.bundleId === bundleId)!.components);
+      const manifest = repoManifestFor(source!.repo, source!.revision);
+      expect(manifest, `${bundleId}（${source!.repo}@${source!.revision}）`).not.toBeNull();
+      expect({ repo: manifest!.sourceRepo ?? manifest!.repo, revision: manifest!.revision }, pkgId).toEqual({ repo: pkg.repo, revision: pkg.revision });
+      const builtin = new Map(manifest!.files.map((f) => [f.path, f]));
+      for (const file of [pkg, ...partsOf(family, pkg)].flatMap((p) => p.files)) {
+        expect(builtin.get(file.path), `${pkgId}: ${file.path}`).toEqual(file);
+      }
+    }
   });
 
   it('每个能加的包都变成一个模型包：ID 不与内置的重名，清单的大小与目录给的一致，带完整的 sha256', () => {

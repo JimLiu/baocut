@@ -41,10 +41,10 @@ const EMBEDDING_HUB = "Sizes and sha256 come from the download source's LFS reco
 const LEGACY_PINNED = 'sha256 pinned for the same revision by legacy BaoCut (baocut-app, catalog.rs in bcut-models); not re-verified offline in this repo; sizes unknown';
 /**
  * 本地语音合成（audio.cpp 的 Q8 GGUF）：大小与 sha256 取自固定版本的 Hugging Face LFS 记录，并与 ModelScope master 的文件
- * 元数据核对一致；没有下载完整权重或在本机运行合成。
+ * 元数据核对一致；OmniVoice 的 GGUF 从 ModelScope 下载后重新算过，一致，并在 audio.cpp 0.9.3 上合成过；其余的没有下载完整权重。
  */
 const TTS_GGUF_HUB =
-  "Sizes and sha256 come from Hugging Face LFS records at this revision and match ModelScope master file metadata; full weights were not downloaded or tested locally";
+  "Sizes and sha256 come from Hugging Face LFS records at this revision and match ModelScope master file metadata; the OmniVoice GGUF was downloaded from ModelScope, rehashed (identical) and synthesized on audio.cpp 0.9.3; full weights of the others were not downloaded";
 
 /** 本地识别：sha256 取自旧版的固定清单；大小与哈希已和本机装好的同一版本逐个核对。 */
 const ASR_PINNED_LOCAL =
