@@ -40,11 +40,11 @@ export interface RepoManifestSpec {
 const EMBEDDING_HUB = "Sizes and sha256 come from the download source's LFS records at this revision; recomputed after downloading at this revision, identical";
 const LEGACY_PINNED = 'sha256 pinned for the same revision by legacy BaoCut (baocut-app, catalog.rs in bcut-models); not re-verified offline in this repo; sizes unknown';
 /**
- * 本地语音合成（audio.cpp 的 Q8 GGUF）：大小与 sha256 取自下载来源在这个版本上的 LFS 记录；OmniVoice 的 GGUF 在本机按版本下载后
- * 重新算过，一致，其余的没有在本机装过。
+ * 本地语音合成（audio.cpp 的 Q8 GGUF）：大小与 sha256 取自固定版本的 Hugging Face LFS 记录，并与 ModelScope master 的文件
+ * 元数据核对一致；没有下载完整权重或在本机运行合成。
  */
 const TTS_GGUF_HUB =
-  "Sizes and sha256 come from the download source's LFS records at this revision; the OmniVoice GGUF was downloaded at this revision and rehashed, identical; the others were not installed locally";
+  "Sizes and sha256 come from Hugging Face LFS records at this revision and match ModelScope master file metadata; full weights were not downloaded or tested locally";
 
 /** 本地识别：sha256 取自旧版的固定清单；大小与哈希已和本机装好的同一版本逐个核对。 */
 const ASR_PINNED_LOCAL =
@@ -451,73 +451,73 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
   {
     repo: 'audio-cpp/audio.cpp-gguf-qwen3-tts-0.6b-base',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'Qwen3-TTS-12Hz-0.6B-Base-GGUF/qwen3-tts-12hz-0.6b-base-q8_0.gguf', size: 1991211136, sha256: '771420bd20ff5f35407b4fa9cf9c5461e153800d3d772ef51c9febc0a520855d' }],
-    estimatedBytes: 1991211136,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'Qwen3-TTS-12Hz-0.6B-Base-GGUF/qwen3-tts-12hz-0.6b-base-q8_0.gguf', size: 1991217728, sha256: 'c7d0e6c9485a25ae1f6a4c0796f0023230a0051c44cbd2bd05d73770f2cce637' }],
+    estimatedBytes: 1991217728,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-qwen3-tts-1.7b-base',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'Qwen3-TTS-12Hz-1.7B-Base-GGUF/qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf', size: 2695175104, sha256: 'b55e06c7890d43c208d15aed8b4ed3f18215f295e47d5960e061b15bff338ab0' }],
-    estimatedBytes: 2695175104,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'Qwen3-TTS-12Hz-1.7B-Base-GGUF/qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf', size: 2695186240, sha256: '92641a8022d521efd79a5db45e952589b3f2b781680f9abfcf26f075d37b86c6' }],
+    estimatedBytes: 2695186240,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-qwen3-tts-1.7b-customvoice',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf', size: 2817044064, sha256: '3cfaac8e9f13554f6daea3c5e0c53fede71ef5500cbaae7445e5fc3a5bb12e72' }],
-    estimatedBytes: 2817044064,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf', size: 2817055200, sha256: 'c8ac3f94b6e73f137c0e7ecc9270bc8faec7a476ff799b87e48844d1d0987ac3' }],
+    estimatedBytes: 2817055200,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-qwen3-tts-1.7b-voicedesign',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF/qwen3-tts-12hz-1.7b-voicedesign-q8_0.gguf', size: 2816988960, sha256: '1bcef9a8c021072fca40e00498e00af9091fbe6d3ae4f87567cfee885d6c7554' }],
-    estimatedBytes: 2816988960,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'Qwen3-TTS-12Hz-1.7B-VoiceDesign-GGUF/qwen3-tts-12hz-1.7b-voicedesign-q8_0.gguf', size: 2817000064, sha256: 'b86e03d1d2077bbaed157ab7a7fc646c3e309e69afa52c5e1c86b622b4715057' }],
+    estimatedBytes: 2817000064,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-indextts2',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'IndexTTS2-GGUF/index-tts2-q8_0.gguf', size: 3633888608, sha256: 'f9be73ac5b6cbdc5f603f04dcb6c9fe37b3a301a365a1ea8d580d3ef7ba22e8e' }],
-    estimatedBytes: 3633888608,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'IndexTTS2-GGUF/index-tts2-q8_0.gguf', size: 3633895968, sha256: 'a56e09f49fd39a894dfe1b065ab94884e9ed3515a92f75aff06fb6e6714b6b2c' }],
+    estimatedBytes: 3633895968,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-indextts2.5',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'IndexTTS2.5-GGUF/index-tts2_5-q8_0.gguf', size: 3502955328, sha256: '5e827b2072042e4a1b21ccf24a5cb4f71cb1011403067a0a9b039311d8b38628' }],
-    estimatedBytes: 3502955328,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'IndexTTS2.5-GGUF/index-tts2_5-q8_0.gguf', size: 3502960096, sha256: 'd1ab7b5c3f5ecf2bcd285753be76c7290b0a54939a76b7c39e8f886f80cf6b5c' }],
+    estimatedBytes: 3502960096,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-voxcpm2',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'VoxCPM2-GGUF/voxcpm2-q8_0.gguf', size: 2955000480, sha256: 'c8e01ab4416011e12a28f24ede298a1aa5ce64b43f8e8aaad53b1e2fe7c96432' }],
-    estimatedBytes: 2955000480,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'VoxCPM2-GGUF/voxcpm2-q8_0.gguf', size: 2955007488, sha256: '8df1faf274e1bdeedef1fd9ddd6aba6632536f66f2e080991d2352af35ceef72' }],
+    estimatedBytes: 2955007488,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-omnivoice',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'OmniVoice-GGUF/omnivoice-q8_0.gguf', size: 1350288416, sha256: '2f4be637278043c6842de5b85d681532030e9eb6ffe0f8b0e320f68238e3da8b' }],
-    estimatedBytes: 1350288416,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'OmniVoice-GGUF/omnivoice-q8_0.gguf', size: 1350296096, sha256: '0e5a721edd1b08d9067ef66f40ded609a6b14f5a8445c703f9869736cabd350a' }],
+    estimatedBytes: 1350296096,
     provenance: TTS_GGUF_HUB,
   },
   {
     repo: 'audio-cpp/audio.cpp-gguf-fish-s2-pro',
     sourceRepo: 'audio-cpp/audio.cpp-gguf',
-    revision: 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5',
-    files: [{ path: 'Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-q8_0.gguf', size: 6317911232, sha256: '4ffc169447b7a26df8bf49e8637adb4000bfa763a22c018b6c03968564259d0b' }],
-    estimatedBytes: 6317911232,
+    revision: '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8',
+    files: [{ path: 'Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-q8_0.gguf', size: 6317915552, sha256: '4f051347079cfb61f9ef2996f67057229e486fefce31374721b5690940dfc34a' }],
+    estimatedBytes: 6317915552,
     provenance: TTS_GGUF_HUB,
   },
   // ---- 本地人声分离（bundle-registry.ts 的 htdemucs-ft@mlx）----

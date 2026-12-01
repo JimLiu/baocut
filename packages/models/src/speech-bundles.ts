@@ -17,7 +17,7 @@ import type { ModelFamily } from './worker-contract.ts';
  */
 
 /** GGUF 仓库的固定版本（`audio-cpp/audio.cpp-gguf`）。 */
-const GGUF_REVISION = 'f861648c0c1f4da9f18e9a0ce5e217b0679bb2f5';
+const GGUF_REVISION = '874fcb41ececda20bcbc0782d6b4ea7f7d069ea8';
 
 /** 一个模型包的 `tts` 组件：模型目录里的兄弟目录（`repo-manifests.ts` 登记了它的上游仓库与文件）。 */
 function gguf(family: ModelFamily, name: string): BundleComponentSource {
