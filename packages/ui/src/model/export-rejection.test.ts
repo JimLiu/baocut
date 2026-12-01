@@ -15,9 +15,32 @@ describe('导出被拒', () => {
     const problem = explainExportError(error, { kind: 'video', stage: 'rejected' });
     expect(exportErrorCode(error)).toBe('EXPORT_UNSUPPORTED_CONTENT');
     expect(problem.title).toBe('有内容导出时画不出来');
+    expect(problem.message).toBe('');
     expect(problem.items).toEqual(['合成「片头」没有预渲染替身', '认不出的效果 lut']);
-    expect(problem.hint).toContain('onUnsupported');
+    expect(problem.hint).not.toContain('onUnsupported');
+    expect(problem.hint).toContain('跳过');
     expect(problem.remedy).toEqual({ kind: 'skip-unsupported' });
+  });
+
+  it('同一原因的条目只列一次并标出处数，没烘焙的代码合成提示先烘焙', () => {
+    const item = (itemId: string) => ({
+      itemId,
+      scope: 'layer',
+      layerKind: 'composition',
+      reason: 'bundle-without-prerender',
+      message: 'A code composition without a pre-rendered stand-in can’t be drawn (generate the stand-in first)',
+      messageRef: { key: 'frameRender.bundleWithoutPrerender' },
+    });
+    const error = new RpcError('invalid-request', '9 items can’t be rendered in the export: …', {
+      code: 'EXPORT_UNSUPPORTED_CONTENT',
+      items: [...Array.from({ length: 9 }, (_, i) => item(`c${i}`)), { itemId: 'e', scope: 'effect', reason: 'x', message: '认不出的效果 lut' }],
+      remedy: "Remove or replace this content, or skip it with onUnsupported: 'skip' (each item is recorded as a warning)",
+    });
+    const problem = explainExportError(error, { kind: 'video', stage: 'rejected' });
+    expect(problem.message).toBe('');
+    expect(problem.items).toEqual(['没有预渲染替身的代码包合成画不出来（先生成预渲染替身）（共 9 处）', '认不出的效果 lut']);
+    expect(problem.hint).toContain('烘焙');
+    expect(problem.hint).not.toContain('onUnsupported');
   });
 
   it('渲染内核的说明带引用时按界面语言显示', () => {

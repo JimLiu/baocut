@@ -65,6 +65,10 @@ const en = {
   space: (required: string, available: string) => `Needs about ${required}; only ${available} left`,
   notEnough: (resource: string) => `Not enough: ${resource}`,
   resourceHint: 'Export a shorter range or choose a lower resolution, then try again.',
+  repeatedItem: (item: string, count: number) => `${item} (${count} items)`,
+  unsupportedHint: 'Remove or replace this content, or skip it; skipped content is left out of the exported video.',
+  unbakedHint: 'Code compositions play live in the preview, but export only uses a baked stand-in. Ask the agent to bake them, then export again; skipping leaves them out of the exported video.',
+  staleHint: 'Ask the agent to bake these motion graphics again, then export again.',
 };
 export type ExportRejectionMessages = typeof en;
 const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });
@@ -111,6 +115,13 @@ const record = (v: unknown): Record<string, unknown> => (v && typeof v === 'obje
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(record) : []);
 
+/** 相同的条目只留一条，按首次出现的顺序，重复的标出处数。 */
+function grouped(items: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
+  return [...counts].map(([item, count]) => (count > 1 ? M.repeatedItem(item, count) : item));
+}
+
 /** 提交时 RPC 错误的拒绝码在 `details.code`；任务失败的码在 `error.code`。 */
 export function exportErrorCode(error: unknown): string | null {
   const e = record(error);
@@ -154,15 +165,27 @@ export function explainExportError(error: ErrorLike | unknown, ctx: ExplainConte
     remedy: null,
   };
   switch (code) {
-    case 'EXPORT_UNSUPPORTED_CONTENT':
+    case 'EXPORT_UNSUPPORTED_CONTENT': {
+      // Runtime 的原话是把清单连成一句，补救是写给智能体的参数（onUnsupported）：有清单时不再显示原话，
+      // 同一原因只列一次并标出处数，提示换成界面能做的事。没有替身的代码合成（代码包规范 §7.5、§7.6）要先烘焙。
+      const raw = list(details.items);
+      if (!raw.length) return base;
+      const unbaked = raw.some((i) => i.reason === 'bundle-without-prerender');
       return {
         ...base,
-        items: list(details.items).map((i) => localizeText(text(i.message), refIn(i.messageRef)) ?? String(i.itemId ?? '')),
+        message: '',
+        items: grouped(raw.map((i) => localizeText(text(i.message), refIn(i.messageRef)) ?? String(i.itemId ?? ''))),
+        hint: unbaked ? M.unbakedHint : M.unsupportedHint,
         remedy: ctx.kind === 'video' ? { kind: 'skip-unsupported' } : null,
       };
-    case 'EXPORT_PRERENDER_STALE':
-      // 过期的替身（代码包规范 §7.4）：列实例的名字（没有名字时是 ID）；补救是重新导入烘焙，没有一键按钮
-      return { ...base, items: list(details.items).map((i) => text(i.name) ?? String(i.itemId ?? '')) };
+    }
+    case 'EXPORT_PRERENDER_STALE': {
+      // 过期的替身（代码包规范 §7.4）：列实例的名字（没有名字时是 ID）；补救是重新导入烘焙，没有一键按钮。
+      // 原话已经列了名字、补救是给智能体的参数，有清单时同样换成界面的说法。
+      const raw = list(details.items);
+      if (!raw.length) return base;
+      return { ...base, message: '', items: grouped(raw.map((i) => text(i.name) ?? String(i.itemId ?? ''))), hint: M.staleHint };
+    }
     case 'EXPORT_TOOL_MISSING':
       return { ...base, items: text(details.missing) ? [M.missingTool(details.missing as string)] : [] };
     case 'ASSET_MISSING': {

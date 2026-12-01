@@ -48,4 +48,8 @@ export const ja: ExportRejectionMessages = {
   space: (required: string, available: string) => `約 ${required} 必要ですが、残りは ${available} だけです`,
   notEnough: (resource: string) => `不足：${resource}`,
   resourceHint: '短い範囲を書き出すか低い解像度を選んでから、もう一度試してください。',
+  repeatedItem: (item: string, count: number) => `${item}（${count} 件）`,
+  unsupportedHint: 'この内容を削除または置き換えるか、スキップしてください。スキップした内容は書き出した動画に含まれません。',
+  unbakedHint: 'コードコンポジションはプレビューではリアルタイムに描画されますが、書き出しではベイク済みの代替だけを使います。エージェントにベイクを頼んでから、もう一度書き出してください。スキップすると書き出した動画に含まれません。',
+  staleHint: 'エージェントにこれらのモーショングラフィックスを再ベイクしてもらってから、もう一度書き出してください。',
 };

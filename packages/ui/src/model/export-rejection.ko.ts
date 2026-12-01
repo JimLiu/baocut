@@ -48,4 +48,8 @@ export const ko: ExportRejectionMessages = {
   space: (required: string, available: string) => `약 ${required} 필요 · 남은 공간 ${available}`,
   notEnough: (resource: string) => `부족: ${resource}`,
   resourceHint: '더 짧은 범위를 내보내거나 더 낮은 해상도를 고른 뒤 다시 시도하세요.',
+  repeatedItem: (item: string, count: number) => `${item} (${count}개)`,
+  unsupportedHint: '이 콘텐츠를 제거하거나 바꾸거나 건너뛰세요. 건너뛴 콘텐츠는 내보낸 동영상에 포함되지 않습니다.',
+  unbakedHint: '코드 컴포지션은 미리보기에서 실시간으로 그려지지만 내보내기는 베이크한 대체본만 사용합니다. 에이전트에게 베이크를 요청한 뒤 다시 내보내세요. 건너뛰면 내보낸 동영상에 포함되지 않습니다.',
+  staleHint: '에이전트에게 이 모션 그래픽을 다시 베이크하도록 요청한 뒤 다시 내보내세요.',
 };

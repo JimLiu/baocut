@@ -13,4 +13,8 @@ export const it: ExportRejectionMessages = {
   nothingHint: 'Scegli un altro intervallo o inserisci prima qualcosa nella timeline.',
   space: (required: string, available: string) => `Richiede circa ${required}; rimangono solo ${available}`,
   notEnough: (resource: string) => `Insufficiente: ${resource}`, resourceHint: 'Esporta un intervallo più breve o scegli una risoluzione inferiore, poi riprova.',
+  repeatedItem: (item: string, count: number) => `${item} (${count} elementi)`,
+  unsupportedHint: 'Rimuovi o sostituisci questo contenuto, oppure saltalo; il contenuto saltato non compare nel video esportato.',
+  unbakedHint: 'Le composizioni di codice sono disegnate in tempo reale nell’anteprima, ma l’esportazione usa solo un sostituto pre-renderizzato. Chiedi all’agente di renderizzarle, poi esporta di nuovo; se le salti, non compaiono nel video esportato.',
+  staleHint: 'Chiedi all’agente di renderizzare di nuovo queste grafiche animate, poi esporta di nuovo.',
 };

@@ -47,4 +47,8 @@ export const pl: ExportRejectionMessages = {
   space: (required: string, available: string) => `Wymaga około ${required}; pozostało tylko ${available}`,
   notEnough: (resource: string) => `Za mało: ${resource}`,
   resourceHint: "Eksportuj krótszy zakres lub wybierz niższą rozdzielczość i spróbuj ponownie.",
+  repeatedItem: (item: string, count: number) => `${item} (${count} szt.)`,
+  unsupportedHint: 'Usuń lub zastąp tę treść albo ją pomiń; pominięta treść nie trafi do wyeksportowanego wideo.',
+  unbakedHint: 'Kompozycje kodu są w podglądzie rysowane na żywo, ale eksport używa tylko wstępnie wyrenderowanego zastępnika. Poproś agenta o ich wyrenderowanie i wyeksportuj ponownie; pominięte nie trafią do wyeksportowanego wideo.',
+  staleHint: 'Poproś agenta o ponowne wyrenderowanie tych grafik animowanych i wyeksportuj ponownie.',
 };

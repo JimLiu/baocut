@@ -47,4 +47,8 @@ export const de: ExportRejectionMessages = {
   space: (required: string, available: string) => `Benötigt etwa ${required}; nur ${available} verfügbar`,
   notEnough: (resource: string) => `Nicht ausreichend: ${resource}`,
   resourceHint: "Kürzeren Bereich oder niedrigere Auflösung exportieren, dann erneut versuchen.",
+  repeatedItem: (item: string, count: number) => `${item} (${count} Elemente)`,
+  unsupportedHint: 'Entferne oder ersetze diesen Inhalt oder überspringe ihn; übersprungener Inhalt fehlt im exportierten Video.',
+  unbakedHint: 'Code-Kompositionen werden in der Vorschau live gezeichnet, der Export verwendet aber nur einen vorgerenderten Platzhalter. Lass sie vom Agenten rendern und exportiere dann erneut; beim Überspringen fehlen sie im exportierten Video.',
+  staleHint: 'Lass diese Motion-Grafiken vom Agenten neu rendern und exportiere dann erneut.',
 };
