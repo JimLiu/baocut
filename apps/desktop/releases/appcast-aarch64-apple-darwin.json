@@ -2,21 +2,21 @@
   "schema": 1,
   "target": "aarch64-apple-darwin",
   "variant": "cpu",
-  "version": "3.21.0",
-  "build": 102,
-  "date": "2026-11-30",
-  "notes": "Built-in browser. Hand a web tab to the conversation agent to read a page, follow links or fill a form. Browser steps appear in the conversation. Take over a tab for sign-in or a human check, then hand it back. Settings > Privacy controls agent access.\nWeb annotations and files. Select elements on a page and send notes and screenshots to the conversation. Sensitive fields are excluded from element screenshots. Upload approvals identify the files and destination under normal permissions. Agent downloads appear in the conversation workspace, and your own downloads go to your configured downloads folder.\nCLI and MCP. Read URLs as Markdown or plain text in an anonymous session, including when the desktop window is closed. These reads use a separate session from your signed-in tabs. The CLI help also groups short commands for easier scanning.\nLocal image enhancement. Tools > Upscale image now uses Kandinsky ImageSR 2.0 by default when its model is installed and ready. Enhance an image at its original size or enlarge it up to 4× with adjustable creativity. Tiled processing reduces memory use. Real-ESRGAN remains the default when Kandinsky is unavailable.\nTranslated subtitles. The agent reads the transcript and prepares terminology before translating. Progress counts sentences. Captions use timing from the corresponding speech blocks when available, with sentence-level timing as a fallback.\nNew videos. Transcription and link imports match the source frame rate, orientation and display size, including rotated phone footage. Rates above 60 fps are reduced and the canvas fits within 8192 pixels per side. Audio-only imports retain the 1080p, 30 fps default.\nShorts and stabilization. Interview shorts keep the question when the opening answer needs it. Restoring a cut at a clip edge extends its scoped caption layers over the restored speech. Stabilization handles FFmpeg builds that write binary vid.stab transforms by default.\nDownloads and agent reliability. BaoCut checks for stable updates to its managed yt-dlp copy up to once a day. Change this in Settings > Video download. Agent install follow-ups return to the tool that requested the install, Codex startup failures report the underlying error, and the windowless browser connects more reliably.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.21.1",
+  "build": 103,
+  "date": "2026-12-01",
+  "notes": "Local speech model downloads. Fixed integrity-check failures caused by outdated download manifests for nine built-in audio.cpp speech packages: Qwen3-TTS, IndexTTS2, IndexTTS2.5, VoxCPM2, OmniVoice and Fish Audio S2 Pro. Revisions, file sizes and SHA-256 checksums now match the bundled catalog. Previously installed weights from the older revision may need to be downloaded again; integrity checks remain enabled.\nClearer export errors. Repeated reasons for content that cannot be rendered are grouped with a count. Code compositions without a baked stand-in now explain that the agent must bake them before export; stale stand-ins ask for a new bake. These hints are available in all 15 interface languages. Skipped content is still omitted from the exported video.\nBetter video planning guidance. Built-in video, explainer, montage, shorts, talking-head, title and cover skills now guide the agent to plan the story before shots, keep openings clear and intriguing, connect each beat, and remove repetition without inventing facts.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {},
   "app": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.0-build.102/BaoCut-3.21.0-build.102-aarch64-apple-darwin.zip",
-    "size": 317350459,
-    "sha256": "febf2a6fed2a77d5627840873ea216cf5c01385d7190d619177e4088e30baee3"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.1-build.103/BaoCut-3.21.1-build.103-aarch64-apple-darwin.zip",
+    "size": 317379737,
+    "sha256": "1f9d6b1e98b56ae127b4f3611a7354a40b6a35e2e44d65066f33aedd41c367c8"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.0-build.102/BaoCut-CLI-3.21.0-build.102-aarch64-apple-darwin.zip",
-    "size": 228574467,
-    "sha256": "60772c30766e6283f42263f8d09bb37c7908f15abc0bf967d1508636ae6881ca"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.1-build.103/BaoCut-CLI-3.21.1-build.103-aarch64-apple-darwin.zip",
+    "size": 228596049,
+    "sha256": "d4a6de8c768c097e931b096af0e3281a627a34b16e30883e84aa4eb9ea4de7a7"
   }
 }
