@@ -13,6 +13,25 @@
     try { const u = new URL(url); return u.host + (u.pathname === '/' ? '' : u.pathname) + u.search + u.hash; }
     catch { return ''; }
   }
+  // Issue 146 proposal only: a permission belongs to one tab and one exact origin.
+  // The prototype renders a fixture instead of contacting any loopback service.
+  function localOrigin(raw) {
+    try {
+      const u = new URL(W.safeUrl(raw));
+      const host = u.hostname.toLowerCase().replace(/\.$/, '');
+      return host === 'localhost' || host.endsWith('.localhost') || /^127\.\d+\.\d+\.\d+$/.test(host)
+        || host === '0.0.0.0' || ['[::1]', '[::]', '[::ffff:0:0]'].includes(host)
+        || /^\[::(?:ffff:)?7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host) ? u.origin : null;
+    } catch { return null; }
+  }
+  function localAccess(tab, permittedOrigin = null, protectedOrigins = []) {
+    const origin = localOrigin(tab?.url);
+    if (!origin) return null;
+    const state = protectedOrigins.includes(origin) ? 'protected'
+      : tab.owner === 'agent' || tab.shared ? 'agent'
+      : origin === permittedOrigin ? 'allowed' : 'ask';
+    return {origin, state};
+  }
   const history = (url = '') => ({urls: [url], pos: 0});
   function visit(h, url) {
     if (h.urls[h.pos] === url) return h;
@@ -64,7 +83,7 @@
   /* Sharing a web tab with the agent (docs/design/browser §4, §9). A web tab item may carry:
      `owner: 'agent'` (the session's agent opened it), `shared: true` (a user tab handed to the agent),
      `busy: true` (the agent is working in it now), `control: 'user'` (the user pressed 停止). */
-  const forAgent = tab => !!tab && tab.kind === 'web' && (tab.owner === 'agent' || !!tab.shared);
+  const forAgent = tab => !!tab && tab.kind === 'web' && !localOrigin(tab.url) && (tab.owner === 'agent' || !!tab.shared);
   // The tab strip's mark: the same mark for both, turning while the agent works in the tab.
   function mark(tab) {
     if (!forAgent(tab)) return null;
@@ -81,12 +100,12 @@
   }
   // The toolbar ··· item: only on the user's own tabs that have a page.
   function shareItem(tab) {
-    if (!tab || tab.kind !== 'web' || tab.owner === 'agent' || !tab.url) return null;
+    if (!tab || tab.kind !== 'web' || tab.owner === 'agent' || !tab.url || localOrigin(tab.url)) return null;
     return tab.shared ? {id: 'revoke', label: '收回'} : {id: 'share', label: '交给智能体'};
   }
   const stop = tab => ({...tab, control: 'user'});
   const resume = tab => { const next = {...tab}; delete next.control; return next; };
-  const share = tab => ({...tab, shared: true});
+  const share = tab => localOrigin(tab?.url) ? tab : ({...tab, shared: true});
   const revoke = tab => { const next = {...tab}; ['shared', 'busy', 'control'].forEach(k => delete next[k]); return next; };
   // Demo sessions may come with browser tabs already open (`browserTabs`). They are added
   // behind the conversation: none is selected, so the work area stays as it was (product-design §2.5).
@@ -123,6 +142,6 @@
     'human-verification': {title: '这个页面要人机验证', body: '请在标签里自己完成验证，智能体会等你。'},
   };
   const notice = kind => NOTICES[kind] || null;
-  window.BC_HOME_BROWSER = {resolveAddress, displayUrl, history, visit, step, zoom, devices, rotate, clampSize, matches, nextMatch, demoPage, newPage,
+  window.BC_HOME_BROWSER = {resolveAddress, displayUrl, localOrigin, localAccess, history, visit, step, zoom, devices, rotate, clampSize, matches, nextMatch, demoPage, newPage,
     forAgent, mark, strip, shareItem, stop, resume, share, revoke, tabItem, seedBook, stepTarget, notice};
 })();

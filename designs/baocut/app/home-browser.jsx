@@ -18,6 +18,11 @@
     const [findOpen, setFindOpen] = useState(false), [query, setQuery] = useState(''), [match, setMatch] = useState(0);
     const [device, setDevice] = useState(null);
     const [notice, setNotice] = useState('');
+    const [permittedOrigin, setPermittedOrigin] = useState(null);
+    const localOrigin = B.localOrigin(item.url);
+    const local = B.localAccess(item, permittedOrigin, [window.location.origin, ...(item.demo === 'protected' ? [localOrigin] : [])]);
+    // A different origin, a new tab or a page reload never inherits the permission.
+    useEffect(() => { setPermittedOrigin(value => value === localOrigin ? value : null); }, [localOrigin]);
     // docs/design/browser §9 网页标注: pick mode, and the draft (per conversation workspace) drawn as badges on this page.
     const demoRef = useRef(null), first = useRef(true);
     const [pick, setPick] = useState(!!SEEDS[item.demo]);
@@ -37,7 +42,7 @@
       if (first.current) { first.current = false; return; }
       setNotice(''); setDownload(null); setPopup(false);
     }, [item.url, reload]);
-    const pickInfo = N.pickState(item, !!demo);
+    const pickInfo = local ? {enabled: false, tip: '本机网页仅供你使用，不能标注或交给智能体'} : N.pickState(item, !!demo);
     // The agent starts acting in this tab: pick mode ends, the draft stays.
     useEffect(() => { if (!pickInfo.enabled) setPick(false); }, [pickInfo.enabled]);
     useEffect(() => { if (!demo) setPick(false); }, [!!demo]);
@@ -71,7 +76,7 @@
       app.replace(W.route(app.workspaceKey, {...item, url: next.urls[next.pos]}));
     };
     const focusAddress = () => { setEditing(true); setAddress(item.url || ''); requestAnimationFrame(() => { field.current?.getInputElement()?.focus(); field.current?.getInputElement()?.select(); }); };
-    const loading = status === 'loading' || status === 'slow';
+    const loading = !local && (status === 'loading' || status === 'slow');
     useEffect(() => {
       if (!active) return;
       const keys = e => {
@@ -129,6 +134,8 @@
           </R.Menu>
         </R.MenuTrigger>
       </form>
+      {local?.state === 'allowed' && <div className="home-browser__notice" role="status"><R.Icons.Lock /><span className="grow">{local.origin} · 仅供你使用 · 当前标签页有效</span>
+        <R.ActionButton size="S" onPress={() => setPermittedOrigin(null)}>撤销允许</R.ActionButton></div>}
       {agentStrip && <div className={cx('home-browser__agent', agentStrip.action === 'resume' && 'is-user')} role="status">
         <span className={cx('home-browser__agent-mark', agentStrip.action === 'stop' && 'is-spinning')} aria-hidden="true"><Ic n="agent" className="ic--16" /></span>
         <span className="grow">{agentStrip.text}</span>
@@ -165,7 +172,8 @@
       {loading && <div className="home-browser__loading" role="status"><R.ProgressCircle aria-label="正在加载网页" isIndeterminate size="S" /><span>{status === 'slow' ? '网页加载较慢，可重试或在外部浏览器打开。' : '正在加载网页…'}</span></div>}
       <div className={cx('home-browser__viewport', device && 'home-browser__viewport--device')}>
         <div className="home-browser__surface" style={device ? {width: `${device.width}px`, height: `${device.height}px`} : undefined}>
-        {demo && !['stopped', 'error'].includes(status) ? <div key={reload} ref={demoRef} className={cx('home-browser__demo bc-scroll wnote-host', pick && 'is-picking')} style={{zoom: zoom / 100}}>
+        {local ? <LocalServerPreview access={local} url={item.url} onAllow={() => setPermittedOrigin(local.origin)} />
+          : demo && !['stopped', 'error'].includes(status) ? <div key={reload} ref={demoRef} className={cx('home-browser__demo bc-scroll wnote-host', pick && 'is-picking')} style={{zoom: zoom / 100}}>
           {/* 可标注的元素带 `data-wn`（选择器）；S2 控件包一层，`data-wn-tag` 写它在页面里是什么 */}
           <p className="home-browser__demo-label" data-wn="header > p">{demo.login ? '会员中心' : demo.upload ? '短片节' : '制作指南'} · 浏览器交互演示</p><h1 data-wn="main > h1">{demo.title}</h1>
           <div className="home-browser__demo-text">{paragraphs(demo.body, findOpen ? query : '', match)}</div>
@@ -208,9 +216,34 @@
         {popup ? <SignInPopup onClose={() => setPopup(false)} onDone={() => { setPopup(false); setNotice('演示：登录完成后小窗口自己关上，会员中心按登录后的样子重新加载。'); }} /> : null}
         </div>
       </div>
-      {item.url && <footer className="home-resource__path home-browser__footer"><span className="grow">部分网站限制内嵌浏览；前进和后退记录从地址栏打开的页面。</span>
+      {item.url && <footer className="home-resource__path home-browser__footer"><span className="grow">{local ? '本机网页仅供你使用，不能交给智能体；关闭标签页后需要重新允许。' : '部分网站限制内嵌浏览；前进和后退记录从地址栏打开的页面。'}</span>
         {zoom !== 100 && <R.ActionButton size="XS" isQuiet aria-label="恢复 100% 缩放" onPress={() => setZoom(100)}>{zoom}%</R.ActionButton>}
         <R.LinkButton variant="secondary" size="S" href={item.url} target="_blank" rel="noopener noreferrer">外部打开</R.LinkButton></footer>}
+    </div>;
+  }
+  // Issue 146: interactive permission proposal. Never fetch a real local URL.
+  function LocalServerPreview({access, url, onAllow}) {
+    const [episode, setEpisode] = useState(null);
+    if (access.state !== 'allowed') return <div className="home-browser__start home-browser__local-prompt">
+      <R.Icons.GlobeGrid />
+      <h2>{access.state === 'protected' ? '这个来源供 BaoCut 使用' : access.state === 'agent' ? '本机网页需要由你打开' : '允许打开这个本机网页？'}</h2>
+      <p className="home-browser__local-origin">{access.origin}</p>
+      <p>{access.state === 'protected' ? '应用自己的服务不能在网页标签里打开，也不能加入允许列表。'
+        : access.state === 'agent' ? '智能体不能打开或操作本机网页。请你新建网页标签，输入地址后决定是否允许。'
+        : '只允许当前标签页访问这个来源。其他端口和本机地址仍受限制；智能体不能读取或操作这个页面。'}</p>
+      <div className="home-browser__demo-actions">
+        {access.state === 'ask' && <R.Button variant="accent" onPress={onAllow}>在此标签页允许</R.Button>}
+        <R.LinkButton variant="secondary" href={url} target="_blank" rel="noopener noreferrer">在外部浏览器打开</R.LinkButton>
+      </div>
+    </div>;
+    return <div className="home-browser__demo bc-scroll home-browser__local-demo">
+      <p className="home-browser__demo-label">本机网页示例 · 原型不连接本机服务</p>
+      <h1>{episode ? `第 ${episode} 集 · 分镜` : '短剧创作台'}</h1>
+      <p className="home-browser__demo-text">{episode ? '镜头 1 · 女孩在窗边打开一封回信。\n镜头 2 · 她看向远处的海。' : '海边的回信\n2 集 · 8 个镜头 · 3 项待确认'}</p>
+      {episode ? <R.ActionButton onPress={() => setEpisode(null)}>返回剧集</R.ActionButton> : <div className="home-browser__local-cards">
+        {[1, 2].map(n => <section className="home-browser__local-card" key={n}><h2>第 {n} 集</h2><p>4 个镜头 · {n === 1 ? '待确认分镜' : '剧本已完成'}</p>
+          <R.ActionButton onPress={() => setEpisode(n)}>查看第 {n} 集</R.ActionButton></section>)}
+      </div>}
     </div>;
   }
   /* New tab start page (product-design §3.3 user revision).

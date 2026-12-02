@@ -96,3 +96,31 @@ test('demo tabs open behind the conversation; steps point 查看 at a tab or an 
   assert.equal(B.notice('blocked'), null);
   assert.equal(B.demoPage('https://members.example/courses').login, true);
 });
+
+test('local preview permission stays on one exact origin and cannot authorize agent or application access', () => {
+  const tab = {kind: 'web', id: 'local-a', url: 'http://127.0.0.1:61514/dashboard#example'};
+  const origin = 'http://127.0.0.1:61514';
+  assert.deepEqual(B.localAccess(tab), {origin, state: 'ask'});
+  assert.deepEqual(B.localAccess(tab, origin), {origin, state: 'allowed'});
+  assert.equal(B.localAccess({...tab, url: origin + '/episode/1?q=sample'}, origin).state, 'allowed');
+  for (const url of ['http://127.0.0.1:61515/', 'http://localhost:61514/', 'https://127.0.0.1:61514/']) {
+    assert.equal(B.localAccess({...tab, url}, origin).state, 'ask');
+  }
+  assert.equal(B.localAccess(tab, origin, [origin]).state, 'protected');
+  assert.equal(B.localAccess({...tab, owner: 'agent'}, origin).state, 'agent');
+  assert.equal(B.localAccess({...tab, shared: true}, origin).state, 'agent');
+  assert.equal(B.shareItem(tab), null);
+  assert.equal(B.share(tab), tab);
+  assert.equal(B.forAgent({...tab, shared: true}), false);
+  assert.equal(B.localAccess(tab, null).state, 'ask');
+  assert.equal(B.localAccess({kind: 'web', url: 'https://guide.example/video'}), null);
+});
+test('local preview recognizes normalized loopback forms and excludes lookalike hosts', () => {
+  for (const url of ['http://localhost:61514/', 'http://studio.localhost:61514/', 'http://127.1:61514/',
+    'http://2130706433:61514/', 'http://[::1]:61514/', 'http://[::ffff:127.0.0.1]:61514/', 'http://0.0.0.0:61514/']) {
+    assert.ok(B.localOrigin(url), url);
+  }
+  for (const url of ['https://localhost.example/', 'https://127.0.0.1.example/', 'file:///tmp/page.html', 'http://name:secret@localhost:61514/']) {
+    assert.equal(B.localOrigin(url), null, url);
+  }
+});
