@@ -606,7 +606,7 @@ interface CompositionBakeInfo {
 - 结果 `{ videoId, jobId, items, skipped }`：`items` 是排进任务的实例（`CompositionBakeTarget`：`JobRecord.bake` 的字段，加实例名 `name` 与按清单长度换算到序列帧率的 `frames`），没有可烘的实例时 `jobId` 为 null。`skipped` 每项 `{ itemId, name, reason, jobId? }`，`reason`：`not-found`（视频里没有）、`not-composition`、`current`（替身可用，只在显式给出时报）、`baking`（已在另一条烘焙任务里，带它的 `jobId`；不重复排）、`retimed`（`timeMap` 不是从 0 起的等速线性，这里烘出的替身对不上，要重新导入）、`no-manifest`（代码包素材读不出清单）。
 - 任务记录带 `bakes`（按烘的次序），不带 `bake`；进度是整条任务累计的 `{ unit: 'frames', done, total }`（`total` 是各段 `frames` 之和），界面据此算出烘到第几段。每段的核对与写入同上（`COMPOSITION_BAKE_SUPERSEDED`、版本冲突重试）。一段失败记一条警告（`code` 是那段的错误码，`detail` 是「实例 ID: 原因」）并接着烘下一段；取消或离屏宿主不可用时整条停下，已经写进视频的替身留着；一段都没烘成时任务以第一段的错误失败。`result.baked` 逐段给出 `{ itemId, artifactId, bake }`，`result.artifactId` 与 `result.bake` 是最后一段的。
 - 烘完不自动导出：用户再导出时重新预检。
-- 审片会话可以调用（只能是会话里的视频），起的任务记在会话上、能取消；`jobs.list` 对审片会话要带会话里的 `videoId`，只给这部视频的烘焙任务（谁起的都有），审片页靠它轮询烘焙进度（架构设计 §4.8「审片链接」）。
+- 审片会话可以调用（只能是会话里的视频），起的任务记在会话上、能取消；`jobs.list` 对审片会话要带会话里的 `videoId`，只给这部视频的烘焙任务（谁起的都有，别人起的 `submitter` 只留种类），审片页靠它轮询烘焙进度（架构设计 §4.8「审片链接」）。
 
 ### 7.6 先不烘焙
 

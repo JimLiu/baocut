@@ -140,7 +140,9 @@ export function BakeAlert({
   }, [problem, videoId]);
 
   if (running) return <RunningCard job={running} />;
-  if (!bake) return last?.state === 'completed' ? <DoneNote /> : null;
+  // 没被拒时只在烘完之后、还没再导出过时给「已烘焙」那一句。
+  const exportedSince = !!last && jobs.some((j) => j.kind === 'export' && j.videoId === videoId && j.createdAt > last.createdAt);
+  if (!bake) return last?.state === 'completed' && !exportedSince ? <DoneNote /> : null;
   if (!remaining.length) return <DoneNote />;
 
   const start = async () => {

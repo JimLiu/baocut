@@ -6,6 +6,7 @@ import {
   webMethodAccess,
   webTopicAllowed,
   refOf,
+  type JobSubmitter,
   type Localized,
   type ModelBundleStatus,
   type ModelsEvent,
@@ -123,7 +124,13 @@ export function webHandlers(base: RpcHandlers, deps: WebHandlerDeps): RpcHandler
   const listJobs = base.methods['jobs.list'];
   methods['jobs.list'] = async (params, principal) => {
     const result = await listJobs(params as RpcParams<'jobs.list'>, principal);
-    return deps.reviewJobs?.(principal) ? { ...result, jobs: result.jobs.filter((job) => job.kind === 'bake') } : result;
+    const own = deps.reviewJobs?.(principal);
+    if (!own) return result;
+    // 审片会话：只给烘焙任务；别人起的不透露是谁（会话 ID、客户端 ID 抹掉，只留种类）。
+    const jobs = result.jobs
+      .filter((job) => job.kind === 'bake')
+      .map((job) => (own.has(job.jobId) ? job : { ...job, submitter: anonymousSubmitter(job.submitter) }));
+    return { ...result, jobs };
   };
 
   const importFile = base.methods['space.import'];
@@ -450,4 +457,11 @@ function outcomeOf(error: unknown): string {
   if (!(error instanceof RpcError)) return 'internal';
   const code = (error.details as { code?: unknown } | undefined)?.code;
   return typeof code === 'string' ? code : error.code;
+}
+
+/** 提交者只留种类，ID 抹成空串（审片会话看别人起的烘焙任务时）。 */
+function anonymousSubmitter(submitter: JobSubmitter): JobSubmitter {
+  if (submitter.kind === 'agent') return { kind: 'agent', id: '', taskId: '' };
+  if (submitter.kind === 'service') return { kind: 'service', id: '', clientId: '' };
+  return { kind: submitter.kind, id: '' };
 }

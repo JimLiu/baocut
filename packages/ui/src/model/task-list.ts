@@ -182,6 +182,8 @@ function jobTitle(job: JobRecord, video: OpenVideoFacts | null): string {
   }
   // 导出：「导出视频 · MP4 · 访谈」（种类与格式取冻结的设置；视频名只有打开着时才知道）。
   if (job.kind === 'export' && job.export) return [exportTitle(job.export.settings), video?.name].filter(Boolean).join(' · ');
+  // 烘焙代码画面：「烘焙代码画面 · 访谈」（导出被拒时一次烘几段，是哪部视频的才分得开）。
+  if (job.kind === 'bake') return [kindLabel(job.kind), video?.name].filter(Boolean).join(' · ');
   return kindLabel(job.kind);
 }
 

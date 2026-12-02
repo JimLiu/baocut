@@ -67,8 +67,8 @@ const en = {
   resourceHint: 'Export a shorter range or choose a lower resolution, then try again.',
   repeatedItem: (item: string, count: number) => `${item} (${count} items)`,
   unsupportedHint: 'Remove or replace this content, or skip it; skipped content is left out of the exported video.',
-  unbakedHint: 'Code compositions play live in the preview, but export only uses baked video. Bake them on this computer, then export again; skipping leaves them out of the exported video.',
-  unbakedLine: (n: number) => (n === 1 ? 'A code composition isn’t baked yet' : `${n} code compositions aren’t baked yet`),
+  unbakedHint: 'Motion graphics play live in the preview, but export only uses baked video. Bake them on this computer, then export again; skipping leaves them out of the exported video.',
+  unbakedLine: (n: number) => (n === 1 ? 'A motion graphic isn’t baked yet' : `${n} motion graphics aren’t baked yet`),
   staleHint: 'These motion graphics changed after they were baked. Bake them again, then export again.',
   staleLine: (n: number) => (n === 1 ? 'A motion graphic needs to be baked again' : `${n} motion graphics need to be baked again`),
 };

@@ -161,6 +161,11 @@ describe('jobRow', () => {
     expect(jobRow(job({ jobId: 't', videoId: 'other' }), ctx).title).toBe('转录');
   });
 
+  it('烘焙代码画面的标题带视频名（视频打开着时）', () => {
+    expect(jobRow(job({ jobId: 'b', kind: 'bake' }), ctx).title).toBe('烘焙代码画面 · 主视频');
+    expect(jobRow(job({ jobId: 'b2', kind: 'bake', videoId: 'other' }), ctx).title).toBe('烘焙代码画面');
+  });
+
   it('生成文本的标题取第一条 user 消息的前 40 字，换行折成空格；没有要求时只念种类（issue #125）', () => {
     const text = (jobId: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[]) =>
       job({
