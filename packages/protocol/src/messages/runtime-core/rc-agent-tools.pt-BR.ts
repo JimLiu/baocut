@@ -60,6 +60,7 @@ export const ptBR: RcAgentToolsMessages = {
   replaceCompositionLabel: (p: { name: string }) => `Substituir o gráfico animado por ${p.name}`,
   pruneAssetsSummary: (p) => `Remover do vídeo as mídias sem uso (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p) => `Remover mídias sem uso (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Pré-renderizar estes gráficos animados: ${p.items}` : 'Pré-renderizar todos os gráficos animados do vídeo sem pré-renderização atualizada'),
   assembleSummary: (p) => `Colocar o plano de produção na linha do tempo: segmentos (${p.segments}), clipes de filmagem (${p.clips}), cartões (${p.cards}), marcas d’água (${p.watermarks})`,
   assembleTracksLabel: 'Preparar as faixas do plano de produção',
   assembleRoomLabel: (p) => `Abrir espaço para o segmento ${p.segment}`,

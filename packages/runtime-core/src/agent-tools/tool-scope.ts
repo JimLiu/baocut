@@ -145,6 +145,8 @@ export const TOOL_RISK: Readonly<Record<string, RiskLevel>> = {
   chapters_adopt: 'edit',
   // 导入代码画面（架构设计 §8）：验证、烘焙后编译成导入素材与放置片段两笔可撤销的修改，与 assets_import 同级。
   compositions_import: 'edit',
+  // 补烘代码画面（代码包规范 §7.5）：不改时间线的安排，只给已有的实例写进替身（每段两笔），与 compositions_import 同级。
+  compositions_bake: 'edit',
   // 打开便携包：新建一个视频目录，与 videos_create 同级。
   videos_import_package: 'edit',
   // 派生子视频（§3.5）：在父视频旁边新建一个视频目录、复制并剪掉区间之外，父视频不变，与 videos_create 同级。

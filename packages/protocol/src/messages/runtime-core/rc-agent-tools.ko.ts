@@ -71,6 +71,7 @@ export const ko: RcAgentToolsMessages = {
   replaceCompositionLabel: (p) => `모션 그래픽을 ${p.name}(으)로 교체`,
   pruneAssetsSummary: (p) => `사용하지 않는 소재를 동영상에서 삭제(${p.count}개): ${p.names}`,
   pruneAssetsLabel: (p) => `사용하지 않는 소재 정리(${p.count}개)`,
+  bakeCompositionsSummary: (p) => (p.items ? `이 모션 그래픽 베이크: ${p.items}` : '동영상에서 베이크되지 않았거나 오래된 모션 그래픽을 모두 베이크'),
   assembleSummary: (p) => `제작 계획을 타임라인에 배치: 세그먼트 ${p.segments}개, 실사 클립 ${p.clips}개, 카드 ${p.cards}개, 워터마크 ${p.watermarks}개`,
   assembleTracksLabel: '제작 계획용 트랙 준비',
   assembleRoomLabel: (p) => `세그먼트 ${p.segment} 자리 만들기`,

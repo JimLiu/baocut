@@ -37,6 +37,7 @@ export const fr: RcAgentToolsMessages = {
   replaceCompositionLabel: (p) => `Remplacer le graphisme animé par ${p.name}`,
   pruneAssetsSummary: (p) => `Retirer de la vidéo les médias inutilisés (${p.count}) : ${p.names}`,
   pruneAssetsLabel: (p) => `Retirer les médias inutilisés (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Précalculer ces graphismes animés : ${p.items}` : 'Précalculer tous les graphismes animés de la vidéo dont le rendu manque ou est périmé'),
   assembleSummary: (p) => `Placer le plan de production sur la timeline : segments (${p.segments}), plans tournés (${p.clips}), cartes (${p.cards}), filigranes (${p.watermarks})`,
   assembleTracksLabel: 'Préparer les pistes du plan de production',
   assembleRoomLabel: (p) => `Faire de la place pour le segment ${p.segment}`,

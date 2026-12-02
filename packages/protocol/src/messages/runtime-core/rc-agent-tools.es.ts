@@ -31,6 +31,7 @@ export const es: RcAgentToolsMessages = {
   replaceCompositionLabel: (p) => `Reemplazar el gráfico animado por ${p.name}`,
   pruneAssetsSummary: (p) => `Quitar del vídeo el material sin usar (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p) => `Quitar material sin usar (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Prerrenderizar estos gráficos animados: ${p.items}` : 'Prerrenderizar todos los gráficos animados del vídeo sin prerrenderizado actualizado'),
   assembleSummary: (p) => `Colocar el plan de producción en la línea de tiempo: segmentos (${p.segments}), clips de metraje (${p.clips}), tarjetas (${p.cards}), marcas de agua (${p.watermarks})`,
   assembleTracksLabel: 'Preparar las pistas del plan de producción',
   assembleRoomLabel: (p) => `Hacer sitio para el segmento ${p.segment}`,

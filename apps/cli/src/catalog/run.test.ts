@@ -161,6 +161,31 @@ describe('runTool：等任务（Agent 面设计 §5.2、§5.4）', () => {
     expect(fake.calls.map((call) => call.method)).not.toContain('jobs.cancel');
   });
 
+  it('compositions bake：等烘焙任务到终态，结果带要烘的段、跳过的与 job 里每段的 baked', async () => {
+    const { fake, run, envelope } = setup(command('compositions', 'bake'), { video: 'demo' });
+    const items = [{ itemId: 'item_a', name: 'Title', frames: 90 }];
+    const skipped = [{ itemId: 'item_b', name: null, reason: 'retimed' }];
+    fake.tools.compositions_bake = () => {
+      later(fake, { jobId: 'job_7', kind: 'bake', state: 'completed' });
+      return { ok: true, result: { videoId: 'video_1', jobId: 'job_7', items, skipped, next: 'wait' } };
+    };
+    const baked = [{ itemId: 'item_a', artifactId: 'asset_p@2', bake: { renderer: 'drawop-cpu' } }];
+    fake.tools.jobs_inspect = () => ({ ok: true, result: { jobId: 'job_7', state: 'completed', result: { baked }, next: 'export again' } });
+    expect(await run()).toBe(0);
+    const body = envelope();
+    expect(body.result).toMatchObject({ videoId: 'video_1', jobId: 'job_7', items, skipped, job: { state: 'completed', result: { baked } } });
+    expect(body.next).toBe('export again');
+  });
+
+  it('compositions bake：没有要烘的段时 jobId 为 null，不等、立即以 0 返回', async () => {
+    const { fake, run, envelope } = setup(command('compositions', 'bake'), { video: 'demo', items: ['item_a'] });
+    const skipped = [{ itemId: 'item_a', name: 'Title', reason: 'current' }];
+    fake.tools.compositions_bake = () => ({ ok: true, result: { videoId: 'video_1', jobId: null, items: [], skipped, next: 'nothing queued' } });
+    expect(await run()).toBe(0);
+    expect(envelope()).toMatchObject({ ok: true, result: { jobId: null, items: [], skipped }, next: 'nothing queued' });
+    expect(fake.toolCalls()).toEqual(['compositions_bake']);
+  });
+
   it('jobs retry：只认结果里 attempt 之后的记录，之前那次的失败不算', async () => {
     const { fake, run, envelope } = setup(command('jobs', 'retry'), { jobId: 'job_9' });
     fake.tools.jobs_retry = () => {

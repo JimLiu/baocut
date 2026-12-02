@@ -63,6 +63,7 @@ export const de: RcAgentToolsMessages = {
   replaceCompositionLabel: (p: { name: string }) => `Motion-Grafik ersetzen durch ${p.name}`,
   pruneAssetsSummary: (p) => `Nicht verwendetes Material aus dem Video entfernen (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p) => `Nicht verwendetes Material entfernen (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Diese Motion-Grafiken rendern: ${p.items}` : 'Alle Motion-Grafiken im Video rendern, die noch nicht oder veraltet gerendert sind'),
   assembleSummary: (p) => `Produktionsplan in die Zeitleiste setzen: Segmente (${p.segments}), Filmclips (${p.clips}), Karten (${p.cards}), Wasserzeichen (${p.watermarks})`,
   assembleTracksLabel: 'Spuren für den Produktionsplan vorbereiten',
   assembleRoomLabel: (p) => `Platz für Segment ${p.segment} schaffen`,

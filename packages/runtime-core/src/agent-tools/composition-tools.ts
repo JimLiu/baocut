@@ -145,6 +145,22 @@ const schemas = {
       .describe('可选。视频当前的版本（videos_inspect 或上一次回执的 revision），不一致时不导入；不给时用最新的版本'),
     commandId: commandIdArg.optional().describe('可选。同一次导入重试时带上同一个值，引擎不会重复提交'),
   }),
+  compositions_bake: z.strictObject({
+    video: videoArg,
+    items: z
+      .array(z.string().regex(/^[^,\s]{1,200}$/))
+      .min(1)
+      .max(500)
+      .optional()
+      .describe(
+        'Optional. Composition clips to bake (itemId from compositions_import or the composition clips in videos_inspect), 1 to 500. Omit to bake every composition clip whose render is missing or out of date',
+      ),
+    bake: z
+      .enum(['auto', 'ops', 'pixels'])
+      .optional()
+      .describe('Optional. Bake renderer, as in compositions_import: auto (default), ops or pixels'),
+    commandId: commandIdArg.optional().describe('Optional. Send the same value when retrying the same request; the job is not submitted twice'),
+  }),
   compositions_preview: z.strictObject({
     video: videoArg,
     path: z.string().min(1).max(4096).optional().describe('代码包的目录：相对工作目录的路径或绝对路径；与 files、assetId 只给一个'),
@@ -177,6 +193,7 @@ const schemas = {
 type ToolName = keyof typeof schemas;
 type ImportArgs = z.infer<(typeof schemas)['compositions_import']>;
 type PreviewArgs = z.infer<(typeof schemas)['compositions_preview']>;
+type BakeArgs = z.infer<(typeof schemas)['compositions_bake']>;
 
 const TINY_OVERLAY = [
   '<!doctype html><html><body style="margin:0;background:transparent">',
@@ -216,6 +233,23 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
       },
     ],
     surfaces: ['agent', 'cli', 'mcp'],
+    positional: 'video',
+  },
+  compositions_bake: {
+    title: 'Bake code compositions',
+    description: [
+      'Bake render stand-ins for composition clips already on the timeline, from the code bundles stored in the video, as one background bake job.',
+      'Use it after importing with live: true, or when export refuses with EXPORT_PRERENDER_STALE or EXPORT_UNSUPPORTED_CONTENT for composition clips, and the code has not changed: it needs no source files. If you changed the code, import the new bundle with replace: { itemId } instead.',
+      'Without items it takes every composition clip whose render is missing or out of date; with items it checks each one. Clips are baked one after another (root sequence first, then by start time), and each stand-in is written into the video as soon as it is baked. A clip that fails is recorded as a warning (detail "<itemId>: <reason>") and the job moves on; the job fails only when none was baked.',
+      'Returns videoId, jobId (null when there is nothing to bake), items (the clips queued, in order, with name and frames, the frame count at the sequence frame rate) and skipped (each { itemId, name, reason, jobId? }). Skip reasons: not-found (no such clip in the video), not-composition, current (render already up to date; only reported for clips you named), baking (already in another bake job, given as jobId; not queued twice), retimed (speed changed or start trimmed: import again with replace), no-manifest (the stored bundle has no readable manifest).',
+      'Progress is frames: done and total add up over all clips. When the job completes, result.baked lists { itemId, artifactId, bake } per baked clip. It does not export: export again afterwards. Needs the Electron offscreen host (COMPOSITION_HOST_UNAVAILABLE otherwise).',
+    ].join('\n'),
+    effect: 'job',
+    examples: [
+      { title: 'Bake everything that is missing or stale', args: { video: 'demo' } },
+      { title: 'Bake two clips', args: { video: 'demo', items: ['item_01J…a', 'item_01J…b'] } },
+    ],
+    surfaces: ['agent', 'cli'],
     positional: 'video',
   },
   compositions_preview: {
@@ -258,6 +292,8 @@ export class CompositionTools implements ToolSet {
         return this.#import(args as ImportArgs, principal);
       case 'compositions_preview':
         return this.#preview(args as PreviewArgs, principal);
+      case 'compositions_bake':
+        return this.#bake(args as BakeArgs, principal);
     }
     throw new ToolError('UNKNOWN_TOOL', `没有这个工具：${name}`);
   }
@@ -297,6 +333,38 @@ export class CompositionTools implements ToolSet {
     return {
       ...preview,
       note: '帧是代码包自己的画面（透明处保留透明），不是与视频合成后的画面；超过时长的时刻夹到末帧（clamped: true）。',
+    };
+  }
+
+  /** 补烘（代码包规范 §7.5）：与界面的 `compositions.bake` 同一个服务，起的任务记在调用方名下。 */
+  async #bake(args: BakeArgs, principal: ToolPrincipal) {
+    const { scope, compositions } = this.#deps;
+    const access = scope.authorize(principal, true);
+    const approval = await scope.confirm(access, {
+      tool: 'compositions_bake',
+      video: args.video,
+      ...confirmSummary(RcAgentTools.bakeCompositionsSummary({ items: args.items?.join(', ') ?? null })),
+    });
+    const result = await compositions.bake(
+      {
+        video: args.video,
+        ...(args.items ? { itemIds: args.items } : {}),
+        ...(args.bake ? { bake: args.bake } : {}),
+        ...(args.commandId ? { commandId: scope.commandId(access, args.commandId) } : {}),
+      },
+      { open: () => scope.open(args.video, access), submitter: access.submitter },
+    );
+    const busy = result.skipped.find((s) => s.reason === 'baking')?.jobId;
+    return {
+      ...result,
+      ...approvalField(approval),
+      next: result.jobId
+        ? 'Bake job submitted. Wait for it with jobs_wait (progress with jobs_inspect); it is done only when state is completed. Then export again. Do not submit it twice.'
+        : busy
+          ? `Nothing new was queued: clips marked baking are already in bake job ${busy}; wait for it with jobs_wait. See skipped for the rest.`
+          : result.skipped.length
+            ? 'Nothing was queued: see skipped for why. retimed clips need compositions_import with replace; current clips are already baked.'
+            : 'Nothing to bake: every composition clip already has an up-to-date render.',
     };
   }
 

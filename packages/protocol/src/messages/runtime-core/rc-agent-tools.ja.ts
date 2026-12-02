@@ -71,6 +71,7 @@ export const ja: RcAgentToolsMessages = {
   replaceCompositionLabel: (p) => `モーショングラフィックを ${p.name} に置き換え`,
   pruneAssetsSummary: (p) => `使われていない素材を動画から削除（${p.count} 個）：${p.names}`,
   pruneAssetsLabel: (p) => `使われていない素材を整理（${p.count} 個）`,
+  bakeCompositionsSummary: (p) => (p.items ? `これらのモーショングラフィックをベイク：${p.items}` : '動画内で未ベイクまたは古くなったモーショングラフィックをすべてベイク'),
   assembleSummary: (p) => `制作計画をタイムラインに配置：セグメント ${p.segments} 個、実写クリップ ${p.clips} 個、カード ${p.cards} 枚、透かし ${p.watermarks} 個`,
   assembleTracksLabel: '制作計画用のトラックを準備',
   assembleRoomLabel: (p) => `セグメント ${p.segment} の場所を空ける`,

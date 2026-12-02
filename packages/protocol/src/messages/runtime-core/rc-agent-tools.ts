@@ -110,6 +110,9 @@ const en = {
   /** 清理没有引用的素材（`assets_prune` 带 `apply`）：确认摘要与这笔修改在视频历史里的说明。`names` 是素材名的列表。 */
   pruneAssetsSummary: (p: { count: number; names: string }) => `Remove unused assets from the video (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p: { count: number }) => `Remove unused assets (${p.count})`,
+  /** 补烘代码画面（`compositions_bake`，代码包规范 §7.5）：确认摘要。`items` 是给出的实例 ID 列表，没给时为 null（烘全部缺失或过期的）。 */
+  bakeCompositionsSummary: (p: { items: string | null }) =>
+    p.items ? `Bake these motion graphics: ${p.items}` : 'Bake every motion graphic in the video that has no up-to-date render',
   /** 一次放好制作计划（`edits_assemble`）：确认摘要与各笔修改在视频历史里的说明；`assembleRecordName` 是计划记录文档的名字。 */
   assembleSummary: (p: { segments: number; clips: number; cards: number; watermarks: number }) => `Place the production plan on the timeline: segments (${p.segments}), footage clips (${p.clips}), cards (${p.cards}), watermarks (${p.watermarks})`,
   assembleTracksLabel: 'Set up tracks for the production plan',

@@ -62,6 +62,7 @@ export const nl: RcAgentToolsMessages = {
   replaceCompositionLabel: (p: { name: string }) => `Bewegende graphic vervangen door ${p.name}`,
   pruneAssetsSummary: (p) => `Ongebruikt materiaal uit de video verwijderen (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p) => `Ongebruikt materiaal verwijderen (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Deze bewegende graphics renderen: ${p.items}` : 'Alle bewegende graphics in de video renderen die nog niet of verouderd gerenderd zijn'),
   assembleSummary: (p) => `Productieplan op de tijdlijn zetten: segmenten (${p.segments}), filmclips (${p.clips}), kaarten (${p.cards}), watermerken (${p.watermarks})`,
   assembleTracksLabel: 'Sporen voor het productieplan voorbereiden',
   assembleRoomLabel: (p) => `Ruimte maken voor segment ${p.segment}`,

@@ -68,6 +68,7 @@ export const zhHans: RcAgentToolsMessages = {
   replaceCompositionLabel: (p) => `把代码画面替换为 ${p.name}`,
   pruneAssetsSummary: (p) => `从视频里删掉没有用到的素材（${p.count} 个）：${p.names}`,
   pruneAssetsLabel: (p) => `清理没有用到的素材（${p.count} 个）`,
+  bakeCompositionsSummary: (p) => (p.items ? `烘焙这些代码画面：${p.items}` : '烘焙视频里还没烘焙或已经过期的全部代码画面'),
   assembleSummary: (p) => `把制作计划放到时间线上：段落 ${p.segments} 个、实拍片段 ${p.clips} 个、卡片 ${p.cards} 个、水印 ${p.watermarks} 个`,
   assembleTracksLabel: '为制作计划准备轨道',
   assembleRoomLabel: (p) => `为段落 ${p.segment} 腾出位置`,

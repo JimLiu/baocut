@@ -54,6 +54,7 @@ export const ru: RcAgentToolsMessages = {
   replaceCompositionLabel: (p) => `Заменить анимированную графику на ${p.name}`,
   pruneAssetsSummary: (p) => `Удалить из видео неиспользуемые материалы (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p) => `Удалить неиспользуемые материалы (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Отрендерить эту анимированную графику: ${p.items}` : 'Отрендерить всю анимированную графику в видео, у которой нет актуального рендера'),
   assembleSummary: (p) => `Разместить производственный план на таймлайне: сегменты (${p.segments}), видеофрагменты (${p.clips}), карточки (${p.cards}), водяные знаки (${p.watermarks})`,
   assembleTracksLabel: 'Подготовить дорожки для производственного плана',
   assembleRoomLabel: (p) => `Освободить место для сегмента ${p.segment}`,

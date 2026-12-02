@@ -131,6 +131,12 @@ describe('旗标派生', () => {
     expect(await parse(['transcode'], ['a,b.mp4', 'c.mp4', '--merge'])).toEqual({ files: ['a,b.mp4', 'c.mp4'], merge: true });
     expect(await parse(['transcode'], ['--files', 'a.mp4', '--files', 'b.mp4'])).toEqual({ files: ['a.mp4', 'b.mp4'] });
     expect((await rejection(parse(['transcode'], ['a.mp4', '--files', 'b.mp4']))).code).toBe('INVALID_ARGUMENTS');
+    // 实例 ID 不含逗号与空白：compositions bake --items a,b 与重复的 --items 等价。
+    expect(await parse(['compositions', 'bake'], ['demo', '--items', 'item_a, item_b'])).toEqual({ video: 'demo', items: ['item_a', 'item_b'] });
+    expect(await parse(['compositions', 'bake'], ['--video', 'demo', '--items', 'item_a', '--items', 'item_b'])).toEqual({
+      video: 'demo',
+      items: ['item_a', 'item_b'],
+    });
   });
 
   it('对象与对象数组：JSON 字面量、@文件、-（stdin）；范围写 a:b，帧率写 n/d', async () => {

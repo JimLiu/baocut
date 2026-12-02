@@ -85,6 +85,7 @@ export const it: RcAgentToolsMessages = {
   replaceCompositionLabel: (p: { name: string }) => `Sostituisci la grafica animata con ${p.name}`,
   pruneAssetsSummary: (p) => `Rimuovi dal video il materiale non usato (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p) => `Rimuovi il materiale non usato (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Renderizza queste grafiche animate: ${p.items}` : 'Renderizza tutte le grafiche animate del video senza un rendering aggiornato'),
   assembleSummary: (p) => `Posiziona il piano di produzione sulla timeline: segmenti (${p.segments}), clip girate (${p.clips}), schede (${p.cards}), filigrane (${p.watermarks})`,
   assembleTracksLabel: 'Prepara le tracce per il piano di produzione',
   assembleRoomLabel: (p) => `Fai spazio al segmento ${p.segment}`,

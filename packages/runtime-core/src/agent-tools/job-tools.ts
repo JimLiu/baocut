@@ -555,6 +555,8 @@ function digestJob(record: JobRecord, related: ReadonlyMap<Id, JobRecord> = new 
     ...(record.cancellation ? { cancellation: record.cancellation } : {}),
     // 录屏（屏幕录制设计 §12）：录制会话与导入的结果（视频、清单与取景文档、联动组、实例、时长）。
     ...(record.recording ? { recording: { recordingId: record.recording.recordingId, result: record.recording.result } } : {}),
+    // 一次烘几段（compositions_bake，代码包规范 §7.5）：按烘的顺序列出每段与估的帧数（进度按它们累计）。
+    ...(record.bakes ? { bakes: record.bakes.map((t) => ({ itemId: t.itemId, name: t.name, frames: t.frames })) } : {}),
     // 固定流程（一级动词 transcribe、translate、dub、transcode、download）：每一步的状态与完成时的摘要（新文稿、字幕层、文件）。
     ...(record.pipeline
       ? {
@@ -574,6 +576,17 @@ function digestJob(record: JobRecord, related: ReadonlyMap<Id, JobRecord> = new 
     ...(record.result
       ? record.kind === 'transcribe'
         ? { result: { documentId: record.result.documentId, artifactId: record.result.artifactId } }
+        : record.kind === 'bake'
+          ? {
+              result: {
+                artifactId: record.result.artifactId,
+                bake: record.result.bake ?? null,
+                // 后台导入的单段（JobRecord.bake）没有 baked：按同一形状补一项。
+                baked: record.result.baked ?? [
+                  { itemId: record.bake?.itemId ?? null, artifactId: record.result.artifactId, bake: record.result.bake ?? null },
+                ],
+              },
+            }
         : record.result.text
           ? { result: { artifactId: record.result.artifactId, text: record.result.text } }
           : { outputs: outputs ?? [] }
@@ -633,6 +646,11 @@ function nextFor(record: JobRecord): string {
       if (record.kind === 'pipeline' && record.pipeline) {
         const done = pipelineNext(record.pipeline.name, record.pipeline.summary, record.videoId);
         if (done) return done;
+      }
+      if (record.kind === 'bake') {
+        return record.warnings.length
+          ? 'Baked, but not every clip: result.baked lists the clips whose render is now in the video; warnings name the ones that failed (detail "<itemId>: <reason>"). Tell the user; bake the failed ones again with compositions_bake, or leave them out of the export.'
+          : 'Baked: result.baked lists each clip whose render is now in the video, so export can use them.';
       }
       if (record.kind === 'modelInstall' || record.kind === 'toolInstall') {
         return 'Installed: it is ready to use now. Call the tool that asked for it again (the same request as before); this job has no outputs.';

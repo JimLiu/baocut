@@ -463,4 +463,43 @@ describe.skipIf(!engine || !worker || !ffmpeg || !electron)('代码画面工具�
     // 根序列里那个片段不动。
     expect(after.sequences[after.rootSequenceId]!.items.find((i) => i.id === imported.itemId)).toMatchObject({ span: source.span });
   }, 240_000);
+
+  it('compositions_bake：live 导入的片段排进一条烘焙任务，烘完写进替身；再烘时报 current，不认识的报 not-found', async () => {
+    expect(TOOL_RISK.compositions_bake).toBe(TOOL_RISK.compositions_import);
+    const live = await ok('compositions_import', {
+      video: videoId,
+      files: [{ path: 'index.html', content: overlayHtml({ extraHead: '<style>#box { background: #00ff00; }</style>' }) }],
+      name: '实时方块',
+      place: { at: '0.5' },
+      live: true,
+    });
+    expect(live).toMatchObject({ prerender: null, bakeJobId: null });
+
+    const queued = await ok('compositions_bake', { video: videoId });
+    expect(queued.jobId).toEqual(expect.any(String));
+    expect(queued.items).toEqual([expect.objectContaining({ itemId: live.itemId, name: '实时方块', frames: 60 })]);
+    expect(queued.next).toMatch(/^Bake job submitted/);
+    let job: Loose = await ok('jobs_wait', { jobId: queued.jobId, timeoutSec: 50 });
+    for (let i = 0; i < 4 && !job.settled; i++) job = await ok('jobs_wait', { jobId: queued.jobId, timeoutSec: 50 });
+    expect(job, JSON.stringify(job.error ?? null)).toMatchObject({ state: 'completed' });
+    const inspected = await ok('jobs_inspect', { jobId: queued.jobId });
+    expect(inspected).toMatchObject({
+      kind: 'bake',
+      bakes: [{ itemId: live.itemId, name: '实时方块', frames: 60 }],
+      result: { baked: [{ itemId: live.itemId, artifactId: expect.any(String) }] },
+    });
+    expect(inspected.next).toMatch(/^Baked/);
+    const item = snapshot().sequences[snapshot().rootSequenceId]!.items.find((i) => i.id === live.itemId) as CompositionItem;
+    expect(item.prerender).not.toBeNull();
+
+    const again = await ok('compositions_bake', { video: videoId, items: [live.itemId, 'item_nope'] });
+    expect(again).toMatchObject({
+      jobId: null,
+      items: [],
+      skipped: [
+        { itemId: live.itemId, reason: 'current' },
+        { itemId: 'item_nope', reason: 'not-found' },
+      ],
+    });
+  }, 240_000);
 });

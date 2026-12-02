@@ -601,11 +601,12 @@ interface CompositionBakeInfo {
 - 没烘完就导出：实例没有替身，渲染内核按 `bundle-without-prerender` 报 `EXPORT_UNSUPPORTED_CONTENT`。
 - `background` 与 `register` 互斥；后台烘焙与前台一样只在有 Electron 离屏宿主的 Runtime 可用。
 
-**补烘**（`compositions.bake { video, itemIds?, bake?, commandId? }`，界面在导出被拒时的「烘焙这些画面」）：视频要已经打开；不要原始源码，从视频里已有的代码包素材烘，与后台烘焙同一条路径。不给 `itemIds` 时取视频里替身缺失或过期（§7.4）的全部合成实例，给了时逐个核对（1–500 个）。可烘的实例排成**一条** `bake` 任务，按序列（根序列在前）、序列内按开始位置依次烘：
+**补烘**（`compositions.bake { video, itemIds?, bake?, commandId? }`，界面在导出被拒时的「烘焙这些画面」；智能体与终端是工具 `compositions_bake { video, items?, bake?, commandId? }`，CLI 写成 `baocut compositions bake <video> [--items a,b]`，工具会先打开视频，结果同下并带 `next`）：视频要已经打开；不要原始源码，从视频里已有的代码包素材烘，与后台烘焙同一条路径。不给 `itemIds` 时取视频里替身缺失或过期（§7.4）的全部合成实例，给了时逐个核对（1–500 个）。可烘的实例排成**一条** `bake` 任务，按序列（根序列在前）、序列内按开始位置依次烘：
 
 - 结果 `{ videoId, jobId, items, skipped }`：`items` 是排进任务的实例（`CompositionBakeTarget`：`JobRecord.bake` 的字段，加实例名 `name` 与按清单长度换算到序列帧率的 `frames`），没有可烘的实例时 `jobId` 为 null。`skipped` 每项 `{ itemId, name, reason, jobId? }`，`reason`：`not-found`（视频里没有）、`not-composition`、`current`（替身可用，只在显式给出时报）、`baking`（已在另一条烘焙任务里，带它的 `jobId`；不重复排）、`retimed`（`timeMap` 不是从 0 起的等速线性，这里烘出的替身对不上，要重新导入）、`no-manifest`（代码包素材读不出清单）。
 - 任务记录带 `bakes`（按烘的次序），不带 `bake`；进度是整条任务累计的 `{ unit: 'frames', done, total }`（`total` 是各段 `frames` 之和），界面据此算出烘到第几段。每段的核对与写入同上（`COMPOSITION_BAKE_SUPERSEDED`、版本冲突重试）。一段失败记一条警告（`code` 是那段的错误码，`detail` 是「实例 ID: 原因」）并接着烘下一段；取消或离屏宿主不可用时整条停下，已经写进视频的替身留着；一段都没烘成时任务以第一段的错误失败。`result.baked` 逐段给出 `{ itemId, artifactId, bake }`，`result.artifactId` 与 `result.bake` 是最后一段的。
 - 烘完不自动导出：用户再导出时重新预检。
+- 工具 `compositions_bake` 在工具桥与 CLI 上（不进 MCP 服务），风险等级同 `compositions_import`，效果是 `job`：CLI 默认等任务到终态（`--no-wait` 只返回 `jobId` 与 `skipped`，Agent 面设计 §5.4），进度显示累计的帧数；`jobId` 为 null 时立即返回。`jobs_inspect` 对这条任务给出 `bakes`（每段的 `itemId`、`name`、`frames`）与 `result.baked`。
 - 审片会话可以调用（只能是会话里的视频），起的任务记在会话上、能取消；`jobs.list` 对审片会话要带会话里的 `videoId`，只给这部视频的烘焙任务（谁起的都有，别人起的 `submitter` 只留种类），审片页靠它轮询烘焙进度（架构设计 §4.8「审片链接」）。
 
 ### 7.6 先不烘焙
@@ -613,7 +614,7 @@ interface CompositionBakeInfo {
 `compositions_import` 带 `live: true` 时，两笔事务与 §7.5 相同（登记代码包、按清单长度放实例；带 `replace` 时 `replaceCodeBundle` 的 `prerender` 为 null，旧替身随之摘掉），但不提交 `bake` 任务，结果的 `prerender`、`bake`、`bakeJobId` 都是 null。导入仍在离屏宿主里验证，几秒返回。
 
 - 用途：做片阶段先把各段放上时间线给用户看、反复改，不为每一版付烘焙的时间。预览照 §7.4 显示实时层并提醒「实时预览，导出前要烘焙」。
-- 定稿后带 `replace: { itemId }`、不带 `live` 再导入同一个代码包，烘出替身（前台或 `background`）；不改代码时也可以 `compositions.bake` 补烘（§7.5），界面在导出被拒时就这样做。没烘就导出时报 `EXPORT_UNSUPPORTED_CONTENT`（§7.5）。
+- 定稿后带 `replace: { itemId }`、不带 `live` 再导入同一个代码包，烘出替身（前台或 `background`）；不改代码时也可以补烘（§7.5）：界面在导出被拒时调 `compositions.bake`，智能体与终端用 `compositions_bake`（`baocut compositions bake <video>`），一条任务烘完全部 live 的实例。没烘就导出时报 `EXPORT_UNSUPPORTED_CONTENT`（§7.5）。
 - `live` 与 `register`、`background`、`bake` 互斥（`INVALID_ARGUMENTS`）。
 
 ---

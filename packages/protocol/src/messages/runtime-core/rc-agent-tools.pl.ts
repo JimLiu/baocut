@@ -54,6 +54,7 @@ export const pl: RcAgentToolsMessages = {
   replaceCompositionLabel: (p) => `Zastąp grafikę animowaną przez ${p.name}`,
   pruneAssetsSummary: (p) => `Usuń z wideo nieużywane materiały (${p.count}): ${p.names}`,
   pruneAssetsLabel: (p) => `Usuń nieużywane materiały (${p.count})`,
+  bakeCompositionsSummary: (p) => (p.items ? `Wyrenderuj te grafiki animowane: ${p.items}` : 'Wyrenderuj wszystkie grafiki animowane w filmie bez aktualnego renderu'),
   assembleSummary: (p) => `Umieść plan produkcji na osi czasu: segmenty (${p.segments}), klipy z nagraniami (${p.clips}), karty (${p.cards}), znaki wodne (${p.watermarks})`,
   assembleTracksLabel: 'Przygotuj ścieżki dla planu produkcji',
   assembleRoomLabel: (p) => `Zrób miejsce na segment ${p.segment}`,
