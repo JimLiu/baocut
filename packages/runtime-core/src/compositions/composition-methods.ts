@@ -2,6 +2,7 @@ import path from 'node:path';
 import { RpcError, newId, type Id, type RpcErrorCode, type VideoChange, type VideoOpenResult } from '@baocut/protocol';
 import { RcVideo } from '@baocut/protocol/messages/runtime-core';
 import type { Harness } from '@baocut/harness';
+import { connectionSubmitter } from '../gateway.ts';
 import type { RpcHandlers } from '../handlers.ts';
 import type { MediaRegistry } from '../media.ts';
 import type { VideoService } from '../videos/video-service.ts';
@@ -62,7 +63,7 @@ export function compositionMethods(deps: CompositionMethodDeps): Pick<RpcHandler
   return {
     'compositions.bake': async ({ video, ...args }, principal) =>
       rpcErrors('bake', () =>
-        compositions.bake({ video, ...args }, { open: () => open(video), submitter: { kind: 'connection', id: principal.connectionId } }),
+        compositions.bake({ video, ...args }, { open: () => open(video), submitter: connectionSubmitter(principal) }),
       ),
 
     'compositions.preview': async (p) => {
@@ -95,7 +96,7 @@ export function compositionMethods(deps: CompositionMethodDeps): Pick<RpcHandler
       return rpcErrors('import', () =>
         compositions.import(args, {
           ...caller(args.video),
-          submitter: { kind: 'connection', id: principal.connectionId },
+          submitter: connectionSubmitter(principal),
           confirm: async () => {},
           apply: async (opened, edit) => {
             const result = await videos.apply(

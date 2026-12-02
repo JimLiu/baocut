@@ -182,13 +182,18 @@ export interface JobCallCounts {
  * `service` 是对外服务的客户端提交的（MCP 服务的工具、模型接口服务的一次请求）：`id` 为服务（`mcp`、`model-api`），
  * `clientId` 为发放给它的客户端（架构设计 §4.8）。
  * `pipeline` 是固定流程的步骤（子任务）：执行主体是 `system:pipeline`，父任务记发起流程的连接或服务。
+ * `connection` 的 `client` 是发起连接的种类，任务列表据此分清 App 与命令行发起的；3.21.2 及之前的记录没有它。
  */
 export type JobSubmitter =
-  | { kind: 'connection' | 'system' | 'node'; id: string }
+  | { kind: 'connection'; id: string; client?: ConnectionClient }
+  | { kind: 'system' | 'node'; id: string }
   /** 固定流程的一步：`id` 为父任务（`kind: 'pipeline'`）的 `jobId`（架构设计 §7.9）。 */
   | { kind: 'pipeline'; id: Id }
   | { kind: 'agent'; id: Id; taskId: Id }
   | { kind: 'service'; id: string; clientId: string };
+
+/** 提交任务的本机连接是哪一种：`desktop` 是桌面端（窗口与主进程的各条连接），`web` 是浏览器里的 Web 版，`cli` 是命令行与终端 Agent。 */
+export type ConnectionClient = 'desktop' | 'web' | 'cli';
 
 /** 错误码见命令与协议规范 §11.3（`MODEL_LOAD_FAILED`、`MODEL_WORKER_CRASHED`、`MODEL_OUTPUT_INVALID`、`STALE_JOB_INPUT`……）。 */
 export interface JobError {

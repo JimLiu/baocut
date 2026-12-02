@@ -24,7 +24,7 @@ import { compositionPageScript } from '@baocut/code-runtime';
 import { probeFullDiskAccess } from '@baocut/runtime-storage';
 import type { AgentSetup } from './agent-setup.ts';
 import type { AttachmentStore } from './attachments.ts';
-import type { TrustedPrincipal } from './gateway.ts';
+import { connectionSubmitter, type TrustedPrincipal } from './gateway.ts';
 import { findSubtitles, type MediaRegistry } from './media.ts';
 import { listProjectFiles } from './project-files.ts';
 import { createProjectFile, type ProjectFileScope } from './project-file-create.ts';
@@ -631,17 +631,17 @@ export function createHandlers({
         const enabled =
           p.glossaries || principal.kind === 'service' ? null : (await library.enabledGlossaries(p.videoId, 'transcribe')).ids;
         const params = enabled?.length ? { ...p, glossaries: enabled.map((id) => ({ id })) } : p;
-        return jobs.submitTranscribe(params, { kind: 'connection', id: principal.connectionId });
+        return jobs.submitTranscribe(params, connectionSubmitter(principal));
       },
       // Space 条目作为素材（§7.9）：在这里换成文字，任务只看到文本。
       'models.synthesizeSpeech': async (p, principal) =>
-        jobs.submitSynthesizeSpeech(await withSpeechMaterial(space, p), { kind: 'connection', id: principal.connectionId }),
+        jobs.submitSynthesizeSpeech(await withSpeechMaterial(space, p), connectionSubmitter(principal)),
       // 输入图里的 Space 条目同样在这里换成文件（§6.1）。
       'models.generateImage': (p, principal) =>
-        jobs.submitGenerateImage(withImageEntries(space, p), { kind: 'connection', id: principal.connectionId }),
-      'models.generateMusic': (p, principal) => jobs.submitGenerateMusic(p, { kind: 'connection', id: principal.connectionId }),
+        jobs.submitGenerateImage(withImageEntries(space, p), connectionSubmitter(principal)),
+      'models.generateMusic': (p, principal) => jobs.submitGenerateMusic(p, connectionSubmitter(principal)),
       'models.generateText': async (p, principal) =>
-        jobs.submitGenerateText(await withTextMaterial(space, p), { kind: 'connection', id: principal.connectionId }),
+        jobs.submitGenerateText(await withTextMaterial(space, p), connectionSubmitter(principal)),
       'models.refreshProvider': (p) => services.refreshProvider(p.providerId),
       'models.setCapabilityParameters': async (p) => ({ parameters: await services.setCapabilityParameters(p) }),
       'models.enable': async (p) => {
@@ -650,20 +650,20 @@ export function createHandlers({
         return { bundle: (await catalog.status(p.bundleId))! };
       },
       // 本地模型包的安装管理（§6.3）：安装与自检是不属于任何智能体任务的普通 Job。
-      'models.installBatch': (p, principal) => models.installs.installBatch(p, { kind: 'connection', id: principal.connectionId }),
-      'models.install': (p, principal) => models.installs.install(p, { kind: 'connection', id: principal.connectionId }),
-      'models.repair': (p, principal) => models.installs.install(p, { kind: 'connection', id: principal.connectionId }, { repair: true }),
+      'models.installBatch': (p, principal) => models.installs.installBatch(p, connectionSubmitter(principal)),
+      'models.install': (p, principal) => models.installs.install(p, connectionSubmitter(principal)),
+      'models.repair': (p, principal) => models.installs.install(p, connectionSubmitter(principal), { repair: true }),
       'models.cancelInstall': (p) => models.installs.cancelInstall(p),
       'models.remove': (p) => models.installs.remove(p.bundleId),
       // 添加 audio.cpp 模型（§6.3）：登记进模型列表，下载照常走 `models.install`；只给桌面界面与 CLI（不在 Web 白名单里）。
       'models.addable': () => models.installs.added.addable(),
       'models.add': (p) => models.installs.add(p),
       'models.unlist': (p) => models.installs.unlist(p.bundleId),
-      'models.test': (p, principal) => models.installs.test(p, { kind: 'connection', id: principal.connectionId }),
+      'models.test': (p, principal) => models.installs.test(p, connectionSubmitter(principal)),
       // 模型目录（§6.3）：含本机路径，只给桌面界面与 CLI（不在 Web 白名单里，MCP 也不提供）。
       'models.getDir': () => models.dir.getDir(),
       'models.inspectDir': (p) => models.dir.inspect(p.path),
-      'models.setDir': (p, principal) => models.dir.setDir(p, { kind: 'connection', id: principal.connectionId }),
+      'models.setDir': (p, principal) => models.dir.setDir(p, connectionSubmitter(principal)),
       'models.capabilities': async () => ({ capabilities: await services.capabilities() }),
       'models.configure': async (p) => ({ provider: await services.configure(p) }),
       'models.removeProvider': async (p) => {
@@ -689,7 +689,7 @@ export function createHandlers({
       // 对账（架构设计 §7.5）：retry 是新的一次调用，照常经授权与预算准入；智能体与 MCP 服务没有这个入口。
       'jobs.reconcile': (p) => jobs.reconcile(p.jobId, p.decision),
       // 导出：冻结与预检同步完成，失败时不建任务；进度、取消与结果走 jobs.*（架构设计 §9.11）。
-      'exports.create': (p, principal) => exports.create(p, { kind: 'connection', id: principal.connectionId }),
+      'exports.create': (p, principal) => exports.create(p, connectionSubmitter(principal)),
       'exports.get': (p) => exports.get(p.jobId),
       'exports.list': (p) => ({ jobs: exports.list(p.videoId) }),
       // 只读：与 exports.create 同一套冻结与写法排出正文，不写文件、不建任务。
@@ -699,7 +699,7 @@ export function createHandlers({
       'pipelines.start': (p, principal) =>
         pipelines.start(
           { ...p, params: resolvePipelineEntryInputs(space, p.pipeline, p.params) },
-          { kind: 'connection', id: principal.connectionId },
+          connectionSubmitter(principal),
         ),
       'pipelines.retry': (p) => pipelines.retry(p.jobId),
       ...externalToolMethods(() => externalTools),
@@ -743,7 +743,7 @@ export function createHandlers({
       'library.setVideoSelection': (p, principal) => library.setVideoSelection(p, principal),
       'library.openHandle': (p) => library.openHandle(p),
       // 音色克隆（§5.9）：创建是普通任务，删除先请求远端。
-      'library.createVoiceClone': (p, principal) => library.voiceClones.create(p, { kind: 'connection', id: principal.connectionId }),
+      'library.createVoiceClone': (p, principal) => library.voiceClones.create(p, connectionSubmitter(principal)),
       'library.removeVoiceClone': (p) => library.voiceClones.remove(p),
       'nodes.share.start': (p) => nodeChanged(nodes.start(p)),
       'nodes.share.stop': () => nodeChanged(nodes.stop()),

@@ -8,6 +8,7 @@ import {
   RpcError,
   newId,
   type ClientKind,
+  type JobSubmitter,
   type RpcMethod,
   type RuntimeInfo,
   type ServerFrame,
@@ -29,6 +30,15 @@ export interface TrustedPrincipal {
   name: string;
   /** `web`：浏览器会话的 ID（吊销会话时按它断开连接）。 */
   sessionId?: string;
+}
+
+/**
+ * 本机连接直接提交任务时的提交者（架构设计 §7.9）：连同连接种类记下，任务列表据此分清 App（桌面端、Web）与命令行发起的。
+ * 其余种类（CLI、终端 Agent）按命令行记；`local` 的目录调用由 `LocalScope` 按它的 `client` 自己记。
+ */
+export function connectionSubmitter(principal: TrustedPrincipal): JobSubmitter {
+  const client = principal.kind === 'desktop' || principal.kind === 'web' ? principal.kind : 'cli';
+  return { kind: 'connection', id: principal.connectionId, client };
 }
 
 /** 升级时由外层认证给出的身份（Web 服务的会话 cookie）：有它时 hello 不再比对令牌。 */

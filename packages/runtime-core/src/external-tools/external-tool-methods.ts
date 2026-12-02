@@ -1,7 +1,7 @@
 import { RpcError } from '@baocut/protocol';
 import { detectCookieBrowsers } from '@baocut/jobs';
 import { probeFullDiskAccess } from '@baocut/runtime-storage';
-import type { TrustedPrincipal } from '../gateway.ts';
+import { connectionSubmitter, type TrustedPrincipal } from '../gateway.ts';
 import type { RpcHandlers } from '../handlers.ts';
 import type { ExternalToolService } from './external-tool-service.ts';
 import { RcExternalTools } from '@baocut/protocol/messages/runtime-core';
@@ -30,11 +30,11 @@ export function externalToolMethods(tools: () => ExternalToolService): Pick<RpcH
     'externalTools.detect': async (p) => ({ tools: await tools().detect(p.name) }),
     'externalTools.install': (p, principal) => {
       own(principal);
-      return tools().install(p, { kind: 'connection', id: principal.connectionId });
+      return tools().install(p, connectionSubmitter(principal));
     },
     'externalTools.update': (p, principal) => {
       own(principal);
-      return tools().update(p, { kind: 'connection', id: principal.connectionId });
+      return tools().update(p, connectionSubmitter(principal));
     },
     'externalTools.setPath': (p, principal) => {
       own(principal);

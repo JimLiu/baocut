@@ -40,7 +40,7 @@ import {
  * - **确认**：不走 BaoCut 的审批，确认由 Agent 宿主（或终端里的用户自己）负责。外发数据与桌面界面相同：启用了的在线 Provider
  *   已有默认授权；没有授权覆盖的（用户撤销了）以 `GRANT_REQUIRED` 拒绝，不在这里替用户发放授权。
  * - **写入**：操作者 `user_local`（`actorOf` 按非智能体、非对外服务处理），与桌面界面共用撤销栈；任务的提交者是发起调用的连接
- *   （`{ kind: 'connection', id }`），与桌面端连接提交的相同。任务与产物全部可见、都能取消（与任务中心相同）。
+ *   （`{ kind: 'connection', id, client }`，`client` 按发起调用的连接记 `cli` 或 `desktop`）。任务与产物全部可见、都能取消（与任务中心相同）。
  * - **路径**：素材导入、导出目标与产物保存按 cwd 解析相对路径，绝对路径照收，没有目录约束；视频目录与 `.bcut` 不可写是引擎与
  *   导出的保护，不在这里做。
  * - **项目**：`projectDir`（显式给，或从 cwd 向上找到的）里新建视频；没有时新建到默认项目目录下的 `CLI` 项目，并在结果里说明。
@@ -96,7 +96,7 @@ export class LocalScope implements ToolScope<LocalAccess> {
   /** 一律允许：CLI 是用户本人在终端里操作，或用户授权的终端 Agent。 */
   authorize(principal: ToolPrincipal, _write: boolean): LocalAccess {
     if (principal.kind !== 'local') throw new ToolError('FORBIDDEN', '这个范围只服务终端里的调用');
-    const submitter: JobSubmitter = { kind: 'connection', id: principal.connectionId };
+    const submitter: JobSubmitter = { kind: 'connection', id: principal.connectionId, client: principal.client };
     return { principal, submitter };
   }
 

@@ -4,7 +4,7 @@ import { WebSocket } from 'ws';
 import { describe, expect, it } from 'vitest';
 import { silentLogger } from '@baocut/harness';
 import { PROTOCOL_VERSION, RUNTIME_VERSION, type RuntimeInfo } from '@baocut/protocol';
-import { Gateway } from './gateway.ts';
+import { Gateway, connectionSubmitter, type TrustedPrincipal } from './gateway.ts';
 import type { RpcHandlers } from './handlers.ts';
 
 const runtime: RuntimeInfo = {
@@ -425,5 +425,16 @@ describe('网关', () => {
     expect(await settledCounts(listening)).toEqual(listening);
     await gateway.close();
     expect(await settledCounts(before)).toEqual(before);
+  });
+});
+
+describe('connectionSubmitter', () => {
+  const as = (kind: TrustedPrincipal['kind']) => connectionSubmitter({ connectionId: 'conn_1', kind, name: 'n' });
+
+  it('记下连接种类：桌面端与 Web 是 App 自己，CLI 与终端 Agent 按命令行记', () => {
+    expect(as('desktop')).toEqual({ kind: 'connection', id: 'conn_1', client: 'desktop' });
+    expect(as('web')).toEqual({ kind: 'connection', id: 'conn_1', client: 'web' });
+    expect(as('cli')).toEqual({ kind: 'connection', id: 'conn_1', client: 'cli' });
+    expect(as('agent')).toEqual({ kind: 'connection', id: 'conn_1', client: 'cli' });
   });
 });

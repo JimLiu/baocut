@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { RpcError } from '@baocut/protocol';
-import type { TrustedPrincipal } from '../gateway.ts';
+import { connectionSubmitter, type TrustedPrincipal } from '../gateway.ts';
 import type { RpcHandlers } from '../handlers.ts';
 import type { MediaRegistry } from '../media.ts';
 import type { ExportService } from '../exports/export-service.ts';
@@ -35,7 +35,7 @@ export function fontMethods(
     'fonts.resolve': async (p, principal) => {
       const { faces, missing } = await fonts().resolve(p.faces, {
         download: (p.download ?? false) && own(principal),
-        submitter: { kind: 'connection', id: principal.connectionId },
+        submitter: connectionSubmitter(principal),
       });
       return {
         faces: await Promise.all(
@@ -47,7 +47,7 @@ export function fontMethods(
     'fonts.catalogue': (p) => fonts().catalogueList(p),
     'fonts.download': (p, principal) => {
       ownOnly(principal);
-      return fonts().download(p, { kind: 'connection', id: principal.connectionId });
+      return fonts().download(p, connectionSubmitter(principal));
     },
     'fonts.downloaded': () => fonts().downloaded(),
     'fonts.remove': (p, principal) => {
@@ -71,7 +71,7 @@ export function fontMethods(
         ...(p.sequenceId ? { sequenceId: p.sequenceId } : {}),
         ...(p.burnCaptions !== undefined ? { burnCaptions: p.burnCaptions } : {}),
       });
-      return fonts().usage(census, { download: p.download ?? false, submitter: { kind: 'connection', id: principal.connectionId } });
+      return fonts().usage(census, { download: p.download ?? false, submitter: connectionSubmitter(principal) });
     },
   };
 }

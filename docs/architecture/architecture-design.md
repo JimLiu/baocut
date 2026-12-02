@@ -499,7 +499,7 @@ browser.read / browser.open / browser.tabs / browser.snapshot / browser.screensh
 | 新建视频 | 会话所属的项目或会话的工作目录；不属于项目的会话给了别处的 `project`（已登记项目或任意目录）时，确认之后会话放进那个项目（§3.10） | 必须给 `project`（已登记的项目）；访问策略是视频名单时，新视频写进名单（§4.8） | `projectDir`（显式给，或从 `cwd` 向上找 `.bcut/project.json`，用到时登记）；没有时在默认项目目录下的 `CLI` 项目里，结果的 `note` 说明 |
 | 写入的 actor | `agent:<会话>` | `external:<serviceId>` | `user_local`，与桌面界面共用撤销栈 |
 | 确认 | 按访问模式与风险在会话里等用户 | `ask` 下生成服务审批 | 不走 BaoCut 的审批，确认由 Agent 宿主负责；没有授权覆盖的外发以 `GRANT_REQUIRED` 拒绝，不替用户发放授权 |
-| 任务的提交者 | `{ kind: 'agent', id, taskId }` | `{ kind: 'service', id, clientId }` | `{ kind: 'connection', id: <连接> }`，与桌面端连接提交的相同 |
+| 任务的提交者 | `{ kind: 'agent', id, taskId }` | `{ kind: 'service', id, clientId }` | `{ kind: 'connection', id: <连接>, client }`，`client` 是发起调用的连接种类（CLI 为 `cli`，桌面端经 `catalog.call` 为 `desktop`） |
 | 看得到的任务与产物 | 本会话提交的与来源目录里已打开视频上的 | 自己提交的 | 全部（与任务中心相同），都能取消 |
 
 ### 3.6 能力快照与合同指纹
@@ -2238,7 +2238,7 @@ Runtime 启动时把上次没有结算的预留按 `conservative` 结算（上�
 
 | 发起方 | 例子 | `submitter` |
 | --- | --- | --- |
-| 界面或 CLI 的直接操作 | 工具页的生成语音、生成图片、生成音乐、文本生成；模型的安装与检查（§6.3） | `connection` |
+| 界面或 CLI 的直接操作 | 工具页的生成语音、生成图片、生成音乐、文本生成；模型的安装与检查（§6.3） | `connection`，`client` 记连接种类（`desktop`、`web`、`cli`），任务列表据此只给命令行发起的挂「命令行」 |
 | 对外服务 | MCP 服务的 `start_transcribe`；模型接口服务的一次请求；节点收到的远端任务 | `service` |
 | 固定流程 | 转录、翻译字幕、翻译配音、从链接导入（工具页与编辑器里的同名操作都走流程） | `pipeline` |
 

@@ -67,7 +67,7 @@ export interface TaskRow {
   pct: number | null;
   /** 卡片上的进度条：数字是确定进度，`indet` 转圈，null 不画。 */
   progress: number | 'indet' | null;
-  /** 来源 chip：智能体经工具提交的念「Agent」，别的连接念「命令行」。 */
+  /** 来源 chip：智能体经工具提交的念「Agent」，命令行连接提交的念「命令行」；App 自己（桌面端、Web）发起的不挂。 */
   chip: 'agent' | 'cli' | null;
   action: TaskAction | null;
   conversationId: Id | null;
@@ -302,7 +302,7 @@ export function jobRow(job: JobRecord, ctx: TaskContext): TaskRow {
     phase,
     pct,
     progress: running ? (pct ?? 'indet') : queued ? 'indet' : null,
-    chip: job.submitter.kind === 'agent' ? 'agent' : job.submitter.kind === 'connection' ? 'cli' : null,
+    chip: job.submitter.kind === 'agent' ? 'agent' : byCli(job) ? 'cli' : null,
     // 智能体自己翻译不给取消：取消这条记录停不下智能体，要停就停那条会话（打开会话，或停它那一行的 Agent 任务）。
     action: (queued || running) && job.kind !== 'agentTranslate' ? { type: 'cancel', jobId: job.jobId } : null,
     conversationId,
@@ -310,6 +310,14 @@ export function jobRow(job: JobRecord, ctx: TaskContext): TaskRow {
     videoId: job.videoId,
     error: jobErrorText(job.error) ?? null,
   };
+}
+
+/**
+ * 命令行（含终端 Agent）经本机连接提交的。没记连接种类的旧记录（3.21.2 及之前）不算：那时 App 自己发起的也记成同样的连接，
+ * 宁可旧的命令行任务少一个标，也不把 App 发起的念成命令行。
+ */
+export function byCli(job: JobRecord): boolean {
+  return job.submitter.kind === 'connection' && job.submitter.client === 'cli';
 }
 
 export function agentRow(task: TaskSummary, ctx: TaskContext): TaskRow {

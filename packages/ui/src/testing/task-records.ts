@@ -15,7 +15,7 @@ export function job(patch: Partial<JobRecord> & Pick<JobRecord, 'jobId'>): JobRe
     modelId: 'whisper-large-v3',
     bundleId: 'whisper-large-v3',
     inputHash: 'sha256:1',
-    submitter: { kind: 'connection', id: 'conn1' },
+    submitter: { kind: 'connection', id: 'conn1', client: 'desktop' },
     attempt: 1,
     createdAt: '2026-10-01T09:00:00Z',
     updatedAt: '2026-10-01T09:00:00Z',

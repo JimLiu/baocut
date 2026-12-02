@@ -1,5 +1,5 @@
 import { RcRecordings } from '@baocut/protocol/messages/runtime-core';
-import type { TrustedPrincipal } from '../gateway.ts';
+import { connectionSubmitter, type TrustedPrincipal } from '../gateway.ts';
 import type { RpcHandlers } from '../handlers.ts';
 import { unavailable, type RecordingService } from './recording-service.ts';
 
@@ -28,17 +28,16 @@ export function recordingMethods(recordings: () => RecordingService | null): Pic
     if (!service) throw unavailable('unsupported', RcRecordings.unsupportedPlatform());
     return service;
   };
-  const submitter = (principal: TrustedPrincipal) => ({ kind: 'connection' as const, id: principal.connectionId });
   return {
     'recordings.sources': (_p, principal) => own(principal).sources(),
     'recordings.list': (_p, principal) => ({ recordings: own(principal).list() }),
     'recordings.status': (p, principal) => ({ recording: own(principal).status(p.recordingId) }),
-    'recordings.start': async (p, principal) => ({ recording: await own(principal).start(p, submitter(principal)) }),
+    'recordings.start': async (p, principal) => ({ recording: await own(principal).start(p, connectionSubmitter(principal)) }),
     'recordings.cancel': async (p, principal) => ({ recording: await own(principal).cancel(p.recordingId) }),
     'recordings.pause': async (p, principal) => ({ recording: await own(principal).pause(p.recordingId) }),
     'recordings.resume': async (p, principal) => ({ recording: await own(principal).resume(p.recordingId) }),
     'recordings.stop': async (p, principal) => ({ recording: await own(principal).stop(p.recordingId) }),
     'recordings.discard': (p, principal) => own(principal).discard(p.recordingId),
-    'recordings.recover': async (p, principal) => ({ recording: await own(principal).recover(p.recordingId, submitter(principal)) }),
+    'recordings.recover': async (p, principal) => ({ recording: await own(principal).recover(p.recordingId, connectionSubmitter(principal)) }),
   };
 }

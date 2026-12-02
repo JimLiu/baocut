@@ -10,7 +10,7 @@ import {
 } from '@baocut/protocol';
 import { TASK_VIEW_COPY } from '../copy.ts';
 import type { ModelCategory, ModelPage } from './settings-nav.ts';
-import { clip, jobRunsOnLabel, textRequest, type TaskRow } from './task-list.ts';
+import { byCli, clip, jobRunsOnLabel, textRequest, type TaskRow } from './task-list.ts';
 import { agoLabel, formatClock } from './format.ts';
 import { zhHans } from './task-facts.zh-Hans.ts';
 import { zhHant } from './task-facts.zh-Hant.ts';
@@ -98,7 +98,7 @@ function submitterLabel(job: JobRecord): string {
     case 'agent':
       return TASK_VIEW_COPY.byAgent;
     case 'connection':
-      return TASK_VIEW_COPY.byCli;
+      return byCli(job) ? TASK_VIEW_COPY.byCli : TASK_VIEW_COPY.byApp;
     case 'node':
       return TASK_VIEW_COPY.byNode;
     default:

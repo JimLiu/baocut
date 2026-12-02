@@ -72,7 +72,7 @@ describe('jobRow', () => {
       progress: 45,
       live: true,
       action: { type: 'cancel', jobId: 'j1' },
-      chip: 'cli',
+      chip: null,
       projectId: 'p1',
     });
   });
@@ -130,10 +130,15 @@ describe('jobRow', () => {
     expect(row.action).toEqual({ type: 'cancel', jobId: 'r' });
   });
 
-  it('来源 chip：智能体 →「Agent」并指回会话；连接 →「命令行」；system 与 node 不显示', () => {
+  it('来源 chip：智能体 →「Agent」并指回会话；命令行连接 →「命令行」；App 的连接、旧记录、system 与 node 不显示', () => {
     const agent = jobRow(job({ jobId: 'j', submitter: { kind: 'agent', id: 'c2', taskId: 't9' }, videoId: null }), ctx);
     expect(agent).toMatchObject({ chip: 'agent', conversationId: 'c2', projectId: 'p1' });
-    expect(jobRow(job({ jobId: 'j', submitter: { kind: 'connection', id: 'x' } }), ctx).chip).toBe('cli');
+    expect(jobRow(job({ jobId: 'j', submitter: { kind: 'connection', id: 'x', client: 'cli' } }), ctx).chip).toBe('cli');
+    // 桌面端的导出对话框、「烘焙这些」与 Web 版发起的都是 App 自己的任务。
+    expect(jobRow(job({ jobId: 'j', submitter: { kind: 'connection', id: 'x', client: 'desktop' } }), ctx).chip).toBeNull();
+    expect(jobRow(job({ jobId: 'j', submitter: { kind: 'connection', id: 'x', client: 'web' } }), ctx).chip).toBeNull();
+    // 3.21.2 及之前没记连接种类：分不清时不挂「命令行」。
+    expect(jobRow(job({ jobId: 'j', submitter: { kind: 'connection', id: 'x' } }), ctx).chip).toBeNull();
     expect(jobRow(job({ jobId: 'j', submitter: { kind: 'system', id: 'runtime' } }), ctx).chip).toBeNull();
     expect(jobRow(job({ jobId: 'j', submitter: { kind: 'node', id: 'peer' } }), ctx).chip).toBeNull();
   });

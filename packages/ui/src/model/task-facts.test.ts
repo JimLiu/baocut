@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CapabilityNotConfiguredDetails } from '@baocut/protocol';
+import type { CapabilityNotConfiguredDetails, JobRecord } from '@baocut/protocol';
 import { job, task } from '../testing/task-records.ts';
 import { cancellationCost, fmtSize, imageRequest, jobOutputs, jobRemedy, rejectionRemedy, secs, taskFacts, took } from './task-facts.ts';
 import { agentRow, jobRow, type TaskContext } from './task-list.ts';
@@ -25,7 +25,7 @@ describe('taskFacts', () => {
     const record = job({ jobId: 'j1', startedAt: '2026-10-01T09:00:00Z' });
     expect(taskFacts(jobRow(record, ctx), { job: record }, NOW)).toEqual([
       ['类型', '转录'],
-      ['发起方', '命令行'],
+      ['发起方', 'App'],
       ['状态', '进行中'],
       ['开始于', '12 分钟前'],
       ['跑在', '本机'],
@@ -91,6 +91,15 @@ describe('taskFacts', () => {
     const speechFacts = taskFacts(jobRow(speech, ctx), { job: speech }, NOW);
     expect(speechFacts).toContainEqual(['语言', 'zh']);
     expect(speechFacts).toContainEqual(['发起方', '远端节点']);
+
+    const by = (submitter: JobRecord['submitter']) => {
+      const record = job({ jobId: 'b', submitter });
+      return taskFacts(jobRow(record, ctx), { job: record }, NOW).find(([k]) => k === '发起方')?.[1];
+    };
+    expect(by({ kind: 'connection', id: 'x', client: 'cli' })).toBe('命令行');
+    expect(by({ kind: 'connection', id: 'x', client: 'desktop' })).toBe('App');
+    expect(by({ kind: 'connection', id: 'x', client: 'web' })).toBe('App');
+    expect(by({ kind: 'connection', id: 'x' })).toBe('App');
   });
 
   it('生成文本写生成要求：第一条 user 消息，空白折成一个空格，截到 200 字（issue #125）', () => {
