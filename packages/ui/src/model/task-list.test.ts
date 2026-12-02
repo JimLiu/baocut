@@ -166,6 +166,10 @@ describe('jobRow', () => {
     expect(jobRow(job({ jobId: 'b2', kind: 'bake', videoId: 'other' }), ctx).title).toBe('烘焙代码画面');
   });
 
+  it('烘焙代码画面的「在哪」不念内部的烘焙方式（bake:auto）', () => {
+    expect(jobRow(job({ jobId: 'b3', kind: 'bake', providerId: 'local', modelId: 'bake:auto' }), ctx).where).toBe('本机');
+  });
+
   it('生成文本的标题取第一条 user 消息的前 40 字，换行折成空格；没有要求时只念种类（issue #125）', () => {
     const text = (jobId: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[]) =>
       job({

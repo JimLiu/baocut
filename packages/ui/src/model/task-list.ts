@@ -219,6 +219,8 @@ function localToolWhere(job: JobRecord): string | null {
 function jobWhere(job: JobRecord): string {
   // 智能体自己翻译：`modelId` 就是 Driver，「本机 · Codex」已经说全了。
   if (job.kind === 'agentTranslate') return runsOnLabel(job.providerId);
+  // 烘焙代码画面：`modelId` 是内部的烘焙方式（`bake:auto` / `bake:ops`），不给人看。
+  if (job.kind === 'bake') return runsOnLabel(job.providerId);
   if (job.kind === 'export' && job.export) return [shortenPath(job.export.destination.dir), runsOnLabel(job.providerId)].join(' · ');
   return localToolWhere(job) ?? [job.modelId, runsOnLabel(job.providerId)].filter(Boolean).join(' · ');
 }
