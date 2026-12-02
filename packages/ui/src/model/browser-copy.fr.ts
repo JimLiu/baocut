@@ -56,6 +56,7 @@ export const fr: BrowserMessages = {
     button: "Annoter",
     tip: "Annoter un élément · l’envoyer au chat",
     busy: "L’agent utilise cette page. Arrêtez-le pour annoter.",
+    local: "Les pages locales sont pour vous seul et ne peuvent pas être annotées",
     noPage: "Ouvrez d’abord une page",
     bar: "Cliquez sur un élément de la page pour l’ajouter au chat · Échap pour quitter",
     barCount: (n) => (n === 1 ? "1 annotation sur cette page" : `${n} annotations sur cette page`),

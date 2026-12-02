@@ -56,6 +56,7 @@ export const vi: BrowserMessages = {
     button: "Chú thích",
     tip: "Chú thích phần tử · gửi vào cuộc trò chuyện",
     busy: "Agent đang thao tác trên trang này. Dừng agent để chú thích.",
+    local: "Trang cục bộ chỉ dành cho bạn nên không thể chú thích",
     noPage: "Hãy mở một trang trước",
     bar: "Nhấp vào một phần tử trên trang để thêm vào cuộc trò chuyện · Esc để thoát",
     barCount: (n) => `Trang này có ${n} chú thích`,

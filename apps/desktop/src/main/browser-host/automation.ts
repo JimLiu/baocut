@@ -4,6 +4,7 @@ import {
   BROWSER_ACTION_KINDS,
   BROWSER_LIMITS,
   checkWebUrl,
+  isLoopbackHost,
   type BrowserAction,
   type BrowserBarrier,
   type BrowserDownloadRecord,
@@ -374,11 +375,27 @@ export class BrowserAutomation {
     return wc;
   }
 
-  /** 在这个标签的队列里做一件事；做之前确认标签还在，视图不在绘制就挪进停放窗口。 */
+  /**
+   * 本机网页只供用户使用（#146）：标签的主框架停在回环地址上（用户在这个标签里允许过本机来源）时，智能体不能读、截图或操作它，
+   * 交给了会话也一样。
+   */
+  #refuseLocal(tab: string, wc: PageContents): void {
+    let host = '';
+    try {
+      const url = new URL(wc.getURL());
+      if (url.protocol === 'http:' || url.protocol === 'https:') host = url.hostname;
+    } catch {
+      host = '';
+    }
+    if (host && isLoopbackHost(host)) throw new HostError('BROWSER_URL_BLOCKED', `Tab ${tab} shows a local page that only the user can use (loopback)`);
+  }
+
+  /** 在这个标签的队列里做一件事；做之前确认标签还在、不是本机网页，视图不在绘制就挪进停放窗口。 */
   #queued<T>(tab: string, signal: AbortSignal, task: (wc: PageContents) => Promise<T>): Promise<T> {
-    this.#page(tab);
+    this.#refuseLocal(tab, this.#page(tab));
     return this.#session(tab).queue.run(async () => {
       const wc = this.#page(tab);
+      this.#refuseLocal(tab, wc);
       this.#tabs.ensurePainting(tab);
       // 智能体开始操作这个标签：用户的选取模式结束（`agent`），徽标藏起来（不进截图、不挡点击），做完再放出来。
       await this.annotations.agentStarted(tab);

@@ -56,6 +56,7 @@ export const zhHans: BrowserMessages = {
     button: "标注",
     tip: "标注网页元素 · 发给会话",
     busy: "智能体正在操作这个页面；按「停止」后可以标注",
+    local: "本机网页仅供你使用，不能标注",
     noPage: "先打开一个网页",
     bar: "点选页面上的元素，加进对话 · Esc 退出",
     barCount: (n) => `这个页面有 ${n} 条标注`,

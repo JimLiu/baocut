@@ -770,3 +770,126 @@ describe('网页标注（§9）', () => {
     expect(sent('baocut:web-state').at(-1).child).toBeNull();
   });
 });
+
+describe('本机网页：在此标签页允许（#146）', () => {
+  let tabs: WebTabs;
+  let nextId = 100;
+  const states = () => env.owner.webContents.send.mock.calls.filter((c: any[]) => c[0] === 'baocut:web-state').map((c: any[]) => c[1]);
+  const lastState = (id: string) => states().filter((s: any) => s.id === id).at(-1);
+  const request = (wc: any, url: string, resourceType = 'script') => {
+    const callback = vi.fn();
+    env.session.webRequest.onBeforeRequest.mock.lastCall[0]({ url, webContentsId: wc.id, resourceType }, callback);
+    return !callback.mock.lastCall[0].cancel;
+  };
+  const userTab = () => {
+    const id = invoke('create'), wc = env.views.at(-1).webContents;
+    wc.id = nextId++;
+    return { id, wc };
+  };
+  beforeEach(() => {
+    tabs = installWebTabs({ appOrigins: ['http://localhost:5173'], protectedOrigins: () => ['http://127.0.0.1:7777'], parking: parkingLot().lot });
+  });
+
+  it('拦下时带上可以允许的来源；允许后只放行这个标签、这个来源的请求与 WebSocket', async () => {
+    const a = userTab(), b = userTab();
+    expect(await invoke('navigate', a.id, 'http://localhost:3000/dashboard')).toEqual({ ok: false, reason: 'loopback' });
+    expect(lastState(a.id).error).toEqual({ kind: 'blocked', reason: 'loopback', url: 'http://localhost:3000/dashboard', origin: 'http://localhost:3000' });
+    expect(request(a.wc, 'http://localhost:3000/app.js')).toBe(false);
+
+    expect(await invoke('allow-local', a.id)).toBe(true);
+    expect(a.wc.loadURL).toHaveBeenLastCalledWith('http://localhost:3000/dashboard');
+    expect(lastState(a.id)).toMatchObject({ error: null, localOrigin: 'http://localhost:3000' });
+    expect(request(a.wc, 'http://localhost:3000/app.js')).toBe(true);
+    expect(request(a.wc, 'ws://localhost:3000/live')).toBe(true);
+    expect(request(a.wc, 'http://localhost:3001/api')).toBe(false);
+    expect(request(a.wc, 'http://127.0.0.1:3000/api')).toBe(false);
+    // 别的标签、找不到标签的请求（Service Worker 等）不带许可。
+    expect(request(b.wc, 'http://localhost:3000/app.js')).toBe(false);
+    expect(request({ id: undefined }, 'http://localhost:3000/app.js')).toBe(false);
+    // 允许过的标签里直接打开同来源的地址；换端口要重新问。
+    expect(await invoke('navigate', a.id, 'http://localhost:3000/other')).toMatchObject({ ok: true });
+    expect(await invoke('navigate', a.id, 'http://localhost:3001/')).toEqual({ ok: false, reason: 'loopback' });
+    expect(lastState(a.id).error.origin).toBe('http://localhost:3001');
+  });
+
+  it('应用自己的服务不给允许：Runtime 网关按端口认，开发时的渲染服务器也算', async () => {
+    const { id } = userTab();
+    for (const url of ['http://localhost:7777/', 'http://127.0.0.1:7777/x', 'http://127.0.0.1:5173/']) {
+      expect(await invoke('navigate', id, url)).toEqual({ ok: false, reason: 'app-origin' });
+      expect(lastState(id).error.origin).toBeUndefined();
+      expect(await invoke('allow-local', id)).toBe(false);
+    }
+    // 不是拦在回环地址上时没有可允许的。
+    expect(await invoke('allow-local', id)).toBe(false);
+  });
+
+  it('主框架离开这个来源许可就没了；撤销把页面换成空白页并显示可以再允许的「被拒绝」', async () => {
+    const { id, wc } = userTab();
+    await invoke('navigate', id, 'http://localhost:3000/a');
+    await invoke('allow-local', id);
+    wc.getURL = () => 'http://localhost:3000/a';
+    wc.emit('did-navigate');
+    expect(lastState(id).localOrigin).toBe('http://localhost:3000');
+
+    send('revoke-local', id);
+    expect(wc.loadURL).toHaveBeenLastCalledWith('about:blank');
+    const blocked = { kind: 'blocked', reason: 'loopback', url: 'http://localhost:3000/a', origin: 'http://localhost:3000' };
+    expect(lastState(id)).toMatchObject({ localOrigin: null, error: blocked });
+    expect(request(wc, 'ws://localhost:3000/live')).toBe(false);
+    // 空白页提交后照旧显示「被拒绝」。
+    wc.getURL = () => 'about:blank';
+    wc.emit('did-navigate');
+    expect(lastState(id).error).toEqual(blocked);
+
+    // 再允许一次，然后点到外面的网站：许可去掉。
+    expect(await invoke('allow-local', id)).toBe(true);
+    wc.getURL = () => 'https://example.com/';
+    wc.emit('did-navigate');
+    expect(lastState(id)).toMatchObject({ localOrigin: null, error: null });
+    expect(request(wc, 'http://localhost:3000/app.js')).toBe(false);
+  });
+
+  it('后退回到本机页面（不经过 will-navigate）：没有许可就换成空白页；主框架请求被拦时也给允许', () => {
+    const { id, wc } = userTab();
+    expect(request(wc, 'http://localhost:3000/', 'mainFrame')).toBe(false);
+    expect(lastState(id).error).toMatchObject({ reason: 'loopback', origin: 'http://localhost:3000' });
+    wc.loadURL.mockClear();
+    wc.getURL = () => 'http://localhost:3000/';
+    wc.emit('did-navigate');
+    expect(wc.loadURL).toHaveBeenLastCalledWith('about:blank');
+    expect(lastState(id).error).toMatchObject({ reason: 'loopback', origin: 'http://localhost:3000' });
+    // 请求拦截拦下的（-20）不再改成「加载失败」。
+    wc.emit('did-fail-load', {}, -20, 'ERR_BLOCKED_BY_CLIENT', 'http://localhost:3000/', true);
+    expect(lastState(id).error.kind).toBe('blocked');
+  });
+
+  it('页面自己导航到别的本机来源照样拦下；智能体的标签（接过来的也算）不给允许', async () => {
+    const user = userTab();
+    const prevent = vi.fn();
+    user.wc.emit('will-navigate', { url: 'http://localhost:4000/', isMainFrame: true, preventDefault: prevent });
+    expect(prevent).toHaveBeenCalled();
+    expect(lastState(user.id).error.origin).toBe('http://localhost:4000');
+
+    const agent = tabs.create({ owner: { agent: 'c1' }, ephemeral: false });
+    expect(invoke('adopt', agent)).toBe(agent);
+    expect(await invoke('navigate', agent, 'http://localhost:3000/')).toEqual({ ok: false, reason: 'loopback' });
+    expect(lastState(agent).error).toEqual({ kind: 'blocked', reason: 'loopback', url: 'http://localhost:3000/' });
+    expect(await invoke('allow-local', agent)).toBe(false);
+  });
+
+  it('允许过的页面里点出的本机链接请界面开新标签（新标签不继承许可）；没允许过的页面不开；标注不进本机页面', async () => {
+    env.listeners.get('baocut:web-new-tab-listening')!(event(), true);
+    const { id, wc } = userTab();
+    const open = (url: string) => wc.setWindowOpenHandler.mock.lastCall[0]({ url, disposition: 'foreground-tab', features: '', frameName: '' });
+    const newTabs = () => env.owner.webContents.send.mock.calls.filter((c: unknown[]) => c[0] === 'baocut:web-new-tab');
+    expect(open('http://localhost:3000/b')).toEqual({ action: 'deny' });
+    expect(newTabs()).toEqual([]);
+    await invoke('navigate', id, 'http://localhost:3000/');
+    await invoke('allow-local', id);
+    expect(open('http://localhost:3000/b')).toEqual({ action: 'deny' });
+    expect(newTabs()).toEqual([['baocut:web-new-tab', { id, url: 'http://localhost:3000/b' }]]);
+    const fresh = userTab();
+    expect(lastState(fresh.id)?.localOrigin ?? null).toBeNull();
+    expect(request(fresh.wc, 'http://localhost:3000/b')).toBe(false);
+  });
+});

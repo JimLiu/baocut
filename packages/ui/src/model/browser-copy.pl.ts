@@ -57,6 +57,7 @@ export const pl: BrowserMessages = {
     button: "Adnotuj",
     tip: "Dodaj adnotację do elementu i wyślij do czatu",
     busy: "Agent korzysta z tej strony. Zatrzymaj go, aby dodawać adnotacje.",
+    local: "Strony lokalne są tylko dla Ciebie, więc nie można dodawać do nich adnotacji",
     noPage: "Najpierw otwórz stronę",
     bar: "Kliknij element na stronie, aby dodać go do czatu · Esc, aby wyjść",
     barCount: (n) => `Adnotacje na tej stronie: ${n}`,

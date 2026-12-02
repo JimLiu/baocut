@@ -76,6 +76,9 @@ const web: WebHost = {
     return () => void ipcRenderer.removeListener('baocut:web-note-click', handler);
   },
   childFocus: (id) => ipcRenderer.invoke('baocut:web-child-focus', id),
+  // 本机网页（#146）：在这个标签里允许、撤销一个回环来源。
+  allowLocal: (id) => ipcRenderer.invoke('baocut:web-allow-local', id),
+  revokeLocal: (id) => ipcRenderer.send('baocut:web-revoke-local', id),
 };
 
 /**

@@ -168,11 +168,14 @@ export function shareMenuItem(input: {
   view: BrowserTabView | undefined;
   url: string | undefined;
   conversationId: Id | null | undefined;
+  /** 标签在本机网页上（允许过本机来源，#146）：只供用户使用，不给「交给智能体」；已经交出去的仍可收回。 */
+  local?: boolean;
 }): { key: 'share' | 'revoke'; label: string; disabled: boolean; note?: string } | null {
   const { view, url, conversationId } = input;
   if (!conversationId || !url || url === 'about:blank') return null;
   if (view && view.owner !== 'user') return null;
+  if (view?.available && view.sharedWith.includes(conversationId)) return { key: 'revoke', label: M.revoke, disabled: false };
+  if (input.local) return null;
   if (!view || !view.available) return { key: 'share', label: M.share, disabled: true, note: M.shareUnavailable };
-  if (view.sharedWith.includes(conversationId)) return { key: 'revoke', label: M.revoke, disabled: false };
   return { key: 'share', label: M.share, disabled: false };
 }

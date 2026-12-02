@@ -101,6 +101,9 @@ describe('工具栏的「标注」', () => {
     expect(annotateButton({ supported: true, url: 'https://a.example', agentWorking: true })).toEqual({ enabled: false, tip: M.annotate.busy });
     expect(annotateButton({ supported: true, url: '', agentWorking: false })).toEqual({ enabled: false, tip: M.annotate.noPage });
     expect(annotateButton({ supported: true, url: 'https://a.example', agentWorking: false })).toEqual({ enabled: true, tip: M.annotate.tip });
+    // 本机网页只供用户使用（#146）：标注会交给智能体，所以灰掉并说明。
+    expect(annotateButton({ supported: true, url: 'http://localhost:3000/', agentWorking: false, local: true })).toEqual({ enabled: false, tip: M.annotate.local });
+    expect(annotateButton({ supported: true, url: 'http://localhost:3000/', agentWorking: true, local: true })).toEqual({ enabled: false, tip: M.annotate.local });
   });
 });
 

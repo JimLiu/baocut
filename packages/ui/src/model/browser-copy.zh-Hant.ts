@@ -56,6 +56,7 @@ export const zhHant: BrowserMessages = {
     button: "標註",
     tip: "標註網頁元素 · 傳給對話",
     busy: "智慧體正在操作這個頁面；按「停止」後可以標註",
+    local: "本機網頁僅供你使用，不能標註",
     noPage: "先開啟一個網頁",
     bar: "點選頁面上的元素，加進對話 · Esc 退出",
     barCount: (n) => `這個頁面有 ${n} 條標註`,

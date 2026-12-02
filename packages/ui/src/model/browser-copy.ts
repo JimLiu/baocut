@@ -89,6 +89,7 @@ const en = {
     button: 'Annotate',
     tip: 'Annotate an element · send to chat',
     busy: 'The agent is using this page. Stop it to annotate.',
+    local: "Local pages are only for you, so they can’t be annotated",
     noPage: 'Open a page first',
     bar: 'Click an element on the page to add it to the chat · Esc to exit',
     barCount: (n: number) => (n === 1 ? '1 annotation on this page' : `${n} annotations on this page`),

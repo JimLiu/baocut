@@ -3,16 +3,64 @@
  * 纯逻辑，不引 electron，可以单测；接 Electron 的部分在 web-tabs.ts。
  */
 
-import { checkWebUrl, isLoopbackHost } from '@baocut/protocol';
+import { checkWebUrl, isLoopbackHost, withoutCredentials, type WebBlockReason } from '@baocut/protocol';
 
 // 地址规则本身在协议包（`web-url.ts`）：智能体的 `browser_*` 工具在 Runtime 里用同一份。这里转出，网页标签与测试照旧从这里取。
 export { checkWebUrl, isLoopbackHost, type WebBlockReason, type WebUrlCheck, type WebUrlOptions } from '@baocut/protocol';
 
 /**
- * 网页分区里的每个请求（含子框架、图片、脚本、WebSocket）：网络请求按 `checkWebUrl` 判；
- * `data:`、`blob:`、`about:` 这类不出网的放行；`file:` 与其它协议一律拦下。
+ * 本机网页（#146，架构设计 §12.10）：用户在一个标签页里允许的一个本机来源。`allowed` 是这个标签页此刻允许的来源（协议、主机、端口），
+ * 没有时为 null；`protectedOrigins` 是应用自己的服务（开发时的渲染服务器、Runtime 网关）：按「回环主机 + 端口」比，
+ * `localhost:P`、`127.0.0.1:P`、`[::1]:P` 都算同一个，永远不能允许。许可只存在主进程里，网页与网址都不能声明自己被允许。
  */
-export function isRequestAllowed(raw: string, appOrigins: readonly string[] = []): boolean {
+export interface LocalAccess {
+  allowed: string | null;
+  protectedOrigins: readonly string[];
+}
+
+const NO_LOCAL: LocalAccess = { allowed: null, protectedOrigins: [] };
+
+const portOf = (url: URL): string => url.port || (url.protocol === 'https:' || url.protocol === 'wss:' ? '443' : '80');
+
+/** 这个回环地址落在应用自己的服务上（同一个端口，不管写成哪个回环主机名）。 */
+export function isProtectedLoopback(url: URL, protectedOrigins: readonly string[]): boolean {
+  if (!isLoopbackHost(url.hostname)) return false;
+  const port = portOf(url);
+  return protectedOrigins.some((raw) => {
+    try {
+      const origin = new URL(raw);
+      return isLoopbackHost(origin.hostname) && portOf(origin) === port;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * 网页标签的地址判定（带标签的本机许可）：先按 `checkWebUrl`；回环地址落在受保护的端口上是 `app-origin`；来源正是这个标签页
+ * 允许的那个时放行；否则是 `loopback`，并带上 `origin`（主进程据此给用户「在此标签页允许」，许可的范围由这里推出，不收界面传来的值）。
+ */
+export type TabUrlCheck = { ok: true; url: string } | { ok: false; reason: WebBlockReason; origin?: string };
+
+export function checkTabUrl(raw: unknown, appOrigins: readonly string[] = [], local: LocalAccess = NO_LOCAL): TabUrlCheck {
+  const check = checkWebUrl(raw, { appOrigins });
+  if (check.ok || check.reason !== 'loopback') return check;
+  const url = new URL(raw as string);
+  if (isProtectedLoopback(url, [...appOrigins, ...local.protectedOrigins])) return { ok: false, reason: 'app-origin' };
+  if (local.allowed !== null && url.origin === local.allowed) return { ok: true, url: withoutCredentials(url) };
+  return { ok: false, reason: 'loopback', origin: url.origin };
+}
+
+/** WebSocket 地址对应的 http 来源：`ws` 对 `http`、`wss` 对 `https`，主机与端口不变（传输安全级别要一致）。 */
+function socketOrigin(url: URL): string {
+  return `${url.protocol === 'wss:' ? 'https:' : 'http:'}//${url.host}`;
+}
+
+/**
+ * 网页分区里的每个请求（含子框架、图片、脚本、WebSocket）：网络请求按 `checkTabUrl` 判（`local` 是发起请求的标签页的本机许可，
+ * 找不到标签的请求不带许可）；`data:`、`blob:`、`about:` 这类不出网的放行；`file:` 与其它协议一律拦下。
+ */
+export function isRequestAllowed(raw: string, appOrigins: readonly string[] = [], local: LocalAccess = NO_LOCAL): boolean {
   let url: URL;
   try {
     url = new URL(raw);
@@ -22,10 +70,15 @@ export function isRequestAllowed(raw: string, appOrigins: readonly string[] = []
   switch (url.protocol) {
     case 'http:':
     case 'https:':
-      return checkWebUrl(raw, { appOrigins }).ok;
+      return checkTabUrl(raw, appOrigins, local).ok;
     case 'ws:':
-    case 'wss:':
-      return !isLoopbackHost(url.hostname) && !appOrigins.includes(url.origin.replace(/^ws/, 'http'));
+    case 'wss:': {
+      const origin = socketOrigin(url);
+      if (appOrigins.includes(origin)) return false;
+      if (!isLoopbackHost(url.hostname)) return true;
+      if (isProtectedLoopback(url, [...appOrigins, ...local.protectedOrigins])) return false;
+      return local.allowed !== null && origin === local.allowed;
+    }
     case 'data:':
     case 'blob:':
     case 'about:':

@@ -56,6 +56,7 @@ export const tr: BrowserMessages = {
     button: "Not ekle",
     tip: "Öğeye not ekle · sohbete gönder",
     busy: "Ajan bu sayfada çalışıyor. Not eklemek için durdurun.",
+    local: "Yerel sayfalar yalnızca sizin içindir, bu yüzden not eklenemez",
     noPage: "Önce bir sayfa açın",
     bar: "Sohbete eklemek için sayfada bir öğeye tıklayın · Çıkmak için Esc",
     barCount: (n) => `Bu sayfada ${n} not`,

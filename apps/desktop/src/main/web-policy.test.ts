@@ -4,9 +4,11 @@ import {
   childWindowTitle,
   popupKind,
   browserUserAgent,
+  checkTabUrl,
   checkWebUrl,
   clampZoom,
   isLoopbackHost,
+  isProtectedLoopback,
   isRequestAllowed,
   isWebTabId,
   parseBounds,
@@ -69,6 +71,43 @@ describe('网页标签的地址规则', () => {
     expect(isRequestAllowed('file:///Users/me/secret.txt')).toBe(false);
     expect(isRequestAllowed('devtools://devtools/x')).toBe(false);
     expect(isRequestAllowed('garbage')).toBe(false);
+  });
+
+  it('本机网页（#146）：只放行这个标签页允许的那个来源；应用自己的端口不论写成哪个回环主机名都不能允许', () => {
+    const local = { allowed: 'http://localhost:3000', protectedOrigins: ['http://127.0.0.1:7777'] };
+    expect(checkTabUrl('http://localhost:3000/dashboard?x=1', [], local)).toEqual({ ok: true, url: 'http://localhost:3000/dashboard?x=1' });
+    expect(checkTabUrl('http://user:pw@localhost:3000/', [], local)).toEqual({ ok: true, url: 'http://localhost:3000/' });
+    // 同主机不同端口、同端口不同回环写法、换协议：都是另一个来源，要重新问。
+    expect(checkTabUrl('http://localhost:3001/', [], local)).toEqual({ ok: false, reason: 'loopback', origin: 'http://localhost:3001' });
+    expect(checkTabUrl('http://127.0.0.1:3000/', [], local)).toEqual({ ok: false, reason: 'loopback', origin: 'http://127.0.0.1:3000' });
+    expect(checkTabUrl('https://localhost:3000/', [], local)).toEqual({ ok: false, reason: 'loopback', origin: 'https://localhost:3000' });
+    expect(checkTabUrl('http://localhost:3000/')).toEqual({ ok: false, reason: 'loopback', origin: 'http://localhost:3000' });
+    // 受保护的服务：Runtime 网关与开发时的渲染服务器，按端口认，许可写的就是它也不放行。
+    for (const raw of ['http://127.0.0.1:7777/', 'http://localhost:7777/x', 'http://[::1]:7777/']) {
+      expect(checkTabUrl(raw, [], { ...local, allowed: new URL(raw).origin })).toEqual({ ok: false, reason: 'app-origin' });
+    }
+    expect(checkTabUrl('http://127.0.0.1:5173/', ['http://localhost:5173'], local)).toEqual({ ok: false, reason: 'app-origin' });
+    expect(isProtectedLoopback(new URL('http://localhost/'), ['http://127.0.0.1:80'])).toBe(true);
+    expect(isProtectedLoopback(new URL('http://localhost:8000/'), ['http://127.0.0.1:80'])).toBe(false);
+    expect(isProtectedLoopback(new URL('http://example.com:7777/'), ['http://127.0.0.1:7777'])).toBe(false);
+    // 不是回环的地址照常判，与许可无关。
+    expect(checkTabUrl('file:///etc/passwd', [], local)).toEqual({ ok: false, reason: 'scheme' });
+    expect(checkTabUrl('https://example.com/', [], local)).toEqual({ ok: true, url: 'https://example.com/' });
+  });
+
+  it('本机网页的请求：子资源与同来源的 WebSocket 放行（ws 对 http、wss 对 https）；别的端口、受保护端口与没有许可的标签拦下', () => {
+    const local = { allowed: 'http://localhost:3000', protectedOrigins: ['http://127.0.0.1:7777'] };
+    expect(isRequestAllowed('http://localhost:3000/app.js', [], local)).toBe(true);
+    expect(isRequestAllowed('ws://localhost:3000/hmr', [], local)).toBe(true);
+    expect(isRequestAllowed('wss://localhost:3000/hmr', [], local)).toBe(false);
+    expect(isRequestAllowed('ws://127.0.0.1:3000/', [], local)).toBe(false);
+    expect(isRequestAllowed('http://localhost:3001/api', [], local)).toBe(false);
+    expect(isRequestAllowed('ws://localhost:7777/', [], { ...local, allowed: 'http://localhost:7777' })).toBe(false);
+    expect(isRequestAllowed('http://localhost:7777/', [], { ...local, allowed: 'http://localhost:7777' })).toBe(false);
+    expect(isRequestAllowed('http://localhost:3000/app.js')).toBe(false);
+    expect(isRequestAllowed('ws://localhost:3000/')).toBe(false);
+    expect(isRequestAllowed('wss://localhost/', [], { allowed: 'https://localhost', protectedOrigins: [] })).toBe(true);
+    expect(isRequestAllowed('wss://example.com/socket', [], local)).toBe(true);
   });
 });
 

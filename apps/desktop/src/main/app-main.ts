@@ -367,6 +367,8 @@ export function startDesktopApp(): void {
   let configuredDownloadsDir: string | null = null;
   const webTabs = installWebTabs({
     appOrigins: webOrigins,
+    // Runtime 网关（`ws://127.0.0.1:<端口>`）：用户也不能在网页标签里允许它的端口（#146）。Runtime 重启后端口会变，每次现取。
+    protectedOrigins: () => (runtimeEndpoint ? [runtimeEndpoint.replace(/^ws(s?):/, 'http$1:')] : []),
     downloadsDirectory: () => configuredDownloadsDir ?? systemDownloadsDir(),
     agentDownloadsRoot: path.join(app.getPath('userData'), 'browser-downloads'),
   });

@@ -336,6 +336,14 @@ export interface WebHost {
   noteReveal?(id: string, noteId: string): Promise<boolean>;
   /** 用户在页面上点了标注的徽标：带一张那一刻的整页截图和元素位置。只发给显示这个标签的窗口；返回取消订阅。 */
   onNoteClick?(listener: (event: WebNoteClickEvent) => void): () => void;
+  /**
+   * 本机网页（#146）：标签此刻拦在一个可以允许的回环来源上（`error.origin`）时，在这个标签里允许这个来源并打开被拦下的地址。
+   * 允许的范围由宿主记下的那个来源决定；只在这个标签、只到它离开这个来源、撤销或关掉为止；智能体不能读、不能操作这个标签。
+   * 不能允许时交回 false。
+   */
+  allowLocal?(id: string): Promise<boolean>;
+  /** 撤销这个标签的本机许可：页面换成空白页，显示「被拒绝」（可以再允许）。 */
+  revokeLocal?(id: string): void;
   /** 把标签开着的登录子窗口（`WebTabState.child`）显示出来并给它焦点。是用户点的，所以要抢焦点；没有子窗口时什么都不做。 */
   childFocus?(id: string): Promise<void>;
 }
@@ -395,7 +403,11 @@ export type WebBlockReason = 'invalid' | 'scheme' | 'loopback' | 'app-origin';
 export type WebNavigateResult = { ok: true; url: string } | { ok: false; reason: WebBlockReason };
 
 export type WebTabError =
-  | { kind: 'blocked'; reason: WebBlockReason; url: string }
+  /**
+   * `origin`：拦下的是本机回环来源，且用户可以在这个标签里允许它（用户开的标签，不是应用自己的服务，#146）。界面据此给
+   * 「在此标签页允许」（`allowLocal`）；没有时只能交给系统浏览器。
+   */
+  | { kind: 'blocked'; reason: WebBlockReason; url: string; origin?: string }
   | { kind: 'failed'; code: number; description: string; url: string }
   | { kind: 'crashed' };
 
@@ -411,6 +423,8 @@ export interface WebTabState {
   notice?: WebTabNotice | null;
   /** 在选取模式里（`pickStart` 到 `ended`）。 */
   picking?: boolean;
+  /** 用户在这个标签里允许的本机来源（`allowLocal`，#146）；没有时为 null 或不带。 */
+  localOrigin?: string | null;
   /** 页面开着的登录子窗口（内置浏览器设计 §7）：`host` 是它此刻的主机名，跟着它换页；关掉后是 null。`childFocus` 把它叫到前面。 */
   child?: { host: string } | null;
 }

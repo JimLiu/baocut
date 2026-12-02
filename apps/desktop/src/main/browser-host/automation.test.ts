@@ -148,6 +148,21 @@ describe('BrowserAutomation read', () => {
     expect(out.result).toMatchObject({ barrier: 'crashed', text: '' });
   });
 
+  it('refuses a tab that shows a local page the user allowed, even a user tab shared with it (#146)', async () => {
+    const { tabs, automation, signal } = setup();
+    const id = tabs.add('user');
+    const page = tabs.page(id);
+    page.scripts = { text: () => 'Secret dashboard' };
+    for (const url of ['http://localhost:3000/', 'http://127.0.0.1:8080/x', 'http://[::1]:5000/']) {
+      page.url = url;
+      for (const op of ['read', 'snapshot', 'screenshot'] as const) {
+        expect(await automation.handle(req(op, { tab: id }), signal)).toEqual({ error: { code: 'BROWSER_URL_BLOCKED', message: expect.stringContaining('loopback') } });
+      }
+    }
+    page.url = 'https://example.com/';
+    expect(await automation.handle(req('read', { tab: id }), signal)).toMatchObject({ result: { text: 'Secret dashboard' } });
+  });
+
   it('fails with TAB_NOT_FOUND for an unknown tab', async () => {
     const { automation, signal } = setup();
     const out = await automation.handle(req('read', { tab: 'web_9_none' }), signal);

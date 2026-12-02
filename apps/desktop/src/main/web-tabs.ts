@@ -21,14 +21,19 @@ import type { TabAnnotations } from './browser-host/picker.ts';
 import { NOTE_LIMITS, parseNotes } from './browser-host/annotate.ts';
 import type { HostBridge } from '@baocut/ui';
 import { M } from './main-copy.ts';
-import { OpenThrottle, browserUserAgent, checkWebUrl, childWindowTitle, clampZoom, isRequestAllowed, isWebTabId, parseBounds, parseDeviceSize, parseFindRequest, nativeWebShortcut, popupKind } from './web-policy.ts';
+import { OpenThrottle, browserUserAgent, checkTabUrl, checkWebUrl, childWindowTitle, clampZoom, isLoopbackHost, isRequestAllowed, isWebTabId, parseBounds, parseDeviceSize, parseFindRequest, nativeWebShortcut, popupKind, type LocalAccess, type TabUrlCheck } from './web-policy.ts';
 
 /**
  * 网页标签的宿主一侧（架构设计 §12.10）。
  *
  * 每个标签一个 WebContentsView：独立的 `persist:web` 分区，沙箱、上下文隔离、没有 Node、没有预加载脚本，网页拿不到任何 BaoCut
- * 能力。只允许 http/https；回环地址、`file:` 与应用自己的页面一律拒绝（导航前拦一次，分区的每个请求再拦一次）。权限请求一律拒绝
+ * 能力。只允许 http/https；回环地址、`file:` 与应用自己的页面默认拒绝（导航前拦一次，分区的每个请求按发起它的标签再拦一次）。权限请求一律拒绝
  * 并提示。网页标签都关掉 `focusOnNavigation`（页面加载不抢走应用里的键盘焦点）与后台节流。
+ *
+ * 本机网页（#146）：用户开的标签被拦在一个回环来源上时，界面可以请主进程「在此标签页允许」（`baocut:web-allow-local`）。许可只记在
+ * 这个标签上（`localOrigin`，一个来源：协议、主机、端口），范围由主进程从被拦下的地址推出；同一来源换路径保留，主框架离开这个来源、
+ * 撤销（`baocut:web-revoke-local`）、关掉标签就没了；新标签、子窗口、智能体与临时标签都不继承。应用自己的服务（`protectedOrigins`）
+ * 不能允许。撤销时把页面换成空白页，正在连着的 WebSocket 随文档一起断。浏览器宿主不读、不操作停在回环地址上的标签。
  *
  * 页面想另开窗口（§7）：普通链接请界面开成新的网页标签（`baocut:web-new-tab`，界面没挂监听时提示「拦下了弹窗」）；带窗口特性、
  * 命名目标或表单提交的（第三方登录）开成一个子窗口，与标签同分区、同沙箱。下载（§7）不交给系统浏览器：用户点的存进用户的下载
@@ -87,6 +92,10 @@ interface Tab {
   find: { query: string; active: number; matches: number };
   findRequest: number;
   notice: Notice | null;
+  /** 用户在这个标签里允许的本机来源（#146）；没有时为 null。 */
+  localOrigin: string | null;
+  /** 撤销或拦下时正在把页面换成空白页：空白页提交后显示的状态。 */
+  unloadError: WebTabState['error'];
   /** 页面开出的子窗口（第三方登录的小窗口，§7）：一个标签同时只有一个。 */
   child: BrowserWindow | null;
   /** 子窗口要打开的地址（它还没导航时用来报主机名）。 */
@@ -96,6 +105,10 @@ interface Tab {
 export interface WebTabsOptions {
   /** 应用自己的来源（开发时的渲染服务器）；网页标签不许打开。 */
   appOrigins: readonly string[];
+  /**
+   * 应用自己在本机开的服务（Runtime 网关等，#146）：用户也不能在网页标签里允许它们。会随 Runtime 重启变，每次判定时现取。
+   */
+  protectedOrigins?: () => readonly string[];
   /** 停放窗口；测试里换成假的。 */
   parking?: ParkingLot;
   /** 子窗口建好就显示（默认）；真实 Electron 的测试设成假，窗口不出现在用户面前。 */
@@ -134,6 +147,7 @@ const hostOf = (url: string): string => {
  */
 export class WebTabs implements TabHost {
   readonly #appOrigins: readonly string[];
+  readonly #protectedOrigins: () => readonly string[];
   readonly parking: ParkingLot;
   readonly #tabs = new Map<string, Tab>();
   readonly #watchedWindows = new WeakSet<BrowserWindow>();
@@ -164,6 +178,7 @@ export class WebTabs implements TabHost {
 
   constructor(options: WebTabsOptions) {
     this.#appOrigins = options.appOrigins;
+    this.#protectedOrigins = options.protectedOrigins ?? (() => []);
     this.parking = options.parking ?? new ParkingLot();
     this.#showChildWindows = options.showChildWindows ?? true;
     this.#downloadsDirectory = options.downloadsDirectory ?? (() => path.join(os.homedir(), 'Downloads'));
@@ -393,10 +408,59 @@ export class WebTabs implements TabHost {
     ses.setPermissionCheckHandler(() => false);
     ses.setDevicePermissionHandler(() => false);
     ses.on('will-download', (event, item, wc) => this.#onDownload(event, item, wc));
-    // 不带过滤条件：每个请求自己判，挡住网页里对本机服务（包括 Runtime 网关）的子资源与 WebSocket 请求。
-    ses.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !isRequestAllowed(details.url, appOrigins) }));
+    // 不带过滤条件：每个请求自己判，挡住网页里对本机服务（包括 Runtime 网关）的子资源与 WebSocket 请求。本机许可按发起请求的标签
+    // 页（主视图，不含子窗口）判；找不到标签的（Service Worker 等）不带许可。主框架被拦在回环地址上（后退、前进、重新加载不经过
+    // `will-navigate`）时，标签显示「被拒绝」，用户可以在那里允许。
+    ses.webRequest.onBeforeRequest((details, callback) => {
+      const tab = details.webContentsId === undefined ? undefined : this.#byViewId(details.webContentsId);
+      const allowed = isRequestAllowed(details.url, appOrigins, this.#localAccess(tab));
+      callback({ cancel: !allowed });
+      if (!allowed && tab && details.resourceType === 'mainFrame') {
+        const check = this.#check(tab, details.url);
+        if (!check.ok) this.#blocked(tab, check, details.url);
+      }
+    });
     ses.setUserAgent(browserUserAgent(ses.getUserAgent()));
     return ses;
+  }
+
+  /** 主视图是这个 webContents 的标签（子窗口不算：子窗口不带本机许可）。 */
+  #byViewId(id: number): Tab | undefined {
+    for (const tab of this.#tabs.values()) if (!tab.view.webContents.isDestroyed() && tab.view.webContents.id === id) return tab;
+    return undefined;
+  }
+
+  /** 标签此刻的本机许可；受保护的来源每次现取（Runtime 重启后端口会变）。 */
+  #localAccess(tab: Tab | undefined): LocalAccess {
+    return { allowed: tab?.localOrigin ?? null, protectedOrigins: this.#protectedOrigins() };
+  }
+
+  /** 这个标签能不能打开这个地址（带它的本机许可）。 */
+  #check(tab: Tab, url: unknown): TabUrlCheck {
+    return checkTabUrl(url, this.#appOrigins, this.#localAccess(tab));
+  }
+
+  /** 用户能在这个标签里允许本机来源：用户开的、不是临时或匿名的。 */
+  #canAllowLocal(tab: Tab): boolean {
+    return tab.owner === 'user' && !tab.ephemeral && !tab.anonymous;
+  }
+
+  /** 推一条「被拒绝」：回环来源在用户能允许时带上 `origin`，界面据此给「在此标签页允许」。 */
+  #blocked(tab: Tab, check: Extract<TabUrlCheck, { ok: false }>, url: string): void {
+    const origin = check.reason === 'loopback' && check.origin && this.#canAllowLocal(tab) ? check.origin : undefined;
+    tab.error = { kind: 'blocked', reason: check.reason, url: clip(url, 2048), ...(origin ? { origin } : {}) };
+    this.#emit(tab);
+  }
+
+  /**
+   * 把页面换成空白页（撤销本机许可、主框架停在没有许可的回环地址上）：文档卸掉，它连着的 WebSocket 一起断。空白页提交后显示 `error`。
+   */
+  #unload(tab: Tab, error: WebTabState['error']): void {
+    tab.localOrigin = null;
+    tab.unloadError = error;
+    tab.error = error;
+    this.#emit(tab);
+    tab.view.webContents.loadURL('about:blank').catch(() => {});
   }
 
   /** 页面所在的标签；子窗口里的页面算开它的那个标签。 */
@@ -421,6 +485,7 @@ export class WebTabs implements TabHost {
       error: tab.error,
       find: tab.find,
       notice: tab.notice,
+      localOrigin: tab.localOrigin,
       picking: this.#annotations?.picking(tab.id) ?? false,
       child: tab.child && !tab.child.isDestroyed() ? { host: hostOf(tab.child.webContents.getURL() || tab.childUrl) } : null,
     };
@@ -455,7 +520,8 @@ export class WebTabs implements TabHost {
    */
   #onDownload(event: Electron.Event, item: DownloadItem, wc: WebContents): void {
     const tab = this.#byContents(wc);
-    const target = checkWebUrl(item.getURL(), { appOrigins: this.#appOrigins });
+    // 本机许可只给标签的主视图：子窗口里的下载不带。
+    const target = tab && wc === tab.view.webContents ? this.#check(tab, item.getURL()) : checkWebUrl(item.getURL(), { appOrigins: this.#appOrigins });
     const filename = safeDownloadName(item.getFilename());
     const run = new AgentDownload(item, filename, clip(target.ok ? target.url : item.getURL(), 8192), this.#agentDownloads);
     const claimed = Boolean(tab && wc === tab.view.webContents && [...this.#downloadListeners].some((listener) => listener(tab.id, run)));
@@ -667,6 +733,8 @@ export class WebTabs implements TabHost {
       find: { query: '', active: 0, matches: 0 },
       findRequest: 0,
       notice: null,
+      localOrigin: null,
+      unloadError: null,
       child: null,
       childUrl: '',
     };
@@ -681,7 +749,16 @@ export class WebTabs implements TabHost {
     // 带窗口特性、命名目标或表单提交的（第三方登录）开成一个子窗口。地址不过规则的什么都不开；弹得太密的拦下并提示。
     wc.setWindowOpenHandler((details) => {
       const target = checkWebUrl(details.url, { appOrigins });
-      if (!target.ok) return { action: 'deny' };
+      if (!target.ok) {
+        // 允许过本机来源的页面里点出来的本机链接：请界面开成新标签（新标签不继承许可，在那里重新询问）。别的不开。
+        const local = target.reason === 'loopback' && tab.localOrigin !== null && !tab.ephemeral && popupKind(details) === 'tab';
+        const win = tab.window;
+        if (local && win && !win.isDestroyed() && this.#newTabWindows.has(win.webContents) && this.#popups.allow(tab.id, Date.now())) {
+          const url = checkWebUrl(details.url, { appOrigins, allowLoopback: true });
+          if (url.ok) win.webContents.send('baocut:web-new-tab', { id: tab.id, url: url.url });
+        }
+        return { action: 'deny' };
+      }
       if ([...this.#popupListeners].some((listener) => listener(tab.id, target.url))) return { action: 'deny' };
       // 临时标签（含匿名的）不显示给用户：不开、不提示。
       if (tab.ephemeral) return { action: 'deny' };
@@ -726,11 +803,10 @@ export class WebTabs implements TabHost {
     // 网页自己发起的导航与重定向：主框架按规则判，拒绝时停下并推一条「被拒绝」状态。子框架交给请求拦截。
     const guard = (details: Electron.Event<{ url: string; isMainFrame: boolean }>): void => {
       if (!details.isMainFrame) return;
-      const check = checkWebUrl(details.url, { appOrigins });
+      const check = this.#check(tab, details.url);
       if (check.ok) return;
       details.preventDefault();
-      tab.error = { kind: 'blocked', reason: check.reason, url: details.url };
-      this.#emit(tab);
+      this.#blocked(tab, check, details.url);
     };
     wc.on('will-navigate', (details) => guard(details));
     wc.on('will-redirect', (details) => guard(details));
@@ -778,12 +854,29 @@ export class WebTabs implements TabHost {
     wc.on('did-start-loading', () => this.#emit(tab));
     wc.on('did-stop-loading', () => this.#emit(tab));
     wc.on('did-navigate', () => {
+      // 本机许可（#146）：主框架换到别的来源就没了；停在回环地址上却没有这个来源的许可（缓存里恢复的页面等绕过了请求拦截）时，换成空白页。
+      const committed = wc.getURL();
+      let loopback: URL | null = null;
+      try {
+        const url = new URL(committed);
+        if ((url.protocol === 'http:' || url.protocol === 'https:') && isLoopbackHost(url.hostname)) loopback = url;
+      } catch {
+        loopback = null;
+      }
+      if (loopback) {
+        const check = this.#check(tab, committed);
+        if (!check.ok) {
+          this.#unload(tab, { kind: 'blocked', reason: check.reason, url: clip(committed, 2048), ...(check.reason === 'loopback' && check.origin && this.#canAllowLocal(tab) ? { origin: check.origin } : {}) });
+          return;
+        }
+      } else tab.localOrigin = null;
       // 缩放按来源记在分区里：换了站点要把这个标签的缩放重新放上去。
       wc.setZoomFactor(tab.zoom / 100);
       this.#applyDevice(tab);
       tab.findRequest = 0;
       tab.find = { query: '', active: 0, matches: 0 };
-      tab.error = null;
+      tab.error = tab.unloadError;
+      tab.unloadError = null;
       this.#emit(tab);
     });
     wc.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
@@ -793,8 +886,9 @@ export class WebTabs implements TabHost {
     });
     wc.on('page-title-updated', () => this.#emit(tab));
     wc.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
-      // -3（ERR_ABORTED）是停止、被拦下或换了导航，不算失败。
+      // -3（ERR_ABORTED）是停止、被拦下或换了导航，不算失败；-20（ERR_BLOCKED_BY_CLIENT）是请求拦截拦下的，已经推过「被拒绝」。
       if (!isMainFrame || code === -3) return;
+      if (code === -20 && tab.error?.kind === 'blocked') return;
       tab.error = { kind: 'failed', code, description, url };
       this.#emit(tab);
     });
@@ -882,12 +976,11 @@ export class WebTabs implements TabHost {
     ipcMain.handle('baocut:web-navigate', (event, id: unknown, url: unknown) => {
       const tab = this.#tabOf(event, id);
       if (!tab) throw new Error(M.webTabMissing);
-      // 主进程的 loadURL 不经过 will-navigate：这里是唯一一道门。
-      const check = checkWebUrl(url, { appOrigins });
+      // 主进程的 loadURL 不经过 will-navigate：这里是一道门，分区的请求拦截是另一道。
+      const check = this.#check(tab, url);
       if (!check.ok) {
-        tab.error = { kind: 'blocked', reason: check.reason, url: typeof url === 'string' ? url.slice(0, 2048) : '' };
-        this.#emit(tab);
-        return check;
+        this.#blocked(tab, check, typeof url === 'string' ? url : '');
+        return { ok: false, reason: check.reason };
       }
       tab.error = null;
       // 失败由 did-fail-load 报给界面；这里不再抛。
@@ -901,6 +994,37 @@ export class WebTabs implements TabHost {
         if (tab) act(tab, value);
       });
     };
+
+    // 本机网页（#146）：用户在「被拒绝」里点了「在此标签页允许」。只认用户开的、不是临时或匿名的标签，且它此刻正拦在一个可以允许的
+    // 回环来源上；允许的来源取主进程记下的那个，不收界面传来的值。允许后打开被拦下的地址。
+    ipcMain.handle('baocut:web-allow-local', (event, id: unknown) => {
+      const tab = this.#tabOf(event, id);
+      if (!tab) throw new Error(M.webTabMissing);
+      const error = tab.error;
+      if (!this.#canAllowLocal(tab) || error?.kind !== 'blocked' || error.reason !== 'loopback' || !error.origin) return false;
+      const check = checkTabUrl(error.url, appOrigins, { allowed: error.origin, protectedOrigins: this.#protectedOrigins() });
+      if (!check.ok) return false;
+      tab.localOrigin = error.origin;
+      tab.error = null;
+      tab.unloadError = null;
+      this.#emit(tab);
+      tab.view.webContents.loadURL(check.url).catch(() => {});
+      return true;
+    });
+    // 撤销允许：页面换成空白页，显示「被拒绝」（可以再允许）。
+    onTab('baocut:web-revoke-local', (tab) => {
+      const origin = tab.localOrigin;
+      if (!origin) return;
+      const url = tab.view.webContents.getURL();
+      const onOrigin = (() => {
+        try {
+          return new URL(url).origin === origin;
+        } catch {
+          return false;
+        }
+      })();
+      this.#unload(tab, { kind: 'blocked', reason: 'loopback', url: clip(onOrigin ? url : `${origin}/`, 2048), origin });
+    });
 
     onTab('baocut:web-back', (tab) => { if (tab.view.webContents.navigationHistory.canGoBack()) tab.view.webContents.navigationHistory.goBack(); });
     onTab('baocut:web-forward', (tab) => { if (tab.view.webContents.navigationHistory.canGoForward()) tab.view.webContents.navigationHistory.goForward(); });
@@ -1000,7 +1124,8 @@ export class WebTabs implements TabHost {
       const { tab, annotations } = annotated(event, id);
       const win = tab.window;
       const shown = !tab.parked && tab.visible && win !== null && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
-      if (!shown || tab.ephemeral || tab.anonymous || tab.crashed || !tab.ready) throw new Error(M.webPickUnavailable);
+      // 本机网页只供用户使用（#146）：不标注，标注会交给智能体。
+      if (!shown || tab.ephemeral || tab.anonymous || tab.crashed || !tab.ready || tab.localOrigin !== null) throw new Error(M.webPickUnavailable);
       try {
         await annotations.pickStart(tab.id);
       } catch {

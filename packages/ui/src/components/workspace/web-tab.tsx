@@ -29,9 +29,10 @@ import Folder from '@react-spectrum/s2/icons/Folder';
 import Comment from '@react-spectrum/s2/icons/Comment';
 import Download from '@react-spectrum/s2/icons/Download';
 import User from '@react-spectrum/s2/icons/User';
+import Lock from '@react-spectrum/s2/icons/Lock';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { Focusable, useFocusRing } from 'react-aria';
-import { getLocale, newId, type Id } from '@baocut/protocol';
+import { getLocale, isLoopbackHost, newId, type Id } from '@baocut/protocol';
 import { WEB_TAB_COPY as COPY } from '../../copy.ts';
 import type { WebHost, WebPick, WebTabError, WebTabState } from '../../host.ts';
 import { DEVICE_PRESETS, deviceFrame, type DeviceSize, WEB_SLOW_MS, WEB_ZOOM_STEPS, displayUrl, resolveAddress, webShortcut, zoomStep } from '../../model/web-address.ts';
@@ -395,7 +396,7 @@ function StartBlock({
 }: {
   title: string;
   body: string[];
-  actions: { label: string; onPress: () => void }[];
+  actions: { label: string; onPress: () => void; accent?: boolean }[];
   nested?: boolean;
 }) {
   return (
@@ -409,11 +410,17 @@ function StartBlock({
       ))}
       {actions.length ? (
         <div className={startActions}>
-          {actions.map((action) => (
-            <ActionButton key={action.label} onPress={action.onPress}>
-              {action.label}
-            </ActionButton>
-          ))}
+          {actions.map((action) =>
+            action.accent ? (
+              <Button key={action.label} variant="accent" onPress={action.onPress}>
+                {action.label}
+              </Button>
+            ) : (
+              <ActionButton key={action.label} onPress={action.onPress}>
+                {action.label}
+              </ActionButton>
+            ),
+          )}
         </div>
       ) : null}
     </div>
@@ -452,6 +459,18 @@ function IconButton({ label, isDisabled, onPress, children }: { label: string; i
 
 const errorKey = (error: WebTabError | null | undefined) => (error ? JSON.stringify(error) : '');
 const isWebUrl = (url: string | undefined): url is string => !!url && /^https?:/i.test(url);
+
+/** 网址在本机回环地址上（#146 本机网页）。 */
+const isLocalUrl = (url: string | undefined): boolean => {
+  if (!isWebUrl(url)) return false;
+  try {
+    return isLoopbackHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+};
+
+type LocalPrompt = 'allow' | 'shared' | 'agent' | null;
 
 type Mode = { kind: 'page' } | { kind: 'start' } | { kind: 'stopped' } | { kind: 'error'; error: WebTabError };
 
@@ -743,7 +762,10 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
   };
 
   // 「交给智能体」/「收回」（docs/design/browser §4）：只对用户开的、有网址的标签，交给这个功能区的会话。
-  const share = shareMenuItem({ view: browserTab, url: isWebUrl(currentUrl) ? currentUrl : undefined, conversationId });
+  // 本机网页（#146）：这个标签允许过本机来源、或正停在一个本机地址上。只供用户使用：不交给智能体、不标注。
+  const localOrigin = page?.localOrigin ?? null;
+  const localPage = !!localOrigin || isLocalUrl(currentUrl);
+  const share = shareMenuItem({ view: browserTab, url: isWebUrl(currentUrl) ? currentUrl : undefined, conversationId, local: localPage });
   const toggleShare = () => {
     if (!share || share.disabled || !viewId || !conversationId) return;
     const revoke = share.key === 'revoke';
@@ -754,6 +776,23 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
   };
 
   // 地址栏下面的提示条（docs/design/browser §9）：「停止」或「我来操作」接管、「交还给智能体」。失败时只提示，状态照 `browser` 主题。
+  // 拦在本机地址上时给用户的选择（#146）：智能体的标签只能由用户另开；交给了智能体的先收回；宿主给了 `origin` 的可以在此标签页允许。
+  const blockedLocal = page?.error?.kind === 'blocked' && page.error.reason === 'loopback' ? page.error : null;
+  const localPrompt: LocalPrompt = !blockedLocal
+    ? null
+    : agentTab
+      ? 'agent'
+      : (browserTab?.sharedWith.length ?? 0) > 0
+        ? 'shared'
+        : blockedLocal.origin && web.allowLocal
+          ? 'allow'
+          : null;
+  const allowLocal = () => {
+    if (!viewId || !web.allowLocal) return;
+    const failed = () => ToastQueue.negative(COPY.allowLocalFailed, { timeout: 5000 });
+    web.allowLocal(viewId).then((ok) => !ok && failed(), failed);
+  };
+
   const strip = browserStrip(browserTab);
   const [controlPending, setControlPending] = useState(false);
   const toggleControl = () => {
@@ -769,7 +808,7 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
   // 网页标注（产品设计 §3.3、§3.2.3「网页标注」，docs/design/browser §9）：宿主没有选取能力（旧宿主、Web 端）时整个不出现。
   const notes = useDraftWebNoteList(book);
   const pickable = !!(book && web.pickStart && web.pickStop && web.onPick);
-  const annotate = annotateButton({ supported: pickable, url: currentUrl, agentWorking: strip?.action === 'stop' });
+  const annotate = annotateButton({ supported: pickable, url: currentUrl, agentWorking: strip?.action === 'stop', local: localPage });
   const picking = !!page?.picking;
   const togglePick = (on: boolean) => {
     if (!viewId) return;
@@ -1007,6 +1046,16 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
           </ActionButton>
         </div>
       ) : null}
+      {localOrigin && viewId ? (
+        // 本机网页（#146）：允许着的来源一直显示，随时可以撤销。
+        <div className={loadingRow} role="status">
+          <Lock styles={noticeIcon} />
+          <span className={noticeText}>{COPY.localBanner(localOrigin)}</span>
+          <ActionButton size="S" onPress={() => web.revokeLocal?.(viewId)}>
+            {COPY.revokeLocal}
+          </ActionButton>
+        </div>
+      ) : null}
       {invalid ? (
         <p className={invalidNote} role="alert">
           {COPY.invalid}
@@ -1052,13 +1101,15 @@ function WebView({ item, active, visible = true, onUrlChange, onTitleChange, con
                 setAddress(page?.url ?? '');
               }}
               onOpenOutside={openOutside}
+              local={localPrompt}
+              onAllowLocal={allowLocal}
             />
           </div>
         )}
       </div>
       {currentUrl ? (
         <footer className={footer}>
-          <span className={footerText}>{COPY.footer}</span>
+          <span className={footerText}>{localPage ? COPY.localFooter : COPY.footer}</span>
           {zoom !== 100 ? (
             <ActionButton size="XS" isQuiet aria-label={COPY.zoomReset} onPress={() => setZoom(100)}>
               {`${zoom}%`}
@@ -1082,11 +1133,16 @@ function StateMessage({
   onEnterUrl,
   onBack,
   onOpenOutside,
+  local = null,
+  onAllowLocal,
 }: {
   tabId: string;
   mode: Exclude<Mode, { kind: 'page' }>;
   url: string;
   hasPage: boolean;
+  /** 拦在本机地址上时给用户的选择（#146）：`allow` 可以在此标签页允许；`shared` 交给了智能体，先收回；`agent` 智能体的标签。 */
+  local?: LocalPrompt;
+  onAllowLocal?: () => void;
   onRetry: () => void;
   onEnterUrl: () => void;
   onBack: () => void;
@@ -1106,6 +1162,25 @@ function StateMessage({
   if (error.kind === 'blocked') {
     // 回环与应用自己的地址不进内嵌视图，但可以交给系统浏览器（宿主只收 http/https）。
     const outside = isWebUrl(error.url) ? error.url : null;
+    if (local && error.reason === 'loopback') {
+      // 本机网页（#146）：用户开的标签可以在此标签页允许这个来源；交给了智能体的先收回；智能体的标签只能由用户另开。
+      const allow = local === 'allow' && error.origin && onAllowLocal;
+      return (
+        <StartBlock
+          title={allow ? COPY.allowLocalTitle : COPY.blockedTitle.loopback}
+          body={
+            allow
+              ? [COPY.allowLocalBody, error.origin!]
+              : [local === 'shared' ? COPY.localSharedBody : COPY.localAgentBody, outside ? displayUrl(outside) : '']
+          }
+          actions={[
+            ...(allow ? [{ label: COPY.allowLocal, onPress: onAllowLocal, accent: true }] : []),
+            ...(outside ? [{ label: COPY.openInBrowser, onPress: () => onOpenOutside(outside) }] : []),
+            ...(hasPage ? [{ label: COPY.backToPage, onPress: onBack }] : []),
+          ]}
+        />
+      );
+    }
     return (
       <StartBlock
         title={COPY.blockedTitle[error.reason]}

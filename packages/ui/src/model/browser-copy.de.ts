@@ -56,6 +56,7 @@ export const de: BrowserMessages = {
     button: "Anmerken",
     tip: "Element anmerken · an den Chat senden",
     busy: "Der Agent arbeitet gerade auf dieser Seite. Stoppe ihn, um Anmerkungen zu machen.",
+    local: "Lokale Seiten sind nur für dich und können nicht kommentiert werden",
     noPage: "Öffne zuerst eine Seite",
     bar: "Klicke auf ein Element der Seite, um es zum Chat hinzuzufügen · Esc zum Beenden",
     barCount: (n) => (n === 1 ? "1 Anmerkung auf dieser Seite" : `${n} Anmerkungen auf dieser Seite`),

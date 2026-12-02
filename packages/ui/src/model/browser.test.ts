@@ -287,4 +287,12 @@ describe('标签条上的标记与「交给智能体」', () => {
     expect(shareMenuItem({ view: tab(), url: undefined, conversationId: 'c1' })).toBeNull();
     expect(shareMenuItem({ view: tab({ owner: { agent: 'c1' } }), url, conversationId: 'c1' })).toBeNull();
   });
+
+  it('本机网页（#146）不能交给智能体：不出现「交给智能体」；之前交过的仍可收回', () => {
+    use('zh-Hans');
+    const url = 'http://localhost:3000/';
+    expect(shareMenuItem({ view: tab(), url, conversationId: 'c1', local: true })).toBeNull();
+    expect(shareMenuItem({ view: undefined, url, conversationId: 'c1', local: true })).toBeNull();
+    expect(shareMenuItem({ view: tab({ sharedWith: ['c1'] }), url, conversationId: 'c1', local: true })).toEqual({ key: 'revoke', label: '收回', disabled: false });
+  });
 });

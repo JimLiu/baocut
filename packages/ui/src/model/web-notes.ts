@@ -129,8 +129,11 @@ export function annotateButton(input: {
   supported: boolean;
   url: string;
   agentWorking: boolean;
+  /** 本机网页（#146）：只供用户使用，不标注（标注会交给智能体）。 */
+  local?: boolean;
 }): { enabled: boolean; tip: string } | null {
   if (!input.supported) return null;
+  if (input.local) return { enabled: false, tip: M.annotate.local };
   if (input.agentWorking) return { enabled: false, tip: M.annotate.busy };
   if (!/^https?:/i.test(input.url)) return { enabled: false, tip: M.annotate.noPage };
   return { enabled: true, tip: M.annotate.tip };
