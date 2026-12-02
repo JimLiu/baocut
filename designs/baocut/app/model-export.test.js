@@ -566,3 +566,34 @@ test('shellArg：空格与引号要括起来，~/ 留在引号外', () => {
   assert.equal(X.shellArg("it's"), "'it'\\''s'");
   assert.equal(X.shellArg('plain-id_1'), 'plain-id_1');
 });
+
+test('unbaked code compositions: demo switch, grouped line and bake progress', () => {
+  assert.equal(X.unbakedDemo('?unbaked=3'), 3);
+  assert.equal(X.unbakedDemo('?unbaked=99'), X.UNBAKED_DEMO_MAX);
+  assert.equal(X.unbakedDemo('?unbaked=x'), 0);
+  assert.equal(X.unbakedDemo(''), 0);
+  const items = X.unbakedItems(3);
+  assert.deepEqual(items.map((i) => i.name), ['开场', '第 1 节', '第 2 节']);
+  assert.equal(X.unbakedLine(1), '代码画面还没烘焙');
+  assert.equal(X.unbakedLine(10), '代码画面还没烘焙（10 处）');
+  const start = X.bakeProgress({items, doneFrames: 0});
+  assert.equal(start.done, 0);
+  assert.equal(start.current.name, '开场');
+  assert.equal(start.label, '0 / 3 段 · 开场');
+  const mid = X.bakeProgress({items, doneFrames: items[0].frames + 1});
+  assert.equal(mid.done, 1);
+  assert.equal(mid.current.name, '第 1 节');
+  const end = X.bakeProgress({items, doneFrames: 1e9});
+  assert.equal(end.done, 3);
+  assert.equal(end.current, null);
+  assert.equal(end.pct, 100);
+  assert.equal(end.label, '3 / 3 段');
+});
+
+test('remainingUnbaked drops what any bake task of the video already baked', () => {
+  const items = X.unbakedItems(3);
+  const stopped = {kind: 'bake', project: 'p1', status: 'error', items, doneFrames: items[0].frames};
+  const other = {kind: 'bake', project: 'p2', status: 'done', items, doneFrames: 1e9};
+  assert.deepEqual(X.remainingUnbaked(items, [stopped, other], 'p1').map((i) => i.id), ['comp-2', 'comp-3']);
+  assert.deepEqual(X.remainingUnbaked(items, [], 'p1').length, 3);
+});

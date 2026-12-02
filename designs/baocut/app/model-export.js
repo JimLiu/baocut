@@ -662,7 +662,7 @@
     transcribe: '转录', export: '导出', translate: '翻译', polish: '润色文稿', chapters: '生成章节',
     speakers: '识别说话人', retranscribe: '重新转录', cleanup: '找可剪的口', stale: '刷新过期译文',
     image: '生成图片', download: '下载视频', 'legacy-import': '导入旧版项目', 'model-install': '下载模型', 'agent-install': '安装 Agent',
-    'agent-upgrade': '升级 Agent',
+    'agent-upgrade': '升级 Agent', bake: '烘焙代码画面',
   };
 
   /* Agent 的安装与升级（product-design §7.6；实现 agent-setup-task.ts）：在跑时按钮写「停止」，点了直接停、不问
@@ -704,6 +704,9 @@
     }
     if (kind === 'translate') {
       return {title: '取消翻译？', body: '任务会停下。文稿一个字不会被改动——已经译出来的句子不落盘。', confirmLabel: '取消任务'};
+    }
+    if (kind === 'bake') {
+      return {title: '停止烘焙？', body: '已经烘好的代码画面留着，导出时照用；没烘的下次再烘。', confirmLabel: '停止烘焙'};
     }
     if (kind === 'download') {
       return {title: '取消下载？', body: '临时文件会删掉，不会建视频。链接留在会话里，之后可以重试。', confirmLabel: '取消下载'};
@@ -817,6 +820,50 @@
     return off;
   }
 
+  /* ---------- 代码画面的烘焙（代码包规范 §7.5–§7.6；原型 2026-12-02，待确认） ----------
+     做片阶段代码画面用 live 导入，预览由实时层现画，没有替身；导出只用烘焙好的替身，预检以
+     bundle-without-prerender 拒绝。导出弹层在这条拒绝里给「烘焙这些画面」：一条 `bake` 任务按顺序把它们烘完，
+     烘完重新预检，用户再点导出。演示开关：URL 上 `?unbaked=<段数>`（写在 # 前面），没有时视频里没有未烘焙的代码画面。 */
+  const UNBAKED_DEMO_MAX = 12;
+  const UNBAKED_DEMO_NAMES = ['开场', '第 1 节', '第 2 节', '第 2 节 补充', '第 3 节', '第 4 节', '第 5 节', '第 6 节', '第 7 节', '结尾', '片尾', '彩蛋'];
+  function unbakedDemo(search) {
+    let n = 0;
+    try { n = parseInt(new URLSearchParams(search || '').get('unbaked'), 10); } catch (e) { n = 0; }
+    return Number.isFinite(n) && n > 0 ? Math.min(UNBAKED_DEMO_MAX, n) : 0;
+  }
+  /** 演示的未烘焙代码画面：名字与帧数（30 fps 下 4–30 秒不等）。 */
+  function unbakedItems(n) {
+    return Array.from({length: Math.max(0, Math.min(UNBAKED_DEMO_MAX, n || 0))}, (_, i) => ({
+      id: 'comp-' + (i + 1), name: UNBAKED_DEMO_NAMES[i], frames: 120 + ((i * 337) % 780),
+    }));
+  }
+  /** 拒绝里那一行：同一原因只列一次并标处数（与真实界面 export-rejection 的 grouped 同口径）。 */
+  const unbakedLine = (n) => '代码画面还没烘焙' + (n > 1 ? '（' + n + ' 处）' : '');
+  /** 烘焙任务的进度：items 按顺序烘，doneFrames 是累计烘好的帧。 */
+  function bakeProgress(task) {
+    const items = (task && task.items) || [];
+    const total = items.reduce((a, it) => a + it.frames, 0);
+    const doneFrames = Math.min(total, Math.max(0, (task && task.doneFrames) || 0));
+    let acc = 0, done = 0, current = null;
+    for (const it of items) {
+      if (doneFrames >= acc + it.frames) { done += 1; acc += it.frames; continue; }
+      current = it;
+      break;
+    }
+    const pct = total ? Math.floor(100 * doneFrames / total) : 100;
+    return {done, count: items.length, current, total, doneFrames, pct,
+      label: done + ' / ' + items.length + ' 段' + (current ? ' · ' + current.name : '')};
+  }
+  /** 这部视频还没烘焙的代码画面：从演示清单里去掉任何一条 `bake` 任务已经烘好的那几段（停掉的任务烘好的也算）。 */
+  function remainingUnbaked(items, tasks, projectId) {
+    const baked = {};
+    (tasks || []).filter((t) => t.kind === 'bake' && t.project === projectId).forEach((t) => {
+      const p = bakeProgress(t);
+      (t.items || []).slice(0, p.done).forEach((it) => { baked[it.id] = true; });
+    });
+    return (items || []).filter((it) => !baked[it.id]);
+  }
+
   window.BC_EXPORT = {
     STD_SHORTS, FALLBACK_SHORT, RES_MBPS, K_MS_PER_FRAME_MPX, FPS,
     ratioValue, dims, resLabel, sourceShort, exportShort, resChoices, resolveShort, mmss,
@@ -831,5 +878,6 @@
     shellArg, exportsDir, cliCommand,
     TX_FORMATS, txLangOptions, txLangChecked, txLangLocked, txLangToggle, txLangPick, transcriptName, transcriptSummary,
     TASK_LABEL, pillLabel, preparationView, reviewLabel, cancelCopy, stopsDirectly,
+    UNBAKED_DEMO_MAX, unbakedDemo, unbakedItems, unbakedLine, bakeProgress, remainingUnbaked,
   };
 })();

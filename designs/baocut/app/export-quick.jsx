@@ -67,10 +67,16 @@
       setTimeout(() => setCopied((c) => (c === what ? null : c)), 2000);
     });
 
-    const start = () => {
+    /* 未烘焙的代码画面（export-bake.jsx）：预检拒绝时卡片里给「烘焙这些画面」与「跳过它们再导出」 */
+    const unbaked = window.useUnbaked(proj);
+    const [rejected, setRejected] = useState(false);
+    const start = (skip) => {
+      if (unbaked.items.length && skip !== true) { setRejected(true); return; }
+      const skipped = skip === true ? ' · 跳过 ' + unbaked.items.length + ' 段代码画面' : '';
+      setRejected(false);
       const id = app.addTask({
         kind: 'export', exportTab: 'video', project: proj.id, title: '导出 · ' + proj.title,
-        sub: X.taskSub(eff, {span, dims: est.dims}), phase: '读取视频', cancellable: true, source: 'review',
+        sub: X.taskSub(eff, {span, dims: est.dims}) + skipped, phase: '读取视频', cancellable: true, source: 'review',
         preparePhase: 'prepare-project', prepareElapsedMs: 0, fontsWait: [], fontPins: [], fontFallbacks: [],
         etaMs: est.ms, frames: est.frames, file, size: est.size, path: dir + file,
       });
@@ -176,6 +182,7 @@
               </div>
             </div>
             <div className="xnote">画面、声音和每一层开不开都照时间线。要换画幅、只导一段，或导音频、字幕文件，让 Agent 导或在 BaoCut 里打开这部视频。</div>
+            {rejected || unbaked.running ? <window.ExportBakeAlert state={unbaked} onSkip={() => start(true)} /> : null}
             <div className="xacts xacts--between">
               <BCAction type="button" className="xlink xq__cmd" onClick={() => copy('cmd', cmd)} title={cmd}>
                 <Ic n={copied === 'cmd' ? 'check' : 'copy'} className="ic--14" />
@@ -183,7 +190,7 @@
               </BCAction>
               <span className="xq__btns">
                 <Btn variant="secondary" onClick={onClose}>取消</Btn>
-                <Btn variant="accent" icon="export" onClick={start}>导出</Btn>
+                <Btn variant="accent" icon="export" disabled={!!unbaked.running} onClick={() => start(false)}>导出</Btn>
               </span>
             </div>
           </>

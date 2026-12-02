@@ -2487,6 +2487,13 @@ div.blkw { display: inline; }
 .xq__btns { display: flex; gap: 8px; }
 .xq__path { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: var(--gray-75); text-align: center; }
 .xq__path-text { font-size: 11px; color: var(--gray-700); overflow-wrap: anywhere; }
+/* 导出前烘焙代码画面（export-bake.jsx）：拒绝卡片、烘焙进度与烘完那一句 */
+.xbake { margin-top: 12px; }
+.xbake__list { margin: 4px 0 0; padding-left: 16px; font-size: 12px; }
+.xbake__p { display: block; margin-top: 4px; font-size: 12px; line-height: 1.6; }
+.xbake__bar { margin-top: 8px; }
+.xbake__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.xbake__ok { display: flex; align-items: center; gap: 6px; color: var(--green-900); }
 .xquick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .xquick__f { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* 回执块（2026-09-20 收紧）：它只是一块回执，「将导出」折到三行时 1.6 的行距

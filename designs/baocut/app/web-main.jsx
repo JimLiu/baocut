@@ -51,6 +51,7 @@
 
   function ExportRunner() {
     window.useExportRunner(useApp());
+    window.useBakeRunner(useApp());
     return null;
   }
 

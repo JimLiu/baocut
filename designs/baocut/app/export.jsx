@@ -288,13 +288,19 @@
         {label: '撤销', undo: true, run: () => writes.forEach((w) => ctx.setLaneOn({kind: w.kind, id: w.id}, !w.on, {quiet: true}))});
     };
 
-    const startVideo = () => {
+    /* 未烘焙的代码画面（export-bake.jsx）：预检拒绝时卡片里给「烘焙这些画面」与「跳过它们再导出」 */
+    const unbaked = window.useUnbaked(proj);
+    const [bakeRejected, setBakeRejected] = useState(false);
+    const startVideo = (skip) => {
+      if (unbaked.items.length && skip !== true) { setBakeRejected(true); return; }
+      setBakeRejected(false);
+      const skipped = skip === true ? ' · 跳过 ' + unbaked.items.length + ' 段代码画面' : '';
       /* 字体（product-design §5.9）：在下载的导出先等，没下载的（自动下载开着）现在开始下；用到的下载字体钉住到导出结束 */
       const FS = window.BC_SURFACE.fontDownloads && !via ? window.BC_FONTSTORE : null;
       const fonts = FS ? FS.beginExport(proj.id) : {wait: [], pins: []};
       const id = app.addTask({
         kind: 'export', exportTab: 'video', project: proj.id, title: '导出 · ' + proj.title,
-        sub: X.taskSub(eff, {span, dims: est.dims}) + (loud.on ? ' · 响度 ' + window.BC_LOUD.fmtDb(loud.lufs) + ' LUFS' : '') + (via ? ' · 在 ' + via.name + ' 上导出' : ''),
+        sub: X.taskSub(eff, {span, dims: est.dims}) + (loud.on ? ' · 响度 ' + window.BC_LOUD.fmtDb(loud.lufs) + ' LUFS' : '') + (via ? ' · 在 ' + via.name + ' 上导出' : '') + skipped,
         phase: via ? '上传素材到 ' + via.name : '读取视频', cancellable: true, source: 'app',
         preparePhase: via ? null : fonts.wait.length ? 'prepare-fonts' : 'prepare-project', prepareElapsedMs: 0,
         fontsWait: fonts.wait, fontPins: fonts.pins, fontFallbacks: FS && !fonts.wait.length ? FS.exportFallbacks(proj.id) : [],
@@ -569,9 +575,10 @@
                   : null}
                 </div>
                 </div>
+                {bakeRejected || unbaked.running ? <window.ExportBakeAlert state={unbaked} onSkip={() => startVideo(true)} /> : null}
                 <div className="xacts">
                   <Btn variant="secondary" onClick={onClose}>取消</Btn>
-                  <Btn variant="accent" icon="export" disabled={span.empty} onClick={startVideo}>导出 MP4</Btn>
+                  <Btn variant="accent" icon="export" disabled={span.empty || !!unbaked.running} onClick={() => startVideo(false)}>导出 MP4</Btn>
                 </div>
               </>
             ) : tab === 'audio' ? (

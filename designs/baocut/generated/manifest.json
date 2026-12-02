@@ -214,6 +214,7 @@
       "app/export-project.jsx",
       "app/export.jsx",
       "app/export-quick.jsx",
+      "app/export-bake.jsx",
       "app/help-center.jsx",
       "app/video-versions.jsx",
       "app/project-git.jsx",
@@ -547,9 +548,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=73ac7eb8fb57",
-    "css": "generated/app.css?v=867515e3f6ac",
-    "bytes": 5306724
+    "js": "generated/app.js?v=6859fed846d6",
+    "css": "generated/app.css?v=60c58008ffb9",
+    "bytes": 5312743
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -696,6 +697,7 @@
       "app/export-project.jsx",
       "app/export.jsx",
       "app/export-quick.jsx",
+      "app/export-bake.jsx",
       "app/video-versions.jsx",
       "app/project-git.jsx",
       "app/task-pill.jsx",
@@ -827,9 +829,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=be546f2b5dd6",
-    "css": "generated/web.css?v=b7730d2721ed",
-    "bytes": 2926079
+    "js": "generated/web.js?v=d954df2ea826",
+    "css": "generated/web.css?v=a753d0bcedb0",
+    "bytes": 2932101
   },
   "components": {
     "file": "Components.html",
@@ -855,7 +857,7 @@
       "app/spectrum.css"
     ],
     "js": "generated/components.js?v=bef6cb1a279c",
-    "css": "generated/components.css?v=121cc914f646",
+    "css": "generated/components.css?v=4ae7604e3df3",
     "bytes": 114713
   }
 }

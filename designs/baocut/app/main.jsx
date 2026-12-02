@@ -74,6 +74,7 @@
      顶栏「导出中 · 31%」、任务卡、任务详情读的都是同一条记录。hook 本体在 export.jsx。 */
   function ExportRunner() {
     window.useExportRunner(useApp());
+    window.useBakeRunner(useApp());
     return null;
   }
 
