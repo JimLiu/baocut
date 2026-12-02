@@ -131,10 +131,10 @@ export class WebService implements ManagedService {
         videos: this.#deps.videos,
         record: (method, principal, videoId, outcome) => this.#audit(method, principal, videoId, outcome),
         access: () => this.#access(),
-        reviewExports: (principal) => {
+        reviewJobs: (principal) => {
           const sessionId = principal.sessionId;
           if (!sessionId || this.#sessions.scope(sessionId) === null) return null;
-          return { add: (jobId) => this.#sessions.addExport(sessionId, jobId), has: (jobId) => this.#sessions.ownsExport(sessionId, jobId) };
+          return { add: (jobId) => this.#sessions.addJob(sessionId, jobId), has: (jobId) => this.#sessions.ownsJob(sessionId, jobId) };
         },
         uploadUrl: (sessionId, url) => {
           for (const [key, item] of this.#uploads) if (item.expires < Date.now()) this.#uploads.delete(key);
@@ -348,8 +348,8 @@ export class WebService implements ManagedService {
   /**
    * 审片会话里的一个调用：方法在 `WEB_REVIEW_METHODS` 里；带视频参数的只能是会话里的视频——`videoId` / `video` 直接比，
    * 文件位置（`videos.open`、`media.resolve`、`media.subtitles`）要与会话里某部视频的位置一致；主题只有这些视频与 `WEB_REVIEW_TOPICS`。
-   * 导出只有成片：`exports.create` 只接受 MP4 成片、不带位置、不是内部预览；`exports.get` / `jobs.cancel` 只认这个会话起的任务；
-   * `exports.list` 要带会话里的视频（结果在 `webHandlers` 里只留这个会话起的）。
+   * 导出只有成片：`exports.create` 只接受 MP4 成片、不带位置、不是内部预览；`exports.get` / `jobs.cancel` 只认这个会话起的任务
+   * （导出与烘焙）；`exports.list` 与 `jobs.list` 要带会话里的视频（结果在 `webHandlers` 里只留这个会话起的导出、这部视频的烘焙）。
    */
   #reviewAllows(method: RpcMethod, params: unknown, videos: ReadonlySet<string>, sessionId: string): boolean {
     if (method === 'subscribe' || method === 'unsubscribe') {
@@ -360,8 +360,8 @@ export class WebService implements ManagedService {
     }
     if (!(WEB_REVIEW_METHODS as readonly string[]).includes(method)) return false;
     const p = (params ?? {}) as Record<string, unknown>;
-    if (method === 'exports.get' || method === 'jobs.cancel') return typeof p.jobId === 'string' && this.#sessions.ownsExport(sessionId, p.jobId);
-    if (method === 'exports.list' && typeof p.videoId !== 'string') return false;
+    if (method === 'exports.get' || method === 'jobs.cancel') return typeof p.jobId === 'string' && this.#sessions.ownsJob(sessionId, p.jobId);
+    if ((method === 'exports.list' || method === 'jobs.list') && typeof p.videoId !== 'string') return false;
     if (method === 'exports.create') {
       const settings = (p.settings ?? {}) as Record<string, unknown>;
       const destination = (p.destination ?? {}) as Record<string, unknown>;
@@ -543,7 +543,7 @@ export class WebService implements ManagedService {
    */
   async #sendExport(sessionId: string, jobId: string, index: number, response: ServerResponse): Promise<void> {
     const refuse = () => void response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end(RcWeb.fileNotFound().text);
-    if (!this.#sessions.ownsExport(sessionId, jobId) || webAuthorize('exports.get', {}, this.#access())) return refuse();
+    if (!this.#sessions.ownsJob(sessionId, jobId) || webAuthorize('exports.get', {}, this.#access())) return refuse();
     const principal: TrustedPrincipal = { connectionId: `web-download:${sessionId}`, kind: 'web', name: 'web', sessionId };
     const job = await Promise.resolve()
       .then(() => this.#binding!.handlers.methods['exports.get']({ jobId }, principal))

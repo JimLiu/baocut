@@ -86,6 +86,7 @@ export const WEB_DEFAULT_METHODS: readonly string[] = [
   // 预览帧写在来源目录的 .baocut-out/frames/ 下（§12.8）。
   'compositions.preview',
   'compositions.import',
+  'compositions.bake',
   // 含 `jobs.reconcile`（架构设计 §7.5）：对账是用户的决定，浏览器里的用户同样可以做；只读下不开放。
   'jobs.*',
   'artifacts.*',
@@ -137,7 +138,8 @@ export const WEB_DEFAULT_METHODS: readonly string[] = [
  * （`videoId`、`video`，`videos.open` 与 `media.resolve` / `media.subtitles` 的文件位置）只能是会话里的视频。
  * 没有会话、Space、项目、全局任务与模型：审片页只有这部视频的编辑器（产品设计 §5.12），要生成、转写的事交给出链接的那个 Agent。
  * 导出只有它自己起的成片：`exports.create` 只接受 MP4 成片、不带位置，`exports.get` / `jobs.cancel` 只认这个会话起的任务，
- * `exports.list` 只列这些（架构设计 §4.8「审片链接」）。
+ * `exports.list` 只列这些（架构设计 §4.8「审片链接」）。导出被拒时可以给这部视频的代码画面烘焙（`compositions.bake`）：
+ * `jobs.list` 要带会话里的视频，只列这部视频的烘焙任务（谁起的都列，审片页据此显示「正在烘焙」）；`jobs.cancel` 同样只认自己起的。
  */
 export const WEB_REVIEW_METHODS: readonly RpcMethod[] = [
   'runtime.info',
@@ -172,6 +174,9 @@ export const WEB_REVIEW_METHODS: readonly RpcMethod[] = [
   'exports.get',
   'exports.list',
   'jobs.cancel',
+  // 导出被拒时烘焙代码画面；进度靠 `jobs.list`（只列这部视频的烘焙任务）轮询。
+  'compositions.bake',
+  'jobs.list',
 ];
 
 /** 审片会话能订阅的主题：会话里的视频（`video:<id>`，另查）之外只有设置（偏好与界面语言）。 */

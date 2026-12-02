@@ -15,6 +15,8 @@ export const ptBR: ExportRejectionMessages = {
   notEnough: (resource: string) => `Insuficiente: ${resource}`, resourceHint: 'Exporte um intervalo menor ou escolha uma resolução inferior e tente novamente.',
   repeatedItem: (item: string, count: number) => `${item} (${count} itens)`,
   unsupportedHint: 'Remova ou substitua este conteúdo, ou pule-o; o conteúdo pulado fica de fora do vídeo exportado.',
-  unbakedHint: 'As composições de código são desenhadas ao vivo na prévia, mas a exportação só usa um substituto pré-renderizado. Peça ao agente para pré-renderizá-las e exporte de novo; se pular, elas ficam de fora do vídeo exportado.',
-  staleHint: 'Peça ao agente para renderizar de novo estes gráficos animados e exporte de novo.',
+  unbakedHint: 'As composições de código são desenhadas ao vivo na prévia, mas a exportação precisa de um vídeo pré-renderizado. Pré-renderize-as neste computador e exporte de novo; se pular, elas ficam de fora do vídeo exportado.',
+  unbakedLine: (n: number) => (n === 1 ? 'Uma composição de código ainda não pré-renderizada' : `${n} composições de código ainda não pré-renderizadas`),
+  staleHint: 'Estes gráficos animados mudaram depois de pré-renderizados. Pré-renderize-os de novo e exporte de novo.',
+  staleLine: (n: number) => (n === 1 ? 'Um gráfico animado precisa ser pré-renderizado de novo' : `${n} gráficos animados precisam ser pré-renderizados de novo`),
 };

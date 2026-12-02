@@ -66,10 +66,10 @@ export interface WebHandlerDeps {
   /** 此刻的访问配置（白名单与只读）：工具目录据此标出浏览器里用不了的工具。 */
   access: () => WebServiceAccess;
   /**
-   * 审片会话起的导出（架构设计 §4.8「审片链接」）：主体是审片会话时给出记下与查询它的导出的办法，完整会话为 null。
-   * `exports.create` 成功后记下 `jobId`，`exports.list` 只留记下的。
+   * 审片会话起的任务（架构设计 §4.8「审片链接」）：主体是审片会话时给出记下与查询它的任务的办法，完整会话为 null。
+   * `exports.create` 与 `compositions.bake` 成功后记下 `jobId`，`exports.list` 只留记下的导出；`jobs.list` 只留烘焙任务。
    */
-  reviewExports?: (principal: TrustedPrincipal) => { add(jobId: string): void; has(jobId: string): boolean } | null;
+  reviewJobs?: (principal: TrustedPrincipal) => { add(jobId: string): void; has(jobId: string): boolean } | null;
 }
 
 const READ = new Set<string>(WEB_READ_METHODS);
@@ -104,14 +104,26 @@ export function webHandlers(base: RpcHandlers, deps: WebHandlerDeps): RpcHandler
     const p = params as RpcParams<'exports.create'>;
     const dir = await confineExportDir(deps, p);
     const result = await createExport(dir === undefined ? p : { ...p, destination: { ...p.destination, dir } }, principal);
-    deps.reviewExports?.(principal)?.add(result.jobId);
+    deps.reviewJobs?.(principal)?.add(result.jobId);
     return result;
   };
   const listExports = base.methods['exports.list'];
   methods['exports.list'] = async (params, principal) => {
     const result = await listExports(params as RpcParams<'exports.list'>, principal);
-    const own = deps.reviewExports?.(principal);
+    const own = deps.reviewJobs?.(principal);
     return own ? { ...result, jobs: result.jobs.filter((job) => own.has(job.jobId)) } : result;
+  };
+  // 审片页的「烘焙这些画面」：起的任务记在会话名下（停得了）；任务列表只给这部视频的烘焙（谁起的都给，审片页据此接上正在烘的）。
+  const bake = base.methods['compositions.bake'];
+  methods['compositions.bake'] = async (params, principal) => {
+    const result = await bake(params as RpcParams<'compositions.bake'>, principal);
+    if (result.jobId) deps.reviewJobs?.(principal)?.add(result.jobId);
+    return result;
+  };
+  const listJobs = base.methods['jobs.list'];
+  methods['jobs.list'] = async (params, principal) => {
+    const result = await listJobs(params as RpcParams<'jobs.list'>, principal);
+    return deps.reviewJobs?.(principal) ? { ...result, jobs: result.jobs.filter((job) => job.kind === 'bake') } : result;
   };
 
   const importFile = base.methods['space.import'];

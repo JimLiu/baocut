@@ -6,6 +6,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { assetFilePath } from '../../model/editor-ops.ts';
 import { exportButtonLabel, exportDir, exportOutputs, exportTitle, latestLiveExport, videoExports } from '../../model/export-job.ts';
 import { exportSourceDir } from '../../model/export-settings.ts';
+import { liveBake } from '../../model/export-bake.ts';
 import { jobLive } from '../../model/task-list.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useEditor } from '../../state/editor-store.ts';
@@ -39,7 +40,8 @@ export function ExportButton({ video, sequence }: { video: OpenVideo; sequence: 
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState<Id | null>(null);
   // 审片页没有 jobs 主题：按 exports.list 轮询（只列这个审片会话起的导出）。
-  useReviewExportPoll(review ? videoId : null, open || !!live);
+  const baking = useJobs((s) => (videoId ? !!liveBake(s.jobs, videoId) : false));
+  useReviewExportPoll(review ? videoId : null, open || !!live || baking);
   useEndNotices(videoId, open, (jobId) => {
     setFocus(jobId);
     setOpen(true);

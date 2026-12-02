@@ -49,6 +49,8 @@ export const pl: ExportRejectionMessages = {
   resourceHint: "Eksportuj krótszy zakres lub wybierz niższą rozdzielczość i spróbuj ponownie.",
   repeatedItem: (item: string, count: number) => `${item} (${count} szt.)`,
   unsupportedHint: 'Usuń lub zastąp tę treść albo ją pomiń; pominięta treść nie trafi do wyeksportowanego wideo.',
-  unbakedHint: 'Kompozycje kodu są w podglądzie rysowane na żywo, ale eksport używa tylko wstępnie wyrenderowanego zastępnika. Poproś agenta o ich wyrenderowanie i wyeksportuj ponownie; pominięte nie trafią do wyeksportowanego wideo.',
-  staleHint: 'Poproś agenta o ponowne wyrenderowanie tych grafik animowanych i wyeksportuj ponownie.',
+  unbakedHint: 'Kompozycje kodu są w podglądzie rysowane na żywo, ale eksport wymaga wstępnie wyrenderowanego wideo. Wyrenderuj je na tym komputerze i wyeksportuj ponownie; pominięte nie trafią do wyeksportowanego wideo.',
+  unbakedLine: (n: number) => `Niewyrenderowane kompozycje kodu: ${n}`,
+  staleHint: 'Te grafiki animowane zmieniono po wyrenderowaniu. Wyrenderuj je ponownie i wyeksportuj ponownie.',
+  staleLine: (n: number) => `Grafiki animowane do ponownego wyrenderowania: ${n}`,
 };

@@ -20,6 +20,7 @@ import { useJobs } from '../../state/jobs-store.ts';
 import { copyToClipboard } from '../editor/transcript-actions.ts';
 import { EXPORT_COPY } from './export-copy.ts';
 import { Actions, Note, TextLink } from './export-parts.tsx';
+import { useBakeLive } from './export-bake.tsx';
 import { RejectedAlert } from './export-remedy.tsx';
 import { ExportJobView } from './export-status.tsx';
 import { useExportSubmit, type ExportEnv } from './use-export-submit.ts';
@@ -30,7 +31,8 @@ import { useExportSubmit, type ExportEnv } from './use-export-submit.ts';
  * - 能挑的只有尺寸（同导出面板的尺寸表，缺省画布那档）与字幕画不画进画面；其余照时间线，位置是项目的 `exports/`（Runtime 的缺省）。
  * - 「复制等效命令」给出同一次导出的 `baocut export`（`exportCliCommand`）。
  * - 审片会话订阅不了全局的 `jobs` 主题（架构设计 §4.8「审片链接」）：进度靠 `exports.list` 轮询，结果写进 jobs-store，
- *   导出按钮、运行态与完成态照常读它；列表里只有这个会话自己起的导出。
+ *   导出按钮、运行态与完成态照常读它；列表里只有这个会话自己起的导出。导出被拒后烘焙代码画面的进度同样轮询（`jobs.list`
+ *   只给这部视频的烘焙任务）。
  * - 完成后「复制路径」与「下载」（`webExportDownloadPath`），没有「在文件夹中显示」。
  */
 
@@ -51,11 +53,14 @@ const waitBar = style({ marginTop: 16 });
 const FAST_MS = 1000;
 const SLOW_MS = 10_000;
 
-/** 拉一次这部视频的导出（只有这个审片会话起的），整份放进 jobs-store。失败时不动（下一次再拉）。 */
+/**
+ * 拉一次这部视频的导出（只有这个审片会话起的）与烘焙任务（谁起的都有，导出被拒时的烘焙卡片据此接上），整份放进 jobs-store。
+ * 失败时不动（下一次再拉）。
+ */
 export async function refreshReviewExports(runtime: RuntimeSession, videoId: Id): Promise<void> {
   try {
-    const jobs = await runtime.listExports(videoId);
-    useJobs.getState().replace({ jobs });
+    const [exports, bakes] = await Promise.all([runtime.listExports(videoId), runtime.listBakes(videoId)]);
+    useJobs.getState().replace({ jobs: [...exports, ...bakes] });
   } catch {
     // 断线或会话过期：页面另有提示，这里等下一次。
   }
@@ -120,6 +125,7 @@ export function ReviewExportPanel({ env, initialJobId, onClose }: { env: ExportE
 }
 
 function ReviewSetup({ env, submitter, onClose }: { env: ExportEnv; submitter: ReturnType<typeof useExportSubmit>; onClose: () => void }) {
+  const baking = !!useBakeLive(env.videoId);
   const [short, setShort] = useState<number | null>(null);
   const [burn, setBurn] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -188,7 +194,7 @@ function ReviewSetup({ env, submitter, onClose }: { env: ExportEnv; submitter: R
         </div>
       </div>
       <Note>{EXPORT_COPY.quickNote}</Note>
-      <RejectedAlert problem={submitter.problem} settings={submitter.rejected} videoId={env.videoId} busy={submitter.busy} onSubmit={(s) => void submitter.submit(s)} />
+      <RejectedAlert problem={submitter.problem} settings={submitter.rejected} videoId={env.videoId} busy={submitter.busy} watchBake onSubmit={(s) => void submitter.submit(s)} />
       {!env.ready ? <Note warn>{EXPORT_COPY.notOpen}</Note> : null}
       <Actions between>
         <TextLink onPress={() => void copyCommand()}>{copied ? EXPORT_COPY.commandCopied : EXPORT_COPY.copyCommand}</TextLink>
@@ -196,7 +202,7 @@ function ReviewSetup({ env, submitter, onClose }: { env: ExportEnv; submitter: R
           <Button variant="secondary" fillStyle="outline" onPress={onClose}>
             {EXPORT_COPY.cancel}
           </Button>
-          <Button variant="accent" isPending={submitter.busy} isDisabled={!env.ready} onPress={() => void submitter.submit(settings)}>
+          <Button variant="accent" isPending={submitter.busy} isDisabled={!env.ready || baking} onPress={() => void submitter.submit(settings)}>
             {EXPORT_COPY.button}
           </Button>
         </span>

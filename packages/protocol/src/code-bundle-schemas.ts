@@ -79,4 +79,12 @@ export const COMPOSITION_PARAM_SCHEMAS = {
       conversationId: id.optional(),
     })
     .strict(),
+  'compositions.bake': z
+    .object({
+      video: id,
+      itemIds: z.array(id).min(1).max(500).optional(),
+      bake: z.enum(['auto', 'ops', 'pixels']).optional(),
+      commandId: id.optional(),
+    })
+    .strict(),
 };

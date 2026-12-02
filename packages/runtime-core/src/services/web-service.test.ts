@@ -1392,6 +1392,14 @@ describe.skipIf(!engine || !ffmpeg)('Web 服务：浏览器里的编辑（真实
       }
       // 取消认自己起的任务（已经结束的不再变）。
       expect(await scoped(viewer.request('jobs.cancel', { jobId }))).toBe('ok');
+
+      // 导出被拒时的烘焙：只能是这部视频；任务列表要带这部视频，只列烘焙任务（导出不在里面）。
+      expect(await scoped(viewer.request('compositions.bake', { video: 'vid_other' }))).toBe('WEB_REVIEW_SCOPE');
+      expect(await viewer.request('compositions.bake', { video: videoId })).toMatchObject({ videoId, jobId: null, items: [], skipped: [] });
+      expect(await scoped(viewer.request('jobs.list', {}))).toBe('WEB_REVIEW_SCOPE');
+      expect(await scoped(viewer.request('jobs.list', { videoId: 'vid_other' }))).toBe('WEB_REVIEW_SCOPE');
+      expect((await viewer.request('jobs.list', { videoId })).jobs).toEqual([]);
+      expect((await page.request('jobs.list', { videoId })).jobs.some((j) => j.jobId === jobId)).toBe(true);
     } finally {
       viewer.close();
     }

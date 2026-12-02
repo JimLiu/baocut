@@ -9,7 +9,7 @@ import { ToolError } from '../agent-tools/tool-catalog.ts';
 import { framesDirectory } from '../agent-tools/video-frames.ts';
 import { videoChangeOf, type CompositionCaller, type CompositionService } from './composition-service.ts';
 
-type CompositionMethod = 'compositions.preview' | 'compositions.import';
+type CompositionMethod = 'compositions.preview' | 'compositions.import' | 'compositions.bake';
 
 export interface CompositionMethodDeps {
   compositions: CompositionService;
@@ -20,8 +20,9 @@ export interface CompositionMethodDeps {
 }
 
 /**
- * `compositions.*` 的处理函数（架构设计 §8），由 `handlers.ts` 并进方法表。保留给界面，目前没有界面调用；与工具
- * `compositions_preview` / `compositions_import` 共用 `CompositionService`（参数相同，含 `replace`）：
+ * `compositions.*` 的处理函数（架构设计 §8），由 `handlers.ts` 并进方法表。`compositions.preview` / `compositions.import` 与工具
+ * `compositions_preview` / `compositions_import` 共用 `CompositionService`（参数相同，含 `replace`），目前没有界面调用；
+ * `compositions.bake` 是导出被拒时界面的「烘焙这些画面」（代码包规范 §7.5）：
  *
  * - 视频要已经打开（与 `edits.apply` 相同）；`path` 相对视频的来源目录（项目目录，或不属于项目的会话的工作目录），按真实路径
  *   只能在它里面——桌面界面与 Web 服务同一条规则；预览帧写在来源目录的 `.baocut-out/frames/<videoId>/`（与智能体的同一个位置），
@@ -59,6 +60,11 @@ export function compositionMethods(deps: CompositionMethodDeps): Pick<RpcHandler
   });
 
   return {
+    'compositions.bake': async ({ video, ...args }, principal) =>
+      rpcErrors('bake', () =>
+        compositions.bake({ video, ...args }, { open: () => open(video), submitter: { kind: 'connection', id: principal.connectionId } }),
+      ),
+
     'compositions.preview': async (p) => {
       const preview = await rpcErrors('preview', () =>
         compositions.preview(p, {
@@ -126,13 +132,14 @@ const RPC_CODES: Readonly<Record<string, RpcErrorCode>> = {
 };
 
 /** 服务的 `ToolError` 换成 `RpcError`；`RpcError`（视频没打开、引擎的错误）原样抛出。 */
-async function rpcErrors<T>(action: 'import' | 'preview', run: () => Promise<T>): Promise<T> {
+async function rpcErrors<T>(action: 'import' | 'preview' | 'bake', run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (!(error instanceof ToolError)) throw error;
     const code = error.code;
-    const message = action === 'import' ? RcVideo.compositionImportFailed({ code }) : RcVideo.compositionPreviewFailed({ code });
+    const message =
+      action === 'preview' ? RcVideo.compositionPreviewFailed({ code }) : action === 'bake' ? RcVideo.compositionBakeFailed({ code }) : RcVideo.compositionImportFailed({ code });
     throw new RpcError(RPC_CODES[code] ?? 'invalid-request', message, { ...error.extra, code, detail: error.message });
   }
 }

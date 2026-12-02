@@ -15,6 +15,8 @@ export const it: ExportRejectionMessages = {
   notEnough: (resource: string) => `Insufficiente: ${resource}`, resourceHint: 'Esporta un intervallo più breve o scegli una risoluzione inferiore, poi riprova.',
   repeatedItem: (item: string, count: number) => `${item} (${count} elementi)`,
   unsupportedHint: 'Rimuovi o sostituisci questo contenuto, oppure saltalo; il contenuto saltato non compare nel video esportato.',
-  unbakedHint: 'Le composizioni di codice sono disegnate in tempo reale nell’anteprima, ma l’esportazione usa solo un sostituto pre-renderizzato. Chiedi all’agente di renderizzarle, poi esporta di nuovo; se le salti, non compaiono nel video esportato.',
-  staleHint: 'Chiedi all’agente di renderizzare di nuovo queste grafiche animate, poi esporta di nuovo.',
+  unbakedHint: 'Le composizioni di codice sono disegnate in tempo reale nell’anteprima, ma l’esportazione richiede un video pre-renderizzato. Renderizzale su questo computer, poi esporta di nuovo; se le salti, non compaiono nel video esportato.',
+  unbakedLine: (n: number) => (n === 1 ? 'Una composizione di codice non ancora renderizzata' : `${n} composizioni di codice non ancora renderizzate`),
+  staleHint: 'Queste grafiche animate sono cambiate dopo il rendering. Renderizzale di nuovo, poi esporta di nuovo.',
+  staleLine: (n: number) => (n === 1 ? 'Una grafica animata da renderizzare di nuovo' : `${n} grafiche animate da renderizzare di nuovo`),
 };

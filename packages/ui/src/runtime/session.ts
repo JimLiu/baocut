@@ -1081,6 +1081,20 @@ export class RuntimeSession {
     return jobs;
   }
 
+  /**
+   * 给视频里没有替身或替身过期的代码画面烘焙（导出被拒时的「烘焙这些画面」，代码包规范 §7.5）：排成一条 `bake` 任务，
+   * 立即返回；进度经 jobs 主题（审片页靠 `listBakes` 轮询）。
+   */
+  async bakeCompositions(videoId: Id, itemIds?: Id[]): Promise<import('@baocut/protocol').CompositionBakeResult> {
+    return this.client.request('compositions.bake', { video: videoId, ...(itemIds?.length ? { itemIds } : {}), commandId: newId('cmd') });
+  }
+
+  /** 这部视频的烘焙任务（审片页没有 jobs 主题，靠它轮询）。 */
+  async listBakes(videoId: Id): Promise<JobRecord[]> {
+    const { jobs } = await this.client.request('jobs.list', { videoId });
+    return jobs.filter((job) => job.kind === 'bake');
+  }
+
   // ---- 本地模型包的安装管理（架构设计 §6.3）：状态与进度经 `models` 主题的 `bundle.updated` 送达 ----
 
   /** 安装：不给 `confirmBytes` 时只返回计划；交回计划里的 `confirmBytes` 才提交安装任务。 */

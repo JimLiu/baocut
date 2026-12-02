@@ -208,7 +208,7 @@ export function Actions({ children, between }: { children: ReactNode; between?: 
 
 const problemWrap = style({ marginTop: 12 });
 const problemList = style({ margin: 0, marginTop: 4, paddingStart: 16, font: 'ui-sm', overflowWrap: 'anywhere' });
-const problemHint = style({ marginTop: 4, font: 'ui-sm' });
+const problemHint = style({ marginTop: 4, font: 'ui-sm', whiteSpace: 'pre-line' });
 const problemActs = style({ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 });
 
 /** 被拒或失败：标题、Runtime 原话、逐项清单、补救说明，以及界面能直接做的那一步。 */

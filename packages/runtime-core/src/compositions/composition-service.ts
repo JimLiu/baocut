@@ -14,6 +14,10 @@ import {
   type CodeEdit,
   type CompositionBakeJob,
   type CompositionBakeMode,
+  type CompositionBakeParams,
+  type CompositionBakeResult,
+  type CompositionBakeTarget,
+  type CompositionItem,
   type CompositionImportResult,
   type CompositionPlacement,
   type CompositionInlineFile,
@@ -29,9 +33,10 @@ import {
   type VideoSnapshot,
   type Actor,
   RpcError,
+  prerenderStaleness,
 } from '@baocut/protocol';
-import { RcAgentTools, RcVideo } from '@baocut/protocol/messages/runtime-core';
-import { canonicalJson, sha256Hex, type JobManager, type TaskRun } from '@baocut/jobs';
+import { RcAgentTools, RcCommon, RcVideo } from '@baocut/protocol/messages/runtime-core';
+import { canonicalJson, sha256Hex, type JobManager, type TaskRun, type TaskSubmission } from '@baocut/jobs';
 import {
   CodeBundleError,
   CompositionHost,
@@ -189,6 +194,12 @@ export interface CompositionImportCaller extends CompositionCaller {
   confirm(request: { name: string; place: boolean; replace: { itemId: Id; clip: string } | null }): Promise<void>;
   apply(opened: VideoOpenResult, edit: CompositionEdit): Promise<EditResult>;
   /** 后台烘焙任务记的提交者（`background: true` 才用）。 */
+  submitter: JobSubmitter;
+}
+
+/** `compositions.bake` 的调用方：视频（要已经打开）与任务记的提交者。 */
+export interface CompositionBakeCaller {
+  open(): Promise<VideoOpenResult>;
   submitter: JobSubmitter;
 }
 
@@ -607,10 +618,33 @@ export class CompositionService {
     submitter: JobSubmitter,
     commandId: string | undefined,
   ): Promise<Id> {
+    const spec = { task: 'bake' as const, videoId, itemId: job.itemId, bundle: job.bundle, fps: job.fps, mode: job.mode };
+    return this.#submitBakeTask(
+      videoId,
+      videoDir,
+      { spec, mode: job.mode, extra: { bake: job }, run: (task) => this.#runBake(task, videoId, job), itemIds: [job.itemId] },
+      submitter,
+      commandId,
+    );
+  }
+
+  /** 提交一条 `bake` 任务（烘一段或按顺序烘几段）：暂存目录、视频租约与日志同 `#submitBake`。 */
+  async #submitBakeTask(
+    videoId: Id,
+    videoDir: string,
+    task: {
+      spec: TaskSubmission['spec'];
+      mode: CompositionBakeMode;
+      extra: TaskSubmission['extra'];
+      run: TaskSubmission['run'];
+      itemIds: Id[];
+    },
+    submitter: JobSubmitter,
+    commandId: string | undefined,
+  ): Promise<Id> {
     const { videos } = this.#deps;
     const jobs = this.#deps.jobs!;
-    const spec = { task: 'bake' as const, videoId, itemId: job.itemId, bundle: job.bundle, fps: job.fps, mode: job.mode };
-    const hash = `sha256:${sha256Hex(canonicalJson(spec))}`;
+    const hash = `sha256:${sha256Hex(canonicalJson(task.spec))}`;
     const stagingParent = path.join(videoDir, 'blobs', '.staging');
     const staged = await fs.mkdir(stagingParent, { recursive: true }).then(
       () => true,
@@ -622,17 +656,17 @@ export class CompositionService {
       ({ jobId } = jobs.submitTask(
         {
           kind: 'bake',
-          spec,
+          spec: task.spec,
           videoId,
           contentHash: hash,
           inputHash: hash,
           providerId: 'local',
-          modelId: `bake:${job.mode}`,
-          extra: { bake: job },
+          modelId: `bake:${task.mode}`,
+          ...(task.extra ? { extra: task.extra } : {}),
           ...(commandId !== undefined ? { commandId: `${commandId}-bake` } : {}),
           queue: BAKE_QUEUE,
           ...(staged ? { stagingParent } : {}),
-          run: (task) => this.#runBake(task, videoId, job),
+          run: task.run,
         },
         submitter,
       ));
@@ -648,8 +682,145 @@ export class CompositionService {
       }
     };
     void jobs.settled(jobId).then(release, release);
-    this.#deps.log?.info('Composition bake submitted', { videoId, itemId: job.itemId, jobId });
+    this.#deps.log?.info('Composition bake submitted', { videoId, itemIds: task.itemIds, jobId });
     return jobId;
+  }
+
+  /**
+   * 给视频里已经放好的代码画面烘焙（`compositions.bake`，代码包规范 §7.5）：选出要烘的段（给了 `itemIds` 时是这几个，否则是
+   * 没有替身或替身过期的全部），排成一条 `bake` 任务按顺序烘。烘不了的（变速、裁掉开头、读不出清单）与已经有任务在烘的跳过，
+   * 在结果里说明原因；一段都不用烘时不建任务。
+   */
+  async bake(args: CompositionBakeParams, caller: CompositionBakeCaller): Promise<CompositionBakeResult> {
+    const { videos } = this.#deps;
+    const jobs = this.#deps.jobs;
+    if (!jobs) throw new ToolError('INVALID_ARGUMENTS', 'Background baking is not available in this runtime');
+    try {
+      const opened = await caller.open();
+      const videoId = opened.ref.videoId;
+      const video = current(videos, opened);
+      const mode = args.bake ?? 'auto';
+      const busy = new Map<Id, Id>();
+      for (const job of jobs.list(videoId)) {
+        if (job.kind !== 'bake' || (job.state !== 'queued' && job.state !== 'running')) continue;
+        if (job.bake) busy.set(job.bake.itemId, job.jobId);
+        for (const target of job.bakes ?? []) busy.set(target.itemId, job.jobId);
+      }
+      const located = new Map<Id, { item: CompositionBakeCandidate; sequence: Sequence }>();
+      const order: Id[] = [];
+      for (const sequence of compositionOrder(video)) {
+        for (const item of [...sequence.items].sort((a, b) => spanStart(a) - spanStart(b))) {
+          located.set(item.id, { item, sequence });
+          if (item.type === 'composition') order.push(item.id);
+        }
+      }
+      const explicit = args.itemIds !== undefined;
+      const wanted = explicit ? [...new Set(args.itemIds)] : order;
+      const items: CompositionBakeTarget[] = [];
+      const skipped: CompositionBakeResult['skipped'] = [];
+      for (const itemId of wanted) {
+        const found = located.get(itemId);
+        if (!found) {
+          skipped.push({ itemId, name: null, reason: 'not-found' });
+          continue;
+        }
+        const { item, sequence } = found;
+        const name = item.name?.trim() || null;
+        if (item.type !== 'composition') {
+          skipped.push({ itemId, name, reason: 'not-composition' });
+          continue;
+        }
+        if (!prerenderStaleness(item, video.assets, sequence.fps)) {
+          if (explicit) skipped.push({ itemId, name, reason: 'current' });
+          continue;
+        }
+        const jobId = busy.get(itemId);
+        if (jobId) {
+          skipped.push({ itemId, name, reason: 'baking', jobId });
+          continue;
+        }
+        if (!linearFromZero(item)) {
+          skipped.push({ itemId, name, reason: 'retimed' });
+          continue;
+        }
+        const ref = item.source.assetRef;
+        const manifest = bundleManifest(video.assets[ref.id]?.revisions[ref.revision]?.bundle);
+        if (!manifest) {
+          skipped.push({ itemId, name, reason: 'no-manifest' });
+          continue;
+        }
+        items.push({
+          sequenceId: sequence.id,
+          itemId,
+          bundle: { id: ref.id, revision: ref.revision },
+          bundleId: manifest.bundleId,
+          manifestRevision: manifest.revision,
+          fps: sequence.fps,
+          mode,
+          name,
+          frames: intrinsicFrames(manifest.intrinsic, sequence.fps),
+        });
+      }
+      if (!items.length) return { videoId, jobId: null, items, skipped };
+      const spec = {
+        task: 'bakeItems' as const,
+        videoId,
+        items: items.map((t) => ({ itemId: t.itemId, bundle: t.bundle, fps: t.fps })),
+        mode,
+      };
+      const jobId = await this.#submitBakeTask(
+        videoId,
+        opened.ref.path,
+        { spec, mode, extra: { bakes: items }, run: (task) => this.#runBakeItems(task, videoId, items), itemIds: items.map((t) => t.itemId) },
+        caller.submitter,
+        args.commandId,
+      );
+      return { videoId, jobId, items, skipped };
+    } catch (error) {
+      throw toolError(error);
+    }
+  }
+
+  /**
+   * 按顺序烘几段（`compositions.bake` 的任务）：每段烘完立即写入替身（停止时已经写入的留着）。一段没烘成（被改了、删了、画不出来）
+   * 记一条警告接着烘下一段；离屏宿主起不来时后面的段也烘不了，整条任务失败。一段都没烘成时以第一段的错误失败。
+   * 进度是累计的帧数（各段按估的帧数占位）。
+   */
+  async #runBakeItems(task: TaskRun, videoId: Id, targets: CompositionBakeTarget[]): Promise<NonNullable<JobRecord['result']>> {
+    const total = targets.reduce((sum, t) => sum + t.frames, 0);
+    const baked: NonNullable<NonNullable<JobRecord['result']>['baked']> = [];
+    let firstError: unknown = null;
+    let offset = 0;
+    task.phase('encoding', { done: 0, total, unit: 'frames' });
+    for (const [index, target] of targets.entries()) {
+      if (task.signal.aborted) throw new Error(RcCommon.cancelled().text);
+      const staging = path.join(task.staging, String(index + 1));
+      try {
+        await fs.mkdir(staging, { recursive: true });
+        const out = await this.#bakeOne({ jobId: task.jobId, staging, signal: task.signal, commandPrefix: `${task.jobId}-${index + 1}` }, videoId, target, {
+          progress: (done, itemTotal) => {
+            const scaled = itemTotal ? Math.round((Math.min(done, itemTotal) * target.frames) / itemTotal) : 0;
+            task.phase('encoding', { done: offset + Math.min(target.frames, scaled), total, unit: 'frames' });
+          },
+          warn: (warning) => task.warn(warning),
+        });
+        baked.push({ itemId: target.itemId, artifactId: `${out.prerender.id}@${out.prerender.revision}`, bake: out.bake });
+      } catch (error) {
+        if (task.signal.aborted) throw error;
+        const code = (error as { code?: unknown }).code;
+        if (code === 'COMPOSITION_HOST_UNAVAILABLE') throw error;
+        firstError ??= error;
+        const reason = error instanceof Error ? error.message : String(error);
+        task.warn({ code: typeof code === 'string' ? code : 'COMPOSITION_BAKE_FAILED', detail: `${target.itemId}: ${reason}` });
+      } finally {
+        await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+      }
+      offset += target.frames;
+      task.phase('encoding', { done: offset, total, unit: 'frames' });
+    }
+    const last = baked.at(-1);
+    if (!last) throw firstError ?? taskFailure('COMPOSITION_BAKE_FAILED', RcVideo.compositionBakeFailed({ code: 'COMPOSITION_BAKE_FAILED' }));
+    return { documentId: null, artifactId: last.artifactId, bake: last.bake, baked };
   }
 
   /**
@@ -657,16 +828,41 @@ export class CompositionService {
    * `timeMap`），以两笔写入替身。结果的 `artifactId` 是替身的 `<assetId>@<revision>`。
    */
   async #runBake(task: TaskRun, videoId: Id, job: CompositionBakeJob): Promise<NonNullable<JobRecord['result']>> {
+    const out = await this.#bakeOne(task, videoId, job, {
+      progress: (done, total) => task.phase('encoding', { done, total, unit: 'frames' }),
+      applying: () => task.phase('applying'),
+      warn: (warning) => task.warn(warning),
+    });
+    return { documentId: null, artifactId: `${out.prerender.id}@${out.prerender.revision}`, bake: out.bake };
+  }
+
+  /**
+   * 烘一段并写入替身：从代码包素材重新读包、烘焙到 `run.staging`，再核对实例还是提交时的样子（同一个代码包、线性从 0 起的
+   * `timeMap`），以两笔写入替身。
+   */
+  async #bakeOne(
+    run: Pick<TaskRun, 'jobId' | 'staging' | 'signal'> & {
+      /** 两笔写入的 commandId 前缀：一条任务烘几段时每段各不相同（缺省是任务 ID）。 */
+      commandPrefix?: string;
+    },
+    videoId: Id,
+    job: CompositionBakeJob,
+    report: {
+      progress(done: number, total: number | null): void;
+      applying?(): void;
+      warn(warning: { code: string; detail: string }): void;
+    },
+  ): Promise<{ prerender: VersionRef; bake: BakeResult['bake'] }> {
     const { videos } = this.#deps;
     const located = await videos.assetFile(videoId, job.bundle.id, job.bundle.revision);
     const dir = path.resolve(located.root, located.file);
     let bake: BakeResult;
     try {
-      const bundle = await inspectBundle(dir, { stagingDir: path.join(task.staging, 'bundle') });
-      const outputFile = path.join(task.staging, `${safeName(job.bundleId)}-${safeName(job.manifestRevision)}.mov`);
+      const bundle = await inspectBundle(dir, { stagingDir: path.join(run.staging, 'bundle') });
+      const outputFile = path.join(run.staging, `${safeName(job.bundleId)}-${safeName(job.manifestRevision)}.mov`);
       const ffmpeg = await this.#deps.ffmpeg();
       const log = this.#deps.log;
-      task.phase('encoding', { done: 0, total: null, unit: 'frames' });
+      report.progress(0, null);
       bake = await this.#withHost((host) =>
         bakeComposition(host, bundle, {
           fps: job.fps,
@@ -675,17 +871,17 @@ export class CompositionService {
           alpha: bundle.manifest.output.alpha,
           mode: job.mode,
           worker: this.#deps.worker?.() ?? null,
-          workDir: task.staging,
-          signal: task.signal,
-          onProgress: (done, total) => task.phase('encoding', { done, total, unit: 'frames' }),
-          ...(log ? { log: (line: string) => log.info(line, { bundleId: job.bundleId, jobId: task.jobId }) } : {}),
+          workDir: run.staging,
+          signal: run.signal,
+          onProgress: (done, total) => report.progress(done, total),
+          ...(log ? { log: (line: string) => log.info(line, { bundleId: job.bundleId, jobId: run.jobId }) } : {}),
         }),
       );
     } catch (error) {
-      if (task.signal.aborted) throw error;
+      if (run.signal.aborted) throw error;
       throw bakeFailure(error);
     }
-    task.phase('applying');
+    report.applying?.();
     const record: BakeRecord = {
       bakedAssetRef: { id: job.bundleId, revision: job.manifestRevision },
       sourceBundleRef: { id: job.bundleId, revision: job.manifestRevision },
@@ -707,9 +903,7 @@ export class CompositionService {
       if (!item || item.type !== 'composition') return null;
       const ref = item.source.assetRef;
       if (ref.id !== job.bundle.id || ref.revision !== job.bundle.revision) return null;
-      const map = item.timeMap;
-      if (map.kind !== 'linear' || map.sourceIn.ticks !== '0' || map.rate.num !== map.rate.den) return null;
-      return item;
+      return linearFromZero(item) ? item : null;
     };
     if (!guard(snapshot())) throw taskFailure('COMPOSITION_BAKE_SUPERSEDED', RcVideo.compositionBakeSuperseded());
     const name = path.basename(bake.file);
@@ -717,7 +911,7 @@ export class CompositionService {
       videos.applyAs(
         {
           videoId,
-          commandId: `${task.jobId}-prerender`,
+          commandId: `${run.commandPrefix ?? run.jobId}-prerender`,
           expectedRevision: snapshot().revision,
           label: RcAgentTools.importAssetLabel({ name, place: false }).text,
           operations: [
@@ -749,7 +943,7 @@ export class CompositionService {
       return videos.applyAs(
         {
           videoId,
-          commandId: `${task.jobId}-place`,
+          commandId: `${run.commandPrefix ?? run.jobId}-place`,
           expectedRevision: video.revision,
           label: RcAgentTools.replaceCompositionLabel({ name: item.name?.trim() || job.bundleId }).text,
           operations: [{ type: 'replaceCodeBundle', sequenceId: job.sequenceId, itemId: job.itemId, assetRef: job.bundle, prerender }],
@@ -759,13 +953,13 @@ export class CompositionService {
     });
     const edit = swapped.receipt.impact.codeEdits?.find((e) => e.itemId === job.itemId);
     if (edit && edit.oldDurationFrames !== edit.newDurationFrames) {
-      task.warn({
+      report.warn({
         code: 'COMPOSITION_BAKE_LENGTH_ADJUSTED',
         detail: `${job.itemId}: ${edit.oldDurationFrames} -> ${edit.newDurationFrames} frames`,
       });
     }
-    this.#deps.log?.info('Composition bake applied', { videoId, itemId: job.itemId, jobId: task.jobId, frames: bake.frames });
-    return { documentId: null, artifactId: `${prerender.id}@${prerender.revision}`, bake: bake.bake };
+    this.#deps.log?.info('Composition bake applied', { videoId, itemId: job.itemId, jobId: run.jobId, frames: bake.frames });
+    return { prerender, bake: bake.bake };
   }
 
   /** 预览：按合成内部的时刻取帧，写成 PNG（同一时刻再取时覆盖）。不改视频、不验证、不烘焙。 */
@@ -1025,6 +1219,45 @@ function placementOf(video: VideoSnapshot, itemId: Id): CompositionPlacement | n
     };
   }
   return null;
+}
+
+type CompositionBakeCandidate = Sequence['items'][number];
+
+/** 选段的顺序：根序列在前，其余序列按 ID。 */
+function compositionOrder(video: VideoSnapshot): Sequence[] {
+  const root = video.sequences[video.rootSequenceId];
+  const rest = Object.values(video.sequences)
+    .filter((s) => s.id !== video.rootSequenceId)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return root ? [root, ...rest] : rest;
+}
+
+function spanStart(item: CompositionBakeCandidate): number {
+  return 'span' in item && item.span ? item.span.fromFrame : 0;
+}
+
+/**
+ * 后台烘焙给得了替身的实例：线性、从 0 起、不变速的 `timeMap`（变速或裁掉开头后替身的局部时间就对不上烘焙的帧）。
+ * 选段与写入前的核对用同一条规则。
+ */
+function linearFromZero(item: CompositionItem): boolean {
+  const map = item.timeMap;
+  return map.kind === 'linear' && map.sourceIn.ticks === '0' && map.rate.num === map.rate.den;
+}
+
+/** 代码包素材版本上记的清单（引擎按对象保存）：身份、版本与固有时长；读不出时为 null。 */
+function bundleManifest(bundle: unknown): { bundleId: string; revision: string; intrinsic: { durationFrames: number; fps: Rate } } | null {
+  const m = bundle as { bundleId?: unknown; revision?: unknown; intrinsic?: { durationFrames?: unknown; fps?: { num?: unknown; den?: unknown } } } | null;
+  const fps = m?.intrinsic?.fps;
+  if (
+    typeof m?.bundleId !== 'string' ||
+    typeof m.revision !== 'string' ||
+    typeof m.intrinsic?.durationFrames !== 'number' ||
+    typeof fps?.num !== 'number' ||
+    typeof fps.den !== 'number'
+  )
+    return null;
+  return { bundleId: m.bundleId, revision: m.revision, intrinsic: { durationFrames: m.intrinsic.durationFrames, fps: { num: fps.num, den: fps.den } } };
 }
 
 /** 清单长度换算到序列的帧率（向下取整），与引擎 `replaceCodeBundle` 没有替身时一致；最少一帧。 */

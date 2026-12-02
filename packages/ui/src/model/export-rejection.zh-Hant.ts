@@ -50,6 +50,8 @@ export const zhHant: ExportRejectionMessages = {
   resourceHint: '請匯出較短的範圍或選擇較低的解析度，然後再試一次。',
   repeatedItem: (item: string, count: number) => `${item}（共 ${count} 處）`,
   unsupportedHint: '移除或替換這些內容，或者略過；略過的內容不會出現在匯出的影片裡。',
-  unbakedHint: '程式碼畫面在預覽裡是即時繪製的，匯出只使用烘焙好的替身。請先讓智慧助理烘焙它們，再匯出一次；略過的話匯出的影片裡就沒有這些畫面。',
-  staleHint: '請讓智慧助理重新烘焙這些程式碼畫面，再匯出一次。',
+  unbakedHint: '程式碼畫面在預覽裡是即時繪製的，匯出要用烘焙好的影片。在這台電腦上烘焙，烘完再匯出一次；略過的話匯出的影片裡沒有這些畫面。',
+  unbakedLine: (n: number) => (n > 1 ? `程式碼畫面還沒烘焙（${n} 處）` : '程式碼畫面還沒烘焙'),
+  staleHint: '這些程式碼畫面烘焙之後改過。重新烘焙，烘完再匯出一次。',
+  staleLine: (n: number) => (n > 1 ? `程式碼畫面要重新烘焙（${n} 處）` : '程式碼畫面要重新烘焙'),
 };

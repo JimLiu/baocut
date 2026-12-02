@@ -260,6 +260,44 @@ export interface CompositionBakeJob {
 }
 
 /**
+ * 一次烘几段（`compositions.bake`，`JobRecord.bakes`）里的一段：目标同 `CompositionBakeJob`，另记名字（没有名字时为 null）与
+ * 按序列帧率估的帧数（清单的时长换算，进度按它累计）。
+ */
+export interface CompositionBakeTarget extends CompositionBakeJob {
+  name: string | null;
+  frames: number;
+}
+
+/**
+ * `compositions.bake` 跳过一段的原因：`not-found` 视频里没有这个实例；`not-composition` 不是代码画面；`current` 替身是新的，
+ * 不用烘；`retimed` 实例变了速或裁掉了开头，后台烘焙给不了它对得上的替身（要带 `replace` 重新导入）；`no-manifest` 代码包素材
+ * 读不出清单；`baking` 已经有一条排队或在跑的烘焙任务在烘它（`jobId`）。
+ */
+export type CompositionBakeSkipReason = 'not-found' | 'not-composition' | 'current' | 'retimed' | 'no-manifest' | 'baking';
+
+/**
+ * `compositions.bake`：给视频里已经放好的代码画面实例烘出替身（代码包规范 §7.5），不要原始源码：从视频里的代码包素材烘。
+ * 不给 `itemIds` 时是视频里所有没有替身或替身过期（`prerenderStaleness`）的实例。要烘的几段排成一条 `bake` 任务按顺序烘，
+ * 每段烘完立即写入替身；任务停止时已经写入的留着。视频要已经打开。
+ */
+export interface CompositionBakeParams {
+  video: Id;
+  itemIds?: Id[];
+  /** 烘焙渲染器，缺省 `auto`。 */
+  bake?: CompositionBakeMode;
+  commandId?: Id;
+}
+
+export interface CompositionBakeResult {
+  videoId: Id;
+  /** 新起的烘焙任务（`kind: 'bake'`）；没有要烘的段时为 null。 */
+  jobId: Id | null;
+  /** 这条任务要烘的段，按烘的顺序。 */
+  items: CompositionBakeTarget[];
+  skipped: Array<{ itemId: Id; name: string | null; reason: CompositionBakeSkipReason; jobId?: Id }>;
+}
+
+/**
  * 编辑器实时合成层的桥（动效视频设计 §4.1；架构设计 §9.4）：舞台里的代码包跑在不开 `allow-same-origin` 的沙箱 `<iframe>` 里，
  * 父页面调不进去，取帧脚本（`composition-adapter.ts`）的三个调用改经 `postMessage` 往返。两端都只认带 `channel` 的消息，
  * 页面只认来自 `window.parent` 的、父页面只认来自那个 iframe 的 `contentWindow` 的；iframe 的来源是不透明的，`targetOrigin` 只能是 `*`。

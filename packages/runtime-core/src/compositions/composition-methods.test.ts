@@ -387,6 +387,48 @@ describe.skipIf(!engine || !worker || !ffmpeg || !electron)('代码画面 RPC（
     expect(byText('后面').span).toEqual({ fromFrame: 1380, durationFrames: 30 });
   }, 900_000);
 
+  it('compositions.bake：没烘的与替身过期的几段排成一条 bake 任务按顺序烘，烘完都有替身；已经在烘的、替身是新的、不存在的跳过', async () => {
+    const live = async (at: string) =>
+      (await client.request('compositions.import', { video: videoId, files: inline(), name: `待烘 ${at}`, live: true, place: { at } }, LONG)).itemId!;
+    const a = await live('50');
+    const b = await live('55');
+    // 第三段是前面换到 v2 代码包而替身没重烘的实例（EXPORT_PRERENDER_STALE 那条）。
+    const stale = firstImport.itemId!;
+    expect(item(a)!.prerender).toBeUndefined();
+
+    const first = await client.request('compositions.bake', { video: videoId, itemIds: [a, b, stale, a] });
+    expect(first.jobId).toEqual(expect.any(String));
+    expect(first.items.map((t) => [t.itemId, t.name, t.frames, t.manifestRevision])).toEqual([
+      [a, '待烘 50', 120, '1'],
+      [b, '待烘 55', 120, '1'],
+      [stale, expect.anything(), 120, '2'],
+    ]);
+    expect(first.skipped).toEqual([]);
+    // 还在烘的段不再起任务：跳过并给出那条任务；不存在的同样跳过。
+    const again = await client.request('compositions.bake', { video: videoId, itemIds: [b, 'item_none'] });
+    expect(again).toMatchObject({
+      jobId: null,
+      items: [],
+      skipped: [
+        { itemId: b, name: '待烘 55', reason: 'baking', jobId: first.jobId },
+        { itemId: 'item_none', name: null, reason: 'not-found' },
+      ],
+    });
+
+    const job = await settled(first.jobId!, 900_000);
+    expect(job).toMatchObject({ kind: 'bake', state: 'completed', error: null, warnings: [], bakes: first.items });
+    expect(job.progress).toMatchObject({ done: 360, total: 360, unit: 'frames' });
+    expect(job.result?.baked?.map((x) => x.itemId)).toEqual([a, b, stale]);
+    for (const itemId of [a, b, stale]) {
+      const baked = item(itemId)!;
+      expect(baked.prerender).toBeDefined();
+      expect(job.result?.baked?.find((x) => x.itemId === itemId)?.artifactId).toBe(`${baked.prerender!.id}@${baked.prerender!.revision}`);
+    }
+    // 都烘好了：再烘时替身是新的，跳过、不建任务。
+    const rest = await client.request('compositions.bake', { video: videoId, itemIds: [a, stale] });
+    expect(rest).toMatchObject({ jobId: null, items: [], skipped: [{ itemId: a, reason: 'current' }, { itemId: stale, reason: 'current' }] });
+  }, 900_000);
+
   it('后台烘焙期间实例被删：任务以 COMPOSITION_BAKE_SUPERSEDED 失败，不写替身', async () => {
     const imported = await client.request(
       'compositions.import',

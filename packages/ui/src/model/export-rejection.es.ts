@@ -24,6 +24,8 @@ export const es: ExportRejectionMessages = {
  notEnough: (resource) => `Insuficiente: ${resource}`, resourceHint: 'Exporta un intervalo más corto o elige una resolución menor y vuelve a intentarlo.',
   repeatedItem: (item, count) => `${item} (${count} elementos)`,
   unsupportedHint: 'Quita o reemplaza este contenido, u omítelo; el contenido omitido no aparece en el video exportado.',
-  unbakedHint: 'Las composiciones de código se dibujan en vivo en la vista previa, pero la exportación solo usa un sustituto prerrenderizado. Pide al agente que las prerrenderice y vuelve a exportar; si las omites, no aparecen en el video exportado.',
-  staleHint: 'Pide al agente que vuelva a prerrenderizar estos gráficos animados y vuelve a exportar.',
+  unbakedHint: 'Las composiciones de código se dibujan en vivo en la vista previa, pero la exportación necesita un video prerrenderizado. Prerrendéralas en este equipo y vuelve a exportar; si las omites, no aparecen en el video exportado.',
+  unbakedLine: (n: number) => (n === 1 ? 'Una composición de código sin prerrenderizar' : `${n} composiciones de código sin prerrenderizar`),
+  staleHint: 'Estos gráficos animados cambiaron después de prerrenderizarlos. Prerrendéralos de nuevo y vuelve a exportar.',
+  staleLine: (n: number) => (n === 1 ? 'Un gráfico animado que hay que prerrenderizar de nuevo' : `${n} gráficos animados que hay que prerrenderizar de nuevo`),
 };

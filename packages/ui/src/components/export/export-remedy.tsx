@@ -2,6 +2,7 @@ import type { ExportSettings, Id } from '@baocut/protocol';
 import { Button } from '@react-spectrum/s2';
 import type { ExportProblem } from '../../model/export-rejection.ts';
 import { useExportPlaces } from '../../state/export-store.ts';
+import { BakeAlert } from './export-bake.tsx';
 import { EXPORT_COPY } from './export-copy.ts';
 import { ProblemAlert, usePickDir } from './export-parts.tsx';
 
@@ -71,20 +72,28 @@ export function RemedyButtons({
   }
 }
 
-/** 提交被拒：原因加补救按钮。 */
+/**
+ * 提交被拒：原因加补救按钮。成片里有能就地烘焙的代码画面时换成烘焙卡片（`BakeAlert`）；给了 `watchBake` 时
+ * 没被拒也接上这部视频正在跑或刚烘完的烘焙（导出弹层的底部）。
+ */
 export function RejectedAlert({
   problem,
   settings,
   videoId,
   busy,
   onSubmit,
+  watchBake,
 }: {
   problem: ExportProblem | null;
   settings: ExportSettings | null;
   videoId: Id;
   busy: boolean;
   onSubmit: (settings: ExportSettings, dir?: string | null) => void;
+  watchBake?: boolean;
 }) {
+  if ((problem?.bake && settings?.kind === 'video') || (!problem && watchBake)) {
+    return <BakeAlert problem={problem} settings={settings} videoId={videoId} busy={busy} onSubmit={onSubmit} />;
+  }
   if (!problem) return null;
   return (
     <ProblemAlert

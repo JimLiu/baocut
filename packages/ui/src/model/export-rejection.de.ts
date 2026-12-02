@@ -49,6 +49,8 @@ export const de: ExportRejectionMessages = {
   resourceHint: "Kürzeren Bereich oder niedrigere Auflösung exportieren, dann erneut versuchen.",
   repeatedItem: (item: string, count: number) => `${item} (${count} Elemente)`,
   unsupportedHint: 'Entferne oder ersetze diesen Inhalt oder überspringe ihn; übersprungener Inhalt fehlt im exportierten Video.',
-  unbakedHint: 'Code-Kompositionen werden in der Vorschau live gezeichnet, der Export verwendet aber nur einen vorgerenderten Platzhalter. Lass sie vom Agenten rendern und exportiere dann erneut; beim Überspringen fehlen sie im exportierten Video.',
-  staleHint: 'Lass diese Motion-Grafiken vom Agenten neu rendern und exportiere dann erneut.',
+  unbakedHint: 'Code-Kompositionen werden in der Vorschau live gezeichnet, der Export braucht aber ein vorgerendertes Video. Rendere sie auf diesem Computer vor und exportiere dann erneut; beim Überspringen fehlen sie im exportierten Video.',
+  unbakedLine: (n: number) => (n === 1 ? 'Eine Code-Komposition ist noch nicht gerendert' : `${n} Code-Kompositionen sind noch nicht gerendert`),
+  staleHint: 'Diese Motion-Grafiken wurden nach dem Rendern geändert. Rendere sie neu und exportiere dann erneut.',
+  staleLine: (n: number) => (n === 1 ? 'Eine Motion-Grafik muss neu gerendert werden' : `${n} Motion-Grafiken müssen neu gerendert werden`),
 };

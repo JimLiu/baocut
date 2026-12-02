@@ -85,6 +85,13 @@ export type TaskInputSpec =
       bundle: { id: string; revision: string };
       fps: { num: number; den: number };
       mode: string;
+    }
+  /** 一次烘几段（`compositions.bake`）：哪部视频、按顺序的实例与各自的代码包版本、帧率与渲染器。 */
+  | {
+      task: 'bakeItems';
+      videoId: string;
+      items: { itemId: string; bundle: { id: string; revision: string }; fps: { num: number; den: number } }[];
+      mode: string;
     };
 
 export function generationInputHash(spec: GenerationInputSpec): string {

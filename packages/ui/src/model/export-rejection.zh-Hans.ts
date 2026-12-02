@@ -50,6 +50,8 @@ export const zhHans: ExportRejectionMessages = {
   resourceHint: '导短一点的范围，或选低一点的分辨率再导。',
   repeatedItem: (item: string, count: number) => `${item}（共 ${count} 处）`,
   unsupportedHint: '去掉或替换这些内容，或者跳过；跳过的内容不会出现在导出的视频里。',
-  unbakedHint: '代码画面在预览里是实时画的，导出只用烘焙好的替身。先让智能体烘焙它们，再导一次；跳过的话导出的视频里就没有这些画面。',
-  staleHint: '让智能体把这些代码画面重新烘焙，再导一次。',
+  unbakedHint: '代码画面在预览里是实时画的，导出要用烘焙好的视频。在这台电脑上烘焙，烘完再导一次；跳过的话导出的视频里没有这些画面。',
+  unbakedLine: (n: number) => (n > 1 ? `代码画面还没烘焙（${n} 处）` : '代码画面还没烘焙'),
+  staleHint: '这些代码画面烘焙之后改过。重新烘焙，烘完再导一次。',
+  staleLine: (n: number) => (n > 1 ? `代码画面要重新烘焙（${n} 处）` : '代码画面要重新烘焙'),
 };

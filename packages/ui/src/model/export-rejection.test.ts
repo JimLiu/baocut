@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RpcError, setLocale } from '@baocut/protocol';
-import { explainExportError, exportErrorCode } from './export-rejection.ts';
+import { bakeProblemItems, explainExportError, exportErrorCode } from './export-rejection.ts';
 
 describe('导出被拒', () => {
   it('画不出来的内容逐项列出，成片可以跳过它们重提', () => {
@@ -41,6 +41,29 @@ describe('导出被拒', () => {
     expect(problem.items).toEqual(['没有预渲染替身的代码包合成画不出来（先生成预渲染替身）（共 9 处）', '认不出的效果 lut']);
     expect(problem.hint).toContain('烘焙');
     expect(problem.hint).not.toContain('onUnsupported');
+    expect(problem.hint).not.toContain('智能体');
+    // 成片给「烘焙这些画面」：没烘焙的那几段的实例，清单里换成一句「还没烘焙（N 处）」，别的内容照列。
+    expect(problem.bake).toEqual({ kind: 'unbaked', itemIds: Array.from({ length: 9 }, (_, i) => `c${i}`), others: ['认不出的效果 lut'] });
+    expect(bakeProblemItems(problem.bake!, 9)).toEqual(['认不出的效果 lut', '代码画面还没烘焙（9 处）']);
+    expect(bakeProblemItems(problem.bake!, 1)).toEqual(['认不出的效果 lut', '代码画面还没烘焙']);
+    expect(bakeProblemItems(problem.bake!, 0)).toEqual(['认不出的效果 lut']);
+    // 便携包与别的导出没有这一步。
+    expect(explainExportError(error, { kind: 'portable', stage: 'rejected' }).bake).toBeUndefined();
+  });
+
+  it('替身过期的代码画面：成片给重新烘焙这几段', () => {
+    const error = new RpcError('invalid-request', '2 个代码画面的替身已过期', {
+      code: 'EXPORT_PRERENDER_STALE',
+      items: [
+        { itemId: 's1', sequenceId: 'q', name: '片头', reason: 'bundle-changed' },
+        { itemId: 's2', sequenceId: 'q', name: null, reason: 'fps-mismatch' },
+      ],
+    });
+    const problem = explainExportError(error, { kind: 'video', stage: 'rejected' });
+    expect(problem.items).toEqual(['片头', 's2']);
+    expect(problem.hint).toContain('重新烘焙');
+    expect(problem.bake).toEqual({ kind: 'stale', itemIds: ['s1', 's2'], others: [] });
+    expect(bakeProblemItems(problem.bake!, 2)).toEqual(['代码画面要重新烘焙（2 处）']);
   });
 
   it('渲染内核的说明带引用时按界面语言显示', () => {

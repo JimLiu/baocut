@@ -67,8 +67,10 @@ const en = {
   resourceHint: 'Export a shorter range or choose a lower resolution, then try again.',
   repeatedItem: (item: string, count: number) => `${item} (${count} items)`,
   unsupportedHint: 'Remove or replace this content, or skip it; skipped content is left out of the exported video.',
-  unbakedHint: 'Code compositions play live in the preview, but export only uses a baked stand-in. Ask the agent to bake them, then export again; skipping leaves them out of the exported video.',
-  staleHint: 'Ask the agent to bake these motion graphics again, then export again.',
+  unbakedHint: 'Code compositions play live in the preview, but export only uses baked video. Bake them on this computer, then export again; skipping leaves them out of the exported video.',
+  unbakedLine: (n: number) => (n === 1 ? 'A code composition isn’t baked yet' : `${n} code compositions aren’t baked yet`),
+  staleHint: 'These motion graphics changed after they were baked. Bake them again, then export again.',
+  staleLine: (n: number) => (n === 1 ? 'A motion graphic needs to be baked again' : `${n} motion graphics need to be baked again`),
 };
 export type ExportRejectionMessages = typeof en;
 const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });
@@ -93,6 +95,17 @@ export type ExportRemedy =
   /** 有几份文档都能导出：选一份。 */
   | { kind: 'choose-document'; candidates: { documentId: Id; name: string; language: string | null }[] };
 
+/**
+ * 拒绝里能就地烘焙的代码画面（代码包规范 §7.5）：没有替身（`unbaked`，`EXPORT_UNSUPPORTED_CONTENT` 的 `bundle-without-prerender`）
+ * 或替身过期（`stale`，`EXPORT_PRERENDER_STALE`）的实例。`others` 是同一次拒绝里别的画不出来的内容（已经按原因合并）。
+ * 界面据此给「烘焙这些画面」，清单里这几段换成一句「还没烘焙（N 处）」（`bakeProblemItems`）。
+ */
+export interface ExportBakeable {
+  kind: 'unbaked' | 'stale';
+  itemIds: Id[];
+  others: string[];
+}
+
 export interface ExportProblem {
   code: string | null;
   title: string;
@@ -103,6 +116,8 @@ export interface ExportProblem {
   /** Runtime 给的补救说明（原话）。 */
   hint: string | null;
   remedy: ExportRemedy | null;
+  /** 成片里能就地烘焙的代码画面；没有时不给。 */
+  bake?: ExportBakeable;
 }
 
 interface ErrorLike {
@@ -120,6 +135,17 @@ function grouped(items: string[]): string[] {
   const counts = new Map<string, number>();
   for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
   return [...counts].map(([item, count]) => (count > 1 ? M.repeatedItem(item, count) : item));
+}
+
+/** 清单里各项的实例 ID，去重、按首次出现的顺序。 */
+function itemIdsOf(items: Record<string, unknown>[]): Id[] {
+  return [...new Set(items.map((i) => i.itemId).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+}
+
+/** 烘焙卡片的清单：同一次拒绝里别的内容，加上还要烘的那几段一句话（烘了一部分之后数字跟着变）。 */
+export function bakeProblemItems(bake: ExportBakeable, remaining: number): string[] {
+  if (!remaining) return bake.others;
+  return [...bake.others, bake.kind === 'unbaked' ? M.unbakedLine(remaining) : M.staleLine(remaining)];
 }
 
 /** 提交时 RPC 错误的拒绝码在 `details.code`；任务失败的码在 `error.code`。 */
@@ -170,21 +196,34 @@ export function explainExportError(error: ErrorLike | unknown, ctx: ExplainConte
       // 同一原因只列一次并标出处数，提示换成界面能做的事。没有替身的代码合成（代码包规范 §7.5、§7.6）要先烘焙。
       const raw = list(details.items);
       if (!raw.length) return base;
-      const unbaked = raw.some((i) => i.reason === 'bundle-without-prerender');
+      const label = (i: Record<string, unknown>) => localizeText(text(i.message), refIn(i.messageRef)) ?? String(i.itemId ?? '');
+      const isUnbaked = (i: Record<string, unknown>) => i.reason === 'bundle-without-prerender';
+      const unbaked = raw.some(isUnbaked);
+      const itemIds = itemIdsOf(raw.filter(isUnbaked));
       return {
         ...base,
         message: '',
-        items: grouped(raw.map((i) => localizeText(text(i.message), refIn(i.messageRef)) ?? String(i.itemId ?? ''))),
+        items: grouped(raw.map(label)),
         hint: unbaked ? M.unbakedHint : M.unsupportedHint,
         remedy: ctx.kind === 'video' ? { kind: 'skip-unsupported' } : null,
+        ...(ctx.kind === 'video' && itemIds.length
+          ? { bake: { kind: 'unbaked' as const, itemIds, others: grouped(raw.filter((i) => !isUnbaked(i)).map(label)) } }
+          : {}),
       };
     }
     case 'EXPORT_PRERENDER_STALE': {
-      // 过期的替身（代码包规范 §7.4）：列实例的名字（没有名字时是 ID）；补救是重新导入烘焙，没有一键按钮。
+      // 过期的替身（代码包规范 §7.4）：列实例的名字（没有名字时是 ID）；成片给「烘焙这些画面」（`bake`）。
       // 原话已经列了名字、补救是给智能体的参数，有清单时同样换成界面的说法。
       const raw = list(details.items);
       if (!raw.length) return base;
-      return { ...base, message: '', items: grouped(raw.map((i) => text(i.name) ?? String(i.itemId ?? ''))), hint: M.staleHint };
+      const itemIds = itemIdsOf(raw);
+      return {
+        ...base,
+        message: '',
+        items: grouped(raw.map((i) => text(i.name) ?? String(i.itemId ?? ''))),
+        hint: M.staleHint,
+        ...(ctx.kind === 'video' && itemIds.length ? { bake: { kind: 'stale' as const, itemIds, others: [] } } : {}),
+      };
     }
     case 'EXPORT_TOOL_MISSING':
       return { ...base, items: text(details.missing) ? [M.missingTool(details.missing as string)] : [] };

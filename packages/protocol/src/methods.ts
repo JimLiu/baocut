@@ -130,6 +130,8 @@ import type {
 import type { DiscoveredNode, PairedNode, ShareStartParams, ShareStatus } from './nodes.ts';
 import type {
   CompositionImportParams,
+  CompositionBakeParams,
+  CompositionBakeResult,
   CompositionImportResult,
   CompositionPreviewParams,
   CompositionPreviewResult,
@@ -1032,6 +1034,11 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
    * 操作者是用户本人（`user_local`，与 `edits.apply` 相同）；给了 `conversationId` 时在会话里放变更卡。烘焙可能要几分钟。
    */
   'compositions.import': { params: CompositionImportParams; result: CompositionImportResult };
+  /**
+   * 给视频里已经放好、没有替身或替身过期的代码画面烘焙（导出被拒时的「烘焙这些画面」，代码包规范 §7.5）：从视频里的代码包素材烘，
+   * 要烘的几段排成一条 `bake` 任务，立即返回 `jobId`，进度经 `jobs` 主题送达；每段烘完立即写入替身。已经在烘的段跳过。
+   */
+  'compositions.bake': { params: CompositionBakeParams; result: CompositionBakeResult };
 
   /** 本地模型包与它们的状态（架构设计 §6.3）。 */
   'models.list': { params: Record<string, never>; result: { bundles: ModelBundleStatus[] } };
