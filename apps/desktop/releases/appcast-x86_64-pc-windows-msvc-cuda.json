@@ -2,21 +2,21 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "cuda",
-  "version": "3.21.1",
-  "build": 103,
-  "date": "2026-12-01",
-  "notes": "Local speech model downloads. Fixed integrity-check failures caused by outdated download manifests for nine built-in audio.cpp speech packages: Qwen3-TTS, IndexTTS2, IndexTTS2.5, VoxCPM2, OmniVoice and Fish Audio S2 Pro. Revisions, file sizes and SHA-256 checksums now match the bundled catalog. Previously installed weights from the older revision may need to be downloaded again; integrity checks remain enabled.\nClearer export errors. Repeated reasons for content that cannot be rendered are grouped with a count. Code compositions without a baked stand-in now explain that the agent must bake them before export; stale stand-ins ask for a new bake. These hints are available in all 15 interface languages. Skipped content is still omitted from the exported video.\nBetter video planning guidance. Built-in video, explainer, montage, shorts, talking-head, title and cover skills now guide the agent to plan the story before shots, keep openings clear and intriguing, connect each beat, and remove repetition without inventing facts.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.21.2",
+  "build": 104,
+  "date": "2026-12-02",
+  "notes": "Bake motion graphics from the export dialog. When export is refused because code compositions are not baked or are stale, the export dialog (desktop and web review page) now offers a Bake these button with progress, Stop, and a baked, ready to export note. A new CLI command, baocut compositions bake <video> [--items a,b] [--no-wait], and a compositions_bake agent tool do the same from the command line and from agents. Bake jobs name the video in their task titles and are hidden from other submitters.\nLocal dev servers in web tabs. A desktop web tab can now open a local page (127.0.0.1 or localhost) after you allow that origin for that tab only; Stop allowing revokes it, and a newly allowed origin no longer shows the previous page. Agents still cannot use local pages.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {},
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.1-build.103/BaoCut-3.21.1-build.103-win-x64-cuda-setup.exe",
-    "size": 784005909,
-    "sha256": "4879bc3ac2f320294d56a70568794c60795f0e0b75e09514f4d437ed9ff1c5cf"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.2-build.104/BaoCut-3.21.2-build.104-win-x64-cuda-setup.exe",
+    "size": 784037177,
+    "sha256": "0bb986ddad6f025ea9698b5fd1a18ad248607f7549d0f981799b3818a11c83bc"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.1-build.103/BaoCut-CLI-3.21.1-build.103-x86_64-pc-windows-msvc-cuda.zip",
-    "size": 811148440,
-    "sha256": "7d7530ef91447723636bd70b25547821f3a26d7c1221c1042255a74afc1de694"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.2-build.104/BaoCut-CLI-3.21.2-build.104-x86_64-pc-windows-msvc-cuda.zip",
+    "size": 811168315,
+    "sha256": "0d27af7d29e2bc303ed8e228e4fb72b5a71a2f1bb674ca3adb01f7c3fd2bae19"
   }
 }
