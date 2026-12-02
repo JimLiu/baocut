@@ -93,6 +93,13 @@
 .home-browser__start { display: flex; flex-direction: column; align-items: center; margin: auto; padding: 32px; text-align: center; color: var(--gray-600); }
 .home-browser__start h2 { font-size: 22px; color: var(--gray-900); }
 .home-browser__error { padding: 8px 16px; color: var(--negative); }
+.home-browser__local-prompt { max-width: 560px; gap: 8px; }
+.home-browser__local-prompt p { margin: 0; line-height: 1.5; }
+.home-browser__local-prompt .home-browser__demo-actions { justify-content: center; margin-top: 16px; }
+.home-browser__local-origin { overflow-wrap: anywhere; font-family: var(--mono); color: var(--gray-900); }
+.home-browser__local-cards { display: flex; flex-wrap: wrap; gap: 16px; }
+.home-browser__local-card { flex: 1; min-width: 240px; border: 1px solid var(--gray-200); border-radius: 10px; padding: 16px; }
+.home-browser__local-card h2 { font-size: 18px; margin: 0 0 12px; }
 .home-browser__surface { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; }
 .home-browser__viewport--device { overflow: auto; background: var(--gray-100); padding: 16px; }
 .home-browser__viewport--device > .home-browser__surface { flex: none; margin: 0 auto; background: var(--gray-25); box-shadow: 0 0 0 1px var(--gray-200); }

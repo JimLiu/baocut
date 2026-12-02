@@ -2643,6 +2643,18 @@
          {id: 'm7', role: 'tool', tool: 'downloads_save', args: {name: '投稿须知.pdf', path: '.baocut-out/browser/downloads/投稿须知.pdf'}, status: 'done', took: '0.1s', out: '~/Downloads/投稿须知.pdf'},
          {id: 'm8', role: 'assistant', text: '成片和字幕都传上去了，作品名填好了，「提交」没点。投稿须知我放进了你的「下载」文件夹：成片要 1080p 以上，字幕要 SRT，和我们传的一致。'},
        ]},
+      // Issue 146 prototype: local origins are fixtures, never fetched by the prototype.
+      {id: 's73', title: '在旁边查看本机创作台', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'done', ago: 3,
+       browserTabs: [
+         {id: 'bt73', url: 'http://127.0.0.1:61514/dashboard'},
+         {id: 'bt73b', url: 'http://127.0.0.1:61515/dashboard'},
+         {id: 'bt73c', url: 'http://127.0.0.1:61516/', demo: 'protected'},
+       ],
+       messages: [
+         {id: 'm1', role: 'user', text: '我想在旁边查看本机创作台，只由我自己操作。'},
+         {id: 'm2', role: 'assistant', text: '请先核对网页来源，再选择是否在当前标签页允许。这个示例只演示交互，不连接本机服务；另一端口仍需单独允许，应用自己的服务不能允许。'},
+       ]},
       /* 已归档的会话（product-design §3.1：归档只影响列表显示）：不进侧栏，在 Home ›「已归档会话」页里恢复或删除。
          archivedAgo：多少分钟前归档的 */
       {id: 's40', title: '片头动画的三个方案先各做一版', project: 'p1', harness: 'claude', model: 'sonnet', effort: 'mid',
