@@ -47,6 +47,9 @@
     const items = X.remainingUnbaked(demo, app.tasks, proj.id);
     const running = app.tasks.find((t) => t.kind === 'bake' && t.project === proj.id && (t.status === 'running' || t.status === 'queued')) || null;
     const finished = !running && demo.length > 0 && items.length === 0;
+    /* 这个弹层看到过烘焙在跑：烘完时卡片换成「已烘焙」那一句（中途重开弹层也一样） */
+    const [seen, setSeen] = useState(!!running);
+    useEffect(() => { if (running) setSeen(true); }, [!!running]);
     const bake = () => {
       if (!items.length || running) return;
       const p = X.bakeProgress({items});
@@ -56,7 +59,7 @@
         items, doneFrames: 0, pct: 0,
       });
     };
-    return {items, running, finished, bake, stop: () => running && app.cancelTask(running)};
+    return {items, running, finished, show: !!running || (seen && finished), bake, stop: () => running && app.cancelTask(running)};
   }
 
   /** 导出被拒的那张卡片（有未烘焙的代码画面时）；正在烘焙时是进度；烘完是一句话。 */

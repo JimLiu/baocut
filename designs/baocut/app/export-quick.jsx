@@ -182,7 +182,7 @@
               </div>
             </div>
             <div className="xnote">画面、声音和每一层开不开都照时间线。要换画幅、只导一段，或导音频、字幕文件，让 Agent 导或在 BaoCut 里打开这部视频。</div>
-            {rejected || unbaked.running ? <window.ExportBakeAlert state={unbaked} onSkip={() => start(true)} /> : null}
+            {rejected || unbaked.show ? <window.ExportBakeAlert state={unbaked} onSkip={() => start(true)} /> : null}
             <div className="xacts xacts--between">
               <BCAction type="button" className="xlink xq__cmd" onClick={() => copy('cmd', cmd)} title={cmd}>
                 <Ic n={copied === 'cmd' ? 'check' : 'copy'} className="ic--14" />

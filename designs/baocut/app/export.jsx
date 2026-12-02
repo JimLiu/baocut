@@ -575,7 +575,7 @@
                   : null}
                 </div>
                 </div>
-                {bakeRejected || unbaked.running ? <window.ExportBakeAlert state={unbaked} onSkip={() => startVideo(true)} /> : null}
+                {bakeRejected || unbaked.show ? <window.ExportBakeAlert state={unbaked} onSkip={() => startVideo(true)} /> : null}
                 <div className="xacts">
                   <Btn variant="secondary" onClick={onClose}>取消</Btn>
                   <Btn variant="accent" icon="export" disabled={span.empty || !!unbaked.running} onClick={() => startVideo(false)}>导出 MP4</Btn>

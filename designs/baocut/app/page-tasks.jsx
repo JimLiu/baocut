@@ -32,6 +32,8 @@
        详情里是命令的输出（`log`），失败那句同设置页的命令框 */
     'agent-install': {icon: 'agent', label: '安装 Agent'},
     'agent-upgrade': {icon: 'agent', label: '升级 Agent'},
+    /* 导出前烘焙代码画面（export-bake.jsx，原型 2026-12-02）：一条任务按顺序烘完这次被拒的那几段 */
+    bake: {icon: 'video', label: '烘焙代码画面'},
   };
 
   /* 跑完的 AI run 在这里也能撤销 / 恢复。
