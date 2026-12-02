@@ -23,6 +23,15 @@ import type { HostBridge } from '@baocut/ui';
 import { M } from './main-copy.ts';
 import { OpenThrottle, browserUserAgent, checkTabUrl, checkWebUrl, childWindowTitle, clampZoom, isLoopbackHost, isRequestAllowed, isWebTabId, parseBounds, parseDeviceSize, parseFindRequest, nativeWebShortcut, popupKind, type LocalAccess, type TabUrlCheck } from './web-policy.ts';
 
+/** 页面已提交的主框架来源；还没有页面或地址不合法时为 null。 */
+function committedOrigin(wc: WebContents): string | null {
+  try {
+    return new URL(wc.getURL()).origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 网页标签的宿主一侧（架构设计 §12.10）。
  *
@@ -409,11 +418,12 @@ export class WebTabs implements TabHost {
     ses.setDevicePermissionHandler(() => false);
     ses.on('will-download', (event, item, wc) => this.#onDownload(event, item, wc));
     // 不带过滤条件：每个请求自己判，挡住网页里对本机服务（包括 Runtime 网关）的子资源与 WebSocket 请求。本机许可按发起请求的标签
-    // 页（主视图，不含子窗口）判；找不到标签的（Service Worker 等）不带许可。主框架被拦在回环地址上（后退、前进、重新加载不经过
+    // 页（主视图，不含子窗口）判；找不到标签的（Service Worker 等）不带许可。主框架以外的请求还要标签已提交的页面就在允许的来源上：
+    // 刚允许、本机页面还没提交时，标签里旧的外部页面够不着这个来源。主框架被拦在回环地址上（后退、前进、重新加载不经过
     // `will-navigate`）时，标签显示「被拒绝」，用户可以在那里允许。
     ses.webRequest.onBeforeRequest((details, callback) => {
       const tab = details.webContentsId === undefined ? undefined : this.#byViewId(details.webContentsId);
-      const allowed = isRequestAllowed(details.url, appOrigins, this.#localAccess(tab));
+      const allowed = isRequestAllowed(details.url, appOrigins, this.#localAccess(tab, details.resourceType === 'mainFrame'));
       callback({ cancel: !allowed });
       if (!allowed && tab && details.resourceType === 'mainFrame') {
         const check = this.#check(tab, details.url);
@@ -430,10 +440,16 @@ export class WebTabs implements TabHost {
     return undefined;
   }
 
-  /** 标签此刻的本机许可；受保护的来源每次现取（Runtime 重启后端口会变）。 */
-  #localAccess(tab: Tab | undefined): LocalAccess {
-    return { allowed: tab?.localOrigin ?? null, protectedOrigins: this.#protectedOrigins() };
+  /**
+   * 标签此刻的本机许可；受保护的来源每次现取（Runtime 重启后端口会变）。`mainFrame` 为假（子资源、子框架、WebSocket）时，
+   * 已提交的页面不在允许的来源上就不带许可。
+   */
+  #localAccess(tab: Tab | undefined, mainFrame = true): LocalAccess {
+    const origin = tab?.localOrigin ?? null;
+    const allowed = tab && origin !== null && (mainFrame || committedOrigin(tab.view.webContents) === origin) ? origin : null;
+    return { allowed, protectedOrigins: this.#protectedOrigins() };
   }
+
 
   /** 这个标签能不能打开这个地址（带它的本机许可）。 */
   #check(tab: Tab, url: unknown): TabUrlCheck {

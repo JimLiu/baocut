@@ -779,7 +779,7 @@ describe('本机网页：在此标签页允许（#146）', () => {
   const request = (wc: any, url: string, resourceType = 'script') => {
     const callback = vi.fn();
     env.session.webRequest.onBeforeRequest.mock.lastCall[0]({ url, webContentsId: wc.id, resourceType }, callback);
-    return !callback.mock.lastCall[0].cancel;
+    return !(callback.mock.lastCall as any)[0].cancel;
   };
   const userTab = () => {
     const id = invoke('create'), wc = env.views.at(-1).webContents;
@@ -799,6 +799,13 @@ describe('本机网页：在此标签页允许（#146）', () => {
     expect(await invoke('allow-local', a.id)).toBe(true);
     expect(a.wc.loadURL).toHaveBeenLastCalledWith('http://localhost:3000/dashboard');
     expect(lastState(a.id)).toMatchObject({ error: null, localOrigin: 'http://localhost:3000' });
+    // 本机页面还没提交：标签里旧的外部页面够不着刚允许的来源，主框架照常放行。
+    expect(a.wc.getURL()).toBe('https://example.com/');
+    expect(request(a.wc, 'http://localhost:3000/app.js')).toBe(false);
+    expect(request(a.wc, 'ws://localhost:3000/live')).toBe(false);
+    expect(request(a.wc, 'http://localhost:3000/frame', 'subFrame')).toBe(false);
+    expect(request(a.wc, 'http://localhost:3000/dashboard', 'mainFrame')).toBe(true);
+    a.wc.getURL = () => 'http://localhost:3000/dashboard';
     expect(request(a.wc, 'http://localhost:3000/app.js')).toBe(true);
     expect(request(a.wc, 'ws://localhost:3000/live')).toBe(true);
     expect(request(a.wc, 'http://localhost:3001/api')).toBe(false);
