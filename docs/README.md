@@ -32,6 +32,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | [`design/motion-video/`](design/motion-video/README.md) | **章节化代码动画片（方案稿）**：HTML / JS + Canvas 或 HyperFrames 的讲解片与 MV 进 AI 编辑器：章节表与按章重做、旁白与配乐按角色分轨、代码包在播放器里实时播放、章节页看改脚本、后台烘焙与导出；从 baoyu-design 的做法借鉴什么 |
 | [`design/lite-editor/`](design/lite-editor/README.md) | **轻量编辑器（方案稿）**：同一编辑器的另一种视图，给看一遍、指出哪里要改的人：画面 + 按段分格的播放条 + 当前段的脚本与逐句侧栏；段统一场景与章节；按轨道生成的图层开关；画面上的标记带段落落点发给会话；顶栏与时间线视图切换，共用一份状态；默认打开规则与偏好 |
 | [`design/version-history/`](design/version-history/README.md) | **视频的版本记录（一期、二期已实现；三期方案待确认）**：不依赖 git，每部视频保存最新快照与最近 10 个版本的 diff，按版本回滚；版本边界与动作清单、保留与清理、重建与外部改动导入；有 git 时快照随时可提交 |
+| [`design/video-dubbing/seed-audio-dubbing.md`](design/video-dubbing/seed-audio-dubbing.md) | **视频翻译配音接 Seed Audio 1.5（方案稿，待实测与确认）**：整段视频翻配的接口事实、本地视频的托管办法、流程与结果落地，逐句配音的改进、云端分轨、费用与实测清单 |
 | [`design/shorts-framing/`](design/shorts-framing/README.md) | **短视频的分屏同框（一期已实现；二期待做）**：横版多人访谈剪成竖版时，多人全景镜头每人一格上下排开：什么时候分屏、不频繁切换、两到四人的版式与取景换算、`VideoItem.panels`、派生的输入与警告、结果页版式条与编辑器的「版式」段 |
 | [`design/color-lut/`](design/color-lut/README.md) | **时间线上的 LUT 效果（方案稿）**：统一色调不再烧进新文件：LUT 存成素材、`fx.lut` 的引用与强度、整数四面体采样与一致性夹具、导出性能的实测与门槛、`match-color` 改写效果、版本号、分期与待裁决的问题 |
 | [`design/screen-recording/`](design/screen-recording/README.md) | **屏幕录制与可编辑的录制素材（方案稿；格式已定）**：屏幕、摄像头、麦克风、系统音频作为普通片段进时间线；录制清单与录制时间、指针轨、键盘轨、屏幕取景（鼠标跟随的缩放与另画的光标）、联动组；入口与录制过程（启动器、选取覆盖层、控制条、摄像头预览）、`record` 与 `recordings` 命令、智能体怎样唤起、录完怎样编辑；自己实现的 Recording Worker 的职责、与 Cap 数据的对照、分期与已定的裁决 |
