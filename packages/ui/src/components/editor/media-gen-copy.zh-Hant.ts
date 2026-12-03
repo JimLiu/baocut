@@ -5,7 +5,8 @@ export const zhHantMark: GeneratedMarkMessages = { generated: '生成' };
 export const zhHantAudioGen: AudioGenMessages = {
   generate: '生成語音',
   clone: '克隆音色',
-  generateTip: '用雲端模型把一段文字唸出來，收進素材庫',
+  generateTip: '用雲端或本機模型把一段文字唸出來，收進素材庫',
+  localHint: '用本機模型在這台電腦上合成，不上傳；進度在頂欄與背景工作頁，完成後收進素材庫，放到時間軸是另一步。',
   cloneTip: '用「我的音色」裡克隆好的音色唸一段文字',
   back: '返回音訊',
   running: '正在背景執行',

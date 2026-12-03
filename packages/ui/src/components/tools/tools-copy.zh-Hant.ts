@@ -544,11 +544,12 @@ export const zhHant: ToolsMessages = {
     target: '翻譯成',
     engine: '配音引擎',
     engineLine: (langs: string) => `線上服務 · 會說${langs}`,
+    engineLineLocal: (langs: string) => `本機 · 會說${langs}`,
     notSpeak: (name: string, lang: string) => `${name} 不會說${lang}，請換一個會說的引擎。`,
     manageEngines: '管理配音引擎',
     original: '原聲',
     originalOptions: { duck: '壓低原聲', mute: '靜音原聲', keep: '保留原聲' },
-    grantHint: '如果不想傳送，就先不配音；這個版本的配音引擎和翻譯用的文字模型都是線上服務。',
+    grantHint: '不想傳送就換一個本機配音引擎，或選已有的譯文；翻譯只能用線上文字模型。',
     submit: '開始配音',
   },
   linkTool: {

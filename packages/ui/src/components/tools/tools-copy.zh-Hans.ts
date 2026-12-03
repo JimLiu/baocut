@@ -539,11 +539,12 @@ export const zhHans: ToolsMessages = {
     target: '翻译成',
     engine: '配音引擎',
     engineLine: (langs: string) => `在线服务 · 会念${langs}`,
+    engineLineLocal: (langs: string) => `本机 · 会念${langs}`,
     notSpeak: (name: string, lang: string) => `${name} 不会念${lang}，换一只会念的引擎。`,
     manageEngines: '管理配音引擎',
     original: '原声',
     originalOptions: { duck: '压低原声', mute: '静音原声', keep: '保留原声' },
-    grantHint: '不想发送就先不配音；配音引擎与翻译用的文本模型这一版都是在线服务。',
+    grantHint: '不想发送就换一只本机配音引擎，或选已有的译文；翻译只能用在线文本模型。',
     submit: '开始配音',
   },
   linkTool: {

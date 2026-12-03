@@ -5,7 +5,8 @@ export const koMark: GeneratedMarkMessages = { generated: '생성됨' };
 export const koAudioGen: AudioGenMessages = {
   generate: '음성 생성',
   clone: '목소리 복제',
-  generateTip: '클라우드 모델로 텍스트를 읽어 소재 라이브러리에 추가합니다',
+  generateTip: '클라우드 또는 로컬 모델로 텍스트를 읽어 소재 라이브러리에 추가합니다',
+  localHint: '로컬 모델로 이 컴퓨터에서 합성하며 아무것도 업로드하지 않습니다. 진행 상황은 상단 바와 백그라운드 작업에 표시되고, 완료되면 소재 라이브러리에 추가됩니다. 타임라인에 배치하는 것은 별도 단계입니다.',
   cloneTip: '내 목소리에서 복제한 목소리로 텍스트를 읽습니다',
   back: '오디오로 돌아가기',
   running: '백그라운드에서 실행 중',

@@ -6,7 +6,8 @@ export const deMark: GeneratedMarkMessages = { generated: "Erzeugt" };
 export const deAudioGen: AudioGenMessages = {
   generate: "Sprache erzeugen",
   clone: "Stimme klonen",
-  generateTip: "Text mit einem Cloud-Modell vorlesen und zur Materialbibliothek hinzufügen",
+  generateTip: "Text mit einem Cloud- oder lokalen Modell vorlesen und zur Materialbibliothek hinzufügen",
+  localHint: "Wird mit einem lokalen Modell auf diesem Computer synthetisiert – nichts wird hochgeladen. Der Fortschritt erscheint in der oberen Leiste und unter Hintergrundaufgaben; danach landet es in der Materialbibliothek. Das Platzieren auf der Zeitleiste ist ein eigener Schritt.",
   cloneTip: "Text mit einer unter Meine Stimmen geklonten Stimme vorlesen",
   back: "Zurück zu Audio",
   running: "Läuft im Hintergrund",

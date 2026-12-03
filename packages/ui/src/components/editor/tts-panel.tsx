@@ -12,7 +12,8 @@ import { isPlaceable, placeAsset } from '../../model/editor-ops.ts';
 import { editorSpeechRequest, ttsStage, withVideo } from '../../model/media-generation.ts';
 import { cancellationCost } from '../../model/task-facts.ts';
 import { jobPercent } from '../../model/task-list.ts';
-import { cloudModelOptions, findOption, initialModelKey, languageOptions, languagesShort, providerName } from '../../model/tools-models.ts';
+import { downloadableBundle } from '../../model/models-install.ts';
+import { findOption, initialModelKey, installedAlternative, languageOptions, languagesShort, modelOptions, providerName } from '../../model/tools-models.ts';
 import { aheadOf, failureText, phaseLabel, queuedDetail } from '../../model/tools-records.ts';
 import {
   audioOutput,
@@ -40,6 +41,7 @@ import { useModels } from '../../state/models-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useVoices } from '../../state/voices-store.ts';
 import { canEdit, useVideo } from '../../state/video-store.ts';
+import { LocalDownloadGate } from '../tools/local-model-gate.tsx';
 import { ModelGate, ModelLine } from '../tools/tool-model.tsx';
 import { Gate, RecordCard, SectionLink, submitOnModEnter, ToolTextArea } from '../tools/tool-parts.tsx';
 import { GATE_COPY, RECORD_COPY, TTS_COPY } from '../tools/tools-copy.ts';
@@ -52,9 +54,10 @@ import { useMediaGen, useMediaGenStore, type AudioSubpage } from './media-gen-st
 import { PanelHead } from './panel-head.tsx';
 
 /*
- * 音频 Tab 的「生成语音 / 克隆声音」子页（设计稿 panel-tts.jsx `TtsPanel` 的云端部分）：同一张表单两个入口，
- * 「克隆声音」先选我的声音里一只在这家克隆好的。合成走 `models.synthesizeSpeech` 带 `videoId`：做完由 Runtime 收进
- * 这个视频的素材库，放到时间线是另一步。本机引擎、注音、情绪与「按句放到时间轴」这一版没有合同，不画。
+ * 音频 Tab 的「生成语音 / 克隆声音」子页（设计稿 panel-tts.jsx `TtsPanel`）：同一张表单两个入口，
+ * 「克隆声音」先选我的声音里一只在这家克隆好的（本机模型直接用它的参考录音）。模型一行同工具页，云端与本机都列，
+ * 选中的本机模型没装时挂下载卡。合成走 `models.synthesizeSpeech` 带 `videoId`：做完由 Runtime 收进
+ * 这个视频的素材库，放到时间线是另一步。注音、情绪与「按句放到时间轴」这一版没有合同，不画。
  */
 
 const body = style({ flexGrow: 1, minHeight: 0, overflowY: 'auto', paddingX: 12, paddingTop: 4, paddingBottom: 16 });
@@ -102,6 +105,7 @@ export function TtsPanel({ videoId, page, sequence, assets }: { videoId: Id; pag
   const runtime = useRuntime();
   const go = useShell((s) => s.go);
   const view = useModels((s) => s.capabilities);
+  const bundles = useModels((s) => s.bundles);
   // 我的声音：还没读到时 null（库音色先不判克隆状态，交给 Runtime 核对）。
   const myVoices = useVoices((s) => (s.ready ? s.voices : null));
   const state = useMediaGen(videoId);
@@ -115,9 +119,12 @@ export function TtsPanel({ videoId, page, sequence, assets }: { videoId: Id; pag
   const clone = page === 'clone';
   const title = clone ? C.clone : C.generate;
 
-  const options = useMemo(() => (view ? cloudModelOptions(view, 'synthesizeSpeech') : []), [view]);
+  const options = useMemo(() => (view ? modelOptions(view, 'synthesizeSpeech') : []), [view]);
   const option = findOption(options, initialModelKey(options, draft.model, view?.synthesizeSpeech.effective ?? null));
   const setDraft = (next: Partial<TtsDraft>) => patchTts(videoId, next);
+  // 选中的本机模型还没装：模型一行下面给下载卡，有装好的本机模型时再给「换用已装的 X」（同工具页）。
+  const gateBundle = downloadableBundle(bundles, option);
+  const installed = gateBundle ? installedAlternative(options, option) : null;
 
   // 「克隆声音」进来先选我的声音里在这家克隆好的一只（读到我的声音与模型之后选一次，之后由人改）。
   const picked = useRef(false);
@@ -247,6 +254,21 @@ export function TtsPanel({ videoId, page, sequence, assets }: { videoId: Id; pag
               factsOf={(o) => speechModelLine(o.info)}
             />
             <ModelGate selected={option} options={options} body={GATE_COPY.ttsBody} onConnect={toConnect} onSwitch={(o) => setDraft(switchModel(draft, o))} />
+            {gateBundle && option ? (
+              <LocalDownloadGate
+                bundle={gateBundle}
+                name={option.label}
+                category="tts"
+                body={(paused) => (paused ? GATE_COPY.ttsDownloadBodyPaused : GATE_COPY.ttsDownloadBody)}
+                extra={
+                  installed ? (
+                    <Button variant="secondary" size="S" onPress={() => setDraft(switchModel(draft, installed))}>
+                      {GATE_COPY.switchToInstalled(installed.label)}
+                    </Button>
+                  ) : null
+                }
+              />
+            ) : null}
           </>
         ) : (
           <Gate
@@ -269,7 +291,7 @@ export function TtsPanel({ videoId, page, sequence, assets }: { videoId: Id; pag
         <p className={status({ isBad: bar.bad })} role="status" aria-live="polite">
           {bar.text}
         </p>
-        <p className={hint}>{!editable ? C.readOnly : option ? C.hint(option.provider) : null}</p>
+        <p className={hint}>{!editable ? C.readOnly : option ? (option.local ? C.localHint : C.hint(option.provider)) : null}</p>
       </div>
     </>
   );

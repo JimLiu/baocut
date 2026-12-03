@@ -47,11 +47,22 @@ import {
   type SpeakerRow,
   type VoiceChoice,
 } from '../../model/dub-setup.ts';
-import { downloadView, inlineInstallMode, separationDownload } from '../../model/models-install.ts';
+import { downloadableBundle, downloadView, inlineInstallMode, separationDownload } from '../../model/models-install.ts';
 import { bundleName } from '../../model/models-local.ts';
 import { textModelLine } from '../../model/models-text.ts';
 import { requestEffort } from '../../model/text-model-choice.ts';
-import { cloudModelOptions, findOption, initialModelKey, langName, parseModelKey, textModelOptions, usableFirst, withoutCaution, type ToolModelOption } from '../../model/tools-models.ts';
+import {
+  findOption,
+  initialModelKey,
+  installedAlternative,
+  langName,
+  modelOptions,
+  parseModelKey,
+  textModelOptions,
+  usableFirst,
+  withoutCaution,
+  type ToolModelOption,
+} from '../../model/tools-models.ts';
 import { libraryIdOf, speechModelLine, type SpeechOption } from '../../model/tools-tts.ts';
 import { libraryVoiceStatus } from '../../model/voice-picker.ts';
 import { existingTranslations } from '../../model/translate-setup.ts';
@@ -66,6 +77,7 @@ import { useVoices } from '../../state/voices-store.ts';
 import { InstallDialog } from '../models/install-dialog.tsx';
 import { useCloneActivity, useCloneFix, useHandoffClaim, VoiceFixLine } from '../voice-clone-fix.tsx';
 import { TextModelPicker } from '../text-model-picker.tsx';
+import { LocalDownloadGate } from '../tools/local-model-gate.tsx';
 import { ModelGate, ModelLine } from '../tools/tool-model.tsx';
 import { SectionLink } from '../tools/tool-parts.tsx';
 import { GATE_COPY } from '../tools/tools-copy.ts';
@@ -234,7 +246,8 @@ function DubSetupPage({
 
   // ---- 声音模型与默认音色 ----
   const view = useModels((s) => s.capabilities);
-  const voiceModels = useMemo(() => (view ? cloudModelOptions(view, 'synthesizeSpeech') : []), [view]);
+  // 云端与本机的声音模型都列（设计稿 panel-dub-setup.jsx）：本机合成不出这台电脑，不用发送授权。
+  const voiceModels = useMemo(() => (view ? modelOptions(view, 'synthesizeSpeech') : []), [view]);
   const [voiceModelKey, setVoiceModelKey] = useState<string | null>(null);
   const voiceModel = findOption(voiceModels, initialModelKey(voiceModels, voiceModelKey, view?.synthesizeSpeech.effective ?? null));
   const voiceReady = !!voiceModel?.usable;
@@ -287,6 +300,13 @@ function DubSetupPage({
   const sepBundle = useMemo(() => (separateReady ? null : separationDownload(bundles)), [separateReady, bundles]);
   const sepDownload = separate && sepBundle ? sepBundle : null;
   const sepView = sepDownload ? downloadView(sepDownload) : null;
+  // 选中的本机声音模型还没装：模型一行下面给下载卡，有装好的本机模型时再给「换用已装的 X」（同工具 › 语音合成）。
+  const voiceBundle = downloadableBundle(bundles, voiceModel);
+  const voiceInstalled = voiceBundle ? installedAlternative(voiceModels, voiceModel) : null;
+  const pickVoiceModel = (o: SpeechOption) => {
+    setVoiceModelKey(o.key);
+    setVoicePick('default');
+  };
   const sepWait = useDubRun((s) => s.installs[videoId] ?? null);
   // 权重已在、只缺公共组件的分离模型按补齐走（`inlineInstallMode`），打开对话框时定下。
   const [sepConfirm, setSepConfirm] = useState<{ params: DubParams; intent: DubIntent; mode: 'install' | 'complete' } | null>(null);
@@ -433,22 +453,25 @@ function DubSetupPage({
               options={voiceModels}
               selected={voiceModel}
               disableUnusable
-              onSelect={(o) => {
-                setVoiceModelKey(o.key);
-                setVoicePick('default');
-              }}
+              onSelect={pickVoiceModel}
               factsOf={(o) => speechModelLine(o.info)}
             />
-            <ModelGate
-              selected={voiceModel}
-              options={voiceModels}
-              body={GATE_COPY.ttsBody}
-              onConnect={toTts}
-              onSwitch={(o) => {
-                setVoiceModelKey(o.key);
-                setVoicePick('default');
-              }}
-            />
+            <ModelGate selected={voiceModel} options={voiceModels} body={GATE_COPY.ttsBody} onConnect={toTts} onSwitch={pickVoiceModel} />
+            {voiceBundle && voiceModel ? (
+              <LocalDownloadGate
+                bundle={voiceBundle}
+                name={voiceModel.label}
+                category="tts"
+                body={(paused) => (paused ? GATE_COPY.ttsDownloadBodyPaused : GATE_COPY.ttsDownloadBody)}
+                extra={
+                  voiceInstalled ? (
+                    <Button variant="secondary" size="S" onPress={() => pickVoiceModel(voiceInstalled)}>
+                      {GATE_COPY.switchToInstalled(voiceInstalled.label)}
+                    </Button>
+                  ) : null
+                }
+              />
+            ) : null}
           </>
         ) : (
           <InlineAlert variant="notice">

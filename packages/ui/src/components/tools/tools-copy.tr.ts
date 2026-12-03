@@ -536,11 +536,12 @@ export const tr: ToolsMessages = {
     target: "Çeviri dili",
     engine: "Dublaj motoru",
     engineLine: (langs) => `Çevrimiçi hizmet · konuştuğu diller: ${langs}`,
+    engineLineLocal: (langs) => `Bu bilgisayarda · konuştuğu diller: ${langs}`,
     notSpeak: (name,lang) => `${name} motoru ${lang} dilini konuşmuyor; destekleyen motora geçin.`,
     manageEngines: "Dublaj motorlarını yönet",
     original: "Özgün ses",
     originalOptions: { duck: "Özgün sesi kıs", mute: "Özgün sesi kapat", keep: "Özgün sesi koru" },
-    grantHint: "Göndermek istemiyorsanız dublajı şimdilik atlayın; bu sürümde hem dublaj motoru hem çeviri metin modeli çevrimiçi hizmettir.",
+    grantHint: "Göndermek istemiyorsanız yerel bir dublaj motoruna geçin veya mevcut bir çeviriyi seçin; çeviri için çevrimiçi bir metin modeli gerekir.",
     submit: "Dublajı başlat",
   },
   linkTool: {

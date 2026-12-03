@@ -7,7 +7,8 @@ export const plMark: GeneratedMarkMessages = { generated: "Wygenerowane" };
 export const plAudioGen: AudioGenMessages = {
   generate: "Generuj mowę",
   clone: "Sklonuj głos",
-  generateTip: "Odczytaj tekst modelem w chmurze i dodaj do biblioteki materiałów",
+  generateTip: "Odczytaj tekst modelem w chmurze lub lokalnym i dodaj do biblioteki materiałów",
+  localHint: "Synteza odbywa się na tym komputerze modelem lokalnym — nic nie jest wysyłane. Postęp widać na górnym pasku i w zadaniach w tle; po zakończeniu materiał trafia do biblioteki. Umieszczenie na osi czasu to osobny krok.",
   cloneTip: "Odczytaj tekst głosem sklonowanym w „Moje głosy”",
   back: "Wróć do audio",
   running: "Działa w tle",

@@ -614,12 +614,13 @@ export const de: ToolsMessages = {
     target: "Übersetzen in",
     engine: "Vertonungs-Engine",
     engineLine: (langs: string) => `Onlinedienst · spricht ${langs}`,
+    engineLineLocal: (langs: string) => `Auf diesem Computer · spricht ${langs}`,
     notSpeak: (name: string, lang: string) => `${name} spricht nicht ${lang}; zu einer passenden Engine wechseln.`,
     manageEngines: "Vertonungs-Engines verwalten",
     original: "Originalton",
     originalOptions: { duck: "Originalton absenken", mute: "Originalton stummschalten", keep: "Originalton beibehalten" },
 
-    grantHint: "Bei Nichtzustimmung Vertonung überspringen; in dieser Version sind Vertonungs-Engine und Übersetzungsmodell Onlinedienste.",
+    grantHint: "Ohne Senden: zu einer lokalen Vertonungs-Engine wechseln oder eine vorhandene Übersetzung wählen; Übersetzen braucht ein Online-Textmodell.",
     submit: "Vertonung starten",
   },
 

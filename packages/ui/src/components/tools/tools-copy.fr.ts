@@ -614,12 +614,13 @@ export const fr: ToolsMessages = {
     target: "Traduire en",
     engine: "Moteur de doublage",
     engineLine: (langs: string) => `Service en ligne · parle ${langs}`,
+    engineLineLocal: (langs: string) => `Sur cet ordinateur · parle ${langs}`,
     notSpeak: (name: string, lang: string) => `${name} ne parle pas ${lang} ; choisissez un moteur qui le fait.`,
     manageEngines: "Gérer les moteurs de doublage",
     original: "Audio original",
     originalOptions: { duck: "Atténuer l’audio original", mute: "Couper l’audio original", keep: "Conserver l’audio original" },
 
-    grantHint: "Pour éviter l’envoi, ignorez le doublage ; dans cette version, moteur vocal et modèle de traduction sont en ligne.",
+    grantHint: "Pour éviter l’envoi, passez à un moteur de doublage local ou choisissez une traduction existante ; traduire nécessite un modèle de texte en ligne.",
     submit: "Démarrer le doublage",
   },
 

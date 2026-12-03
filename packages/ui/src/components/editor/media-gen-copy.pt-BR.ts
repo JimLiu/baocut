@@ -6,7 +6,8 @@ export const ptBRMark: GeneratedMarkMessages = { generated: "Gerar" };
 export const ptBRAudioGen: AudioGenMessages = {
   generate: "Gerar fala",
   clone: "Clonar voz",
-  generateTip: "Ler texto com modelo de nuvem e adicionar à biblioteca de mídias",
+  generateTip: "Ler texto com modelo de nuvem ou local e adicionar à biblioteca de mídias",
+  localHint: "Sintetizado neste computador com um modelo local; nada é enviado. O progresso aparece na barra superior e em Tarefas em segundo plano; ao terminar, é adicionado à biblioteca de mídias. Colocar na linha do tempo é outra etapa.",
   cloneTip: "Ler texto com voz clonada em Minhas vozes",
   back: "Voltar ao Áudio",
   running: "Executando em segundo plano",

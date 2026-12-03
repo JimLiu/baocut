@@ -5,7 +5,8 @@ export const jaMark: GeneratedMarkMessages = { generated: '生成済み' };
 export const jaAudioGen: AudioGenMessages = {
   generate: '音声を生成',
   clone: '声をクローン',
-  generateTip: 'クラウドモデルでテキストを読み上げ、素材ライブラリに追加します',
+  generateTip: 'クラウドまたはローカルのモデルでテキストを読み上げ、素材ライブラリに追加します',
+  localHint: 'ローカルモデルでこのコンピューター上で合成し、何もアップロードしません。進行状況は上部バーとバックグラウンドタスクに表示され、完了すると素材ライブラリに追加されます。タイムラインへの配置は別の手順です。',
   cloneTip: 'マイボイスでクローンした声でテキストを読み上げます',
   back: '音声に戻る',
   running: 'バックグラウンドで実行中',

@@ -642,12 +642,13 @@ const en = {
     target: 'Translate into',
     engine: 'Voice-over engine',
     engineLine: (langs: string) => `Online service · speaks ${langs}`,
+    engineLineLocal: (langs: string) => `On this computer · speaks ${langs}`,
     notSpeak: (name: string, lang: string) => `${name} doesn't speak ${lang}; switch to an engine that does.`,
     manageEngines: 'Manage voice-over engines',
     original: 'Original audio',
     originalOptions: { duck: 'Lower original audio', mute: 'Mute original audio', keep: 'Keep original audio' },
-    /** 这一版配音引擎只列在线服务（同编辑器里的翻译配音）。 */
-    grantHint: 'If you’d rather not send it, skip the voice-over for now; in this version both the voice-over engine and the translation text model are online services.',
+    /** 授权卡只在用在线配音引擎或要先翻译时出现：不想发送就换本机引擎或选已有译文。 */
+    grantHint: 'If you’d rather not send it, switch to a local voice-over engine or pick an existing translation; translating needs an online text model.',
     submit: 'Start voice-over',
   },
 

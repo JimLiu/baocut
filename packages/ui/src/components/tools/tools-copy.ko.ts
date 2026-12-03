@@ -561,11 +561,12 @@ export const ko: ToolsMessages = {
     target: '번역할 언어',
     engine: '더빙 엔진',
     engineLine: (langs: string) => `온라인 서비스 · 지원 언어: ${langs}`,
+    engineLineLocal: (langs: string) => `이 컴퓨터 · 지원 언어: ${langs}`,
     notSpeak: (name: string, lang: string) => `${name}에서는 ${lang}을(를) 쓸 수 없습니다. 이 언어를 지원하는 엔진으로 바꾸세요.`,
     manageEngines: '더빙 엔진 관리',
     original: '원본 오디오',
     originalOptions: { duck: '원본 오디오 낮추기', mute: '원본 오디오 음소거', keep: '원본 오디오 유지' },
-    grantHint: '보내고 싶지 않다면 지금은 더빙을 건너뛰세요. 이 버전에서는 더빙 엔진과 번역용 텍스트 모델이 모두 온라인 서비스입니다.',
+    grantHint: '보내고 싶지 않다면 로컬 더빙 엔진으로 바꾸거나 기존 번역을 선택하세요. 번역에는 온라인 텍스트 모델이 필요합니다.',
     submit: '더빙 시작',
   },
   linkTool: {

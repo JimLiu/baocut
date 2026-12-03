@@ -614,12 +614,13 @@ export const ptBR: ToolsMessages = {
     target: "Traduzir para",
     engine: "Mecanismo de dublagem",
     engineLine: (langs: string) => `Serviço on-line · fala ${langs}`,
+    engineLineLocal: (langs: string) => `Neste computador · fala ${langs}`,
     notSpeak: (name: string, lang: string) => `${name} não fala ${lang}; escolha mecanismo que aceite.`,
     manageEngines: "Gerenciar mecanismos de dublagem",
     original: "Áudio original",
     originalOptions: { duck: "Reduzir áudio original", mute: "Silenciar áudio original", keep: "Manter áudio original" },
 
-    grantHint: "Para não enviar, ignore dublagem; mecanismo e tradução são serviços on-line nesta versão.",
+    grantHint: "Para não enviar, troque para um mecanismo de dublagem local ou escolha uma tradução existente; traduzir exige um modelo de texto on-line.",
     submit: "Iniciar dublagem",
   },
 

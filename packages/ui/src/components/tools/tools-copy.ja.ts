@@ -555,11 +555,12 @@ export const ja: ToolsMessages = {
     target: '翻訳先',
     engine: '吹き替えエンジン',
     engineLine: (langs: string) => `オンラインサービス · 対応言語：${langs}`,
+    engineLineLocal: (langs: string) => `このコンピューター · 対応言語：${langs}`,
     notSpeak: (name: string, lang: string) => `${name} は${lang}に対応していません。対応しているエンジンに切り替えてください。`,
     manageEngines: '吹き替えエンジンを管理',
     original: '元の音声',
     originalOptions: { duck: '元の音声を下げる', mute: '元の音声をミュート', keep: '元の音声を残す' },
-    grantHint: '送信したくない場合は、今は吹き替えをしないでください。このバージョンでは、吹き替えエンジンも翻訳用のテキストモデルもオンラインサービスです。',
+    grantHint: '送信したくない場合は、ローカルの吹き替えエンジンに切り替えるか、既存の訳文を選んでください。翻訳にはオンラインのテキストモデルが必要です。',
     submit: '吹き替えを開始',
   },
   linkTool: {

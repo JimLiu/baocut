@@ -536,11 +536,12 @@ export const vi: ToolsMessages = {
     target: "Dịch sang",
     engine: "Bộ máy lồng tiếng",
     engineLine: (langs) => `Dịch vụ trực tuyến · nói ${langs}`,
+    engineLineLocal: (langs) => `Trên máy này · nói ${langs}`,
     notSpeak: (name,lang) => `${name} không nói ${lang}; chuyển sang bộ máy hỗ trợ.`,
     manageEngines: "Quản lý bộ máy lồng tiếng",
     original: "Âm thanh gốc",
     originalOptions: { duck: "Giảm âm thanh gốc", mute: "Tắt âm thanh gốc", keep: "Giữ âm thanh gốc" },
-    grantHint: "Nếu không muốn gửi, bỏ qua lồng tiếng lúc này; phiên bản này dùng dịch vụ trực tuyến cho cả bộ máy lồng tiếng và mô hình văn bản dịch.",
+    grantHint: "Nếu không muốn gửi, hãy chuyển sang bộ máy lồng tiếng cục bộ hoặc chọn bản dịch có sẵn; dịch cần mô hình văn bản trực tuyến.",
     submit: "Bắt đầu lồng tiếng",
   },
   linkTool: {

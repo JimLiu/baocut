@@ -23,7 +23,8 @@ import { viAudioGen, viImageGen, viMark } from './media-gen-copy.vi.ts';
 const audio = {
   generate: 'Generate speech',
   clone: 'Clone voice',
-  generateTip: 'Read text aloud with a cloud model and add it to the asset library',
+  generateTip: 'Read text aloud with a cloud or local model and add it to the asset library',
+  localHint: 'Synthesized on this computer with a local model—nothing is uploaded. Progress shows in the top bar and Background tasks; when done it’s added to the asset library—placing it on the timeline is a separate step.',
   cloneTip: 'Read text with a voice cloned in My voices',
   back: 'Back to Audio',
   running: 'Running in the background',

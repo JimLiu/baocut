@@ -6,7 +6,8 @@ export const frMark: GeneratedMarkMessages = { generated: "Généré" };
 export const frAudioGen: AudioGenMessages = {
   generate: "Générer la voix",
   clone: "Cloner la voix",
-  generateTip: "Lire du texte avec un modèle cloud et l’ajouter à la bibliothèque de médias",
+  generateTip: "Lire du texte avec un modèle cloud ou local et l’ajouter à la bibliothèque de médias",
+  localHint: "Synthétisé sur cet ordinateur avec un modèle local, rien n’est envoyé. La progression s’affiche dans la barre supérieure et les tâches en arrière-plan ; une fois terminé, le résultat est ajouté à la bibliothèque de médias. Le placer sur la timeline est une étape à part.",
   cloneTip: "Lire du texte avec une voix clonée dans Mes voix",
   back: "Retour à Audio",
   running: "En cours en arrière-plan",
