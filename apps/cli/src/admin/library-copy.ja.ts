@@ -11,7 +11,7 @@ export const ja: LibraryMessages = {
   baocut library remove <library> <id>
                                    項目を削除（動画にコピー済みの内容には影響しません）
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
-                                   声の参照音声をプロバイダにアップロードしてクローンを作成（現在は elevenlabs のみ）：
+                                   声の参照音声をプロバイダにアップロードしてクローンを作成（elevenlabs、google、volcengine）：
                                    同意の表明と、「audio」を含むデータ送信の許可（baocut grants create）が必要です。
                                    タスクとして実行し、Ctrl-C でキャンセル
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]

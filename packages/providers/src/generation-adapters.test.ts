@@ -14,8 +14,11 @@ import { OnlineGenerator } from './online-generator.ts';
 import { OnlineProviderSource } from './online-source.ts';
 import { CompatibleImageAdapter, CompatibleSpeechAdapter, declaredImageInfo } from './openai-compatible/compatible-media.ts';
 import { OpenAiImageAdapter, OpenAiSpeechAdapter } from './openai/openai-media-adapters.ts';
+import { SEED_AUDIO_MODEL_ID, SeedAudioSpeechAdapter, SeedAudioVoiceAdapter, seedAudioPrompt, seedAudioVoiceUrl } from './volcengine/seed-audio.ts';
 import { VolcengineSpeechAdapter, parseSpeechStream } from './volcengine/volcengine-speech.ts';
 import {
+  audioReply,
+  fakeArkAudioHandler,
   fakeElevenLabsHandler,
   fakeGoogleHandler,
   fakeOpenAiHandler,
@@ -654,6 +657,202 @@ describe('豆包语音', () => {
   });
 });
 
+describe('火山方舟 Seed Audio', () => {
+  let dir: string | undefined;
+  let outputs: FakeProviderServer | undefined;
+  afterEach(async () => {
+    await outputs?.close();
+    outputs = undefined;
+    if (dir) await fs.rm(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+
+  const ark = () => config(`${server!.origin}/api/v3`, VOLC_KEY);
+  const say = (overrides: Partial<SpeechParameters> = {}, cfg = ark()) =>
+    synthesize(new SeedAudioSpeechAdapter(), cfg, SEED_AUDIO_MODEL_ID, speech({ voice: 'zh_female_vv_uranus_bigtts', ...overrides }));
+
+  async function voiceRequest(overrides: Partial<VoiceCloneRequest> = {}): Promise<VoiceCloneRequest> {
+    dir ??= await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-ark-voice-'));
+    const reference = path.join(dir, 'reference.wav');
+    await fs.writeFile(reference, wavFixture());
+    return {
+      config: ark(),
+      name: '我的声音',
+      file: reference,
+      fileName: 'reference.wav',
+      mediaType: 'audio/wav',
+      description: null,
+      signal: new AbortController().signal,
+      http,
+      ...overrides,
+    };
+  }
+
+  it('模型表：一只模型，预置音色沿用豆包语音 2.0，mp3 / wav，接受语气说明与 0.5–2 倍语速，不接受 seed', () => {
+    const models = new SeedAudioSpeechAdapter().models(config('x', null));
+    expect(models).toHaveLength(1);
+    expect(models[0]).toMatchObject({
+      modelId: 'doubao-seed-audio-1-5-261128',
+      default: true,
+      voiceModes: ['preset', 'custom'],
+      formats: ['mp3', 'wav'],
+      defaultFormat: 'mp3',
+      acceptsInstructions: true,
+      speedRange: { min: 0.5, max: 2 },
+      acceptsSeed: false,
+      cost: 'unknown',
+    });
+    expect(models[0]!.voices).toEqual(new VolcengineSpeechAdapter().models(config('x', null))[0]!.voices);
+    expect(models[0]!.voices.some((v) => v.voiceId === models[0]!.defaultVoice)).toBe(true);
+  });
+
+  it('请求形状：Bearer、参考音色加一条提示词、不加水印；结果按地址取回，同源才带密钥', async () => {
+    server = await startFakeProviderServer(fakeArkAudioHandler(VOLC_KEY));
+    const out = await say();
+    expect(out.bytes.equals(mp3Fixture())).toBe(true);
+    expect(out.usage).toEqual({ duration_ms: 1500 });
+    const [request, download] = server.requests;
+    expect(request).toMatchObject({ method: 'POST', path: '/api/v3/contents/generations' });
+    expect(request!.headers.authorization).toBe(`Bearer ${VOLC_KEY}`);
+    expect(request!.json).toEqual({
+      model: 'doubao-seed-audio-1-5-261128',
+      content: [
+        { type: 'audio_url', audio_url: { url: 'speaker://zh_female_vv_uranus_bigtts' }, role: 'reference_audio' },
+        { type: 'text', text: seedAudioPrompt({ text: 'hello', language: null, instructions: null }) },
+      ],
+      output_format: 'mp3',
+      watermark: false,
+    });
+    expect(download).toMatchObject({ method: 'GET', path: '/outputs/1.mp3?X-Tos-Signature=signed' });
+    expect(download!.headers.authorization).toBe(`Bearer ${VOLC_KEY}`);
+  });
+
+  it('下载地址在别的源（对象存储）时不带密钥', async () => {
+    outputs = await startFakeProviderServer(() => audioReply('wav'));
+    server = await startFakeProviderServer(fakeArkAudioHandler(VOLC_KEY, { outputOrigin: outputs.origin }));
+    const out = await say({ format: 'wav' });
+    expect(out.bytes.equals(wavFixture())).toBe(true);
+    expect(outputs.requests).toHaveLength(1);
+    expect(outputs.requests[0]!.headers.authorization).toBeUndefined();
+  });
+
+  it('语速换算成 speech_rate；语言与语气说明写进提示词；音色文件用 file://', async () => {
+    server = await startFakeProviderServer(fakeArkAudioHandler(VOLC_KEY));
+    await say({ voice: 'file-v-abc', speed: 1.5, language: 'ja', instructions: 'cheerful', text: 'say “hi”' });
+    await say({ speed: 0.5, format: 'wav' });
+    const [first, , second] = server.requests.map((r) => r.json as { content: Array<Record<string, unknown>>; audio_config?: unknown });
+    expect(first!.audio_config).toEqual({ speech_rate: 50 });
+    expect(second!.audio_config).toEqual({ speech_rate: -50 });
+    expect(first!.content[0]).toEqual({ type: 'audio_url', audio_url: { url: 'file://file-v-abc' }, role: 'reference_audio' });
+    const prompt = first!.content[1]!.text as string;
+    expect(prompt).toContain('@音频1');
+    expect(prompt).toContain('Language of the line: ja.');
+    expect(prompt).toContain('Direction: cheerful');
+    expect(prompt.endsWith('Line: “say "hi"”')).toBe(true);
+  });
+
+  it('音色写法：音色文件 file://，别的 speaker://，完整地址原样', () => {
+    expect(seedAudioVoiceUrl('zh_male_x')).toBe('speaker://zh_male_x');
+    expect(seedAudioVoiceUrl('file-v-1')).toBe('file://file-v-1');
+    expect(seedAudioVoiceUrl('file://file-v-2')).toBe('file://file-v-2');
+    expect(seedAudioVoiceUrl('speaker://s')).toBe('speaker://s');
+  });
+
+  it('错误分类：密钥不对、没开通模型、内容审核；响应体里的 error；密钥不出现在错误里', async () => {
+    server = await startFakeProviderServer(fakeArkAudioHandler('another-key'));
+    const auth = await failure(say());
+    expect(auth.details.code).toBe('PROVIDER_AUTH_FAILED');
+    expect(JSON.stringify({ message: auth.message, details: auth.details })).not.toContain(VOLC_KEY);
+
+    server.handler = () => ({ status: 404, json: { error: { code: 'ModelNotOpen', message: 'activate the model first' } } });
+    const closed = await failure(say());
+    expect(closed.details.code).toBe('PROVIDER_REJECTED');
+    expect(closed.message).toContain('activate the model first');
+
+    server.handler = () => ({ status: 400, json: { error: { code: 'InputTextSensitiveContentDetected', message: 'blocked' } } });
+    expect((await failure(say())).details).toMatchObject({ code: 'PROVIDER_REJECTED', reason: 'content-filter' });
+
+    server.handler = () => ({ status: 200, json: { error: { code: 'OutputAudioSensitiveContentDetected', message: `no ${VOLC_KEY}` } } });
+    const inBody = await failure(say());
+    expect(inBody.details).toMatchObject({ code: 'PROVIDER_REJECTED', reason: 'content-filter' });
+    expect(inBody.message).not.toContain(VOLC_KEY);
+  });
+
+  it('没有地址、地址不是 http(s)、地址回的不是音频或是空的：协议错误', async () => {
+    server = await startFakeProviderServer(() => ({ status: 200, json: { id: 'x', content: {} } }));
+    expect((await failure(say())).kind).toBe('protocol');
+    server.handler = () => ({ status: 200, json: { content: { audios: [{ url: 'file:///etc/hosts' }] } } });
+    expect((await failure(say())).kind).toBe('protocol');
+    expect(server.requests).toHaveLength(2);
+
+    const reply = (output: { status: number; text?: string; bytes?: Buffer; headers?: Record<string, string> }) => {
+      server!.handler = (request, s) =>
+        request.method === 'GET' ? output : { status: 200, json: { content: { audios: [{ url: `${s.origin}/outputs/1.mp3` }] } } };
+    };
+    reply({ status: 200, text: '<html></html>', headers: { 'content-type': 'text/html' } });
+    expect((await failure(say())).kind).toBe('protocol');
+    reply({ status: 200, bytes: Buffer.alloc(0), headers: { 'content-type': 'audio/mpeg' } });
+    expect((await failure(say())).kind).toBe('protocol');
+  });
+
+  it('参考音色：multipart 传一次，预处理完才返回文件 ID；删除后再删是 not-found', async () => {
+    server = await startFakeProviderServer(fakeArkAudioHandler(VOLC_KEY, { fileStatuses: ['processing', 'processing', 'active'] }));
+    const adapter = new SeedAudioVoiceAdapter();
+    expect(adapter.sourceSeconds).toEqual({ min: 2, max: 30 });
+    await expect(adapter.createVoiceClone(await voiceRequest())).resolves.toEqual({ voiceId: 'file-v-test1' });
+    expect(server.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'POST /api/v3/files',
+      'GET /api/v3/files/file-v-test1',
+      'GET /api/v3/files/file-v-test1',
+    ]);
+    const [upload] = server.requests;
+    expect(upload!.headers.authorization).toBe(`Bearer ${VOLC_KEY}`);
+    expect(upload!.fields).toEqual({ purpose: ['voice'], model: [SEED_AUDIO_MODEL_ID], expire_at: ['-1'], description: ['我的声音'] });
+    expect(upload!.file).toEqual({ name: 'reference.wav', type: 'audio/wav', size: wavFixture().length });
+
+    const remove = () => adapter.deleteVoiceClone({ config: ark(), voiceId: 'file-v-test1', signal: new AbortController().signal, http });
+    await expect(remove()).resolves.toBe('deleted');
+    expect(server.requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/v3/files/file-v-test1' });
+    await expect(remove()).resolves.toBe('not-found');
+  });
+
+  it('预处理失败：把传上去的文件删掉；上传遇到 5xx 不重发', async () => {
+    server = await startFakeProviderServer(fakeArkAudioHandler(VOLC_KEY, { fileStatuses: ['processing', 'failed'] }));
+    const failed = await failure(new SeedAudioVoiceAdapter().createVoiceClone(await voiceRequest()));
+    expect(failed.details.code).toBe('PROVIDER_REJECTED');
+    expect(failed.message).toContain('failed');
+    expect(server.requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/v3/files/file-v-test1' });
+
+    server.requests.length = 0;
+    server.handler = () => ({ status: 500, json: { error: { code: 'InternalServiceError' } } });
+    const down = await failure(new SeedAudioVoiceAdapter().createVoiceClone(await voiceRequest({ http: { ...http, attempts: 3 } })));
+    expect(down.details.code).toBe('PROVIDER_UNAVAILABLE');
+    expect(server.requests).toHaveLength(1);
+  });
+
+  it('方舟这一家：列出语音合成与参考音色；方舟的模型列表里没有 Seed Audio，刷新后它仍然可用', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-ark-src-'));
+    try {
+      server = await startFakeProviderServer(() => ({ status: 200, json: { data: [{ id: 'doubao-seed-2-1-pro-260915' }] } }));
+      const store = await ModelServiceStore.open(
+        { modelServicesFile: path.join(tmp, 'model-services.json') },
+        new FileCredentialStore(path.join(tmp, 'model-credentials.json')),
+      );
+      const source = new OnlineProviderSource({ store, ffmpeg: async () => ({ command: 'ffmpeg', env: {} }), http });
+      await source.configure({ providerId: 'volcengine', enabled: true, endpoint: `${server.origin}/api/v3`, credential: VOLC_KEY });
+      expect((await source.refresh('volcengine')).ok).toBe(true);
+      const view = (await source.describe('volcengine', 'view'))!;
+      expect(view.capabilities.synthesizeSpeech!.models.map((m) => [m.modelId, m.available ?? true])).toEqual([[SEED_AUDIO_MODEL_ID, true]]);
+      expect(view.capabilities.synthesizeSpeech!.voiceClone).toEqual({ requiresConsentClip: false, sourceSeconds: { min: 2, max: 30 } });
+      expect(view.capabilities.generateText!.models.find((m) => m.modelId === 'doubao-seed-2-1-lite-260915')!.available).toBe(false);
+      expect(source.generator('volcengine', 'synthesizeSpeech')).not.toBeNull();
+      expect(source.voiceCloner('volcengine')).not.toBeNull();
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('Google 图片', () => {
   it('尺寸换成宽高比与分辨率；一张一次请求；取 model_output 的图片，不取 thought 的中间图', async () => {
     server = await startFakeProviderServer(fakeGoogleHandler());
@@ -1100,7 +1299,7 @@ describe('OnlineProviderSource 的生成能力', () => {
       expect(Object.keys(views.openai!.capabilities).sort()).toEqual(['generateImage', 'generateText', 'synthesizeSpeech', 'transcribe']);
       expect(Object.keys(views.google!.capabilities).sort()).toEqual(['generateImage', 'generateText', 'synthesizeSpeech', 'transcribe']);
       expect(Object.keys(views['volcengine-speech']!.capabilities)).toEqual(['synthesizeSpeech']);
-      expect(Object.keys(views.volcengine!.capabilities)).toEqual(['generateText']);
+      expect(Object.keys(views.volcengine!.capabilities)).toEqual(['synthesizeSpeech', 'generateText']);
       // 目录标 P1 的能力只在 `vendor.planned` 里，不报告为能力（AT-34）。
       for (const view of Object.values(views)) {
         for (const planned of view.vendor?.planned ?? []) expect(view.capabilities[planned], `${view.providerId} ${planned}`).toBeUndefined();
@@ -1116,6 +1315,7 @@ describe('OnlineProviderSource 的生成能力', () => {
       // 参考录音 10–30 秒；没有克隆接口的不带。
       expect(views.elevenlabs!.capabilities.synthesizeSpeech!.voiceClone).toEqual({ requiresConsentClip: false });
       expect(views.google!.capabilities.synthesizeSpeech!.voiceClone).toEqual({ requiresConsentClip: true, sourceSeconds: { min: 10, max: 30 } });
+      expect(views.volcengine!.capabilities.synthesizeSpeech!.voiceClone).toEqual({ requiresConsentClip: false, sourceSeconds: { min: 2, max: 30 } });
       expect(views.openai!.capabilities.synthesizeSpeech!.voiceClone).toBeUndefined();
       expect(views['volcengine-speech']!.capabilities.synthesizeSpeech!.voiceClone).toBeUndefined();
       expect(source.voiceCloner('elevenlabs')!.requiresConsentClip).toBe(false);

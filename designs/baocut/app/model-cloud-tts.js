@@ -21,6 +21,23 @@
   const MINIMAX_LANGS = ['zh', 'yue', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'it', 'pt', 'ru', 'ar', 'hi', 'tr', 'nl', 'uk', 'vi', 'id', 'th', 'pl', 'ro', 'el', 'cs', 'fi', 'bg', 'da', 'he', 'ms', 'fa', 'sk', 'sv', 'hr', 'fil', 'hu', 'no', 'sl', 'ca', 'nn', 'ta', 'af'];
   const MINIMAX_BOOST = {zh: 'Chinese', yue: 'Chinese,Yue', en: 'English', ja: 'Japanese', ko: 'Korean', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', ru: 'Russian', ar: 'Arabic', hi: 'Hindi', tr: 'Turkish', nl: 'Dutch', uk: 'Ukrainian', vi: 'Vietnamese', id: 'Indonesian', th: 'Thai', pl: 'Polish', ro: 'Romanian', el: 'Greek', cs: 'Czech', fi: 'Finnish', bg: 'Bulgarian', da: 'Danish', he: 'Hebrew', ms: 'Malay', fa: 'Persian', sk: 'Slovak', sv: 'Swedish', hr: 'Croatian', fil: 'Filipino', hu: 'Hungarian', no: 'Norwegian', sl: 'Slovenian', ca: 'Catalan', nn: 'Nynorsk', ta: 'Tamil', af: 'Afrikaans'};
 
+  /* 豆包语音 2.0 的内置音色：豆包语音（`seed-tts-2.0`）与方舟的 Seed Audio 1.5（`speaker://<音色 ID>`）共用 */
+  const DOUBAO_2_VOICES = [
+    {id: 'zh_female_vv_uranus_bigtts', name: 'Vivi 2.0', sub: '女声 · 中文 · 多语言', lang: 'zh'},
+    {id: 'zh_female_xiaohe_uranus_bigtts', name: '小何 2.0', sub: '女声 · 中文', lang: 'zh'},
+    {id: 'zh_male_m191_uranus_bigtts', name: '云舟 2.0', sub: '男声 · 中文', lang: 'zh'},
+    {id: 'zh_male_taocheng_uranus_bigtts', name: '小天 2.0', sub: '男声 · 中文', lang: 'zh'},
+    {id: 'zh_female_shuangkuaisisi_uranus_bigtts', name: '爽快思思 2.0', sub: '女声 · 中文 · 爽快', lang: 'zh'},
+    {id: 'zh_male_jieshuoxiaoming_uranus_bigtts', name: '解说小明 2.0', sub: '男声 · 中文 · 解说', lang: 'zh'},
+    {id: 'zh_male_cixingjieshuonan_uranus_bigtts', name: '磁性解说男声 2.0', sub: '男声 · 中文 · 解说', lang: 'zh'},
+    {id: 'zh_female_xiaoxue_uranus_bigtts', name: '儿童绘本 2.0', sub: '女声 · 中文 · 讲故事', lang: 'zh'},
+    {id: 'en_male_tim_uranus_bigtts', name: 'Tim', sub: '男声 · 美式英语', lang: 'en'},
+    {id: 'en_female_dacey_uranus_bigtts', name: 'Dacey', sub: '女声 · 美式英语', lang: 'en'},
+    {id: 'ja_male_yusuke_uranus_bigtts', name: 'Yusuke', sub: '男声 · 日语', lang: 'ja'},
+    {id: 'id_female_cesna_uranus_bigtts', name: 'Cesna', sub: '女声 · 印尼语', lang: 'id'},
+    {id: 'es_male_mariano_uranus_bigtts', name: 'Mariano', sub: '男声 · 西班牙语', lang: 'es'},
+  ];
+
   /* ---------- API 提供方种子表（设计稿 §3.3 / §4） ----------
      `api`：线上形状——`openai`（也是所有自建 API 提供方的形状）/ `elevenlabs` / `minimax` / `gemini`。
      `clone`：能不能拿参考段建克隆；OpenAI 的自定义音色要「本人朗读同意短语 + 商务开通」、Gemini 的声音复刻要同一人
@@ -140,21 +157,21 @@
         langs: ['zh', 'en', 'ja', 'ko', 'es', 'pt', 'id', 'ms', 'th', 'vi', 'fil', 'de', 'fr', 'ru', 'ar']},
      ],
      clone: null, speed: {min: 0.5, max: 2, step: 0.05}, sliders: [], emotions: null,
-     voices: [
-       {id: 'zh_female_vv_uranus_bigtts', name: 'Vivi 2.0', sub: '女声 · 中文 · 多语言', lang: 'zh'},
-       {id: 'zh_female_xiaohe_uranus_bigtts', name: '小何 2.0', sub: '女声 · 中文', lang: 'zh'},
-       {id: 'zh_male_m191_uranus_bigtts', name: '云舟 2.0', sub: '男声 · 中文', lang: 'zh'},
-       {id: 'zh_male_taocheng_uranus_bigtts', name: '小天 2.0', sub: '男声 · 中文', lang: 'zh'},
-       {id: 'zh_female_shuangkuaisisi_uranus_bigtts', name: '爽快思思 2.0', sub: '女声 · 中文 · 爽快', lang: 'zh'},
-       {id: 'zh_male_jieshuoxiaoming_uranus_bigtts', name: '解说小明 2.0', sub: '男声 · 中文 · 解说', lang: 'zh'},
-       {id: 'zh_male_cixingjieshuonan_uranus_bigtts', name: '磁性解说男声 2.0', sub: '男声 · 中文 · 解说', lang: 'zh'},
-       {id: 'zh_female_xiaoxue_uranus_bigtts', name: '儿童绘本 2.0', sub: '女声 · 中文 · 讲故事', lang: 'zh'},
-       {id: 'en_male_tim_uranus_bigtts', name: 'Tim', sub: '男声 · 美式英语', lang: 'en'},
-       {id: 'en_female_dacey_uranus_bigtts', name: 'Dacey', sub: '女声 · 美式英语', lang: 'en'},
-       {id: 'ja_male_yusuke_uranus_bigtts', name: 'Yusuke', sub: '男声 · 日语', lang: 'ja'},
-       {id: 'id_female_cesna_uranus_bigtts', name: 'Cesna', sub: '女声 · 印尼语', lang: 'id'},
-       {id: 'es_male_mariano_uranus_bigtts', name: 'Mariano', sub: '男声 · 西班牙语', lang: 'es'},
+     voices: DOUBAO_2_VOICES,
+     defaultVoice: {en: 'en_female_dacey_uranus_bigtts', ja: 'ja_male_yusuke_uranus_bigtts', '*': 'zh_female_vv_uranus_bigtts'}},
+    /* 火山引擎方舟的 Seed Audio 1.5（2026-12-02，architecture §6.4）：和方舟的文本模型同一把密钥；按提示词创作音频的模型，
+       语气写进提示词，语速换算成 `speech_rate`；预置音色沿用豆包语音 2.0；参考录音经 Files API 传成音色文件（2–30 秒、不过期）。
+       一次 1 200 字是按单次最长 6 分钟保守定的；国内价目写稿时未公布。 */
+    {id: 'volcengine', name: '火山引擎（豆包）', api: 'ark', rate: 44100, region: false,
+     desc: 'Seed Audio 1.5；收一句语气指令，可调语速；能用一段参考录音建音色',
+     docs: 'docs.volcengine.com/docs/ark/seed-audio-1-5',
+     price: '按方舟价目计费 · 价目以官网为准', bill: '按方舟价目计费',
+     models: [
+       {id: 'doubao-seed-audio-1-5-261128', desc: 'Seed Audio 1.5 · 收语气指令', instruct: true, maxChars: 1200,
+        langs: ['zh', 'en', 'ja', 'ko', 'es', 'de', 'fr', 'pt', 'th', 'id', 'vi', 'ms', 'ar', 'fil', 'it', 'ru', 'nl', 'pl', 'tr']},
      ],
+     clone: {min: 2, max: 30, how: '音色文件（方舟 Files API）'}, speed: {min: 0.5, max: 2, step: 0.05}, sliders: [], emotions: null,
+     voices: DOUBAO_2_VOICES,
      defaultVoice: {en: 'en_female_dacey_uranus_bigtts', ja: 'ja_male_yusuke_uranus_bigtts', '*': 'zh_female_vv_uranus_bigtts'}},
   ];
   /** 演示里已连上账号的 API 提供方（product-design §7.6）；真正的种子是 model-vendors.js 的 SEED_ACCOUNTS，store 从账号推出已连接集合 */
@@ -408,7 +425,8 @@
       const what = p.clone.max && +secs > p.clone.max ? `样本前 ${p.clone.max} 秒` : `样本（${secs} 秒）`;
       return `要把「${v.name}」的${what}和授权录音（${(+c.dur).toFixed(1)} 秒）上传到 ${p.name} 建复刻音色；对方会核对两段是不是同一个人。建好的 voice id 记在这只音色上反复用（${p.clone.keep}）；删音色时会一并删除。`;
     }
-    return `要把「${v.name}」的参考段（${secs} 秒）上传到 ${p.name} 建克隆。之后用这只音色会直接用对方的 voice id；删音色时会一并删除。`;
+    const what = p.clone.max && +secs > p.clone.max ? `参考段前 ${p.clone.max} 秒` : `参考段（${secs} 秒）`;
+    return `要把「${v.name}」的${what}上传到 ${p.name} 建克隆。之后用这只音色会直接用对方的 voice id；删音色时会一并删除。`;
   }
 
   /* ---------- 共享选择器在云端引擎下的分组（§2.3）：默认 / 我的声音 / 提供方音色 / 临时用一段 ---------- */

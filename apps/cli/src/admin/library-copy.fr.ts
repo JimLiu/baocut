@@ -14,7 +14,7 @@ export const fr: LibraryMessages = {
                                    Supprimer une entrée (contenu déjà copié dans les vidéos inchangé)
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
                                    Envoyer l’enregistrement de référence de la voix au fournisseur pour la cloner
-                                   (elevenlabs uniquement pour l’instant) : consentement et autorisation de partage
+                                   (elevenlabs, google ou volcengine) : consentement et autorisation de partage
                                    couvrant « audio » requis (baocut grants create) ; exécuté comme tâche, Ctrl-C annule
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Supprimer un clone : demande d’abord sa suppression au fournisseur, puis efface

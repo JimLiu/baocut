@@ -361,6 +361,7 @@ describe('刷新模型与音色目录', () => {
     expect(refreshKind(card({ providerId: 'custom:box', custom: true, models: [] }), 'generateText')).toBe('models');
     expect(refreshKind(card(), 'synthesizeSpeech')).toBe('voices');
     expect(refreshKind(card({ providerId: 'openai' }), 'synthesizeSpeech')).toBeNull();
+    expect(refreshKind(card({ providerId: 'volcengine' }), 'synthesizeSpeech')).toBeNull();
     expect(refreshKind(card(), 'transcribe')).toBeNull();
     expect(refreshKind(card(), 'generateImage')).toBeNull();
   });

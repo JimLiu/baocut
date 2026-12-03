@@ -11,7 +11,7 @@ export const ko: LibraryMessages = {
   baocut library remove <라이브러리> <id>
                                    항목을 삭제합니다(이미 영상에 복사된 내용은 영향을 받지 않음)
   baocut library voice-clone <목소리 id> --provider <id> [--name <이름>]
-                                   목소리의 참조 녹음을 공급자에 업로드해 클론을 만듭니다(현재는 elevenlabs만).
+                                   목소리의 참조 녹음을 공급자에 업로드해 클론을 만듭니다(elevenlabs, google, volcengine).
                                    동의 진술과 “audio”를 포함하는 데이터 공유 허가(baocut grants create)가
                                    필요합니다. 작업으로 실행되며 Ctrl-C로 취소합니다
   baocut library voice-clone-remove <목소리 id> --provider <id> [--local-only]

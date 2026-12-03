@@ -162,6 +162,7 @@ describe('生成能力：选择与提交时的检查（不需要 ffprobe）', ()
       ['google', false],
       ['elevenlabs', false],
       ['volcengine-speech', false],
+      ['volcengine', false],
     ]);
     // 图片生成同样列出本地 Provider（文生图模型包还没装），按出厂顺序排在在线服务之前（§6.2）。
     expect(capabilities.generateImage.providers.map((p) => p.providerId)).toEqual(['local', 'openai', 'google']);

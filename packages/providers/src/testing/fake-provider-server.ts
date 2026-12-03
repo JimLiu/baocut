@@ -376,6 +376,49 @@ export function fakeGoogleHandler(text = 'hello world'): FakeHandler {
 }
 
 /**
+ * 假火山方舟的 Seed Audio：`POST /contents/generations` 回一个下载地址（缺省指回本服务器的 `/outputs/…`，GET 它回
+ * `output_format` 对应的音频）；`POST /files` 建音色文件、`GET /files/{id}` 查状态、`DELETE /files/{id}` 删。接口的密钥
+ * 不是 `key` 时回 401。`outputOrigin` 换下载地址的源；`fileStatuses` 依次是建文件的响应与之后每次查询报的状态。
+ */
+export function fakeArkAudioHandler(key: string, options: { outputOrigin?: string; fileStatuses?: string[] } = {}): FakeHandler {
+  const statuses = [...(options.fileStatuses ?? ['active'])];
+  const files = new Set<string>();
+  const formats: string[] = [];
+  return (request, server) => {
+    if (request.method === 'GET' && request.path.includes('/outputs/')) {
+      const wav = formats[Number(request.path.split('/outputs/')[1]!.split('.')[0]) - 1] === 'wav';
+      return { status: 200, bytes: wav ? wavFixture() : mp3Fixture(), headers: { 'content-type': wav ? 'audio/wav' : 'audio/mpeg' } };
+    }
+    if (request.headers.authorization !== `Bearer ${key}`) {
+      return { status: 401, json: { error: { code: 'AuthenticationError', message: 'the API key is invalid' } } };
+    }
+    if (request.method === 'POST' && request.path.endsWith('/contents/generations')) {
+      const format = (request.json as { output_format?: string } | undefined)?.output_format ?? 'wav';
+      formats.push(format);
+      const url = `${options.outputOrigin ?? server.origin}/outputs/${formats.length}.${format}?X-Tos-Signature=signed`;
+      return {
+        status: 200,
+        json: { id: `cgt-${formats.length}`, model: 'doubao-seed-audio-1-5-261128', content: { audios: [{ url }] }, usage: { duration_ms: 1500 } },
+      };
+    }
+    const status = () => (statuses.length > 1 ? statuses.shift()! : statuses[0]!);
+    const file = (id: string) => ({ status: 200, json: { id, object: 'file', purpose: 'voice', status: status() } });
+    if (request.method === 'POST' && request.path.endsWith('/files')) {
+      files.add('file-v-test1');
+      return file('file-v-test1');
+    }
+    const id = decodeURIComponent(request.path.split('/files/')[1] ?? '');
+    if (!files.has(id)) return { status: 404, json: { error: { code: 'InvalidParameter', message: `file ${id} not found` } } };
+    if (request.method === 'GET') return file(id);
+    if (request.method === 'DELETE') {
+      files.delete(id);
+      return { status: 200, json: { object: 'file', id, deleted: true } };
+    }
+    return { status: 404, json: { error: { code: 'InvalidParameter', message: 'not found' } } };
+  };
+}
+
+/**
  * 假豆包语音：`POST /tts/unidirectional` 回一串首尾相接的 JSON 包（音频分两片，再加结束包）。`format: 'pcm'` 回
  * `wavFixture()` 去掉 44 字节头的 PCM，`mp3` 回 `mp3Fixture()`；空文本回流里的错误码；密钥不是 `key` 时回网关的 401。
  */

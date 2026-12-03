@@ -75,6 +75,14 @@ export { classifyGoogleVoiceClone, type VoiceCloneRejectionReason } from './goog
 export { GoogleImageAdapter, parseImageInteraction } from './google/google-image.ts';
 export { GoogleSpeechAdapter, parseSpeechInteraction } from './google/google-speech.ts';
 export {
+  SeedAudioSpeechAdapter,
+  SeedAudioVoiceAdapter,
+  SEED_AUDIO_MODEL_ID,
+  classifySeedAudio,
+  seedAudioPrompt,
+  seedAudioVoiceUrl,
+} from './volcengine/seed-audio.ts';
+export {
   VolcengineSpeechAdapter,
   VOLCENGINE_SPEECH_DEFAULT_BASE_URL,
   classifyVolcengineSpeech,

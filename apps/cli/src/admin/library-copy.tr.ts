@@ -12,7 +12,7 @@ help: `Kullanım:
                                    Öğe sil (videolara kopyalanmış içerik etkilenmez)
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
                                    Klon oluşturmak için sesin referans kaydını sağlayıcıya yükle
-                                   (şimdilik yalnızca elevenlabs): izin beyanı ve audio kapsamlı veri paylaşım
+                                   (elevenlabs, google veya volcengine): izin beyanı ve audio kapsamlı veri paylaşım
                                    izni (baocut grants create) gerekir; görev olarak çalışır, Ctrl-C iptal eder
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Klon sil: önce sağlayıcıdan silmesini ister, başarıda yerel kaydı

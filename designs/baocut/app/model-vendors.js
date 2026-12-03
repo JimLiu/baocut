@@ -74,7 +74,8 @@
      base: 'https://api.minimax.io/v1', regions: R('https://api.minimax.io/v1', 'https://api.minimaxi.com/v1'),
      auth: 'Bearer', site: 'https://platform.minimax.io', icon: {mono: false}, balance: false,
      models: {text: [m('MiniMax-M3', '旗舰'), m('MiniMax-M2.7', '', {prev: true})]}},
-    {id: 'volcengine', name: '火山引擎（豆包）', kind: 'vendor', caps: ['text', 'image'], p1: ['image'], beyond: ['transcribe'],
+    /* 语音合成是 Seed Audio 1.5（方舟的密钥）；模型与音色在 model-cloud-tts.js */
+    {id: 'volcengine', name: '火山引擎（豆包）', kind: 'vendor', caps: ['text', 'tts', 'image'], p1: ['image'], beyond: ['transcribe'],
      base: 'https://ark.cn-beijing.volces.com/api/v3', auth: 'Bearer', site: 'https://console.volcengine.com/ark', icon: {mono: false}, balance: false,
      models: {
        text: [m('doubao-seed-2-1-pro-260915', '深度思考'), m('doubao-seed-2-1-lite-260915', '更快')],

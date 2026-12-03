@@ -10,7 +10,7 @@ export const zhHant: LibraryMessages = {
   baocut library remove <library> <id>
                                    刪除一個項目（已複製到影片中的內容不受影響）
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
-                                   將音色的參考錄音上傳給供應商以建立克隆音色（目前只支援 elevenlabs）：需要同意聲明，
+                                   將音色的參考錄音上傳給供應商以建立克隆音色（elevenlabs、google 或 volcengine）：需要同意聲明，
                                    以及涵蓋「audio」的資料分享授權（baocut grants create）；以任務執行，Ctrl-C 取消
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    刪除克隆音色：先請供應商刪除，成功後再清除記錄；--local-only 只清除本機記錄

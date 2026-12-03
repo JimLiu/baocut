@@ -27,7 +27,7 @@ const en = {
                                    Delete an entry (content already copied into videos isn't affected)
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
                                    Upload the voice's reference recording to the provider to create a clone
-                                   (only elevenlabs for now): requires a consent statement and a data-sharing
+                                   (elevenlabs, google or volcengine): requires a consent statement and a data-sharing
                                    grant covering "audio" (baocut grants create); runs as a task, Ctrl-C cancels
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Delete a clone: asks the provider to delete it first, then clears

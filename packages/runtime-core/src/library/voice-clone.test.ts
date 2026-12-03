@@ -4,18 +4,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaoCutClient } from '@baocut/client';
-import { startFakeProviderServer, wavFixture, type FakeProviderServer, type FakeReply } from '@baocut/providers/testing';
+import { fakeArkAudioHandler, startFakeProviderServer, wavFixture, type FakeProviderServer, type FakeReply } from '@baocut/providers/testing';
 import { RpcError, newId, type Id, type JobRecord, type JobsEvent, type JobsSnapshot, type LibraryEntry } from '@baocut/protocol';
 import { resolveRuntimeHome } from '@baocut/runtime-storage';
 import { startRuntime, type RunningRuntime } from '../runtime.ts';
 
 /**
- * 音色克隆（架构设计 §5.9）：`library.createVoiceClone` / `library.removeVoiceClone` 经真实的 Runtime，ElevenLabs 与 Google 指向
- * 本机回环地址上的假供应商。密钥是测试里编的字符串。参考录音的解码校验要 ffprobe（没有时跳过）。
+ * 音色克隆（架构设计 §5.9）：`library.createVoiceClone` / `library.removeVoiceClone` 经真实的 Runtime，ElevenLabs、Google 与火山
+ * 方舟指向本机回环地址上的假供应商。密钥是测试里编的字符串。参考录音的解码校验要 ffprobe（没有时跳过）。
  */
 
 const KEY = 'xi-test-ONLY-FOR-TESTS-voice-clone-0123456789';
 const GOOGLE_KEY = 'AIzaTESTONLY-voice-clone-0123456789abcdef';
+const ARK_KEY = 'ark-test-ONLY-FOR-TESTS-voice-clone-0123456789';
 
 const ffprobe = (() => {
   try {
@@ -74,7 +75,10 @@ describe.skipIf(!ffprobe)('音色克隆', () => {
       modelWorker: null,
       initiator: { discoverer: null },
       nodes: { host: '127.0.0.1', advertiser: null },
-      online: { baseUrls: { elevenlabs: `${fake.origin}/v1`, google: `${fake.origin}/v1beta` }, http: { backoffMs: () => 5 } },
+      online: {
+        baseUrls: { elevenlabs: `${fake.origin}/v1`, google: `${fake.origin}/v1beta`, volcengine: `${fake.origin}/api/v3` },
+        http: { backoffMs: () => 5 },
+      },
     });
     const { endpoint, token } = runtime.discovery;
     client = new BaoCutClient({
@@ -372,6 +376,47 @@ describe.skipIf(!ffprobe)('音色克隆', () => {
     expect(seconds).toBeGreaterThan(27);
     const { entry: after } = await client.request('library.get', { library: 'voices', id: entry.id });
     expect(after.clones?.google).toMatchObject({ voiceId: 'voice_replicated_1', state: 'valid' });
+  });
+
+  it('方舟（Seed Audio）：参考录音传成音色文件，可用后才记下；用它合成按 file:// 引用，结果按地址取回；删除删掉远端文件', async () => {
+    fake.handler = fakeArkAudioHandler(ARK_KEY, { fileStatuses: ['processing', 'active'] });
+    await client.request('models.configure', { providerId: 'volcengine', enabled: true, credential: ARK_KEY });
+    await client.request('grants.create', { recipient: 'volcengine', dataKinds: ['audio'], purpose: '克隆音色', budgetMode: 'per-call-unknown-cost' });
+    await fs.writeFile(reference, wavFixture(3));
+    const entry = await voice(true);
+
+    const { jobId } = await client.request('library.createVoiceClone', { id: entry.id, providerId: 'volcengine', commandId: newId('cmd') });
+    const job = await settled(jobId);
+    expect(job).toMatchObject({ kind: 'voiceClone', state: 'completed', providerId: 'volcengine' });
+    expect(fake.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /api/v3/files', 'GET /api/v3/files/file-v-test1']);
+    expect(fake.requests[0]!.fields.purpose).toEqual(['voice']);
+    // 适配器声明了 sourceSeconds：交给它的是 ffmpeg 转好的 WAV。
+    expect(fake.requests[0]!.file).toMatchObject({ name: 'reference.wav', type: 'audio/wav' });
+    const { entry: after } = await client.request('library.get', { library: 'voices', id: entry.id });
+    expect(after.clones?.volcengine).toMatchObject({ voiceId: 'file-v-test1', state: 'valid' });
+    expect(JSON.stringify(job)).not.toContain(ARK_KEY);
+
+    const synthesis = await client.request('models.synthesizeSpeech', {
+      text: '你好',
+      voice: `library:${entry.id}`,
+      provider: 'volcengine',
+    });
+    const spoken = await settled(synthesis.jobId);
+    expect(spoken).toMatchObject({ state: 'completed', providerId: 'volcengine', modelId: 'doubao-seed-audio-1-5-261128' });
+    expect(spoken.result?.outputs).toHaveLength(1);
+    const generation = fake.requests.find((r) => r.path === '/api/v3/contents/generations')!;
+    expect((generation.json as { content: unknown[] }).content[0]).toEqual({
+      type: 'audio_url',
+      audio_url: { url: 'file://file-v-test1' },
+      role: 'reference_audio',
+    });
+    expect(fake.requests.at(-1)!.path).toContain('/outputs/1.mp3');
+
+    expect(await client.request('library.removeVoiceClone', { id: entry.id, providerId: 'volcengine' })).toEqual({
+      removed: true,
+      remote: 'deleted',
+    });
+    expect(fake.requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/v3/files/file-v-test1' });
   });
 
   it('localOnly：不请求远端，只清记录', async () => {

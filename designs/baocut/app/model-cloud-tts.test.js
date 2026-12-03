@@ -11,6 +11,19 @@ const V = global.window.BC_VOICES;
 
 const voice = (o) => V.makeVoice(Object.assign({name: '主持人', lang: 'zh', dur: 7.4, consent: 'permitted', text: 'x'}, o));
 
+test('方舟的 Seed Audio 1.5：音色沿用豆包语音 2.0；收语气指令与语速；参考音频 2–30 秒可建音色、不过期', () => {
+  const c = C.capabilities('volcengine', 'doubao-seed-audio-1-5-261128');
+  assert.deepEqual([c.instruct, c.clone, c.maxChars, c.langs.length], [true, true, 1200, 19]);
+  assert.deepEqual(c.speed, {min: 0.5, max: 2, step: 0.05});
+  assert.deepEqual(C.voicesOf('volcengine'), C.voicesOf('volcengine-speech'));
+  assert.equal(C.defaultVoice('volcengine', 'zh').id, 'zh_female_vv_uranus_bigtts');
+  assert.equal(C.cloneStatus(voice({}), 'volcengine').k, 'first');
+  assert.equal(C.cloneStatus(voice({dur: 1.2}), 'volcengine').k, 'short');
+  assert.doesNotMatch(C.cloneStatus(voice({}), 'volcengine').line, /过期/);
+  assert.match(C.uploadNotice(voice({sourceDur: 48}), 'volcengine'), /参考段前 30 秒上传到 火山引擎（豆包）/);
+  assert.ok(C.card('volcengine').tags.some((t) => t.label === '克隆'));
+});
+
 test('模型 id：cloud:<provider>/<model> 拼与拆，非 cloud 前缀回 null', () => {
   assert.equal(C.modelId('elevenlabs', 'eleven_v3'), 'cloud:elevenlabs/eleven_v3');
   assert.deepEqual(C.parse('cloud:minimax/speech-2.8-hd'), {provider: 'minimax', model: 'speech-2.8-hd'});

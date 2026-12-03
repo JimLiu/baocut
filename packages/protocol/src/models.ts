@@ -1033,7 +1033,7 @@ function configurableProviders(capability: ModelServiceCapability): string {
     case 'generateText':
       return `openai|google|${custom}`;
     case 'synthesizeSpeech':
-      return `openai|google|elevenlabs|volcengine-speech|${custom}`;
+      return `openai|google|elevenlabs|volcengine|volcengine-speech|${custom}`;
     case 'separateAudio':
     case 'generateMusic':
       // 没有在线 Provider：补救只有安装本机模型包或设默认值。

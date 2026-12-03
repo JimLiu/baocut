@@ -13,7 +13,7 @@ export const ptBR: LibraryMessages = {
                                    Excluir um item (conteúdo já copiado para vídeos não é afetado)
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
                                    Enviar a gravação de referência da voz ao provedor para criar um clone
-                                   (apenas elevenlabs por enquanto): exige declaração de consentimento e autorização
+                                   (elevenlabs, google ou volcengine): exige declaração de consentimento e autorização
                                    de compartilhamento de dados que cubra "audio" (baocut grants create); executa como trabalho, Ctrl-C cancela
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Excluir um clone: solicita primeiro a exclusão ao provedor e limpa

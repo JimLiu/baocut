@@ -39,8 +39,8 @@ const SAMPLE_RATE = 24_000;
 /** 结束包的 `code`。 */
 const DONE = 20_000_000;
 
-/** 豆包语音合成 2.0 的音色（文档音色列表里的 2.0 通用音色）。 */
-const VOICES = [
+/** 豆包语音合成 2.0 的音色（文档音色列表里的 2.0 通用音色）。方舟的 Seed Audio 也用这张表（`seed-audio.ts`）。 */
+export const DOUBAO_2_VOICES = [
   { voiceId: 'zh_female_vv_uranus_bigtts', label: 'Vivi 2.0', language: 'zh' },
   // i18n-ignore-start：音色名是火山引擎控制台里的原名，与 voiceId 一一对应，不翻译。
   { voiceId: 'zh_female_xiaohe_uranus_bigtts', label: '小何 2.0', language: 'zh' },
@@ -66,7 +66,7 @@ const MODELS: SpeechModelInfo[] = [
     modelId: RESOURCE_ID,
     label: 'Doubao TTS 2.0',
     default: true,
-    voices: VOICES,
+    voices: DOUBAO_2_VOICES,
     defaultVoice: 'zh_female_vv_uranus_bigtts',
     // 音色列表之外的 2.0 音色照样能用（填音色 ID）。
     voiceModes: ['preset', 'custom'],

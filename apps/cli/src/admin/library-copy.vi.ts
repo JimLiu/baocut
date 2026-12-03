@@ -12,7 +12,7 @@ help: `Cách dùng:
                                    Xóa mục (không ảnh hưởng nội dung đã sao chép vào video)
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
                                    Tải bản ghi tham chiếu của giọng lên nhà cung cấp để nhân bản
-                                   (hiện chỉ elevenlabs): cần tuyên bố cho phép và ủy quyền chia sẻ dữ liệu
+                                   (elevenlabs, google hoặc volcengine): cần tuyên bố cho phép và ủy quyền chia sẻ dữ liệu
                                    gồm audio (baocut grants create); chạy như tác vụ, Ctrl-C hủy
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Xóa bản nhân: yêu cầu nhà cung cấp xóa trước, thành công thì xóa bản ghi;

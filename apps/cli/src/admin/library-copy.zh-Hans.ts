@@ -8,7 +8,7 @@ export const zhHans: LibraryMessages = {
                                    导出当前版本：术语表为 Markdown，音色为 .bcvoice，品牌素材为原文件；目标已存在时不覆盖
   baocut library remove <库> <id>  删除一个条目（已经拷进视频的内容不受影响）
   baocut library voice-clone <音色 id> --provider <id> [--name <名字>]
-                                   把音色的参考录音上传给 Provider 建克隆（目前只有 elevenlabs）：要有授权声明，
+                                   把音色的参考录音上传给 Provider 建克隆（elevenlabs、google 或 volcengine）：要有授权声明，
                                    以及覆盖「audio」的数据外发授权（baocut grants create）；作为任务跑，Ctrl-C 取消
   baocut library voice-clone-remove <音色 id> --provider <id> [--local-only]
                                    删除克隆：先请求远端删除，成功后清掉记录；--local-only 只清本地记录

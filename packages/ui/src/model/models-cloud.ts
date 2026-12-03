@@ -192,17 +192,20 @@ export function cloudProviders(view: ModelCapabilitiesView, capability: OnlineCa
 
 // ---- 刷新模型与音色目录 ----
 
+/** 语音合成档里刷新取不到音色的服务商。 */
+const FIXED_VOICES = new Set(['openai', 'volcengine']);
+
 /** 「刷新」刷的是什么：文本生成档是模型列表，语音合成档是音色目录。 */
 export type RefreshKind = 'models' | 'voices';
 
 /**
  * 卡头上那颗「刷新」在不在（设计稿 settings-cloud.jsx:318-321）：文本生成档刷新模型；语音合成档刷新音色目录，
- * OpenAI 的音色是固定的那几只，不露；语音识别与图像档没有。没连接时也露出来（置灰），让人知道连上以后能刷新。
+ * OpenAI 的音色是固定的那几只、方舟（Seed Audio）没有音色列表接口，不露；语音识别与图像档没有。没连接时也露出来（置灰），让人知道连上以后能刷新。
  * 一次 `models.refreshProvider` 模型与音色一起取，这里只决定按钮叫什么、说明行怎么写。
  */
 export function refreshKind(card: Pick<CloudProviderCard, 'providerId' | 'custom' | 'models'>, capability: OnlineCapability): RefreshKind | null {
   if (capability === 'generateText') return card.custom || card.models.length > 0 ? 'models' : null;
-  if (capability === 'synthesizeSpeech') return card.providerId === 'openai' ? null : 'voices';
+  if (capability === 'synthesizeSpeech') return FIXED_VOICES.has(card.providerId) ? null : 'voices';
   return null;
 }
 

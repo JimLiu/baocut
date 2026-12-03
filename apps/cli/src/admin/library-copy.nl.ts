@@ -12,7 +12,7 @@ export const nl: LibraryMessages = {
                                    Een item verwijderen (inhoud die al naar video’s is gekopieerd blijft ongewijzigd)
   baocut library voice-clone <voice id> --provider <id> [--name <name>]
                                    De referentieopname naar de aanbieder uploaden om een stem te klonen
-                                   (nu alleen elevenlabs): vereist een toestemmingsverklaring en toestemming voor
+                                   (elevenlabs, google of volcengine): vereist een toestemmingsverklaring en toestemming voor
                                    het delen van "audio" (baocut grants create); wordt een taak, Ctrl-C annuleert
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Een kloon verwijderen: eerst de aanbieder vragen deze te verwijderen; daarna
