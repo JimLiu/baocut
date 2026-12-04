@@ -74,6 +74,7 @@ const refs = (file) => {
 };
 const WEB_ONLY = ['app/web-shell.jsx', 'app/web-shell.css', 'app/web-main.jsx'];
 const WEB_DENY = [
+  /^app\/model-subagents/, /^app\/subagent-copy/,
   /^app\/panel-aitools/, /^app\/panel-dub/, /^app\/panel-crop/, /^app\/stage-crop/, /^app\/store-crop/, /^app\/crop\.css/,
   /^app\/store-shorts-cut/,
   /^app\/panel-tts/, /^app\/glossary-tool/, /^app\/agent-/, /^app\/page-/, /^app\/settings-/, /^app\/tool-/, /^app\/tools\.css/,

@@ -178,6 +178,7 @@
       "app/model-app-ia.js",
       "app/model-agent-stream.js",
       "app/model-agent-tools.js",
+      "app/model-subagents.js",
       "app/model-agent-turn.js",
       "app/model-agent-fork.js",
       "app/model-agent-import.js",
@@ -310,6 +311,7 @@
       "app/settings-semantic.jsx",
       "app/page-settings.jsx",
       "app/agent-markdown.jsx",
+      "app/agent-subagents.jsx",
       "app/agent-steps.jsx",
       "app/agent-cards.jsx",
       "app/agent-question.jsx",
@@ -539,6 +541,7 @@
       "app/video-versions.css",
       "app/project-git.css",
       "app/font-library.css",
+      "app/agent-subagents.css",
       "app/agent-messages.css",
       "app/agent-cards.css",
       "app/agent-sessions.css",
@@ -548,9 +551,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=f61839284b83",
-    "css": "generated/app.css?v=60c58008ffb9",
-    "bytes": 5313993
+    "js": "generated/app.js?v=22be2008b688",
+    "css": "generated/app.css?v=0c526b118fce",
+    "bytes": 5319173
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -829,9 +832,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=ba001eb52edf",
+    "js": "generated/web.js?v=8faa3095cab2",
     "css": "generated/web.css?v=a753d0bcedb0",
-    "bytes": 2933174
+    "bytes": 2935016
   },
   "components": {
     "file": "Components.html",
