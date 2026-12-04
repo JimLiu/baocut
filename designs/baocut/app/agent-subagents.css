@@ -1,0 +1,18 @@
+/* Issue 149: scoped inspector layout; controls retain their Spectrum appearance. */
+.asub__scope { color: var(--gray-600); margin: 0 0 20px; }
+.asub__layout { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 24px; min-height: 320px; }
+.asub__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.asub__detail { min-width: 0; }
+.asub__detail h2 { font-size: 20px; margin: 0 0 16px; }
+.asub__detail h3 { font-size: 16px; margin: 20px 0 8px; }
+.asub__detail p { white-space: pre-wrap; line-height: 1.5; margin: 0 0 12px; }
+.asub__facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0 0 16px; }
+.asub__facts dt, .asub__step dt { color: var(--gray-600); font-size: 12px; }
+.asub__facts dd, .asub__step dd { margin: 0; }
+.asub__activity { padding-left: 20px; }
+.asub__step pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; margin: 6px 0 12px; }
+@media (max-width: 640px) {
+  .asub__layout { grid-template-columns: minmax(0, 1fr); }
+  .asub__list { max-height: 160px; overflow: auto; }
+}
+.asub__trigger { display: flex; justify-content: flex-end; padding: 4px 8px; }

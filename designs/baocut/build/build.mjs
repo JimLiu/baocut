@@ -45,12 +45,14 @@ export async function build() {
   /* npm 包按入口打进编译后的 JS（不另开 <script>）：入口模板里写 <script data-npm="名字"></script>，
      只有声明了它的入口带上这份 IIFE。markdown-it 只给 App 的 Agent 消息流用，Web 入口不声明。 */
   const NPM = {
+    'subagent-copy': "import {M, configure} from './app/subagent-copy.ts'; window.BC_SUBAGENT_COPY = {M, configure};",
     'markdown-it': "import markdownit from 'markdown-it'; window.BC_MARKDOWN_IT = markdownit;",
   };
   const npmCode = {};
   for (const [name, contents] of Object.entries(NPM)) {
     const out = await bundle({stdin: {contents, resolveDir: root}, bundle: true, write: false, format: 'iife', minify: true,
-      target: 'es2022', legalComments: 'inline'});
+      target: 'es2022', legalComments: 'inline',
+      alias: name === 'subagent-copy' ? {'@baocut/protocol/i18n': path.resolve(root, '../../packages/protocol', JSON.parse(read('../../packages/protocol/package.json')).exports['./i18n'])} : {}});
     npmCode[name] = out.outputFiles[0].text;
   }
   const spectrumURL = 'vendor/react-spectrum-s2/react-spectrum-s2.js?v=' + hash(read('vendor/react-spectrum-s2/react-spectrum-s2.js'));

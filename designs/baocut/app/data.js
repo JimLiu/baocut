@@ -2655,6 +2655,27 @@
          {id: 'm1', role: 'user', text: '我想在旁边查看本机创作台，只由我自己操作。'},
          {id: 'm2', role: 'assistant', text: '请先核对网页来源，再选择是否在当前标签页允许。这个示例只演示交互，不连接本机服务；另一端口仍需单独允许，应用自己的服务不能允许。'},
        ]},
+      // Issue 149 prototype: task outcomes are fixtures, separate from returned dispatch calls.
+      {id: 's74', title: 'Track the subtitle subtasks', project: null, dir: 'd6', harness: 'claude', model: 'sonnet', effort: 'mid', status: 'running', ago: 0,
+       messages: [
+         {id: 'm1', role: 'user', text: 'Check the progress and results of the subtitle subtasks.'},
+         {id: 'm2', role: 'assistant', text: 'The subtasks have been dispatched. Open their task view to inspect the reported status and activity.'},
+         {id: 'm3', role: 'tool', args: {description: 'Check the subtitles', run_in_background: true},
+          info: {type: 'subAgent', agentType: 'general-purpose', description: 'Check the subtitles'}, status: 'done', took: '9.4s',
+          out: 'Background tasks dispatched. Dispatch completion is not a task outcome.', delegationScope: 's74', delegations: [
+            {id: 'sa-quality', conversationId: 's74', title: 'Check timing', description: 'Check caption timing against the supplied transcript.',
+             dispatched: true, progressReported: true, progressState: 'running', steps: [
+               {id: 'read-1', kind: 'tool', title: 'Read captions.srt', input: 'Read captions.srt', output: 'Read 42 caption cues.'},
+               {id: 'check-1', kind: 'tool', title: 'Run timing check', input: 'check-caption-times captions.srt', output: 'Checking cue 28 of 42.'}]},
+            {id: 'sa-layout', conversationId: 's74', title: 'Check line breaks', description: 'Review subtitle line breaks in the sample sequence.',
+             dispatched: true, steps: []},
+            {id: 'sa-glossary', conversationId: 's74', title: 'Check terminology', description: 'Compare caption names against the supplied glossary.',
+             dispatched: true, outcome: 'completed', result: 'Reviewed 12 glossary entries. Two caption names need review.', steps: [
+               {id: 'read-2', kind: 'tool', title: 'Read glossary.csv', input: 'Read glossary.csv', output: 'Loaded 12 glossary entries.'}]},
+            {id: 'sa-contrast', conversationId: 's74', title: 'Check contrast', description: 'Check subtitle contrast in the reference frames.',
+             dispatched: true, outcome: 'failed', error: 'The requested reference frame was not available.', steps: []},
+          ]},
+       ]},
       /* 已归档的会话（product-design §3.1：归档只影响列表显示）：不进侧栏，在 Home ›「已归档会话」页里恢复或删除。
          archivedAgo：多少分钟前归档的 */
       {id: 's40', title: '片头动画的三个方案先各做一版', project: 'p1', harness: 'claude', model: 'sonnet', effort: 'mid',

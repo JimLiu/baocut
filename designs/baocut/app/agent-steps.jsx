@@ -74,6 +74,7 @@
       {browse ? <div className="astep__line">{row}
         <window.RSP.ActionButton size="XS" isQuiet UNSAFE_className="astep__view" aria-label={`查看 ${step.summary || '这个标签'}`}
           onPress={() => app.showBrowserTab(browse)}>查看</window.RSP.ActionButton></div> : row}
+      {window.BC_SURFACE.agent && m.delegations ? <div className="asub__trigger"><window.SubagentInspector entry={m} /></div> : null}
       {open ? <div className="astep__detail">
         {m.substeps && m.substeps.length ? <ol className="asteps asteps--nested" aria-label={step.label}>
           {m.substeps.map((s) => <ToolStep key={s.id} m={s} still={still} />)}</ol> : null}

@@ -87,6 +87,7 @@
 <link rel="stylesheet" href="app/video-versions.css">
 <link rel="stylesheet" href="app/project-git.css">
 <link rel="stylesheet" href="app/font-library.css">
+<link rel="stylesheet" href="app/agent-subagents.css">
 <link rel="stylesheet" href="app/agent-messages.css">
 <link rel="stylesheet" href="app/agent-cards.css">
 <link rel="stylesheet" href="app/agent-sessions.css">
@@ -281,6 +282,8 @@
 <!-- Agent 消息流：逐字显示、Markdown 分块、工具步骤行与回合页脚的纯模型（只在 App 入口） -->
 <script src="app/model-agent-stream.js"></script>
 <script src="app/model-agent-tools.js?v=20261012-emb"></script>
+<script src="app/model-subagents.js"></script>
+<script data-npm="subagent-copy"></script>
 <script src="app/model-agent-turn.js"></script>
 <!-- 会话的分叉（带记录、把视频回到那时）、导入 Claude Code / Codex 的本机会话、定时任务（只在 App 入口；agent-fork / agent-import / agent-schedule.jsx 读它们） -->
 <script src="app/model-agent-fork.js"></script>
@@ -425,6 +428,7 @@
 <script type="text/jsx" src="app/page-settings.jsx?v=20261012-emb"></script>
 <!-- 第 109 轮：Agent 升到左侧主入口——线程（三宿主共用）＋ Agent 页 / 全部会话页 / 编辑器左抽屉 -->
 <script type="text/jsx" src="app/agent-markdown.jsx"></script>
+<script type="text/jsx" src="app/agent-subagents.jsx"></script>
 <script type="text/jsx" src="app/agent-steps.jsx"></script>
 <script type="text/jsx" src="app/agent-cards.jsx"></script>
 <script type="text/jsx" src="app/agent-question.jsx"></script>

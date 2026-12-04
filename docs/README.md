@@ -69,6 +69,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | 做屏幕录制：录制素材进时间线、摄像头、鼠标跟随的缩放、成组剪辑 | [`design/screen-recording/`](design/screen-recording/README.md)；视频格式规范 §3.18、§4.7–§4.10、§1.4 |
 | 让智能体读网页、操作网页：浏览器宿主通道、`browser_*` 工具、风险分级 | [`design/browser/`](design/browser/README.md)；架构设计 §12.10、§3.5、§3.12；产品设计 §3.3 |
 | 做 Bot 模式：频道、协调者与后台线程、任务状态、Make、智能提示、后台常驻 | [`design/bot-mode/`](design/bot-mode/README.md)；架构设计 §3、§3.13、§7.2；产品设计 §3.2.5、§7.8 |
+| 查看会话中的子智能体进度 | [`design/subagents/`](design/subagents/README.md)：待确认的任务列表、详情与状态语义提案；产品设计 §3.2.2 |
 | 实现工具页任务、固定流程与各种导出 | 架构设计 §7.9、§9.13 |
 | 管理外部工具、安装动作与应用更新 | 架构设计 §12.9、§2.6 |
 | 实现 Home 模板库、新增内置模板 | 模板包规范；产品设计 §3.2.1 |

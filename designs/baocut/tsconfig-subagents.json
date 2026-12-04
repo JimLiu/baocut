@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ],
+    "paths": {
+      "@baocut/protocol/i18n": [
+        "../../packages/protocol/src/i18n.ts"
+      ]
+    }
+  },
+  "include": [
+    "app/subagent-copy*.ts"
+  ]
+}
