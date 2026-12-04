@@ -21,6 +21,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
     todo: 'Najpierw napraw. Przy powtórzeniu skopiuj szczegóły techniczne i wyślij do nas.',
   }),
   MODEL_OUT_OF_MEMORY: () => ({ text: 'Za mało pamięci, model niewczytany', todo: 'Zamknij inne duże modele lub aplikacje zużywające pamięć i sprawdź ponownie.' }),
+  MODEL_GPU_UNAVAILABLE: () => ({ text: 'BaoCut nie może użyć GPU tego Maca, więc model się nie wczytał', todo: 'Dzieje się tak w maszynie wirtualnej bez akceleracji grafiki albo gdy BaoCut uruchomiono z aplikacji w piaskownicy. Otwórz BaoCut bezpośrednio i sprawdź ponownie.' }),
   MODEL_WORKER_FAILED: () => ({
     text: 'Błąd procesu modelu w tle',
     todo: 'Sprawdź ponownie. Przy powtórzeniu uruchom BaoCut ponownie lub skopiuj szczegóły techniczne i wyślij do nas.',

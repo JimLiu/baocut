@@ -58,6 +58,8 @@ test('没通过：一句人话 + 怎么办；修复帮得上才给「修复…�
   assert.match(line('wrongOutput', 'asr').text, /识别不出/);
   assert.match(line('wrongOutput', 'tts').text, /静音/);
   assert.match(line('noMemory').text, /内存不够/);
+  assert.match(line('noGpu').text, /GPU/);
+  assert.ok(!line('noGpu').actions.some((a) => a.k === 'repair'), '拿不到 GPU，修复帮不上');
   assert.equal(line('notStarted').head, '检查没能开始', '没能开始也走状态行');
   assert.equal(line('toolMissing').head, '检查没能开始', '没有 ffmpeg：模型没被检查，不是没通过');
   assert.match(line('toolMissing').todo, /安装 ffmpeg（例如 brew install ffmpeg）.*然后再检查一次/);

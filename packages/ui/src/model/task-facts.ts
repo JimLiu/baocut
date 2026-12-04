@@ -248,21 +248,24 @@ const WORKER_MISMATCH_KEYS: readonly string[] = ['jobsLocalProvider.handshakeFai
 
 /**
  * 本地模型包加载失败（`MODEL_LOAD_FAILED`）按 `details.reason` 给去处（架构设计 §6.5「加载失败」）：只有缺文件才是
- * 「补装组件」；模型在这台电脑或这个版本上跑不了、内存不够，去能力页换模型或重新启用；Model Worker 找不到、
+ * 「补装组件」；模型在这台电脑或这个版本上跑不了、内存不够，去能力页换模型或重新启用；Model Worker 拿不到这台 Mac 的 GPU
+ * （`backendReason: 'no-metal-device'`），换哪个本机模型都一样，去能力页改用 API 提供方；Model Worker 找不到、
  * 起不来或与应用版本不配套，补模型组件没用，去检查更新。握手超时是电脑一时太忙，不是配置问题：新版本按崩溃自动重试，
  * 旧记录（`reason: 'unsupported'`、`detail: 'hello-timeout'`）不给去处，不再误导去装组件。
  */
 function localLoadRemedy(error: NonNullable<JobRecord['error']>, category: ModelCategory): Remedy | null {
   const C = TASK_VIEW_COPY;
-  const { reason, detail } = (typeof error.details === 'object' && error.details !== null ? error.details : {}) as {
+  const { reason, detail, backendReason } = (typeof error.details === 'object' && error.details !== null ? error.details : {}) as {
     reason?: unknown;
     detail?: unknown;
+    backendReason?: unknown;
   };
   if (detail === 'hello-timeout') return null;
   const handshake = WORKER_MISMATCH_KEYS.includes(error.messageRef?.key ?? '') || detail === 'hello-failed' || detail === 'CONTRACT_MISMATCH';
   if (handshake || reason === 'worker-missing' || reason === 'error') {
     return { label: C.remedyUpdate, target: { tab: 'settings', section: 'about' }, hint: C.workerHint };
   }
+  if (backendReason === 'no-metal-device') return { label: C.remedyCloud, target: { tab: 'models', category }, hint: C.noGpuHint };
   if (reason === 'unsupported') return { label: C.remedyDefault, target: { tab: 'models', category }, hint: C.unsupportedHint };
   if (reason === 'resource') return { label: C.remedyDefault, target: { tab: 'models', category }, hint: C.resourceHint };
   return { label: C.remedyInstall, target: { tab: 'models', category }, hint: C.configHint };

@@ -11,6 +11,7 @@ const checkSentences = {
  MODEL_FILES_DAMAGED: () => ({ text: 'Modelldateien sind beschädigt', todo: 'Reparieren lädt beschädigte Dateien erneut herunter.' }),
  MODEL_OUTPUT_WRONG: (subject: CheckSubject) => ({ text: outputWrong[subject], todo: 'Zuerst reparieren. Bei Wiederholung technische Details kopieren und an uns senden.' }),
  MODEL_OUT_OF_MEMORY: () => ({ text: 'Nicht genug Arbeitsspeicher; Modell konnte nicht laden', todo: 'Andere große Modelle oder speicherintensive Apps schließen und erneut prüfen.' }),
+ MODEL_GPU_UNAVAILABLE: () => ({ text: 'BaoCut kann die GPU dieses Mac nicht nutzen, daher konnte das Modell nicht laden', todo: 'Das passiert in einer virtuellen Maschine ohne Grafikbeschleunigung oder wenn BaoCut aus einer App in einer Sandbox gestartet wurde. Öffnen Sie BaoCut direkt und prüfen Sie erneut.' }),
  MODEL_WORKER_FAILED: () => ({ text: 'Hintergrundprozess des Modells hatte einen Fehler', todo: 'Erneut prüfen. Bei Wiederholung BaoCut neu starten oder technische Details kopieren und an uns senden.' }),
 } satisfies Record<ModelCheckCode, (subject: CheckSubject) => CheckSentence>;
 import type { ModelCheckCode } from '@baocut/protocol';

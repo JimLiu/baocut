@@ -105,7 +105,7 @@ describe('models 的输出', () => {
     expect(formatBundleLines(base)).toHaveLength(1);
   });
 
-  it('检查没通过：带上结论的代码；文件坏了提示修复，内存不够提示关程序', () => {
+  it('检查没通过：带上结论的代码；文件坏了提示修复，内存不够提示关程序，拿不到 GPU 提示直接启动', () => {
     const failed = (code: string) =>
       formatBundleLines({
         ...base,
@@ -117,6 +117,7 @@ describe('models 的输出', () => {
     ]);
     expect(failed('MODEL_OUTPUT_WRONG')[2]).toContain('先试 baocut models repair');
     expect(failed('MODEL_OUT_OF_MEMORY')[2]).toBe('补救：关掉别的占内存的程序，或换一个小一点的模型，再检查');
+    expect(failed('MODEL_GPU_UNAVAILABLE')[2]).toMatch(/^补救：Runtime 用不了这台 Mac 的 GPU/);
     expect(failed('MODEL_WORKER_FAILED')).toHaveLength(2);
     expect(failed('SOMETHING_NEW')).toHaveLength(2);
     const passed = formatBundleLines({ ...base, selfTest: { state: 'passed', jobId: 'job_2', at: '2026-10-03T00:00:00Z', detail: 'ok' } });

@@ -100,6 +100,7 @@ export const zhHant: ModelsMessages = {
   remedyRepair: (bundleId) => `解決方式：baocut models repair ${bundleId} 只會重新下載損壞的檔案；完成後再檢查一次`,
   remedyMaybeRepair: (bundleId) => `解決方式：先試試 baocut models repair ${bundleId}（只會重新下載損壞的檔案），再檢查一次`,
   remedyOutOfMemory: '解決方式：結束其他佔用大量記憶體的應用程式，或改選較小的模型，再檢查一次',
+  remedyGpuUnavailable: '解決方式：Runtime 無法使用這台 Mac 的 GPU（沒有圖形加速的虛擬機器，或 Runtime 是從有沙箱的應用程式啟動的）。直接啟動 BaoCut，再檢查一次',
   remedy: (text) => `解決方式：${text}`,
   upToDate: (repair, bundleId) => (repair ? `${bundleId} 的檔案都完好，無需修復` : `${bundleId} 已安裝，無需下載`),
   planHeader: (repair, bundleId, source) => `從 ${source}${repair ? '修復' : '安裝'} ${bundleId}`,

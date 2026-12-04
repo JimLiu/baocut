@@ -11,6 +11,7 @@ export const es: JobsLocalProviderMessages = {
  stagingUnwritable: 'No se pudo escribir el resultado en staging; comprueba el espacio en disco', workerUnsupported: (p) => `Model Worker no admite esta tarea: ${p.message}`, jobRunReturned: (p) => `job.run devolvió ${p.code}`,
  workerNotFound: 'Model Worker (model-worker) no encontrado', workerCannotStart: 'No se pudo iniciar Model Worker', workerExitedOnStart: 'Model Worker terminó justo después de iniciarse',
  handshakeFailed: 'El intercambio inicial de Model Worker falló', contractMismatch: 'La versión del contrato de Model Worker no coincide', backendUnavailable: (p) => `Este Model Worker no puede usar el backend ${p.backend}`,
+ noMetalDevice: 'BaoCut no puede usar la GPU (Metal) de este Mac, que los modelos locales necesitan',
  cannotSeparate: 'Este Model Worker aún no puede separar voces y fondo localmente con este modelo', cannotGenerateImage: 'Este Model Worker aún no puede generar imágenes localmente con este modelo',
  cannotUpscale: 'Este Model Worker todavía no puede ampliar imágenes en local con este modelo',
  upscaleOutputWrong: (p: { file: string }) => `La imagen ampliada no es ${p.file} en staging`,

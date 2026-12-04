@@ -38,6 +38,7 @@ export const fr: JobsLocalProviderMessages = {
   handshakeFailed: "Échec de négociation avec Model Worker",
   contractMismatch: "La version du contrat Model Worker ne correspond pas",
   backendUnavailable: (p: { backend: string }) => `Ce Model Worker ne peut pas utiliser le moteur ${p.backend}`,
+  noMetalDevice: 'BaoCut ne peut pas utiliser le GPU (Metal) de ce Mac, nécessaire aux modèles locaux',
   cannotSeparate: "Ce Model Worker ne peut pas encore séparer localement voix et fond sonore avec ce modèle",
   cannotGenerateImage: "Ce Model Worker ne peut pas encore générer localement des images avec ce modèle",
   cannotUpscale: "Ce Model Worker ne peut pas encore agrandir des images en local avec ce modèle",

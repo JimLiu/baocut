@@ -21,6 +21,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
     todo: 'Sửa trước. Nếu vẫn xảy ra, sao chép chi tiết kỹ thuật và gửi cho chúng tôi.',
   }),
   MODEL_OUT_OF_MEMORY: () => ({ text: 'Không đủ bộ nhớ nên không tải được mô hình', todo: 'Đóng mô hình lớn hoặc ứng dụng tốn bộ nhớ khác rồi kiểm tra lại.' }),
+  MODEL_GPU_UNAVAILABLE: () => ({ text: 'BaoCut không dùng được GPU của máy Mac này nên không tải được mô hình', todo: 'Điều này xảy ra trong máy ảo không có tăng tốc đồ họa, hoặc khi BaoCut được mở từ một ứng dụng chạy trong sandbox. Hãy mở BaoCut trực tiếp rồi kiểm tra lại.' }),
   MODEL_WORKER_FAILED: () => ({
     text: 'Tiến trình nền chạy mô hình gặp lỗi',
     todo: 'Kiểm tra lại. Nếu vẫn xảy ra, khởi động lại BaoCut hoặc sao chép chi tiết kỹ thuật gửi cho chúng tôi.',

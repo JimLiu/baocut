@@ -259,6 +259,9 @@ test('本机模型没跑起来：缺文件才补装组件，跑不了或内存�
   const unsupported = F.loadFailure(tr({errorReason: 'unsupported', errorDetail: 'backend-unavailable'}), catOf);
   assert.deepStrictEqual([unsupported.label, unsupported.go], ['去选默认模型', models]);
   assert.ok(!/配置问题/.test(unsupported.body));
+  const noGpu = F.loadFailure(tr({errorReason: 'unsupported', errorDetail: 'backend-unavailable', errorBackendReason: 'no-metal-device'}), catOf);
+  assert.deepStrictEqual([noGpu.label, noGpu.go], ['去设置 API 提供方', models], '拿不到 GPU：换本机模型没用，改用 API 提供方');
+  assert.ok(/GPU/.test(noGpu.body));
   assert.ok(/重新启用/.test(F.loadFailure(tr({errorReason: 'resource'}), catOf).body));
   const crashed = F.loadFailure(tr({errorCode: 'MODEL_WORKER_CRASHED'}), catOf);
   assert.deepStrictEqual([crashed.label, crashed.go], ['去选默认模型', models]);

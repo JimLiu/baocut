@@ -52,6 +52,7 @@ const en = {
   handshakeFailed: 'Model Worker handshake failed',
   contractMismatch: "Model Worker's contract version doesn't match",
   backendUnavailable: (p: { backend: string }) => `This Model Worker can't use the ${p.backend} backend`,
+  noMetalDevice: "BaoCut can't use this Mac's GPU (Metal), which local models need",
   cannotSeparate: "This Model Worker can't run local voice and background separation with this model yet",
   cannotGenerateImage: "This Model Worker can't generate images locally with this model yet",
   cannotUpscale: "This Model Worker can't upscale images locally with this model yet",

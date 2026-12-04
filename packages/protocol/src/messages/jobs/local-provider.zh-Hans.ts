@@ -37,6 +37,7 @@ export const zhHans: JobsLocalProviderMessages = {
   handshakeFailed: 'Model Worker 握手失败',
   contractMismatch: 'Model Worker 的合同版本不符',
   backendUnavailable: (p: { backend: string }) => `这个 Model Worker 用不了 ${p.backend} 后端`,
+  noMetalDevice: 'BaoCut 用不了这台 Mac 的 GPU（Metal），本机模型要靠它运行',
   cannotSeparate: '这个 Model Worker 还不能用这个模型做本地人声分离',
   cannotGenerateImage: '这个 Model Worker 还不能用这个模型在本机生图',
   cannotUpscale: '这个 Model Worker 还不能用这个模型在本机放大图片',

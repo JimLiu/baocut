@@ -61,6 +61,9 @@ import type { FrozenImageInput } from '@baocut/protocol';
 import { silentLog, type JobsLogger } from './jobs-logger.ts';
 import { modelWorkerHolder } from './resource-profiles.ts';
 
+/** `worker.hello` 里 mlx / coreml 报不可用的原因之一：进程拿不到 Metal 设备（model-runtime 的 `REASON_NO_METAL_DEVICE`）。 */
+const NO_METAL_DEVICE = 'no-metal-device';
+
 /**
  * 本地 Provider：按模型包管理 Model Worker 进程（架构设计 §6.5）。
  *
@@ -934,7 +937,9 @@ export class LocalTranscribeProvider implements TranscribeProvider {
     if (def && backend) this.#catalog.setWorkerDevice(def.backend, backend.available ? (backend.devices[0] ?? null) : null);
     if (def && backend && !backend.available) {
       return fail(
-        new ProviderFailure('load-failed', L.backendUnavailable({ backend: def.backend }), {
+        // `no-metal-device` 是进程拿不到这台 Mac 的 GPU（没有 GPU 的虚拟机、Runtime 继承了沙箱），换哪个本机模型都一样：
+        // 直说是 GPU，不说后端，免得用户去换别的同样要 GPU 的本机模型（#148）。
+        new ProviderFailure('load-failed', backend.reason === NO_METAL_DEVICE ? L.noMetalDevice() : L.backendUnavailable({ backend: def.backend }), {
           reason: 'unsupported',
           detail: 'backend-unavailable',
           backend: def.backend,

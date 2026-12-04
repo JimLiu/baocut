@@ -144,6 +144,8 @@ const en = {
   remedyMaybeRepair: (bundleId: string) =>
     `To fix: try baocut models repair ${bundleId} first (it re-downloads only the broken files), then check again`,
   remedyOutOfMemory: 'To fix: quit other apps that use a lot of memory, or pick a smaller model, then check again',
+  remedyGpuUnavailable:
+    "To fix: the Runtime can't use this Mac's GPU (a virtual machine without graphics acceleration, or a Runtime started from a sandboxed app). Start BaoCut directly, then check again",
   remedy: (text: string) => `To fix: ${text}`,
   upToDate: (repair: boolean, bundleId: string) =>
     repair ? `${bundleId} files are all intact; nothing to repair` : `${bundleId} is already installed; nothing to download`,

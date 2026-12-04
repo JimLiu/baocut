@@ -518,6 +518,7 @@ export const ko: CopyMessages = {
     remedyRedownload: '다시 다운로드',
     remedyUpdate: '업데이트 확인',
     unsupportedHint: '이 컴퓨터나 현재 버전의 BaoCut에서는 이 모델을 실행할 수 없습니다. 다른 모델을 선택한 뒤 다시 실행하세요.',
+    noGpuHint: 'BaoCut이 이 Mac의 GPU를 사용할 수 없어 로컬 모델을 실행할 수 없습니다. 그래픽 가속이 없는 가상 머신에서 실행 중이거나 샌드박스가 적용된 앱에서 BaoCut을 시작한 경우에 발생합니다. BaoCut을 직접 열거나 API 공급자를 사용하세요.',
     resourceHint: '이 모델이 메모리가 부족했거나 계속 중간에 멈췄습니다. 다른 앱을 닫거나 더 작은 모델을 선택하세요. 모델이 꺼져 있다면 먼저 다시 켜세요.',
     workerHint: 'BaoCut의 Model Worker가 없거나 현재 앱 버전과 맞지 않아 모델 구성 요소를 설치해도 해결되지 않습니다. BaoCut을 업데이트하거나 다시 설치한 뒤 다시 실행하세요.',
     completeHint: '이미 다운로드한 부분은 유지되므로, 보완할 때는 빠진 부분만 다운로드합니다. 그래도 연결할 수 없으면 먼저 설정 › 일반의 다운로드 소스를 바꾸세요.',

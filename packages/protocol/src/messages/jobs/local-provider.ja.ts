@@ -37,6 +37,7 @@ export const ja: JobsLocalProviderMessages = {
   handshakeFailed: 'Model Worker とのハンドシェイクに失敗しました',
   contractMismatch: 'Model Worker の契約バージョンが一致しません',
   backendUnavailable: (p: { backend: string }) => `この Model Worker では ${p.backend} バックエンドを使用できません`,
+  noMetalDevice: 'BaoCut はこの Mac の GPU（Metal）を使用できません。ローカルモデルの実行には GPU が必要です',
   cannotSeparate: 'この Model Worker では、このモデルを使ったローカルでのボーカルと背景音の分離はまだできません',
   cannotGenerateImage: 'この Model Worker では、このモデルを使ったローカルでの画像生成はまだできません',
   cannotUpscale: 'この Model Worker はまだこのモデルでローカルの画像拡大ができません',

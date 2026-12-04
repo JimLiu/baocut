@@ -24,6 +24,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
     text: 'メモリが足りないため、モデルを読み込めませんでした',
     todo: 'ほかの大きなモデルやメモリを多く使うアプリを閉じてから、もう一度確認してください。',
   }),
+  MODEL_GPU_UNAVAILABLE: () => ({ text: 'この Mac の GPU を使用できないため、モデルを読み込めませんでした', todo: 'グラフィックアクセラレーションのない仮想マシン上か、サンドボックス化されたアプリから BaoCut を起動した場合に起こります。BaoCut を直接開いてから、もう一度チェックしてください。' }),
   MODEL_WORKER_FAILED: () => ({
     text: 'モデルを実行するバックグラウンドプロセスでエラーが発生しました',
     todo: 'もう一度確認してください。繰り返し起きる場合は BaoCut を再起動するか、技術的な詳細をコピーして送ってください。',

@@ -24,6 +24,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
     text: '메모리가 부족해 모델을 불러오지 못했습니다',
     todo: '다른 큰 모델이나 메모리를 많이 쓰는 앱을 닫은 뒤 다시 검사하세요.',
   }),
+  MODEL_GPU_UNAVAILABLE: () => ({ text: '이 Mac의 GPU를 사용할 수 없어 모델을 불러오지 못했습니다', todo: '그래픽 가속이 없는 가상 머신이거나 샌드박스가 적용된 앱에서 BaoCut을 시작한 경우에 발생합니다. BaoCut을 직접 연 뒤 다시 검사하세요.' }),
   MODEL_WORKER_FAILED: () => ({
     text: '모델을 실행하는 백그라운드 프로세스에서 오류가 발생했습니다',
     todo: '다시 검사하세요. 계속 발생하면 BaoCut을 다시 시작하거나 기술 세부 정보를 복사해 저희에게 보내 주세요.',

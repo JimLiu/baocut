@@ -558,6 +558,7 @@ export const fr: CopyMessages = {
     remedyRedownload: 'Télécharger à nouveau',
     remedyUpdate: 'Rechercher des mises à jour',
     unsupportedHint: 'Ce modèle ne peut pas s’exécuter sur cet ordinateur ou avec cette version de BaoCut. Choisissez un autre modèle, puis relancez.',
+    noGpuHint: 'BaoCut ne peut pas utiliser le GPU de ce Mac, nécessaire aux modèles locaux. Cela arrive dans une machine virtuelle sans accélération graphique, ou quand BaoCut est lancé depuis une app en sandbox. Ouvrez BaoCut directement, ou utilisez un fournisseur d’API.',
     resourceHint: 'Ce modèle a manqué de mémoire ou s’arrêtait sans cesse. Fermez d’autres apps ou choisissez un modèle plus petit ; si le modèle a été désactivé, réactivez-le d’abord.',
     workerHint: 'Le Model Worker de BaoCut est absent ou ne correspond pas à cette version de l’app ; installer des composants de modèle n’y changera rien. Mettez à jour ou réinstallez BaoCut, puis relancez.',
     completeHint: 'Les parties déjà téléchargées sont conservées : compléter ne télécharge que ce qui manque. Si la connexion échoue encore, changez d’abord de source dans Réglages › Général › Sources de téléchargement.',

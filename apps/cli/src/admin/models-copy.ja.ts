@@ -115,6 +115,7 @@ export const ja: ModelsMessages = {
   remedyMaybeRepair: (bundleId) =>
     `対処：まず baocut models repair ${bundleId} を試し（壊れたファイルだけを再ダウンロードします）、その後もう一度チェックしてください`,
   remedyOutOfMemory: '対処：メモリを多く使うほかのアプリを終了するか、より小さいモデルを選んで、もう一度チェックしてください',
+  remedyGpuUnavailable: '対処：Runtime がこの Mac の GPU を使用できません（グラフィックアクセラレーションのない仮想マシン、またはサンドボックス化されたアプリから起動された Runtime）。BaoCut を直接起動してから、もう一度チェックしてください',
   remedy: (text) => `対処：${text}`,
   upToDate: (repair, bundleId) =>
     repair ? `${bundleId} のファイルはすべて正常です。修復の必要はありません` : `${bundleId} はインストール済みです。ダウンロードの必要はありません`,

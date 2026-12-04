@@ -37,6 +37,7 @@ export const ru: JobsLocalProviderMessages = {
   handshakeFailed: "Ошибка рукопожатия Model Worker",
   contractMismatch: "Версия контракта Model Worker не совпадает",
   backendUnavailable: (p: { backend: string }) => `Этот Model Worker не может использовать бэкенд ${p.backend}`,
+  noMetalDevice: 'BaoCut не может использовать GPU (Metal) этого Mac, а локальным моделям он нужен',
   cannotSeparate: "Этот Model Worker пока не разделяет голос и фон локально с этой моделью",
   cannotGenerateImage: "Этот Model Worker пока не генерирует изображения локально с этой моделью",
   cannotUpscale: 'Этот Model Worker пока не умеет локально увеличивать изображения этой моделью',

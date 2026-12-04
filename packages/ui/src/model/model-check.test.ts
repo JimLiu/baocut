@@ -178,7 +178,7 @@ describe('没通过', () => {
       const keys = view.actions.map((a) => a.k);
       expect(keys.slice(-2), code).toEqual(['recheck', 'details']);
       expect(keys.includes('repair'), code).toBe(
-        code !== 'APP_FILE_MISSING' && code !== 'MODEL_OUT_OF_MEMORY' && code !== 'MODEL_WORKER_FAILED',
+        code !== 'APP_FILE_MISSING' && code !== 'MODEL_OUT_OF_MEMORY' && code !== 'MODEL_GPU_UNAVAILABLE' && code !== 'MODEL_WORKER_FAILED',
       );
     }
     expect(checkLineView(failedState('APP_FILE_MISSING'), ALL, NOW)!.todo).toMatch(/重新安装 BaoCut/);
@@ -191,6 +191,7 @@ describe('没通过', () => {
     expect(checkLineView(failedState('MODEL_OUTPUT_WRONG', 'synthesize'), ALL, NOW)!.text).toMatch(/合成出来的声音不对/);
     expect(checkLineView(failedState('MODEL_OUTPUT_WRONG', 'separate'), ALL, NOW)!.text).toMatch(/人声和背景没分开/);
     expect(checkLineView(failedState('MODEL_OUT_OF_MEMORY'), ALL, NOW)!.text).toMatch(/内存不够/);
+    expect(checkLineView(failedState('MODEL_GPU_UNAVAILABLE'), ALL, NOW)!.text).toMatch(/GPU/);
   });
 
   it('认不得的代码（旧记录、新版加的）：通用的一句，不给修复；Runtime 的原话只在技术详情', () => {

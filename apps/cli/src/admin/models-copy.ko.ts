@@ -112,6 +112,7 @@ export const ko: ModelsMessages = {
   remedyMaybeRepair: (bundleId) =>
     `해결 방법: 먼저 baocut models repair ${bundleId} 명령을 실행해 보고(손상된 파일만 다시 다운로드) 다시 검사하세요`,
   remedyOutOfMemory: '해결 방법: 메모리를 많이 쓰는 다른 앱을 종료하거나 더 작은 모델을 고른 뒤 다시 검사하세요',
+  remedyGpuUnavailable: '해결 방법: Runtime이 이 Mac의 GPU를 사용할 수 없습니다(그래픽 가속이 없는 가상 머신이거나 샌드박스가 적용된 앱에서 시작된 Runtime). BaoCut을 직접 시작한 뒤 다시 검사하세요',
   remedy: (text) => `해결 방법: ${text}`,
   upToDate: (repair, bundleId) =>
     repair ? `${bundleId}의 파일이 모두 온전해 복구할 것이 없습니다` : `${bundleId}은(는) 이미 설치되어 다운로드할 것이 없습니다`,

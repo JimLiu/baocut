@@ -37,6 +37,7 @@ export const zhHant: JobsLocalProviderMessages = {
   handshakeFailed: 'Model Worker 交握失敗',
   contractMismatch: 'Model Worker 的合約版本不符',
   backendUnavailable: (p: { backend: string }) => `這個 Model Worker 無法使用 ${p.backend} 後端`,
+  noMetalDevice: 'BaoCut 無法使用這台 Mac 的 GPU（Metal），本機模型需要它才能執行',
   cannotSeparate: '這個 Model Worker 目前還無法用這個模型在本機分離人聲與背景',
   cannotGenerateImage: '這個 Model Worker 目前還無法用這個模型在本機生成圖片',
   cannotUpscale: '這個 Model Worker 還不能用這個模型在本機放大圖片',

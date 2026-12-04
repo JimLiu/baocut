@@ -99,6 +99,7 @@ export const zhHans: ModelsMessages = {
   remedyRepair: (bundleId) => `补救：baocut models repair ${bundleId} 只重新下载坏掉的文件，修好后再检查`,
   remedyMaybeRepair: (bundleId) => `补救：先试 baocut models repair ${bundleId}（只重新下载坏掉的文件），再检查`,
   remedyOutOfMemory: '补救：关掉别的占内存的程序，或换一个小一点的模型，再检查',
+  remedyGpuUnavailable: '补救：Runtime 用不了这台 Mac 的 GPU（没有图形加速的虚拟机，或 Runtime 是从带沙箱的应用里启动的）。直接启动 BaoCut，再检查',
   remedy: (text) => `补救：${text}`,
   upToDate: (repair, bundleId) => (repair ? `${bundleId} 的文件都完好，不用修复` : `${bundleId} 已经装好，不用下载`),
   planHeader: (repair, bundleId, source) => `${repair ? '修复' : '安装'} ${bundleId}，来源 ${source}`,

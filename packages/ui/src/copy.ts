@@ -599,6 +599,7 @@ const en = {
     remedyRedownload: 'Download again',
     remedyUpdate: 'Check for updates',
     unsupportedHint: 'This model can’t run on this computer or with this version of BaoCut. Choose another model, then run it again.',
+    noGpuHint: 'BaoCut can’t use this Mac’s GPU, which local models need. This happens in a virtual machine without graphics acceleration, or when BaoCut is started from a sandboxed app. Open BaoCut directly, or use an API provider instead.',
     resourceHint:
       'This model ran out of memory or kept stopping. Close other apps or choose a smaller model; if the model was turned off, re-enable it first.',
     workerHint:

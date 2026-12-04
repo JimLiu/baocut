@@ -88,6 +88,7 @@ function checkRemedyLines(bundleId: string, code: string | undefined | null): st
   if (repair === 'yes') return [M.remedyRepair(bundleId)];
   if (repair === 'maybe') return [M.remedyMaybeRepair(bundleId)];
   if (modelCheckCode(code) === 'MODEL_OUT_OF_MEMORY') return [M.remedyOutOfMemory];
+  if (modelCheckCode(code) === 'MODEL_GPU_UNAVAILABLE') return [M.remedyGpuUnavailable];
   return [];
 }
 

@@ -14,6 +14,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
  MODEL_FILES_DAMAGED: () => ({ text: 'Fichiers du modèle endommagés', todo: 'Réparer retélécharge les fichiers endommagés.' }),
  MODEL_OUTPUT_WRONG: (subject) => ({ text: outputWrong[subject], todo: 'Réparez d’abord. Si cela persiste, copiez les détails techniques et envoyez-les-nous.' }),
  MODEL_OUT_OF_MEMORY: () => ({ text: 'Mémoire insuffisante pour charger le modèle', todo: 'Fermez autres grands modèles ou applications gourmandes, puis vérifiez.' }),
+ MODEL_GPU_UNAVAILABLE: () => ({ text: 'BaoCut ne peut pas utiliser le GPU de ce Mac, le modèle n’a donc pas pu se charger', todo: 'Cela arrive dans une machine virtuelle sans accélération graphique, ou quand BaoCut est lancé depuis une app en sandbox. Ouvrez BaoCut directement, puis vérifiez à nouveau.' }),
  MODEL_WORKER_FAILED: () => ({ text: 'Le processus du modèle en arrière-plan a échoué', todo: 'Vérifiez à nouveau. Si cela persiste, redémarrez BaoCut ou envoyez-nous les détails techniques.' }),
 };
 

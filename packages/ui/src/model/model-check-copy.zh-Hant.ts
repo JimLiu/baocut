@@ -21,6 +21,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
     todo: '請先修復；修復後仍然如此，請複製技術詳細資訊並傳送給我們。',
   }),
   MODEL_OUT_OF_MEMORY: () => ({ text: '記憶體不足，無法載入模型', todo: '請關閉其他大型模型或佔用記憶體的應用程式，再檢查一次。' }),
+  MODEL_GPU_UNAVAILABLE: () => ({ text: '無法使用這台 Mac 的 GPU，模型沒能載入', todo: '通常是在沒有圖形加速的虛擬機器裡，或 BaoCut 是從有沙箱的應用程式啟動的。請直接開啟 BaoCut，再檢查一次。' }),
   MODEL_WORKER_FAILED: () => ({
     text: '執行模型的背景程序發生錯誤',
     todo: '請再檢查一次；如果持續發生，請重新啟動 BaoCut，或複製技術詳細資訊並傳送給我們。',

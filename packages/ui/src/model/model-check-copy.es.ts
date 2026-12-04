@@ -18,6 +18,7 @@ export const es: ModelCheckMessages = {
  MODEL_FILES_DAMAGED: () => ({ text: 'Los archivos del modelo están dañados', todo: 'Reparar vuelve a descargar los archivos dañados.' }),
  MODEL_OUTPUT_WRONG: (subject) => ({ text: outputWrong[subject], todo: 'Primero repáralo. Si sigue ocurriendo después de reparar, copia los detalles técnicos y envíanoslos.' }),
  MODEL_OUT_OF_MEMORY: () => ({ text: 'No hay suficiente memoria, por lo que el modelo no pudo cargarse', todo: 'Cierra otros modelos grandes o aplicaciones que consuman mucha memoria y comprueba de nuevo.' }),
+ MODEL_GPU_UNAVAILABLE: () => ({ text: 'BaoCut no puede usar la GPU de este Mac, así que el modelo no se pudo cargar', todo: 'Ocurre en una máquina virtual sin aceleración gráfica o cuando BaoCut se inicia desde una app con sandbox. Abre BaoCut directamente y comprueba de nuevo.' }),
  MODEL_WORKER_FAILED: () => ({ text: 'El proceso en segundo plano que ejecuta el modelo encontró un error', todo: 'Comprueba de nuevo. Si sigue ocurriendo, reinicia BaoCut o copia los detalles técnicos y envíanoslos.' }),
  },
  unknown: { text: 'El modelo no funcionó correctamente', todo: 'Comprueba de nuevo. Si sigue ocurriendo, copia los detalles técnicos y envíanoslos.' },

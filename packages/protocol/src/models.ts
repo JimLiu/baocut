@@ -177,6 +177,8 @@ export interface ModelSelfTestResult {
  * - `MODEL_FILES_DAMAGED`：模型的文件缺失或损坏，Worker 加载不了；
  * - `MODEL_OUTPUT_WRONG`：模型能加载、能运行，但输出不对（不合合同、识别不出样本、合成是静音……）；
  * - `MODEL_OUT_OF_MEMORY`：内存不够，模型没能加载；
+ * - `MODEL_GPU_UNAVAILABLE`：Model Worker 拿不到这台 Mac 的 GPU（握手里后端报 `no-metal-device`：没有 GPU 的虚拟机、继承了沙箱的进程），
+ *   模型没能加载；不是模型文件的问题；
  * - `MODEL_WORKER_FAILED`：Model Worker 起不来、中途退出、不支持这只模型，或被停用。
  */
 export const MODEL_CHECK_CODES = [
@@ -184,13 +186,14 @@ export const MODEL_CHECK_CODES = [
   'MODEL_FILES_DAMAGED',
   'MODEL_OUTPUT_WRONG',
   'MODEL_OUT_OF_MEMORY',
+  'MODEL_GPU_UNAVAILABLE',
   'MODEL_WORKER_FAILED',
 ] as const;
 export type ModelCheckCode = (typeof MODEL_CHECK_CODES)[number];
 
 /**
  * 修复（`models.repair`，只重新下载坏掉的文件）对这个原因有没有用：`yes` 文件坏了，修复能解决；`maybe` 输出不对，
- * 可能是文件坏了，值得先修复；`no` 不是模型文件的问题（应用自带的文件、内存、Worker）。认不得的代码是 `no`。
+ * 可能是文件坏了，值得先修复；`no` 不是模型文件的问题（应用自带的文件、内存、GPU、Worker）。认不得的代码是 `no`。
  */
 export function modelCheckRepair(code: string | null | undefined): 'yes' | 'maybe' | 'no' {
   if (code === 'MODEL_FILES_DAMAGED') return 'yes';

@@ -68,6 +68,10 @@ const checkSentences = {
     text: "Not enough memory, so the model couldn't load",
     todo: 'Close other large models or memory-heavy apps, then check again.',
   }),
+  MODEL_GPU_UNAVAILABLE: () => ({
+    text: "BaoCut can't use this Mac's GPU, so the model couldn't load",
+    todo: 'This happens in a virtual machine without graphics acceleration, or when BaoCut is started from a sandboxed app. Open BaoCut directly, then check again.',
+  }),
   MODEL_WORKER_FAILED: () => ({
     text: 'The background process that runs the model ran into an error',
     todo: 'Check again. If it keeps happening, restart BaoCut, or copy the technical details and send them to us.',

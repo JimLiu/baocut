@@ -52,6 +52,8 @@
  * 向量（字面相近 → 余弦高），base64 编码；`embed-too-long:<i>` 时第 i 条（从 0 数）报 `INPUT_TOO_LONG`，`slow` 时一批 200 ms，
  * 运行期间状态是 `busy`。`record` 给出时参数同样追加到那个文件。图片（`images`）读出文件内容当文字哈希；加载时没带 `vision` 报
  * `MODEL_UNSUPPORTED`，文件读不了报 `INPUT_UNREADABLE`。`loads` 给出时每次 `model.load` 的 `{ bundleId, device, vision }` 追加到那个文件。
+ * 后端：`mlx`、`coreml`、`candle`、`ggml` 与 `litert-lm` 都报可用；控制文件的 `unavailableBackends`（后端 → 原因，例如
+ * `{ "mlx": "no-metal-device" }`）把它们报成不可用，模拟拿不到 Metal 设备的 Mac（没有 GPU 的虚拟机、继承了沙箱的进程）。
  * `litert-lm` 后端的设备默认 `['cpu']`，控制文件的 `litertDevices` 可以改（`['metal', 'cpu']` 模拟 macOS 的 GPU）：像真的 Worker 一样，
  * 文字与图片都在加载时给的 `metal` 上算（真的 Worker 图像编码器在 CPU、主干在 GPU，报主干的设备）；故障标记 `gpu-fallback`
  * 模拟 GPU 起不来、退回 CPU。
@@ -90,6 +92,7 @@ interface Control {
   upscaleFamilies?: string[];
   embeddingFamilies?: string[];
   litertDevices?: string[];
+  unavailableBackends?: Record<string, string>;
   record?: string;
   loads?: string;
 }
@@ -129,6 +132,21 @@ const fail = (id: number, code: string, message: string, retryable = false, deta
   send({ id, error: { code, message, retryable, ...(details !== undefined ? { details } : {}) } });
 const emit = (event: string, params: unknown) => send({ event, params });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** `worker.hello` 的 `backends`：控制文件的 `unavailableBackends` 里的后端报不可用（带原因、没有设备）。 */
+function backendStatuses(): Array<{ id: string; available: boolean; reason?: string; devices: string[] }> {
+  const unavailable = control().unavailableBackends ?? {};
+  const all: Array<[string, string[]]> = [
+    ['mlx', ['metal']],
+    ['coreml', ['ane']],
+    ['candle', ['cpu']],
+    ['ggml', ['cpu']],
+    ['litert-lm', control().litertDevices ?? ['cpu']],
+  ];
+  return all.map(([id, devices]) =>
+    unavailable[id] ? { id, available: false, reason: unavailable[id], devices: [] } : { id, available: true, devices },
+  );
+}
 
 function control(): Control {
   if (!controlFile) return {};
@@ -182,12 +200,7 @@ async function handle(request: Request): Promise<void> {
         workerVersion: WORKER_VERSION,
         contractVersion: 2,
         pid: process.pid,
-        backends: [
-          { id: 'mlx', available: true, devices: ['metal'] },
-          { id: 'candle', available: true, devices: ['cpu'] },
-          { id: 'ggml', available: true, devices: ['cpu'] },
-          { id: 'litert-lm', available: true, devices: control().litertDevices ?? ['cpu'] },
-        ],
+        backends: backendStatuses(),
         capabilities: control().capabilities ?? ['transcribe'],
         transcribeFamilies: (control().capabilities ?? ['transcribe']).includes('transcribe')
           ? (control().transcribeFamilies ?? TRANSCRIBE_FAMILIES)

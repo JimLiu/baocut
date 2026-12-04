@@ -799,7 +799,7 @@ describe('模型安装（假模型来源 + 假 Model Worker）', () => {
   });
 
   it.skipIf(!appleSilicon)(
-    '检查没通过的原因：加载时文件缺失或损坏是模型文件的问题，资源不足是内存不够；记在模型包上，技术细节里有 Worker 的错误码',
+    '检查没通过的原因：加载时文件缺失或损坏是模型文件的问题，资源不足是内存不够，拿不到 GPU 是 GPU 用不了；记在模型包上，技术细节里有 Worker 的错误码',
     async () => {
       side = await startSide(source, free);
       const plan = (await side.client.request('models.install', { bundleId: SEPARATE_BUNDLE })).plan;
@@ -822,6 +822,16 @@ describe('模型安装（假模型来源 + 假 Model Worker）', () => {
         expect(recorded.facts, fault).toEqual(expect.arrayContaining([`workerCode: ${fault.slice('load-fail:'.length)}`]));
         expect(recorded.facts!.join('\n'), fault).not.toContain(side.dir);
       }
+      // 拿不到这台 Mac 的 GPU（#148）：握手里 mlx 报 `no-metal-device`，判为 GPU 用不了，不是 Worker 出错。
+      await side.client.request('models.enable', { bundleId: SEPARATE_BUNDLE });
+      await until(() => separatorOf()?.state === 'installed');
+      await fs.writeFile(side.control, JSON.stringify({ capabilities: ['transcribe', 'separate'], unavailableBackends: { mlx: 'no-metal-device' } }));
+      const { jobId: gpuJob } = await side.client.request('models.test', { bundleId: SEPARATE_BUNDLE });
+      const noGpu = await until(() => terminal(jobOf(side!, gpuJob)), 15_000);
+      expect(noGpu).toMatchObject({ state: 'failed', error: { code: 'MODEL_SELF_TEST_FAILED', details: { check: 'MODEL_GPU_UNAVAILABLE' } } });
+      const gpuRecord = await until(() => separatorOf()?.selfTest?.jobId === gpuJob && separatorOf()!.selfTest);
+      expect(gpuRecord).toMatchObject({ state: 'failed', code: 'MODEL_GPU_UNAVAILABLE' });
+      expect(gpuRecord.facts).toEqual(expect.arrayContaining(['backendReason: no-metal-device']));
     },
   );
 

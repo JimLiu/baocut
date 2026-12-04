@@ -21,6 +21,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
     todo: '先修复；修复后还是这样，复制技术详情发给我们。',
   }),
   MODEL_OUT_OF_MEMORY: () => ({ text: '内存不够，模型没能加载', todo: '关掉别的大模型或占内存的应用，再检查一次。' }),
+  MODEL_GPU_UNAVAILABLE: () => ({ text: '用不了这台 Mac 的 GPU，模型没能加载', todo: '多半是在没有图形加速的虚拟机里，或 BaoCut 是从带沙箱的应用里启动的。直接打开 BaoCut，再检查一次。' }),
   MODEL_WORKER_FAILED: () => ({
     text: '运行模型的后台进程出错了',
     todo: '再检查一次；一直这样就重启 BaoCut，或复制技术详情发给我们。',

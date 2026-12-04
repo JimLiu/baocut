@@ -21,6 +21,7 @@ const checkSentences: Record<ModelCheckCode, (subject: CheckSubject) => CheckSen
     todo: 'Önce onarın. Sürerse teknik ayrıntıları kopyalayıp bize gönderin.',
   }),
   MODEL_OUT_OF_MEMORY: () => ({ text: 'Bellek yetersiz; model yüklenemedi', todo: 'Diğer büyük modelleri veya çok bellek kullanan uygulamaları kapatıp yeniden denetleyin.' }),
+  MODEL_GPU_UNAVAILABLE: () => ({ text: "BaoCut bu Mac'in GPU'sunu kullanamıyor, bu yüzden model yüklenemedi", todo: "Bu, grafik hızlandırması olmayan bir sanal makinede ya da BaoCut korumalı alandaki (sandbox) bir uygulamadan başlatıldığında olur. BaoCut'ı doğrudan açın ve yeniden kontrol edin." }),
   MODEL_WORKER_FAILED: () => ({
     text: 'Modeli çalıştıran arka plan süreci hata verdi',
     todo: 'Yeniden denetleyin. Sürerse BaoCut yeniden başlatın veya teknik ayrıntıları kopyalayıp bize gönderin.',

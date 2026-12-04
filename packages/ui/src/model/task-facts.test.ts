@@ -219,6 +219,12 @@ describe('jobRemedy', () => {
       target: models,
       hint: expect.stringContaining('换一个模型'),
     });
+    // 拿不到这台 Mac 的 GPU（#148）：换别的本机模型没用，说清楚是 GPU，去能力页改用 API 提供方。
+    expect(load({ reason: 'unsupported', detail: 'backend-unavailable', backend: 'mlx', backendReason: 'no-metal-device' })).toMatchObject({
+      label: '去设置 API 提供方',
+      target: models,
+      hint: expect.stringContaining('GPU'),
+    });
     expect(load({ reason: 'resource', state: 'error' })).toMatchObject({ label: '去选默认模型', target: models, hint: expect.stringContaining('重新启用') });
     // 缺文件（或没说原因）才是补装组件。
     expect(load({ reason: 'not-installed' })).toMatchObject({ label: '去补装组件', target: models });

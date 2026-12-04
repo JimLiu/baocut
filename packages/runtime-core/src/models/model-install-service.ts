@@ -1018,12 +1018,14 @@ function appFileTaskFailure(error: RpcError): TaskFailure {
 
 /**
  * Worker 那一侧的失败 → 检查没通过的原因：加载时报文件缺失或损坏（`MODEL_NOT_INSTALLED`）是模型文件的问题，报资源不足
- * （`MODEL_RESOURCE`）是内存不够，响应不合协议按输出不对，其余（起不来、中途退出、不支持、被停用）是 Worker 的问题。
+ * （`MODEL_RESOURCE`）是内存不够，握手里后端报拿不到 Metal 设备（`backendReason: 'no-metal-device'`）是 GPU 用不了，
+ * 响应不合协议按输出不对，其余（起不来、中途退出、不支持、被停用）是 Worker 的问题。
  */
 export function providerCheckCode(error: ProviderFailure): ModelCheckCode {
   const reason = error.details.reason;
   if (error.kind === 'load-failed' && reason === 'not-installed') return 'MODEL_FILES_DAMAGED';
   if (error.kind === 'load-failed' && reason === 'resource') return 'MODEL_OUT_OF_MEMORY';
+  if (error.kind === 'load-failed' && error.details.backendReason === 'no-metal-device') return 'MODEL_GPU_UNAVAILABLE';
   if (error.kind === 'protocol') return 'MODEL_OUTPUT_WRONG';
   return 'MODEL_WORKER_FAILED';
 }

@@ -37,6 +37,7 @@ export const ko: JobsLocalProviderMessages = {
   handshakeFailed: 'Model Worker 핸드셰이크에 실패했습니다',
   contractMismatch: 'Model Worker의 계약 버전이 일치하지 않습니다',
   backendUnavailable: (p: { backend: string }) => `이 Model Worker는 ${p.backend} 백엔드를 사용할 수 없습니다`,
+  noMetalDevice: 'BaoCut이 이 Mac의 GPU(Metal)를 사용할 수 없습니다. 로컬 모델을 실행하려면 GPU가 필요합니다',
   cannotSeparate: '이 Model Worker는 아직 이 모델로 로컬 보컬·배경음 분리를 실행할 수 없습니다',
   cannotGenerateImage: '이 Model Worker는 아직 이 모델로 로컬 이미지 생성을 할 수 없습니다',
   cannotUpscale: '이 Model Worker는 아직 이 모델로 로컬에서 이미지를 확대할 수 없습니다',

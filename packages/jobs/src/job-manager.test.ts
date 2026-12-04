@@ -766,6 +766,29 @@ describe('JobManager（假 Model Worker）', () => {
     }
   });
 
+  it('Worker 报模型包的后端不可用：不发 model.load，带上后端给的原因；拿不到 Metal 设备时说是 GPU 用不了（#148）', async () => {
+    await start({ control: { unavailableBackends: { candle: 'no-metal-device' } } });
+    const job = await run();
+    expect(job).toMatchObject({
+      state: 'failed',
+      attempt: 1,
+      error: {
+        code: 'MODEL_LOAD_FAILED',
+        details: { reason: 'unsupported', detail: 'backend-unavailable', backend: 'candle', backendReason: 'no-metal-device' },
+      },
+    });
+    expect(job.error!.message).toMatch(/GPU/);
+    expect(job.error!.message).not.toMatch(/candle/);
+    expect(catalog.blocked('fake@cpu')).toBe(false);
+
+    // 别的原因（如没编进来）仍按后端说。
+    await manager.shutdown();
+    await start({ control: { unavailableBackends: { candle: 'not-compiled' } } });
+    const other = await run();
+    expect(other.error).toMatchObject({ code: 'MODEL_LOAD_FAILED', details: { backend: 'candle', backendReason: 'not-compiled' } });
+    expect(other.error!.message).toMatch(/candle/);
+  });
+
   it('空闲卸载：idleMs 之后 model.unload 并关闭进程', async () => {
     // 发布结果与落盘可能超过 200 ms；留出时间检查完成后的存活状态，再验证空闲退出。
     await start({ idleMs: 1000 });

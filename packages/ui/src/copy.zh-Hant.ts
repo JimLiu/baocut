@@ -503,6 +503,7 @@ export const zhHant: CopyMessages = {
     remedyRedownload: '重新下載',
     remedyUpdate: '檢查更新',
     unsupportedHint: '這台電腦或目前版本的 BaoCut 無法執行這個模型。請換一個模型，再執行一次。',
+    noGpuHint: 'BaoCut 無法使用這台 Mac 的 GPU，本機模型無法執行。通常是在沒有圖形加速的虛擬機器裡，或 BaoCut 是從有沙箱的應用程式啟動的。請直接開啟 BaoCut，或改用 API 供應商。',
     resourceHint: '這個模型記憶體不足，或一再中途停止。請關閉其他 App 或改用較小的模型；如果模型已停用，請先重新啟用。',
     workerHint: 'BaoCut 的 Model Worker 缺失或與目前 App 版本不符，安裝模型元件無法解決。請更新或重新安裝 BaoCut，再執行一次。',
     completeHint: '已下載的部分會保留，補齊時只下載缺少的部分；如果仍然無法連線，請先在「設定 › 一般」的下載來源中改用其他來源。',

@@ -578,6 +578,7 @@ export const pl: CopyMessages = {
     remedyRedownload: 'Pobierz ponownie',
     remedyUpdate: 'Sprawdź aktualizacje',
     unsupportedHint: 'Ten model nie może działać na tym komputerze ani w tej wersji BaoCut. Wybierz inny model, a potem uruchom ponownie.',
+    noGpuHint: 'BaoCut nie może użyć GPU tego Maca, którego potrzebują modele lokalne. Dzieje się tak w maszynie wirtualnej bez akceleracji grafiki albo gdy BaoCut uruchomiono z aplikacji w piaskownicy. Otwórz BaoCut bezpośrednio lub użyj dostawcy API.',
     resourceHint: 'Temu modelowi zabrakło pamięci albo ciągle się zatrzymywał. Zamknij inne aplikacje lub wybierz mniejszy model; jeśli model został wyłączony, najpierw włącz go ponownie.',
     workerHint: 'Brakuje Model Worker BaoCut albo nie pasuje on do tej wersji aplikacji, więc instalowanie komponentów modelu nie pomoże. Zaktualizuj lub zainstaluj ponownie BaoCut, a potem uruchom ponownie.',
     completeHint: 'Pobrane już części zostają zachowane, więc uzupełnianie pobierze tylko brakujące. Jeśli nadal nie można się połączyć, najpierw zmień źródło w Ustawienia › Ogólne › Źródła pobierania.',

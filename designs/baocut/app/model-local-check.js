@@ -92,6 +92,14 @@
       todo: '关掉别的大模型或占内存的应用，再检查一次。',
       detail: [`加载 ${m.id} 需要约 ${memNeed(m)} 可用内存，当时只有 1.8 GB`],
     }),
+    /* 拿不到这台 Mac 的 GPU（握手里后端报 no-metal-device：没有 GPU 的虚拟机、继承了沙箱的进程，GitHub issue 148）：
+       不是模型文件的问题，修复帮不上；换个本机模型也一样。 */
+    noGpu: () => ({
+      head: '检查没通过', fix: 'retry', code: 'MODEL_GPU_UNAVAILABLE',
+      text: '用不了这台 Mac 的 GPU，模型没能加载',
+      todo: '多半是在没有图形加速的虚拟机里，或 BaoCut 是从带沙箱的应用里启动的。直接打开 BaoCut，再检查一次。',
+      detail: ['backend: mlx', 'backendReason: no-metal-device'],
+    }),
     notStarted: () => ({
       head: '检查没能开始', fix: 'retry', code: 'RUNTIME_UNAVAILABLE',
       text: 'BaoCut 的后台服务没有响应',
@@ -133,7 +141,8 @@
   /* 原型开关「下次检查的结果」：pass 或 PROBLEMS 的键 */
   const CHECK_DEMOS = [
     {k: 'pass', label: '通过'}, {k: 'appFileMissing', label: '自带文件缺失'}, {k: 'modelDamaged', label: '模型文件损坏'},
-    {k: 'wrongOutput', label: '结果不对'}, {k: 'noMemory', label: '内存不够'}, {k: 'notStarted', label: '没能开始'},
+    {k: 'wrongOutput', label: '结果不对'}, {k: 'noMemory', label: '内存不够'}, {k: 'noGpu', label: '用不了 GPU'},
+    {k: 'notStarted', label: '没能开始'},
     {k: 'toolMissing', label: '没有 ffmpeg（语音合成）'},
   ];
   /* 原型开关「下次试听的结果」 */

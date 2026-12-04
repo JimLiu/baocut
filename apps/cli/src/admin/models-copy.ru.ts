@@ -117,6 +117,7 @@ export const ru: ModelsMessages = {
   remedyRepair: (bundleId) => `Решение: baocut models repair ${bundleId} повторно загрузит только повреждённые файлы; затем проверьте ещё раз`,
   remedyMaybeRepair: (bundleId) => `Решение: сначала попробуйте baocut models repair ${bundleId} (повторно загрузит только повреждённые файлы), затем проверьте ещё раз`,
   remedyOutOfMemory: "Решение: закройте приложения с большим расходом памяти или выберите меньшую модель, затем проверьте ещё раз",
+  remedyGpuUnavailable: 'Решение: Runtime не может использовать GPU этого Mac (виртуальная машина без графического ускорения или Runtime, запущенный из приложения в песочнице). Запустите BaoCut напрямую, затем проверьте ещё раз',
   remedy: (text) => `Как исправить: ${text}`,
   upToDate: (repair, bundleId) => repair ? `${bundleId} файлов целы; восстанавливать нечего` : `${bundleId} уже установлено; загружать нечего`,
   planHeader: (repair, bundleId, source) => `${repair ? "Восстановить" : "Установить"} ${bundleId} из ${source}`,
