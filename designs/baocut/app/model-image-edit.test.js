@@ -194,3 +194,13 @@ test('Kandinsky 的提交参数带创意，表单检查要先下载权重', () =
   assert.match(s.text, /^2400×1600 · 约 .+ · beach-upscaled-2x\.png$/);
   assert.match(E.jobMeta({form: f, out: {width: 2400, height: 1600}}), /^Kandinsky ImageSR · 创意 6 · 2× · 2400×1600$/);
 });
+
+test('这台 Mac 拿不到 GPU：Kandinsky 装没装都跑不起来，表单检查叫换 Real-ESRGAN，不再提下载', () => {
+  const src = {name: 'beach.png', width: 1200, height: 800};
+  const f = Object.assign(E.blank('upscale'), {model: 'kandinsky', scale: 2});
+  const msg = ['这台 Mac 的 GPU 用不了，Kandinsky ImageSR 跑不起来：换 Real-ESRGAN'];
+  assert.deepEqual(E.problems(f, [src], null, {tools: {}, installed: () => false, noGpu: true}), msg);
+  assert.deepEqual(E.problems(f, [src], null, {tools: {}, installed: () => true, noGpu: true}), msg);
+  // 缺省模型：Kandinsky 跑不了时（工具页传 upscaleReady = false）回到 Real-ESRGAN 照片
+  assert.equal(E.blank('upscale', true, false).model, 'photo');
+});

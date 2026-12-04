@@ -21,13 +21,23 @@
     const local = D.models.local.find((m) => m.id === st.model);
     const m = cloud || local;
     const provider = cloud ? window.BC_HOME_TOOLS.asrProvider(cloud) : null;
-    const available = cloud ? app.cloudSaved.includes(provider) : !!local && app.modelInstalled(local.id);
+    const available = cloud ? app.cloudSaved.includes(provider) : !!local && app.modelInstalled(local.id) && !gpuWhy(app, local.id);
     const modelName = m ? (cloud ? `${cloud.provider} · ${cloud.name} · 在线` : `${m.name} · 本机`) : '';
     const need = cloud ? RUNS.need({recipient: cloud.provider, data: 'audio', seconds: seconds || D.DUR || 206, price: cloud.price}) : null;
     return {m, cloud: !!cloud, available, modelName, need, lang: TT.langCode(st.lang) || 'zh'};
   }
-  /** 语音模型清单：本机与云端放在同一张单子里（模型行，tool-frame.jsx） */
-  const asrModels = (app) => D.models.local.map((m) => ({id: m.id, label: m.name, local: true, ok: app.modelInstalled(m.id)}))
+  /** 这台 Mac 拿不到 GPU 时（原型开关「这台 Mac 的 GPU」，GitHub issue 148 后续）本机语音模型跑不了的原因；能跑 → null */
+  function gpuWhy(app, id) {
+    const LM = window.BC_LOCALMODELS;
+    if (!LM.noGpuOf(app.prefs)) return null;
+    const m = LM.withGpu(D.setModels, true).find((x) => x.id === id);
+    return LM.gpuBlocked(m) ? LM.NO_GPU.pick : null;
+  }
+  /** 语音模型清单：本机与云端放在同一张单子里（模型行，tool-frame.jsx）；本机的跑不了时带 `why` */
+  const asrModels = (app) => D.models.local.map((m) => {
+    const why = gpuWhy(app, m.id);
+    return {id: m.id, label: m.name, local: true, ok: !why && app.modelInstalled(m.id), why};
+  })
     .concat(D.models.cloud.map((m) => ({id: m.id, label: `${m.provider} · ${m.name}`, local: false, ok: app.cloudSaved.includes(window.BC_HOME_TOOLS.asrProvider(m))})));
 
   /** 「识别说话人」此刻的样子（BC_TOOL_RUNS.speakerSwitch）；`pick` 是用户亲手拨的值，null = 没拨过 */
@@ -161,6 +171,15 @@
       if (e) { set({source: 'space', entry: e, retryOf: null}); s.setView('transcribe', null); }
     }, [want]);
     useEffect(() => { drafts.st = st; }, [st]);
+    /* 这台 Mac 拿不到 GPU：选着的本机模型跑不了时，改选清单里第一只能用的（本机在前；云端的开始前照样当场授权要发的音轨），
+       一只都没有就留着，模型行说明为什么 */
+    const noGpu = window.BC_LOCALMODELS.noGpuOf(app.prefs);
+    useEffect(() => {
+      const list = asrModels(app);
+      const cur = list.find((m) => m.id === st.model);
+      const alt = cur && cur.why ? list.find((m) => m.ok) : null;
+      if (alt) set({model: alt.id, lang: 'auto'});
+    }, [noGpu]);
     const dir = st.dir || window.BC_TOOL_VIEW.defaultDir(app, s.lastDir);
     const entry = st.source === 'space' ? st.entry : null;
     const video = !!entry && SI.runInput(entry) === 'video';

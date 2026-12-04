@@ -56,14 +56,16 @@
     const app = useApp();
     const usable = models.filter((m) => m.ok);
     const cur = models.find((m) => m.id === value) || null;
+    // 本机模型在这台电脑上跑不了（`why`，例如这台 Mac 拿不到 GPU）：写原因，不说「未安装」
+    const blocked = models.find((m) => m.local && m.why) || null;
     const goSettings = () => app.go(settings || {r: 'models'});
     return <div className="ttsw__sec">
       <div className="ttsw__sechd"><b className="grow">{label}</b>
         <Btn size="s" variant="quiet" onClick={goSettings}>{usable.length ? '管理模型…' : '去设置'}</Btn></div>
       {usable.length && picker ? picker : usable.length ? <R.Picker aria-label={label} selectedKey={value} onSelectionChange={onChange} UNSAFE_className="tool-llm__field">
-        {models.map((m) => <R.PickerItem key={m.id} id={m.id}>{`${m.local ? '本机' : m.agent ? '智能体' : '云端'} · ${m.label}${m.ok ? '' : m.agent ? ` · ${m.why || '不可用'}` : m.local ? ' · 未安装' : ' · 未连接'}`}</R.PickerItem>)}
-      </R.Picker> : <span className="t-detail">还没有可用的{label.replace(/^用哪个/, '')}：在设置里安装一个本机模型，或连接一家云端服务。</span>}
-      {cur && !cur.ok && usable.length ? <span className="t-detail-xs tframe__warn">{cur.local ? `${cur.label} 还没安装，换一只已装的，或去设置下载` : cur.agent ? `${cur.label}：${cur.why || '不可用'}，换一只能用的，或去设置 › Agent` : `${cur.label} 还没连接，换一只能用的，或去设置连接`}</span> : null}
+        {models.map((m) => <R.PickerItem key={m.id} id={m.id}>{`${m.local ? '本机' : m.agent ? '智能体' : '云端'} · ${m.label}${m.ok ? '' : m.agent ? ` · ${m.why || '不可用'}` : m.local ? ` · ${m.why || '未安装'}` : ' · 未连接'}`}</R.PickerItem>)}
+      </R.Picker> : <span className="t-detail">还没有可用的{label.replace(/^用哪个/, '')}：{blocked ? `${blocked.why}，本机模型跑不起来；连接一家云端服务再试。` : '在设置里安装一个本机模型，或连接一家云端服务。'}</span>}
+      {cur && !cur.ok && usable.length ? <span className="t-detail-xs tframe__warn">{cur.local && cur.why ? `${cur.label}：${cur.why}，换一只能用的` : cur.local ? `${cur.label} 还没安装，换一只已装的，或去设置下载` : cur.agent ? `${cur.label}：${cur.why || '不可用'}，换一只能用的，或去设置 › Agent` : `${cur.label} 还没连接，换一只能用的，或去设置连接`}</span> : null}
       {children}
     </div>;
   }
@@ -72,7 +74,7 @@
     const cur = models.find((m) => m.id === value);
     if (!models.some((m) => m.ok)) return `还没有可用的${label}，先去设置`;
     if (!cur) return `先选一个${label}`;
-    if (!cur.ok) return cur.local ? `${cur.label} 还没安装` : cur.agent ? `${cur.label}：${cur.why || '不可用'}` : `${cur.label} 还没连接`;
+    if (!cur.ok) return cur.local && cur.why ? `${cur.label}：${cur.why}` : cur.local ? `${cur.label} 还没安装` : cur.agent ? `${cur.label}：${cur.why || '不可用'}` : `${cur.label} 还没连接`;
     return null;
   }
 

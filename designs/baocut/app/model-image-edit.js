@@ -307,9 +307,11 @@
         ? `${big.name} 要先放大 ${peakScale(f.model, f.scale)} 倍，超过 ${max} 像素：换原生 ${f.scale} 倍的模型，或先把图缩小`
         : f.scale === 1 ? `${big.name} 超过 ${max} 像素，先把图缩小`
         : `${big.name} 放大 ${f.scale} 倍后超过 ${max} 像素，换小一点的倍数`);
+      // ctx.noGpu：这台 Mac 拿不到 GPU（Model Worker 报 MLX no-metal-device），本机模型装没装都跑不起来
       // ctx.installed(id)：本地模型装没装；不给时不查
       const local = upscaleLocalModel(f.model);
-      if (local && ctx && ctx.installed && !ctx.installed(local)) out.push(`第一次用这个模型前要下载 ${m.name} 的权重（约 ${ctx.localSize || '7.5 GB'}）`);
+      if (local && ctx && ctx.noGpu) out.push(`这台 Mac 的 GPU 用不了，${m.name} 跑不起来：换 Real-ESRGAN`);
+      else if (local && ctx && ctx.installed && !ctx.installed(local)) out.push(`第一次用这个模型前要下载 ${m.name} 的权重（约 ${ctx.localSize || '7.5 GB'}）`);
       // ctx.tools：受管工具的现状（名字 → 'ready' 等）；不给时不查
       const missing = ctx && ctx.tools ? upscaleTools(f.model).find((t) => ctx.tools[t] !== 'ready') : null;
       if (missing) out.push(`第一次用这个模型前要下载 ${UPSCALE_TOOLS[missing].name}（约 ${UPSCALE_TOOLS[missing].size}）`);

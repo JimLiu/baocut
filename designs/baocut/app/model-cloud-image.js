@@ -215,7 +215,8 @@
   const claudeCanEnable = (h) => claudeReady(h, true).ready;
 
   /* ---------- 引擎清单（三族折成一张表）----------
-     `saved`：已连密钥的提供方 id；`extra`：自建；`codex`：{h, on}；`installed(id)`：本地权重装没装。
+     `saved`：已连密钥的提供方 id；`extra`：自建；`codex`：{h, on}；`installed(id)`：本地权重装没装；
+     `noGpu`：Model Worker 报 MLX `no-metal-device`（这台 Mac 拿不到 GPU，GitHub issue 148 后续）——本地引擎不就绪，自动选择跳过它。
      每条 {id, family, name, ready, why, caution, models:[{id: 完整 id, model, desc, prev, price, caps}]}。
      顺序就是自动选择的顺序（§1.1 第 3 条，2026-10-12 用户裁决，取代 2026-09-27「Codex 不被隐式选中」）：
      能画的 Codex › 本地（Turbo 在前）› 云端（已连接的在前，OpenAI、Gemini 打头）› 画不了的 Codex。 */
@@ -233,9 +234,10 @@
       const id = m.id;
       const on = !!(o && o.installed && o.installed(id));
       const platform = !o || o.platform == null || m.platform.split(',').includes(o.platform);
-      return {id, family: 'local', name: m.name, desc: m.desc, size: m.size, ready: on && platform,
-        measuredPace: !!(o && o.platform === 'macos-arm64'), caution: null,
-        why: !platform ? '此平台或构建暂不可用' : on ? null : '未下载',
+      const gpu = !(o && o.noGpu);
+      return {id, family: 'local', name: m.name, desc: m.desc, size: m.size, ready: on && platform && gpu,
+        measuredPace: !!(o && o.platform === 'macos-arm64'), caution: null, noGpu: platform && !gpu,
+        why: !platform ? '此平台或构建暂不可用' : !gpu ? '这台 Mac 的 GPU 用不了' : on ? null : '未下载',
         models: [{id, model: id, desc: m.desc, price: null, caps: m.caps}]};
     });
     return [].concat(codex.ready ? [codex] : [], local, cloud.filter((e) => e.ready), cloud.filter((e) => !e.ready), codex.ready ? [] : [codex]);

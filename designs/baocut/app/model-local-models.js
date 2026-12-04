@@ -39,17 +39,63 @@
   /** 默认模型行的显示状态。`local` 是存着的本地默认 id，`cloud` 是云端默认的显示名（API 提供方 · 模型，没有则空），
    *  `choices` 是能选的已装本地模型。没有出厂默认的类：默认是云端时如实显示它、菜单不勾本地项；
    *  存着的本地默认已不在可选里（删了或缺组件）按未设置算；什么都没有显示「未设置」。 */
-  function defaultView(cat, local, cloud, choices) {
+  /*  `opts.blocked`：存着的本地默认是这台 Mac 跑不了的那只（`gpuBlocked`）时传它：照样勾着、名字后面写明用不了，存着的不清；
+   *  `opts.noGpu`：这台 Mac 拿不到 GPU。有「自动选择」的类此时一只能跑的本机模型都没有，就在「自动选择」后面说出来。 */
+  function defaultView(cat, local, cloud, choices, opts) {
     const auto = hasAuto(cat);
     const hit = (choices || []).find((m) => m.id === local) || null;
     const cloudName = CLOUD_CATS[cat] && cloud ? cloud : '';
+    const blocked = opts && opts.blocked && opts.blocked.id === local ? opts.blocked : null;
     if (cloudName) return {auto, label: cloudName, checked: null, cloud: true};
-    if (auto) return {auto, label: hit ? hit.name : local || '自动选择', checked: local || null, cloud: false};
+    if (blocked) return {auto, label: blocked.name + NO_GPU.suffix, checked: local, cloud: false, blocked: true};
+    if (auto) {
+      const none = !local && opts && opts.noGpu && !(choices || []).length;
+      return {auto, label: hit ? hit.name : local || (none ? NO_GPU.autoNone : '自动选择'), checked: local || null, cloud: false};
+    }
     return {auto, label: hit ? hit.name : '未设置', checked: hit ? hit.id : null, cloud: false};
   }
   const defaultChoices = (models, comps, on, cat) => models.filter((m) =>
     cat !== 'vision' && catOf(m) === cat && !m.pack && m.supported !== false && ready(m, comps, on));
   const mb = (n) => (n >= 1024 ? (n / 1024).toFixed(1) + ' GB' : (Math.round(n * 10) / 10) + ' MB');
+
+  /* 这台 Mac 的 GPU 用不了（GitHub issue 148 的后续，2026-12-04 原型，待用户确认后再改产品）：Model Worker 握手时报 mlx、coreml
+     两种后端 `available: false, reason: 'no-metal-device'`——BaoCut 跑在没有显卡加速的虚拟机里，或是由带沙盒限制的程序启动的。
+     Mac 版这两种后端只在 GPU 上跑、没有 CPU 兜底，所以它们的模型在这台 Mac 上标成不支持（`supported: false`，
+     产品里是模型包的 error · unsupported），沿用不支持的那条路：不进默认菜单的可选项、不被自动选择、不借它补齐公共组件。
+     装好的不删、存着的默认不清，GPU 能用了就照旧。`backend` 是 Apple Silicon 上跑它的后端（data.js）。
+     audio.cpp（语音合成、音乐）不走 Model Worker，拿不到 GPU 时怎样还没核实，这里不动。 */
+  const GPU_BACKENDS = {mlx: 'MLX', coreml: 'Core ML'};
+  const needsGpu = (m) => !!(m && GPU_BACKENDS[m.backend]);
+  /** 原型开关「这台 Mac 的 GPU」（settings-models-dir.jsx 的 ENV_TWEAKS · gpuDemo）：'none' = Model Worker 报 no-metal-device */
+  const noGpuOf = (prefs) => !!(prefs && prefs.gpuDemo === 'none');
+  /** 拿不到 GPU 时，要 GPU 的模型标成不支持（`why: 'no-gpu'`）；拿得到时原样返回同一张表 */
+  const withGpu = (models, noGpu) => (noGpu
+    ? (models || []).map((m) => (needsGpu(m) ? Object.assign({}, m, {supported: false, why: 'no-gpu'}) : m)) : models);
+  const gpuBlocked = (m) => !!(m && m.why === 'no-gpu');
+  const NO_GPU = {
+    chip: '这台 Mac 用不了',
+    line: (m) => `要用 GPU（${GPU_BACKENDS[m.backend]}）跑，这台 Mac 现在拿不到`,
+    pick: '这台 Mac 的 GPU 用不了',
+    suffix: '（这台 Mac 用不了）',
+    autoNone: '自动选择 · 现在没有能跑的本机模型',
+    autoSub: '按这台电脑与任务挑；这台 Mac 的 GPU 用不了，不会选上要 GPU 的本机模型',
+    title: 'BaoCut 用不了这台 Mac 的 GPU',
+    why: '常见原因：BaoCut 跑在没有显卡加速的虚拟机里，或者是由带沙盒限制的程序启动的。直接从「应用程序」文件夹打开 BaoCut 再试；在虚拟机里时，改用 API 提供方的模型。',
+    recheck: '重新检测',
+    stillNone: '还是拿不到 GPU',
+  };
+  /** 分类顶部那张说明：这一类有拿不到 GPU 跑不了的模型时才有，否则 null */
+  function noGpuNotice(models, cat) {
+    const hit = (models || []).filter((m) => catOf(m) === cat && gpuBlocked(m));
+    if (!hit.length) return null;
+    const kinds = hit.map((m) => GPU_BACKENDS[m.backend]).filter((x, i, a) => a.indexOf(x) === i);
+    return {
+      title: NO_GPU.title,
+      body: `这一类的 ${kinds.join('、')} 模型要用 GPU（Metal）跑，现在跑不起来，也不会被自动选上。装好的不删，GPU 能用了就照旧。`,
+      why: NO_GPU.why,
+      count: hit.length,
+    };
+  }
 
   const compMap = (comps) => {
     const map = {};
@@ -255,6 +301,7 @@
   const BC_LOCALMODELS = {
     CATS, DEFAULT_DESC, hasAuto, noDefault, defaultView, defaultChoices, visionDefaultName, catOf, mb, usersOf, layout, catalog, missing, ready, half, needSize, disk, compUsage,
     compAction, removal, removalBody, applyRemove, applyInstall, applyEnd, withStore, initial, licenseLines,
+    GPU_BACKENDS, NO_GPU, needsGpu, noGpuOf, withGpu, gpuBlocked, noGpuNotice,
     HF_ENDPOINT, MS_ENDPOINT, ENDPOINT_ENV, sourceOf, endpointError,
   };
   if (typeof module !== 'undefined') module.exports = BC_LOCALMODELS;

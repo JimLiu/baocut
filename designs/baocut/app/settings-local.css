@@ -152,3 +152,9 @@
 .acadd__mono input { font-family: var(--mono); }
 .acadd__pickfile { display: flex; align-items: flex-end; gap: 8px; }
 .acadd__pickfile .acadd__field { flex: 1; min-width: 0; }
+
+/* 拿不到这台 Mac 的 GPU（GitHub issue 148 后续）：分类顶部的说明 */
+.lmgpu { margin-bottom: 16px; }
+.lmgpu__p { display: block; }
+.lmgpu__p + .lmgpu__p { margin-top: 8px; }
+.lmgpu__acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

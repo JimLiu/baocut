@@ -390,3 +390,19 @@ test('GPT Image 2.6 variants support raster generation and reference edits witho
     assert.equal(I.validate(Object.assign(I.blank(id), {prompt: 'A fox'}), cap).length, 0);
   }
 });
+
+test('这台 Mac 拿不到 GPU（Model Worker 报 MLX no-metal-device）：本地引擎不就绪、写原因，自动选择跳过它', () => {
+  const l = I.engines({saved: ['openai'], codex: {h: null, on: false}, installed: () => true, platform: 'macos-arm64', noGpu: true});
+  l.filter((e) => e.family === 'local').forEach((e) => {
+    assert.equal(e.ready, false, e.id);
+    assert.equal(e.noGpu, true, e.id);
+    assert.equal(e.why, '这台 Mac 的 GPU 用不了', e.id);
+  });
+  assert.equal(I.engineOf(l, I.preferred(l, null)).family, 'cloud');
+  // 存着的本地默认不清，但跑不了时回落
+  assert.equal(I.engineOf(l, I.preferred(l, I.LOCAL_ID)).family, 'cloud');
+  // 拿得到 GPU 时照旧
+  const ok = I.engines({saved: ['openai'], codex: {h: null, on: false}, installed: () => true, platform: 'macos-arm64'});
+  assert.equal(I.engineOf(ok, I.preferred(ok, null)).family, 'local');
+  assert.ok(ok.filter((e) => e.family === 'local').every((e) => !e.noGpu));
+});

@@ -12,7 +12,9 @@
       没连上的组表头给「配置」（与添加 sheet 的选卡同一路径：没添加先添加，再进详情并展开「添加账号」），展开后只读列模型。
       「管理 API 提供方」去 API 提供方页。默认模型选择器 ① 仍只列已添加的提供方。
       列表末尾一行「没有你用的提供方？添加 OpenAI 兼容端点」：去 API 提供方页、打开添加 sheet 并聚焦自建端点的名称（from=custom）。
-   人声分离与视觉分析只有本机模型，只有 ③（默认行照旧由本机模型一节自己给）。目录里标 P1 的能力不出现在这一页。 */
+   人声分离与视觉分析只有本机模型，只有 ③（默认行照旧由本机模型一节自己给）。目录里标 P1 的能力不出现在这一页。
+   拿不到这台 Mac 的 GPU 时（GitHub issue 148 后续，2026-12-04 原型）：① 里 MLX / Core ML 的本机模型置灰写「这台 Mac 的 GPU 用不了」，
+   「自动」不会选上它们；存着的默认照样勾着、名字后面写明用不了（BC_LOCALMODELS.withGpu / defaultView）。 */
 (function () {
   const {useState} = React;
   const V = () => window.BC_VENDORS;
@@ -72,11 +74,15 @@
     const [open, setOpen] = useState(false);
     const now = Date.now();
     const cur = readDefault(app, cap, cat);
-    /* 本机：装好的可选；没装的置灰写「未安装」 */
-    const models = D.setModels, comps = D.setComponents;
+    /* 本机：装好的可选；没装的置灰写「未安装」；这台 Mac 拿不到 GPU 时，要 GPU 的置灰写原因 */
+    const noGpu = LM().noGpuOf(app.prefs);
+    const models = LM().withGpu(D.setModels, noGpu), comps = D.setComponents;
     const on = (() => { let t = LM().initial(models, comps); models.forEach((m) => { if (app.modelInstalled(m.id) && !t[m.id]) t = LM().applyInstall(t, m); }); return t; })();
-    const local = cat ? models.filter((m) => LM().catOf(m) === cat && !m.pack && m.supported !== false) : [];
-    const ready = (m) => app.modelInstalled(m.id) && LM().ready(m, comps, on);
+    const local = cat ? models.filter((m) => LM().catOf(m) === cat && !m.pack && (m.supported !== false || LM().gpuBlocked(m))) : [];
+    const ready = (m) => !LM().gpuBlocked(m) && app.modelInstalled(m.id) && LM().ready(m, comps, on);
+    const gpuNote = cat ? LM().noGpuNotice(models, cat) : null;
+    // 有「自动选择」的类此刻一只能跑的本机模型都没有（图像生成的「自动」另算，见 autoUses）
+    const autoNone = !!gpuNote && cap !== 'image' && !local.some(ready);
     const groups = V().choices(cap, app.providerSettings, app.providerAccounts, now);
     const agents = agentsOf(app, cap);
     /* 图像生成的「自动」此刻落到谁：与工具页开页同一个顺序（model-cloud-image.js `preferred`） */
@@ -88,8 +94,11 @@
     })();
     const autoText = cap === 'image' ? (autoUses ? `自动 · 现在用 ${autoUses}` : '自动 · 现在还没有能用的') : null;
     const label = (() => {
-      if (!cur) return autoText || AUTO_LABEL[cap] || (cat && LM().hasAuto(cat) ? '自动选择' : '未设置');
-      if (cur.indexOf('local:') === 0) { const m = local.find((x) => x.id === cur.slice(6)); return m ? m.name : cur.slice(6); }
+      if (!cur) return autoText || (autoNone ? LM().NO_GPU.autoNone : null) || AUTO_LABEL[cap] || (cat && LM().hasAuto(cat) ? '自动选择' : '未设置');
+      if (cur.indexOf('local:') === 0) {
+        const m = local.find((x) => x.id === cur.slice(6));
+        return m ? m.name + (LM().gpuBlocked(m) ? LM().NO_GPU.suffix : '') : cur.slice(6);
+      }
       if (cur.indexOf('agent:') === 0) {
         const a = agents.find((x) => cur.indexOf(`agent:${x.id}/`) === 0);
         return `${a ? a.label : cur}${a && a.ready ? '' : '（不可用）'}`;
@@ -114,14 +123,17 @@
         : <MenuItem label={g.why} sub="在 API 提供方页添加账号或启用后可选" disabled />}
     </React.Fragment>;
     const autoOk = AUTO_LABEL[cap] || (cat && LM().hasAuto(cat));
-    const desc = cap === 'text' ? '润色、翻译、生成章节时用它。' : cat ? LM().DEFAULT_DESC[cat] : '';
+    const curBlocked = cur.indexOf('local:') === 0 && local.some((x) => x.id === cur.slice(6) && LM().gpuBlocked(x));
+    const desc = cap === 'text' ? '润色、翻译、生成章节时用它。'
+      : curBlocked ? '这台 Mac 现在跑不了它，用的时候按自动选择挑；GPU 能用了就照旧用它。' : cat ? LM().DEFAULT_DESC[cat] : '';
     return <window.ShellRow label="默认模型" desc={`${desc} 不可用的项置灰并写明原因。`}>
       <Picker size="s" value={label} open={open} popAlign="right" popWidth={320} onClick={() => setOpen(!open)} onClose={() => setOpen(false)}>
         <Menu>
-          {autoOk ? <MenuItem label={autoText || AUTO_LABEL[cap] || '自动选择'} sub={cap === 'image' ? '按顺序取第一个能用的：Codex › 本机 › OpenAI › Gemini › 其他' : cap === 'text' ? '按任务挑一个能用的模型' : '按这台电脑与任务挑'} check={!cur} onClick={() => pick('')} /> : null}
+          {autoOk ? <MenuItem label={autoText || AUTO_LABEL[cap] || '自动选择'} sub={cap === 'image' ? '按顺序取第一个能用的：Codex › 本机 › OpenAI › Gemini › 其他' : cap === 'text' ? '按任务挑一个能用的模型' : gpuNote ? LM().NO_GPU.autoSub : '按这台电脑与任务挑'} check={!cur} onClick={() => pick('')} /> : null}
           {cap === 'image' ? readyAgents : null}
           {local.length ? <><MenuRule /><MenuHead>本机</MenuHead></> : null}
-          {local.map((m) => <MenuItem key={m.id} label={m.name} disabled={!ready(m)} sub={ready(m) ? '在这台电脑上运行 · 不联网' : '未安装 · 在下面的本机模型里下载'}
+          {local.map((m) => <MenuItem key={m.id} label={m.name} disabled={!ready(m)}
+            sub={LM().gpuBlocked(m) ? LM().NO_GPU.pick : ready(m) ? '在这台电脑上运行 · 不联网' : '未安装 · 在下面的本机模型里下载'}
             check={cur === 'local:' + m.id} onClick={() => pick('local:' + m.id)} />)}
           {groups.filter((g) => g.ready).map(vendorGroup)}
           {cap !== 'image' ? readyAgents : null}

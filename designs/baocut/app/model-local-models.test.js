@@ -282,3 +282,54 @@ test('音乐生成：audio.cpp 引擎随应用内置，不是 YuE2 的组件；�
   assert.equal(L.half(y, C, {'yue2-3b': true}), false);
   assert.deepEqual(L.licenseLines(y, C).map((x) => `${x.part}:${x.lic.name}`), ['模型权重:CC-BY-NC-4.0']);
 });
+
+test('拿不到 GPU（Model Worker 报 no-metal-device）：MLX 与 Core ML 模型标成这台 Mac 不支持，audio.cpp 与画面理解照旧', () => {
+  assert.equal(L.withGpu(M, false), M);
+  const ms = L.withGpu(M, true);
+  const blocked = ms.filter(L.gpuBlocked).map((m) => m.id);
+  assert.deepEqual(blocked, ['moss-transcribe', 'qwen3-asr-0.6b', 'qwen3-asr-1.7b', 'whisper-large-v3', 'whisper-turbo',
+    'speaker-diarization', 'htdemucs-ft', 'qwen-image-2.1-turbo', 'qwen-image-2.1', 'kandinsky-image-sr-2.0']);
+  ms.filter(L.gpuBlocked).forEach((m) => assert.equal(m.supported, false, m.id));
+  ms.filter((m) => m.cat === 'tts' || m.cat === 'music' || m.cat === 'vision').forEach((m) => assert.ok(!L.gpuBlocked(m), m.id));
+  // 原数据不动
+  assert.ok(!M.some(L.gpuBlocked));
+  assert.equal(L.noGpuOf({gpuDemo: 'none'}), true);
+  assert.equal(L.noGpuOf({}), false);
+  assert.equal(L.NO_GPU.line(byId('whisper-turbo')), '要用 GPU（Core ML）跑，这台 Mac 现在拿不到');
+});
+
+test('拿不到 GPU：默认候选与公共组件补齐都跳过跑不了的模型，分类说明只在有这种模型的类出现', () => {
+  const on = L.initial(M, C);
+  assert.ok(L.defaultChoices(M, C, on, 'asr').length > 0);
+  const ms = L.withGpu(M, true);
+  assert.deepEqual(L.defaultChoices(ms, C, on, 'asr'), []);
+  assert.deepEqual(L.defaultChoices(ms, C, L.applyInstall(on, byId('htdemucs-ft')), 'sep'), []);
+  // 语音合成不受影响
+  assert.deepEqual(L.defaultChoices(ms, C, on, 'tts').map((m) => m.id), L.defaultChoices(M, C, on, 'tts').map((m) => m.id));
+  // Whisper 分词器缺着：拿得到 GPU 时借装着的 Whisper large-v3 补齐；拿不到时不借，等装模型时一起下载
+  const tok = C.find((c) => c.id === 'whisper-tokenizer');
+  assert.equal(L.compAction(tok, M, C, on).kind, 'get');
+  assert.equal(L.compAction(tok, ms, C, on).kind, 'later');
+  const n = L.noGpuNotice(ms, 'asr');
+  assert.equal(n.title, 'BaoCut 用不了这台 Mac 的 GPU');
+  assert.match(n.body, /MLX、Core ML 模型要用 GPU（Metal）跑/);
+  assert.equal(n.count, 6);
+  assert.match(L.noGpuNotice(ms, 'upscale').body, /这一类的 MLX 模型/);
+  assert.equal(L.noGpuNotice(ms, 'tts'), null);
+  assert.equal(L.noGpuNotice(M, 'asr'), null);
+});
+
+test('拿不到 GPU：默认模型一行——存着的默认照样勾着、写明用不了；没存时「自动选择」说出现在没有能跑的', () => {
+  const ms = L.withGpu(M, true);
+  const moss = ms.find((m) => m.id === 'moss-transcribe');
+  assert.deepEqual(L.defaultView('asr', 'moss-transcribe', '', [], {blocked: moss, noGpu: true}),
+    {auto: true, label: 'MOSS Transcribe（这台 Mac 用不了）', checked: 'moss-transcribe', cloud: false, blocked: true});
+  assert.equal(L.defaultView('asr', null, '', [], {noGpu: true}).label, '自动选择 · 现在没有能跑的本机模型');
+  assert.equal(L.defaultView('asr', null, '', [], {noGpu: false}).label, '自动选择');
+  const qi = ms.find((m) => m.id === 'qwen-image-2.1');
+  assert.equal(L.defaultView('image', 'qwen-image-2.1', '', [], {blocked: qi, noGpu: true}).label, 'Qwen-Image-2.1（这台 Mac 用不了）');
+  // 默认在 API 提供方时照旧写它
+  assert.equal(L.defaultView('image', 'qwen-image-2.1', 'OpenAI · gpt-image-2', [], {blocked: qi, noGpu: true}).label, 'OpenAI · gpt-image-2');
+  // 没有「自动选择」的类不写自动那句
+  assert.equal(L.defaultView('image', null, '', [], {noGpu: true}).label, '未设置');
+});

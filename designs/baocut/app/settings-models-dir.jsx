@@ -195,6 +195,10 @@
        BAOCUT_AUDIOCPP_BACKEND=cpu 也强制 CPU；这时本地合成模型的描述带一句耗时提示（Runtime 的 `notes`）。 */
     {pref: 'speechBackend', label: '本地语音合成的后端', hint: '工具 › 语音合成的模型一行与模型卡、设置 › 本地模型 › 语音合成的试听；CPU 时多一句耗时提示',
      opts: [[null, '显卡（Metal / Vulkan）'], ['cpu', 'CPU']]},
+    /* Model Worker 握手报 mlx、coreml `no-metal-device`（虚拟机没有显卡加速、或由带沙盒的程序启动；GitHub issue 148）：
+       这两种后端的模型在这台 Mac 上用不了（BC_LOCALMODELS.withGpu） */
+    {pref: 'gpuDemo', label: '这台 Mac 的 GPU', hint: '设置里语音识别、音源分离、图像生成、图片放大的本机模型与默认模型，工具 › 转录、生成图片、放大图片的模型；语音合成与音乐不受影响',
+     opts: [[null, '能用'], ['none', '用不了（no-metal-device）']]},
   ];
   function ModelEnvTweaks() {
     const app = useApp();

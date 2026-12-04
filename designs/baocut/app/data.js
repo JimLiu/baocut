@@ -2902,7 +2902,9 @@
      `license`（{name, url, commercialUse, summary}）照 packages/models 的模型包登记逐字抄：详情「许可」行列它
      （BC_LOCALMODELS.licenseLines）；`commercialUse: false` 的行另标「仅限非商用」、下载前弹确认。
      登记里没有许可的不写（画面理解三件）。说话人区分包的许可是登记给整包的（Pyannote 分段的 MIT），声纹嵌入另列；
-     Qwen-Image-2.1 登记为不可商用，与 OmniVoice 一样标「仅限非商用」、下载前弹确认。 */
+     Qwen-Image-2.1 登记为不可商用，与 OmniVoice 一样标「仅限非商用」、下载前弹确认。
+     `backend` 是 Apple Silicon 上跑它的后端：mlx、coreml 走 Model Worker、只在 GPU 上跑，拿不到 GPU 时这台 Mac 用不了
+     （BC_LOCALMODELS.withGpu）；audio-cpp 是随应用内置的 audio.cpp 引擎；画面理解三件不经这两条路，不写。 */
   const QWEN3_ASR_LICENSE = {name: 'Apache-2.0', url: 'https://huggingface.co/Qwen/Qwen3-ASR-1.7B', commercialUse: true,
     summary: '上游 Qwen3-ASR 模型卡标 Apache-2.0，可商用；MLX 量化包沿用同一许可'};
   const QWEN3_TTS_LICENSE = {name: 'Apache-2.0', url: 'https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base', commercialUse: true,
@@ -2910,25 +2912,25 @@
   const INDEX_TTS_LICENSE = {name: 'bilibili Model Use License Agreement', commercialUse: true,
     summary: '可商用，但上月月活超 1 亿或上年营收超 10 亿元人民币的主体须另向 bilibili 申请；分发须附协议原文'};
   const setModels = [
-    {id: 'moss-transcribe', name: 'MOSS Transcribe', size: 1748, installed: true, dflt: true, speakers: 'builtin',
+    {id: 'moss-transcribe', name: 'MOSS Transcribe', size: 1748, backend: 'mlx', installed: true, dflt: true, speakers: 'builtin',
      note: '转录同时区分说话人', repo: 'OpenMOSS-Team/MOSS-Transcribe-Diarize', uses: ['wespeaker'],
      license: {name: 'Apache-2.0', url: 'https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize', commercialUse: true,
        summary: '上游模型卡标 Apache-2.0，可商用'}},
-    {id: 'qwen3-asr-0.6b', name: 'Qwen3-ASR 0.6B', size: 680, installed: true,
+    {id: 'qwen3-asr-0.6b', name: 'Qwen3-ASR 0.6B', size: 680, backend: 'mlx', installed: true,
      repo: 'aufklarer/Qwen3-ASR-0.6B-MLX-4bit', uses: ['vad', 'aligner'],
      license: Object.assign({}, QWEN3_ASR_LICENSE, {url: 'https://huggingface.co/Qwen/Qwen3-ASR-0.6B'})},
-    {id: 'qwen3-asr-1.7b', name: 'Qwen3-ASR 1.7B', size: 2355, installed: false,
+    {id: 'qwen3-asr-1.7b', name: 'Qwen3-ASR 1.7B', size: 2355, backend: 'mlx', installed: false,
      repo: 'aufklarer/Qwen3-ASR-1.7B-MLX-8bit', uses: ['vad', 'aligner'], license: QWEN3_ASR_LICENSE},
-    {id: 'whisper-large-v3', name: 'Whisper large-v3', size: 947, installed: true,
+    {id: 'whisper-large-v3', name: 'Whisper large-v3', size: 947, backend: 'coreml', installed: true,
      repo: 'argmaxinc/whisperkit-coreml', uses: ['vad', 'aligner', 'whisper-tokenizer'],
      license: {name: 'Apache-2.0', url: 'https://huggingface.co/openai/whisper-large-v3', commercialUse: true,
        summary: '上游 openai/whisper-large-v3 模型卡标 Apache-2.0，可商用；WhisperKit 的 CoreML 转换仓库标 MIT'}},
-    {id: 'whisper-turbo', name: 'Whisper large-v3 turbo', size: 1536, installed: false,
+    {id: 'whisper-turbo', name: 'Whisper large-v3 turbo', size: 1536, backend: 'coreml', installed: false,
      repo: 'aufklarer/Whisper-Large-v3-Turbo-CoreML', uses: ['vad', 'aligner', 'whisper-tokenizer'],
      license: {name: 'MIT', url: 'https://huggingface.co/openai/whisper-large-v3-turbo', commercialUse: true,
        summary: '上游 openai/whisper-large-v3-turbo 模型卡标 MIT，可商用；CoreML 转换包同为 MIT'}},
     /* 说话人区分包：Pyannote 分段是它自己的权重，声纹嵌入与 MOSS 共用；MOSS 自带区分不需要它 */
-    {id: 'speaker-diarization', name: '说话人区分', size: 5.7, installed: false, pack: true,
+    {id: 'speaker-diarization', name: '说话人区分', size: 5.7, backend: 'mlx', installed: false, pack: true,
      note: '给不自带区分的模型用 · MOSS 不需要', repo: 'aufklarer/Pyannote-Segmentation-MLX', uses: ['wespeaker'],
      license: {name: 'MIT', url: 'https://huggingface.co/pyannote/segmentation-3.0', commercialUse: true,
        summary: '上游 pyannote/segmentation-3.0 标 MIT，可商用；声纹模型 WeSpeaker 另标 CC-BY-4.0（须署名 WeSpeaker 与 pyannote.audio）'}},
@@ -2937,39 +2939,39 @@
        Qwen3-TTS 四只：0.6B 只有 Base（克隆）；1.7B 有 CustomVoice（预设音色）、Base、VoiceDesign。不能商用的
        （`license.commercialUse: false`：OmniVoice、Fish Audio S2 Pro）设置行标「仅限非商用」，第一次下载前弹确认。 */
     {id: 'qwen3-tts-0.6b-base', name: 'Qwen3-TTS 0.6B Base', cat: 'tts', size: 1899, installed: true,
-     note: '3 秒参考音频克隆声音 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '3 秒参考音频克隆声音 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: QWEN3_TTS_LICENSE},
     {id: 'qwen3-tts-1.7b-customvoice', name: 'Qwen3-TTS 1.7B CustomVoice', cat: 'tts', size: 2687, installed: true,
-     note: '9 个预设音色 · 可用一句话指定风格 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '9 个预设音色 · 可用一句话指定风格 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: QWEN3_TTS_LICENSE},
     {id: 'qwen3-tts-1.7b-base', name: 'Qwen3-TTS 1.7B Base', cat: 'tts', size: 2570, installed: false,
-     note: '3 秒参考音频克隆声音 · 更大更慢 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '3 秒参考音频克隆声音 · 更大更慢 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: QWEN3_TTS_LICENSE},
     {id: 'qwen3-tts-1.7b-voicedesign', name: 'Qwen3-TTS 1.7B VoiceDesign', cat: 'tts', size: 2686, installed: false,
-     note: '一句话描述造一个新声音 · 不用参考音频 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '一句话描述造一个新声音 · 不用参考音频 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: Object.assign({}, QWEN3_TTS_LICENSE, {url: 'https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign'})},
     {id: 'indextts2', name: 'IndexTTS2', cat: 'tts', size: 3466, installed: false,
-     note: '参考音频克隆 · 情绪可控 · 中 / 英 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '参考音频克隆 · 情绪可控 · 中 / 英 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: Object.assign({}, INDEX_TTS_LICENSE, {url: 'https://huggingface.co/IndexTeam/IndexTTS-2/blob/main/LICENSE.txt',
        summary: INDEX_TTS_LICENSE.summary + '；不得用它改进 IndexTTS 以外的商用模型'})},
     {id: 'index-tts2.5', name: 'IndexTTS 2.5', cat: 'tts', size: 3341, installed: false,
-     note: '参考音频克隆 · 情绪可控 · 中 / 英 / 日 / 西 / 阿 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '参考音频克隆 · 情绪可控 · 中 / 英 / 日 / 西 / 阿 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: Object.assign({}, INDEX_TTS_LICENSE, {url: 'https://huggingface.co/IndexTeam/IndexTTS-2.5/blob/main/LICENSE',
        summary: INDEX_TTS_LICENSE.summary + '；辅助权重来自 IndexTTS2，同一协议'})},
     {id: 'voxcpm2', name: 'VoxCPM2', cat: 'tts', size: 2818, installed: false,
-     note: '参考音频克隆 · 可写风格 · 30 种语言与粤语 · 48 kHz · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '参考音频克隆 · 可写风格 · 30 种语言与粤语 · 48 kHz · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: {name: 'Apache-2.0', url: 'https://huggingface.co/openbmb/VoxCPM2', commercialUse: true,
        summary: '上游 openbmb/VoxCPM2 模型卡标 Apache-2.0，可商用；GGUF 转换包沿用同一许可'}},
     {id: 'omnivoice', name: 'OmniVoice', cat: 'tts', size: 1288, installed: false,
-     note: '参考音频克隆或挑选项造声 · 能按目标时长念 · 会念的语言最多 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '参考音频克隆或挑选项造声 · 能按目标时长念 · 会念的语言最多 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: {name: 'CC-BY-NC-4.0', commercialUse: false, url: 'https://huggingface.co/k2-fsa/OmniVoice',
        summary: '代码 Apache-2.0，但预训练权重因训练数据（Emilia 等）以 CC-BY-NC 发布，只许非商业用途；GGUF 转换包是它的派生物，受同一许可'}},
     {id: 'fish-s2-pro', name: 'Fish Audio S2 Pro', cat: 'tts', size: 6025, installed: false,
-     note: '参考录音与原文克隆 · 正文支持语气标签 · 44.1 kHz · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
+     note: '参考录音与原文克隆 · 正文支持语气标签 · 44.1 kHz · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: {name: 'Fish Audio Research License', commercialUse: false, url: 'https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md',
        summary: 'Built with Fish Audio · 权重可用于研究和非商业用途，商用需另获 Fish Audio 许可'}},
     /* 音源分离：翻译配音把人声和背景拆开，配音铺在背景声上 */
-    {id: 'htdemucs-ft', name: 'HTDemucs-FT', cat: 'sep', size: 321, installed: false,
+    {id: 'htdemucs-ft', name: 'HTDemucs-FT', cat: 'sep', size: 321, backend: 'mlx', installed: false,
      note: '人声 / 背景分离 · 每窗 7.8 s', repo: 'aufklarer/HTDemucs-FT-MLX', uses: [],
      license: {name: 'MIT', url: 'https://github.com/facebookresearch/demucs/blob/main/LICENSE', commercialUse: true,
        summary: '上游 facebookresearch/demucs（代码与权重）MIT，可商用；MLX 转换包的模型卡未标许可'}},
@@ -2982,25 +2984,25 @@
     {id: 'vision-content', name: '内容区域', cat: 'vision', size: 88, installed: false,
      note: '认出白板、投视频上的文字区域 · PP-OCRv5 检测头', repo: 'PaddlePaddle/PaddleOCR', uses: []},
     /* 蒸馏的 Turbo 版（2026-10-12），排在基础版前面、是本地生图的首选：mlx-serve 的 8-bit 转换，固定 8 步、每步与基础版一样快；Windows / Linux 用同一仓库的 candle 变体 */
-    {id: 'qwen-image-2.1-turbo', name: 'Qwen-Image-2.1 Turbo', cat: 'image', size: 18125, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
+    {id: 'qwen-image-2.1-turbo', name: 'Qwen-Image-2.1 Turbo', cat: 'image', size: 18125, backend: 'mlx', installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
      note: '文生图 · 蒸馏版 · 8-bit · 固定 8 步 · 比基础版快 2 倍多 · Apple Silicon / Windows / Linux · CPU 较慢', repo: 'ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-8bit', uses: [],
      license: {name: 'Qwen RESEARCH LICENSE AGREEMENT', url: 'https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE', commercialUse: false,
        summary: '只许非商业用途（研究 / 评估），商用要向 Qwen 另行申请；MLX 包是它的派生物，受同一许可'}},
     /* 同一 4-bit 包包含文本编码器、DiT 与 VAE；共享语音栈代码，不共享下载组件。 */
-    {id: 'qwen-image-2.1', name: 'Qwen-Image-2.1', cat: 'image', size: 10035, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
+    {id: 'qwen-image-2.1', name: 'Qwen-Image-2.1', cat: 'image', size: 10035, backend: 'mlx', installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
      note: '文生图 · 4-bit · Apple Silicon / Windows / Linux · CPU 较慢', repo: 'mlx-community/Qwen-Image-2.1-MLX-4bit', uses: [],
      license: {name: 'Qwen RESEARCH LICENSE AGREEMENT', url: 'https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE', commercialUse: false,
        summary: '只许非商业用途（研究 / 评估），商用要向 Qwen 另行申请；MLX 包是它的派生物，受同一许可'}},
     /* 图片放大（2026-11-28）：Kandinsky ImageSR 2.0 的零文本烘表版（DiT 7.4 GB bf16 + FLUX.1 VAE 160 MB），model-runtime 跑：Apple 芯片上 MLX，
        Windows / Linux 上 candle（NVIDIA CUDA，没有时 CPU、每块约 2 分钟）。工具 › 放大图片的「Kandinsky ImageSR」用它 */
-    {id: 'kandinsky-image-sr-2.0', name: 'Kandinsky ImageSR 2.0', cat: 'upscale', size: 7722, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
+    {id: 'kandinsky-image-sr-2.0', name: 'Kandinsky ImageSR 2.0', cat: 'upscale', size: 7722, backend: 'mlx', installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
      note: '图片放大 · 一步扩散 · 原尺寸 / 2× / 4× · 每 1024² 一块约 5 秒 · 放大时约占 15 GB 内存 · CPU 较慢', repo: 'kandinskylab/Kandinsky-ImageSR-2.0', uses: [],
      license: {name: 'MIT', url: 'https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0', commercialUse: true,
        summary: '上游模型卡标 MIT，可商用；内带的 VAE 来自 FLUX.1-schnell，Apache-2.0'}},
     /* 音乐生成（2026-10-11）：YuE2 3B 的 GGUF 包（Q8 语言模型 + VAE），由 audio.cpp 引擎跑。引擎随应用内置（与本地语音
        合成共用），不是下载组件；找不到内置引擎时这只模型报告为不支持，不是半装 */
     {id: 'yue2-3b', name: 'YuE2 3B', cat: 'music', size: 4608, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
-     note: '按风格或歌词生成音乐 · Q8 · audio.cpp 引擎 · 30 秒约几分钟 · CPU 更慢', repo: 'audio-cpp/Yue2-3B-GGUF', uses: [],
+     note: '按风格或歌词生成音乐 · Q8 · audio.cpp 引擎 · 30 秒约几分钟 · CPU 更慢', repo: 'audio-cpp/Yue2-3B-GGUF', uses: [], backend: 'audio-cpp',
      license: {name: 'CC-BY-NC-4.0', url: 'https://huggingface.co/audio-cpp/Yue2-3B-GGUF/blob/main/model_licenses.md', commercialUse: false,
        summary: '只许非商业用途，须署名；商用要向 M-A-P 另行申请；GGUF 包是它的转换，受同一许可'}},
   ];

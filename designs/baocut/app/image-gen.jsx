@@ -21,8 +21,9 @@
   /* ---------- 引擎清单（三族一张表）：store 的已连接集合 + Codex 探测 + 本地装没装 ---------- */
   function useImageEngines(app) {
     const codex = (app.harnessList || []).find((h) => h.id === 'codex') || null;
-    return useMemo(() => IM.engines({saved: app.cloudSaved, codex: {h: codex, on: app.codexImageGen}, installed: app.modelInstalled, platform: PLATFORM}),
-      [app.cloudSaved, codex, app.codexImageGen, app.modelInstalled]);
+    const noGpu = window.BC_LOCALMODELS.noGpuOf(app.prefs);
+    return useMemo(() => IM.engines({saved: app.cloudSaved, codex: {h: codex, on: app.codexImageGen}, installed: app.modelInstalled, platform: PLATFORM, noGpu}),
+      [app.cloudSaved, codex, app.codexImageGen, app.modelInstalled, noGpu]);
   }
 
   /* ---------- 生成队列：挂在模块上 ---------- */
@@ -179,6 +180,13 @@
     if (e.why && /平台/.test(e.why)) {
       return <div className="aicard aicard--warn"><b>{e.name} 在这台电脑上不可用</b><span>{e.why}。可以换用可用的云端模型。</span>
         <div className="row gap8" style={{marginTop: 4}}>{altBtn}</div></div>;
+    }
+    // 这台 Mac 拿不到 GPU（Model Worker 报 MLX no-metal-device）：下了也跑不起来，不给下载（BC_LOCALMODELS.NO_GPU）
+    if (e.noGpu) {
+      return <div className="aicard aicard--warn"><b>{e.name} 在这台 Mac 上跑不起来</b>
+        <span>它要用 GPU（MLX）跑，BaoCut 现在拿不到这台 Mac 的 GPU。{window.BC_LOCALMODELS.NO_GPU.why}</span>
+        <div className="row gap8" style={{marginTop: 4}}>{altBtn}
+          <BCAction className="viewall" onClick={() => app.go({r: 'settings', sec: 'local', tab: 'image'})}>管理本地模型…</BCAction></div></div>;
     }
     return <div className="aicard aicard--warn">
       <b>先下载 {e.name} · {mb(e.size)}</b>

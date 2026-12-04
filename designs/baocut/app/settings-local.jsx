@@ -10,7 +10,9 @@
    「检查」与「试听 / 试画」是两件事（2026-10-05，BC_LOCALCHECK）：试用是行上的主操作，检查在 ⋯ 里紧挨「修复…」，
    没有试用的能力在行上另有一个安静的「检查」；健康只写在行上那一条状态里（ModelCheckLine）。
    添加模型（issue 113，settings-add-model.jsx）：语音合成与音乐生成页底下「添加模型…」，audio.cpp 支持的都能加；
-   加进来的行标「已添加」，详情里多一行「来源」；没装时行上给「从列表移除」，装着时删除也一起移出列表。 */
+   加进来的行标「已添加」，详情里多一行「来源」；没装时行上给「从列表移除」，装着时删除也一起移出列表。
+   拿不到这台 Mac 的 GPU（GitHub issue 148 后续，2026-12-04 原型，原型开关「这台 Mac 的 GPU」）：分类顶部一张说明（为什么、怎么办、
+   重新检测），MLX / Core ML 行标「这台 Mac 用不了」，不给下载、补齐、试用与检查，装好的照样能删；默认菜单里置灰（BC_LOCALMODELS.withGpu）。 */
 (function () {
   const {useState, useEffect, useRef} = React;
   const D = window.BC_DATA;
@@ -70,6 +72,8 @@
     const ready = LM.ready(m, comps, on);
     const half = LM.half(m, comps, on);
     const lack = LM.missing(m, comps, on);
+    // 拿不到 GPU 时跑不了：不下载、不补齐、不试用、不检查；装着的照样能删、能看路径
+    const noGpu = LM.gpuBlocked(m);
     const [open, setOpen] = useState(false);
     const [pop, setPop] = useState(false);
     const [test, setTest] = useState(false);
@@ -92,7 +96,7 @@
     const working = pct >= 0 || check.phase === 'repairing' ? 'downloading' : check.phase === 'checking' ? 'testing' : null;
     useEffect(() => { onWork(m.id, working); }, [working]);
     useEffect(() => () => onWork(m.id, null), []);
-    useEffect(() => { if (half) setOpen(true); }, [half]);
+    useEffect(() => { if (half && !noGpu) setOpen(true); }, [half, noGpu]);
     useEffect(() => { if (!ready) { setTest(false); clearInterval(ckTimer.current); setCheck({phase: 'idle'}); } }, [ready]);
     const brief = cat === 'tts' ? TTS.modelBrief(m.id) : null;
     // 不许商用的权重（OmniVoice、Qwen-Image-2.1 与 Turbo，data.js 该行 `license.commercialUse: false`）：行上标「仅限非商用」、写许可提要，
@@ -100,7 +104,7 @@
     const lic = window.ttsLicenseOf ? window.ttsLicenseOf(m.id) : null;
     const lics = LM.licenseLines(m, comps);
     // 说话人区分包自己不跑任务，没有检查：行上与 ⋯ 里都不给（修复照常）
-    const checkable = !m.pack;
+    const checkable = !m.pack && !noGpu;
     // 随应用附带（BC_MODELSDIR.BUNDLED，人物定位）：不在模型目录、不是下载来的，没有删除、修复与下载地址；坏了要重装 BaoCut
     const bundled = MD.BUNDLED.indexOf(m.id) >= 0;
 
@@ -157,7 +161,8 @@
             <span className="lmrow__name">
               <b className="t-ui t-strong">{m.name}</b>
               {dflt ? <Chip tone="accent">默认</Chip> : null}
-              {half ? <Chip tone="notice">缺 {lack.map((x) => x.name).join('、')}</Chip> : null}
+              {noGpu ? <Chip tone="negative">{LM.NO_GPU.chip}</Chip> : null}
+              {half && !noGpu ? <Chip tone="notice">缺 {lack.map((x) => x.name).join('、')}</Chip> : null}
               {lic ? <Chip tone="notice">仅限非商用</Chip> : null}
               {m.added ? <Chip>已添加</Chip> : null}
               {bundled ? <Chip>内置</Chip> : null}
@@ -169,6 +174,7 @@
                 <span className="t-detail-xs">{brief.facts.concat(mb(m.size)).join(' · ')}</span>
               </>
             ) : <span className="t-detail-xs">{m.note ? m.note + ' · ' : ''}{mb(m.size)}</span>}
+            {noGpu ? <span className="t-detail-xs">{LM.NO_GPU.line(m)}</span> : null}
             {lic ? <span className="t-detail-xs">{window.ttsLicenseBrief(lic)}</span> : null}
             {away ? <span className="t-detail-xs lmrow__away" title={away}>存放在 {MD.shorten(away, 44)} · 不在模型目录</span> : null}
             {m.inPlace ? <span className="t-detail-xs lmrow__away" title={m.path}>原地引用 {MD.shorten(m.path, 44)} · 不在模型目录，没复制</span> : null}
@@ -176,10 +182,10 @@
           </span>
           {pct >= 0 ? <div className="lmrow__pg"><Progress value={pct} /></div> : (
             <>
-              {ready && (cat === 'tts' || cat === 'music')
+              {ready && !noGpu && (cat === 'tts' || cat === 'music')
                 ? <Btn variant={test ? 'secondary' : 'accent'} size="s" onClick={() => setTest((v) => !v)}>{test ? CK.tryOf(cat).hide : CK.tryOf(cat).label}</Btn>
                 : null}
-              {ready && cat === 'image'
+              {ready && !noGpu && cat === 'image'
                 ? <Btn variant="accent" size="s" onClick={() => setImgProbe(true)}>{CK.tryOf('image').label}</Btn> : null}
               {/* 没有试用的能力：检查在行上露一个安静的按钮；有试用的能力，检查只在 ⋯ 里 */}
               {ready && checkable && CK.checkOnRow(cat) ? (
@@ -187,8 +193,8 @@
                   <Btn variant="quiet" size="s" icon={CK.CHECK_ICON} disabled={checkBusy} onClick={() => runCheck()}>{CK.LABEL.check}</Btn>
                 </Tip>
               ) : null}
-              {half ? <Btn variant="accent" size="s" onClick={download}>补齐 {mb(LM.needSize(m, comps, on))}</Btn> : null}
-              {!on[m.id] ? <Btn variant="secondary" size="s" icon="download" onClick={download}>下载 {mb(LM.needSize(m, comps, on))}</Btn> : null}
+              {half && !noGpu ? <Btn variant="accent" size="s" onClick={download}>补齐 {mb(LM.needSize(m, comps, on))}</Btn> : null}
+              {!on[m.id] && !noGpu ? <Btn variant="secondary" size="s" icon="download" onClick={download}>下载 {mb(LM.needSize(m, comps, on))}</Btn> : null}
               {!on[m.id] && m.added ? <IconBtn icon="trash" size="s" tip="从列表移除" onClick={() => onUnlist(m)} /> : null}
               {on[m.id] ? (
                 <>
@@ -199,9 +205,9 @@
                         {checkable ? <MenuItem icon={CK.CHECK_ICON} label={CK.LABEL.checkFull} disabled={!ready || checkBusy}
                           onClick={() => { setPop(false); runCheck(); }} /> : null}
                         {/* 原地引用的本机文件与随应用附带的模型都不是下载来的：没有「重新下载」和下载地址 */}
-                        {m.inPlace || bundled ? null : <MenuItem icon="download" label={CK.LABEL.repair} sub={CK.LABEL.repairSub} disabled={checkBusy}
+                        {m.inPlace || bundled || noGpu ? null : <MenuItem icon="download" label={CK.LABEL.repair} sub={CK.LABEL.repairSub} disabled={checkBusy}
                           onClick={() => { setPop(false); repair(); }} />}
-                        {m.inPlace || bundled ? null : <MenuRule />}
+                        {m.inPlace || bundled || !checkable ? null : <MenuRule />}
                         {m.inPlace || bundled ? null : <MenuItem icon="copy" label="复制下载地址" sub="按当前生效的源拼"
                           onClick={() => { setPop(false); app.toast('已复制下载地址'); }} />}
                         <MenuItem icon="folder" label="复制本地路径"
@@ -219,8 +225,8 @@
         </div>
 
         {/* 上次下载没下完：哪一部分、连的哪里；下好的留着，「补齐」只下缺的（可以先在确认框里换来源） */}
-        {fail && pct < 0 ? <p className="lmrow__fail" role="status"><Ic n="alert" className="ic--14" /><span>{fail}</span></p> : null}
-        {ready ? <window.ModelCheckLine st={check} cat={cat} m={m} onAction={onCheck} /> : null}
+        {fail && pct < 0 && !noGpu ? <p className="lmrow__fail" role="status"><Ic n="alert" className="ic--14" /><span>{fail}</span></p> : null}
+        {ready && !noGpu ? <window.ModelCheckLine st={check} cat={cat} m={m} onAction={onCheck} /> : null}
         {/* 能克隆的 TTS 模型：绑着的音色（每只一颗种子）+ 「克隆新音色」（settings-voice-capture.jsx） */}
         {ready && cat === 'tts' && TTS.MODELS[m.id] && TTS.MODELS[m.id].mode === 'clone' && window.ModelVoicesLine
           ? <window.ModelVoicesLine target={{kind: 'local', id: TTS.MODELS[m.id].engine}} from={`「${m.name}」`} /> : null}
@@ -294,6 +300,37 @@
     );
   }
 
+  /* 拿不到 GPU 时分类顶部的说明（BC_LOCALMODELS.noGpuNotice）：为什么、怎么办；「重新检测」= 重启 Model Worker 再握手一次。
+     有 API 提供方的类（语音识别、图像生成）多一个去 API 提供方页的入口。 */
+  function NoGpuNotice({models, cat}) {
+    const app = useApp();
+    const R = window.RSP;
+    const n = LM.noGpuNotice(models, cat);
+    const [busy, setBusy] = useState(false);
+    const timer = useRef(null);
+    useEffect(() => () => clearTimeout(timer.current), []);
+    if (!n) return null;
+    const recheck = () => {
+      setBusy(true);
+      timer.current = setTimeout(() => {
+        setBusy(false);
+        if (LM.noGpuOf(app.prefs)) app.toast(LM.NO_GPU.stillNone, 'notice');
+      }, 900);
+    };
+    return <R.InlineAlert variant="notice" UNSAFE_className="lmgpu">
+      <R.Heading>{n.title}</R.Heading>
+      <R.Content>
+        <span className="lmgpu__p">{n.body}</span>
+        <span className="lmgpu__p">{n.why}</span>
+        <span className="lmgpu__acts">
+          {cat === 'asr' || cat === 'image'
+            ? <Btn size="s" variant="quiet" onClick={() => app.go({r: 'settings', sec: 'providers'})}>管理 API 提供方</Btn> : null}
+          <Btn size="s" variant="secondary" disabled={busy} onClick={recheck}>{busy ? '正在检测…' : LM.NO_GPU.recheck}</Btn>
+        </span>
+      </R.Content>
+    </R.InlineAlert>;
+  }
+
   function ModelDisclosure({label, summary, expanded, onToggle, children}) {
     const R = window.RSP;
     return <R.Disclosure size="S" isQuiet isExpanded={expanded} onExpandedChange={onToggle} UNSAFE_className="lmfold">
@@ -329,7 +366,9 @@
   function LocalModelsSection({tab, hideDefault}) {
     const app = useApp();
     const Row = window.ShellRow;
-    const models = D.setModels;
+    // 拿不到 GPU 时 MLX / Core ML 模型标成这台 Mac 不支持（原型开关「这台 Mac 的 GPU」）
+    const noGpu = LM.noGpuOf(app.prefs);
+    const models = React.useMemo(() => LM.withGpu(D.setModels, noGpu), [noGpu]);
     const comps = D.setComponents;
     // 安装表从演示数据起步，补上 store 记的下载结局，再与 store 对齐（别处下载 / 删除过的模型以 store 为准）
     const [on, setOn] = useState(() => LM.withStore(LM.initial(models, comps), models, app.modelInstalled, app.modelEnd));
@@ -381,7 +420,10 @@
     const sharedExpanded = sharedOpen ?? catalog.repair.length > 0;
     const lay = LM.layout(models, comps, cat);
     const installed = LM.defaultChoices(models, comps, on, cat);
-    const view = LM.defaultView(cat, dflt, cloudName, installed);
+    const stale = models.find((m) => m.id === dflt && LM.gpuBlocked(m)) || null;
+    const view = LM.defaultView(cat, dflt, cloudName, installed, {blocked: stale, noGpu});
+    const gpuNote = LM.noGpuNotice(models, cat);
+    const blockedReady = models.filter((m) => LM.catOf(m) === cat && !m.pack && LM.gpuBlocked(m) && LM.ready(m, comps, on));
 
     // 下载与补齐（行上的按钮、公共组件那一行）：确认后交给 store，落一条后台任务，演示进度走完才算装上。outcome 来自下载确认框：
     // 有一部分没下成时，下好的部分照样存下（安装表里记上），这只模型成了「缺 X」，行上写失败那一句，「补齐」只下缺的
@@ -444,17 +486,24 @@
 
     return (
       <>
+        <NoGpuNotice models={models} cat={cat} />
         <window.ModelsDirCard models={models} comps={comps} on={on} setOn={setOn} work={work} places={places} />
         {hideDefault || LM.noDefault(cat) ? null : cat !== 'vision' ? (
-          <Row label="默认模型" desc={view.cloud ? '默认是 API 提供方的模型；选一只本机模型会改用它。' : LM.DEFAULT_DESC[cat]}>
+          <Row label="默认模型" desc={view.cloud ? '默认是 API 提供方的模型；选一只本机模型会改用它。'
+            : view.blocked ? '这台 Mac 现在跑不了它，用的时候按自动选择挑；GPU 能用了就照旧用它。' : LM.DEFAULT_DESC[cat]}>
             <Picker size="s" value={view.label}
               open={pop === 'd'} popAlign="right" popWidth={230}
               onClick={() => setPop(pop === 'd' ? null : 'd')} onClose={() => setPop(null)}>
               <Menu>
-                {view.auto ? <MenuItem label="自动选择" on={!dflt} onClick={() => { setDflt(null); setPop(null); }} /> : null}
-                {!view.auto && !installed.length ? <MenuHead>还没有已安装的本地模型</MenuHead> : null}
+                {view.auto ? <MenuItem label="自动选择" sub={gpuNote ? LM.NO_GPU.autoSub : undefined}
+                  on={!dflt} onClick={() => { setDflt(null); setPop(null); }} /> : null}
+                {!view.auto && !installed.length && !blockedReady.length ? <MenuHead>还没有已安装的本地模型</MenuHead> : null}
                 {installed.map((m) => (
                   <MenuItem key={m.id} label={m.name} on={m.id === view.checked} onClick={() => { setDflt(m.id); setPop(null); }} />
+                ))}
+                {/* 装着但这台 Mac 跑不了的：置灰写原因；存着的默认照样勾着 */}
+                {blockedReady.map((m) => (
+                  <MenuItem key={m.id} label={m.name} sub={LM.NO_GPU.pick} disabled on={m.id === view.checked} />
                 ))}
               </Menu>
             </Picker>
@@ -470,7 +519,7 @@
           {group.id === 'installed' && group.rows.length ? <p className="t-detail-xs lmgroup__note">{CK.CAPTION}</p> : null}
           {group.rows.length ? <div className="lmlist">
             {group.rows.map((row) => <ModelRow key={row.m.id} row={row} cat={cat} on={on} comps={comps}
-              dflt={row.m.id === view.checked && LM.ready(row.m, comps, on)} pct={dl[row.m.id] ?? -1}
+              dflt={row.m.id === view.checked && LM.ready(row.m, comps, on) && !LM.gpuBlocked(row.m)} pct={dl[row.m.id] ?? -1}
               fail={failOf(row.m.id)} away={awayOf(row.m.id)} onDownload={askDownload} onRemove={remove} onUnlist={unlist} onWork={onWork} />)}
           </div> : <p className="t-detail">{group.id === 'installed' ? '还没有安装模型，从下面选择一个下载。' : '这一类的模型已全部安装。'}</p>}
         </section>)}

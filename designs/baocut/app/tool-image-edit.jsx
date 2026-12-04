@@ -259,9 +259,20 @@
   /** 选到的模型是本机模型目录里的（Kandinsky）且没装：下载卡，与生成图片的本机模型同一种（image-gen.jsx LocalCard） */
   function LocalModelCard({model}) {
     const app = useApp();
+    const LM = window.BC_LOCALMODELS;
     const id = E.upscaleLocalModel(model);
+    const m = id ? window.BC_DATA.setModels.find((x) => x.id === id) : null;
+    // 这台 Mac 拿不到 GPU（Model Worker 报 MLX no-metal-device，GitHub issue 148 后续）：装没装都跑不起来，不给下载，指向能用的放大方式
+    if (m && LM.needsGpu(m) && LM.noGpuOf(app.prefs)) {
+      return <section className="vw__sec ie__tool">
+        <div className="vw__sechd"><b className="grow">{m.name} 在这台 Mac 上跑不起来</b><Chip tone="negative">{LM.NO_GPU.chip}</Chip></div>
+        <span className="t-detail">它要用 GPU（MLX）跑，BaoCut 现在拿不到这台 Mac 的 GPU。{LM.NO_GPU.why}换 Real-ESRGAN 照样在这台电脑上放大。</span>
+        <div className="row">
+          <BCAction className="viewall" onClick={() => app.go({r: 'settings', sec: 'upscale'})}>管理本地模型…</BCAction>
+        </div>
+      </section>;
+    }
     if (!id || app.modelInstalled(id)) return null;
-    const m = window.BC_DATA.setModels.find((x) => x.id === id);
     if (!m) return null;
     const size = window.BC_LOCALMODELS.mb(m.size);
     const pct = app.modelDl[id];
@@ -364,13 +375,13 @@
   /** 收参考图、按像素给尺寸的图像模型（AI 重画用）；Codex 不收尺寸，不在里面 */
   function upscaleModels(engines) {
     return engines.filter((e) => e.family !== 'agent').flatMap((e) => e.models.filter((m) => m.caps.refs > 0 && m.caps.sizes !== 'fixed').map((m) => ({
-      id: m.id, label: e.family === 'local' ? e.name : `${e.name} · ${m.model}`, local: e.family === 'local', ok: e.ready})));
+      id: m.id, label: e.family === 'local' ? e.name : `${e.name} · ${m.model}`, local: e.family === 'local', ok: e.ready, why: e.noGpu ? e.why : null})));
   }
 
   /** 能改图的图像模型（生成图片里 `caps.edit` 的那几只），给 ToolModelRow 用 */
   function editModels(engines) {
     return engines.filter((e) => e.family !== 'agent').flatMap((e) => e.models.filter((m) => m.caps.edit).map((m) => ({
-      id: m.id, label: e.family === 'local' ? e.name : `${e.name} · ${m.model}`, local: e.family === 'local', ok: e.ready})));
+      id: m.id, label: e.family === 'local' ? e.name : `${e.name} · ${m.model}`, local: e.family === 'local', ok: e.ready, why: e.noGpu ? e.why : null})));
   }
 
   function MethodOptions({op, f, set, models}) {
@@ -490,7 +501,8 @@
     const engines = window.useImageEngines(app);
     const models = op === 'upscale' ? upscaleModels(engines) : editModels(engines);
     const [srcs, setSrcsState] = useState(store.drafts.srcs);
-    const [f, setF] = useState(() => store.drafts.forms[op] || E.blank(op, models.some((m) => m.ok), app.modelInstalled(E.upscaleLocalModel('kandinsky'))));
+    const noGpu = window.BC_LOCALMODELS.noGpuOf(app.prefs);
+    const [f, setF] = useState(() => store.drafts.forms[op] || E.blank(op, models.some((m) => m.ok), !noGpu && app.modelInstalled(E.upscaleLocalModel('kandinsky'))));
     const [sel, setSelState] = useState(() => store.drafts.sels[op] || {strokes: [], boxes: []});
     const [tried, setTried] = useState(false);
     // 正在看大图的一组图与从哪一张看起；查看器是会话里同一个全窗口图片查看器（media-preview-attachment.jsx）
@@ -516,7 +528,7 @@
     const usesModel = op === 'upscale' ? generative : f.method === 'model';
     const localId = op === 'upscale' ? E.upscaleLocalModel(f.model) : null;
     const localRow = localId ? window.BC_DATA.setModels.find((x) => x.id === localId) : null;
-    const ctx = {tools: s.tools, taken: (app.spaceItems || []).map((x) => x.name), installed: app.modelInstalled, device: s.device,
+    const ctx = {tools: s.tools, taken: (app.spaceItems || []).map((x) => x.name), installed: app.modelInstalled, device: s.device, noGpu,
       localSize: localRow ? window.BC_LOCALMODELS.mb(localRow.size) : null,
       modelReason: usesModel ? window.BC_TOOL_FRAME.modelReason(models, f.engine, op === 'upscale' ? '收参考图的图像模型' : '能改图的图像模型') : null};
     const status = E.statusLine(f, mine, sel, ctx, tried);
