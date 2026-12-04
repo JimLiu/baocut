@@ -336,6 +336,8 @@
       <div ref={boxRef} className={cx('acomp', compact && 'acomp--compact', off && 'acomp--off')}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
         onDrop={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); addFiles(e.dataTransfer.files); } }}>
+        {/* 子智能体（issue 149）：有在跑的、或最近这一轮派过的才有，点一行在功能区开它的标签；在待办上面 */}
+        {window.AgentSubagentDock ? <window.AgentSubagentDock key={`sub-${sess.id}`} sess={sess} /> : null}
         {/* 智能体的待办（product-design §3.2.3）：会话在跑、列了清单时才有；key 让换会话时收起 */}
         {window.AgentTodoDock ? <window.AgentTodoDock key={sess.id} sess={sess} /> : null}
         {off ? (
@@ -617,7 +619,7 @@
               </A.MessageSuggestionList></div>
             </div>
           ) : (
-            <div className="ath__list" ref={list}>
+            <div className="ath__list" ref={list}><window.AgentSessionScope value={cur.id || null}>
               {start > 0 ? <div className="ath__history"><Btn variant="secondary" size="s" onClick={loadEarlier}>加载更早的消息</Btn></div> : null}
               {rows.map((m, i) => {
                 if (i < start) return null;
@@ -635,7 +637,7 @@
                   {showFoot && foot.last && implementable ? <window.AgentPlanImplementRow sid={cur.id} /> : null}
                 </React.Fragment>;
               })}
-            </div>
+            </window.AgentSessionScope></div>
           )}
         </div>
         <Composer sess={cur} onSend={send} onPatch={patch} compact={compact} autoFocus={autoFocus}
@@ -653,5 +655,5 @@
     return <span className="sstat">{AG.agoLabel(s.ago)}</span>;
   }
 
-  Object.assign(window, {AgentThread, AgentComposer: Composer, SessionStatus, AccessPicker, composerImageFiles});
+  Object.assign(window, {AgentThread, AgentComposer: Composer, AgentMessage: Message, SessionStatus, AccessPicker, composerImageFiles});
 })();

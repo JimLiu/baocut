@@ -11,6 +11,10 @@
      会话在跑、这一组里有一步在跑时，摘要行换成那一步：加载图形 + 扫光的类别名 + 进度与已用时间，默认也折叠；点开后框里那一行换成静止图标。
    - 回合页脚：运行中「正在工作 · 0:42」每秒跳（只有这个小组件与摘要行上的那一步自己计时，线程不跟着每秒重渲），前面一个通用序列的加载图形（与正文左边对齐，不进头像那一列），等你允许时不放；
      完成后「已工作 1:03」，hover 换成结束时刻；右侧复制这一轮的回复正文（Markdown 源码，不含工具与思考）。
+   - 子智能体（issue 149，model-agent-subagents.js）：那一步的状态跟子智能体本身走——在后台跑的，交出它的调用当场返回，
+     这一轮结束了它也还转着、计着时；标签写类型 · 后台 · 步数 · 用时，行尾「查看」在功能区开它的标签。展开是交给它的话（任务）、
+     它走的工具步骤、在跑时它此刻在做的、失败的原因、交回来的结论。它说的话只在功能区的标签里看。
+     这一组里有在跑的后台子智能体时，摘要行即使这一轮已经结束也换成它（加载图形 + 扫光 + 已用时间）。
    - 加载图形（product-design §3.2.2 的「进行状态」）：@react-spectrum/ai 的 PixelLoader。哪个类别用哪几个图只写在
      model-agent-loader.js（BC_AGENT_LOADER），这里按键把名字换成像素格并缓存——PixelLoader 拿到新的数组引用会从头播。
      一个会话里最多两处在动：正在跑的那一步（在工作记录的摘要行上）与回合页脚；跑完的摘要行与会话输入框不放动画。 */
@@ -21,6 +25,9 @@
   const A = window.RSP.AI;
   const {AgentCopyButton: CopyButton} = window;
 
+  const SUB = window.BC_AGENT_SUBAGENTS;
+  /* 这些行属于哪条会话：子智能体的「查看」要开那条会话的功能区标签（编辑器侧栏里的会话也一样）。AgentThread 在列表外提供。 */
+  const SessionScope = React.createContext(null);
   const KIND_ICON = {command: 'tools', read: 'folder', edit: 'edit', search: 'search', fetch: 'web', agent: 'sparkle', other: 'more'};
 
   /* 加载图形：'thinking' 是通用序列，其余是步骤类别。按键缓存，数组引用稳定；一个图都取不到时返回 undefined（PixelLoader 用默认图形）。 */
@@ -43,16 +50,50 @@
     return <div className="astep__skel" aria-label="等待输出"><span /><span /><span /></div>;
   }
 
+  /* 子智能体在跑时的已用时间：按它的开始时刻自己每秒跳，只重渲这一个字。 */
+  function SubClock({m, className}) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+    const ms = SUB.elapsedMs(m, now);
+    return ms == null ? null : <span className={className}>{TURN.formatElapsed(ms)}</span>;
+  }
+
+  /* 子智能体那一步展开后的内容：任务、步骤、此刻在做的、错误、结论。前台的旧数据没有 `agent`，照旧写「输出」。 */
+  function SubagentDetail({m, still}) {
+    const a = m.agent || {};
+    const state = SUB.state(m);
+    const nested = SUB.steps(m);
+    const now = SUB.current(m, TURN.toolStep);
+    const result = a.result || (SUB.background(m) ? null : m.out);
+    return <>
+      {a.prompt ? <section className="astep__sec"><header>任务<CopyButton text={a.prompt} /></header>
+        <pre tabIndex={0} className="astep__prose">{a.prompt}</pre></section> : null}
+      {nested.length ? <ol className="asteps asteps--nested" aria-label="子智能体的步骤">
+        {nested.map((s) => <ToolStep key={s.id} m={s} still={still} />)}</ol> : null}
+      {now ? <p className="astep__now"><span className="astep__now-k">现在</span><span className="astep__now-v">{now}</span></p> : null}
+      {state === 'failed' ? <section className="astep__sec astep__sec--err"><header>错误</header>
+        <pre tabIndex={0}>{a.error || m.error || '子智能体没有完成'}</pre></section> : null}
+      {result && state !== 'run' ? <section className="astep__sec"><header>{a.result ? '结论' : '输出'}<CopyButton text={result} /></header>
+        {/* 交回来的结论是它的最后一段回复（Markdown），照回复正文渲染；旧数据的输出照旧等宽 */}
+        {a.result ? <div tabIndex={0} className="astep__md"><window.AgentMarkdown text={result} /></div> : <pre tabIndex={0}>{result}</pre>}</section>
+        : state === 'done' && !nested.length ? <p className="astep__none">没有输出</p> : null}
+    </>;
+  }
+
   /** 一次工具调用。跑着的写入任务的进度读任务记录（同源，不另存）。`still`：加载图形已在工作记录的摘要行上，这一行用静止图标。
       交给子智能体的一步带 `substeps`：子智能体自己走的步骤，展开后排在详情最前面，一步一行，也能再展开。 */
   function ToolStep({m, still}) {
     const app = useApp();
+    const scopeSid = React.useContext(SessionScope);
     const [open, setOpen] = useState(false);
     const step = TURN.toolStep(m);
-    const status = TURN.toolStatus(m.status);
+    /* 子智能体：状态与标签跟它自己走（后台的那一步早就返回了） */
+    const sub = !!(SUB && SUB.isSubagent(m));
+    const subState = sub ? SUB.state(m) : null;
+    const status = sub ? (subState === 'run' || subState === 'failed' ? subState : 'done') : TURN.toolStatus(m.status);
     const task = m.taskId ? app.tasks.find((t) => t.id === m.taskId) : null;
     const pct = status === 'run' && task && task.status === 'running' ? task.pct : null;
-    const meta = TURN.stepMeta(m);
+    const meta = sub ? SUB.meta(m, null, TURN.formatElapsed) : TURN.stepMeta(m);
     if (pct != null) meta.unshift(`${pct}%`);
     const diff = m.out && (step.kind === 'edit' || TURN.looksLikeDiff(m.out));
     const input = m.cmd || (m.tool && window.BC_AGENT_TOOLS ? window.BC_AGENT_TOOLS.callText(m.tool, m.args) : null);
@@ -61,20 +102,26 @@
     const fix = status === 'failed' && task && CARDS && CARDS.CANDIDATE_KINDS[task.kind] && task.status === 'error' ? CARDS.remedy(task) : null;
     /* 内置浏览器的一步（docs/design/browser §5、§9）：行尾一个「查看」，在功能区显示那个标签；与展开行的按钮并排，不套在里面 */
     const browse = window.BC_HOME_BROWSER && app.showBrowserTab ? window.BC_HOME_BROWSER.stepTarget(m) : null;
+    /* 子智能体的一步同样一个「查看」：在功能区开它的标签（交给它的话 + 完整记录） */
+    const view = browse ? {label: `查看 ${step.summary || '这个标签'}`, run: () => app.showBrowserTab(browse)}
+      : sub && app.openWorkspaceSubagent ? {label: `查看子智能体：${step.summary || '完整记录'}`, run: () => app.openWorkspaceSubagent(m.id, scopeSid || undefined)} : null;
     const row = <BCAction className="astep__row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {/* 14px 的像素图放进 16px 的图标画布（S2 图标的紧凑档），换图标时这一行不动 */}
         {status === 'run' && !still ? <span className="astep__ic astep__loader"><A.PixelLoader icon={agentLoader(step.kind)} size={14} /></span>
-          : <Ic n={status === 'failed' ? 'alert' : step.icon || KIND_ICON[step.kind]} className="ic--14 astep__ic" />}
+          : <Ic n={status === 'failed' ? 'alert' : subState === 'stopped' ? 'stop' : step.icon || KIND_ICON[step.kind]} className="ic--14 astep__ic" />}
         <span className={cx('astep__label', status === 'run' && 'is-shimmer')}>{step.label}</span>
-        <span className={cx('astep__sum', step.icon && 'astep__sum--plain')}>{step.summary}</span>
-        {meta.map((x) => <span key={x} className="astep__meta">{x}</span>)}
+        <span className={cx('astep__sum', (step.icon || sub) && 'astep__sum--plain')}>{step.summary}</span>
+        {/* 子智能体的类型与「后台」在窄处先让位，给交给它的事留地方（agent-subagents.css） */}
+        {meta.map((x) => <span key={x} className={cx('astep__meta', sub && (x === m.info.agentType || x === '后台') && 'astep__meta--opt')}>{x}</span>)}
+        {sub && status === 'run' ? <SubClock m={m} className="astep__meta" /> : null}
         <Ic n={open ? 'chevdown' : 'chevright'} className="ic--14 astep__chev" />
       </BCAction>;
     return <li className={cx('astep', `is-${status}`)}>
-      {browse ? <div className="astep__line">{row}
-        <window.RSP.ActionButton size="XS" isQuiet UNSAFE_className="astep__view" aria-label={`查看 ${step.summary || '这个标签'}`}
-          onPress={() => app.showBrowserTab(browse)}>查看</window.RSP.ActionButton></div> : row}
-      {open ? <div className="astep__detail">
+      {view ? <div className="astep__line">{row}
+        <window.RSP.ActionButton size="XS" isQuiet UNSAFE_className="astep__view" aria-label={view.label}
+          onPress={view.run}>查看</window.RSP.ActionButton></div> : row}
+      {open && sub ? <div className="astep__detail"><SubagentDetail m={m} still={still} /></div> : null}
+      {open && !sub ? <div className="astep__detail">
         {m.substeps && m.substeps.length ? <ol className="asteps asteps--nested" aria-label={step.label}>
           {m.substeps.map((s) => <ToolStep key={s.id} m={s} still={still} />)}</ol> : null}
         {pct != null ? <Progress value={pct} /> : null}
@@ -135,11 +182,22 @@
     const app = useApp();
     const [open, setOpen] = useState(false);
     const steps = m.items.filter((a) => a.role !== 'receipt');
-    const failed = steps.filter((a) => TURN.toolStatus(a.status) === 'failed').length;
-    const running = live ? steps.filter((a) => TURN.toolStatus(a.status) === 'run') : [];
+    const isSub = (a) => !!(SUB && SUB.isSubagent(a));
+    const stateOf = (a) => (isSub(a) ? SUB.state(a) : TURN.toolStatus(a.status));
+    const failed = steps.filter((a) => stateOf(a) === 'failed').length;
+    /* 后台子智能体不随这一轮结束：这一轮停了，它在跑也算在跑 */
+    const running = steps.filter((a) => stateOf(a) === 'run' && (live || (isSub(a) && SUB.background(a))));
     const current = running[running.length - 1];
     let head;
-    if (current) {
+    if (current && isSub(current)) {
+      const one = running.length === 1;
+      head = <>
+        <span className="awork__loader"><A.PixelLoader icon={agentLoader('agent')} size={14} /></span>
+        <span className="awork__sum is-shimmer">{TURN.toolStep(current).label}</span>
+        <span className="awork__meta awork__meta--grow">{one ? current.info.description : `等 ${running.length} 项`}</span>
+        {one ? <SubClock m={current} className="awork__meta" /> : null}
+      </>;
+    } else if (current) {
       const step = TURN.toolStep(current);
       const task = current.taskId ? app.tasks.find((t) => t.id === current.taskId) : null;
       const one = running.length === 1;
@@ -210,5 +268,6 @@
     </div>;
   }
 
-  Object.assign(window, {AgentWorkMsg: WorkMsg, AgentToolSteps: ToolSteps, AgentTurnFooter: TurnFooter, AgentBrowserNotice: BrowserNotice});
+  Object.assign(window, {AgentWorkMsg: WorkMsg, AgentToolSteps: ToolSteps, AgentTurnFooter: TurnFooter, AgentBrowserNotice: BrowserNotice,
+    AgentSubClock: SubClock, AgentSessionScope: SessionScope.Provider});
 })();

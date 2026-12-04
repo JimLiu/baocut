@@ -8,6 +8,7 @@ const movie = {key:'movie:p1', kind:'movie', id:'p1', tab:'subtitle'};
 const file = {key:'file:o1', kind:'file', id:'o1'};
 const web = {key:'web:w1', kind:'web', id:'w1', url:'https://example.com/'};
 const artifact = {key:'artifact:art-deck1', kind:'artifact', id:'art-deck1'};
+const subagent = {key:'subagent:m6', kind:'subagent', id:'m6'};
 
 test('multiple resource types coexist, reopening selects rather than duplicates', () => {
   const first = W.open(W.open(W.open(W.empty(), movie), file), web);
@@ -28,7 +29,7 @@ test('closing active selects the right neighbor, then the left, then collapses',
   assert.equal(W.close(first, 'missing'), first);
 });
 test('deep links roundtrip every pane type and keep editor tool/time', () => {
-  for (const item of [movie, {...movie,t:24.5},file,web,{...web,url:''},artifact]) {
+  for (const item of [movie, {...movie,t:24.5},file,web,{...web,url:''},artifact,subagent]) {
     const route = W.route('s2', item);
     const parsed = N.routeFromHref(N.hrefFor(route));
     assert.deepEqual(parsed, route);
@@ -50,6 +51,13 @@ test('an artifact tab is keyed by the artifact id and named from the session rec
   assert.equal(W.title(artifact, [], id => id === 'art-deck1' ? '第 1 讲' : ''), '第 1 讲');
   assert.equal(W.title(artifact, []), '未命名作品');
   assert.equal(W.title(artifact, [], () => ''), '未命名作品');
+});
+test('a subagent tab is keyed by the step that started it and named after its task (issue 149)', () => {
+  assert.deepEqual(W.route('s48', subagent), {r:'agent', id:'s48', sub:'m6'});
+  assert.deepEqual(W.fromRoute({r:'agent', id:'s48', sub:'m6'}), subagent);
+  assert.equal(N.isSame(W.route('s48',subagent),W.route('s48',artifact)), false);
+  assert.equal(W.title(subagent, [], null, id => id === 'm6' ? '构建 G1 打样镜头' : ''), '构建 G1 打样镜头');
+  assert.equal(W.title(subagent, []), '子智能体');
 });
 test('history reconciliation isolates conversations and preserves inactive tabs', () => {
   let book = W.reconcile({}, W.route('s2',movie));

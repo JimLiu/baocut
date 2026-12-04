@@ -125,6 +125,13 @@ test('作品标签的 art 算不同的一条路由，并能经地址往返', () 
   assert.deepEqual(N.routeFromHref('#/agent/s34?docs=docs-r1&dtab=plan'), {r: 'agent', id: 's34'});
 });
 
+test('子智能体标签的 sub 算不同的一条路由，并能经地址往返（issue 149）', () => {
+  const route = {r: 'agent', id: 's48', sub: 'm6'};
+  assert.ok(!N.isSame({r: 'agent', id: 's48'}, route));
+  assert.ok(!N.isSame(route, {...route, sub: 'm3'}));
+  assert.deepEqual(N.routeFromHref(N.hrefFor(route)), route);
+});
+
 test('旧模型 URL 迁入设置，保留能力与子页并兼容已有设置链接', () => {
   for (const page of [{sec: 'local', tab: 'tts'}, {sec: 'cloud', tab: 'image'}, {sec: 'voices'}]) {
     const route = {r: 'settings', ...page};

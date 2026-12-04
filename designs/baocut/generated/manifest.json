@@ -185,6 +185,7 @@
       "app/model-agent-question.js",
       "app/model-agent-plan.js",
       "app/model-agent-todo.js",
+      "app/model-agent-subagents.js",
       "app/model-agent-loader.js",
       "app/model-agent-cards.js",
       "app/model-agent-sim.js",
@@ -315,6 +316,7 @@
       "app/agent-question.jsx",
       "app/agent-plan.jsx",
       "app/agent-todo.jsx",
+      "app/agent-subagents.jsx",
       "app/agent-fork.jsx",
       "app/agent-import.jsx",
       "app/agent-schedule.jsx",
@@ -540,6 +542,7 @@
       "app/project-git.css",
       "app/font-library.css",
       "app/agent-messages.css",
+      "app/agent-subagents.css",
       "app/agent-cards.css",
       "app/agent-sessions.css",
       "app/legacy-import.css",
@@ -548,9 +551,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=f61839284b83",
-    "css": "generated/app.css?v=60c58008ffb9",
-    "bytes": 5313993
+    "js": "generated/app.js?v=2f2945d5358b",
+    "css": "generated/app.css?v=af2ec42e7b41",
+    "bytes": 5333022
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -829,9 +832,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=ba001eb52edf",
+    "js": "generated/web.js?v=469da2d01831",
     "css": "generated/web.css?v=a753d0bcedb0",
-    "bytes": 2933174
+    "bytes": 2940366
   },
   "components": {
     "file": "Components.html",

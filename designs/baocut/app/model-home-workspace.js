@@ -16,6 +16,8 @@
     // docs/design/artifacts §5: an Open Artifact artifact opens in an artifact tab, keyed by its link
     // (`open-artifact://artifact/<id>`); the route carries the id. Title and type come from the session's receipts.
     if (r.art) return {key: 'artifact:' + r.art, kind: 'artifact', id: r.art};
+    // issue 149: a subagent opens read-only in its own tab, keyed by the tool call that started it.
+    if (r.sub) return {key: 'subagent:' + r.sub, kind: 'subagent', id: r.sub};
     if (r.web) return {key: 'web:' + r.web, kind: 'web', id: r.web, url: safeUrl(r.url) || ''};
     return null;
   }
@@ -82,6 +84,7 @@
     if (item.kind === 'movie') return {...base, movie: item.id, ...(item.tab ? {tab: item.tab} : {}), ...(item.t != null ? {t: item.t} : {})};
     if (item.kind === 'file') return {...base, file: item.id};
     if (item.kind === 'artifact') return {...base, art: item.id};
+    if (item.kind === 'subagent') return {...base, sub: item.id};
     return {...base, web: item.id, ...(item.url ? {url: item.url} : {})};
   }
   function reconcile(book, r) {
@@ -112,9 +115,11 @@
     return {count, badge: count > 9 ? '9+' : String(count), label: '显示标签页', action: 'show'};
   }
   // `artifactTitle(id)`: the artifact's title from the session receipts (BC_HOME_ARTIFACTS.find); an artifact without one is「未命名作品」.
-  function title(item, items, artifactTitle) {
+  // `subagentTitle(id)`: what the subagent was asked to do (BC_AGENT_SUBAGENTS.tabTitle); without one「子智能体」.
+  function title(item, items, artifactTitle, subagentTitle) {
     if (item.kind === 'web') { try { return new URL(item.url).hostname; } catch { return '新标签页'; } }
     if (item.kind === 'artifact') return (artifactTitle && artifactTitle(item.id)) || '未命名作品';
+    if (item.kind === 'subagent') return (subagentTitle && subagentTitle(item.id)) || '子智能体';
     return items.find(it => it.id === item.id)?.name || (item.kind === 'movie' ? '视频不可用' : '文件不可用');
   }
   // Hit-test untransformed tab slots so animated neighbors cannot move the target.

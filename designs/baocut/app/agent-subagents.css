@@ -1,0 +1,52 @@
+/* 子智能体（issue 149；agent-subagents.jsx）：输入框上方的一行与功能区的子智能体标签。只在 App 入口加载。 */
+
+/* ---------- 输入框上方一行：样子照待办（ui.css 的 .atodo），在它上面 ---------- */
+.asub { margin-bottom: 8px; padding: 4px 12px; border-radius: 10px; background: var(--gray-50); box-shadow: inset 0 0 0 1px var(--gray-200); }
+.asub__head { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+.asub__k { flex: none; font-weight: 700; color: var(--gray-800); }
+.asub__sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gray-700); }
+.asub__list { display: flex; flex-direction: column; gap: 2px; max-height: 240px; margin: 0; padding: 0 0 4px; overflow-y: auto; list-style: none; }
+.asub__it.asub__it { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; height: auto; min-height: 36px; padding: 4px 8px;
+  border-radius: 8px; text-align: left; font-size: 12px; font-weight: 400; color: var(--gray-800); }
+.asub__it > * { min-width: 0; }
+/* 状态标记：在跑是实心圈（同待办里正在做的），结束打勾、失败警示、停止方框 */
+.asub__mk { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; }
+.asub__mk.is-run { box-shadow: inset 0 0 0 4px var(--blue-900); }
+.asub__mk.is-done { color: var(--green-900); }
+.asub__mk.is-failed { color: var(--red-900); }
+.asub__mk.is-stopped { color: var(--gray-600); }
+.asub__main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.asub__tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.asub__now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--gray-600); }
+.asub__it.is-failed .asub__now { color: var(--red-900); }
+.asub__time { flex: none; font-size: 11px; color: var(--gray-500); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.asub__chev { flex: none; color: var(--gray-500); }
+
+/* ---------- 功能区的子智能体标签 ---------- */
+.asubp { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; background: var(--gray-25); }
+.asubp--gone { align-items: center; justify-content: center; font-size: 14px; color: var(--gray-600); }
+.asubp__hd { flex: none; display: flex; align-items: flex-start; gap: 12px; padding: 16px 16px 12px; border-bottom: 1px solid var(--gray-200); }
+.asubp__hd > .asub__mk { margin-top: 4px; }
+.asubp__ti { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.asubp__name { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; color: var(--gray-900); }
+.asubp__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--gray-600); }
+.asubp__state { font-weight: 500; color: var(--gray-800); }
+.asubp__state.is-run { color: var(--blue-900); }
+.asubp__state.is-done { color: var(--green-1000); }
+.asubp__state.is-failed { color: var(--red-900); }
+.asubp__fact { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.asubp__th { flex: 1 1 auto; }
+.asubp__note { flex: none; margin: 0; padding: 8px 16px 12px; border-top: 1px solid var(--gray-200); font-size: 11px; color: var(--gray-500); }
+
+/* ---------- 子智能体那一步展开后（agent-steps.jsx 的 SubagentDetail） ---------- */
+/* 交给它的话与它交回的结论是文字，不是命令：用正文字体 */
+.astep__sec pre.astep__prose { font-family: inherit; }
+.astep__md { max-height: 240px; overflow: auto; overscroll-behavior: contain; padding: 4px 8px 8px; font-size: 12px; line-height: 1.5; color: var(--gray-800); }
+.astep__now { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 0 8px; font-size: 12px; color: var(--gray-700); }
+.astep__now-k { flex: none; font-size: 11px; color: var(--blue-900); }
+.astep__now-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 会话栏变窄（功能区打开）时，子智能体那一行的类型与「后台」先让位，交给它的事至少留出一截 */
+.asteps { container-type: inline-size; }
+@container (max-width: 520px) { .astep__meta--opt { display: none; } }
+/* 工作记录摘要行上在跑的后台子智能体：交给它的事跟在类别名后面，太长时省略 */
+.awork__meta--grow { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -14,12 +14,20 @@
   // Shared by the tab strip, the drag ghost and the title bar's open-tabs list.
   // docs/design/artifacts §5: an artifact tab is named and iconed from the session receipts (BC_HOME_ARTIFACTS.find).
   const artifactInfo = (app, item) => window.BC_HOME_ARTIFACTS.find(app.sessions, item.id);
+  // issue 149: a subagent tab reads the step that started it from the workspace's session (BC_AGENT_SUBAGENTS, App only).
+  const subagentStep = (app, item) => window.BC_AGENT_SUBAGENTS && app.sessionById
+    ? window.BC_AGENT_SUBAGENTS.find(app.sessionById(app.workspaceSessionId), item.id) : null;
   const workspaceTabName = (app, item) => item.id === '__browse__' ? '项目文件' : (item.kind === 'file' && app.workspaceFileTitles[item.id])
-    || W.title(item, app.spaceItems, () => artifactInfo(app, item)?.title);
+    || W.title(item, app.spaceItems, () => artifactInfo(app, item)?.title, () => subagentStep(app, item)?.info.description);
   const workspaceTabIcon = (item, app) => {
     // docs/design/browser §9: a web tab the agent opened, or that the user handed to it, wears the agent's mark.
     const agent = window.BC_HOME_BROWSER.mark(item);
     if (agent) return <span className={cx('home-agent-mark', agent.spinning && 'is-spinning')} aria-hidden="true"><Ic n="agent" className="ic--16" /></span>;
+    // A subagent tab wears the same mark; it turns while the subagent is still running.
+    if (item.kind === 'subagent') {
+      const m = app && subagentStep(app, item);
+      return <span className={cx('home-agent-mark', m && window.BC_AGENT_SUBAGENTS.state(m) === 'run' && 'is-spinning')} aria-hidden="true"><Ic n="agent" className="ic--16" /></span>;
+    }
     if (item.kind === 'artifact') { const Icon = R.Icons[window.BC_HOME_ARTIFACTS.iconName(app && artifactInfo(app, item)?.type)]; return <Icon />; }
     return item.kind === 'file' && item.id !== '__browse__' ? <R.Icons.FileText /> : <Ic n={item.kind === 'movie' ? 'film' : item.kind === 'web' ? 'web' : 'folder'} className="ic--16" />;
   };
@@ -374,7 +382,9 @@
           className="home-workspace__pane movie-workspace__editor" hidden={active !== item.key} tabIndex={0}>
           {item.kind === 'movie' ? <WorkspaceMovie item={item} active={visible && active === item.key} />
             : item.kind === 'web' ? <window.WorkspaceBrowser item={item} active={visible && active === item.key} />
-            : item.kind === 'artifact' ? <window.WorkspaceArtifact item={item} active={visible && active === item.key} /> : <WorkspaceFiles item={item} active={visible && active === item.key} />}
+            : item.kind === 'artifact' ? <window.WorkspaceArtifact item={item} active={visible && active === item.key} />
+            : item.kind === 'subagent' ? <window.WorkspaceSubagent item={item} sess={app.sessionById(sid)} active={visible && active === item.key} />
+            : <WorkspaceFiles item={item} active={visible && active === item.key} />}
         </div>)}
       </div>
     </div>;

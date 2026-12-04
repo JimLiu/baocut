@@ -2214,6 +2214,54 @@
            {id: 'q3', header: '标题', question: '封面上的标题写什么？', multiSelect: false, options: []},
          ]},
        ]},
+      /* 子智能体（issue 149，参考 paseo 的 subagents track 与 subagent pane）：一个前台调研的已完成、一个后台构建的还在跑、
+         一个后台核对的失败了。这一轮已经结束，后台那个还在跑——交出它的那一步当场返回（0.4s「已在后台启动」），之后它干了什么
+         以前看不到。现在：那一步的状态跟子智能体本身走；输入框上方一行「1 个在运行、1 个失败 · 构建 G1 打样镜头」；
+         行尾或那一行里点「查看」，功能区开一个它的标签，交给它的话与它的完整记录（话与步骤），在跑时跟着长。
+         `agent` 与 `substeps` 的形状见 model-agent-subagents.js。 */
+      {id: 's48', title: 'G1 打样：四个镜头先出静帧', project: null, dir: 'd5', harness: 'claude', model: 'sonnet', effort: 'mid',
+       status: 'done', ago: 3,
+       messages: [
+         {id: 'm1', role: 'user', text: '按分镜把 G1 组的四个镜头先打个样，出静帧给我看。讲稿里的数字顺便核一下出处。', ...turnDone(3, 118)},
+         {id: 'm2', role: 'assistant', text: '先让一个子智能体把分镜和样式规范读一遍，拿到每个镜头要用的组件和尺寸再动手。'},
+         {id: 'm3', role: 'tool', info: {type: 'subAgent', agentType: 'Explore', description: '梳理 G1 四个镜头的组件与尺寸'}, status: 'done', took: '1:02',
+          out: 'SC01 片头卡 · SC02 公式推导 · SC03 帧缓冲示意 · SC04 对比分屏；SC02 字幕区按规范 64px。',
+          agent: {state: 'done', took: '1:02', tokens: 31200, model: 'haiku',
+            prompt: '读 分镜/G1.md 与 docs/样式规范.md，列出 SC01–SC04 每个镜头用到的组件（src/scenes/ 下）、画面尺寸与字幕区高度。分镜和规范不一致的地方单独列出来，以规范为准。只读，不要改文件。',
+            result: '四个镜头都有现成组件：\n\n- **SC01** 片头卡 · `sc01.tsx` · 1920×1080\n- **SC02** 公式推导 · `sc02.tsx` · 字幕区 64px\n- **SC03** 帧缓冲示意 · `sc03.tsx` · 用到 `FrameGrid`\n- **SC04** 对比分屏 · `sc04.tsx` · 左右各 960\n\n不一致：分镜里 SC02 的字幕区标的是 72px，规范是 64px，按规范。'},
+          substeps: [
+            {id: 'a1', role: 'assistant', text: '先看分镜表里 G1 的四行，再对样式规范。'},
+            {id: 'a2', role: 'tool', info: {type: 'read', path: '分镜/G1.md'}, status: 'done', took: '0.1s'},
+            {id: 'a3', role: 'tool', info: {type: 'search', pattern: 'SC0[1-4]', path: 'src/scenes/', matches: 4}, status: 'done', took: '0.1s', out: 'sc01.tsx · sc02.tsx · sc03.tsx · sc04.tsx'},
+            {id: 'a4', role: 'tool', info: {type: 'read', path: 'docs/样式规范.md', offset: 1, limit: 80}, status: 'done', took: '0.1s'},
+            {id: 'a5', role: 'assistant', text: '分镜里 SC02 的字幕区标的是 72px，规范写的是 64px。按交代以规范为准，单独列出来。'},
+          ]},
+         {id: 'm4', role: 'assistant', text: '四个镜头都有现成组件。出静帧要逐个跑渲染，比较慢，交给一个后台子智能体去做；核数字也交出去一个，两件事并行。'},
+         {id: 'm5', role: 'tool', info: {type: 'subAgent', agentType: 'general-purpose', description: '构建 G1 打样镜头'}, status: 'done', took: '0.4s',
+          out: '已在后台启动，完成后会通知。',
+          agent: {background: true, state: 'run', startedAt: Date.now() - 192000, tokens: 48600, model: 'sonnet',
+            prompt: '按 分镜/G1.md 把 SC01–SC04 各渲一张静帧到 stills/G1/（第 2 秒那一帧，1920×1080）。SC02 的字幕区用 64px。每张渲完看一眼：字幕有没有溢出、公式有没有被裁。有问题先修组件再重渲，修了什么记下来。'},
+          substeps: [
+            {id: 'b1', role: 'assistant', text: '四个镜头逐个渲，先 SC01。'},
+            {id: 'b2', role: 'tool', kind: 'command', cmd: 'npx remotion still src/index.ts SC01 stills/G1/sc01.png --frame=60', status: 'done', took: '18s', out: 'Rendered stills/G1/sc01.png (1920×1080)'},
+            {id: 'b3', role: 'tool', kind: 'command', cmd: 'npx remotion still src/index.ts SC02 stills/G1/sc02.png --frame=60', status: 'done', took: '21s', out: 'Rendered stills/G1/sc02.png (1920×1080)'},
+            {id: 'b4', role: 'assistant', text: '**SC02** 第二行公式在 64px 的字幕区上方被裁了一截，把公式块的下边距从 48 改到 72。'},
+            {id: 'b5', role: 'tool', kind: 'edit', summary: 'src/scenes/sc02.tsx', status: 'done', took: '0.1s',
+             out: '--- a/src/scenes/sc02.tsx\n+++ b/src/scenes/sc02.tsx\n@@ -31,3 +31,3 @@\n-  const FORMULA_BOTTOM = 48;\n+  const FORMULA_BOTTOM = 72;'},
+            {id: 'b6', role: 'tool', kind: 'command', cmd: 'npx remotion still src/index.ts SC02 stills/G1/sc02.png --frame=60', status: 'done', took: '20s', out: 'Rendered stills/G1/sc02.png (1920×1080)'},
+            {id: 'b7', role: 'tool', kind: 'command', cmd: 'npx remotion still src/index.ts SC03 stills/G1/sc03.png --frame=60', status: 'run'},
+          ]},
+         {id: 'm6', role: 'tool', info: {type: 'subAgent', agentType: 'general-purpose', description: '核对讲稿里的数字出处'}, status: 'done', took: '0.3s',
+          out: '已在后台启动，完成后会通知。',
+          agent: {background: true, state: 'failed', took: '0:51', tokens: 12800, model: 'haiku', error: '有 2 处数字找不到出处：「60 fps 下每帧 16.7ms」与「误差小于 1%」',
+            prompt: '逐句看 讲稿/03.md，把出现的数字各找一个出处（docs/ 或讲稿脚注里的链接）。找不到的列出来，别自己补。'},
+          substeps: [
+            {id: 'c1', role: 'tool', info: {type: 'search', pattern: '[0-9]+(\\.[0-9]+)?\\s*(ms|fps|%)', path: '讲稿/03.md', matches: 7}, status: 'done', took: '0.1s'},
+            {id: 'c2', role: 'tool', info: {type: 'read', path: 'docs/参考资料.md'}, status: 'done', took: '0.1s'},
+            {id: 'c3', role: 'assistant', text: '7 处数字里 5 处在 docs/参考资料.md 有出处；「60 fps 下每帧 16.7ms」和「误差小于 1%」两处没有，按交代不补，列出来。'},
+          ]},
+         {id: 'm7', role: 'assistant', text: '两个子智能体在后台跑：静帧会出在 `stills/G1/`；核数字那个已经回来了，有 2 处找不到出处。输入框上方能看它们现在在做什么，点开看完整记录。'},
+       ]},
       /* 等你批准方案的一条（产品设计 §6.6「批准方案」）：会话在第五档「先给方案」里，Agent 只读、写好方案停下来。
          卡上选实施时的访问模式再点「按方案实施」，或「继续改方案」——后者结束这一轮、会话留在「先给方案」，
          页脚下面多出一行「方案没问题？按方案实施」。都走 store-agent-sim.jsx 的 answerPlan / store.jsx 的 implementPlan。 */

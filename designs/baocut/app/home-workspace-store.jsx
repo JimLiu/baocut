@@ -60,6 +60,8 @@
     const openWorkspaceFile = (id, sessionId = sid) => { show(sessionId); app.go(W.route(sessionId, {kind: 'file', id})); };
     // docs/design/artifacts §5: an Open Artifact artifact opens in an artifact tab (product card, tab restore).
     const openWorkspaceArtifact = (id, sessionId = sid) => { show(sessionId); app.go(W.route(sessionId, {kind: 'artifact', id})); };
+    // issue 149: a subagent's own record opens read-only in a 功能区 tab, keyed by the step that started it.
+    const openWorkspaceSubagent = (id, sessionId = sid) => { show(sessionId); app.go(W.route(sessionId, {kind: 'subagent', id})); };
     const openWorkspaceAttachment = file => {
       setWorkspaceAttachments(previous => ({...previous, [file.id]: file}));
       setWorkspaceFileTitle(file.id, file.name);
@@ -263,7 +265,7 @@
       workspaceWidth, workspaceDockW, resizeWorkspace, toggleWorkspace, toggleWorkspaceFull,
       webNotes, setWebNotes, openWebTabAfter,
       shareWorkspaceTab, revokeWorkspaceTab, stopAgentInTab, resumeAgentInTab, showBrowserTab,
-      selectWorkspaceTab, closeWorkspaceTab, moveWorkspaceTab, openWorkspaceFile, openWorkspaceArtifact, openWorkspaceBrowser, openMovie, openMovieBeside};
+      selectWorkspaceTab, closeWorkspaceTab, moveWorkspaceTab, openWorkspaceFile, openWorkspaceArtifact, openWorkspaceSubagent, openWorkspaceBrowser, openMovie, openMovieBeside};
   }
   Object.assign(window, {useHomeWorkspace});
 })();
