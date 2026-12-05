@@ -2,21 +2,21 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "vulkan",
-  "version": "3.21.2",
-  "build": 104,
-  "date": "2026-12-02",
-  "notes": "Bake motion graphics from the export dialog. When export is refused because code compositions are not baked or are stale, the export dialog (desktop and web review page) now offers a Bake these button with progress, Stop, and a baked, ready to export note. A new CLI command, baocut compositions bake <video> [--items a,b] [--no-wait], and a compositions_bake agent tool do the same from the command line and from agents. Bake jobs name the video in their task titles and are hidden from other submitters.\nLocal dev servers in web tabs. A desktop web tab can now open a local page (127.0.0.1 or localhost) after you allow that origin for that tab only; Stop allowing revokes it, and a newly allowed origin no longer shows the previous page. Agents still cannot use local pages.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.21.3",
+  "build": 105,
+  "date": "2026-12-05",
+  "notes": "See what Claude Code subagents are doing. A subagent step now follows the subagent's own state and expands to its task, its steps, what it is doing now and its result; a background subagent keeps its live status and timer after the turn ends. A Subagents bar above the message box lists running and recent subagents, and View opens a subagent's read-only record in the side panel.\nWhen a background subagent or command finishes after the turn has ended, the follow-up turn Claude Code starts on its own now appears in the conversation instead of being dropped.\nGenerate speech with Doubao Seed Audio 1.5 using your Volcengine Ark API key. Choose from 13 preset voices or clone a voice from 2–30 seconds of reference audio. You can adjust speed, give delivery instructions and save MP3 or WAV audio.\nChoose local speech models in the editor for speech generation, voice cloning and translated voice-over. The Translated voice-over tool also lists local models. You can download a missing model from the picker or switch to an installed one.\nBaoCut now explains when it can't use this Mac's GPU, for example in a virtual machine without graphics acceleration or when it was opened from a sandboxed app. MLX and Core ML models are marked Can't run on this Mac, are not offered for install or picked automatically, and each affected category in Settings says why, with a Check again button. Failed local-model tasks and the model check name the GPU as the cause, and suggest an API provider only in categories that have one.\nThe task list now shows the CLI label only for jobs started from the command line. Exports, model downloads and other jobs started in the app previously showed that label too.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {},
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.2-build.104/BaoCut-3.21.2-build.104-win-x64-vulkan-setup.exe",
-    "size": 251116080,
-    "sha256": "e5c2a501973624fed889aa9991727a92484c2b435ae7f46bd8fbfcdf959663aa"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.3-build.105/BaoCut-3.21.3-build.105-win-x64-vulkan-setup.exe",
+    "size": 251182165,
+    "sha256": "5153ccf48ea9a6d4a9dbb870b0c5c813d998f4607888cab9755fcdfb6597fc51"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.2-build.104/BaoCut-CLI-3.21.2-build.104-x86_64-pc-windows-msvc-vulkan.zip",
-    "size": 243772992,
-    "sha256": "f76833084444f6b36300ee11c067d39d6a3e00e24dd39839371dcf8c52a01103"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.3-build.105/BaoCut-CLI-3.21.3-build.105-x86_64-pc-windows-msvc-vulkan.zip",
+    "size": 243824115,
+    "sha256": "133d739a384854a487e1127dba110a8bbaaa106d7b070d231ec7e10c05c376c2"
   }
 }
