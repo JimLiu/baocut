@@ -9,6 +9,7 @@ export const nl: ModelsLocalMessages = { reason: { unsupported: 'Niet ondersteun
   gpuTitle: 'BaoCut kan de GPU van deze Mac niet gebruiken',
   gpuBody: (kinds) => `De ${kinds.join('- en ')}-modellen in deze categorie draaien op de GPU (Metal), dus ze kunnen nu niet draaien en worden niet automatisch gekozen. Geïnstalleerde modellen blijven staan en werken weer zodra de GPU beschikbaar is.`,
   gpuWhy: 'Veelvoorkomende oorzaken: BaoCut draait in een virtuele machine zonder GPU-versnelling, of is geopend door een app met sandboxbeperkingen. Open BaoCut rechtstreeks vanuit de map Apps en probeer het opnieuw; gebruik in een virtuele machine een model van een API-aanbieder.',
+  gpuWhyLocal: 'Veelvoorkomende oorzaken: BaoCut draait in een virtuele machine zonder GPU-versnelling, of is geopend door een app met sandboxbeperkingen. Open BaoCut rechtstreeks vanuit de map Apps en probeer het opnieuw.',
   gpuRecheck: 'Opnieuw controleren',
   gpuStill: 'De GPU is nog steeds niet bruikbaar',
   gpuBack: 'De GPU is weer beschikbaar',

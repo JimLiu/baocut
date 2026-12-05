@@ -266,7 +266,7 @@
     if (m && LM.needsGpu(m) && LM.noGpuOf(app.prefs)) {
       return <section className="vw__sec ie__tool">
         <div className="vw__sechd"><b className="grow">{m.name} 在这台 Mac 上跑不起来</b><Chip tone="negative">{LM.NO_GPU.chip}</Chip></div>
-        <span className="t-detail">它要用 GPU（MLX）跑，BaoCut 现在拿不到这台 Mac 的 GPU。{LM.NO_GPU.why}换 Real-ESRGAN 照样在这台电脑上放大。</span>
+        <span className="t-detail">它要用 GPU（MLX）跑，BaoCut 现在拿不到这台 Mac 的 GPU。{LM.gpuWhy('upscale')}换 Real-ESRGAN 照样在这台电脑上放大。</span>
         <div className="row">
           <BCAction className="viewall" onClick={() => app.go({r: 'settings', sec: 'upscale'})}>管理本地模型…</BCAction>
         </div>

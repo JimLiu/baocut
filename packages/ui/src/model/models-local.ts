@@ -8,6 +8,7 @@ import {
   type ModelLicense,
   type MusicModelInfo,
 } from '@baocut/protocol';
+import { categoryCapability } from './models-cloud.ts';
 import type { ModelCategory } from './settings-nav.ts';
 import { M } from './models-local-copy.ts';
 
@@ -210,13 +211,21 @@ export function gpuGate(bundle: ModelBundleStatus | null | undefined, name: stri
 }
 
 /**
+ * 拿不到 GPU 的常见原因与怎么办（设计稿 `NO_GPU.why` / `whyLocal`）：有 API 提供方的类（语音识别、语音合成、图像生成）才说「在虚拟机里
+ * 改用 API 提供方的模型」，只有本机模型的类（图片放大、音源分离……）不提。
+ */
+export function gpuWhy(category: ModelCategory): string {
+  return categoryCapability(category) ? M.gpuWhy : M.gpuWhyLocal;
+}
+
+/**
  * 分类顶部那张说明（设计稿 `noGpuNotice`）：这一类有拿不到 GPU 跑不了的模型包时，涉及哪几种后端（去重，按出现顺序）；没有时 null。
  */
 export function noGpuNotice(bundles: readonly ModelBundleStatus[], category: ModelCategory): { title: string; body: string; why: string } | null {
   const hit = bundles.filter((b) => bundleCategory(b) === category && gpuBlocked(b));
   if (!hit.length) return null;
   const kinds = [...new Set(hit.map((b) => BACKEND_LABEL[b.backend]))];
-  return { title: M.gpuTitle, body: M.gpuBody(kinds), why: M.gpuWhy };
+  return { title: M.gpuTitle, body: M.gpuBody(kinds), why: gpuWhy(category) };
 }
 
 /** 反复崩溃停用、或加载失败的模型包可以重新启用（`models.enable`）。它会清掉校验记录，下次加载重新校验，所以只在这时调。 */

@@ -81,9 +81,16 @@
     autoSub: '按这台电脑与任务挑；这台 Mac 的 GPU 用不了，不会选上要 GPU 的本机模型',
     title: 'BaoCut 用不了这台 Mac 的 GPU',
     why: '常见原因：BaoCut 跑在没有显卡加速的虚拟机里，或者是由带沙盒限制的程序启动的。直接从「应用程序」文件夹打开 BaoCut 再试；在虚拟机里时，改用 API 提供方的模型。',
+    /* 只有本机模型的类（图片放大、音源分离……）：没有 API 提供方可换，不提「改用 API 提供方的模型」 */
+    whyLocal: '常见原因：BaoCut 跑在没有显卡加速的虚拟机里，或者是由带沙盒限制的程序启动的。直接从「应用程序」文件夹打开 BaoCut 再试。',
     recheck: '重新检测',
     stillNone: '还是拿不到 GPU',
   };
+  /* 有 API 提供方的类（语音识别、语音合成、文本生成、图像生成）；其余类只有本机模型 */
+  const PROVIDER_CATS = {asr: true, tts: true, llm: true, image: true};
+  const hasProviders = (cat) => !!PROVIDER_CATS[cat];
+  /** 拿不到 GPU 的常见原因与怎么办：有 API 提供方的类才说改用它们 */
+  const gpuWhy = (cat) => (hasProviders(cat) ? NO_GPU.why : NO_GPU.whyLocal);
   /** 分类顶部那张说明：这一类有拿不到 GPU 跑不了的模型时才有，否则 null */
   function noGpuNotice(models, cat) {
     const hit = (models || []).filter((m) => catOf(m) === cat && gpuBlocked(m));
@@ -92,7 +99,7 @@
     return {
       title: NO_GPU.title,
       body: `这一类的 ${kinds.join('、')} 模型要用 GPU（Metal）跑，现在跑不起来，也不会被自动选上。装好的不删，GPU 能用了就照旧。`,
-      why: NO_GPU.why,
+      why: gpuWhy(cat),
       count: hit.length,
     };
   }
@@ -301,7 +308,7 @@
   const BC_LOCALMODELS = {
     CATS, DEFAULT_DESC, hasAuto, noDefault, defaultView, defaultChoices, visionDefaultName, catOf, mb, usersOf, layout, catalog, missing, ready, half, needSize, disk, compUsage,
     compAction, removal, removalBody, applyRemove, applyInstall, applyEnd, withStore, initial, licenseLines,
-    GPU_BACKENDS, NO_GPU, needsGpu, noGpuOf, withGpu, gpuBlocked, noGpuNotice,
+    GPU_BACKENDS, NO_GPU, needsGpu, noGpuOf, withGpu, gpuBlocked, noGpuNotice, hasProviders, gpuWhy,
     HF_ENDPOINT, MS_ENDPOINT, ENDPOINT_ENV, sourceOf, endpointError,
   };
   if (typeof module !== 'undefined') module.exports = BC_LOCALMODELS;

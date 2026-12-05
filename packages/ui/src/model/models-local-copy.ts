@@ -93,6 +93,9 @@ const en = {
     `The ${kinds.join(' and ')} models in this category run on the GPU (Metal), so they can't run right now and won't be picked automatically. Installed models are kept and work again once the GPU is available.`,
   gpuWhy:
     'Common causes: BaoCut is running in a virtual machine without GPU acceleration, or it was opened by an app with sandbox restrictions. Open BaoCut directly from the Applications folder and try again; in a virtual machine, use a model from an API provider instead.',
+  /** 没有 API 提供方的类（图片放大、音源分离……）用的说明：不提「改用 API 提供方」。 */
+  gpuWhyLocal:
+    'Common causes: BaoCut is running in a virtual machine without GPU acceleration, or it was opened by an app with sandbox restrictions. Open BaoCut directly from the Applications folder and try again.',
   gpuRecheck: 'Check again',
   gpuStill: "Still can't use the GPU",
   gpuBack: 'The GPU is available again',

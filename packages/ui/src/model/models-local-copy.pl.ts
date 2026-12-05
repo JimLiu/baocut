@@ -46,6 +46,7 @@ export const pl: ModelsLocalMessages = {
   gpuTitle: 'BaoCut nie może użyć GPU tego Maca',
   gpuBody: (kinds) => `Modele ${kinds.join(' i ')} w tej kategorii działają na GPU (Metal), więc teraz nie mogą działać i nie są wybierane automatycznie. Zainstalowane modele zostają i znów zadziałają, gdy GPU będzie dostępne.`,
   gpuWhy: 'Częste przyczyny: BaoCut działa w maszynie wirtualnej bez akceleracji GPU albo został otwarty przez aplikację z ograniczeniami piaskownicy. Otwórz BaoCut bezpośrednio z folderu Aplikacje i spróbuj ponownie; w maszynie wirtualnej użyj modelu dostawcy API.',
+  gpuWhyLocal: 'Częste przyczyny: BaoCut działa w maszynie wirtualnej bez akceleracji GPU albo został otwarty przez aplikację z ograniczeniami piaskownicy. Otwórz BaoCut bezpośrednio z folderu Aplikacje i spróbuj ponownie.',
   gpuRecheck: 'Sprawdź ponownie',
   gpuStill: 'GPU nadal jest niedostępne',
   gpuBack: 'GPU znów jest dostępne',

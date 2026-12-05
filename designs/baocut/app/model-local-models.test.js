@@ -315,6 +315,11 @@ test('拿不到 GPU：默认候选与公共组件补齐都跳过跑不了的模�
   assert.match(n.body, /MLX、Core ML 模型要用 GPU（Metal）跑/);
   assert.equal(n.count, 6);
   assert.match(L.noGpuNotice(ms, 'upscale').body, /这一类的 MLX 模型/);
+  // 有 API 提供方的类才说改用它们；图片放大、音源分离只有本机模型，不提
+  assert.match(n.why, /改用 API 提供方的模型/);
+  assert.doesNotMatch(L.noGpuNotice(ms, 'upscale').why, /API 提供方/);
+  assert.doesNotMatch(L.noGpuNotice(ms, 'sep').why, /API 提供方/);
+  assert.match(L.noGpuNotice(ms, 'upscale').why, /打开 BaoCut 再试。$/);
   assert.equal(L.noGpuNotice(ms, 'tts'), null);
   assert.equal(L.noGpuNotice(M, 'asr'), null);
 });

@@ -46,6 +46,7 @@ export const ko: ModelsLocalMessages = {
   gpuTitle: 'BaoCut이 이 Mac의 GPU를 사용할 수 없습니다',
   gpuBody: (kinds) => `이 범주의 ${kinds.join(', ')} 모델은 GPU(Metal)에서 실행되므로 지금은 실행할 수 없고 자동으로 선택되지도 않습니다. 설치된 모델은 삭제되지 않으며 GPU를 사용할 수 있게 되면 다시 작동합니다.`,
   gpuWhy: '흔한 원인: BaoCut이 GPU 가속이 없는 가상 머신에서 실행 중이거나, 샌드박스 제한이 있는 앱에서 실행되었습니다. 응용 프로그램 폴더에서 BaoCut을 직접 열어 다시 시도하세요. 가상 머신에서는 API 공급자의 모델을 사용하세요.',
+  gpuWhyLocal: '흔한 원인: BaoCut이 GPU 가속이 없는 가상 머신에서 실행 중이거나, 샌드박스 제한이 있는 앱에서 실행되었습니다. 응용 프로그램 폴더에서 BaoCut을 직접 열어 다시 시도하세요.',
   gpuRecheck: '다시 확인',
   gpuStill: '여전히 GPU를 사용할 수 없습니다',
   gpuBack: '이제 GPU를 사용할 수 있습니다',

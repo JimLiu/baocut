@@ -11,6 +11,7 @@ reason: { unsupported: 'Bu bilgisayarda desteklenmiyor', resource: 'Kapatıldı'
   gpuTitle: 'BaoCut bu Mac\'in GPU\'sunu kullanamıyor',
   gpuBody: (kinds) => `Bu kategorideki ${kinds.join(' ve ')} modelleri GPU (Metal) üzerinde çalışır; bu yüzden şu anda çalışamaz ve otomatik olarak seçilmez. Yüklü modeller silinmez ve GPU kullanılabilir olduğunda yeniden çalışır.`,
   gpuWhy: 'Yaygın nedenler: BaoCut GPU hızlandırması olmayan bir sanal makinede çalışıyor ya da sandbox kısıtlamaları olan bir uygulama tarafından açıldı. BaoCut\'u doğrudan Uygulamalar klasöründen açıp yeniden deneyin; sanal makinedeyseniz bir API sağlayıcısının modelini kullanın.',
+  gpuWhyLocal: 'Yaygın nedenler: BaoCut GPU hızlandırması olmayan bir sanal makinede çalışıyor ya da sandbox kısıtlamaları olan bir uygulama tarafından açıldı. BaoCut\'u doğrudan Uygulamalar klasöründen açıp yeniden deneyin.',
   gpuRecheck: 'Yeniden denetle',
   gpuStill: 'GPU hâlâ kullanılamıyor',
   gpuBack: 'GPU yeniden kullanılabilir',

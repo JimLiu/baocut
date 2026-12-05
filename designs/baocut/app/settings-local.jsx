@@ -301,7 +301,7 @@
   }
 
   /* 拿不到 GPU 时分类顶部的说明（BC_LOCALMODELS.noGpuNotice）：为什么、怎么办；「重新检测」= 重启 Model Worker 再握手一次。
-     有 API 提供方的类（语音识别、图像生成）多一个去 API 提供方页的入口。 */
+     有 API 提供方的类才说改用它们（LM.gpuWhy），并多一个去 API 提供方页的入口；图片放大、音源分离这类只有本机模型的都不提。 */
   function NoGpuNotice({models, cat}) {
     const app = useApp();
     const R = window.RSP;
@@ -323,7 +323,7 @@
         <span className="lmgpu__p">{n.body}</span>
         <span className="lmgpu__p">{n.why}</span>
         <span className="lmgpu__acts">
-          {cat === 'asr' || cat === 'image'
+          {LM.hasProviders(cat)
             ? <Btn size="s" variant="quiet" onClick={() => app.go({r: 'settings', sec: 'providers'})}>管理 API 提供方</Btn> : null}
           <Btn size="s" variant="secondary" disabled={busy} onClick={recheck}>{busy ? '正在检测…' : LM.NO_GPU.recheck}</Btn>
         </span>

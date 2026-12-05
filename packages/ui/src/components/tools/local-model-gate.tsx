@@ -4,8 +4,7 @@ import { Button, ProgressBar, Text } from '@react-spectrum/s2';
 import Download from '@react-spectrum/s2/icons/Download';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { downloadView, inlineInstallMode } from '../../model/models-install.ts';
-import { gpuGate } from '../../model/models-local.ts';
-import { M as LOCAL_M } from '../../model/models-local-copy.ts';
+import { gpuGate, gpuWhy } from '../../model/models-local.ts';
 import type { ModelCategory } from '../../model/settings-nav.ts';
 import { localNotDownloaded } from '../../model/tools-image.ts';
 import type { ToolModelOption } from '../../model/tools-models.ts';
@@ -126,7 +125,7 @@ export function NoGpuGate({
       body={
         <>
           <span className={para}>{gate.body}</span>
-          <span className={paraNext}>{LOCAL_M.gpuWhy}</span>
+          <span className={paraNext}>{gpuWhy(category)}</span>
           {more ? <span className={paraNext}>{more}</span> : null}
         </>
       }

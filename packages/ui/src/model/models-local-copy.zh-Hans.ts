@@ -46,6 +46,7 @@ export const zhHans: ModelsLocalMessages = {
   gpuTitle: 'BaoCut 用不了这台 Mac 的 GPU',
   gpuBody: (kinds) => `这一类的 ${kinds.join('、')} 模型要用 GPU（Metal）跑，现在跑不起来，也不会被自动选上。装好的不删，GPU 能用了就照旧。`,
   gpuWhy: '常见原因：BaoCut 跑在没有显卡加速的虚拟机里，或者是由带沙盒限制的程序启动的。直接从「应用程序」文件夹打开 BaoCut 再试；在虚拟机里时，改用 API 提供方的模型。',
+  gpuWhyLocal: '常见原因：BaoCut 跑在没有显卡加速的虚拟机里，或者是由带沙盒限制的程序启动的。直接从「应用程序」文件夹打开 BaoCut 再试。',
   gpuRecheck: '重新检测',
   gpuStill: '还是拿不到 GPU',
   gpuBack: 'GPU 能用了',

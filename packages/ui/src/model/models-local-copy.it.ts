@@ -46,6 +46,7 @@ export const it: ModelsLocalMessages = {
   gpuTitle: 'BaoCut non può usare la GPU di questo Mac',
   gpuBody: (kinds) => `I modelli ${kinds.join(' e ')} di questa categoria funzionano sulla GPU (Metal), quindi ora non possono funzionare e non vengono scelti automaticamente. I modelli installati restano e tornano a funzionare quando la GPU è disponibile.`,
   gpuWhy: 'Cause comuni: BaoCut è in esecuzione in una macchina virtuale senza accelerazione GPU, oppure è stato aperto da un’app con restrizioni sandbox. Apri BaoCut direttamente dalla cartella Applicazioni e riprova; in una macchina virtuale, usa invece un modello di un provider API.',
+  gpuWhyLocal: 'Cause comuni: BaoCut è in esecuzione in una macchina virtuale senza accelerazione GPU, oppure è stato aperto da un’app con restrizioni sandbox. Apri BaoCut direttamente dalla cartella Applicazioni e riprova.',
   gpuRecheck: 'Controlla di nuovo',
   gpuStill: 'La GPU non è ancora utilizzabile',
   gpuBack: 'La GPU è di nuovo disponibile',

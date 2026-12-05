@@ -11,6 +11,7 @@ reason: { unsupported: 'Không hỗ trợ trên máy tính này', resource: 'Đ�
   gpuTitle: 'BaoCut không dùng được GPU của máy Mac này',
   gpuBody: (kinds) => `Các mô hình ${kinds.join(' và ')} trong mục này chạy trên GPU (Metal), nên hiện không chạy được và sẽ không được tự động chọn. Mô hình đã cài vẫn được giữ và sẽ chạy lại khi GPU dùng được.`,
   gpuWhy: 'Nguyên nhân thường gặp: BaoCut đang chạy trong máy ảo không có tăng tốc GPU, hoặc được mở bởi một ứng dụng bị giới hạn sandbox. Hãy mở BaoCut trực tiếp từ thư mục Ứng dụng rồi thử lại; nếu đang ở trong máy ảo, hãy dùng mô hình của nhà cung cấp API.',
+  gpuWhyLocal: 'Nguyên nhân thường gặp: BaoCut đang chạy trong máy ảo không có tăng tốc GPU, hoặc được mở bởi một ứng dụng bị giới hạn sandbox. Hãy mở BaoCut trực tiếp từ thư mục Ứng dụng rồi thử lại.',
   gpuRecheck: 'Kiểm tra lại',
   gpuStill: 'Vẫn chưa dùng được GPU',
   gpuBack: 'GPU đã dùng được trở lại',

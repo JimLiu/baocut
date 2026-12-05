@@ -8,6 +8,7 @@ import {
   gpuBlocked,
   gpuGate,
   gpuLine,
+  gpuWhy,
   componentDesc,
   componentLabel,
   componentSource,
@@ -228,6 +229,17 @@ describe('拿不到这台 Mac 的 GPU（GitHub issue 148）', () => {
     expect(notice?.body).toContain('MLX、Core ML');
     expect(notice?.why).toContain('虚拟机');
     expect(noGpuNotice(bundles, 'sep')).toBeNull();
+  });
+
+  it('常见原因：有 API 提供方的类才说改用 API 提供方的模型，只有本机模型的类不提', () => {
+    expect(gpuWhy('asr')).toBe(
+      '常见原因：BaoCut 跑在没有显卡加速的虚拟机里，或者是由带沙盒限制的程序启动的。直接从「应用程序」文件夹打开 BaoCut 再试；在虚拟机里时，改用 API 提供方的模型。',
+    );
+    expect(gpuWhy('image')).toContain('API 提供方');
+    for (const category of ['upscale', 'sep'] as const) {
+      expect(gpuWhy(category)).toBe('常见原因：BaoCut 跑在没有显卡加速的虚拟机里，或者是由带沙盒限制的程序启动的。直接从「应用程序」文件夹打开 BaoCut 再试。');
+    }
+    expect(noGpuNotice([bundle(SEP, { capability: 'separate', ...noGpu })], 'sep')?.why).not.toContain('API 提供方');
   });
 
   it('工具页的门卡：被挡的才有', () => {

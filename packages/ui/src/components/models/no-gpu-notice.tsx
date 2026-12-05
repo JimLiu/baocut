@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MODEL_BACKEND_NO_METAL_DEVICE } from '@baocut/protocol';
 import { ActionButton, Button, Content, Heading, InlineAlert, Text, ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { categoryCapability } from '../../model/models-cloud.ts';
 import { M } from '../../model/models-local-copy.ts';
 import { noGpuNotice } from '../../model/models-local.ts';
 import type { ModelCategory } from '../../model/settings-nav.ts';
@@ -15,13 +16,11 @@ const para = style({ display: 'block', margin: 0 });
 const paraNext = style({ display: 'block', marginTop: 8, marginBottom: 0 });
 const actions = style({ display: 'flex', justifyContent: 'end', flexWrap: 'wrap', gap: 8, marginTop: 12 });
 
-/** 有 API 提供方能替上的类（设计稿 settings-local.jsx `NoGpuNotice`）：多一个去 API 提供方页的入口。 */
-const CLOUD_CATEGORIES: readonly ModelCategory[] = ['asr', 'image'];
-
 /**
  * 拿不到这台 Mac 的 GPU 时本机模型页顶部的说明（设计稿 settings-local.jsx `NoGpuNotice`，GitHub issue 148）：这一类有 Model Worker
- * 握手报 `no-metal-device` 的模型包才画。说为什么、怎么办；「重新检测」起一个只握手的 Model Worker（`models.probeWorker`），GPU 回来了
- * 模型包就恢复。浏览器里置灰（`models.probeWorker` 不在 Web 白名单里），去 API 提供方页照常。
+ * 握手报 `no-metal-device` 的模型包才画。说为什么、怎么办；有 API 提供方的类才提改用它们，并多一个去 API 提供方页的入口。
+ * 「重新检测」起一个只握手的 Model Worker（`models.probeWorker`），GPU 回来了模型包就恢复。浏览器里置灰（`models.probeWorker`
+ * 不在 Web 白名单里），去 API 提供方页照常。
  */
 export function NoGpuNotice({ category }: { category: ModelCategory }) {
   const runtime = useRuntime();
@@ -53,7 +52,7 @@ export function NoGpuNotice({ category }: { category: ModelCategory }) {
         <span className={para}>{notice.body}</span>
         <span className={paraNext}>{notice.why}</span>
         <span className={actions}>
-          {CLOUD_CATEGORIES.includes(category) ? (
+          {categoryCapability(category) ? (
             <ActionButton isQuiet size="S" onPress={() => go({ tab: 'settings', section: 'providers' })}>
               <Text>{CAP_PROVIDERS_COPY.manage}</Text>
             </ActionButton>
