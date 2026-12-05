@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 global.window = {};
 require('./model-task-facts.js');
+require('./model-local-models.js');  // loadFailure 按 BC_LOCALMODELS.hasProviders 分有没有 API 提供方
 const F = global.window.BC_TASK_FACTS;
 
 const keynote = () => ({
@@ -262,6 +263,10 @@ test('本机模型没跑起来：缺文件才补装组件，跑不了或内存�
   const noGpu = F.loadFailure(tr({errorReason: 'unsupported', errorDetail: 'backend-unavailable', errorBackendReason: 'no-metal-device'}), catOf);
   assert.deepStrictEqual([noGpu.label, noGpu.go], ['去设置 API 提供方', models], '拿不到 GPU：换本机模型没用，改用 API 提供方');
   assert.ok(/GPU/.test(noGpu.body));
+  const musicGpu = F.loadFailure(tr({kind: 'music', model: 'yue2', errorReason: 'unsupported', errorBackendReason: 'no-metal-device'}), () => 'music');
+  assert.deepStrictEqual([musicGpu.label, musicGpu.go], ['去看本机模型', {r: 'settings', sec: 'local', tab: 'music'}],
+    '只有本机模型的类：没有 API 提供方可换，不提它');
+  assert.ok(/GPU/.test(musicGpu.body) && !/API 提供方/.test(musicGpu.body));
   assert.ok(/重新启用/.test(F.loadFailure(tr({errorReason: 'resource'}), catOf).body));
   const crashed = F.loadFailure(tr({errorCode: 'MODEL_WORKER_CRASHED'}), catOf);
   assert.deepStrictEqual([crashed.label, crashed.go], ['去选默认模型', models]);

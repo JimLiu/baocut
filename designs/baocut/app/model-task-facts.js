@@ -286,6 +286,7 @@
     config: '这是配置问题，重试同一条链路不会好。先补上缺的组件，再跑一次。',
     unsupported: '这台电脑或当前版本的 BaoCut 跑不了这个模型。换一个模型，再跑一次。',
     noGpu: 'BaoCut 用不了这台 Mac 的 GPU，本机模型跑不起来。多半是在没有图形加速的虚拟机里，或 BaoCut 是从带沙箱的应用里启动的。直接打开 BaoCut，或改用 API 提供方。',
+    noGpuLocal: 'BaoCut 用不了这台 Mac 的 GPU，本机模型跑不起来。多半是在没有图形加速的虚拟机里，或 BaoCut 是从带沙箱的应用里启动的。直接打开 BaoCut。',
     resource: '这个模型内存不够，或者一直中途停下。关掉其他应用或换个更小的模型；如果模型被停用了，先重新启用。',
     worker: 'BaoCut 的 Model Worker 缺失或和当前应用版本不匹配，补装模型组件解决不了。更新或重新安装 BaoCut，再跑一次。',
   };
@@ -295,7 +296,8 @@
       跑不了、内存不够或被停用，去本地模型那一类换模型（被停用的在那里重新启用）；Model Worker 找不到、起不来、握手出错、
       合同版本不符，补组件没用，去「关于」检查更新。Model Worker 拿不到这台 Mac 的 GPU（`errorBackendReason`，即
       `details.backendReason` 为 `no-metal-device`：没有 GPU 的虚拟机、继承了沙箱的进程，GitHub issue 148）换哪个本机模型都一样，
-      去那一类改用 API 提供方。推理进程自动重试一次后仍崩溃，按内存不够写。
+      去那一类改用 API 提供方；只有本机模型的类（如音乐，`BC_LOCALMODELS.hasProviders`）没有 API 提供方可换，
+      去那一类看说明、不提 API 提供方。推理进程自动重试一次后仍崩溃，按内存不够写。
       握手超时不到这里：实现按崩溃自动重试。别的任务、取消的、没失败的 null（走通用失败卡）。 */
   function loadFailure(t, catOf) {
     if (!t || t.status !== 'error' || t.canceled) return null;
@@ -309,7 +311,12 @@
     if (reason === 'worker-missing' || reason === 'error' || detail === 'hello-failed' || detail === 'CONTRACT_MISMATCH') {
       return {body: LOAD_BODY.worker, label: '去检查更新', go: {r: 'settings', sec: 'about'}};
     }
-    if (t.errorBackendReason === 'no-metal-device') return {body: LOAD_BODY.noGpu, label: '去设置 API 提供方', go: models};
+    if (t.errorBackendReason === 'no-metal-device') {
+      const L = window.BC_LOCALMODELS;
+      return tab && L && !L.hasProviders(tab)
+        ? {body: LOAD_BODY.noGpuLocal, label: '去看本机模型', go: models}
+        : {body: LOAD_BODY.noGpu, label: '去设置 API 提供方', go: models};
+    }
     if (reason === 'unsupported') return {body: LOAD_BODY.unsupported, label: '去选默认模型', go: models};
     if (reason === 'resource') return {body: LOAD_BODY.resource, label: '去选默认模型', go: models};
     return {body: LOAD_BODY.config, label: '去补装组件', go: models};
