@@ -209,8 +209,11 @@ interface LiveQuery {
 
 interface Turn {
   id: string;
-  message: SDKUserMessage;
+  /** 起这一轮的用户消息；Claude 自己起的一轮（`selfStarted`）没有。 */
+  message: SDKUserMessage | null;
   settings: TurnSettings;
+  /** Claude 自己起的一轮：交到后台的事做完之后它接着说（`#selfStart`）。 */
+  selfStarted: boolean;
   mapper: ClaudeItemMapper;
   /** 已请求中断（用户停止、或审批被 cancel）：结果到达时记为 interrupted。 */
   interrupting: boolean;
@@ -264,6 +267,12 @@ export class ClaudeSession implements AgentSession {
   #sessionId: string | null;
   #turn: Turn | null = null;
   #closed = false;
+  /** 上一轮的设置：Claude 自己起的一轮沿用。 */
+  #settings: TurnSettings | null = null;
+  /** 主智能体走过的步骤在哪一轮（tool_use_id → turnId）：自己起的一轮报「做完的是哪一步」时查。换进程时清掉。 */
+  readonly #steps = new Map<string, string>();
+  /** 回合之外最近一次做完的后台任务（它的 tool_use_id）：Claude 接着会自己起一轮。 */
+  #notified: string | null = null;
 
   constructor(
     install: ClaudeInstall,
@@ -288,17 +297,29 @@ export class ClaudeSession implements AgentSession {
 
   async startTurn(input: AgentInput, settings: TurnSettings): Promise<{ turnId: string }> {
     if (this.#closed) throw new Error(String(DriversCommon.sessionClosed({ name: 'Claude' })));
-    if (this.#turn) throw new Error(String(DriversCommon.turnInProgress()));
+    if (this.#turn && !joinable(this.#turn)) throw new Error(String(DriversCommon.turnInProgress()));
     const message = await toClaudeUserMessage(input);
     // 读图片的时候会话可能已经关了：关了就不再起 Query，免得留下没人管的 claude 进程。
     if (this.#closed) throw new Error(String(DriversCommon.sessionClosed({ name: 'Claude' })));
-    if (this.#turn) throw new Error(String(DriversCommon.turnInProgress()));
+    const running = this.#turn;
+    if (running) {
+      if (!joinable(running) || !this.#live) throw new Error(String(DriversCommon.turnInProgress()));
+      // Claude 自己起的那一轮正好在跑（Harness 起回合的那一刻它刚开始）：这句话插进去，算在那一轮里（driver.ts 的约定）。
+      message.priority = 'next';
+      running.steers.push(message.uuid!);
+      this.#live.input.push(message);
+      return { turnId: running.id };
+    }
     const live = await this.#prepare(settings);
     const turnId = newId('turn');
+    this.#settings = settings;
+    // 这之前回合之外做完的后台任务，Claude 会收进这一轮，不再自己另起。
+    this.#notified = null;
     this.#turn = {
       id: turnId,
       message,
       settings,
+      selfStarted: false,
       mapper: new ClaudeItemMapper(turnId, Date.now, this.#options.cwd),
       interrupting: false,
       errorCode: null,
@@ -528,8 +549,10 @@ export class ClaudeSession implements AgentSession {
   /** 让后续消息不再进这个 Query，结束它的输入并关掉进程。 */
   #retire(live: LiveQuery): void {
     live.retired = true;
-    // 进程一关，里面的子智能体（含后台的）随之结束。
+    // 进程一关，里面的子智能体（含后台的）随之结束，后台任务也不会再报做完。
     this.#subagents.reset();
+    this.#steps.clear();
+    this.#notified = null;
     live.input.end();
     try {
       live.query.close();
@@ -657,6 +680,8 @@ export class ClaudeSession implements AgentSession {
       } else if (message.subtype === 'background_tasks_changed') {
         live.background = message.tasks.filter((task) => !task.ambient).length;
       } else if (isTaskMessage(message)) {
+        // 回合之外做完的后台任务（后台子智能体、后台命令）：Claude 接着会自己起一轮，记下是哪一步。
+        if (message.subtype === 'task_notification' && !this.#turn && message.tool_use_id) this.#notified = message.tool_use_id;
         this.#subagents.system(message);
       } else if (message.subtype === 'compact_boundary') {
         // 自动压缩与手动 `/compact` 都发这一条（SDKCompactBoundaryMessage）。
@@ -674,7 +699,7 @@ export class ClaudeSession implements AgentSession {
       }
       return;
     }
-    const turn = this.#turn;
+    const turn = this.#turn ?? (startsOwnTurn(message) ? this.#selfStart() : null);
     if (!turn) {
       this.#log.debug('Ignoring Claude message outside a turn', { type: message.type });
       return;
@@ -688,7 +713,12 @@ export class ClaudeSession implements AgentSession {
       turn.errorText ??= assistantText(message.message.content as unknown) || message.error;
     }
     const events = turn.mapper.map(message);
-    for (const event of events) this.#emit(event);
+    for (const event of events) {
+      if ((event.type === 'item.started' || event.type === 'item.completed') && event.item.kind === 'tool-call' && !event.item.parentId) {
+        this.#steps.set(event.item.id, turn.id);
+      }
+      this.#emit(event);
+    }
     this.#subagents.observe(turn.id, events);
     const todo = this.#todos.observe(message);
     if (todo) this.#emit({ type: 'todo.updated', turnId: turn.id, items: todo });
@@ -717,6 +747,36 @@ export class ClaudeSession implements AgentSession {
     this.#emit({ type: 'turn.completed', turnId: turn.id, outcome, error: textOf(error), ...refField('errorRef', error), errorCode });
   }
 
+  /**
+   * Claude 自己起了一轮（架构设计 §3.1「智能体自己接着做」）：交到后台的事做完之后，CLI 不等输入就接着跑一轮，回合之外来了主智能体的
+   * 输出。按一个回合照常映射，`turn.started` 带上 `selfStarted` 与做完的那一步，由 Harness 决定记到哪个任务上，或者打断它。
+   * 这一轮没有用户消息，恢复失败时没有可以重发的（`retriedFresh`）。还没跑过回合（没有设置）时不会发生：Query 在第一轮才起。
+   */
+  #selfStart(): Turn | null {
+    const settings = this.#settings;
+    if (!settings) return null;
+    const turnId = newId('turn');
+    const notified = this.#notified;
+    this.#notified = null;
+    const stepTurn = notified ? this.#steps.get(notified) : undefined;
+    const after = notified && stepTurn ? { turnId: stepTurn, itemId: notified } : null;
+    this.#turn = {
+      id: turnId,
+      message: null,
+      settings,
+      selfStarted: true,
+      mapper: new ClaudeItemMapper(turnId, Date.now, this.#options.cwd),
+      interrupting: false,
+      errorCode: null,
+      errorText: null,
+      steers: [],
+      retriedFresh: true,
+    };
+    this.#log.info('Claude started a turn on its own', { turnId, after: notified });
+    this.#emit({ type: 'turn.started', turnId, selfStarted: { after } });
+    return this.#turn;
+  }
+
   /** 原生会话恢复不了：丢掉句柄，在新会话里重发这一轮，并如实告知（架构设计 §2.5）。 */
   async #retryFresh(turn: Turn, reason: string): Promise<void> {
     this.#log.warn('Claude session resume failed; starting a new one', { error: reason });
@@ -731,7 +791,7 @@ export class ClaudeSession implements AgentSession {
     try {
       const live = this.#start(turn.settings, this.#effort(turn.settings.effort));
       await this.#reconcile(live, turn.settings);
-      if (this.#turn === turn) live.input.push(turn.message);
+      if (this.#turn === turn && turn.message) live.input.push(turn.message);
     } catch (error) {
       if (this.#turn !== turn) return;
       this.#turn = null;
@@ -916,6 +976,16 @@ export function approvalRequest(
 }
 
 const TASK_SUBTYPES = new Set(['task_started', 'task_updated', 'task_progress', 'task_notification']);
+
+/** 回合之外来了主智能体自己的输出（不是子智能体转来的帧）：Claude Code 自己起了一轮。 */
+function startsOwnTurn(message: SDKMessage): boolean {
+  return (message.type === 'assistant' || message.type === 'stream_event') && !message.parent_tool_use_id;
+}
+
+/** 新来的回合能并进去的那一轮：Claude 自己起的、没在停的。 */
+function joinable(turn: Turn): boolean {
+  return turn.selfStarted && !turn.interrupting;
+}
 
 /** 后台任务的系统消息（子智能体、后台命令、工作流都发）：交给 ClaudeSubagents 挑子智能体的。 */
 function isTaskMessage(

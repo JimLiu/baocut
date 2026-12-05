@@ -228,6 +228,10 @@ export interface ApprovalResponse {
 export interface AgentSession {
   readonly id: Id;
   readonly capabilities: DriverProbe['capabilities'];
+  /**
+   * 起一个回合。智能体自己起的一轮（`turn.started` 的 `selfStarted`）正在跑时，能做到的 Driver 把这句话插进那一轮，返回它的
+   * `turnId`（Harness 起回合的那一刻它刚好开始）；做不到的照常报「回合进行中」。
+   */
   startTurn(input: AgentInput, settings: TurnSettings): Promise<{ turnId: string }>;
   steer?(turnId: string, input: AgentInput): Promise<'accepted' | 'unavailable'>;
   interrupt(turnId: string): Promise<InterruptReceipt>;
@@ -266,7 +270,15 @@ export type AgentItem =
 export type TurnOutcome = 'completed' | 'interrupted' | 'failed';
 
 export type AgentEvent =
-  | { type: 'turn.started'; turnId: string }
+  | {
+      type: 'turn.started';
+      turnId: string;
+      /**
+       * 智能体自己起的这一轮，不是应 `startTurn` 起的（架构设计 §3.1「智能体自己接着做」）：Claude Code 在交到后台的事（后台子智能体、
+       * 后台命令）做完之后自己起一轮，接着说。`after` 是做完的那一步（起它的回合与条目 id），Driver 认不出时为 null。
+       */
+      selfStarted?: { after: { turnId: string; itemId: string } | null };
+    }
   | {
       type: 'turn.completed';
       turnId: string;

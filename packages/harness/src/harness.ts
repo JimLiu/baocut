@@ -131,7 +131,17 @@ import type {
   TurnSettings,
 } from './driver.ts';
 import type { Logger } from './logger.ts';
-import { addNotice, finishTask, projectAgentEvent, refreshActivity, reopenTask, stopSubagents, type RunContext } from './projector.ts';
+import {
+  addNotice,
+  finishTask,
+  latestTaskId,
+  projectAgentEvent,
+  refreshActivity,
+  reopenTask,
+  stepTaskId,
+  stopSubagents,
+  type RunContext,
+} from './projector.ts';
 import { TopicLog, type TopicSubscription } from './topic-log.ts';
 import { NO_TASK_BUDGET, assertAgentPatch, buildContract, carriedInput, reviseContract, type TaskBudgetPort } from './task-contracts.ts';
 import { containsVideo, firstVideoName, isInside, moveEntries, moveInto, removeIfEmpty, reusableProjectDir } from './scratch.ts';
@@ -412,6 +422,10 @@ export class Harness {
   readonly #attachments: HarnessAttachments | null;
   readonly #states = new Map<Id, ConversationState>();
   readonly #runs = new Map<Id, ActiveRun>();
+  /**
+   * 没接的、智能体自己起的回合（`#adoptSelfStarted`）：会话 → turnId。已经打断，到它结束为止它的事件不进会话。
+   */
+  readonly #refusedTurns = new Map<Id, Set<string>>();
   readonly #commands = new Map<string, Id>();
   /** 会话审批 → 统一审批号：键是 `<会话>/<条目里的审批号>`。 */
   readonly #approvalKeys = new Map<string, Id>();
@@ -2205,6 +2219,12 @@ export class Harness {
 
   /** 重新打开一个已完成的任务（回到 `running`，还是同一个任务）并起一个回合，交给它 `text`。调用方先过 `#wakeMode`。 */
   #wakeTask(state: ConversationState, taskId: Id, mode: AgentMode, attended: boolean, text: string): void {
+    const run = this.#reopenRun(state, taskId, mode, attended, null);
+    void this.#startRun(state, run, { text });
+  }
+
+  /** 重新打开一个已完成的任务，在它上面开一次执行（`turnId` 是已经在跑的回合，没有时由调用方起）。 */
+  #reopenRun(state: ConversationState, taskId: Id, mode: AgentMode, attended: boolean, turnId: string | null): ActiveRun {
     const conversation = state.conversation;
     reopenTask(state, taskId);
     this.#cancelIdle(state.id);
@@ -2212,7 +2232,7 @@ export class Harness {
     const run: ActiveRun = {
       taskId,
       runGeneration: ++this.#runGeneration,
-      turnId: null,
+      turnId,
       stopRequested: false,
       mode,
       sessionAllowed: new Set(),
@@ -2228,7 +2248,53 @@ export class Harness {
     };
     this.#runs.set(state.id, run);
     this.#emitRun({ type: 'started', conversationId: state.id, taskId, origin: run.origin, attended: run.attended });
-    void this.#startRun(state, run, { text });
+    return run;
+  }
+
+  /**
+   * 智能体自己起的一轮（`turn.started` 的 `selfStarted`，架构设计 §3.1「智能体自己接着做」），会话此刻空闲：重新打开做完的那一步所在的
+   * 任务（Driver 认不出那一步时取最近的任务），把这一轮记在它上面，照常有停止、审批与结束，不另起回合（它已经在原生侧跑了）。
+   * 那个任务不是正常完成的（用户停了它、失败了），或会话此刻不能起回合（归档、Driver 不能用、访问模式不支持……）时不接：打断这一轮，
+   * 到它结束为止它的事件不进会话。和后台 Job 叫醒任务（§7.2）同一套规则，只是不过叫醒闸门：这一轮已经在跑了。
+   */
+  #adoptSelfStarted(
+    state: ConversationState,
+    session: AgentSession,
+    event: Extract<AgentEvent, { type: 'turn.started' }>,
+  ): ActiveRun | null {
+    const after = event.selfStarted?.after ?? null;
+    const taskId = (after ? stepTaskId(state, after.turnId, after.itemId) : null) ?? latestTaskId(state);
+    const task = taskId ? state.item(taskId) : undefined;
+    const why = 'a turn the agent started on its own';
+    const autonomy = taskId && task?.kind === 'task' && task.status === 'completed' ? this.#wakeMode(state, why) : null;
+    const bot = isBotRole(state.conversation);
+    if (!taskId || !autonomy || (bot && this.#approvalsSupported(state.conversation.driverId) !== true)) {
+      this.#log.info('Not taking a turn the agent started on its own; interrupting it', {
+        conversationId: state.id,
+        turnId: event.turnId,
+        taskStatus: task?.kind === 'task' ? task.status : null,
+      });
+      const refused = this.#refusedTurns.get(state.id) ?? new Set<string>();
+      refused.add(event.turnId);
+      this.#refusedTurns.set(state.id, refused);
+      void session.interrupt(event.turnId).catch((error: unknown) =>
+        this.#log.warn('Failed to interrupt a turn the agent started on its own', { conversationId: state.id, error: String(error) }),
+      );
+      return null;
+    }
+    this.#log.info('The agent started a turn on its own; reopening its task', { conversationId: state.id, turnId: event.turnId, taskId });
+    return this.#reopenRun(state, taskId, bot ? unattendedMode(autonomy.mode) : autonomy.mode, !bot, event.turnId);
+  }
+
+  /** 这个事件属于没接的、智能体自己起的回合：不进会话。它结束时把它忘掉。 */
+  #refused(conversationId: Id, event: AgentEvent): boolean {
+    const refused = this.#refusedTurns.get(conversationId);
+    if (!refused || !('turnId' in event) || !event.turnId || !refused.has(event.turnId)) return false;
+    if (event.type === 'turn.completed') {
+      refused.delete(event.turnId);
+      if (!refused.size) this.#refusedTurns.delete(conversationId);
+    }
+    return true;
   }
 
   /**
@@ -3780,7 +3846,13 @@ export class Harness {
   #onAgentEvent(conversationId: Id, session: AgentSession, event: AgentEvent): void {
     const state = this.#states.get(conversationId);
     if (!state) return;
-    const run = this.#runs.get(conversationId) ?? null;
+    let run = this.#runs.get(conversationId) ?? null;
+    // 智能体自己起的一轮：空闲时接到一个任务上；Harness 正要起回合时（还没有 turnId）就是这一轮，投影照常记下 turnId。
+    if (event.type === 'turn.started' && event.selfStarted && !run) {
+      run = this.#adoptSelfStarted(state, session, event);
+      if (!run) return;
+    }
+    if (this.#refused(conversationId, event)) return;
     if (event.type === 'approval.requested' && run && !run.stopRequested) {
       this.#onDriverApproval(state, session, run, event);
       return;
@@ -3812,6 +3884,7 @@ export class Harness {
         return;
       case 'session-exited':
         this.#agents.forget(conversationId, session);
+        this.#refusedTurns.delete(conversationId);
         // 后台子智能体跑在原生进程里，进程退出就跟着结束，不会再报（§3.1「子智能体」）。
         stopSubagents(state);
         if (run) {

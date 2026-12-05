@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId, type DriverProbe, type Id, type TaskContractInput, type TimelineItem } from '@baocut/protocol';
 import { ConversationStore, ProjectStore, resolveRuntimeHome, type RuntimeHome } from '@baocut/runtime-storage';
 import { DriverRegistry } from './agent-manager.ts';
-import type { AgentDriver, AgentEvent, AgentSession } from './driver.ts';
+import type { AgentDriver, AgentEvent, AgentItem, AgentSession } from './driver.ts';
 import { Harness, type JobFinished, type UnfinishedWork } from './harness.ts';
 import { silentLogger } from './logger.ts';
 
 /**
  * 完成收件箱（架构设计 §7.2）：后台任务结束时插话、唤醒、等回合结束或不告诉；回合结束时的「没做完」检查（§3.2）；
- * 以及原生会话的空闲回收（§2.5）。假 Driver，全部在临时目录里。
+ * 智能体在后台的事做完之后自己起的一轮（§3.1「智能体自己接着做」）；以及原生会话的空闲回收（§2.5）。假 Driver，全部在临时目录里。
  */
 
 let steerable = true;
@@ -30,6 +30,13 @@ class Session implements AgentSession {
   /** 原生侧还有没有回合之外的活：false 时不让空闲回收。 */
   releasable = true;
   closed = false;
+  /** 收到的中断（turnId）。 */
+  readonly interrupts: string[] = [];
+  /** 已经报了 turn.started 的回合。 */
+  readonly started: string[] = [];
+  /** 下一次 startTurn 时智能体正好自己起了一轮：那句话并进这一轮，返回它的 turnId（Claude 的 Driver 就是这样）。 */
+  joinNext = false;
+  #own = 0;
 
   constructor() {
     if (steerable) {
@@ -41,11 +48,20 @@ class Session implements AgentSession {
   }
 
   startTurn(input: { text: string }): Promise<{ turnId: string }> {
+    if (this.joinNext) {
+      this.joinNext = false;
+      const turnId = this.selfStart(null);
+      this.inputs.push(input.text);
+      return Promise.resolve({ turnId });
+    }
     const turnId = `turn-${this.turns.length + 1}`;
     this.turns.push(input.text);
     this.turnId = turnId;
     this.inputs.push(input.text);
-    setTimeout(() => this.#emit({ type: 'turn.started', turnId }), 1);
+    setTimeout(() => {
+      this.started.push(turnId);
+      this.#emit({ type: 'turn.started', turnId });
+    }, 1);
     return Promise.resolve({ turnId });
   }
 
@@ -54,7 +70,21 @@ class Session implements AgentSession {
     this.turnId = null;
   }
 
+  /** 智能体自己起一轮（Claude Code 在后台的事做完之后）：回合之外直接来 turn.started，`after` 是做完的那一步。 */
+  selfStart(after: { turnId: string; itemId: string } | null): string {
+    const turnId = `own-${++this.#own}`;
+    this.turnId = turnId;
+    this.#emit({ type: 'turn.started', turnId, selfStarted: { after } });
+    return turnId;
+  }
+
+  /** 当前回合里完成一个条目。 */
+  item(item: AgentItem) {
+    this.#emit({ type: 'item.completed', turnId: this.turnId!, item });
+  }
+
   async interrupt(turnId: string) {
+    this.interrupts.push(turnId);
     setTimeout(() => {
       if (this.turnId === turnId) {
         this.turnId = null;
@@ -362,6 +392,103 @@ describe('回合结束时没做完（§3.2）', () => {
     session.finish();
     const nudged = await until(() => session.turns[2]);
     expect(nudged).toContain('<baocut-unfinished>');
+  });
+});
+
+describe('智能体自己接着做（§3.1）', () => {
+  const step = (id: string): AgentItem => ({
+    kind: 'tool-call',
+    id,
+    tool: 'command',
+    title: 'sleep 30',
+    detail: null,
+    output: 'Command running in background with ID: b1',
+    status: 'completed',
+    exitCode: null,
+    durationMs: 5,
+  });
+  const said = (conversationId: Id, text: string) =>
+    harness.getConversation(conversationId).items.find((i) => i.kind === 'agent-message' && i.text === text);
+
+  /** 同一条会话里再做一个任务，等它完成。 */
+  async function another(conversationId: Id, session: Session, text: string): Promise<Id> {
+    const { taskId } = await harness.send({ conversationId, text, commandId: newId('cmd') });
+    await until(() => harness.agentRun(conversationId).taskId === taskId && session.turnId && session.started.includes(session.turnId));
+    session.finish();
+    await until(() => taskOf(conversationId, taskId)?.status === 'completed');
+    return taskId;
+  }
+
+  it('空闲时：重开做完的那一步所在的任务（不是最近的），回复记在它下面；不另起回合；结束时任务再完成、会话标未读', async () => {
+    const { conversationId, taskId, session } = await started('后台渲染', false);
+    session.item(step('toolu_bg'));
+    session.finish();
+    await until(() => taskOf(conversationId, taskId)?.status === 'completed');
+    const later = await another(conversationId, session, '再配个标题');
+    harness.markRead(conversationId);
+
+    const own = session.selfStart({ turnId: 'turn-1', itemId: 'toolu_bg' });
+    expect(taskOf(conversationId, taskId)).toMatchObject({ status: 'running', endedAt: null });
+    expect(harness.getConversation(conversationId).conversation).toMatchObject({ activeTaskId: taskId, activity: 'running' });
+    session.item({ kind: 'agent-message', id: 'm1', text: 'The render finished.' });
+    expect(said(conversationId, 'The render finished.')).toMatchObject({ taskId });
+
+    session.finish();
+    await until(() => taskOf(conversationId, taskId)?.status === 'completed');
+    expect(harness.getConversation(conversationId).conversation).toMatchObject({ activeTaskId: null, activity: 'idle', unread: true });
+    expect(taskOf(conversationId, later)?.status).toBe('completed');
+    expect(session.turns).toHaveLength(2);
+    expect(session.interrupts).not.toContain(own);
+  });
+
+  it('认不出做完的是哪一步：记在最近的任务上；这一轮照常能停', async () => {
+    const { conversationId, session } = await started('后台渲染', true);
+    const later = await another(conversationId, session, '再配个标题');
+    const own = session.selfStart(null);
+    expect(harness.getConversation(conversationId).conversation.activeTaskId).toBe(later);
+    await harness.stopTask(later);
+    expect(session.interrupts).toEqual([own]);
+    await until(() => taskOf(conversationId, later)?.status === 'stopped');
+    expect(harness.getConversation(conversationId).conversation).toMatchObject({ activeTaskId: null });
+  });
+
+  it('那个任务被停了，或会话归档了：不接，打断这一轮，它的输出不进会话', async () => {
+    const stopped = await started('后台渲染', false);
+    stopped.session.item(step('toolu_bg'));
+    await harness.stopTask(stopped.taskId);
+    await until(() => taskOf(stopped.conversationId, stopped.taskId)?.status === 'stopped' && !stopped.session.turnId);
+
+    const archived = await started('归档的', true);
+    await harness.updateConversation({ conversationId: archived.conversationId, archived: true });
+
+    for (const [{ conversationId, taskId, session }, status] of [
+      [stopped, 'stopped'],
+      [archived, 'completed'],
+    ] as const) {
+      const count = harness.getConversation(conversationId).items.length;
+      const own = session.selfStart({ turnId: 'turn-1', itemId: 'toolu_bg' });
+      session.item({ kind: 'agent-message', id: 'm1', text: 'The render finished.' });
+      expect(session.interrupts).toContain(own);
+      await until(() => !session.turnId);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(harness.getConversation(conversationId).items).toHaveLength(count);
+      expect(taskOf(conversationId, taskId)?.status).toBe(status);
+      expect(harness.getConversation(conversationId).conversation).toMatchObject({ activeTaskId: null, activity: 'idle' });
+    }
+  });
+
+  it('Harness 起回合的那一刻它刚好开始：就是这一轮，记在新任务上，不重开旧任务', async () => {
+    const { conversationId, taskId, session } = await started('后台渲染', true);
+    session.joinNext = true;
+    const { taskId: next } = await harness.send({ conversationId, text: '好了吗', commandId: newId('cmd') });
+    await until(() => session.turnId?.startsWith('own-'));
+    session.item({ kind: 'agent-message', id: 'm1', text: 'The render finished.' });
+    expect(said(conversationId, 'The render finished.')).toMatchObject({ taskId: next });
+    expect(taskOf(conversationId, taskId)?.status).toBe('completed');
+    session.finish();
+    await until(() => taskOf(conversationId, next)?.status === 'completed');
+    expect(session.turns).toHaveLength(1);
+    expect(session.inputs.at(-1)).toBe('好了吗');
   });
 });
 

@@ -234,6 +234,132 @@ describe('ClaudeSession：回合与条目', () => {
   });
 });
 
+describe('ClaudeSession：Claude 自己起的一轮', () => {
+  const notification = (sessionId: string, toolUseId: string) =>
+    ({
+      type: 'system',
+      subtype: 'task_notification',
+      session_id: sessionId,
+      uuid: 'u',
+      task_id: 'b1',
+      tool_use_id: toolUseId,
+      status: 'completed',
+      summary: 'Background command "sleep 30" completed',
+      output_file: '',
+    }) as unknown as SDKMessage;
+
+  /** 第一轮派一个后台命令（`toolu_bg`）就结束，之后的回合只回一句。 */
+  async function launched() {
+    const fake = createFakeClaude({
+      turn: (t) => {
+        const id = t.toolUse('Bash', { command: 'sleep 30', run_in_background: true }, 'toolu_bg');
+        t.toolResult(id, 'Command running in background with ID: b1');
+        t.result();
+      },
+    });
+    const s = track(open(fake));
+    const first = await s.session.startTurn({ text: 'render it in the background' }, settings());
+    await s.completed(first.turnId);
+    fake.onTurn((t) => {
+      t.text('ok');
+      t.result();
+    });
+    return { fake, s, query: fake.last(), first: first.turnId };
+  }
+
+  it('后台的事在回合之外做完：照常映射成一个回合，turn.started 带上做完的那一步；子智能体转来的帧不起回合', async () => {
+    const { s, query, first } = await launched();
+    query.emit({
+      type: 'assistant',
+      message: { id: 'sub', role: 'assistant', content: [{ type: 'text', text: 'sub' }] },
+      parent_tool_use_id: 'toolu_task',
+      session_id: query.sessionId,
+    } as unknown as SDKMessage);
+    query.emit(notification(query.sessionId, 'toolu_bg'));
+    await query.ownTurn((t) => {
+      t.text('The render finished.');
+      t.result();
+    });
+
+    const own = await until(() => s.of('turn.started')[1]);
+    expect(own).toEqual({ type: 'turn.started', turnId: expect.any(String), selfStarted: { after: { turnId: first, itemId: 'toolu_bg' } } });
+    expect(own.turnId).not.toBe(first);
+    expect(await s.completed(own.turnId)).toMatchObject({ outcome: 'completed', error: null });
+    expect(s.of('item.completed').filter((e) => e.turnId === own.turnId).map((e) => e.item)).toEqual([
+      expect.objectContaining({ kind: 'agent-message', text: 'The render finished.' }),
+    ]);
+    expect(s.of('item.delta').filter((d) => d.turnId === own.turnId).map((d) => d.delta).join('')).toBe('The render finished.');
+    expect(s.of('turn.started')).toHaveLength(2);
+    expect(query.inputs).toHaveLength(1);
+
+    // 之后照常开下一轮，不带 selfStarted。
+    const next = await s.session.startTurn({ text: 'thanks' }, settings());
+    await s.completed(next.turnId);
+    expect(s.of('turn.started')[2]).toEqual({ type: 'turn.started', turnId: next.turnId });
+  });
+
+  it('做完的通知被下一轮收走：用户先开了一轮，之后 Claude 自己起的那一轮认不出做完的是哪一步', async () => {
+    const { s, query } = await launched();
+    query.emit(notification(query.sessionId, 'toolu_bg'));
+    const next = await s.session.startTurn({ text: 'is it done?' }, settings());
+    await s.completed(next.turnId);
+    await query.ownTurn((t) => {
+      t.text('Also finished the thumbnails.');
+      t.result();
+    });
+    const own = await until(() => s.of('turn.started')[2]);
+    expect(own.selfStarted).toEqual({ after: null });
+  });
+
+  it('它在跑时开新的一轮：这句话以 priority:next 插进这一轮，同一个 turnId，不另起', async () => {
+    const { s, query } = await launched();
+    query.emit(notification(query.sessionId, 'toolu_bg'));
+    let steered: string | null = null;
+    const running = query.ownTurn(async (t) => {
+      t.text('The render finished.');
+      const steer = await t.nextSteer();
+      steered = (steer.message.content as Array<{ text: string }>).at(-1)!.text;
+      t.text('Here is the link.');
+      t.result();
+    });
+    const own = await until(() => s.of('turn.started')[1]);
+    const joined = await s.session.startTurn({ text: 'send me the link' }, settings());
+    expect(joined.turnId).toBe(own.turnId);
+    await running;
+    expect(await s.completed(own.turnId)).toMatchObject({ outcome: 'completed' });
+    expect(steered).toBe('send me the link');
+    expect(query.inputs.at(-1)).toMatchObject({ priority: 'next', message: { content: [{ type: 'text', text: 'send me the link' }] } });
+    expect(s.of('turn.started')).toHaveLength(2);
+    expect(s.of('turn.completed')).toHaveLength(2);
+  });
+
+  it('它也走审批、能中断；在停的时候开新的一轮报回合进行中', async () => {
+    const { s, query } = await launched();
+    const answers: Array<PermissionResult | null> = [];
+    query.emit(notification(query.sessionId, 'toolu_bg'));
+    const running = query.ownTurn(async (t) => {
+      const id = t.toolUse('Bash', { command: 'rm -rf build' });
+      // 真实 CLI 先流出这一步再来问；假 Query 直接调 canUseTool，等会话读到这一步（这一轮已经起了）再问。
+      await until(() => s.of('item.started').some((e) => e.item.id === id));
+      answers.push(await t.ask('Bash', { command: 'rm -rf build' }, id));
+      await t.interrupted();
+      t.toolResult(id, 'Interrupted by user', true);
+      t.result({ subtype: 'error_during_execution', terminal_reason: 'aborted_tools' });
+    });
+    const own = await until(() => s.of('turn.started')[1]);
+    const request = await s.approval(0);
+    expect(request.turnId).toBe(own.turnId);
+
+    const stopping = s.session.interrupt(own.turnId);
+    await expect(s.session.startTurn({ text: 'x' }, settings())).rejects.toThrow(/还没有结束/);
+    expect(await stopping).toEqual({ status: 'requested' });
+    await running;
+    expect(await s.completed(own.turnId)).toMatchObject({ outcome: 'interrupted' });
+    expect(s.of('approval.resolved').map((e) => e.approvalId)).toEqual([request.approvalId]);
+    expect(answers[0]).toMatchObject({ behavior: 'deny' });
+  });
+});
+
 describe('ClaudeSession：审批', () => {
   /** 每次 ask 的答复按顺序记下。 */
   function asking(commands: Array<{ name: string; input: Record<string, unknown> }>) {

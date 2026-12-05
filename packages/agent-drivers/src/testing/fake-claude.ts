@@ -122,7 +122,8 @@ export function createFakeClaude(options: FakeClaudeOptions = {}): FakeClaude {
 
 /** 一个回合的脚本上下文。 */
 export interface FakeTurn {
-  readonly message: SDKUserMessage;
+  /** 起这一轮的用户消息；CLI 自己起的一轮（`ownTurn`）没有。 */
+  readonly message: SDKUserMessage | null;
   readonly query: FakeClaudeQuery;
   /** 这一轮里追加（steer）进来的消息。 */
   readonly steered: SDKUserMessage[];
@@ -298,16 +299,7 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
           continue;
         }
         this.#initialized = true;
-        this.emit({
-          type: 'system',
-          subtype: 'init',
-          session_id: this.sessionId,
-          model: this.options.model ?? 'claude-opus-5-5',
-          permissionMode: this.options.permissionMode ?? 'default',
-          tools: [],
-          mcp_servers: Object.keys(this.options.mcpServers ?? {}).map((name) => ({ name, status: 'connected' })),
-          cwd: this.options.cwd ?? '',
-        } as unknown as SDKMessage);
+        this.#init();
       }
       const state: FakeTurnState = { steered: [], steersTaken: 0, steerWaiters: [], interrupted: false, interruptWaiters: [] };
       this.#busy = state;
@@ -321,7 +313,37 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
     }
   }
 
-  #turn(message: SDKUserMessage, state: FakeTurnState): FakeTurn {
+  /**
+   * CLI 自己起一轮：交到后台的事（后台子智能体、后台命令）在回合之外做完之后，它不等输入接着跑。像真实 CLI 那样先发一条新的
+   * system/init，再按脚本跑；这时到达的用户消息算追加（`steered`），不另起一轮。
+   */
+  async ownTurn(script: FakeTurnScript): Promise<void> {
+    if (this.#busy || this.#pendingTurns.length > 0) throw new Error('the fake CLI is already running a turn');
+    this.#init();
+    const state: FakeTurnState = { steered: [], steersTaken: 0, steerWaiters: [], interrupted: false, interruptWaiters: [] };
+    this.#busy = state;
+    try {
+      await script(this.#turn(null, state));
+    } catch (error) {
+      this.crash(error instanceof Error ? error : new Error(String(error)));
+    }
+    this.#busy = null;
+  }
+
+  #init(): void {
+    this.emit({
+      type: 'system',
+      subtype: 'init',
+      session_id: this.sessionId,
+      model: this.options.model ?? 'claude-opus-5-5',
+      permissionMode: this.options.permissionMode ?? 'default',
+      tools: [],
+      mcp_servers: Object.keys(this.options.mcpServers ?? {}).map((name) => ({ name, status: 'connected' })),
+      cwd: this.options.cwd ?? '',
+    } as unknown as SDKMessage);
+  }
+
+  #turn(message: SDKUserMessage | null, state: FakeTurnState): FakeTurn {
     const query = this;
     const sid = this.sessionId;
     return {

@@ -266,6 +266,18 @@ function itemKey(turnId: string, itemId: string): Id {
   return `${turnId || 'turn'}/${itemId}`;
 }
 
+/** Driver 报的一步（`turnId` 那一回合里的 `itemId`）记在哪个任务上；会话里没有这一步时为 null。 */
+export function stepTaskId(state: ConversationState, turnId: string, itemId: string): Id | null {
+  return state.item(itemKey(turnId, itemId))?.taskId ?? null;
+}
+
+/** 会话里最近的一个任务。 */
+export function latestTaskId(state: ConversationState): Id | null {
+  const items = state.items();
+  for (let i = items.length - 1; i >= 0; i--) if (items[i]!.kind === 'task') return items[i]!.id;
+  return null;
+}
+
 /**
  * 条目记在哪个任务上：子智能体的条目跟着交给它的那一步（后台子智能体的进展可能在那个任务结束之后、甚至下一个任务里才到），
  * 其余的跟着正在跑的任务。
