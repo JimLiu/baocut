@@ -58,8 +58,15 @@ export function projectAgentEvent(state: ConversationState, run: RunContext | nu
 
     case 'item.started':
     case 'item.completed': {
-      const item = toTimelineItem(state, event.turnId, event.item, taskId, event.type === 'item.completed');
+      const item = toTimelineItem(state, event.turnId, event.item, itemTaskId(state, event.turnId, event.item, taskId), event.type === 'item.completed');
       if (item) state.upsert(item);
+      return NONE;
+    }
+
+    case 'subagent.updated': {
+      const item = state.item(itemKey(event.turnId, event.itemId));
+      if (item?.kind !== 'tool-call' || (item.info && item.info.type !== 'subAgent')) return NONE;
+      state.upsert({ ...item, info: { ...(item.info ?? { type: 'subAgent' }), ...event.patch } });
       return NONE;
     }
 
@@ -166,11 +173,20 @@ export function finishTask(
   error: string | Localized | null,
   errorCode: AgentErrorCode | null = null,
 ): void {
+  // 后台子智能体不随回合结束：它和它在跑的步骤留着，等驱动报结束（`subagent.updated`）。前台的随回合一起停下。
+  const background = new Set<Id>();
+  for (const item of state.items()) {
+    if (item.taskId !== run.taskId) continue;
+    if (item.kind === 'tool-call' && item.info?.type === 'subAgent' && item.info.state === 'running') {
+      if (item.info.background) background.add(item.id);
+      else state.upsert({ ...item, info: { ...item.info, state: 'stopped', endedAt: nowIso() } });
+    }
+  }
   for (const item of state.items()) {
     if (item.taskId !== run.taskId) continue;
     if ((item.kind === 'agent-message' || item.kind === 'reasoning') && item.streaming) {
       state.upsert({ ...item, streaming: false });
-    } else if (item.kind === 'tool-call' && item.status === 'running') {
+    } else if (item.kind === 'tool-call' && item.status === 'running' && !(item.parentId && background.has(item.parentId))) {
       state.upsert({ ...item, status: 'interrupted' });
     } else if (item.kind === 'approval' && item.status === 'pending') {
       state.upsert({ ...item, status: 'cancelled', decidedAt: nowIso() });
@@ -190,6 +206,26 @@ export function finishTask(
   }
   // 结束的任务等用户看过才算读过；正在看这个会话的界面会立刻标为已读。
   state.updateConversation({ activity: status === 'failed' ? 'failed' : 'idle', activeTaskId: null, unread: true });
+}
+
+/**
+ * 原生进程没了（会话退出、Runtime 重启）：还记着在跑的子智能体都停下了，它们在跑的步骤记为 interrupted（架构设计 §3.1「子智能体」）。
+ * 后台子智能体跑在原生进程里，进程一退出就跟着结束，不会再有结束事件。
+ */
+export function stopSubagents(state: ConversationState): void {
+  const stopped = new Set<Id>();
+  for (const item of state.items()) {
+    if (item.kind === 'tool-call' && item.info?.type === 'subAgent' && item.info.state === 'running') {
+      stopped.add(item.id);
+      state.upsert({ ...item, info: { ...item.info, state: 'stopped', endedAt: nowIso() } });
+    }
+  }
+  if (!stopped.size) return;
+  for (const item of state.items()) {
+    if (item.kind === 'tool-call' && item.status === 'running' && item.parentId && stopped.has(item.parentId)) {
+      state.upsert({ ...item, status: 'interrupted' });
+    }
+  }
 }
 
 /**
@@ -230,6 +266,17 @@ function itemKey(turnId: string, itemId: string): Id {
   return `${turnId || 'turn'}/${itemId}`;
 }
 
+/**
+ * 条目记在哪个任务上：子智能体的条目跟着交给它的那一步（后台子智能体的进展可能在那个任务结束之后、甚至下一个任务里才到），
+ * 其余的跟着正在跑的任务。
+ */
+function itemTaskId(state: ConversationState, turnId: string, item: AgentItem, taskId: Id | null): Id | null {
+  const parentId = item.kind === 'tool-call' || item.kind === 'agent-message' ? item.parentId : undefined;
+  if (!parentId) return taskId;
+  const parent = state.item(itemKey(turnId, parentId));
+  return parent ? parent.taskId : taskId;
+}
+
 function toTimelineItem(
   state: ConversationState,
   turnId: string,
@@ -243,6 +290,12 @@ function toTimelineItem(
   switch (item.kind) {
     case 'agent-message':
     case 'reasoning': {
+      if (item.kind === 'agent-message' && item.parentId) {
+        // 子智能体说的话：只在完成时整段到达，不流式。
+        const prior = existing?.kind === 'subagent-message' ? existing.text : '';
+        const text = item.text || prior;
+        return text ? { kind: 'subagent-message', id, createdAt, taskId, parentId: itemKey(turnId, item.parentId), text } : null;
+      }
       // 完成事件带全文；开始事件可能是空的，此时保留已经流式到达的文字。
       const prior = existing && (existing.kind === 'agent-message' || existing.kind === 'reasoning') ? existing.text : '';
       const text = completed ? item.text || prior : prior || item.text;
@@ -250,8 +303,9 @@ function toTimelineItem(
     }
     case 'tool-call': {
       const priorOutput = existing?.kind === 'tool-call' ? existing.output : '';
-      // 完成事件没带结构化事实时沿用开始事件的。
-      const info = item.info ?? (existing?.kind === 'tool-call' ? existing.info : undefined);
+      // 完成事件没带结构化事实时沿用开始事件的。子智能体的进展另由 `subagent.updated` 补上，这里合并，不让完成事件把它们冲掉。
+      const prior = existing?.kind === 'tool-call' ? existing.info : undefined;
+      const info = item.info?.type === 'subAgent' && prior?.type === 'subAgent' ? { ...prior, ...item.info } : (item.info ?? prior);
       return {
         kind: 'tool-call',
         id,

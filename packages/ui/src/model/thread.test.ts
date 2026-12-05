@@ -115,6 +115,24 @@ describe('buildThread', () => {
     expect(steps.items.map((i) => i.id)).toEqual(['task_call', 'c2', 'orphan']);
     expect(steps.children.get('task_call')?.map((i) => i.id)).toEqual(['s1', 's2']);
   });
+
+  it('子智能体说的话也收在父级下面；后台子智能体晚到的记录不把任务的状态行往后挪，找不到父级的话不画', () => {
+    const said = (id: string, parentId: string): TimelineItem => ({ kind: 'subagent-message', id, createdAt: at, taskId: 't1', parentId, text: '找到了' });
+    const blocks = buildThread([
+      user('u1', 't1'),
+      task('t1'),
+      tool('task_call', 't1'),
+      agent('a1', 't1'),
+      user('u2', 't2'),
+      said('m1', 'task_call'),
+      { ...tool('s1', 't1'), parentId: 'task_call' } as TimelineItem,
+      said('lost', 'missing'),
+    ]);
+    expect(blocks.map((b) => b.type)).toEqual(['user', 'steps', 'agent', 'task', 'user']);
+    const steps = blocks[1];
+    if (steps?.type !== 'steps') throw new Error('steps');
+    expect(steps.children.get('task_call')?.map((i) => i.id)).toEqual(['m1', 's1']);
+  });
 });
 
 const change = (id: string, taskId: string, undoOf: string | null = null): TimelineItem => ({

@@ -285,6 +285,11 @@ function infoMeta(info: ToolCall['info']): { text: string; code?: boolean } | nu
   }
 }
 
+/** 「3 步」：子智能体走了几步。 */
+export function stepCountLabel(count: number): string {
+  return M.stepCount(count);
+}
+
 /** 失败与被拒绝的步骤展开后「错误」一段的文字。 */
 export function stepError(item: ToolCall, status: ToolCall['status']): string {
   if (status === 'declined') return M.stepDeclined;

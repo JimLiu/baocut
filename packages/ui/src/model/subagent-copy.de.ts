@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const de: SubagentMessages = {
+  untitled: 'Subagent',
+  dock: 'Subagenten',
+  state: { running: 'Läuft', completed: 'Fertig', failed: 'Fehlgeschlagen', stopped: 'Gestoppt' },
+  background: 'Hintergrund',
+  inBackground: 'Läuft im Hintergrund',
+  failedWith: (error) => `Fehlgeschlagen · ${error}`,
+  justStarted: 'Gerade gestartet',
+  running: (n) => `${n} laufen`,
+  runningFailed: (n, failed) => `${n} laufen, ${failed} fehlgeschlagen`,
+  failed: (n) => `${n} fehlgeschlagen`,
+  endedFailed: (ended, failed) => `${ended} beendet, ${failed} fehlgeschlagen`,
+  stopped: (n) => (n === 1 ? 'Gestoppt' : `${n} gestoppt`),
+  done: (n) => (n === 1 ? 'Fertig' : `Alle ${n} beendet`),
+  view: 'Ansehen',
+  viewLabel: (what) => `Subagent ansehen: ${what}`,
+  openLabel: (what, state) => `In der Seitenleiste ansehen: ${what}, ${state}`,
+  task: 'Aufgabe',
+  now: 'Jetzt',
+  result: 'Ergebnis',
+  didNotFinish: 'Der Subagent ist nicht fertig geworden.',
+  steps: 'Schritte des Subagenten',
+  tokens: (count) => `${count} Tokens`,
+  note: 'Nur lesen: Das ist das eigene Protokoll des Subagenten. Um die Richtung zu ändern, sag es dem Hauptagenten in der Sitzung.',
+  gone: 'Dieser Subagent ist nicht mehr in dieser Sitzung.',
+};

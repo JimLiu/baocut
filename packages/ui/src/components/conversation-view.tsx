@@ -40,6 +40,7 @@ import { useSetting } from '../state/settings-store.ts';
 import { useShell } from '../state/shell-store.ts';
 import { Composer } from './composer.tsx';
 import { QueuedMessages } from './queued-messages.tsx';
+import { SubagentDock } from './thread/subagent-dock.tsx';
 import { TodoDock } from './thread/todo-dock.tsx';
 import { useEditorReference } from './use-editor-reference.ts';
 import { isFindShortcut } from './thread/conversation-find.tsx';
@@ -290,6 +291,7 @@ export function ConversationView({
         mentionScope={{ projectId: meta.projectId, conversationId }}
         queue={
           <>
+            <SubagentDock key={`subagents/${conversationId}`} items={items} conversationId={conversationId} cwd={meta?.cwd} />
             <TodoDock key={conversationId} task={activeTask} />
             <QueuedMessages conversationId={conversationId} sending={sendingNow} onSendNow={(id) => void sendNow(id)} />
           </>

@@ -203,15 +203,47 @@ export type ToolCallStatus = 'running' | 'completed' | 'failed' | 'declined' | '
 /**
  * 工具调用的结构化事实（架构设计 §3.1）：只放 `title` / `detail` / `output` 表达不了的，界面按它写步骤行，不再从标题猜。
  * `read` 的 `offset` 是起始行（从 1 数）、`limit` 是行数；`search` 的 `files` / `matches` 是命中的文件数与匹配数；
- * `fetch` 的 `status` 是 HTTP 状态码；`subAgent` 是交给子智能体去做的一件事；`browser` 是内置浏览器的一步（`browser_*` 工具，
+ * `fetch` 的 `status` 是 HTTP 状态码；`subAgent` 是交给子智能体去做的一件事（见 `SubAgentInfo`）；`browser` 是内置浏览器的一步（`browser_*` 工具，
  * 内置浏览器设计 §5，由 `browserToolCallInfo` 得出）。驱动拿不到的字段不写。
  */
 export type ToolCallInfo =
   | { type: 'read'; path: string; offset?: number; limit?: number }
   | { type: 'search'; pattern: string; path?: string; files?: number; matches?: number }
   | { type: 'fetch'; url: string; status?: number }
-  | { type: 'subAgent'; agentType?: string; description?: string }
+  | SubAgentInfo
   | BrowserToolCallInfo;
+
+/** 子智能体自己的状态：`stopped` 是被停下或随进程结束的（架构设计 §3.1「子智能体」）。 */
+export type SubAgentState = 'running' | 'completed' | 'failed' | 'stopped';
+
+/**
+ * 交给子智能体的一件事（架构设计 §3.1「子智能体」）。`agentType` 与 `description` 在工具调用开始时就有；其余是子智能体自己的进展，
+ * 由驱动随原生事件补上（`subagent.updated`），可能在回合结束之后才到（后台子智能体）。
+ *
+ * `state` 与工具调用的 `status` 分开：交到后台的那一步（`background`）一交出去就返回了，子智能体还在跑。驱动报不出时没有，
+ * 界面按工具调用的状态推断。`tokens` / `toolUses` 是原生侧的累计；`result` 是它交回的结论（Markdown），前台的那一步也在 `output` 里；
+ * `error` 是失败的原因。旧记录只有前两个字段。
+ */
+export interface SubAgentInfo {
+  type: 'subAgent';
+  agentType?: string;
+  description?: string;
+  /** 交给它的话（工具输入里的 prompt）。 */
+  prompt?: string;
+  background?: boolean;
+  state?: SubAgentState;
+  /** ISO 时间。 */
+  startedAt?: string;
+  endedAt?: string;
+  tokens?: number;
+  toolUses?: number;
+  model?: string;
+  result?: string;
+  error?: string;
+}
+
+/** 子智能体进展的一次增量：后到的字段覆盖先到的，没给的不动。 */
+export type SubAgentPatch = Partial<Omit<SubAgentInfo, 'type'>>;
 
 /**
  * 审批的内容。`tool` 是工具调用（架构设计 §3.12）：BaoCut 自己的工具，或 Agent 自带的工具（Claude 的 WebFetch 之类）；
@@ -379,6 +411,11 @@ export type TimelineItem =
       fallback?: true;
     })
   | (TimelineBase & { kind: 'reasoning'; text: string; streaming: boolean })
+  /**
+   * 子智能体自己说的一段话（架构设计 §3.1「子智能体」）：挂在交给它的那个工具调用（`parentId`）下，只在那一步的详情与子智能体标签里显示，
+   * 不是主智能体的回复，不进摘要、标题与产物。旧记录没有。
+   */
+  | (TimelineBase & { kind: 'subagent-message'; parentId: Id; text: string })
   | (TimelineBase & {
       kind: 'tool-call';
       tool: ToolCallKind;

@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const ja: SubagentMessages = {
+  untitled: 'サブエージェント',
+  dock: 'サブエージェント',
+  state: { running: '実行中', completed: '完了', failed: '失敗', stopped: '停止' },
+  background: 'バックグラウンド',
+  inBackground: 'バックグラウンドで実行中',
+  failedWith: (error) => `失敗 · ${error}`,
+  justStarted: '開始したところ',
+  running: (n) => `${n} 件実行中`,
+  runningFailed: (n, failed) => `${n} 件実行中、${failed} 件失敗`,
+  failed: (n) => `${n} 件失敗`,
+  endedFailed: (ended, failed) => `${ended} 件終了、${failed} 件失敗`,
+  stopped: (n) => (n === 1 ? '停止' : `${n} 件停止`),
+  done: (n) => (n === 1 ? '完了' : `${n} 件すべて終了`),
+  view: '表示',
+  viewLabel: (what) => `サブエージェントを表示：${what}`,
+  openLabel: (what, state) => `サイドパネルで表示：${what}、${state}`,
+  task: 'タスク',
+  now: '現在',
+  result: '結論',
+  didNotFinish: 'サブエージェントは完了しませんでした。',
+  steps: 'サブエージェントのステップ',
+  tokens: (count) => `${count} トークン`,
+  note: '読み取り専用：サブエージェント自身の記録です。方向を変えるには、セッションでメインエージェントに伝えてください。',
+  gone: 'このサブエージェントはこのセッションにありません。',
+};

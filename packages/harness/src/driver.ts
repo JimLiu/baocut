@@ -9,6 +9,7 @@ import type {
   DriverProbe,
   Id,
   MessageRef,
+  SubAgentPatch,
   TodoItem,
   ToolCallInfo,
   ToolCallKind,
@@ -240,7 +241,8 @@ export interface AgentSession {
 
 /** 驱动无关的条目。 */
 export type AgentItem =
-  | { kind: 'agent-message'; id: string; text: string }
+  /** `parentId`：子智能体说的话，挂在交给它的那个工具调用（同一回合里的条目 id）下，投影成 `subagent-message`。 */
+  | { kind: 'agent-message'; id: string; text: string; parentId?: string }
   | { kind: 'reasoning'; id: string; text: string }
   | {
       kind: 'tool-call';
@@ -298,6 +300,11 @@ export type AgentEvent =
   | { type: 'approval.resolved'; approvalId: Id }
   /** 原生侧压缩了上下文（自动或手动）。同一次压缩只报一次；原生没有这类事件的 Driver 不报。 */
   | { type: 'context.compacted'; turnId: string | null }
+  /**
+   * 子智能体的进展（架构设计 §3.1「子智能体」）：补到交给它的那个工具调用（`turnId` 那一回合里的 `itemId`）的 `info` 上。
+   * 后台子智能体的进展在回合结束之后也会到。条目还没有时丢掉，所以 Driver 在条目开始之后再报。
+   */
+  | { type: 'subagent.updated'; turnId: string; itemId: string; patch: SubAgentPatch }
   /** 智能体的待办清单变了：整份清单，后到的覆盖先到的；空表是清空。 */
   | { type: 'todo.updated'; turnId: string | null; items: TodoItem[] }
   | { type: 'session.warning'; message: string; messageRef?: MessageRef }

@@ -49,6 +49,7 @@ import { commandRule } from '../approval-rule.ts';
 import { refField, textOf } from '../driver-text.ts';
 import type { ClaudeInstall } from './claude-binary.ts';
 import { ClaudeItemMapper, FILE_TOOLS, splitMcpTool, summarizeToolInput, toolFiles } from './claude-items.ts';
+import { ClaudeSubagents, sdkSubagentTranscripts, type SubagentTranscriptReader } from './claude-subagents.ts';
 import { ClaudeTodoState } from './claude-todo.ts';
 import { claudeAutoModeSupport, isClaudeEffort } from './claude-models.ts';
 import { createMessageInput, sdkQueryFactory, type ClaudeQuery, type ClaudeQueryFactory, type MessageInput } from './claude-query.ts';
@@ -255,6 +256,8 @@ export class ClaudeSession implements AgentSession {
   readonly #autoWarned = new Set<string>();
   /** 待办清单属于原生会话，跨回合累加（claude-todo.ts）。 */
   readonly #todos = new ClaudeTodoState();
+  /** 子智能体也属于原生会话：后台的跑过回合结束，进展在回合之外到达（claude-subagents.ts）。 */
+  readonly #subagents: ClaudeSubagents;
 
   #live: LiveQuery | null = null;
   /** 原生会话 id：恢复句柄给的，或 system/init 给的。下一个 Query 带着它恢复。 */
@@ -262,12 +265,25 @@ export class ClaudeSession implements AgentSession {
   #turn: Turn | null = null;
   #closed = false;
 
-  constructor(install: ClaudeInstall, options: CreateSessionOptions, log: Logger, factory: ClaudeQueryFactory = sdkQueryFactory) {
+  constructor(
+    install: ClaudeInstall,
+    options: CreateSessionOptions,
+    log: Logger,
+    factory: ClaudeQueryFactory = sdkQueryFactory,
+    transcripts: SubagentTranscriptReader = sdkSubagentTranscripts(options.cwd),
+  ) {
     this.#install = install;
     this.#options = options;
     this.#log = log;
     this.#factory = factory;
     this.#sessionId = readSessionId(options.resume);
+    this.#subagents = new ClaudeSubagents({
+      emit: (event) => this.#emit(event),
+      read: transcripts,
+      sessionId: () => this.#sessionId,
+      log,
+      cwd: options.cwd,
+    });
   }
 
   async startTurn(input: AgentInput, settings: TurnSettings): Promise<{ turnId: string }> {
@@ -478,6 +494,8 @@ export class ClaudeSession implements AgentSession {
       allowDangerouslySkipPermissions: !confined,
       canUseTool: this.#canUseTool,
       includePartialMessages: true,
+      // 子智能体说的话也转过来（默认只转它的工具调用与结果）：步骤详情里看得到它一路说了什么。
+      forwardSubagentText: true,
       stderr: (data) => {
         live.stderr.push(data);
         if (live.stderr.length > 20) live.stderr.shift();
@@ -510,6 +528,8 @@ export class ClaudeSession implements AgentSession {
   /** 让后续消息不再进这个 Query，结束它的输入并关掉进程。 */
   #retire(live: LiveQuery): void {
     live.retired = true;
+    // 进程一关，里面的子智能体（含后台的）随之结束。
+    this.#subagents.reset();
     live.input.end();
     try {
       live.query.close();
@@ -636,6 +656,8 @@ export class ClaudeSession implements AgentSession {
         live.applied.mode = message.permissionMode;
       } else if (message.subtype === 'background_tasks_changed') {
         live.background = message.tasks.filter((task) => !task.ambient).length;
+      } else if (isTaskMessage(message)) {
+        this.#subagents.system(message);
       } else if (message.subtype === 'compact_boundary') {
         // 自动压缩与手动 `/compact` 都发这一条（SDKCompactBoundaryMessage）。
         this.#emit({ type: 'context.compacted', turnId: this.#turn?.id ?? null });
@@ -665,7 +687,9 @@ export class ClaudeSession implements AgentSession {
       turn.errorCode ??= claudeErrorCode(message.error);
       turn.errorText ??= assistantText(message.message.content as unknown) || message.error;
     }
-    for (const event of turn.mapper.map(message)) this.#emit(event);
+    const events = turn.mapper.map(message);
+    for (const event of events) this.#emit(event);
+    this.#subagents.observe(turn.id, events);
     const todo = this.#todos.observe(message);
     if (todo) this.#emit({ type: 'todo.updated', turnId: turn.id, items: todo });
   }
@@ -889,6 +913,15 @@ export function approvalRequest(
     },
     grantKey: `tool:${toolName}`,
   };
+}
+
+const TASK_SUBTYPES = new Set(['task_started', 'task_updated', 'task_progress', 'task_notification']);
+
+/** 后台任务的系统消息（子智能体、后台命令、工作流都发）：交给 ClaudeSubagents 挑子智能体的。 */
+function isTaskMessage(
+  message: Extract<SDKMessage, { type: 'system' }>,
+): message is Extract<SDKMessage, { type: 'system'; subtype: 'task_started' | 'task_updated' | 'task_progress' | 'task_notification' }> {
+  return TASK_SUBTYPES.has(message.subtype);
 }
 
 function readSessionId(handle: AgentPersistenceHandle | null): string | null {

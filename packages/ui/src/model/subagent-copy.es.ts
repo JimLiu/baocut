@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const es: SubagentMessages = {
+  untitled: 'Subagente',
+  dock: 'Subagentes',
+  state: { running: 'En curso', completed: 'Listo', failed: 'Error', stopped: 'Detenido' },
+  background: 'En segundo plano',
+  inBackground: 'En curso en segundo plano',
+  failedWith: (error) => `Error · ${error}`,
+  justStarted: 'Acaba de empezar',
+  running: (n) => `${n} en curso`,
+  runningFailed: (n, failed) => `${n} en curso, ${failed} con error`,
+  failed: (n) => `${n} con error`,
+  endedFailed: (ended, failed) => `${ended} terminados, ${failed} con error`,
+  stopped: (n) => (n === 1 ? 'Detenido' : `${n} detenidos`),
+  done: (n) => (n === 1 ? 'Listo' : `Los ${n} terminaron`),
+  view: 'Ver',
+  viewLabel: (what) => `Ver subagente: ${what}`,
+  openLabel: (what, state) => `Ver en el panel lateral: ${what}, ${state}`,
+  task: 'Tarea',
+  now: 'Ahora',
+  result: 'Resultado',
+  didNotFinish: 'El subagente no terminó.',
+  steps: 'Pasos del subagente',
+  tokens: (count) => `${count} tokens`,
+  note: 'Solo lectura: es el registro propio del subagente. Para cambiar el rumbo, díselo al agente principal en la sesión.',
+  gone: 'Este subagente ya no está en esta sesión.',
+};

@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const ptBR: SubagentMessages = {
+  untitled: 'Subagente',
+  dock: 'Subagentes',
+  state: { running: 'Em execução', completed: 'Concluído', failed: 'Falhou', stopped: 'Parado' },
+  background: 'Segundo plano',
+  inBackground: 'Em execução em segundo plano',
+  failedWith: (error) => `Falhou · ${error}`,
+  justStarted: 'Acabou de começar',
+  running: (n) => `${n} em execução`,
+  runningFailed: (n, failed) => `${n} em execução, ${failed} com falha`,
+  failed: (n) => `${n} com falha`,
+  endedFailed: (ended, failed) => `${ended} encerrados, ${failed} com falha`,
+  stopped: (n) => (n === 1 ? 'Parado' : `${n} parados`),
+  done: (n) => (n === 1 ? 'Concluído' : `Todos os ${n} encerrados`),
+  view: 'Ver',
+  viewLabel: (what) => `Ver subagente: ${what}`,
+  openLabel: (what, state) => `Ver no painel lateral: ${what}, ${state}`,
+  task: 'Tarefa',
+  now: 'Agora',
+  result: 'Resultado',
+  didNotFinish: 'O subagente não terminou.',
+  steps: 'Etapas do subagente',
+  tokens: (count) => `${count} tokens`,
+  note: 'Somente leitura: este é o registro do próprio subagente. Para mudar o rumo, fale com o agente principal na sessão.',
+  gone: 'Este subagente não está mais nesta sessão.',
+};

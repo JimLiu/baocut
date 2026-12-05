@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const fr: SubagentMessages = {
+  untitled: 'Sous-agent',
+  dock: 'Sous-agents',
+  state: { running: 'En cours', completed: 'Terminé', failed: 'Échec', stopped: 'Arrêté' },
+  background: 'Arrière-plan',
+  inBackground: 'En cours en arrière-plan',
+  failedWith: (error) => `Échec · ${error}`,
+  justStarted: 'Vient de commencer',
+  running: (n) => `${n} en cours`,
+  runningFailed: (n, failed) => `${n} en cours, ${failed} en échec`,
+  failed: (n) => `${n} en échec`,
+  endedFailed: (ended, failed) => `${ended} terminés, ${failed} en échec`,
+  stopped: (n) => (n === 1 ? 'Arrêté' : `${n} arrêtés`),
+  done: (n) => (n === 1 ? 'Terminé' : `Les ${n} sont terminés`),
+  view: 'Voir',
+  viewLabel: (what) => `Voir le sous-agent : ${what}`,
+  openLabel: (what, state) => `Voir dans le panneau latéral : ${what}, ${state}`,
+  task: 'Tâche',
+  now: 'Maintenant',
+  result: 'Résultat',
+  didNotFinish: 'Le sous-agent n’a pas terminé.',
+  steps: 'Étapes du sous-agent',
+  tokens: (count) => `${count} tokens`,
+  note: 'Lecture seule : c’est le propre historique du sous-agent. Pour changer de cap, dites-le à l’agent principal dans la session.',
+  gone: 'Ce sous-agent n’est plus dans cette session.',
+};

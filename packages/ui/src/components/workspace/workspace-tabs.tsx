@@ -63,7 +63,7 @@ export function useWorkspaceTitle(): (item: WorkspaceItem) => string {
   const openKey = useVideo((s) => (s.video ? targetKey(s.video.target) : null));
   const openName = useVideo((s) => s.video?.state?.video.name ?? s.video?.ref?.name ?? null);
   return (item) => {
-    if (item.kind === 'files' || item.kind === 'artifact') return workspaceTitle(item);
+    if (item.kind === 'files' || item.kind === 'artifact' || item.kind === 'subagent') return workspaceTitle(item);
     if (item.kind === 'web') return workspaceTitle(item, webTitles[item.id]);
     const live = item.kind === 'video' && openKey === targetKey(item.target) ? openName : null;
     return workspaceTitle(item, live ?? entryOfTarget(entries, item.target)?.name);
@@ -106,6 +106,7 @@ export function WorkspaceTabIcon({ item }: { item: WorkspaceItem }) {
   if (item.kind === 'video') return <Filmstrip UNSAFE_style={icon} />;
   if (item.kind === 'web') return <GlobeGrid UNSAFE_style={icon} />;
   if (item.kind === 'files') return <Folder UNSAFE_style={icon} />;
+  if (item.kind === 'subagent') return <AgentIcon UNSAFE_style={icon} />;
   if (item.kind === 'artifact') {
     const Icon = artifactIcon(item.type);
     return <Icon UNSAFE_style={icon} />;

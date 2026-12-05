@@ -1,4 +1,4 @@
-import { browserToolCallInfo, type ToolCallInfo, type ToolCallKind, type ToolCallStatus } from '@baocut/protocol';
+import { browserToolCallInfo, type SubAgentInfo, type ToolCallInfo, type ToolCallKind, type ToolCallStatus } from '@baocut/protocol';
 import type { AgentEvent, AgentItem } from '@baocut/harness';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { DriversCommon } from '@baocut/protocol/messages/agent-drivers';
@@ -13,8 +13,10 @@ import { diffBodyLines, diffPath } from '../unified-diff.ts';
  * 在 `content_block_start` 时按块的种类排队一个 id，`assistant` 消息里同种类的块按先后顺序认领。
  * 工具调用直接用 `tool_use` 的 id；它的结果在随后一条 `user` 消息的 `tool_result` 块里，不是用户发言。
  *
- * 子智能体（`parent_tool_use_id` 不为空）的帧只取工具调用：它们带 `parentId` 挂在父级那一个还没结束的工具调用（Task / Agent）下，
- * 子智能体再派的子智能体也挂在最外层这一个上（只有一层）；它的文字、思考与流式增量不进时间线。父级先结束时，还没拿到结果的子步骤记为 interrupted。
+ * 子智能体（`parent_tool_use_id` 不为空）的帧取工具调用与它说的话（会话开着 `forwardSubagentText`）：带 `parentId` 挂在父级那一个还没结束的
+ * 工具调用（Task / Agent）下，子智能体再派的子智能体也挂在最外层这一个上（只有一层）；它的思考与流式增量不进时间线。父级先结束时，还没拿到
+ * 结果的子步骤记为 interrupted；交到后台的（结果是 `async_launched`）不算结束，它之后的进展由 claude-subagents.ts 从原生记录里读。
+ * 后台子智能体的记录也经这里映射：那时父级的那一步早已结束，由 `adopt` 认作还开着的根。
  *
  * 改文件的工具（Edit / Write / MultiEdit）成功时，`output` 是 unified diff：它们的 tool_result 只是一句确认。
  * SDK 的结构化结果带补丁时按它拼（`structuredPatchLines`，真实行号与上下文），没有时从工具输入合成（`fileChangeDiff`）。
@@ -47,6 +49,10 @@ export class ClaudeItemMapper {
   /** 流式块的 index → 条目 id，供 delta 查找。 */
   readonly #blockIds = new Map<number, { id: string; channel: 'text' | 'reasoning' }>();
   readonly #tools = new Map<string, OpenTool>();
+  /** `adopt` 认下的根：父级的那一步已经在别处结束，子智能体的帧照样挂在它下面。 */
+  readonly #roots = new Set<string>();
+  /** 子智能体的话按原生消息编号：messageId → 这条消息里已经出过几段文字（一条消息拆成几帧到达）。 */
+  readonly #childTexts = new Map<string, number>();
   /** 用户拒绝过的 tool_use id：它的 tool_result 记为 declined，不是 failed。 */
   readonly #declined = new Set<string>();
   /** 回合在中断中：之后出错的工具结果记为 interrupted。 */
@@ -67,6 +73,11 @@ export class ClaudeItemMapper {
     this.#interrupting = true;
   }
 
+  /** 认下一个子智能体的根：之后 `parent_tool_use_id` 是它的帧都挂在它下面（后台子智能体的记录，见 claude-subagents.ts）。 */
+  adopt(toolUseId: string): void {
+    this.#roots.add(toolUseId);
+  }
+
   /** 还没拿到结果的工具调用。 */
   openTools(): Array<Extract<AgentItem, { kind: 'tool-call' }>> {
     return [...this.#tools.values()].map((t) => t.item);
@@ -82,7 +93,7 @@ export class ClaudeItemMapper {
         const content = message.message.content as unknown as Block[];
         if (!message.parent_tool_use_id) return this.#onAssistant(message.message.id, content);
         const parent = this.#rootParent(message.parent_tool_use_id);
-        return parent ? this.#onChildAssistant(parent, content) : [];
+        return parent ? this.#onChildAssistant(parent, message.message.id, content) : [];
       }
       case 'user':
         // 子智能体的帧里只有它自己工具的结果；不认识的 tool_use_id 照常跳过。
@@ -147,22 +158,41 @@ export class ClaudeItemMapper {
     return events;
   }
 
-  /** 子智能体的一条消息：只取工具调用，挂在 `parent` 下。 */
-  #onChildAssistant(parent: string, content: Block[]): AgentEvent[] {
-    return content.filter((block) => block.type === 'tool_use').map((block) => this.#startTool(block, parent));
+  /**
+   * 子智能体的一条消息：工具调用与说的话，挂在 `parent` 下；思考不取。话的 id 由原生消息 id 与它在消息里的序号拼成，
+   * 同一段话从转发的帧与原生记录各到一次时（前台转到后台）落在同一个条目上。
+   */
+  #onChildAssistant(parent: string, messageId: string, content: Block[]): AgentEvent[] {
+    const events: AgentEvent[] = [];
+    for (const block of content) {
+      if (block.type === 'tool_use') {
+        if (!this.#tools.has(String(block.id))) events.push(this.#startTool(block, parent));
+      } else if (block.type === 'text') {
+        const text = String(block.text ?? '').trim();
+        if (!text) continue;
+        const n = this.#childTexts.get(messageId) ?? 0;
+        this.#childTexts.set(messageId, n + 1);
+        events.push(this.#completed({ kind: 'agent-message', id: `${messageId}/text-${n}`, text, parentId: parent }));
+      }
+    }
+    return events;
   }
 
   #startTool(block: Block, parentId: string | null): AgentEvent {
     const id = String(block.id ?? this.#nextId());
     const name = String(block.name ?? '');
     const input = (block.input ?? {}) as Record<string, unknown>;
-    const item = { ...toolCallItem(id, name, input), ...(parentId ? { parentId } : {}) };
+    const base = toolCallItem(id, name, input);
+    // 交给子智能体的那一步：从这时起它就在跑（主智能体这边的；子智能体再派的只是它的一步，不另记）。
+    const info = base.info?.type === 'subAgent' && !parentId ? { ...base.info, state: 'running' as const, startedAt: iso(this.#now()) } : base.info;
+    const item = { ...base, ...(info ? { info } : {}), ...(parentId ? { parentId } : {}) };
     this.#tools.set(id, { item, name, input, startedAt: this.#now() });
     return { type: 'item.started', turnId: this.#turnId, item };
   }
 
   /** 子步骤挂在哪个工具调用下：父级本身是子步骤时换成它的父级。父级已经结束或不认识时没有。 */
   #rootParent(parentToolUseId: string): string | null {
+    if (this.#roots.has(parentToolUseId)) return parentToolUseId;
     const parent = this.#tools.get(parentToolUseId);
     if (!parent) return null;
     return parent.item.parentId ?? parentToolUseId;
@@ -189,19 +219,26 @@ export class ClaudeItemMapper {
           : 'completed';
       const structured = results.length === 1 ? toolUseResult : undefined;
       const diff = status === 'completed' && open.item.tool === 'file-change' ? this.#fileChangeDiff(open, output, structured) : null;
-      const info = status === 'completed' ? resultInfo(open.item.info, structured, open, output) : open.item.info;
+      const sub = open.item.info?.type === 'subAgent' && !open.item.parentId;
+      const info = sub
+        ? subAgentResultInfo(open.item.info as SubAgentInfo, status, structured, output, iso(this.#now()))
+        : status === 'completed'
+          ? resultInfo(open.item.info, structured, open, output)
+          : open.item.info;
+      // 交到后台的那一步立即返回一段给模型看的内部说明（带原生的 agentId，说明里要求不要给用户看）：不当输出，结论随后另报。
+      const detached = sub && info?.type === 'subAgent' && info.background === true && info.state === 'running';
       events.push(
         this.#completed({
           ...open.item,
           ...(info ? { info } : {}),
-          output: diff ?? (output || null),
+          output: detached ? null : diff ?? (output || null),
           status,
           exitCode: open.item.tool === 'command' && (status === 'completed' || status === 'failed') ? bashExitCode(isError, output) : null,
           durationMs: Math.max(0, this.#now() - open.startedAt),
         }),
       );
       for (const [childId, child] of this.#tools) {
-        if (child.item.parentId !== toolUseId) continue;
+        if (detached || child.item.parentId !== toolUseId) continue;
         this.#tools.delete(childId);
         events.push(this.#completed({ ...child.item, status: 'interrupted', durationMs: Math.max(0, this.#now() - child.startedAt) }));
       }
@@ -359,7 +396,14 @@ function inputInfo(name: string, input: Record<string, unknown>): ToolCallInfo |
     case 'Agent': {
       const agentType = str(input.subagent_type);
       const description = str(input.description);
-      return { type: 'subAgent', ...(agentType ? { agentType } : {}), ...(description ? { description } : {}) };
+      const prompt = str(input.prompt);
+      return {
+        type: 'subAgent',
+        ...(agentType ? { agentType } : {}),
+        ...(description ? { description } : {}),
+        ...(prompt ? { prompt } : {}),
+        ...(input.run_in_background === true ? { background: true } : {}),
+      };
     }
     default: {
       // BaoCut 自己的内置浏览器工具（内置浏览器设计 §5）：步骤行写「读了 example.com」。
@@ -391,6 +435,37 @@ function resultInfo(info: ToolCallInfo | undefined, toolUseResult: unknown, open
     return status ? { ...info, status } : info;
   }
   return info;
+}
+
+/**
+ * 交给子智能体的那一步拿到结果时它的状态：前台的跑完了（结构化结果 `status: 'completed'`，带 tokens、工具次数与实际用的模型）；
+ * 交到后台的（`status: 'async_launched'`）还在跑，之后的进展与结束由 claude-subagents.ts 按 `task_*` 事件补上；
+ * 失败、被拒绝与中断时它也就停了。结构化结果的形状按真实会话的记录核对过（Claude Code 2.1.x 的 `toolUseResult`）。
+ */
+function subAgentResultInfo(info: SubAgentInfo, status: ToolCallStatus, toolUseResult: unknown, output: string, now: string): SubAgentInfo {
+  const result = toolUseResult && typeof toolUseResult === 'object' ? (toolUseResult as Record<string, unknown>) : {};
+  const model = str(result.resolvedModel);
+  const agentType = info.agentType ?? str(result.agentType);
+  const known = { ...info, ...(agentType ? { agentType } : {}), ...(model ? { model } : {}) };
+  if (status === 'completed' && (result.status === 'async_launched' || result.isAsync === true)) {
+    return { ...known, background: true, state: 'running' };
+  }
+  if (status === 'completed') {
+    const tokens = count(result.totalTokens);
+    const toolUses = count(result.totalToolUseCount, true);
+    // 结论取结构化结果里它的回复：tool_result 的原文后面还跟着一段给模型看的说明（agentId、用量）。
+    const answer = Array.isArray(result.content) ? toolResultText(result.content).trim() : '';
+    return {
+      ...known,
+      state: 'completed',
+      endedAt: now,
+      ...(tokens ? { tokens } : {}),
+      ...(toolUses !== undefined ? { toolUses } : {}),
+      ...(answer ? { result: answer } : {}),
+    };
+  }
+  if (status === 'failed') return { ...known, state: 'failed', endedAt: now, ...(output.trim() ? { error: output.trim() } : {}) };
+  return { ...known, state: 'stopped', endedAt: now };
 }
 
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob']);
@@ -516,6 +591,10 @@ function bashExitCode(isError: boolean, output: string): number | null {
 /** 非负整数（`zero` 为假时只认正数）；别的都不算。 */
 function count(value: unknown, zero = false): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && (zero ? value >= 0 : value > 0) ? value : undefined;
+}
+
+function iso(ms: number): string {
+  return new Date(ms).toISOString();
 }
 
 function str(value: unknown): string | null {

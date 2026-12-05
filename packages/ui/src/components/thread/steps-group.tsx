@@ -41,6 +41,19 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { T } from './thread-copy.ts';
 import type { BaoCutStepKind } from '../../model/agent-tool-steps.ts';
 import { diffLines, elapsedLabel, looksLikeDiff, nextToolStatus, stepError, stepMeta } from '../../model/agent-turn.ts';
+import { SUBAGENT_COPY } from '../../model/subagent-copy.ts';
+import {
+  isBackground,
+  isSubagent,
+  subagentMeta,
+  subagentNow,
+  subagentResult,
+  subagentState,
+  subagentSteps,
+  subagentTitle,
+  type Subagent,
+  type SubagentChild,
+} from '../../model/subagents.ts';
 import { M as BROWSER } from '../../model/browser-copy.ts';
 import { browserNotice, browserStep, browserStepTarget, resolveStepView } from '../../model/browser.ts';
 import { changedFiles, stepsSummary, toolStep, type StepKind, type StepsBlock } from '../../model/thread.ts';
@@ -51,7 +64,9 @@ import { useShell } from '../../state/shell-store.ts';
 import { useNow } from '../use-now.ts';
 import { loaderSequence } from './agent-loader-icons.ts';
 import { ChangeCard } from './change-card.tsx';
+import { AgentMarkdown } from './agent-markdown.tsx';
 import { CopyButton } from './copy-button.tsx';
+import { SubagentClock, openSubagentPane } from './subagent-parts.tsx';
 import './agent-thread.css';
 
 type Step = StepsBlock['items'][number];
@@ -121,6 +136,7 @@ const TOOL_ICON: Record<BaoCutStepKind, ReactNode> = {
  * 行间分隔线；框里每一行还能再点开看输入、输出与错误。
  * 会话在跑、这一组里有一步在跑时，摘要行换成那一步：类别的像素加载图形 + 扫光的类别名 + 已用时间，默认也折叠；
  * 几步一起跑时写「等 N 项」。点开后框里那一行用静止图标：一个会话里在动的只有摘要行与回合页脚。
+ * 后台子智能体不随这一轮结束：这一轮停了，它在跑也算在跑，摘要行换成它（类别名后面跟交给它的事）。
  */
 export const StepsGroup = memo(function StepsGroup({
   items,
@@ -139,14 +155,17 @@ export const StepsGroup = memo(function StepsGroup({
 }) {
   const [open, setOpen] = useState(false);
   const failed = items.filter((i) => i.kind === 'tool-call' && i.status === 'failed').length;
-  const running = live
-    ? items.filter((i): i is ToolCall | Reasoning => (i.kind === 'tool-call' && i.status === 'running') || (i.kind === 'reasoning' && i.streaming))
-    : [];
+  const running = items.filter((i): i is ToolCall | Reasoning => {
+    if (isSubagent(i)) return subagentState(i) === 'running' && (live || isBackground(i));
+    return live && ((i.kind === 'tool-call' && i.status === 'running') || (i.kind === 'reasoning' && i.streaming));
+  });
   const current = running.at(-1);
   return (
     <section className={`${group} bc-steps-group`}>
       <button type="button" className={`bc-work__head${current ? ' is-live' : ''}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {current ? (
+        {current && isSubagent(current) ? (
+          <SubagentHead item={current} count={running.length} cwd={cwd} />
+        ) : current ? (
           <LiveHead item={current} count={running.length} cwd={cwd} />
         ) : (
           <span className="bc-work__sum">{[stepsSummary(items, cwd), failed ? T.steps.failed(failed) : null].filter(Boolean).join(' · ')}</span>
@@ -265,6 +284,21 @@ function LiveHead({ item, count, cwd }: { item: ToolCall | Reasoning; count: num
   );
 }
 
+/** 在跑的子智能体在摘要行上：类别名后面跟交给它的事（太长时省略），只有它一个在跑时再写已用时间。 */
+function SubagentHead({ item, count, cwd }: { item: Subagent; count: number; cwd?: string | null }) {
+  const one = count === 1;
+  return (
+    <>
+      <span className="bc-work__loader">
+        <PixelLoader icon={loaderSequence('agent')} size={14} />
+      </span>
+      <span className="bc-work__sum bc-shimmer">{toolStep(item, cwd).label}</span>
+      <span className="bc-work__meta bc-work__meta--grow">{one ? subagentTitle(item) : T.steps.more(count)}</span>
+      {one ? <SubagentClock item={item} className="bc-work__meta" /> : null}
+    </>
+  );
+}
+
 /** 步骤的加载图形键：BaoCut 自己的工具按它的类别（与图标同一个优先级），其余按通用类别。 */
 function stepLoaderKey(item: ToolCall, cwd?: string | null): string {
   const step = toolStep(item, cwd);
@@ -298,7 +332,8 @@ const StepRow = memo(function StepRow({
 }) {
   if (item.kind === 'reasoning') return <ReasoningRow item={item} still={still} />;
   if (item.kind === 'video-change') return <ChangeCard item={item} undone={undone.has(item.transactionId)} conversationId={conversationId} />;
-  return <ToolRow item={item} still={still} substeps={substeps.get(item.id)} conversationId={conversationId} cwd={cwd} />;
+  if (isSubagent(item)) return <SubagentRow item={item} still={still} record={substeps.get(item.id)} conversationId={conversationId} cwd={cwd} />;
+  return <ToolRow item={item} still={still} substeps={subagentSteps(substeps.get(item.id))} conversationId={conversationId} cwd={cwd} />;
 });
 
 /** 思考只露第一行（去掉 Markdown 加粗），全文在展开里。 */
@@ -438,14 +473,140 @@ function ToolRow({
   );
 }
 
-function Section({ title, text, diff = false }: { title: string; text: string; diff?: boolean }) {
+/**
+ * 交给子智能体的一步（产品设计 §3.2.2「子智能体」）：状态跟子智能体本身走——在后台跑的，交出它的调用当场返回，这一轮结束了它也还转着、
+ * 计着时。标签写类型 · 后台 · 步数 · 用时（类型与后台在窄处先让位），行尾「查看」在功能区开它的标签（完整记录）。
+ * 展开是交给它的话（任务）、它走的工具步骤、在跑时它此刻在做的、失败的原因、交回来的结论；它说的话只在功能区的标签里看。
+ */
+function SubagentRow({
+  item,
+  still,
+  record,
+  conversationId,
+  cwd,
+}: {
+  item: Subagent;
+  still: boolean;
+  record?: readonly SubagentChild[];
+  conversationId: string;
+  cwd?: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const state = subagentState(item);
+  const running = state === 'running';
+  const step = toolStep(item, cwd);
+  const title = subagentTitle(item);
+  const icon = state === 'failed' ? <AlertTriangle /> : state === 'stopped' ? <Clock /> : KIND_ICON.agent;
+  return (
+    <li className={`bc-step${state === 'failed' ? ' is-failed' : ''}`}>
+      <div className="bc-step__line">
+        <button type="button" className="bc-step__row" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {running && !still ? <RowLoader kind="agent" /> : <span className="bc-step__ic">{icon}</span>}
+          <span className={`bc-step__label${running ? ' bc-shimmer' : ''}`}>{step.label}</span>
+          <span className="bc-step__sum bc-step__sum--plain">{step.summary}</span>
+          {subagentMeta(item, record).map((meta) => (
+            <span key={meta.text} className={`bc-step__meta${meta.optional ? ' bc-step__meta--opt' : ''}`}>
+              {meta.text}
+            </span>
+          ))}
+          {running ? <SubagentClock item={item} className="bc-step__meta" /> : null}
+          <span className="bc-step__chev">{open ? <ChevronDown /> : <ChevronRight />}</span>
+        </button>
+        <span className="bc-step__view">
+          <ActionButton
+            size="XS"
+            isQuiet
+            aria-label={SUBAGENT_COPY.viewLabel(title)}
+            onPress={() => openSubagentPane(item, conversationId)}>
+            {SUBAGENT_COPY.view}
+          </ActionButton>
+        </span>
+      </div>
+      {open ? (
+        <div className="bc-step__detail">
+          <SubagentDetail item={item} still={still} record={record} conversationId={conversationId} cwd={cwd} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** 子智能体那一步展开后：任务、步骤、此刻在做的、错误、结论。旧记录没有结论时，前台的照旧写「输出」。 */
+function SubagentDetail({
+  item,
+  still,
+  record,
+  conversationId,
+  cwd,
+}: {
+  item: Subagent;
+  still: boolean;
+  record?: readonly SubagentChild[];
+  conversationId: string;
+  cwd?: string | null;
+}) {
+  const C = SUBAGENT_COPY;
+  const state = subagentState(item);
+  const prompt = item.info.prompt?.trim();
+  const steps = subagentSteps(record);
+  const now = subagentNow(item, record, cwd);
+  const result = state === 'running' ? null : subagentResult(item);
+  const reported = !!item.info.result?.trim();
+  return (
+    <>
+      {prompt ? <Section title={C.task} text={prompt} prose /> : null}
+      {steps.length ? (
+        <ol className="bc-steps bc-steps--nested" aria-label={C.steps}>
+          {steps.map((sub) => (
+            <ToolRow key={sub.id} item={sub} still={still} conversationId={conversationId} cwd={cwd} />
+          ))}
+        </ol>
+      ) : null}
+      {now ? (
+        <p className="bc-step__now">
+          <span className="bc-step__now-k">{C.now}</span>
+          <span className="bc-step__now-v">{now}</span>
+        </p>
+      ) : null}
+      {state === 'failed' ? (
+        <section className="bc-step__sec bc-step__sec--err">
+          <header>{T.steps.error}</header>
+          <pre tabIndex={0}>{item.info.error || C.didNotFinish}</pre>
+        </section>
+      ) : null}
+      {result && reported ? (
+        // 交回来的结论是它最后一段回复（Markdown），照回复正文渲染。
+        <section className="bc-step__sec">
+          <header>
+            <span>{C.result}</span>
+            <CopyButton text={result} />
+          </header>
+          <div className="bc-step__md" tabIndex={0}>
+            <AgentMarkdown text={result} streaming={false} conversationId={conversationId} cwd={cwd} />
+          </div>
+        </section>
+      ) : result ? (
+        <Section title={T.steps.output} text={result} />
+      ) : state === 'completed' && !steps.length ? (
+        <p className="bc-step__none">{T.steps.noOutput}</p>
+      ) : null}
+    </>
+  );
+}
+
+/** `prose`：交给子智能体的话是文字，不是命令，用正文字体。 */
+function Section({ title, text, diff = false, prose = false }: { title: string; text: string; diff?: boolean; prose?: boolean }) {
   return (
     <section className="bc-step__sec">
       <header>
         <span>{title}</span>
         <CopyButton text={text} />
       </header>
-      {diff ? (
+      {prose ? (
+        <pre tabIndex={0} className="bc-step__prose">
+          {text}
+        </pre>
+      ) : diff ? (
         <pre tabIndex={0}>
           {diffLines(text).map((line, i) => (
             <span key={i} className={`bc-step__dl bc-step__dl--${line.type}`}>

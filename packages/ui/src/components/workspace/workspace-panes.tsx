@@ -13,6 +13,7 @@ import { VideoEditor } from '../editor/video-editor.tsx';
 import { FilePane } from '../file-pane.tsx';
 import { ProjectFiles } from './project-files.tsx';
 import { ArtifactPane } from './artifact-pane.tsx';
+import { SubagentPane } from './subagent-pane.tsx';
 import { WebTab } from './web-tab.tsx';
 import { WORKSPACE_OVERLAY_ATTRIBUTE } from './workspace-overlay.ts';
 import { workspacePanelId, workspaceTabId } from './workspace-tabs.tsx';
@@ -207,6 +208,8 @@ function PaneContent({
       );
     case 'artifact':
       return <ArtifactPane url={item.url} conversationId={item.conversationId ?? conversationId} active={shown} />;
+    case 'subagent':
+      return <SubagentPane item={item} />;
   }
 }
 

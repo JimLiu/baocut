@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const ru: SubagentMessages = {
+  untitled: 'Субагент',
+  dock: 'Субагенты',
+  state: { running: 'Работает', completed: 'Готово', failed: 'Ошибка', stopped: 'Остановлен' },
+  background: 'В фоне',
+  inBackground: 'Работает в фоне',
+  failedWith: (error) => `Ошибка · ${error}`,
+  justStarted: 'Только начал',
+  running: (n) => `Работают: ${n}`,
+  runningFailed: (n, failed) => `Работают: ${n}, с ошибкой: ${failed}`,
+  failed: (n) => `С ошибкой: ${n}`,
+  endedFailed: (ended, failed) => `Завершены: ${ended}, с ошибкой: ${failed}`,
+  stopped: (n) => (n === 1 ? 'Остановлен' : `Остановлены: ${n}`),
+  done: (n) => (n === 1 ? 'Готово' : `Все завершены: ${n}`),
+  view: 'Показать',
+  viewLabel: (what) => `Показать субагента: ${what}`,
+  openLabel: (what, state) => `Показать на боковой панели: ${what}, ${state}`,
+  task: 'Задача',
+  now: 'Сейчас',
+  result: 'Итог',
+  didNotFinish: 'Субагент не завершил работу.',
+  steps: 'Шаги субагента',
+  tokens: (count) => `Токенов: ${count}`,
+  note: 'Только чтение: это собственная запись субагента. Чтобы сменить курс, скажите об этом главному агенту в сеансе.',
+  gone: 'Этого субагента больше нет в этом сеансе.',
+};

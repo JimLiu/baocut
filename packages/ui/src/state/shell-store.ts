@@ -852,6 +852,8 @@ function paneQuery(pane: WorkspaceItem): string {
       ...(pane.conversationId ? { artifactFrom: pane.conversationId } : {}),
     }).toString();
   if (pane.kind === 'file') return new URLSearchParams({file:JSON.stringify(pane.target),...(pane.name?{fileName:pane.name}:{})}).toString();
+  if (pane.kind === 'subagent')
+    return new URLSearchParams({ sub: pane.itemId, subFrom: pane.conversationId, ...(pane.title ? { subTitle: pane.title } : {}) }).toString();
   const query = new URLSearchParams();
   if (pane.kind === 'files') query.set('files', '1');
   else {
@@ -956,6 +958,12 @@ function parsePane(query: URLSearchParams): WorkspaceItem | undefined {
   const file = parseMediaTarget(query.get('file'));
   if (file) return { kind: 'file', target: file, ...(query.get('fileName')?{name:query.get('fileName')!}:{}) };
   if (query.get('files') === '1') return { kind: 'files' };
+  const sub = query.get('sub');
+  const subFrom = query.get('subFrom');
+  if (sub && subFrom) {
+    const title = query.get('subTitle');
+    return { kind: 'subagent', itemId: sub, conversationId: subFrom, ...(title ? { title } : {}) };
+  }
   const web = query.get('web');
   const agentTab = query.get('agentTab');
   if (web) return { kind: 'web', id: web, url: query.get('url') ?? '', ...(agentTab ? { agentTab } : {}) };

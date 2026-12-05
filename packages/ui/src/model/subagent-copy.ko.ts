@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const ko: SubagentMessages = {
+  untitled: '하위 에이전트',
+  dock: '하위 에이전트',
+  state: { running: '실행 중', completed: '완료', failed: '실패', stopped: '중지됨' },
+  background: '백그라운드',
+  inBackground: '백그라운드에서 실행 중',
+  failedWith: (error) => `실패 · ${error}`,
+  justStarted: '방금 시작함',
+  running: (n) => `${n}개 실행 중`,
+  runningFailed: (n, failed) => `${n}개 실행 중, ${failed}개 실패`,
+  failed: (n) => `${n}개 실패`,
+  endedFailed: (ended, failed) => `${ended}개 종료, ${failed}개 실패`,
+  stopped: (n) => (n === 1 ? '중지됨' : `${n}개 중지됨`),
+  done: (n) => (n === 1 ? '완료' : `${n}개 모두 종료`),
+  view: '보기',
+  viewLabel: (what) => `하위 에이전트 보기: ${what}`,
+  openLabel: (what, state) => `사이드 패널에서 보기: ${what}, ${state}`,
+  task: '작업',
+  now: '지금',
+  result: '결론',
+  didNotFinish: '하위 에이전트가 완료하지 못했습니다.',
+  steps: '하위 에이전트 단계',
+  tokens: (count) => `${count} 토큰`,
+  note: '읽기 전용: 하위 에이전트 자체의 기록입니다. 방향을 바꾸려면 세션에서 메인 에이전트에게 말하세요.',
+  gone: '이 하위 에이전트는 더 이상 이 세션에 없습니다.',
+};

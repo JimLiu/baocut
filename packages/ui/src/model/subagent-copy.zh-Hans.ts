@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const zhHans: SubagentMessages = {
+  untitled: '子智能体',
+  dock: '子智能体',
+  state: { running: '运行中', completed: '已完成', failed: '失败', stopped: '已停止' },
+  background: '后台',
+  inBackground: '在后台运行',
+  failedWith: (error) => `失败 · ${error}`,
+  justStarted: '刚开始',
+  running: (n) => `${n} 个在运行`,
+  runningFailed: (n, failed) => `${n} 个在运行、${failed} 个失败`,
+  failed: (n) => `${n} 个失败`,
+  endedFailed: (ended, failed) => `${ended} 个已结束、${failed} 个失败`,
+  stopped: (n) => (n === 1 ? '已停止' : `${n} 个已停止`),
+  done: (n) => (n === 1 ? '已完成' : `${n} 个都已结束`),
+  view: '查看',
+  viewLabel: (what) => `查看子智能体：${what}`,
+  openLabel: (what, state) => `在功能区查看：${what}，${state}`,
+  task: '任务',
+  now: '现在',
+  result: '结论',
+  didNotFinish: '子智能体没有完成。',
+  steps: '子智能体的步骤',
+  tokens: (count) => `${count} tokens`,
+  note: '只读：这是子智能体自己的记录。要改方向，在会话里告诉主智能体。',
+  gone: '这个子智能体已不在这条会话里。',
+};

@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const vi: SubagentMessages = {
+  untitled: 'Agent phụ',
+  dock: 'Agent phụ',
+  state: { running: 'Đang chạy', completed: 'Xong', failed: 'Thất bại', stopped: 'Đã dừng' },
+  background: 'Chạy nền',
+  inBackground: 'Đang chạy nền',
+  failedWith: (error) => `Thất bại · ${error}`,
+  justStarted: 'Vừa bắt đầu',
+  running: (n) => `${n} đang chạy`,
+  runningFailed: (n, failed) => `${n} đang chạy, ${failed} thất bại`,
+  failed: (n) => `${n} thất bại`,
+  endedFailed: (ended, failed) => `${ended} đã kết thúc, ${failed} thất bại`,
+  stopped: (n) => (n === 1 ? 'Đã dừng' : `${n} đã dừng`),
+  done: (n) => (n === 1 ? 'Xong' : `Cả ${n} đã kết thúc`),
+  view: 'Xem',
+  viewLabel: (what) => `Xem agent phụ: ${what}`,
+  openLabel: (what, state) => `Xem trong bảng bên: ${what}, ${state}`,
+  task: 'Nhiệm vụ',
+  now: 'Bây giờ',
+  result: 'Kết quả',
+  didNotFinish: 'Agent phụ chưa hoàn thành.',
+  steps: 'Các bước của agent phụ',
+  tokens: (count) => `${count} token`,
+  note: 'Chỉ đọc: đây là bản ghi riêng của agent phụ. Muốn đổi hướng, hãy nói với agent chính trong phiên.',
+  gone: 'Agent phụ này không còn trong phiên này.',
+};

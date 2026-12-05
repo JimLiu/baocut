@@ -196,6 +196,11 @@ describe('标签名与条目', () => {
     expect(workspaceTitle(artifact)).toBe('季度回顾');
     expect(workspaceTitle(artifact, '改过的名字')).toBe('改过的名字');
     expect(workspaceTitle({ kind: 'artifact', url: 'open-artifact://artifact/x' })).toBe('未命名作品');
+    // 子智能体：键按那一步的 id；名字是交给它的事，没有时「子智能体」。
+    const subagent = { kind: 'subagent' as const, itemId: 'toolu_1', conversationId: 'c1', title: '构建 G1 打样镜头' };
+    expect(itemKey(subagent)).toBe('subagent:toolu_1');
+    expect(workspaceTitle(subagent)).toBe('构建 G1 打样镜头');
+    expect(workspaceTitle({ kind: 'subagent', itemId: 'x', conversationId: 'c1' })).toBe('子智能体');
   });
 
   it('按条目 id、项目路径或会话路径找到 Space 条目', () => {

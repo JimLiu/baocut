@@ -13,6 +13,7 @@ import { ru } from './workspace.ru.ts';
 import { pl } from './workspace.pl.ts';
 import { tr } from './workspace.tr.ts';
 import { vi } from './workspace.vi.ts';
+import { SUBAGENT_COPY } from './subagent-copy.ts';
 
 /** 标签名的兜底文案（译文在 `workspace.<语言>.ts`）。 */
 const en = {
@@ -32,13 +33,16 @@ const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es,
  *
  * 网页标签带 `agentTab` 的是智能体开的标签（内置浏览器设计 §9，`agentTabItem`）：从 `browser` 主题得出，排在这条会话的标签后面，
  * 不存进标签组（`tabs`），可以是路由上的当前标签；重启后不会变成用户的标签。
+ *
+ * 子智能体标签（产品设计 §3.3）是会话 `conversationId` 里交给子智能体的那一步（`itemId`）的完整记录，`title` 是交给它的事。
  */
 export type WorkspaceItem =
   | { kind: 'video'; target: FileTarget }
   | { kind: 'file'; target: MediaTarget; name?:string }
   | { kind: 'files' }
   | { kind: 'web'; id: string; url: string; agentTab?: string }
-  | { kind: 'artifact'; url: string; title?: string; type?: string; conversationId?: Id | null };
+  | { kind: 'artifact'; url: string; title?: string; type?: string; conversationId?: Id | null }
+  | { kind: 'subagent'; itemId: Id; conversationId: Id; title?: string };
 
 export interface WorkspaceTabs {
   tabs: WorkspaceItem[];
@@ -68,6 +72,8 @@ export function itemKey(item: WorkspaceItem): string {
       return `web:${item.id}`;
     case 'artifact':
       return `artifact:${item.url}`;
+    case 'subagent':
+      return `subagent:${item.itemId}`;
   }
 }
 
@@ -285,6 +291,7 @@ export function workspaceTitle(item: WorkspaceItem, name?: string | null): strin
   if (item.kind === 'files') return M.projectFiles;
   if (item.kind === 'web') return name || webTitle(item.url);
   if (item.kind === 'artifact') return name || item.title || M.artifactUntitled;
+  if (item.kind === 'subagent') return name || item.title || SUBAGENT_COPY.untitled;
   if (name) return name;
   if (item.kind==='file'&&item.name) return item.name;
   const path = ('path' in item.target ? item.target.path : 'localPath' in item.target ? item.target.localPath : '').replace(/[\\/]+$/, '');

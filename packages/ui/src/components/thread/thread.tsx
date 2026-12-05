@@ -55,7 +55,7 @@ export const column = style({
 });
 
 /** 线程里回复正文、步骤行与页脚用的颜色（agent-thread.css 读这些变量）。 */
-const threadVars = style({
+export const threadVars = style({
   '--bc-at-text': { type: 'color', value: 'gray-800' },
   '--bc-at-heading': { type: 'color', value: 'gray-900' },
   '--bc-at-muted': { type: 'color', value: 'gray-600' },

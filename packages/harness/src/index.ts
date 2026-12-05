@@ -4,7 +4,7 @@ export { TopicLog, type TopicSubscription } from './topic-log.ts';
 export { ConversationState } from './conversation-state.ts';
 export { contextBlock, escapeContextTags, userMessageTag } from './context-tags.ts';
 export { FORK_HISTORY_LIMIT, type TouchedVideo } from './fork.ts';
-export { projectAgentEvent, finishTask, type RunContext, type ProjectionSignal } from './projector.ts';
+export { projectAgentEvent, finishTask, stopSubagents, type RunContext, type ProjectionSignal } from './projector.ts';
 export { AgentManager, DriverRegistry } from './agent-manager.ts';
 export {
   Harness,

@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const tr: SubagentMessages = {
+  untitled: 'Alt ajan',
+  dock: 'Alt ajanlar',
+  state: { running: 'Çalışıyor', completed: 'Tamamlandı', failed: 'Başarısız', stopped: 'Durduruldu' },
+  background: 'Arka plan',
+  inBackground: 'Arka planda çalışıyor',
+  failedWith: (error) => `Başarısız · ${error}`,
+  justStarted: 'Yeni başladı',
+  running: (n) => `${n} çalışıyor`,
+  runningFailed: (n, failed) => `${n} çalışıyor, ${failed} başarısız`,
+  failed: (n) => `${n} başarısız`,
+  endedFailed: (ended, failed) => `${ended} bitti, ${failed} başarısız`,
+  stopped: (n) => (n === 1 ? 'Durduruldu' : `${n} durduruldu`),
+  done: (n) => (n === 1 ? 'Tamamlandı' : `${n} alt ajanın hepsi bitti`),
+  view: 'Görüntüle',
+  viewLabel: (what) => `Alt ajanı görüntüle: ${what}`,
+  openLabel: (what, state) => `Yan panelde görüntüle: ${what}, ${state}`,
+  task: 'Görev',
+  now: 'Şimdi',
+  result: 'Sonuç',
+  didNotFinish: 'Alt ajan işini bitiremedi.',
+  steps: 'Alt ajanın adımları',
+  tokens: (count) => `${count} token`,
+  note: 'Salt okunur: bu, alt ajanın kendi kaydı. Yönü değiştirmek için oturumda ana ajana söyleyin.',
+  gone: 'Bu alt ajan artık bu oturumda değil.',
+};

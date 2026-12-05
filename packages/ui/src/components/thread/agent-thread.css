@@ -575,6 +575,59 @@
   color: var(--bc-at-find-text, MarkText);
 }
 
+/* ---------- 子智能体（产品设计 §3.2.2「子智能体」） ---------- */
+/* 交给它的事、交给它的话与它交回的结论是文字，不是命令：用正文字体。 */
+.bc-step__sum--plain {
+  font-family: inherit;
+}
+.bc-step__sec pre.bc-step__prose {
+  font-family: inherit;
+}
+.bc-step__md {
+  max-height: 240px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 8px 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bc-step__now {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--bc-at-muted);
+}
+.bc-step__now-k {
+  flex: none;
+  font-size: 11px;
+  color: var(--bc-at-link);
+}
+.bc-step__now-v {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 会话栏变窄（功能区打开）时，子智能体那一行的类型与「后台」先让位，交给它的事至少留出一截。 */
+.bc-steps--box {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .bc-step__meta--opt {
+    display: none;
+  }
+}
+/* 摘要行上在跑的后台子智能体：交给它的事跟在类别名后面，太长时省略。 */
+.bc-work__meta--grow {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---------- 内置浏览器（docs/design/browser §7、§9） ---------- */
 /* 一步浏览器调用：展开行与「查看」并排，不套在行的按钮里。 */
 .bc-step__line {

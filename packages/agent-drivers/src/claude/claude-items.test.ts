@@ -215,7 +215,7 @@ describe('ClaudeItemMapper', () => {
   });
 
   it('结构化事实：读的行、搜的模式、取的网址、子智能体；完成时补上命中数与 HTTP 状态，出错时不补', () => {
-    const mapper = new ClaudeItemMapper('turn_1');
+    const mapper = new ClaudeItemMapper('turn_1', () => Date.UTC(2026, 0, 1));
     const started = mapper.map(
       assistant('m', [
         { type: 'tool_use', id: 'r', name: 'Read', input: { file_path: '/w/a.ts', offset: 10, limit: 50 } },
@@ -233,7 +233,7 @@ describe('ClaudeItemMapper', () => {
       { type: 'search', pattern: 'cut', path: 'src' },
       { type: 'fetch', url: 'https://x.test/a' },
       { type: 'search', pattern: 'ffmpeg loudnorm' },
-      { type: 'subAgent', agentType: 'Explore', description: 'Find captions' },
+      { type: 'subAgent', agentType: 'Explore', description: 'Find captions', prompt: 'p', state: 'running', startedAt: '2026-01-01T00:00:00.000Z' },
       null,
     ]);
     expect(mapper.map(toolResult('g', 'a.ts', false, { mode: 'content', numFiles: 2, numMatches: 0, filenames: [] }))).toMatchObject([
@@ -254,7 +254,7 @@ describe('ClaudeItemMapper', () => {
     });
   });
 
-  it('子智能体的工具调用挂在父级 Task 下，再派的也挂在最外层；文字与流式不进；父级结束时没结果的子步骤记 interrupted', () => {
+  it('子智能体的工具调用与说的话挂在父级 Task 下，再派的也挂在最外层；思考与流式不进；父级结束时没结果的子步骤记 interrupted', () => {
     const mapper = new ClaudeItemMapper('turn_1');
     const child = (msg: SDKMessage, parent: string) => ({ ...msg, parent_tool_use_id: parent }) as unknown as SDKMessage;
     mapper.map(assistant('m', [{ type: 'tool_use', id: 'task', name: 'Task', input: { description: 'Find captions', prompt: 'p' } }]));
@@ -263,6 +263,7 @@ describe('ClaudeItemMapper', () => {
     const started = mapper.map(
       child(
         assistant('c1', [
+          { type: 'thinking', thinking: 'hmm' },
           { type: 'text', text: 'Looking around' },
           { type: 'tool_use', id: 'c_grep', name: 'Grep', input: { pattern: 'caption' } },
           { type: 'tool_use', id: 'c_task', name: 'Task', input: { description: 'Nested', prompt: 'p' } },
@@ -271,8 +272,15 @@ describe('ClaudeItemMapper', () => {
       ),
     );
     expect(started).toMatchObject([
+      { type: 'item.completed', item: { kind: 'agent-message', id: 'c1/text-0', text: 'Looking around', parentId: 'task' } },
       { type: 'item.started', item: { id: 'c_grep', parentId: 'task', info: { type: 'search', pattern: 'caption' } } },
       { type: 'item.started', item: { id: 'c_task', parentId: 'task' } },
+    ]);
+    // 子智能体再派的只是它的一步：不记状态。
+    expect(started[2]?.type === 'item.started' && started[2].item.kind === 'tool-call' && started[2].item.info).not.toHaveProperty('state');
+    // 同一条原生消息的下一帧：话的编号接着排。
+    expect(mapper.map(child(assistant('c1', [{ type: 'text', text: 'Found two' }]), 'task'))).toMatchObject([
+      { item: { kind: 'agent-message', id: 'c1/text-1', parentId: 'task' } },
     ]);
     expect(
       mapper.map(child(assistant('c2', [{ type: 'tool_use', id: 'cc_read', name: 'Read', input: { file_path: '/w/a.srt' } }]), 'c_task')),
@@ -291,5 +299,61 @@ describe('ClaudeItemMapper', () => {
     expect(mapper.openTools()).toEqual([]);
     // 父级已经结束：之后到的子智能体帧不认识，不进时间线。
     expect(mapper.map(child(assistant('c3', [{ type: 'tool_use', id: 'late', name: 'Bash', input: { command: 'ls' } }]), 'task'))).toEqual([]);
+  });
+  it('交给子智能体的那一步：前台跑完带上用量与模型，出错带上原因，交到后台的不算结束、也不打断它的子步骤', () => {
+    const now = () => Date.UTC(2026, 0, 1, 0, 0, 5);
+    const task = (id: string, input: Record<string, unknown>) => assistant(`m_${id}`, [{ type: 'tool_use', id, name: 'Agent', input }]);
+    const child = (msg: SDKMessage, parent: string) => ({ ...msg, parent_tool_use_id: parent }) as unknown as SDKMessage;
+
+    const fg = new ClaudeItemMapper('turn_1', now);
+    fg.map(task('a', { description: 'Draft', subagent_type: 'general-purpose', prompt: 'Write it' }));
+    expect(
+      fg.map(
+        toolResult('a', [{ type: 'text', text: 'All done' }, { type: 'text', text: 'agentId: x\n<usage>total_tokens: 1200</usage>' }], false, {
+          status: 'completed',
+          agentId: 'x',
+          resolvedModel: 'claude-x',
+          totalTokens: 1200,
+          totalToolUseCount: 7,
+          content: [{ type: 'text', text: 'All done' }],
+        }),
+      ),
+    ).toMatchObject([
+      {
+        item: {
+          status: 'completed',
+          info: { state: 'completed', endedAt: '2026-01-01T00:00:05.000Z', tokens: 1200, toolUses: 7, model: 'claude-x', prompt: 'Write it', result: 'All done' },
+        },
+      },
+    ]);
+    fg.map(task('f', { description: 'Fail' }));
+    expect(fg.map(toolResult('f', 'Agent crashed', true))).toMatchObject([
+      { item: { status: 'failed', info: { state: 'failed', error: 'Agent crashed' } } },
+    ]);
+
+    const bg = new ClaudeItemMapper('turn_1', now);
+    bg.map(task('b', { description: 'Shoot G1', prompt: 'p', run_in_background: true }));
+    bg.map(child(assistant('c', [{ type: 'tool_use', id: 'b_read', name: 'Read', input: { file_path: '/w/a' } }]), 'b'));
+    const launched = bg.map(
+      toolResult('b', 'Async agent launched. agentId: x (internal, never quote)', false, { isAsync: true, status: 'async_launched', agentId: 'x', resolvedModel: 'claude-x' }),
+    );
+    expect(launched).toHaveLength(1);
+    expect(launched).toMatchObject([{ item: { id: 'b', status: 'completed', output: null, info: { background: true, state: 'running', model: 'claude-x' } } }]);
+    expect(bg.openTools().map((t) => t.id)).toEqual(['b_read']);
+  });
+
+  it('adopt 认下的根：后台子智能体的记录照样挂在那一步下', () => {
+    const mapper = new ClaudeItemMapper('turn_1');
+    mapper.adopt('b');
+    const child = (msg: SDKMessage) => ({ ...msg, parent_tool_use_id: 'b' }) as unknown as SDKMessage;
+    expect(
+      mapper.map(child(assistant('c', [{ type: 'text', text: 'On it' }, { type: 'tool_use', id: 'b_bash', name: 'Bash', input: { command: 'ls' } }]))),
+    ).toMatchObject([
+      { type: 'item.completed', item: { kind: 'agent-message', parentId: 'b', text: 'On it' } },
+      { type: 'item.started', item: { id: 'b_bash', parentId: 'b' } },
+    ]);
+    expect(mapper.map(child(toolResult('b_bash', 'a.mp4')))).toMatchObject([{ item: { id: 'b_bash', parentId: 'b', status: 'completed' } }]);
+    // 记录开头那条交给它的话（字符串内容）不是工具结果，不进。
+    expect(mapper.map(child({ type: 'user', message: { role: 'user', content: 'Shoot G1' } } as unknown as SDKMessage))).toEqual([]);
   });
 });

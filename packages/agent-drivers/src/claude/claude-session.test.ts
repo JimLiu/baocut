@@ -106,6 +106,7 @@ describe('ClaudeSession：回合与条目', () => {
       permissionMode: 'default',
       allowDangerouslySkipPermissions: true,
       includePartialMessages: true,
+      forwardSubagentText: true,
     });
     // 子进程的环境就是 install.env（agentEnv() 的结果，去掉了宿主 Claude Code 的会话变量）。
     expect(query.options.env).toBe(INSTALL.env);
@@ -180,6 +181,56 @@ describe('ClaudeSession：回合与条目', () => {
     const { turnId } = await s.session.startTurn({ text: 'x' }, settings());
     await s.completed(turnId);
     expect(s.items().map((i) => (i.kind === 'agent-message' ? i.text : i.kind))).toEqual(['主回复']);
+  });
+  it('后台子智能体：回合结束之后，进展从原生记录里读出来、结束补上结论，都记在原来的回合上', async () => {
+    const transcript: Array<{ type: string; message: unknown }> = [
+      { type: 'assistant', message: { id: 'a1', content: [{ type: 'tool_use', id: 'b_bash', name: 'Bash', input: { command: 'ls' } }] } },
+      { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'b_bash', content: 'g1.mp4' }] } },
+      { type: 'assistant', message: { id: 'a2', content: [{ type: 'text', text: 'G1 is ready.' }] } },
+    ];
+    const reads: Array<{ sessionId: string; agentId: string; offset: number }> = [];
+    const task = (subtype: string, sessionId: string, fields: Record<string, unknown>) =>
+      ({ type: 'system', subtype, session_id: sessionId, uuid: 'u', ...fields }) as unknown as SDKMessage;
+    const fake = createFakeClaude({
+      turn: (t) => {
+        const id = t.toolUse('Agent', { description: 'Shoot G1', prompt: 'p', run_in_background: true }, 'toolu_bg');
+        t.emit(task('task_started', t.query.sessionId, { task_id: 'agent_1', tool_use_id: id, description: 'Shoot G1', task_type: 'local_agent', is_backgrounded: true }));
+        t.emit({
+          type: 'user',
+          message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'Async agent launched' }] },
+          parent_tool_use_id: null,
+          tool_use_result: { isAsync: true, status: 'async_launched', agentId: 'agent_1' },
+          session_id: t.query.sessionId,
+        } as unknown as SDKMessage);
+        t.result();
+      },
+    });
+    const session = new ClaudeSession(
+      INSTALL,
+      { cwd: '/work', accessMode: 'ask', model: null, effort: null, resume: null },
+      silentLogger,
+      fake.factory,
+      async (sessionId, agentId, offset) => {
+        reads.push({ sessionId, agentId, offset });
+        return transcript.slice(offset);
+      },
+    );
+    sessions.push(session);
+    const events: AgentEvent[] = [];
+    session.subscribe((event) => events.push(event));
+    const { turnId } = await session.startTurn({ text: 'go' }, settings());
+    await until(() => events.find((e) => e.type === 'turn.completed'));
+    const launched = events.find((e): e is Event<'item.completed'> => e.type === 'item.completed' && e.item.id === 'toolu_bg');
+    expect(launched?.item).toMatchObject({ status: 'completed', output: null, info: { type: 'subAgent', background: true, state: 'running' } });
+
+    const sid = fake.last().sessionId;
+    fake.last().emit(task('task_notification', sid, { task_id: 'agent_1', tool_use_id: 'toolu_bg', status: 'completed', summary: '', output_file: '', usage: { total_tokens: 800, tool_uses: 1, duration_ms: 9 } }));
+    const done = await until(() => events.find((e): e is Event<'subagent.updated'> => e.type === 'subagent.updated' && e.patch.state === 'completed'));
+    expect(done).toMatchObject({ turnId, itemId: 'toolu_bg', patch: { tokens: 800, toolUses: 1, result: 'G1 is ready.' } });
+    expect(reads[0]).toEqual({ sessionId: sid, agentId: 'agent_1', offset: 0 });
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'item.completed', turnId, item: expect.objectContaining({ id: 'b_bash', parentId: 'toolu_bg', status: 'completed' }) }),
+    );
   });
 });
 

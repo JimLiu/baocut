@@ -1,0 +1,28 @@
+import type { SubagentMessages } from './subagent-copy.ts';
+
+export const nl: SubagentMessages = {
+  untitled: 'Subagent',
+  dock: 'Subagents',
+  state: { running: 'Bezig', completed: 'Klaar', failed: 'Mislukt', stopped: 'Gestopt' },
+  background: 'Achtergrond',
+  inBackground: 'Bezig op de achtergrond',
+  failedWith: (error) => `Mislukt · ${error}`,
+  justStarted: 'Net begonnen',
+  running: (n) => `${n} bezig`,
+  runningFailed: (n, failed) => `${n} bezig, ${failed} mislukt`,
+  failed: (n) => `${n} mislukt`,
+  endedFailed: (ended, failed) => `${ended} klaar, ${failed} mislukt`,
+  stopped: (n) => (n === 1 ? 'Gestopt' : `${n} gestopt`),
+  done: (n) => (n === 1 ? 'Klaar' : `Alle ${n} klaar`),
+  view: 'Bekijken',
+  viewLabel: (what) => `Subagent bekijken: ${what}`,
+  openLabel: (what, state) => `Bekijken in het zijpaneel: ${what}, ${state}`,
+  task: 'Taak',
+  now: 'Nu',
+  result: 'Resultaat',
+  didNotFinish: 'De subagent is niet klaar gekomen.',
+  steps: 'Stappen van de subagent',
+  tokens: (count) => `${count} tokens`,
+  note: 'Alleen lezen: dit is het eigen logboek van de subagent. Wil je bijsturen, zeg het dan tegen de hoofdagent in de sessie.',
+  gone: 'Deze subagent staat niet meer in deze sessie.',
+};

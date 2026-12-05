@@ -131,7 +131,7 @@ import type {
   TurnSettings,
 } from './driver.ts';
 import type { Logger } from './logger.ts';
-import { addNotice, finishTask, projectAgentEvent, refreshActivity, reopenTask, type RunContext } from './projector.ts';
+import { addNotice, finishTask, projectAgentEvent, refreshActivity, reopenTask, stopSubagents, type RunContext } from './projector.ts';
 import { TopicLog, type TopicSubscription } from './topic-log.ts';
 import { NO_TASK_BUDGET, assertAgentPatch, buildContract, carriedInput, reviseContract, type TaskBudgetPort } from './task-contracts.ts';
 import { containsVideo, firstVideoName, isInside, moveEntries, moveInto, removeIfEmpty, reusableProjectDir } from './scratch.ts';
@@ -3731,6 +3731,8 @@ export class Harness {
       } else if (conv.activity !== 'idle' && conv.activity !== 'failed') {
         state.updateConversation({ activity: 'idle' });
       }
+      // 上次的原生进程已经不在：还记着在跑的子智能体（多半是后台的）随它停了（§3.1「子智能体」）。
+      stopSubagents(state);
       // 等回合结束再告诉智能体的后台任务只在内存里：那个回合已经不在，标为没有告诉（§7.2）。
       for (const item of state.items()) {
         if (item.kind === 'notice' && item.job?.delivery === 'held') this.#noteJob(state, item.job, 'dropped', null);
@@ -3810,6 +3812,8 @@ export class Harness {
         return;
       case 'session-exited':
         this.#agents.forget(conversationId, session);
+        // 后台子智能体跑在原生进程里，进程退出就跟着结束，不会再报（§3.1「子智能体」）。
+        stopSubagents(state);
         if (run) {
           this.#finish(
             state,
