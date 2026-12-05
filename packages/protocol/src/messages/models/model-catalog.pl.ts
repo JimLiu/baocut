@@ -18,4 +18,5 @@ export const pl: ModelsModelCatalogMessages = {
   engineMissing: 'Nie znaleziono wbudowanego silnika audio.cpp: brak wersji dla tego komputera lub instalacja aplikacji jest niekompletna',
   localFileMissing: (p: { file: string }) => `Pliku ${p.file} nie ma już tam, skąd został dodany`,
   localFileChanged: (p: { file: string }) => `Rozmiar pliku ${p.file} zmienił się od dodania`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut nie może użyć GPU (Metal) tego Maca, którego potrzebuje backend ${p.backend}`,
 };

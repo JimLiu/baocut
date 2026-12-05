@@ -52,6 +52,36 @@ describe('转录工具', () => {
     expect(switchMode(view, 'cloud')).toEqual({ mode: 'cloud', model: 'custom:asr-box/whisper-large', language: '' });
   });
 
+  it('拿不到这台 Mac 的 GPU 的本机模型写明原因；记着的是它时改选第一只能用的，本机在前，都不能用就留着（GitHub issue 148）', () => {
+    const view = fixtureView();
+    const local = view.transcribe.providers[0]!;
+    local.models = [
+      transcribeModel('qwen3-asr-0.6b@mlx-4bit', {
+        label: 'Qwen3-ASR 0.6B',
+        available: false,
+        unavailableReason: 'unsupported',
+        backendReason: 'no-metal-device',
+      }),
+      transcribeModel('whisper-small@candle', { label: 'Whisper Small' }),
+    ];
+    view.transcribe.effective = null;
+    const options = transcribeOptions(view, 'local');
+    expect(options.map((o) => [o.key, o.usable, o.why])).toEqual([
+      ['local/qwen3-asr-0.6b@mlx-4bit', false, '这台 Mac 的 GPU 用不了'],
+      ['local/whisper-small@candle', true, null],
+    ]);
+    expect(transcribeOptionLabel(options[0]!, 'local')).toBe('Qwen3-ASR 0.6B · 这台 Mac 的 GPU 用不了');
+    expect(transcribeStatus(options[0]!, 'local')).toBe('这台 Mac 的 GPU 用不了');
+    const saved = { mode: 'local' as const, model: 'local/qwen3-asr-0.6b@mlx-4bit' };
+    expect(initialTranscribe(view, saved)).toEqual({ mode: 'local', model: 'local/whisper-small@candle' });
+    // 本机没有能用的：落到第一只能用的云端模型。
+    local.models.pop();
+    expect(initialTranscribe(view, saved)).toEqual({ mode: 'cloud', model: 'openai/gpt-4o-transcribe' });
+    // 一只能用的都没有：留着，现状一行说明为什么。
+    view.transcribe.providers = [local];
+    expect(initialTranscribe(view, saved)).toEqual(saved);
+  });
+
   it('云端的现状句', () => {
     const cloud = transcribeOptions(fixtureView(), 'cloud');
     expect(transcribeStatus(cloud[0]!, 'cloud')).toBe('已连接 · OpenAI · 联网转录');

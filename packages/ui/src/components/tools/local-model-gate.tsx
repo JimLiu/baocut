@@ -4,6 +4,8 @@ import { Button, ProgressBar, Text } from '@react-spectrum/s2';
 import Download from '@react-spectrum/s2/icons/Download';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { downloadView, inlineInstallMode } from '../../model/models-install.ts';
+import { gpuGate } from '../../model/models-local.ts';
+import { M as LOCAL_M } from '../../model/models-local-copy.ts';
 import type { ModelCategory } from '../../model/settings-nav.ts';
 import { localNotDownloaded } from '../../model/tools-image.ts';
 import type { ToolModelOption } from '../../model/tools-models.ts';
@@ -22,6 +24,8 @@ import { GATE_COPY } from './tools-copy.ts';
  */
 
 const progress = style({ display: 'flex', alignItems: 'center', gap: 8, font: 'ui-sm', color: 'gray-800' });
+const para = style({ display: 'block', margin: 0 });
+const paraNext = style({ display: 'block', marginTop: 4, marginBottom: 0 });
 const progressBar = style({ width: 120 });
 
 /**
@@ -95,6 +99,47 @@ export function LocalDownloadGate({
   );
 }
 
+/**
+ * 选着的本机模型拿不到这台 Mac 的 GPU 跑不了时的门卡（设计稿 image-gen.jsx `e.noGpu`、tool-image-edit.jsx `LocalModelCard`，
+ * GitHub issue 148）：为什么、常见原因与怎么办，`more` 是这一页再补的一句（放大：换 Real-ESRGAN）；不给下载，下了也跑不起来。
+ * 不是拿不到 GPU 时 null。
+ */
+export function NoGpuGate({
+  bundle,
+  name,
+  category,
+  more,
+  extra,
+}: {
+  bundle: ModelBundleStatus | null | undefined;
+  name: string;
+  category: ModelCategory;
+  more?: string;
+  extra?: ReactNode;
+}) {
+  const go = useShell((s) => s.go);
+  const gate = gpuGate(bundle, name);
+  if (!gate) return null;
+  return (
+    <Gate
+      title={gate.title}
+      body={
+        <>
+          <span className={para}>{gate.body}</span>
+          <span className={paraNext}>{LOCAL_M.gpuWhy}</span>
+          {more ? <span className={paraNext}>{more}</span> : null}
+        </>
+      }
+      actions={
+        <>
+          {extra}
+          <SectionLink onPress={() => go({ tab: 'models', category })}>{GATE_COPY.manageLocal}</SectionLink>
+        </>
+      }
+    />
+  );
+}
+
 /** 生图（工具页与编辑器的生图面板）选中的本机模型的门卡；回落只落到云端（设计稿 `preferred`）。 */
 export function LocalModelGate<M>({
   selected,
@@ -117,6 +162,7 @@ export function LocalModelGate<M>({
   ) : null;
   const bundle = bundles.find((b) => b.bundleId === selected.modelId) ?? null;
 
+  if (gpuGate(bundle, selected.label)) return <NoGpuGate bundle={bundle} name={selected.label} category="image" extra={switchButton} />;
   if (selected.why !== localNotDownloaded() || !bundle) {
     return (
       <Gate

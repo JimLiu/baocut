@@ -123,6 +123,19 @@ describe('本机模型', () => {
     expect(localModelOptions(view, 'generateText')).toEqual([]);
   });
 
+  it('拿不到这台 Mac 的 GPU 的本机模型：不能用，原因写这个，不叫人去下载（GitHub issue 148）', () => {
+    const view = fixtureView();
+    view.transcribe.providers[0]!.models[0] = {
+      ...view.transcribe.providers[0]!.models[0]!,
+      available: false,
+      unavailableReason: 'unsupported',
+      backendReason: 'no-metal-device',
+    };
+    expect(localModelOptions(view, 'transcribe').map((o) => [o.key, o.usable, o.why])).toEqual([
+      ['local/qwen3-asr-0.6b@mlx-4bit', false, '这台 Mac 的 GPU 用不了'],
+    ]);
+  });
+
   it('选中的本机模型没装：换用菜单里第一只装好的本机模型（云端不算）；没有时 null', () => {
     const options = modelOptions(withLocalSpeech(), 'synthesizeSpeech');
     const missing = findOption(options, 'local/index-tts2');

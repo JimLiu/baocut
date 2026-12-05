@@ -18,4 +18,5 @@ export const de: ModelsModelCatalogMessages = {
   engineMissing: 'Die integrierte audio.cpp-Engine wurde nicht gefunden: Für diesen Rechner gibt es keinen Build, oder die App-Installation ist unvollständig',
   localFileMissing: (p: { file: string }) => `Die Datei ${p.file} ist nicht mehr dort, wo sie hinzugefügt wurde`,
   localFileChanged: (p: { file: string }) => `Die Größe der Datei ${p.file} hat sich seit dem Hinzufügen geändert`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut kann die GPU (Metal) dieses Mac nicht nutzen, die das ${p.backend}-Backend benötigt`,
 };

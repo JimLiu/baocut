@@ -78,6 +78,28 @@ const en = {
   /** 从 GitHub 发布页下载的组件的来源（详情里组件那一行）：仓库与发布标签。 */
   githubRelease: (repo: string, tag: string) => `GitHub release ${repo} ${tag}`,
   weights: 'Model weights',
+  /**
+   * 拿不到这台 Mac 的 GPU（Model Worker 握手报 `no-metal-device`，GitHub issue 148）：行上的标签、事实下面那一句、默认菜单里
+   * 置灰项的说明、存着的默认的名字与说明、分类顶部的说明与「重新检测」的结果。
+   */
+  chipNoGpu: "Can't run on this Mac",
+  gpuLine: (backend: string) => `Runs on the GPU (${backend}), which BaoCut can't use on this Mac right now`,
+  gpuPick: "This Mac's GPU isn't available",
+  gpuStale: (name: string) => `${name} (can't run on this Mac)`,
+  gpuStaleDefault: "This Mac can't run it right now. It's used again once the GPU is available; to use something now, pick a model that can run.",
+  gpuAutoSub: "Picks by this computer and the task; models that need the GPU aren't picked while this Mac's GPU is unavailable",
+  gpuTitle: "BaoCut can't use this Mac's GPU",
+  gpuBody: (kinds: string[]) =>
+    `The ${kinds.join(' and ')} models in this category run on the GPU (Metal), so they can't run right now and won't be picked automatically. Installed models are kept and work again once the GPU is available.`,
+  gpuWhy:
+    'Common causes: BaoCut is running in a virtual machine without GPU acceleration, or it was opened by an app with sandbox restrictions. Open BaoCut directly from the Applications folder and try again; in a virtual machine, use a model from an API provider instead.',
+  gpuRecheck: 'Check again',
+  gpuStill: "Still can't use the GPU",
+  gpuBack: 'The GPU is available again',
+  gpuRecheckFailed: "Couldn't check: the Model Worker didn't start",
+  /** 工具页选着的本机模型拿不到 GPU 跑不了时的门卡（设计稿 image-gen.jsx、tool-image-edit.jsx）：标题与第一句。 */
+  gpuGateTitle: (name: string) => `${name} can't run on this Mac`,
+  gpuGateBody: (backend: string) => `It runs on the GPU (${backend}), which BaoCut can't use on this Mac right now.`,
 };
 
 export type ModelsLocalMessages = typeof en;

@@ -644,6 +644,7 @@ export function createHandlers({
         jobs.submitGenerateText(await withTextMaterial(space, p), connectionSubmitter(principal)),
       'models.refreshProvider': (p) => services.refreshProvider(p.providerId),
       'models.setCapabilityParameters': async (p) => ({ parameters: await services.setCapabilityParameters(p) }),
+      'models.probeWorker': async () => ({ backends: await models.probeWorker() }),
       'models.enable': async (p) => {
         jobs.enable(p.bundleId);
         refreshModels();

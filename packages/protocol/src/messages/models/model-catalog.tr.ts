@@ -5,4 +5,5 @@ backendUnsupported: (p) => `${p.backend} arka ucu ${p.platform}/${p.arch} destek
   engineMissing: 'Yerleşik audio.cpp motoru bulunamadı: bu bilgisayar için bir derleme yok ya da uygulama kurulumu eksik',
   localFileMissing: (p: { file: string }) => `${p.file} dosyası eklendiği yerde artık yok`,
   localFileChanged: (p: { file: string }) => `${p.file} dosyasının boyutu eklendiğinden beri değişti`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut bu Mac'in GPU'sunu (Metal) kullanamıyor; ${p.backend} arka ucu için GPU gerekir`,
 };

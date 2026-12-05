@@ -32,12 +32,30 @@ export type ModelBackend = 'mlx' | 'coreml' | 'candle' | 'ggml' | 'audio-cpp' | 
  * - `downloading`：安装或修复的任务在排队或进行中，`install` 带已收到的字节数；
  * - `installed`：文件齐全，Worker 没有加载它；
  * - `loading` / `ready` / `busy` / `unloading`：Worker 的状态；
- * - `error`：不可用，`reason` 说明原因（`unsupported`：这台机器的平台或后端不支持；`resource`：资源不足或反复崩溃后停用，
+ * - `error`：不可用，`reason` 说明原因（`unsupported`：这台机器的平台或后端不支持，或 Model Worker 握手报这个后端现在用不了
+ *   （`backendReason`，例如拿不到这台 Mac 的 GPU）；`resource`：资源不足或反复崩溃后停用，
  *   `models.enable` 重新启用；`worker-missing`：没有找到 Model Worker 可执行文件）。语音合成与音乐模型包（`audio-cpp`）用随应用
  *   内置的 audio.cpp 引擎：找不到它（又没有 `BAOCUT_AUDIOCPP_CLI`）时是 `error` / `unsupported`。
  *
  * 具体进度未知时不伪造百分比：总字节数未知时 `install.totalBytes` 为 null。
  */
+/**
+ * Model Worker 握手（`worker.hello`）里一个后端报的可用性（Model Worker 协议规范 §2.1）。`reason` 是 Worker 给的原因代码，
+ * 例如 `no-metal-device`（`MODEL_BACKEND_NO_METAL_DEVICE`）。
+ */
+export interface ModelWorkerBackend {
+  id: string;
+  available: boolean;
+  reason?: string;
+  devices: string[];
+}
+
+/**
+ * 握手里 MLX / Core ML 报不可用的原因：Model Worker 进程拿不到这台 Mac 的 GPU（Metal 设备）——没有显卡加速的虚拟机，
+ * 或 BaoCut 继承了别的程序的沙箱。这两种后端只在 GPU 上跑，没有 CPU 兜底。
+ */
+export const MODEL_BACKEND_NO_METAL_DEVICE = 'no-metal-device';
+
 export type ModelBundleState = 'not-installed' | 'downloading' | 'installed' | 'loading' | 'ready' | 'busy' | 'unloading' | 'error';
 
 export type ModelBundleReason =
@@ -70,6 +88,11 @@ export interface ModelBundleStatus {
   detail?: string;
   /** `detail` 的消息引用（message-ref.ts）。 */
   detailRef?: MessageRef;
+  /**
+   * `error` / `unsupported` 是因为 Model Worker 握手报这个后端现在用不了时，Worker 给的原因代码（`no-metal-device`：拿不到
+   * 这台 Mac 的 GPU）。装好的文件不动；之后的握手报它能用了，模型包回到原来的状态。
+   */
+  backendReason?: string;
   /** 组成模型包的各个组件（主模型的权重与共享的 VAD、对齐器……）各自装好没有。 */
   components?: ModelComponentStatus[];
   /** 安装进度：正在下载，或上次停下时留在暂存区里的部分（`paused`，再次 `models.install` 从这里续传）。 */
@@ -470,6 +493,8 @@ export interface ModelInfoBase {
   detail?: string;
   /** `detail` 的消息引用（message-ref.ts）。 */
   detailRef?: MessageRef;
+  /** 本地模型包因 Model Worker 握手报后端用不了而不可用（`unavailableReason: 'unsupported'`）时，Worker 给的原因代码（同 `ModelBundleStatus.backendReason`）。 */
+  backendReason?: string;
   /** 结构化字段说不清的限制，一句给人（与智能体）看的话，例如智能体 Provider 的串行与耗时（§6.9）。 */
   notes?: string;
   /**

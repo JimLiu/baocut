@@ -386,6 +386,54 @@ describe('ModelCatalog', () => {
     expect(await silicon.status(QWEN3_ASR_0_6B_BUNDLE)).toMatchObject({ device: 'metal' });
   });
 
+  it('Worker 握手报 MLX / Core ML 拿不到 GPU（no-metal-device）：它们的模型包装没装都是 error · unsupported、带原因，模型描述不可用；能用了就恢复（GitHub issue 148）', async () => {
+    await installBoth();
+    const silicon = new ModelCatalog({ root, ...mac });
+    const gpuBundles = silicon
+      .definitions()
+      .filter((d) => d.backend === 'mlx' || d.backend === 'coreml')
+      .map((d) => d.bundleId);
+    const changed: string[] = [];
+    silicon.onChange((id) => changed.push(id));
+    const noGpu = [
+      { id: 'mlx', available: false, reason: 'no-metal-device', devices: [] },
+      { id: 'coreml', available: false, reason: 'no-metal-device', devices: [] },
+      { id: 'litert-lm', available: true, devices: ['metal', 'cpu'] },
+    ];
+    silicon.setWorkerBackends(noGpu);
+    expect(changed.sort()).toEqual([...gpuBundles].sort());
+    // 装好的与没装的一样：跑不起来，不提供安装；说明里说是 GPU。
+    expect(await silicon.status(QWEN3_ASR_0_6B_BUNDLE)).toMatchObject({
+      state: 'error',
+      reason: 'unsupported',
+      backendReason: 'no-metal-device',
+      detail: expect.stringMatching(/GPU/),
+    });
+    expect(await silicon.status('whisper-large-v3@coreml')).toMatchObject({ state: 'error', reason: 'unsupported', backendReason: 'no-metal-device' });
+    const view = await new LocalProviderSource({ catalog: silicon, transcriber: null }).describe('local', 'view');
+    const qwen = view!.capabilities.transcribe!.models.find((m) => m.modelId === QWEN3_ASR_0_6B_BUNDLE);
+    expect(qwen).toMatchObject({ available: false, unavailableReason: 'unsupported', backendReason: 'no-metal-device' });
+    expect(view!.capabilities.separateAudio!.models).toMatchObject([
+      { modelId: 'htdemucs-ft@mlx', available: false, unavailableReason: 'unsupported', backendReason: 'no-metal-device' },
+    ]);
+    // 同样的报告不再通知；别的原因（没编进来）不在这里记，仍在加载时报错。
+    changed.length = 0;
+    silicon.setWorkerBackends(noGpu);
+    expect(changed).toEqual([]);
+    const other = new ModelCatalog({ root, ...mac });
+    other.setWorkerBackends([{ id: 'mlx', available: false, reason: 'not-compiled', devices: [] }]);
+    expect(await other.status(QWEN3_ASR_0_6B_BUNDLE)).toMatchObject({ state: 'installed' });
+    // GPU 回来了：回到原来的状态，不带原因。
+    silicon.setWorkerBackends([
+      { id: 'mlx', available: true, devices: ['metal'] },
+      { id: 'coreml', available: true, devices: ['ane'] },
+    ]);
+    expect(changed.sort()).toEqual([...gpuBundles].sort());
+    const back = await silicon.status(QWEN3_ASR_0_6B_BUNDLE);
+    expect(back).toMatchObject({ state: 'installed' });
+    expect(back).not.toHaveProperty('backendReason');
+  });
+
   it('bundleFor 按协议规范 §4 给出绝对目录与清单里的文件', async () => {
     await installBoth();
     const catalog = new ModelCatalog({ root, ...mac, threads: 3 });

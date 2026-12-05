@@ -1,5 +1,6 @@
 import {
   localizeText,
+  MODEL_BACKEND_NO_METAL_DEVICE,
   type ImageModelInfo,
   type ModelBundleStatus,
   type ModelCapabilitiesView,
@@ -160,7 +161,7 @@ export function bundleChips(bundle: ModelBundleStatus, isDefault: boolean, ownFi
       chips.push({ label: M.chipUnloading, tone: 'neutral' });
       break;
     case 'error':
-      chips.push({ label: bundle.reason ? M.reason[bundle.reason] : M.chipUnavailable, tone: 'negative' });
+      chips.push({ label: gpuBlocked(bundle) ? M.chipNoGpu : bundle.reason ? M.reason[bundle.reason] : M.chipUnavailable, tone: 'negative' });
       break;
     case 'not-installed':
       // 装过但文件不对的给个提示；从没装过的不加标签。缺组件（`incomplete`）的由下面「缺 …」说清楚是哪几件，别人装上了
@@ -179,11 +180,43 @@ export function bundleChips(bundle: ModelBundleStatus, isDefault: boolean, ownFi
 
 const BACKEND_LABEL: Record<ModelBundleStatus['backend'], string> = { mlx: 'MLX', coreml: 'Core ML', candle: 'Candle', ggml: 'GGML', 'audio-cpp': 'audio.cpp', 'litert-lm': 'LiteRT-LM' };
 
-/** 一行模型包的事实：用途 · 后端 · 设备 · 补充说明。 */
+/**
+ * 一行模型包的事实：用途 · 后端 · 设备 · 补充说明。拿不到 GPU 的不写 Runtime 的说明：行上另起一句 `gpuLine`。
+ */
 export function bundleFacts(bundle: ModelBundleStatus): string {
-  return [M.capability[bundle.capability], BACKEND_LABEL[bundle.backend], bundle.device, localizeText(bundle.detail, bundle.detailRef)]
-    .filter(Boolean)
-    .join(' · ');
+  const detail = gpuBlocked(bundle) ? null : localizeText(bundle.detail, bundle.detailRef);
+  return [M.capability[bundle.capability], BACKEND_LABEL[bundle.backend], bundle.device, detail].filter(Boolean).join(' · ');
+}
+
+// ---- 拿不到这台 Mac 的 GPU ----
+
+/**
+ * Model Worker 握手报这个模型的后端（MLX、Core ML）拿不到这台 Mac 的 GPU（`backendReason: 'no-metal-device'`，GitHub issue 148：
+ * 没有显卡加速的虚拟机、由带沙盒限制的程序启动）。模型包是 `error` / `unsupported`，沿用不支持的那条路：不下载、不补齐、不检查、
+ * 不被自动选上；装好的照样能删。模型包状态与模型描述都带这个字段。
+ */
+export function gpuBlocked(item: { backendReason?: string } | null | undefined): boolean {
+  return item?.backendReason === MODEL_BACKEND_NO_METAL_DEVICE;
+}
+
+/** 行上事实下面那一句（设计稿 `NO_GPU.line`）：要用哪种 GPU 后端跑、现在拿不到；不是拿不到 GPU 的 null。 */
+export function gpuLine(bundle: ModelBundleStatus): string | null {
+  return gpuBlocked(bundle) ? M.gpuLine(BACKEND_LABEL[bundle.backend]) : null;
+}
+
+/** 工具页的门卡（设计稿 image-gen.jsx、tool-image-edit.jsx）：选着的本机模型拿不到 GPU 跑不了时的标题与第一句；不是时 null。 */
+export function gpuGate(bundle: ModelBundleStatus | null | undefined, name: string): { title: string; body: string } | null {
+  return bundle && gpuBlocked(bundle) ? { title: M.gpuGateTitle(name), body: M.gpuGateBody(BACKEND_LABEL[bundle.backend]) } : null;
+}
+
+/**
+ * 分类顶部那张说明（设计稿 `noGpuNotice`）：这一类有拿不到 GPU 跑不了的模型包时，涉及哪几种后端（去重，按出现顺序）；没有时 null。
+ */
+export function noGpuNotice(bundles: readonly ModelBundleStatus[], category: ModelCategory): { title: string; body: string; why: string } | null {
+  const hit = bundles.filter((b) => bundleCategory(b) === category && gpuBlocked(b));
+  if (!hit.length) return null;
+  const kinds = [...new Set(hit.map((b) => BACKEND_LABEL[b.backend]))];
+  return { title: M.gpuTitle, body: M.gpuBody(kinds), why: M.gpuWhy };
 }
 
 /** 反复崩溃停用、或加载失败的模型包可以重新启用（`models.enable`）。它会清掉校验记录，下次加载重新校验，所以只在这时调。 */
@@ -197,13 +230,18 @@ export const AUTO_DEFAULT = 'auto';
 export interface LocalDefaultPicker {
   /** null：没有勾着的项——默认是云端或节点的模型（Picker 显示 `other`），或语音合成还没设默认（显示「未设置」）。 */
   selectedKey: string | null;
-  items: { key: string; label: string }[];
+  /** `disabled` 的项置灰、`description` 写原因：装着但拿不到这台 Mac 的 GPU 跑不了的（存着的默认照样勾着）。 */
+  items: { key: string; label: string; disabled?: boolean; description?: string }[];
   /** 默认不是本机模型时它的名字（服务商 · 模型）。 */
   other: string | null;
   /** 「自动选择」此刻落到哪只本机模型。 */
   autoUses: string | null;
   /** 菜单里有没有「自动选择」：语音识别与音源分离有出厂默认（架构设计 §6.2），语音合成没有。 */
   hasAuto: boolean;
+  /** 这一类有拿不到 GPU 跑不了的模型包：「自动选择」下面说明不会选上它们。 */
+  noGpu: boolean;
+  /** 存着的默认是拿不到 GPU 跑不了的那只：名字后面写明，设置行说怎么办。 */
+  staleGpu: boolean;
 }
 
 /** 本地页能设默认的几种模型包与它们在能力视图里的名字。 */
@@ -236,26 +274,41 @@ export function localDefaultPicker(
 ): LocalDefaultPicker {
   const hasAuto = kind === 'transcribe' || kind === 'separate';
   // 语音识别与音源分离沿用原来的判法（不是 not-installed 就列）；语音合成与图像生成只列装齐了的，第一次下载中的不算。
-  const installed = bundles.filter((b) => b.capability === kind && (hasAuto ? b.state !== 'not-installed' : isBundleInstalled(b)));
-  const items = [...(hasAuto ? [{ key: AUTO_DEFAULT, label: M.auto }] : []), ...installed.map((b) => ({ key: b.bundleId, label: bundleName(b) }))];
+  // 拿不到 GPU 跑不了的（设计稿 `blockedReady`）：装好了的照样列出，置灰写原因，排在能选的后面；存着的默认是它时照样勾着。
+  const ofKind = bundles.filter((b) => b.capability === kind);
+  const noGpu = ofKind.some(gpuBlocked);
+  const installed = ofKind.filter((b) => !gpuBlocked(b) && (hasAuto ? b.state !== 'not-installed' : isBundleInstalled(b)));
+  const blocked = ofKind.filter((b) => gpuBlocked(b) && isBundleInstalled(b));
+  const current = view?.[VIEW_CAPABILITY[kind]]?.default ?? null;
+  const staleGpu = current?.providerId === LOCAL_PROVIDER && blocked.some((b) => b.bundleId === current.modelId);
+  const items: LocalDefaultPicker['items'] = [
+    ...(hasAuto ? [{ key: AUTO_DEFAULT, label: M.auto, ...(noGpu ? { description: M.gpuAutoSub } : {}) }] : []),
+    ...installed.map((b) => ({ key: b.bundleId, label: bundleName(b) })),
+    ...blocked.map((b) => ({
+      key: b.bundleId,
+      label: staleGpu && b.bundleId === current?.modelId ? M.gpuStale(bundleName(b)) : bundleName(b),
+      disabled: true,
+      description: M.gpuPick,
+    })),
+  ];
   const capability = view?.[VIEW_CAPABILITY[kind]];
   const effective = capability?.effective;
   const autoUses =
     hasAuto && effective && effective.source === 'factory-default' && effective.providerId === LOCAL_PROVIDER ? effective.modelId : null;
-  const current = capability?.default ?? null;
-  if (!current) return { selectedKey: hasAuto ? AUTO_DEFAULT : null, items, other: null, autoUses, hasAuto };
+  const base = { other: null, autoUses, hasAuto, noGpu, staleGpu };
+  if (!current) return { selectedKey: hasAuto ? AUTO_DEFAULT : null, items, ...base };
   if (current.providerId === LOCAL_PROVIDER) {
     // 语音合成与图像生成没有出厂默认：存着的默认已不在可选里（在别处删了或缺组件）按「未设置」算（设计稿 `defaultView`）。删除模型包时
     // Runtime 已经清掉指向它的默认值（架构设计 §6.8），这里兜住没经 `models.remove` 的情况。
-    if (!hasAuto && !items.some((i) => i.key === current.modelId)) return { selectedKey: null, items, other: null, autoUses, hasAuto };
+    if (!hasAuto && !items.some((i) => i.key === current.modelId)) return { selectedKey: null, items, ...base };
     if (!items.some((i) => i.key === current.modelId)) {
       const known = bundles.find((b) => b.bundleId === current.modelId);
       items.push({ key: current.modelId, label: M.notInstalled(known ? bundleName(known) : current.modelId) });
     }
-    return { selectedKey: current.modelId, items, other: null, autoUses, hasAuto };
+    return { selectedKey: current.modelId, items, ...base };
   }
   const provider = capability?.providers.find((p) => p.providerId === current.providerId);
-  return { selectedKey: null, items, other: `${provider?.label ?? current.providerId} · ${current.modelId}`, autoUses, hasAuto };
+  return { selectedKey: null, items, ...base, other: `${provider?.label ?? current.providerId} · ${current.modelId}` };
 }
 
 /** 本地菜单的一项 → `models.setDefault` 的参数。 */

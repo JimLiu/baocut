@@ -490,7 +490,7 @@
         <window.ModelsDirCard models={models} comps={comps} on={on} setOn={setOn} work={work} places={places} />
         {hideDefault || LM.noDefault(cat) ? null : cat !== 'vision' ? (
           <Row label="默认模型" desc={view.cloud ? '默认是 API 提供方的模型；选一只本机模型会改用它。'
-            : view.blocked ? '这台 Mac 现在跑不了它，用的时候按自动选择挑；GPU 能用了就照旧用它。' : LM.DEFAULT_DESC[cat]}>
+            : view.blocked ? '这台 Mac 现在跑不了它；GPU 能用了就照旧用它，要现在用就换一个能用的模型。' : LM.DEFAULT_DESC[cat]}>
             <Picker size="s" value={view.label}
               open={pop === 'd'} popAlign="right" popWidth={230}
               onClick={() => setPop(pop === 'd' ? null : 'd')} onClose={() => setPop(null)}>

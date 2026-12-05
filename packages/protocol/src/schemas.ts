@@ -1462,6 +1462,7 @@ export const methodParamSchemas = {
       concurrency: z.number().int().min(1).max(32).nullable().optional(),
     })
     .strict(),
+  'models.probeWorker': empty,
   'models.enable': z.object({ bundleId }).strict(),
   'models.installBatch': z.object({
     bundleIds: z.array(bundleId).min(1).max(16).refine((ids) => new Set(ids).size === ids.length),

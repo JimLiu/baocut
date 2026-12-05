@@ -663,6 +663,15 @@ export class RuntimeSession {
     return bundle;
   }
 
+  /**
+   * 重新检测 Model Worker（`models.probeWorker`）：起一个只握手的 Worker，按它报的后端更新模型包状态（拿不到这台 Mac 的 GPU 时
+   * MLX / Core ML 标成用不了）。返回握手报告的后端；Worker 起不来时 null。状态的变化经 `models` 主题送达。
+   */
+  async probeModelWorker(): Promise<import('@baocut/protocol').ModelWorkerBackend[] | null> {
+    const { backends } = await this.client.request('models.probeWorker', {});
+    return backends;
+  }
+
   /** 合成一段语音，返回任务 ID；进度与结果经 `jobs` 主题送达。 */
   async synthesizeSpeech(request: Omit<import('@baocut/protocol').SynthesizeSpeechRequest, 'commandId'>): Promise<Id> {
     const { jobId } = await this.client.request('models.synthesizeSpeech', { ...request, commandId: newId('cmd') });

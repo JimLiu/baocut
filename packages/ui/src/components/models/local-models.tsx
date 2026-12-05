@@ -62,6 +62,8 @@ import {
   componentDesc,
   componentLabel,
   componentSource,
+  gpuBlocked,
+  gpuLine,
   hasOwnFiles,
   installingPlacement,
   isBundleInstalled,
@@ -84,6 +86,7 @@ import {
 } from '../../model/models-local.ts';
 import { canClone, familyDesc, installedBytes, licenseBrief, localSpeechModels, ttsBrief, ttsChips } from '../../model/models-tts-local.ts';
 import { chooseVoice, quickDefaults } from '../../model/tts-quick-test.ts';
+import { M as LOCAL_M } from '../../model/models-local-copy.ts';
 import { modelCategory, type ModelCategory } from '../../model/settings-nav.ts';
 import { fmtSize } from '../../model/task-facts.ts';
 import { useRuntime } from '../../runtime/context.tsx';
@@ -108,6 +111,7 @@ import { DownloadSourcesFold } from './download-sources.tsx';
 import { IMAGE_LOCAL_COPY as IMAGE, LOCAL_COPY, MODELS_PAGE_COPY } from './models-copy.ts';
 import { TTS_LOCAL_COPY as TTS } from './tts-local-copy.ts';
 import { ModelVoicesLine } from './model-voices-line.tsx';
+import { NoGpuNotice } from './no-gpu-notice.tsx';
 import { TtsQuickTest } from './tts-quick-test.tsx';
 import { MusicQuickTest } from './music-quick-test.tsx';
 import { MUSIC_LOCAL_COPY as MUSIC } from './music-local-copy.ts';
@@ -322,7 +326,8 @@ function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalPag
     : (noAuto
         ? [noAuto.defaultDesc, picker.other ? noAuto.cloudDefault(picker.other) : null, picker.items.length || web ? null : noAuto.noInstalled]
         : [
-            kind === 'separate' ? LOCAL_COPY.separateDefaultDesc : LOCAL_COPY.defaultDesc,
+            // 存着的默认拿不到 GPU 跑不了（设计稿 settings-local.jsx `view.blocked`）：说清楚现在跑不了、怎么办。
+            picker.staleGpu ? LOCAL_M.gpuStaleDefault : kind === 'separate' ? LOCAL_COPY.separateDefaultDesc : LOCAL_COPY.defaultDesc,
             picker.selectedKey === 'auto' && picker.autoUses ? LOCAL_COPY.autoUses(picker.autoUses) : null,
             picker.other ? LOCAL_COPY.otherDefault(picker.other) : null,
           ]
@@ -356,6 +361,7 @@ function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalPag
   return (
     <>
       {web ? <p className={webNote}>{INSTALL.webNote}</p> : null}
+      <NoGpuNotice category={category} />
       {/* 语音识别、语音合成、图像生成的默认模型在能力页顶上统一设（capability-default.tsx）；音源分离、音乐生成只有本机，在这里设。 */}
       {ownDefault && picker ? (
         <Card label={LOCAL_COPY.defaultLabel}>
@@ -368,12 +374,14 @@ function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalPag
               selectedKey={picker.selectedKey}
               placeholder={picker.other ?? (picker.hasAuto ? LOCAL_COPY.auto : TTS.unset)}
               isDisabled={web || busy === 'default'}
+              disabledKeys={picker.items.filter((item) => item.disabled).map((item) => item.key)}
               onSelectionChange={(key) => {
                 if (key !== null && key !== picker.selectedKey) void choose(String(key));
               }}>
               {picker.items.map((item) => (
                 <PickerItem key={item.key} id={item.key} textValue={item.label}>
                   <Text slot="label">{item.label}</Text>
+                  {item.description ? <Text slot="description">{item.description}</Text> : null}
                 </PickerItem>
               ))}
             </Picker>
@@ -687,6 +695,9 @@ function BundleRow({
   const progress = bundle.install && !repairing ? installProgressView(bundle.install) : null;
   const failure = installFailure(bundle, jobs);
   const id = bundle.bundleId;
+  // 拿不到这台 Mac 的 GPU（设计稿 settings-local.jsx `noGpu`）：行上写一句为什么，不给检查状态与上次下载失败的原因。
+  const noGpu = gpuBlocked(bundle);
+  const gpuNote = gpuLine(bundle);
 
   const pause = async () => {
     setPending('pause');
@@ -882,6 +893,7 @@ function BundleRow({
           <div className={modelFacts}>
             {brief ? [...brief.facts, ...(size !== null ? [fmtSize(size)] : [])].join(' · ') : bundleFacts(bundle)}
           </div>
+          {gpuNote ? <div className={modelFacts}>{gpuNote}</div> : null}
           {restricted ? <div className={modelFacts}>{licenseBrief(restricted)}</div> : null}
           {musicWhy ? <div className={modelFacts}>{musicWhy}</div> : null}
           {storedAt ? (
@@ -910,7 +922,7 @@ function BundleRow({
         </div>
       ) : null}
       {progress?.state === 'paused' ? <p className={rowNote({})}>{progress.label}</p> : null}
-      {isBundleInstalled(bundle) || checkBusy ? (
+      {(isBundleInstalled(bundle) && !noGpu) || checkBusy ? (
         <ModelCheckLine
           view={checkLineView(check.state, can)}
           detailLines={checkDetailLines(check.state, id)}
@@ -918,7 +930,7 @@ function BundleRow({
           onAction={(k) => (k === 'cancel' ? check.cancel() : k === 'repair' ? onInstall('repair') : void check.start())}
         />
       ) : null}
-      {failure ? <p className={rowNote({ tone: 'failed' })}>{INSTALL.installFailed(installFailureText(failure, half))}</p> : null}
+      {failure && !noGpu ? <p className={rowNote({ tone: 'failed' })}>{INSTALL.installFailed(installFailureText(failure, half))}</p> : null}
       {canAudition && model && canClone(model) ? <ModelVoicesLine target={{ kind: 'local', id: model.modelId }} name={name} /> : null}
       {quickOpen && canAudition && model ? (
         <TtsQuickTest

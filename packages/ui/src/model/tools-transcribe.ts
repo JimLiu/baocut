@@ -1,7 +1,8 @@
 import { defineMessages, localizeText, type ModelCapabilitiesView, type TranscribeModelInfo } from '@baocut/protocol';
-import { LOCAL_PROVIDER } from './models-local.ts';
+import { gpuBlocked, LOCAL_PROVIDER } from './models-local.ts';
+import { M as LOCAL_M } from './models-local-copy.ts';
 import { kindOfFileName } from './space.ts';
-import { cloudModelOptions, initialModelKey, modelKeyOf, type ToolModelOption } from './tools-models.ts';
+import { cloudModelOptions, findOption, initialModelKey, modelKeyOf, type ToolModelOption } from './tools-models.ts';
 import { zhHans } from './tools-transcribe.zh-Hans.ts';
 import { zhHant } from './tools-transcribe.zh-Hant.ts';
 import { ja } from './tools-transcribe.ja.ts';
@@ -56,17 +57,19 @@ export function baseName(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
-/** 本机的语音识别模型：`local` Provider 下的模型包；不可用的（没装好、停用）也列，标「未安装」。 */
+/** 本机的语音识别模型：`local` Provider 下的模型包；不可用的（没装好、停用）也列，标「未安装」；拿不到这台 Mac 的 GPU 的写明。 */
 function localOptions(view: ModelCapabilitiesView): TranscribeOption[] {
   return view.transcribe.providers
     .filter((p) => p.kind === 'local' || p.providerId === LOCAL_PROVIDER)
     .flatMap((p) =>
       p.models.map((info) => {
-        const why = !p.available
-          ? (localizeText(p.detail, p.detailRef) ?? M.notInstalled)
-          : info.available === false
-            ? (localizeText(info.detail, info.detailRef) ?? M.notInstalled)
-            : null;
+        const why = gpuBlocked(info)
+          ? LOCAL_M.gpuPick
+          : !p.available
+            ? (localizeText(p.detail, p.detailRef) ?? M.notInstalled)
+            : info.available === false
+              ? (localizeText(info.detail, info.detailRef) ?? M.notInstalled)
+              : null;
         return {
           key: modelKeyOf(p.providerId, info.modelId),
           providerId: p.providerId,
@@ -87,11 +90,11 @@ export function transcribeOptions(view: ModelCapabilitiesView, mode: TranscribeM
   return mode === 'local' ? localOptions(view) : cloudModelOptions(view, 'transcribe', true);
 }
 
-/** Picker 里的一项：云端带服务商名，不能用的带「未连接 / 未安装」（设计稿原文）。 */
+/** Picker 里的一项：云端带服务商名，不能用的带「未连接 / 未安装 / 这台 Mac 的 GPU 用不了」（设计稿原文）。 */
 export function transcribeOptionLabel(option: TranscribeOption, mode: TranscribeMode): string {
   const name = mode === 'cloud' ? `${option.provider} · ${option.label}` : option.label;
   if (option.usable) return name;
-  return `${name} · ${mode === 'cloud' ? M.notConnected : M.notInstalled}`;
+  return `${name} · ${mode === 'cloud' ? M.notConnected : gpuBlocked(option.info) ? LOCAL_M.gpuPick : M.notInstalled}`;
 }
 
 /** 进页时的方式与模型：生效的默认值在哪边就落在哪边，没有时本地优先。 */
@@ -99,7 +102,17 @@ export function initialTranscribe(view: ModelCapabilitiesView, saved: { mode: Tr
   mode: TranscribeMode;
   model: string | null;
 } {
-  if (saved && transcribeOptions(view, saved.mode).some((o) => o.key === saved.model)) return saved;
+  const kept = saved ? findOption(transcribeOptions(view, saved.mode), saved.model) : null;
+  if (saved && kept) {
+    if (!gpuBlocked(kept.info)) return saved;
+    // 记着的本机模型拿不到这台 Mac 的 GPU 跑不了（设计稿 tool-transcribe.jsx，GitHub issue 148）：改选第一只能用的，本机在前；
+    // 一只都没有就留着，现状一行说明为什么。记着的选择不改，GPU 能用了就照旧用它。
+    for (const mode of ['local', 'cloud'] as const) {
+      const alt = transcribeOptions(view, mode).find((o) => o.usable);
+      if (alt) return { mode, model: alt.key };
+    }
+    return saved;
+  }
   const effective = view.transcribe.effective;
   const local = transcribeOptions(view, 'local');
   const mode: TranscribeMode = effective
@@ -124,5 +137,5 @@ export function transcribeStatus(option: TranscribeOption | null, mode: Transcri
     return M.cloudLine(option.usable, option.provider);
   }
   if (!option) return M.noLocal;
-  return option.usable ? M.localReady : M.localMissing;
+  return option.usable ? M.localReady : gpuBlocked(option.info) ? LOCAL_M.gpuPick : M.localMissing;
 }

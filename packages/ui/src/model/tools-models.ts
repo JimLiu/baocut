@@ -11,6 +11,8 @@ import {
   type TextModelInfo,
 } from '@baocut/protocol';
 import { cloudProviders, defaultKey, parseDefaultKey } from './models-cloud.ts';
+import { gpuBlocked } from './models-local.ts';
+import { M as LOCAL_M } from './models-local-copy.ts';
 import { zhHans } from './tools-models.zh-Hans.ts';
 import { zhHant } from './tools-models.zh-Hant.ts';
 import { ja } from './tools-models.ja.ts';
@@ -148,8 +150,10 @@ export function localNotDownloaded(): string {
 /** 本机模型不能用的原因（设计稿 model-cloud-image.js `engines` 的 `why`）。 */
 function localWhy(
   capability: { available: boolean; detail?: string; detailRef?: MessageRef },
-  info: { unavailableReason?: string; available?: boolean; detail?: string; detailRef?: MessageRef },
+  info: { unavailableReason?: string; available?: boolean; detail?: string; detailRef?: MessageRef; backendReason?: string },
 ): string | null {
+  // 拿不到这台 Mac 的 GPU（GitHub issue 148）：装没装都跑不了，先说这个，不让人去下载。
+  if (gpuBlocked(info)) return LOCAL_M.gpuPick;
   if (info.unavailableReason === 'not-installed') return M.notDownloaded;
   if (info.unavailableReason === 'unsupported') return M.unsupported;
   if (info.available === false) return localizeText(info.detail, info.detailRef) ?? M.unavailable;

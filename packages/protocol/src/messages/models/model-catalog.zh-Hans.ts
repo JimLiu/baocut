@@ -18,4 +18,5 @@ export const zhHans: ModelsModelCatalogMessages = {
   engineMissing: '找不到内置的 audio.cpp 引擎：这台电脑没有它的版本，或应用安装不完整',
   localFileMissing: (p: { file: string }) => `添加时引用的文件 ${p.file} 不在原处了`,
   localFileChanged: (p: { file: string }) => `文件 ${p.file} 的大小与添加时不同了`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut 用不了这台 Mac 的 GPU（Metal），${p.backend} 后端要靠它运行`,
 };

@@ -5,6 +5,9 @@ import {
   bundleChips,
   bundleFacts,
   canReenable,
+  gpuBlocked,
+  gpuGate,
+  gpuLine,
   componentDesc,
   componentLabel,
   componentSource,
@@ -17,6 +20,7 @@ import {
   localDefaultPicker,
   localGroups,
   missingParts,
+  noGpuNotice,
   needBytes,
   sharedAction,
   sharedComponents,
@@ -191,6 +195,69 @@ describe('localDefaultPicker', () => {
     expect(localDefaultPicker(view, all, 'separate').selectedKey).toBe(SEP);
     // 语音识别的菜单不受影响。
     expect(localDefaultPicker(view, all).items.map((i) => i.key)).toEqual([AUTO_DEFAULT, QWEN]);
+  });
+});
+
+describe('拿不到这台 Mac 的 GPU（GitHub issue 148）', () => {
+  const SEP = 'htdemucs-ft@mlx';
+  const noGpu = { state: 'error' as const, reason: 'unsupported' as const, backendReason: 'no-metal-device', detail: 'BaoCut 用不了这台 Mac 的 GPU（Metal），MLX 后端要靠它运行' };
+  const part = (state: ModelComponentStatus['state']): ModelComponentStatus => ({ component: 'asr', repo: 'r/asr', revision: 'r', state, bytes: 1, sharedWith: [] });
+
+  it('行：标签写「这台 Mac 用不了」、事实下面写要哪种 GPU 后端，不重复 Runtime 的说明；不给下载、补齐与检查，装好的照样能删', () => {
+    const installed = bundle(QWEN, { ...noGpu, components: [part('installed')] });
+    expect(gpuBlocked(installed)).toBe(true);
+    expect(bundleChips(installed, false)).toEqual([{ label: '这台 Mac 用不了', tone: 'negative' }]);
+    expect(bundleFacts(installed)).toBe('转写 · MLX · metal');
+    expect(gpuLine(installed)).toBe('要用 GPU（MLX）跑，这台 Mac 现在拿不到');
+    expect(gpuLine(bundle(QWEN, { backend: 'coreml', ...noGpu }))).toBe('要用 GPU（Core ML）跑，这台 Mac 现在拿不到');
+    expect(bundleActions(installed, true)).toMatchObject({ install: false, complete: false, resume: false });
+    expect(missingParts(installed)).toEqual([]);
+    const notInstalled = bundle(QWEN, { ...noGpu, components: [part('missing')] });
+    expect(bundleActions(notInstalled, false)).toMatchObject({ install: false, complete: false, resume: false });
+    // 别的原因跑不了的不算。
+    const other = bundle(QWEN, { state: 'error', reason: 'unsupported' });
+    expect(gpuBlocked(other)).toBe(false);
+    expect(gpuLine(other)).toBeNull();
+    expect(gpuLine(bundle(QWEN))).toBeNull();
+  });
+
+  it('分类顶部的说明：这一类有被挡的才有，后端去重', () => {
+    const bundles = [bundle(QWEN, noGpu), bundle('whisper@coreml', { backend: 'coreml', ...noGpu }), bundle('other@mlx', noGpu), bundle(SEP, { capability: 'separate' })];
+    const notice = noGpuNotice(bundles, 'asr');
+    expect(notice?.title).toBe('BaoCut 用不了这台 Mac 的 GPU');
+    expect(notice?.body).toContain('MLX、Core ML');
+    expect(notice?.why).toContain('虚拟机');
+    expect(noGpuNotice(bundles, 'sep')).toBeNull();
+  });
+
+  it('工具页的门卡：被挡的才有', () => {
+    expect(gpuGate(bundle(QWEN, noGpu), 'Qwen3-ASR')).toEqual({
+      title: 'Qwen3-ASR 在这台 Mac 上跑不起来',
+      body: '它要用 GPU（MLX）跑，BaoCut 现在拿不到这台 Mac 的 GPU。',
+    });
+    expect(gpuGate(bundle(QWEN), 'Qwen3-ASR')).toBeNull();
+    expect(gpuGate(null, 'Qwen3-ASR')).toBeNull();
+  });
+
+  it('默认菜单：装好的被挡模型置灰写原因、排在能选的后面；「自动选择」说明不会选上它们；存着的默认照样勾着、名字后面写明', () => {
+    const blocked = bundle(SEP, { capability: 'separate', label: 'HTDemucs-FT', ...noGpu, components: [part('installed')] });
+    const missing = bundle('mdx@mlx', { capability: 'separate', label: 'MDX', ...noGpu, components: [part('missing')] });
+    const usable = bundle('demucs@candle', { capability: 'separate', label: 'Demucs', backend: 'candle', device: 'cpu' });
+    const view = fixtureView();
+    view.separateAudio.effective = null;
+    const picker = localDefaultPicker(view, [blocked, missing, usable], 'separate');
+    expect(picker).toMatchObject({ selectedKey: AUTO_DEFAULT, noGpu: true, staleGpu: false });
+    expect(picker.items).toEqual([
+      { key: AUTO_DEFAULT, label: '自动选择', description: '按这台电脑与任务挑；这台 Mac 的 GPU 用不了，不会选上要 GPU 的本机模型' },
+      { key: 'demucs@candle', label: 'Demucs' },
+      { key: SEP, label: 'HTDemucs-FT', disabled: true, description: '这台 Mac 的 GPU 用不了' },
+    ]);
+    view.separateAudio.default = { providerId: 'local', modelId: SEP };
+    const stale = localDefaultPicker(view, [blocked, missing, usable], 'separate');
+    expect(stale).toMatchObject({ selectedKey: SEP, staleGpu: true });
+    expect(stale.items.at(-1)).toMatchObject({ key: SEP, label: 'HTDemucs-FT（这台 Mac 用不了）', disabled: true });
+    // 没有被挡的：照旧。
+    expect(localDefaultPicker(view, [usable], 'separate')).toMatchObject({ noGpu: false, staleGpu: false });
   });
 });
 

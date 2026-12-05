@@ -91,6 +91,7 @@ import type {
   ConfigureProviderRequest,
   UpdateProviderAccountRequest,
   ModelBundleStatus,
+  ModelWorkerBackend,
   ModelCapabilitiesView,
   ModelInstallResult,
   ModelInstallBatchParams,
@@ -1077,6 +1078,12 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
   'models.refreshProvider': { params: { providerId: string }; result: { provider: ProviderView; refreshed: ProviderRefreshStatus } };
   /** 设置一种能力的参数默认值（首版只有 `generateText` 的推理强度与并发上限）；null 恢复出厂值。返回补全后的值。 */
   'models.setCapabilityParameters': { params: SetCapabilityParametersRequest; result: { parameters: TextCapabilityParameters } };
+  /**
+   * 重新检测 Model Worker（架构设计 §6.5）：起一个 Worker 只做握手，按它报告的后端可用性更新模型包的状态与能力视图——拿不到
+   * 这台 Mac 的 GPU 时 MLX / Core ML 的模型包是 `error` / `unsupported`（`backendReason: 'no-metal-device'`），拿得到时恢复。
+   * 变化经 `models` 主题送达。没有 Worker、起不来或握手失败时 `backends` 为 null，状态不变；这不是请求的错误。
+   */
+  'models.probeWorker': { params: Record<string, never>; result: { backends: ModelWorkerBackend[] | null } };
   /** 重新启用一个因反复崩溃而停用的模型包，并清掉加载失败的记录。 */
   'models.enable': { params: { bundleId: string }; result: { bundle: ModelBundleStatus } };
   /**

@@ -18,4 +18,5 @@ export const ptBR: ModelsModelCatalogMessages = {
   engineMissing: 'O mecanismo audio.cpp integrado não foi encontrado: não há versão para este computador ou a instalação do app está incompleta',
   localFileMissing: (p: { file: string }) => `O arquivo ${p.file} não está mais onde foi adicionado`,
   localFileChanged: (p: { file: string }) => `O arquivo ${p.file} mudou de tamanho desde que foi adicionado`,
+  gpuUnavailable: (p: { backend: string }) => `O BaoCut não consegue usar a GPU (Metal) deste Mac, necessária para o backend ${p.backend}`,
 };

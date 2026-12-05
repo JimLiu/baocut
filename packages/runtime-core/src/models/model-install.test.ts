@@ -832,6 +832,26 @@ describe('模型安装（假模型来源 + 假 Model Worker）', () => {
       const gpuRecord = await until(() => separatorOf()?.selfTest?.jobId === gpuJob && separatorOf()!.selfTest);
       expect(gpuRecord).toMatchObject({ state: 'failed', code: 'MODEL_GPU_UNAVAILABLE' });
       expect(gpuRecord.facts).toEqual(expect.arrayContaining(['backendReason: no-metal-device']));
+      // 握手的结果记进模型目录：分离模型包标成 GPU 用不了，能力视图里不可用、不被自动选上。
+      const separateView = () => side!.models()?.capabilities.separateAudio;
+      const localSeparator = () => separateView()?.providers.find((p) => p.providerId === 'local')?.models[0];
+      expect(await until(() => separatorOf()?.state === 'error' && separatorOf())).toMatchObject({
+        reason: 'unsupported',
+        backendReason: 'no-metal-device',
+      });
+      expect(await until(() => localSeparator()?.available === false && localSeparator())).toMatchObject({
+        unavailableReason: 'unsupported',
+        backendReason: 'no-metal-device',
+      });
+      expect(separateView()?.effective).toBeNull();
+      // GPU 回来了：重新检测（只握手，不加载）就恢复，自动选择又落到它上面。
+      await fs.writeFile(side.control, JSON.stringify({ capabilities: ['transcribe', 'separate'] }));
+      const probed = await side.client.request('models.probeWorker', {});
+      expect(probed.backends).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'mlx', available: true })]));
+      expect(await until(() => separatorOf()?.state === 'installed' && separatorOf())).not.toHaveProperty('backendReason');
+      expect(await until(() => localSeparator()?.available === true && separateView())).toMatchObject({
+        effective: { providerId: 'local', modelId: SEPARATE_BUNDLE },
+      });
     },
   );
 

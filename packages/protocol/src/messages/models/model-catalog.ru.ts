@@ -18,4 +18,5 @@ export const ru: ModelsModelCatalogMessages = {
   engineMissing: 'Встроенный движок audio.cpp не найден: для этого компьютера нет сборки или установка приложения неполная',
   localFileMissing: (p: { file: string }) => `Файла ${p.file} больше нет там, откуда он был добавлен`,
   localFileChanged: (p: { file: string }) => `Размер файла ${p.file} изменился с момента добавления`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut не может использовать GPU (Metal) этого Mac, а бэкенду ${p.backend} он нужен`,
 };

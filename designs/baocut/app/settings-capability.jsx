@@ -125,7 +125,7 @@
     const autoOk = AUTO_LABEL[cap] || (cat && LM().hasAuto(cat));
     const curBlocked = cur.indexOf('local:') === 0 && local.some((x) => x.id === cur.slice(6) && LM().gpuBlocked(x));
     const desc = cap === 'text' ? '润色、翻译、生成章节时用它。'
-      : curBlocked ? '这台 Mac 现在跑不了它，用的时候按自动选择挑；GPU 能用了就照旧用它。' : cat ? LM().DEFAULT_DESC[cat] : '';
+      : curBlocked ? '这台 Mac 现在跑不了它；GPU 能用了就照旧用它，要现在用就换一个能用的模型。' : cat ? LM().DEFAULT_DESC[cat] : '';
     return <window.ShellRow label="默认模型" desc={`${desc} 不可用的项置灰并写明原因。`}>
       <Picker size="s" value={label} open={open} popAlign="right" popWidth={320} onClick={() => setOpen(!open)} onClose={() => setOpen(false)}>
         <Menu>

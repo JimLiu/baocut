@@ -70,6 +70,7 @@ import {
   type ModelsEvent,
   type ResourceCapacitySetting,
   type ModelsSnapshot,
+  type ModelWorkerBackend,
   type UsageRecord,
 } from '@baocut/protocol';
 import {
@@ -131,6 +132,11 @@ export interface ModelJobs {
    * `capabilities.updated`；重读全部模型包的状态，各发一条 `bundle.updated`。
    */
   relocalize(): void;
+  /**
+   * 起一个 Model Worker 只做握手（`models.probeWorker`，§6.5）：记下各后端此刻能不能用——拿不到这台 Mac 的 GPU 时 MLX /
+   * Core ML 的模型包标成用不了，GPU 回来了就恢复——再重算能力视图。返回握手报告的后端；没有 Worker 或握手失败时 null。
+   */
+  probeWorker(): Promise<ModelWorkerBackend[] | null>;
   /** 本地模型包的安装、修复、删除与自检（§6.3）。 */
   installs: ModelInstallService;
   /** 模型目录：在哪里、改到哪里（§6.3）。 */
@@ -170,6 +176,11 @@ export interface ModelJobsOptions {
    */
   toolsEndpoint?: () => string | null;
   idleMs?: number;
+  /**
+   * 启动后在后台做一次 `probeWorker`（有 MLX / Core ML 模型包时才做）：拿不到这台 Mac 的 GPU 时，界面与自动选择在用户用到
+   * 之前就知道这些模型跑不了。默认不做（测试用的假 Worker 不需要）。
+   */
+  probeWorkerOnStart?: boolean;
   /** 偏好设置 `resources.capacity`（每次准入时读，改了立即生效）。 */
   resourceCapacity?: () => ResourceCapacitySetting | null;
   /** 测试注入的机器容量；不给时按本机探测（磁盘按 staging 所在的卷）。 */
@@ -637,7 +648,34 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
     await store.flush();
   };
   const readUsage = () => usage.read();
-  return { catalog, provider, embedding, services, jobs, pipelines, topic, modelsTopic, relocalize, installs, dir, grants, voiceCloner, flushUsage, readUsage };
+  // 只做握手的 Worker：后端可用性变了的模型包由模型目录逐个发 `bundle.updated`；能力视图（哪些模型可用、默认是谁）在这里重算。
+  const probeWorker = async () => {
+    const backends = await provider.probeWorker();
+    if (backends) await services.refresh().catch(() => {});
+    return backends;
+  };
+  const gpuBackends = catalog.definitions().some((def) => def.backend === 'mlx' || def.backend === 'coreml');
+  if (options.probeWorkerOnStart && gpuBackends) {
+    void probeWorker().catch((error: unknown) => log.warn('Probing the Model Worker failed', { error: String(error) }));
+  }
+  return {
+    catalog,
+    provider,
+    embedding,
+    services,
+    jobs,
+    pipelines,
+    topic,
+    modelsTopic,
+    relocalize,
+    probeWorker,
+    installs,
+    dir,
+    grants,
+    voiceCloner,
+    flushUsage,
+    readUsage,
+  };
 }
 
 /**

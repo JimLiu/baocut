@@ -277,6 +277,49 @@ export class LocalTranscribeProvider implements TranscribeProvider {
     this.#crashWindowMs = options.crashWindowMs ?? 5 * 60_000;
   }
 
+  /**
+   * 起一个 Model Worker 只做握手（不加载模型包），把各后端的可用性记进模型目录（`setWorkerBackends`），然后让它退出。
+   * Runtime 启动时与界面的「重新检测」用它：拿不到这台 Mac 的 GPU 时，MLX / Core ML 的模型包在用到之前就标成用不了，
+   * GPU 回来了就恢复。返回握手报告的后端；没有 Worker、起不来、握手失败或超时时返回 null，模型目录不变。
+   */
+  async probeWorker(): Promise<WorkerHello['backends'] | null> {
+    if (this.#closed) return null;
+    const resolved = this.#options.command();
+    if (!resolved) return null;
+    let worker: JsonLineWorker;
+    try {
+      worker = await JsonLineWorker.start({
+        command: resolved.command,
+        args: [...(resolved.args ?? []), '--parent-pid', String(process.pid)],
+        env: await this.#options.env(),
+      });
+    } catch (error) {
+      this.#log.warn('Model Worker probe could not start', { message: error instanceof Error ? error.message : String(error) });
+      return null;
+    }
+    try {
+      const hello = await worker.request<WorkerHello>(
+        'worker.hello',
+        { contractVersion: WORKER_CONTRACT_VERSION },
+        { timeoutMs: this.#helloTimeoutMs },
+      );
+      if (hello.contractVersion !== WORKER_CONTRACT_VERSION) return null;
+      const backends = hello.backends ?? [];
+      this.#catalog.setWorkerBackends(backends);
+      const blocked = backends.filter((b) => !b.available).map((b) => `${b.id}:${b.reason ?? 'unavailable'}`);
+      this.#log.info('Model Worker probe', { workerVersion: hello.workerVersion, unavailableBackends: blocked });
+      return backends;
+    } catch (error) {
+      this.#log.warn('Model Worker probe handshake failed', {
+        message: error instanceof Error ? error.message : String(error),
+        stderrTail: worker.stderrTail(),
+      });
+      return null;
+    } finally {
+      await worker.close(this.#closeGraceMs).catch(() => worker.kill().catch(() => {}));
+    }
+  }
+
   /** 测试与诊断：某个模型包的 Worker 进程号。 */
   workerPid(bundleId: string): number | null {
     return this.#slots.get(bundleId)?.loaded?.worker.pid ?? null;
@@ -933,6 +976,8 @@ export class LocalTranscribeProvider implements TranscribeProvider {
     // LiteRT-LM 也交首选设备（macOS 上是 `metal`），但不记进模型目录：GPU 起不来时 Worker 在加载里退回 CPU，实际设备看
     // `embed.run` 的结果；登记的 `cpu` 是向量身份里的数值类别（GPU 用 FP32 激活，与 CPU 同一空间，协议规范 §4.5）。
     const def = this.#catalog.definition(slot.bundleId);
+    // 各后端的可用性记进模型目录：拿不到这台 Mac 的 GPU 时，同一后端的其他模型包也标成用不了，不再被自动选上（GitHub issue 148）。
+    this.#catalog.setWorkerBackends(hello.backends ?? []);
     const backend = def ? hello.backends?.find((b) => b.id === def.backend) : undefined;
     if (def && backend) this.#catalog.setWorkerDevice(def.backend, backend.available ? (backend.devices[0] ?? null) : null);
     if (def && backend && !backend.available) {

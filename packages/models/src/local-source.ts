@@ -184,7 +184,7 @@ export class LocalProviderSource implements ProviderSource {
           cost: 'free-local',
           fourStems: separationHasFourStems(family),
           available: usable,
-          ...(usable ? {} : { unavailableReason: unavailableReasonOf(status) }),
+          ...(usable ? {} : { unavailableReason: unavailableReasonOf(status), ...backendReasonOf(status) }),
           ...(!usable ? detailOf(status) : {}),
         };
       });
@@ -212,7 +212,7 @@ export class LocalProviderSource implements ProviderSource {
         if (!def?.image) return [];
         const usable = bundleUsable(status);
         const info = localImageModelInfo(def, status, usable);
-        return [usable ? info : { ...info, unavailableReason: unavailableReasonOf(status) }];
+        return [usable ? info : { ...info, unavailableReason: unavailableReasonOf(status), ...backendReasonOf(status) }];
       });
     if (models.length === 0) return {};
     const usable = models.filter((m) => m.available);
@@ -295,7 +295,7 @@ export class LocalProviderSource implements ProviderSource {
       ...(!selfSegmenting && def?.diarization ? { diarizationPack: def.diarization } : {}),
       cost: 'free-local',
       available: usable,
-      ...(reason ? { unavailableReason: reason } : {}),
+      ...(reason ? { unavailableReason: reason, ...backendReasonOf(status) } : {}),
       ...(!usable ? detailOf(status) : {}),
     };
   }
@@ -321,6 +321,11 @@ export function unavailableReasonOf(status: ModelBundleStatus): ProviderUnavaila
     default:
       return 'not-installed';
   }
+}
+
+/** Worker 握手报后端用不了（拿不到这台 Mac 的 GPU）时的原因代码，界面据此说「GPU 用不了」而不是「这台机器不支持」。 */
+function backendReasonOf(status: ModelBundleStatus): { backendReason?: string } {
+  return status.backendReason ? { backendReason: status.backendReason } : {};
 }
 
 /** 不可用的原因连同它的消息引用一起带上（界面按自己的语言重新生成）。 */

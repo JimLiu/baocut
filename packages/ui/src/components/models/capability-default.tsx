@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Header, Heading, Picker, PickerItem, PickerSection, Text, ToastQueue } from '@react-spectrum/s2';
-import { canReenable, LOCAL_PROVIDER } from '../../model/models-local.ts';
+import { canReenable, gpuBlocked, LOCAL_PROVIDER } from '../../model/models-local.ts';
+import { M as LOCAL_M } from '../../model/models-local-copy.ts';
 import {
   AUTO_KEY,
   capabilityDefaultPicker,
@@ -54,15 +55,27 @@ function DefaultCard({ capability }: { capability: DefaultCapability }) {
   const describe = (o: DefaultModelOption): string | undefined => {
     if (o.usable) return o.caution ?? (o.local || o.agent ? undefined : o.label !== o.modelId ? o.label : undefined);
     if (reenable(o)) return o.why ?? undefined;
-    if (o.local) return o.why ? copy.localWhy(o.why) : undefined;
+    // 拿不到 GPU 跑不了的本机模型只写原因：下载也用不上，不叫人去下载。
+    if (o.local) return o.why ? (gpuBlocked(o.info) ? o.why : copy.localWhy(o.why)) : undefined;
     if (!o.connected || o.why === null) return o.why ?? undefined;
     return o.agent ? o.why : copy.cloudWhy(o.why);
   };
-  const itemLabel = (o: DefaultModelOption) => (o.local || o.agent ? o.label : o.modelId);
+  // 拿不到这台 Mac 的 GPU（设计稿 settings-capability.jsx `gpuNote` / `curBlocked`，GitHub issue 148）：存着的默认是跑不了的那只时
+  // 照样勾着、名字后面写明，设置行说怎么办；「自动」下面说明不会选上要 GPU 的本机模型（图像生成写的是先后顺序，不改）。
+  const localGpu = picker.groups.some((g) => g.local && g.options.some((o) => gpuBlocked(o.info)));
+  const staleGpu = picker.groups.some((g) => g.local && g.options.some((o) => o.key === picker.selectedKey && gpuBlocked(o.info)));
+  const itemLabel = (o: DefaultModelOption) =>
+    o.local && o.key === picker.selectedKey && gpuBlocked(o.info) ? LOCAL_M.gpuStale(o.label) : o.local || o.agent ? o.label : o.modelId;
   const clearLabel =
     picker.clear === 'unset' ? copy.unset : picker.autoUses ? copy.autoUses(picker.autoUses) : copy.autoNothing;
   const clearDesc =
-    picker.clear === 'unset' ? copy.unsetDesc : capability === 'generateImage' ? copy.autoDesc.generateImage : copy.autoDesc.transcribe;
+    picker.clear === 'unset'
+      ? copy.unsetDesc
+      : capability === 'generateImage'
+        ? copy.autoDesc.generateImage
+        : localGpu
+          ? LOCAL_M.gpuAutoSub
+          : copy.autoDesc.transcribe;
 
   const choose = async (key: string) => {
     setBusy(true);
@@ -78,7 +91,7 @@ function DefaultCard({ capability }: { capability: DefaultCapability }) {
 
   return (
     <Card label={copy.label}>
-      <SettingRow label={copy.label} desc={copy.desc[capability]}>
+      <SettingRow label={copy.label} desc={staleGpu ? LOCAL_M.gpuStaleDefault : copy.desc[capability]}>
         <Picker
           aria-label={copy.label}
           size="S"

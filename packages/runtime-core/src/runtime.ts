@@ -217,6 +217,11 @@ export interface StartRuntimeOptions {
   };
   /** Model Worker 的命令。默认取 `BAOCUT_MODEL_WORKER` 或仓库里构建出的 `model-worker`；null 表示本地推理不可用。 */
   modelWorker?: ModelWorkerCommand | null;
+  /**
+   * 启动后在后台起一次 Model Worker 只做握手，记下 MLX / Core ML 能不能用（拿不到这台 Mac 的 GPU 时标成用不了，架构设计 §6.5）。
+   * 默认在没有注入 `modelWorker` 时做（正式运行），注入时不做（测试的假 Worker）。
+   */
+  probeModelWorker?: boolean;
   /** 模型空闲多久后卸载（默认 10 分钟）。 */
   jobIdleMs?: number;
   /** 资源调度用的机器容量（测试注入假的容量）；不给时按本机探测，偏好设置 `resources.capacity` 可以覆盖。 */
@@ -622,6 +627,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       videos,
       log,
       worker: () => modelWorker,
+      probeWorkerOnStart: options.probeModelWorker ?? options.modelWorker === undefined,
       // 字幕与翻译核心的 Speech Worker 与引擎宿主同一次 cargo 构建，放在它旁边。
       speechWorker: () => resolveSpeechWorkerCommand(options.engineHost !== undefined ? options.engineHost : resolveEngineHostCommand()),
       env: toolEnv,

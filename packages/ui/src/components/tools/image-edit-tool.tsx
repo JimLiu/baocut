@@ -86,6 +86,7 @@ import {
   type UpscaleLocalState,
 } from '../../model/tools-image-edit.ts';
 import { formatDuration } from '../../model/format.ts';
+import { gpuBlocked } from '../../model/models-local.ts';
 import { imageModelOptions, type ImageOption } from '../../model/tools-image.ts';
 import type { ImageCandidate } from '../../model/image-preview.ts';
 import { formatBytes } from '../../model/space.ts';
@@ -110,7 +111,7 @@ import { BarStatus, detail, detailGrow, Gate, HeaderChip, hintText, RecordCard, 
 import { ModelRow, SaveDirRow } from './tool-frame.tsx';
 import { ToolOutputRow, useJobOutputs } from './tool-outputs.tsx';
 import { FORM_COPY, FRAME_COPY, GATE_COPY, IMAGE_COPY, RECORD_COPY } from './tools-copy.ts';
-import { LocalDownloadGate } from './local-model-gate.tsx';
+import { LocalDownloadGate, NoGpuGate } from './local-model-gate.tsx';
 import { GrantCard } from './tool-run-view.tsx';
 import { useImageEditStart } from './use-image-edit-start.ts';
 import { loadEntry, loadLocal } from './image-edit-sources.ts';
@@ -757,6 +758,8 @@ function UpscaleLocalGate({ model, state }: { model: UpscaleImageModel; state: U
   const name = M.upscaleModel[model].name;
   if (state.kind === 'download') return <LocalDownloadGate bundle={state.bundle} name={name} category="upscale" body={M.localBody} />;
   if (state.kind !== 'unavailable') return null;
+  // 拿不到这台 Mac 的 GPU（GitHub issue 148）：说清楚为什么，换 Real-ESRGAN 照样在这台电脑上放大。
+  if (state.bundle && gpuBlocked(state.bundle)) return <NoGpuGate bundle={state.bundle} name={name} category="upscale" more={M.localUnavailableBody} />;
   return (
     <Gate
       title={M.localUnavailable(name)}

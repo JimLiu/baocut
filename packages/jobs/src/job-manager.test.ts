@@ -780,6 +780,8 @@ describe('JobManager（假 Model Worker）', () => {
     expect(job.error!.message).toMatch(/GPU/);
     expect(job.error!.message).not.toMatch(/candle/);
     expect(catalog.blocked('fake@cpu')).toBe(false);
+    // 握手的结果记进模型目录：这个后端的模型包标成用不了（GPU），不再被自动选上。
+    expect(await catalog.status('fake@cpu')).toMatchObject({ state: 'error', reason: 'unsupported', backendReason: 'no-metal-device' });
 
     // 别的原因（如没编进来）仍按后端说。
     await manager.shutdown();
@@ -787,6 +789,24 @@ describe('JobManager（假 Model Worker）', () => {
     const other = await run();
     expect(other.error).toMatchObject({ code: 'MODEL_LOAD_FAILED', details: { backend: 'candle', backendReason: 'not-compiled' } });
     expect(other.error!.message).toMatch(/candle/);
+  });
+
+  it('probeWorker：起一个 Worker 只做握手，记下拿不到 GPU 的后端、能用了就恢复，不加载模型包（GitHub issue 148）', async () => {
+    await start({ control: { unavailableBackends: { candle: 'no-metal-device' } } });
+    expect(await catalog.status('fake@cpu')).toMatchObject({ state: 'installed' });
+    const backends = await provider.probeWorker();
+    expect(backends).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'candle', available: false, reason: 'no-metal-device' })]));
+    expect(await catalog.status('fake@cpu')).toMatchObject({ state: 'error', reason: 'unsupported', backendReason: 'no-metal-device' });
+    expect(provider.workerPid('fake@cpu')).toBeNull();
+    // GPU 回来了：再检测一次就恢复。
+    await fs.writeFile(path.join(dir, 'control.json'), JSON.stringify({}));
+    expect(await provider.probeWorker()).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'candle', available: true })]));
+    const back = await catalog.status('fake@cpu');
+    expect(back).toMatchObject({ state: 'installed' });
+    expect(back).not.toHaveProperty('backendReason');
+    // 没有 Worker：返回 null，模型目录不变。
+    const none = new LocalTranscribeProvider({ catalog, command: () => null, env: async () => process.env });
+    expect(await none.probeWorker()).toBeNull();
   });
 
   it('空闲卸载：idleMs 之后 model.unload 并关闭进程', async () => {

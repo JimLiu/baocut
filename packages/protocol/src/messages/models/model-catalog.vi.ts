@@ -5,4 +5,5 @@ backendUnsupported: (p) => `Backend ${p.backend} không hỗ trợ ${p.platform}
   engineMissing: 'Không tìm thấy bộ máy audio.cpp tích hợp: không có bản dựng cho máy tính này hoặc ứng dụng cài đặt chưa đầy đủ',
   localFileMissing: (p: { file: string }) => `Tệp ${p.file} không còn ở chỗ lúc thêm`,
   localFileChanged: (p: { file: string }) => `Kích thước tệp ${p.file} đã khác so với lúc thêm`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut không dùng được GPU (Metal) của máy Mac này, mà backend ${p.backend} cần GPU để chạy`,
 };

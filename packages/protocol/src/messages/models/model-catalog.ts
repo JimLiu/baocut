@@ -33,6 +33,7 @@ const en = {
   engineMissing: 'The built-in audio.cpp engine was not found: this computer has no build of it, or the app installation is incomplete',
   localFileMissing: (p: { file: string }) => `The file ${p.file} is gone from where it was added`,
   localFileChanged: (p: { file: string }) => `The file ${p.file} has changed size since it was added`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut can't use this Mac's GPU (Metal), which the ${p.backend} backend needs`,
 };
 
 export type ModelsModelCatalogMessages = typeof en;

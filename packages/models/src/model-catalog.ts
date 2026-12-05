@@ -11,7 +11,9 @@ import type {
   ModelBundleStatus,
   ModelComponentStatus,
   ModelInstallProgress,
+  ModelWorkerBackend,
 } from '@baocut/protocol';
+import { MODEL_BACKEND_NO_METAL_DEVICE } from '@baocut/protocol';
 import { ModelsModelCatalog as M } from '@baocut/protocol/messages/models/model-catalog.ts';
 import { ModelsEmbedding as E } from '@baocut/protocol/messages/models/embedding.ts';
 import {
@@ -212,6 +214,11 @@ export class ModelCatalog {
   readonly #locations: ModelLocations;
   /** Worker 握手报告的设备（按后端，首选的在前）：candle 模型包据此报告并使用 `cuda` 或 `cpu`，GGML 的 `cuda` / `vulkan` 或 `cpu`。 */
   readonly #workerDevices = new Map<ModelBackend, string>();
+  /**
+   * Worker 握手报告用不了的后端与原因（只记 `no-metal-device`：拿不到这台 Mac 的 GPU）。这些后端的模型包是 `error` /
+   * `unsupported`，不被自动选上；之后的握手报它能用了就清掉。
+   */
+  readonly #backendReasons = new Map<ModelBackend, string>();
 
   constructor(options: ModelCatalogOptions) {
     this.#root = options.root;
@@ -597,6 +604,23 @@ export class ModelCatalog {
     for (const def of this.#bundles.values()) if (def.backend === backend) this.changed(def.bundleId);
   }
 
+  /**
+   * Worker 握手（加载模型包时，或 `probeWorker` 只做握手）报告的各后端可用性（Model Worker 协议规范 §2.1）。MLX 与 Core ML
+   * 只在 GPU 上跑：报 `no-metal-device` 时它们的模型包标成 `error` / `unsupported`（`backendReason`），装好的文件不动；
+   * 之后的握手报它能用了就回到原来的状态。Worker 没报的后端维持原样；别的原因不在这里记，仍在加载时报错。
+   */
+  setWorkerBackends(backends: readonly ModelWorkerBackend[]): void {
+    for (const report of backends) {
+      const backend = report.id as ModelBackend;
+      const next = !report.available && report.reason === MODEL_BACKEND_NO_METAL_DEVICE ? report.reason : null;
+      const before = this.#backendReasons.get(backend) ?? null;
+      if (next === before) continue;
+      if (next) this.#backendReasons.set(backend, next);
+      else this.#backendReasons.delete(backend);
+      for (const def of this.#bundles.values()) if (def.backend === backend) this.changed(def.bundleId);
+    }
+  }
+
   #device(def: BundleDefinition): string {
     return (followsWorkerDevice(def.backend) ? this.#workerDevices.get(def.backend) : undefined) ?? def.device;
   }
@@ -642,11 +666,12 @@ export class ModelCatalog {
     const missing = required.filter((c) => !c.check.ok);
     const install = this.#install.get(bundleId) ?? (missingAny.length > 0 ? await this.#paused(missingAny.map((c) => c.source)) : null);
     const selfTest = (await readInstallRecord(this.root)).bundles[bundleId]?.selfTest;
-    const make = (state: ModelBundleState, reason?: ModelBundleReason, detail?: ModelText): ModelBundleStatus => ({
+    const make = (state: ModelBundleState, reason?: ModelBundleReason, detail?: ModelText, backendReason?: string): ModelBundleStatus => ({
       ...base,
       state,
       ...(reason ? { reason } : {}),
       ...(detail ? modelDetail(detail) : {}),
+      ...(backendReason ? { backendReason } : {}),
       components,
       ...(install ? { install: { ...install } } : {}),
       ...(selfTest ? { selfTest } : {}),
@@ -659,6 +684,10 @@ export class ModelCatalog {
     if (noBuild) return make('error', 'unsupported', noBuild.check.detail);
     if (this.#relocating) return make('error', 'relocating', M.relocating());
     if (this.#install.has(bundleId)) return make('downloading');
+    // Worker 握手报这个后端用不了（拿不到这台 Mac 的 GPU）：装没装都跑不起来，不提供安装，也不被自动选上（GitHub issue 148）。
+    // 排在下载之后：已经在下的照样显示进度、能取消。
+    const backendReason = this.#backendReasons.get(def.backend);
+    if (backendReason) return make('error', 'unsupported', M.gpuUnavailable({ backend: BACKEND_LABELS[def.backend] ?? def.backend }), backendReason);
     if (missing.length > 0 && missing.length < required.length) {
       // 组件列表先连成一串（参数不收数组）：各组件的原因只留当前语言的文本。
       const names = missing
@@ -861,6 +890,9 @@ export function bundleUsable(status: ModelBundleStatus): boolean {
 }
 
 /** 设备随 Worker 握手的后端：candle（`cuda` / `cpu`）与 GGML（`cuda` / `vulkan` / `cpu`）。 */
+/** 给人看的后端名（状态说明里用）。 */
+const BACKEND_LABELS: Partial<Record<ModelBackend, string>> = { mlx: 'MLX', coreml: 'Core ML' };
+
 function followsWorkerDevice(backend: ModelBackend): boolean {
   return backend === 'candle' || backend === 'ggml';
 }

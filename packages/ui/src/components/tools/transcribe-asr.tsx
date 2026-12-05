@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { ActionButton, Picker, PickerItem, SegmentedControl, SegmentedControlItem, Text } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { bundleName } from '../../model/models-local.ts';
+import { bundleName, gpuBlocked } from '../../model/models-local.ts';
+import { M as LOCAL_M } from '../../model/models-local-copy.ts';
 import { findOption, languageOptions } from '../../model/tools-models.ts';
 import { initialTranscribe, switchMode, transcribeOptionLabel, transcribeOptions, type TranscribeMode, type TranscribeOption } from '../../model/tools-transcribe.ts';
 import { useModels } from '../../state/models-store.ts';
@@ -66,7 +67,9 @@ export function AsrFields({ pick: p, speakers: showSpeakers = true }: { pick: As
       : TRANSCRIBE_TOOL_COPY.noLocal
     : mode === 'cloud'
       ? TRANSCRIBE_TOOL_COPY.statusCloud(option.usable, option.provider)
-      : TRANSCRIBE_TOOL_COPY.statusLocal(option.usable);
+      : gpuBlocked(option.info)
+        ? LOCAL_M.gpuPick
+        : TRANSCRIBE_TOOL_COPY.statusLocal(option.usable);
   return (
     <Section
       title={TRANSCRIBE_TOOL_COPY.asrTitle}

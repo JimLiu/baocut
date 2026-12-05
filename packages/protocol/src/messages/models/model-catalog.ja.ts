@@ -19,4 +19,5 @@ export const ja: ModelsModelCatalogMessages = {
   engineMissing: '内蔵の audio.cpp エンジンが見つかりません。このコンピューター向けのビルドがないか、アプリのインストールが不完全です',
   localFileMissing: (p: { file: string }) => `追加時に参照したファイル ${p.file} が元の場所にありません`,
   localFileChanged: (p: { file: string }) => `ファイル ${p.file} のサイズが追加時と変わっています`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut はこの Mac の GPU（Metal）を使用できません。${p.backend} バックエンドの実行には GPU が必要です`,
 };

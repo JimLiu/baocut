@@ -18,4 +18,5 @@ export const nl: ModelsModelCatalogMessages = {
   engineMissing: 'De ingebouwde audio.cpp-engine is niet gevonden: er is geen build voor deze computer of de app-installatie is onvolledig',
   localFileMissing: (p: { file: string }) => `Het bestand ${p.file} staat niet meer waar het is toegevoegd`,
   localFileChanged: (p: { file: string }) => `Het bestand ${p.file} is van grootte veranderd sinds het is toegevoegd`,
+  gpuUnavailable: (p: { backend: string }) => `BaoCut kan de GPU (Metal) van deze Mac niet gebruiken, en de ${p.backend}-backend heeft die nodig`,
 };
