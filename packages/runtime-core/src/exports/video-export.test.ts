@@ -718,9 +718,9 @@ describe.skipIf(!engine || !worker || !ffmpeg)('成片导出（真实引擎 + Re
         const job = await client.request('exports.get', { jobId });
         return job.progress?.unit === 'frames' && job.progress.done > 0;
       });
-      // 这次渲染的 Worker（本进程的子进程、自成进程组）与组里的 ffmpeg。
+      // 这次渲染的 Worker（本进程的子进程、自成进程组）与组里的 ffmpeg。全机进程的命令行可以超过默认的 1 MiB 缓冲（ENOBUFS），放宽。
       const processes = () =>
-        execFileSync('ps', ['-A', '-o', 'pid=,ppid=,pgid=,command='], { encoding: 'utf8' })
+        execFileSync('ps', ['-A', '-o', 'pid=,ppid=,pgid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
           .split('\n')
           .map((line) => line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/))
           .filter((m): m is RegExpMatchArray => m !== null)
