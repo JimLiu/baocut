@@ -267,6 +267,8 @@
       "app/tool-space-picker.jsx",
       "app/tool-video-picker.jsx",
       "app/tool-specs.jsx",
+      "app/model-subtitle-workbench.js",
+      "app/subtitle-workbench.jsx",
       "app/tool-transcribe.jsx",
       "app/tool-link.jsx",
       "app/tool-translate.jsx",
@@ -547,13 +549,14 @@
       "app/agent-sessions.css",
       "app/legacy-import.css",
       "app/onboarding.css",
+      "app/subtitle-workbench.css",
       "app/subtitle-motion.css",
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=8739332f8a43",
-    "css": "generated/app.css?v=fb7877cdcb62",
-    "bytes": 5343292
+    "js": "generated/app.js?v=845f0574ec01",
+    "css": "generated/app.css?v=b1f838874b3f",
+    "bytes": 5351963
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -832,9 +835,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=7690bdaac6bb",
+    "js": "generated/web.js?v=fd91e943d12d",
     "css": "generated/web.css?v=a753d0bcedb0",
-    "bytes": 2944648
+    "bytes": 2944958
   },
   "components": {
     "file": "Components.html",

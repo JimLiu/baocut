@@ -304,6 +304,7 @@
 <script src="app/model-settings-link.js"></script>
 <!-- markdown-it（MIT）由 build.mjs 从 node_modules 打进 generated/app.js，挂 window.BC_MARKDOWN_IT；Web 入口不声明 -->
 <script data-npm="markdown-it"></script>
+<script data-npm="subtitle-workbench-copy"></script>
 
 <!-- 视图层：依赖顺序就是这个顺序，没有构建步骤 -->
 <script type="text/jsx" src="app/icons.jsx?v=20261002-0317"></script>
@@ -383,6 +384,9 @@
 <script type="text/jsx" src="app/tool-space-picker.jsx"></script>
 <script type="text/jsx" src="app/tool-video-picker.jsx"></script>
 <script type="text/jsx" src="app/tool-specs.jsx"></script>
+<link rel="stylesheet" href="app/subtitle-workbench.css">
+<script src="app/model-subtitle-workbench.js"></script>
+<script type="text/jsx" src="app/subtitle-workbench.jsx"></script>
 <script type="text/jsx" src="app/tool-transcribe.jsx"></script>
 <script type="text/jsx" src="app/tool-link.jsx"></script>
 <script type="text/jsx" src="app/tool-translate.jsx"></script>

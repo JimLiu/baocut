@@ -208,6 +208,7 @@
     return <window.ToolFrame tool="transcribe" title="转录" bar={<window.ToolStartBar reason={reason}>
       <Btn variant="accent" disabled={!!reason || pending.length > 0} onClick={go}>开始转录</Btn></window.ToolStartBar>}>
       {retryOf && <RetryAlert task={retryOf} />}
+      <window.SubtitleWorkflowLauncher />
       <p className="t-detail">把视频或音频转成文稿和字幕。缺省得到一份文稿和一份字幕，放在保存位置；也可以新建一部视频，或写进 Space 里已有的视频。</p>
       <window.ToolSourceSwitch tool="transcribe" value={st.source} onChange={(source) => set({source})} />
       {st.source === 'file' && <div className="tool-transcribe__input" onDragOver={(e) => e.preventDefault()}
