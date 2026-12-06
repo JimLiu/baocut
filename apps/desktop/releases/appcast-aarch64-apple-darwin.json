@@ -2,21 +2,21 @@
   "schema": 1,
   "target": "aarch64-apple-darwin",
   "variant": "cpu",
-  "version": "3.21.3",
-  "build": 105,
-  "date": "2026-12-05",
-  "notes": "See what Claude Code subagents are doing. A subagent step now follows the subagent's own state and expands to its task, its steps, what it is doing now and its result; a background subagent keeps its live status and timer after the turn ends. A Subagents bar above the message box lists running and recent subagents, and View opens a subagent's read-only record in the side panel.\nWhen a background subagent or command finishes after the turn has ended, the follow-up turn Claude Code starts on its own now appears in the conversation instead of being dropped.\nGenerate speech with Doubao Seed Audio 1.5 using your Volcengine Ark API key. Choose from 13 preset voices or clone a voice from 2–30 seconds of reference audio. You can adjust speed, give delivery instructions and save MP3 or WAV audio.\nChoose local speech models in the editor for speech generation, voice cloning and translated voice-over. The Translated voice-over tool also lists local models. You can download a missing model from the picker or switch to an installed one.\nBaoCut now explains when it can't use this Mac's GPU, for example in a virtual machine without graphics acceleration or when it was opened from a sandboxed app. MLX and Core ML models are marked Can't run on this Mac, are not offered for install or picked automatically, and each affected category in Settings says why, with a Check again button. Failed local-model tasks and the model check name the GPU as the cause, and suggest an API provider only in categories that have one.\nThe task list now shows the CLI label only for jobs started from the command line. Exports, model downloads and other jobs started in the app previously showed that label too.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.21.4",
+  "build": 106,
+  "date": "2026-12-06",
+  "notes": "Space groups each video with its files and shorts. Expand a group in the list, open its own page to search within it, or switch to an ungrouped view. Use Not in a video to find loose files.\nSelect files or whole groups to favorite them or move them to Trash with undo. Put files in a video to organize them in Space while keeping them in their current folders.\nUse Clean up to choose which file types, videos, or shorts to move to Trash. Restore groups, permanently delete selected items, or empty Trash. Items still in use or protected by references can stay in Trash.\nSee Space and Trash usage in the sidebar, jump to the largest group, and sort by size. Space usage excludes indexed folders and original media linked from outside a video folder.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {},
   "app": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.3-build.105/BaoCut-3.21.3-build.105-aarch64-apple-darwin.zip",
-    "size": 317487504,
-    "sha256": "bbd5f09fbe211123b351b5efe13947ff3cffe74a1ba31593559c0551e3180dcd"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.4-build.106/BaoCut-3.21.4-build.106-aarch64-apple-darwin.zip",
+    "size": 317567683,
+    "sha256": "431bfdc3a11b436f8ef58fe14a2fa65f7436f80e3aa38b90d03c952bc4366984"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.3-build.105/BaoCut-CLI-3.21.3-build.105-aarch64-apple-darwin.zip",
-    "size": 228667725,
-    "sha256": "39189a78a27c945cffe54910693556b456c8f5b7345890127e948f4b70da333c"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.4-build.106/BaoCut-CLI-3.21.4-build.106-aarch64-apple-darwin.zip",
+    "size": 228705198,
+    "sha256": "85aef14ecb30b3dedc8e4ef6da71fbf6b914b4dff0d42966377c41abf345f88c"
   }
 }
