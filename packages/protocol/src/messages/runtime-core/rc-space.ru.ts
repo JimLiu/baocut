@@ -72,4 +72,6 @@ export const ru: RcSpaceMessages = {
   folderNotFound: 'Папки нет',
   folderUnknown: 'Этой папки индекса нет в списке',
   folderInside: (p: { name: string }) => `Эта папка уже индексируется как часть «${p.name}»`,
+  assignVideoEntry: 'Видео нельзя отнести к другому видео',
+  assignTargetGone: 'Этого видео больше нет в Space, или оно в корзине',
 };

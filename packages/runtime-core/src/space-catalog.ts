@@ -695,11 +695,19 @@ export class SpaceCatalog {
     }).then(() => ({ entries: this.#derived.size, pendingVideos }));
   }
 
-  /** 用户标记：收藏、显示名、回收站。只写标记，不碰文件。 */
-  async update(params: { entryId: Id; favorite?: boolean; displayName?: string | null; trashed?: boolean }): Promise<SpaceEntry> {
+  /** 用户标记：收藏、显示名、回收站、归入的视频。只写标记，不碰文件。 */
+  async update(params: { entryId: Id; favorite?: boolean; displayName?: string | null; trashed?: boolean; videoId?: Id | null }): Promise<SpaceEntry> {
     const derived = this.#derived.get(params.entryId);
     if (!derived) throw new RpcError('not-found', RcSpace.entryGone());
     if (params.trashed === true && derived.entry.source.folderId) throw folderReadOnly(params.entryId);
+    // 归入视频（产品设计 §4.9）：文件不动，只记它收进哪部视频。视频不收进视频；索引文件夹只读；目标要是 Space 里还在的视频。
+    if (params.videoId) {
+      if (derived.entry.kind === 'video') throw new RpcError('invalid-request', RcSpace.assignVideoEntry(), { code: 'SPACE_ASSIGN_VIDEO', entryId: params.entryId });
+      if (derived.entry.source.folderId) throw folderReadOnly(params.entryId);
+      if (!this.#liveVideo(params.videoId)) {
+        throw new RpcError('invalid-request', RcSpace.assignTargetGone(), { code: 'SPACE_ASSIGN_TARGET', videoId: params.videoId });
+      }
+    }
     // 视频进出回收站是移动目录（`videos.delete` / `videos.restore`），方法层已经转过去了；这里只防直接调用。
     if (params.trashed === true && derived.videoDir && !derived.entry.user.trashedAt) {
       throw new RpcError('invalid-request', RcSpace.trashVideoUseDelete(), { code: 'SPACE_TRASH_VIDEO' });
@@ -711,6 +719,7 @@ export class SpaceCatalog {
     if (params.favorite !== undefined) mark.favorite = params.favorite;
     if (params.displayName !== undefined) mark.displayName = params.displayName?.trim() || null;
     if (params.trashed !== undefined) mark.trashedAt = params.trashed ? (mark.trashedAt ?? nowIso()) : null;
+    if (params.videoId !== undefined) mark.videoId = params.videoId;
     await this.#marks.put(params.entryId, mark);
     // 等写盘的时候条目可能被重扫拿掉了。
     this.#recompute(true);
@@ -982,6 +991,14 @@ export class SpaceCatalog {
     if (!id) return null;
     const record = trashed.get(id)!;
     return { entryId: id, record, root: this.#sources.get(record.sourceKey)?.root ?? null };
+  }
+
+  /** Space 里有这部视频、而且不在回收站里（归入视频的目标）。 */
+  #liveVideo(videoId: Id): boolean {
+    for (const { entry } of this.#derived.values()) {
+      if (entry.kind === 'video' && !entry.user.trashedAt && entry.ref && 'videoId' in entry.ref && entry.ref.videoId === videoId) return true;
+    }
+    return false;
   }
 
   /** 回收站里的条目 id：来源键与在回收站里的相对路径决定。 */

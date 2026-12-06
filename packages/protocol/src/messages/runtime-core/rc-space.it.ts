@@ -26,4 +26,6 @@ export const it: RcSpaceMessages = {
   folderNotFound: 'La cartella non esiste',
   folderUnknown: 'Questa cartella indicizzata non è nell’elenco',
   folderInside: (p: { name: string }) => `Questa cartella è già indicizzata come parte di «${p.name}»`,
+  assignVideoEntry: 'Un video non può essere inserito in un altro video',
+  assignTargetGone: 'Quel video non è più in Space o è nel cestino',
 };

@@ -156,7 +156,7 @@ export function AppShell({ platform }: { platform: string }) {
             {route.tab === 'home' ? (
               <HomePage conversationId={route.conversationId} projectId={route.projectId} pane={route.pane ?? null} />
             ) : route.tab === 'space' ? (
-              <SpacePage category={route.category} projectId={route.projectId} video={route.video ?? null} from={route.from ?? null} />
+              <SpacePage category={route.category} projectId={route.projectId} video={route.video ?? null} from={route.from ?? null} group={route.group ?? null} />
             ) : route.tab === 'skills' ? (
               <SkillsPage route={route} />
             ) : route.tab === 'tasks' ? (

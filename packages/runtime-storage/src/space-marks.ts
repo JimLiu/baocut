@@ -8,6 +8,8 @@ export interface SpaceMark {
   trashedAt: string | null;
   /** 用户清除了这条失败的占位（`space.purge`）：它没有 bytes，清除只是不再显示。旧文件里没有这一项。 */
   dismissedAt?: string | null;
+  /** 用户把这个文件归入的视频（`space.update` 的 `videoId`）：只是整理标记，文件不动。旧文件里没有这一项。 */
+  videoId?: Id | null;
 }
 
 /**
@@ -59,7 +61,7 @@ export const EMPTY_MARK: SpaceMark = { favorite: false, displayName: null, trash
 
 /** 标记全空的条目不落盘，文件只记有意义的东西。 */
 function isEmpty(mark: SpaceMark): boolean {
-  return !mark.favorite && mark.displayName === null && mark.trashedAt === null && !mark.dismissedAt;
+  return !mark.favorite && mark.displayName === null && mark.trashedAt === null && !mark.dismissedAt && !mark.videoId;
 }
 
 /** 文件坏了改名保留、从空开始；更新版本写下的不改写（`store-file.ts`）。 */

@@ -16,4 +16,6 @@ dirUnreadable: (p) => `Không đọc được thư mục (${p.code})`, tooManyDi
   folderNotFound: 'Thư mục không tồn tại',
   folderUnknown: 'Thư mục chỉ mục đó không có trong danh sách',
   folderInside: (p: { name: string }) => `Thư mục này đã được lập chỉ mục như một phần của “${p.name}”`,
+  assignVideoEntry: 'Không thể đưa một video vào video khác',
+  assignTargetGone: 'Video đó không còn trong Space hoặc đang ở thùng rác',
 };

@@ -52,13 +52,13 @@ describe('分类', () => {
     expect(inCategory(trashed, 'video-file')).toBe(false);
   });
 
-  it('计数与侧栏：有条目的类型才出现，全部、收藏、回收站总在', () => {
+  it('计数与侧栏：有条目的类型才出现，全部、收藏、未归入视频、回收站总在', () => {
     const counts = countByCategory([entry('a'), entry('b', { kind: 'image' }, { favorite: true })]);
     expect(counts.all).toBe(2);
     expect(counts['video-file']).toBe(1);
     expect(counts.favorite).toBe(1);
     expect(counts.audio).toBe(0);
-    expect(visibleCategories(counts).map((c) => c.key)).toEqual(['all', 'video-file', 'image', 'favorite', 'trash']);
+    expect(visibleCategories(counts).map((c) => c.key)).toEqual(['all', 'video-file', 'image', 'favorite', 'loose', 'trash']);
   });
 });
 
@@ -86,7 +86,7 @@ describe('viewEntries', () => {
     expect(viewEntries(dated, { ...query, sort: 'created' }).map((e) => e.id)).toEqual(['new', 'tie', 'old', 'legacy', 'unknown', 'invalid']);
     expect(viewEntries(dated, { ...query, sort: 'updated' }).map((e) => e.id)).toEqual(['old', 'new', 'tie', 'legacy', 'unknown', 'invalid']);
     expect(viewEntries(dated, { ...query, sort: 'created', search: 'old' }).map((e) => e.id)).toEqual(['old']);
-    expect(SPACE_SORTS.map((s) => s.key)).toEqual(['recent', 'created', 'updated', 'name', 'kind']);
+    expect(SPACE_SORTS.map((s) => s.key)).toEqual(['recent', 'created', 'updated', 'name', 'kind', 'size']);
   });
 
   it('按项目筛选；none 是不属于任何项目的', () => {

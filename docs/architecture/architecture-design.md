@@ -1156,7 +1156,8 @@ interface SpaceEntry {
   lastActivityAt: string;
   createdAt?: string | null;              // 文件 / 视频数据库的 birthtime；生成结果用完成时间，占位用任务创建时间
   updatedAt?: string | null;              // 文件 / 视频数据库（含 WAL）的 mtime；占位用任务更新时间
-  user: { favorite: boolean; displayName?: string; trashedAt?: string };
+  user: { favorite: boolean; displayName?: string; trashedAt?: string;
+          videoId?: Id };                  // videoId：用户把文件归入的视频（整理标记，文件不动）
 }
 ```
 
@@ -1186,6 +1187,7 @@ interface SpaceEntry {
 - **二次编辑不覆盖**。对产物的修改发布为新的 Artifact，`origin.derivedFrom` 指向原条目。对视频的修改是普通事务。
 - **从成片回到视频**。`space.openForEdit` 返回来源视频、成片冻结的 `videoRevision` 与视频当前版本；二者不同时由客户端提示差异。没有来源视频时返回「以此素材新建视频」的选项，不伪造图层。
 - **删除**。移入回收站只写 `user.trashedAt`。物理删除走 §5.5 的引用图：仍被视频、历史、冻结任务或模板引用的唯一 bytes 不删除，并返回阻止删除的引用列表。删除视频是 VideoService 的显式命令，不是目录操作的副作用。
+- **归入视频**。用户可以把一个文件归入一部视频（产品设计 §4.9）：只写 `user.videoId`，文件不移动、不复制，也不改它的 `origin`。界面按 `user.videoId ?? origin.videoId` 把文件收进视频，标记优先；视频条目不能归入别的视频。标记与收藏、回收站一样由 Runtime Store 保存，重建不丢失。
 - **权限**。目录查询按主体过滤。目录不提供绕过 `ResourceResolver` 取得 bytes 的途径。
 - **项目归属**。条目的 `projectId` 来自它所在的目录：视频取自所属项目，产物取自产生它的视频或会话所属的项目。没有项目的条目（独立工具与对外服务的生成结果，§7.9）`projectId` 为空，bytes 在 Runtime Home 的 `outputs/`。
 - **项目里不属于视频的文件**。直接导入到项目的素材、会话写出的文档，bytes 的权威是项目目录里的文件本身；目录只索引 Runtime 登记过的文件（经 `space.import` 或由 Job 发布），不扫描整个项目目录。文件被外部移动或删除后，条目显示为 `missing`。
@@ -1215,6 +1217,7 @@ interface SpaceEntry {
   取帧经媒体分析（`media-analysis.ts`）：与胶片条同样的解复用器白名单、只读本地文件、20 秒时限、1 MB 输出上限与 3 个并发名额，失败记 60 秒。缓存在 `<home>/cache/media/`：视频封面按素材的内容摘要、时间与宽（`<摘要>/thumb-<毫秒>-w<宽>.jpg`，缓存命中时不去找文件），文件按真实路径、大小、修改时间、宽与时间的摘要（`files/<摘要>.jpg|png`），文件被覆盖之后重新取。读不了、解不了的都答 `none`，不报错。
 - **`space.hitMoments`**（`space/hit-moments.ts`、`space/space-thumbnails.ts`）。Space 检索命中的那一刻（创作辅助集成设计 §2.1）：一个视频条目、1–20 处命中时间，读一次视频当前的内容（引擎的只读查询 `videos.readContent`，不打开视频、不取写锁）。时间线秒的命中取根序列上那一秒看得见的视频片段（启用着、轨道可见、素材有画面，叠在上面的轨道优先），换成素材的源时间；源时间的命中取文稿对应的素材。每处经媒体分析取一张宽 320 的小图（同封面的缓存与名额），并给要播的素材区间（命中前后各 2 秒，不超出片段或素材）；界面再用 `media.resolve { entryId, assetId, revision }` 拿那个素材版本的句柄播放。定格片段没有可播的区间；找不到、取不了帧的那一处为空，不报错。
 - **`space.folderAdd` / `space.folderRemove` / `space.folderReindex`**（`space-catalog.ts`、`space/space-methods.ts`）。索引文件夹（检索规格 §9.1）：设置 `semantic.folders` 里项目之外的只读扫描目录，是 Space 的一种来源（`folder:<id>`），条目的 `source.folderId` 是它。扫描只收 BaoCut 视频目录（有 `video.db`）、视频文件与图片，跳过别的来源与 Runtime 自己的目录，只有 `movie.db` 的旧版目录只计数不打开；不监视，启动、添加与重新索引时重扫。BaoCut 不往里写：条目不能移入回收站、删除、打开编辑（`SPACE_FOLDER_READONLY`），只读的 bytes（缩略图、命中的那一刻、主素材）照常给。和项目或会话里同一部（videoId 相同）的视频不列，文件夹不在时条目暂时不列、索引留着。语义检索的视觉通道另建这些文件里视频文件与图片的画面（`VisualLane` 的文件项，帧的素材是条目 id）。
+- **归入视频**（`space.update { videoId }`，`null` 取消）。标记记在 `space.json` 里那一条下，派生时放进 `user.videoId`；只有它的标记照样落盘。视频条目不能归入（`SPACE_ASSIGN_VIDEO`），索引文件夹里的条目只读（`SPACE_FOLDER_READONLY`），目标要是 Space 里不在回收站里的视频（`SPACE_ASSIGN_TARGET`）。目标视频之后进了回收站或被删除，标记不清：界面把这些文件与那部视频自己的文件一样，堆在那部视频名下的一堆里（产品设计 §4.3「按视频分组」），可以再归入别的视频。
 - **`space.rebuildIndex`**。重扫全部来源、重查文件，内容索引删掉缓存后在后台重读；返回时目录已经重建完，`pendingVideos` 是还要重读的视频数。用户标记与登记不动。
 - **权限**。网关上的主体（界面、CLI、Web）都是用户本人。会话里的智能体与对外服务经工具 `space_list` / `space_search` 访问（§3.5、§4.8）：智能体看会话来源目录里的条目与归属同一来源的产物；对外服务只看范围之内（已登记项目里、在名单上）的视频、由它们生成或导出的条目，任务的产物与占位只看自己提交的。**只读检索范围**：用户从 Space 搜索「回答这个问题」开的会话，以及起始页不用项目开的新会话（缺省「全部视频」，2026-10-14 起不显示标记；用了项目的不挂）记着 `Conversation.spaceReadScope`（`all`：Space 里的全部视频；`unfiled`：不属于项目的视频），只能由用户在 `conversations.create` 时给、`conversations.update { spaceReadScope: null }` 去掉，智能体改不了。它只放宽检索类工具（`space_list`、`space_search`、`space_search_v2`、`speech_relevant`、`space_resolve_search_hit`），只多看视频条目，不多看别处的文件与产物，也不放宽取输入图、写入与任务这些用途。`all` 不显示；`unfiled` 在会话的输入框上写着并能去掉。用户不想让智能体找哪些项目或视频时跟它说：`space_search`、`space_search_v2`、`speech_relevant` 的 `excludeProjectIds` / `excludeVideoIds` 在主体的范围里再去掉，只缩小、不放宽。Web 的 `space.import` 只能登记项目目录里的文件（按真实路径，`PATH_OUTSIDE_PROJECT`）。
 - **CLI**。`baocut space [list]` 按种类、状态、来源视频、收藏与回收站列条目，`baocut space search` 跨视频检索（命中带视频、时间、文档种类与说话人，索引不完整时说明），另有 `rescan`、`rebuild`、`trash`、`restore` 与 `purge`（有引用时列出引用并以非零状态退出），`delete-video` 删除视频，`continue [--conversation <id>]` 从条目继续会话。改名、收藏、导入与回到视频编辑这一版只在界面里。

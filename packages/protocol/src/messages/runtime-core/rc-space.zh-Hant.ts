@@ -72,4 +72,6 @@ export const zhHant: RcSpaceMessages = {
   folderNotFound: '這個資料夾不存在',
   folderUnknown: '索引資料夾裡沒有這一個',
   folderInside: (p: { name: string }) => `這個資料夾已經作為「${p.name}」的一部分建立索引`,
+  assignVideoEntry: '影片不能歸入另一部影片',
+  assignTargetGone: '那部影片已經不在 Space 裡，或者在回收站裡',
 };

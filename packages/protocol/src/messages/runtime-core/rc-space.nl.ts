@@ -83,4 +83,6 @@ export const nl: RcSpaceMessages = {
   folderNotFound: 'De map bestaat niet',
   folderUnknown: 'Die indexmap staat niet in de lijst',
   folderInside: (p: { name: string }) => `Deze map wordt al geïndexeerd als deel van ‘${p.name}’`,
+  assignVideoEntry: 'Een video kan niet in een andere video worden ondergebracht',
+  assignTargetGone: 'Die video staat niet meer in Space of ligt in de prullenbak',
 };

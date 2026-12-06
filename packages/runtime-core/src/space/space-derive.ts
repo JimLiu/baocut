@@ -354,7 +354,7 @@ export function deriveEntries(input: DeriveInput): Map<Id, DerivedEntry> {
       out.delete(id);
       continue;
     }
-    entry.user = { favorite: mark.favorite, displayName: mark.displayName, trashedAt: mark.trashedAt };
+    entry.user = { favorite: mark.favorite, displayName: mark.displayName, trashedAt: mark.trashedAt, ...(mark.videoId ? { videoId: mark.videoId } : {}) };
     if (mark.displayName) entry.name = mark.displayName;
   }
   return out;

@@ -214,7 +214,7 @@ export function ShellPeek({ sheet }: { sheet: RefObject<HTMLElement | null> }) {
           ) : kind === 'bot' ? (
             <ChannelSidebar />
           ) : kind === 'space' ? (
-            <SpaceSidebar category={r.tab === 'space' ? r.category : 'all'} projectId={r.tab === 'space' ? r.projectId : null} />
+            <SpaceSidebar category={r.tab === 'space' ? r.category : 'all'} projectId={r.tab === 'space' ? r.projectId : null} group={r.tab === 'space' ? (r.group ?? null) : null} />
           ) : (
             <UtilitySidebar kind={kind} />
           )}

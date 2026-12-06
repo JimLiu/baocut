@@ -24,4 +24,6 @@ export const es: RcSpaceMessages = {
   folderNotFound: 'La carpeta no existe',
   folderUnknown: 'Esa carpeta de índice no está en la lista',
   folderInside: (p: { name: string }) => `Esta carpeta ya se indexa como parte de «${p.name}»`,
+  assignVideoEntry: 'Un video no se puede incluir en otro video',
+  assignTargetGone: 'Ese video ya no está en Space o está en la papelera',
 };

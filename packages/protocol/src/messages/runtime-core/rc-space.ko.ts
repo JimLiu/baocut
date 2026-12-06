@@ -73,4 +73,6 @@ export const ko: RcSpaceMessages = {
   folderNotFound: '폴더가 없습니다',
   folderUnknown: '그 색인 폴더는 목록에 없습니다',
   folderInside: (p: { name: string }) => `이 폴더는 이미 「${p.name}」의 일부로 색인됩니다`,
+  assignVideoEntry: '동영상은 다른 동영상에 넣을 수 없습니다',
+  assignTargetGone: '그 동영상은 Space에 더 이상 없거나 휴지통에 있습니다',
 };

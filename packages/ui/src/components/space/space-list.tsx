@@ -1,28 +1,15 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from 'react';
-import type { SpaceEntry, SpaceEntryKind } from '@baocut/protocol';
+import { useCallback, useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import type { Id, SpaceEntry, SpaceEntryKind } from '@baocut/protocol';
 import {
   ActionButton,
-  ActionMenu,
   Card,
   CardPreview,
   CardView,
   Cell,
+  Checkbox,
   Column,
   Content,
   Footer,
-  Menu,
-  MenuItem,
-  MenuSection,
-  MenuTrigger,
   ProgressCircle,
   Row,
   StatusLight,
@@ -31,44 +18,46 @@ import {
   TableView,
   Text,
 } from '@react-spectrum/s2';
-import { Pressable } from 'react-aria-components';
 import AlertTriangle from '@react-spectrum/s2/icons/AlertTriangle';
 import Archive from '@react-spectrum/s2/icons/Archive';
-import Chat from '@react-spectrum/s2/icons/Chat';
 import CheckmarkCircle from '@react-spectrum/s2/icons/CheckmarkCircle';
-import Clock from '@react-spectrum/s2/icons/Clock';
+import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
+import ChevronRight from '@react-spectrum/s2/icons/ChevronRight';
 import ClockPending from '@react-spectrum/s2/icons/ClockPending';
 import CloseCaptions from '@react-spectrum/s2/icons/CloseCaptions';
-import ColorHarmony from '@react-spectrum/s2/icons/ColorHarmony';
-import Delete from '@react-spectrum/s2/icons/Delete';
 import DevicePhone from '@react-spectrum/s2/icons/DevicePhone';
-import Edit from '@react-spectrum/s2/icons/Edit';
 import ExportTo from '@react-spectrum/s2/icons/ExportTo';
 import FileText from '@react-spectrum/s2/icons/FileText';
 import Filmstrip from '@react-spectrum/s2/icons/Filmstrip';
 import Folder from '@react-spectrum/s2/icons/Folder';
+import FolderOpen from '@react-spectrum/s2/icons/FolderOpen';
 import Image from '@react-spectrum/s2/icons/Image';
 import InfoCircle from '@react-spectrum/s2/icons/InfoCircle';
 import Layers from '@react-spectrum/s2/icons/Layers';
-import Layout from '@react-spectrum/s2/icons/Layout';
 import LinkIcon from '@react-spectrum/s2/icons/Link';
 import MusicNote from '@react-spectrum/s2/icons/MusicNote';
-import OpenIn from '@react-spectrum/s2/icons/OpenIn';
-import Preview from '@react-spectrum/s2/icons/Preview';
-import Redo from '@react-spectrum/s2/icons/Redo';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
-import Revert from '@react-spectrum/s2/icons/Revert';
-import Shapes from '@react-spectrum/s2/icons/Shapes';
-import Star from '@react-spectrum/s2/icons/Star';
 import StarFilled from '@react-spectrum/s2/icons/StarFilled';
 import StopProcessing from '@react-spectrum/s2/icons/StopProcessing';
 import Template from '@react-spectrum/s2/icons/Template';
-import TextParagraph from '@react-spectrum/s2/icons/TextParagraph';
 import Video from '@react-spectrum/s2/icons/Video';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { agoLabel } from '../../model/format.ts';
 import { M as SEMANTIC } from '../../model/semantic-copy.ts';
-import { continueBlock, entryJobId, entryMenuKey, inIndexFolder, isFailedPlaceholder, purgeBlock } from '../../model/space-actions.ts';
+import { entryMenuKey, inIndexFolder } from '../../model/space-actions.ts';
+import {
+  countText,
+  hasShorts,
+  isGroupNode,
+  memberCount,
+  nodeName,
+  nodeStats,
+  selectState,
+  summaryText,
+  type SpaceBucketKind,
+  type SpaceNode,
+  type SpaceTreeRow,
+} from '../../model/space-groups.ts';
 import {
   filesAttention,
   filesSummary,
@@ -84,35 +73,18 @@ import { entryIndexTitle, type EntryIndexKey, type EntryIndexState } from '../..
 import type { SpaceTranscribeAction } from '../../model/tool-targets.ts';
 import { useEntryThumbnail } from '../use-entry-thumbnail.ts';
 import { SPACE_COPY as COPY } from './space-copy.ts';
+import { NodeMenu, useNodeContextMenu, type MenuContext, type NodeAction, type NodeMenuContext } from './space-node-menu.tsx';
+import { ORGANIZE } from './space-organize-copy.ts';
+
+export type { EntryAction, NodeAction } from './space-node-menu.tsx';
 
 /**
- * Space 的列表区（产品设计 §4.3–§4.4；原型 space-list.jsx）：网格是 CardView，列表是 TableView（名称、类型、来源、
- * 时长或尺寸、状态、最近活动）。两者都虚拟化，高度由外框给。这里只画；动作交给页面。
+ * Space 的列表区（产品设计 §4.3–§4.4；原型 space-list.jsx）：网格是 CardView，列表是 TableView（名称、类型、来源、时长或尺寸、
+ * 大小、状态、最近活动）。两者都虚拟化，高度由外框给。这里只画；动作交给页面。
+ * 画的是节点（model/space-groups.ts）：视频组、一堆散文件、单个条目。列表里组可以就地展开（缩进一层，短视频再往里一层）；
+ * 网格里点「N 个文件」进这一组的页面。名称前（卡片在预览左上角）一格勾选：勾一组就是勾它里面的全部，部分勾选是半选。
  * 卡片与名称列都先放缩略图（§4.3），列表的行高因此用 spacious 密度。
- * 「全部」与「视频」里一部视频只有一行（model/space.ts `groupEntries`）：它导出、生成的文件收在卡片的「N 个文件」与
- * 名称下面那行里；视频自己没有状态时，状态替这些文件里最该被看见的那个说话。
  */
-
-export type EntryAction =
-  | 'open'
-  | 'view'
-  | 'info'
-  | 'continue'
-  | 'transcribe'
-  | 'favorite'
-  | 'rename'
-  | 'reveal'
-  | 'task'
-  | 'trash'
-  | 'restore'
-  | 'purge'
-  | 'clear'
-  /** 按来源筛出从这部视频切出的短视频（卡片与行上的「N 支短视频」）。 */
-  | 'shorts'
-  /** 语义索引（检索规格 §9.1）：丢掉这一条的索引排到最前重建；设为不索引；把设了不索引的恢复。 */
-  | 'reindex'
-  | 'noindex'
-  | 'include';
 
 export const KIND_ICON: Record<SpaceEntryKind, ComponentType> = {
   video: Filmstrip,
@@ -124,6 +96,15 @@ export const KIND_ICON: Record<SpaceEntryKind, ComponentType> = {
   document: FileText,
   package: Archive,
   template: Template,
+};
+
+/** 一堆散文件的图标：视频进了回收站的那堆是胶片，索引文件夹是打开的文件夹，其余是文件夹。 */
+export const BUCKET_ICON: Record<SpaceBucketKind, ComponentType> = {
+  video: Filmstrip,
+  folder: FolderOpen,
+  project: Folder,
+  conversation: Folder,
+  none: Folder,
 };
 
 const thumb = style({
@@ -246,9 +227,6 @@ const indexMark = style({
   color: { default: 'gray-600', tone: { notice: 'orange-900', negative: 'red-900', informative: 'blue-900' } },
 });
 const indexMarkText = style({ font: 'ui-sm', color: 'gray-800' });
-/** 右键菜单的锚点：指针那一点，0 尺寸，不挡点击（同时间轴的右键菜单）。 */
-const contextAnchor = style({ position: 'fixed', width: 0, height: 0, pointerEvents: 'none', outlineStyle: 'none' });
-const contextScope = style({ display: 'contents' });
 
 const INDEX_ICON: Record<Exclude<EntryIndexKey, 'indexing'>, ComponentType> = {
   failed: AlertTriangle,
@@ -259,6 +237,27 @@ const INDEX_ICON: Record<Exclude<EntryIndexKey, 'indexing'>, ComponentType> = {
   notNeeded: LinkIcon,
   excluded: StopProcessing,
 };
+
+
+/** 名称格里勾选框之后的那一段：分组的列表里按层级缩进（内联的 paddingInlineStart，每层 24）。 */
+const nameTree = style({ display: 'flex', alignItems: 'center', gap: 8, flexGrow: 1, minWidth: 0 });
+/** 没有子节点的行：留出与展开箭头同宽的空位，名字对齐。 */
+const twistPad = style({ flexShrink: 0, width: 24 });
+const rowCheck = style({ display: 'inline-flex', alignItems: 'center', flexShrink: 0 });
+/** 卡片上的勾选框：压在预览左上角的白底小块上（出现时机见 app.css）。 */
+const cardCheck = style({
+  position: 'absolute',
+  insetStart: 8,
+  top: 8,
+  display: 'inline-flex',
+  padding: 4,
+  borderRadius: 'sm',
+  backgroundColor: 'gray-25',
+  boxShadow: 'elevated',
+});
+const previewWrap = style({ position: 'relative', width: 'full' });
+/** 列表「大小」一列在组上：整组的合计加粗。 */
+const groupSize = style({ fontWeight: 'bold', color: 'gray-900' });
 
 /**
  * 查看框里的语义索引状态：图标 + 悬停说明；`withText` 时后面跟状态文字。
@@ -328,25 +327,42 @@ export function EntryThumb({ entry, small }: { entry: SpaceEntry; small?: boolea
     </div>
   );
 }
+/** 节点的预览：条目照旧；一堆文件是灰底上的文件夹图标。 */
+function NodeThumb({ node, small }: { node: SpaceNode; small?: boolean }) {
+  if (node.entry) return <EntryThumb entry={node.entry} small={small} />;
+  const Icon = BUCKET_ICON[node.bucket?.kind ?? 'none'];
+  return (
+    <div className={small ? thumbSmall({}) : thumb} data-bc-icons={small ? undefined : 'own'} aria-hidden>
+      <Icon />
+    </div>
+  );
+}
 
 /** 最近活动：收了文件的视频取它和文件里最近的一次。 */
 const activityOf = (row: SpaceRow) => row.activityAt ?? row.lastActivityAt;
 
 /**
- * 状态：灯 + 字（原型 ItemStatus）。视频自己没有状态时看名下的文件（`filesAttention`）；都没有时列表里写一道横线，
- * 卡片上写最近活动（`quiet`）。
+ * 状态：灯 + 字（原型 ItemStatus / NodeStatus）。条目自己没有状态时看收进来的文件（`filesAttention`；组看组里除自己以外的全部）；
+ * 都没有时列表里写一道横线，卡片上写最近活动（`quiet`）。
  */
-function EntryStatus({ entry, now, quiet }: { entry: SpaceRow; now: number; quiet?: boolean }) {
-  const text = statusText(entry);
-  const files = entry.status ? null : filesAttention(entry);
-  if (files) {
+function NodeStatus({ node, now, quiet }: { node: SpaceNode; now: number; quiet?: boolean }) {
+  const entry = node.entry as SpaceRow | null;
+  const group = isGroupNode(node);
+  const stats = nodeStats(node);
+  const files = group ? stats.entries.filter((e) => e !== entry) : entry?.files;
+  const attention = entry?.status ? null : filesAttention({ status: null, files });
+  if (attention) {
     return (
-      <StatusLight size="S" variant={SPACE_STATUS[files.status].tone}>
-        {files.text}
+      <StatusLight size="S" variant={SPACE_STATUS[attention.status].tone}>
+        {attention.text}
       </StatusLight>
     );
   }
-  if (!entry.status || !text) return <span className={muted}>{quiet ? agoLabel(activityOf(entry), now) : COPY.noValue}</span>;
+  const text = entry ? statusText(entry) : null;
+  if (!entry?.status || !text) {
+    const activity = group || !entry ? (stats.activity ?? '') : activityOf(entry);
+    return <span className={muted}>{quiet && activity ? agoLabel(activity, now) : COPY.noValue}</span>;
+  }
   return (
     <StatusLight size="S" variant={SPACE_STATUS[entry.status].tone}>
       {text}
@@ -354,200 +370,38 @@ function EntryStatus({ entry, now, quiet }: { entry: SpaceRow; now: number; quie
   );
 }
 
-/** 卡片上的「N 个文件」：点开是这部视频的查看框，文件逐个列在里面（原型 FilesButton）。 */
-function FilesButton({ row, onAction }: { row: SpaceRow; onAction: (action: EntryAction, entry: SpaceEntry) => void }) {
+/** 卡片上的「N 个文件」（不分组时收了文件的视频）：点开是这部视频的查看框，文件逐个列在里面。 */
+function FilesButton({ row, onAction }: { row: SpaceRow; onAction: () => void }) {
   const n = row.files?.length ?? 0;
   if (!n) return null;
   return (
-    <ActionButton size="S" isQuiet styles={filesButton} aria-label={COPY.filesButtonLabel(n, filesSummary(row))} onPress={() => onAction('view', row)}>
+    <ActionButton size="S" isQuiet styles={filesButton} aria-label={COPY.filesButtonLabel(n, filesSummary(row))} onPress={onAction}>
       <Layers />
       <Text>{COPY.filesButton(n)}</Text>
     </ActionButton>
   );
 }
 
-/** 父视频卡片上的「N 支短视频」（产品设计 §5.10）：点一下按来源筛出它们。 */
-function ShortsButton({ row, count, onAction }: { row: SpaceRow; count: number; onAction: (action: EntryAction, entry: SpaceEntry) => void }) {
-  if (!count) return null;
+/** 组的卡片上的「N 个文件」（有短视频时「N 项」）：进这一组的页面。 */
+function GroupButton({ node, onAction }: { node: SpaceNode; onAction: () => void }) {
+  if (!isGroupNode(node)) return null;
+  const n = memberCount(node);
   return (
-    <ActionButton size="S" isQuiet aria-label={COPY.shortsView} onPress={() => onAction('shorts', row)}>
-      <DevicePhone />
-      <Text>{COPY.shortsCount(count)}</Text>
+    <ActionButton size="S" isQuiet styles={filesButton} aria-label={ORGANIZE.groupButtonLabel(countText(node), summaryText(node))} onPress={onAction}>
+      <Layers />
+      <Text>{hasShorts(node) ? ORGANIZE.itemsButton(n) : COPY.filesButton(n)}</Text>
     </ActionButton>
   );
 }
 
-/**
- * 条目的 ⋯ 菜单（原型 itemMenu，卡片与行共用）：视频是「打开视频」「查看信息」（查看框）与
- * 「视频详情…」（原型项目卡菜单的详情框，与编辑器顶栏 ⓘ 同一个框）；其余是「查看」；回收站里的是恢复与彻底删除，
- * 失败的生成占位只能清除。做不了的项置灰（原因在查看框里写明）。
- */
-/**
- * 视频条目的「转录… / 重新转录… / 重试转录…」（产品设计 §4.4，原型 space-list.jsx `transcribeItem`）：进转录工具页、预选这部视频。
- * 重试排在最前（打开视频之前），另外两种跟在查看信息之后。
- */
-function transcribeItem(action: SpaceTranscribeAction) {
-  const label = COPY.transcribe[action];
+/** 父视频卡片上的「N 支短视频」（产品设计 §5.10）：点一下按来源筛出它们。短视频已经挂在这一组里时不给。 */
+function ShortsButton({ count, onAction }: { count: number; onAction: () => void }) {
+  if (!count) return null;
   return (
-    <MenuItem id="transcribe" textValue={label.replace('…', '')}>
-      <Redo />
-      <Text>{label}</Text>
-    </MenuItem>
-  );
-}
-
-/** 菜单要的、不在条目上的东西（卡片、行与右键菜单共用）。 */
-interface MenuContext {
-  canReveal: boolean;
-  transcribe: SpaceTranscribeAction | null;
-  /** 这一条的语义索引状态；不标时 null。 */
-  index: EntryIndexState | null;
-  /** 能不能在这里改索引（Electron；Web 只看标志，同设置页）。 */
-  indexActions: boolean;
-}
-
-/** 语义索引的几项（原型 menuItems 的 reindex / noindex / include）：能做哪项给哪项。 */
-function indexItems(index: EntryIndexState | null) {
-  const S = SEMANTIC.spaceIndex;
-  if (!index) return [];
-  const items: ReactNode[] = [];
-  if (index.canReindex) {
-    items.push(
-      <MenuItem key="reindex" id="reindex" textValue={S.reindex}>
-        <Refresh />
-        <Text slot="label">{S.reindex}</Text>
-        <Text slot="description">{index.key === 'failed' ? S.retryDesc : S.reindexDesc}</Text>
-      </MenuItem>,
-    );
-  }
-  if (index.canExclude) {
-    items.push(
-      <MenuItem key="noindex" id="noindex" textValue={S.noIndex}>
-        <StopProcessing />
-        <Text slot="label">{S.noIndex}</Text>
-        <Text slot="description">{S.noIndexDesc}</Text>
-      </MenuItem>,
-    );
-  }
-  if (index.canInclude) {
-    items.push(
-      <MenuItem key="include" id="include" textValue={S.include}>
-        <Refresh />
-        <Text slot="label">{S.include}</Text>
-        <Text slot="description">{S.includeDesc}</Text>
-      </MenuItem>,
-    );
-  }
-  return items;
-}
-
-/** 菜单的各节与置灰的项（⋯ 与右键共用一份）。 */
-function entryMenuParts(entry: SpaceRow, ctx: MenuContext): { disabled: EntryAction[]; sections: ReactNode } {
-  const trashed = entry.user.trashedAt !== null;
-  const failed = isFailedPlaceholder(entry);
-  const jobId = entryJobId(entry);
-  // 索引文件夹里的只读（检索规格 §9.1）：BaoCut 视频不打开编辑，条目不进回收站。
-  const readOnly = inIndexFolder(entry);
-  const isVideo = entry.kind === 'video' && !trashed && !readOnly;
-  const openLabel = COPY.openVideo;
-  const viewLabel = isVideo ? (entry.files?.length ? COPY.viewInfoFiles : COPY.viewInfo) : COPY.view;
-  const transcribe = ctx.transcribe;
-  const disabled: EntryAction[] = [];
-  if (!ctx.canReveal) disabled.push('reveal');
-  if (continueBlock(entry)) disabled.push('continue');
-  if (trashed && purgeBlock(entry)) disabled.push('purge');
-  const index = ctx.indexActions && !trashed ? indexItems(ctx.index) : [];
-  const sections = (
-    <>
-      <MenuSection>
-        {isVideo && transcribe === 'retry' ? transcribeItem(transcribe) : null}
-        {isVideo ? (
-          <MenuItem id="open" textValue={openLabel}>
-            <OpenIn />
-            <Text>{openLabel}</Text>
-          </MenuItem>
-        ) : null}
-        <MenuItem id="view" textValue={viewLabel}>
-          <Preview />
-          <Text>{viewLabel}</Text>
-        </MenuItem>
-        {isVideo ? (
-          <MenuItem id="info" textValue={COPY.info}>
-            <InfoCircle />
-            <Text>{COPY.info}</Text>
-          </MenuItem>
-        ) : null}
-        {isVideo && transcribe && transcribe !== 'retry' ? transcribeItem(transcribe) : null}
-        {trashed ? null : (
-          <MenuItem id="continue" textValue={COPY.continue}>
-            <Chat />
-            <Text>{COPY.continue}</Text>
-          </MenuItem>
-        )}
-      </MenuSection>
-      {index.length ? <MenuSection>{index}</MenuSection> : null}
-      <MenuSection>
-        <MenuItem id="favorite" textValue={entry.user.favorite ? COPY.unfavorite : COPY.favorite}>
-          {entry.user.favorite ? <StarFilled /> : <Star />}
-          <Text>{entry.user.favorite ? COPY.unfavorite : COPY.favorite}</Text>
-        </MenuItem>
-        {failed ? null : (
-          <MenuItem id="rename" textValue={COPY.rename}>
-            <Edit />
-            <Text>{COPY.rename}</Text>
-          </MenuItem>
-        )}
-        <MenuItem id="reveal" textValue={COPY.reveal}>
-          <Folder />
-          <Text>{COPY.reveal}</Text>
-        </MenuItem>
-        {jobId ? (
-          <MenuItem id="task" textValue={COPY.viewTask}>
-            <Clock />
-            <Text>{COPY.viewTask}</Text>
-          </MenuItem>
-        ) : null}
-      </MenuSection>
-      <MenuSection>
-        {trashed ? (
-          <>
-            <MenuItem id="restore" textValue={COPY.restore}>
-              <Revert />
-              <Text>{COPY.restore}</Text>
-            </MenuItem>
-            <MenuItem id="purge" textValue={COPY.purge}>
-              <Delete />
-              <Text>{COPY.purge}</Text>
-            </MenuItem>
-          </>
-        ) : failed ? (
-          <MenuItem id="clear" textValue={COPY.clear}>
-            <Delete />
-            <Text>{COPY.clear}</Text>
-          </MenuItem>
-        ) : readOnly ? null : (
-          <MenuItem id="trash" textValue={COPY.trash}>
-            <Delete />
-            <Text>{COPY.trash}</Text>
-          </MenuItem>
-        )}
-      </MenuSection>
-    </>
-  );
-  return { disabled, sections };
-}
-
-function entryMenu(entry: SpaceRow, ctx: MenuContext, onAction: (action: EntryAction, entry: SpaceEntry) => void) {
-  const { disabled, sections } = entryMenuParts(entry, ctx);
-  return (
-    <ActionMenu
-      aria-label={COPY.entryActions(entry.name)}
-      isQuiet
-      size="S"
-      disabledKeys={disabled}
-      onAction={(key) => onAction(key as EntryAction, entry)}>
-      {sections}
-    </ActionMenu>
+    <ActionButton size="S" isQuiet aria-label={COPY.shortsView} onPress={onAction}>
+      <DevicePhone />
+      <Text>{COPY.shortsCount(count)}</Text>
+    </ActionButton>
   );
 }
 
@@ -556,21 +410,45 @@ function measureOf(entry: SpaceEntry): string {
   return measureText(entry) ?? (entry.size > 0 ? formatBytes(entry.size) : '');
 }
 
+/** 卡片说明：条目「类型 · 规格」；视频组「视频 · 规格 · 共 大小」；一堆文件「类型 · 共 大小」。 */
+function cardDescription(node: SpaceNode): string {
+  const entry = node.entry as SpaceRow | null;
+  if (entry && !isGroupNode(node)) return hitsText(entry) ?? [KIND_LABEL[entry.kind], measureOf(entry)].filter(Boolean).join(' · ');
+  const bytes = nodeStats(node).bytes;
+  const total = bytes > 0 ? ORGANIZE.groupSize(formatBytes(bytes)) : '';
+  if (entry) return [KIND_LABEL[entry.kind], measureText(entry), total].filter(Boolean).join(' · ');
+  return [node.bucket?.type, total].filter(Boolean).join(' · ');
+}
+
 /** 行与卡片的默认动作：视频打开编辑器，其余打开查看框（原型 onAction）。 */
-const primaryAction = (entry: SpaceEntry): EntryAction =>
-  entry.kind === 'video' &&
-  !entry.user.trashedAt &&
-  !inIndexFolder(entry)
-    ? 'open'
-    : 'view';
+export const primaryAction = (entry: SpaceEntry): 'open' | 'view' =>
+  entry.kind === 'video' && !entry.user.trashedAt && !inIndexFolder(entry) ? 'open' : 'view';
+
+/** 勾选框：组是三态（全选中 / 部分 / 没有）。卡片上的压在预览左上角，悬停、聚焦或在选时出现（app.css）。 */
+function SelectCheck({ node, selected, onToggle, onCard }: { node: SpaceNode; selected: ReadonlySet<Id>; onToggle: (node: SpaceNode) => void; onCard?: boolean }) {
+  const state = selectState(node, selected);
+  return (
+    <span className={onCard ? cardCheck : rowCheck} data-bc-card-check={onCard ? '' : undefined} data-on={state !== 'none' || undefined}>
+      <Checkbox
+        aria-label={ORGANIZE.selectItem(nodeName(node))}
+        isSelected={state === 'all'}
+        isIndeterminate={state === 'some'}
+        onChange={() => onToggle(node)}
+      />
+    </span>
+  );
+}
 
 interface ListProps {
-  entries: SpaceRow[];
+  /** 要画的行：网格只画顶层（`depth` 都是 0），列表按展开状态摊平（`flattenTree`）。 */
+  rows: SpaceTreeRow[];
+  /** 分组的列表：名称前留出展开箭头的位置。 */
+  nested: boolean;
   now: number;
   sourceOf: (entry: SpaceEntry) => string;
   /** 条目在磁盘上有没有能在文件夹中显示的路径。 */
   canReveal: (entry: SpaceEntry) => boolean;
-  onAction: (action: EntryAction, entry: SpaceEntry) => void;
+  onAction: (action: NodeAction, node: SpaceNode) => void;
   /** 视频条目菜单里给哪个转录动作；不给时 null（转录中、源文件缺失、还不知道有没有文稿）。 */
   transcribeAction: (entry: SpaceEntry) => SpaceTranscribeAction | null;
   empty: () => ReactNode;
@@ -582,176 +460,126 @@ interface ListProps {
   indexKey?: string;
   /** 菜单里给不给改索引的几项（Electron；Web 只看标志）。 */
   indexActions?: boolean;
+  /** 选中的条目 id；组的勾选状态由它里面的条目算。 */
+  selected: ReadonlySet<Id>;
+  onToggle: (node: SpaceNode) => void;
+  onExpand: (key: string) => void;
+  /** 在回收站里看：组的菜单给恢复整组与永久删除。 */
+  trash: boolean;
+  /** 一组的页面里：这一组的 key（它的菜单不再给「查看这一组」）。 */
+  here: string | null;
 }
 
 const listStyles = style({ flexGrow: 1, minHeight: 0 });
 
 /**
  * 集合的 `dependencies` 与稳定的菜单回调：CardView / TableBody 按条目对象缓存每项的渲染。后到的候选、`jobs`、保存位置、
- * 来源列和 `now` 不经 `entries` 传进来，得靠依赖键让缓存失效（`entryMenuKey`，内容变了才变）。缓存住的菜单回调也会过时，
+ * 来源列、`now` 与选择不经 `rows` 传进来，得靠依赖键让缓存失效（`entryMenuKey`，内容变了才变）。缓存住的菜单回调也会过时，
  * 所以菜单拿一个身份不变、调用时转给最新 `onAction` 的函数。
  */
 function useListDeps(props: ListProps, sourceOf?: ListProps['sourceOf']) {
-  const { entries, now, canReveal, onAction, transcribeAction, shorts, indexOf, indexKey, indexActions } = props;
-  const latest = useRef(onAction);
+  const { rows, now, canReveal, onAction, onToggle, transcribeAction, shorts, indexOf, indexKey, indexActions, selected, trash, here } = props;
+  const latest = useRef({ onAction, onToggle });
   useLayoutEffect(() => {
-    latest.current = onAction;
+    latest.current = { onAction, onToggle };
   });
-  const act = useCallback((action: EntryAction, entry: SpaceEntry) => latest.current(action, entry), []);
-  const ctxOf = (entry: SpaceEntry): MenuContext => ({
+  const act = useCallback((action: NodeAction, node: SpaceNode) => latest.current.onAction(action, node), []);
+  const toggle = useCallback((node: SpaceNode) => latest.current.onToggle(node), []);
+  const menuOf = (entry: SpaceEntry): MenuContext => ({
     canReveal: canReveal(entry),
     transcribe: transcribeAction(entry),
     index: indexOf?.(entry) ?? null,
     indexActions: !!indexActions,
   });
-  return { act, ctxOf, dependencies: [entryMenuKey(entries, canReveal, transcribeAction, sourceOf), now, shorts, indexKey, indexActions] };
+  const ctxOf = (node: SpaceNode): NodeMenuContext => ({
+    entry: node.entry ? menuOf(node.entry) : null,
+    select: selectState(node, selected),
+    trash,
+    here: node.key === here,
+  });
+  const entries = rows.flatMap((r) => (r.node.entry ? [r.node.entry] : []));
+  const lookup = (key: string) => rows.find((r) => r.node.key === key)?.node ?? null;
+  const dependencies = [entryMenuKey(entries, canReveal, transcribeAction, sourceOf), now, shorts, indexKey, indexActions, selected, trash, here];
+  return { act, toggle, ctxOf, lookup, dependencies };
 }
 
-interface ContextTarget {
-  entry: SpaceRow;
-  x: number;
-  y: number;
-}
-
-/**
- * 列表区上的右键与菜单键（原型 `contextHandlers` / `SpaceContextMenu`）：找到指针或焦点所在的条目（React Aria 在行与卡片上
- * 写 data-key），在指针那一点（菜单键与 ⇧F10 在条目左上角）弹出和 ⋯ 同一份菜单。弹出层里的右键（菜单项也有 data-key）
- * 经 React 冒泡上来时不在列表区的 DOM 里，不理。
- */
-function useEntryContextMenu(
-  entries: SpaceRow[],
-  ctxOf: (entry: SpaceEntry) => MenuContext,
-  act: (action: EntryAction, entry: SpaceEntry) => void,
-) {
-  const [target, setTarget] = useState<ContextTarget | null>(null);
-  const find = (scope: Element, el: Element | null) => {
-    const row = el?.closest('[data-key]');
-    if (!row || !scope.contains(row)) return null;
-    const entry = entries.find((e) => e.id === row.getAttribute('data-key'));
-    return entry ? { entry, row } : null;
-  };
-  const scopeProps = {
-    className: contextScope,
-    onContextMenu: (event: MouseEvent<HTMLDivElement>) => {
-      const hit = find(event.currentTarget, event.target as Element);
-      if (!hit) return;
-      event.preventDefault();
-      setTarget({ entry: hit.entry, x: event.clientX, y: event.clientY });
-    },
-    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
-      if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return;
-      const hit = find(event.currentTarget, document.activeElement);
-      if (!hit) return;
-      event.preventDefault();
-      const rect = hit.row.getBoundingClientRect();
-      setTarget({ entry: hit.entry, x: rect.left + 16, y: rect.top + 16 });
-    },
-  };
-  const menu = <EntryContextMenu target={target} ctxOf={ctxOf} onAction={act} onClose={() => setTarget(null)} />;
-  return { scopeProps, menu };
-}
-
-function EntryContextMenu({
-  target,
-  ctxOf,
-  onAction,
-  onClose,
-}: {
-  target: ContextTarget | null;
-  ctxOf: (entry: SpaceEntry) => MenuContext;
-  onAction: (action: EntryAction, entry: SpaceEntry) => void;
-  onClose: () => void;
-}) {
-  // 关上时的淡出还要画上一次的内容。
-  const last = useRef<ContextTarget | null>(null);
-  if (target) last.current = target;
-  const at = last.current;
-  if (!at) return null;
-  const { disabled, sections } = entryMenuParts(at.entry, ctxOf(at.entry));
-  const label = COPY.entryActions(at.entry.name);
-  return (
-    <MenuTrigger
-      trigger="contextMenu"
-      isOpen={!!target}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}>
-      <Pressable>
-        <span role="button" tabIndex={-1} aria-label={label} className={contextAnchor} style={{ left: at.x, top: at.y }} />
-      </Pressable>
-      <Menu
-        aria-label={label}
-        disabledKeys={disabled}
-        onAction={(key) => {
-          onClose();
-          onAction(key as EntryAction, at.entry);
-        }}>
-        {sections}
-      </Menu>
-    </MenuTrigger>
-  );
+/** 视频条目派生出的子视频数；短视频已经挂在这一组里时不算（不再给按来源筛的按钮）。 */
+function shortsOf(shorts: ListProps['shorts'], node: SpaceNode): number {
+  const entry = node.entry;
+  if (!shorts || !entry?.ref || !('videoId' in entry.ref) || node.children.some((c) => c.type === 'video')) return 0;
+  return shorts.get(entry.ref.videoId) ?? 0;
 }
 
 export function SpaceGrid(props: ListProps) {
-  const { entries, now, onAction, empty, shorts } = props;
-  const { act, ctxOf, dependencies } = useListDeps(props);
-  const { scopeProps, menu } = useEntryContextMenu(entries, ctxOf, act);
+  const { rows, now, empty, shorts, selected } = props;
+  const { act, toggle, ctxOf, lookup, dependencies } = useListDeps(props);
+  const { scopeProps, menu } = useNodeContextMenu(lookup, ctxOf, act);
+  const nodes = rows.map((r) => r.node);
   return (
-    <div {...scopeProps}>
+    <div {...scopeProps} data-bc-selecting={selected.size ? '' : undefined}>
       <CardView
         aria-label={COPY.entriesLabel}
         layout="grid"
         size="M"
         variant="tertiary"
-        items={entries}
+        items={nodes}
         dependencies={dependencies}
         styles={listStyles}
         renderEmptyState={empty}
         onAction={(key) => {
-          const entry = entries.find((e) => e.id === key);
-          if (entry) onAction(primaryAction(entry), entry);
+          const node = lookup(String(key));
+          if (node) act('primary', node);
         }}>
-        {(entry) => (
-          <Card id={entry.id} textValue={entry.name}>
-            <CardPreview>
-              <EntryThumb entry={entry} />
-            </CardPreview>
-            <Content>
-              <Text slot="title">{entry.name}</Text>
-              {entryMenu(entry, ctxOf(entry), act)}
-              <Text slot="description">{hitsText(entry) ?? [KIND_LABEL[entry.kind], measureOf(entry)].filter(Boolean).join(' · ')}</Text>
-            </Content>
-            <Footer>
-              <EntryStatus entry={entry} now={now} quiet />
-              {entry.user.favorite ? (
-                <span className={favMark} aria-label={COPY.favorited}>
-                  <StarFilled />
-                </span>
-              ) : null}
-              <ShortsButton row={entry} count={shortsOf(shorts, entry)} onAction={act} />
-              <FilesButton row={entry} onAction={act} />
-            </Footer>
-          </Card>
-        )}
+        {(node) => {
+          const entry = node.entry as SpaceRow | null;
+          return (
+            <Card id={node.key} textValue={nodeName(node)}>
+              <CardPreview>
+                <div className={previewWrap}>
+                  <NodeThumb node={node} />
+                  <SelectCheck node={node} selected={selected} onToggle={toggle} onCard />
+                </div>
+              </CardPreview>
+              <Content>
+                <Text slot="title">{nodeName(node)}</Text>
+                <NodeMenu node={node} ctx={ctxOf(node)} onAction={act} />
+                <Text slot="description">{cardDescription(node)}</Text>
+              </Content>
+              <Footer>
+                <NodeStatus node={node} now={now} quiet />
+                {entry?.user.favorite ? (
+                  <span className={favMark} aria-label={COPY.favorited}>
+                    <StarFilled />
+                  </span>
+                ) : null}
+                <ShortsButton count={shortsOf(shorts, node)} onAction={() => act('shorts', node)} />
+                {isGroupNode(node) ? (
+                  <GroupButton node={node} onAction={() => act('group', node)} />
+                ) : entry ? (
+                  <FilesButton row={entry} onAction={() => act('view', node)} />
+                ) : null}
+              </Footer>
+            </Card>
+          );
+        }}
       </CardView>
       {menu}
     </div>
   );
 }
 
-/** 视频条目派生出的子视频数。 */
-function shortsOf(shorts: ListProps['shorts'], entry: SpaceEntry): number {
-  return shorts && entry.ref && 'videoId' in entry.ref ? (shorts.get(entry.ref.videoId) ?? 0) : 0;
-}
-
-/** 表格的列；列名在渲染时按当前语言取（`columnName`）。 */
+/**
+ * 表格的列；列名在渲染时按当前语言取（`columnName`）。宽度合计（菜单列 S2 实际画 75）在 1440 宽窗口、缺省侧栏宽的列表区（约 1058）
+ * 里放得下：名称格最前放勾选框与展开箭头，最小 280；「大小」96 放得下「1023 MB」；来源按省略号截断。
+ */
 const COLUMNS = [
-  { id: 'name', isRowHeader: true, minWidth: 280 }, // 缩略图比原来的类型图标宽约 40，名字至少留出原来的宽度
-  { id: 'kind', width: 88 },
-  { id: 'source', minWidth: 180 },
-  { id: 'size', width: 168 },
-  { id: 'status', width: 144 },
-  { id: 'activity', width: 112 },
+  { id: 'name', isRowHeader: true, minWidth: 280 },
+  { id: 'kind', width: 96 },
+  { id: 'source', minWidth: 132 },
+  { id: 'measure', width: 120 },
+  { id: 'size', width: 96, align: 'end' },
+  { id: 'status', width: 140 },
+  { id: 'activity', width: 104 },
   { id: 'menu', width: 64, hideHeader: true },
 ] as const;
 type ColumnId = (typeof COLUMNS)[number]['id'];
@@ -760,44 +588,84 @@ function columnName(id: ColumnId): string {
   if (id === 'name') return COPY.columnName;
   if (id === 'kind') return COPY.columnKind;
   if (id === 'source') return COPY.columnSource;
-  if (id === 'size') return COPY.columnMeasure;
+  if (id === 'measure') return COPY.columnMeasure;
+  if (id === 'size') return ORGANIZE.columnSize;
   if (id === 'status') return COPY.columnStatus;
   if (id === 'activity') return COPY.columnActivity;
   return COPY.columnMenu;
 }
 
 export function SpaceTable(props: ListProps) {
-  const { entries, now, sourceOf, onAction, empty, shorts } = props;
-  const { act, ctxOf, dependencies } = useListDeps(props, sourceOf);
-  const { scopeProps, menu } = useEntryContextMenu(entries, ctxOf, act);
-  const cell = (entry: SpaceRow, column: ColumnId): ReactNode => {
+  const { rows, nested, now, sourceOf, empty, shorts, selected, onExpand } = props;
+  const { act, toggle, ctxOf, lookup, dependencies } = useListDeps(props, sourceOf);
+  const { scopeProps, menu } = useNodeContextMenu(lookup, ctxOf, act);
+  const cell = (row: SpaceTreeRow, column: ColumnId): ReactNode => {
+    const { node } = row;
+    const entry = node.entry as SpaceRow | null;
+    const group = isGroupNode(node);
     if (column === 'name') {
-      // 收了文件的视频：名字下面一行写「N 个文件 · 成片 2 · 字幕 1」，只靠文件对上搜索时写找到的是哪个
-      const n = entry.files?.length ?? 0;
-      const kids = shortsOf(shorts, entry);
-      const sub =
-        hitsText(entry) ?? ([n ? COPY.filesLine(n, filesSummary(entry)) : null, kids ? COPY.shortsCount(kids) : null].filter(Boolean).join(' · ') || null);
+      // 组：名字下面写明细（「短视频 1 · 成片 2」）；不分组时收了文件的视频写「N 个文件 · …」，只靠文件对上搜索时写找到的是哪个
+      const n = entry?.files?.length ?? 0;
+      const kids = shortsOf(shorts, node);
+      const sub = group
+        ? summaryText(node) || null
+        : entry
+          ? (hitsText(entry) ?? ([n ? COPY.filesLine(n, filesSummary(entry)) : null, kids ? COPY.shortsCount(kids) : null].filter(Boolean).join(' · ') || null))
+          : null;
+      const name = nodeName(node);
       return (
         <span className={nameCell}>
-          <EntryThumb entry={entry} small />
-          <span className={nameBody}>
-            <span className={nameText}>{entry.name}</span>
-            {sub ? <span className={nameSub}>{sub}</span> : null}
-          </span>
-          {entry.user.favorite ? (
-            <span className={favMark} aria-label={COPY.favorited}>
-              <StarFilled />
+          <SelectCheck node={node} selected={selected} onToggle={toggle} />
+          <span className={nameTree} style={nested ? { paddingInlineStart: row.depth * 24 } : undefined}>
+            {nested ? (
+              row.has ? (
+                <ActionButton
+                  isQuiet
+                  size="XS"
+                  aria-label={row.open ? ORGANIZE.collapse(name) : ORGANIZE.expand(name)}
+                  aria-expanded={row.open}
+                  onPress={() => onExpand(node.key)}>
+                  {row.open ? <ChevronDown /> : <ChevronRight />}
+                </ActionButton>
+              ) : (
+                <span className={twistPad} aria-hidden />
+              )
+            ) : null}
+            <NodeThumb node={node} small />
+            <span className={nameBody}>
+              <span className={nameText}>{name}</span>
+              {sub ? <span className={nameSub}>{sub}</span> : null}
             </span>
-          ) : null}
+            {entry?.user.favorite ? (
+              <span className={favMark} aria-label={COPY.favorited}>
+                <StarFilled />
+              </span>
+            ) : null}
+          </span>
         </span>
       );
     }
-    if (column === 'kind') return KIND_LABEL[entry.kind];
-    if (column === 'source') return sourceOf(entry);
-    if (column === 'size') return measureOf(entry) || <span className={muted}>{COPY.noValue}</span>;
-    if (column === 'status') return <EntryStatus entry={entry} now={now} />;
-    if (column === 'activity') return agoLabel(activityOf(entry), now);
-    return entryMenu(entry, ctxOf(entry), act);
+    if (column === 'kind') return entry ? KIND_LABEL[entry.kind] : node.bucket?.type;
+    if (column === 'source') return entry ? sourceOf(entry) : <span className={muted}>{node.bucket?.desc}</span>;
+    if (column === 'measure') return (entry && measureText(entry)) || <span className={muted}>{COPY.noValue}</span>;
+    if (column === 'size') {
+      const bytes = group ? nodeStats(node).bytes : (entry?.size ?? 0);
+      if (bytes <= 0) return <span className={muted}>{COPY.noValue}</span>;
+      const text = formatBytes(bytes);
+      return group ? (
+        <span className={groupSize} title={ORGANIZE.groupSizeTitle(text)}>
+          {text}
+        </span>
+      ) : (
+        text
+      );
+    }
+    if (column === 'status') return <NodeStatus node={node} now={now} />;
+    if (column === 'activity') {
+      const activity = group || !entry ? nodeStats(node).activity : activityOf(entry);
+      return activity ? agoLabel(activity, now) : <span className={muted}>{COPY.noValue}</span>;
+    }
+    return <NodeMenu node={node} ctx={ctxOf(node)} onAction={act} />;
   };
   return (
     <div {...scopeProps}>
@@ -807,8 +675,8 @@ export function SpaceTable(props: ListProps) {
         density="spacious"
         styles={listStyles}
         onAction={(key) => {
-          const entry = entries.find((e) => e.id === key);
-          if (entry) onAction(primaryAction(entry), entry);
+          const node = lookup(String(key));
+          if (node) act('primary', node);
         }}>
         <TableHeader columns={COLUMNS}>
           {(column) => (
@@ -816,15 +684,16 @@ export function SpaceTable(props: ListProps) {
               id={column.id}
               isRowHeader={'isRowHeader' in column}
               width={'width' in column ? column.width : undefined}
-              minWidth={'minWidth' in column ? column.minWidth : undefined}>
+              minWidth={'minWidth' in column ? column.minWidth : undefined}
+              align={'align' in column ? column.align : undefined}>
               {'hideHeader' in column ? <span className={visuallyHidden}>{columnName(column.id)}</span> : columnName(column.id)}
             </Column>
           )}
         </TableHeader>
-        <TableBody items={entries} dependencies={dependencies} renderEmptyState={empty}>
-          {(entry) => (
-            <Row id={entry.id} columns={COLUMNS}>
-              {(column) => <Cell>{cell(entry, column.id)}</Cell>}
+        <TableBody items={rows} dependencies={dependencies} renderEmptyState={empty}>
+          {(row) => (
+            <Row id={row.node.key} columns={COLUMNS}>
+              {(column) => <Cell align={'align' in column ? column.align : undefined}>{cell(row, column.id)}</Cell>}
             </Row>
           )}
         </TableBody>

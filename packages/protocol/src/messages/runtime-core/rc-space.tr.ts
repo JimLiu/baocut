@@ -17,4 +17,6 @@ dirUnreadable: (p) => `Klasör okunamadı (${p.code})`, tooManyDirEntries: (p) =
   folderNotFound: 'Klasör yok',
   folderUnknown: 'Bu dizin klasörü listede yok',
   folderInside: (p: { name: string }) => `Bu klasör zaten “${p.name}” klasörünün parçası olarak dizinleniyor`,
+  assignVideoEntry: 'Bir video başka bir videoya eklenemez',
+  assignTargetGone: 'Bu video artık Space’te değil ya da çöp kutusunda',
 };

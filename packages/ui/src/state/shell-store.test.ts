@@ -22,6 +22,8 @@ const routes: Route[] = [
   { tab: 'home', conversationId: null, projectId: 'p1' },
   { tab: 'space', category: 'all', projectId: null },
   { tab: 'space', category: 'favorite', projectId: 'p1' },
+  { tab: 'space', category: 'loose', projectId: 'p1', group: 'g:project:p1' },
+  { tab: 'space', category: 'trash', projectId: null, group: 'sha256:a/b c' },
   { tab: 'home', conversationId: 'c1', projectId: null, pane: { kind: 'video', target: { projectId: 'p1', path: '我的 视频/第一部' } } },
   { tab: 'home', conversationId: null, projectId: null, pane: { kind: 'video', target: { conversationId: 'c1', path: 'a?b=c&d' } } },
   { tab: 'home', conversationId: 'c1', projectId: null, pane: { kind: 'file', target: { conversationId: 'c1', path: 'notes.md' } } },
@@ -644,6 +646,8 @@ describe('视频的悬浮会话', () => {
   it('读回的最小化不是布尔值就丢掉', () => {
     expect(migrateShell({ videoChatMin: 'yes' }, 4)).toEqual({ draftAccessModes: {} });
     expect(migrateShell({ videoChatMin: true }, 4)).toEqual({ draftAccessModes: {}, videoChatMin: true });
+    expect(migrateShell({ spaceGroup: 'none', spaceSort: 'size' }, 5)).toEqual({ draftAccessModes: {}, spaceGroup: 'none', spaceSort: 'size' });
+    expect(migrateShell({ spaceGroup: 'folder', spaceSort: 'mood' }, 5)).toEqual({ draftAccessModes: {} });
   });
 });
 

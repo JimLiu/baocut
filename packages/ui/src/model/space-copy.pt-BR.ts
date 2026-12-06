@@ -14,8 +14,9 @@ export const ptBR: SpaceMessages = {
   },
   categoryAll: "Todos",
   favorite: "Favoritos",
+  loose: 'Fora de um vídeo',
   trash: "Lixeira",
-  sort: { created: 'Data de criação', updated: 'Data de atualização', recent: "Atividade recente", name: "Nome", kind: "Tipo" },
+  sort: { created: 'Data de criação', updated: 'Data de atualização', recent: "Atividade recente", name: "Nome", kind: "Tipo", size: 'Tamanho' },
   status: {
     generating: "Gerando",
     candidate: "Candidato",

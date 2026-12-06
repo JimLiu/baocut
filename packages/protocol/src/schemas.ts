@@ -1129,6 +1129,7 @@ export const methodParamSchemas = {
     favorite: z.boolean().optional(),
     displayName: z.string().trim().max(200).nullable().optional(),
     trashed: z.boolean().optional(),
+    videoId: id.nullable().optional(),
   }),
   'space.rescan': empty,
   ...SPACE_PARAM_SCHEMAS,

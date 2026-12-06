@@ -103,6 +103,9 @@ const en = {
   folderNotFound: "The folder doesn't exist",
   folderUnknown: "That index folder isn't in the list",
   folderInside: (p: { name: string }) => `This folder is already indexed as part of “${p.name}”`,
+  /** 归入视频（`space.update` 的 `videoId`）：视频条目不能归入；目标视频要在 Space 里、不在回收站里。 */
+  assignVideoEntry: "A video can't be put into another video",
+  assignTargetGone: "That video isn't in Space anymore, or it's in the Trash",
 };
 
 export type RcSpaceMessages = typeof en;

@@ -14,8 +14,9 @@ export const zhHans: SpaceMessages = {
   },
   categoryAll: '全部',
   favorite: '收藏',
+  loose: '未归入视频',
   trash: '回收站',
-  sort: { created: '创建时间', updated: '更新时间', recent: '最近活动', name: '名称', kind: '类型' },
+  sort: { created: '创建时间', updated: '更新时间', recent: '最近活动', name: '名称', kind: '类型', size: '大小' },
   status: {
     generating: '生成中',
     candidate: '候选',

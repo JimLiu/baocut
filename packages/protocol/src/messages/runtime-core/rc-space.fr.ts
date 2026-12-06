@@ -25,4 +25,6 @@ export const fr: RcSpaceMessages = {
   folderNotFound: 'Le dossier n’existe pas',
   folderUnknown: 'Ce dossier indexé n’est pas dans la liste',
   folderInside: (p: { name: string }) => `Ce dossier est déjà indexé dans « ${p.name} »`,
+  assignVideoEntry: 'Une vidéo ne peut pas être rangée dans une autre vidéo',
+  assignTargetGone: 'Cette vidéo n’est plus dans Space ou se trouve dans la corbeille',
 };

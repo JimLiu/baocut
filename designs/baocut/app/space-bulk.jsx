@@ -126,7 +126,7 @@
   }
 
   /**
-   * 归入视频：把选中的散文件移进一部视频目录的「素材/」，从此收进那一组。候选里同一个项目的视频在前（BC_SPACE_GROUPS.assignTargets）。
+   * 归入视频：给选中的散文件记一个整理标记，从此在 Space 里收进那一组；文件不移动（2026-12-06 定）。候选里同一个项目的视频在前（BC_SPACE_GROUPS.assignTargets）。
    */
   function SpaceAssign({ids, list, dirs, onClose, onConfirm}) {
     const R = window.RSP;
@@ -134,7 +134,6 @@
     const [to, setTo] = useState(null);
     useEffect(() => { const t = targets.find((x) => !x.current) || targets[0]; setTo(t ? t.id : null); }, [targets]);
     const target = list.find((it) => it.id === to) || null;
-    const d = target ? (dirs || []).find((x) => x.id === target.dir) : null;
     const same = targets.filter((x) => x.same);
     const other = targets.filter((x) => !x.same);
     const item = (x) => (
@@ -157,14 +156,12 @@
                         {other.length ? <R.PickerSection><R.Header>{same.length ? '其他项目' : '视频'}</R.Header>{other.map(item)}</R.PickerSection> : null}
                       </R.Picker>
                     ) : <p className="spv__hint">还没有可以归入的视频。先新建一部视频，再把文件放进去。</p>}
-                    {target ? (
-                      <p className="spv__hint">文件会移进 <span className="spv__path">{d ? d.path : '~/BaoCut/'}{target.folder || target.name}/素材/</span>{'，以后在 Space 里和这部视频收在一组；会话与工具按新的位置找它。'}</p>
-                    ) : null}
+                    {targets.length ? <p className="spv__hint">文件留在原处，只是从此在 Space 里和这部视频收在一起；随时可以再归入别的视频。</p> : null}
                   </div>
                 </R.Content>
                 <R.ButtonGroup>
                   <R.Button variant="secondary" onPress={close}>取消</R.Button>
-                  <R.Button variant="accent" isDisabled={!target} onPress={() => { onConfirm(ids, target); close(); }}>归入</R.Button>
+                  <R.Button variant="accent" isDisabled={!target || !!(targets.find((x) => x.id === to) || {}).current} onPress={() => { onConfirm(ids, target); close(); }}>归入</R.Button>
                 </R.ButtonGroup>
               </>
             )}

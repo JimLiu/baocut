@@ -81,4 +81,6 @@ export const ptBR: RcSpaceMessages = {
   folderNotFound: 'A pasta não existe',
   folderUnknown: 'Essa pasta de índice não está na lista',
   folderInside: (p: { name: string }) => `Esta pasta já é indexada como parte de “${p.name}”`,
+  assignVideoEntry: 'Um vídeo não pode ser colocado em outro vídeo',
+  assignTargetGone: 'Esse vídeo não está mais no Space ou está na lixeira',
 };

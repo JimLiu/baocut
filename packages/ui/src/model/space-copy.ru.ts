@@ -15,8 +15,9 @@ export const ru: SpaceMessages = {
   },
   categoryAll: "Все",
   favorite: "Избранное",
+  loose: 'Вне видео',
   trash: "Корзина",
-  sort: { created: 'Дата создания', updated: 'Дата обновления', recent: "Недавняя активность", name: "Название", kind: "Тип" },
+  sort: { created: 'Дата создания', updated: 'Дата обновления', recent: "Недавняя активность", name: "Название", kind: "Тип", size: 'Размер' },
   status: {
     generating: "Генерация",
     candidate: "Вариант",

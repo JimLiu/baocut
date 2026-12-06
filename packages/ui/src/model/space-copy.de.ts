@@ -16,8 +16,9 @@ export const de: SpaceMessages = {
   } satisfies Record<SpaceEntryKind, string>,
   categoryAll: "Alle",
   favorite: "Favoriten",
+  loose: 'Keinem Video zugeordnet',
   trash: "Papierkorb",
-  sort: { created: 'Erstellungsdatum', updated: 'Aktualisierungsdatum', recent: "Letzte Aktivität", name: "Name", kind: "Typ" },
+  sort: { created: 'Erstellungsdatum', updated: 'Aktualisierungsdatum', recent: "Letzte Aktivität", name: "Name", kind: "Typ", size: 'Größe' },
   status: {
     generating: "Wird erzeugt",
     candidate: "Kandidat",

@@ -14,8 +14,9 @@ export const it: SpaceMessages = {
   },
   categoryAll: "Tutti",
   favorite: "Preferiti",
+  loose: 'Fuori da un video',
   trash: "Cestino",
-  sort: { created: 'Data di creazione', updated: 'Data di aggiornamento', recent: "Attività recente", name: "Nome", kind: "Tipo" },
+  sort: { created: 'Data di creazione', updated: 'Data di aggiornamento', recent: "Attività recente", name: "Nome", kind: "Tipo", size: 'Dimensione' },
   status: {
     generating: "Generazione in corso",
     candidate: "Candidato",

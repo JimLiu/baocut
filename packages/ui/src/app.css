@@ -723,3 +723,23 @@ svg[role='img'][viewBox='0 0 20 20']:not(
   transform: scale(0.2916667);
   transform-origin: top left;
 }
+
+/*
+ * Space 网格卡片上的勾选框（产品设计 §4.3）：悬停、聚焦、已经在选或它被勾上时出现。「卡片悬停时」这类父元素状态 style 宏表达不了；
+ * 没有悬停的触屏上一直显示。
+ */
+[data-bc-card-check] {
+  opacity: 0;
+  transition: opacity 150ms cubic-bezier(0.45, 0, 0.4, 1);
+}
+[role='row']:hover [data-bc-card-check],
+[role='row']:focus-within [data-bc-card-check],
+[data-bc-selecting] [data-bc-card-check],
+[data-bc-card-check][data-on] {
+  opacity: 1;
+}
+@media (hover: none) {
+  [data-bc-card-check] {
+    opacity: 1;
+  }
+}

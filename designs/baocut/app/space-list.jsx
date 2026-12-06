@@ -166,7 +166,7 @@
     }
     if (it && !group && !c.trash && G.canAssign(it)) {
       out.push(<R.MenuItem key="assign" id="assign" textValue="归入视频"><R.Icons.FolderMoveTo /><R.Text>归入视频…</R.Text>
-        <R.Text slot="description">移进一部视频的素材目录，和它放在一起</R.Text></R.MenuItem>);
+        <R.Text slot="description">在 Space 里和一部视频收在一起，文件不动</R.Text></R.MenuItem>);
     }
     if (group && !c.trash) {
       const loose = G.stats(node).items.filter(G.canAssign);

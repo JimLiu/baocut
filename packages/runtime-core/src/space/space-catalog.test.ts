@@ -773,6 +773,31 @@ describe('Space 目录', () => {
     expect(() => catalog.get(failed.id)).toThrow(RpcError);
   });
 
+  it('归入视频：只记标记、文件不动；视频不能归入，目标要是还在的视频；null 取消；重建不丢', async () => {
+    const { catalog } = await open();
+    const codeOf = async (pending: Promise<unknown>) => {
+      try {
+        await pending;
+      } catch (error) {
+        return ((error as RpcError).details as { code: string }).code;
+      }
+      throw new Error('应该拒绝');
+    };
+    const cover = byName(catalog, 'cover.png');
+    const video = byName(catalog, '访谈');
+    expect(await codeOf(catalog.update({ entryId: video.id, videoId: 'v1' }))).toBe('SPACE_ASSIGN_VIDEO');
+    expect(await codeOf(catalog.update({ entryId: cover.id, videoId: 'v-gone' }))).toBe('SPACE_ASSIGN_TARGET');
+    expect(cover.user.videoId).toBeUndefined();
+
+    expect((await catalog.update({ entryId: cover.id, videoId: 'v1' })).user).toMatchObject({ videoId: 'v1' });
+    await expect(fs.stat(path.join(projectDir, 'cover.png'))).resolves.toBeTruthy();
+    expect(catalog.get(cover.id).relPath).toBe('cover.png');
+    await catalog.rebuild();
+    expect(catalog.get(cover.id).user.videoId).toBe('v1');
+
+    expect((await catalog.update({ entryId: cover.id, videoId: null })).user.videoId).toBeUndefined();
+  });
+
   it('登记项目素材：项目里的原地登记，项目外的复制进 imports/', async () => {
     const { catalog } = await open();
     await fs.writeFile(path.join(projectDir, 'raw', 'note.md'), '# 笔记');

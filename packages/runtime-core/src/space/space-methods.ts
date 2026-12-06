@@ -79,11 +79,11 @@ export interface FolderSetting {
 export async function updateEntry(
   space: SpaceCatalog,
   trash: VideoTrash,
-  params: { entryId: Id; favorite?: boolean; displayName?: string | null; trashed?: boolean },
+  params: { entryId: Id; favorite?: boolean; displayName?: string | null; trashed?: boolean; videoId?: Id | null },
   principal: TrustedPrincipal,
 ): Promise<SpaceEntry> {
   const { trashed, ...marks } = params;
-  const hasMarks = marks.favorite !== undefined || marks.displayName !== undefined;
+  const hasMarks = marks.favorite !== undefined || marks.displayName !== undefined || marks.videoId !== undefined;
   if (trashed === true && isLiveVideo(space, params.entryId)) {
     if (hasMarks) await space.update(marks);
     const deleted = await trash.delete({ entryId: params.entryId }, principal);

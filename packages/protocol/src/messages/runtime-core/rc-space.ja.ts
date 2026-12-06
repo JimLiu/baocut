@@ -79,4 +79,6 @@ export const ja: RcSpaceMessages = {
   folderNotFound: 'フォルダーがありません',
   folderUnknown: 'そのインデックス対象フォルダーは一覧にありません',
   folderInside: (p: { name: string }) => `このフォルダーは「${p.name}」の一部としてすでにインデックスされています`,
+  assignVideoEntry: '動画を別の動画にまとめることはできません',
+  assignTargetGone: 'その動画は Space にもうないか、ゴミ箱にあります',
 };

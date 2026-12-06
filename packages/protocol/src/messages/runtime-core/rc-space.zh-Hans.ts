@@ -72,4 +72,6 @@ export const zhHans: RcSpaceMessages = {
   folderNotFound: '这个文件夹不存在',
   folderUnknown: '索引文件夹里没有这一个',
   folderInside: (p: { name: string }) => `这个文件夹已经作为「${p.name}」的一部分建索引`,
+  assignVideoEntry: '视频不能归入另一部视频',
+  assignTargetGone: '那部视频已经不在 Space 里，或者在回收站里',
 };

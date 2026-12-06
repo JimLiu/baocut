@@ -25,7 +25,7 @@ import {
   type SettingsSection,
 } from '../model/settings-nav.ts';
 import type { SidebarGrouping, SidebarSort } from '../model/sidebar.ts';
-import { SPACE_CATEGORIES, type SpaceCategory, type SpaceSort } from '../model/space.ts';
+import { SPACE_CATEGORIES, SPACE_SORTS, type SpaceCategory, type SpaceSort } from '../model/space.ts';
 import { toolIdOf, type ToolId } from '../model/tool-catalog.ts';
 import {
   CONVERSATION_TAB,
@@ -77,7 +77,8 @@ export type Route =
   /** Home 的「已归档会话」（产品设计 §3.1）：属于 Home 入口，不是 rail 上的一格。`focus`：归档提示条的「查看」带来的那条，高亮它。 */
   | { tab: 'archived'; focus?: Id }
   /** `from`：只看从这部视频派生的视频（剪成短视频结果页的「在 Space 里看这几支」、查看框的「查看切出的短视频」）。 */
-  | { tab: 'space'; category: SpaceCategory; projectId: Id | null; video?: FileTarget; from?: Id; view?: EditorView }
+  /** `group`：进了某一组的页面（产品设计 §4.3，节点 key：视频组是条目 id，一堆文件是 `g:` 开头的键）。 */
+  | { tab: 'space'; category: SpaceCategory; projectId: Id | null; video?: FileTarget; from?: Id; group?: string; view?: EditorView }
   /**
    * Skills（产品设计 §6.9）：没有 `id` 与 `brand` 是列表；`id` 是一个 skill 的详情，`brand` 是那个项目的 `BRAND.md`。
    * `view: 'files'` 落在「文件」页签，`file` 是选中的文件；列表上 `view: 'external'` 展开最上面的「在终端或其他应用里用 BaoCut」。
@@ -135,6 +136,8 @@ export interface ShellStore {
   language: LanguagePreference;
   spaceView: 'grid' | 'list';
   spaceSort: SpaceSort;
+  /** 「全部」「未归入视频」「回收站」按视频分组（缺省）或逐个列出（产品设计 §4.3）。 */
+  spaceGroup: 'video' | 'none';
   /** 每条会话（新会话按项目）的功能区标签（产品设计 §3.3 用户修订）。 */
   workspaces: Record<string, WorkspaceTabs>;
   /**
@@ -247,6 +250,7 @@ export interface ShellStore {
   setLanguage(language: LanguagePreference): void;
   setSpaceView(view: 'grid' | 'list'): void;
   setSpaceSort(sort: SpaceSort): void;
+  setSpaceGroup(group: 'video' | 'none'): void;
 }
 
 export const useShell = create<ShellStore>()(
@@ -267,6 +271,7 @@ export const useShell = create<ShellStore>()(
       language: 'system',
       spaceView: 'grid',
       spaceSort: 'recent',
+      spaceGroup: 'video',
       workspaces: {},
       views: {},
       dockWidth: DOCK_DEFAULT,
@@ -523,6 +528,7 @@ export const useShell = create<ShellStore>()(
       setLanguage: (language) => set({ language }),
       setSpaceView: (spaceView) => set({ spaceView }),
       setSpaceSort: (spaceSort) => set({ spaceSort }),
+      setSpaceGroup: (spaceGroup) => set({ spaceGroup }),
     }),
     {
       name: 'baocut.shell',
@@ -540,6 +546,7 @@ export const useShell = create<ShellStore>()(
         language: s.language,
         spaceView: s.spaceView,
         spaceSort: s.spaceSort,
+        spaceGroup: s.spaceGroup,
         workspaces: s.workspaces,
         views: s.views,
         dockWidth: s.dockWidth,
@@ -561,6 +568,7 @@ export const useShell = create<ShellStore>()(
  * 3 → 4：加了新会话草稿上的 Agent 选择（`draftAgents`）与忙时排队（`queues`）；旧数据里没有，取默认。
  * 有这两项时逐条校验，形状不对的丢掉（以后再升版本时，旧数据也经这里清洗）。
  * v4 之内加的 `dockWidth`（会话列宽）、标签组的 `last`（收起前的标签）、`videoChatMin`（悬浮会话最小化）、`language`（界面语言）与 `notifications`（提醒）都是可缺的字段：旧数据里没有就取默认，不升版本。
+ * v5 之内加的 `spaceGroup`（Space 分组）同理；`spaceSort` 不认识的值丢掉。
  * 4 → 5：功能区的收起与完整视图从全局开关改成每条会话一份（`views`），并记在本机。v4 的全局开关本来就不记在本机，
  * 万一读回里有也丢掉，各会话从默认视图开始；有 `views` 时逐条校验，只留布尔的 `hidden` / `full`。
  */
@@ -577,6 +585,8 @@ export function migrateShell(persisted: unknown, version: number): Partial<Shell
   if ('videoChatMin' in state && typeof state.videoChatMin !== 'boolean') delete state.videoChatMin;
   if ('notifications' in state && typeof state.notifications !== 'boolean') delete state.notifications;
   if ('language' in state && !isLanguagePreference(state.language)) delete state.language;
+  if ('spaceGroup' in state && state.spaceGroup !== 'video' && state.spaceGroup !== 'none') delete state.spaceGroup;
+  if ('spaceSort' in state && !SPACE_SORTS.some((s) => s.key === state.spaceSort)) delete state.spaceSort;
   delete state.workspaceHidden;
   delete state.workspaceFull;
   if ('views' in state) state.views = cleanViews(state.views);
@@ -781,6 +791,7 @@ export function hrefFor(route: Route): string {
     case 'space': {
       const params = [
         ...(route.from ? [`from=${encodeURIComponent(route.from)}`] : []),
+        ...(route.group ? [`group=${encodeURIComponent(route.group)}`] : []),
         ...(route.video ? [`video=${encodeURIComponent(JSON.stringify(route.video))}`] : []),
         ...(route.video && route.view ? [`view=${route.view}`] : []),
       ];
@@ -880,7 +891,8 @@ export function parseHref(href: string): Route {
   if (head === 'space') {
     const category = SPACE_CATEGORIES.some((c) => c.key === a) ? (a as SpaceCategory) : 'all';
     const from = query.get('from');
-    const route: Route = { tab: 'space', category, projectId: b || null, ...(from ? { from } : {}) };
+    const group = query.get('group');
+    const route: Route = { tab: 'space', category, projectId: b || null, ...(from ? { from } : {}), ...(group ? { group } : {}) };
     return video ? { ...route, video, ...(view ? { view } : {}) } : route;
   }
   if (head === 'settings' && a === 'models') {

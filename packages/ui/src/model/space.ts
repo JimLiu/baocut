@@ -11,9 +11,10 @@ import { M } from './space-copy.ts';
 export const KIND_LABEL: Record<SpaceEntryKind, string> = live(() => M.kind);
 
 /** 分类侧栏的顺序。视频是带 video.db 的子目录（0.4 起）；项目目录里的视频文件单列「视频素材」。 */
-const KIND_ORDER: SpaceEntryKind[] = ['video', 'export', 'video-file', 'image', 'audio', 'subtitle', 'document', 'template', 'package'];
+export const KIND_ORDER: readonly SpaceEntryKind[] = ['video', 'export', 'video-file', 'image', 'audio', 'subtitle', 'document', 'template', 'package'];
 
-export type SpaceCategory = 'all' | SpaceEntryKind | 'favorite' | 'trash';
+/** `loose`：未归入视频的文件（产品设计 §4.3）——不收进任何还在的视频，模板与索引文件夹里的不算。 */
+export type SpaceCategory = 'all' | SpaceEntryKind | 'favorite' | 'loose' | 'trash';
 
 export const SPACE_CATEGORIES: { key: SpaceCategory; label: string; group: 'kinds' | 'mine' }[] = [
   {
@@ -38,6 +39,13 @@ export const SPACE_CATEGORIES: { key: SpaceCategory; label: string; group: 'kind
     group: 'mine',
   },
   {
+    key: 'loose',
+    get label() {
+      return M.loose;
+    },
+    group: 'mine',
+  },
+  {
     key: 'trash',
     get label() {
       return M.trash;
@@ -46,9 +54,10 @@ export const SPACE_CATEGORIES: { key: SpaceCategory; label: string; group: 'kind
   },
 ];
 
-export type SpaceSort = 'recent' | 'created' | 'updated' | 'name' | 'kind';
+/** `size`：占用空间大的在前（产品设计 §4.3）；视频按 video.db 与托管素材算，链接在外的原始素材不算。 */
+export type SpaceSort = 'recent' | 'created' | 'updated' | 'name' | 'kind' | 'size';
 
-export const SPACE_SORTS: readonly { readonly key: SpaceSort; readonly label: string }[] = (['recent', 'created', 'updated', 'name', 'kind'] as const).map((key) => ({
+export const SPACE_SORTS: readonly { readonly key: SpaceSort; readonly label: string }[] = (['recent', 'created', 'updated', 'name', 'kind', 'size'] as const).map((key) => ({
   key,
   get label() {
     return M.sort[key];
@@ -62,7 +71,7 @@ export const SPACE_SORTS: readonly { readonly key: SpaceSort; readonly label: st
  */
 const FOLDED: readonly SpaceCategory[] = ['all', 'video'];
 /** 收进视频的文件的次序（原型 FILE_ORDER）：成片在前，然后是源文件、字幕、文档、图片、音频。 */
-const FILE_ORDER: readonly SpaceEntryKind[] = ['export', 'video-file', 'subtitle', 'document', 'image', 'audio', 'package'];
+export const FILE_ORDER: readonly SpaceEntryKind[] = ['export', 'video-file', 'subtitle', 'document', 'image', 'audio', 'package'];
 
 /** 列表区的一行。收了文件的视频多出 `files`、`activityAt`；只靠名下文件对上搜索或状态筛选的，`hits` 是对上的文件。 */
 export type SpaceRow = SpaceEntry & {
@@ -73,9 +82,17 @@ export type SpaceRow = SpaceEntry & {
   hits?: Id[];
 };
 
-/** 条目出自哪部视频（由它导出、为它生成或下载的）；视频本身与回收站里的条目为 null。删除视频时列出的也是这些（§4.9）。 */
+/**
+ * 条目属于哪部视频：用户归入的（`user.videoId`，§4.9「归入视频」）优先，否则是由它导出、为它生成或下载它的那部（`origin.videoId`）。
+ * 不看回收站：回收站里也按它把文件收进视频。视频本身为 null。
+ */
+export function ownerVideoId(entry: Pick<SpaceEntry, 'kind' | 'origin' | 'user'>): Id | null {
+  return entry.kind !== 'video' ? (entry.user.videoId ?? entry.origin?.videoId ?? null) : null;
+}
+
+/** 条目收进哪部视频（`ownerVideoId`）；视频本身与回收站里的条目为 null。删除视频时列出的也是这些（§4.9）。 */
 export function fromVideoId(entry: Pick<SpaceEntry, 'kind' | 'origin' | 'user'>): Id | null {
-  return entry.kind !== 'video' && !entry.user.trashedAt ? (entry.origin?.videoId ?? null) : null;
+  return entry.user.trashedAt ? null : ownerVideoId(entry);
 }
 
 /**
@@ -92,7 +109,7 @@ export function derivedCount(entries: readonly Pick<SpaceEntry, 'kind' | 'origin
 }
 
 /** 能收文件的视频条目：不在回收站里、知道 videoId。同一个 videoId 有两处时（复制了视频目录）收进先列出的那个。 */
-function hostIds(entries: readonly SpaceEntry[]): Map<Id, Id> {
+export function hostIds(entries: readonly SpaceEntry[]): Map<Id, Id> {
   const hosts = new Map<Id, Id>();
   for (const entry of entries) {
     if (entry.kind !== 'video' || entry.user.trashedAt || !entry.ref || !('videoId' in entry.ref)) continue;
@@ -164,7 +181,7 @@ export function filesSummary(row: SpaceRow): string {
 const ATTENTION: readonly SpaceEntryStatus[] = ['generating', 'failed', 'missing', 'source-changed'];
 
 /** 名下文件里最该被看见的状态：{status, text}（「成片 来源已变」「2 个文件缺失」）；视频自己有状态或没有要说的时 null。 */
-export function filesAttention(row: SpaceRow): { status: SpaceEntryStatus; text: string } | null {
+export function filesAttention(row: Pick<SpaceRow, 'status' | 'files'>): { status: SpaceEntryStatus; text: string } | null {
   if (row.status) return null;
   for (const status of ATTENTION) {
     const hit = (row.files ?? []).filter((f) => f.status === status);
@@ -174,28 +191,39 @@ export function filesAttention(row: SpaceRow): { status: SpaceEntryStatus; text:
   return null;
 }
 
-/** 回收站只收已移入的；其余分类都不含回收站里的。 */
+/** 回收站只收已移入的；其余分类都不含回收站里的。「未归入视频」这里只看条目自己，收没收进视频见 `looseEntries`。 */
 export function inCategory(entry: SpaceEntry, category: SpaceCategory): boolean {
   if (category === 'trash') return entry.user.trashedAt !== null;
   if (entry.user.trashedAt !== null) return false;
   if (category === 'all') return true;
   if (category === 'favorite') return entry.user.favorite;
+  if (category === 'loose') return entry.kind !== 'video' && entry.kind !== 'template' && !entry.source.folderId;
   return entry.kind === category;
+}
+
+/** 未归入视频的文件（§4.3「未归入视频」）：不在回收站、不是视频与模板、不在索引文件夹里，也没有收进一部还在的视频。 */
+export function looseEntries(entries: readonly SpaceEntry[]): SpaceEntry[] {
+  const hosts = hostIds(entries);
+  return entries.filter((entry) => {
+    const videoId = fromVideoId(entry);
+    return inCategory(entry, 'loose') && !(videoId && hosts.has(videoId));
+  });
 }
 
 /** 各分类的条目数（侧栏行尾）。「全部」与「视频」数的是卡片：一部视频连同收进去的文件算一个（`groupEntries`）。 */
 export function countByCategory(entries: readonly SpaceEntry[]): Record<SpaceCategory, number> {
   const counts = Object.fromEntries(SPACE_CATEGORIES.map((c) => [c.key, 0])) as Record<SpaceCategory, number>;
   for (const entry of entries) {
-    for (const { key } of SPACE_CATEGORIES) if (!FOLDED.includes(key) && inCategory(entry, key)) counts[key]++;
+    for (const { key } of SPACE_CATEGORIES) if (!FOLDED.includes(key) && key !== 'loose' && inCategory(entry, key)) counts[key]++;
   }
+  counts.loose = looseEntries(entries).length;
   for (const row of groupEntries(entries)) {
     for (const key of FOLDED) if (inCategory(row, key)) counts[key]++;
   }
   return counts;
 }
 
-/** 有条目的类型才在侧栏里出现；全部、收藏、回收站总在。 */
+/** 有条目的类型才在侧栏里出现；全部、收藏、未归入视频、回收站总在。 */
 export function visibleCategories(counts: Record<SpaceCategory, number>) {
   return SPACE_CATEGORIES.filter((c) => c.group === 'mine' || c.key === 'all' || counts[c.key] > 0);
 }
@@ -268,6 +296,8 @@ export interface SpaceQuery {
   status?: SpaceStatusFilter;
   /** 只看从这部视频派生的视频（`derivedFrom`）；不给时不按来源筛。 */
   from?: Id | null;
+  /** 「全部」与「视频」把文件收进视频（缺省）；false 时逐个列出（「不分组」）。 */
+  fold?: boolean;
 }
 
 /**
@@ -280,7 +310,8 @@ export function viewEntries(entries: readonly SpaceEntry[], query: SpaceQuery): 
   const matches = (entry: SpaceEntry, self: boolean) =>
     (status === 'any' || (status === 'none' ? self && entry.status === null : entry.status === status)) &&
     (!q || entry.name.toLowerCase().includes(q) || entry.relPath.toLowerCase().includes(q));
-  const base: readonly SpaceRow[] = FOLDED.includes(query.category) ? groupEntries(entries) : entries;
+  const base: readonly SpaceRow[] =
+    query.category === 'loose' ? looseEntries(entries) : FOLDED.includes(query.category) && query.fold !== false ? groupEntries(entries) : entries;
   const rows = base.flatMap((row): SpaceRow[] => {
     const project = entryProjectId(row);
     if (!inCategory(row, query.category)) return [];
@@ -302,6 +333,8 @@ export function viewEntries(entries: readonly SpaceEntry[], query: SpaceQuery): 
     }
     if (query.sort === 'name') return a.name.localeCompare(b.name, intlLocale()) || recent(a, b);
     if (query.sort === 'kind') return KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || recent(a, b);
+    // 大的在前；不知道大小的（0）放最后。逐行比条目自己的大小，收进来的文件另算（分组时看整组，见 space-groups.ts）。
+    if (query.sort === 'size') return (b.size > 0 ? b.size : -1) - (a.size > 0 ? a.size : -1) || recent(a, b);
     return recent(a, b);
   });
 }

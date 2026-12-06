@@ -1356,7 +1356,11 @@ export interface SpaceEntry {
   /** 内容的最近更新时间；与创建时间独立，旧 Runtime 可不提供。 */
   updatedAt?: string | null;
   status: SpaceEntryStatus | null;
-  user: { favorite: boolean; displayName: string | null; trashedAt: string | null };
+  /**
+   * 用户标记。`videoId`：用户把这个文件归入的视频（`space.update` 的 `videoId`，产品设计 §4.9「归入视频」）：只是整理标记，文件不动；
+   * Space 按它把文件收进那部视频，优先于 `origin.videoId`。没有归入时不给；旧 Runtime 没有这一项。
+   */
+  user: { favorite: boolean; displayName: string | null; trashedAt: string | null; videoId?: Id };
   /** 指向的对象：视频（视频条目）、产物（生成与导出的结果）或任务（占位）。普通文件没有。 */
   ref?: { videoId: Id } | { artifactId: string } | { jobId: Id };
   origin?: SpaceEntryOrigin;

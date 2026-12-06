@@ -29,8 +29,10 @@ const en = {
   } satisfies Record<SpaceEntryKind, string>,
   categoryAll: 'All',
   favorite: 'Favorites',
+  /** 不收进任何视频的文件（§4.3）。 */
+  loose: 'Not in a video',
   trash: 'Trash',
-  sort: { created: 'Date created', updated: 'Date updated', recent: 'Recent activity', name: 'Name', kind: 'Type' },
+  sort: { created: 'Date created', updated: 'Date updated', recent: 'Recent activity', name: 'Name', kind: 'Type', size: 'Size' },
   status: {
     generating: 'Generating',
     candidate: 'Candidate',

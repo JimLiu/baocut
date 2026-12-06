@@ -15,8 +15,9 @@ export const pl: SpaceMessages = {
   },
   categoryAll: "Wszystko",
   favorite: "Ulubione",
+  loose: 'Poza filmem',
   trash: "Kosz",
-  sort: { created: 'Data utworzenia', updated: 'Data aktualizacji', recent: "Ostatnia aktywność", name: "Nazwa", kind: "Typ" },
+  sort: { created: 'Data utworzenia', updated: 'Data aktualizacji', recent: "Ostatnia aktywność", name: "Nazwa", kind: "Typ", size: 'Rozmiar' },
   status: {
     generating: "Generowanie",
     candidate: "Propozycja",

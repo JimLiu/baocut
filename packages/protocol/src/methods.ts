@@ -723,9 +723,12 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
   /** 一条授权的用量：已用次数与金额、预留中的，以及用过它的任务。 */
   'grants.usage': { params: { grantId: Id }; result: GrantUsageReport };
 
-  /** Space 的用户标记（架构设计 §5.7）：收藏、显示名、回收站。只写标记，不碰文件。 */
+  /**
+   * Space 的用户标记（架构设计 §5.7）：收藏、显示名、回收站、归入的视频。只写标记，不碰文件。
+   * `videoId` 把文件归入一部视频（`null` 取消）：视频条目与索引文件夹里的条目不能归入，目标要是 Space 里不在回收站里的视频。
+   */
   'space.update': {
-    params: { entryId: Id; favorite?: boolean; displayName?: string | null; trashed?: boolean };
+    params: { entryId: Id; favorite?: boolean; displayName?: string | null; trashed?: boolean; videoId?: Id | null };
     result: { entry: SpaceEntry };
   };
   /** 立即重扫所有来源目录。 */
