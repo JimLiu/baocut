@@ -46,11 +46,13 @@ export async function build() {
      只有声明了它的入口带上这份 IIFE。markdown-it 只给 App 的 Agent 消息流用，Web 入口不声明。 */
   const NPM = {
     'markdown-it': "import markdownit from 'markdown-it'; window.BC_MARKDOWN_IT = markdownit;",
+    'subtitle-workbench-copy': "import {COPY, setLocale} from './app/subtitle-workbench-copy.ts'; setLocale(new URLSearchParams(location.search).get('subtitleLocale') || 'en'); window.BC_SUBTITLE_WORKBENCH_COPY = COPY;",
+
   };
   const npmCode = {};
   for (const [name, contents] of Object.entries(NPM)) {
     const out = await bundle({stdin: {contents, resolveDir: root}, bundle: true, write: false, format: 'iife', minify: true,
-      target: 'es2022', legalComments: 'inline'});
+      target: 'es2022', legalComments: 'inline', alias: {'@baocut/protocol/i18n': path.resolve(root, '../../packages/protocol', JSON.parse(read('../../packages/protocol/package.json')).exports['./i18n'])}});
     npmCode[name] = out.outputFiles[0].text;
   }
   const spectrumURL = 'vendor/react-spectrum-s2/react-spectrum-s2.js?v=' + hash(read('vendor/react-spectrum-s2/react-spectrum-s2.js'));

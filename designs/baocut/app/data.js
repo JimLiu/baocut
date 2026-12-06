@@ -4123,5 +4123,10 @@ description: 「确定性渲染」课程的统一规范：讲师口吻、代码�
     entries, cutSuggestions, semantic, videoVersions,
     recordingDemo, recordingSources, recordingRecovery,
     artifactDemo,
+    subtitleWorkflowDemo: {
+      files: [{path: 'Workshop/session.wav'}, {path: 'Interview/session.mp3', failDemo: true}, {path: 'Workshop/closing.m4a'}, {path: 'Workshop/notes.txt'}],
+      subtitle: '1\n00:00:01,000 --> 00:00:03,000\nWe has a plan.\n\n2\n00:00:04,000 --> 00:00:06,000\nKeep every timestamp.\n',
+      suggestions: {'1': 'We have a plan.'},
+    },
   };
 })();
