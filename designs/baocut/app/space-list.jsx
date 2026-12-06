@@ -8,7 +8,12 @@
    「全部」与「视频」里一部视频只有一张卡（BC_SPACE.group）：它导出、生成的文件收在卡上的「N 个文件」里，
    视频自己没有状态时，状态灯替这些文件里最该被看见的那个说话（生成中 / 失败 / 缺失 / 来源已变）。
    语义索引的标志（2026-10-13 待确认，BC_SPACE_INDEX）：卡片缩略图左上角、列表名称后面各一枚，悬停说明写各通道；
-   右键与 ⋯ 是同一份菜单，能重建的条目多一项「重新索引」。 */
+   右键与 ⋯ 是同一份菜单，能重建的条目多一项「重新索引」。
+
+   按视频整理（2026-12-06 待确认，BC_SPACE_GROUPS）：列表与网格画的是节点——视频组、一堆散文件、单个条目。
+   列表里组可以就地展开（缩进一层，短视频再往里一层）；网格里点「N 个文件」进这一组的页面。
+   最前一格是勾选：勾一组就是勾它里面的全部，部分勾选是半选；选择存在 page-space.jsx，这里只画与回调。
+   「规格」一列让给「大小」，分辨率、句数挪到名字下面那行灰字。 */
 (function () {
   const SP = window.BC_SPACE;
 
@@ -49,27 +54,15 @@
     );
   }
 
-  /** 状态：灯 + 字。视频自己没有状态时看名下的文件（filesAttention）；都没有时列表里写一道横线，卡片上写最近活动（`quiet`）。 */
-  function ItemStatus({it, quiet}) {
+  /** 状态：灯 + 字。视频自己没有状态时看名下的文件（filesAttention）；都没有时列表里写一道横线，卡片上写最近活动（`quiet`）。
+      `files`：分组时组里的条目（视频组不含视频本身），替 it.files 说话。 */
+  function ItemStatus({it, quiet, files}) {
     const R = window.RSP;
     const s = it.status ? SP.STATUS[it.status] : null;
-    const att = s ? null : SP.filesAttention(it);
+    const att = s ? null : SP.filesAttention(files ? {files} : it);
     if (att) return <R.StatusLight size="S" variant={LIGHT[SP.STATUS[att.status].tone] || 'neutral'}>{att.text}</R.StatusLight>;
     if (!s) return quiet ? <span className="sp-muted">{SP.agoText(activity(it))}</span> : <span className="sp-muted">—</span>;
     return <R.StatusLight size="S" variant={LIGHT[s.tone] || 'neutral'}>{SP.statusText(it)}</R.StatusLight>;
-  }
-
-  /** 卡片上的「N 个文件」：点开是这部视频的查看框，文件逐个列在里面。 */
-  function FilesButton({it, onAct}) {
-    const R = window.RSP;
-    const n = (it.files || []).length;
-    if (!n) return null;
-    return (
-      <R.ActionButton size="S" isQuiet UNSAFE_className="sp-files" onPress={() => onAct('view', it)}
-        aria-label={`${n} 个文件：${SP.filesSummary(it)}`}>
-        <R.Icons.Layers /><R.Text>{n} 个文件</R.Text>
-      </R.ActionButton>
-    );
   }
 
   /** 预览块：视频用编辑器同款的封面（Thumb）；文档与字幕使用实际正文摘要；没有预览文件的条目保留类型占位。
@@ -108,7 +101,6 @@
       </div>
     );
   }
-
   /** 视频的转录动作（§4.4）：失败的排在最前；回收站里的不给（先恢复）；Web 没有 AI 入口。 */
   function transcribeItem(R, it) {
     const k = it.kind === 'movie' && !it.trashed && window.BC_SURFACE.ai ? it.transcribe : null;
@@ -117,8 +109,8 @@
     return <R.MenuItem key="transcribe" id="transcribe" textValue={label.replace('…', '')}><R.Icons.Redo /><R.Text>{label}</R.Text></R.MenuItem>;
   }
 
-  /** 条目菜单的各项（⋯ 与右键共用一份）。`idx`：这一条的语义索引状态，能重建时多一项「重新索引」。 */
-  function menuItems(R, it, idx) {
+  /** 条目菜单的各项。`idx`：这一条的语义索引状态，能重建时多一项「重新索引」。`noTrash`：组的菜单另给整组的回收站动作。 */
+  function menuItems(R, it, idx, noTrash) {
     const tx = transcribeItem(R, it);
     const infoLabel = (it.files || []).length ? '查看信息与文件' : '查看信息';
     /* 只有快照的视频目录打开时就地重建（视频格式规范 §9.7），菜单与查看器的主按钮同一个说法 */
@@ -146,37 +138,84 @@
       <R.MenuItem key="fav" id="fav" textValue={it.fav ? '取消收藏' : '收藏'}>{it.fav ? <R.Icons.StarFilled /> : <R.Icons.Star />}<R.Text>{it.fav ? '取消收藏' : '收藏'}</R.Text></R.MenuItem>,
       <R.MenuItem key="reveal" id="reveal" textValue="在文件夹中显示"><R.Icons.Folder /><R.Text>在文件夹中显示</R.Text></R.MenuItem>,
       /* 索引文件夹里的文件只读（2026-10-14 确认）：不进回收站；不想要了就在设置里移除那个文件夹 */
-      it.lib ? null : it.trashed
+      it.lib || noTrash ? null : it.trashed
         ? <R.MenuItem key="restore" id="restore" textValue="从回收站恢复"><R.Icons.Revert /><R.Text>从回收站恢复</R.Text></R.MenuItem>
         : <R.MenuItem key="trash" id="trash" textValue="移入回收站"><R.Icons.Delete /><R.Text>移入回收站</R.Text></R.MenuItem>,
     ].filter(Boolean);
     return items;
   }
 
-  /** 条目的 ⋯ 菜单（卡片与行共用）。 */
-  function itemMenu(R, it, onAct, idx) {
+  /* ---------- 节点（2026-12-06 待确认，BC_SPACE_GROUPS） ---------- */
+  const G = window.BC_SPACE_GROUPS;
+  const nodeName = (n) => (n.item ? n.item.name : n.bucket.name);
+  /** 有名下条目的视频组或一堆文件：菜单与勾选按整组算。 */
+  const isGroup = (n) => !!(n && n.type !== 'item' && n.children && n.children.length);
+
+  /** 节点菜单（⋯ 与右键共用一份）。ctx = {idx, state, trash, here}：here = 已经在这一组的页面里。
+      条目：原来那份，能归入视频的多一项「归入视频…」，回收站里多一项「永久删除…」。
+      组：进这一组、清理…、整组移入回收站（回收站里是恢复整组、永久删除…）；视频组前面仍是视频自己的那份（打开、转录、收藏…）。
+      都带「选择 / 取消选择」，网格里右键也能勾。 */
+  function nodeMenuItems(R, node, ctx) {
+    const c = ctx || {};
+    const it = node.item;
+    const group = isGroup(node);
+    const out = it ? menuItems(R, it, c.idx, group) : [];
+    if (group && !c.here) {
+      out.unshift(<R.MenuItem key="group" id="group" textValue="查看这一组"><R.Icons.FolderOpen /><R.Text>查看这一组</R.Text>
+        <R.Text slot="description">{G.countText(node)}</R.Text></R.MenuItem>);
+    }
+    if (it && !group && !c.trash && G.canAssign(it)) {
+      out.push(<R.MenuItem key="assign" id="assign" textValue="归入视频"><R.Icons.FolderMoveTo /><R.Text>归入视频…</R.Text>
+        <R.Text slot="description">移进一部视频的素材目录，和它放在一起</R.Text></R.MenuItem>);
+    }
+    if (group && !c.trash) {
+      const loose = G.stats(node).items.filter(G.canAssign);
+      if (node.type === 'bucket' && loose.length) {
+        out.push(<R.MenuItem key="assign" id="assign" textValue="全部归入视频"><R.Icons.FolderMoveTo /><R.Text>全部归入视频…</R.Text></R.MenuItem>);
+      }
+      out.push(<R.MenuItem key="cleanup" id="cleanup" textValue="清理"><R.Icons.Archive /><R.Text>清理…</R.Text>
+        <R.Text slot="description">挑出要移入回收站的文件</R.Text></R.MenuItem>);
+      if (G.stats(node).items.some((x) => !G.trashBlock(x))) {
+        out.push(<R.MenuItem key="trash-group" id="trash-group" textValue="整组移入回收站"><R.Icons.Delete /><R.Text>整组移入回收站</R.Text>
+          <R.Text slot="description">{node.type === 'movie' ? `视频和它的${G.countText(node)}` : G.countText(node)}</R.Text></R.MenuItem>);
+      }
+    }
+    if (group && c.trash) {
+      out.push(<R.MenuItem key="restore-group" id="restore-group" textValue="恢复整组"><R.Icons.Revert /><R.Text>恢复整组</R.Text></R.MenuItem>);
+    }
+    if (c.trash && !(it && it.lib)) {
+      out.push(<R.MenuItem key="purge" id="purge" textValue="永久删除"><R.Icons.Delete /><R.Text>永久删除…</R.Text></R.MenuItem>);
+    }
+    out.push(<R.MenuItem key="select" id="select" textValue={c.state === 'all' ? '取消选择' : '选择'}><R.Icons.ListMultiSelect />
+      <R.Text>{c.state === 'all' ? '取消选择' : '选择'}</R.Text></R.MenuItem>);
+    return out;
+  }
+
+  /** 节点的 ⋯ 菜单（卡片与行共用）。 */
+  function NodeMenu({node, ctx, onNode}) {
+    const R = window.RSP;
     return (
-      <R.ActionMenu aria-label={`「${it.name}」的操作`} isQuiet size="S" onAction={(k) => onAct(String(k), it)}>{menuItems(R, it, idx)}</R.ActionMenu>
+      <R.ActionMenu aria-label={`「${nodeName(node)}」的操作`} isQuiet size="S" onAction={(k) => onNode(String(k), node)}>{nodeMenuItems(R, node, ctx)}</R.ActionMenu>
     );
   }
 
   /** 右键菜单：在指针那一点（键盘的菜单键 / ⇧F10 在条目左上角）弹出，和 ⋯ 是同一份。
-      `at` = {it, x, y}；一个 0 尺寸的 fixed 锚点当触发处（同时间轴的右键菜单）。 */
-  function SpaceContextMenu({at, onAct, onClose}) {
+      `at` = {node, ctx, x, y}；一个 0 尺寸的 fixed 锚点当触发处（同时间轴的右键菜单）。 */
+  function SpaceContextMenu({at, onNode, onClose}) {
     const R = window.RSP;
     const anchor = React.useRef(null);
-    const idxOf = useSpaceIndex();
     const [ready, setReady] = React.useState(false);
     React.useLayoutEffect(() => { setReady(!!at); }, [at]);
     if (!at) return null;
+    const label = `「${nodeName(at.node)}」的操作`;
     return (
       <>
         <span ref={anchor} className="sp-ctx" style={{left: at.x, top: at.y}} aria-hidden="true" />
         {ready ? (
           <R.Popover isOpen triggerRef={anchor} placement="bottom start" hideArrow padding="none"
-            onOpenChange={(v) => { if (!v) onClose(); }} aria-label={`「${at.it.name}」的操作`}>
-            <R.Menu aria-label={`「${at.it.name}」的操作`} autoFocus="first" onAction={(k) => { onClose(); onAct(String(k), at.it); }}>
-              {menuItems(R, at.it, idxOf(at.it))}
+            onOpenChange={(v) => { if (!v) onClose(); }} aria-label={label}>
+            <R.Menu aria-label={label} autoFocus="first" onAction={(k) => { onClose(); onNode(String(k), at.node); }}>
+              {nodeMenuItems(R, at.node, at.ctx)}
             </R.Menu>
           </R.Popover>
         ) : null}
@@ -184,19 +223,20 @@
     );
   }
 
-  /** 列表区上的右键与菜单键：找到指针 / 焦点所在的条目（React Aria 在行上写 data-key），弹出右键菜单。 */
-  function contextHandlers(rows, open) {
+  /** 列表区上的右键与菜单键：找到指针 / 焦点所在的节点（React Aria 在行上写 data-key），弹出右键菜单。 */
+  function contextHandlers(lookup, open) {
     const find = (el) => {
-      const row = el && el.closest ? el.closest('[data-key]') : null;
-      const it = row ? rows.find((x) => String(x.id) === row.getAttribute('data-key')) : null;
-      return it ? {it, row} : null;
+      // 只认行：S2 表格的单元格也带 data-key（「行键:列键」），直接找最近的 data-key 会落在单元格上
+      const row = el && el.closest ? el.closest('[role="row"][data-key]') : null;
+      const node = row ? lookup(row.getAttribute('data-key')) : null;
+      return node ? {node, row} : null;
     };
     return {
       onContextMenu: (e) => {
         const hit = find(e.target);
         if (!hit) return;
         e.preventDefault();
-        open({it: hit.it, x: e.clientX, y: e.clientY});
+        open({node: hit.node, x: e.clientX, y: e.clientY});
       },
       onKeyDown: (e) => {
         if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
@@ -204,92 +244,174 @@
         if (!hit) return;
         e.preventDefault();
         const r = hit.row.getBoundingClientRect();
-        open({it: hit.it, x: r.left + 16, y: r.top + 16});
+        open({node: hit.node, x: r.left + 16, y: r.top + 16});
       },
     };
+  }
+
+  /** 勾选框：组是三态（全选中 / 部分 / 没有）。 */
+  function SelCheck({state, label, onToggle, className}) {
+    const R = window.RSP;
+    return (
+      <span className={cx('sp-check', className, state !== 'none' && 'is-on')}>
+        <R.Checkbox aria-label={`选择「${label}」`} isSelected={state === 'all'} isIndeterminate={state === 'some'} onChange={onToggle} />
+      </span>
+    );
+  }
+
+  /** 节点的预览：条目照旧；一堆文件是文件夹样的图标块。 */
+  function NodePreview({node, movies, small}) {
+    const R = window.RSP;
+    if (node.item) return <ItemPreview it={node.item} movie={movies[node.item.id]} small={small} />;
+    const Icon = R.Icons[node.bucket.icon] || R.Icons.Folder;
+    return <div className={cx('sp-prev', 'sp-prev--bucket', small && 'sp-prev--small')} aria-hidden="true"><Icon /></div>;
+  }
+
+  /** 节点的状态：条目照旧；组没有自己的状态时替组里最该被看见的那个说话（视频组不含视频本身）。 */
+  function NodeStatus({node, quiet}) {
+    const s = G.stats(node);
+    const files = s.items.filter((x) => x !== node.item);
+    if (node.item) return <ItemStatus it={isGroup(node) ? Object.assign({}, node.item, {activity: s.activity}) : node.item} quiet={quiet} files={isGroup(node) ? files : undefined} />;
+    return <ItemStatus it={{status: null, activity: s.activity}} quiet={quiet} files={files} />;
+  }
+
+  const bytesText = (node) => { const b = G.stats(node).bytes; return b > 0 ? SP.formatBytes(b) : ''; };
+
+  /** 卡片描述行：条目「类型 · 规格」；视频组「视频 · 分辨率 · 共 大小」；一堆文件「类型 · 大小」。 */
+  function cardDesc(node) {
+    const it = node.item;
+    if (it && !isGroup(node)) return SP.hitsText(it) || `${SP.KINDS[it.kind].label}${SP.specText(it) ? ' · ' + SP.specText(it) : ''}${it.ver ? ` · v${it.ver}` : ''}`;
+    const size = bytesText(node);
+    if (it) return [SP.KINDS[it.kind].label, SP.specText(it, {noSize: true}), size ? `共 ${size}` : ''].filter(Boolean).join(' · ');
+    return [node.bucket.type, size].filter(Boolean).join(' · ');
+  }
+
+  /** 卡片上的「N 个文件」：进这一组的页面。有短视频时写「N 项」。 */
+  function GroupButton({node, onNode}) {
+    const R = window.RSP;
+    if (!isGroup(node)) return null;
+    const s = G.stats(node);
+    const n = G.memberCount(node);
+    const shorts = node.type === 'movie' ? s.videos - 1 : s.videos;
+    return (
+      <R.ActionButton size="S" isQuiet UNSAFE_className="sp-files" onPress={() => onNode('group', node)}
+        aria-label={`查看这一组：${G.countText(node)}${G.summaryText(node) ? '，' + G.summaryText(node) : ''}`}>
+        <R.Icons.Layers /><R.Text>{shorts > 0 ? `${n} 项` : `${n} 个文件`}</R.Text>
+      </R.ActionButton>
+    );
   }
 
   /* CardView 1.7 shrinks cards to retain two columns. The reviewed responsive
      design requires readable 200px cards and a single column below 416px.
      Use the public Aria collection for navigation, with unmodified S2 cards. */
-  function SpaceGrid({rows, movies, onAct, empty}) {
+  function SpaceGrid({nodes, movies, sel, ctxOf, onNode, onToggle, empty}) {
     const R = window.RSP;
-    const idxOf = useSpaceIndex();
+    const items = nodes.map((n) => ({id: n.key, node: n}));
     return (
-      <R.GridList aria-label="Space 条目" layout="grid" items={rows} dependencies={[window.BC_SEMSTATE.get()]}
-        className="space__grid bc-scroll" renderEmptyState={empty}
-        onAction={(key) => { const it = rows.find((x) => x.id === key); if (it) onAct(it.kind === 'movie' ? 'open' : 'view', it); }}>
-        {(it) => (
-          <R.GridListItem id={it.id} textValue={it.name} className="space__grid-item">
-            <R.Card UNSAFE_className="space__card">
-              <R.CardPreview>
-                <div className="sp-prev__wrap">
-                  <ItemPreview it={it} movie={movies[it.id]} />
-                  {SP.durationClock(it) ? <span className="sp-prev__dur" title={`时长 ${SP.durationText(it)}`}>{SP.durationClock(it)}</span> : null}
-                </div>
-              </R.CardPreview>
-              <R.Content>
-                <R.Text slot="title">{it.name}</R.Text>
-                {itemMenu(R, it, onAct, idxOf(it))}
-                <R.Text slot="description">{SP.hitsText(it) || `${SP.KINDS[it.kind].label}${SP.specText(it) ? ' · ' + SP.specText(it) : ''}${it.ver ? ` · v${it.ver}` : ''}`}</R.Text>
-              </R.Content>
-              <R.Footer>
-                <ItemStatus it={it} quiet />
-                {it.fav ? <span className="sp-fav" aria-label="已收藏"><R.Icons.StarFilled /></span> : null}
-                <FilesButton it={it} onAct={onAct} />
-              </R.Footer>
-            </R.Card>
-          </R.GridListItem>
-        )}
+      <R.GridList aria-label="Space 条目" layout="grid" items={items} dependencies={[window.BC_SEMSTATE.get(), sel]}
+        className={cx('space__grid', 'bc-scroll', sel.size > 0 && 'is-selecting')} renderEmptyState={empty}
+        onAction={(key) => { const r = items.find((x) => x.id === key); if (r) onNode('primary', r.node); }}>
+        {(r) => {
+          const n = r.node;
+          const it = n.item;
+          const st = G.stateOf(n, sel);
+          return (
+            <R.GridListItem id={r.id} textValue={nodeName(n)} className={cx('space__grid-item', st === 'all' && 'is-selected', isGroup(n) && 'is-group')}>
+              <R.Card UNSAFE_className="space__card">
+                <R.CardPreview>
+                  <div className="sp-prev__wrap">
+                    <NodePreview node={n} movies={movies} />
+                    {it && SP.durationClock(it) ? <span className="sp-prev__dur" title={`时长 ${SP.durationText(it)}`}>{SP.durationClock(it)}</span> : null}
+                    <SelCheck state={st} label={nodeName(n)} onToggle={() => onToggle(n)} className="sp-check--card" />
+                  </div>
+                </R.CardPreview>
+                <R.Content>
+                  <R.Text slot="title">{nodeName(n)}</R.Text>
+                  <NodeMenu node={n} ctx={ctxOf(n)} onNode={onNode} />
+                  <R.Text slot="description">{cardDesc(n)}</R.Text>
+                </R.Content>
+                <R.Footer>
+                  <NodeStatus node={n} quiet />
+                  {it && it.fav ? <span className="sp-fav" aria-label="已收藏"><R.Icons.StarFilled /></span> : null}
+                  <GroupButton node={n} onNode={onNode} />
+                </R.Footer>
+              </R.Card>
+            </R.GridListItem>
+          );
+        }}
       </R.GridList>
     );
   }
 
-  /* 七列合计（S2 给定宽列的下限是 75）不超过 1440 宽窗口里列表区的 1056，不出横向滚动：
-     时长是时钟写法，80 放得下「1:20:20」；规格最长「3840×2160 · 59 GB」要 168，状态最长「排队中 · 第 2 位」要 140，
-     最近活动「12 分钟前」要 104；来源本来就长、按省略号截断，最小宽度让到 132（窗口再宽时名称与来源分余下的宽度）。 */
+  /* 八列合计（S2 给定宽列的下限是 75）不超过 1440 宽窗口里列表区的 1056，不出横向滚动：
+     勾选框放在名称格最前（单占一列会被撑到 75），名称最小 300；时长是时钟写法，80 放得下「1:20:20」；
+     类型 96 放得下「索引文件夹」；大小 96 放得下「1023 MB」；状态最长「排队中 · 第 2 位」要 140，最近活动「12 分钟前」要 104；
+     来源按省略号截断，最小宽度让到 132。
+     「规格」让给「大小」（2026-12-06 待确认）：管空间时大小是要扫的那一列，分辨率、句数写在名字下面。 */
   const COLS = [
-    {id: 'name', name: '名称', row: true, min: 280}, // 缩略图比原来的类型图标宽约 40，最小宽度随之加宽，名字至少留出原来的宽度
+    {id: 'name', name: '名称', row: true, min: 300}, // 勾选框 + 缩略图；名字至少留出原来的宽度
     {id: 'dur', name: '时长', w: 80, align: 'end'}, // 首要事实，紧跟名称（§4.3）
-    {id: 'kind', name: '类型', w: 75},
+    {id: 'kind', name: '类型', w: 96},
     {id: 'src', name: '来源', min: 132},
-    {id: 'spec', name: '规格', w: 168}, // 次要事实，灰字；在原「时长或尺寸」的位置，状态与最近活动仍收在行尾
+    {id: 'size', name: '大小', w: 96, align: 'end'},
     {id: 'status', name: '状态', w: 140},
     {id: 'ago', name: '最近活动', w: 104},
     {id: 'menu', name: '操作', w: 64, hide: true},
   ];
 
-  function SpaceTable({rows, movies, dirs, onAct, empty}) {
+  /** 列表。rows = BC_SPACE_GROUPS.flatten 的结果（[{node, depth, open, has}]）；nested 时名称前留出展开的位置。 */
+  function SpaceTable({rows, movies, dirs, sel, nested, ctxOf, onNode, onToggle, onExpand, empty}) {
     const R = window.RSP;
-    const idxOf = useSpaceIndex();
-    const cell = (it, c) => {
+    const items = rows.map((r) => Object.assign({id: r.node.key}, r));
+    const cell = (r, c) => {
+      const n = r.node;
+      const it = n.item;
+      const group = isGroup(n);
       if (c === 'name') {
-        const n = (it.files || []).length;
-        return <span className="sp-name"><ItemPreview it={it} movie={movies[it.id]} small />
-          <span className="sp-name__body">
-            <span className="sp-name__t">{it.name}</span>
-            {SP.hitsText(it) || n ? <span className="sp-name__sub" title={n ? SP.filesSummary(it) : undefined}>{SP.hitsText(it) || `${n} 个文件 · ${SP.filesSummary(it)}`}</span> : null}
+        const sub = group ? G.summaryText(n) : (it && (SP.hitsText(it) || SP.specText(it, {noSize: true})));
+        return (
+          <span className="sp-name">
+            <SelCheck state={G.stateOf(n, sel)} label={nodeName(n)} onToggle={() => onToggle(n)} />
+            <span className={cx('sp-name__in', nested && 'sp-name--tree')} style={nested ? {'--sp-depth': r.depth} : undefined}>
+            {nested ? (r.has
+              ? <R.ActionButton isQuiet size="XS" UNSAFE_className={cx('sp-twist', r.open && 'is-open')} onPress={() => onExpand(n.key)}
+                  aria-label={`${r.open ? '收起' : '展开'}「${nodeName(n)}」`} aria-expanded={r.open}><R.Icons.ChevronRight /></R.ActionButton>
+              : <span className="sp-twist-pad" aria-hidden="true" />) : null}
+            <NodePreview node={n} movies={movies} small />
+            <span className="sp-name__body">
+              <span className="sp-name__t">{nodeName(n)}</span>
+              {sub ? <span className="sp-name__sub" title={sub}>{sub}</span> : null}
+            </span>
+            {it && it.ver ? <span className="sp-muted">v{it.ver}</span> : null}{it && it.fav ? <R.Icons.StarFilled UNSAFE_className="sp-fav" aria-label="已收藏" /> : null}
+            </span>
           </span>
-          {it.ver ? <span className="sp-muted">v{it.ver}</span> : null}{it.fav ? <R.Icons.StarFilled UNSAFE_className="sp-fav" aria-label="已收藏" /> : null}</span>;
+        );
       }
-      if (c === 'kind') return SP.KINDS[it.kind].label;
-      if (c === 'src') return SP.sourceText(it, dirs, movies);
-      if (c === 'dur') return SP.durationClock(it) ? <span className="sp-num" title={SP.durationText(it)}>{SP.durationClock(it)}</span> : <span className="sp-muted">—</span>;
-      if (c === 'spec') return <span className="sp-muted">{SP.specText(it) || '—'}</span>;
-      if (c === 'status') return <ItemStatus it={it} />;
-      if (c === 'ago') return SP.agoText(activity(it));
-      return itemMenu(R, it, onAct, idxOf(it));
+      if (c === 'kind') return it ? SP.KINDS[it.kind].label : n.bucket.type;
+      if (c === 'src') return it ? SP.sourceText(it, dirs, movies) : <span className="sp-muted">{n.bucket.desc}</span>;
+      if (c === 'dur') return it && SP.durationClock(it) ? <span className="sp-num" title={SP.durationText(it)}>{SP.durationClock(it)}</span> : <span className="sp-muted">—</span>;
+      if (c === 'size') {
+        const t = bytesText(n);
+        const out = G.stats(n).outside;
+        const note = out > 0 ? `不含项目外链接的原始素材 ${SP.formatBytes(out)}` : '';
+        const title = [group ? `这一组共 ${t || '0'}` : '', note].filter(Boolean).join('；') || undefined;
+        return t ? <span className={cx('sp-num', group && 'sp-size--group')} title={title}>{t}</span> : <span className="sp-muted" title={title}>—</span>;
+      }
+      if (c === 'status') return <NodeStatus node={n} />;
+      if (c === 'ago') return SP.agoText(G.stats(n).activity);
+      return <NodeMenu node={n} ctx={ctxOf(n)} onNode={onNode} />;
     };
     return (
       <R.TableView aria-label="Space 条目" overflowMode="truncate" density="spacious" UNSAFE_className="space__view"
-        onAction={(key) => { const it = rows.find((x) => x.id === key); if (it) onAct(it.kind === 'movie' ? 'open' : 'view', it); }}>
+        onAction={(key) => { const r = items.find((x) => x.id === key); if (r) onNode('primary', r.node); }}>
         <R.TableHeader columns={COLS}>
-          {(c) => <R.Column id={c.id} isRowHeader={!!c.row} minWidth={c.min} width={c.w} align={c.align} hideHeader={!!c.hide}>{c.name}</R.Column>}
+          {(c) => <R.Column id={c.id} isRowHeader={!!c.row} minWidth={c.min} width={c.w} align={c.align} textValue={c.name}>
+            {c.hide ? <span className="sp-vh">{c.name}</span> : c.name}</R.Column>}
         </R.TableHeader>
-        <R.TableBody items={rows} renderEmptyState={empty} dependencies={[window.BC_SEMSTATE.get()]}>
-          {(it) => (
-            <R.Row id={it.id} columns={COLS}>
-              {(c) => <R.Cell align={c.align}>{cell(it, c.id)}</R.Cell>}
+        <R.TableBody items={items} renderEmptyState={empty} dependencies={[window.BC_SEMSTATE.get(), sel]}>
+          {(r) => (
+            <R.Row id={r.id} columns={COLS}>
+              {(c) => <R.Cell align={c.align}>{cell(r, c.id)}</R.Cell>}
             </R.Row>
           )}
         </R.TableBody>
@@ -298,5 +420,5 @@
   }
 
   Object.assign(window, {SpaceGrid, SpaceTable, SpaceItemPreview: ItemPreview, SpaceItemStatus: ItemStatus, SpaceIndexMark: IndexMark, useSpaceIndex,
-    SpaceContextMenu, spaceContextHandlers: contextHandlers});
+    SpaceContextMenu, spaceContextHandlers: contextHandlers, SpaceNodePreview: NodePreview, spaceNodeName: nodeName, spaceIsGroup: isGroup, SpaceNodeMenu: NodeMenu});
 })();

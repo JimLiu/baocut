@@ -4,6 +4,7 @@
    路由记录形状按 docs/design/product/product-design.md §7 的路由状态键表：
      {r: 'home'|'agent'|'projects'|'tasks'|'task'|'schedule'|'tools'|'services'|'remote'|'settings'|'editor', id?, sec?, tab?, from?, via?, dir?, movie?}
      `projects` 的 from 是来源项目的 id：只看它切出的短视频（§15.12）
+     `projects` 的 group 是进入的那一组（2026-12-06 待确认）：视频组是视频 id，一堆散文件是 'g:<来处>'（BC_SPACE_GROUPS.tree）
      `editor` 的 via 是从哪个 App Tab 打开的视频（'home' | 'space'，2026-10-01）：两处打开是同一套布局，
      只差 rail 上亮哪一格、「后退」回哪儿，所以它进 isSame——从 Home 与从 Space 打开同一部视频是两条历史
      `agent` 的 movie 是右侧正在查看的视频；id 始终是会话 id。
@@ -29,7 +30,7 @@
     && (a.file || null) === (b.file || null) && (a.web || null) === (b.web || null) && (a.url || null) === (b.url || null)
     && (a.art || null) === (b.art || null) && (a.sub || null) === (b.sub || null)
     && (a.view || null) === (b.view || null) && (a.task || null) === (b.task || null)
-    && (a.out || null) === (b.out || null)
+    && (a.out || null) === (b.out || null) && (a.group || null) === (b.group || null)
     && (a.movie || null) === (b.movie || null) && (a.dir || null) === (b.dir || null) && (a.t ?? null) === (b.t ?? null);
 
   const fresh = () => ({stack: [HOME], pos: 0});
@@ -95,7 +96,7 @@
     let url = '#/' + name;
     if (r.id && r.r !== 'projects') url += '/' + encodeURIComponent(r.id);
     if (r.r === 'projects' && r.id) q.set('dir', r.id);
-    for (const key of ['sec', 'tab', 'from', 'via', 'dir', 'movie', 'file', 'web', 'url', 'art', 'sub', 'view', 'task', 'out']) {
+    for (const key of ['sec', 'tab', 'from', 'via', 'dir', 'movie', 'file', 'web', 'url', 'art', 'sub', 'view', 'task', 'out', 'group']) {
       if (r[key]) q.set(key === 'sec' && r.r === 'projects' ? 'cat' : key, r[key]);
     }
     if (Number.isFinite(r.t) && r.t >= 0) q.set('t', String(r.t));
@@ -117,7 +118,7 @@
       if (!routes.has(name)) return {...HOME};
       const r = {r:name};
       if (parts[1]) r.id = parts[1];
-      for (const key of ['sec', 'tab', 'from', 'via', 'dir', 'movie', 'file', 'web', 'url', 'art', 'sub', 'view', 'task', 'out']) if (q.get(key)) r[key] = q.get(key);
+      for (const key of ['sec', 'tab', 'from', 'via', 'dir', 'movie', 'file', 'web', 'url', 'art', 'sub', 'view', 'task', 'out', 'group']) if (q.get(key)) r[key] = q.get(key);
       if (name === 'projects') {
         if (q.get('cat')) r.sec = q.get('cat');
         if (q.get('dir')) { r.id = q.get('dir'); delete r.dir; }

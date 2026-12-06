@@ -628,7 +628,7 @@
      dur: 206, res: '1920×1080', bytes: 100663296, mtime: 60, file: '导出/kelang-ep42.mp4',
      note: '导出之后视频又改过：第 3 章的停顿正在压缩。成片仍可用，但不再代表当前的视频。'},
     {id: 'o2', kind: 'subtitle', name: '科浪 42 期 · 英文字幕.srt', dir: 'd1', movie: 'p1', session: 's2', messageId: 'm8', status: 'published',
-     lines: 62, mtime: 18, file: '导出/kelang-ep42.en.srt',
+     lines: 62, bytes: 6144, mtime: 18, file: '导出/kelang-ep42.en.srt',
      text: '1\n00:00:00,000 --> 00:00:04,800\nWelcome back to Kelang. I am Lin Che.\n\n2\n00:00:04,800 --> 00:00:10,300\nToday we have two friends who build local video tools.\n\n3\n00:00:10,300 --> 00:00:13,700\nRendering is the part I care about the most.'},
     {id: 'o15', kind: 'final', name: '科浪 42 期 · 中英双语.mp4', dir: 'd1', movie: 'p1', status: 'published',
      dur: 206, res: '1920×1080', bytes: 104857600, mtime: 30, file: '导出/kelang-ep42.zh-en.mp4'},
@@ -657,10 +657,10 @@
      dur: 206, res: '1920×1080', bytes: 104857600, mtime: 1440, file: '~/Movies/素材库/kelang-ep42.zh-en.mp4'},
     {id: 'o12', kind: 'template', name: '访谈双语 · 横版', dir: 'd1', movie: 'p1', mtime: 4320, file: '模板/interview-bilingual/'},
     {id: 'o6', kind: 'doc', name: '章节表 · 播客体.md', dir: 'd2', movie: 'p7', session: 's3', messageId: 'm8', status: 'applied',
-     lines: 4, mtime: 62, file: 'chapters.md',
+     lines: 4, bytes: 214, mtime: 62, file: 'chapters.md',
      text: '# Chapters\n\n1. Cold open\n2. Why local\n3. How rendering works\n4. What is next'},
     {id: 'o7', kind: 'doc', name: '竖版预告 · 分镜草稿.md', dir: 'd3', movie: 'p2', session: 's16', messageId: 'm2', status: 'candidate',
-     lines: 9, mtime: 6, file: '竖版预告/分镜草稿.md',
+     lines: 9, bytes: 486, mtime: 6, file: '竖版预告/分镜草稿.md',
      text: '# 竖版预告 · 3 条\n\n1. 离线能用吗（00:21:58 起）\n2. 一小时素材十二分钟转完\n3. 中英混说按句分开\n\n每条 30 秒左右，9:16，字幕居中偏下。'},
     {id: 'o8', kind: 'audio', name: '客户访谈 · 原声精选.m4a', dir: 'd4', movie: 'p4', status: 'missing',
      dur: 184, mtime: 4320, file: '/Volumes/素材盘/精选/interview-picks.m4a', note: '在素材盘上，盘没接上。'},
@@ -668,7 +668,7 @@
      lines: 12, mtime: 35, file: '分镜.md',
      text: '# 产品手册动画 · 40 秒\n\n镜头 1（0–6s）封面插图淡入，标题逐字出现\n镜头 2（6–14s）第 3 页插图，箭头指向接口\n镜头 3（14–24s）三步流程依次点亮\n镜头 4（24–40s）收尾：口号与联系方式'},
     {id: 'o10', kind: 'image', name: '手册插图 · 第 3 页.png', dir: 'd8', session: 's17',
-     res: '1600×1200', mtime: 240, hue: 152, file: '插图/page-03.png'},
+     res: '1600×1200', bytes: 2516582, mtime: 240, hue: 152, file: '插图/page-03.png'},
     {id: 'media-cover-a', kind: 'image', name: '封面候选 A.svg', file: '封面/候选-a.svg', dir: 'd8', session: 's17', mtime: 1, res: '960×600', previewGroup: 'camp-covers', previewSrc: 'assets/media-preview/cover-a.svg'},
     {id: 'media-cover-b', kind: 'image', name: '封面候选 B.svg', file: '封面/候选-b.svg', dir: 'd8', session: 's17', mtime: 1, res: '960×600', previewGroup: 'camp-covers', previewSrc: 'assets/media-preview/cover-b.svg'},
     {id: 'media-cover-c', kind: 'image', name: '封面候选 C.svg', file: '封面/候选-c.svg', dir: 'd8', session: 's17', mtime: 1, res: '960×600', previewGroup: 'camp-covers', previewSrc: 'assets/media-preview/cover-c.svg'},
@@ -703,6 +703,10 @@
      res: '1024×1024', mtime: 0, hue: 32, file: '~/BaoCut/未归类/cat-window.png'},
     {id: 'o13', kind: 'subtitle', name: '年度回顾 · 粗剪字幕.srt', dir: 'd7', movie: 'p6', trashed: true,
      lines: 0, mtime: 20160, file: '导出/year-review.srt', text: ''},
+    /* 生成语音工具的结果（§2.7：缺省不属于项目，落在默认保存位置）：在 Space 里按工具堆成一组，可以归入某部视频（2026-12-06 待确认） */
+    {id: 'tts-1', kind: 'audio', name: '合成语音-20261203-1.wav', toolId: 'tts', tool: true, dur: 6, bytes: 288044, mtime: 4320, ctime: 4320, file: '~/Downloads/合成语音-20261203-1.wav'},
+    {id: 'tts-2', kind: 'audio', name: '合成语音-20261203-2.wav', toolId: 'tts', tool: true, dur: 4, bytes: 192044, mtime: 4325, ctime: 4325, file: '~/Downloads/合成语音-20261203-2.wav'},
+    {id: 'tts-3', kind: 'audio', name: '合成语音-20261203-3.wav', toolId: 'tts', tool: true, dur: 5, bytes: 240044, mtime: 4330, ctime: 4330, file: '~/Downloads/合成语音-20261203-3.wav'},
   ];
   /* ---------- 首页类型入口（§8.1；文案与向导意图磁贴同源）----------
      hue 是这一类型的专属色（第 78.1 轮）：向导意图磁贴与首页快捷入口的图标盒

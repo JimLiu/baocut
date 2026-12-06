@@ -145,3 +145,73 @@
 .spv__idx { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* 右键菜单的锚点：指针那一点，0 尺寸，不挡点击 */
 .sp-ctx { position: fixed; width: 0; height: 0; pointer-events: none; }
+
+/* ---------- 按视频整理（2026-12-06 待确认，BC_SPACE_GROUPS） ---------- */
+/* 列表上方的选择条：全选（三态）· 已选汇总 ……… 全部展开 / 收起。勾选框与列表第一列的勾选框对齐（表格单元格左内距 16） */
+.space__selbar { display: flex; align-items: center; gap: var(--spacing-200); flex: none; min-height: 32px; padding: 0 var(--space-inset) var(--spacing-75) calc(var(--space-inset) + var(--spacing-300)); }
+.space__selbar-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--gray-600); font-variant-numeric: tabular-nums; }
+.space__selbar-end { margin-inline-start: auto; }
+
+/* 列表里的组：名称前一枚展开箭头，子行每深一层缩进 24；没有子节点的行留出同宽的空位，名字对齐 */
+.sp-name__in { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; }
+.sp-name--tree { padding-inline-start: calc(var(--sp-depth, 0) * 24px); }
+.sp-twist { flex: none; }
+.sp-twist svg { transition: transform 150ms cubic-bezier(0.45, 0, 0.4, 1); }
+.sp-twist.is-open svg { transform: rotate(90deg); }
+.sp-twist-pad { flex: none; width: 20px; }
+.sp-size--group { color: var(--gray-900); font-weight: 600; }
+
+/* 勾选框：列表里在第一列；卡片上压在预览左上角，悬停、聚焦、已经在选或它被勾上时出现 */
+.sp-check { display: inline-flex; align-items: center; }
+.sp-check--card { position: absolute; inset-inline-start: 8px; top: 8px; padding: 4px; border-radius: 4px; background: var(--gray-25); box-shadow: var(--sh-pop); opacity: 0; transition: opacity 150ms cubic-bezier(0.45, 0, 0.4, 1); }
+.space__grid-item:hover .sp-check--card, .space__grid-item:focus-within .sp-check--card,
+.space__grid.is-selecting .sp-check--card, .sp-check--card.is-on { opacity: 1; }
+.space__grid-item.is-selected { outline: var(--border-width-200) solid var(--blue-900); outline-offset: var(--spacing-50); }
+
+/* 一堆散文件的预览：文件夹样的灰底图标块 */
+.sp-prev--bucket { display: flex; align-items: center; justify-content: center; background: var(--gray-100); color: var(--gray-700); }
+.sp-prev--bucket > svg { width: 32px; height: 32px; --iconPrimary: currentColor; fill: currentColor; }
+.sp-prev--bucket.sp-prev--small > svg { width: 16px; height: 16px; }
+
+/* 选中后浮在列表底部的操作条（S2 ActionBar） */
+.space__abar { position: absolute; inset-inline: var(--space-inset); bottom: var(--spacing-400); display: flex; justify-content: center; pointer-events: none; z-index: 2; }
+.space__abar > * { pointer-events: auto; }
+
+/* 一组的页面：页头是位置（分类 › 组名），下面是封面、名字、事实与动作 */
+.space__crumbs { display: flex; align-items: center; gap: var(--spacing-75); min-width: 0; font-size: 14px; }
+.space__crumbs > svg { flex: none; width: 16px; height: 16px; color: var(--gray-500); --iconPrimary: currentColor; fill: currentColor; }
+.space__crumbs-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gray-800); }
+.space__grp { display: flex; align-items: center; gap: var(--spacing-400); flex: none; padding: 0 var(--space-inset) var(--spacing-400); }
+.space__grp-cover { flex: none; width: 192px; border-radius: 10px; overflow: hidden; }
+.space__grp-body { display: flex; flex-direction: column; gap: var(--spacing-75); min-width: 0; }
+.space__grp-t { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 22px; line-height: 28px; font-weight: 700; color: var(--gray-900); }
+.space__grp-d { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray-700); }
+.space__grp-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-100); margin-top: var(--spacing-100); }
+@container space (max-width: 600px) {
+  .space__grp { flex-direction: column; align-items: stretch; }
+  .space__grp-cover { width: 100%; max-width: 320px; }
+}
+
+/* 索引文件夹只列出一部分：一行提示（原来是占半屏的大横幅） */
+.space__notice { display: flex; align-items: center; gap: var(--spacing-100); flex: none; margin: 0 var(--space-inset) var(--spacing-300); padding: var(--spacing-75) var(--spacing-100) var(--spacing-75) var(--spacing-200); border-radius: 8px; background: var(--orange-100); font-size: 14px; color: var(--gray-800); }
+.space__notice > svg { flex: none; width: 16px; height: 16px; color: var(--orange-900); --iconPrimary: currentColor; fill: currentColor; }
+.space__notice-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 清理一组的对话框：一行一类，勾选框 · 说明 ……… 大小 */
+.sp-clean { display: flex; flex-direction: column; border: 1px solid var(--gray-200); border-radius: 10px; }
+.sp-clean__row { display: flex; align-items: center; gap: var(--spacing-200); min-height: 40px; padding: var(--spacing-75) var(--spacing-300); }
+.sp-clean__row + .sp-clean__row { border-top: 1px solid var(--gray-200); }
+.sp-clean__d { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--gray-600); }
+.sp-clean__size { flex: none; margin-inline-start: auto; font-size: 14px; color: var(--gray-700); font-variant-numeric: tabular-nums; }
+.sp-clean__sum { margin: 0; font-size: 14px; font-weight: 600; color: var(--gray-900); }
+.spv__body { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray-900); }
+
+/* 侧栏底部的占用空间 */
+.sp-store { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spacing-75); margin: 0 0 var(--spacing-200); padding: var(--spacing-200); border-radius: 10px; background: var(--gray-75); }
+.sp-store__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spacing-100); width: 100%; }
+.sp-store__h { font-size: 12px; color: var(--gray-700); }
+.sp-store__v { font-size: 16px; font-weight: 700; color: var(--gray-900); font-variant-numeric: tabular-nums; }
+.sp-store__link { font-size: 12px; text-align: start; }
+.sp-store__btn { margin-inline-start: calc(-1 * var(--spacing-100)); }
+/* 只给读屏的文字（列表里勾选与操作两列的表头） */
+.sp-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

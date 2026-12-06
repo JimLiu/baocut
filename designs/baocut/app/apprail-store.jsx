@@ -177,7 +177,9 @@
     const markUnread = useCallback((sid) => patchSession(sid, {unread: true}), [patchSession]);
 
     /* ---- Space ---- */
-    const [spaceMarks, setSpaceMarks] = useState({fav: {}, trash: {}});
+    /* 整理层（盖在投影上的标记）：收藏、回收站；归入视频（文件挪进那部视频的「素材/」）与永久删除（清空回收站）
+       在原型里也记在这里，产品里是真的移动与删除文件（2026-12-06 待确认） */
+    const [spaceMarks, setSpaceMarks] = useState({fav: {}, trash: {}, assign: {}, purged: {}});
     const [spaceExtra, setSpaceExtra] = useState([]);
     /* 移除了的项目，它目录里的产物也不在 Space 里列出 */
     const outputs = useMemo(() => (D.spaceOutputs || []).concat(spaceExtra).filter((o) => !o.dir || dirs.some((d) => d.id === o.dir)), [spaceExtra, dirs]);
@@ -204,6 +206,35 @@
       if (it.kind === 'movie') archiveProject(it.id, v);
       else setSpaceMarks((m) => ({...m, trash: {...m.trash, [it.id]: !!v}}));
     }, [archiveProject]);
+    /* 批量（Space 的多选与「清理…」，2026-12-06 待确认）：一次移入 / 移出回收站；收藏一批；归入视频；永久删除 */
+    const setTrashedMany = useCallback((its, v) => {
+      (its || []).filter((it) => it.kind === 'movie').forEach((it) => archiveProject(it.id, v));
+      const files = (its || []).filter((it) => it.kind !== 'movie');
+      if (files.length) setSpaceMarks((m) => { const t = {...m.trash}; files.forEach((it) => { t[it.id] = !!v; }); return {...m, trash: t}; });
+    }, [archiveProject]);
+    const setFavMany = useCallback((its, v) => setSpaceMarks((m) => {
+      const f = {...m.fav}; (its || []).forEach((it) => { f[it.id] = !!v; }); return {...m, fav: f};
+    }), []);
+    /** 归入视频；返回这几个文件原来的归属，撤销时原样放回 */
+    const assignToMovie = useCallback((ids, movieId) => {
+      const cur = spaceMarks.assign || {};
+      const before = {};
+      (ids || []).forEach((id) => { before[id] = cur[id] || null; });
+      setSpaceMarks((m) => {
+        const a = {...(m.assign || {})};
+        (ids || []).forEach((id) => { a[id] = movieId; });
+        return {...m, assign: a};
+      });
+      return before;
+    }, [spaceMarks]);
+    const restoreAssign = useCallback((before) => setSpaceMarks((m) => {
+      const a = {...(m.assign || {})};
+      Object.keys(before || {}).forEach((id) => { if (before[id]) a[id] = before[id]; else delete a[id]; });
+      return {...m, assign: a};
+    }), []);
+    const purgeItems = useCallback((ids) => setSpaceMarks((m) => {
+      const p = {...(m.purged || {})}; (ids || []).forEach((id) => { p[id] = true; }); return {...m, purged: p};
+    }), []);
     const seq = React.useRef(0);
     const saveVersion = useCallback((it, patch) => {
       const rec = SP.newVersion(it, spaceItems, 'ov' + (++seq.current) + '-' + Date.now().toString(36), patch);
@@ -307,7 +338,7 @@
       dirs, dirById, toggleDirPin, toggleSessionPin, dirOfSession, moviesOf, createDir, openDir, removeDir, projectBrands, setProjectBrands,
       addedModels, addModelEntry, removeAddedModel,
       openMovie, openTool, closeMovie, railGo, markRead, markUnread, newProject, createProject,
-      spaceItems, toggleFav, setTrashed, saveVersion, importAssets, createHtmlPage, registerToolOutput, createMovieFromOutput,
+      spaceItems, toggleFav, setTrashed, setTrashedMany, setFavMany, assignToMovie, restoreAssign, purgeItems, saveVersion, importAssets, createHtmlPage, registerToolOutput, createMovieFromOutput,
     };
   }
 

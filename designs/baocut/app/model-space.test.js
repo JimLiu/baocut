@@ -59,7 +59,7 @@ test('分类与计数：回收站只收已移入的，其余分类不含它们',
   assert.equal(n.fav, 1);
   assert.equal(n.trash, 2);
   assert.deepEqual(SP.CATS.map((c) => c.label), ['全部', '视频', '成片', '视频素材', '图片', '音频', '字幕', '文档', '模板']);
-  assert.deepEqual(SP.SPECIAL.map((c) => c.label), ['收藏', '回收站']);
+  assert.deepEqual(SP.SPECIAL.map((c) => c.label), ['收藏', '未归入视频', '回收站']);
   assert.ok(SP.isCat('trash') && SP.isCat('doc') && !SP.isCat('nope'));
   // 索引文件夹里的文件：来源写文件夹（2026-10-13 待确认）
   assert.equal(SP.sourceText({kind: 'clip', lib: 'f1', libName: '素材库'}, {}, {}), '索引文件夹「素材库」');
@@ -74,6 +74,17 @@ test('排序：最近活动 / 名称 / 类型', () => {
   assert.deepEqual(SP.view(list, {cat: 'movie', sort: 'name'}).map((x) => x.name), ['访谈', '课程', '切片', '双语版', '主视频']);
   assert.deepEqual(SP.view(list, {sort: 'kind'}).map((x) => x.kind), ['movie', 'movie', 'movie', 'movie', 'movie', 'image']);
   assert.deepEqual(SP.view(list, {cat: 'final'}).map((x) => x.id), ['o1'], '按类型看仍逐个文件列出');
+});
+
+test('按大小排：视频只算项目目录里的，项目外链接的原始素材不算；未知大小排在最后', () => {
+  const ds = [{id: 'p', name: '项目', path: '~/BaoCut/项目/'}];
+  const ms = [
+    {id: 'a', title: '外链', dir: 'p', status: 'complete', src: {path: '~/Movies/a.mov', bytes: 9000, state: 'ok'}, mtime: 1},
+    {id: 'b', title: '自带', dir: 'p', status: 'complete', src: {path: '~/BaoCut/项目/自带/b.mp4', bytes: 500, state: 'ok'}, mtime: 2},
+  ];
+  const os = [{id: 'f', kind: 'image', name: 'f.png', dir: 'p', bytes: 700, mtime: 3}];
+  const list = SP.items({movies: ms, outputs: os, dirs: ds});
+  assert.deepEqual(SP.view(list, {cat: 'all', sort: 'size', fold: false}).map((x) => x.id), ['f', 'b', 'a']);
 });
 
 test('筛选：项目 / 状态 / 切自 / 搜索（名称或文件）', () => {

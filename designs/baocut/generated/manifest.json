@@ -170,6 +170,7 @@
       "app/model-semantic.js",
       "app/model-agent-projects.js",
       "app/model-space.js",
+      "app/model-space-groups.js",
       "app/model-space-tools.js",
       "app/model-space-search.js",
       "app/model-space-index.js",
@@ -335,6 +336,7 @@
       "app/page-archived.jsx",
       "app/home-session.jsx",
       "app/space-list.jsx",
+      "app/space-bulk.jsx",
       "app/space-viewer.jsx",
       "app/space-search.jsx",
       "app/page-space.jsx",
@@ -551,9 +553,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=8739332f8a43",
-    "css": "generated/app.css?v=fb7877cdcb62",
-    "bytes": 5343292
+    "js": "generated/app.js?v=3085f0883de1",
+    "css": "generated/app.css?v=1fad233371a0",
+    "bytes": 5379447
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -832,9 +834,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=7690bdaac6bb",
+    "js": "generated/web.js?v=37bdb5ae4a47",
     "css": "generated/web.css?v=a753d0bcedb0",
-    "bytes": 2944648
+    "bytes": 2945326
   },
   "components": {
     "file": "Components.html",

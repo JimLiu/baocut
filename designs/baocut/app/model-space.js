@@ -27,7 +27,9 @@
   /* 分类侧栏（§4.3）：全部 ＋ 八类；收藏；回收站。Open Artifact 的作品不是 Space 条目（docs/design/artifacts §1）。 */
   const CATS = [{k: 'all', label: '全部', icon: 'Apps'}]
     .concat(KIND_ORDER.map((k) => ({k, label: KINDS[k].label, icon: KINDS[k].icon})));
-  const SPECIAL = [{k: 'fav', label: '收藏', icon: 'Star'}, {k: 'trash', label: '回收站', icon: 'Delete'}];
+  /* 「未归入视频」（2026-12-06 待确认）：没有收进任何视频组的文件——工具结果、项目里散着的、视频进了回收站的那些。
+     模板与索引文件夹里的不算：模板本来就不属于某部视频，索引文件夹里的只读、归不进去。 */
+  const SPECIAL = [{k: 'fav', label: '收藏', icon: 'Star'}, {k: 'loose', label: '未归入视频', icon: 'FolderMoveTo'}, {k: 'trash', label: '回收站', icon: 'Delete'}];
   const isCat = (k) => CATS.some((c) => c.k === k) || SPECIAL.some((c) => c.k === k);
 
   /* 状态（§4.4）。`failed` 只给转录失败的视频——表里没有它，但它和「缺失」不是一回事（§2.6）。 */
@@ -43,7 +45,8 @@
     rebuild:    {k: 'rebuild',    label: '待重建',  tone: 'informative'},
   };
 
-  const SORTS = [{k: 'recent', label: '最近活动'}, {k: 'created', label: '创建时间'}, {k: 'updated', label: '更新时间'}, {k: 'name', label: '名称'}, {k: 'kind', label: '类型'}];
+  /* 「大小」从大到小（2026-12-06 待确认）：找占地方的组与文件；大小未知的放在最后 */
+  const SORTS = [{k: 'recent', label: '最近活动'}, {k: 'created', label: '创建时间'}, {k: 'updated', label: '更新时间'}, {k: 'name', label: '名称'}, {k: 'kind', label: '类型'}, {k: 'size', label: '大小'}];
 
   /** 视频的状态：只有快照 → 待重建；转录在跑 / 排队 → 生成中；源文件找不到 → 缺失；转录失败 → 失败；其余是普通的工作稿（无状态）。 */
   function movieStatus(m) {
@@ -86,7 +89,20 @@
     (s.dirs || []).forEach((d) => { dirs[d.id] = d; });
     const pct = s.pctOf || (() => null);
     const out = [];
+    /* 永久删除过的（清空回收站，2026-12-06 待确认）不再投影 */
+    const purged = (s.marks && s.marks.purged) || {};
+    const byMovie = {};
+    (s.movies || []).forEach((m) => { byMovie[m.id] = m; });
+    /* 视频占的空间（2026-12-06 待确认）：源文件在项目目录里才算它的；链接在项目外的原始素材不算（删视频也不碰它，§4.9）。
+       `folderBytes` 是视频目录本身（工作稿、代理、缓存），有就加上 */
+    const dirPath = (id) => (dirs[id] && dirs[id].path) || null;
+    const ownBytes = (m) => {
+      const inside = m.src && m.src.path && dirPath(m.dir) && String(m.src.path).indexOf(dirPath(m.dir)) === 0;
+      const own = (inside ? (m.src.bytes || 0) : 0) + (m.folderBytes || 0);
+      return {own: own || null, outside: !inside && m.src && m.src.bytes ? m.src.bytes : null};
+    };
     (s.movies || []).forEach((m) => {
+      if (purged[m.id]) return;
       const it = {
         id: m.id, kind: 'movie', name: m.title, dir: m.dir || null, movie: m.id, task: null,
         // 会话里新建的视频（剪成短视频的子视频）：记下是哪条会话、哪条消息建的，会话里挂它的卡（BC_AGENT_PROJECTS.sessionArtifacts）
@@ -97,7 +113,7 @@
         origin: m.origin ? m.origin.project : null, queuePos: m.status === 'queued' ? m.queuePos || null : null,
         // 切出的短视频在原片上的区间（product-design §5.10），父视频查看框里「切出的短视频」一行写它
         span: m.origin && Number.isFinite(m.origin.in) && Number.isFinite(m.origin.out) ? {in: m.origin.in, out: m.origin.out} : null,
-        hue: m.hue, folder: m.folder || null, ver: null, parent: null,
+        hue: m.hue, folder: m.folder || null, ver: null, parent: null, ...ownBytes(m),
         toolRun: m.toolRun || null,   // 工具新建的视频：来源记为那次运行（product-design §2.7）
       };
       it.fav = mark(s.marks, 'fav', m.id, m.fav);
@@ -106,7 +122,14 @@
       out.push(it);
     });
     (s.outputs || []).forEach((o) => {
+      if (purged[o.id]) return;
       const it = Object.assign({session: null, task: null, movie: null, dir: null, status: null, ver: null, parent: null, origin: null}, o);
+      /* 归入视频（2026-12-06 待确认）：文件移进那部视频目录的「素材/」，从此收进那一组、属于它的项目 */
+      const to = s.marks && s.marks.assign ? byMovie[s.marks.assign[o.id]] : null;
+      if (to) {
+        const base = String(o.file || o.name || '').split('/').filter(Boolean).pop() || o.name;
+        Object.assign(it, {movie: to.id, dir: to.dir || null, file: `${to.folder || to.title}/素材/${base}`});
+      }
       it.fav = mark(s.marks, 'fav', o.id, o.fav);
       it.trashed = mark(s.marks, 'trash', o.id, o.trashed);
       it.pct = it.status === 'generating' ? (pct(it) != null ? pct(it) : o.pct || 0) : null;
@@ -121,7 +144,14 @@
     if (it.trashed) return false;
     if (!cat || cat === 'all') return true;
     if (cat === 'fav') return !!it.fav;
+    if (cat === 'loose') return it.kind !== 'movie' && it.kind !== 'template' && !it.lib;   // 还要看它收没收进视频，见 looseOf
     return it.kind === cat;
+  }
+
+  /** 未归入视频的文件（「未归入视频」分类）：不在回收站、不是模板也不在索引文件夹里，也没有收进一部还在的视频。 */
+  function looseOf(list) {
+    const hosts = new Set((list || []).filter((it) => it.kind === 'movie' && !it.trashed).map((it) => it.id));
+    return (list || []).filter((it) => inCat(it, 'loose') && !(it.movie && hosts.has(it.movie)));
   }
 
   /* ---------- 一部视频只出现一次 ----------
@@ -162,7 +192,8 @@
     const n = {};
     const cats = CATS.concat(SPECIAL);
     cats.forEach((c) => { n[c.k] = 0; });
-    (list || []).forEach((it) => { cats.forEach((c) => { if (FOLDED_CATS.indexOf(c.k) < 0 && inCat(it, c.k)) n[c.k]++; }); });
+    (list || []).forEach((it) => { cats.forEach((c) => { if (FOLDED_CATS.indexOf(c.k) < 0 && c.k !== 'loose' && inCat(it, c.k)) n[c.k]++; }); });
+    n.loose = looseOf(list).length;
     group(list).forEach((it) => { FOLDED_CATS.forEach((k) => { if (inCat(it, k)) n[k]++; }); });
     return n;
   }
@@ -182,7 +213,8 @@
     const q = lc(opt.q).trim();
     const nameHit = (it) => lc(it.name).indexOf(q) >= 0 || lc(it.file).indexOf(q) >= 0;
     const statusHit = (it) => (opt.status === 'none' ? !it.status : it.status === opt.status);
-    let rows = (FOLDED_CATS.indexOf(cat) >= 0 ? group(list) : (list || [])).filter((it) => inCat(it, cat));
+    // fold: false = 「不分组」（2026-12-06 待确认）：「全部」里也逐个文件列出
+    let rows = cat === 'loose' ? looseOf(list) : (FOLDED_CATS.indexOf(cat) >= 0 && opt.fold !== false ? group(list) : (list || [])).filter((it) => inCat(it, cat));
     if (opt.from) rows = rows.filter((it) => it.origin === opt.from);
     if (opt.dir) rows = rows.filter((it) => (opt.dir === 'none' ? !it.dir : it.dir === opt.dir));
     if (q || opt.status) {
@@ -199,12 +231,16 @@
     // 演示时间是距今的分钟数：数值越小，实际时间越新（§4.3，时间倒序）。
     const t = (it, key = 'mtime') => (Number.isFinite(it[key]) ? it[key] : Infinity);
     const recent = (it) => (Number.isFinite(it.activity) ? it.activity : t(it));
+    // 大小：和「大小」一栏同一个口径——视频只算项目目录里的（own），收了文件的视频算上它的文件；未知的当 -1，排在最后
+    const one = (x) => (x.kind === 'movie' ? (x.own > 0 ? x.own : 0) : (x.bytes > 0 ? x.bytes : 0));
+    const sizeOf = (it) => [it].concat(it.files || []).reduce((n, x) => n + one(x), 0) || -1;
     return rows.slice().sort((a, b) => {
       let d = 0;
       if (sort === 'name') d = String(a.name).localeCompare(String(b.name), 'zh-Hans-CN');
       else if (sort === 'kind') d = (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)) || (t(a) - t(b));
       else if (sort === 'created') d = t(a, 'ctime') - t(b, 'ctime');
       else if (sort === 'updated') d = t(a) - t(b);
+      else if (sort === 'size') d = sizeOf(b) - sizeOf(a);
       else d = recent(a) - recent(b);
       return d || (idx.get(a) - idx.get(b));
     });
@@ -326,9 +362,10 @@
   }
 
   /** 「规格」那一列（次要事实）：视频、成片、图片 → 分辨率 · 文件大小；音频 → 文件大小；字幕 → N 句；文档 → N 行；协作文档 → N 个标签页。 */
-  function specText(it) {
+  function specText(it, o) {
     if (!it) return '';
-    const size = formatBytes(it.bytes);
+    // noSize：列表有了「大小」一列（2026-12-06 待确认），名字下面那行只写分辨率、句数这些
+    const size = o && o.noSize ? '' : formatBytes(it.bytes);
     if (it.kind === 'movie' || it.kind === 'final' || it.kind === 'image') return [it.res || '', size].filter(Boolean).join(' · ');
     if (it.kind === 'audio') return size;
     if (it.kind === 'subtitle') return it.lines ? `${it.lines} 句` : '';
@@ -498,7 +535,7 @@
 
   root.BC_SPACE = {
     KINDS, KIND_ORDER, CATS, SPECIAL, STATUS, SORTS, TRANSCRIBE, isCat, movieStatus, transcribeAction,
-    items, inCat, group, filesOf, shortsOf, spanText, counts, view, hitsText, filesSummary, filesAttention, dirOptions, statusText, formatBytes, durationText, durationClock, specText, sourceText, toolName, agoText,
+    items, inCat, looseOf, group, filesOf, shortsOf, spanText, counts, view, hitsText, filesSummary, filesAttention, dirOptions, statusText, formatBytes, durationText, durationClock, specText, sourceText, toolName, agoText,
     documentBlocks, documentMoments, editRoute, versionsOf, versionName, newVersion, IMPORT_ACCEPT, kindOfFile, assetRecord, recentMovies,
   };
 })();

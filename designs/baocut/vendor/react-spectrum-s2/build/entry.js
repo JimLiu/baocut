@@ -14,6 +14,7 @@ export {ColorField} from '@react-spectrum/s2/ColorField';
 // Only components used by the prototypes; subpath exports keep unrelated widgets out.
 export {createIcon} from '@react-spectrum/s2/Icon';
 export {ActionButton} from '@react-spectrum/s2/ActionButton';
+export {ActionBar} from '@react-spectrum/s2/ActionBar';
 export {ActionButtonGroup} from '@react-spectrum/s2/ActionButtonGroup';
 export {ActionMenu} from '@react-spectrum/s2/ActionMenu';
 export {Badge} from '@react-spectrum/s2/Badge';
