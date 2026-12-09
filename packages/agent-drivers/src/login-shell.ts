@@ -267,7 +267,31 @@ export function stripHostSessionEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /** 给 Agent 子进程的环境：登录 shell 的环境补上当前进程没有的变量（`mergeLoginEnv`），去掉宿主会话的变量。 */
 export async function agentEnv(): Promise<NodeJS.ProcessEnv> {
-  return stripHostSessionEnv(mergeLoginEnv(await resolveLoginShellEnv(), process.env));
+  return withLoopbackNoProxy(stripHostSessionEnv(mergeLoginEnv(await resolveLoginShellEnv(), process.env)));
+}
+
+const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1'];
+
+function mergeNoProxy(value: string | undefined): string {
+  const entries = (value ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
+  const seen = new Set(entries.map((entry) => entry.toLowerCase().replace(/^\[(.*)\]$/, '$1')));
+  if (seen.has('*')) return entries.join(',');
+  for (const host of LOOPBACK_HOSTS) if (!seen.has(host)) entries.push(host);
+  return entries.join(',');
+}
+
+/**
+ * 回环地址加进 NO_PROXY（有 no_proxy 时也加；Windows 的变量名不分大小写），保留用户已有的项。智能体连本机的 BaoCut
+ * 工具通道（127.0.0.1）时不走用户设的 HTTP 代理，否则代理回 502 或握手失败（paseo e05d39bdd）。返回新对象。
+ */
+export function withLoopbackNoProxy(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  const out = { ...env };
+  const keys = Object.keys(out).filter(
+    (key) => out[key] !== undefined && (platform === 'win32' ? key.toLowerCase() === 'no_proxy' : key === 'NO_PROXY' || key === 'no_proxy'),
+  );
+  if (keys.length === 0) out.NO_PROXY = mergeNoProxy(undefined);
+  for (const key of keys) out[key] = mergeNoProxy(out[key]);
+  return out;
 }
 
 export async function isExecutable(file: string): Promise<boolean> {

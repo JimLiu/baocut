@@ -6,6 +6,7 @@ import {
   resolveLoginShellEnv,
   stripHostSessionEnv,
   toolSearchPath,
+  withLoopbackNoProxy,
   type LoginShellFailure,
 } from './login-shell.ts';
 
@@ -69,6 +70,20 @@ describe('stripHostSessionEnv', () => {
     });
     // 不改传入的对象。
     expect(env.CLAUDECODE).toBe('1');
+  });
+});
+
+describe('withLoopbackNoProxy', () => {
+  it('回环地址补进 NO_PROXY / no_proxy，保留已有的项，不重复；有 * 时不动；不改传入的对象', () => {
+    expect(withLoopbackNoProxy({ PATH: '/bin' }, 'darwin')).toEqual({ PATH: '/bin', NO_PROXY: '127.0.0.1,localhost,::1' });
+    const env = { NO_PROXY: 'corp.example, LOCALHOST', no_proxy: '[::1]' };
+    expect(withLoopbackNoProxy(env, 'linux')).toEqual({
+      NO_PROXY: 'corp.example,LOCALHOST,127.0.0.1,::1',
+      no_proxy: '[::1],127.0.0.1,localhost',
+    });
+    expect(env.NO_PROXY).toBe('corp.example, LOCALHOST');
+    expect(withLoopbackNoProxy({ no_proxy: '*' }, 'linux')).toEqual({ no_proxy: '*' });
+    expect(withLoopbackNoProxy({ No_Proxy: 'corp' }, 'win32')).toEqual({ No_Proxy: 'corp,127.0.0.1,localhost,::1' });
   });
 });
 
