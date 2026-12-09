@@ -20,6 +20,7 @@ import { RUNTIME_VERSION, type Localized } from '@baocut/protocol';
 import { DriversAcp, DriversCommon } from '@baocut/protocol/messages/agent-drivers';
 import type { Logger } from '@baocut/harness';
 import { resolveCliCommand, windowsSpawnOptions, type CliLaunch } from '../cli-command.ts';
+import { JSONL_MAX_LINE_CHARS, JsonlLineReader } from '../jsonl-lines.ts';
 import { streamEnded } from '../stream-end.ts';
 
 /** ACP 的「需要登录」（`RequestError.authRequired`）。 */
@@ -80,6 +81,8 @@ export function acpErrorMessage(error: unknown): string {
 }
 
 function dataMessage(data: unknown): string | null {
+  // 有的智能体把说明直接放成字符串（paseo e20ea2aaf）。
+  if (typeof data === 'string') return data.trim() || null;
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   const record = data as Record<string, unknown>;
   for (const key of ['details', 'errorMessage', 'message', 'detail', 'title']) {
@@ -100,33 +103,54 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, message: string)
 
 /**
  * stdio 上的 JSON 行。SDK 自带的 `ndJsonStream` 遇到不是 JSON 的行会打到 console；有的智能体会往 stdout 混进日志行，
- * 这里记一条警告后跳过。字符串形式的数字 id 换回数字（有的智能体这样回应答）。
+ * 这里记一条警告后跳过（不是 JSON 对象的也跳过）。字符串形式的数字 id 换回数字（有的智能体这样回应答）。
+ * 分行用 `JsonlLineReader`：只在新到的块里找换行，单行超过上限时调 `onOverflow` 并不再读（paseo 154428259），
+ * 不在共享的事件循环上反复扫描、攒一行没有上限的字符串。
  */
-export function acpNdJsonStream(output: WritableStream<Uint8Array>, input: ReadableStream<Uint8Array>, log: Logger): Stream {
+export function acpNdJsonStream(
+  output: WritableStream<Uint8Array>,
+  input: ReadableStream<Uint8Array>,
+  log: Logger,
+  options: { onOverflow?: (chars: number) => void; maxLineChars?: number } = {},
+): Stream {
   const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
   const readable = new ReadableStream<AnyMessage>({
     async start(controller) {
-      let buffer = '';
+      let overflowed = false;
+      const lines = new JsonlLineReader({
+        maxLineChars: options.maxLineChars,
+        onLine: (line) => {
+          const trimmed = line.trim();
+          let message: unknown;
+          try {
+            message = JSON.parse(trimmed);
+          } catch {
+            log.warn('ACP agent wrote a non-JSON line to stdout; ignored', { length: trimmed.length });
+            return;
+          }
+          if (!message || typeof message !== 'object' || Array.isArray(message)) {
+            log.warn('ACP agent wrote a JSON line that is not a message; ignored', { length: trimmed.length });
+            return;
+          }
+          controller.enqueue(normalizeIncoming(message as AnyMessage));
+        },
+        onOverflow: (chars) => {
+          overflowed = true;
+          log.warn('ACP agent wrote an output line over the limit; stopping it', { chars });
+          options.onOverflow?.(chars);
+        },
+      });
       const reader = input.getReader();
       try {
-        while (true) {
+        while (!overflowed) {
           const { value, done } = await reader.read();
-          if (done) break;
-          if (!value) continue;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            try {
-              controller.enqueue(normalizeIncoming(JSON.parse(trimmed) as AnyMessage));
-            } catch {
-              log.warn('ACP agent wrote a non-JSON line to stdout; ignored', { length: trimmed.length });
-            }
+          if (done) {
+            lines.end();
+            break;
           }
+          if (value) lines.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
         }
+        if (overflowed) await reader.cancel().catch(() => undefined);
       } catch (error) {
         log.debug('ACP stdout reading ended', { error: String(error) });
       } finally {
@@ -187,6 +211,8 @@ export class AcpProcess {
   #exitedFlag = false;
   /** 进程组（Windows 上是进程树）已经收拾完：不再发信号，免得进程号被重用后误伤别的进程。 */
   #treeGone = false;
+  /** BaoCut 自己结束它的原因（输出行超过上限）；退出时作为退出原因。 */
+  #stopReason: Localized | null = null;
 
   private constructor(options: AcpProcessOptions & { launch?: CliLaunch }) {
     this.#log = options.log;
@@ -215,7 +241,8 @@ export class AcpProcess {
         if (!this.#closing) void this.#killLeftovers();
         if (this.#exitedFlag) return;
         this.#exitedFlag = true;
-        if (this.#closing || code === 0) resolve(null);
+        if (this.#stopReason) resolve(this.#stopReason);
+        else if (this.#closing || code === 0) resolve(null);
         else {
           const status = signal ?? DriversAcp.exitCode({ code: String(code) });
           // 等 stderr 读完再取结尾：「请先登录」这类原因常是退出前写下的最后一句。
@@ -227,6 +254,13 @@ export class AcpProcess {
       Writable.toWeb(this.child.stdin!) as WritableStream<Uint8Array>,
       Readable.toWeb(this.child.stdout!) as ReadableStream<Uint8Array>,
       this.#log,
+      {
+        // 一行超过上限：只结束这个智能体，退出原因说清楚（会话随 `session.exited` 结束，别的会话不受影响）。
+        onOverflow: () => {
+          this.#stopReason ??= DriversCommon.outputLineTooLong({ name: this.#label, mb: JSONL_MAX_LINE_CHARS / (1024 * 1024) });
+          void this.close();
+        },
+      },
     );
     this.connection = new ClientSideConnection(() => options.client, stream);
   }

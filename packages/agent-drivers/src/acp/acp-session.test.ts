@@ -461,6 +461,23 @@ describe('AcpSession（假 ACP 智能体）', () => {
     expect(s.events.filter((e) => e.type === 'turn.completed')).toHaveLength(1);
   });
 
+  it('Antigravity：最后一段回复是执行器错误的 end_turn 回合记为失败；引用这句话的回复与别的智能体照常完成', async () => {
+    const executor = 'agent executor error: expected pending tool step at index 67, got status CORTEX_STEP_STATUS_DONE';
+    const cases: Array<['antigravity' | 'gemini', string, string | null]> = [
+      ['antigravity', `\n⚠ ${executor}\n`, executor],
+      ['antigravity', `Checking files.\n⚠ ${executor}\n`, executor],
+      ['antigravity', '\n⚠ failed to construct executor: plan model not specified\n', 'failed to construct executor: plan model not specified'],
+      ['antigravity', `I investigated:\n⚠ ${executor}\nRoot cause is fixed.`, null],
+      ['gemini', `\n⚠ ${executor}\n`, null],
+    ];
+    for (const [id, reply, error] of cases) {
+      driver = new AcpDriver(id, silentLogger, { locate: fake.locate });
+      const s = await start({ turn: { reply } });
+      const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+      expect(await s.completed(turnId)).toMatchObject(error ? { outcome: 'failed', error } : { outcome: 'completed' });
+    }
+  });
+
   it('回合失败：需要登录的错误带 AGENT_AUTH_REQUIRED', async () => {
     const s = await start({ turn: { error: { code: -32000, message: 'Authentication required' } } });
     const { turnId } = await s.session.startTurn({ text: 'go' }, settings());

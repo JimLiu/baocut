@@ -89,6 +89,8 @@ interface Turn {
   finished: Set<string>;
   declined: Set<string>;
   planId: string | null;
+  /** 最后一段回复的全文；之后来了思考、工具或计划就清空（预设的 `turnEndError` 只看结尾的回复）。 */
+  reply: string | null;
   /** 智能体已经回了 `end_turn`，还有留住回合的工具在跑（预设的 `keepsTurnOpen`）：回合等它们结束、续写说完再结束。 */
   deferred: DeferredEnd | null;
 }
@@ -267,6 +269,7 @@ export class AcpSession implements AgentSession {
       finished: new Set(),
       declined: new Set(),
       planId: null,
+      reply: null,
       deferred: null,
     };
     this.#turn = turn;
@@ -274,6 +277,7 @@ export class AcpSession implements AgentSession {
     this.#emit({ type: 'turn.started', turnId });
     this.#proc.connection.prompt({ sessionId, prompt }).then(
       (res) => {
+        if (res.stopReason === 'end_turn' && !turn.cancelled && this.#failOnReplyError(turn)) return;
         if (res.stopReason === 'end_turn' && !turn.cancelled && this.#deferEnd(turn)) return;
         this.#finishTurn(turn, res.stopReason === 'cancelled' || turn.cancelled ? 'interrupted' : 'completed', null, null);
       },
@@ -556,15 +560,18 @@ export class AcpSession implements AgentSession {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk':
         this.#append(turn, 'agent-message', contentText(update.content));
+        if (turn.message?.kind === 'agent-message') turn.reply = turn.message.text;
         this.#scheduleDeferredEnd(turn);
         return;
       case 'agent_thought_chunk':
+        turn.reply = null;
         this.#append(turn, 'reasoning', contentText(update.content));
         this.#scheduleDeferredEnd(turn);
         return;
       case 'tool_call':
       case 'tool_call_update': {
         this.#closeMessage(turn);
+        turn.reply = null;
         const id = update.toolCallId;
         const previous = turn.tools.get(id);
         const snapshot = mergeToolSnapshot(id, update, previous);
@@ -594,6 +601,7 @@ export class AcpSession implements AgentSession {
         return;
       case 'plan': {
         this.#closeMessage(turn);
+        turn.reply = null;
         turn.planId ??= newId('item');
         this.#emit({ type: 'item.completed', turnId: turn.id, item: { kind: 'agent-message', id: turn.planId, text: planText(update) } });
         this.#emit({ type: 'todo.updated', turnId: turn.id, items: planTodo(update) });
@@ -658,10 +666,20 @@ export class AcpSession implements AgentSession {
     deferred.timer = setTimeout(
       () => {
         deferred.timer = null;
-        if (this.#turn === turn && turn.deferred === deferred && !this.#keepsTurnOpen(turn)) this.#finishTurn(turn, 'completed', null, null);
+        if (this.#turn !== turn || turn.deferred !== deferred || this.#keepsTurnOpen(turn)) return;
+        if (!this.#failOnReplyError(turn)) this.#finishTurn(turn, 'completed', null, null);
       },
       deferred.replied ? DEFERRED_SETTLE_MS : DEFERRED_QUIET_LIMIT_MS,
     );
+  }
+
+  /** 回合以 `end_turn` 结束，但最后一段回复是预设认得的内部错误：记为失败，返回 true。 */
+  #failOnReplyError(turn: Turn): boolean {
+    const error = turn.reply ? (this.#preset.turnEndError?.(turn.reply) ?? null) : null;
+    if (!error) return false;
+    this.#log.warn('ACP turn ended with an agent error in its reply', { error });
+    this.#finishTurn(turn, 'failed', error, null);
+    return true;
   }
 
   #finishTurn(turn: Turn, outcome: 'completed' | 'interrupted' | 'failed', error: DriverText | null, code: AgentErrorCode | null): void {

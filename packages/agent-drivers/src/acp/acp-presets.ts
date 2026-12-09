@@ -73,6 +73,11 @@ export interface AcpPreset {
    */
   keepsTurnOpen?: (tool: ToolSnapshot) => boolean;
   /**
+   * 智能体以 `end_turn` 结束、却把内部错误写成了回复：按回合最后一段回复（之后没有思考、工具或计划）认出时返回错误文字，
+   * 回合记为失败；认不出返回 null。
+   */
+  turnEndError?: (reply: string) => string | null;
+  /**
    * 访问模式 → ACP 会话模式（`session/set_mode`）的候选，按顺序取智能体有的第一个；都没有就不设并提示一次。
    * 只放不比 BaoCut 的模式更宽的原生模式（架构设计 §3.12：两边取更严的）。
    */
@@ -114,6 +119,17 @@ export const ACP_MODES: AcpPreset['modes'] = {
 };
 
 const LOCAL_BIN = (command: string) => [`~/.local/bin/${command}`, `/opt/homebrew/bin/${command}`, `/usr/local/bin/${command}`];
+
+// agy 把内部的执行器错误写成 "\n⚠ <message>\n" 格式的回复，回合照样以 end_turn 结束（Paseo 在 agy 1.5.17–1.5.19 上见到）。
+// 带前导换行的可以跟在一段回复后面；不带的只在它就是整段回复时才算，引用这句话的回复不受影响。
+const TRAILING_EXECUTOR_ERROR = /\n⚠ ((?:agent executor error|failed to construct executor): [^\r\n]+)\n$/;
+const STANDALONE_EXECUTOR_ERROR = /^(?:⚠\ufe0f?\s*)?((?:agent executor error|failed to construct executor): [^\r\n]+)\n?$/;
+
+/** Antigravity 回合最后一段回复里的执行器错误（移植自 Paseo antigravity-provider）。 */
+export function antigravityExecutorError(reply: string): string | null {
+  const match = TRAILING_EXECUTOR_ERROR.exec(reply) ?? STANDALONE_EXECUTOR_ERROR.exec(reply);
+  return match?.[1] ?? null;
+}
 
 /** Antigravity CLI 的官方安装脚本：Windows 用 PowerShell，其余用 bash。 */
 export function antigravityInstallCommand(platform: NodeJS.Platform): string {
@@ -214,6 +230,7 @@ export const ACP_PRESETS: Record<BuiltinAcpDriverId, AcpPreset> = {
     assumeMcpHttp: true,
     legacySessionId: antigravityLegacySessionId,
     keepsTurnOpen: antigravityKeepsTurnOpen,
+    turnEndError: antigravityExecutorError,
     tested: false,
   },
   qwen: {
