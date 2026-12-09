@@ -46,6 +46,7 @@ import type {
 } from './adapter.ts';
 import { ANTHROPIC_DEFAULT_BASE_URL, AnthropicTextAdapter } from './anthropic/anthropic-text.ts';
 import type { FfmpegResolver } from './audio/audio-prep.ts';
+import { COHERE_DEFAULT_BASE_URL, COHERE_LABEL, CohereAdapter } from './cohere/cohere-adapter.ts';
 import { ELEVENLABS_DEFAULT_BASE_URL, ElevenLabsAdapter } from './elevenlabs/elevenlabs-adapter.ts';
 import { ElevenLabsVoiceCloneAdapter } from './elevenlabs/elevenlabs-voice-clone.ts';
 import { GOOGLE_DEFAULT_BASE_URL, GoogleAdapter } from './google/google-adapter.ts';
@@ -78,7 +79,8 @@ const COMPATIBLE_OPERATION_PATH = /\/(?:images\/(?:generations|edits)|audio\/(?:
  * 在线 Provider 来源（架构设计 §6.4）：服务商目录里的内置服务商与用户添加的 OpenAI 兼容端点 `custom:<slug>`。
  *
  * - 能力：`openai` 与 `google` 有 transcribe、synthesizeSpeech、generateImage、generateText；`elevenlabs` 与
- *   `volcengine-speech`（豆包语音，密钥与方舟的 `volcengine` 是两套）只有 synthesizeSpeech；`anthropic`（Messages 原生
+ *   `volcengine-speech`（豆包语音，密钥与方舟的 `volcengine` 是两套）只有 synthesizeSpeech；`cohere` 只有 transcribe
+ *   （Cohere Transcribe 2）；`anthropic`（Messages 原生
  *   适配器）与目录里的兼容文本服务商（`vendor-catalog.ts`）提供 generateText，qwen 另有 transcribe，`volcengine`（方舟）另有
  *   synthesizeSpeech（Seed Audio，含参考音色；目录标 P1 的能力不报告）。自定义端点按声明的模型的 `capability` 提供
  *   （一个模型也没声明时只列 transcribe）。目录条目的 `vendor.declarable` 列出的能力可以在内置模型之外手动添加模型
@@ -108,7 +110,7 @@ export interface OnlineSourceOptions {
   usage?: UsageLedger;
 }
 
-type BuiltinId = 'openai' | 'google' | 'elevenlabs' | 'volcengine-speech' | 'anthropic' | CompatVendorId;
+type BuiltinId = 'openai' | 'google' | 'elevenlabs' | 'volcengine-speech' | 'cohere' | 'anthropic' | CompatVendorId;
 
 /** 一个 Provider 上的音色克隆（`voiceCloner()`）：密钥在执行时取，不经调用方。 */
 export interface VoiceCloner {
@@ -254,6 +256,15 @@ const BUILTINS: Record<BuiltinId, BuiltinEntry> = {
     adapters: () => {
       const speech = new VolcengineSpeechAdapter();
       return { transcribe: null, speech, image: null, text: null, validator: speech, lister: speech };
+    },
+  },
+  cohere: {
+    label: COHERE_LABEL,
+    baseUrl: COHERE_DEFAULT_BASE_URL,
+    vendor: { kind: 'vendor', website: 'https://dashboard.cohere.com' },
+    adapters: () => {
+      const transcribe = new CohereAdapter();
+      return { transcribe, speech: null, image: null, text: null, validator: transcribe, lister: transcribe };
     },
   },
   anthropic: {

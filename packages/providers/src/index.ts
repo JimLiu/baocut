@@ -68,6 +68,7 @@ export {
   declaredImageInfo,
   declaredSpeechInfo,
 } from './openai-compatible/compatible-media.ts';
+export { CohereAdapter, COHERE_DEFAULT_BASE_URL, COHERE_TRANSCRIBE_LANGUAGES, parseCohereTranscription } from './cohere/cohere-adapter.ts';
 export { ElevenLabsAdapter, ELEVENLABS_DEFAULT_BASE_URL } from './elevenlabs/elevenlabs-adapter.ts';
 export { ElevenLabsVoiceCloneAdapter } from './elevenlabs/elevenlabs-voice-clone.ts';
 export { GoogleVoiceCloneAdapter, GEMINI_CLONE_SOURCE_SECONDS } from './google/google-voice-clone.ts';

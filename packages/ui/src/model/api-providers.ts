@@ -31,6 +31,7 @@ const CATALOG_ORDER = [
   'minimax',
   'volcengine',
   'volcengine-speech',
+  'cohere',
   'xai',
   'mistral',
   'groq',

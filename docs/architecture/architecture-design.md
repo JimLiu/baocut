@@ -1603,6 +1603,7 @@ Node 管理模型目录、版本、下载计划、校验与资源准入；Rust W
 | `minimax` | MiniMax | `vendor` | `generateText`；`synthesizeSpeech` 为 P1 | `generateText`（兼容） | `https://api.minimax.io/v1` / `https://api.minimaxi.com/v1` | Bearer | `minimax-color` |
 | `volcengine` | 火山引擎（豆包） | `vendor` | `generateText`、`synthesizeSpeech`（含音色克隆）；`generateImage` 为 P1 | `generateText`（兼容，方舟）、`synthesizeSpeech`（Seed Audio 适配器） | `https://ark.cn-beijing.volces.com/api/v3` | Bearer | `volcengine-color` |
 | `volcengine-speech` | 火山引擎（豆包语音） | `vendor` | `synthesizeSpeech` | 全部 | `https://openspeech.bytedance.com/api/v3` | `X-Api-Key`（豆包语音控制台的 API Key） | `volcengine-color` |
+| `cohere` | Cohere | `vendor` | `transcribe` | 全部 | `https://api.cohere.com/v2` | Bearer | 首字母头像（还没有图标） |
 | `xai` | xAI（Grok） | `vendor` | `generateText`；`generateImage` 为 P1 | `generateText`（兼容） | `https://api.x.ai/v1` | Bearer | `xai`（单色） |
 | `mistral` | Mistral | `vendor` | `generateText` | 全部（兼容） | `https://api.mistral.ai/v1` | Bearer | `mistral-color` |
 | `groq` | Groq | `vendor` | `generateText`；`transcribe` 为 P1 | `generateText`（兼容） | `https://api.groq.com/openai/v1` | Bearer | `groq`（单色） |
@@ -1627,7 +1628,7 @@ Node 管理模型目录、版本、下载计划、校验与资源准入；Rust W
 
 响应带 `Retry-After` 时按它等待（至多 30 秒）：5xx 用它代替退避；429 只在它不超过 30 秒时等过后重试（计入同样的 3 次），没带或更久的立即失败，额度用尽（OpenAI 的 `insufficient_quota`）从不重试；429 失败时 `details.retryAfterSec` 记下供应商给的秒数。`PROVIDER_UNAVAILABLE` 带 `details.reason`：`unreachable`、`timeout` 或 `server-error`。文本适配器再细分 4xx：上下文过长是 `INPUT_TOO_LONG`（`details.reason: 'context-length'`），不重试；`PROVIDER_QUOTA_EXCEEDED` 的 `details.reason` 为 `rate-limited` 或 `insufficient-quota`，`PROVIDER_REJECTED` 为 `content-filter` 或 `model-not-found`。
 
-**转写的音频准备**。在线转写在 Runtime 里用 ffmpeg 把选定音轨解成 16 kHz 单声道的母带（只允许与 Worker 相同的 demuxer 白名单，请求了范围时只解那一段），没有音轨时直接是 `no-audio-track`，不请求供应商。母带超过模型的单次上限（字节或时长，取较紧的一个并留 10% 余量）时，用 silencedetect 找静音，在每块后半段里最靠后的静音中点处切开，找不到静音才硬切；每块编码成适配器要的格式（OpenAI 用 AAC/M4A，兼容端点用 WAV，Google 用 FLAC），按顺序提交，进度按已处理的秒数报告。切片从母带按需编码、提交后即删，母带与切片都在该任务的 staging 里，尝试结束时删除。multipart 上传用文件流，不把整段素材读进内存；Google 与千问 ASR 的请求体要求内联 base64，只缓冲当前这一块（分别不超过 12 MB 与 7 MB）。
+**转写的音频准备**。在线转写在 Runtime 里用 ffmpeg 把选定音轨解成 16 kHz 单声道的母带（只允许与 Worker 相同的 demuxer 白名单，请求了范围时只解那一段），没有音轨时直接是 `no-audio-track`，不请求供应商。母带超过模型的单次上限（字节或时长，取较紧的一个并留 10% 余量）时，用 silencedetect 找静音，在每块后半段里最靠后的静音中点处切开，找不到静音才硬切；每块编码成适配器要的格式（OpenAI 用 AAC/M4A，兼容端点用 WAV，Google 与 Cohere 用 FLAC），按顺序提交，进度按已处理的秒数报告。切片从母带按需编码、提交后即删，母带与切片都在该任务的 staging 里，尝试结束时删除。multipart 上传用文件流，不把整段素材读进内存；Google 与千问 ASR 的请求体要求内联 base64，只缓冲当前这一块（分别不超过 12 MB 与 7 MB）。
 
 **首批的转写适配器**。
 
@@ -1635,6 +1636,7 @@ Node 管理模型目录、版本、下载计划、校验与资源准入；Rust W
 | --- | --- | --- | --- |
 | `openai` | `POST {base}/audio/transcriptions`（multipart，Bearer） | `whisper-1`（默认）、`gpt-4o-transcribe`、`gpt-4o-mini-transcribe` | `whisper-1` 取 `verbose_json` 的段与词时间（`provider`）；另两个只返回文本，按 120 秒切块，词时间插值（`estimated`） |
 | `google` | Gemini Interactions API：`POST {base}/interactions`（`x-goog-api-key` 请求头，从不放在 URL 里） | `gemini-3.5-transcribe`（默认，词级时间标注）、`gemini-3.8-flash`（通用模型，按 JSON Schema 返回段） | 前者 `provider`，后者 `estimated` |
+| `cohere` | `POST {base}/audio/transcriptions`（multipart，Bearer）：`language` 必填，断言的语言发主语言子标签，偏好与不指定都发 `auto`；`response_format: verbose_json`、`timestamp_granularities[]: word`；不发术语提示（没有这个通道）；单个文件 ≤ 25 MB。验证与刷新只读 `GET {origin}/v1/models`，它的列表管不到转写模型，刷新不给模型列表；498 也算密钥不对 | `cohere-transcribe-2.0`（默认）、`cohere-transcribe-2.0-nano`，都是 14 种语言 | 取 `words[].word/start/end`（`provider`）；没有 `words` 时按文本插值（`estimated`）。响应的 `language` 是请求的回显，不当作识别结果；`duration` 原样记为用量 |
 | `qwen`（Qwen3） | `POST {base}/chat/completions`（JSON，Bearer）：`messages` 中 `input_audio.data` 是音频 Data URL；术语提示放在 system 消息，断言语言放在 `asr_options.language`，`enable_itn: false` | `qwen3-asr-flash` | 取 `choices[0].message.content`，只接受完整的 `stop` 响应；无词时间，插值并标 `estimated` |
 | `qwen`（Qwen-Audio 3.x） | `POST {dashscopeBase}/services/aigc/multimodal-generation/generation`（JSON，Bearer，`X-DashScope-SSE: disable`）：音频放 `input.messages` 的最后一条 user 消息；参数是 `format`、`sample_rate: "16000"` 与可选的 `language_hints`，不发送 Chat Completions 参数 | `qwen-audio-3.0-asr-flash`（默认）、`qwen-audio-3.1-asr-flash` | 取累计全文 `output.text`；响应若带 `output.sentence`，必须标为已完成。稳定且覆盖全文的 `words` 由毫秒换成秒，拼上 `punctuation`，时间标 `provider`；否则保留全文并估算词时间，不拿最后一句的词列表替换全文 |
 | `custom:<名字>` | 用户给出的 OpenAI 兼容基址（贴成完整接口地址时，去掉结尾的 `/images/generations`、`/images/edits`、`/audio/speech`、`/audio/transcriptions` 或 `/chat/completions`）；密钥可选；阿里云官方域名上的千问同步 ASR 模型按模型族选择上述协议 | 用户声明（`declared`），限制取保守的默认值；千问 ASR 的字节、时长与词时间能力按对应协议覆盖声明 | 普通模型声明为 `native` 的请求 `verbose_json`，否则 `estimated`；千问模型采用对应适配器的解析规则 |
