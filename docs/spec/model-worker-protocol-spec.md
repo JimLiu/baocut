@@ -546,7 +546,7 @@ Cohere Transcribe 2 的两只内置模型包（`cohere-transcribe-2-nano@audio-c
    ```
 
    `--backend` 总是给：引擎对这一族的缺省是 CPU，所以与合成服务一样按 `--version` 的 `backends:` 行选（`BAOCUT_AUDIOCPP_BACKEND` 给了时用它）。断言了语言时给 `--language`（BCP 47 标签的主语言子标签），否则由模型自己识别。引擎按 35 秒切块识别，全文写进 `--text-out`（开头可能多一个空行），词写进 `--words-out`：`[{ start_sample, end_sample, word, confidence }]`，样本按 16 kHz 计，`confidence` 总是 0。没说话时不写词文件，全文为空；
-3. 词与全文合并（`reconcileWords`）：引擎的词是分词片段（中文按字，前面可能带空格），会丢掉标点与少数字。Runtime 把全文切成字母、数字与记号组成的单元（NFKC、小写后比较），与词按顺序对齐：对上的单元取引擎的时间，`timingQuality: 'provider'`；全文里有、词里没有的单元按字符长度在前后两个词之间插值，标 `estimated`；标点并到前一个单元（开头的并到后一个）。再按停顿、句末与段长分段（与在线 Provider 同一套规则，`buildAsrResult`），时间加回 range 的起点，然后删掉 `audio-cpp/`。
+3. 词与全文合并（`reconcileWords`）：引擎的词是分词片段（中文按字，前面可能带空格），会丢掉标点与少数字。Runtime 把全文切成字母、数字与记号组成的单元（NFKC、小写后比较），与词按顺序对齐：对上的单元取引擎的时间，`timingQuality: 'provider'`；全文里有、词里没有的单元按字符长度在前后两个词之间插值，标 `estimated`；标点并到前一个单元（开头的并到后一个）；全文里紧挨着（中间没有空格）、交界两边都不是中日文的单元并成一个词（中文里夹的英文被切成「L」「ive」这样的片段时，不各成一个词，免得拼回文本时多出空格），时间取对上部分的首尾，含插值的字时标 `estimated`。再按停顿、句末与段长分段（与在线 Provider 同一套规则，`buildAsrResult`），时间加回 range 的起点，然后删掉 `audio-cpp/`。
 
 **结果**。断言了语言时 `language` 就是它；否则引擎不报告语言，Runtime 只按文字本身分得清的几种猜（汉字、假名、谚文、阿拉伯文、希腊文与越南语特有的字母），猜到时 `source: 'detected'`、`confidence: null`，猜不出（拉丁字母的几种语言）是 `unknown`。不区分说话人：`speakers` 为空，请求了说话人区分时带 `diarization-unavailable`；不收识别提示（提交时记 `hint-ignored`）。`provenance` 的 `backend` 是 `audio-cpp`，`device` 是选的后端，`workerVersion` 是 `audiocpp_cli@<--version 的版本>`（读不出时用文件名），与 `expectedWorkerVersion` 不同时以 `version-changed` 失败。找不到引擎或进程起不来是 `unavailable`，非零退出是 `crashed`，词文件的形状不对是 `protocol`。引擎不报告进度：识别这一阶段只有开始与结束；没有检查点，取消就结束进程。
 

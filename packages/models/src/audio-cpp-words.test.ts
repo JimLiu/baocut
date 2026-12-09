@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COHERE_TRANSCRIBE_LANGUAGES } from './asr-languages.ts';
-import { buildAsrResult } from './asr-assembly.ts';
+import { buildAsrResult, joinWords } from './asr-assembly.ts';
 import { guessTranscriptLanguage, parseAudioCppWords, reconcileWords, type AudioCppWord } from './audio-cpp-words.ts';
 import { validateAsrResult } from './asr-result.ts';
 
@@ -86,6 +86,31 @@ describe('词与正文合并', () => {
       ['three', true],
     ]);
     expect(reconcileWords('hello', [at('bye', 0, 100)], null, 1)).toEqual([]);
+  });
+
+  it('中文里夹的英文：紧挨着的片段并成一个词，拼回文本不多出空格', () => {
+    // 2026-12-08 的实测片段：「LiveLively Player」被切成「L」「ive」「L」「ively」「 Play」「er」，「项」没有词。
+    const text = '一直自开源项目LiveLively Player。要谢谢他的作者。';
+    const pieces = [
+      ['一', 1313760, 1317600], ['直', 1317600, 1321440], ['自', 1321440, 1325280], ['开', 1325280, 1331040], ['源', 1331040, 1332960],
+      ['目', 1333200, 1336800], ['L', 1336800, 1340640], ['ive', 1342560, 1350240], ['L', 1350240, 1354080], ['ively', 1354080, 1357920],
+      [' Play', 1357920, 1365600], ['er', 1365600, 1367520], ['要', 1377120, 1379040], ['谢', 1379040, 1382880], ['谢', 1382880, 1384800],
+      ['他', 1384800, 1388640], ['的', 1388640, 1390560], ['作', 1390560, 1394400], ['者', 1394400, 1396320],
+    ].map(([w, s, e]) => at(w as string, (s as number) - 1313760, (e as number) - 1313760));
+    const words = reconcileWords(text, pieces, 'zh', 6);
+    expect(words.map((w) => w.text)).toEqual(['一', '直', '自', '开', '源', '项', '目', 'LiveLively', 'Player。', '要', '谢', '谢', '他', '的', '作', '者。']);
+    expect(words.find((w) => w.text === 'LiveLively')).toEqual({ start: (1336800 - 1313760) / 16000, end: (1357920 - 1313760) / 16000, text: 'LiveLively' });
+    expect(joinWords(words.map((w) => w.text))).toBe(text);
+  });
+
+  it('并起来的段里有漏掉的字时时间取对上的部分，标 estimated；中日文的字与有空格隔开的词不并', () => {
+    const words = reconcileWords('用GPT-4o做 demo', [at('用', 0, 1600), at('GPT', 1600, 3200), at('o', 4800, 6400), at('做', 6400, 8000), at('demo', 9600, 12800)], 'zh', 1);
+    expect(words).toEqual([
+      { start: 0, end: 0.1, text: '用' },
+      { start: 0.1, end: 0.4, text: 'GPT-4o', estimated: true },
+      { start: 0.4, end: 0.5, text: '做' },
+      { start: 0.6, end: 0.8, text: 'demo' },
+    ]);
   });
 
   it('合进结果：中文的引擎词是 provider，补回的字是 estimated，结果通过校验', () => {

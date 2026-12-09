@@ -381,7 +381,8 @@ function needsSpace(before: string, after: string): boolean {
   return !/[,.!?;:%)\]}'’”]/u.test(after);
 }
 
-function isCjk(char: string): boolean {
+/** 中日文的字与全角标点：`joinWords` 在它们前后不加空格。 */
+export function isCjk(char: string): boolean {
   return isHanIdeograph(char) || /[　-ヿ＀-￯]/u.test(char);
 }
 

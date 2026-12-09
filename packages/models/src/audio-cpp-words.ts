@@ -1,4 +1,4 @@
-import type { ChunkTranscript } from './asr-assembly.ts';
+import { isCjk, type ChunkTranscript } from './asr-assembly.ts';
 import { estimateWords, isHanIdeograph } from './word-timing.ts';
 
 /**
@@ -12,7 +12,10 @@ import { estimateWords, isHanIdeograph } from './word-timing.ts';
  * - 找到的词用引擎的时间（`provider`），文字取正文里那一段，后面贴着的标点并进去；
  * - 正文里没有词的那几段（漏掉的字）按字符长度插进前后两个词之间的空隙，标 `estimated`；空隙太短（每字不到 40 毫秒）时连同
  *   前一个词一起重新插值；
- * - 一个词跨了空格（引擎把一串词并成一个）时也按字符长度拆开，标 `estimated`。
+ * - 一个词跨了空格（引擎把一串词并成一个）时也按字符长度拆开，标 `estimated`；
+ * - 正文里紧挨着（中间没有空格）、交界两边都不是中日文的几段并成一个词：中文里夹的英文，分词器切成「L」「ive」「L」「ively」
+ *   这样的片段，各成一个词时拼回文本（`joinWords`）中间会多出空格。并起来的词时间取各段引擎时间的首尾，有一段是漏掉的字时
+ *   标 `estimated`。
  *
  * 一个词也对不上时返回空列表：整段文本按字符长度插值（`buildAsrResult` 的「只有文本」）。
  */
@@ -58,6 +61,8 @@ interface Unit {
   k1: number;
   /** 引擎的时间；漏掉的字是 null。 */
   time: { start: number; end: number } | null;
+  /** 与漏掉的字并成一个词的：时间只覆盖其中对上的部分，标 `estimated`。 */
+  partial?: boolean;
   /** 在正文字符里的起止（不含止），贴上标点之后的。 */
   c0: number;
   c1: number;
@@ -115,18 +120,21 @@ export function reconcileWords(
     const limit = index > 0 ? units[index - 1]!.c1 : 0;
     while (unit.c0 > limit && !KEPT.test(chars[unit.c0 - 1]!) && !/\s/u.test(chars[unit.c0 - 1]!)) unit.c0--;
   });
+  const joined = joinPieces(units, chars);
   const textOf = (unit: Unit) => chars.slice(unit.c0, unit.c1).join('').trim();
 
   // 4. 时间：对上的词用引擎的；漏掉的字插进空隙。
   const out: OutWord[] = [];
   /** 上一个输出的、用引擎时间的词在 `out` 里的位置与它的段。 */
   let lastTimed: { index: number; unit: Unit } | null = null;
-  units.forEach((unit, index) => {
+  joined.forEach((unit, index) => {
     const body = textOf(unit);
     if (unit.time) {
       const { start, end } = unit.time;
       if (/\s/u.test(body)) {
         out.push(...estimated(body, language, start, end));
+      } else if (unit.partial) {
+        out.push({ start, end, text: body, estimated: true });
       } else {
         out.push({ start, end, text: body });
         lastTimed = { index: out.length - 1, unit };
@@ -135,7 +143,7 @@ export function reconcileWords(
     }
     const letters = unit.k1 - unit.k0;
     const before = out.at(-1);
-    const after = units.slice(index + 1).find((u) => u.time)?.time ?? null;
+    const after = joined.slice(index + 1).find((u) => u.time)?.time ?? null;
     let start = before ? before.end : Math.max(0, (after?.start ?? 0) - letters * EDGE_SEC_PER_CHAR);
     const end = after ? after.start : Math.min(Math.max(durationSec, start), start + letters * EDGE_SEC_PER_CHAR);
     let gapText = body;
@@ -148,6 +156,33 @@ export function reconcileWords(
     }
     out.push(...estimated(gapText, language, start, Math.max(start, end)));
   });
+  return out;
+}
+
+/**
+ * 正文里紧挨着、交界两边都不是中日文的段并成一段（见文件头）。时间取对上的各段的首尾；全是漏掉的字时仍是 null。
+ */
+function joinPieces(units: readonly Unit[], chars: readonly string[]): Unit[] {
+  const out: Unit[] = [];
+  for (const unit of units) {
+    const previous = out.at(-1);
+    if (!previous || previous.c1 !== unit.c0 || isCjk(chars[previous.c1 - 1]!) || isCjk(chars[unit.c0]!)) {
+      out.push({ ...unit });
+      continue;
+    }
+    const time =
+      previous.time && unit.time
+        ? { start: previous.time.start, end: unit.time.end }
+        : (previous.time ?? unit.time);
+    out[out.length - 1] = {
+      k0: previous.k0,
+      k1: unit.k1,
+      c0: previous.c0,
+      c1: unit.c1,
+      time: time ? { ...time } : null,
+      partial: previous.partial || unit.partial || (time !== null && (!previous.time || !unit.time)),
+    };
+  }
   return out;
 }
 
