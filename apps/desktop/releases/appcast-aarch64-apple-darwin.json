@@ -2,21 +2,21 @@
   "schema": 1,
   "target": "aarch64-apple-darwin",
   "variant": "cpu",
-  "version": "3.21.4",
-  "build": 106,
-  "date": "2026-12-06",
-  "notes": "Space groups each video with its files and shorts. Expand a group in the list, open its own page to search within it, or switch to an ungrouped view. Use Not in a video to find loose files.\nSelect files or whole groups to favorite them or move them to Trash with undo. Put files in a video to organize them in Space while keeping them in their current folders.\nUse Clean up to choose which file types, videos, or shorts to move to Trash. Restore groups, permanently delete selected items, or empty Trash. Items still in use or protected by references can stay in Trash.\nSee Space and Trash usage in the sidebar, jump to the largest group, and sort by size. Space usage excludes indexed folders and original media linked from outside a video folder.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.21.5",
+  "build": 107,
+  "date": "2026-12-09",
+  "notes": "Transcribe with Cohere Transcribe 2. Add a Cohere API key to use Transcribe 2.0 or Transcribe 2.0 Nano online, with word timings in 14 languages.\nRun Cohere Transcribe 2 on your own computer. Nano and the full model are now built-in local speech recognition models, run by the bundled audio.cpp 0.9.8 engine. Latin words inside Chinese speech stay whole in their transcripts. Real-model runs were checked on Apple Silicon; the Windows engine has not been run with real models yet.\nFixed: on Windows, Cursor Agent and other agents installed as .cmd scripts could not be detected or started (spawn EINVAL). When an agent's version check fails, BaoCut now shows the actual error.\nGrok Build replaces the earlier Grok entry. Install it with the official script from the Agents settings, sign in as shown there, and see its web searches as search steps.\nAgent fixes: Codex keeps the developer instructions from your config.toml. Antigravity turns that end in an internal executor error are marked as failed with that error. Claude Code 2.1.326 and later receives BaoCut's tool connection over stdin, so its access token no longer appears in the process list. Urgent Claude Code notices appear as warnings. Pi no longer times out while an extension prepares a prompt, and a message sent while Pi runs a turn of its own is queued. Agents started behind an HTTP proxy reach BaoCut's tools directly, and an agent that writes an oversized output line is stopped with a clear reason.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {},
   "app": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.4-build.106/BaoCut-3.21.4-build.106-aarch64-apple-darwin.zip",
-    "size": 317567683,
-    "sha256": "431bfdc3a11b436f8ef58fe14a2fa65f7436f80e3aa38b90d03c952bc4366984"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.5-build.107/BaoCut-3.21.5-build.107-aarch64-apple-darwin.zip",
+    "size": 327443525,
+    "sha256": "8d242736d51647a5ececdb3a43773e70524b0963d82d0fc64103fb7de5ebdf7d"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.4-build.106/BaoCut-CLI-3.21.4-build.106-aarch64-apple-darwin.zip",
-    "size": 228705198,
-    "sha256": "85aef14ecb30b3dedc8e4ef6da71fbf6b914b4dff0d42966377c41abf345f88c"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.5-build.107/BaoCut-CLI-3.21.5-build.107-aarch64-apple-darwin.zip",
+    "size": 238578640,
+    "sha256": "9e4cec781a978266ae8ad8bcce28bafb07a8b5688c2fa8c7528aa206749cbda8"
   }
 }
