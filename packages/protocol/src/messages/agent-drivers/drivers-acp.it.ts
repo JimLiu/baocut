@@ -7,7 +7,7 @@ export const it: DriversAcpMessages = {
   copilotLoginHint: 'esegui copilot login in un terminale per accedere (o inserisci /login nella modalità interattiva di copilot)',
   copilotInstallHint: 'Installa GitHub Copilot CLI (npm install -g @github/copilot)', geminiPlan: 'Account Google',
   geminiLoginHint: 'esegui gemini in un terminale e scegli l’accesso con un account Google, oppure inserisci GEMINI_API_KEY=… in ~/.gemini/.env', geminiInstallHint: 'Installa Gemini CLI (brew install gemini-cli)',
-  cursorPlan: 'Abbonamento Cursor', cursorInstallHint: 'Installa Cursor Agent con lo script ufficiale', grokPlan: 'Account xAI', grokInstallHint: 'Installa Grok CLI con lo script ufficiale', kimiPlan: 'Account Kimi', kimiInstallHint: 'Installa Kimi Code seguendo le istruzioni ufficiali (https://github.com/MoonshotAI/kimi-code)',
+  cursorPlan: 'Abbonamento Cursor', cursorInstallHint: 'Installa Cursor Agent con lo script ufficiale', grokPlan: 'Account xAI', grokInstallHint: 'Installa Grok Build con lo script ufficiale', grokLoginHint: 'esegui grok in un terminale e accedi dal browser, oppure esporta XAI_API_KEY=… nel profilo della shell', kimiPlan: 'Account Kimi', kimiInstallHint: 'Installa Kimi Code seguendo le istruzioni ufficiali (https://github.com/MoonshotAI/kimi-code)',
   customNoCommand: (p) => `L’agente ${p.id} non ha un comando`,
   customInstallHint: (p) => `Verifica che il comando ${p.command} sia installato e presente su PATH, oppure aggiungilo di nuovo con un percorso assoluto`,
   loginViaTerminal: (p) => `esegui ${p.command} in un terminale per accedere`, loginPerInstructions: 'segui le sue istruzioni per accedere',

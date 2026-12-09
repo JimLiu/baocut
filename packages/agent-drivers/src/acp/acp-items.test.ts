@@ -23,3 +23,55 @@ describe('toolItem info', () => {
     expect(toolItem(snap('execute', { command: 'ls' }))).not.toHaveProperty('info');
   });
 });
+
+/** Grok 的网页搜索（用例取自 paseo acp-agent.test.ts 的「reads a Grok web search query and its sources」）。 */
+describe('toolItem web search', () => {
+  const grok = (rawOutput: unknown, content: ToolSnapshot['content'] = null): ToolSnapshot => ({
+    ...snap('search', { variant: 'WebSearch', backend: true }),
+    title: 'Web search:',
+    rawOutput,
+    content,
+  });
+
+  it('reads the query and the deduplicated web sources from rawOutput.action', () => {
+    const item = toolItem(
+      grok({
+        action: {
+          type: 'search',
+          query: 'react native onLayout nativeEvent',
+          sources: [
+            { type: 'url', url: 'https://reactnative.dev/docs/layoutevent' },
+            { type: 'url', url: 'https://stackoverflow.com/questions/56738500', title: 'onLayout - Stack Overflow' },
+            { type: 'url', url: 'https://reactnative.dev/docs/layoutevent' },
+            { type: 'url', url: 'file:///etc/passwd' },
+          ],
+        },
+        id: 'ws-1',
+        status: 'completed',
+      }),
+    );
+    expect(item).toMatchObject({
+      tool: 'web-search',
+      title: 'react native onLayout nativeEvent',
+      info: { type: 'search', pattern: 'react native onLayout nativeEvent' },
+      output: 'https://reactnative.dev/docs/layoutevent\nonLayout - Stack Overflow — https://stackoverflow.com/questions/56738500',
+    });
+  });
+
+  it('records an open_page action as fetching that page', () => {
+    const item = toolItem(grok({ action: { type: 'open_page', url: 'https://reactnative.dev/docs/view' }, status: 'completed' }));
+    expect(item).toMatchObject({
+      tool: 'web-search',
+      title: 'https://reactnative.dev/docs/view',
+      info: { type: 'fetch', url: 'https://reactnative.dev/docs/view' },
+      output: 'https://reactnative.dev/docs/view',
+    });
+  });
+
+  it('keeps a file search a plain search step', () => {
+    const item = toolItem(snap('search', { pattern: 'TODO', path: 'src' }));
+    expect(item.tool).toBe('other');
+    expect(item.title).toBe('x');
+    expect(item.info).toEqual({ type: 'search', pattern: 'TODO', path: 'src' });
+  });
+});

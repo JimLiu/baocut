@@ -5,7 +5,8 @@
  * （审批选项）、isACPChooserRequest（借权限请求让用户挑一个）、deriveModesFromACP / deriveModelDefinitionsFromACP /
  * findSelectConfigOption / flattenSelectOptions（模式与模型表）、normalizeMcpServers（只留 Streamable HTTP）、mapPlanToTimeline。
  * 改成 BaoCut 的 AgentItem / ApprovalRequest / DriverModel，审批种类、「本会话放行」的分类键、`diff` 内容块转 unified diff 与
- * 选择请求转成提问是新加的。
+ * 选择请求转成提问是新加的。网页搜索（Grok 在 `rawOutput.action` 里报 OpenAI Responses 的 `web_search_call.action`）移植自
+ * 同一文件的 readWebSearchAction / collectWebSearchResults，改成 BaoCut 的 `web-search` 步骤与结构化事实。
  */
 import type { AgentQuestion, ApprovalRequest, DriverModel, TodoItem, ToolCallInfo, ToolCallKind, ToolCallStatus } from '@baocut/protocol';
 import type { AgentItem, McpServerSpec } from '@baocut/harness';
@@ -93,22 +94,66 @@ export function toolItem(
   const out = record(snapshot.rawOutput);
   const command = snapshot.kind === 'execute' ? shellCommand(snapshot) : null;
   const exit = out?.exitCode ?? out?.exit_code;
-  const tool = toolCallKind(snapshot.kind);
+  const web = snapshot.kind === 'search' ? webSearch(snapshot, raw, out) : null;
+  const tool = web ? 'web-search' : toolCallKind(snapshot.kind);
   const finalStatus = status ?? mapToolStatus(snapshot.status);
   const diff = tool === 'file-change' && finalStatus === 'completed' ? toolDiff(snapshot.content, cwd) : null;
-  const info = toolInfo(snapshot, raw);
+  const info = web ? web.info : toolInfo(snapshot, raw);
   return {
     kind: 'tool-call',
     id: snapshot.toolCallId,
     tool,
-    title: snapshot.title,
+    // 网页搜索的标题常只是「Web search:」，界面按标题写步骤行：换成查询词或打开的网址（同 Codex 的 webSearch）。
+    title: web?.query ?? snapshot.title,
     detail: command ?? snapshot.locations?.[0]?.path ?? readString(raw, ['path', 'file_path', 'url', 'query']) ?? null,
-    output: diff ?? toolText(snapshot.content) ?? (typeof snapshot.rawOutput === 'string' ? snapshot.rawOutput : null),
+    output:
+      diff ??
+      toolText(snapshot.content) ??
+      (typeof snapshot.rawOutput === 'string' ? snapshot.rawOutput : null) ??
+      (web && web.results.length > 0 ? web.results.map((r) => (r.title === r.url ? r.url : `${r.title} — ${r.url}`)).join('\n') : null),
     status: finalStatus,
     exitCode: typeof exit === 'number' ? exit : null,
     durationMs: null,
     ...(info ? { info } : {}),
   };
+}
+
+const WEB_SEARCH_ACTIONS = new Set(['search', 'open_page', 'find_in_page']);
+
+/**
+ * 种类为 `search` 的一步是不是网页搜索：Grok 在 `rawOutput.action` 里报 `{ type: 'search', query, sources }` 或
+ * `{ type: 'open_page', url }`；别家给 `rawOutput.sources` / `results` 或网址形式的 `resource_link`。搜文件的返回 null，照旧。
+ * 结果按网址去重，只留 http(s)。
+ */
+function webSearch(
+  snapshot: ToolSnapshot,
+  raw: Record<string, unknown> | null,
+  out: Record<string, unknown> | null,
+): { query: string | null; results: { title: string; url: string }[]; info: ToolCallInfo | undefined } | null {
+  const candidate = record(out?.action);
+  const action = candidate && WEB_SEARCH_ACTIONS.has(String(candidate.type)) ? candidate : null;
+  const results: { title: string; url: string }[] = [];
+  const add = (url: unknown, title: unknown) => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || results.some((r) => r.url === url)) return;
+    results.push({ title: typeof title === 'string' && title.trim() ? title : url, url });
+  };
+  for (const list of [action?.sources, out?.sources, out?.results]) {
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) add(record(entry)?.url, record(entry)?.title);
+  }
+  for (const item of snapshot.content ?? []) {
+    if (item.type === 'content' && item.content.type === 'resource_link') add(item.content.uri, item.content.title ?? item.content.name);
+  }
+  const openedPage = action?.type === 'open_page' ? readString(action, ['url']) : null;
+  if (openedPage) add(openedPage, undefined);
+  if (!action && results.length === 0) return null;
+  const query = readString(raw, ['query', 'pattern']) ?? readString(action, ['query']) ?? openedPage;
+  const info: ToolCallInfo | undefined = openedPage && !readString(action, ['query'])
+    ? { type: 'fetch', url: openedPage }
+    : query
+      ? { type: 'search', pattern: query }
+      : undefined;
+  return { query, results, info };
 }
 
 /** 读、搜、取网页的结构化事实：ACP 的工具种类加上位置与原始输入里常见的键。`locations` 的行号从几数没有规定，不记。 */

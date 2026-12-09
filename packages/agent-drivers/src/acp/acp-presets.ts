@@ -120,6 +120,11 @@ export function antigravityInstallCommand(platform: NodeJS.Platform): string {
   return platform === 'win32' ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash';
 }
 
+/** Grok Build 的官方安装脚本（docs.grok.com/build/overview）：Windows 用 PowerShell，其余用 bash。 */
+export function grokInstallCommand(platform: NodeJS.Platform): string {
+  return platform === 'win32' ? 'irm https://x.ai/cli/unified/install.ps1 | iex' : 'curl -fsSL https://x.ai/cli/unified/install.sh | bash';
+}
+
 /** 旧的原生 stream-json 接入存的恢复句柄（`{ version: 1, conversationId }`）：会话号就是 ACP 的 sessionId（agy 1.5.14 实测 `session/load` 载入）。 */
 export function antigravityLegacySessionId(data: unknown): string | null {
   const legacy = data as { version?: unknown; conversationId?: unknown } | null;
@@ -287,21 +292,27 @@ export const ACP_PRESETS: Record<BuiltinAcpDriverId, AcpPreset> = {
   },
   grok: {
     id: 'grok',
-    name: 'Grok',
+    name: 'Grok Build',
     command: 'grok',
+    // 官方文档（docs.grok.com/build/cli/headless-scripting）：以 ACP 在 stdin / stdout 上运行。
     args: ['agent', 'stdio'],
+    // 移植来源（paseo 的 ACP 目录）记录的版本；本机没有实测过。
     minVersion: '0.2.11',
     get plan() {
       return DriversAcp.grokPlan();
     },
-    // 第一次启动时在浏览器里登录（或设 XAI_API_KEY）。
+    // 第一次运行 grok 时在浏览器里登录；也可以用 XAI_API_KEY。
     loginCommand: 'grok',
+    get loginHint() {
+      return DriversAcp.grokLoginHint();
+    },
     get install() {
-      return [officialScript('curl -fsSL https://x.ai/cli/install.sh | bash', 'curl -fsSL https://x.ai/cli/install.sh | bash')];
+      return [officialScript(grokInstallCommand(process.platform), 'grok update')];
     },
     get installHint() {
       return DriversAcp.grokInstallHint();
     },
+    // 官方脚本把 grok 加进 PATH，没写装在哪；这几处是旧脚本与常见的位置。
     knownLocations: [...LOCAL_BIN('grok'), '~/.grok/bin/grok'],
     models: 'session',
     modes: ACP_MODES,

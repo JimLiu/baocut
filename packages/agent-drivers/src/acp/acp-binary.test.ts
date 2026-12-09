@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { acpPathVariable, acpSearch } from './acp-binary.ts';
-import { ACP_PRESETS } from './acp-presets.ts';
+import { ACP_PRESETS, grokInstallCommand } from './acp-presets.ts';
 import { cliLaunch, parseCmdShimTarget } from '../cli-command.ts';
 
 describe('Qwen CLI discovery and launch', () => {
@@ -40,5 +40,17 @@ describe('Antigravity CLI discovery', () => {
     const search = acpSearch(ACP_PRESETS.antigravity, 'darwin', { LOCALAPPDATA: 'C:\\x' }, '/Users/用户');
     expect(search.names).toEqual(['agy']);
     expect(search.locations).toEqual(['/Users/用户/.local/bin/agy', '/opt/homebrew/bin/agy', '/usr/local/bin/agy']);
+  });
+});
+
+describe('Grok Build preset', () => {
+  it('installs with the unified official script for the platform and upgrades with grok update', () => {
+    expect(grokInstallCommand('darwin')).toBe('curl -fsSL https://x.ai/cli/unified/install.sh | bash');
+    expect(grokInstallCommand('linux')).toBe('curl -fsSL https://x.ai/cli/unified/install.sh | bash');
+    expect(grokInstallCommand('win32')).toBe('irm https://x.ai/cli/unified/install.ps1 | iex');
+    expect(ACP_PRESETS.grok.install?.[0]?.upgrade).toBe('grok update');
+    expect(ACP_PRESETS.grok).toMatchObject({ name: 'Grok Build', command: 'grok', args: ['agent', 'stdio'] });
+    expect(String(ACP_PRESETS.grok.loginHint)).toContain('XAI_API_KEY');
+    expect(acpPathVariable(ACP_PRESETS.grok)).toBe('BAOCUT_GROK_PATH');
   });
 });
