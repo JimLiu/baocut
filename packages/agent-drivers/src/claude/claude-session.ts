@@ -46,6 +46,7 @@ import type {
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { commandRule } from '../approval-rule.ts';
+import { compareVersions } from '../login-shell.ts';
 import { refField, textOf } from '../driver-text.ts';
 import type { ClaudeInstall } from './claude-binary.ts';
 import { ClaudeItemMapper, FILE_TOOLS, splitMcpTool, summarizeToolInput, toolFiles } from './claude-items.ts';
@@ -153,6 +154,20 @@ function startupErrorCode(reason: string | undefined): AgentErrorCode | null {
   if (reason === 'gateway_signin_required') return 'AGENT_AUTH_REQUIRED';
   if (reason === 'cli_version_too_old') return 'AGENT_OUTDATED';
   return null;
+}
+
+/**
+ * MCP 服务经 stdin 的 initialize 请求交给 Claude Code 的最低版本（SDK 0.3.326 自带的 CLI；更早的遇到这个选项会退出，
+ * 或被 SDK 结束会话）。走命令行（`--mcp-config`）时，本机任何账号都能从 `ps` 读到 headers 里的令牌。
+ */
+export const CLAUDE_MCP_VIA_INITIALIZE_MIN_VERSION = '2.1.326';
+
+/**
+ * MCP 服务怎么交给 Claude Code：版本够或读不出版本（包装命令）时走 stdin；已知更旧的仍走命令行，会话照常能开
+ * （paseo 0688ae83f / 9f3ac9aca；paseo 对旧版直接报错要求升级，BaoCut 先不拦）。
+ */
+export function claudeMcpServersDelivery(version: string | null): 'argv' | 'initialize' {
+  return version && compareVersions(version, CLAUDE_MCP_VIA_INITIALIZE_MIN_VERSION) < 0 ? 'argv' : 'initialize';
 }
 
 /**
@@ -528,6 +543,13 @@ export class ClaudeSession implements AgentSession {
     // 受限的一次性调用按 §6.9「不给 MCP 服务，没有 BaoCut 的工具」：调用方即使传了也不接。
     if (this.#options.mcpServers && !confined) {
       options.mcpServers = claudeMcpServers(this.#options.mcpServers);
+      options.mcpServersDelivery = claudeMcpServersDelivery(this.#install.version);
+      if (options.mcpServersDelivery === 'argv') {
+        this.#log.warn('Claude Code is older than the stdin MCP delivery; MCP server headers go on its command line', {
+          version: this.#install.version,
+          min: CLAUDE_MCP_VIA_INITIALIZE_MIN_VERSION,
+        });
+      }
       options.allowedTools = [`${BAOCUT_TOOLS}*`];
     }
     if (this.#options.confinement === 'no-tools') {
@@ -613,6 +635,20 @@ export class ClaudeSession implements AgentSession {
     }
   }
 
+  /**
+   * Claude Code 给用户的提示（如请求的功能没能启动；paseo 39eaba618、c37a407bc）。high / immediate 作为会话警告显示，
+   * 别的只记日志。`timeout_ms` 与 `color` 是它终端界面用的，不管。「ctrl+o 查看」只在它的终端界面里有用，去掉。
+   */
+  #notice(key: string, text: string, priority: string): void {
+    const urgent = priority === 'high' || priority === 'immediate';
+    const fields = { key, priority, text };
+    if (!urgent) return this.#log.info('Claude Code notification', fields);
+    this.#log.warn('Claude Code notification', fields);
+    const hint = ' · ctrl+o to see';
+    const message = key === 'stop-hook-error' && text.endsWith(hint) ? text.slice(0, -hint.length) : text;
+    if (message.trim()) this.#emit({ type: 'session.warning', message });
+  }
+
   #warnAutoUnsupported(model: string | null, reason: string | null): void {
     const key = model ?? 'default';
     if (this.#autoWarned.has(key)) return;
@@ -686,6 +722,8 @@ export class ClaudeSession implements AgentSession {
       } else if (message.subtype === 'compact_boundary') {
         // 自动压缩与手动 `/compact` 都发这一条（SDKCompactBoundaryMessage）。
         this.#emit({ type: 'context.compacted', turnId: this.#turn?.id ?? null });
+      } else if (message.subtype === 'notification') {
+        this.#notice(message.key, message.text, message.priority);
       } else if (message.subtype === 'api_retry') {
         const text = DriversClaude.apiRetry({ error: message.error, attempt: message.attempt, max: message.max_retries });
         this.#emit({

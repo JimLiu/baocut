@@ -8,7 +8,7 @@ import type { PermissionResult, SDKAssistantMessageError, SDKMessage } from '@an
 import { createFakeClaude, createFakeClaudeCli, type FakeClaude } from '../testing/fake-claude.ts';
 import type { ClaudeInstall } from './claude-binary.ts';
 import { ClaudeDriver } from './claude-driver.ts';
-import { ClaudeSession, approvalRequest, claudeAnswers, claudeMcpServers, claudePermissionMode, claudeQuestions } from './claude-session.ts';
+import { ClaudeSession, approvalRequest, claudeAnswers, claudeMcpServers, claudeMcpServersDelivery, claudePermissionMode, claudeQuestions } from './claude-session.ts';
 
 /**
  * Claude 会话对着假 Query（`testing/fake-claude.ts`）：不起 claude 进程、不联网、不花额度。
@@ -650,11 +650,22 @@ describe('ClaudeSession：审批', () => {
         baocut: { type: 'http', url: 'http://127.0.0.1:4100/mcp', headers: { Authorization: 'Bearer secret-token' }, timeout: 86_400_000 },
       },
       allowedTools: ['mcp__baocut__*'],
+      // INSTALL 是 2.1.284：早于 stdin 交付，仍走命令行。
+      mcpServersDelivery: 'argv',
     });
     expect(claudeMcpServers(mcpServers)).toEqual(fake.last().options.mcpServers);
     await s.session.close();
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join('\n')).not.toContain('secret-token');
+  });
+});
+
+describe('claudeMcpServersDelivery', () => {
+  it('2.1.326 起与读不出版本时经 stdin 交付，更旧的走命令行', () => {
+    expect(claudeMcpServersDelivery('2.1.326')).toBe('initialize');
+    expect(claudeMcpServersDelivery('2.2.0')).toBe('initialize');
+    expect(claudeMcpServersDelivery(null)).toBe('initialize');
+    expect(claudeMcpServersDelivery('2.1.325')).toBe('argv');
   });
 });
 
@@ -1022,6 +1033,23 @@ describe('ClaudeSession：恢复、错误与退出', () => {
     const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
     await s.completed(turnId);
     expect(s.of('context.compacted')).toEqual([{ type: 'context.compacted', turnId }]);
+  });
+
+  it('系统提示（notification）：high / immediate 作为会话警告，去掉 stop hook 的「ctrl+o」；别的只记日志', async () => {
+    const notification = (key: string, text: string, priority: string, sessionId: string) =>
+      ({ type: 'system', subtype: 'notification', key, text, priority, timeout_ms: 8000, session_id: sessionId, uuid: `u-${key}` }) as unknown as SDKMessage;
+    const fake = createFakeClaude({
+      turn: (t) => {
+        t.emit(notification('code-mode-opt-in', "Code Mode isn't available.", 'medium', t.query.sessionId));
+        t.emit(notification('urgent', 'Something needs attention.', 'immediate', t.query.sessionId));
+        t.emit(notification('stop-hook-error', 'stop hook problem · ctrl+o to see', 'high', t.query.sessionId));
+        t.result();
+      },
+    });
+    const s = track(open(fake));
+    const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+    await s.completed(turnId);
+    expect(s.of('session.warning').map((e) => e.message)).toEqual(['Something needs attention.', 'stop hook problem']);
   });
 
   it('后台任务（background_tasks_changed，整份替换、ambient 不算）还在跑时 canRelease 为 false，跑完了为 true', async () => {
