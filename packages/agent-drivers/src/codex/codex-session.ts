@@ -323,6 +323,9 @@ export class CodexSession implements AgentSession {
     };
     await conn.request('initialize', init);
     conn.notify('initialized');
+    const developerInstructions = options.developerInstructions
+      ? joinInstructions(await configuredDeveloperInstructions(conn, options.cwd, this.#log), options.developerInstructions)
+      : null;
 
     const confined = options.confinement === 'cwd-write-only';
     this.#confined = confined;
@@ -337,7 +340,7 @@ export class CodexSession implements AgentSession {
       cwd: options.cwd,
       ...policy,
       ...(options.model ? { model: options.model } : {}),
-      developerInstructions: options.developerInstructions ?? null,
+      developerInstructions,
       ...(Object.keys(config).length > 0 ? { config } : {}),
     };
     const resumeThreadId = readThreadId(options.resume);
@@ -405,6 +408,8 @@ export class CodexSession implements AgentSession {
       await this.#conn.request('turn/interrupt', { threadId: this.#requireThread(), turnId }, 15_000);
       return { status: 'requested' };
     } catch (error) {
+      // 请求在路上时回合刚好结束（Codex 回「no active turn to interrupt」）：结束通知已经先到，不是没停住。
+      if (this.#activeTurnId !== turnId && turnId === this.#lastCompletedTurnId) return { status: 'not-running' };
       this.#log.warn('Codex interrupt request failed', { error: String(error) });
       return { status: 'unknown' };
     }
@@ -648,6 +653,30 @@ function isDefinitiveSteerRejection(error: unknown): boolean {
   const info = data?.codexErrorInfo;
   if (info && typeof info === 'object' && 'activeTurnNotSteerable' in info) return true;
   return error.message === 'no active turn to steer' || /^expected active turn id `[^`]+` but found `[^`]+`$/.test(error.message);
+}
+
+/**
+ * 用户在 config.toml 里写的 `developer_instructions`：线程的 `developerInstructions` 会顶替它，所以 BaoCut 把它放在自己的指令前面一起交
+ * （做法同 paseo 732b936fb）。读不到（旧版本没有 `config/read`、出错）时为 null。
+ */
+async function configuredDeveloperInstructions(conn: CodexRpcConnection, cwd: string, log: Logger): Promise<string | null> {
+  try {
+    const res = await conn.request<{ config?: { developer_instructions?: unknown } | null }>('config/read', { cwd }, 10_000);
+    const value = res?.config?.developer_instructions;
+    return typeof value === 'string' ? value : null;
+  } catch (error) {
+    log.debug('Could not read the Codex config', { error: String(error) });
+    return null;
+  }
+}
+
+/** 几段指令去掉首尾空白、丢掉空的，用空行连起来；都空时为 null。 */
+export function joinInstructions(...parts: Array<string | null | undefined>): string | null {
+  const text = parts
+    .map((part) => part?.trim())
+    .filter((part): part is string => !!part)
+    .join('\n\n');
+  return text || null;
 }
 
 function readThreadId(handle: AgentPersistenceHandle | null): string | null {

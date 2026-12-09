@@ -152,12 +152,23 @@ function handleRequest(message: Message): void {
       return;
     }
     case 'turn/interrupt':
+      if (scenario.interrupt === 'finished-first') {
+        if (turn && !turn.done) complete('completed');
+        send({ id, error: { code: -32600, message: 'no active turn to interrupt' } });
+        return;
+      }
       send({ id, result: {} });
       if (turn && !turn.done) complete('interrupted');
       return;
+    case 'config/read':
+      if (scenario.configDeveloperInstructions === undefined) break;
+      send({ id, result: { config: { developer_instructions: scenario.configDeveloperInstructions }, origins: {}, layers: null } });
+      return;
     default:
       send({ id, error: { code: -32601, message: `假 codex 不支持 ${message.method}` } });
+      return;
   }
+  send({ id, error: { code: -32601, message: `假 codex 不支持 ${message.method}` } });
 }
 
 async function runTurn(turnId: string): Promise<void> {

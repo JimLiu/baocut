@@ -116,6 +116,31 @@ describe('CodexSession（假 codex）', () => {
     expect(fake.requests('turn/interrupt')).toHaveLength(0);
   });
 
+  it('中断与回合结束赛跑（Codex 回 no active turn to interrupt）：not-running，不是没停住', async () => {
+    const { session, events, completed } = await start({ turn: { status: 'hang' }, interrupt: 'finished-first' });
+    const { turnId } = await session.startTurn({ text: 'hi' }, { accessMode: 'ask', model: null, effort: null });
+    await until(() => events.some((e) => e.type === 'turn.started' && e.turnId === turnId));
+    expect(await session.interrupt(turnId)).toEqual({ status: 'not-running' });
+    expect(await completed(turnId)).toMatchObject({ outcome: 'completed' });
+  });
+
+  it('config.toml 的 developer_instructions 放在 BaoCut 的指令前面一起交（线程的会顶替配置里的）', async () => {
+    fake.scenario({ configDeveloperInstructions: '  Always answer in French.\n' });
+    const withConfig = await driver.createSession({ cwd, accessMode: 'ask', model: null, effort: null, resume: null, developerInstructions: 'Use BaoCut tools.' });
+    open.push(withConfig);
+    expect(lastParams('thread/start').developerInstructions).toBe('Always answer in French.\n\nUse BaoCut tools.');
+    expect(lastParams('config/read')).toEqual({ cwd });
+
+    // 旧版本没有 config/read：只交 BaoCut 的；BaoCut 没有指令时不读配置，也不顶替它。
+    fake.scenario({ configDeveloperInstructions: undefined });
+    open.push(await driver.createSession({ cwd, accessMode: 'ask', model: null, effort: null, resume: null, developerInstructions: 'Use BaoCut tools.' }));
+    expect(lastParams('thread/start').developerInstructions).toBe('Use BaoCut tools.');
+    const reads = fake.requests('config/read').length;
+    open.push(await driver.createSession({ cwd, accessMode: 'ask', model: null, effort: null, resume: null }));
+    expect(lastParams('thread/start').developerInstructions).toBeNull();
+    expect(fake.requests('config/read')).toHaveLength(reads);
+  });
+
   it('图片按 localImage 给路径，文字在前；只有图片时不发空文字', async () => {
     const { session, completed } = await start();
     expect(session.capabilities).toMatchObject({ images: true, steer: true });

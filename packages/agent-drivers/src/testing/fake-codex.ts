@@ -66,6 +66,10 @@ export interface FakeCodexScenario {
   steer: 'accept' | 'no-active-turn' | 'unsupported' | 'error';
   /** 本机的线程（导入外部会话）：`thread/list` 按给的顺序、每页 2 条；`thread/read` 与 `thread/items/list` 回它们的记录。 */
   threads?: FakeCodexThread[];
+  /** `config/read` 回的 `developer_instructions`（用户写在 config.toml 里的）；不给时回 -32601，同没有这个方法的旧版本。 */
+  configDeveloperInstructions?: string;
+  /** `turn/interrupt`：`finished-first` 先把回合以 completed 结束、再回 -32600 `no active turn to interrupt`（中断与回合结束赛跑）。默认接受。 */
+  interrupt?: 'accept' | 'finished-first';
 }
 
 export interface FakeCodexThread {
