@@ -125,7 +125,7 @@ import {
 } from './job-recovery.ts';
 import { libraryVoice, localLibraryVoice, transcribeGlossaries, type JobLibrary } from './job-library.ts';
 import { silentLog, type JobsLogger } from './jobs-logger.ts';
-import { localImageResources, localMusicResources, localTranscribeResources } from './resource-profiles.ts';
+import { localEngineTranscribeResources, localImageResources, localMusicResources, localTranscribeResources } from './resource-profiles.ts';
 import {
   ResourceExceedsCapacity,
   ResourceScheduler,
@@ -1519,6 +1519,10 @@ export class JobManager {
       return { ...base, ...localMusicResources(record.bundleId, this.#catalog.musicPeak(record.bundleId)) };
     }
     const localModel = executor.transcriber || (executor.generator && record.kind === 'synthesizeSpeech');
+    if (executor.transcriber && record.providerId === 'local' && record.bundleId && executor.workerFootprint && this.#catalog.definition(record.bundleId)?.transcription) {
+      // audio.cpp 的识别（Cohere Transcribe 2）每次一个引擎进程：按登记的峰值计入这一步，不挂 Model Worker 的 holder。
+      return { ...base, ...localEngineTranscribeResources(executor.workerFootprint) };
+    }
     if (localModel && record.providerId === 'local' && record.bundleId) {
       // 识别与 candle 的本地合成按提交时算好的常驻量估计；MLX 的本地合成用固定的需求。
       return { ...base, ...localTranscribeResources(record.bundleId, executor.workerFootprint ?? null) };

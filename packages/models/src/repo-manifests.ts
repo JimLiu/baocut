@@ -46,6 +46,13 @@ const LEGACY_PINNED = 'sha256 pinned for the same revision by legacy BaoCut (bao
 const TTS_GGUF_HUB =
   "Sizes and sha256 come from Hugging Face LFS records at this revision and match ModelScope master file metadata; the OmniVoice GGUF was downloaded from ModelScope, rehashed (identical) and synthesized on audio.cpp 0.9.3; full weights of the others were not downloaded";
 
+/**
+ * audio.cpp 的本地识别（Cohere Transcribe 2，Q8 GGUF）：大小与 sha256 取自固定版本的 Hugging Face LFS 记录（audio.cpp 0.9.8 的模型目录
+ * 同一份记录），两个 GGUF 按这个版本下载后重新算过，一致，并在 audio.cpp 0.9.8 上转写过。
+ */
+const ASR_GGUF_HUB =
+  "Sizes and sha256 come from Hugging Face LFS records at this revision; both GGUFs were downloaded at this revision, rehashed (identical) and transcribed with audio.cpp 0.9.8";
+
 /** 本地识别：sha256 取自旧版的固定清单；大小与哈希已和本机装好的同一版本逐个核对。 */
 const ASR_PINNED_LOCAL =
   'sha256 pinned for the same revision by legacy BaoCut (baocut-app, catalog.rs in bcut-models); sizes and hashes checked one by one against a local install of the same revision';
@@ -519,6 +526,23 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     files: [{ path: 'Fish-Audio-S2-Pro-GGUF/fish-audio-s2-pro-q8_0.gguf', size: 6317915552, sha256: '4f051347079cfb61f9ef2996f67057229e486fefce31374721b5690940dfc34a' }],
     estimatedBytes: 6317915552,
     provenance: TTS_GGUF_HUB,
+  },
+  // ---- audio.cpp 的本地识别（transcribe-audio-cpp-bundles.ts）：同一个上游仓库，各登记在兄弟目录名下 ----
+  {
+    repo: 'audio-cpp/audio.cpp-gguf-cohere-transcribe-2-nano',
+    sourceRepo: 'audio-cpp/audio.cpp-gguf',
+    revision: '445cb2157d72040b54cff1809424bd072fa9707b',
+    files: [{ path: 'Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-nano-q8_0.gguf', size: 544394400, sha256: 'c2df7d2113cb12d230e04153ffc3610284f69d5eeb7b7f9735492ce5ef039fbe' }],
+    estimatedBytes: 544394400,
+    provenance: ASR_GGUF_HUB,
+  },
+  {
+    repo: 'audio-cpp/audio.cpp-gguf-cohere-transcribe-2',
+    sourceRepo: 'audio-cpp/audio.cpp-gguf',
+    revision: '445cb2157d72040b54cff1809424bd072fa9707b',
+    files: [{ path: 'Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-q8_0.gguf', size: 2365879904, sha256: 'a06f3d11426cc7bc380d056bb97f6e66dc6d34a0a0bbbca5b0426612ca5c03c4' }],
+    estimatedBytes: 2365879904,
+    provenance: ASR_GGUF_HUB,
   },
   // ---- 本地人声分离（bundle-registry.ts 的 htdemucs-ft@mlx）----
   {

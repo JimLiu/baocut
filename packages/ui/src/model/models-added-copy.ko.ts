@@ -77,6 +77,7 @@ export const ko: ModelsAddedMessages = {
   },
   idle: {
     recognize: '전사에는 계속 BaoCut 자체 인식 모델을 써요. audio.cpp의 인식은 더 느리고 화자 구분이 없어요',
+    'recognize-builtin': '로컬 음성 인식 모델에 이미 내장돼 있어 바로 다운로드할 수 있어요. 다른 정밀도는 아직 추가할 수 없어요',
     'separate-slow': '가장 깔끔하게 분리하지만 훨씬 느리고 라이선스도 불분명해요. 우선 Mel-Band RoFormer를 쓰세요',
     'separate-stems': '6개 트랙으로 나눠요. 번역 더빙에는 보컬과 배경 두 트랙만 필요하니 HTDemucs를 쓰세요',
     'separate-speakers': '여러 사람의 말소리를 나누는 모델로, 보컬과 배경 분리가 아니에요. BaoCut에서는 아직 쓰지 않아요',

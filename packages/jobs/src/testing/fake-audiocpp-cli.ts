@@ -6,6 +6,10 @@
  * - `--task sep`（audio.cpp 的人声与背景分离）：读 `--audio`（只收 44.1 kHz 立体声 32 位浮点 WAV，与真引擎一样不重采样），
  *   每一轨写成输入乘一个系数的 32 位浮点 WAV（`htdemucs`：人声 1、鼓 / 贝斯 / 其他各 0.1；别的族：人声 1、伴奏 0.25；人声比背景响，模型检查能过），
  *   追加一行 `{ pid, kind: 'sep', args }` 到记录。控制里的 `sepSkip`（不写这一轨）、`sepFail`（以错误退出）、`sepHang`（挂起）。
+ * - `--task asr`（Cohere Transcribe 2 的本地转写）：读 `--audio`（只收 16 kHz 单声道 16 位 WAV），全文写进 `--text-out`（与真引擎
+ *   一样开头多一个换行），词写进 `--words-out`（`[{start_sample, end_sample, word, confidence: 0}]`）。控制里的 `asrText`（全文，
+ *   默认 `Hello world.`）、`asrWords`（`[词, 起点样本, 终点样本]`；不给时按空格切全文、均分输入的长度）、`asrFail`、`asrHang`；
+ *   全文为空时与真引擎一样不写词文件。追加一行 `{ pid, kind: 'asr', args }` 到记录。
  * - 别的调用：失败（这里不跑别的任务）。
  */
 import fs from 'node:fs';
@@ -15,19 +19,24 @@ interface Control {
   sepSkip?: string;
   sepFail?: string;
   sepHang?: boolean;
+  asrText?: string;
+  asrWords?: Array<[string, number, number]>;
+  asrFail?: string;
+  asrHang?: boolean;
 }
 
 const args = process.argv.slice(2);
 if (args.includes('--version')) {
-  fs.writeSync(1, 'audio.cpp 0.9.3\n');
+  fs.writeSync(1, 'audio.cpp 0.9.8\ngit: fake\nbuild: Release, fake\nbackends: cpu,metal\n');
   process.exit(0);
 }
 const flag = (name: string): string | null => {
   const i = args.indexOf(name);
   return i === -1 ? null : (args[i + 1] ?? null);
 };
-if (flag('--task') !== 'sep') {
-  fs.writeSync(2, 'fake audiocpp_cli only runs --task sep\n');
+const task = flag('--task');
+if (task !== 'sep' && task !== 'asr') {
+  fs.writeSync(2, 'fake audiocpp_cli only runs --task sep and --task asr\n');
   process.exit(2);
 }
 
@@ -39,19 +48,25 @@ const control = (): Control => {
   }
 };
 const recordFile = process.env.FAKE_AUDIOCPP_RECORD;
-if (recordFile) fs.appendFileSync(recordFile, JSON.stringify({ pid: process.pid, kind: 'sep', args }) + '\n');
+if (recordFile) fs.appendFileSync(recordFile, JSON.stringify({ pid: process.pid, kind: task, args }) + '\n');
 const options = control();
-if (options.sepFail) {
+if (task === 'asr') {
+  if (options.asrFail) {
+    fs.writeSync(2, `error: ${options.asrFail}\n`);
+    process.exit(3);
+  }
+  if (options.asrHang) setInterval(() => {}, 1000);
+  else transcribe();
+} else if (options.sepFail) {
   fs.writeSync(2, `error: ${options.sepFail}\n`);
   process.exit(3);
-}
-if (options.sepHang) {
+} else if (options.sepHang) {
   setInterval(() => {}, 1000);
 } else {
   separate();
 }
 
-function separate(): void {
+function readWav(): { fmt: { channels: number; rate: number; bits: number } | null; data: Buffer | null } {
   const input = fs.readFileSync(flag('--audio')!);
   let offset = 12;
   let fmt: { channels: number; rate: number; bits: number } | null = null;
@@ -66,6 +81,31 @@ function separate(): void {
     }
     offset += 8 + size + (size % 2);
   }
+  return { fmt, data };
+}
+
+function transcribe(): void {
+  const { fmt, data } = readWav();
+  if (!fmt || !data || fmt.rate !== 16_000 || fmt.channels !== 1 || fmt.bits !== 16) {
+    fs.writeSync(2, `error: input must be 16 kHz mono 16-bit WAV, got ${JSON.stringify(fmt)}\n`);
+    process.exit(2);
+  }
+  const samples = data.length / 2;
+  const text = options.asrText ?? 'Hello world.';
+  fs.writeFileSync(flag('--text-out')!, `\n${text}\n`);
+  if (text.trim()) {
+    const parts = text.trim().split(/\s+/);
+    const words = options.asrWords ?? parts.map((w, i) => [w, Math.floor((samples * i) / parts.length), Math.floor((samples * (i + 1)) / parts.length)]);
+    fs.writeFileSync(
+      flag('--words-out')!,
+      JSON.stringify(words.map(([word, start, end]) => ({ start_sample: start, end_sample: end, word, confidence: 0 }))),
+    );
+  }
+  fs.writeSync(1, `family=${flag('--family')}\ntask=asr\nmode=offline\ntext_output=${text}\n`);
+}
+
+function separate(): void {
+  const { fmt, data } = readWav();
   if (!fmt || !data || fmt.rate !== 44_100 || fmt.channels !== 2 || fmt.bits !== 32) {
     fs.writeSync(2, `error: input must be 44.1 kHz stereo float32 WAV, got ${JSON.stringify(fmt)}\n`);
     process.exit(2);

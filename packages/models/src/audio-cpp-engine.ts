@@ -9,9 +9,11 @@ import type { ComponentRelease, ComponentReleaseAsset } from './bundle-registry.
  * 核对、解开）。`BAOCUT_AUDIOCPP_CLI` 指向自己构建的 `audiocpp_cli` 时只用它，`audiocpp_server` 取同目录的。
  *
  * 发布物：上游 GitHub Releases（https://github.com/0xShug0/audio.cpp/releases）每个版本按平台出一个压缩包，可执行文件在包的根目录，
- * Linux 包旁边还有 `libggml*.so`，Windows 包旁边有 MSVC 运行库 DLL，所以只解开根目录的普通文件（`archive.skip` 里的同包工具不解开）。
+ * Linux 包旁边还有 `libggml*.so`，Windows 包旁边有 MSVC 运行库 DLL（0.9.8 起还有 `ggml*.dll`），所以只解开根目录的普通文件
+ * （`archive.skip` 里的同包工具不解开）。
  * 各平台选：
- * - macOS（arm64、x64）：`metal` 包，静态链接，只依赖系统框架。
+ * - macOS：arm64 用 `metal` 包，x64 用 `cpu` 包（上游 0.9.8 起 Intel Mac 的包按实际改标 CPU；上游 PR 1507 在 0.9.7 上复现过，标 Metal 的 x64 包没有编进 Metal）；都是静态链接，
+ *   只依赖系统框架。
  * - Windows x64、Linux x64：`vulkan-portable` 包（非 portable 的包按 GitHub 构建机的 CPU 开了 AVX-512，别的机器可能崩溃）；Windows 的
  *   `cpu` 安装包与 Linux 的 CPU 构建用 `cpu-portable` 包。CUDA 包连运行库要 0.8–1.1 GB，不用：Windows 的 `cuda` 安装包同样带
  *   `vulkan-portable`，NVIDIA 显卡经 Vulkan 加速。Vulkan 包启动时要系统里有 Vulkan 加载器（显卡驱动带的 `vulkan-1.dll`、
@@ -19,7 +21,7 @@ import type { ComponentRelease, ComponentReleaseAsset } from './bundle-registry.
  * - Linux arm64、Windows arm64：上游没有发布，这样的主机上本地合成与音乐不可用，只能自己构建后用 `BAOCUT_AUDIOCPP_CLI` 指定。
  *
  * 不随引擎分发：`model_specs/`（模型包的 GGUF 自带规格）、eSpeak-ng 与 MeCab（引擎运行时按需 `dlopen`，这里用到的模型族都不需要）。
- * 大小与 sha256 取自 2026-10-28 上游 Releases API 给出的 `digest`；macOS arm64 的包在本机下载后重新算过，一致。
+ * 大小与 sha256 取自 2026-12-08 上游 Releases API 给出的 `digest`；macOS arm64 的包在本机下载后重新算过，一致。
  * 许可：上游 `LICENSE` 是 Apache-2.0（Copyright 2026 ShugoAI LLC），静态链接的第三方组件见 `THIRD_PARTY_NOTICES.md` 与随应用分发的
  * `packages/models/licenses/audio.cpp.txt`。模型权重的许可另算，见 `speech-bundles.ts`、`music-bundles.ts`。
  */
@@ -27,7 +29,7 @@ import type { ComponentRelease, ComponentReleaseAsset } from './bundle-registry.
 /** 引擎所在的目录名（`<resources>/bin/audiocpp/`、`<cargo target>/audiocpp/`），也是镜像路径里的名字。 */
 export const AUDIO_CPP_TOOL = 'audiocpp';
 
-/** 命令行引擎的名字（不带 `.exe`）：音乐每个任务一个进程。 */
+/** 命令行引擎的名字（不带 `.exe`）：音乐、分离与转写每个任务一个进程。 */
 export const AUDIO_CPP_COMMAND = 'audiocpp_cli';
 
 /** 常驻服务的名字（不带 `.exe`）：语音合成每个模型包一个进程。 */
@@ -56,39 +58,39 @@ function windows(fileName: string, size: number, sha256: string): ComponentRelea
 /** 内置引擎的版本与各平台的压缩包。平台键是 `<platform>-<arch>`，CPU 构建另加 `-cpu`（`audioCppAssetKey`）。 */
 export const AUDIO_CPP_RELEASE: ComponentRelease = {
   name: AUDIO_CPP_TOOL,
-  version: '0.9.3',
+  version: '0.9.8',
   // 上游的标签带 `v`，版本号（`--version` 打印的）不带。
   urlTemplate: 'https://github.com/0xShug0/audio.cpp/releases/download/v{version}/{file}',
   assets: {
     'darwin-arm64': posix(
-      'audio-v0.9.3-bin-macos-arm64-metal.tar.gz',
-      34847832,
-      '70a84c2b61ce5ef99547a12affab9b0d40daf08666baf7da4f940d5c7b722819',
+      'audio-v0.9.8-bin-macos-arm64-metal.tar.gz',
+      44993254,
+      '1382a6e0f0127e252b6fd2a9ceb1c7456d631b302b2c99ce7e1ef4183bb4b371',
     ),
     'darwin-x64': posix(
-      'audio-v0.9.3-bin-macos-x64-metal.tar.gz',
-      36812821,
-      '81238e3957bbf840d15094c34262fa93609caa0233c3dccc1e0f64fb47f5e51b',
+      'audio-v0.9.8-bin-macos-x64-cpu.tar.gz',
+      47568140,
+      '0f8e924d1732ce98642d780fb650067e4868eaff859dac513349f12daad16c7a',
     ),
     'linux-x64': posix(
-      'audio-v0.9.3-bin-ubuntu-x64-vulkan-portable.tar.gz',
-      77051422,
-      '10ac6b5cb72bc9266e5a600407dbcc2a3eaf87139a3e01c064bf3035d11f81b8',
+      'audio-v0.9.8-bin-ubuntu-x64-vulkan-portable.tar.gz',
+      91554076,
+      '0c37d0bb525408def9835421974c522d40f0e89c3f19f664e030391b8680d735',
     ),
     'linux-x64-cpu': posix(
-      'audio-v0.9.3-bin-ubuntu-x64-cpu-portable.tar.gz',
-      63289061,
-      '02156f7a7bd9924902cec26be35087d3806c7e348be344b1ec28cac0c1af3929',
+      'audio-v0.9.8-bin-ubuntu-x64-cpu-portable.tar.gz',
+      77739307,
+      '40e5535ba091ddb4f9e7daaa9ea46eea95d7c6b05b1f70634e34770d080a0bca',
     ),
     'win32-x64': windows(
-      'audio-v0.9.3-bin-windows-x64-vulkan-portable.zip',
-      82088153,
-      '51f8d8ce6cc7789bc9dc3d15f35e05f143aaf2ce1cbecc525a4104bcdde82a42',
+      'audio-v0.9.8-bin-windows-x64-vulkan-portable.zip',
+      57820788,
+      '555af5f016e8bd7a00ec1f5d804f641fe48b52e757e9273b7eecebf3a43c35d4',
     ),
     'win32-x64-cpu': windows(
-      'audio-v0.9.3-bin-windows-x64-cpu-portable.zip',
-      30409504,
-      'f5fa4662b7ec323dbe31d37e224e46159b064836a9005da384551a5248771eeb',
+      'audio-v0.9.8-bin-windows-x64-cpu-portable.zip',
+      40509614,
+      '4dde346d0000d354b86f774dc6220f06f2fde572dea4e55e254dfb47c61e5b1f',
     ),
   },
 };
@@ -113,7 +115,7 @@ const SERVER_BACKEND_ORDER = ['metal', 'cuda', 'vulkan', 'hip'];
 
 /**
  * 合成服务（`audiocpp_server`）用哪个后端：`--version` 的 `backends:` 行列出构建编进去的后端（如 `cpu,metal`），取
- * `SERVER_BACKEND_ORDER` 里第一个有的，都没有时 `cpu`。服务不给后端时默认 `cuda`，不带 CUDA 的构建（macOS 的 Metal 包、
+ * `SERVER_BACKEND_ORDER` 里第一个有的，都没有时 `cpu`。服务不给后端时默认 `cuda`，不带 CUDA 的构建（macOS 的 Metal 包与 CPU 包、
  * Windows 与 Linux 的 Vulkan 包和 CPU 包）起不来，所以总要给；读不出 `backends:` 行时也给 `cpu`。
  */
 export function audioCppServerBackend(versionOutput: string): string {

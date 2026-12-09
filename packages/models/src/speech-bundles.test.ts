@@ -72,10 +72,10 @@ describe('本地语音合成模型包的登记', () => {
       .flatMap((family) => family.packages)
       .find((candidate) => candidate.repo === 'audio-cpp/audio.cpp-gguf' && candidate.files.some((file) => file.path === bundle.speech!.engine.file));
     expect(pkg, bundle.bundleId).toBeDefined();
-    expect(source.revision).toBe(pkg!.revision);
+    // 目录取上游此刻的提交；内置的包可以钉在更早的提交上，文件必须逐个相同。
     expect(repoManifestFor(source.repo, source.revision)).toMatchObject({
       sourceRepo: pkg!.repo,
-      revision: pkg!.revision,
+      revision: source.revision,
       files: pkg!.files,
       estimatedBytes: pkg!.files.reduce((sum, file) => sum + file.size, 0),
     });

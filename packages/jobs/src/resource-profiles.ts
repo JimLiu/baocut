@@ -120,6 +120,21 @@ export function localTranscribeResources(
 }
 
 /**
+ * audio.cpp 的本地转写（Cohere Transcribe 2）：每次转写起一个引擎进程、不常驻，与本地音乐生成一样没有 holder，引擎的峰值
+ * （`ModelCatalog.workerFootprint`，即登记的 `transcription.peakBytes`）直接计入这一步，不另加 Model Worker 的 1 GiB 余量：
+ * Apple Silicon 计 GPU 内存（进程自己的内存另计 1 GiB），别的平台计内存。
+ */
+export function localEngineTranscribeResources(peak: WorkerFootprint): { demand: ResourceDemand } {
+  return {
+    demand: {
+      ...LOCAL_TRANSCRIBE_DEMAND,
+      cpuThreads: MODEL_WORKER_DEMAND.cpuThreads,
+      ...(peak.pool === 'memory' ? { memory: peak.bytes } : { gpuMemory: peak.bytes, memory: MODEL_WORKER_DEMAND.memory }),
+    },
+  };
+}
+
+/**
  * 本地分离（翻译配音的分离一步）：这一步自己的量，加上（还没有进程时）分离模型包的 Model Worker，按它加载后的常驻量
  * （`ModelCatalog.workerWeightBytes`，已按文件的两倍算）估计；内置的分离模型包是 MLX 的，常驻量计在 GPU 内存。不知道用哪个
  * 模型包时（旧的冻结参数）只算这一步自己的。

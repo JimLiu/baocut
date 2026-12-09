@@ -403,7 +403,8 @@ interface ModelFiles {
     | 'qwen-image' | 'htdemucs-ft' | 'kandinsky-image-sr'
     | 'qwen3-tts' | 'indextts2' | 'indextts2.5' | 'voxcpm2' | 'omnivoice' | 'fish-s2-pro'   // 语音合成（§4.4），只由 audio.cpp 引擎读
     | 'embeddinggemma2-litert' | 'litertlm-runtime'   // 文本嵌入（§4.5）
-    | 'yue2';                         // 音乐生成（§4.4），只由 audio.cpp 引擎读
+    | 'yue2'                          // 音乐生成（§4.4），只由 audio.cpp 引擎读
+    | 'cohere-transcribe-2';          // 本地转写（§4.4「本地转写」），只由 audio.cpp 引擎读
   revision: string;                   // 上游仓库的 revision
   dir: string;                        // 绝对路径
   files: Array<{ path: string; sha256: string; byteLength: number }>;   // 相对 dir
@@ -419,6 +420,7 @@ interface ModelFiles {
 | `whisper-coreml` | 必需（`silero-vad`） | 必需（`whisper-tokenizer`） | 可选 | 可选（`pyannote-segmentation`） |
 | `whisper-ggml` | 必需（`silero-vad`） | 不得有（词表在 GGML 文件里） | 可选 | 可选（`pyannote-segmentation`） |
 | `moss-transcribe-diarize` | 不得有（自分段） | 不得有 | 可选 | 不得有（自己区分说话人） |
+| `cohere-transcribe-2` | 不得有 | 不得有 | 不得有 | 不得有（不交给 Worker，只有 `asr`，§4.4「本地转写」） |
 
 缺必需组件是 `MODEL_UNSUPPORTED`（`details: { component, reason: 'missing-component' }`），多了不该有的是 `reason: 'unexpected-component'`，组件的 family 不对是 `reason: 'unknown-family'`。Runtime 登记的模型包可以把共用的组件（对齐器、说话人模型）标为可选：安装与修复照样下载它，缺它时模型包仍算装好，交给 Worker 的 `components` 里略去它。`segmentation` 与 `speaker` 也可以来自识别模型包登记的「说话人区分」模型包：那个模型包装好时 Runtime 把它的两个组件加进交给 Worker 的 `components`，没装好时都不加（架构设计 §6.3）。Core ML 的模型是目录（`.mlmodelc`）：清单与 `files` 必须逐个列出目录里的全部文件（大小照样逐个校验），Worker 把目录整体交给框架、不扫描它；`files` 里这个目录下一个文件都没有时是 `MODEL_NOT_INSTALLED`（`details: { component, file: '<目录>/', reason: 'not-listed' }`）。`coreml` 后端的设备是 `ane`（编码器与解码器跑在神经网络引擎上，mel 在 CPU 与 GPU 上），别的设备是 `MODEL_UNSUPPORTED`（`reason: 'unsupported-device'`）；VAD 跑在 MLX 上，没有 Metal 设备时后端不可用。`candle` 后端读与 MLX 相同的仓库（MLX 的仿射量化权重加载时反量化，CPU 上算 f32，CUDA 上算权重的半精度；`qwen-image` 逐层用到时才反量化，CUDA 上算 bf16），设备是 `cpu` 或 `cuda`；`cuda` 要求 Worker 在 §2.1 报告了它，否则与别的设备一样是 `MODEL_UNSUPPORTED`（`reason: 'unsupported-device'`）。Silero VAD 在 `candle` 上总跑在 CPU 上。`ggml` 后端用 whisper.cpp 按量化原样加载 `whisper-ggml` 的 `asr`：要有一个 `.bin`（单文件 GGML 权重），没列出是 `MODEL_NOT_INSTALLED`（`details: { component: 'asr', file: '*.bin', reason: 'not-listed' }`）；VAD 与对齐器借 `candle` 的、跑在 CPU 上，所以 `ggml` 只在同时编进 `candle` 的构建里有。设备是 `cpu`、`cuda`、`vulkan` 或 `metal`；GPU 设备要求 Worker 在 §2.1 把它报成首选设备（同时编进两个 GPU 后端、选中 CUDA 的 Worker 不收 `vulkan`），别的设备是 `MODEL_UNSUPPORTED`（`reason: 'unsupported-device'`）。`cpu` 模型包不提交 GPU 计算。Intel Mac 的 Metal Worker 启动线程前自动设置 `GGML_METAL_CONCURRENCY_DISABLE=1`（同一 PID 重新执行），规避当前 ggml 并发调度在 AMD 独显上的计算错误，不改变协议或设备标签。`whisper-coreml` 的 `asr` 要有 `MelSpectrogram.mlmodelc/`、`AudioEncoder.mlmodelc/`、`TextDecoder.mlmodelc/` 与 `generation_config.json`，有 `TextDecoderContextPrefill.mlmodelc/`（large-v3-turbo）就用它预填前缀；`tokenizer` 要有 `tokenizer.json`。`whisper-mlx`（`mlx` 后端，设备 `metal`）的 `asr` 是 mlx-community 的 fp16 转换：要有 `config.json`（OpenAI 原版的结构字段 `n_mels`、`n_audio_*`、`n_text_*`、`n_vocab`）与 `.safetensors` 权重；配置的结构对不上（例如不是 30 秒窗、文本上下文短于 224）是 `MODEL_UNSUPPORTED`（`details: { component: 'asr', file: 'config.json', reason: 'unsupported-config' }`），在读权重之前报；`tokenizer` 要有 `tokenizer.json` 与 `generation_config.json`（Core ML 的 `generation_config.json` 在 `asr` 里，MLX 的转换仓库没有它，取分词器仓库里的同一份）。`htdemucs-ft` 的 `separator` 要有 `htdemucs_ft.safetensors` 与 `htdemucs_ft_config.json`（fp16 权重加载后升成 f32，常驻约为文件的两倍；`candle` 在 CPU 与 CUDA 上都按 f32 算，不用半精度）。几个模型包用到同一个仓库版本时共用一个仓库目录，删除时按引用保留（架构设计 §6.3）。
 
@@ -468,9 +470,9 @@ interface ModelFiles {
 
 ### 4.4 audio.cpp 引擎：音乐生成、人声分离与语音合成
 
-`audio-cpp` backend 的模型包**不交给 Model Worker**，由随应用内置的 audio.cpp 引擎（上游 [0xShug0/audio.cpp](https://github.com/0xShug0/audio.cpp)）执行：音乐生成（`generateMusic`，架构设计 §6.1）与添加的人声分离模型包（`separateAudio`）每次起一个命令行进程 `audiocpp_cli`，语音合成（`synthesizeSpeech`）每个用到的模型包一个常驻服务进程 `audiocpp_server`。两者是同一份构建，直接读模型包目录里的 GGUF，没有 `model.load` 与 `job.cancel`。模型包只有权重：安装、清单与校验照 §4.1–4.2（`.bcut-manifest.json`、只下载清单列出的文件）。
+`audio-cpp` backend 的模型包**不交给 Model Worker**，由随应用内置的 audio.cpp 引擎（上游 [0xShug0/audio.cpp](https://github.com/0xShug0/audio.cpp)）执行：音乐生成（`generateMusic`，架构设计 §6.1）、添加的人声分离模型包（`separateAudio`）与 Cohere Transcribe 2 的本地转写（`transcribe`，见下「本地转写」）每次起一个命令行进程 `audiocpp_cli`，语音合成（`synthesizeSpeech`）每个用到的模型包一个常驻服务进程 `audiocpp_server`。两者是同一份构建，直接读模型包目录里的 GGUF，没有 `model.load` 与 `job.cancel`。模型包只有权重：安装、清单与校验照 §4.1–4.2（`.bcut-manifest.json`、只下载清单列出的文件）。
 
-**引擎**。随应用分发，不另外下载，也不是受管外部工具：上游预编译包的版本、各平台的文件名、大小与 sha256 登记在 `@baocut/models` 的 `audio-cpp-engine.ts`（目前 0.9.3），打包时取目标平台的包、核对后原样放进 `<resources>/bin/audiocpp/`（`audiocpp_cli`、`audiocpp_server`、上游 `LICENSE`，Windows 另有 MSVC 运行库 DLL）。各平台：macOS arm64 / x64 是 Metal 版（静态链接，只依赖系统框架）；Windows x64 与 Linux x64 是 Vulkan portable 版，Windows 的 `cpu` 安装包与 Linux 的 CPU 构建用 CPU portable 版。Vulkan 版启动时要系统里有 Vulkan 加载器（显卡驱动带的 `vulkan-1.dll` / `libvulkan.so.1`），没有时进程起不来。Linux arm64 与 Windows arm64 上游没有发布。开发时引擎在 cargo 产物目录的 `audiocpp/`，由 `npm run build:audiocpp` 按同一份登记下载、核对、解开（`npm run setup` 包含它）。
+**引擎**。随应用分发，不另外下载，也不是受管外部工具：上游预编译包的版本、各平台的文件名、大小与 sha256 登记在 `@baocut/models` 的 `audio-cpp-engine.ts`（目前 0.9.8），打包时取目标平台的包、核对后原样放进 `<resources>/bin/audiocpp/`（`audiocpp_cli`、`audiocpp_server`、上游 `LICENSE`，Windows 另有 MSVC 运行库与 `ggml*.dll`）。各平台：macOS arm64 是 Metal 版，macOS x64 是 CPU 版（上游 0.9.8 起 Intel Mac 的包按实际标为 CPU：上游 PR 1507 在 0.9.7 上复现过，标 Metal 的 x64 包没有编进 Metal），都静态链接、只依赖系统框架；Windows x64 与 Linux x64 是 Vulkan portable 版，Windows 的 `cpu` 安装包与 Linux 的 CPU 构建用 CPU portable 版。Vulkan 版启动时要系统里有 Vulkan 加载器（显卡驱动带的 `vulkan-1.dll` / `libvulkan.so.1`），没有时进程起不来。Linux arm64 与 Windows arm64 上游没有发布。开发时引擎在 cargo 产物目录的 `audiocpp/`，由 `npm run build:audiocpp` 按同一份登记下载、核对、解开（`npm run setup` 包含它）。
 
 可执行文件每个任务重新找：环境变量 `BAOCUT_AUDIOCPP_CLI` 给了就只用它（文件不存在算找不到；服务取同目录的 `audiocpp_server`），否则是内置的目录；不找 `PATH`。找不到时，装好的 `audio-cpp` 模型包是 `error` / `unsupported`（说明是 `engineMissing` 的文案：这台主机没有引擎的构建，或安装不完整），任务以 `unavailable`（`MODEL_LOAD_FAILED`，`details.reason: 'unsupported'`，`details.bundleId`）失败。Runtime 的自检（`runtime --self-check`）报告两个可执行文件解析到哪里，`--probe` 时各跑一次 `--version`，退出码须为 0。`--version` 的第一行是 `audio.cpp <版本>`（自己构建的是 `audio.cpp dev`），另有一行 `backends: <逗号分隔>` 列出编进去的后端。
 
@@ -528,6 +530,27 @@ audiocpp_cli --task gen --family yue2 --model <模型包目录> --threads <n>
 **结果**。读不了输入是 `input-unreadable`，找不到引擎或进程起不来是 `unavailable`，非零退出是 `crashed`，退出码 0 却缺登记的某一轨是 `protocol`；合成两路失败是 `output-unwritable`。结果的 `audio` 取人声 WAV 的头，`stats` 是解码、分离与合成两路各自的毫秒数；`workerVersion` 记为 `audiocpp_cli@<可执行文件名>`。引擎不报告进度。
 
 **资源**。没有常驻进程与 holder：引擎进程只在分离这一步里活着，按模型包登记的估计峰值（两族都是 3 GiB）计入这一步（Apple Silicon 计 GPU 内存，别的平台计内存），另加这一步自己的内存与 staging；架构设计 §7.7。引擎整段读入、各轨整段写出，峰值随素材时长增长：同一台 M4 Metal 上 640 秒输入实测 HTDemucs 2.7 GB、Mel-Band RoFormer 2.4 GB，10 秒输入约 0.46 GB；更长的素材会超过估计。
+
+#### 本地转写
+
+Cohere Transcribe 2 的两只内置模型包（`cohere-transcribe-2-nano@audio-cpp-q8`、`cohere-transcribe-2@audio-cpp-q8`）是 `transcribe` 能力、`backend: 'audio-cpp'`，只有一个 `asr` 组件（family `cohere-transcribe-2`：上游 `audio-cpp/audio.cpp-gguf` 的 `Cohere-Transcribe-2-GGUF/` 里的一个 Q8 GGUF，清单钉住 revision），定义带 `transcription`（引擎的模型族 `cohere_asr2`、GGUF 相对组件目录的路径、估计峰值）。它交出与 Worker 识别同一份 `baocut.asr-result/v1`（§6）；视频的转写、节点代别人执行的文件转写与模型检查（§4.3）都按模型包分派（`routeLocalTranscribe`），不分来源。所有平台都列出这两只，主机没有内置引擎时是 `error` / `unsupported`。每次转写：
+
+1. ffmpeg 把输入的第 `track` 条音轨（请求了 range 时只取这一段）解成 16 kHz 单声道 16 位 WAV，放在 staging 的 `audio-cpp/` 里。没有这条音轨时结果是 `no-audio-track`，解不了是 `input-unreadable`，解出的不足 0.05 秒是 `no-speech`；比请求的 range 短 0.05 秒以上记 `range-clamped`；
+2. 起一个 `audiocpp_cli`，`cwd` 是 `audio-cpp/`，取消与失败的报法同音乐生成：
+
+   ```text
+   audiocpp_cli --task asr --family cohere_asr2 --model <组件目录>/<GGUF>
+     --backend <metal | cuda | vulkan | cpu> --threads <n> --audio <解出的 WAV>
+     --words-out <audio-cpp/words.json> --text-out <audio-cpp/text.txt>
+     [--language <主语言子标签>]
+   ```
+
+   `--backend` 总是给：引擎对这一族的缺省是 CPU，所以与合成服务一样按 `--version` 的 `backends:` 行选（`BAOCUT_AUDIOCPP_BACKEND` 给了时用它）。断言了语言时给 `--language`（BCP 47 标签的主语言子标签），否则由模型自己识别。引擎按 35 秒切块识别，全文写进 `--text-out`（开头可能多一个空行），词写进 `--words-out`：`[{ start_sample, end_sample, word, confidence }]`，样本按 16 kHz 计，`confidence` 总是 0。没说话时不写词文件，全文为空；
+3. 词与全文合并（`reconcileWords`）：引擎的词是分词片段（中文按字，前面可能带空格），会丢掉标点与少数字。Runtime 把全文切成字母、数字与记号组成的单元（NFKC、小写后比较），与词按顺序对齐：对上的单元取引擎的时间，`timingQuality: 'provider'`；全文里有、词里没有的单元按字符长度在前后两个词之间插值，标 `estimated`；标点并到前一个单元（开头的并到后一个）。再按停顿、句末与段长分段（与在线 Provider 同一套规则，`buildAsrResult`），时间加回 range 的起点，然后删掉 `audio-cpp/`。
+
+**结果**。断言了语言时 `language` 就是它；否则引擎不报告语言，Runtime 只按文字本身分得清的几种猜（汉字、假名、谚文、阿拉伯文、希腊文与越南语特有的字母），猜到时 `source: 'detected'`、`confidence: null`，猜不出（拉丁字母的几种语言）是 `unknown`。不区分说话人：`speakers` 为空，请求了说话人区分时带 `diarization-unavailable`；不收识别提示（提交时记 `hint-ignored`）。`provenance` 的 `backend` 是 `audio-cpp`，`device` 是选的后端，`workerVersion` 是 `audiocpp_cli@<--version 的版本>`（读不出时用文件名），与 `expectedWorkerVersion` 不同时以 `version-changed` 失败。找不到引擎或进程起不来是 `unavailable`，非零退出是 `crashed`，词文件的形状不对是 `protocol`。引擎不报告进度：识别这一阶段只有开始与结束；没有检查点，取消就结束进程。
+
+**资源**。同音乐生成：没有常驻进程与 holder，按模型包登记的估计峰值（Nano 2 GiB、2B 4 GiB）计入这一步，不另加 Model Worker 的余量（Apple Silicon 计 GPU 内存，进程自己的内存另计 1 GiB；别的平台计内存）。2026-12-08 在 M4（Metal）上实测：20 分钟的输入 Nano 峰值 1.3 GB、用时约 27 秒，2B 峰值 3.3 GB、约 56 秒；引擎按块推理，峰值几乎不随时长增长；Metal 与 CPU 的输出相同。
 
 #### 语音合成
 

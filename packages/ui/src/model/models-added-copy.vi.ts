@@ -77,6 +77,7 @@ export const vi: ModelsAddedMessages = {
   },
   idle: {
     recognize: 'Phiên âm vẫn dùng mô hình nhận dạng riêng của BaoCut: nhận dạng trên audio.cpp chậm hơn và không phân biệt người nói',
+    'recognize-builtin': 'Đã có sẵn trong các mô hình nhận dạng giọng nói cục bộ; hãy tải xuống ở đó. Chưa thể thêm các độ chính xác khác',
     'separate-slow': 'Tách sạch nhất nhưng chậm hơn nhiều và giấy phép chưa rõ; tạm thời hãy dùng Mel-Band RoFormer',
     'separate-stems': 'Tách âm thanh thành 6 rãnh; lồng tiếng chỉ cần giọng và nền, nên hãy dùng HTDemucs',
     'separate-speakers': 'Tách giọng nói của nhiều người, không phải tách giọng khỏi nền; BaoCut chưa dùng đến',

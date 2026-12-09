@@ -77,6 +77,7 @@ export const zhHans: ModelsAddedMessages = {
   },
   idle: {
     recognize: '转录照旧用 BaoCut 自己的识别模型：audio.cpp 上的识别更慢，也没有说话人区分',
+    'recognize-builtin': '已内置在本地语音识别模型里，直接下载即可；别的精度暂时不能添加',
     'separate-slow': '分得最干净，但慢得多，许可也不明；先用 Mel-Band RoFormer',
     'separate-stems': '拆成 6 轨；翻译配音只要人声与背景两轨，用 HTDemucs',
     'separate-speakers': '把几个人的说话声拆开，不是人声与背景分离；BaoCut 还没有用到',

@@ -231,6 +231,7 @@ export const ja: ModelsMessages = {
   packageAdded: (bundleId) => `追加済み：${bundleId}`,
   idleReasons: {
     recognize: '文字起こしには引き続き BaoCut 独自の認識モデルを使います。audio.cpp での認識は遅く、話者の区別もありません',
+    'recognize-builtin': 'ローカルの音声認識モデルに内蔵済みです。そこからダウンロードしてください。ほかの精度はまだ追加できません',
     'separate-slow': '最もきれいに分離できますが、かなり遅く、ライセンスも不明です。まずは Mel-Band RoFormer を使ってください',
     'separate-stems': '6 トラックに分けます。翻訳吹き替えに必要なのはボーカルと背景の 2 トラックなので、HTDemucs を使ってください',
     'separate-speakers': '複数の人の話し声を分けるもので、ボーカルと背景の分離ではありません。BaoCut ではまだ使っていません',

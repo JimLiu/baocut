@@ -31,10 +31,14 @@ describe('audio.cpp 模型目录', () => {
       'music-request',
       'other',
       'recognize',
+      'recognize-builtin',
       'separate-slow',
       'separate-speakers',
       'separate-stems',
     ]);
+    // 有内置识别模型包的族（Cohere Transcribe 2）另有一句：在本地语音识别里下载，别的精度不单独添加。
+    expect(idleReason(catalogFamily('cohere_asr2')!)).toBe('recognize-builtin');
+    expect(idleReason(catalogFamily('cohere_asr')!)).toBe('recognize');
     expect(idleReason(catalogFamily('bs_roformer')!)).toBe('separate-slow');
     expect(idleReason(catalogFamily('htdemucs_6stems')!)).toBe('separate-stems');
     expect(idleReason(catalogFamily('mossformer2')!)).toBe('separate-speakers');
@@ -56,14 +60,15 @@ describe('audio.cpp 模型目录', () => {
   });
 
   // ModelScope 只给 master，按内置清单的 sha256 核对；内置清单落后于目录（重新生成时取的上游提交）就装不上（#144）。
-  it('内置的包与目录同一个上游提交：仓库、版本一致，目录列的文件（连同配件）在内置清单里大小与 sha256 都一样', () => {
+  // 目录按上游仓库此刻的提交取记录；内置的包可以钉在更早的提交上，只要文件逐个相同（换提交会让已装的模型包对不上版本、要重新核对）。
+  it('内置的包与目录同一个上游仓库：目录列的文件（连同配件）在内置清单里路径、大小与 sha256 都一样', () => {
     for (const [pkgId, bundleId] of Object.entries(BUILTIN_PACKAGES)) {
       const family = packageFamily(pkgId)!;
       const pkg = family.packages.find((p) => p.id === pkgId)!;
       const [source] = Object.values(BUNDLES.find((b) => b.bundleId === bundleId)!.components);
       const manifest = repoManifestFor(source!.repo, source!.revision);
       expect(manifest, `${bundleId}（${source!.repo}@${source!.revision}）`).not.toBeNull();
-      expect({ repo: manifest!.sourceRepo ?? manifest!.repo, revision: manifest!.revision }, pkgId).toEqual({ repo: pkg.repo, revision: pkg.revision });
+      expect(manifest!.sourceRepo ?? manifest!.repo, pkgId).toBe(pkg.repo);
       const builtin = new Map(manifest!.files.map((f) => [f.path, f]));
       for (const file of [pkg, ...partsOf(family, pkg)].flatMap((p) => p.files)) {
         expect(builtin.get(file.path), `${pkgId}: ${file.path}`).toEqual(file);

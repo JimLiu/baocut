@@ -15,6 +15,7 @@ import { EMBEDDING_BUNDLES } from './embedding-bundles.ts';
 import { IMAGE_BUNDLES } from './image-bundles.ts';
 import { MUSIC_BUNDLES } from './music-bundles.ts';
 import { SPEECH_BUNDLES } from './speech-bundles.ts';
+import { AUDIO_CPP_TRANSCRIBE_BUNDLES } from './transcribe-audio-cpp-bundles.ts';
 import { UPSCALE_BUNDLES } from './upscale-bundles.ts';
 import type { BundleComponent, ModelFamily } from './worker-contract.ts';
 
@@ -124,6 +125,11 @@ export interface BundleDefinition {
    * 不经 Model Worker，每次分离起一个引擎进程（架构设计 §6.3）。内置的 HTDemucs-FT 走 Model Worker，没有这一项。
    */
   separation?: SeparationBundleProfile;
+  /**
+   * audio.cpp 的识别模型包（`capability: 'transcribe'`、`backend: 'audio-cpp'`，Cohere Transcribe 2）怎么跑：不经 Model Worker，
+   * 每次转写起一个引擎进程（`LocalAudioCppTranscriber`）。别的识别模型包走 Model Worker，没有这一项。
+   */
+  transcription?: TranscriptionBundleProfile;
   /** `embed` 模型包的特性：本机 embedding Provider 据此定向量配置与身份（EmbeddingGemma 2 检索集成方案 v0.1 §4.2、§5）。 */
   embedding?: EmbeddingBundleProfile;
   /**
@@ -148,6 +154,19 @@ export interface SeparationBundleProfile {
    * 引擎进程的峰值内存（字节，按十分钟的输入实测后取整留余量）：资源调度按它计这一次分离（没有常驻进程，不占 holder）。
    * 引擎把整段音频与每一轨都放在内存里，输入更长时还会再涨。
    */
+  peakBytes: number;
+}
+
+/**
+ * audio.cpp 识别模型包的跑法（`BundleDefinition.transcription`）：引擎读 16 kHz 单声道 WAV，按 35 秒切块识别，词时间写进
+ * `--words-out`、全文写进 `--text-out`（Model Worker 协议规范 §4.4「本地转写」）。
+ */
+export interface TranscriptionBundleProfile {
+  /** audio.cpp 的模型族（`--family`）。 */
+  family: string;
+  /** 交给引擎的 GGUF（`--model`），相对 `asr` 组件的目录。 */
+  file: string;
+  /** 引擎进程的峰值内存（字节，实测后取整留余量）：资源调度按它计这一次转写（没有常驻进程）。 */
   peakBytes: number;
 }
 
@@ -774,6 +793,8 @@ export const BUNDLES: readonly BundleDefinition[] = [
     license: WHISPER_TURBO_GGML_LICENSE,
     diarization: SPEAKER_DIARIZATION_CANDLE_BUNDLE,
   },
+  // audio.cpp 的识别（Cohere Transcribe 2）：排在别的识别模型包之后，不改变没有装好的模型包时默认的那一个。
+  ...AUDIO_CPP_TRANSCRIBE_BUNDLES,
   ...SPEECH_BUNDLES,
   ...IMAGE_BUNDLES,
   ...UPSCALE_BUNDLES,

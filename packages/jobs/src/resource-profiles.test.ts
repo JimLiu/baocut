@@ -2,13 +2,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResourceCapacity, ResourcePriority } from '@baocut/protocol';
-import { EMBEDDING_VISION_OVERHEAD_BYTES, EMBEDDING_WORKER_OVERHEAD_BYTES, IMAGE_BUNDLES, ModelCatalog, requiredSources, weightBytes, type WorkerFootprint } from '@baocut/models';
+import { COHERE_TRANSCRIBE_2_BUNDLE, EMBEDDING_VISION_OVERHEAD_BYTES, EMBEDDING_WORKER_OVERHEAD_BYTES, IMAGE_BUNDLES, ModelCatalog, requiredSources, weightBytes, type WorkerFootprint } from '@baocut/models';
 import { unifiedGpuEstimate } from './machine-capacity.ts';
 import {
   MODEL_WORKER_DEMAND,
   defaultReserves,
   localImageResources,
   localTranscribeResources,
+  localEngineTranscribeResources,
+  LOCAL_TRANSCRIBE_DEMAND,
   modelWorkerDemand,
   modelWorkerHolder,
 } from './resource-profiles.ts';
@@ -35,7 +37,11 @@ function admitted(
     sources: { memory: 'system', gpuMemory: unified ? 'unified-estimate' : 'unknown', cpuThreads: 'system', scratchDisk: 'unknown' },
   };
   const scheduler = new ResourceScheduler({ capacity: { current: () => capacity }, reserves: defaultReserves });
-  return scheduler.check({ owner: 'job', label: 'model', priority, ...localTranscribeResources(bundleId, footprint) }) === null;
+  // audio.cpp 的识别模型包（Cohere Transcribe 2）按峰值计入这一步、不挂 holder，与 JobManager 相同。
+  const resources = bundleId.endsWith('@audio-cpp-q8') && bundleId.startsWith('cohere-') && footprint
+    ? localEngineTranscribeResources(footprint)
+    : localTranscribeResources(bundleId, footprint);
+  return scheduler.check({ owner: 'job', label: 'model', priority, ...resources }) === null;
 }
 
 const noModels = path.join(os.tmpdir(), 'baocut-no-such-models-dir');
@@ -68,7 +74,11 @@ describe('Model Worker 的需求', () => {
         const footprint = await catalog.workerFootprint(def.bundleId);
         const demand = localTranscribeResources(def.bundleId, footprint).holder.demand;
         // 识别与已有转写的说话人区分（单独加载「说话人区分」模型包）都按必需组件的权重估计。
-        if (def.capability === 'transcribe' || def.capability === 'diarize') {
+        if (def.transcription) {
+          // audio.cpp 的识别（Cohere Transcribe 2）不经 Model Worker：按登记的实测峰值，没有常驻的权重。
+          expect(footprint, def.bundleId).toEqual({ bytes: def.transcription.peakBytes, pool: 'gpuMemory' });
+          expect(await catalog.workerWeightBytes(def.bundleId), def.bundleId).toBeNull();
+        } else if (def.capability === 'transcribe' || def.capability === 'diarize') {
           expect(footprint, def.bundleId).toEqual({ bytes: weightBytes(requiredSources(def)), pool: 'gpuMemory' });
           expect(await catalog.workerWeightBytes(def.bundleId), def.bundleId).toBe(footprint!.bytes);
           expect(demand.gpuMemory, def.bundleId).toBeGreaterThanOrEqual(MODEL_WORKER_DEMAND.gpuMemory!);
@@ -112,6 +122,11 @@ describe('Model Worker 的需求', () => {
       ] as const) {
         expect(admitted(bundleId, await catalog.workerFootprint(bundleId), 8 * GiB, 'interactive'), bundleId).toBe(fits);
       }
+      // Cohere Transcribe 2（2B）：峰值 4 GiB 直接计入这一步，没有 holder，也不另加 Model Worker 的 1 GiB。
+      const cohere = await catalog.workerFootprint(COHERE_TRANSCRIBE_2_BUNDLE);
+      expect(localEngineTranscribeResources(cohere!)).toEqual({
+        demand: { scratchDisk: LOCAL_TRANSCRIBE_DEMAND.scratchDisk, cpuThreads: 2, gpuMemory: 4 * GiB, memory: 1 * GiB },
+      });
       const large = await catalog.workerFootprint('qwen3-asr-1.7b@mlx-8bit');
       expect(localTranscribeResources('qwen3-asr-1.7b@mlx-8bit', large).holder.demand.gpuMemory).toBeGreaterThan(3.2 * GiB);
     },

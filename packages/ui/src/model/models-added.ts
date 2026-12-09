@@ -86,6 +86,8 @@ export function idleText(family: Pick<AudioCppAddableFamily, 'idle' | 'tasks'>):
   switch (family.idle) {
     case 'recognize':
       return M.idle.recognize;
+    case 'recognize-builtin':
+      return M.idle['recognize-builtin'];
     case 'separate-slow':
     case 'separate-stems':
     case 'separate-speakers':

@@ -6,6 +6,7 @@ import { findBundledTool, findBundledToolDir } from '@baocut/process-host';
 import {
   JobManager,
   LocalAudioCppSeparator,
+  LocalAudioCppTranscriber,
   LocalEmbeddingProvider,
   LocalMusicProvider,
   LocalSpeechProvider,
@@ -20,6 +21,7 @@ import {
   localDubSeparator,
   separateAudioPipeline,
   routeLocalSeparation,
+  routeLocalTranscribe,
   resolveSpeechWorkerCommand,
   ffprobeMediaProbe,
   transcodePipeline,
@@ -328,6 +330,19 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
       log,
     }),
   );
+  // 本机转写（§6.6）：audio.cpp 的识别模型包（Cohere Transcribe 2）每次转写起一个引擎进程（与分离相同），别的经 Model Worker；
+  // 按模型包分派。视频的转写、节点代别人执行的转写与模型包检查都经它。
+  const localTranscriber = routeLocalTranscribe(
+    provider,
+    new LocalAudioCppTranscriber({
+      catalog,
+      engine: audioCppEngine,
+      env: options.env,
+      ffmpeg: options.ffmpeg,
+      backend: process.env[AUDIO_CPP_BACKEND_ENV] || null,
+      log,
+    }),
+  );
   // 翻译配音与分轨共用的执行者。内置的 HTDemucs-FT 经 Model Worker，总能出四轨；audio.cpp 的按模型族的背景是不是鼓、贝斯与其他。
   const localSeparator = async (bundleId: string) => {
     const family = catalog.definition(bundleId)?.separation;
@@ -366,7 +381,7 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
     sources: [
       new LocalProviderSource({
         catalog,
-        transcriber: provider,
+        transcriber: localTranscriber,
         speech,
         image: provider.imageGenerator(),
         music,
@@ -608,6 +623,7 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
   const installs = new ModelInstallService({
     catalog,
     provider,
+    transcriber: localTranscriber,
     speech,
     music,
     separator,

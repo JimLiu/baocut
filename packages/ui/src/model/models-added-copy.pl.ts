@@ -85,6 +85,7 @@ export const pl: ModelsAddedMessages = {
   },
   idle: {
     recognize: 'Transkrypcja nadal korzysta z własnych modeli rozpoznawania BaoCut: rozpoznawanie w audio.cpp jest wolniejsze i nie rozróżnia mówców',
+    'recognize-builtin': 'Już wbudowany wśród lokalnych modeli rozpoznawania mowy – pobierz go stamtąd. Innych precyzji nie można jeszcze dodać',
     'separate-slow': 'Rozdziela najczyściej, ale jest znacznie wolniejszy, a licencja jest niejasna; na razie użyj Mel-Band RoFormer',
     'separate-stems': 'Dzieli dźwięk na 6 ścieżek; lektor potrzebuje tylko głosu i tła, więc użyj HTDemucs',
     'separate-speakers': 'Rozdziela głosy kilku osób, a nie głos od tła; BaoCut jeszcze tego nie używa',

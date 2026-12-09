@@ -263,6 +263,7 @@ const en = {
   packageAdded: (bundleId: string) => `added: ${bundleId}`,
   idleReasons: {
     recognize: "Transcription keeps using BaoCut's own recognition models: recognition on audio.cpp is slower and has no speaker labels",
+    'recognize-builtin': "Already built in: download it with the local speech recognition models. Other precisions can't be added yet",
     'separate-slow': 'Separates most cleanly but is much slower, and its license is unclear; use Mel-Band RoFormer for now',
     'separate-stems': 'Splits audio into 6 stems; voice-overs only need vocals and background, so use HTDemucs',
     'separate-speakers': "Separates several people's voices, not vocals from background; BaoCut doesn't use this yet",

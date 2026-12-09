@@ -77,6 +77,7 @@ export const tr: ModelsAddedMessages = {
   },
   idle: {
     recognize: 'Döküm almak için BaoCut’ın kendi tanıma modelleri kullanılmaya devam eder: audio.cpp üzerinde tanıma daha yavaştır ve konuşmacı etiketi yoktur',
+    'recognize-builtin': 'Yerel konuşma tanıma modellerinde zaten yerleşik; oradan indirin. Diğer hassasiyetler henüz eklenemez',
     'separate-slow': 'En temiz ayırır ama çok daha yavaştır ve lisansı belirsizdir; şimdilik Mel-Band RoFormer kullanın',
     'separate-stems': 'Sesi 6 parçaya ayırır; dublaj yalnızca ses ve arka plan ister, bu yüzden HTDemucs kullanın',
     'separate-speakers': 'Birkaç kişinin konuşmasını ayırır, sesi arka plandan ayırmaz; BaoCut bunu henüz kullanmıyor',

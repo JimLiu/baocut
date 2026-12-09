@@ -97,6 +97,7 @@ export const nl: ModelsMessages = {
   packageAdded: (bundleId) => `toegevoegd: ${bundleId}`,
   idleReasons: {
     recognize: 'Transcriptie blijft de eigen herkenningsmodellen van BaoCut gebruiken: herkenning met audio.cpp is trager en heeft geen sprekerlabels',
+    'recognize-builtin': 'Al ingebouwd bij de lokale spraakherkenningsmodellen; download het daar. Andere precisies kunnen nog niet worden toegevoegd',
     'separate-slow': 'Scheidt het schoonst, maar is veel trager en de licentie is onduidelijk; gebruik voorlopig Mel-Band RoFormer',
     'separate-stems': 'Splitst audio in 6 sporen; nasynchroniseren heeft alleen stem en achtergrond nodig, dus gebruik HTDemucs',
     'separate-speakers': 'Scheidt de stemmen van meerdere mensen, niet stem van achtergrond; BaoCut gebruikt dit nog niet',

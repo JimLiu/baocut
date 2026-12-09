@@ -103,6 +103,7 @@ export const es: ModelsMessages = {
   packageAdded: (bundleId) => `añadido: ${bundleId}`,
   idleReasons: {
     recognize: 'La transcripción sigue usando los modelos de reconocimiento propios de BaoCut: el reconocimiento en audio.cpp es más lento y no tiene etiquetas de hablante',
+    'recognize-builtin': 'Ya viene integrado entre los modelos locales de reconocimiento de voz; descárgalo allí. Otras precisiones aún no se pueden añadir',
     'separate-slow': 'Separa con la mayor limpieza, pero es mucho más lento y su licencia no está clara; usa Mel-Band RoFormer por ahora',
     'separate-stems': 'Divide el audio en 6 pistas; el doblaje solo necesita voz y fondo, así que usa HTDemucs',
     'separate-speakers': 'Separa las voces de varias personas, no la voz del fondo; BaoCut aún no lo usa',

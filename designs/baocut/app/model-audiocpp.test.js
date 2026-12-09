@@ -26,6 +26,7 @@ test('分组与原因：识别、分离、其余任务各有一句', () => {
   assert.equal(A.groupOf(asr), 'idle');
   assert.match(A.idleReason(asr), /识别模型/);
   C.families.filter((f) => f.cap === 'asr').forEach((f) => assert.equal(A.groupOf(f), 'idle', f.f));
+  assert.match(A.idleReason(fam('cohere_asr2')), /已内置/);
   const other = C.families.find((f) => f.cap === 'other' && f.tasks.length);
   assert.match(A.idleReason(other), /还没有用到/);
 });

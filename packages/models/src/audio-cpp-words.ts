@@ -1,0 +1,204 @@
+import type { ChunkTranscript } from './asr-assembly.ts';
+import { estimateWords, isHanIdeograph } from './word-timing.ts';
+
+/**
+ * audio.cpp 本地转写（Cohere Transcribe 2，`audiocpp_cli --task asr`）的词：引擎的 `--words-out` 与正文（`--text-out`）对不齐，
+ * 这里把两者合成交给 `buildAsrResult` 的词（Model Worker 协议规范 §4.4「本地转写」）。
+ *
+ * 2026-12-08 在 0.9.8 上实测：英文的词带标点与大小写，与正文逐词一致；中文的词是分词器的片段（「 今」带前导空格，「我们」两个字
+ * 一片），正文里的标点与对齐表认不出的字（「疗」「频剪辑」「翻译」「熟」）没有词。所以以正文为准：
+ *
+ * - 正文按字符排成一列，只看字母、数字与附加符号（不计大小写与兼容写法），引擎的词按顺序在其中向后找（找不到的词丢掉）；
+ * - 找到的词用引擎的时间（`provider`），文字取正文里那一段，后面贴着的标点并进去；
+ * - 正文里没有词的那几段（漏掉的字）按字符长度插进前后两个词之间的空隙，标 `estimated`；空隙太短（每字不到 40 毫秒）时连同
+ *   前一个词一起重新插值；
+ * - 一个词跨了空格（引擎把一串词并成一个）时也按字符长度拆开，标 `estimated`。
+ *
+ * 一个词也对不上时返回空列表：整段文本按字符长度插值（`buildAsrResult` 的「只有文本」）。
+ */
+
+/** 引擎的一个词，时间是秒。 */
+export interface AudioCppWord {
+  start: number;
+  end: number;
+  text: string;
+}
+
+type OutWord = NonNullable<ChunkTranscript['words']>[number];
+
+/** 往后找一个词时最多看这么多个字符：漏掉的字不会连着这么多。 */
+const SEARCH_WINDOW = 64;
+/** 插值时每个字至少要的秒数；空隙比这短时连同前一个词一起插值。 */
+const MIN_SEC_PER_CHAR = 0.04;
+/** 正文开头或结尾漏掉的字没有前后两个词夹着：按每字这么多秒往外估。 */
+const EDGE_SEC_PER_CHAR = 0.2;
+
+const KEPT = /[\p{L}\p{N}\p{M}']/u;
+
+/**
+ * 读引擎的 `--words-out`：`[{start_sample, end_sample, word, confidence}]`，样本数按输入的采样率换成秒。置信度总是 0（引擎没有），
+ * 不用。形状不对时 null。
+ */
+export function parseAudioCppWords(value: unknown, sampleRate: number): AudioCppWord[] | null {
+  if (!Array.isArray(value) || !(sampleRate > 0)) return null;
+  const words: AudioCppWord[] = [];
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) return null;
+    const w = item as Record<string, unknown>;
+    if (typeof w.word !== 'string' || typeof w.start_sample !== 'number' || typeof w.end_sample !== 'number') return null;
+    if (!Number.isFinite(w.start_sample) || !Number.isFinite(w.end_sample)) return null;
+    words.push({ start: w.start_sample / sampleRate, end: w.end_sample / sampleRate, text: w.word });
+  }
+  return words;
+}
+
+interface Unit {
+  /** 在「只看字母数字」的那一列里的起止（不含止）。 */
+  k0: number;
+  k1: number;
+  /** 引擎的时间；漏掉的字是 null。 */
+  time: { start: number; end: number } | null;
+  /** 在正文字符里的起止（不含止），贴上标点之后的。 */
+  c0: number;
+  c1: number;
+}
+
+/**
+ * 以正文为准合并引擎的词（见文件头）。`language` 是断言或猜出的语言（日、韩等按词典分词插值），`durationSec` 是这一块的长度。
+ */
+export function reconcileWords(
+  text: string,
+  words: readonly AudioCppWord[],
+  language: string | null,
+  durationSec: number,
+): OutWord[] {
+  const chars = Array.from(text);
+  const kept: number[] = [];
+  chars.forEach((char, index) => {
+    if (KEPT.test(char)) kept.push(index);
+  });
+  const stream = kept.map((index) => fold(chars[index]!));
+
+  // 1. 引擎的词按顺序在正文里向后找。
+  const matched: Unit[] = [];
+  let cursor = 0;
+  for (const word of words) {
+    const needle = Array.from(word.text).filter((char) => KEPT.test(char)).map(fold);
+    if (needle.length === 0 || !(word.end >= word.start)) continue;
+    const at = find(stream, needle, cursor, Math.min(stream.length, cursor + SEARCH_WINDOW + needle.length));
+    if (at < 0) continue;
+    matched.push({ k0: at, k1: at + needle.length, time: { start: word.start, end: word.end }, c0: 0, c1: 0 });
+    cursor = at + needle.length;
+  }
+  if (matched.length === 0) return [];
+
+  // 2. 中间与两头没有词的字成段。
+  const units: Unit[] = [];
+  let next = 0;
+  for (const unit of matched) {
+    if (unit.k0 > next) units.push({ k0: next, k1: unit.k0, time: null, c0: 0, c1: 0 });
+    units.push(unit);
+    next = unit.k1;
+  }
+  if (next < stream.length) units.push({ k0: next, k1: stream.length, time: null, c0: 0, c1: 0 });
+
+  // 3. 每段在正文里的范围：后面贴着的标点并进前一段，前面贴着的（空格之后的引号、括号）并进后一段。
+  for (const unit of units) {
+    unit.c0 = kept[unit.k0]!;
+    unit.c1 = kept[unit.k1 - 1]! + 1;
+  }
+  units.forEach((unit, index) => {
+    const limit = units[index + 1]?.c0 ?? chars.length;
+    while (unit.c1 < limit && !KEPT.test(chars[unit.c1]!) && !/\s/u.test(chars[unit.c1]!)) unit.c1++;
+  });
+  units.forEach((unit, index) => {
+    const limit = index > 0 ? units[index - 1]!.c1 : 0;
+    while (unit.c0 > limit && !KEPT.test(chars[unit.c0 - 1]!) && !/\s/u.test(chars[unit.c0 - 1]!)) unit.c0--;
+  });
+  const textOf = (unit: Unit) => chars.slice(unit.c0, unit.c1).join('').trim();
+
+  // 4. 时间：对上的词用引擎的；漏掉的字插进空隙。
+  const out: OutWord[] = [];
+  /** 上一个输出的、用引擎时间的词在 `out` 里的位置与它的段。 */
+  let lastTimed: { index: number; unit: Unit } | null = null;
+  units.forEach((unit, index) => {
+    const body = textOf(unit);
+    if (unit.time) {
+      const { start, end } = unit.time;
+      if (/\s/u.test(body)) {
+        out.push(...estimated(body, language, start, end));
+      } else {
+        out.push({ start, end, text: body });
+        lastTimed = { index: out.length - 1, unit };
+      }
+      return;
+    }
+    const letters = unit.k1 - unit.k0;
+    const before = out.at(-1);
+    const after = units.slice(index + 1).find((u) => u.time)?.time ?? null;
+    let start = before ? before.end : Math.max(0, (after?.start ?? 0) - letters * EDGE_SEC_PER_CHAR);
+    const end = after ? after.start : Math.min(Math.max(durationSec, start), start + letters * EDGE_SEC_PER_CHAR);
+    let gapText = body;
+    if (end - start < letters * MIN_SEC_PER_CHAR && lastTimed && lastTimed.index === out.length - 1) {
+      // 空隙太短：连同前一个词一起按字符长度重新插值。
+      const previous = out.pop()!;
+      start = previous.start;
+      gapText = chars.slice(lastTimed.unit.c0, unit.c1).join('').trim();
+      lastTimed = null;
+    }
+    out.push(...estimated(gapText, language, start, Math.max(start, end)));
+  });
+  return out;
+}
+
+function estimated(text: string, language: string | null, start: number, end: number): OutWord[] {
+  return estimateWords(text, language, start, end).map((w) => ({ start: w.start, end: w.end, text: w.text, estimated: true }));
+}
+
+function fold(char: string): string {
+  return char.normalize('NFKC').toLowerCase();
+}
+
+/** `needle` 在 `stream[from, to)` 里第一次出现的位置；没有时 −1。 */
+function find(stream: readonly string[], needle: readonly string[], from: number, to: number): number {
+  outer: for (let at = from; at + needle.length <= to; at++) {
+    for (let i = 0; i < needle.length; i++) if (stream[at + i] !== needle[i]) continue outer;
+    return at;
+  }
+  return -1;
+}
+
+/**
+ * 按文字猜语言（引擎不报告识别出的语言，Model Worker 协议规范 §4.4）：只认得出文字本身就分得清的几种，且要在 `languages`
+ * 里——假名是日语，谚文是韩语，汉字（没有假名）是中文，阿拉伯字母、希腊字母，带越南语专用字母（ă、đ、ơ、ư）的拉丁字母是
+ * 越南语。别的拉丁字母语言靠文字分不准，返回 null（结果的语言是 `unknown`，与在线的 Cohere 相同）。
+ */
+export function guessTranscriptLanguage(text: string, languages: readonly string[]): string | null {
+  const counts = { kana: 0, hangul: 0, han: 0, arabic: 0, greek: 0, latin: 0, vietnamese: 0, letters: 0 };
+  for (const char of text) {
+    if (!/\p{L}/u.test(char)) continue;
+    counts.letters++;
+    const c = char.codePointAt(0)!;
+    if ((c >= 0x3040 && c <= 0x30ff) || (c >= 0x31f0 && c <= 0x31ff)) counts.kana++;
+    else if ((c >= 0xac00 && c <= 0xd7a3) || (c >= 0x1100 && c <= 0x11ff) || (c >= 0x3130 && c <= 0x318f)) counts.hangul++;
+    else if (isHanIdeograph(char)) counts.han++;
+    else if (/\p{Script=Arabic}/u.test(char)) counts.arabic++;
+    else if (/\p{Script=Greek}/u.test(char)) counts.greek++;
+    else if (/\p{Script=Latin}/u.test(char)) {
+      counts.latin++;
+      // 越南语专用的字母：đ，带角（ơ、ư，分解后是 U+031B）与带短音符的 a（ă），连同叠加的声调。
+      const parts = char.normalize('NFD');
+      if (char === 'đ' || char === 'Đ' || parts.includes('\u031B') || /^[aA]\u0306/u.test(parts)) counts.vietnamese++;
+    }
+  }
+  if (counts.letters === 0) return null;
+  const share = (n: number) => n / counts.letters;
+  let guess: string | null = null;
+  if (counts.kana > 0 && share(counts.kana + counts.han) > 0.5 && share(counts.kana) >= 0.05) guess = 'ja';
+  else if (share(counts.hangul) > 0.5) guess = 'ko';
+  else if (share(counts.han) > 0.5) guess = 'zh';
+  else if (share(counts.arabic) > 0.5) guess = 'ar';
+  else if (share(counts.greek) > 0.5) guess = 'el';
+  else if (share(counts.latin) > 0.5 && counts.vietnamese / counts.latin >= 0.02) guess = 'vi';
+  return guess !== null && languages.includes(guess) ? guess : null;
+}

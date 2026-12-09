@@ -1,4 +1,4 @@
-import type { ImageParameters, LanguageOption, SpeechParameters, TextParameters, TextReply } from '@baocut/models';
+import type { ChunkTranscript, ImageParameters, LanguageOption, SpeechParameters, TextParameters, TextReply } from '@baocut/models';
 import type {
   DeclaredModel,
   ImageFormat,
@@ -57,16 +57,8 @@ export interface ChunkRequest {
 }
 
 /** 一块音频的转写。时间是相对这一块起点的秒。 */
-export interface ChunkTranscript {
-  text: string;
-  segments?: Array<{ start: number; end: number; text: string }>;
-  /** 供应商给出的词级时间。 */
-  words?: Array<{ start: number; end: number; text: string; confidence?: number | null }>;
-  /** 供应商识别出的语言（BCP 47；认不出时 null）。 */
-  language?: string | null;
-  /** 供应商原样报告的用量。 */
-  usage?: unknown;
-}
+/** 一块转写的原样结果：与本地 audio.cpp 转写共用，定义在 `@baocut/models`（`asr-assembly.ts`）。 */
+export type { ChunkTranscript };
 
 export interface TranscribeAdapter {
   /** 写进结果 `provenance.workerVersion` 的版本。 */

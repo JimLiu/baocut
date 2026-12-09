@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MOSS_LANGUAGES, QWEN3_ASR_LANGUAGES, WHISPER_LANGUAGES, transcribeLanguages } from './asr-languages.ts';
+import { COHERE_TRANSCRIBE_LANGUAGES, MOSS_LANGUAGES, QWEN3_ASR_LANGUAGES, WHISPER_LANGUAGES, transcribeLanguages } from './asr-languages.ts';
 import {
   BUNDLES,
   QWEN3_FORCED_ALIGNER,
@@ -83,7 +83,8 @@ describe('本地识别的模型包登记', () => {
   });
 
   it('识别模型包共用可选的对齐器，只有 MOSS 带说话人模型；对齐器与说话人模型各有上游许可', () => {
-    const transcribe = BUNDLES.filter((b) => b.capability === 'transcribe');
+    // audio.cpp 的识别（Cohere Transcribe 2）不经 Model Worker、不用对齐器，另有测试（`transcribe-audio-cpp-bundles.test.ts`）。
+    const transcribe = BUNDLES.filter((b) => b.capability === 'transcribe' && b.backend !== 'audio-cpp');
     // MLX 的 5 个（含不列出的 2 个 Whisper）与 Core ML 的 2 个，加上 candle 的 3 个（同样的组件）与 GGML 的 2 个。
     expect(transcribe).toHaveLength(12);
     for (const def of transcribe) {
@@ -394,6 +395,7 @@ describe('可选组件', () => {
       'whisper-coreml': WHISPER_LANGUAGES,
       'whisper-ggml': WHISPER_LANGUAGES,
       'moss-transcribe-diarize': MOSS_LANGUAGES,
+      'cohere-transcribe-2': COHERE_TRANSCRIBE_LANGUAGES,
     } as const;
     for (const def of registered) {
       const family = def.components.asr!.family as keyof typeof expected;

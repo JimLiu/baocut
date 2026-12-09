@@ -275,6 +275,8 @@ export class LocalProviderSource implements ProviderSource {
     const usable = bundleUsable(status);
     const reason = usable ? undefined : unavailableReasonOf(status);
     const selfSegmenting = def?.components.asr?.family === 'moss-transcribe-diarize';
+    // audio.cpp 的识别（Cohere Transcribe 2）：词时间是模型自己给的，没有识别提示的通道，不区分说话人（转写之后用「识别说话人」）。
+    const audioCpp = def?.transcription !== undefined;
     // 「说话人区分」模型包的必需组件都装好了，转写之后能区分说话人（§6.6）；MOSS 自己区分。
     const pack = def?.diarization ? all.find((s) => s.bundleId === def.diarization) : undefined;
     const packInstalled = pack?.components?.filter((c) => !c.optional).every((c) => c.state === 'installed') ?? false;
@@ -286,11 +288,13 @@ export class LocalProviderSource implements ProviderSource {
       // 对齐器是可选组件：装好了词时间才是对齐出来的；没有时词按字符长度插值，标 `estimated`（§6.6 第 5 步）。自己切段的模型
       // （MOSS）只对齐长于 5 秒的行，其余的行仍是估计，不算原生词时间。
       wordTimestamps:
-        !selfSegmenting && status.components?.some((c) => c.component === 'aligner' && c.state === 'installed') ? 'native' : 'none',
+        audioCpp || (!selfSegmenting && status.components?.some((c) => c.component === 'aligner' && c.state === 'installed'))
+          ? 'native'
+          : 'none',
       // 断言的语言按 `asr` 的模型族把关（Worker 同样的表）；认不出的模型族不限。
       languages: asrLanguagesOf(def),
       // MOSS 没有识别提示的通道：不收提示（Worker 收到也只报 `hint-ignored`）。
-      acceptsHint: !selfSegmenting,
+      acceptsHint: !selfSegmenting && !audioCpp,
       speakers: selfSegmenting ? 'native' : packInstalled ? 'pack' : 'none',
       ...(!selfSegmenting && def?.diarization ? { diarizationPack: def.diarization } : {}),
       cost: 'free-local',

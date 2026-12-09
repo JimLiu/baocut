@@ -16,7 +16,7 @@
 // 没有真实调用过接口（手头没有密钥）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { ProviderFailure } from '@baocut/models';
+import { COHERE_TRANSCRIBE_LANGUAGES, ProviderFailure } from '@baocut/models';
 import type { TranscribeModelInfo } from '@baocut/protocol';
 import { ProvidersHttp as PH } from '@baocut/protocol/messages/providers';
 import {
@@ -39,8 +39,8 @@ export const COHERE_LABEL = 'Cohere';
 const LABEL = COHERE_LABEL;
 const MAX_BYTES = 25_000_000;
 
-/** Transcribe 2 与 Nano 共用的 14 种语言（模型卡的代码表）。 */
-export const COHERE_TRANSCRIBE_LANGUAGES = ['ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh'];
+/** Transcribe 2 与 Nano 共用的 14 种语言（模型卡的代码表，与本地的 audio.cpp 转写同一张表）。 */
+export { COHERE_TRANSCRIBE_LANGUAGES };
 
 function model(modelId: string, label: string, isDefault = false): TranscribeModelInfo {
   return {

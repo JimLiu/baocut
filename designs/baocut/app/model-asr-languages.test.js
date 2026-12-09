@@ -10,6 +10,8 @@ test('ASR reuses the shared catalog and uses actual parameter counts',()=>{
   assert.equal(A.codes('whisper-turbo').length,100);
   assert.equal(A.codes('qwen3-asr-0.6b').length,30);
   assert.equal(A.codes('qwen3-asr-1.7b').length,30);
+  assert.equal(A.codes('cohere-transcribe-2-nano').length,14);
+  assert.equal(A.resolve('cohere-transcribe-2','yue'),'auto');
   const L2=require('./model-languages.js');
   assert.equal(A.codes('moss-transcribe').length,L2.all.length-2,'MOSS 可选整份目录的主语种');
   assert.ok(!A.codes('moss-transcribe').includes('zh-Hant')&&!A.codes('moss-transcribe').includes('pt-PT'));

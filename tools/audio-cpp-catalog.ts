@@ -8,7 +8,8 @@
  * - 每个 GGUF 包的 Hugging Face 仓库：规格写的 `revision`（多是 `main`）解析成提交，按这个提交取每个文件的大小与 sha256。LFS 文件用
  *   下载来源的 LFS 记录；不走 LFS 的小文件（配置、分词表）按这个提交下载下来计算。
  *
- * 只收 `format: gguf`、`huggingface_snapshot` 且不要授权（`gated`）的包；别的包（safetensors 原版、要先登录的仓库）不列。
+ * 只收 `format: gguf`、`huggingface_snapshot` 且不要授权（`gated`）的包；别的包（safetensors 原版、要先登录的仓库）不列。识别等暂时
+ * 不能添加的族不列包，除非内置了其中的包（`BUILTIN_PACKAGES`，读的是现有的模型目录代码）。
  *
  *   node --experimental-strip-types tools/audio-cpp-catalog.ts
  *   node --experimental-strip-types tools/audio-cpp-catalog.ts --cli <audiocpp_cli> --cache <目录>
@@ -23,6 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
+import { BUILTIN_PACKAGES } from '../packages/models/src/audio-cpp-catalog.ts';
 import { AUDIO_CPP_RELEASE, AUDIO_CPP_TOOL } from '../packages/models/src/audio-cpp-engine.ts';
 import { cargoTargetDirs } from '../packages/process-host/src/cargo-target.ts';
 
@@ -225,7 +227,9 @@ async function main(): Promise<void> {
     const request = new Map((spec.options?.request ?? []).map((o) => [o.name, o]));
     const group = groupOf(spec);
     const packages = [];
-    if (group === 'tts' || group === 'music' || group === 'sep') {
+    // 识别与其余任务的族不能添加，包不列；内置了其中的包时（Cohere Transcribe 2）照样列，内置清单按它核对。
+    const builtin = (spec.packages ?? []).some((pkg) => BUILTIN_PACKAGES[pkg.id] !== undefined);
+    if (group === 'tts' || group === 'music' || group === 'sep' || builtin) {
       for (const pkg of spec.packages ?? []) {
         const dl = pkg.download ?? spec.package_defaults?.download ?? {};
         if (pkg.format !== 'gguf' || dl.kind !== 'huggingface_snapshot' || !dl.repo || dl.gated) {

@@ -77,6 +77,7 @@ export const zhHant: ModelsAddedMessages = {
   },
   idle: {
     recognize: '轉錄仍使用 BaoCut 自己的辨識模型：audio.cpp 上的辨識較慢，也沒有說話者區分',
+    'recognize-builtin': '已內建於本機語音辨識模型中，直接下載即可；其他精度暫時無法新增',
     'separate-slow': '分得最乾淨，但慢得多，授權也不明；請先用 Mel-Band RoFormer',
     'separate-stems': '拆成 6 軌；翻譯配音只需要人聲與背景兩軌，請用 HTDemucs',
     'separate-speakers': '把幾個人的說話聲拆開，不是人聲與背景分離；BaoCut 還沒有用到',

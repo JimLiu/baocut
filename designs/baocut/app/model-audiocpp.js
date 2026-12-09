@@ -33,6 +33,8 @@
   };
   /** 「暂时用不上」那一句：为什么这一族在 BaoCut 里还没地方用 */
   function idleReason(fam) {
+    /* 有内置识别模型包的族（Cohere Transcribe 2，2026-12-08 已确认，产品 `recognize-builtin`）：别的精度不单独添加 */
+    if (fam.cap === 'asr' && (fam.pkgs || []).some((p) => p.builtin)) return '已内置在本地语音识别模型里，直接下载即可；别的精度暂时不能添加';
     if (fam.cap === 'asr') return '转录照旧用 BaoCut 自己的识别模型：audio.cpp 上的识别更慢，也没有说话人区分';
     if (fam.f === 'bs_roformer') return '分得最干净，但比实时慢近 4 倍，许可也不明；先用 Mel-Band RoFormer';
     if (fam.f === 'htdemucs_6stems') return '拆成 6 轨；翻译配音只要人声与背景两轨，用 HTDemucs';

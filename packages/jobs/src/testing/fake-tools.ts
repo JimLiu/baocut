@@ -59,7 +59,7 @@ export const FAKE_AUDIOCPP_CLI = fileURLToPath(new URL('./fake-audiocpp-cli.ts',
 
 /** 假 audio.cpp 服务收到的一次启动或一次合成请求（`fake-audiocpp-server.ts` 记下的一行），或命令行引擎的一次分离（`sep`）。 */
 export interface FakeAudioCppRecord {
-  kind: 'start' | 'request' | 'sep';
+  kind: 'start' | 'request' | 'sep' | 'asr';
   pid: number;
   args?: string[];
   config?: { port: number; host: string; models: Array<Record<string, unknown>> } & Record<string, unknown>;
@@ -81,10 +81,21 @@ export interface FakeAudioCppControl {
   sepFail?: string;
   /** 命令行引擎分离时挂起，直到被结束。 */
   sepHang?: boolean;
+  /** 命令行引擎转写的全文（默认 `Hello world.`）；空串时与真引擎一样不写词文件。 */
+  asrText?: string;
+  /** 命令行引擎转写的词：`[词, 起点样本, 终点样本]`；不给时按空格切全文、均分输入的长度。 */
+  asrWords?: Array<[string, number, number]>;
+  /** 命令行引擎转写时以错误退出，这是错误文字。 */
+  asrFail?: string;
+  /** 命令行引擎转写时挂起，直到被结束。 */
+  asrHang?: boolean;
 }
 
 export interface FakeAudioCpp {
-  /** 给 `BAOCUT_AUDIOCPP_CLI` 的路径（`<dir>/audiocpp_cli`）：服务取它同目录的 `audiocpp_server`；命令行引擎本身只认 `--version` 与 `--task sep`。 */
+  /**
+   * 给 `BAOCUT_AUDIOCPP_CLI` 的路径（`<dir>/audiocpp_cli`）：服务取它同目录的 `audiocpp_server`；命令行引擎本身只认 `--version`、
+   * `--task sep` 与 `--task asr`。
+   */
   cli: string;
   /** 改故障控制。 */
   control(value: FakeAudioCppControl): Promise<void>;
@@ -110,7 +121,8 @@ export async function writeFakeAudioCpp(dir: string): Promise<FakeAudioCpp> {
     '',
   ];
   await fs.writeFile(path.join(dir, 'audiocpp_server'), lines.join('\n'), { mode: 0o755 });
-  // 命令行引擎：让 Runtime 找到这个目录（`--version`），并跑 audio.cpp 的人声与背景分离（`--task sep`）；别的调用失败。
+  // 命令行引擎：让 Runtime 找到这个目录（`--version`），并跑 audio.cpp 的人声与背景分离（`--task sep`）与转写（`--task asr`）；
+  // 别的调用失败。
   const cli = path.join(dir, 'audiocpp_cli');
   const cliLines = [
     '#!/bin/sh',

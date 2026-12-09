@@ -72,6 +72,8 @@ export const BUILTIN_PACKAGES: Readonly<Record<string, string>> = {
   omnivoice_q8_0: 'omnivoice@audio-cpp-q8',
   fish_audio_s2_pro_q8_0: 'fish-s2-pro@audio-cpp-q8',
   yue2_main_q8_0: 'yue2-3b@audio-cpp-q8',
+  cohere_transcribe_2_nano_q8_0: 'cohere-transcribe-2-nano@audio-cpp-q8',
+  cohere_transcribe_2_q8_0: 'cohere-transcribe-2@audio-cpp-q8',
 };
 
 /**
@@ -133,7 +135,8 @@ export function partsOf(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPacka
 
 /** 模型族在 BaoCut 里能不能加、为什么不能。 */
 export function idleReason(family: AudioCppCatalogFamily): AudioCppIdleReason | null {
-  if (family.group === 'asr') return 'recognize';
+  // 有内置识别模型包的族（Cohere Transcribe 2）：在本地语音识别里直接下载，别的精度不单独添加。
+  if (family.group === 'asr') return family.packages.some((p) => BUILTIN_PACKAGES[p.id]) ? 'recognize-builtin' : 'recognize';
   if (family.group === 'sep') {
     if (SEP_FAMILIES[family.family]) return null;
     if (family.family === 'bs_roformer') return 'separate-slow';

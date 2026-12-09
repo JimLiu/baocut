@@ -457,8 +457,8 @@ export class ModelCatalog {
   async workerWeightBytes(bundleId: string): Promise<number | null> {
     const def = this.#bundles.get(bundleId);
     if (!def || (def.capability !== 'transcribe' && def.capability !== 'separate' && def.capability !== 'diarize')) return null;
-    // audio.cpp 的分离模型包不经 Model Worker（每次一个引擎进程，峰值见 `separationPeak`）。
-    if (def.separation) return null;
+    // audio.cpp 的分离与识别模型包不经 Model Worker（每次一个引擎进程，峰值见 `separationPeak` 与 `workerFootprint`）。
+    if (def.separation || def.transcription) return null;
     const sources = (await this.#workerComponents(def)).map(([, source]) => source);
     const bytes = weightBytes(sources, this.manifests);
     return bytes !== null && def.capability === 'separate' ? bytes * SEPARATE_LOADED_WEIGHT_FACTOR : bytes;
@@ -470,7 +470,8 @@ export class ModelCatalog {
    * 分离在两种设备上都升成 f32（同 v2），同样按文件的两倍。GGML 的 Whisper 权重按存储字节，VAD 与对齐器在 candle 的 CPU 上按
    * `cpu` 换算，合计在设备不是 `cpu`（`cuda` 或 `vulkan`）时计在 GPU 内存、`cpu` 时计在内存（架构设计 §6.5）。合成模型包是内置 audio.cpp
    * 引擎的常驻服务（`audiocpp_server`）：登记了 `speech.residentBytes` 时用它，否则按 GGUF 的存储字节乘 `SPEECH_LOADED_WEIGHT_FACTOR`
-   * （激活、KV 缓存与解码器的工作区）；池与音乐相同（`musicPeak`）。不知道多大时 null。
+   * （激活、KV 缓存与解码器的工作区）；池与音乐相同（`musicPeak`）。audio.cpp 的识别模型包（Cohere Transcribe 2）每次转写起一个引擎
+   * 进程，用登记的峰值（`transcription.peakBytes`），池同上。不知道多大时 null。
    */
   async workerFootprint(bundleId: string): Promise<WorkerFootprint | null> {
     const def = this.#bundles.get(bundleId);
@@ -485,6 +486,11 @@ export class ModelCatalog {
       const weights = weightBytes(requiredSources(def), this.manifests, this.#platformKey);
       const bytes = def.speech?.residentBytes ?? (weights === null ? null : Math.ceil(weights * SPEECH_LOADED_WEIGHT_FACTOR));
       return bytes === null ? null : { bytes, pool: this.#unifiedMemory() ? 'gpuMemory' : 'memory' };
+    }
+    if (def?.transcription) {
+      // audio.cpp 的识别模型包：每次转写一个引擎进程、不常驻，按登记的峰值计（池与音乐相同，见 `musicPeak`）；JobManager 与模型检查
+      // 把它直接计入这一步（`localEngineTranscribeResources`），不挂 holder。
+      return { bytes: def.transcription.peakBytes, pool: this.#unifiedMemory() ? 'gpuMemory' : 'memory' };
     }
     const local = def?.capability === 'transcribe' || def?.capability === 'separate' || def?.capability === 'diarize';
     if (!def || !local || def.separation) return null;

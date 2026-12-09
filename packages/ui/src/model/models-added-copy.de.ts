@@ -77,6 +77,7 @@ export const de: ModelsAddedMessages = {
   },
   idle: {
     recognize: 'Die Transkription nutzt weiterhin die eigenen Erkennungsmodelle von BaoCut: Die Erkennung mit audio.cpp ist langsamer und ordnet keine Sprecher zu',
+    'recognize-builtin': 'Bereits bei den lokalen Spracherkennungsmodellen integriert – dort herunterladen. Andere Genauigkeiten lassen sich noch nicht hinzufügen',
     'separate-slow': 'Trennt am saubersten, ist aber deutlich langsamer und die Lizenz ist unklar; verwenden Sie vorerst Mel-Band RoFormer',
     'separate-stems': 'Teilt das Audio in 6 Spuren; Vertonungen brauchen nur Stimme und Hintergrund, verwenden Sie daher HTDemucs',
     'separate-speakers': 'Trennt die Stimmen mehrerer Personen, nicht Stimme und Hintergrund; BaoCut nutzt das noch nicht',

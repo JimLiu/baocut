@@ -21,6 +21,7 @@ export {
   type ImageBundleProfile,
   type MusicBundleProfile,
   type SeparationBundleProfile,
+  type TranscriptionBundleProfile,
   type SpeechBundleProfile,
   type SpeechEngineModel,
   type AudioCppSpeechFamily,
@@ -81,7 +82,19 @@ export {
 } from './local-music.ts';
 export { MUSIC_SELF_TEST, musicSelfTestParameters, musicSelfTestVerdict } from './music-self-test.ts';
 export { IMAGE_SELF_TEST, imageSelfTestParameters, imageSelfTestSteps, imageSelfTestVerdict, inspectPng, type PngFacts } from './image-self-test.ts';
-export { MOSS_LANGUAGES, QWEN3_ASR_LANGUAGES, WHISPER_LANGUAGES, transcribeLanguages } from './asr-languages.ts';
+export {
+  COHERE_TRANSCRIBE_LANGUAGES,
+  MOSS_LANGUAGES,
+  QWEN3_ASR_LANGUAGES,
+  WHISPER_LANGUAGES,
+  transcribeLanguages,
+} from './asr-languages.ts';
+export {
+  AUDIO_CPP_TRANSCRIBE_BUNDLES,
+  COHERE_ASR_FAMILY,
+  COHERE_TRANSCRIBE_2_BUNDLE,
+  COHERE_TRANSCRIBE_2_NANO_BUNDLE,
+} from './transcribe-audio-cpp-bundles.ts';
 export {
   SPEECH_SELF_TEST_LIMITS,
   SPEECH_SELF_TEST_SENTENCES,
@@ -240,6 +253,19 @@ export {
   type TextSelection,
 } from './text-generation.ts';
 export { LocalProviderSource, unavailableReasonOf } from './local-source.ts';
+export {
+  buildAsrResult,
+  chunkSegments,
+  groupWords,
+  joinWords,
+  noAudioResult,
+  repairWordTimes,
+  resolveOverlaps,
+  type ChunkResult,
+  type ChunkTranscript,
+  type ResultContext,
+} from './asr-assembly.ts';
+export { guessTranscriptLanguage, parseAudioCppWords, reconcileWords, type AudioCppWord } from './audio-cpp-words.ts';
 export {
   cleanToken,
   estimateWords,

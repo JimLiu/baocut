@@ -28,6 +28,11 @@ export {
   type LocalAudioCppSeparatorOptions,
   type LocalSeparator,
 } from './local-audio-cpp-separator.ts';
+export {
+  LocalAudioCppTranscriber,
+  routeLocalTranscribe,
+  type LocalAudioCppTranscriberOptions,
+} from './local-audio-cpp-transcriber.ts';
 export { audioToWav, type AudioToWavRequest, type AudioToWavTool } from './audio-to-wav.ts';
 export {
   LocalSpeechProvider,
@@ -75,6 +80,7 @@ export {
   localMusicResources,
   localSeparateResources,
   localTranscribeResources,
+  localEngineTranscribeResources,
   modelDownloadDemand,
   modelWorkerDemand,
   modelWorkerHolder,

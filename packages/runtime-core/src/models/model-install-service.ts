@@ -9,6 +9,7 @@ import {
   localMusicResources,
   localSeparateResources,
   localTranscribeResources,
+  localEngineTranscribeResources,
   modelDownloadDemand,
   sha256Hex,
   type JobManager,
@@ -61,6 +62,7 @@ import {
   type ModelInstallerOptions,
   type ModelChoice,
   type SelfTestSample,
+  type TranscribeProvider,
   type TranscribeSink,
 } from '@baocut/models';
 import {
@@ -115,6 +117,8 @@ export interface ModelInstallServiceOptions {
   music: LocalMusicProvider;
   /** 本机分离（Model Worker 与 audio.cpp 引擎按模型包分派，`routeLocalSeparation`）；分离模型包的检查经它。不给时经 `provider`。 */
   separator?: LocalSeparator;
+  /** 本机转写（Model Worker 与 audio.cpp 引擎按模型包分派，`routeLocalTranscribe`）；识别模型包的检查经它。不给时经 `provider`。 */
+  transcriber?: TranscribeProvider;
   jobs: JobManager;
   log: Logger;
   /** 设置里的下载来源与严格离线。 */
@@ -400,7 +404,7 @@ export class ModelInstallService {
       contentHash = `sha256:${hex}`;
     }
     // 识别、分离与 candle 的合成按装好的组件估计 Model Worker 加载后的常驻量；MLX 的合成是 null（固定的需求）；文生图、音乐与
-    // audio.cpp 的分离按模型包登记的实测峰值。
+    // audio.cpp 的分离、识别按模型包登记的实测峰值（audio.cpp 的不挂 holder）。
     const resources =
       def.capability === 'image'
         ? localImageResources(params.bundleId, this.#catalog.imagePeak(params.bundleId))
@@ -408,7 +412,7 @@ export class ModelInstallService {
           ? localMusicResources(params.bundleId, this.#catalog.musicPeak(params.bundleId))
           : def.separation
             ? localSeparateResources(params.bundleId, null, this.#catalog.separationPeak(params.bundleId))
-            : localTranscribeResources(params.bundleId, await this.#catalog.workerFootprint(params.bundleId));
+            : await this.#transcribeTestResources(params.bundleId, def.transcription !== undefined);
     const spec = { task: 'modelTest' as const, bundleId: params.bundleId };
     return this.#jobs.submitTask(
       {
@@ -506,6 +510,12 @@ export class ModelInstallService {
     }
   }
 
+  /** 识别模型包检查的资源：audio.cpp 的（`engine`）按登记的峰值计入这一步，别的按 Model Worker 的常驻量挂 holder。 */
+  async #transcribeTestResources(bundleId: string, engine: boolean) {
+    const footprint = await this.#catalog.workerFootprint(bundleId);
+    return engine && footprint ? localEngineTranscribeResources(footprint) : localTranscribeResources(bundleId, footprint);
+  }
+
   async #runTest(run: TaskRun, bundleId: string, sampleFile: string, contentHash: string): Promise<NonNullable<JobRecord['result']>> {
     const { record, fail } = this.#verdicts(run, bundleId);
     const sink: TranscribeSink = {
@@ -520,7 +530,7 @@ export class ModelInstallService {
     await fs.mkdir(staging, { recursive: true });
     let attempt;
     try {
-      attempt = await this.#options.provider.transcribe(
+      attempt = await (this.#options.transcriber ?? this.#options.provider).transcribe(
         {
           jobId: run.jobId,
           runGeneration: 1,

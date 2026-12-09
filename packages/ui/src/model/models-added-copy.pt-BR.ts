@@ -77,6 +77,7 @@ export const ptBR: ModelsAddedMessages = {
   },
   idle: {
     recognize: 'A transcrição continua usando os modelos de reconhecimento do próprio BaoCut: o reconhecimento no audio.cpp é mais lento e não identifica falantes',
+    'recognize-builtin': 'Já vem integrado entre os modelos locais de reconhecimento de fala; baixe por lá. Outras precisões ainda não podem ser adicionadas',
     'separate-slow': 'Separa com mais limpeza, mas é muito mais lento e a licença não está clara; use o Mel-Band RoFormer por enquanto',
     'separate-stems': 'Divide o áudio em 6 faixas; a dublagem só precisa de voz e fundo, então use o HTDemucs',
     'separate-speakers': 'Separa as vozes de várias pessoas, não a voz do fundo; o BaoCut ainda não usa isso',

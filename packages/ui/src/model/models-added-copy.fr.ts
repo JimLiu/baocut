@@ -77,6 +77,7 @@ export const fr: ModelsAddedMessages = {
   },
   idle: {
     recognize: 'La transcription continue d’utiliser les modèles de reconnaissance de BaoCut : la reconnaissance sur audio.cpp est plus lente et n’identifie pas les locuteurs',
+    'recognize-builtin': 'Déjà intégré aux modèles locaux de reconnaissance vocale : téléchargez-le là-bas. Les autres précisions ne peuvent pas encore être ajoutées',
     'separate-slow': 'Sépare le plus proprement, mais bien plus lentement, et sa licence n’est pas claire ; utilisez Mel-Band RoFormer pour l’instant',
     'separate-stems': 'Sépare l’audio en 6 pistes ; le doublage n’a besoin que de la voix et du fond, utilisez donc HTDemucs',
     'separate-speakers': 'Sépare les voix de plusieurs personnes, pas la voix du fond ; BaoCut ne s’en sert pas encore',
