@@ -11,7 +11,8 @@
 // 不支持说话人区分、术语提示（自定义词表）与翻译；14 种语言；鉴权 `Authorization: Bearer`；错误体带 `message`。
 // `GET https://api.cohere.com/v1/models` 列模型，但 `endpoint` 过滤只有文本类的端点，转写模型不一定在列表里：只用它验证密钥。
 // 没能确认的：单次请求的时长上限（只写了文件大小）；`verbose_json` 与 `timestamp_granularities[]` 不在 API 参考里，只在
-// quickstart 里，所以响应缺 `words` 时照样接受，词时间按插值；498 按 Cohere 错误码表的「令牌无效」归为鉴权失败。
+// quickstart 里，所以响应缺 `words` 时照样接受，词时间按插值。转写接口的错误表里 498 是请求或响应含被屏蔽的 token（内容问题，
+// 不是密钥），按默认归为 `PROVIDER_REJECTED`；响应的 `duration` 是音频时长、不是供应商报告的用量，不记用量。
 // 没有真实调用过接口（手头没有密钥）。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -97,7 +98,6 @@ export class CohereAdapter implements TranscribeAdapter, ModelLister {
       body,
       timeoutMs: requestTimeoutMs(request.durationSec, request.http),
       signal: request.signal,
-      classify: classifyCohere,
     });
     return parseCohereTranscription(response.json(), LABEL);
   }
@@ -110,7 +110,6 @@ export class CohereAdapter implements TranscribeAdapter, ModelLister {
       auth: authOf(config),
       timeoutMs: http.timeoutMs ?? 15_000,
       signal,
-      classify: classifyCohere,
     });
   }
 
@@ -130,10 +129,6 @@ export function modelsUrl(baseUrl: string): string {
   return url.href;
 }
 
-function classifyCohere(status: number): 'PROVIDER_AUTH_FAILED' | null {
-  return status === 498 ? 'PROVIDER_AUTH_FAILED' : null;
-}
-
 /** 读 `json` 或 `verbose_json` 的响应：`language` 是请求的回显，不当作识别结果。 */
 export function parseCohereTranscription(value: unknown, label: string): ChunkTranscript {
   if (!isObject(value) || typeof value.text !== 'string') throw new ProviderFailure('protocol', PH.missingText({ label }).text);
@@ -148,8 +143,6 @@ export function parseCohereTranscription(value: unknown, label: string): ChunkTr
       );
     if (words.length > 0) transcript.words = words;
   }
-  // 原样记下供应商报告的音频时长（秒）。
-  if (typeof value.duration === 'number') transcript.usage = { duration: value.duration };
   return transcript;
 }
 

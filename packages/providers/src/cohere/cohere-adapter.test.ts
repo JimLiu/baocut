@@ -42,7 +42,7 @@ const verboseReply = {
 
 function contractReply(r: RecordedRequest): FakeReply {
   if (r.method === 'GET' && r.path === '/v1/models?page_size=1') {
-    return r.headers.authorization === `Bearer ${KEY}` ? { status: 200, json: { models: [] } } : { status: 498, json: { message: 'invalid api token' } };
+    return r.headers.authorization === `Bearer ${KEY}` ? { status: 200, json: { models: [] } } : { status: 401, json: { message: 'invalid api token' } };
   }
   if (r.method !== 'POST' || r.path !== '/v2/audio/transcriptions') return { status: 404, json: { message: 'not found' } };
   if (!r.file || !r.fields.model?.[0] || !r.fields.language?.[0]) return { status: 422, json: { message: 'missing field' } };
@@ -91,9 +91,9 @@ describe('Cohere Transcribe 2', () => {
     expect(result).toEqual({
       text: verboseReply.text,
       words: verboseReply.words.map((w) => ({ start: w.start, end: w.end, text: w.word })),
-      usage: { duration: 1.2 },
     });
     expect(result).not.toHaveProperty('language');
+    expect(result).not.toHaveProperty('usage');
   });
 
   it('断言的语言只发主语言子标签；Nano 同一个接口', async () => {
@@ -102,13 +102,21 @@ describe('Cohere Transcribe 2', () => {
     expect(server.requests[0]!.fields).toMatchObject({ model: ['cohere-transcribe-2.0-nano'], language: ['zh'] });
   });
 
+  it('498（含被屏蔽的 token）是内容被拒，不算密钥不对', async () => {
+    server = await startFakeProviderServer(() => ({ status: 498, json: { message: 'deny-listed token' } }));
+    await expect(new CohereAdapter().transcribeChunk(await request({ mode: 'prefer', tag: null }))).rejects.toMatchObject({
+      kind: 'rejected',
+      details: { code: 'PROVIDER_REJECTED', status: 498 },
+    });
+  });
+
   it('只有 text 的响应照样接受（词时间交给插值）；没有 text 是协议错误', () => {
     expect(parseCohereTranscription({ text: 'hello' }, 'Cohere')).toEqual({ text: 'hello' });
     expect(parseCohereTranscription({ text: 'hello', words: [] }, 'Cohere')).toEqual({ text: 'hello' });
     expect(() => parseCohereTranscription({ words: [] }, 'Cohere')).toThrow(expect.objectContaining({ kind: 'protocol' }));
   });
 
-  it('验证密钥：同一个源下的 GET /v1/models；498 算密钥不对', async () => {
+  it('验证密钥：同一个源下的 GET /v1/models；401 算密钥不对', async () => {
     expect(modelsUrl('https://api.cohere.com/v2')).toBe('https://api.cohere.com/v1/models?page_size=1');
     expect(modelsUrl('https://proxy.example.test/cohere/v2/')).toBe('https://proxy.example.test/cohere/v1/models?page_size=1');
     server = await startFakeProviderServer(contractReply);
@@ -118,7 +126,7 @@ describe('Cohere Transcribe 2', () => {
     expect(await new CohereAdapter().listModels(config, signal, { timeoutMs: 2_000 })).toEqual({});
     await expect(
       new CohereAdapter().validateCredential({ ...config, credential: 'wrong' }, signal, { timeoutMs: 2_000 }),
-    ).rejects.toMatchObject({ kind: 'rejected', details: { code: 'PROVIDER_AUTH_FAILED', status: 498 } });
+    ).rejects.toMatchObject({ kind: 'rejected', details: { code: 'PROVIDER_AUTH_FAILED', status: 401 } });
   });
 
   it('登记为内置服务商：只有转写，启用并加了密钥才可用', async () => {
