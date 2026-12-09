@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { DriversClaude } from '@baocut/protocol/messages/agent-drivers';
 import type { DriverText } from '../driver-text.ts';
-import { resolveCmdShim, nodeCliCommand as claudeExec } from '../cli-command.ts';
+import { cliLaunch, resolveCmdShim, windowsSpawnOptions } from '../cli-command.ts';
 import { agentEnv, findOnPath, isExecutable, pickNewest } from '../login-shell.ts';
 
 const run = promisify(execFile);
@@ -49,7 +49,12 @@ export function claudeSearch(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, 
 }
 
 // Claude SDK 与 ACP 共用 npm / Windows 启动规则；保留旧导出供相邻测试与调用方使用。
-export { parseCmdShimTarget, resolveCmdShim, nodeCliCommand as claudeExec } from '../cli-command.ts';
+export { parseCmdShimTarget, resolveCmdShim } from '../cli-command.ts';
+
+/** 起 claude 子命令（`--version`、`auth status`）：`.js` 入口交给 node，没还原成入口的 `.cmd` 经 cmd.exe（`cliLaunch`）。 */
+export function claudeExec(command: string, args: readonly string[] = []) {
+  return cliLaunch(command, args);
+}
 
 let located: { at: number; result: Promise<ClaudeInstall | null> } | null = null;
 
@@ -100,8 +105,8 @@ export function parseClaudeVersion(output: string): string | null {
 
 async function readClaudeVersion(command: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   try {
-    const exec = claudeExec(command);
-    const { stdout } = await run(exec.file, [...exec.args, '--version'], { env, timeout: 10_000 });
+    const exec = claudeExec(command, ['--version']);
+    const { stdout } = await run(exec.file, exec.args, { env, timeout: 10_000, ...windowsSpawnOptions(exec) });
     return parseClaudeVersion(stdout);
   } catch {
     return null;
@@ -136,8 +141,8 @@ export async function readClaudeLogin(install: ClaudeInstall): Promise<ClaudeLog
   let stdout = '';
   let failure = '';
   try {
-    const exec = claudeExec(install.command);
-    ({ stdout } = await run(exec.file, [...exec.args, 'auth', 'status'], { env: install.env, timeout: 10_000 }));
+    const exec = claudeExec(install.command, ['auth', 'status']);
+    ({ stdout } = await run(exec.file, exec.args, { env: install.env, timeout: 10_000, ...windowsSpawnOptions(exec) }));
   } catch (error) {
     const e = error as { stdout?: string; stderr?: string; message: string };
     stdout = e.stdout ?? '';

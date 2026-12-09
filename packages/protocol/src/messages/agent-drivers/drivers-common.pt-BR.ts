@@ -6,6 +6,7 @@ export const ptBR: DriversCommonMessages = {
   commandNotFound: (p) => `Não foi possível encontrar o comando ${p.command}`,
   installItFirst: "Instale primeiro",
   versionFailed: (p) => `${p.command} --version não terminou normalmente.`,
+  versionFailedReason: (p) => `${p.command} --version não terminou normalmente: ${p.reason}`,
   outdated: (p) => `${p.name} ${p.version} é antigo demais. O BaoCut precisa de ${p.min} ou posterior.`,
   startFailed: (p) => `${p.name} não iniciou: ${p.error}`,
   openSessionFailed: (p) => `${p.name} não pôde abrir uma sessão: ${p.error}`,

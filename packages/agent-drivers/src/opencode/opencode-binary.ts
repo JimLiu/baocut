@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { resolveCliCommand, windowsSpawnOptions } from '../cli-command.ts';
 import { agentEnv, findOnPath, isExecutable, pickNewest } from '../login-shell.ts';
 import { OPENCODE_PATH_VARIABLE, OPENCODE_PRESET } from './opencode-preset.ts';
 
@@ -74,7 +75,8 @@ export function majorVersion(version: string): number | null {
 
 async function readOpenCodeVersion(command: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   try {
-    const { stdout, stderr } = await run(command, ['--version'], { env, timeout: 10_000 });
+    const launch = await resolveCliCommand(command, ['--version'], env);
+    const { stdout, stderr } = await run(launch.file, launch.args, { env, timeout: 10_000, ...windowsSpawnOptions(launch) });
     return parseOpenCodeVersion(stdout) ?? parseOpenCodeVersion(stderr);
   } catch {
     return null;

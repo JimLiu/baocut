@@ -11,6 +11,7 @@ import { DriversCommon, DriversPi } from '@baocut/protocol/messages/agent-driver
 import type { Logger } from '@baocut/harness';
 import { LocalizedError } from '../driver-text.ts';
 import { JSONL_MAX_LINE_CHARS, JsonlLineReader } from '../jsonl-lines.ts';
+import { windowsSpawnOptions } from '../cli-command.ts';
 import { piCommand } from './pi-binary.ts';
 
 const STDERR_LIMIT = 8192;
@@ -58,7 +59,7 @@ export class PiRpcProcess {
     this.#log = log;
     // Windows 上 npm 装的 pi 还原成了 `cli.js`（见 `inspectPi`），交给 node 起。
     const exec = piCommand(launch.command, launch.args);
-    this.#child = spawn(exec.file, exec.args, { cwd: launch.cwd, env: launch.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.#child = spawn(exec.file, exec.args, { cwd: launch.cwd, env: launch.env, stdio: ['pipe', 'pipe', 'pipe'], ...windowsSpawnOptions(exec) });
     this.#child.stdout.setEncoding('utf8');
     this.#child.stderr.setEncoding('utf8');
     this.#lines = new JsonlLineReader({

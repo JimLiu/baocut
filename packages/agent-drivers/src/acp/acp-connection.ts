@@ -19,7 +19,7 @@ import {
 import { RUNTIME_VERSION, type Localized } from '@baocut/protocol';
 import { DriversAcp, DriversCommon } from '@baocut/protocol/messages/agent-drivers';
 import type { Logger } from '@baocut/harness';
-import { resolveCliCommand } from '../cli-command.ts';
+import { resolveCliCommand, windowsSpawnOptions, type CliLaunch } from '../cli-command.ts';
 import { streamEnded } from '../stream-end.ts';
 
 /** ACP 的「需要登录」（`RequestError.authRequired`）。 */
@@ -188,7 +188,7 @@ export class AcpProcess {
   /** 进程组（Windows 上是进程树）已经收拾完：不再发信号，免得进程号被重用后误伤别的进程。 */
   #treeGone = false;
 
-  private constructor(options: AcpProcessOptions) {
+  private constructor(options: AcpProcessOptions & { launch?: CliLaunch }) {
     this.#log = options.log;
     this.#label = options.label;
     this.child = spawn(options.command, options.args, {
@@ -196,6 +196,7 @@ export class AcpProcess {
       env: options.env,
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: PROCESS_GROUPS,
+      ...(options.launch ? windowsSpawnOptions(options.launch) : {}),
     });
     AcpProcess.#track(this);
     this.child.stdin!.on('error', (error) => this.#log.debug('ACP stdin error', { error: String(error) }));
@@ -231,8 +232,8 @@ export class AcpProcess {
   }
 
   static async start(options: AcpProcessOptions): Promise<AcpProcess> {
-    const launch = await resolveCliCommand(options.command);
-    const proc = new AcpProcess({ ...options, command: launch.file, args: [...launch.args, ...options.args] });
+    const launch = await resolveCliCommand(options.command, options.args, options.env);
+    const proc = new AcpProcess({ ...options, command: launch.file, args: launch.args, launch });
     const exitedEarly = proc.exited.then((reason) => {
       throw new Error(String(reason ?? DriversAcp.exitedBeforeInit({ name: options.label })));
     });

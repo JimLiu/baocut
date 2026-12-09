@@ -38,6 +38,7 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 - `packages/agent-drivers/src/acp/acp-items.ts`
 - `packages/agent-drivers/src/acp/acp-presets.ts`
 - `packages/agent-drivers/src/acp/acp-session.ts`
+- `packages/agent-drivers/src/cli-command.ts`
 - `packages/agent-drivers/src/claude/claude-binary.ts`
 - `packages/agent-drivers/src/claude/claude-models.ts`
 - `packages/agent-drivers/src/claude/claude-query.ts`
@@ -56,6 +57,8 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 - `packages/agent-drivers/src/pi/pi-models.ts`
 - `packages/agent-drivers/src/pi/pi-rpc-process.ts`
 - `packages/agent-drivers/src/pi/pi-session.ts`
+- `packages/agent-drivers/src/windows-command.ts`
+- `packages/agent-drivers/src/windows-command.test.ts`
 - `packages/ui/src/model/composer-completions.ts`
 - `packages/ui/src/model/message-queue.ts`
 - `packages/ui/src/runtime/message-queue-runner.ts`

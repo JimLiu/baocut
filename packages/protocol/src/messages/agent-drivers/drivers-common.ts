@@ -21,6 +21,7 @@ const en = {
   commandNotFound: (p: { command: string }) => `Couldn't find the ${p.command} command`,
   installItFirst: 'Install it first',
   versionFailed: (p: { command: string }) => `${p.command} --version didn't exit normally.`,
+  versionFailedReason: (p: { command: string; reason: string }) => `${p.command} --version didn't exit normally: ${p.reason}`,
   outdated: (p: { name: string; version: string; min: string }) => `${p.name} ${p.version} is too old. BaoCut needs ${p.min} or later.`,
   startFailed: (p: { name: string; error: string }) => `${p.name} failed to start: ${p.error}`,
   openSessionFailed: (p: { name: string; error: string }) => `${p.name} couldn't open a session: ${p.error}`,

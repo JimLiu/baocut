@@ -6,6 +6,7 @@ export const de: DriversCommonMessages = {
   commandNotFound: (p: { command: string }) => `Befehl nicht gefunden: ${p.command}-Befehl`,
   installItFirst: "Zuerst installieren",
   versionFailed: (p: { command: string }) => `${p.command} --version wurde nicht normal beendet.`,
+  versionFailedReason: (p: { command: string; reason: string }) => `${p.command} --version wurde nicht normal beendet: ${p.reason}`,
   outdated: (p: { name: string; version: string; min: string }) => `${p.name} ${p.version} ist zu alt. BaoCut benötigt ${p.min} oder neuer.`,
   startFailed: (p: { name: string; error: string }) => `${p.name} konnte nicht starten: ${p.error}`,
   openSessionFailed: (p: { name: string; error: string }) => `${p.name} konnte keine Sitzung öffnen: ${p.error}`,

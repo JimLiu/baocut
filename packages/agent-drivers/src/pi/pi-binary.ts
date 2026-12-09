@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { nodeCliCommand, resolveCmdShim } from '../cli-command.ts';
+import { cliLaunch, resolveCmdShim, windowsSpawnOptions, type CliLaunch } from '../cli-command.ts';
 import { agentEnv, findOnPath, isExecutable, pickNewest } from '../login-shell.ts';
 
 const run = promisify(execFile);
@@ -98,10 +98,12 @@ async function inspectPi(command: string, env: NodeJS.ProcessEnv): Promise<PiIns
   return { command: file, version: await readPiVersion(file, env), env };
 }
 
-/** 起 pi（`--version`、`--mode rpc`）的程序与参数：`.js` 入口交给 node。 */
-export function piCommand(command: string, args: readonly string[]): { file: string; args: string[] } {
-  const exec = nodeCliCommand(command);
-  return { file: exec.file, args: [...exec.args, ...args] };
+/**
+ * 起 pi（`--version`、`--mode rpc`）的程序与参数：`.js` 入口交给 node，没还原成入口的 `.cmd` 经 cmd.exe
+ * （那时带换行的参数，例如 `--append-system-prompt`，会抛错：cmd.exe 在换行处结束命令）。
+ */
+export function piCommand(command: string, args: readonly string[]): CliLaunch {
+  return cliLaunch(command, args);
 }
 
 /** `pi --version` 输出里的版本号（实测 1.0.4 只打印 `1.0.4`）。 */
@@ -112,7 +114,7 @@ export function parsePiVersion(output: string): string | null {
 async function readPiVersion(command: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   try {
     const exec = piCommand(command, ['--version']);
-    const { stdout, stderr } = await run(exec.file, exec.args, { env: { ...env, ...PI_ENV }, timeout: 10_000 });
+    const { stdout, stderr } = await run(exec.file, exec.args, { env: { ...env, ...PI_ENV }, timeout: 10_000, ...windowsSpawnOptions(exec) });
     return parsePiVersion(stdout) ?? parsePiVersion(stderr);
   } catch {
     return null;

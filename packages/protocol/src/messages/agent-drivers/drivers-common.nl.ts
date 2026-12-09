@@ -6,6 +6,7 @@ export const nl: DriversCommonMessages = {
   commandNotFound: (p: { command: string }) => `Kan de opdracht niet vinden: ${p.command}-opdracht`,
   installItFirst: "Installeer het eerst",
   versionFailed: (p: { command: string }) => `${p.command} --version is niet normaal afgesloten.`,
+  versionFailedReason: (p: { command: string; reason: string }) => `${p.command} --version is niet normaal afgesloten: ${p.reason}`,
   outdated: (p: { name: string; version: string; min: string }) => `${p.name} ${p.version} is te oud. BaoCut vereist ${p.min} of nieuwer.`,
   startFailed: (p: { name: string; error: string }) => `${p.name} kan niet starten: ${p.error}`,
   openSessionFailed: (p: { name: string; error: string }) => `${p.name} kan geen sessie openen: ${p.error}`,

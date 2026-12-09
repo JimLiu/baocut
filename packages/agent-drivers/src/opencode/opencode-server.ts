@@ -10,6 +10,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import type { Logger } from '@baocut/harness';
 import { DriversOpencode } from '@baocut/protocol/messages/agent-drivers';
+import { resolveCliCommand, windowsSpawnOptions } from '../cli-command.ts';
 import type { DriverText } from '../driver-text.ts';
 import { OPENCODE_ENV } from './opencode-preset.ts';
 
@@ -90,11 +91,15 @@ export class OpenCodeServer {
   static async start(options: ServeOptions): Promise<OpenCodeServer> {
     const password = randomBytes(32).toString('base64url');
     const timeoutMs = options.startupTimeoutMs ?? 30_000;
-    const proc = spawn(options.command, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
+    const env = { ...options.env, ...OPENCODE_ENV, OPENCODE_PASSWORD: password };
+    // 手动指定的 `opencode.cmd`：Windows 上经 cmd.exe 起（`resolveCliCommand`）。
+    const launch = await resolveCliCommand(options.command, ['serve', '--hostname', '127.0.0.1', '--port', '0'], env);
+    const proc = spawn(launch.file, launch.args, {
       cwd: options.cwd,
-      env: { ...options.env, ...OPENCODE_ENV, OPENCODE_PASSWORD: password },
+      env,
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
+      ...windowsSpawnOptions(launch),
     });
     let exitedFlag = false;
     const exited = new Promise<DriverText | null>((resolve) => {

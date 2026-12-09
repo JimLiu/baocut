@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { RUNTIME_VERSION, type DriverModel, type ModelTier } from '@baocut/protocol';
 import type { Logger } from '@baocut/harness';
+import { windowsSpawnOptions } from '../cli-command.ts';
 import { codexCommand, type CodexInstall } from './codex-binary.ts';
 import type { AccountReadResponse, CodexModel, InitializeParams, ModelListParams, ModelListResponse } from './codex-protocol.ts';
 import { CodexRpcConnection } from './rpc-connection.ts';
@@ -57,6 +58,7 @@ export async function withTempAppServer<T>(
     cwd: os.tmpdir(),
     env: install.env,
     stdio: ['pipe', 'pipe', 'pipe'],
+    ...windowsSpawnOptions(exec),
   });
   const conn = new CodexRpcConnection(child, log);
   let timer: ReturnType<typeof setTimeout> | null = null;

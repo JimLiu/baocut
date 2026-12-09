@@ -33,6 +33,7 @@ import {
   type McpServerSpec,
   type TurnSettings,
 } from '@baocut/harness';
+import { windowsSpawnOptions } from '../cli-command.ts';
 import { codexCommand, type CodexInstall } from './codex-binary.ts';
 import type {
   ApprovalsReviewer,
@@ -227,6 +228,7 @@ export class CodexSession implements AgentSession {
       cwd: options.cwd,
       env: install.env,
       stdio: ['pipe', 'pipe', 'pipe'],
+      ...windowsSpawnOptions(exec),
     });
     const session = new CodexSession(new CodexRpcConnection(child, log), log);
     try {

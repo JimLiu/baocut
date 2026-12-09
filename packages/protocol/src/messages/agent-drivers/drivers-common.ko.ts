@@ -6,6 +6,7 @@ export const ko: DriversCommonMessages = {
   commandNotFound: (p) => `${p.command} 명령을 찾지 못했습니다`,
   installItFirst: '먼저 설치하세요',
   versionFailed: (p) => `${p.command} --version 명령이 정상적으로 종료되지 않았습니다.`,
+  versionFailedReason: (p) => `${p.command} --version 명령이 정상적으로 종료되지 않았습니다: ${p.reason}`,
   outdated: (p) => `${p.name} ${p.version} 버전은 너무 오래되었습니다. BaoCut에는 ${p.min} 이상 버전이 필요합니다.`,
   startFailed: (p) => `${p.name} 시작에 실패했습니다: ${p.error}`,
   openSessionFailed: (p) => `${p.name} 세션을 열지 못했습니다: ${p.error}`,

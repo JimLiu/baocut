@@ -68,6 +68,8 @@ jobs:
       - run: node node_modules/electron/install.js
       - name: Test socket lifecycle and real Electron rendering after stdin closes
         run: node node_modules/vitest/vitest.mjs run --maxWorkers=1 packages/process-host/src/json-line-worker.test.ts packages/code-runtime/src/composition-host.test.ts apps/desktop/src/main/composition-host-entry.test.ts
+      - name: Start agent CLIs that are .cmd scripts through cmd.exe
+        run: node node_modules/vitest/vitest.mjs run --maxWorkers=1 packages/agent-drivers/src/cli-command.test.ts packages/agent-drivers/src/windows-command.test.ts
 
   rust-tests:
     name: Rust workspace tests

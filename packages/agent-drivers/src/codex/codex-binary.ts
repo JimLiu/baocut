@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { DriversCodex } from '@baocut/protocol/messages/agent-drivers';
-import { nodeCliCommand, resolveCmdShim } from '../cli-command.ts';
+import { cliLaunch, resolveCmdShim, windowsSpawnOptions, type CliLaunch } from '../cli-command.ts';
 import type { DriverText } from '../driver-text.ts';
 import { agentEnv, findOnPath, isExecutable, pickNewest } from '../login-shell.ts';
 
@@ -84,16 +84,15 @@ async function inspectCodex(command: string, env: NodeJS.ProcessEnv): Promise<Co
   return { command: file, version: await readCodexVersion(file, env), env };
 }
 
-/** 起 codex 子命令（`--version`、`login status`、`app-server`）的程序与参数：`.js` 入口交给 node。 */
-export function codexCommand(command: string, args: string[]): { file: string; args: string[] } {
-  const exec = nodeCliCommand(command);
-  return { file: exec.file, args: [...exec.args, ...args] };
+/** 起 codex 子命令（`--version`、`login status`、`app-server`）的程序与参数：`.js` 入口交给 node，没还原成入口的 `.cmd` 经 cmd.exe。 */
+export function codexCommand(command: string, args: string[]): CliLaunch {
+  return cliLaunch(command, args);
 }
 
 async function readCodexVersion(command: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   try {
     const exec = codexCommand(command, ['--version']);
-    const { stdout } = await run(exec.file, exec.args, { env, timeout: 10_000 });
+    const { stdout } = await run(exec.file, exec.args, { env, timeout: 10_000, ...windowsSpawnOptions(exec) });
     return stdout.trim().replace(/^codex-cli\s+/, '') || null;
   } catch {
     return null;
@@ -135,6 +134,7 @@ export async function readCodexLogin(install: CodexInstall): Promise<CodexLogin>
     const { stdout, stderr } = await run(exec.file, exec.args, {
       env: install.env,
       timeout: 10_000,
+      ...windowsSpawnOptions(exec),
     });
     return { status: 'signed-in', detail: (stdout || stderr).trim() };
   } catch (error) {

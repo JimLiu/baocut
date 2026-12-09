@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { agentEnv, findOnPath, isExecutable, pickNewest } from '../login-shell.ts';
-import { resolveCliCommand } from '../cli-command.ts';
+import { resolveCliCommand, windowsSpawnOptions } from '../cli-command.ts';
 import type { AcpPreset } from './acp-presets.ts';
 
 const run = promisify(execFile);
@@ -11,6 +11,8 @@ const run = promisify(execFile);
 export interface AcpInstall {
   command: string;
   version: string | null;
+  /** `--version` 没跑起来或没正常退出时的原因（`spawn EINVAL`、退出码与 stderr 的结尾），探测把它显示出来。 */
+  versionError?: string;
   env: NodeJS.ProcessEnv;
 }
 
@@ -66,12 +68,12 @@ async function findAcp(preset: AcpPreset): Promise<AcpInstall | null> {
   const env = await agentEnv();
   // 没有最低版本的（用户添加的）不跑 `--version`：命令可能是 npx 这类，报的不是智能体的版本。
   const readVersion = preset.minVersion !== null;
-  const version = (command: string) => (readVersion ? readAcpVersion(command, env) : Promise.resolve(null));
+  const inspect = async (command: string): Promise<AcpInstall> => (readVersion ? { command, ...(await readAcpVersion(command, env)), env } : { command, version: null, env });
   const override = process.env[acpPathVariable(preset)];
-  if (override) return { command: override, version: await version(override), env };
+  if (override) return inspect(override);
   // 绝对路径（用户添加时可以这样写）：只认这一个。
   if (path.isAbsolute(preset.command)) {
-    return (await isExecutable(preset.command)) ? { command: preset.command, version: await version(preset.command), env } : null;
+    return (await isExecutable(preset.command)) ? inspect(preset.command) : null;
   }
 
   const candidates: string[] = [];
@@ -84,14 +86,14 @@ async function findAcp(preset: AcpPreset): Promise<AcpInstall | null> {
   for (const file of search.locations) {
     if (await isExecutable(file)) candidates.push(file);
   }
-  return pickNewest(candidates, async (command) => ({ command, version: await readAcpVersion(command, env), env }));
+  return pickNewest(candidates, inspect);
 }
 
 /** 用户手动指定的可执行文件：只认这一个，不再到别处找。不存在或不可执行时为 null。 */
 export async function acpAt(command: string, options: { readVersion?: boolean } = {}): Promise<AcpInstall | null> {
   if (!(await isExecutable(command))) return null;
   const env = await agentEnv();
-  return { command, version: options.readVersion === false ? null : await readAcpVersion(command, env), env };
+  return options.readVersion === false ? { command, version: null, env } : { command, ...(await readAcpVersion(command, env)), env };
 }
 
 /** `--version` 输出里的第一个版本号（`0.46.0`、`2026.03.30-abc` 里的 `2026.03.30`、`kimi, version 0.11.0`）。 */
@@ -99,12 +101,34 @@ export function parseAcpVersion(output: string): string | null {
   return /(\d+(?:\.\d+)+)/.exec(output)?.[1] ?? null;
 }
 
-async function readAcpVersion(command: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+async function readAcpVersion(command: string, env: NodeJS.ProcessEnv): Promise<{ version: string | null; versionError?: string }> {
   try {
-    const launch = await resolveCliCommand(command);
-    const { stdout, stderr } = await run(launch.file, [...launch.args, '--version'], { env, timeout: 10_000 });
-    return parseAcpVersion(stdout) ?? parseAcpVersion(stderr);
-  } catch {
-    return null;
+    const launch = await resolveCliCommand(command, ['--version'], env);
+    const { stdout, stderr } = await run(launch.file, launch.args, { env, timeout: 10_000, ...windowsSpawnOptions(launch) });
+    const version = parseAcpVersion(stdout) ?? parseAcpVersion(stderr);
+    return version ? { version } : { version: null, versionError: outputTail(stderr || stdout) ?? 'no version number in the output' };
+  } catch (error) {
+    return { version: null, versionError: commandError(error) };
   }
+}
+
+/** 一条命令失败的原因：错误码（`EINVAL`、`ENOENT`）或退出码，加上 stderr 的结尾。 */
+export function commandError(error: unknown): string {
+  const failure = error as { message?: unknown; code?: unknown; killed?: unknown; signal?: unknown; stderr?: unknown };
+  const tail = outputTail(typeof failure.stderr === 'string' ? failure.stderr : '');
+  const head =
+    failure.killed === true && failure.signal
+      ? `timed out (${String(failure.signal)})`
+      : typeof failure.code === 'number'
+        ? `exit code ${failure.code}`
+        : typeof failure.message === 'string'
+          ? failure.message.split(/\r?\n/)[0]!
+          : String(error);
+  return tail ? `${head}: ${tail}` : head;
+}
+
+/** 输出最后一行非空的文字，截到 200 个字符。 */
+function outputTail(output: string): string | null {
+  const line = output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1);
+  return line ? line.slice(-200) : null;
 }

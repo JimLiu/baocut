@@ -6,6 +6,7 @@ export const ja: DriversCommonMessages = {
   commandNotFound: (p) => `${p.command} コマンドが見つかりません`,
   installItFirst: 'まずインストールしてください',
   versionFailed: (p) => `${p.command} --version が正常に終了しませんでした。`,
+  versionFailedReason: (p) => `${p.command} --version が正常に終了しませんでした：${p.reason}`,
   outdated: (p) => `${p.name} ${p.version} は古すぎます。BaoCut には ${p.min} 以降が必要です。`,
   startFailed: (p) => `${p.name} を起動できませんでした：${p.error}`,
   openSessionFailed: (p) => `${p.name} のセッションを開けませんでした：${p.error}`,

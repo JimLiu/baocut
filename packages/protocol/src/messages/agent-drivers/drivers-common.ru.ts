@@ -6,6 +6,7 @@ export const ru: DriversCommonMessages = {
   commandNotFound: (p) => `Не удалось найти команду ${p.command} — команда`,
   installItFirst: "Сначала установите",
   versionFailed: (p) => `${p.command} --version завершилась нештатно.`,
+  versionFailedReason: (p) => `${p.command} --version завершилась нештатно: ${p.reason}`,
   outdated: (p) => `${p.name} ${p.version} слишком старый. BaoCut требует ${p.min} или новее.`,
   startFailed: (p) => `${p.name} не удалось запустить: ${p.error}`,
   openSessionFailed: (p) => `${p.name} не удалось открыть сессию: ${p.error}`,

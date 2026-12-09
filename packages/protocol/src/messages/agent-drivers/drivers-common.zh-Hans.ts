@@ -6,6 +6,7 @@ export const zhHans: DriversCommonMessages = {
   commandNotFound: (p) => `没有找到 ${p.command} 命令`,
   installItFirst: '先安装它',
   versionFailed: (p) => `${p.command} --version 没有正常退出。`,
+  versionFailedReason: (p) => `${p.command} --version 没有正常退出：${p.reason}`,
   outdated: (p) => `${p.name} ${p.version} 太旧，BaoCut 需要 ${p.min} 或更新。`,
   startFailed: (p) => `${p.name} 启动失败：${p.error}`,
   openSessionFailed: (p) => `${p.name} 开会话失败：${p.error}`,

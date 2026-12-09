@@ -135,7 +135,12 @@ export class AcpDriver implements AgentDriver {
     const realExecutable = await fs.realpath(install.command).catch(() => null);
     // 没有最低版本（用户添加的智能体）：不看版本，直接起 ACP 模式探测。
     if (preset.minVersion !== null) {
-      if (!install.version) return result('error', DriversCommon.versionFailed({ command: install.command }), { realExecutable });
+      if (!install.version) {
+        const message = install.versionError
+          ? DriversCommon.versionFailedReason({ command: install.command, reason: install.versionError })
+          : DriversCommon.versionFailed({ command: install.command });
+        return result('error', message, { realExecutable });
+      }
       if (compareVersions(install.version, preset.minVersion) < 0) {
         return result('outdated', DriversCommon.outdated({ name: preset.name, version: install.version, min: preset.minVersion }), {
           realExecutable,
