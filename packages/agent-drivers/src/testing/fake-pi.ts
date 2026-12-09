@@ -37,6 +37,11 @@ export interface FakePiTurn {
   error?: string;
   /** prompt 直接回 success: false。 */
   promptError?: string;
+  /**
+   * prompt 应答 `handled`（扩展自己处理了）。`idle`：之后什么都不发；`starts`：扩展随后自己起一轮（先报在跑，
+   * 稍后才发 agent_start），像 paseo b5f56a70f 里的扩展。
+   */
+  handled?: 'idle' | 'starts';
   /** 发出 agent_start 与一段文字之后进程以码 3 退出。 */
   exitMidTurn?: boolean;
   /**

@@ -139,6 +139,14 @@ function handle(message: Msg): void {
     case 'prompt':
       if (streaming) return fail(id, type, 'Agent is already processing.');
       if (scenario.turn.promptError) return fail(id, type, scenario.turn.promptError);
+      if (scenario.turn.handled) {
+        respond(id, type, { disposition: 'handled' });
+        if (scenario.turn.handled === 'starts') {
+          streaming = true;
+          setTimeout(() => void runTurn(String(message.message ?? '')), 100);
+        }
+        return;
+      }
       respond(id, type, { disposition: 'started' });
       void runTurn(String(message.message ?? ''));
       return;

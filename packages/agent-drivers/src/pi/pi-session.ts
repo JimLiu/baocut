@@ -60,8 +60,6 @@ export const PI_CAPABILITIES: DriverProbe['capabilities'] = { steer: true, appro
 
 /** agent_end 之后等 agent_settled 的时间：旧版 pi 不发 agent_settled，过了这段还没有新的动静就当这一轮结束了。 */
 const SETTLE_FALLBACK_MS = 1_500;
-/** prompt 的应答：pi 开始跑之前会先等 direct 暴露的 MCP 服务最多 10 秒。 */
-const PROMPT_ACK_TIMEOUT_MS = 60_000;
 /** pi 允许的 MCP 服务名。 */
 const MCP_NAME = /^[A-Za-z0-9_-]+$/;
 
@@ -248,10 +246,13 @@ export class PiSession implements AgentSession {
     };
     this.#turn = turn;
     this.#emit({ type: 'turn.started', turnId });
-    this.#proc.request({ type: 'prompt', ...message }, PROMPT_ACK_TIMEOUT_MS).then(
+    // 不设超时：pi 在应答之前先跑扩展的预检，可能在等用户答扩展的提问或在压缩上下文（paseo 257562197）。
+    // followUp：pi 正在跑一轮它自己起的（扩展消息、后台结果）、还没报 agent_start 时，光秃的 prompt 会被拒，
+    // 带上它就排进那一轮；空闲时 pi 不看这个字段（paseo 79a32f40c）。
+    this.#proc.request({ type: 'prompt', ...message, streamingBehavior: 'followUp' }, null).then(
       (data) => {
-        // handled：扩展或命令自己处理掉了，没有起模型调用，不会有 agent_settled。
-        if ((data as { disposition?: unknown } | null)?.disposition === 'handled') this.#finish(turn);
+        // handled：扩展或命令自己处理掉了。扩展也可能随后自己起一轮，所以先确认 pi 没在跑再结束（paseo b5f56a70f）。
+        if ((data as { disposition?: unknown } | null)?.disposition === 'handled') void this.#finishIfHandled(turn);
       },
       (error: unknown) => {
         // 进程退了：交给 session.exited（Harness 记成 AGENT_EXITED），这里不再报一遍。
@@ -262,6 +263,15 @@ export class PiSession implements AgentSession {
       },
     );
     return { turnId };
+  }
+
+  /** prompt 被扩展 handled：pi 没起一轮就结束回合；起了的（agent_start 到了，或 get_state 说在跑）照常等它结束。 */
+  async #finishIfHandled(turn: Turn): Promise<void> {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (this.#turn !== turn || turn.started) return;
+    const state = (await this.#proc.request({ type: 'get_state' }).catch(() => null)) as { isStreaming?: unknown } | null;
+    if (this.#proc.hasExited || this.#turn !== turn || turn.started || state?.isStreaming === true) return;
+    this.#finish(turn);
   }
 
   async steer(turnId: string, input: AgentInput): Promise<'accepted' | 'unavailable'> {

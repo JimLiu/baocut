@@ -114,7 +114,8 @@ describe('PiSession（假 pi）', () => {
     expect(done).toMatchObject({ outcome: 'completed', error: null, errorCode: null });
     expect(events.filter((e) => e.type === 'turn.started')).toHaveLength(1);
     expect(events.filter((e) => e.type === 'turn.completed')).toHaveLength(1);
-    expect(fake.commands('prompt')[0]).toMatchObject({ message: 'do it' });
+    // followUp：pi 在跑一轮它自己起的、还没报 agent_start 时，prompt 排进那一轮，不被拒。
+    expect(fake.commands('prompt')[0]).toMatchObject({ message: 'do it', streamingBehavior: 'followUp' });
 
     const tools = items().filter((i): i is ToolItem => i.kind === 'tool-call');
     expect(tools.map((t) => [t.tool, t.title, t.status, t.exitCode])).toEqual([
@@ -268,6 +269,19 @@ describe('PiSession（假 pi）', () => {
     expect(events.some((e) => e.type === 'turn.completed')).toBe(false);
     expect(events.some((e) => e.type === 'item.completed' && e.item.kind === 'agent-message')).toBe(true);
     await expect(session.startTurn({ text: 'again' }, settings())).rejects.toThrow('已关闭');
+  });
+
+  it('prompt 被扩展 handled：pi 没起一轮就结束回合；扩展随后自己起一轮的，等那一轮跑完再结束', async () => {
+    const idle = await start({ turn: { handled: 'idle' } });
+    const first = await idle.session.startTurn({ text: '/ext' }, settings());
+    expect(await idle.completed(first.turnId)).toMatchObject({ outcome: 'completed' });
+    expect(idle.items()).toEqual([]);
+
+    const starts = await start({ turn: { handled: 'starts', reply: 'extension run done' } });
+    const second = await starts.session.startTurn({ text: '/ext' }, settings());
+    expect(await starts.completed(second.turnId)).toMatchObject({ outcome: 'completed' });
+    expect(starts.items().filter((i) => i.kind === 'agent-message').map((i) => (i as { text: string }).text)).toEqual(['extension run done']);
+    expect(starts.events.filter((e) => e.type === 'turn.completed')).toHaveLength(1);
   });
 
   it('失败：prompt 被拒（没有 API 密钥）记 AGENT_AUTH_REQUIRED；模型调用出错取 errorMessage', async () => {
