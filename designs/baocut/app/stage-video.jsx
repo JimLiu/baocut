@@ -12,10 +12,11 @@
       const target = Math.min(desired, video.duration || desired);
       if (Math.abs(video.currentTime - target) > (ctx.playing ? 0.35 : 0.02)) video.currentTime = target;
       video.playbackRate = ctx.speed;
-      video.volume = Math.min(1, Math.max(0, ctx.vol / 100 * (style.vol == null ? 1 : style.vol / 100)));
+      /* 片段音量 × 轨道音量（行头喇叭的弹层，issue 156）× 监听音量；浏览器的 video.volume 到 1 为止，超过 100% 的部分预览听不出来 */
+      video.volume = Math.min(1, Math.max(0, ctx.vol / 100 * (style.vol == null ? 1 : style.vol / 100) * window.BC_TVOL.of(el.trackVol) / 100));
       video.muted = !!(ctx.muted || el.muted || style.muted || style.vol === 0);
     };
-    React.useEffect(sync, [desired, ready, ctx.playing, ctx.speed, ctx.vol, ctx.muted, el.muted, style.vol, style.muted]);
+    React.useEffect(sync, [desired, ready, ctx.playing, ctx.speed, ctx.vol, ctx.muted, el.muted, el.trackVol, style.vol, style.muted]);
     React.useEffect(() => {
       const video = ref.current;
       if (!video || !ready) return;

@@ -4,6 +4,8 @@
 (function () {
   const TL = window.BC_TL;
   const S = window.BC_SUB;
+  const V = window.BC_TVOL;
+  const {useState, useRef} = React;
 
   /* ---------- 字幕行的行头：语言标签（2026-10-08） ----------
      行头宽 144px（`TL.HEADS_W`），「字幕 · 简体中文」这类全名在别的界面语言里更长，放不下。
@@ -61,10 +63,69 @@
       : '停用「' + name + '」 · ' + (sw.kind === 'dub' && row.group ? '连同它的背景声 · ' : '') + '画面与导出都跳过';
     /* 配乐轨的喇叭只在时间轴上关掉这一路，不改动画稿（剧情短片 §5.5）——说明挂在 tip 上 */
     const tipFull = sw.kind === 'score' ? tip + ' · ' + window.BC_SCORE.MUTE_NOTE : tip;
+    const onMute = () => ctx.setLaneOn(grp || sw, !!row.off);
+    /* 声音行的喇叭点开是音量弹层（issue 156）；原来一点就停用的那一下，挪到弹层里的静音钮 */
+    if (audio && ctx.setLaneVol) {
+      const key = sw.kind + ':' + sw.id;
+      return (
+        <TrackVolume name={name} pct={(ctx.laneVol || {})[key]} muted={!!row.off} className={cx(className, row.off && 'is-off')}
+          muteTip={tipFull} onMute={onMute} onVolume={(v) => ctx.setLaneVol(key, v)} />
+      );
+    }
     return (
       <IconBtn icon={icon} size="xs" className={cx(className, row.off && 'is-off')}
         tip={tipFull}
-        onClick={(e) => { e.stopPropagation(); ctx.setLaneOn(grp || sw, !!row.off); }} />
+        onClick={(e) => { e.stopPropagation(); onMute(); }} />
+    );
+  }
+
+  /* 行头喇叭的音量弹层（issue 156）：分轨音量不必跟智能体说，点喇叭就能调。
+     与舞台工具条的监听音量同一种做法（stage.jsx `StageBar`）：左边静音钮，中间滑杆 0–200%，右边数字框可到 400%；
+     下面一行写 dB、说明作用范围，调过的给「恢复 100%」。轨道音量作用于这条轨上的所有声音，与片段自己的音量相乘，
+     不改写片段（model-track-volume.js）。弹层开着时拖、输都即时生效；关上时才报一次「从多少到多少」并给撤销——
+     开着时弹提示，第一下点「撤销」只会先关掉弹层。
+     弹层是 portal，但 React 事件仍会冒泡回行头：按下要拦住，不然拖滑杆会被当成拖行头换轨道次序。 */
+  function TrackVolume({name, pct, muted, onMute, onVolume, muteTip, className}) {
+    const app = useApp();
+    const [open, setOpen] = useState(false);
+    const opened = useRef(null);   // 打开弹层时的值：关上时报「从多少到多少」，撤销回到它
+    const value = V.of(pct);
+    const show = () => { opened.current = value; setOpen(true); };
+    const hide = () => {
+      setOpen(false);
+      const before = opened.current;
+      opened.current = null;
+      if (before == null || before === value) return;
+      app.toast(V.toast(name, before, value), undefined, {label: '撤销', undo: true, run: () => onVolume(before)});
+    };
+    const stop = (e) => e.stopPropagation();
+    return (
+      <span className={cx(className, 'thd__vol', V.adjusted(pct) && !muted && 'is-adjusted')}>
+        <IconBtn icon={V.icon(pct, muted)} size="xs" on={open} tip={V.tip(name, pct, muted)}
+          onClick={(e) => { e.stopPropagation(); if (open) hide(); else show(); }} />
+        <Popover open={open} onClose={hide} dir="down" align="left" width={260} className="pop--pad" label={'「' + name + '」音量'}>
+          <div className="tvol" onMouseDown={stop} onPointerDown={stop}>
+            <div className="tvol__head">
+              <span className="tvol__name" title={name}>{name}</span>
+              <span className="tvol__db t-mono">{muted ? '已静音' : V.db(value)}</span>
+            </div>
+            <div className="stvol-row">
+              <IconBtn icon={muted ? 'vol0' : 'vol2'} size="s" on={muted} tip={muteTip || (muted ? '取消静音' : '静音')}
+                onClick={onMute} />
+              <window.VolumeSlider value={Math.min(value, V.SLIDER_MAX)} max={V.SLIDER_MAX} label={'「' + name + '」音量'}
+                disabled={muted} onChange={onVolume} />
+              <NumField value={value} min={0} max={V.MAX} step={1} digits={0} unit="%" disabled={muted}
+                tip={'「' + name + '」音量，可到 ' + V.MAX + '%'} className="tvol__num" onChange={onVolume} />
+            </div>
+            <p className="tvol__note">作用于这条轨上的所有声音 · 与片段自己的音量相乘，不改片段</p>
+            {V.adjusted(pct) ? (
+              <div className="tvol__foot">
+                <Btn variant="secondary" size="s" disabled={muted} onClick={() => onVolume(V.DEFAULT)}>恢复 100%</Btn>
+              </div>
+            ) : null}
+          </div>
+        </Popover>
+      </span>
     );
   }
 
@@ -78,9 +139,17 @@
     if (isMain && (ctx.dubs || []).length) {
       return <Ic n="vol0" className="ic--12 thd__split" title="声音已剥离到「原声」行 · 移除全部配音就合回视频" />;
     }
+    const onMute = () => { if (list.length) list.forEach((el) => ctx.setElDoc(el.id, {muted: !muted})); else ctx.setMuted(!muted); };
+    /* 视频行的原声也走音量弹层（issue 156）：音量与静音位一样随这一行的元素写（`elDocs[id].trackVol`） */
+    if (list.length && ctx.setElDoc) {
+      const name = TL.headLabel(row) + ' · 原声';
+      return <TrackVolume name={name} pct={list[0].trackVol} muted={muted} className="thd__mute"
+        muteTip={muted ? '取消视频静音' : '视频静音'} onMute={onMute}
+        onVolume={(v) => list.forEach((el) => ctx.setElDoc(el.id, {trackVol: V.clamp(v)}))} />;
+    }
     return <IconBtn icon={muted ? 'vol0' : 'vol2'} size="xs" className="thd__mute"
       on={muted} tip={muted ? '取消视频静音' : '视频静音'}
-      onClick={(e) => { e.stopPropagation(); if (list.length) list.forEach((el) => ctx.setElDoc(el.id, {muted: !muted})); else ctx.setMuted(!muted); }} />;
+      onClick={(e) => { e.stopPropagation(); onMute(); }} />;
   }
 
   /** 字幕行头菜单本体。挂在滚动区外面，靠 `at`（行头的屏幕矩形）定位。 */
@@ -115,5 +184,5 @@
     );
   }
 
-  Object.assign(window, {LaneToggle, VideoMute, SubsHead, SubsHeadMenu});
+  Object.assign(window, {LaneToggle, VideoMute, TrackVolume, SubsHead, SubsHeadMenu});
 })();

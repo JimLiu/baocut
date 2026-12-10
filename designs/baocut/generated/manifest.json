@@ -24,6 +24,7 @@
       "app/model-llm-tools.js",
       "app/model-newproject.js",
       "app/model-timeline.js",
+      "app/model-track-volume.js",
       "app/model-screen-view.js",
       "app/model-recording.js",
       "app/model-recording-area.js",
@@ -553,9 +554,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=1f75026c1f21",
-    "css": "generated/app.css?v=1fad233371a0",
-    "bytes": 5409552
+    "js": "generated/app.js?v=d6e7862b192b",
+    "css": "generated/app.css?v=bda13885183b",
+    "bytes": 5413191
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -578,6 +579,7 @@
       "app/model-prompt-slots.js",
       "app/model-newproject.js",
       "app/model-timeline.js",
+      "app/model-track-volume.js",
       "app/model-screen-view.js",
       "app/model-ripple.js",
       "app/model-cut.js",
@@ -834,9 +836,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=8959da4a1fd5",
-    "css": "generated/web.css?v=a753d0bcedb0",
-    "bytes": 2948002
+    "js": "generated/web.js?v=c9559a8a2f9a",
+    "css": "generated/web.css?v=34e8076c7045",
+    "bytes": 2951641
   },
   "components": {
     "file": "Components.html",
@@ -862,7 +864,7 @@
       "app/spectrum.css"
     ],
     "js": "generated/components.js?v=6855c9a653e9",
-    "css": "generated/components.css?v=4ae7604e3df3",
+    "css": "generated/components.css?v=27013938ebc4",
     "bytes": 114840
   }
 }

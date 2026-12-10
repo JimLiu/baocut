@@ -101,6 +101,10 @@
     /* 轨道换序（2026-10-08）：拖行头 / 画布「层级」换过的次序，按叠存模型序（`BC_TL.trackOrderAfterDrop`）：
        `picture` 是画面与字幕同一叠，`audio` 是声音。字幕轨彼此的上下仍以 `subStyle.tracks` 为准。 */
     const [trackOrder, setTrackOrder] = useState({});
+    /* 轨道音量（issue 156，model-track-volume.js）：声音行按开关的键（`audio:audio`、`dub:en`…）存百分比，
+       没有的就是 100%。视频行的原声随元素走（`elDocs[id].trackVol`），与它的静音位一样。 */
+    const [laneVol, setLaneVolState] = useState({});
+    const setLaneVol = useCallback((key, pct) => setLaneVolState((cur) => ({...cur, [key]: window.BC_TVOL.clamp(pct)})), []);
     /* 翻译配音（§15.4 / §15.6；2026-09-14 改成一种语言一**组**）：`dubs` 是写进时间轴的结果，一种语言
        一组（语言、按句的块、有没有自己的背景声、原声处置），同语言重跑替换那一组；组的停用位
        `dubOff[lang]`（关了配音与它的背景声一起灰），背景声自己另有一份 `bedOff[lang]`——背景声不跨组共用，
@@ -1363,7 +1367,7 @@
       canvasBg: window.BC_KF.bgFill(mainBg,
         localMedia ? localMedia.bg : ent.canvas === 'wave' ? window.BC_MEDIA.bgToken('gray') : null),
       mainBg, setMainBg,
-      ratio, setRatio: setRatioGuarded, ratioLock: tpl.ratioLock, vol, setVol, muted, setMuted, musicMuted, setMusicMuted, trackOrder, setTrackOrder, setLaneOn, speed, setSpeed,
+      ratio, setRatio: setRatioGuarded, ratioLock: tpl.ratioLock, vol, setVol, muted, setMuted, musicMuted, setMusicMuted, trackOrder, setTrackOrder, setLaneOn, laneVol, setLaneVol, speed, setSpeed,
       score: scoreStore.score, scoreOff: scoreStore.scoreOff, scoreJob: scoreStore.scoreJob, regenScore: scoreStore.regenScore,
       dub, dubs, dubOff, bedOff, dubReadings, setDubReadings, applyDub, clearDub, restoreDubs, dubMuted, bedMuted, stretchDub, setDubSource,
       dubSel, pickDub, clearDubSel, updateDub, muteDubBlocks, deleteDubBlocks, regenDubBlocks, restoreDubTake, pruneDubArchive, clearDubArchive, openDubSentence,
