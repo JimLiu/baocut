@@ -4136,6 +4136,13 @@ description: 「确定性渲染」课程的统一规范：讲师口吻、代码�
     tasks, modelActivity, rail, ratios, speeds, zoomMenu, BADGE, app,
     glossary,
     subtitle, fonts, translate, sources, brand, agent, remote, services, skill,
+    yue2Instrumental: {
+      repo: 'Mothersuperior/YuE2-instrumental-cot-full-loras',
+      revision: '947f2f4b28978b2b6c3e316e6a87925c76bf3c4b',
+      file: 'ar_lora_inst_v3abc.bf16.safetensors', bytes: 139502088,
+      sha256: 'e408fd3148b75b1165f7ddbf63db575d83bb6402a0b5f876fcb767dbcb2c5414',
+      url: 'https://huggingface.co/Mothersuperior/YuE2-instrumental-cot-full-loras/blob/947f2f4b28978b2b6c3e316e6a87925c76bf3c4b/README.md',
+    },
     setModels, setComponents, setShortcuts, setCrashes,
     canvasStyle, templateItems, elementSpecs,
     textCats, textPresets, textAnims, textStylePresets,

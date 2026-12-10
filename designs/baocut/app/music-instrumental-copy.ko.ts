@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const ko: MusicInstrumentalCopy = {
+  title: "연주곡 어댑터",
+  demo: "상호작용 시제품입니다. 다운로드하거나 오디오를 생성하지 않습니다.",
+  missing: "연주곡을 생성하기 전에 선택 어댑터를 설치하세요.",
+  queued: "데모 다운로드 대기 중",
+  failed: "데모 다운로드에 실패했습니다. 기본 모델은 그대로입니다.",
+  ready: "데모 어댑터 준비 완료",
+  consent: "이 어댑터는 비상업적 용도 전용(CC BY-NC 4.0)임을 이해합니다.",
+  install: "데모 다운로드 시작",
+  cancel: "취소",
+  complete: "데모 다운로드 완료",
+  fail: "실패 시뮬레이션",
+  retry: "데모 다운로드 재시도",
+  planning: "연주곡에는 시간이 더 걸리는 전체 계획이 필요합니다.",
+  useFull: "전체 계획 사용",
+  readyNote: "생성 준비가 되었습니다. 결과를 들어 보컬이 있는지 확인하세요.",
+  configure: "연주곡 모드 설정",
+  reset: "데모 초기화",
+  close: "닫기",
+  gate: "먼저 연주곡 어댑터와 전체 계획을 설정하세요.",
+};

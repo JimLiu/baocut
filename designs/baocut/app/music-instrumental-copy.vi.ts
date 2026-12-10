@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const vi: MusicInstrumentalCopy = {
+  title: "Bộ điều hợp nhạc không lời",
+  demo: "Chỉ là nguyên mẫu. Không tải xuống hoặc tạo âm thanh.",
+  missing: "Cài bộ điều hợp tùy chọn trước khi tạo nhạc không lời.",
+  queued: "Bản tải xuống minh họa đang chờ",
+  failed: "Tải xuống minh họa thất bại. Mô hình cơ sở không thay đổi.",
+  ready: "Bộ điều hợp minh họa đã sẵn sàng",
+  consent: "Tôi hiểu bộ điều hợp này chỉ dành cho mục đích phi thương mại (CC BY-NC 4.0).",
+  install: "Bắt đầu tải xuống minh họa",
+  cancel: "Hủy",
+  complete: "Hoàn tất tải xuống minh họa",
+  fail: "Mô phỏng lỗi",
+  retry: "Thử tải xuống minh họa lại",
+  planning: "Chế độ nhạc không lời cần lập kế hoạch đầy đủ và mất nhiều thời gian hơn.",
+  useFull: "Dùng lập kế hoạch đầy đủ",
+  readyNote: "Sẵn sàng tạo nhạc. Nghe kết quả để kiểm tra xem có giọng hát không.",
+  configure: "Thiết lập chế độ nhạc không lời",
+  reset: "Đặt lại bản minh họa",
+  close: "Đóng",
+  gate: "Trước tiên, hãy thiết lập bộ điều hợp và lập kế hoạch đầy đủ.",
+};

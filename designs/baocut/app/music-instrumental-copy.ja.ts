@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const ja: MusicInstrumentalCopy = {
+  title: "インストゥルメンタル用アダプター",
+  demo: "操作の試作です。ダウンロードや音声生成は行いません。",
+  missing: "インストゥルメンタル生成の前に追加アダプターをインストールしてください。",
+  queued: "デモのダウンロード待機中",
+  failed: "デモのダウンロードに失敗しました。基本モデルへの影響はありません。",
+  ready: "デモ用アダプターの準備完了",
+  consent: "このアダプターは非営利目的限定（CC BY-NC 4.0）であることを理解しています。",
+  install: "デモのダウンロードを開始",
+  cancel: "キャンセル",
+  complete: "デモのダウンロードを完了",
+  fail: "失敗を再現",
+  retry: "デモのダウンロードを再試行",
+  planning: "インストゥルメンタルには時間のかかる完全なプランニングが必要です。",
+  useFull: "完全なプランニングを使用",
+  readyNote: "生成の準備ができました。結果を試聴し、歌声がないか確認してください。",
+  configure: "インストゥルメンタルを設定",
+  reset: "デモをリセット",
+  close: "閉じる",
+  gate: "先にアダプターと完全なプランニングを設定してください。",
+};

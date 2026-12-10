@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const nl: MusicInstrumentalCopy = {
+  title: "Instrumentale adapter",
+  demo: "Alleen een prototype. Geen downloads of audiogeneratie.",
+  missing: "Installeer de optionele adapter voordat je instrumentale muziek genereert.",
+  queued: "Demodownload in wachtrij",
+  failed: "Demodownload mislukt. Het basismodel is ongewijzigd.",
+  ready: "Demoadapter gereed",
+  consent: "Ik begrijp dat deze adapter alleen voor niet-commercieel gebruik is (CC BY-NC 4.0).",
+  install: "Demodownload starten",
+  cancel: "Annuleren",
+  complete: "Demodownload voltooien",
+  fail: "Fout simuleren",
+  retry: "Demodownload opnieuw proberen",
+  planning: "Instrumentale muziek vereist volledige planning en duurt langer.",
+  useFull: "Volledige planning gebruiken",
+  readyNote: "Gereed om te genereren. Beluister het resultaat om op zang te controleren.",
+  configure: "Instrumentale modus instellen",
+  reset: "Demo resetten",
+  close: "Sluiten",
+  gate: "Stel eerst de adapter en volledige planning in.",
+};

@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const de: MusicInstrumentalCopy = {
+  title: "Instrumentaladapter",
+  demo: "Nur ein Prototyp. Kein Download und keine Audioerzeugung.",
+  missing: "Installiere den optionalen Adapter vor dem Erzeugen von Instrumentalmusik.",
+  queued: "Demo-Download in der Warteschlange",
+  failed: "Demo-Download fehlgeschlagen. Das Basismodell bleibt unverändert.",
+  ready: "Demo-Adapter bereit",
+  consent: "Ich verstehe, dass dieser Adapter nur nicht kommerziell genutzt werden darf (CC BY-NC 4.0).",
+  install: "Demo-Download starten",
+  cancel: "Abbrechen",
+  complete: "Demo-Download abschließen",
+  fail: "Fehler simulieren",
+  retry: "Demo-Download erneut versuchen",
+  planning: "Der Instrumentalmodus benötigt eine vollständige Planung und dauert länger.",
+  useFull: "Vollständige Planung verwenden",
+  readyNote: "Bereit zum Erzeugen. Höre das Ergebnis an und prüfe es auf Gesang.",
+  configure: "Instrumentalmodus einrichten",
+  reset: "Demo zurücksetzen",
+  close: "Schließen",
+  gate: "Richte zuerst den Adapter und die vollständige Planung ein.",
+};

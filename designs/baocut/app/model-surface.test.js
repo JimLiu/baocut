@@ -102,7 +102,7 @@ const WEB_DENY = [
   /* 视频标注（product-design §3.2.3）：交给智能体的入口，只在 App */
   /^app\/stage-notes/, /^app\/model-stage-notes/,
   /* 本机音乐生成（2026-10-11）：工具页、设置试听与编辑器「生成配乐」都只在 App */
-  /^app\/model-music/,
+  /^app\/model-music/, /^app\/music-instrumental/,
   /* 输入框「+」菜单（使用 Skill / 最近的视频 / 本地文件）：只在 Home 与会话的 Agent 输入框 */
   /^app\/composer-/,
   /* 会话里视频卡的活、下载卡、候选卡与下载 / 转录 / 翻译 / 导出的演示脚本：只在 App 的会话线程（agent-cards.jsx 已在 /^app\/agent-/ 里） */

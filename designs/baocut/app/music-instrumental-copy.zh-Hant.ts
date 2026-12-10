@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const zhHant: MusicInstrumentalCopy = {
+  title: "純音樂適配器",
+  demo: "僅為互動原型，不會下載或產生音訊。",
+  missing: "產生純音樂前，請先安裝選用適配器。",
+  queued: "示範下載已排隊",
+  failed: "示範下載失敗，基礎模型未受影響。",
+  ready: "示範適配器已就緒",
+  consent: "我了解此適配器僅限非商業用途（CC BY-NC 4.0）。",
+  install: "開始示範下載",
+  cancel: "取消",
+  complete: "完成示範下載",
+  fail: "模擬失敗",
+  retry: "重試示範下載",
+  planning: "純音樂需要完整編排，產生時間會更長。",
+  useFull: "使用完整編排",
+  readyNote: "已準備好產生純音樂。完成後請試聽，確認是否仍有人聲。",
+  configure: "設定純音樂模式",
+  reset: "重設示範",
+  close: "關閉",
+  gate: "請先設定純音樂適配器與完整編排。",
+};

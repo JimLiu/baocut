@@ -143,6 +143,7 @@
       "app/model-openai-api.js",
       "app/model-mcp-tools.js",
       "app/model-music.js",
+      "app/model-music-instrumental.js",
       "app/model-tools.js",
       "app/model-image-edit.js",
       "app/model-footage.js",
@@ -276,6 +277,7 @@
       "app/tool-tts.jsx",
       "app/image-gen.jsx",
       "app/tool-image.jsx",
+      "app/music-instrumental.jsx",
       "app/tool-music.jsx",
       "app/tool-video.jsx",
       "app/tool-video-jobs.jsx",
@@ -549,13 +551,14 @@
       "app/agent-sessions.css",
       "app/legacy-import.css",
       "app/onboarding.css",
+      "app/music-instrumental.css",
       "app/subtitle-motion.css",
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=4b586143d3b5",
-    "css": "generated/app.css?v=1fad233371a0",
-    "bytes": 5408968
+    "js": "generated/app.js?v=7ac9d6b207b0",
+    "css": "generated/app.css?v=be9f95d8d2b2",
+    "bytes": 5412733
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -834,9 +837,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=9e014f3205bc",
+    "js": "generated/web.js?v=d69bcc82d498",
     "css": "generated/web.css?v=a753d0bcedb0",
-    "bytes": 2947418
+    "bytes": 2947810
   },
   "components": {
     "file": "Components.html",

@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const it: MusicInstrumentalCopy = {
+  title: "Adattatore strumentale",
+  demo: "Solo un prototipo. Nessun download o generazione audio.",
+  missing: "Installa l’adattatore facoltativo prima di generare musica strumentale.",
+  queued: "Download dimostrativo in coda",
+  failed: "Download dimostrativo non riuscito. Il modello di base è invariato.",
+  ready: "Adattatore dimostrativo pronto",
+  consent: "Comprendo che questo adattatore è solo per uso non commerciale (CC BY-NC 4.0).",
+  install: "Avvia download dimostrativo",
+  cancel: "Annulla",
+  complete: "Completa download dimostrativo",
+  fail: "Simula errore",
+  retry: "Riprova download dimostrativo",
+  planning: "La modalità strumentale richiede una pianificazione completa, più lenta.",
+  useFull: "Usa pianificazione completa",
+  readyNote: "Pronto per generare. Ascolta il risultato per verificare la presenza di voci.",
+  configure: "Configura modalità strumentale",
+  reset: "Reimposta dimostrazione",
+  close: "Chiudi",
+  gate: "Configura prima l’adattatore e la pianificazione completa.",
+};
