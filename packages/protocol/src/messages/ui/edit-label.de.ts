@@ -15,6 +15,7 @@ export const de: EditLabelMessages = {
   unmuteTrack: "Stummschaltung aufheben",
   lockTrack: "Spur sperren",
   unlockTrack: "Spur entsperren",
+  setTrackVolume: "Spurlautstärke ändern",
   cutClips: 'Clips ausschneiden',
   pasteClips: 'Clips einfügen',
   duplicateClips: 'Clips duplizieren',

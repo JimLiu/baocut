@@ -15,6 +15,7 @@ export const tr: EditLabelMessages = {
   unmuteTrack: 'Sesi aç',
   lockTrack: 'İzi kilitle',
   unlockTrack: 'İzin kilidini aç',
+  setTrackVolume: 'İz ses düzeyini değiştir',
   cutClips: 'Klipleri kes',
   pasteClips: 'Klipleri yapıştır',
   duplicateClips: 'Klipleri çoğalt',

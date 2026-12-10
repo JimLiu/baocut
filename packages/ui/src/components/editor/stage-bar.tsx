@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type ReactElement, type RefObject } from 'react';
 import type { AssetRecord, Id, Localized, Sequence } from '@baocut/protocol';
 import { EditLabel } from '@baocut/protocol/messages/ui';
 import {
@@ -37,9 +37,6 @@ import VolumeOff from '@react-spectrum/s2/icons/VolumeOff';
 import VolumeOne from '@react-spectrum/s2/icons/VolumeOne';
 import VolumeTwo from '@react-spectrum/s2/icons/VolumeTwo';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { useLocale } from 'react-aria/I18nProvider';
-import { Slider, SliderThumb, SliderTrack } from 'react-aria-components/Slider';
-import { TooltipContext, TooltipTriggerStateContext } from 'react-aria-components/Tooltip';
 import { captionKindLabel } from '../../model/caption-tracks.ts';
 import { captionLayerShown, hasLayerToggles, layersPartlyHidden, type CaptionLayer, type LayerToggles } from '../../model/stage-layers.ts';
 import { monitorGain, monitorLevel, toggleMute, type MonitorLevel } from '../../model/preview-volume.ts';
@@ -70,6 +67,7 @@ import { LITE_COPY as L } from './lite-copy.ts';
 import { MARKUP_COPY as LM } from './markup-copy.ts';
 import { STAGE_BAR_COPY as S } from './stage-bar-copy.ts';
 import { TEMPLATE_COPY as TC } from './template-copy.ts';
+import { VolumeSlider } from './volume-slider.tsx';
 import { ratioLabel } from './use-template-actions.ts';
 import './editor.css';
 
@@ -180,26 +178,6 @@ const spacer = style({ flexGrow: 1 });
 const icons = style({ display: 'flex', alignItems: 'center', gap: 12 });
 const chipText = style({ font: 'ui-sm', whiteSpace: 'nowrap' });
 const volumeRow = style({ display: 'flex', alignItems: 'center', gap: 8, width: 240 });
-// 滑杆照媒体播放器的音量杆画（media-player.tsx）：S2 的 Slider 总在杆上方摆一个读数，这里读数只在悬停提示里出现。
-const volumeSlider = style({ flexGrow: 1, minWidth: 0, paddingEnd: 8 });
-const volumeTrack = style({ position: 'relative', height: 20, width: 'full', cursor: 'default' });
-const volumeRail = style({ position: 'absolute', insetX: 0, top: 8, height: 4, borderRadius: 'full', backgroundColor: 'gray-300' });
-const volumeFill = style({ position: 'absolute', insetStart: 0, top: 8, height: 4, borderRadius: 'full', backgroundColor: 'accent' });
-// react-aria 给拇指的是 translate(-50%, -50%)：顶边放在杆的竖向中线上，拇指才压在细轨正中。
-const volumeThumb = style({
-  top: '[50%]',
-  size: 14,
-  borderRadius: 'full',
-  backgroundColor: 'white',
-  borderWidth: 2,
-  borderStyle: 'solid',
-  borderColor: 'gray-800',
-  boxShadow: 'elevated',
-  outlineStyle: { default: 'none', isFocusVisible: 'solid' },
-  outlineColor: 'focus-ring',
-  outlineWidth: 2,
-  outlineOffset: 2,
-});
 const layerList = style({ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 160 });
 const customRow = style({ display: 'flex', alignItems: 'end', gap: 8 });
 const customField = style({ width: 112 });
@@ -469,9 +447,6 @@ function CaptionsToggle() {
 
 // ---- 音量 ----
 
-/** 读数写成「70%」：悬停提示显示它，读屏也念它。 */
-const VOLUME_FORMAT: Intl.NumberFormatOptions = { style: 'unit', unit: 'percent' };
-
 /** 监听音量（原型 stage.jsx 的音量弹层）：与 ↑/↓、M、全屏播放器同一份，只管这个窗口听多大声，不改视频的混音。 */
 function VolumeControl() {
   const { engine } = useEditorActions();
@@ -494,74 +469,14 @@ function VolumeControl() {
               <VolumeIcon />
             </ActionButton>
           </Tip>
-          <VolumeSlider value={level.muted ? 0 : level.volume} onChange={(volume) => setLevel({ volume, muted: false })} />
+          <VolumeSlider
+            label={P.volume}
+            value={level.muted ? 0 : level.volume}
+            onChange={(volume) => setLevel({ volume, muted: false })}
+          />
         </div>
       </Popover>
     </DialogTrigger>
-  );
-}
-
-/**
- * 不显示数字的音量杆：鼠标停在杆上或拖着拇指时，拇指上方出提示写当前音量。
- * 提示锚在整条杆上，横向偏移到拇指的位置，拖动时跟着走。
- * 步长 5（原型这里是 25）：react-aria 会把受控值吸到步长上，↑/↓ 一档 10 调出来的 70% 在 25 一档的杆上会画成 75%。
- */
-function VolumeSlider({ value, onChange }: { value: number; onChange: (volume: number) => void }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const { direction } = useLocale();
-  return (
-    <Slider
-      aria-label={P.volume}
-      className={volumeSlider}
-      minValue={0}
-      maxValue={100}
-      step={5}
-      value={value}
-      formatOptions={VOLUME_FORMAT}
-      onChange={onChange}>
-      <SliderTrack ref={trackRef} className={volumeTrack}>
-        {({ state, isHovered }) => {
-          const percent = state.getThumbPercent(0);
-          // 拇指中心离杆中心多远；从右往左排版时杆是反的。
-          const shift = ((direction === 'rtl' ? 1 - percent : percent) - 0.5) * (trackRef.current?.clientWidth ?? 0);
-          return (
-            <>
-              <div className={volumeRail} />
-              <div className={volumeFill} style={{ width: `${percent * 100}%` }} />
-              <SliderThumb className={volumeThumb} />
-              <TrackTip anchorRef={trackRef} isOpen={isHovered || state.isThumbDragging(0)} crossOffset={shift}>
-                {state.getThumbValueLabel(0)}
-              </TrackTip>
-            </>
-          );
-        }}
-      </SliderTrack>
-    </Slider>
-  );
-}
-
-/**
- * 由调用方决定开合、锚在任意元素上的 S2 提示。TooltipTrigger 要一个能聚焦的触发器，滑杆里那个是拇指里藏起来的 input，
- * 鼠标碰不到；这里直接把开合状态与锚点交给 react-aria 的提示上下文。提示只是给眼睛看的，读屏从滑杆的 aria-valuetext 读数。
- */
-function TrackTip({
-  anchorRef,
-  isOpen,
-  crossOffset,
-  children,
-}: {
-  anchorRef: RefObject<HTMLElement | null>;
-  isOpen: boolean;
-  crossOffset: number;
-  children: string;
-}) {
-  const state = useMemo(() => ({ isOpen, open: () => {}, close: () => {}, shouldSkipAnimation: false }), [isOpen]);
-  return (
-    <TooltipTriggerStateContext.Provider value={state}>
-      <TooltipContext.Provider value={{ triggerRef: anchorRef, crossOffset }}>
-        <Tooltip>{children}</Tooltip>
-      </TooltipContext.Provider>
-    </TooltipTriggerStateContext.Provider>
   );
 }
 

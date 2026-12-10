@@ -543,9 +543,9 @@ describe.skipIf(!editorWasmAvailable())('planDerivation：旧项目的译文（b
 });
 
 describe('planDerivationTrim', () => {
-  it('次序：轨道显示与静音、转场、译文、剪口集合、剪口，最后锁轨道', () => {
+  it('次序：轨道显示、静音与音量、转场、译文、剪口集合、剪口，最后锁轨道', () => {
     const snapshot = video(items, {
-      tracks: [track('trk_v1', 0, 'visual', { locked: true, visible: false }), track('trk_a1', 2, 'audio', { muted: true })],
+      tracks: [track('trk_v1', 0, 'visual', { locked: true, visible: false }), track('trk_a1', 2, 'audio', { muted: true, volume: 0.4 })],
     } as Partial<Seq>, true);
     const p = plan(snapshot, 1.5, 4.5);
     const child = childAfterCopy(items, { trk_v1: 'trk_c1', trk_a1: 'trk_c2' });
@@ -560,7 +560,7 @@ describe('planDerivationTrim', () => {
       'updateTrack',
     ]);
     expect(trim[0]).toEqual({ type: 'updateTrack', sequenceId: 'seq_child', trackId: 'trk_c1', visible: false });
-    expect(trim[1]).toEqual({ type: 'updateTrack', sequenceId: 'seq_child', trackId: 'trk_c2', muted: true });
+    expect(trim[1]).toEqual({ type: 'updateTrack', sequenceId: 'seq_child', trackId: 'trk_c2', muted: true, volume: 0.4 });
     expect(trim[2]).toMatchObject({ leftItemId: 'new_item_a', rightItemId: 'new_item_b', duration: { unit: 'frames', value: 10 } });
     expect(trim[3]).toMatchObject({
       sourceDocument: { documentId: 'doc_new' },

@@ -15,6 +15,7 @@ export const ja: EditLabelMessages = {
   unmuteTrack: 'ミュート解除',
   lockTrack: 'トラックをロック',
   unlockTrack: 'トラックのロックを解除',
+  setTrackVolume: 'トラックの音量を変更',
   cutClips: 'クリップをカット',
   pasteClips: 'クリップをペースト',
   duplicateClips: 'クリップを複製',

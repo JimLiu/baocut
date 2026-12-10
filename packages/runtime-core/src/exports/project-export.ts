@@ -2,6 +2,7 @@ import {
   focalZoom,
   refOf,
   sequenceDisplayName,
+  trackVolume,
   type AssetRevision,
   type CompositionItem,
   type Id,
@@ -216,7 +217,8 @@ export function renderXmeml(video: VideoSnapshot, sequenceId: Id, assets: Map<st
         }
         if (item.timeMap.rate.num !== item.timeMap.rate.den) omit(RcExport.omitSpeed());
         if (Number(item.subframeOffset.ticks) !== 0) omit(RcExport.omitSubframe());
-        if (item.mix.volume !== 1 || item.mix.fadeIn || item.mix.fadeOut || item.mix.envelope?.length)
+        // 轨道音量（视频格式规范 §3.3）同样写不进工程：算在这个片段的音量里。
+        if (item.mix.volume !== 1 || trackVolume(track) !== 1 || item.mix.fadeIn || item.mix.fadeOut || item.mix.envelope?.length)
           omit(RcExport.omitAudioMix());
         const length = frames(seconds(item.playDuration));
         const inFrame = frames(seconds(item.timeMap.sourceIn));
@@ -276,7 +278,7 @@ export function renderXmeml(video: VideoSnapshot, sequenceId: Id, assets: Map<st
       durationFrames = Math.max(durationFrames, clip.end);
       const audio = item.type === 'video' ? item.embeddedAudio : item.type === 'composition' ? item.audio : undefined;
       if (audio?.enabled && files.get(key)!.revision.audio) {
-        if (audio.volume !== 1 || audio.fadeIn || audio.fadeOut || audio.envelope?.length)
+        if (audio.volume !== 1 || trackVolume(track) !== 1 || audio.fadeIn || audio.fadeOut || audio.envelope?.length)
           omit(RcExport.omitEmbeddedAudioMix());
         embedded.push({ ...clip, itemId: `${item.id}-audio`, enabled: clip.enabled && !track.muted });
       }

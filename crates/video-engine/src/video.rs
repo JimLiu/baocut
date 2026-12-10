@@ -422,6 +422,7 @@ impl Video {
                         locked: false,
                         visible: true,
                         muted: false,
+                        volume: 1.0,
                         solo: Solo { enabled: false, group },
                     },
                 },

@@ -85,6 +85,8 @@ export function digestVideo(snapshot: VideoSnapshot, videoPath: string, history:
         locked: track.locked,
         visible: track.visible,
         muted: track.muted,
+        // 轨道音量（线性倍数，乘在片段音量上）：不是 1 时才列出，智能体改片段音量前要知道它。
+        ...(track.volume !== undefined && track.volume !== 1 ? { volume: track.volume } : {}),
         items: sequence.items.filter((item) => item.trackId === track.id).length,
       })),
     items: listed.map(({ item, range }) => describeItem(item, range, snapshot)),

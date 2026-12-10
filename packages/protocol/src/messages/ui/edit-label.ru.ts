@@ -15,6 +15,7 @@ export const ru: EditLabelMessages = {
   unmuteTrack: "Включить звук",
   lockTrack: "Заблокировать дорожку",
   unlockTrack: "Разблокировать дорожку",
+  setTrackVolume: "Изменить громкость дорожки",
   cutClips: "Вырезать клипы",
   pasteClips: "Вставить клипы",
   duplicateClips: "Создать копии клипов",

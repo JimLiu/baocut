@@ -15,6 +15,7 @@ export const ko: EditLabelMessages = {
   unmuteTrack: '음소거 해제',
   lockTrack: '트랙 잠금',
   unlockTrack: '트랙 잠금 해제',
+  setTrackVolume: '트랙 볼륨 변경',
   cutClips: '클립 잘라내기',
   pasteClips: '클립 붙여넣기',
   duplicateClips: '클립 복제',

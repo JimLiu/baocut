@@ -3,7 +3,7 @@ import type { Sequence } from '@baocut/protocol';
 import { Button, Content, Heading, IllustratedMessage, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { durationSeconds, frameAt, rootSequence } from '../../model/editor.ts';
-import { applyDraft } from '../../model/item-draft.ts';
+import { applyDraft, applyTrackDraft } from '../../model/item-draft.ts';
 import { monitorGain, monitorLevel, stepMonitor, toggleMute, type MonitorLevel } from '../../model/preview-volume.ts';
 import { PREVIEW_KEYS_COPY } from '../../copy.ts';
 import { runtimeFonts } from '../../render/local-fonts.ts';
@@ -95,7 +95,9 @@ export function VideoEditor() {
   const view = useEditor((s) => s.view);
   // 属性页拖动中的值只叠给预览与属性页；时间线、快捷键与提交都按视频里的实际值。
   const draft = useEditor((s) => s.draft);
-  const shown = useMemo(() => sequence && applyDraft(sequence, draft), [sequence, draft]);
+  // 行头拖轨道音量：同样只叠给预览（听得到），松手提交。
+  const trackDraft = useEditor((s) => s.trackDraft);
+  const shown = useMemo(() => sequence && applyTrackDraft(applyDraft(sequence, draft), trackDraft), [sequence, draft, trackDraft]);
 
   const engine = useMemo(
     () =>

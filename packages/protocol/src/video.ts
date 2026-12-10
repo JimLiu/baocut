@@ -49,7 +49,14 @@ export interface Track {
   locked: boolean;
   visible: boolean;
   muted: boolean;
+  /** 轨道音量（视频格式规范 §3.3）：线性倍数 [0, 4]，乘在这条轨道上每个发声实例的增益上；缺省 1，为 1 时省略。 */
+  volume?: number;
   solo: { enabled: boolean; group: 'audio' | 'visual' };
+}
+
+/** 轨道音量（缺省 1）。 */
+export function trackVolume(track: Pick<Track, 'volume'>): number {
+  return track.volume ?? 1;
 }
 
 export interface ItemLineage {
@@ -1638,7 +1645,17 @@ export type EditOperation =
    * `details.itemIds` 与 `details.next: ['deleteItems', 'moveItem']`）；被闪避规则引用时也拒绝（`track-in-ducking`）。
    */
   | { type: 'deleteTrack'; sequenceId?: Id; trackId: Id }
-  | { type: 'updateTrack'; sequenceId?: Id; trackId: Id; locked?: boolean; visible?: boolean; muted?: boolean; name?: string }
+  /** 改轨道的锁定、显示、静音、名称与音量（`volume` 是线性倍数 [0, 4]，1 是原样）。锁着的轨道要在同一个操作里给 `locked: false`。 */
+  | {
+      type: 'updateTrack';
+      sequenceId?: Id;
+      trackId: Id;
+      locked?: boolean;
+      visible?: boolean;
+      muted?: boolean;
+      name?: string;
+      volume?: number;
+    }
   /**
    * 调整一个画面实例的叠放次序（画布上的「前移一层 / 后移一层 / 移到最前 / 移到最后」）。叠放次序就是轨道的上下：
    * 实例与别的实例共用一条轨道时，把它拆到相邻新建的一条轨道上（新轨道列在 `createdIds`，让位的轨道列在 `updatedIds`）；

@@ -451,6 +451,8 @@ describe.skipIf(!engine || !ffmpeg)('便携包与工程导出（真实引擎）'
       },
       // 居中但放大的取景点同裁剪一样写不进工程。
       { type: 'setStyle', sequenceId, itemId: clipItem.id, focalPoint: { x: 0.5, y: 0.5, zoom: 2 } },
+      // 轨道音量写不进工程：算在轨道上片段的声音里。
+      { type: 'updateTrack', sequenceId, trackId: clipItem.trackId, volume: 0.5 },
       { type: 'addTrack', sequenceId, kind: 'visual', name: '标题' },
     ]);
     const titleTrack = snapshotOf(videoId).sequences[sequenceId]!.tracks.find((t) => t.name === '标题')!.id;
@@ -486,6 +488,7 @@ describe.skipIf(!engine || !ffmpeg)('便携包与工程导出（真实引擎）'
     const omitted = job.warnings.filter((w) => w.code === 'PROJECT_ITEM_OMITTED');
     expect(omitted.some((w) => w.detail?.includes('音量'))).toBe(true);
     expect(omitted.some((w) => w.detail?.includes(clipItem.id) && w.detail.includes('裁剪'))).toBe(true);
+    expect(omitted.some((w) => w.detail?.includes(clipItem.id) && w.detail.includes('音量'))).toBe(true);
     // 文字没有写进工程，警告点名到实例。
     const text = snapshotOf(videoId).sequences[sequenceId]!.items.find((i) => i.type === 'text')!;
     expect(omitted.find((w) => w.detail?.includes(text.id))?.detail).toContain('文字');

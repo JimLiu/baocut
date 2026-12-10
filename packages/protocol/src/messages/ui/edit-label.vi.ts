@@ -15,6 +15,7 @@ export const vi: EditLabelMessages = {
   unmuteTrack: 'Bật tiếng',
   lockTrack: 'Khóa rãnh',
   unlockTrack: 'Mở khóa rãnh',
+  setTrackVolume: 'Đổi âm lượng rãnh',
   cutClips: 'Cắt clip',
   pasteClips: 'Dán clip',
   duplicateClips: 'Nhân đôi clip',
