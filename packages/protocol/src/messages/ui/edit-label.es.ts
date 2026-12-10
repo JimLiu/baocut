@@ -15,6 +15,7 @@ export const es: EditLabelMessages = {
   unmuteTrack: 'Activar sonido',
   lockTrack: 'Bloquear pista',
   unlockTrack: 'Desbloquear pista',
+  setTrackVolume: 'Cambiar el volumen de la pista',
   cutClips: 'Cortar clips',
   pasteClips: 'Pegar clips',
   duplicateClips: 'Duplicar clips',

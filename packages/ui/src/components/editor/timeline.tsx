@@ -32,8 +32,6 @@ import Translate from '@react-spectrum/s2/icons/Translate';
 import Video from '@react-spectrum/s2/icons/Video';
 import Visibility from '@react-spectrum/s2/icons/Visibility';
 import VisibilityOff from '@react-spectrum/s2/icons/VisibilityOff';
-import VolumeOff from '@react-spectrum/s2/icons/VolumeOff';
-import VolumeTwo from '@react-spectrum/s2/icons/VolumeTwo';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import {
   clipKind,
@@ -78,6 +76,7 @@ import { DUB_REGEN_COPY, TIMELINE_DUB_COPY as DUB_COPY } from './dub-copy.ts';
 import { useEditorActions } from './editor-context.tsx';
 import { Marquee } from './stage-boxes.tsx';
 import { TimelineChapters } from './timeline-chapters.tsx';
+import { TrackVolumeButton } from './timeline-track-volume.tsx';
 import { CaptionCues } from './timeline-cues.tsx';
 import { LiveCaptionRow, TranscriptRow, useLiveRows, useTranscriptRows } from './timeline-live.tsx';
 import { TemplateRow } from './timeline-template.tsx';
@@ -1137,7 +1136,7 @@ export function Timeline({
           hint={kind ? `${name} · ${captionKindLabel(kind)}` : name}
           flag={false}
           editable={editable}
-          sequenceId={sequence.id}
+          sequence={sequence}
           draggable={canDragTrack(track)}
           onDragStart={(event) => onHeaderPointerDown(event, track)}
         />
@@ -1436,7 +1435,7 @@ function DubTrackHeader({
       flag={counts.fast > 0 || counts.failed > 0}
       menu={<DubHeadMenu group={group} label={name} sequence={sequence} documents={documents} blocks={blocks} />}
       editable={editable}
-      sequenceId={sequence.id}
+      sequence={sequence}
       draggable={draggable}
       onDragStart={onDragStart}
     />
@@ -1452,7 +1451,7 @@ function TrackHeader({
   flag,
   menu,
   editable,
-  sequenceId,
+  sequence,
   draggable,
   onDragStart,
 }: {
@@ -1470,14 +1469,14 @@ function TrackHeader({
   /** 配音行末尾的 ⋯。 */
   menu?: ReactNode;
   editable: boolean;
-  sequenceId: Id;
+  sequence: Pick<Sequence, 'id' | 'revision'>;
   /** 同一叠的行不止一条时可以拖着换顺序。 */
   draggable: boolean;
   onDragStart(event: ReactPointerEvent<HTMLDivElement>): void;
 }) {
   const { apply } = useEditorActions();
-  const update = (patch: { visible?: boolean; muted?: boolean; locked?: boolean }, what: Localized) =>
-    void apply([{ type: 'updateTrack', sequenceId, trackId: track.id, ...patch }], what);
+  const update = (patch: { visible?: boolean; locked?: boolean }, what: Localized) =>
+    void apply([{ type: 'updateTrack', sequenceId: sequence.id, trackId: track.id, ...patch }], what);
   const off = track.kind === 'audio' ? track.muted : !track.visible;
   const Icon = icon ?? TRACK_ICON[track.kind];
   return (
@@ -1507,14 +1506,8 @@ function TrackHeader({
             {track.visible ? <Visibility /> : <VisibilityOff />}
           </HeaderToggle>
         ) : null}
-        {track.kind !== 'subtitle' ? (
-          <HeaderToggle
-            label={track.muted ? E.unmuteTrack(label) : E.muteTrack(label)}
-            isDisabled={!editable}
-            onPress={() => update({ muted: !track.muted }, track.muted ? EditLabel.unmuteTrack() : EditLabel.muteTrack())}>
-            {track.muted ? <VolumeOff /> : <VolumeTwo />}
-          </HeaderToggle>
-        ) : null}
+        {/* 有声音的轨道：喇叭点开是轨道音量（静音、音量杆与精确输入）。 */}
+        {track.kind !== 'subtitle' ? <TrackVolumeButton track={track} label={label} sequence={sequence} editable={editable} /> : null}
         <HeaderToggle
           label={track.locked ? E.unlockTrack(label) : E.lockTrack(label)}
           isDisabled={!editable}

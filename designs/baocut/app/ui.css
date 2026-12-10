@@ -1001,6 +1001,22 @@ body { font-size: 14px; }
 /* react-aria 给拇指的是 translate(-50%, -50%)：顶边放在杆的竖向中线上，拇指才压在细轨正中 */
 .stvol__thumb { top: 50%; width: 14px; height: 14px; box-sizing: border-box; border-radius: 9999px; background: var(--gray-25); border: 2px solid var(--gray-800); box-shadow: var(--sh-elev); }
 .stvol__thumb[data-focus-visible] { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.stvol.is-disabled .stvol__fill { background: var(--gray-400); }
+.stvol.is-disabled .stvol__thumb { border-color: var(--gray-400); }
+
+/* 轨道音量弹层（timeline-heads.jsx `TrackVolume`，issue 156）：头一行轨名与 dB，中间静音钮 ＋ 0–200% 的杆 ＋ 可到 400% 的数字框 */
+.tvol { display: flex; flex-direction: column; gap: 8px; }
+.tvol__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--gray-800); }
+.tvol__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.tvol__db { flex: none; color: var(--gray-600); font-variant-numeric: tabular-nums; }
+.tvol .stvol { padding-right: 0; }
+.tvol__num { flex: none; }
+.tvol__num .numf__i { width: 56px; }
+.tvol__note { margin: 0; font-size: 11px; color: var(--gray-600); }
+.tvol__foot { display: flex; justify-content: flex-end; }
+/* 行头的喇叭：调过音量（不是 100%）的轨喇叭着蓝色，一眼看出哪几条动过 */
+.thd__vol { display: inline-flex; }
+.trow__hd .thd__vol.is-adjusted .bc-icon-button { color: var(--blue-900); }
 
 /* ---------- Timeline ---------- */
 .tl { display: flex; flex-direction: column; min-height: 0; flex: none; background: var(--gray-25); border-top: 1px solid var(--gray-200); }

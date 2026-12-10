@@ -6,6 +6,7 @@ import {
   panelRects,
   panelUpscale,
   sequenceDurationFrames,
+  trackVolume,
   videoDisplaySize,
   type Crop,
   type DocumentRecord,
@@ -232,7 +233,7 @@ export interface PlannedSpeech {
 }
 
 export interface TrimPlan {
-  tracks: { track: TrackTarget; visible?: false; muted?: true; locked?: true }[];
+  tracks: { track: TrackTarget; visible?: false; muted?: true; locked?: true; volume?: number }[];
   transitions: PlannedTransition[];
   translations: PlannedTranslation[];
   cutSets: PlannedCutSet[];
@@ -1077,12 +1078,14 @@ export function planDerivation(input: DerivationInput): DerivationPlan {
       targetTrack = { trackRef: ref };
     }
     trackTargets.set(track.id, targetTrack);
-    if (!track.visible || track.muted || track.locked) {
+    const volume = trackVolume(track);
+    if (!track.visible || track.muted || track.locked || volume !== 1) {
       trimTracks.push({
         track: targetTrack,
         ...(!track.visible ? { visible: false as const } : {}),
         ...(track.muted ? { muted: true as const } : {}),
         ...(track.locked ? { locked: true as const } : {}),
+        ...(volume !== 1 ? { volume } : {}),
       });
     }
   }
@@ -1347,13 +1350,14 @@ export function planDerivationTrim(
 
   for (const t of plan.trim.tracks) {
     const id = trackId(t.track);
-    if (!id || (t.visible === undefined && t.muted === undefined)) continue;
+    if (!id || (t.visible === undefined && t.muted === undefined && t.volume === undefined)) continue;
     operations.push({
       type: 'updateTrack',
       sequenceId: sequence.id,
       trackId: id,
       ...(t.visible === false ? { visible: false } : {}),
       ...(t.muted ? { muted: true } : {}),
+      ...(t.volume !== undefined ? { volume: t.volume } : {}),
     });
   }
   for (const t of plan.trim.transitions) {

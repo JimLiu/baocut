@@ -304,6 +304,56 @@ fn audio_plan_matches_the_frame_plan_with_crossfades_and_ducking() {
     assert!(plan.segments.iter().all(|s| s.crossfades.is_empty() && !s.handle));
 }
 
+/// 轨道音量（`Track.volume`）乘在轨道上每个声音的增益上：视频自带的声音、音频实例、交叉淡化的 handle 与带包络的段，
+/// 逐帧计划（预览）与区间计划（导出）逐点相同；不碰实例自己的音量。
+#[test]
+fn track_volume_multiplies_every_voice_in_both_plans() {
+    let at = |s: i64| json!({ "ticks": s.to_string(), "timescale": 1 });
+    let video = frame_fixture(|v| {
+        let sequence = &mut v["sequences"]["seq_main"];
+        for track in sequence["tracks"].as_array_mut().unwrap() {
+            match track["id"].as_str() {
+                Some("trk_v1") => track["volume"] = json!(0.5),
+                Some("trk_a1") => track["volume"] = json!(2),
+                _ => {}
+            }
+        }
+        for item in sequence["items"].as_array_mut().unwrap() {
+            if item["id"] == "item_land_b" {
+                item["embeddedAudio"] = json!({ "enabled": true, "volume": 0.8, "envelope": [
+                    { "at": at(0), "volume": 0.2 }, { "at": at(1), "volume": 1.0 },
+                ] });
+            }
+        }
+    });
+    let plan = plan_audio(VideoView::from(&video), "seq_main", None).expect("plan");
+    assert_matches_frame_plan(&video, &plan);
+    let find = |item: &str, handle: bool| plan.segments.iter().find(|s| s.item_id == item && s.handle == handle).expect(item);
+    near(find("item_land_a", false).gain_db, db(0.5));
+    near(find("item_land_a", true).gain_db, db(0.5));
+    near(find("item_music", false).gain_db, db(0.5 * 2.0));
+    // 带包络的段：实例的音量在折点里，增益只剩轨道音量。
+    let enveloped = find("item_land_b", false);
+    near(enveloped.gain_db, db(0.5));
+    assert!(!enveloped.envelope.is_empty());
+    // 别的轨道不受影响。
+    near(find("item_hidden", false).gain_db, db(0.5));
+    let v3 = video.sequences["seq_main"].tracks.iter().find(|t| t.id == "trk_v3").unwrap();
+    assert_eq!(v3.volume, 1.0);
+
+    // 轨道音量为 0：两份计划都是听不见（不低于 −100 dB 的下限）。
+    let video = frame_fixture(|v| {
+        for track in v["sequences"]["seq_main"]["tracks"].as_array_mut().unwrap() {
+            if track["id"] == "trk_a1" {
+                track["volume"] = json!(0);
+            }
+        }
+    });
+    let plan = plan_audio(VideoView::from(&video), "seq_main", None).expect("plan");
+    assert_matches_frame_plan(&video, &plan);
+    near(plan.segments.iter().find(|s| s.item_id == "item_music").unwrap().gain_db, -100.0);
+}
+
 /// 包络取代 `volume`，逐帧计划（预览）与区间计划（导出）逐点相同：线性段、带缓动的段、超出终点的点、百分比的点、
 /// 与淡入和闪避相乘、交叉淡化的 handle、裁出一段范围（v2 `export_gain_envelope_matches_the_preview_envelope_point_for_point`）。
 #[test]

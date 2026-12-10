@@ -812,13 +812,16 @@ export const EDIT_OPERATIONS: readonly EditOperationSpec[] = [
   {
     type: 'updateTrack',
     family: 'tracks-and-sequences',
-    doc: ['- {"type":"updateTrack","trackId","locked"?,"visible"?,"muted"?,"name"?}：修改轨道。'],
+    doc: [
+      '- {"type":"updateTrack","trackId","locked"?,"visible"?,"muted"?,"name"?,"volume"?}：修改轨道。volume 是轨道音量（线性倍数 0–4，1 为原样），乘在这条轨道上所有片段自己的音量上、不改片段；要整条轨道一起变响或变轻时用它，单个片段用 setAudioMix。',
+    ],
     schema: op('updateTrack', {
       trackId: idOf('轨道 ID'),
       locked: z.boolean().optional().describe('锁定'),
       visible: z.boolean().optional().describe('可见'),
       muted: z.boolean().optional().describe('静音'),
       name: z.string().optional().describe('轨道名'),
+      volume: z.number().min(0).max(4).optional().describe('轨道音量：线性倍数，0 到 4，1 为原样；乘在片段音量上'),
       sequenceId,
     }),
     example: { type: 'updateTrack', trackId: 'track_1', muted: true },

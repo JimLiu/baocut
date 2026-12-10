@@ -15,6 +15,7 @@ export const pl: EditLabelMessages = {
   unmuteTrack: "Wyłącz wyciszenie",
   lockTrack: "Zablokuj ścieżkę",
   unlockTrack: "Odblokuj ścieżkę",
+  setTrackVolume: "Zmień głośność ścieżki",
   cutClips: "Wytnij klipy",
   pasteClips: "Wklej klipy",
   duplicateClips: "Duplikuj klipy",

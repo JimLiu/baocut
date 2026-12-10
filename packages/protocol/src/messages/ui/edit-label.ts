@@ -35,6 +35,7 @@ const en = {
   unmuteTrack: 'Unmute',
   lockTrack: 'Lock track',
   unlockTrack: 'Unlock track',
+  setTrackVolume: 'Change track volume',
   cutClips: 'Cut clips',
   pasteClips: 'Paste clips',
   duplicateClips: 'Duplicate clips',

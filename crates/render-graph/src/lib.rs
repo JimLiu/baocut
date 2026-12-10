@@ -270,7 +270,7 @@ pub struct AudioVoice {
     pub asset: VersionRef,
     pub source_seconds: f64,
     pub source_rate: f64,
-    /// 这一刻的增益：实例的增益、淡入淡出、转场的声音交叉淡化与闪避都已算进去。
+    /// 这一刻的增益：实例的增益、轨道音量、淡入淡出、转场的声音交叉淡化与闪避都已算进去。
     pub gain_db: f64,
     /// 闪避正在压低这个声音时，压低之前的增益（界面据此显示闪避）。没有被压低时省略。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -476,7 +476,7 @@ fn plan_frame_live(
                             asset: video_item.asset_ref.clone(),
                             source_seconds: source,
                             source_rate: rate,
-                            gain_db: volume_db(volume) + fade,
+                            gain_db: volume_db(volume * track.volume) + fade,
                             unducked_gain_db: None,
                             transition_id: None,
                         },
@@ -501,7 +501,7 @@ fn plan_frame_live(
                         asset: audio.asset_ref.clone(),
                         source_seconds: source,
                         source_rate: rate,
-                        gain_db: volume_db(volume) + fade,
+                        gain_db: volume_db(volume * track.volume) + fade,
                         unducked_gain_db: None,
                         transition_id: None,
                     },
@@ -542,7 +542,7 @@ fn plan_frame_live(
                             asset: prerender.clone(),
                             source_seconds: source,
                             source_rate: rate,
-                            gain_db: volume_db(volume) + fade,
+                            gain_db: volume_db(volume * track.volume) + fade,
                             unducked_gain_db: None,
                             transition_id: None,
                         },
@@ -1440,7 +1440,7 @@ impl<'a> Scene<'a> {
                             asset: side.asset_ref.clone(),
                             source_seconds: map_time(&side.time_map, start, self.t)?.to_f64(),
                             source_rate: source_rate(&side.time_map)?,
-                            gain_db: volume_db(volume) + db,
+                            gain_db: volume_db(volume * track.volume) + db,
                             unducked_gain_db: None,
                             transition_id: Some(tr.id.clone()),
                         },

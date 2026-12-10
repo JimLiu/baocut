@@ -208,7 +208,7 @@ pub enum TrackKind {
     Subtitle,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Track {
     pub id: Id,
@@ -219,7 +219,18 @@ pub struct Track {
     pub locked: bool,
     pub visible: bool,
     pub muted: bool,
+    /// 轨道音量（§3.3）：线性倍数，乘在这条轨道上每个发声实例的增益上；缺省 1，为 1 时不写。
+    #[serde(default = "track_volume_default", skip_serializing_if = "track_volume_is_default")]
+    pub volume: f64,
     pub solo: Solo,
+}
+
+fn track_volume_default() -> f64 {
+    1.0
+}
+
+fn track_volume_is_default(volume: &f64) -> bool {
+    *volume == 1.0
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

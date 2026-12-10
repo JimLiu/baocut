@@ -571,13 +571,14 @@
 
   /* 音量杆（product-design §5.3；与 packages/ui 的 stage-bar.tsx 同一种做法）：杆上不写数字，
      鼠标停在杆上或拖着拇指时，拇指上方出 S2 提示写当前音量。提示锚在整条杆上、横向偏到拇指的位置，拖动时跟着走。
-     步长 5：↑ / ↓ 一档 10，25 一档的杆会把 70% 吸成 75%。 */
-  function VolumeSlider({value, onChange}) {
+     步长 5：↑ / ↓ 一档 10，25 一档的杆会把 70% 吸成 75%。
+     行头的轨道音量（timeline-heads.jsx `TrackVolume`）也用这根杆，杆长到 200%。 */
+  function VolumeSlider({value, onChange, max = 100, label = '音量', disabled}) {
     const R = window.RSP;
     const trackRef = React.useRef(null);
     return (
-      <R.AriaSlider aria-label="音量" className="stvol" minValue={0} maxValue={100} step={5} value={value}
-        formatOptions={{style: 'unit', unit: 'percent'}} onChange={onChange}>
+      <R.AriaSlider aria-label={label} className={cx('stvol', disabled && 'is-disabled')} minValue={0} maxValue={max} step={5} value={value}
+        isDisabled={disabled} formatOptions={{style: 'unit', unit: 'percent'}} onChange={onChange}>
         <R.SliderTrack ref={trackRef} className="stvol__track">
           {({state, isHovered}) => {
             const at = state.getThumbPercent(0);

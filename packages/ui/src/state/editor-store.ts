@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Id, Revision } from '@baocut/protocol';
-import { mergeDraft, type ItemDraft } from '../model/item-draft.ts';
+import { mergeDraft, type ItemDraft, type TrackDraft } from '../model/item-draft.ts';
 import type { TemplateStudio } from '../model/template-studio.ts';
 import { ZOOM_DEFAULT, ZOOM_MIN, clampZoom } from '../model/timeline-zoom.ts';
 import { clampLiteZoom, rememberEditorView, resolveEditorView, type EditorView, type EditorViewDefault } from '../model/lite-segments.ts';
@@ -99,6 +99,8 @@ export interface EditorStore {
   /** 属性页拖动中的草稿（不持久化）：换选区时丢掉。 */
   draft: ItemDraft | null;
   documentDraft: DocumentDraft | null;
+  /** 时间线行头拖轨道音量的草稿（不持久化）：只叠给预览。 */
+  trackDraft: TrackDraft | null;
   /** 换到另一个视频：选区与播放头归零；给了落点就切到那一页（设计稿：有素材落在文稿，空的落在视频）。同一个视频不动。 */
   attach(videoId: Id, landing?: PanelTab): void;
   select(ids: Id[]): void;
@@ -117,6 +119,8 @@ export interface EditorStore {
   /** 记下拖动中的值：同一片段同一版本的草稿叠在一起。 */
   setDraft(draft: ItemDraft): void;
   setDocumentDraft(draft: DocumentDraft): void;
+  /** 记下或丢掉轨道音量的草稿。 */
+  setTrackDraft(draft: TrackDraft | null): void;
   /** 丢掉草稿（提交失败时回到原值）。 */
   clearDrafts(): void;
   /** ⌥←/→ 连按攒下的时间微调（不持久化）：时间线按它画位移，停手后合成一笔提交。见 timeline-commands 的 nudgeTime。 */
@@ -308,7 +312,9 @@ export const useEditor = create<EditorStore>()(
         ),
       setDraft: (draft) => set((s) => ({ draft: mergeDraft(s.draft, draft) })),
       setDocumentDraft: (documentDraft) => set({ documentDraft }),
-      clearDrafts: () => set({ draft: null, documentDraft: null }),
+      trackDraft: null,
+      setTrackDraft: (trackDraft) => set({ trackDraft }),
+      clearDrafts: () => set({ draft: null, documentDraft: null, trackDraft: null }),
       nudge: null,
       setNudge: (nudge) => set({ nudge }),
       shortcutsOpen: false,

@@ -15,6 +15,7 @@ export const zhHans: EditLabelMessages = {
   unmuteTrack: '取消静音',
   lockTrack: '锁定轨道',
   unlockTrack: '解锁轨道',
+  setTrackVolume: '调整轨道音量',
   cutClips: '剪切片段',
   pasteClips: '粘贴片段',
   duplicateClips: '再制片段',

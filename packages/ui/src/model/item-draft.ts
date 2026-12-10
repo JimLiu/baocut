@@ -72,6 +72,26 @@ export function mergeDraft(previous: ItemDraft | null, next: ItemDraft): ItemDra
   };
 }
 
+/**
+ * 时间线行头拖轨道音量时的草稿（视频格式规范 §3.3 `Track.volume`）：同样记着序列版本，只叠给预览听，松手才提交。
+ * 与片段的草稿分开放：两者可以同时在（属性页拖着一个片段时不会去拖行头，但互不清掉）。
+ */
+export interface TrackDraft {
+  trackId: Id;
+  revision: Revision;
+  volume: number;
+}
+
+/** 序列叠上轨道音量的草稿；草稿不属于这个版本、或轨道不在时原样返回。 */
+export function applyTrackDraft(sequence: Sequence, draft: TrackDraft | null): Sequence {
+  if (!draft || draft.revision !== sequence.revision) return sequence;
+  const index = sequence.tracks.findIndex((track) => track.id === draft.trackId);
+  if (index < 0) return sequence;
+  const tracks = [...sequence.tracks];
+  tracks[index] = { ...tracks[index]!, volume: draft.volume };
+  return { ...sequence, tracks };
+}
+
 /** 序列叠上草稿；草稿不属于这个版本时原样返回。 */
 export function applyDraft(sequence: Sequence, draft: ItemDraft | null): Sequence {
   if (!draft || draft.revision !== sequence.revision) return sequence;

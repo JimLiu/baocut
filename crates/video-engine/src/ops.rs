@@ -20,7 +20,7 @@ use crate::model::*;
 use crate::state::{Placed, VideoState, audio_start, item_range};
 use crate::store::DocumentBody;
 use crate::transitions::TransitionInput;
-use timeline::keyframes::Rewindow;
+use timeline::keyframes::{Rewindow, VOLUME_RANGE};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
@@ -248,6 +248,9 @@ pub enum EditOperation {
         muted: Option<bool>,
         #[serde(default)]
         name: Option<String>,
+        /// 轨道音量（视频格式规范 §3.3）：线性倍数，取值同实例音量的区间；1 是原样。
+        #[serde(default)]
+        volume: Option<f64>,
     },
     /// 调整一个画面实例的叠放次序（画布上的「前移一层 / 后移一层 / 移到最前 / 移到最后」）。叠放次序就是轨道的上下：
     /// 实例与别的实例共用一条轨道时，把它拆到相邻新建的一条轨道上（上面或下面的轨道整体让一格）；它独占一条轨道时，
@@ -1029,7 +1032,19 @@ pub fn apply_operation(state: &mut VideoState, index: usize, op: &EditOperation,
             visible,
             muted,
             name,
-        } => update_track(state, sequence_id.as_deref(), track_id, *locked, *visible, *muted, name.clone()),
+            volume,
+        } => update_track(
+            state,
+            sequence_id.as_deref(),
+            track_id,
+            TrackChange {
+                locked: *locked,
+                visible: *visible,
+                muted: *muted,
+                name: name.clone(),
+                volume: *volume,
+            },
+        ),
         EditOperation::ArrangeItem {
             sequence_id,
             item_id,
@@ -3263,6 +3278,7 @@ fn create_track(state: &mut VideoState, sequence_id: &str, kind: TrackKind, name
                 locked: false,
                 visible: true,
                 muted: false,
+                volume: 1.0,
                 solo: Solo {
                     enabled: false,
                     group: if kind == TrackKind::Audio {
@@ -3510,15 +3526,23 @@ fn delete_track(state: &mut VideoState, sequence_id: Option<&str>, track_id: &st
     Ok(())
 }
 
-fn update_track(
-    state: &mut VideoState,
-    sequence_id: Option<&str>,
-    track_id: &str,
+/// `updateTrack` 要改的字段；没给的不动。
+struct TrackChange {
     locked: Option<bool>,
     visible: Option<bool>,
     muted: Option<bool>,
     name: Option<String>,
-) -> EngineResult<()> {
+    volume: Option<f64>,
+}
+
+fn update_track(state: &mut VideoState, sequence_id: Option<&str>, track_id: &str, change: TrackChange) -> EngineResult<()> {
+    let TrackChange {
+        locked,
+        visible,
+        muted,
+        name,
+        volume,
+    } = change;
     let placed = state
         .tracks
         .get_mut(track_id)
@@ -3536,8 +3560,20 @@ fn update_track(
     let track = &mut placed.value;
     // 锁定的轨道只能先解锁（锁定阻止修改，不等于隐藏）。
     let unlocking = locked == Some(false);
-    if track.locked && !unlocking && (visible.is_some() || muted.is_some() || name.is_some()) {
+    if track.locked && !unlocking && (visible.is_some() || muted.is_some() || name.is_some() || volume.is_some()) {
         return Err(ErrorBody::locked(vec![track_id.to_string()], msg!("engine.trackLocked", "The track is locked")));
+    }
+    // 先查完再写：音量越界时整个操作不生效。
+    if let Some(v) = volume {
+        let (lo, hi) = VOLUME_RANGE;
+        if !v.is_finite() || !(lo..=hi).contains(&v) {
+            return Err(ErrorBody::invalid_operation(msg!(
+                "engine.volumeRange",
+                "Volume must be between {lo}× and {hi}×",
+                lo,
+                hi
+            )));
+        }
     }
     if let Some(v) = locked {
         track.locked = v;
@@ -3550,6 +3586,9 @@ fn update_track(
     }
     if let Some(n) = name {
         track.name = Some(clean_name(&n, kinds::track())?);
+    }
+    if let Some(v) = volume {
+        track.volume = v;
     }
     Ok(())
 }

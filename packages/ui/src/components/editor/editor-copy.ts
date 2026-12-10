@@ -35,6 +35,15 @@ const en = {
   muteTrack: (label: string) => `Mute ${label}`,
   unlockTrack: (label: string) => `Unlock ${label}`,
   lockTrack: (label: string) => `Lock ${label}: clips on it can’t be moved, trimmed, or deleted`,
+  /** 时间线行头的轨道音量（产品设计 §5.1「轨道音量」）。`level` 是「70% · −3.1 dB」这样的读数。 */
+  trackVolume: {
+    title: (label: string) => `${label} volume`,
+    tip: (label: string, level: string) => `${label} volume: ${level}. Click to adjust`,
+    mutedTip: (label: string) => `${label} is muted. Click to adjust the volume or unmute`,
+    muted: 'Muted',
+    note: 'Applies to all sound on this track, multiplied by each clip’s own volume. Clips aren’t changed.',
+    reset: 'Reset to 100%',
+  },
   playTip: { play: 'Play · Space', pause: 'Pause · Space', replay: 'Replay' },
   playLabel: { play: 'Play', pause: 'Pause', replay: 'Replay' },
   undoTip: (label: string, keys: string) => `Undo “${label}” ${keys}`,

@@ -15,6 +15,7 @@ export const nl: EditLabelMessages = {
   unmuteTrack: "Dempen opheffen",
   lockTrack: "Spoor vergrendelen",
   unlockTrack: "Spoor ontgrendelen",
+  setTrackVolume: "Spoorvolume wijzigen",
   cutClips: 'Clips knippen',
   pasteClips: 'Clips plakken',
   duplicateClips: 'Clips dupliceren',

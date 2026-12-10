@@ -8,7 +8,8 @@
 //! 窗口里另一侧在自己区间之外的声音按它的时间映射取 handles，是单独的一段（`handle`），不套它自己的淡入淡出。
 //!
 //! 音量包络（`mix.envelope`、`embeddedAudio.envelope`、合成的 `audio.envelope`）取代实例的 `volume`，与逐帧计划用同一个
-//! 求值（[`VolumeCurve`]）：有包络的段 `gain_db` 是 0，音量在 `envelope` 的折点里（线性倍数，折点之间线性，两端外延）。
+//! 求值（[`VolumeCurve`]）：有包络的段 `gain_db` 只剩轨道音量（为 1 时是 0），实例的音量在 `envelope` 的折点里（线性倍数，
+//! 折点之间线性，两端外延）。轨道音量（`Track.volume`）乘在每一段的 `gain_db` 上，与逐帧计划相同。
 //!
 //! 与逐帧计划一致的取舍：
 //! - 按文稿触发的闪避规则（`trigger.kind = speech`）要有效词流，由调用方用 [`speech_activity`] 求出、交给
@@ -110,7 +111,7 @@ pub struct AudioSegment {
     /// `start` 这一刻取素材的哪一秒，以及之后每过一秒序列时间走多少秒源时间。
     pub source_start: f64,
     pub source_rate: f64,
-    /// 实例的增益（不含淡变）。有音量包络时是 0：音量在 `envelope` 里。
+    /// 实例的增益乘轨道音量（不含淡变）。有音量包络时只是轨道音量（为 1 时是 0）：实例的音量在 `envelope` 里。
     pub gain_db: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fade_in: Option<AudioFade>,
@@ -133,7 +134,7 @@ pub struct AudioSegment {
 }
 
 impl AudioSegment {
-    /// `t`（秒，相对范围的起点）这一刻的增益：实例的增益、音量包络、淡入淡出、交叉淡化与闪避都算进去。和逐帧计划的
+    /// `t`（秒，相对范围的起点）这一刻的增益：实例的增益、轨道音量、音量包络、淡入淡出、交叉淡化与闪避都算进去。和逐帧计划的
     /// `AudioVoice.gain_db` 同一个量（测试按它核对两份计划），振幅同样不低于 -100 dB。
     pub fn gain_db_at(&self, t: f64) -> f64 {
         let mut fade: f64 = 1.0;
@@ -453,7 +454,7 @@ pub fn plan_audio_with_speech(
             }),
             None => None,
         };
-        let (gain_db, envelope) = volume_plan(voice.volume, voice.envelope, (start, end), range_start, clipped)?;
+        let (gain_db, envelope) = volume_plan(voice.volume, voice.envelope, track.volume, (start, end), range_start, clipped)?;
         segments.push(AudioSegment {
             item_id: voice.item_id.clone(),
             source: voice.source,
@@ -501,12 +502,13 @@ fn has_audio(video: &VideoView<'_>, asset: &VersionRef) -> bool {
         .is_some_and(|revision| revision.audio.is_some())
 }
 
-/// 实例的音量在 `[start, end)`（序列时间）这一段怎么给：没有包络时是 `volume` 折成的 dB 与空折点；有包络时增益是 0 dB，
-/// 折点取包络烘焙出的折线里覆盖这一段要用的那些，换成相对范围起点的秒。`bounds` 是实例自己的区间（包络的局部时钟与
-/// 百分比按它算）。
+/// 实例的音量在 `[start, end)`（序列时间）这一段怎么给：没有包络时是 `volume` 乘轨道音量折成的 dB 与空折点；有包络时
+/// 增益是轨道音量折成的 dB（轨道音量为 1 时是 0），折点取包络烘焙出的折线里覆盖这一段要用的那些，换成相对范围起点的秒。
+/// `bounds` 是实例自己的区间（包络的局部时钟与百分比按它算）。
 fn volume_plan(
     volume: f64,
     points: &[EnvelopePoint],
+    track_volume: f64,
     bounds: (Ratio, Ratio),
     range_start: Ratio,
     (start, end): (Ratio, Ratio),
@@ -518,7 +520,7 @@ fn volume_plan(
         .ok_or_else(|| PlanError::overflow("duration"))?
         .to_f64();
     let curve = match VolumeCurve::new(volume, points, duration) {
-        VolumeCurve::Constant(volume) => return Ok((volume_db(volume), Vec::new())),
+        VolumeCurve::Constant(volume) => return Ok((volume_db(volume * track_volume), Vec::new())),
         VolumeCurve::Envelope(curve) => curve,
     };
     let origin = since(bounds.0)?;
@@ -527,7 +529,7 @@ fn volume_plan(
     // 从 `start` 之前（含）最后一个折点到 `end` 之后（含）第一个折点；两端外延，段落在折线之外时只留一个折点。
     let first = knots.iter().rposition(|&(t, _)| t <= start).unwrap_or(0);
     let last = knots.iter().position(|&(t, _)| t >= end).unwrap_or(knots.len() - 1);
-    Ok((0.0, knots[first..=last.max(first)].to_vec()))
+    Ok((volume_db(track_volume), knots[first..=last.max(first)].to_vec()))
 }
 
 /// 实例在 `[start, end)`（序列时间）里受到的闪避：只留覆盖这一段要用的折点，换成相对范围起点的秒。
@@ -619,7 +621,7 @@ impl Context<'_, '_> {
                 if hi <= lo {
                     continue;
                 }
-                if let Some(segment) = self.handle(side, track.order, curve, (lo, hi), notes)? {
+                if let Some(segment) = self.handle(side, track, curve, (lo, hi), notes)? {
                     segments.push(segment);
                 }
             }
@@ -631,7 +633,7 @@ impl Context<'_, '_> {
     fn handle(
         &self,
         side: &video_model::VideoItem,
-        track_order: i64,
+        track: &Track,
         curve: AudioCrossfade,
         (lo, hi): (Ratio, Ratio),
         notes: &mut Vec<AudioPlanNote>,
@@ -673,6 +675,7 @@ impl Context<'_, '_> {
         let (gain_db, envelope) = volume_plan(
             audio.volume,
             &audio.envelope,
+            track.volume,
             span_bounds(side.span, self.fps)?,
             self.range.0,
             (lo, hi),
@@ -681,7 +684,7 @@ impl Context<'_, '_> {
             item_id: side.base.id.clone(),
             source: VoiceSource::Embedded,
             asset: side.asset_ref.clone(),
-            track_order,
+            track_order: track.order,
             start,
             end,
             source_start,

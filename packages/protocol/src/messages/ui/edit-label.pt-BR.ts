@@ -15,6 +15,7 @@ export const ptBR: EditLabelMessages = {
   unmuteTrack: "Reativar som",
   lockTrack: "Bloquear faixa",
   unlockTrack: "Desbloquear faixa",
+  setTrackVolume: "Alterar volume da faixa",
   cutClips: 'Cortar clipes',
   pasteClips: 'Colar clipes',
   duplicateClips: 'Duplicar clipes',
