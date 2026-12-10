@@ -600,7 +600,7 @@ describe('ModelCatalog 内置 audio.cpp 引擎', () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it('模型包只有权重一个组件：权重装好就是 installed，校验通过，全平台列出', async () => {
+  it('权重装好就是 installed（纯音乐适配器是可选组件，缺它不影响），校验通过，全平台列出', async () => {
     for (const [platform, arch] of [
       ['darwin', 'arm64'],
       ['win32', 'x64'],
@@ -610,7 +610,10 @@ describe('ModelCatalog 内置 audio.cpp 引擎', () => {
       expect(catalog.definitions().map((d) => d.bundleId), platform).toContain(YUE);
       const status = await catalog.status(YUE);
       expect(status, platform).toMatchObject({ state: 'installed' });
-      expect(status!.components!.map((c) => c.component)).toEqual(['music']);
+      expect(status!.components!.map((c) => [c.component, c.state, c.optional ?? false])).toEqual([
+        ['music', 'installed', false],
+        ['instrumental', 'missing', true],
+      ]);
       expect((await catalog.verify(YUE)).ok).toBe(true);
     }
   });

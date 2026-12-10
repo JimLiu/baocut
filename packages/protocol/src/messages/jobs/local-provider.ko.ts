@@ -20,6 +20,7 @@ export const ko: JobsLocalProviderMessages = {
   audioCppBadOutput: (p: { problem: string }) => `audio.cpp 엔진이 반환한 오디오가 사용할 수 있는 WAV가 아닙니다: ${p.problem}`,
   referenceTooLong: (p: { seconds: number; max: number }) => `참조 녹음이 ${p.seconds}초입니다. 원문을 함께 줄 때 이 모델은 최대 ${p.max}초까지 받습니다`,
   musicTruncated: (p: { seconds: number }) => `음악이 길이 상한(${p.seconds}초)에 도달해 끝이 잘렸을 수 있습니다. 완전한 곡을 원하면 maxDurationSec을 늘리세요`,
+  musicInstrumentalAdapterMissing: '이 모델의 연주곡 어댑터를 내려받지 않아 보컬이 섞일 수 있습니다. 로컬 모델에서 이 모델을 보완하면 추가됩니다',
   runtimeStopping: 'Runtime이 종료되는 중입니다',
   bundleRequired: '로컬 추론에는 모델 번들이 필요합니다',
   bundleDisabled: '모델 번들이 꺼져 있습니다',

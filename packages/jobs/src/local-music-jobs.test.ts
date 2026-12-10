@@ -54,11 +54,19 @@ else {
 `;
 
 async function installYue(root: string): Promise<void> {
-  const source = YUE.components.music!;
+  await installRepo(root, YUE.components.music!, [YUE.music!.files.model, YUE.music!.files.vae]);
+}
+
+/** 纯音乐适配器（可选组件）。 */
+async function installAdapter(root: string): Promise<string> {
+  return installRepo(root, YUE.components.instrumental!, [YUE.music!.instrumentalAdapter!]);
+}
+
+async function installRepo(root: string, source: { repo: string; revision: string }, files: string[]): Promise<string> {
   const dir = path.join(root, ...source.repo.split('/'));
   await fs.mkdir(dir, { recursive: true });
   const entries = [];
-  for (const name of [YUE.music!.files.model, YUE.music!.files.vae]) {
+  for (const name of files) {
     const content = `weights of ${name}`;
     await fs.writeFile(path.join(dir, name), content);
     entries.push({ path: name, size: content.length, sha256: crypto.createHash('sha256').update(content).digest('hex'), source_verified: true });
@@ -67,6 +75,7 @@ async function installYue(root: string): Promise<void> {
     path.join(dir, MANIFEST_FILE),
     JSON.stringify({ format_version: 1, repo: source.repo, revision: source.revision, source: 'https://huggingface.co', files: entries }),
   );
+  return dir;
 }
 
 class FakeVideos implements JobVideos {
@@ -182,17 +191,52 @@ describe('本地音乐生成', () => {
       expect(args).not.toContain('--backend');
     });
 
-    it('没撞上限不记警告；自检的少步数进命令行；引擎自己改了输出名时退回 staging 里的 WAV', async () => {
+    it('没撞上限不记截断警告；自检的少步数进命令行；引擎自己改了输出名时退回 staging 里的 WAV', async () => {
       env.FAKE_SECONDS = '1';
       env.FAKE_RENAME = '1';
+      await installAdapter(path.join(dir, 'models'));
       const { s, warnings } = sink();
       const attempt = await provider.generateMusic(run({ parameters: musicSelfTestParameters() }), s, new AbortController().signal, { steps: 4 });
       expect(attempt).toMatchObject({ outcome: 'completed', outputs: [{ path: 'music.wav', mediaType: 'audio/wav' }] });
       expect(warnings).toEqual([]);
       const args = JSON.parse(await fs.readFile(path.join(dir, 'staging', 'args.json'), 'utf8')) as string[];
       expect(args).toContain('num_inference_steps=4');
-      expect(args[args.indexOf('--lyrics') + 1]).toBe('');
+      expect(args[args.indexOf('--lyrics') + 1]).toBe('[instrumental]');
       expect(args).toContain('cot=off');
+    });
+
+    it('纯音乐：适配器装好时作为 ar_lora 交给引擎（适配器仓库里的绝对路径），melody 换成 full；没装时照样生成并记警告（GitHub issue 154）', async () => {
+      env.FAKE_SECONDS = '1';
+      const instrumental = run({ parameters: { ...musicSelfTestParameters(), planning: 'melody' } });
+      const argsOf = async () => JSON.parse(await fs.readFile(path.join(dir, 'staging', 'args.json'), 'utf8')) as string[];
+
+      const missing = sink();
+      expect(await provider.generate(instrumental, missing.s, new AbortController().signal)).toMatchObject({ outcome: 'completed' });
+      expect(missing.warnings).toEqual([
+        expect.objectContaining({ code: 'instrumental-adapter-missing', detailRef: { key: 'jobsLocalProvider.musicInstrumentalAdapterMissing' } }),
+      ]);
+      let args = await argsOf();
+      expect(args[args.indexOf('--lyrics') + 1]).toBe('[instrumental]');
+      expect(args).toContain('cot=melody');
+      expect(args.some((a) => a.startsWith('yue2.ar_lora='))).toBe(false);
+
+      const adapterDir = await installAdapter(path.join(dir, 'models'));
+      catalog.changed(YUE.bundleId);
+      const present = sink();
+      expect(await provider.generate(instrumental, present.s, new AbortController().signal)).toMatchObject({ outcome: 'completed' });
+      expect(present.warnings).toEqual([]);
+      args = await argsOf();
+      expect(args).toContain(`yue2.ar_lora=${path.join(adapterDir, YUE.music!.instrumentalAdapter!)}`);
+      expect(args).toContain('cot=full');
+      expect(args).not.toContain('cot=melody');
+
+      // 歌曲不用适配器，也不记警告
+      const song = sink();
+      await provider.generate(run(), song.s, new AbortController().signal);
+      expect(song.warnings.map((w) => w.code)).not.toContain('instrumental-adapter-missing');
+      args = await argsOf();
+      expect(args.some((a) => a.startsWith('yue2.ar_lora='))).toBe(false);
+      expect(args).toContain('cot=melody');
     });
 
     it('后端由选项给时进命令行', async () => {
@@ -322,7 +366,8 @@ describe('本地音乐生成', () => {
       const job: JobRecord = manager.inspect(jobId);
       expect(job).toMatchObject({ kind: 'generateMusic', state: 'completed', providerId: 'local', modelId: YUE.bundleId, bundleId: YUE.bundleId });
       expect(job.result).toMatchObject({ outputs: [{ mediaType: 'audio/wav' }] });
-      expect(job.warnings).toEqual([]);
+      // 纯音乐适配器没装：结果可能仍带人声，警告在任务上。
+      expect(job.warnings).toEqual([expect.objectContaining({ code: 'instrumental-adapter-missing' })]);
       const spec = manager.inspect(jobId);
       expect(spec.result).not.toBeNull();
 

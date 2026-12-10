@@ -55,6 +55,7 @@ const en = {
   notInstalled: (name: string) => `${name} (not installed)`,
   /** 组件给人看的名字（许可、缺件标签、公共组件）；没列的用组件名。 */
   componentName: {
+    instrumental: 'Instrumental adapter',
     'litertlm-runtime': 'LiteRT-LM runtime',
     aligner: 'Forced aligner',
     speaker: 'Speaker embedding',
@@ -66,6 +67,7 @@ const en = {
   } as Record<string, string>,
   /** 公共组件那一行写它做什么；没列的不写。 */
   componentDesc: {
+    instrumental: 'Lets the model make music without vocals in Instrumental mode',
     'litertlm-runtime': 'Runs the semantic index models · downloaded for your platform',
     vad: 'Finds the stretches where someone is speaking',
     aligner: 'Aligns the text to word-level timing',

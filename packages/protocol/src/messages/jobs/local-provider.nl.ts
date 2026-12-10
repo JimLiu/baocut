@@ -21,6 +21,7 @@ export const nl: JobsLocalProviderMessages = {
   audioCppBadOutput: (p: { problem: string }) => `De audio.cpp-engine gaf audio terug die geen bruikbaar WAV-bestand is: ${p.problem}`,
   referenceTooLong: (p: { seconds: number; max: number }) => `De referentieopname duurt ${p.seconds} s; met transcript accepteert dit model maximaal ${p.max} s`,
   musicTruncated: (p: { seconds: number }) => `De muziek heeft de lengtelimiet (${p.seconds} s) bereikt en kan abrupt eindigen; verhoog maxDurationSec voor een volledig stuk`,
+  musicInstrumentalAdapterMissing: 'De instrumentale adapter van dit model is niet gedownload, dus de muziek kan nog zang bevatten. Vul dit model aan onder Lokale modellen om hem toe te voegen',
   runtimeStopping: "Runtime wordt afgesloten",
   bundleRequired: "Lokale inferentie vereist een modelpakket",
   bundleDisabled: "Het modelpakket is uitgeschakeld",

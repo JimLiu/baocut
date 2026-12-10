@@ -21,6 +21,7 @@ export const fr: JobsLocalProviderMessages = {
   audioCppBadOutput: (p: { problem: string }) => `Le moteur audio.cpp a renvoyé un audio qui n’est pas un WAV exploitable : ${p.problem}`,
   referenceTooLong: (p: { seconds: number; max: number }) => `L’enregistrement de référence dure ${p.seconds} s ; avec une transcription, ce modèle accepte au plus ${p.max} s`,
   musicTruncated: (p: { seconds: number }) => `La musique a atteint la limite de durée (${p.seconds} s) et peut se terminer brusquement ; augmentez maxDurationSec pour un morceau complet`,
+  musicInstrumentalAdapterMissing: 'L’adaptateur instrumental de ce modèle n’est pas téléchargé : la musique peut encore contenir du chant. Complétez ce modèle dans Modèles locaux pour l’ajouter',
   runtimeStopping: "Le Runtime s’arrête",
   bundleRequired: "L’inférence locale nécessite un paquet de modèle",
   bundleDisabled: "Le paquet de modèle est désactivé",

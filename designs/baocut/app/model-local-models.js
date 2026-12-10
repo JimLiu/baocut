@@ -150,8 +150,9 @@
     (m.uses || []).forEach((id) => { if (!on[id] && cmap[id]) out.push(cmap[id]); });
     return out;
   }
-  const ready = (m, comps, on) => missing(m, comps, on).length === 0;
-  /** 半装：权重在、组件缺——可修复状态，行上挂芯片、自动展开 */
+  /** 能用：只缺可选组件（`optional`，如 YuE2 的纯音乐适配器）也算——缺它照常可用，补上之后才有它带来的那部分 */
+  const ready = (m, comps, on) => missing(m, comps, on).every((x) => x.optional);
+  /** 半装：权重在、组件缺（可选的也算）——可修复状态，行上挂芯片、自动展开 */
   const half = (m, comps, on) => !!on[m.id] && missing(m, comps, on).length > 0;
   const needSize = (m, comps, on) => missing(m, comps, on).reduce((n, x) => n + x.size, 0);
 

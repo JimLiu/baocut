@@ -35,6 +35,7 @@ const en = {
   audioCppBadOutput: (p: { problem: string }) => `The audio.cpp engine returned audio that isn't a usable WAV: ${p.problem}`,
   referenceTooLong: (p: { seconds: number; max: number }) => `The reference recording is ${p.seconds} s; with a transcript this model takes at most ${p.max} s`,
   musicTruncated: (p: { seconds: number }) => `The music hit the length limit (${p.seconds} s) and may end abruptly; raise maxDurationSec for a complete piece`,
+  musicInstrumentalAdapterMissing: 'The instrumental adapter for this model isn’t downloaded, so the music may still have vocals. Complete this model under Local models to add it',
   runtimeStopping: 'Runtime is shutting down',
   bundleRequired: 'Local inference needs a model bundle',
   bundleDisabled: 'The model bundle is disabled',

@@ -42,11 +42,26 @@ export function localMusicModelInfo(def: BundleDefinition, status: ModelBundleSt
       slow: profile.slow,
       license: def.license!,
     },
-    ...(profile.slow ? { notes: M.slowLocal().text } : {}),
+    ...notesOf(profile, status),
     ...((!usable || engine === null) && status.detail
       ? { detail: status.detail, ...(status.detailRef ? { detailRef: status.detailRef } : {}) }
       : {}),
   };
+}
+
+/**
+ * 模型描述的 `notes`：在本机生成很慢；模型包登记了纯音乐适配器、组件却没装时，再说一句纯音乐可能仍带人声、补齐即可（GitHub issue
+ * 154）。工具页模型那一行与智能体的能力视图都读它。
+ */
+function notesOf(profile: MusicBundleProfile, status: ModelBundleStatus): { notes?: string } {
+  const adapterMissing =
+    profile.modes.includes('instrumental') &&
+    profile.instrumentalAdapter !== undefined &&
+    status.components?.some((c) => c.component === 'instrumental' && c.state === 'missing') === true;
+  const notes = [profile.slow ? M.slowLocal().text : null, adapterMissing ? M.instrumentalAdapterMissing().text : null].filter(
+    (n): n is string => n !== null,
+  );
+  return notes.length > 0 ? { notes: notes.join(' · ') } : {};
 }
 
 /**
@@ -68,21 +83,47 @@ export interface MusicEngineRun {
   output: string;
   /** 交给引擎的 token 上限（判断有没有撞上限）。 */
   semanticMaxTokens: number;
+  /**
+   * 纯音乐缺适配器：模型包登记了纯音乐适配器（`instrumentalAdapter`），这次是 `instrumental` 却没有交给引擎（组件没装）。结果可能
+   * 仍带人声，任务记 `instrumental-adapter-missing` 警告。
+   */
+  instrumentalAdapterMissing: boolean;
 }
 
 /**
- * 冻结的参数 → audio.cpp 引擎的命令行（上游 `audiocpp_cli --task gen --family yue2`）。纯音乐是空歌词；编排是 `cot`；时长没有直接的
- * 参数，按语义帧率换成 `semantic_max_tokens`；它小于权重自带的下限（YuE2 是 200，即 8 秒）时引擎拒绝请求，所以同时传
- * `semantic_min_tokens` 等于上限，正好生成这么长。步数取冻结的 `steps`，没有时取调用方给的（模型包自检用少步数出一小段），都没有时
- * 不传（引擎用默认值）。`backend` 不给时由引擎按构建自己选。
+ * 纯音乐交给引擎的「歌词」：只有一个段落标签，让模型自己定结构（纯音乐适配器训练时的三种写法之一，上游 audio.cpp 文档也这样建议）。
+ * YuE2 是按歌词唱的模型，空歌词并不等于不唱。
+ */
+// i18n-ignore: 交给模型的段落标签，不是界面文字
+export const INSTRUMENTAL_LYRICS = '[instrumental]';
+
+/**
+ * 冻结的参数 → audio.cpp 引擎的命令行（上游 `audiocpp_cli --task gen --family yue2`）。编排是 `cot`；时长没有直接的参数，按语义帧率
+ * 换成 `semantic_max_tokens`；它小于权重自带的下限（YuE2 是 200，即 8 秒）时引擎拒绝请求，所以同时传 `semantic_min_tokens` 等于
+ * 上限，正好生成这么长。步数取冻结的 `steps`，没有时取调用方给的（模型包自检用少步数出一小段），都没有时不传（引擎用默认值）。
+ * `backend` 不给时由引擎按构建自己选。
+ *
+ * 纯音乐（GitHub issue 154）：歌词是 `[instrumental]`；`instrumentalAdapter` 是纯音乐适配器的绝对路径（组件装好时由调用方给），给了
+ * 就作为会话选项 `<族>.ar_lora` 交给引擎，并把编排 `melody` 换成 `full`——适配器只学过带和弦的完整乐谱（`full`）与不写乐谱（`off`）
+ * 两种布局，没见过只写旋律的。没有适配器时照旧生成，结果可能仍带人声（`instrumentalAdapterMissing`）。
  */
 export function musicEngineRunOf(
   parameters: MusicParameters,
   profile: MusicBundleProfile,
-  options: { modelDir: string; staging: string; threads: number; backend?: string | null; steps?: number | null },
+  options: {
+    modelDir: string;
+    staging: string;
+    threads: number;
+    backend?: string | null;
+    steps?: number | null;
+    instrumentalAdapter?: string | null;
+  },
 ): MusicEngineRun {
   const tokens = semanticMaxTokens(parameters.maxDurationSec, profile);
   const steps = parameters.steps ?? options.steps ?? null;
+  const instrumental = parameters.mode === 'instrumental';
+  const adapter = instrumental && profile.instrumentalAdapter ? (options.instrumentalAdapter ?? null) : null;
+  const planning = adapter !== null && parameters.planning === 'melody' ? 'full' : parameters.planning;
   const args = [
     '--task',
     'gen',
@@ -93,11 +134,11 @@ export function musicEngineRunOf(
     '--threads',
     String(options.threads),
     '--lyrics',
-    parameters.mode === 'instrumental' ? '' : (parameters.lyrics ?? ''),
+    instrumental ? INSTRUMENTAL_LYRICS : (parameters.lyrics ?? ''),
     '--request-option',
     `style=${parameters.style}`,
     '--request-option',
-    `cot=${parameters.planning}`,
+    `cot=${planning}`,
     '--request-option',
     `seed=${parameters.seed}`,
     '--request-option',
@@ -109,6 +150,8 @@ export function musicEngineRunOf(
     `${profile.family}.model_gguf=${profile.files.model}`,
     '--session-option',
     `${profile.family}.vae_gguf=${profile.files.vae}`,
+    // 适配器不在模型根里（另一个仓库），给绝对路径；引擎只要求 GGUF 相对模型根，适配器的相对路径才按模型根解析。
+    ...(adapter !== null ? ['--session-option', `${profile.family}.ar_lora=${adapter}`] : []),
     '--out-dir',
     options.staging,
     '--out',
@@ -116,5 +159,10 @@ export function musicEngineRunOf(
     '--log',
   ];
   if (options.backend) args.push('--backend', options.backend);
-  return { args, output: path.join(options.staging, MUSIC_OUTPUT_FILE), semanticMaxTokens: tokens };
+  return {
+    args,
+    output: path.join(options.staging, MUSIC_OUTPUT_FILE),
+    semanticMaxTokens: tokens,
+    instrumentalAdapterMissing: instrumental && profile.instrumentalAdapter !== undefined && adapter === null,
+  };
 }

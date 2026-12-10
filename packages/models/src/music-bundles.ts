@@ -1,6 +1,6 @@
 import type { ModelLicense } from '@baocut/protocol';
 import { ModelsMusicBundles as M } from '@baocut/protocol/messages/models/music-bundles.ts';
-import type { BundleDefinition } from './bundle-registry.ts';
+import type { BundleComponentSource, BundleDefinition } from './bundle-registry.ts';
 import { AUDIO_CPP_COMMAND } from './audio-cpp-engine.ts';
 
 /**
@@ -29,6 +29,32 @@ const YUE2_LICENSE: ModelLicense = {
   },
 };
 
+/**
+ * YuE2 的纯音乐适配器（可选组件 `instrumental`）：上游 audio.cpp 文档（`docs/models/yue2.md`「AR and NAR LoRA」）给纯音乐推荐的 AR
+ * LoRA（rank 64，28 层的注意力与 MLP 投影），只下载 bf16 的那一份（FP32 的一半大，引擎两种都收）。引擎加载会话时把它并进主模型的
+ * AR 权重；Q8 主模型是反量化、合并后再量化回去。许可与 YuE2 相同（权重由它派生，CC-BY-NC-4.0，不可商用）。
+ *
+ * 可选：新装与修复照样下载它；已装好的 YuE2 缺它仍算装好，界面在模型详情里提示补齐。缺它时纯音乐只是尽力而为（任务带
+ * `instrumental-adapter-missing` 警告）。
+ */
+export const YUE2_INSTRUMENTAL_ADAPTER: BundleComponentSource = {
+  family: 'yue2-instrumental-lora',
+  repo: 'Mothersuperior/YuE2-instrumental-cot-full-loras',
+  revision: '947f2f4b28978b2b6c3e316e6a87925c76bf3c4b',
+  optional: true,
+  license: {
+    name: 'CC-BY-NC-4.0',
+    url: 'https://huggingface.co/Mothersuperior/YuE2-instrumental-cot-full-loras',
+    commercialUse: false,
+    get summary() {
+      return M.yue2InstrumentalLicense().text;
+    },
+  },
+};
+
+/** 适配器在组件目录里交给引擎的文件。 */
+export const YUE2_INSTRUMENTAL_ADAPTER_FILE = 'ar_lora_inst_v3abc.bf16.safetensors';
+
 /** 引擎的语义 token 帧率：YuE2 每秒 25 个语义 token（上游 `semantic_max_tokens` 的换算依据）。 */
 export const YUE2_SEMANTIC_TOKENS_PER_SEC = 25;
 
@@ -45,6 +71,7 @@ export const YUE2_3B_Q8: BundleDefinition = {
   device: 'auto',
   components: {
     music: { family: 'yue2', repo: 'audio-cpp/Yue2-3B-GGUF', revision: 'cca74d8980c00f30ab8d52248a367c01ad633ec2' },
+    instrumental: YUE2_INSTRUMENTAL_ADAPTER,
   },
   label: 'YuE2 3B',
   license: YUE2_LICENSE,
@@ -65,6 +92,7 @@ export const YUE2_3B_Q8: BundleDefinition = {
     steps: { min: 1, max: 50, step: 1, default: 8 },
     lyricLanguages: 'unverified',
     files: { model: 'yue2-3b-q8_0.gguf', vae: 'yue2-vae-f16.gguf' },
+    instrumentalAdapter: YUE2_INSTRUMENTAL_ADAPTER_FILE,
     // 上游在 RTX 5090 上实测 Q8 加 F16 VAE 的显存峰值约 8867 MiB；留到 10 GiB 容抖动。没有在这个仓库里重新测量。
     peakBytes: 10 * GiB,
     peakEstimated: true,

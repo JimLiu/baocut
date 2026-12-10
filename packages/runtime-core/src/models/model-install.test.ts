@@ -98,6 +98,13 @@ const separateRepo: SyntheticRepo = {
   revision: separateDef.components.separator!.revision,
   files: { 'htdemucs_ft_config.json': Buffer.from('{"synthetic":"sep"}'), 'htdemucs_ft.safetensors': syntheticBytes(50_000, 15) },
 };
+/** YuE2 的纯音乐适配器（可选组件）：内置与添加的 YuE2 模型包共用，添加的包下载时一起下。 */
+const musicDef = BUNDLES.find((b) => b.capability === 'music')!;
+const instrumentalRepo: SyntheticRepo = {
+  repo: musicDef.components.instrumental!.repo,
+  revision: musicDef.components.instrumental!.revision,
+  files: { [musicDef.music!.instrumentalAdapter!]: syntheticBytes(10_000, 20) },
+};
 /** 「说话人区分」模型包（这台机器上 Qwen3-ASR 用的那个）：Pyannote 分段与 WeSpeaker 两个组件，没有单独的检查。 */
 const diarizationDef = BUNDLES.find((b) => b.bundleId === def.diarization)!;
 const diarizationRepos: SyntheticRepo[] = [
@@ -162,7 +169,9 @@ async function startSide(source: FakeModelSource, free: { bytes: number | null }
     modelInstall: {
       env,
       installer: {
-        manifests: [...repos, ...diarizationRepos, defaultAsrRepo, speechRepo, imageRepo, turboRepo, separateRepo].map((r) => syntheticManifest(r)),
+        manifests: [...repos, ...diarizationRepos, defaultAsrRepo, speechRepo, imageRepo, turboRepo, separateRepo, instrumentalRepo].map((r) =>
+          syntheticManifest(r),
+        ),
         freeBytes: async () => free.bytes,
         backoffMs: () => 5,
       },
@@ -937,6 +946,8 @@ describe('模型安装（假模型来源 + 假 Model Worker）', () => {
     expect(side.models()!.bundles.find((b) => b.bundleId === catalogId)).toMatchObject({ state: 'not-installed', added: { kind: 'catalog' } });
     const { plan } = await side.client.request('models.install', { bundleId: catalogId });
     expect(plan.components[0]).toMatchObject({ repo: 'audio-cpp-added/yue2_main_bf16', action: 'download' });
+    // 添加的 YuE2 同样带可选的纯音乐适配器（与内置的共用），下载时一起下。
+    expect(plan.components.map((c: { repo: string }) => c.repo)).toContain(instrumentalRepo.repo);
 
     const gguf = path.join(side.dir, 'outside', 'mine.gguf');
     await fs.mkdir(path.dirname(gguf), { recursive: true });

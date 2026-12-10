@@ -268,19 +268,35 @@ test('下载来源的基础规则：基址认回 Hugging Face / ModelScope / 镜
   assert.match(L.endpointError('https://mirror.example/?token=1'), /查询参数/);
 });
 
-test('音乐生成：audio.cpp 引擎随应用内置，不是 YuE2 的组件；只下载模型，权重在就不是半装', () => {
+test('音乐生成：audio.cpp 引擎随应用内置，不是 YuE2 的组件；纯音乐适配器是可选组件，下载时一起下，缺它照常能用但可补齐', () => {
   const y = byId('yue2-3b');
-  assert.deepEqual(y.uses, []);
+  assert.deepEqual(y.uses, ['yue2-instrumental']);
+  const adapter = C.find((c) => c.id === 'yue2-instrumental');
+  assert.equal(adapter.optional, true);
   assert.equal(C.find((c) => c.id === 'audiocpp-engine'), undefined, '引擎不在组件目录里');
   assert.ok(C.every((c) => !c.release), '组件都来自模型仓库，没有要从 GitHub 发布页下载的');
   const lay = L.layout(M, C, 'music');
   assert.deepEqual(lay.shared, []);
-  assert.deepEqual(lay.rows[0].own, []);
+  assert.deepEqual(lay.rows[0].own.map((c) => c.id), ['yue2-instrumental']);
   const none = {};
-  assert.equal(L.needSize(y, C, none), y.size, '下载按钮的体积只有模型');
-  assert.deepEqual(L.applyInstall(none, y), {'yue2-3b': true});
-  assert.equal(L.half(y, C, {'yue2-3b': true}), false);
-  assert.deepEqual(L.licenseLines(y, C).map((x) => `${x.part}:${x.lic.name}`), ['模型权重:CC-BY-NC-4.0']);
+  assert.equal(L.needSize(y, C, none), y.size + adapter.size, '下载按钮的体积是模型加适配器');
+  assert.deepEqual(L.applyInstall(none, y), {'yue2-3b': true, 'yue2-instrumental': true});
+  assert.equal(L.ready(y, C, none), false, '没有权重不能用');
+  // 早先装好、还没有适配器的 YuE2：能用，但显示缺件、补齐只下适配器
+  const old = {'yue2-3b': true};
+  assert.equal(L.ready(y, C, old), true);
+  assert.equal(L.half(y, C, old), true);
+  assert.equal(L.needSize(y, C, old), adapter.size);
+  assert.equal(L.half(y, C, L.applyInstall(none, y)), false);
+  assert.deepEqual(L.licenseLines(y, C).map((x) => `${x.part}:${x.lic.name}`), ['模型权重:CC-BY-NC-4.0', '纯音乐适配器:CC-BY-NC-4.0']);
+});
+
+test('ready 只放过可选组件：必需组件缺着仍不能用', () => {
+  const comps = [{id: 'req', size: 1}, {id: 'opt', size: 2, optional: true}];
+  const m = {id: 'm', size: 10, uses: ['req', 'opt']};
+  assert.equal(L.ready(m, comps, {m: true, req: true}), true);
+  assert.equal(L.ready(m, comps, {m: true, opt: true}), false);
+  assert.equal(L.half(m, comps, {m: true, req: true}), true);
 });
 
 test('拿不到 GPU（Model Worker 报 no-metal-device）：MLX 与 Core ML 模型标成这台 Mac 不支持，audio.cpp 与画面理解照旧', () => {

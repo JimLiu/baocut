@@ -5,7 +5,7 @@ import path from 'node:path';
 import { AUDIO_CPP_RELEASE } from './audio-cpp-engine.ts';
 import type { BundleDefinition, MusicBundleProfile, SeparationBundleProfile, SpeechBundleProfile } from './bundle-registry.ts';
 import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
-import { YUE2_3B_Q8 } from './music-bundles.ts';
+import { YUE2_3B_Q8, YUE2_INSTRUMENTAL_ADAPTER } from './music-bundles.ts';
 import { SPEECH_BUNDLES } from './speech-bundles.ts';
 import type { RepoManifestSpec } from './repo-manifests.ts';
 
@@ -22,7 +22,7 @@ import type { RepoManifestSpec } from './repo-manifests.ts';
  *   每次分离起一个引擎进程，不经 Model Worker；别的分离族按族写原因；
  * - 识别与其余任务：列出来、写清为什么用不上，不能添加。
  *
- * 一个包加进来是一个模型包，只有一个组件（`tts`、`music` 或 `separator`），装在模型目录的 `audio-cpp-added/<包 ID>/`，从包的上游
+ * 一个包加进来是一个模型包，只有一个自己的组件（`tts`、`music` 或 `separator`；YuE2 另带与内置模型包共用的可选纯音乐适配器），装在模型目录的 `audio-cpp-added/<包 ID>/`，从包的上游
  * 仓库下载；包要的同族配件（YuE2 的 VAE、AuK 的 Qwen 与 VAE）一并列进这个组件：引擎只认相对模型根的路径，配件得和主模型在同一个
  * 目录里。
  */
@@ -278,7 +278,8 @@ export function catalogBundle(packageId: string): AddedBundle | null {
           capability: 'music',
           backend: 'audio-cpp',
           device: 'auto',
-          components: { music: source },
+          // 纯音乐适配器与内置的 YuE2 共用（可选组件，同一个仓库与版本只装一份）：适配器并进主模型的 AR 权重，哪种精度都能用。
+          components: { music: source, instrumental: YUE2_INSTRUMENTAL_ADAPTER },
           label,
           license,
           music: yue2Profile(main, vae),

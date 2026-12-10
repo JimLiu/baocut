@@ -297,6 +297,11 @@ export interface MusicBundleProfile {
   /** 引擎要的权重文件（相对仓库目录）：主模型与 VAE 的 GGUF。 */
   files: { model: string; vae: string };
   /**
+   * 纯音乐的 AR 适配器在 `instrumental` 组件里的文件（相对组件目录）。YuE2 是按歌词唱的模型，空歌词照样补唱人声；`instrumental`
+   * 方式要加载这个适配器才是器乐（`musicEngineRunOf`）。没有这一项的模型族，或组件没装时，纯音乐只是尽力而为。
+   */
+  instrumentalAdapter?: string;
+  /**
    * 引擎进程的峰值内存（字节）。上游只在一块 32 GB 的 NVIDIA 卡上实测过（Q8 主模型加 F16 VAE 约 8.9 GB 显存），没有在这个仓库
    * 里重新测量：资源调度按它计，`peakEstimated` 标明是估计。
    */

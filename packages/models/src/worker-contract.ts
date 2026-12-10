@@ -52,6 +52,11 @@ export type ModelFamily =
   /** 本地音乐生成（§4.4）：YuE2 的 GGUF 权重（主模型、VAE 与分词表同在一个 `music` 组件里），由 audio.cpp 引擎执行，不交给 Model Worker。 */
   | 'yue2'
   /**
+   * YuE2 的纯音乐 AR 适配器（`instrumental` 组件，§4.4）：LoRA 的 safetensors，引擎加载会话时并进主模型的 AR 权重，让模型写器乐
+   * 而不补唱人声。只在 `instrumental` 方式交给引擎。
+   */
+  | 'yue2-instrumental-lora'
+  /**
    * 本地文本嵌入（`embedding` 组件，§4.5）：EmbeddingGemma 2 的 LiteRT-LM 包（单个 `.litertlm`）。文字搜索（text 270M）与多模态搜索
    * （740M）两个模型包同一个 family；这一阶段只用文本编码器。
    */
@@ -74,8 +79,10 @@ export type BundleComponent =
   | 'image'
   /** 图片放大的组件（§4.2）：不与别的组件同在一个模型包里。 */
   | 'upscale'
-  /** 音乐生成的组件（§4.4）：不与别的组件同在一个模型包里，也不交给 Model Worker（audio.cpp 引擎直接读它的目录）。 */
+  /** 音乐生成的组件（§4.4）：不交给 Model Worker（audio.cpp 引擎直接读它的目录）；同一个模型包里只可能另有 `instrumental`。 */
   | 'music'
+  /** 音乐模型包的纯音乐适配器（§4.4，可选）：与 `music` 同在一个模型包里，`instrumental` 方式时引擎加载它。 */
+  | 'instrumental'
   /** 文本嵌入的模型（§4.5）：不与识别、合成等组件同在一个模型包里；必须带上 `litertlm-runtime`。 */
   | 'embedding'
   /**

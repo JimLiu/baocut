@@ -20,6 +20,7 @@ export const zhHant: JobsLocalProviderMessages = {
   audioCppBadOutput: (p: { problem: string }) => `audio.cpp 引擎傳回的音訊不是可用的 WAV：${p.problem}`,
   referenceTooLong: (p: { seconds: number; max: number }) => `參考錄音長 ${p.seconds} 秒；附原文時這個模型最多接受 ${p.max} 秒`,
   musicTruncated: (p: { seconds: number }) => `音樂撞到了時長上限（${p.seconds} 秒），結尾可能被截斷；要完整的一段請加大 maxDurationSec`,
+  musicInstrumentalAdapterMissing: '這個模型的純音樂適配器沒有下載，生成的音樂可能仍帶人聲；在本地模型裡補齊這個模型即可加上',
   runtimeStopping: 'Runtime 正在關閉',
   bundleRequired: '本機推論需要指定模型套件',
   bundleDisabled: '模型套件已停用',

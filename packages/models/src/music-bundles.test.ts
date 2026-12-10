@@ -15,6 +15,7 @@ import { LocalProviderSource } from './local-source.ts';
 import { AUDIO_CPP_CLI_ENV } from './audio-cpp-engine.ts';
 import {
   localMusicModelInfo,
+  INSTRUMENTAL_LYRICS,
   localMusicSeed,
   musicEngineRunOf,
   semanticMaxTokens,
@@ -24,6 +25,8 @@ import type { ModelChoice } from './model-selection.ts';
 import {
   AUDIO_CPP_ENGINE,
   MUSIC_BUNDLES,
+  YUE2_INSTRUMENTAL_ADAPTER,
+  YUE2_INSTRUMENTAL_ADAPTER_FILE,
   YUE2_SEMANTIC_MIN_TOKENS,
   YUE2_SEMANTIC_TOKENS_PER_SEC,
 } from './music-bundles.ts';
@@ -42,7 +45,7 @@ const GiB = 1024 * 1024 * 1024;
 const status = { detail: undefined } as unknown as ModelBundleStatus;
 
 describe('本地音乐模型包的登记', () => {
-  it('YuE2 3B 的 q8 GGUF 在总登记里，是 music / audio-cpp；仓库整个是唯一的 music 组件（引擎随应用内置），有非商用许可与名字', () => {
+  it('YuE2 3B 的 q8 GGUF 在总登记里，是 music / audio-cpp；仓库整个是 music 组件（引擎随应用内置），另有可选的纯音乐适配器；有非商用许可与名字', () => {
     expect(MUSIC_BUNDLES.map((b) => b.bundleId)).toEqual([
       'yue2-3b@audio-cpp-q8',
     ]);
@@ -53,8 +56,17 @@ describe('本地音乐模型包的登记', () => {
       device: 'auto',
       label: 'YuE2 3B',
     });
-    expect(Object.keys(YUE.components)).toEqual(['music']);
+    expect(Object.keys(YUE.components)).toEqual(['music', 'instrumental']);
     expect(YUE.components.music!.family).toBe('yue2');
+    expect(YUE.components.instrumental).toBe(YUE2_INSTRUMENTAL_ADAPTER);
+    expect(YUE.components.instrumental).toMatchObject({
+      family: 'yue2-instrumental-lora',
+      repo: 'Mothersuperior/YuE2-instrumental-cot-full-loras',
+      optional: true,
+      license: { name: 'CC-BY-NC-4.0', commercialUse: false },
+    });
+    expect(YUE.components.instrumental!.license!.summary).toBeTruthy();
+    expect(YUE.music!.instrumentalAdapter).toBe(YUE2_INSTRUMENTAL_ADAPTER_FILE);
     expect(YUE.music).toMatchObject({
       family: 'yue2',
       engine: AUDIO_CPP_ENGINE,
@@ -85,6 +97,20 @@ describe('本地音乐模型包的登记', () => {
     const paths = manifest.files.map((f) => f.path);
     expect(paths).toContain(YUE.music!.files.model);
     expect(paths).toContain(YUE.music!.files.vae);
+  });
+
+  it('纯音乐适配器的清单：只下载 bf16 的 AR LoRA 一个文件，有 sha256 与大小', () => {
+    const source = YUE.components.instrumental!;
+    const manifest = repoManifestFor(source.repo, source.revision)!;
+    expect(manifest).not.toBeNull();
+    expect(manifest.files).toEqual([
+      {
+        path: YUE2_INSTRUMENTAL_ADAPTER_FILE,
+        size: 139_502_088,
+        sha256: 'e408fd3148b75b1165f7ddbf63db575d83bb6402a0b5f876fcb767dbcb2c5414',
+      },
+    ]);
+    expect(manifest.estimatedBytes).toBe(139_502_088);
   });
 
   describe('目录里的状态', () => {
@@ -141,9 +167,22 @@ describe('本地音乐模型包的登记', () => {
         workerAvailable: () => false,
       });
       const installed = await catalog.status(YUE.bundleId);
+      // 纯音乐适配器是可选组件：缺它照样 installed，也不交出去。
       expect(installed).toMatchObject({ state: 'installed' });
-      expect(installed!.components!.map((c) => c.component)).toEqual(['music']);
+      expect(installed!.components!.map((c) => [c.component, c.state])).toEqual([
+        ['music', 'installed'],
+        ['instrumental', 'missing'],
+      ]);
       expect(Object.keys((await catalog.bundleFor(YUE.bundleId)).components)).toEqual(['music']);
+      // 装上之后交给引擎的组件里有它（目录是适配器仓库自己的）。
+      const adapter = YUE.components.instrumental!;
+      await writeRepo(dir, adapter.repo, adapter.revision, { [YUE2_INSTRUMENTAL_ADAPTER_FILE]: 'lora' });
+      catalog.changed(YUE.bundleId);
+      expect((await catalog.status(YUE.bundleId))!.components!.map((c) => c.state)).toEqual(['installed', 'installed']);
+      const bundle = await catalog.bundleFor(YUE.bundleId);
+      expect(Object.keys(bundle.components)).toEqual(['music', 'instrumental']);
+      expect(bundle.components.instrumental!.dir).toBe(path.join(dir, ...adapter.repo.split('/')));
+      expect(bundle.components.instrumental!.files.map((f) => f.path)).toEqual([YUE2_INSTRUMENTAL_ADAPTER_FILE]);
       const noEngine = new ModelCatalog({ root: dir, platform: 'darwin', arch: 'arm64', engineAvailable: () => false });
       const unsupported = await noEngine.status(YUE.bundleId);
       expect(unsupported).toMatchObject({ state: 'error', reason: 'unsupported' });
@@ -242,6 +281,21 @@ describe('模型描述与冻结参数', () => {
     expect(info.local!.steps).toEqual(YUE.music!.steps);
   });
 
+  it('纯音乐适配器没装时，描述的 notes 另说一句纯音乐可能仍带人声（工具页与智能体都读它）；装好了或没有组件信息时不说', () => {
+    const withAdapter = (state: 'installed' | 'missing') =>
+      ({
+        components: [
+          { component: 'music', state: 'installed' },
+          { component: 'instrumental', state, optional: true },
+        ],
+      }) as unknown as ModelBundleStatus;
+    const slow = localMusicModelInfo(YUE, status, true, '/opt/audiocpp_cli').notes!;
+    expect(localMusicModelInfo(YUE, withAdapter('installed'), true, '/opt/audiocpp_cli').notes).toBe(slow);
+    const missing = localMusicModelInfo(YUE, withAdapter('missing'), true, '/opt/audiocpp_cli').notes!;
+    expect(missing.startsWith(`${slow} · `)).toBe(true);
+    expect(missing.length).toBeGreaterThan(slow.length + 3);
+  });
+
   it('引擎找不到时不可用，说明取模型包状态的；模型包有问题时带目录给的说明', () => {
     const missing = localMusicModelInfo(YUE, { detail: 'audio.cpp engine 0.9.1 is not installed' } as unknown as ModelBundleStatus, true, null);
     expect(missing.available).toBe(false);
@@ -272,7 +326,7 @@ describe('模型描述与冻结参数', () => {
     expect(semanticMaxTokens(0.01, YUE.music!)).toBe(1);
   });
 
-  it('冻结的参数 → 引擎命令行：歌曲带歌词、纯音乐空歌词；风格、编排、seed、token 上限是 request-option；权重路径是 session-option；输出写进 staging', () => {
+  it('冻结的参数 → 引擎命令行：歌曲带歌词、纯音乐是段落标签；风格、编排、seed、token 上限是 request-option；权重路径是 session-option；输出写进 staging', () => {
     const run = musicEngineRunOf(
       {
         capability: 'generateMusic',
@@ -315,6 +369,17 @@ describe('模型描述与冻结参数', () => {
     expect(args[args.indexOf('--out') + 1]).toBe(MUSIC_OUTPUT_FILE);
     expect(args).toContain('--log');
     expect(args).not.toContain('--backend');
+    // 歌曲不用纯音乐适配器，给了也不交出去
+    expect(args.some((a) => a.startsWith('yue2.ar_lora='))).toBe(false);
+    expect(run.instrumentalAdapterMissing).toBe(false);
+    expect(
+      musicEngineRunOf({ ...musicSelfTestParameters(), mode: 'song', lyrics: 'la' }, YUE.music!, {
+        modelDir: '/m',
+        staging: '/s',
+        threads: 1,
+        instrumentalAdapter: '/lora/a.safetensors',
+      }).args.some((a) => a.startsWith('yue2.ar_lora=')),
+    ).toBe(false);
 
     const instrumental = musicEngineRunOf(
       { ...musicSelfTestParameters(), lyrics: 'ignored' as never },
@@ -327,9 +392,14 @@ describe('模型描述与冻结参数', () => {
         steps: MUSIC_SELF_TEST.steps,
       },
     );
+    // YuE2 是按歌词唱的模型：空歌词照样补唱，纯音乐交给引擎的是段落标签
+    expect(INSTRUMENTAL_LYRICS).toBe('[instrumental]');
     expect(instrumental.args[instrumental.args.indexOf('--lyrics') + 1]).toBe(
-      '',
+      INSTRUMENTAL_LYRICS,
     );
+    // 适配器没装：照样生成，标出来给任务记警告
+    expect(instrumental.instrumentalAdapterMissing).toBe(true);
+    expect(instrumental.args.some((a) => a.startsWith('yue2.ar_lora='))).toBe(false);
     expect(instrumental.args).toContain(
       `num_inference_steps=${MUSIC_SELF_TEST.steps}`,
     );
@@ -340,6 +410,46 @@ describe('模型描述与冻结参数', () => {
     // 自检的 8 秒正好是下限
     expect(instrumental.semanticMaxTokens).toBe(YUE2_SEMANTIC_MIN_TOKENS);
     expect(instrumental.args.some((a) => a.startsWith('semantic_min_tokens='))).toBe(false);
+  });
+
+  it('纯音乐装了适配器：作为会话选项 ar_lora 交给引擎（绝对路径），编排 melody 换成适配器学过的 full，off 与 full 不变', () => {
+    const adapter = path.join('/models', 'Mothersuperior', 'YuE2-instrumental-cot-full-loras', YUE2_INSTRUMENTAL_ADAPTER_FILE);
+    const runOf = (planning: 'off' | 'melody' | 'full') =>
+      musicEngineRunOf({ ...musicSelfTestParameters(), planning }, YUE.music!, {
+        modelDir: '/m',
+        staging: '/s',
+        threads: 1,
+        instrumentalAdapter: adapter,
+      });
+    const cot = (args: string[]) => args.find((a) => a.startsWith('cot='));
+    for (const [planning, expected] of [
+      ['off', 'cot=off'],
+      ['melody', 'cot=full'],
+      ['full', 'cot=full'],
+    ] as const) {
+      const run = runOf(planning);
+      expect(cot(run.args), planning).toBe(expected);
+      expect(run.instrumentalAdapterMissing).toBe(false);
+      expect(run.args[run.args.indexOf('--lyrics') + 1]).toBe(INSTRUMENTAL_LYRICS);
+      const lora = run.args.indexOf(`yue2.ar_lora=${adapter}`);
+      expect(lora).toBeGreaterThan(0);
+      expect(run.args[lora - 1]).toBe('--session-option');
+    }
+    // 没有适配器时编排照冻结的
+    expect(
+      cot(musicEngineRunOf({ ...musicSelfTestParameters(), planning: 'melody' }, YUE.music!, { modelDir: '/m', staging: '/s', threads: 1 }).args),
+    ).toBe('cot=melody');
+    // 模型族没登记适配器：不交、也不算缺
+    const { instrumentalAdapter: _none, ...noAdapter } = YUE.music!;
+    const plain = musicEngineRunOf({ ...musicSelfTestParameters(), planning: 'melody' }, noAdapter, {
+      modelDir: '/m',
+      staging: '/s',
+      threads: 1,
+      instrumentalAdapter: adapter,
+    });
+    expect(plain.args.some((a) => a.startsWith('yue2.ar_lora='))).toBe(false);
+    expect(cot(plain.args)).toBe('cot=melody');
+    expect(plain.instrumentalAdapterMissing).toBe(false);
   });
 
   it('时长上限短于权重的语义 token 下限（8 秒）时同时降低下限，引擎才接受（下限不能大于上限）', () => {

@@ -40,8 +40,8 @@ export const de: ModelsLocalMessages = {
 
   notInstalled: (name: string) => `${name} (nicht installiert)`,
 
-  componentName: { 'litertlm-runtime': "LiteRT-LM-Laufzeit", aligner: "Erzwungener Ausrichter", speaker: "Sprecher-Embedding", vad: "VAD (Sprachaktivitätserkennung)", tokenizer: "Tokenizer", segmentation: "Sprechersegmentierung", codec: "Sprach-Codec", aux: "Hilfsmodelle" } as Record<string, string>,
-  componentDesc: { 'litertlm-runtime': "Führt die Modelle des semantischen Index aus · für Ihre Plattform heruntergeladen", vad: "Findet die Abschnitte, in denen jemand spricht", aligner: "Richtet den Text auf das Timing jedes Worts aus", tokenizer: "Wandelt zwischen Text und den Tokens des Modells um", speaker: "Unterscheidet die Sprecher", segmentation: "Findet, wo jede Person zu sprechen beginnt und aufhört", codec: "Wandelt akustische Tokens zurück in eine Wellenform", aux: "Zusätzliche Modelle, die das Hauptmodell braucht" },
+  componentName: { instrumental: 'Instrumental-Adapter', 'litertlm-runtime': "LiteRT-LM-Laufzeit", aligner: "Erzwungener Ausrichter", speaker: "Sprecher-Embedding", vad: "VAD (Sprachaktivitätserkennung)", tokenizer: "Tokenizer", segmentation: "Sprechersegmentierung", codec: "Sprach-Codec", aux: "Hilfsmodelle" } as Record<string, string>,
+  componentDesc: { instrumental: 'Lässt das Modell im Modus Instrumental Musik ohne Gesang erzeugen', 'litertlm-runtime': "Führt die Modelle des semantischen Index aus · für Ihre Plattform heruntergeladen", vad: "Findet die Abschnitte, in denen jemand spricht", aligner: "Richtet den Text auf das Timing jedes Worts aus", tokenizer: "Wandelt zwischen Text und den Tokens des Modells um", speaker: "Unterscheidet die Sprecher", segmentation: "Findet, wo jede Person zu sprechen beginnt und aufhört", codec: "Wandelt akustische Tokens zurück in eine Wellenform", aux: "Zusätzliche Modelle, die das Hauptmodell braucht" },
   githubRelease: (repo, tag) => `GitHub-Release ${repo} ${tag}`,
   weights: "Modellgewichte",
   chipNoGpu: 'Läuft nicht auf diesem Mac',

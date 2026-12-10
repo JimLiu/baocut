@@ -20,6 +20,7 @@ export const ru: JobsLocalProviderMessages = {
   audioCppBadOutput: (p: { problem: string }) => `Движок audio.cpp вернул аудио, которое не является пригодным WAV: ${p.problem}`,
   referenceTooLong: (p: { seconds: number; max: number }) => `Эталонная запись длится ${p.seconds} с; с расшифровкой эта модель принимает не более ${p.max} с`,
   musicTruncated: (p: { seconds: number }) => `Музыка достигла предела длительности (${p.seconds} с) и может обрываться; увеличьте maxDurationSec для полного произведения`,
+  musicInstrumentalAdapterMissing: 'Адаптер для инструментала этой модели не загружен, поэтому в музыке может остаться вокал. Дополните эту модель в разделе «Локальные модели», чтобы добавить его',
   runtimeStopping: "Runtime завершает работу",
   bundleRequired: "Локальный вывод требует пакет модели",
   bundleDisabled: "Пакет модели отключён",

@@ -482,33 +482,35 @@ interface ModelFiles {
 
 #### 音乐生成
 
-音乐生成的模型包是 `music` 能力的 GGUF 权重（目前 `yue2-3b@audio-cpp-q8`：`audio-cpp/Yue2-3B-GGUF` 仓库里的 Q8 主模型 `yue2-3b-q8_0.gguf`、F16 VAE `yue2-vae-f16.gguf` 与四个配置文件，约 4.6 GB，`yue2` 族，许可 CC-BY-NC-4.0）。Runtime 的本地 Provider 为每个任务起一个 `audiocpp_cli`，引擎把 WAV 写进这次尝试的 staging，退出即结束，不常驻；取消是结束整个进程组（先 SIGTERM，宽限期 5 秒后 SIGKILL；Windows 上结束整棵进程树）。
+音乐生成的模型包是 `music` 能力的 GGUF 权重（目前 `yue2-3b@audio-cpp-q8`：`audio-cpp/Yue2-3B-GGUF` 仓库里的 Q8 主模型 `yue2-3b-q8_0.gguf`、F16 VAE `yue2-vae-f16.gguf` 与四个配置文件，约 4.6 GB，`yue2` 族，许可 CC-BY-NC-4.0），另有可选的纯音乐适配器组件 `instrumental`（`Mothersuperior/YuE2-instrumental-cot-full-loras` 仓库里 bf16 的 AR LoRA `ar_lora_inst_v3abc.bf16.safetensors`，约 140 MB，`yue2-instrumental-lora` 族，由 YuE2 派生，同样 CC-BY-NC-4.0；上游 audio.cpp 文档 `docs/models/yue2.md` 给纯音乐推荐的就是它）。YuE2 是按歌词唱的模型，空歌词照样补唱人声，`instrumental` 要加载这个适配器才是器乐（GitHub issue 154）。它是可选组件（架构设计 §6.3「目录与组件」）：安装与修复照样下载，已装好的模型包缺它仍是 `installed`、照常可用，界面在详情里列出缺件、可以补齐；添加的 YuE2 包（别的精度）带同一个组件，同一份共用。Runtime 的本地 Provider 为每个任务起一个 `audiocpp_cli`，引擎把 WAV 写进这次尝试的 staging，退出即结束，不常驻；取消是结束整个进程组（先 SIGTERM，宽限期 5 秒后 SIGKILL；Windows 上结束整棵进程树）。
 
 **命令行**。冻结的参数（`JobRecord.generation`，`capability: 'generateMusic'`）换算成引擎的参数，`cwd` 是 staging，stdout 与 stderr 的尾巴（2000 字符）留给失败说明：
 
 ```text
 audiocpp_cli --task gen --family yue2 --model <模型包目录> --threads <n>
-  --lyrics <歌词；instrumental 时为空字符串>
+  --lyrics <歌词；instrumental 时为 [instrumental]>
   --request-option style=<style>
-  --request-option cot=<planning：off | melody | full>
+  --request-option cot=<planning：off | melody | full；instrumental 加载了适配器时 melody 换成 full>
   --request-option seed=<seed>
   --request-option semantic_max_tokens=<round(maxDurationSec × 25)，至少 1>
   [--request-option semantic_min_tokens=<同 semantic_max_tokens>]  # 只在上限小于权重的语义 token 下限（200）时传
   [--request-option num_inference_steps=<steps>]        # 冻结了 steps（或自检给的少步数）时才传，否则引擎用默认值
   --session-option yue2.model_gguf=yue2-3b-q8_0.gguf      # 相对于 --model 的模型根；引擎拒绝绝对路径
   --session-option yue2.vae_gguf=yue2-vae-f16.gguf
+  [--session-option yue2.ar_lora=<适配器组件目录>/ar_lora_inst_v3abc.bf16.safetensors]  # 只在 instrumental 且适配器装好时；绝对路径
   --out-dir <staging> --out music.wav --log
   [--backend <metal | cuda | vulkan | cpu>]
 ```
 
 - 时长没有直接的参数：`maxDurationSec` 按模型包登记的语义帧率（YuE2 每秒 25 个语义 token）换成 `semantic_max_tokens`，所以它是计算预算而不是承诺的时长；`targetDurationSec` 只写在任务记录里，不交给引擎。
 - 权重的生成配置（`sidecars/yue2-generation-config.json` 的 `semantic.min_tokens`，登记为模型包的 `semanticMinTokens`，YuE2 是 200 即 8 秒）规定了结束前至少生成多少语义 token，引擎要求 `semantic_max_tokens` 不小于它，否则以 `Yue2 semantic sampling options are invalid` 拒绝。上限更小时（`maxDurationSec` 不到 8 秒，界面的入口都不会，智能体与 RPC 可以）同时传 `semantic_min_tokens` 等于上限，正好生成这么长（结果到了上限，照样带 `output-truncated` 警告）；不小于下限时不传，下限用权重自己的。
+- 纯音乐：歌词是一个段落标签 `[instrumental]`，由模型自己定结构（适配器训练时的三种写法之一；空歌词与它在基座上都照样唱）。适配器装好时作为会话选项 `yue2.ar_lora` 交给引擎（它在另一个仓库目录里，给绝对路径；引擎只要求 GGUF 相对模型根），引擎加载会话时把它并进 Q8 主模型的 AR 权重（反量化、合并再量化，本机约 8 秒）。适配器只学过带和弦的完整乐谱（`cot=full`）与不写乐谱（`cot=off`）两种布局，所以冻结的 `planning` 是 `melody` 时交给引擎的是 `full`，`off` 与 `full` 不变；完整乐谱要先写整首的 ABC，比 `melody` 慢。适配器没装时照旧生成（结果可能仍带人声），任务带 `instrumental-adapter-missing` 警告（`detailRef` 是 `jobsLocalProvider.musicInstrumentalAdapterMissing`），模型描述的 `notes` 也多一句同样的提示（`modelsLocalMusic.instrumentalAdapterMissing`），工具页模型那一行与智能体的 `models_capabilities` 都看得到。`song` 不交适配器。
 - 线程数默认是 `min(8, 可用并行数 − 2)`，至少 1。
 - 引擎不报告步数：进入 `generating` 后只有不定进度，完成时报 1/1。
 
-**结果**。退出码 0 且 staging 里有 `music.wav` 才算成功（引擎按自己的规则改了名时取 staging 里第一个 `.wav` 并改名为 `music.wav`）。找不到引擎（见上）或进程起不来是 `unavailable`（任务错误 `MODEL_LOAD_FAILED`），非零退出是 `crashed`（`MODEL_WORKER_CRASHED`，附 stderr 尾巴），退出了却没有 WAV 是 `protocol`（`MODEL_OUTPUT_INVALID`）；命令与协议规范 §11.3。输出合同是 `baocut.music-wav/v1`（§5.1）；WAV 的时长达到 `maxDurationSec` 的 98% 时视为撞上限，任务带 `output-truncated` 警告，照样完成。`workerVersion` 记为 `audiocpp_cli@<可执行文件名>`。
+**结果**。退出码 0 且 staging 里有 `music.wav` 才算成功（引擎按自己的规则改了名时取 staging 里第一个 `.wav` 并改名为 `music.wav`）。找不到引擎（见上）或进程起不来是 `unavailable`（任务错误 `MODEL_LOAD_FAILED`），非零退出是 `crashed`（`MODEL_WORKER_CRASHED`，附 stderr 尾巴），退出了却没有 WAV 是 `protocol`（`MODEL_OUTPUT_INVALID`）；命令与协议规范 §11.3。输出合同是 `baocut.music-wav/v1`（§5.1）；WAV 的时长达到 `maxDurationSec` 的 98% 时视为撞上限，任务带 `output-truncated` 警告，照样完成；纯音乐缺适配器的 `instrumental-adapter-missing` 警告同样不影响完成。`workerVersion` 记为 `audiocpp_cli@<可执行文件名>`。
 
-**资源**。没有常驻进程与 holder：每个任务按模型包登记的估计峰值（YuE2 Q8 加 F16 VAE 约 10 GiB，`peakEstimated`，上游在一块 32 GB 的 NVIDIA 卡上实测约 8.9 GB 后留的余量）直接计入任务，Apple Silicon 计 GPU 内存、别的平台计内存，另加 256 MiB 的 staging（五分钟 44.1 kHz 立体声 WAV 约 50 MiB 加日志）；架构设计 §7.7。
+**资源**。没有常驻进程与 holder：每个任务按模型包登记的估计峰值（YuE2 Q8 加 F16 VAE 约 10 GiB，`peakEstimated`，上游在一块 32 GB 的 NVIDIA 卡上实测约 8.9 GB 后留的余量；2026-12-10 在 Apple Silicon 上用内置的 0.9.8 引擎生成 20 秒，不加适配器的峰值内存占用约 5.3 GB，加载纯音乐适配器约 8.9 GB，仍在估计值以内）直接计入任务，Apple Silicon 计 GPU 内存、别的平台计内存，另加 256 MiB 的 staging（五分钟 44.1 kHz 立体声 WAV 约 50 MiB 加日志）；架构设计 §7.7。
 
 #### 人声与背景分离
 

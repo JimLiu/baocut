@@ -31,6 +31,8 @@ import { silentLog, type JobsLogger } from './jobs-logger.ts';
  * - 进度：引擎不报告步数，进入生成阶段后只有不定进度；完成时报 1/1。
  * - 取消：先 SIGTERM 整个进程组（Windows 上 taskkill 整棵树），宽限期后 SIGKILL；进程退出后以 `cancelled` 兑现。
  * - 输出撞上 `maxDurationSec` 换算的 token 上限（WAV 时长达到上限的 98%）时记 `output-truncated` 警告，任务照样完成。
+ * - 纯音乐：模型包的纯音乐适配器（可选组件 `instrumental`）装好时交给引擎；没装时照样生成，记 `instrumental-adapter-missing` 警告
+ *   （结果可能仍带人声，GitHub issue 154）。
  * - 失败：进程起不来 `unavailable`；非零退出 `crashed` 并带 stderr 的尾巴；退出了却没有 WAV `protocol`。
  */
 
@@ -103,13 +105,19 @@ export class LocalMusicProvider implements GenerationProvider {
     const bundle = await this.#catalog.bundleFor(bundleId);
     const modelDir = bundle.components.music?.dir;
     if (!modelDir) throw new ProviderFailure('load-failed', L.musicNotMusicBundle({ bundleId }), { bundleId });
+    // 纯音乐适配器是可选组件：装好了才在 `bundle.components` 里。
+    const adapterDir = bundle.components.instrumental?.dir;
     const plan = musicEngineRunOf(parameters, def.music, {
       modelDir,
       staging: run.staging,
       threads: this.#threads,
       backend: this.#backend,
       steps: options.steps ?? null,
+      instrumentalAdapter: adapterDir && def.music.instrumentalAdapter ? path.join(adapterDir, def.music.instrumentalAdapter) : null,
     });
+    if (plan.instrumentalAdapterMissing) {
+      sink.warning?.(jobWarning('instrumental-adapter-missing', L.musicInstrumentalAdapterMissing()));
+    }
 
     sink.generating();
     const exit = await runAudioCppEngine({

@@ -20,6 +20,7 @@ export const ja: JobsLocalProviderMessages = {
   audioCppBadOutput: (p: { problem: string }) => `audio.cpp エンジンが返した音声は使える WAV ではありません: ${p.problem}`,
   referenceTooLong: (p: { seconds: number; max: number }) => `参照録音は ${p.seconds} 秒です。原文付きの場合、このモデルが受け付けるのは最大 ${p.max} 秒です`,
   musicTruncated: (p: { seconds: number }) => `音楽が長さの上限（${p.seconds} 秒）に達し、途中で終わっている可能性があります。完全な曲には maxDurationSec を増やしてください`,
+  musicInstrumentalAdapterMissing: 'このモデルのインスト用アダプターがダウンロードされていないため、歌声が入ることがあります。ローカルモデルでこのモデルを補完すると追加されます',
   runtimeStopping: 'Runtime を終了しています',
   bundleRequired: 'ローカル推論にはモデルバンドルの指定が必要です',
   bundleDisabled: 'モデルバンドルは無効になっています',

@@ -83,6 +83,13 @@ const MUSIC_PINNED_HUB =
   "Sizes and the sha256 of the two GGUF files come from the download source's LFS records at this revision; the four sidecar files were streamed from the download source at this revision and hashed; no local install or inference in this repo";
 
 /**
+ * YuE2 的纯音乐适配器（`music-bundles.ts` 的 `instrumental` 组件）：只下载 bf16 的 AR LoRA（FP32 与 ComfyUI 布局的两份、README 与参考
+ * 脚本都不下载）。
+ */
+const MUSIC_INSTRUMENTAL_HUB =
+  "Size and sha256 come from the download source's LFS record at this revision; recomputed after downloading at this revision, identical; the bundled audio.cpp 0.9.8 engine loaded it onto the Q8 base and generated with it";
+
+/**
  * 本地图片放大（Kandinsky ImageSR 2.0）：四个文件按这个版本下载后计算大小与 sha256，并用同一份文件跑过 MLX 与 candle 的对拍（对上游 Python
  * 的输出 PSNR > 30 dB）。仓库里的说明、`model_index.json` 与 `SOURCE.json` 不下载（Worker 只读 `transformer/` 与 `vae/`）。
  */
@@ -667,6 +674,13 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     ],
     estimatedBytes: 4531978293,
     provenance: MUSIC_PINNED_HUB,
+  },
+  {
+    repo: 'Mothersuperior/YuE2-instrumental-cot-full-loras',
+    revision: '947f2f4b28978b2b6c3e316e6a87925c76bf3c4b',
+    files: [{ path: 'ar_lora_inst_v3abc.bf16.safetensors', size: 139502088, sha256: 'e408fd3148b75b1165f7ddbf63db575d83bb6402a0b5f876fcb767dbcb2c5414' }],
+    estimatedBytes: 139502088,
+    provenance: MUSIC_INSTRUMENTAL_HUB,
   },
   // 本机语义检索（EmbeddingGemma 2，`embedding-bundles.ts`）：只下载 `.litertlm` 单文件。
   {

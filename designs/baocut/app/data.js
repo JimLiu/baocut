@@ -3019,16 +3019,19 @@
      license: {name: 'MIT', url: 'https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0', commercialUse: true,
        summary: '上游模型卡标 MIT，可商用；内带的 VAE 来自 FLUX.1-schnell，Apache-2.0'}},
     /* 音乐生成（2026-10-11）：YuE2 3B 的 GGUF 包（Q8 语言模型 + VAE），由 audio.cpp 引擎跑。引擎随应用内置（与本地语音
-       合成共用），不是下载组件；找不到内置引擎时这只模型报告为不支持，不是半装 */
+       合成共用），不是下载组件；找不到内置引擎时这只模型报告为不支持，不是半装。
+       纯音乐适配器（2026-12-10，GitHub issue 154）：YuE2 按歌词唱，空歌词照样补唱人声；纯音乐要加载这个 AR LoRA 才是器乐。
+       它是可选组件，下载模型时一起下；早先装好的 YuE2 缺它照样能用，详情里显示缺件、可补齐 */
     {id: 'yue2-3b', name: 'YuE2 3B', cat: 'music', size: 4608, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
-     note: '按风格或歌词生成音乐 · Q8 · audio.cpp 引擎 · 30 秒约几分钟 · CPU 更慢', repo: 'audio-cpp/Yue2-3B-GGUF', uses: [], backend: 'audio-cpp',
+     note: '按风格或歌词生成音乐 · Q8 · audio.cpp 引擎 · 30 秒约几分钟 · CPU 更慢', repo: 'audio-cpp/Yue2-3B-GGUF', uses: ['yue2-instrumental'], backend: 'audio-cpp',
      license: {name: 'CC-BY-NC-4.0', url: 'https://huggingface.co/audio-cpp/Yue2-3B-GGUF/blob/main/model_licenses.md', commercialUse: false,
        summary: '只许非商业用途，须署名；商用要向 M-A-P 另行申请；GGUF 包是它的转换，受同一许可'}},
   ];
   /* 组件（catalog.rs 的 SharedDependency 与覆盖层）。`installed` 是初始盘上状态：
      Whisper 分词器缺着，让 Whisper large-v3 演示「权重在、组件缺」的半装态。
-     `license` 只有登记里带了自己许可的组件写（对齐器、声纹嵌入）；声纹嵌入是 CC-BY-4.0，署名照登记逐字抄。
-     来源都是 Hugging Face 仓库（`repo`）。audio.cpp 引擎随应用内置，不在这张表里。 */
+     `license` 只有登记里带了自己许可的组件写（对齐器、声纹嵌入、纯音乐适配器）；声纹嵌入是 CC-BY-4.0，署名照登记逐字抄。
+     来源都是 Hugging Face 仓库（`repo`）。audio.cpp 引擎随应用内置，不在这张表里。
+     `optional`：缺它模型照常能用（`ready`），只是显示缺件、可补齐；目前只有 YuE2 的纯音乐适配器这样标。 */
   const setComponents = [
     {id: 'vad', name: 'VAD 语音活动检测', size: 1.2, installed: true, repo: 'aufklarer/Silero-VAD-v6.2.1-MLX',
      desc: '切出有人说话的段落'},
@@ -3038,6 +3041,10 @@
        summary: '上游 Qwen3-ForcedAligner 模型卡标 Apache-2.0，可商用；MLX 量化包沿用同一许可'}},
     {id: 'whisper-tokenizer', name: 'Whisper 分词器', size: 3.2, installed: false, repo: 'openai/whisper-large-v3',
      desc: '覆盖层 · 两只 Whisper 共用'},
+    {id: 'yue2-instrumental', name: '纯音乐适配器', size: 133, installed: false, optional: true, repo: 'Mothersuperior/YuE2-instrumental-cot-full-loras',
+     desc: '让模型在纯音乐方式下只写配乐、不唱',
+     license: {name: 'CC-BY-NC-4.0', url: 'https://huggingface.co/Mothersuperior/YuE2-instrumental-cot-full-loras', commercialUse: false,
+       summary: '仅限非商业用途；纯音乐适配器由 YuE2 派生，沿用同一许可'}},
     {id: 'wespeaker', name: '声纹嵌入', size: 26.5, installed: true, repo: 'aufklarer/WeSpeaker-ResNet34-LM-MLX',
      desc: '区分谁在说话',
      license: {name: 'CC-BY-4.0', url: 'https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM', commercialUse: true,
