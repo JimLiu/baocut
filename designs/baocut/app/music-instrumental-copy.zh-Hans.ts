@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const zhHans: MusicInstrumentalCopy = {
+  title: "纯音乐适配器",
+  demo: "仅为交互原型，不会下载或生成音频。",
+  missing: "生成纯音乐前，请先安装可选适配器。",
+  queued: "演示下载已排队",
+  failed: "演示下载失败，基础模型未受影响。",
+  ready: "演示适配器已就绪",
+  consent: "我了解此适配器仅限非商业用途（CC BY-NC 4.0）。",
+  install: "开始演示下载",
+  cancel: "取消",
+  complete: "完成演示下载",
+  fail: "模拟失败",
+  retry: "重试演示下载",
+  planning: "纯音乐需要完整编排，生成会更慢。",
+  useFull: "使用完整编排",
+  readyNote: "已准备好生成纯音乐。完成后请试听，确认是否仍有人声。",
+  configure: "设置纯音乐模式",
+  reset: "重置演示",
+  close: "关闭",
+  gate: "请先设置纯音乐适配器与完整编排。",
+};

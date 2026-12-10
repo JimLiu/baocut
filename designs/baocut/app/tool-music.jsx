@@ -237,8 +237,10 @@
     const list = useRecords();
     const [tried, setTried] = useState(false);
     const [lyricsOpen, setLyricsOpen] = useState(false);
+    const [instrumental, dispatchInstrumental] = React.useReducer(window.BC_MUSIC_INSTRUMENTAL.transition, undefined, window.BC_MUSIC_INSTRUMENTAL.initial);
     const model = models.find((m) => m.id === f.model) || null;
-    const bad = M.validate(f) || window.BC_TOOL_FRAME.modelReason(models, f.model, '用哪个音乐模型');
+    const setupGate = window.BC_MUSIC_INSTRUMENTAL.gate(f, instrumental);
+    const bad = (setupGate ? window.BC_MUSIC_INSTRUMENTAL_COPY.gate : null) || M.validate(f) || window.BC_TOOL_FRAME.modelReason(models, f.model, '用哪个音乐模型');
     const busy = list.filter((r) => r.status === 'running' || r.status === 'queued').length;
     const eta = M.etaText(f.targetDurationSec, {planning: f.planning});
 
@@ -254,7 +256,7 @@
       <>
         <span className={cx('t-detail pagenav__note', tried && bad && 'ttsw__err')}>{tried && bad ? bad : `${M.tokens(M.maxOf(f))} 个语义 token · ${eta}`}</span>
         <span className="t-detail-xs t-mono pagenav__hint">⌘↵</span>
-        <Btn variant="accent" icon="music" disabled={!model || !model.ok} onClick={generate}>生成音乐</Btn>
+        <Btn variant="accent" icon="music" disabled={!model || !model.ok || !!setupGate} onClick={generate}>生成音乐</Btn>
       </>
     );
 
@@ -273,6 +275,8 @@
                 <div className="chiprow"><Btn size="s" variant="quiet" onClick={() => setMovie(null)}>只生成，不加到视频</Btn></div>
               </div>
             ) : null}
+
+            <window.MusicInstrumentalSetup form={f} setForm={set} state={instrumental} dispatch={dispatchInstrumental} />
 
             <Section title="形式">
               <Segmented items={M.MODES.map((x) => ({k: x.k, label: x.label, tip: x.desc}))} value={f.mode} onChange={(k) => { set({mode: k}); if (k === 'song') setLyricsOpen(true); }} />

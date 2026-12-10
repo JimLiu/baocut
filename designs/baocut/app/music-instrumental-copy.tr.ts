@@ -1,0 +1,22 @@
+import type {MusicInstrumentalCopy} from './music-instrumental-copy.ts';
+export const tr: MusicInstrumentalCopy = {
+  title: "Enstrümantal adaptör",
+  demo: "Yalnızca prototip. İndirme veya ses üretimi yapılmaz.",
+  missing: "Enstrümantal müzik üretmeden önce isteğe bağlı adaptörü yükleyin.",
+  queued: "Demo indirmesi sırada",
+  failed: "Demo indirmesi başarısız oldu. Temel model değişmedi.",
+  ready: "Demo adaptörü hazır",
+  consent: "Bu adaptörün yalnızca ticari olmayan kullanım için olduğunu anlıyorum (CC BY-NC 4.0).",
+  install: "Demo indirmesini başlat",
+  cancel: "İptal",
+  complete: "Demo indirmesini tamamla",
+  fail: "Hatayı simüle et",
+  retry: "Demo indirmesini yeniden dene",
+  planning: "Enstrümantal mod daha uzun süren tam planlama gerektirir.",
+  useFull: "Tam planlama kullan",
+  readyNote: "Üretime hazır. Vokal olup olmadığını kontrol etmek için sonucu dinleyin.",
+  configure: "Enstrümantal modu ayarla",
+  reset: "Demoyu sıfırla",
+  close: "Kapat",
+  gate: "Önce adaptörü ve tam planlamayı ayarlayın.",
+};

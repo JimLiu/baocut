@@ -1,0 +1,2 @@
+.music-inst__content { display: flex; flex-direction: column; gap: 16px; overflow-wrap: anywhere; }
+.music-inst__actions { display: flex; flex-wrap: wrap; gap: 8px; }
