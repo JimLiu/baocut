@@ -320,6 +320,11 @@
   /** 云端引擎内换模型：语言不在新模型的表里退回「自动」 */
   function switchCloudModel(f, model) {
     const next = Object.assign({}, f, {cloudModel: model});
+    const provider = C().providerById(C().providerOf(model));
+    const picked = C().modelOf(provider, (C().parse(model) || {}).model);
+    const previous = C().modelOf(provider, (C().parse(f.cloudModel) || {}).model);
+    if (provider && ((picked && picked.voices) || (previous && previous.voices)) && f.cloudVoice && f.cloudVoice.kind === 'voice'
+      && !C().voicesOf(provider, null, picked.id).some((v) => v.id === f.cloudVoice.id)) next.cloudVoice = {kind: 'default'};
     if (!langOptions(f.engine, true, model).some((l) => l.code === f.lang)) next.lang = 'auto';
     return next;
   }
@@ -413,7 +418,7 @@
   /** 音色的短名：Serena / 中文女声 / my-voice.wav / 默认音色 / 温暖女声 / 自己描述 */
   function voiceLabel(f, voices) {
     const e = TTS().engineOf(f.engine);
-    if (e.cloud) return C().voiceLabel(e.provider, f.cloudVoice, voices || [], {lang: f.lang !== 'auto' ? f.lang : detectLang(f.text)});
+    if (e.cloud) return C().voiceLabel(e.provider, f.cloudVoice, voices || [], {model: (C().parse(f.cloudModel) || {}).model, lang: f.lang !== 'auto' ? f.lang : detectLang(f.text)});
     if (f.mode === 'preset') return f.preset;
     if (f.mode === 'describe') {
       if (TTS().describeByVocab(f.engine)) return TTS().omniLabel(f.omni) || '描述的声音';

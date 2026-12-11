@@ -3,11 +3,22 @@ const assert = require('node:assert/strict');
 
 global.window = {};
 require('./model-tts.js');
+require('./model-cloud-tts.js');
 require('./model-video.js');
 require('./model-cloud-image.js');
 require('./model-tools.js');
 const T = global.window.BC_TOOLS;
 const TTS = global.window.BC_TTS;
+
+test('switching Seed TTS generations resets an incompatible preset without losing text', () => {
+  const form = Object.assign(T.blank(), {engine: 'cloud:volcengine-speech', cloudModel: 'cloud:volcengine-speech/seed-tts-2.0',
+    cloudVoice: {kind: 'voice', id: 'zh_female_vv_uranus_bigtts'}, text: 'Fictional narration'});
+  const next = T.switchCloudModel(form, 'cloud:volcengine-speech/doubao-seed-tts-3.0');
+  assert.deepEqual(next.cloudVoice, {kind: 'default'});
+  assert.equal(next.text, form.text);
+  const old = T.switchCloudModel(Object.assign({}, next, {cloudVoice: {kind: 'voice', id: 'multi_female_tuanzi_v3_uranus_bigtts'}}), form.cloudModel);
+  assert.deepEqual(old.cloudVoice, {kind: 'default'});
+});
 
 test('本地默认模型覆盖内置推荐，未安装的默认模型不会预选', () => {
   const id = T.modelOf({engine: 'voxcpm2', mode: 'clone'});

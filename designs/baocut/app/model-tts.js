@@ -804,7 +804,7 @@
     if (eng.cloud) {
       const C = CLOUD();
       const model = String(f.cloudModel || eng.models.preset).split('/').pop();
-      return `${eng.name} · ${model} · ${C.voiceLabel(eng.provider, f.cloudVoice, f.voices || [], {lang: f.lang})} · ${segments(f.text).length} 段`;
+      return `${eng.name} · ${model} · ${C.voiceLabel(eng.provider, f.cloudVoice, f.voices || [], {model: (C.parse(f.cloudModel) || {}).model, lang: f.lang})} · ${segments(f.text).length} 段`;
     }
     const voice = f.mode === 'describe' ? '描述 · ' + (describeText(f) || '一句话造声音')
       : cloneOnly(f.engine) || f.mode === 'clone' ? '克隆 · ' + (f.ref ? f.ref.name : '参考音频')

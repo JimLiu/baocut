@@ -37,6 +37,14 @@
     {id: 'id_female_cesna_uranus_bigtts', name: 'Cesna', sub: '女声 · 印尼语', lang: 'id'},
     {id: 'es_male_mariano_uranus_bigtts', name: 'Mariano', sub: '男声 · 西班牙语', lang: 'es'},
   ];
+  /* i18n-ignore-start: Official 3.0 model/voice identifiers and names. */
+  const DOUBAO_3_VOICES = [
+    {id: 'multi_female_tuanzi_v3_uranus_bigtts', name: '团子 3.0', lang: 'zh'},
+    {id: 'multi_male_taocheng_v3_uranus_bigtts', name: '小天 3.0', lang: 'zh'},
+    {id: 'multi_male_m191_v3_uranus_bigtts', name: '云舟 3.0', lang: 'zh'},
+  ];
+  /* i18n-ignore-end */
+
 
   /* ---------- API 提供方种子表（设计稿 §3.3 / §4） ----------
      `api`：线上形状——`openai`（也是所有自建 API 提供方的形状）/ `elevenlabs` / `minimax` / `gemini`。
@@ -146,15 +154,18 @@
      ],
      defaultVoice: {'*': 'Kore'}},
     /* 火山引擎豆包语音（2026-10-15，architecture §6.4）：密钥是豆包语音控制台按项目签发的 API Key（`X-Api-Key`），与方舟
-       （`volcengine`，文本）的密钥不通用，所以单独一家。只接豆包语音合成 2.0（`seed-tts-2.0`）；语气写成一句话放进
-       `context_texts`；一次 1 000 字（V3 文档没给上限，先按保守值）；复刻音色走另一个资源 ID，这一批不接。 */
+       （`volcengine`，文本）的密钥不通用，所以单独一家。2.0 保留缺省（`context_texts`、保守上限 1 000 字）；3.0 单列模型与音色
+       （issue 158，顶层 `instructions`、上限 10 000 字）。复刻/设计接口这一批不接。 */
     {id: 'volcengine-speech', name: '火山引擎（豆包语音）', api: 'volcengine', rate: 24000, region: false,
-     desc: '豆包语音合成 2.0；收一句语气指令，可调语速；中文音色最全',
+     desc: 'Doubao TTS 2.0 / 3.0',
      docs: 'www.volcengine.com/docs/6561/2528925',
      price: '按字符计费 · 价目以官网为准',
      models: [
        {id: 'seed-tts-2.0', desc: '豆包语音合成 2.0 · 收语气指令', instruct: true, maxChars: 1000,
         langs: ['zh', 'en', 'ja', 'ko', 'es', 'pt', 'id', 'ms', 'th', 'vi', 'fil', 'de', 'fr', 'ru', 'ar']},
+       {id: 'doubao-seed-tts-3.0', desc: 'Doubao TTS 3.0', instruct: true, maxChars: 10000,
+        langs: ['zh', 'en', 'ja', 'ko', 'es', 'pt', 'id', 'ms', 'th', 'vi', 'fil', 'de', 'fr', 'ru', 'ar', 'it', 'nl', 'pl', 'tr', 'yue', 'hi', 'uk', 'sv'],
+        voices: DOUBAO_3_VOICES, defaultVoice: {'*': 'multi_female_tuanzi_v3_uranus_bigtts'}},
      ],
      clone: null, speed: {min: 0.5, max: 2, step: 0.05}, sliders: [], emotions: null,
      voices: DOUBAO_2_VOICES,
@@ -313,23 +324,25 @@
 
   /* ---------- 音色目录与默认音色（§3.5 / §3.6） ---------- */
   /** 这家的音色：内置目录 + `discovered`（「刷新音色」问回来的，原型里是 store 上的一份） */
-  function voicesOf(provider, discovered) {
+  function voicesOf(provider, discovered, model) {
     const p = typeof provider === 'string' ? providerById(provider) : provider;
     if (!p) return [];
-    const extra = (discovered && discovered[p.id]) || [];
-    return p.voices.concat(extra.filter((v) => !p.voices.some((x) => x.id === v.id)));
+    const selected = modelOf(p, model);
+    const builtin = (selected && selected.voices) || p.voices;
+    const extra = (selected && selected.voices) ? [] : (discovered && discovered[p.id]) || [];
+    return builtin.concat(extra.filter((v) => !builtin.some((x) => x.id === v.id)));
   }
   /** 没选音色时按念的语言挑：先精确命中，其次英语，最后表首（与 `voices::default_for` 同口径） */
-  function defaultVoice(provider, lang, discovered) {
+  function defaultVoice(provider, lang, discovered, model) {
     const p = typeof provider === 'string' ? providerById(provider) : provider;
     if (!p) return null;
     const code = String(lang || '').split(/[-_]/)[0];
-    const list = voicesOf(p, discovered);
+    const list = voicesOf(p, discovered, model);
     const byId = (id) => list.find((v) => v.id === id) || null;
-    const d = p.defaultVoice || {};
+    const d = (modelOf(p, model) || {}).defaultVoice || p.defaultVoice || {};
     return byId(d[code]) || (code && list.find((v) => v.lang === code)) || byId(d.en) || byId(d['*']) || list[0] || null;
   }
-  const voiceById = (provider, id, discovered) => voicesOf(provider, discovered).find((v) => v.id === id) || null;
+  const voiceById = (provider, id, discovered, model) => voicesOf(provider, discovered, model).find((v) => v.id === id) || null;
   /** 目录搜索：名字 / 副文案 / id 里含关键字（不分大小写），最多 `cap` 只 */
   function searchVoices(list, q, cap) {
     const s = String(q || '').trim().toLowerCase();
@@ -435,7 +448,7 @@
     const o = opt || {};
     const p = typeof provider === 'string' ? providerById(provider, o.extra) : provider;
     if (!p) return [];
-    const dv = defaultVoice(p, o.lang, o.discovered);
+    const dv = defaultVoice(p, o.lang, o.discovered, o.model);
     const groups = [];
     groups.push({k: 'default', label: '默认', items: [{kind: 'default', label: '默认音色', sub: dv ? `按念的语言挑一只 ${p.name} 的音色（${dv.name}）` : '由对方缺省'}]});
     const mine = (voices || []).map((v) => {
@@ -445,7 +458,7 @@
     });
     mine.push({kind: 'new', label: '克隆新音色…', sub: '去设置 › 模型 › 语音合成 › 我的声音录一段或从视频里取'});
     groups.push({k: 'my', label: '我的声音', items: mine});
-    const list = voicesOf(p, o.discovered);
+    const list = voicesOf(p, o.discovered, o.model);
     const items = searchVoices(list, o.query, 30).map((v) => ({kind: 'voice', id: v.id, label: v.name, sub: v.sub || v.id}));
     groups.push({k: 'voices', label: `${p.name} 的音色`, search: list.length > SEARCH_AT, total: list.length, items: items.length ? items : [{kind: 'none', label: list.length ? '没有匹配的音色' : '刷新音色目录', sub: list.length ? '换个关键字' : '设置 › 模型 › API 提供方', disabled: true}]});
     /* 要授权录音的（Gemini）没有「临时用一段」：一段录音建不了，得先在我的声音里录样本 + 授权 */
@@ -459,7 +472,7 @@
   function valueLabel(provider, value, voices, opt) {
     const v = value || {kind: 'default'};
     if (v.kind === 'my') { const m = (voices || []).find((x) => x.id === v.id); return m ? m.name : '已删除的音色'; }
-    if (v.kind === 'voice') { const x = voiceById(provider, v.id, opt && opt.discovered); return x ? x.name : v.id; }
+    if (v.kind === 'voice') { const x = voiceById(provider, v.id, opt && opt.discovered, opt && opt.model); return x ? x.name : v.id; }
     if (v.kind === 'file') return v.name || '临时录音';
     return '默认音色';
   }
@@ -475,16 +488,16 @@
       const st = cloneStatus(m, p, o);
       return st.ok ? `${st.line} · 多句时每句都用同一只 voice id` : st.fix === 'wait' ? st.line : `${st.line} · 建好才能合成`;
     }
-    if (v.kind === 'voice') { const x = voiceById(p, v.id, o.discovered); return x ? `${p.name} 的音色 · ${x.sub || x.id}` : `${p.name} 的音色 · ${v.id}`; }
+    if (v.kind === 'voice') { const x = voiceById(p, v.id, o.discovered, o.model); return x ? `${p.name} 的音色 · ${x.sub || x.id}` : `${p.name} 的音色 · ${v.id}`; }
     if (v.kind === 'file') return p.clone && p.clone.min > 3 ? `只这一次 · ${p.clone.min} 秒以上、一个人说话的干净录音` : '只这一次 · 5–15 秒、一个人说话的干净录音';
-    const dv = defaultVoice(p, o.lang, o.discovered);
+    const dv = defaultVoice(p, o.lang, o.discovered, o.model);
     return dv ? `不选就按念的语言挑 ${p.name} 的音色（${dv.name}）` : '不选就由对方缺省';
   }
   /** 收据 / 现状小字里的音色短名 */
   function voiceLabel(provider, value, voices, opt) {
     const o = opt || {};
     const v = value || {kind: 'default'};
-    if (v.kind === 'default') { const dv = defaultVoice(provider, o.lang, o.discovered); return dv ? `默认音色 · ${dv.name}` : '默认音色'; }
+    if (v.kind === 'default') { const dv = defaultVoice(provider, o.lang, o.discovered, o.model); return dv ? `默认音色 · ${dv.name}` : '默认音色'; }
     return valueLabel(provider, v, voices, o);
   }
 

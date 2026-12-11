@@ -310,3 +310,14 @@ test('Gemini 校验：一次上限 2000 字（16,384 输出 token 约 655 秒的
   assert.match(C.validate(Object.assign({}, f, {text: 'hi', cloudVoice: {kind: 'my', id: 'a'}}), [v])[0], /Google Gemini 要本人念一段授权声明/);
   assert.match(C.validate(Object.assign({}, f, {text: 'hi'}), [], {saved: ['openai']})[0], /先连接 Google Gemini/);
 });
+
+test('Seed TTS 3.0 uses its own presets and default while 2.0 stays unchanged', () => {
+  const id = 'doubao-seed-tts-3.0';
+  assert.equal(C.capabilities('volcengine-speech', id).maxChars, 10000);
+  assert.equal(C.capabilities('volcengine-speech', 'seed-tts-2.0').maxChars, 1000);
+  assert.equal(C.defaultVoice('volcengine-speech', 'en', null, id).id, 'multi_female_tuanzi_v3_uranus_bigtts');
+  assert.ok(C.voicesOf('volcengine-speech', null, id).every((v) => v.id.includes('_v3_')));
+  assert.ok(C.voicesOf('volcengine-speech').every((v) => !v.id.includes('_v3_')));
+  const groups = C.pickerGroups('volcengine-speech', [], {model: id, lang: 'en'});
+  assert.ok(groups.find((g) => g.k === 'voices').items.every((v) => v.id.includes('_v3_')));
+});
