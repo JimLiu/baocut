@@ -33,9 +33,11 @@ import {
 import { providerFetch, type ProviderHttpOptions, type RejectionCode } from '../http/provider-fetch.ts';
 import { ProvidersConfig as PC, ProvidersHttp as PH } from '@baocut/protocol/messages/providers';
 
-export const VOLCENGINE_SPEECH_DEFAULT_BASE_URL = 'https://openspeech.bytedance.com/api/v3';
+import { SAMPLE_RATE, wavOf } from './volcengine-speech-common.ts';
+import { SEED_TTS3_MODEL, SEED_TTS3_MODEL_ID, synthesizeSeedTts3 } from './seed-tts3.ts';
+export { VOLCENGINE_SPEECH_DEFAULT_BASE_URL } from './volcengine-speech-common.ts';
+
 const RESOURCE_ID = 'seed-tts-2.0';
-const SAMPLE_RATE = 24_000;
 /** 结束包的 `code`。 */
 const DONE = 20_000_000;
 
@@ -82,13 +84,19 @@ const MODELS: SpeechModelInfo[] = [
 ];
 
 export class VolcengineSpeechAdapter implements SpeechAdapter, ModelLister {
-  readonly version = 'baocut-providers/volcengine-speech@1';
+  readonly version = 'baocut-providers/volcengine-speech@2';
 
   models(_config: AdapterConfig): SpeechModelInfo[] {
-    return structuredClone(MODELS);
+    return structuredClone([...MODELS, SEED_TTS3_MODEL]);
   }
 
   async synthesize(request: SpeechRequest): Promise<SpeechOutput> {
+    if (request.model.modelId === SEED_TTS3_MODEL_ID) {
+      if (DOUBAO_2_VOICES.some((voice) => voice.voiceId === request.parameters.voice)) {
+        throw new ProviderFailure('rejected', PH.generateIncomplete({ label: label(), status: 'incompatible-2.0-voice' }).text, { code: 'PROVIDER_REJECTED' });
+      }
+      return synthesizeSeedTts3(request);
+    }
     const { config, parameters } = request;
     if (parameters.format !== 'mp3' && parameters.format !== 'wav') {
       throw new ProviderFailure('rejected', PH.formatUnsupported({ label: label(), format: parameters.format }).text, { code: 'PROVIDER_REJECTED' });
@@ -248,25 +256,6 @@ function* jsonObjects(text: string): Generator<string> {
     }
   }
   if (depth !== 0) throw new ProviderFailure('protocol', PH.invalidJson({ label: label() }).text);
-}
-
-/** 24 kHz 单声道 16 位小端 PCM → WAV。 */
-function wavOf(pcm: Buffer): Buffer {
-  const header = Buffer.alloc(44);
-  header.write('RIFF', 0, 'latin1');
-  header.writeUInt32LE(36 + pcm.length, 4);
-  header.write('WAVE', 8, 'latin1');
-  header.write('fmt ', 12, 'latin1');
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(SAMPLE_RATE, 24);
-  header.writeUInt32LE(SAMPLE_RATE * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write('data', 36, 'latin1');
-  header.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([header, pcm]);
 }
 
 /** 名字随界面语言（读取时取）。 */

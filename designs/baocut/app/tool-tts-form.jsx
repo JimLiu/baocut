@@ -146,10 +146,10 @@
         <div className="ttsw__sechd"><span className="t-section grow">声音</span></div>
         <div className="ttsw__row">
           <span className="ttsw__lab">音色</span>
-          <window.VoicePicker engine={f.engine} value={f.cloudVoice} lang={f.lang} popWidth={340}
+          <window.VoicePicker engine={f.engine} cloudModel={T.modelOf(f)} value={f.cloudVoice} lang={f.lang} popWidth={340}
             pickKey="tool-tts" from="「生成语音」工作台" onChange={(val) => set(V.applyToForm(f, val, app.voices))} />
         </div>
-        <window.VoiceLine engine={f.engine} value={f.cloudVoice} lang={f.lang} text={f.text} className="ttsw__indent" pickKey="tool-tts" from="「生成语音」工作台" />
+        <window.VoiceLine engine={f.engine} cloudModel={T.modelOf(f)} value={f.cloudVoice} lang={f.lang} text={f.text} className="ttsw__indent" pickKey="tool-tts" from="「生成语音」工作台" />
         {cap.instruct ? (
           <>
             <div className="ttsw__row">
