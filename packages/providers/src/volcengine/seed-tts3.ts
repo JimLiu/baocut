@@ -106,7 +106,8 @@ export function parseSeedTts3Stream(text: string, secrets: readonly string[] = [
     else if (packet.event === 'audio') {
       if (!ready || closed) throw incomplete('unexpected-audio');
       const data = packet.audio;
-      if (typeof data !== 'string' || !data || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) throw incomplete('invalid-base64');
+      // Nested repetition can exhaust the regexp stack on valid multi-MiB packets.
+      if (typeof data !== 'string' || !data || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw incomplete('invalid-base64');
       chunks.push(Buffer.from(data, 'base64'));
     } else if (packet.event === 'final') {
       if (!ready || closed || packet.is_final !== true || packet.reason !== 'TTS_STREAM_FINAL_REASON_CLOSED') throw incomplete('unexpected-final');

@@ -106,6 +106,15 @@ describe('Seed TTS 3.0 offline HTTP integration', () => {
     catch (e) { expect(e).toBeInstanceOf(ProviderFailure); expect(String(e)).not.toContain(KEY); }
   });
 
+  it('handles a valid 8 MiB Base64 event below the transport cap without exhausting the regexp stack', () => {
+    const packet = 'A'.repeat(8 * 1024 * 1024);
+    const decoded = parseSeedTts3Stream(jsonl(READY, { event: 'audio', audio: packet }, FINAL));
+    expect(decoded.equals(Buffer.alloc(6 * 1024 * 1024))).toBe(true);
+    for (const audio of [packet.slice(1), packet.slice(0, -1) + '!', 'AA=A', 'A===']) {
+      expect(() => parseSeedTts3Stream(jsonl(READY, { event: 'audio', audio }, FINAL))).toThrow(ProviderFailure);
+    }
+  });
+
   it('rejects odd PCM and propagates timeout and cancellation without touching real media', async () => {
     server = await startFakeProviderServer(() => ({ status: 200, text: jsonl(READY, audioEvent(Buffer.from([1])), FINAL) }));
     await expect(say({ format: 'wav' })).rejects.toMatchObject({ kind: 'protocol' });
