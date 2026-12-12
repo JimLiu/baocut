@@ -2,21 +2,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "vulkan",
-  "version": "3.21.5",
-  "build": 107,
-  "date": "2026-12-09",
-  "notes": "Transcribe with Cohere Transcribe 2. Add a Cohere API key to use Transcribe 2.0 or Transcribe 2.0 Nano online, with word timings in 14 languages.\nRun Cohere Transcribe 2 on your own computer. Nano and the full model are now built-in local speech recognition models, run by the bundled audio.cpp 0.9.8 engine. Latin words inside Chinese speech stay whole in their transcripts. Real-model runs were checked on Apple Silicon; the Windows engine has not been run with real models yet.\nFixed: on Windows, Cursor Agent and other agents installed as .cmd scripts could not be detected or started (spawn EINVAL). When an agent's version check fails, BaoCut now shows the actual error.\nGrok Build replaces the earlier Grok entry. Install it with the official script from the Agents settings, sign in as shown there, and see its web searches as search steps.\nAgent fixes: Codex keeps the developer instructions from your config.toml. Antigravity turns that end in an internal executor error are marked as failed with that error. Claude Code 2.1.326 and later receives BaoCut's tool connection over stdin, so its access token no longer appears in the process list. Urgent Claude Code notices appear as warnings. Pi no longer times out while an extension prepares a prompt, and a message sent while Pi runs a turn of its own is queued. Agents started behind an HTTP proxy reach BaoCut's tools directly, and an agent that writes an oversized output line is stopped with a clear reason.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
-  "notesLocalized": {},
+  "version": "3.22.0",
+  "build": 108,
+  "date": "2026-12-12",
+  "notes": "Generate instrumentals or songs with lyrics locally using ACE Music V1 Flash. The default Q8 download is about 6.8 GB. Q4 and F16 are also available. Review the ACE Music community license before use.\nYuE2 Instrumental mode now uses an adapter to reduce unwanted vocals. New installations include it. For an existing model, open its details in Settings and install the missing component (about 133 MiB). BaoCut warns you before generation if it is missing.\nClick the speaker in a timeline track header to mute the track or adjust its volume. The slider goes to 200%, and you can enter up to 400%. The change affects preview and export without changing individual clip settings. Exported editing projects do not include track volume.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "notesLocalized": {
+    "zh-Hans": "新增 ACE Music V1 Flash，可在本机生成纯音乐或按歌词生成歌曲。默认 Q8 模型约 6.8 GB，也可选择 Q4 和 F16。使用前请阅读 ACE Music 社区许可。\nYuE2 的纯音乐模式会加载适配器，减少意外出现的人声。新安装的模型已包含该组件。已有模型请在设置中打开模型详情，点击“补齐”下载约 133 MiB 的适配器。缺少组件时，生成前会显示提示。\n点击时间线轨道头部的扬声器可静音或调节整轨音量。滑块可调至 200%，手动输入最高 400%。预览和成片导出都会应用轨道音量，各片段的音量设置保持不变。导出到其他剪辑软件的工程文件暂不保留轨道音量。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+  },
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.5-build.107/BaoCut-3.21.5-build.107-win-x64-vulkan-setup.exe",
-    "size": 252834021,
-    "sha256": "a1132060b6fab3fe4b8d56fe6ab359af9fae6722f3b2a69aacea152a7c2c8508"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.22.0-build.108/BaoCut-3.22.0-build.108-win-x64-vulkan-setup.exe",
+    "size": 252802030,
+    "sha256": "045d0c25241fd89b4d5509ca9b03ee0a44104539ea6557220531e10ae9c5017d"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.21.5-build.107/BaoCut-CLI-3.21.5-build.107-x86_64-pc-windows-msvc-vulkan.zip",
-    "size": 237005217,
-    "sha256": "3fbedd55c9222f96bbcf85c2e06f138518e1f21bf665e0b4a4e62ac93b46309a"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.22.0-build.108/BaoCut-CLI-3.22.0-build.108-x86_64-pc-windows-msvc-vulkan.zip",
+    "size": 237003534,
+    "sha256": "314ee2df10d229d30500927224b4eb488be9715860a00df6e693490f2edf2998"
   }
 }
