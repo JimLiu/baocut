@@ -32,6 +32,8 @@ const NOUN_ORDER = [
  */
 export const HELP_MAX_LINES = 42;
 const WIDTH = 100;
+// i18n-ignore: ACE Music 社区许可 §3 要求显示的产品原名与网址，不随语言变化。
+const ACE_MUSIC_CREDIT = 'ACE Music https://acemusic.ai';
 
 /** 管理桶的一个名词：一屏帮助只列名字，`help <名字>` 列子命令。 */
 export interface AdminEntry {
@@ -51,7 +53,8 @@ export function renderMainHelp(tools: readonly CatalogTool[], admin: readonly Ad
   const flowWidth = Math.max(...flows.map((name) => name.length)) + 3;
   for (const name of flows) {
     const summary = trimPeriod(summaryOf(tree.verbs.get(name)!.tool.description));
-    out.push(`  ${name.padEnd(flowWidth)}${truncate(summary, WIDTH - flowWidth - 2)}`);
+    const credit = name === 'music' ? ` · ${ACE_MUSIC_CREDIT}` : '';
+    out.push(`  ${name.padEnd(flowWidth)}${truncate(summary, WIDTH - flowWidth - 2 - displayWidth(credit))}${credit}`);
   }
 
   out.push(M.helpObjects);
@@ -148,6 +151,7 @@ export function renderCommandHelp(command: CatalogCommand, names: readonly strin
   const out = [usage.join(' '), '', `${tool.title} — ${M.effectLabel(effectText(tool.effect))}`, '', render(tool.description.trim()), ''];
   // 说明是给模型的 `jobs_wait`（最多 50 秒、超时再调）；CLI 的 `jobs wait` 走默认等待（run.ts），一直等到终态。
   if (tool.name === 'jobs_wait') out.push(M.helpJobsWaitCli, '');
+  if (tool.name === 'music') out.push(ACE_MUSIC_CREDIT, '');
 
   out.push(M.helpParameters);
   if (specs.length === 0) out.push(`  ${M.helpNoParameters}`);

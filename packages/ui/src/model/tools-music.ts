@@ -1,11 +1,12 @@
-import type { GenerateMusicRequest, Id, JobRecord, ModelCapabilitiesView, MusicMode, MusicModelInfo, MusicPlanning } from '@baocut/protocol';
+import type { GenerateMusicRequest, Id, JobRecord, ModelBundleStatus, ModelCapabilitiesView, MusicMode, MusicModelInfo, MusicPlanning } from '@baocut/protocol';
+import { ModelsLocalMusic } from '@baocut/protocol/messages/models/local-music.ts';
 import { M } from './tools-music-copy.ts';
 import { codePoints, localModelOptions, localNotDownloaded, modelKeyOf, parseSeed, type ToolModelOption } from './tools-models.ts';
 
 /**
  * 本机音乐生成（设计稿 model-music.js、tool-music.jsx、settings-music.jsx）：工具 › 生成音乐、设置 › 音乐生成的「试听」
  * 与编辑器 AI 工具的「生成配乐」共用。表单字段照 `GenerateMusicRequest` 命名（mode / style / lyrics / targetDurationSec /
- * maxDurationSec / planning / seed / model），时长 → 语义 token 与 Runtime 同一条规则（25 token / 秒）。
+ * maxDurationSec / planning / seed / model）。YuE2 按 25 token / 秒换算预算，ACE Music 直接用目标秒数。
  * 时长上限、规划方式与步数取模型的能力描述，不写死某一只模型的数。
  */
 
@@ -16,6 +17,18 @@ export { localNotDownloaded };
 /** 本机的音乐模型包：都列出来（没装的也列，选中时给下载卡）。音乐生成只有本机模型。 */
 export function musicModelOptions(view: ModelCapabilitiesView): MusicOption[] {
   return localModelOptions(view, 'generateMusic');
+}
+
+/** 已移出列表的模型仍有历史记录，按内置包与目录包 ID 还原署名。 */
+export function isAceMusic(info: Pick<MusicModelInfo, 'local'> | null | undefined, modelId?: string): boolean {
+  return info?.local ? info.local.family === 'ace_music' : /^ace-music-v1-flash(?:-|@)/.test(modelId ?? '');
+}
+
+/** 纯音乐模式下单独显示，避免被模型行的省略号藏住。歌曲不需要适配器。 */
+export function musicAdapterWarning(mode: MusicMode, bundle: Pick<ModelBundleStatus, 'components'> | undefined): string | null {
+  return mode === 'instrumental' && bundle?.components?.some((c) => c.component === 'instrumental' && c.state === 'missing')
+    ? ModelsLocalMusic.instrumentalAdapterMissing().text
+    : null;
 }
 
 /** 每秒的语义 token（Runtime 的 `semantic_max_tokens` 按它换算）。 */
@@ -131,12 +144,13 @@ export function modesOf(info: Pick<MusicModelInfo, 'modes'> | null | undefined):
 }
 
 /** 换一只模型：时长夹进它的上限，规划落到它认的一种。 */
-export function switchMusicModel(draft: MusicDraft, option: MusicOption): Partial<MusicDraft> {
+export function switchMusicModel(draft: MusicDraft, option: MusicOption, videoSec?: number): Partial<MusicDraft> {
   const max = maxSecOf(option.info);
+  const target = videoSec ? clampDuration(videoSec, max) : Math.min(draft.targetDurationSec, max);
   return {
     model: option.key,
-    targetDurationSec: Math.min(draft.targetDurationSec, max),
-    maxDurationSec: draft.maxDurationSec !== null ? Math.min(draft.maxDurationSec, max) : null,
+    targetDurationSec: target,
+    maxDurationSec: isAceMusic(option.info) || draft.maxDurationSec === null || draft.maxDurationSec < target ? null : Math.min(draft.maxDurationSec, max),
     planning: planningFor(draft, option.info),
   };
 }
@@ -165,8 +179,10 @@ export function musicProblems(draft: MusicDraft, option: MusicOption | null): st
   if (!modesOf(info).includes(draft.mode)) problems.push(M.modeUnsupported(modeLabel(draft.mode)));
   const target = draft.targetDurationSec;
   if (!(target >= DURATION.min && target <= max)) problems.push(M.durationRange(DURATION.min, max));
-  else if (maxOf(draft, max) < target) problems.push(M.maxBelowTarget);
-  else if (maxOf(draft, max) > max) problems.push(M.durationRange(DURATION.min, max));
+  else if (!isAceMusic(info)) {
+    if (maxOf(draft, max) < target) problems.push(M.maxBelowTarget);
+    else if (maxOf(draft, max) > max) problems.push(M.durationRange(DURATION.min, max));
+  }
   if (!/^\d*$/.test(draft.seed.trim()) || !parseSeed(draft.seed).ok) problems.push(M.seedDigits);
   return problems;
 }
@@ -183,7 +199,7 @@ export function musicRequest(draft: MusicDraft, option: MusicOption, videoId?: I
     style: draft.style.trim(),
     ...(draft.mode === 'song' ? { lyrics: draft.lyrics.trim() } : {}),
     targetDurationSec: draft.targetDurationSec,
-    maxDurationSec: maxOf(draft, max),
+    maxDurationSec: isAceMusic(option.info) ? draft.targetDurationSec : maxOf(draft, max),
     planning: planningFor(draft, option.info),
     ...(seed.ok && seed.seed !== null ? { seed: seed.seed } : {}),
     provider: option.providerId,
@@ -208,6 +224,7 @@ export function musicStatus(draft: MusicDraft, option: MusicOption | null, tried
   }
   const problem = musicProblems(draft, option).find((p) => tried || p !== M.emptyStyle);
   if (problem) return { text: problem, bad: true };
+  if (isAceMusic(option.info)) return { text: M.sec(draft.targetDurationSec), bad: false };
   const max = maxOf(draft, maxSecOf(option.info));
   return { text: `${M.tokens(tokens(max))} · ${etaText(draft.targetDurationSec, { cpu, planning: planningFor(draft, option.info) })}`, bad: false };
 }
@@ -220,7 +237,8 @@ export function musicHeaderChip(option: Pick<MusicOption, 'label' | 'usable'> | 
 /** 模型那一行右边的一句：时长上限、歌词与种子。 */
 export function musicModelLine(info: MusicModelInfo): string {
   return [
-    info.notes ?? null,
+    // YuE2 的 notes 同时包含耗时和缺适配器的提醒。前者已单独估算，后者只在纯音乐模式下展示。
+    info.local?.family === 'yue2' ? null : info.notes,
     M.upTo(maxSecOf(info)),
     modesOf(info).includes('song') ? M.takesLyrics : null,
     info.acceptsSeed ? M.takesSeed : null,
@@ -273,7 +291,7 @@ export function musicAgainDraft(job: JobRecord): Partial<MusicDraft> | null {
     style: g.style,
     lyrics: g.lyrics ?? '',
     targetDurationSec: target,
-    maxDurationSec: g.maxDurationSec === Math.round(target * MAX_HEADROOM) ? null : g.maxDurationSec,
+    maxDurationSec: isAceMusic(null, job.modelId) || g.maxDurationSec === Math.round(target * MAX_HEADROOM) ? null : g.maxDurationSec,
     planning: g.planning,
     seed: '',
     model: modelKeyOf(job.providerId, job.modelId),

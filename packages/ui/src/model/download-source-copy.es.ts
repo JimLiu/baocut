@@ -7,7 +7,7 @@ export const es: DownloadSourceMessages = {
   kindTools: "Herramientas y entornos de ejecución",
   kindModelsDesc: "Los pesos de los modelos y la mayoría de los componentes se descargan desde aquí. Un espejo debe servir los archivos en las mismas rutas que Hugging Face.",
   kindToolsDesc:
-    "Herramientas externas como yt-dlp, además de archivos publicados en páginas de versiones de GitHub, como el entorno de ejecución de LiteRT-LM y el motor audio.cpp. Un espejo sirve los archivos en <base>/<name>/<version>/<file>.",
+    "Herramientas externas como yt-dlp, además de archivos publicados en páginas de versiones de GitHub, como el entorno de ejecución de LiteRT-LM. Un espejo sirve los archivos en <base>/<name>/<version>/<file>.",
   isDefault: "Predeterminado",
   msHint: "Suele ser más rápido en China continental",
   ghHint: "Páginas de versiones oficiales",
@@ -17,7 +17,7 @@ export const es: DownloadSourceMessages = {
   ghDesc: "Descarga desde la página de versiones oficial de GitHub de cada proyecto.",
   modelsMirrorDesc: (base: string) => `Descarga desde el espejo en ${base}.`,
   toolsMirrorDesc: (base: string) => `Descarga desde el espejo en ${base}.`,
-  msNote: "Los pocos archivos que ModelScope no tiene (whisper.cpp) se siguen descargando de Hugging Face. Cada archivo se comprueba con su suma de verificación integrada.",
+  msNote: "Las versiones necesarias de whisper.cpp y ACE Music se siguen descargando de Hugging Face. Cada archivo se comprueba con su suma de verificación integrada.",
   envNote: (name: string) => `Si la variable de entorno ${name} está definida, se usa esa.`,
   webNote: "Un navegador no puede cambiar los orígenes de descarga. Configúralos en la app de escritorio de BaoCut.",
   lead:

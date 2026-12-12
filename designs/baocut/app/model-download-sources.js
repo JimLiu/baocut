@@ -17,7 +17,7 @@
      builtin: [
        {id: 'hf', name: 'Hugging Face', base: LM.HF_ENDPOINT, hint: '默认'},
        {id: 'ms', name: 'ModelScope', base: LM.MS_ENDPOINT, hint: '中国大陆通常更快',
-        note: 'ModelScope 上没有的少数文件（whisper.cpp）仍从 Hugging Face 下载。'},
+        note: 'whisper.cpp 和 ACE Music 的固定版本仍从 Hugging Face 下载。'},
      ]},
     {k: 'releases', title: '工具与运行库', env: 'BAOCUT_TOOLS_ENDPOINT', placeholder: 'https://gh-mirror.example.com',
      desc: 'yt-dlp 等外部工具，以及 LiteRT-LM 运行时这类从 GitHub 发布页下载的文件。镜像按「基址/名称/版本/文件名」提供。',
@@ -123,6 +123,7 @@
       if (src.id === 'gh') return `https://github.com/${repo}/releases`;
       return `${trimSlash(src.base)}/${repo.split('/').pop()}/${String(ver || '').replace(/^v/, '')}`;
     }
+    if (src.id === 'ms' && ['ggerganov/whisper.cpp', 'audio-cpp/ACE-Music-V1-Flash-GGUF'].includes(p.repo)) return `${LM.HF_ENDPOINT}/${p.repo}`;
     if (src.id === 'ms') return `${LM.MS_ENDPOINT}/models/${p.repo}`;
     return `${trimSlash(src.base)}/${p.repo}`;
   }

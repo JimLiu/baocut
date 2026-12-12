@@ -31,7 +31,7 @@ const en = {
   soundtrackOff: 'Only generate, don’t add to the video',
   mode: 'Form',
   style: 'Style',
-  styleAside: 'The model takes an English description: genre, instruments, tempo and mood',
+  styleAside: 'Describe the genre, instruments, tempo and mood.',
   stylePlaceholder: 'e.g. calm solo piano, slow tempo, soft, cinematic',
   clear: 'Clear',
   lyrics: 'Lyrics',
@@ -41,6 +41,7 @@ const en = {
   target: 'Target',
   limit: 'Limit',
   followTarget: 'Follow target',
+  targetNote: 'The clip may end before the target length.',
   durationNote: (tokens: number, perSec: number) =>
     `The target is only an intent for the model, not exact; generation stops at the limit, so the ending may be abrupt. The limit sets the budget: ${tokens} semantic tokens (${perSec} per second).`,
   planning: 'Planning',
@@ -54,10 +55,8 @@ const en = {
     'Downloading doesn’t use the task queue; once installed, this page’s main button works. The download stopped partway; resuming continues from there.',
   side: 'Records',
   empty: 'Nothing generated yet',
-  emptyBody:
-    'Write a style, choose a model and select Generate music. A 30-second clip takes a few minutes on this computer, so you can do something else meanwhile.',
-  sideFoot:
-    'Generated WAVs are saved in the save location and appear under Audio in Space. Everything runs on this computer, offline. YuE2 weights are for non-commercial use only.',
+  emptyBody: 'Write a style, choose a model and select Generate music.',
+  sideFoot: 'Generated WAVs are saved in the save location and appear under Audio in Space. Everything runs on this computer, offline.',
   copyStyle: 'Copy style description',
   running: (phase: string, eta: string) => `${phase} · ${eta}`,
   truncated: (limit: number) =>

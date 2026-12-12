@@ -386,7 +386,7 @@ interface ModelBundle {
     separator?: ModelFiles;           // 人声分离模型（HTDemucs-FT）
     image?: ModelFiles;               // 文生图模型（Qwen-Image：一个仓库里的分词器、调度器配置、文本编码器、DiT 与 VAE）
     upscale?: ModelFiles;             // 图片放大模型（Kandinsky ImageSR 2.0：一个仓库里的 DiT 与 VAE，§2.5.7）；不与别的组件同在一个模型包里
-    music?: ModelFiles;               // 音乐生成模型（YuE2 的 GGUF：主模型、VAE 与分词表同在一个仓库）；不与别的组件同在一个模型包里，Worker 不加载它（§4.4）
+    music?: ModelFiles;               // 音乐生成模型（YuE2 或 ACE Music 的 GGUF，可另带 YuE2 纯音乐适配器），Worker 不加载它（§4.4）
     embedding?: ModelFiles;           // 文本嵌入模型（EmbeddingGemma 2 的单文件 `.litertlm`，§4.5）
     'litertlm-runtime'?: ModelFiles;  // LiteRT-LM 的 C 动态库（发布页组件，§4.5）；只与 `embedding` 同在
   };
@@ -472,19 +472,39 @@ interface ModelFiles {
 
 `audio-cpp` backend 的模型包**不交给 Model Worker**，由随应用内置的 audio.cpp 引擎（上游 [0xShug0/audio.cpp](https://github.com/0xShug0/audio.cpp)）执行：音乐生成（`generateMusic`，架构设计 §6.1）、添加的人声分离模型包（`separateAudio`）与 Cohere Transcribe 2 的本地转写（`transcribe`，见下「本地转写」）每次起一个命令行进程 `audiocpp_cli`，语音合成（`synthesizeSpeech`）每个用到的模型包一个常驻服务进程 `audiocpp_server`。两者是同一份构建，直接读模型包目录里的 GGUF，没有 `model.load` 与 `job.cancel`。模型包只有权重：安装、清单与校验照 §4.1–4.2（`.bcut-manifest.json`、只下载清单列出的文件）。
 
-**引擎**。随应用分发，不另外下载，也不是受管外部工具：上游预编译包的版本、各平台的文件名、大小与 sha256 登记在 `@baocut/models` 的 `audio-cpp-engine.ts`（目前 0.9.8），打包时取目标平台的包、核对后原样放进 `<resources>/bin/audiocpp/`（`audiocpp_cli`、`audiocpp_server`、上游 `LICENSE`，Windows 另有 MSVC 运行库与 `ggml*.dll`）。各平台：macOS arm64 是 Metal 版，macOS x64 是 CPU 版（上游 0.9.8 起 Intel Mac 的包按实际标为 CPU：上游 PR 1507 在 0.9.7 上复现过，标 Metal 的 x64 包没有编进 Metal），都静态链接、只依赖系统框架；Windows x64 与 Linux x64 是 Vulkan portable 版，Windows 的 `cpu` 安装包与 Linux 的 CPU 构建用 CPU portable 版。Vulkan 版启动时要系统里有 Vulkan 加载器（显卡驱动带的 `vulkan-1.dll` / `libvulkan.so.1`），没有时进程起不来。Linux arm64 与 Windows arm64 上游没有发布。开发时引擎在 cargo 产物目录的 `audiocpp/`，由 `npm run build:audiocpp` 按同一份登记下载、核对、解开（`npm run setup` 包含它）。
+**引擎**。引擎随应用分发。开发和打包按 `@baocut/models` 的 `audio-cpp-engine.ts` 锁定 [audio.cpp 提交 5c3becb5b](https://github.com/0xShug0/audio.cpp/tree/5c3becb5bbab461a4e5bc7ec9eb4d67fa81a3222)，校验源码包大小与 SHA-256 后用 CMake 构建，版本为 `0.9.8-5c3becb5b`。已验证的同一构建可复用。开发态运行 `npm run build:audiocpp`（`npm run setup` 包含它），引擎放在 Cargo 产物目录的 `audiocpp/`。应用包在 `<resources>/bin/audiocpp/` 下提供 `audiocpp_cli`、`audiocpp_server`、上游 `LICENSE` 和所需动态库。各平台构建见架构设计 §6.3。
 
 可执行文件每个任务重新找：环境变量 `BAOCUT_AUDIOCPP_CLI` 给了就只用它（文件不存在算找不到；服务取同目录的 `audiocpp_server`），否则是内置的目录；不找 `PATH`。找不到时，装好的 `audio-cpp` 模型包是 `error` / `unsupported`（说明是 `engineMissing` 的文案：这台主机没有引擎的构建，或安装不完整），任务以 `unavailable`（`MODEL_LOAD_FAILED`，`details.reason: 'unsupported'`，`details.bundleId`）失败。Runtime 的自检（`runtime --self-check`）报告两个可执行文件解析到哪里，`--probe` 时各跑一次 `--version`，退出码须为 0。`--version` 的第一行是 `audio.cpp <版本>`（自己构建的是 `audio.cpp dev`），另有一行 `backends: <逗号分隔>` 列出编进去的后端。
 
-设备由引擎按构建选。命令行引擎自己挑（Metal、CUDA、Vulkan 或 CPU）；服务不给后端时默认 CUDA，没编进 CUDA 的构建会起不来，所以 Runtime 总在服务配置里写 `backend`：按 `backends:` 行依次取 `metal`、`cuda`、`vulkan`、`hip` 中第一个有的，都没有时 `cpu`。环境变量 `BAOCUT_AUDIOCPP_BACKEND`（`metal` / `cuda` / `vulkan` / `cpu`）给了时两者都用它（命令行传 `--backend`）。
+音乐生成默认显式传 `--backend best`，由引擎从可用设备中先选独立或集成 GPU，再选 CPU。其他命令行任务未指定设备时沿用引擎默认值；服务不给后端时默认 CUDA，没编进 CUDA 的构建会起不来，所以 Runtime 总在服务配置里写 `backend`：按 `backends:` 行依次取 `metal`、`cuda`、`vulkan`、`hip` 中第一个有的，都没有时 `cpu`。环境变量 `BAOCUT_AUDIOCPP_BACKEND`（`metal` / `cuda` / `vulkan` / `cpu`）给了时两者都用它（命令行传 `--backend`）。
 
 许可：audio.cpp 是 Apache-2.0（Copyright 2026 ShugoAI LLC）；静态链接的第三方组件（ggml、SentencePiece、cJSON、cpp-httplib、libyaml 等）见 `THIRD_PARTY_NOTICES.md`，许可原文随应用分发（`packages/models/licenses/audio.cpp.txt`）。模型权重的许可按各模型包登记。
 
 #### 音乐生成
 
-音乐生成的模型包是 `music` 能力的 GGUF 权重（目前 `yue2-3b@audio-cpp-q8`：`audio-cpp/Yue2-3B-GGUF` 仓库里的 Q8 主模型 `yue2-3b-q8_0.gguf`、F16 VAE `yue2-vae-f16.gguf` 与四个配置文件，约 4.6 GB，`yue2` 族，许可 CC-BY-NC-4.0），另有可选的纯音乐适配器组件 `instrumental`（`Mothersuperior/YuE2-instrumental-cot-full-loras` 仓库里 bf16 的 AR LoRA `ar_lora_inst_v3abc.bf16.safetensors`，约 140 MB，`yue2-instrumental-lora` 族，由 YuE2 派生，同样 CC-BY-NC-4.0；上游 audio.cpp 文档 `docs/models/yue2.md` 给纯音乐推荐的就是它）。YuE2 是按歌词唱的模型，空歌词照样补唱人声，`instrumental` 要加载这个适配器才是器乐（GitHub issue 154）。它是可选组件（架构设计 §6.3「目录与组件」）：安装与修复照样下载，已装好的模型包缺它仍是 `installed`、照常可用，界面在详情里列出缺件、可以补齐；添加的 YuE2 包（别的精度）带同一个组件，同一份共用。Runtime 的本地 Provider 为每个任务起一个 `audiocpp_cli`，引擎把 WAV 写进这次尝试的 staging，退出即结束，不常驻；取消是结束整个进程组（先 SIGTERM，宽限期 5 秒后 SIGKILL；Windows 上结束整棵进程树）。
+**YuE2 3B**（`yue2-3b@audio-cpp-q8`：`audio-cpp/Yue2-3B-GGUF` 仓库里的 Q8 主模型 `yue2-3b-q8_0.gguf`、F16 VAE `yue2-vae-f16.gguf` 与四个配置文件，约 4.6 GB，`yue2` 族，许可 CC-BY-NC-4.0），另有可选的纯音乐适配器组件 `instrumental`（`Mothersuperior/YuE2-instrumental-cot-full-loras` 仓库里 bf16 的 AR LoRA `ar_lora_inst_v3abc.bf16.safetensors`，约 140 MB，`yue2-instrumental-lora` 族，由 YuE2 派生，同样 CC-BY-NC-4.0；上游 audio.cpp 文档 `docs/models/yue2.md` 给纯音乐推荐的就是它）。YuE2 是按歌词唱的模型，空歌词照样补唱人声，`instrumental` 要加载这个适配器才是器乐（GitHub issue 154）。它是可选组件（架构设计 §6.3「目录与组件」）：安装与修复照样下载，已装好的模型包缺它仍是 `installed`、照常可用，界面在详情里列出缺件、可以补齐；添加的 YuE2 包（别的精度）带同一个组件，同一份共用。
+
+**[ACE Music](https://acemusic.ai) V1 Flash**（`ace-music-v1-flash@audio-cpp-q8`）使用 [audio-cpp 的 GGUF 转换](https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF)。Q8_0 的单文件 `ace-music-v1-flash-q8_0.gguf` 含分词表、语言分类器、生成器与解码器，约 6.77 GB。各精度同时下载 `LICENSE`、`LICENSE-py3langid` 和 `NOTICE`，适用[原模型社区许可](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)。引擎限制风格、歌词和模板合计 4096 码点。BaoCut 分别限制风格 1024、歌词 3051，给模板留 21 个码点。
+
+两族共用同一个任务生命周期。Runtime 的本地 Provider 为每个任务起一个 `audiocpp_cli`，引擎把 WAV 写进这次尝试的 staging，退出即结束，不常驻；取消是结束整个进程组（先 SIGTERM，宽限期 5 秒后 SIGKILL；Windows 上结束整棵进程树）。
 
 **命令行**。冻结的参数（`JobRecord.generation`，`capability: 'generateMusic'`）换算成引擎的参数，`cwd` 是 staging，stdout 与 stderr 的尾巴（2000 字符）留给失败说明：
+
+ACE Music 直接指定文件与时长。歌曲保留歌词中的换行和段落标签。纯音乐省略歌词，由引擎选择器乐模式，不传 YuE2 的适配器、`cot` 或语义 token 参数。编排 `off`（默认）与 `full` 分别关闭与开启写谱。目标和预算都没给时取 30 秒，实际音频可能更短。最短 0.08 秒在引擎内是两帧，传参时避免单精度向下舍入触发下限校验。解码分块采用 64 帧，降低解码器占用。
+
+```text
+audiocpp_cli --task gen --family ace_music --model <GGUF 绝对路径> --threads <n>
+  --text <style> --seed <seed>
+  --request-option duration_sec=<targetDurationSec 或 maxDurationSec>
+  --request-option generate_score=<true | false>
+  --session-option decoder_tile_frames=64
+  [--request-option lyrics=<歌词>]
+  [--request-option num_inference_steps=<steps>]
+  --out-dir <staging> --out music.wav --log
+  --backend <best | metal | cuda | vulkan | cpu>
+```
+
+YuE2 传模型目录和用于选择各组件的会话选项。
 
 ```text
 audiocpp_cli --task gen --family yue2 --model <模型包目录> --threads <n>
@@ -499,18 +519,18 @@ audiocpp_cli --task gen --family yue2 --model <模型包目录> --threads <n>
   --session-option yue2.vae_gguf=yue2-vae-f16.gguf
   [--session-option yue2.ar_lora=<适配器组件目录>/ar_lora_inst_v3abc.bf16.safetensors]  # 只在 instrumental 且适配器装好时；绝对路径
   --out-dir <staging> --out music.wav --log
-  [--backend <metal | cuda | vulkan | cpu>]
+  --backend <best | metal | cuda | vulkan | cpu>
 ```
 
-- 时长没有直接的参数：`maxDurationSec` 按模型包登记的语义帧率（YuE2 每秒 25 个语义 token）换成 `semantic_max_tokens`，所以它是计算预算而不是承诺的时长；`targetDurationSec` 只写在任务记录里，不交给引擎。
+- YuE2 时长没有直接的参数：`maxDurationSec` 按模型包登记的语义帧率（YuE2 每秒 25 个语义 token）换成 `semantic_max_tokens`，所以它是计算预算而不是承诺的时长；`targetDurationSec` 只写在任务记录里，不交给引擎。
 - 权重的生成配置（`sidecars/yue2-generation-config.json` 的 `semantic.min_tokens`，登记为模型包的 `semanticMinTokens`，YuE2 是 200 即 8 秒）规定了结束前至少生成多少语义 token，引擎要求 `semantic_max_tokens` 不小于它，否则以 `Yue2 semantic sampling options are invalid` 拒绝。上限更小时（`maxDurationSec` 不到 8 秒，界面的入口都不会，智能体与 RPC 可以）同时传 `semantic_min_tokens` 等于上限，正好生成这么长（结果到了上限，照样带 `output-truncated` 警告）；不小于下限时不传，下限用权重自己的。
 - 纯音乐：歌词是一个段落标签 `[instrumental]`，由模型自己定结构（适配器训练时的三种写法之一；空歌词与它在基座上都照样唱）。适配器装好时作为会话选项 `yue2.ar_lora` 交给引擎（它在另一个仓库目录里，给绝对路径；引擎只要求 GGUF 相对模型根），引擎加载会话时把它并进 Q8 主模型的 AR 权重（反量化、合并再量化，本机约 8 秒）。适配器只学过带和弦的完整乐谱（`cot=full`）与不写乐谱（`cot=off`）两种布局，所以冻结的 `planning` 是 `melody` 时交给引擎的是 `full`，`off` 与 `full` 不变；完整乐谱要先写整首的 ABC，比 `melody` 慢。适配器没装时照旧生成（结果可能仍带人声），任务带 `instrumental-adapter-missing` 警告（`detailRef` 是 `jobsLocalProvider.musicInstrumentalAdapterMissing`），模型描述的 `notes` 也多一句同样的提示（`modelsLocalMusic.instrumentalAdapterMissing`），工具页模型那一行与智能体的 `models_capabilities` 都看得到。`song` 不交适配器。
 - 线程数默认是 `min(8, 可用并行数 − 2)`，至少 1。
 - 引擎不报告步数：进入 `generating` 后只有不定进度，完成时报 1/1。
 
-**结果**。退出码 0 且 staging 里有 `music.wav` 才算成功（引擎按自己的规则改了名时取 staging 里第一个 `.wav` 并改名为 `music.wav`）。找不到引擎（见上）或进程起不来是 `unavailable`（任务错误 `MODEL_LOAD_FAILED`），非零退出是 `crashed`（`MODEL_WORKER_CRASHED`，附 stderr 尾巴），退出了却没有 WAV 是 `protocol`（`MODEL_OUTPUT_INVALID`）；命令与协议规范 §11.3。输出合同是 `baocut.music-wav/v1`（§5.1）；WAV 的时长达到 `maxDurationSec` 的 98% 时视为撞上限，任务带 `output-truncated` 警告，照样完成；纯音乐缺适配器的 `instrumental-adapter-missing` 警告同样不影响完成。`workerVersion` 记为 `audiocpp_cli@<可执行文件名>`。
+**结果**。退出码 0 且 staging 里有 `music.wav` 才算成功（引擎按自己的规则改了名时取 staging 里第一个 `.wav` 并改名为 `music.wav`）。找不到引擎（见上）或进程起不来是 `unavailable`（任务错误 `MODEL_LOAD_FAILED`），非零退出是 `crashed`（`MODEL_WORKER_CRASHED`，附 stderr 尾巴），退出了却没有 WAV 是 `protocol`（`MODEL_OUTPUT_INVALID`）；命令与协议规范 §11.3。输出合同是 `baocut.music-wav/v1`（§5.1）；仅 YuE2 的 WAV 时长达到 `maxDurationSec` 的 98% 时视为撞上限，任务带 `output-truncated` 警告，照样完成；纯音乐缺适配器的 `instrumental-adapter-missing` 警告同样不影响完成。`workerVersion` 记为 `audiocpp_cli@<可执行文件名>`。
 
-**资源**。没有常驻进程与 holder：每个任务按模型包登记的估计峰值（YuE2 Q8 加 F16 VAE 约 10 GiB，`peakEstimated`，上游在一块 32 GB 的 NVIDIA 卡上实测约 8.9 GB 后留的余量；2026-12-10 在 Apple Silicon 上用内置的 0.9.8 引擎生成 20 秒，不加适配器的峰值内存占用约 5.3 GB，加载纯音乐适配器约 8.9 GB，仍在估计值以内）直接计入任务，Apple Silicon 计 GPU 内存、别的平台计内存，另加 256 MiB 的 staging（五分钟 44.1 kHz 立体声 WAV 约 50 MiB 加日志）；架构设计 §7.7。
+**资源**。没有常驻进程与 holder。每个任务按模型包登记的估计峰值（ACE Music Q8 约 12 GiB，YuE2 Q8 加 F16 VAE 约 10 GiB，`peakEstimated`，上游在一块 32 GB 的 NVIDIA 卡上实测约 8.9 GB 后留的余量；2026-12-10 在 Apple Silicon 上用内置的 0.9.8 引擎生成 20 秒，不加适配器的峰值内存占用约 5.3 GB，加载纯音乐适配器约 8.9 GB，仍在估计值以内）直接计入任务，Apple Silicon 计 GPU 内存、别的平台计内存，另加 256 MiB 的 staging（十分钟 48 kHz、16 位立体声 WAV 约 110 MiB 加日志）；架构设计 §7.7。
 
 #### 人声与背景分离
 
@@ -597,7 +617,7 @@ Cohere Transcribe 2 的两只内置模型包（`cohere-transcribe-2-nano@audio-c
 - **来源**。组件的来源族是 `audio-cpp-gguf`：从列表或 Hugging Face 添加的，下载与核对照 §4.2，清单是添加时从上游读出的文件、大小与 sha256；本机文件原地引用：组件的仓库名是 `audio-cpp-added/<模型包 ID 中 @ 之前的部分>`（只作标识，模型目录里没有这个目录），`origin: 'local-file'`，`file` 是那个绝对路径，引擎直接读它；不下载、不修复，文件不在或大小变了时组件是 `missing`，要重新添加。
 - **哪一份特性**。上游一个模型族常常包含几个变体（如 `qwen3_tts` 包含 Base、CustomVoice 与 VoiceDesign，规格里的说话人只属于 CustomVoice），所以按「哪个内置模型包」认，不按族认：列表里的包与某个内置包同一个上游仓库（`root`）时沿用那个内置包的特性，只换模型文件；Hugging Face 的文件按所在目录或仓库名（`…-GGUF`）认；本机文件读 GGUF 文件头，`general.name` 加 `-GGUF` 对上内置包的仓库时沿用它，Qwen3-TTS 再按文件里打包的 `config.json` 的 `tts_model_type`（`base`、`custom_voice`、`voice_design`）认变体，认出的变体记在添加记录里（`variant`）。文件比那个内置包大一半以上时标为慢。认不出的才用下面的通用特性。
 - **合成**。认不出变体的按上游规格配一份通用的特性（`packages/models/src/audio-cpp-catalog.ts` 的 `genericSpeechProfile`）：声音方式、说话人、语言、语速按规格写的取；规格只有「auto」「50+ languages」之类说法时语言不限，不发 `language`。请求只发规格列出的参数（`engine.options`），其余（含 `reference_text`）在发出前去掉，引擎遇到不认得的参数会报错；风格说明按引擎的写法交给 `instruct` 或接在正文前（`instructionsAs: 'prefix'`）。采样率以引擎输出的 WAV 头为准。
-- **音乐**。只有 `yue2` 族别的精度：请求同内置的 YuE2，主模型与 VAE 换成这个包的文件，峰值按主模型大小的差换算。
+- **音乐**。`yue2` 族的 3B 包与 `ace_music` 族的 V1 Flash 包沿用各自内置模型的请求。前者要带 VAE 与可选适配器，后者用单个 GGUF 并附许可文件。峰值按主模型大于 Q8 的字节数调高。
 - **检查与资源**同内置的合成、音乐模型包（§4.3 与上面两节）。
 
 ### 4.5 文本嵌入模型包与 LiteRT-LM
@@ -644,7 +664,7 @@ Cohere Transcribe 2 的两只内置模型包（`cohere-transcribe-2-nano@audio-c
 - 每个输出写成 staging 里的 `output-<n>.<扩展名>`（`n` 从 1 开始；扩展名 `mp3`、`wav`、`flac`、`png`、`jpg`、`webp`），完成时报告相对路径、sha256（小写十六进制）、长度与媒体类型（`audio/mpeg`、`audio/wav`、`audio/flac`、`image/png`、`image/jpeg`、`image/webp`）。
 - 本地语音合成（§4.4）的输出合同是 `baocut.speech-wav/v1`：一个 PCM WAV（16/24/32 位整数或 32 位浮点，单声道或立体声，采样率是模型的原生采样率），文件名固定为 `speech.wav`。整段的峰值高于 −1 dBFS（满幅为 1 时约 0.891）时，本地 Provider 在写出前把整段等比缩小到 −1 dBFS（非有限的样本先置零）；不提升安静的输出，也不做压缩。服务回的不是能解析的 WAV 时按协议错误处理。
 - 本地 Worker 的生图（§2.5.3）输出合同是 `baocut.image-png/v1`：一张 8 位 RGBA PNG，宽高就是请求的宽高，文件名固定为 `image.png`，先写临时文件再重命名。第四个通道是模型（Qwen-Image 的 VAE）自己给的 alpha，原样写入。本地 Provider 同样换成相对路径，不是 `image.png` 时按协议错误处理。
-- 本地音乐生成（§4.4）的输出合同是 `baocut.music-wav/v1`：一个 PCM WAV（16/24/32 位整数或 32 位浮点，单声道或立体声，采样率是模型的采样率，YuE2 为 44.1 kHz），文件名固定为 `music.wav`，由引擎直接写出（没有合成那样的 −1 dBFS 限幅）；媒体类型 `audio/wav`。本地 Provider 报告相对 staging 的路径，退出了却没有 WAV 按协议错误处理。
+- 本地音乐生成（§4.4）的输出合同是 `baocut.music-wav/v1`：一个 PCM WAV（16/24/32 位整数或 32 位浮点，单声道或立体声，采样率是模型的采样率，YuE2 和 ACE Music V1 Flash 均为 48 kHz），文件名固定为 `music.wav`，由引擎直接写出（没有合成那样的 −1 dBFS 限幅）；媒体类型 `audio/wav`。本地 Provider 报告相对 staging 的路径，退出了却没有 WAV 按协议错误处理。
 - 输出个数等于请求的张数（语音与音乐为 1），媒体类型等于请求的格式。
 - Runtime 核对长度与摘要、文件头与声明的类型，再用 ffprobe 以该格式的解复用器完整解码：音频要有正的时长、采样率与声道数，图片要有正的宽高。不过的映射为 `MODEL_OUTPUT_INVALID`（命令与协议规范 §11.3），原始文件移到 `logs/diagnostics/<jobId>/`。
 

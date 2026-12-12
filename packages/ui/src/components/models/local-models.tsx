@@ -89,6 +89,7 @@ import { chooseVoice, quickDefaults } from '../../model/tts-quick-test.ts';
 import { M as LOCAL_M } from '../../model/models-local-copy.ts';
 import { modelCategory, type ModelCategory } from '../../model/settings-nav.ts';
 import { fmtSize } from '../../model/task-facts.ts';
+import { ModelLicenseLink } from './model-license-link.tsx';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useConnection } from '../../state/connection-store.ts';
 import { useJobs } from '../../state/jobs-store.ts';
@@ -423,7 +424,7 @@ function LocalPage({ category, kind }: { category: ModelCategory; kind: LocalPag
         <Card label={ADDED.entryLabel}>
           <SettingRow
             label={ADDED.entryLabel}
-            desc={addable.data ? ADDED.entryDesc(moreCount(addable.data.families, addGroup), addGroup) : undefined}>
+            desc={addable.data && addGroup !== 'music' ? ADDED.entryDesc(moreCount(addable.data.families, addGroup), addGroup) : undefined}>
             <Button
               variant="secondary"
               size="S"
@@ -989,7 +990,7 @@ function BundleRow({
             <li key={line.part} className={detailLine}>
               <span className={detailKey}>{TTS.license}</span>
               <span>{licenseLineText(line, licenses.length)}</span>
-              <span className={detailLink}>{line.license.url}</span>
+              <span className={detailLink}><ModelLicenseLink license={line.license} /></span>
             </li>
           ))}
           {bundle.components?.length ? (

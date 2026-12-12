@@ -23,7 +23,7 @@
      BS-RoFormer 21.4 / 18.4 dB 但要 300 秒，许可也不明；6 轨版没测，配音只要两轨；MossFormer2、TF-GridNet 是拆开几个人的说话声。 */
   const SEP_OPEN = {htdemucs: '人声 / 背景分离 · 单模型，比内置的 HTDemucs-FT 轻、快',
     mel_band_roformer: '人声 / 背景分离 · 分得更干净，也更慢'};
-  const groupOf = (fam) => (fam.cap === 'tts' || fam.cap === 'music' ? fam.cap
+  const groupOf = (fam) => (fam.cap === 'tts' || (fam.cap === 'music' && ['yue2', 'ace_music'].includes(fam.f)) ? fam.cap
     : fam.cap === 'sep' && SEP_OPEN[fam.f] ? 'sep' : 'idle');
 
   const TASK_LABEL = {
@@ -38,6 +38,7 @@
     if (fam.cap === 'asr') return '转录照旧用 BaoCut 自己的识别模型：audio.cpp 上的识别更慢，也没有说话人区分';
     if (fam.f === 'bs_roformer') return '分得最干净，但比实时慢近 4 倍，许可也不明；先用 Mel-Band RoFormer';
     if (fam.f === 'htdemucs_6stems') return '拆成 6 轨；翻译配音只要人声与背景两轨，用 HTDemucs';
+    if (fam.f === 'dbs') return '拆成音乐、音效与说话声三轨，BaoCut 还没有用到这个功能';
     if (fam.cap === 'sep') return '把几个人的说话声拆开，不是人声与背景分离；BaoCut 还没有用到';
     const tasks = (fam.tasks || []).map((t) => TASK_LABEL[t] || t);
     return (tasks.length ? tasks.join('、') + ' · ' : '') + 'BaoCut 还没有用到它的功能';
@@ -126,7 +127,8 @@
     return {
       id: idOf(pkg), name: pkgName(pkg), cat: fam.cap, size: Math.round(pkg.mb), installed: false,
       note: [traitsLine(fam), precLabel(pkg)].filter(Boolean).join(' · '),
-      repo: pkg.repo, file: pkg.nfiles ? null : pkg.file, nfiles: pkg.nfiles || 1, uses: partsOf(fam, pkg).map(idOf), license: licenseOf(fam),
+      repo: pkg.repo, file: pkg.nfiles ? null : pkg.file, nfiles: pkg.nfiles || 1,
+      uses: partsOf(fam, pkg).map(idOf).concat(fam.f === 'yue2' ? ['yue2-instrumental'] : []), license: licenseOf(fam),
       added: 'catalog', family: fam.f, familyName: fam.name, status: fam.status, verified: false,
     };
   }
@@ -157,8 +159,8 @@
     'not-hf': '认不出这个地址：贴 Hugging Face 上那个文件的网页地址，或写成 用户/仓库/文件.gguf',
     'not-gguf': '只能加 .gguf 文件；整套多文件的模型请从上面的列表里加',
   };
-  /** 自己指定的文件放哪一族：只列能添加（语音合成、音乐生成、音源分离）的族 */
-  const customFamilies = (families) => (families || []).filter((f) => groupOf(f) !== 'idle');
+  /** 音乐模型只能从目录添加，不能自行指定文件。 */
+  const customFamilies = (families) => (families || []).filter((f) => ['tts', 'sep'].includes(groupOf(f)));
   const baseName = (p) => String(p).split(/[\\/]/).pop().replace(/\.gguf$/i, '');
 
   /** 自己指定的文件 → 设置页的一行。src 'hf'：从仓库下载；'local'：原地引用这台电脑上的文件（不复制进模型目录），加完就装好。

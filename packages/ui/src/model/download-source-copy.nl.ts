@@ -7,7 +7,7 @@ export const nl: DownloadSourceMessages = {
   kindTools: "Tools en runtimes",
   kindModelsDesc: "Modelgewichten en de meeste onderdelen worden hiervandaan gedownload. Een mirror moet de bestanden onder dezelfde paden als Hugging Face aanbieden.",
   kindToolsDesc:
-    "Externe tools zoals yt-dlp, plus bestanden die op GitHub-releasepagina’s staan, zoals de LiteRT-LM-runtime en de audio.cpp-engine. Een mirror biedt de bestanden aan op <base>/<name>/<version>/<file>.",
+    "Externe tools zoals yt-dlp, plus bestanden die op GitHub-releasepagina’s staan, zoals de LiteRT-LM-runtime. Een mirror biedt de bestanden aan op <base>/<name>/<version>/<file>.",
   isDefault: "Standaard",
   msHint: "Meestal sneller in het Chinese vasteland",
   ghHint: "Officiële releasepagina’s",
@@ -17,7 +17,7 @@ export const nl: DownloadSourceMessages = {
   ghDesc: "Downloaden van de officiële GitHub-releasepagina van elk project.",
   modelsMirrorDesc: (base: string) => `Downloaden van de mirror op ${base}.`,
   toolsMirrorDesc: (base: string) => `Downloaden van de mirror op ${base}.`,
-  msNote: "De paar bestanden die ModelScope niet heeft (whisper.cpp) komen nog steeds van Hugging Face. Elk bestand wordt gecontroleerd met de ingebouwde checksum.",
+  msNote: "De vereiste versies van whisper.cpp en ACE Music komen nog steeds van Hugging Face. Elk bestand wordt gecontroleerd met de ingebouwde checksum.",
   envNote: (name: string) => `Als de omgevingsvariabele ${name} is ingesteld, wordt die gebruikt.`,
   webNote: "Een browser kan de downloadbronnen niet wijzigen. Stel ze in de BaoCut-desktopapp in.",
   lead:

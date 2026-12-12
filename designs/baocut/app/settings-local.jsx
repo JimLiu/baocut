@@ -176,6 +176,7 @@
             ) : <span className="t-detail-xs">{m.note ? m.note + ' · ' : ''}{mb(m.size)}</span>}
             {noGpu ? <span className="t-detail-xs">{LM.NO_GPU.line(m)}</span> : null}
             {lic ? <span className="t-detail-xs">{window.ttsLicenseBrief(lic)}</span> : null}
+            {m.license?.commercialUse === null ? <span className="t-detail-xs">{m.license.name} · {m.license.summary}</span> : null}
             {away ? <span className="t-detail-xs lmrow__away" title={away}>存放在 {MD.shorten(away, 44)} · 不在模型目录</span> : null}
             {m.inPlace ? <span className="t-detail-xs lmrow__away" title={m.path}>原地引用 {MD.shorten(m.path, 44)} · 不在模型目录，没复制</span> : null}
             {bundled ? <span className="t-detail-xs lmrow__away">随 BaoCut 附带 · 不在模型目录，随应用更新</span> : null}
@@ -232,7 +233,7 @@
           ? <window.ModelVoicesLine target={{kind: 'local', id: TTS.MODELS[m.id].engine}} from={`「${m.name}」`} /> : null}
         {test && ready && cat === 'tts' ? <window.TtsQuickTest m={m} check={check} onCheck={onCheck} /> : null}
         {/* 音乐生成行的「试听」（settings-music.jsx）：固定几秒纯音乐，只挑风格；慢，面板里写清预计耗时 */}
-        {test && ready && cat === 'music' ? <window.MusicQuickTest m={m} check={check} onCheck={onCheck} /> : null}
+        {test && ready && cat === 'music' ? <window.MusicQuickTest m={m} on={on} check={check} onCheck={onCheck} /> : null}
         {imgProbe && ready ? <window.ImageProbeDialog open onClose={() => setImgProbe(false)}
           engine={{family: 'local', title: m.name, modelId: m.id, chip: 'MLX', steps: 8, cap: window.BC_CLOUD_IMAGE.capabilities(m.id)}}
           notice={CK.tryNotice(check, cat)} onCheck={(k) => { setImgProbe(false); onCheck(k); }} /> : null}
@@ -259,7 +260,7 @@
                   {lics.map((x) => (
                     <div key={x.part} className="lmrow__lic">
                       <span className="t-detail-xs">{lics.length > 1 || x.comp ? x.part + ' · ' : ''}{x.lic.name} · {x.lic.summary}</span>
-                      <span className="t-mono t-detail-xs lmrow__repo">{x.lic.url}</span>
+                      {x.lic.url ? <span className="t-mono t-detail-xs lmrow__repo"><RSP.Link href={x.lic.url} target="_blank" rel="noopener noreferrer">{x.lic.url}</RSP.Link></span> : null}
                     </div>
                   ))}
                 </div>

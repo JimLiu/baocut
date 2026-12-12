@@ -42,6 +42,8 @@ describe('帮助', () => {
     setLocale(locale);
     const lines = renderMainHelp(snapshot.tools, adminBucket.entries).split('\n');
     expect(lines.length).toBeLessThanOrEqual(HELP_MAX_LINES);
+    expect(lines.find((line) => line.startsWith('  music '))).toContain('ACE Music https://acemusic.ai');
+    expect(renderCommandHelp(buildTree(snapshot.tools).verbs.get('music')!)).toContain('ACE Music https://acemusic.ai');
     for (const line of lines.slice(2)) expect(displayWidth(line), line).toBeLessThanOrEqual(100);
   });
 

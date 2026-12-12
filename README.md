@@ -92,6 +92,7 @@ Traditional editors are designed for human hands, so an agent has to work around
 - **Put a virtual host on screen.** A cartoon character lip-syncs to the narration, blinks, breathes and turns its head. Use a built-in original host or generate your own from one front-facing portrait. Frames are computed by the engine, so the same narration renders the same way every time.
 - **Motion graphics as code.** The agent writes a self-contained HTML composition (lower thirds, big numbers, callouts, brand stingers), imports it as a code bundle, bakes frames and places it on the timeline. Supports BaoCut's own `baocut/1` contract and `hyperframes/1`.
 - **Image generation** for shots that need a still: local Qwen-Image or online providers.
+- **Music generation** with [ACE Music](https://acemusic.ai) V1 Flash or YuE2 3B. Make an instrumental or supply lyrics for a song. The models run locally and download separately. See the [ACE Music community license](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) for attribution, use restrictions and commercial terms. YuE2 is for noncommercial use only.
 
 **Delivery**
 
@@ -170,7 +171,7 @@ Intel Macs use candle / whisper.cpp instead, requiring CMake and a C++ compiler.
 
 **Windows x64**
 
-Install [Visual Studio / Build Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++**, the MSVC x64 tools and a Windows SDK (see [Rust's MSVC prerequisites](https://rust-lang.github.io/rustup/installation/windows-msvc.html)). Install [CMake](https://cmake.org/download/) with its PATH option enabled, and [LLVM](https://releases.llvm.org/download.html) for the libclang used by Rust bindings. If bindings cannot locate it, set `LIBCLANG_PATH` to LLVM's `bin` directory. Install FFmpeg with both `ffmpeg.exe` and `ffprobe.exe` on PATH.
+Install [Visual Studio / Build Tools](https://visualstudio.microsoft.com/downloads/) with **Desktop development with C++**, the MSVC x64 tools and a Windows SDK (see [Rust's MSVC prerequisites](https://rust-lang.github.io/rustup/installation/windows-msvc.html)). Install [CMake](https://cmake.org/download/) 3.20 or newer and [Ninja](https://ninja-build.org/) on PATH, and [LLVM](https://releases.llvm.org/download.html) for the libclang used by Rust bindings. If bindings cannot locate it, set `LIBCLANG_PATH` to LLVM's `bin` directory. Install FFmpeg with both `ffmpeg.exe` and `ffprobe.exe` on PATH.
 
 Download and run [rustup-init.exe](https://rust-lang.org/tools/install/), keeping the default `x86_64-pc-windows-msvc` host. Reopen an **x64 Native Tools Command Prompt** or a **Developer PowerShell configured for x64** before running the source-build commands; a regular terminal may find Rust but lack `cl.exe` and the SDK environment.
 
@@ -179,6 +180,7 @@ rustup default stable
 rustup target add wasm32-unknown-unknown
 cargo --version
 cmake --version
+ninja --version
 cl /?
 ```
 
@@ -242,7 +244,7 @@ For a separate home to test in, for example with an agent, run `npm run cli -- s
 
 | Command | What it does |
 | --- | --- |
-| `npm run doctor` / `npm run setup` | Check source-build prerequisites / check and build native workers, fetch the bundled audio.cpp engine, and build WASM |
+| `npm run doctor` / `npm run setup` | Check source-build prerequisites / check and build native workers, the bundled audio.cpp engine and WASM |
 | `npm run dev:lite` | Run the desktop shell without Rust builds; see the limits above |
 | `npm run dev:designs` | Start the interactive prototype with Vite at `http://127.0.0.1:4331/#/home`, rebuilding and reloading on source changes. First run `npm --prefix designs/baocut ci`; see the [prototype README](designs/baocut/README.md). |
 | `npm run build` | Build main process, preload, Runtime and UI into `apps/desktop/out` |
@@ -252,7 +254,7 @@ For a separate home to test in, for example with an agent, run `npm run cli -- s
 | `npm run runtime` | Start the Runtime alone (default home `~/.baocut`) |
 | `npm run cli -- --help` | The `baocut` CLI. Tool commands derive from the Runtime's tool catalog (same as MCP); `baocut help <command>` for arguments, `baocut spec` for a machine-readable catalog. Starts a Runtime in the background when none is running and lets it exit when idle (`baocut runtime status\|ensure\|stop`). Exit codes: 0 ok, 1 failed, 2 user action needed, 3 Runtime unavailable, 4 bad arguments. Design in [Agent surface §5](docs/design/agent-surface/agent-surface-design.md#5-cli-约定) |
 | `npm run build:engine` | Build the video engine (`engine-host`), export renderer (`export-worker`), `speech-worker`, face detection (`face-detect`), background removal (`matte`), screen recording (`recording-worker`) and local inference process (`model-worker`). Backend follows the platform: MLX and Core ML on Apple Silicon, candle and whisper.cpp elsewhere (needs CMake and a C++ compiler); LiteRT-LM text embedding everywhere. Extra args go to cargo (`-- --release`) |
-| `npm run build:audiocpp` | Download the pinned audio.cpp release (local speech and music engine) for this machine into the cargo output dir's `audiocpp/`, checking size and sha256; `-- --variant cpu` takes the CPU build on Windows / Linux. `BAOCUT_TOOLS_ENDPOINT` downloads from a mirror. Packaging bundles the same release |
+| `npm run build:audiocpp` | Build audio.cpp with CMake 3.20+ from a pinned source archive verified by size and SHA-256. `BAOCUT_TOOLS_ENDPOINT` selects a mirror. Builds are cached under the Cargo target directory. Windows and Linux default to CPU unless `VULKAN_SDK` or the Vulkan worker feature is set. Choose `-- --variant vulkan` or `-- --variant cpu` explicitly to override |
 | `npm run build:litertlm-runtime` | On Windows x64, unpack the LiteRT-LM C library that BaoCut builds for local semantic search (`packages/models/vendor/litertlm-runtime/`) into the cargo output dir's `litertlm-runtime/`, checking size and sha256; does nothing on other platforms (macOS downloads it with the model). Packaging bundles the same file |
 | `npm test` | Unit tests and Runtime end-to-end tests with a fake driver (no Codex needed) |
 | `npm run check:file-fonts` | Build the desktop app and verify, in a hidden Electron window over `file://`, that the preview renderer loads every font |

@@ -209,6 +209,10 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         run: ninja --version
 
+      - name: Build and check audio.cpp for this variant
+        if: steps.gate.outputs.skip != 'true'
+        run: npm run build:audiocpp -- --variant ${{ matrix.variant }}
+
       # 构建 Electron 与 Runtime 托管的 Web 客户端。
       - name: Build the Electron app and Web client
         if: steps.gate.outputs.skip != 'true'

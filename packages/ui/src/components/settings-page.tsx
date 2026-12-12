@@ -32,6 +32,7 @@ import Settings from '@react-spectrum/s2/icons/Settings';
 import TextIcon from '@react-spectrum/s2/icons/Text';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { S } from './shell-copy.ts';
+import { AceMusicCredit } from './ace-music-credit.tsx';
 import { HELP_COPY, revealLabel } from '../copy.ts';
 import { shortenPath } from '../model/format.ts';
 import {
@@ -506,6 +507,7 @@ function About() {
       <div className={aboutVersion}>{S.settingsPage.uiVersion(RUNTIME_VERSION, PROTOCOL_VERSION)}</div>
       <div className={aboutVersion}>Runtime {info ? S.settingsPage.runtimeVersion(info.runtimeVersion, info.protocolVersion) : '—'}</div>
       <UpdateStatus />
+      <AceMusicCredit />
       <p className={aboutNote}>{S.settingsPage.versionNote}</p>
     </section>
   );

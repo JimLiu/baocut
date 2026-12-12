@@ -51,6 +51,7 @@ export type ModelFamily =
   | 'audio-cpp-gguf'
   /** 本地音乐生成（§4.4）：YuE2 的 GGUF 权重（主模型、VAE 与分词表同在一个 `music` 组件里），由 audio.cpp 引擎执行，不交给 Model Worker。 */
   | 'yue2'
+  | 'ace_music'
   /**
    * YuE2 的纯音乐 AR 适配器（`instrumental` 组件，§4.4）：LoRA 的 safetensors，引擎加载会话时并进主模型的 AR 权重，让模型写器乐
    * 而不补唱人声。只在 `instrumental` 方式交给引擎。

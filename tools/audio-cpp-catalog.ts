@@ -2,8 +2,8 @@
 /**
  * 生成 audio.cpp 模型目录（`packages/models/src/audio-cpp-catalog.data.ts`，架构设计 §6.3「添加 audio.cpp 模型」）。
  *
- * 来源都钉在内置引擎的版本上（`AUDIO_CPP_RELEASE.version`）：
- * - 上游仓库在这个标签上的 `model_specs/*.json`（每个模型族的任务、语言、请求参数与 GGUF 包）与 `docs/model_licenses.md`（许可表）；
+ * 来源都钉在内置引擎的版本上（`AUDIO_CPP_RELEASE.revision`）：
+ * - 上游仓库在这个提交上的 `model_specs/*.json`（每个模型族的任务、语言、请求参数与 GGUF 包）与 `docs/model_licenses.md`（许可表）；
  * - 内置引擎 `audiocpp_cli --list-loaders --json`（引擎真的编进去的模型族、服务端点与任务路由）；
  * - 每个 GGUF 包的 Hugging Face 仓库：规格写的 `revision`（多是 `main`）解析成提交，按这个提交取每个文件的大小与 sha256。LFS 文件用
  *   下载来源的 LFS 记录；不走 LFS 的小文件（配置、分词表）按这个提交下载下来计算。
@@ -24,7 +24,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { BUILTIN_PACKAGES } from '../packages/models/src/audio-cpp-catalog.ts';
+import { BUILTIN_PACKAGES, partsOf, type AudioCppCatalogFamily } from '../packages/models/src/audio-cpp-catalog.ts';
+import { AUDIO_CPP_CATALOG_DATA } from '../packages/models/src/audio-cpp-catalog.data.ts';
 import { AUDIO_CPP_RELEASE, AUDIO_CPP_TOOL } from '../packages/models/src/audio-cpp-engine.ts';
 import { cargoTargetDirs } from '../packages/process-host/src/cargo-target.ts';
 
@@ -37,7 +38,7 @@ const { values: args } = parseArgs({
   options: { cli: { type: 'string' }, cache: { type: 'string' } },
 });
 const cacheDir = args.cache ?? path.join(os.tmpdir(), 'baocut-audiocpp-catalog');
-const tag = `v${AUDIO_CPP_RELEASE.version}`;
+const engineRevision = AUDIO_CPP_RELEASE.revision;
 
 interface SpecOption {
   name: string;
@@ -160,18 +161,18 @@ const keyOf = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_');
 
 async function main(): Promise<void> {
   const list = await json<Array<{ name: string }>>(
-    `${tag}/model_specs.json`,
-    `https://api.github.com/repos/${UPSTREAM}/contents/model_specs?ref=${tag}`,
+    `${engineRevision}/model_specs.json`,
+    `https://api.github.com/repos/${UPSTREAM}/contents/model_specs?ref=${engineRevision}`,
   );
   const specs: Spec[] = [];
   for (const entry of list.filter((e) => e.name.endsWith('.json')).sort((a, b) => a.name.localeCompare(b.name))) {
-    const raw = await cached(`${tag}/model_specs/${entry.name}`, () =>
-      get(`https://raw.githubusercontent.com/${UPSTREAM}/${tag}/model_specs/${entry.name}`),
+    const raw = await cached(`${engineRevision}/model_specs/${entry.name}`, () =>
+      get(`https://raw.githubusercontent.com/${UPSTREAM}/${engineRevision}/model_specs/${entry.name}`),
     );
     specs.push(JSON.parse(raw.toString('utf8')) as Spec);
   }
   const licenseMd = (
-    await cached(`${tag}/model_licenses.md`, () => get(`https://raw.githubusercontent.com/${UPSTREAM}/${tag}/docs/model_licenses.md`))
+    await cached(`${engineRevision}/model_licenses.md`, () => get(`https://raw.githubusercontent.com/${UPSTREAM}/${engineRevision}/docs/model_licenses.md`))
   ).toString('utf8');
   const licenseOf = licenses(licenseMd);
 
@@ -218,26 +219,34 @@ async function main(): Promise<void> {
     return records.every((r) => r !== undefined) ? (records as FileRecord[]) : null;
   };
 
-  const families = [];
+  const families: AudioCppCatalogFamily[] = [];
   let dropped = 0;
   let missing = 0;
+  let incompatible = 0;
   for (const spec of specs) {
     const loader = loaders[spec.family];
     if (!loader) throw new Error(`engine has no loader for ${spec.family}`);
     const request = new Map((spec.options?.request ?? []).map((o) => [o.name, o]));
     const group = groupOf(spec);
-    const packages = [];
+    const packages: AudioCppCatalogFamily['packages'] = [];
     // 识别与其余任务的族不能添加，包不列；内置了其中的包时（Cohere Transcribe 2）照样列，内置清单按它核对。
     const builtin = (spec.packages ?? []).some((pkg) => BUILTIN_PACKAGES[pkg.id] !== undefined);
     if (group === 'tts' || group === 'music' || group === 'sep' || builtin) {
       for (const pkg of spec.packages ?? []) {
+        // RS-FTW 自带 VAE，需要重映射过的 38 层适配器，不能直接套用 YuE2 3B 的 LoRA。
+        if (spec.family === 'yue2' && pkg.id.startsWith('yue2_rs_ftw_')) {
+          incompatible++;
+          continue;
+        }
         const dl = pkg.download ?? spec.package_defaults?.download ?? {};
         if (pkg.format !== 'gguf' || dl.kind !== 'huggingface_snapshot' || !dl.repo || dl.gated) {
           dropped++;
           continue;
         }
         const revision = await commitOf(dl.repo, dl.revision ?? 'main');
-        const files = await filesOf(dl.repo, revision, pkg.files);
+        // GGUF 内含第三方语言分类器，各精度的清单都要带上许可与声明。
+        const paths = spec.family === 'ace_music' ? [...pkg.files, 'LICENSE', 'LICENSE-py3langid', 'NOTICE'] : pkg.files;
+        const files = await filesOf(dl.repo, revision, paths);
         if (!files) {
           missing++;
           continue;
@@ -282,10 +291,22 @@ async function main(): Promise<void> {
     });
   }
 
+  // 添加的模型只存包 ID。上游提交前进但文件未变时保留原版本，避免已安装的包失效。比较时包含同族配件。
+  for (const family of families) {
+    const prior = AUDIO_CPP_CATALOG_DATA.families.find((f) => f.family === family.family);
+    if (!prior) continue;
+    for (const pkg of family.packages) {
+      const old = prior.packages.find((p) => p.id === pkg.id && p.repo === pkg.repo && p.root === pkg.root);
+      if (!old) continue;
+      const files = [pkg, ...partsOf(family, pkg)].flatMap((p) => p.files);
+      const oldFiles = [old, ...partsOf(prior, old)].flatMap((p) => p.files);
+      if (JSON.stringify(files) === JSON.stringify(oldFiles)) pkg.revision = old.revision;
+    }
+  }
   const body = JSON.stringify({ engine: AUDIO_CPP_RELEASE.version, generated: new Date().toISOString().slice(0, 10), families }, null, 1);
   const header = [
     '// i18n-ignore-file: generated data (upstream model names, licence names and option keys stay as published)',
-    `// Generated by tools/audio-cpp-catalog.ts from audio.cpp ${tag} (model_specs, docs/model_licenses.md, --list-loaders) and the`,
+    `// Generated by tools/audio-cpp-catalog.ts from audio.cpp ${engineRevision} (model_specs, docs/model_licenses.md, --list-loaders) and the`,
     "// Hugging Face LFS records at each pinned commit. Do not edit by hand; rerun the tool after bumping the engine.",
     "import type { AudioCppCatalogData } from './audio-cpp-catalog.ts';",
     '',
@@ -294,7 +315,7 @@ async function main(): Promise<void> {
   ].join('\n');
   await fs.writeFile(OUT, header);
   const count = families.reduce((n, f) => n + f.packages.length, 0);
-  console.log(`${families.length} families, ${count} packages (${dropped} non-GGUF or gated, ${missing} with files missing upstream skipped) → ${path.relative(ROOT, OUT)}`);
+  console.log(`${families.length} families, ${count} packages (${dropped} non-GGUF or gated, ${incompatible} incompatible, ${missing} with files missing upstream skipped) → ${path.relative(ROOT, OUT)}`);
 }
 
 await main();

@@ -14,7 +14,8 @@ import {
 } from './bundle-registry.ts';
 import { LocalProviderSource } from './local-source.ts';
 import { MANIFEST_FILE, ModelCatalog, resolveModelsDir, resolveModelsRoot } from './model-catalog.ts';
-import { weightBytes } from './repo-manifests.ts';
+import { ACE_MUSIC_V1_FLASH_Q8 } from './music-bundles.ts';
+import { repoManifestFor, weightBytes } from './repo-manifests.ts';
 
 /** 在模型目录里写一个合成的仓库：几个小文件和与之相符的清单。 */
 async function writeRepo(root: string, repo: string, revision: string, files: Record<string, string>): Promise<string> {
@@ -259,6 +260,7 @@ describe('ModelCatalog', () => {
         'speaker-diarization@mlx',
         'cohere-transcribe-2-nano@audio-cpp-q8',
         'yue2-3b@audio-cpp-q8',
+        'ace-music-v1-flash@audio-cpp-q8',
       ]),
     );
     expect(silicon.defaultTranscribeBundle()).toBe('moss-transcribe-diarize@mlx-8bit');
@@ -292,6 +294,7 @@ describe('ModelCatalog', () => {
         'qwen-image-2.1@candle',
         'kandinsky-image-sr-2.0@candle',
         'yue2-3b@audio-cpp-q8',
+        'ace-music-v1-flash@audio-cpp-q8',
         'embeddinggemma2-text@litert-lm',
         'embeddinggemma2-multimodal@litert-lm',
         'htdemucs-ft@candle',
@@ -328,6 +331,7 @@ describe('ModelCatalog', () => {
       'Qwen-Image-2.1',
       'Kandinsky ImageSR 2.0',
       'YuE2 3B',
+      'ACE Music V1 Flash',
       'EmbeddingGemma 2 Text 270M',
       'EmbeddingGemma 2 740M',
       'HTDemucs-FT',
@@ -616,6 +620,36 @@ describe('ModelCatalog 内置 audio.cpp 引擎', () => {
       ]);
       expect((await catalog.verify(YUE)).ok).toBe(true);
     }
+  });
+
+  it('ACE Music uses a single Q8 GGUF, includes its notices, and exposes the conditional license before download', async () => {
+    const { bundleId, components, music } = ACE_MUSIC_V1_FLASH_Q8;
+    const { repo, revision } = components.music;
+    const manifest = repoManifestFor(repo, revision)!;
+    expect(manifest.files.map((file) => file.path)).toEqual([music.files.model, 'LICENSE', 'LICENSE-py3langid', 'NOTICE']);
+    expect(manifest.files[0]).toMatchObject({
+      path: 'ace-music-v1-flash-q8_0.gguf',
+      size: 6_772_986_560,
+      sha256: 'ba4214d5165a7868c36971936d96da79d521d120c6bbadaa79bf7952400ea485',
+    });
+    expect(weightBytes([components.music])).toBe(manifest.estimatedBytes);
+    const catalog = new ModelCatalog({ root, platform: 'darwin', arch: 'arm64' });
+    expect(await catalog.status(bundleId)).toMatchObject({
+      state: 'not-installed',
+      estimatedBytes: manifest.estimatedBytes,
+      license: {
+        commercialUse: null,
+        summary: expect.any(String),
+        url: 'https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE',
+      },
+    });
+    await writeRepo(root, repo, revision, Object.fromEntries(manifest.files.map(({ path }) => [path, 'test'])));
+    catalog.changed(bundleId);
+    expect(await catalog.status(bundleId)).toMatchObject({
+      state: 'installed',
+      components: [{ component: 'music', state: 'installed' }],
+    });
+    expect((await catalog.verify(bundleId)).ok).toBe(true);
   });
 
   it('找不到内置引擎：已装的模型包是 error / unsupported，说明是引擎缺失；没装的照常是 not-installed', async () => {

@@ -27,7 +27,7 @@ const en = {
   kindTools: 'Tools and runtimes',
   kindModelsDesc: 'Model weights and most components download from here. A mirror must serve files at the same paths as Hugging Face.',
   kindToolsDesc:
-    'External tools such as yt-dlp, plus files published on GitHub release pages, such as the LiteRT-LM runtime and the audio.cpp engine. A mirror serves files at <base>/<name>/<version>/<file>.',
+    'External tools such as yt-dlp, plus files published on GitHub release pages, such as the LiteRT-LM runtime. A mirror serves files at <base>/<name>/<version>/<file>.',
   isDefault: 'Default',
   msHint: 'Often faster in mainland China',
   ghHint: 'Official release pages',
@@ -38,7 +38,7 @@ const en = {
   modelsMirrorDesc: (base: string) => `Download from the mirror at ${base}.`,
   toolsMirrorDesc: (base: string) => `Download from the mirror at ${base}.`,
   msNote:
-    'The few files ModelScope doesn’t have (whisper.cpp) still come from Hugging Face. Every file is checked against its built-in checksum.',
+    'The required versions of whisper.cpp and ACE Music still come from Hugging Face. Every file is checked against its built-in checksum.',
   envNote: (name: string) => `If the ${name} environment variable is set, it’s used instead.`,
   webNote: 'A browser can’t change download sources. Set them in the BaoCut desktop app.',
   lead:

@@ -5,9 +5,11 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { DOWNLOAD_SOURCE_COPY as SRC, envName, kindOfComponent } from '../../model/download-source.ts';
 import { installFolderView, installPlanView, problemText, rpcProblem } from '../../model/models-install.ts';
 import { bundleName, isBundleInstalled, partLabel } from '../../model/models-local.ts';
-import { licenseBrief, nonCommercial } from '../../model/models-tts-local.ts';
+import { licenseFlag } from '../../model/models-added.ts';
+import { licenseBrief } from '../../model/models-tts-local.ts';
 import { M as SEM } from '../../model/semantic-copy.ts';
 import { TEXT_BUNDLE } from '../../model/semantic-package.ts';
+import { ModelLicenseLink } from './model-license-link.tsx';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useShell } from '../../state/shell-store.ts';
 import { SectionLink } from '../tools/tool-parts.tsx';
@@ -41,7 +43,7 @@ function licenseUse(capability: ModelCapability): string {
  * Semantic search installs both models through one confirmation; first-launch onboarding confirms every model it downloads
  * here too. Sizes and shared components come from Runtime.
  * The storage folder (`dir`, null for the models folder) applies to this download only, like the single-model dialog.
- * Non-commercial models get the same license note and “I understand” confirm label as the single-model dialog.
+ * Restricted models get the same license note and “I understand” confirm label as the single-model dialog.
  */
 export function BatchInstallDialog({ bundles, name, onStarted, onClose }: {
   bundles: readonly ModelBundleStatus[]; name: string; onStarted: () => void; onClose: () => void;
@@ -92,7 +94,7 @@ export function BatchInstallDialog({ bundles, name, onStarted, onClose }: {
   const completing = plan?.components.some((c) => c.action === 'keep');
   // Completing an installed bundle does not ask about its license again (same as the single-model dialog's `complete`).
   const restricted = bundles.flatMap((b) => {
-    const license = isBundleInstalled(b) ? null : nonCommercial(b.license);
+    const license = !isBundleInstalled(b) && licenseFlag(b.license) ? b.license : null;
     return license ? [{ bundle: b, license }] : [];
   });
   return (
@@ -137,8 +139,8 @@ export function BatchInstallDialog({ bundles, name, onStarted, onClose }: {
                   <div key={bundle.bundleId} className={licenseBox} role="note" aria-label={TTS.licenseTitle}>
                     <p className={licenseHead}>{TTS.licenseTitle} · {bundleName(bundle)}</p>
                     <p className={text}>{licenseBrief(license)}</p>
-                    <p className={fine}>{license.url}</p>
-                    <p className={text}>{licenseUse(bundle.capability)}</p>
+                    <p className={fine}><ModelLicenseLink license={license} /></p>
+                    {license.commercialUse === false ? <p className={text}>{licenseUse(bundle.capability)}</p> : null}
                   </div>
                 ))}
                 <p className={fine}>{SRC.perDownloadNote}{' '}

@@ -146,13 +146,13 @@ const schemas = {
     mode: z.enum(MUSIC_MODES as [string, ...string[]]).describe('song 是带人声的歌曲（必须给 lyrics），instrumental 是纯音乐（不能给 lyrics）'),
     style: z.string().min(1).max(100_000).describe('风格描述（曲风、情绪、乐器、节奏、人声类型等，英文效果最稳）；不能超过模型的 maxStyleChars'),
     lyrics: z.string().min(1).max(200_000).optional().describe('歌词，只在 mode 为 song 时给；不能超过模型的 maxLyricsChars'),
-    targetDurationSec: z.number().positive().max(3600).optional().describe('可选。希望的时长（秒），只是给模型的创作意图，不保证精确'),
+    targetDurationSec: z.number().positive().max(3600).optional().describe('可选。希望的时长（秒），不保证精确'),
     maxDurationSec: z
       .number()
       .positive()
       .max(3600)
       .optional()
-      .describe('可选。时长上限（秒），不超过模型的 maxDurationSec；不给时取 targetDurationSec，再没有时用模型的 defaultDurationSec。到了上限的结果带 output-truncated 警告'),
+      .describe('可选。时长上限（秒），不超过模型的 maxDurationSec；不给时取 targetDurationSec，再没有时用模型的 defaultDurationSec'),
     planning: z
       .enum(MUSIC_PLANNINGS as [string, ...string[]])
       .optional()
@@ -257,7 +257,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     effect: 'job',
     examples: [
       { title: '给视频配一段背景音乐', args: { mode: 'instrumental', style: 'warm acoustic guitar, gentle, hopeful, 90 bpm', maxDurationSec: 60, video: 'demo' } },
-      { title: '生成一首歌', args: { mode: 'song', style: 'upbeat pop, female vocal, bright synths', lyrics: '[verse]\nMorning light on the city street\n[chorus]\nWe keep on running', planning: 'melody' } },
+      { title: '生成一首歌', args: { mode: 'song', style: 'upbeat pop, female vocal, bright synths', lyrics: '[verse]\nMorning light on the city street\n[chorus]\nWe keep on running' } },
     ],
     surfaces: ['agent', 'mcp', 'cli'],
     positional: 'style',

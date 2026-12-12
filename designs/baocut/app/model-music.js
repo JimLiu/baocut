@@ -1,14 +1,13 @@
 /* 本机音乐生成的纯模型 —— window.BC_MUSIC（2026-10-11，YuE2 / audio.cpp 技术方案）。
    工具 › 生成音乐（tool-music.jsx）、设置 › 音乐生成的「试听」（settings-music.jsx）与编辑器 AI 工具的「生成配乐」共用：
    表单字段照 Runtime 的 GenerateMusicRequest 命名（mode / style / lyrics / targetDurationSec / maxDurationSec / planning / seed / model），
-   换到 Electron / Web 时直接提交，不再翻译一遍。时长 → 语义 token 的换算与 Runtime 同一条规则（25 token / 秒）；
-   预计耗时按本机速度估：Apple Silicon 大约 6 倍时长，CPU 大约 20 倍。无 React、无 DOM，`node --test` 直接跑。 */
+   YuE2 按 25 token / 秒换算预算，ACE Music 直接用目标秒数。无 React、无 DOM，`node --test` 直接跑。 */
 (function () {
   const MODES = [
     {k: 'instrumental', label: '纯音乐', desc: '没有人声，只按风格写配乐'},
     {k: 'song', label: '带唱的歌', desc: '按歌词唱出来，风格里写清男女声与唱法'},
   ];
-  /* 规划（YuE2 的 cot）：off 直接生成；melody 先定旋律；full 先写完整乐谱再生成（模型缺省）。 */
+  /* 规划：off 直接生成；melody 先定旋律（YuE2）；full 先写完整乐谱再生成。 */
   const PLANNINGS = [
     {k: 'full', label: '完整编排', desc: '先写完整乐谱再生成，结构最稳；最慢'},
     {k: 'melody', label: '先定旋律', desc: '先定一段旋律再展开'},
@@ -29,20 +28,24 @@
   const MAX_HEADROOM = 1.2;
   /* 预计耗时 = 时长 × 倍数；只在界面上说「大约」 */
   const SPEED = {silicon: 6, cpu: 20};
-  const STEPS_DEFAULT = 50;
+  const isAce = (model) => model === 'ace-music-v1-flash' || String(model).startsWith('audiocpp:ace_music_');
+  const limitOf = (model) => isAce(model) ? 600 : DURATION.max;
+  const plannings = (model) => PLANNINGS.filter((p) => p.k !== 'melody' || !isAce(model));
+  const adapterWarning = (m, mode, on) => m && mode === 'instrumental' && on[m.id] && (m.uses || []).includes('yue2-instrumental') && !on['yue2-instrumental']
+    ? '纯音乐适配器没有下载，生成的音乐可能仍带人声。请在音乐生成设置里补齐模型。' : null;
 
   const modeOf = (k) => MODES.find((m) => m.k === k) || MODES[0];
   const planningOf = (k) => PLANNINGS.find((p) => p.k === k) || PLANNINGS[0];
 
   /** 空表单 */
   function blank(model) {
-    return {mode: 'instrumental', style: '', lyrics: '', targetDurationSec: DURATION.dflt, maxDurationSec: null, planning: 'melody', seed: '', model: model || null};
+    return {mode: 'instrumental', style: '', lyrics: '', targetDurationSec: DURATION.dflt, maxDurationSec: null, planning: isAce(model) ? 'off' : 'melody', seed: '', model: model || null};
   }
   /** 视频时长 → 可用的目标时长：按 5 秒向上取整（音乐不比视频短，铺上去只截不补），夹在范围内；没有时长用缺省 */
-  function clampDuration(sec) {
+  function clampDuration(sec, max = DURATION.max) {
     const n = Number(sec);
     if (!(n > 0)) return DURATION.dflt;
-    return Math.min(DURATION.max, Math.max(DURATION.min, Math.ceil(n / DURATION.step) * DURATION.step));
+    return Math.min(max, Math.max(DURATION.min, Math.ceil(n / DURATION.step) * DURATION.step));
   }
   /* 配乐铺满（product-design §2.7「生成配乐」）：视频比单次上限长时只生成上限长度的一段，加到视频时首尾相接循环铺满。
      接缝交叉淡化、片尾淡出；两个时长都在实例淡入淡出的 [0, 5] 秒之内（video-format-spec §3.9 AudioMix）。
@@ -50,11 +53,19 @@
   const LOOP = {crossfade: 2, tailFade: 3};
   const secText = (n) => `${Math.round(Number(n) * 10) / 10} 秒`;
   /** 「生成配乐」进来时的那一段：目标时长、要不要循环、横幅上的一句 */
-  function soundtrackFor(videoSec) {
+  function soundtrackFor(videoSec, max = DURATION.max) {
     const v = Number(videoSec);
-    if (!(v > DURATION.max)) return {targetDurationSec: clampDuration(v), loop: false, note: null};
-    return {targetDurationSec: DURATION.max, loop: true,
-      note: `视频 ${secText(v)}超过单次上限 ${DURATION.max} 秒，会生成 ${DURATION.max} 秒并循环铺满，片尾淡出。`};
+    if (!(v > max)) return {targetDurationSec: clampDuration(v, max), loop: false, note: null};
+    return {targetDurationSec: max, loop: true,
+      note: `视频 ${secText(v)}超过单次上限 ${max} 秒，会生成 ${max} 秒并循环铺满，片尾淡出。`};
+  }
+
+  function switchModel(f, model, videoSec) {
+    const max = limitOf(model);
+    const follow = videoSec && f.targetDurationSec === clampDuration(videoSec, limitOf(f.model));
+    return {model, targetDurationSec: follow ? clampDuration(videoSec, max) : Math.min(f.targetDurationSec, max),
+      maxDurationSec: isAce(model) || isAce(f.model) ? null : f.maxDurationSec,
+      planning: plannings(model).some((p) => p.k === f.planning) ? f.planning : 'off'};
   }
   /** 一段 piece 秒的音乐铺满 total 秒：每段从音乐开头起放，后一段在前一段结束前 crossfade 秒进来；
    *  lane 0 / 1 是交替的两条音乐轨。最后一段截到视频结尾、带片尾淡出；音乐比视频长时只有一段。 */
@@ -86,17 +97,25 @@
   }
 
   /** 上限：没手改时跟着目标走 */
-  const maxOf = (f) => (f.maxDurationSec ? Number(f.maxDurationSec) : Math.min(DURATION.max, Math.round(Number(f.targetDurationSec || DURATION.dflt) * MAX_HEADROOM)));
+  const maxOf = (f) => isAce(f.model) ? Number(f.targetDurationSec)
+    : (f.maxDurationSec ? Number(f.maxDurationSec) : Math.min(DURATION.max, Math.round(Number(f.targetDurationSec || DURATION.dflt) * MAX_HEADROOM)));
   /** 预算：这段音乐最多生成多少语义 token（Runtime 的 semantic_max_tokens） */
   const tokens = (sec) => Math.max(1, Math.round(Number(sec || 0) * TOKENS_PER_SEC));
 
   /** 表单校验：返回第一条人话，没问题返回 null */
   function validate(f) {
     if (!f.model) return '先选一只音乐模型';
-    if (!String(f.style || '').trim()) return '先写一句风格';
-    if (f.mode === 'song' && !String(f.lyrics || '').trim()) return '带唱的歌要有歌词；不要人声就改成纯音乐';
+    const style = Array.from(String(f.style || '').trim()).length;
+    const lyrics = Array.from(String(f.lyrics || '').trim()).length;
+    const maxStyle = isAce(f.model) ? 1024 : 2000;
+    const maxLyrics = isAce(f.model) ? 3051 : 4000;
+    if (!style) return '先写一句风格';
+    if (style > maxStyle) return `风格 ${style} 字 · 这只模型最多 ${maxStyle} 字`;
+    if (f.mode === 'song' && !lyrics) return '带唱的歌要有歌词；不要人声就改成纯音乐';
+    if (f.mode === 'song' && lyrics > maxLyrics) return `歌词 ${lyrics} 字 · 这只模型最多 ${maxLyrics} 字`;
     const t = Number(f.targetDurationSec);
-    if (!(t >= DURATION.min && t <= DURATION.max)) return `时长要在 ${DURATION.min}–${DURATION.max} 秒之间`;
+    const limit = limitOf(f.model);
+    if (!(t >= DURATION.min && t <= limit)) return `时长要在 ${DURATION.min}–${limit} 秒之间`;
     if (maxOf(f) < t) return '上限不能比目标时长短';
     if (f.seed !== '' && f.seed != null && !/^\d+$/.test(String(f.seed))) return '种子只能是数字';
     return null;
@@ -142,7 +161,7 @@
   }
 
   /** 做好之后：时长到了上限 98% 算被截断，提醒加长上限 */
-  const truncated = (durSec, f) => Number(durSec) >= maxOf(f) * 0.98;
+  const truncated = (durSec, f) => !isAce(f.model) && Number(durSec) >= maxOf(f) * 0.98;
 
   /** 工具页的模型行：本机音乐模型，装没装 */
   function models(all, installed) {
@@ -167,7 +186,8 @@
   const quickDefaults = () => ({style: STYLES[0].k, mode: 'instrumental'});
   function quickForm(pick, model) {
     const st = STYLES.find((s) => s.k === pick.style) || STYLES[0];
-    return Object.assign(blank(model), {mode: pick.mode || 'instrumental', style: st.style, targetDurationSec: QUICK.seconds, maxDurationSec: QUICK.seconds, planning: 'off'});
+    return Object.assign(blank(model), {mode: pick.mode || 'instrumental', style: st.style, targetDurationSec: QUICK.seconds, maxDurationSec: QUICK.seconds, planning: 'off',
+      lyrics: pick.mode === 'song' ? '[verse]\nLa la la, the morning light\n[chorus]\nSing along, everything is bright' : ''});
   }
   const quickKey = (form) => `${form.model}|${form.mode}|${form.style}|${form.targetDurationSec}`;
   function quickSummary(pick, elapsed) {
@@ -176,7 +196,8 @@
   }
 
   const BC_MUSIC = {
-    MODES, PLANNINGS, STYLES, TOKENS_PER_SEC, DURATION, SPEED, STEPS_DEFAULT, QUICK, modeOf, planningOf,
+    MODES, PLANNINGS, STYLES, TOKENS_PER_SEC, DURATION, SPEED, QUICK, modeOf, planningOf,
+    isAce, limitOf, plannings, switchModel, adapterWarning,
     LOOP, blank, clampDuration, soundtrackFor, loopLayout, loopSummary, maxOf, tokens, validate, etaText, phase, request, nameFor, recordMeta, truncated, models, preferred, toolStatus,
     quickDefaults, quickForm, quickKey, quickSummary,
   };

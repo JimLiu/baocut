@@ -7,7 +7,7 @@ export const ptBR: DownloadSourceMessages = {
   kindTools: "Ferramentas e ambientes de execução",
   kindModelsDesc: "Os pesos dos modelos e a maioria dos componentes são baixados daqui. Um espelho precisa fornecer os arquivos nos mesmos caminhos do Hugging Face.",
   kindToolsDesc:
-    "Ferramentas externas como o yt-dlp, além de arquivos publicados em páginas de versões do GitHub, como o ambiente de execução do LiteRT-LM e o motor audio.cpp. Um espelho fornece os arquivos em <base>/<name>/<version>/<file>.",
+    "Ferramentas externas como o yt-dlp, além de arquivos publicados em páginas de versões do GitHub, como o ambiente de execução do LiteRT-LM. Um espelho fornece os arquivos em <base>/<name>/<version>/<file>.",
   isDefault: "Padrão",
   msHint: "Geralmente mais rápido na China continental",
   ghHint: "Páginas oficiais de versões",
@@ -17,7 +17,7 @@ export const ptBR: DownloadSourceMessages = {
   ghDesc: "Baixar da página oficial de versões de cada projeto no GitHub.",
   modelsMirrorDesc: (base: string) => `Baixar do espelho em ${base}.`,
   toolsMirrorDesc: (base: string) => `Baixar do espelho em ${base}.`,
-  msNote: "Os poucos arquivos que o ModelScope não tem (whisper.cpp) continuam vindo do Hugging Face. Cada arquivo é conferido com sua soma de verificação integrada.",
+  msNote: "As versões necessárias do whisper.cpp e do ACE Music continuam sendo baixadas do Hugging Face. Cada arquivo é conferido com a soma de verificação integrada.",
   envNote: (name: string) => `Se a variável de ambiente ${name} estiver definida, ela é usada no lugar.`,
   webNote: "Um navegador não pode alterar as fontes de download. Configure isso no app para desktop do BaoCut.",
   lead:

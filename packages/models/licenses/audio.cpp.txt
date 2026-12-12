@@ -1,13 +1,13 @@
-audio.cpp 0.9.8 — license and third-party notices
+audio.cpp 0.9.8-5c3becb5b — license and third-party notices
 ==================================================
 
-BaoCut distributes the audio.cpp engine (https://github.com/0xShug0/audio.cpp, tag v0.9.8) unmodified: the upstream
-release binaries `audiocpp_cli` and `audiocpp_server` (and, on Windows, the Microsoft Visual C++ runtime DLLs that the
-upstream archive ships next to them) are placed in `<resources>/bin/audiocpp/` together with the upstream `LICENSE`.
-The source code is available from the upstream repository at the tag above.
+BaoCut builds audiocpp_cli and audiocpp_server from unmodified audio.cpp source at
+https://github.com/0xShug0/audio.cpp/tree/5c3becb5bbab461a4e5bc7ec9eb4d67fa81a3222
+The binaries, the upstream LICENSE and, on Windows, the Microsoft Visual C++ runtime DLLs
+are placed in <resources>/bin/audiocpp/.
 
 This file reproduces the audio.cpp license and the licenses of the third-party components that the upstream build
-links into the binaries, as found under `external/` in the upstream repository at v0.9.8. The tokenizer code under
+links into the binaries, as found under `external/` in the upstream repository at the commit above. The tokenizer code under
 `external/llama_tokenizer/` comes from llama.cpp and is covered by the MIT license of the ggml authors reproduced in
 the ggml section.
 

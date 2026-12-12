@@ -78,7 +78,7 @@ process.exitCode = result.status ?? 1;
 
   it('reports all missing prerequisites, with actionable Windows guidance', () => {
     const checks: Check[] = checkEnvironment({ nodeVersion: '24.22.1', platform: 'win32', arch: 'x64', probe: () => false });
-    expect(failed(checks)).toEqual(['Cargo', 'rustc', 'CMake', 'MSVC C++ compiler']);
+    expect(failed(checks)).toEqual(['Cargo', 'rustc', 'CMake', 'Ninja', 'MSVC C++ compiler']);
     expect(checks.find((check) => check.label === 'MSVC C++ compiler')?.hint).toContain('x64 Native Tools');
     expect(checks.filter((check) => !check.required).map((check) => check.label)).toEqual(['ffmpeg', 'ffprobe']);
   });

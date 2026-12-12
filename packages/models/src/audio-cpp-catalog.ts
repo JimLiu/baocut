@@ -5,7 +5,7 @@ import path from 'node:path';
 import { AUDIO_CPP_RELEASE } from './audio-cpp-engine.ts';
 import type { BundleDefinition, MusicBundleProfile, SeparationBundleProfile, SpeechBundleProfile } from './bundle-registry.ts';
 import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
-import { YUE2_3B_Q8, YUE2_INSTRUMENTAL_ADAPTER } from './music-bundles.ts';
+import { ACE_MUSIC_V1_FLASH_Q8, YUE2_3B_Q8, YUE2_INSTRUMENTAL_ADAPTER } from './music-bundles.ts';
 import { SPEECH_BUNDLES } from './speech-bundles.ts';
 import type { RepoManifestSpec } from './repo-manifests.ts';
 
@@ -17,7 +17,7 @@ import type { RepoManifestSpec } from './repo-manifests.ts';
  * 加载器清单，每个 GGUF 包钉在下载来源的一个提交上，每个文件带大小与 sha256。这里按 BaoCut 的用法分组、换成模型包登记：
  *
  * - 语音合成（`tts`）：引擎在 `tts` 路由上服务的模型族都能加，请求按规格列出的参数换算（`genericSpeechProfile`）；
- * - 音乐生成（`music`）：只有 YuE2（BaoCut 的音乐请求就是它的形状），别的音乐模型族的请求另有形状，列为暂时用不上；
+ * - 音乐生成（`music`）：YuE2 与 ACE Music V1 Flash，别的音乐模型族的请求另有形状，列为暂时用不上；
  * - 音源分离（`sep`）：只开分成人声与背景、能直接接上翻译配音、速度也能用的两族（`SEP_FAMILIES`：HTDemucs、Mel-Band RoFormer），
  *   每次分离起一个引擎进程，不经 Model Worker；别的分离族按族写原因；
  * - 识别与其余任务：列出来、写清为什么用不上，不能添加。
@@ -71,6 +71,7 @@ export const BUILTIN_PACKAGES: Readonly<Record<string, string>> = {
   voxcpm2_q8_0: 'voxcpm2@audio-cpp-q8',
   omnivoice_q8_0: 'omnivoice@audio-cpp-q8',
   fish_audio_s2_pro_q8_0: 'fish-s2-pro@audio-cpp-q8',
+  ace_music_v1_flash_q8_0: 'ace-music-v1-flash@audio-cpp-q8',
   yue2_main_q8_0: 'yue2-3b@audio-cpp-q8',
   cohere_transcribe_2_nano_q8_0: 'cohere-transcribe-2-nano@audio-cpp-q8',
   cohere_transcribe_2_q8_0: 'cohere-transcribe-2@audio-cpp-q8',
@@ -82,8 +83,8 @@ export const BUILTIN_PACKAGES: Readonly<Record<string, string>> = {
  */
 const PART_KINDS: Readonly<Record<string, readonly string[]>> = { auk: ['qwen', 'vae'], yue2: ['vae'] };
 
-/** 能用的音乐模型族：BaoCut 的音乐请求（风格、歌词、编排、时长）是 YuE2 的形状。 */
-const MUSIC_FAMILIES: ReadonlySet<string> = new Set(['yue2']);
+/** 已接通各自的引擎参数的音乐模型族。 */
+const MUSIC_FAMILIES: ReadonlySet<string> = new Set(['ace_music', 'yue2']);
 
 /**
  * 能添加的分离模型族：分成人声与背景两路（HTDemucs 的背景是鼓、贝斯与其他之和），与内置的 HTDemucs-FT 一样直接接上翻译配音。
@@ -103,7 +104,7 @@ const SEP_FAMILIES: Readonly<Record<string, Omit<SeparationBundleProfile, 'famil
 /** 添加的模型包放在模型目录的这个「所有者」下：`<root>/audio-cpp-added/<名字>/`。 */
 export const ADDED_REPO_OWNER = 'audio-cpp-added';
 
-const LICENSE_TABLE_URL = `https://github.com/0xShug0/audio.cpp/blob/v${AUDIO_CPP_RELEASE.version}/docs/model_licenses.md`;
+const LICENSE_TABLE_URL = `https://github.com/0xShug0/audio.cpp/blob/${AUDIO_CPP_RELEASE.revision}/docs/model_licenses.md`;
 const CATALOG_PROVENANCE =
   "Sizes and sha256 come from the download source's LFS records at this revision; non-LFS files were downloaded at this revision and hashed (tools/audio-cpp-catalog.ts)";
 const CUSTOM_PROVENANCE = "Size and sha256 come from the download source's LFS record for this file at this revision, read when the model was added";
@@ -139,6 +140,7 @@ export function idleReason(family: AudioCppCatalogFamily): AudioCppIdleReason | 
   if (family.group === 'asr') return family.packages.some((p) => BUILTIN_PACKAGES[p.id]) ? 'recognize-builtin' : 'recognize';
   if (family.group === 'sep') {
     if (SEP_FAMILIES[family.family]) return null;
+    if (family.family === 'dbs') return 'other'; // Speech, music and effects.
     if (family.family === 'bs_roformer') return 'separate-slow';
     if (family.family === 'htdemucs_6stems') return 'separate-stems';
     return 'separate-speakers';
@@ -163,6 +165,8 @@ function packageFiles(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPackage
 
 /** 上游许可表的一行 → 给人看的许可。表里写「有条件」「不明」的、没有这一族的，`commercialUse` 是 null（商用待核实）。 */
 export function catalogLicense(family: AudioCppCatalogFamily): ModelLicense {
+  if (family.family === 'ace_music') return ACE_MUSIC_V1_FLASH_Q8.license;
+  if (family.family === 'yue2') return YUE2_3B_Q8.license;
   const lic = family.license;
   const commercial = lic?.commercial ?? 'unclear';
   const commercialUse = commercial === 'yes' ? true : commercial === 'no' ? false : null;
@@ -269,9 +273,8 @@ export function catalogBundle(packageId: string): AddedBundle | null {
       return { definition: separateDefinition(catalogBundleId(pkg.id), label, license, family, source, main.path), manifest, info };
     }
     if (family.group === 'music') {
-      const main = pkg.files.find((f) => f.path.endsWith('.gguf'));
-      const vae = partsOf(family, pkg)[0]?.files.find((f) => f.path.endsWith('.gguf'));
-      if (!main || !vae) return null;
+      const music = musicProfile(family, pkg);
+      if (!music) return null;
       return {
         definition: {
           bundleId: catalogBundleId(pkg.id),
@@ -279,10 +282,10 @@ export function catalogBundle(packageId: string): AddedBundle | null {
           backend: 'audio-cpp',
           device: 'auto',
           // 纯音乐适配器与内置的 YuE2 共用（可选组件，同一个仓库与版本只装一份）：适配器并进主模型的 AR 权重，哪种精度都能用。
-          components: { music: source, instrumental: YUE2_INSTRUMENTAL_ADAPTER },
+          components: music.family === 'yue2' ? { music: source, instrumental: YUE2_INSTRUMENTAL_ADAPTER } : { music: source },
           label,
           license,
-          music: yue2Profile(main, vae),
+          music,
         },
         manifest,
         info,
@@ -471,19 +474,27 @@ export function genericSpeechProfile(family: AudioCppCatalogFamily, file: string
   };
 }
 
-/** YuE2 别的精度：与内置的同一套请求，权重文件换成这个包的；峰值按主模型大小的差换算。 */
-function yue2Profile(main: { path: string; size: number }, vae: { path: string; size: number }): MusicBundleProfile {
-  const builtin = YUE2_3B_Q8.music!;
-  const builtinMain = byFamily.get('yue2')?.packages.find((p) => p.id === 'yue2_main_q8_0')?.files.find((f) => f.path === builtin.files.model)?.size ?? main.size;
-  return {
-    ...builtin,
-    files: { model: main.path, vae: vae.path },
-    peakBytes: Math.max(builtin.peakBytes, builtin.peakBytes + main.size - builtinMain),
+/** 使用内置模型的请求合同；权重大于内置 Q8 时，按增加的字节数调高峰值。 */
+function musicProfile(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPackage): MusicBundleProfile | null {
+  const main = pkg.files.find((f) => f.path.endsWith('.gguf'));
+  if (!main) return null;
+  const peak = (builtin: MusicBundleProfile) => {
+    const original = family.packages.flatMap((p) => p.files).find((f) => f.path === builtin.files.model);
+    return builtin.peakBytes + Math.max(0, main.size - (original?.size ?? main.size));
   };
+  if (family.family === 'ace_music') {
+    const builtin = ACE_MUSIC_V1_FLASH_Q8.music;
+    return { ...builtin, peakBytes: peak(builtin), files: { model: main.path } };
+  }
+  if (family.family !== 'yue2') return null;
+  const vae = partsOf(family, pkg)[0]?.files.find((f) => f.path.endsWith('.gguf'));
+  if (!vae) return null;
+  const builtin = YUE2_3B_Q8.music;
+  return { ...builtin, peakBytes: peak(builtin), files: { model: main.path, vae: vae.path } };
 }
 
 /**
- * 自己指定的文件能按哪些族跑：能添加的合成与分离模型族（一个 GGUF 文件就是整套权重；音乐要配 VAE，不收单个文件）。
+ * 自己指定的文件能按哪些族跑：能添加的合成与分离模型族（一个 GGUF 文件就是整套权重；音乐只接受目录中已核对过的包）。
  */
 export function customFamilies(): AudioCppCatalogFamily[] {
   return families.filter((f) => (f.group === 'tts' || f.group === 'sep') && idleReason(f) === null);

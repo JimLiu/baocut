@@ -743,14 +743,14 @@ export type MusicMode = 'song' | 'instrumental';
 export const MUSIC_MODES: readonly MusicMode[] = ['song', 'instrumental'];
 /**
  * 音乐生成的规划：`off` 直接从风格与歌词生成；`melody` 先生成或接受一段旋律的乐谱再生成；`full` 先生成完整的乐谱。
- * 不给时用模型包登记的默认值（YuE2 是 `melody`）。
+ * 只接受模型包登记的选项。YuE2 默认 `melody`，ACE Music 默认 `off`，可选 `full`。
  */
 export type MusicPlanning = 'off' | 'melody' | 'full';
 export const MUSIC_PLANNINGS: readonly MusicPlanning[] = ['off', 'melody', 'full'];
 
 /** 本地音乐生成模型（`local` Provider 的 `generateMusic` 模型）独有的描述。 */
 export interface LocalMusicTraits {
-  /** 引擎的家族（`yue2`）。 */
+  /** 引擎的家族（`yue2` 或 `ace_music`）。 */
   family: string;
   /**
    * 执行引擎（`audiocpp_cli`）与它此刻找到的可执行文件；没找到时 null（模型不能生成）。引擎随应用内置：找不到时模型包是
@@ -777,6 +777,8 @@ export interface MusicModelInfo extends ModelInfoBase {
   maxStyleChars: number;
   /** 歌词的上限（按 Unicode 码点计）。 */
   maxLyricsChars: number;
+  /** 有最短请求时长时给出，单位为秒。 */
+  minDurationSec?: number;
   /** 一次能生成的时长上限（秒）：请求的 `maxDurationSec` 不能超过它。 */
   maxDurationSec: number;
   /** 不给 `maxDurationSec` 时的预算（秒）。 */

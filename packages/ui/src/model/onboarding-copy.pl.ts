@@ -30,8 +30,7 @@ export const pl: OnboardingMessages = {
     semantic:
       'Znajduje to, co powiedziano i pokazano, według znaczenia: korzystają z niego wyszukiwanie w Space, wybór materiału według tematu, dopasowanie obrazu i pamięć tłumaczeń. Po instalacji istniejące filmy są indeksowane w tle.',
     image: 'Generuje obrazy z jednego zdania — na okładki i ilustracje.',
-    music:
-      'Generuje na tym komputerze muzykę w tle i piosenki na podstawie stylu lub tekstu, gotowe do dodania na ścieżkę muzyczną filmu. Generowanie trwa długo: około kilku minut na 30 sekund.',
+    music: 'Generuje na tym komputerze muzykę w tle i piosenki na podstawie stylu lub tekstu, gotowe do dodania na ścieżkę muzyczną filmu.',
   },
   where: {
     tts: {

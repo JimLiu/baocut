@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { AUDIO_CPP_RELEASE, audioCppAssetKey, audioCppServerBackend, parseAudioCppVersion } from './audio-cpp-engine.ts';
 
-/** 内置的 audio.cpp 引擎（架构设计 §6.3）：发布包的选择与 `--version` 的解析。 */
+/** 内置的 audio.cpp 引擎（架构设计 §6.3）：构建的选择与 `--version` 的解析。 */
 describe('audio.cpp 引擎', () => {
-  it('Windows 的 CPU 安装包取 CPU 构建，其余变体与 macOS 取默认的包；上游没有的平台没有包', () => {
+  it('CPU、CUDA 与 Vulkan 安装包选择正确的引擎后端，未登记的平台不构建', () => {
     expect(audioCppAssetKey('win32', 'x64', 'cpu')).toBe('win32-x64-cpu');
     expect(audioCppAssetKey('win32', 'x64', 'cuda')).toBe('win32-x64');
     expect(audioCppAssetKey('win32', 'x64', 'vulkan')).toBe('win32-x64');
     expect(audioCppAssetKey('darwin', 'arm64', 'cpu')).toBe('darwin-arm64');
-    expect(AUDIO_CPP_RELEASE.assets[audioCppAssetKey('linux', 'arm64', null)]).toBeUndefined();
+    const targets = AUDIO_CPP_RELEASE.targets;
+    expect(targets[audioCppAssetKey('linux', 'arm64', null)]).toBeUndefined();
+    expect(targets[audioCppAssetKey('win32', 'x64', 'cuda')]).toBe('vulkan');
+    expect(targets[audioCppAssetKey('win32', 'x64', 'cpu')]).toBe('cpu');
+    expect(targets[audioCppAssetKey('darwin', 'arm64')]).toBe('metal');
+    expect(targets[audioCppAssetKey('darwin', 'x64')]).toBe('cpu');
   });
 
   it('版本取第一行；自己构建没给版本时是 dev', () => {

@@ -5,9 +5,11 @@ import { toolJob } from './tools-test-fixtures.ts';
 import {
   BLANK_MUSIC,
   clampDuration,
+  isAceMusic,
   soundtrackFor,
   etaText,
   maxOf,
+  musicAdapterWarning,
   musicAgainDraft,
   musicFileName,
   musicModelOptions,
@@ -74,7 +76,71 @@ function option(info: MusicModelInfo = yue(), patch: Partial<MusicOption> = {}):
   };
 }
 
+function ace(): MusicModelInfo {
+  return yue({
+    modelId: 'ace-music-v1-flash@audio-cpp-q8',
+    label: 'ACE Music V1 Flash',
+    maxStyleChars: 1024,
+    maxLyricsChars: 3051,
+    maxDurationSec: 600,
+    defaultDurationSec: 30,
+    local: {
+      ...yue().local!,
+      family: 'ace_music',
+      sampleRate: 48000,
+      planning: { options: ['off', 'full'], default: 'off' },
+      steps: { min: 1, max: 50, step: 1, default: 15 },
+      slow: false,
+      license: { name: 'Community License', url: 'https://example.test/license', commercialUse: null, summary: 'conditional' },
+    },
+  });
+}
+
 const draft = (patch: Partial<MusicDraft> = {}): MusicDraft => ({ ...BLANK_MUSIC, model: 'local/yue2-3b@audio-cpp-q8', style: 'lo-fi', ...patch });
+
+describe('ACE Music V1 Flash', () => {
+  it('uses one duration with no token budget, stale YuE2 limit, lyrics or default step override', () => {
+    const current = option(ace());
+    const d = draft({ targetDurationSec: 600, maxDurationSec: 120, lyrics: 'hidden' });
+    expect(musicProblems(d, current)).toEqual([]);
+    expect(musicStatus(d, current, false)).toEqual({ text: '600 秒', bad: false });
+    expect(planningsOf(ace())).toEqual(['full', 'off']);
+    expect(musicRequest(d, current)).toEqual({
+      mode: 'instrumental', style: 'lo-fi', planning: 'off', provider: 'local', model: current.modelId, targetDurationSec: 600, maxDurationSec: 600,
+    });
+    expect(musicProblems({ ...d, targetDurationSec: 601 }, current)).toHaveLength(1);
+    expect(musicProblems({ ...d, style: '🎵'.repeat(1025) }, current)).toHaveLength(1);
+    expect(musicProblems({ ...d, mode: 'song', lyrics: 'a'.repeat(3052) }, current)).toHaveLength(1);
+  });
+
+  it('restores a video length when switching from a shorter model and keeps full planning and lyrics', () => {
+    const d = draft({ targetDurationSec: 300, maxDurationSec: 300, mode: 'song', lyrics: 'Sing', planning: 'full' });
+    const changes = switchMusicModel(d, option(ace()), 480);
+    expect(changes).toMatchObject({ targetDurationSec: 480, maxDurationSec: null, planning: 'full' });
+    expect(musicRequest({ ...d, ...changes }, option(ace()), 'vid_1')).toMatchObject({ maxDurationSec: 480, lyrics: 'Sing', planning: 'full', videoId: 'vid_1' });
+    expect(switchMusicModel({ ...d, ...changes }, option(), 480)).toMatchObject({ targetDurationSec: 300, maxDurationSec: null });
+  });
+
+  it('keeps direct quick tests and credits catalog jobs after removal', () => {
+    const model = ace();
+    expect(quickRequest({ style: 'lofi', mode: 'instrumental' }, model.modelId, model)).toMatchObject({
+      model: model.modelId, planning: 'off', steps: 8, targetDurationSec: 10, maxDurationSec: 10,
+    });
+    expect(isAceMusic(model)).toBe(true);
+    expect(isAceMusic(null, 'ace-music-v1-flash-q4-0@audio-cpp')).toBe(true);
+    expect(isAceMusic(yue())).toBe(false);
+    const job = musicJob({ modelId: model.modelId, generation: { ...musicJob().generation!, planning: 'off', maxDurationSec: 30 } as never });
+    expect(musicAgainDraft(job)).toMatchObject({ maxDurationSec: null, planning: 'off' });
+  });
+});
+
+it('shows the missing adapter warning only while it is relevant', () => {
+  const component = { component: 'instrumental', repo: 'audio-cpp/music', revision: 'r', state: 'missing' as const, bytes: null, sharedWith: [], optional: true };
+  expect(musicAdapterWarning('instrumental', { components: [component] })).toContain('可能仍带人声');
+  expect(musicAdapterWarning('song', { components: [component] })).toBeNull();
+  expect(musicAdapterWarning('instrumental', { components: [{ ...component, state: 'installed' }] })).toBeNull();
+  expect(musicAdapterWarning('instrumental', { components: [] })).toBeNull();
+});
 
 describe('请求与 GenerateMusicRequest 同名', () => {
   it('纯音乐不带歌词、种子留空不带、上限比目标多两成', () => {
@@ -238,10 +304,10 @@ describe('模型菜单', () => {
       generateMusic: {
         default: null,
         effective: null,
-        providers: [{ providerId: 'local', kind: 'local', label: 'This computer', connected: true, available: true, models: [yue()] } as never],
+        providers: [{ providerId: 'local', kind: 'local', label: 'This computer', connected: true, available: true, models: [yue(), ace()] } as never],
       },
     };
-    expect(musicModelOptions(view).map((o) => o.key)).toEqual(['local/yue2-3b@audio-cpp-q8']);
+    expect(musicModelOptions(view).map((o) => o.key)).toEqual(['local/yue2-3b@audio-cpp-q8', 'local/ace-music-v1-flash@audio-cpp-q8']);
   });
 });
 // i18n-ignore-end

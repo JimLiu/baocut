@@ -83,6 +83,9 @@ test('地址按来源拼：模型仓库按 HF 路径，发布页镜像按「基�
   const st = S.addMirror(S.blank(), 'releases', {base: 'https://gh.example/dl'}).st;
   assert.equal(S.partUrl(S.active(S.blank(), 'models').src, PARTS[0]), 'https://huggingface.co/litert-community/embeddinggemma-2-740m-litert-lm');
   assert.equal(S.partUrl(S.list(st, 'models')[1], PARTS[0]), 'https://www.modelscope.cn/models/litert-community/embeddinggemma-2-740m-litert-lm');
+  for (const repo of ['ggerganov/whisper.cpp', 'audio-cpp/ACE-Music-V1-Flash-GGUF']) {
+    assert.equal(S.partUrl(S.list(st, 'models')[1], {repo}), `https://huggingface.co/${repo}`);
+  }
   assert.equal(S.partUrl(S.active(S.blank(), 'releases').src, PARTS[1]), 'https://github.com/google-ai-edge/LiteRT-LM/releases');
   assert.equal(S.partUrl(S.active(st, 'releases').src, PARTS[1]), 'https://gh.example/dl/LiteRT-LM/0.8.0');
 });

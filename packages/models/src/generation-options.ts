@@ -409,8 +409,13 @@ export function musicParameters(choice: ModelChoice<'generateMusic'>, request: G
   } else if (request.lyrics !== undefined) {
     throw new RpcError('invalid-request', M.lyricsNotInstrumental(), where);
   }
-  const duration = (value: number | undefined): number | null => {
+  const duration = (key: 'targetDurationSec' | 'maxDurationSec'): number | null => {
+    const value = request[key];
     if (value === undefined) return null;
+    if (model.minDurationSec !== undefined && value < model.minDurationSec) {
+      const range = { min: model.minDurationSec, max: model.maxDurationSec };
+      throw new RpcError('invalid-request', M.knobRange({ key, ...range }), { ...where, [key]: range });
+    }
     if (!(Number.isFinite(value) && value > 0 && value <= model.maxDurationSec)) {
       throw new RpcError('invalid-request', M.durationRange({ modelId: choice.modelId, max: model.maxDurationSec }), {
         ...where,
@@ -419,8 +424,8 @@ export function musicParameters(choice: ModelChoice<'generateMusic'>, request: G
     }
     return value;
   };
-  const targetDurationSec = duration(request.targetDurationSec);
-  const maxDurationSec = duration(request.maxDurationSec) ?? targetDurationSec ?? model.defaultDurationSec;
+  const targetDurationSec = duration('targetDurationSec');
+  const maxDurationSec = duration('maxDurationSec') ?? targetDurationSec ?? model.defaultDurationSec;
   if (targetDurationSec !== null && targetDurationSec > maxDurationSec) throw new RpcError('invalid-request', M.targetOverMax(), where);
   const planningOptions = model.local?.planning.options ?? ['off'];
   const planning = request.planning ?? model.local?.planning.default ?? 'off';

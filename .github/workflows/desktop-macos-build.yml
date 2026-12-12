@@ -73,6 +73,9 @@ jobs:
       - name: Install dependencies
         if: inputs.mode != 'validate'
         run: npm ci
+      - name: Build and check audio.cpp with Metal
+        if: inputs.mode != 'validate'
+        run: npm run build:audiocpp
       - name: Build, sign, notarize and verify the App and DMG
         if: inputs.mode != 'validate'
         env:

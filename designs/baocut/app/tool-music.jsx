@@ -98,12 +98,12 @@
       musicBed: {name: entry.name, file: entry.file, pieceSec: dur, layout}});
     return {summary: M.loopSummary(layout, total), already: false, undo: () => R.patchMovie(app, movieId, before)};
   }
-  function enqueue(app, f, saveDir, model, movie) {
+  function enqueue(app, f, saveDir, model, movie, warning) {
     jobs.seq += 1;
     const form = Object.assign({}, f, {maxDurationSec: M.maxOf(f)});
     /* params：这次的表单与来处，任务详情「再做一次」把它填回这一页 */
     const params = Object.assign({}, form, movie ? {movie: movie.id, movieTitle: movie.title, movieDuration: movie.duration} : {});
-    const rec = {id: jobs.seq, name: M.nameFor(form, jobs.seq), form, modelName: model ? model.label : form.model, status: 'queued', pct: 0, saveDir, params,
+    const rec = {id: jobs.seq, name: M.nameFor(form, jobs.seq), form, modelName: model ? model.label : form.model, status: 'queued', pct: 0, saveDir, params, warning,
       movie: movie ? movie.id : null, movieTitle: movie ? movie.title : null, movieDuration: movie ? movie.duration : null, request: M.request(form)};
     jobs.list = [rec].concat(jobs.list);
     emit();
@@ -138,6 +138,9 @@
   }
 
   /* ---------- 右栏：一条生成记录 ---------- */
+  function AceCredit() {
+    return <RSP.Link href="https://acemusic.ai" target="_blank" rel="noopener noreferrer">ACE Music</RSP.Link>;
+  }
   function RecordCard({r, onReuse}) {
     const app = useApp();
     const [pop, setPop] = useState(false);
@@ -165,12 +168,14 @@
         </div>
         <p className="ttsrec__text">{r.form.style}{r.form.mode === 'song' && r.form.lyrics ? ` — ${r.form.lyrics.split('\n')[0]}…` : ''}</p>
         <span className="t-detail-xs">{M.recordMeta(r)}{r.movieTitle ? ` · 配给「${r.movieTitle}」` : ''}</span>
+        {M.isAce(r.form.model) ? <AceCredit /> : <span className="t-detail-xs">仅限非商业用途</span>}
+        {r.warning ? <span className="t-detail-xs ttsw__err">{r.warning}</span> : null}
         {r.bed ? <span className="t-detail-xs">已加进音乐轨 · {r.bed}</span> : null}
 
         {r.status === 'running' ? (
           <div className="ttsrec__busy">
             <div className="row">
-              <span className="t-detail-xs grow">{M.phase(r.pct, r.form)} · {r.pct}% · {M.etaText(r.form.targetDurationSec, {planning: r.form.planning})}</span>
+              <span className="t-detail-xs grow">{M.phase(r.pct, r.form)} · {r.pct}%{M.isAce(r.form.model) ? null : ' · ' + M.etaText(r.form.targetDurationSec, {planning: r.form.planning})}</span>
               <Btn variant="quiet" size="s" onClick={() => cancelRec(app, r)}>取消</Btn>
             </div>
             <Progress value={r.pct} thin />
@@ -229,7 +234,11 @@
     window.BC_TOOL_FRAME.useToolPreset('music', (p) => {
       if (!p.params) return;
       const {movie: mid, movieTitle, movieDuration, ...rest} = p.params;
-      setF((cur) => Object.assign({}, cur, rest, models.some((m) => m.id === rest.model) ? {} : {model: cur.model}));
+      setF((cur) => {
+        const model = models.some((m) => m.id === rest.model) ? rest.model : cur.model;
+        const target = mid && !rest.model ? {targetDurationSec: M.clampDuration(movieDuration, M.limitOf(model)), maxDurationSec: null} : {};
+        return Object.assign({}, cur, rest, target, {model});
+      });
       const proj = mid ? app.projById(mid) || {} : null;
       setMovie(mid ? {id: mid, title: movieTitle || proj.title || '视频', duration: Number(movieDuration || proj.duration) || null} : null);
     });
@@ -240,19 +249,26 @@
     const model = models.find((m) => m.id === f.model) || null;
     const bad = M.validate(f) || window.BC_TOOL_FRAME.modelReason(models, f.model, '用哪个音乐模型');
     const busy = list.filter((r) => r.status === 'running' || r.status === 'queued').length;
-    const eta = M.etaText(f.targetDurationSec, {planning: f.planning});
+    const ace = M.isAce(f.model);
+    const limit = M.limitOf(f.model);
+    const row = D.setModels.find((m) => m.id === f.model);
+    const LM = window.BC_LOCALMODELS;
+    const on = LM.withStore(LM.initial(D.setModels, D.setComponents), D.setModels, app.modelInstalled, app.modelEnd);
+    const warning = M.adapterWarning(row, f.mode, on);
+    const eta = ace ? null : M.etaText(f.targetDurationSec, {planning: f.planning});
 
     const generate = () => {
       setTried(true);
       if (bad) { app.toast(bad); return; }
-      enqueue(app, f, save.dir, model, movie);
+      enqueue(app, f, save.dir, model, movie, warning);
       if (movie) setMovie(null);
     };
     const again = (r) => { setF(Object.assign(M.blank(), r.form, {model: models.some((m) => m.id === r.form.model) ? r.form.model : M.preferred(models, dflt), seed: ''})); app.toast('已带回这一版的风格与设置 · 种子留空重新随机'); window.scrollTo({top: 0, behavior: 'smooth'}); };
 
     const bar = (
       <>
-        <span className={cx('t-detail pagenav__note', tried && bad && 'ttsw__err')}>{tried && bad ? bad : `${M.tokens(M.maxOf(f))} 个语义 token · ${eta}`}</span>
+        {ace ? <AceCredit /> : null}
+        <span className={cx('t-detail pagenav__note', tried && bad && 'ttsw__err')}>{tried && bad ? bad : ace ? `目标 ${f.targetDurationSec} 秒` : `${M.tokens(M.maxOf(f))} 个语义 token · ${eta}`}</span>
         <span className="t-detail-xs t-mono pagenav__hint">⌘↵</span>
         <Btn variant="accent" icon="music" disabled={!model || !model.ok} onClick={generate}>生成音乐</Btn>
       </>
@@ -265,8 +281,8 @@
             {movie ? (
               <div className="aicard">
                 <b>给「{movie.title}」配乐</b>
-                {M.soundtrackFor(movie.duration).loop ? (
-                  <span>{M.soundtrackFor(movie.duration).note}做好后直接加进它的音乐轨，接缝交叉淡化；也会留在 Space 里。</span>
+                {M.soundtrackFor(movie.duration, limit).loop ? (
+                  <span>{M.soundtrackFor(movie.duration, limit).note}做好后直接加进它的音乐轨，接缝交叉淡化；也会留在 Space 里。</span>
                 ) : (
                   <span>时长按这部视频预填成 {f.targetDurationSec} 秒；做好后直接加进它的音乐轨，也会留在 Space 里。</span>
                 )}
@@ -276,10 +292,10 @@
 
             <Section title="形式">
               <Segmented items={M.MODES.map((x) => ({k: x.k, label: x.label, tip: x.desc}))} value={f.mode} onChange={(k) => { set({mode: k}); if (k === 'song') setLyricsOpen(true); }} />
-              <span className="t-detail-xs">{M.modeOf(f.mode).desc}。</span>
+              {warning ? <span className="t-detail-xs ttsw__err">{warning}</span> : <span className="t-detail-xs">{M.modeOf(f.mode).desc}。</span>}
             </Section>
 
-            <Section title="风格" aside={<span className="t-detail-xs">给模型的是英文描述，写清曲风、乐器、节奏与情绪</span>}>
+            <Section title="风格" aside={<span className="t-detail-xs">写清曲风、乐器、节奏与情绪</span>}>
               <Field area rows={3} value={f.style} aria-label="风格描述" placeholder="例如：calm solo piano, slow tempo, soft, cinematic" onChange={(ev) => set({style: ev.target.value})} />
               <div className="ttsw__chips">
                 {M.STYLES.map((s) => <Chip key={s.k} pill on={f.style === s.style} onClick={() => set({style: s.style})}>{s.label}</Chip>)}
@@ -296,28 +312,31 @@
             <Section title="时长" aside={<span className="t-detail-xs">{eta}</span>}>
               <div className="ttsw__row">
                 <span className="ttsw__lab">目标</span>
-                <Slider className="grow" value={Number(f.targetDurationSec)} min={M.DURATION.min} max={M.DURATION.max} step={M.DURATION.step} label="目标时长"
+                <Slider className="grow" value={Number(f.targetDurationSec)} min={M.DURATION.min} max={limit} step={M.DURATION.step} label="目标时长"
                   onChange={(v) => set({targetDurationSec: v, maxDurationSec: f.maxDurationSec && f.maxDurationSec < v ? null : f.maxDurationSec})} />
                 <span className="t-mono t-detail" style={{width: 56, textAlign: 'right'}}>{f.targetDurationSec} 秒</span>
               </div>
+              {ace ? <span className="t-detail-xs">按目标时长生成，音乐可能提前结束。</span> : <>
               <div className="ttsw__row">
                 <span className="ttsw__lab">上限</span>
-                <Slider className="grow" value={M.maxOf(f)} min={Number(f.targetDurationSec)} max={M.DURATION.max} step={M.DURATION.step} label="时长上限"
+                <Slider className="grow" value={M.maxOf(f)} min={Number(f.targetDurationSec)} max={M.DURATION.max} step={1} label="时长上限"
                   onChange={(v) => set({maxDurationSec: v})} />
                 <span className="t-mono t-detail" style={{width: 56, textAlign: 'right'}}>{M.maxOf(f)} 秒</span>
                 {f.maxDurationSec ? <BCAction className="viewall" onClick={() => set({maxDurationSec: null})}>跟着目标</BCAction> : null}
               </div>
               <span className="t-detail-xs">目标只是给模型的创作意图，不保证精确；写到上限就停，结尾可能收得急。上限决定预算：{M.tokens(M.maxOf(f))} 个语义 token（每秒 {M.TOKENS_PER_SEC} 个）。</span>
+              </>}
             </Section>
 
             <Section title="规划">
               <div className="ttsw__chips">
-                {M.PLANNINGS.map((p) => <Chip key={p.k} pill on={f.planning === p.k} title={p.desc} onClick={() => set({planning: p.k})}>{p.label}</Chip>)}
+                {M.plannings(f.model).map((p) => <Chip key={p.k} pill on={f.planning === p.k} title={p.desc} onClick={() => set({planning: p.k})}>{p.label}</Chip>)}
               </div>
               <span className="t-detail-xs">{M.planningOf(f.planning).desc}。</span>
             </Section>
 
-            <window.ToolModelRow label="用哪个音乐模型" models={models} value={f.model} onChange={(id) => set({model: id})} settings={{r: 'settings', sec: 'music'}}>
+            <window.ToolModelRow localOnly label="用哪个音乐模型" models={models} value={f.model} onChange={(id) => set(M.switchModel(f, id, movie?.duration))} settings={{r: 'settings', sec: 'music'}}>
+              {row?.license ? <span className="t-detail-xs"><RSP.Link href={row.license.url} target="_blank" rel="noopener noreferrer">{row.license.name}</RSP.Link> · {row.license.summary}</span> : null}
               <div className="ttsw__row">
                 <span className="ttsw__lab">种子</span>
                 <Field size="s" style={{width: 140}} value={f.seed} placeholder="留空随机" inputMode="numeric" onChange={(ev) => set({seed: ev.target.value.replace(/[^\d]/g, '')})} />
@@ -337,10 +356,10 @@
             </div>
             {list.filter((r) => r.status !== 'canceled').length
               ? list.filter((r) => r.status !== 'canceled').map((r) => <RecordCard key={r.id} r={r} onReuse={again} />)
-              : <Empty icon="music" title="还没有生成过">写一句风格、选好模型，按「生成音乐」。一段 30 秒的音乐在本机要几分钟，可以先去做别的。</Empty>}
+              : <Empty icon="music" title="还没有生成过">写一句风格、选好模型，按「生成音乐」。</Empty>}
             <div className="t-detail-xs ttsw__sidefoot">
               生成的 WAV 保存在保存位置，也显示在 Space 的「音频」中；「加到视频」把它铺上一部视频的音乐轨。全程在这台电脑上运行，不联网。
-              YuE2 权重只许非商业用途。交互演示里播放的是示例音频。
+              交互演示里播放的是示例音频。
             </div>
           </aside>
         </div>

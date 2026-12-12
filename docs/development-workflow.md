@@ -59,7 +59,7 @@ summary 写清动作、对象及关键结果，不使用 `update`、`fix some is
 
 命令默认从仓库根运行，`<受影响 crate>`、`<测试文件>` 替换为实际名称或路径。
 
-源码开发的系统依赖与平台安装步骤见[英文 README](../README.md#run-from-source)／[中文 README](../README.zh-Hans.md#从源码运行)。`npm run doctor` 只检查环境，缺少必需工具时返回非零；`npm run setup` 检查并构建原生 Worker、取内置的 audio.cpp 引擎（`npm run build:audiocpp`）并构建 WASM。`npm run dev` 自动执行 setup，构建失败时停止启动；无 Rust 的外壳开发使用 `npm run dev:lite`，启动前明确输出能力限制，不将其作为原生功能的验收环境。Node 的推荐版本由根 `.node-version` 固定为 24.22.1 LTS，CI 使用同一版本；兼容范围为 `^22.23.4 || ^24.22.1 || ^26.12.1`，`doctor` 拒绝缺少 2026 年 10 月安全补丁的旧版本与不受支持的大版本。直接执行 TypeScript 源码的 npm scripts 保留显式的 `--experimental-strip-types`。修改这组开发入口时运行 `npm test -- tools/dev-check.test.ts`，并核对正常启动与失败退出路径；跨平台模拟测试不能替代对应操作系统的实际构建。
+源码开发的系统依赖与平台安装步骤见[英文 README](../README.md#run-from-source)／[中文 README](../README.zh-Hans.md#从源码运行)。`npm run doctor` 只检查环境，缺少必需工具时返回非零；`npm run setup` 检查并构建原生 Worker、内置的 audio.cpp 引擎（`npm run build:audiocpp`）并构建 WASM。`npm run dev` 自动执行 setup，构建失败时停止启动；无 Rust 的外壳开发使用 `npm run dev:lite`，启动前明确输出能力限制，不将其作为原生功能的验收环境。Node 的推荐版本由根 `.node-version` 固定为 24.22.1 LTS，CI 使用同一版本；兼容范围为 `^22.23.4 || ^24.22.1 || ^26.12.1`，`doctor` 拒绝缺少 2026 年 10 月安全补丁的旧版本与不受支持的大版本。直接执行 TypeScript 源码的 npm scripts 保留显式的 `--experimental-strip-types`。修改这组开发入口时运行 `npm test -- tools/dev-check.test.ts`，并核对正常启动与失败退出路径；跨平台模拟测试不能替代对应操作系统的实际构建。
 
 | 改动范围 | 检查入口与范围 |
 | --- | --- |
@@ -130,7 +130,7 @@ summary 写清动作、对象及关键结果，不使用 `update`、`fix some is
 
 - 依赖变化使用对应包管理器更新并提交 lockfile，不手工编辑。根 npm workspace 对应 `package-lock.json`，Cargo workspace 对应 `Cargo.lock`；独立目录（如原型）维护自己的 lockfile。
 - 构建产物按[仓库约定](repo-conventions.md#2-放置规则)处理；原型中需要入库的生成物按[局部协议](../designs/baocut/AGENTS.md#验证)重建并提交，不手改。已有历史生成物不在无关任务中顺手暂存。
-- 内置的 audio.cpp 引擎（本地语音合成与音乐）不从源码构建：`npm run build:audiocpp` 按 `packages/models/src/audio-cpp-engine.ts` 的登记把上游预编译包下载、核对后解开到 Cargo 产物目录的 `audiocpp/`，打包脚本取目标平台的同一版本。升级版本时同步登记的大小与 sha256、`THIRD_PARTY_NOTICES.md` 的 audio.cpp 一节与 `packages/models/licenses/audio.cpp.txt`，取到新引擎后用 `npm run build:audiocpp-catalog` 重新生成可添加的模型目录，并同步原型的 `designs/baocut/app/model-audiocpp-catalog.js`；新的专用 target 目录要重新取一次。
+- 内置的 audio.cpp 引擎由 `npm run build:audiocpp` 与打包脚本共用同一份构建。上游 v0.9.8 未包含 ACE Music，改为从 `packages/models/src/audio-cpp-engine.ts` 登记的固定提交下载源码归档，核对大小与 SHA-256 后用 CMake 构建。开发时放进 Cargo 产物目录的 `audiocpp/`，源码归档与按目标和后端分开的构建缓存放在 `audiocpp-download/`。构建后验证 CLI、常驻服务的版本与后端，以及 CLI 的模型族，失败时停止，不退回旧引擎。升级版本时同步登记的提交、大小与 SHA-256、`THIRD_PARTY_NOTICES.md` 的 audio.cpp 一节与 `packages/models/licenses/audio.cpp.txt`，取到新引擎后用 `npm run build:audiocpp-catalog` 重新生成可添加的模型目录，并同步原型的 `designs/baocut/app/model-audiocpp-catalog.js`；新的专用 target 目录要重新取一次。
 - Windows x64 的 LiteRT-LM C 库（本机语义检索）上游没有发布，由 BaoCut 从上游源码构建，压缩包提交在 `packages/models/vendor/litertlm-runtime/`：`npm run build:litertlm-runtime` 按 `packages/models/src/embedding-bundles.ts` 的登记核对后解开到 Cargo 产物目录的 `litertlm-runtime/`，打包脚本放进安装包的 `resources/bin/litertlm-runtime/`。升级 LiteRT-LM 或重编时按那里的 README 重建，同步登记的大小与 sha256、`THIRD_PARTY_NOTICES.md` 的 LiteRT-LM 一节与 `packages/models/licenses/litert-lm.txt`，并在 Windows 上跑参考向量回归。
 - 开发态自动定位原生程序时，保持 Cargo 产物目录的查找优先级，在第一个有该程序的目录中选 `release` / `debug` 修改时间较新的文件；时间相同取 `release`，避免旧 release 遮住刚构建的 debug。显式程序路径、`BAOCUT_BIN_DIR` 与打包资源仍优先；已驻留的 Worker 要卸载或重启应用后才会换程序。
 - `apps/desktop/out` 也是正在运行的应用读的文件：`npm start`（`electron-vite preview`）启动后按需从这里读渲染进程的 chunk，预览的渲染内核（`out/renderer/assets/preview-*.js`）到第一次打开编辑器才载入。`npm run build` 与会先构建的 `check:*`、`bench:*`、`package:*` 清空并重写 `out/`，哈希变了的旧 chunk 随之消失；已经开着的应用之后打开编辑器，预览报「预览渲染模块没有载入：Failed to fetch dynamically imported module」，用渲染内核画的缩略图也一样，只能重启。因此：

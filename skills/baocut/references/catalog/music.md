@@ -23,13 +23,13 @@ description: 配乐与音效的机制：配乐从哪来、本机音乐生成怎�
 | 用户没要配乐，所在任务的计划也没要 | 不加；剪口播与旁白片交付时可以提一句能加 |
 | 用户给了音乐（本机文件、Space 里的音频、视频里已有的素材） | 用用户的，不另生成；来源与授权写进报告 |
 | 本机能生成（{{tool:models_capabilities}} 的 `generateMusic` 有可用模型） | 按下文生成纯音乐 |
-| 还不能生成（本机服务报 `not-installed`：模型包没下载；或引擎不在这台机器上） | BaoCut 能在本机生成，只差下载：照 [models](models.md) 告诉用户要装什么、多大、什么许可，同意了才装，不说本机没有音乐模型；不装就问用户有没有音乐，或者不加配乐，交付时说明 |
+| 还不能生成（本机服务报 `not-installed`，模型包没下载） | BaoCut 能在本机生成，只差下载：照 [models](models.md) 告诉用户要装什么、多大、什么许可，同意了才装，不说本机没有音乐模型；不装就问用户有没有音乐，或者不加配乐，交付时说明 |
 
 - 用户要配乐又没给音乐，或计划里已经定了要单独配乐（如 {{skill:video-production}}），直接生成，不再另问；用户没要时只提议，不主动花十几分钟生成。
 - 不到网上找音乐，不用来路不明、没有授权的音乐。
 - 素材原声里有要保留的音乐、环境声或动作声：保留，配乐叠在另一条轨上；只在确实冲突的那一段压低原声，不删、不替换整条原声。
 
-**能力与许可**：{{tool:models_capabilities}}（能力 `generateMusic`）看可用的模型、单段上限 `maxDurationSec`、默认时长 `defaultDurationSec`、编排选项 `local.planning.options`、风格与歌词的字数上限（`maxStyleChars`、`maxLyricsChars`）和许可。目前唯一的模型 YuE2 是 CC-BY-NC-4.0，只许非商业用途：用户说要商用（广告、带货、客户项目）时动手前先告诉用户，由用户决定。
+**能力与许可**：{{tool:models_capabilities}}（能力 `generateMusic`）看可用的模型、单段上限 `maxDurationSec`、默认时长 `defaultDurationSec`、编排选项 `local.planning.options`、风格与歌词的字数上限（`maxStyleChars`、`maxLyricsChars`）和许可。YuE2 仅限非商业用途。ACE Music 的社区许可有署名、使用限制和商用条件，下载或运行前确认用户同意。各包与许可见 [models](models.md)。
 
 **读视频**：{{tool:videos_inspect}} 看总时长、人声与旁白在哪几条轨、已有哪些音频轨，确定配整片还是一段。
 
@@ -42,9 +42,9 @@ description: 配乐与音效的机制：配乐从哪来、本机音乐生成怎�
 {{tool:music}}（本机服务，带 {{arg:provider}} `local` 与 {{arg:model}}）：
 
 - {{arg:mode}}：配在人声或旁白下面的一律 `instrumental`，带人声的歌会和说话的人抢。用户明确要一首歌时才用 `song`，并且必须给 {{arg:lyrics}}；歌词支持哪些语言上游没有逐个核对过（`lyricLanguages` 为 `unverified`），先告诉用户。
-- {{arg:targetDurationSec}}：要配的长度（配整片就是成片时长）向上取到 5 秒。它是创作意图，不保证精确。
-- {{arg:maxDurationSec}}：生成预算，比目标多留约两成，不超过模型上限。音乐宁长勿短，多出来的在时间线上剪掉（怎么剪见下文「倒推着放」）。比上限长的见下文「铺满长视频」。
-- {{arg:planning}}：不给时用模型的默认（YuE2 是 `melody`）；`full` 更慢，只在要清楚起承转合的长段落用。
+- {{arg:targetDurationSec}} 给要配的时长，{{arg:maxDurationSec}} 给预算，不能短于目标或超过模型上限。ACE Music 按目标秒数生成，没给目标时取预算，可能提前结束，正常达到预算不报截断。YuE2 按预算限制长度，可比目标多留约两成，生成后在时间线上裁剪。
+- {{arg:planning}} 不给时用模型默认值。ACE Music 默认 `off`，可选 `full`。YuE2 默认 `melody`，带适配器的纯音乐会自动将 `melody` 转为 `full`。
+- YuE2 纯音乐先用 {{tool:models_list}} 检查 `instrumental` 组件，缺失时按 [models](models.md) 补齐。风格里写 `no vocals` 不能代替适配器。
 - {{arg:seed}}：记下来。不满意时换 seed 或改风格重生成，一次只改一样，才知道是哪一处起的作用。
 - {{arg:video}}：给。结果导入为那个视频的候选素材，不自动放上时间线。
 
@@ -148,7 +148,8 @@ description: 配乐与音效的机制：配乐从哪来、本机音乐生成怎�
 - {{tool:assets_sfx}}：回执另有 `assetId`、`itemId`（没放上时间线为 null）与 `durationSeconds`。
 - {{tool:assets_analyze}}：`file` 是整份结果的路径；结果里的 `onsets` 只列前 120 条，`onsetCount` 是总数；`accents` 只列前 60 条，`accentCount` 是总数；给了 {{arg:cues}} 时 `sync.misses` 只列前 60 个没对上的，全部在文件的 `sync.cues` 里；给了 {{arg:sheet}} 时 `sheet` 是 PNG 的路径。
 - 实际时长看素材的媒体事实（{{tool:videos_inspect}} 的素材时长），不按 targetDurationSec 算；短于要配的长度时按上文循环或重生成，不变速拉长。
-- `warnings` 里有 `output-truncated`：生成到了时长预算，结尾可能收得急。在时间线上截在前一个乐句并淡出，或加大 maxDurationSec 重生成（不超过上限），重生成的完整结尾可以倒推着放。
+- `warnings` 有 `instrumental-adapter-missing` 时，可能混入人声。先试听，必要时补齐适配器并重新生成。
+- YuE2 的 `warnings` 里有 `output-truncated`：生成到了时长预算，结尾可能收得急。在时间线上截在前一个乐句并淡出，或加大 maxDurationSec 重生成（不超过上限），重生成的完整结尾可以倒推着放。
 
 ## 常见错误码
 
@@ -168,6 +169,6 @@ description: 配乐与音效的机制：配乐从哪来、本机音乐生成怎�
 ## 验收
 
 - 配乐来源写进报告：用户给的（附授权）、本机生成的（模型、风格、seed、实际时长、几段、怎么铺），或为什么没加。
-- 本机生成的配乐写明非商业许可（YuE2 是 CC-BY-NC-4.0）；音效是程序合成的，没有许可限制。
+- 本机生成的配乐注明模型及对应许可。YuE2 是 CC-BY-NC-4.0。用 [ACE Music](https://acemusic.ai) 时按[社区许可](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)署名。
 - 读回 {{tool:videos_inspect}}：配乐在单独的轨上，铺到成片结尾，有淡入；结尾是曲子自己收住的（倒推着放）或有淡出，闪避规则的触发与目标对。
 - 配乐音量与人声的平衡、接缝顺不顺、情绪对不对，属于**要人听的**；你自己听不了时如实写没听过，不把「量过」写成「听过」。

@@ -3026,6 +3026,10 @@
      note: '按风格或歌词生成音乐 · Q8 · audio.cpp 引擎 · 30 秒约几分钟 · CPU 更慢', repo: 'audio-cpp/Yue2-3B-GGUF', uses: ['yue2-instrumental'], backend: 'audio-cpp',
      license: {name: 'CC-BY-NC-4.0', url: 'https://huggingface.co/audio-cpp/Yue2-3B-GGUF/blob/main/model_licenses.md', commercialUse: false,
        summary: '只许非商业用途，须署名；商用要向 M-A-P 另行申请；GGUF 包是它的转换，受同一许可'}},
+    {id: 'ace-music-v1-flash', name: 'ACE Music V1 Flash', cat: 'music', size: 6459, installed: false, platform: 'macos-arm64,windows-x64,linux-x64',
+     note: '纯音乐或带唱的歌 · Q8 · 48 kHz 立体声 · 最长 600 秒', repo: 'audio-cpp/ACE-Music-V1-Flash-GGUF', uses: [], backend: 'audio-cpp',
+     license: {name: 'ACE Music v1 Flash Community License Agreement', url: 'https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE', commercialUse: null,
+       summary: '商用有条件。使用前请阅读并遵守社区许可和可接受使用政策。'}},
   ];
   /* 组件（catalog.rs 的 SharedDependency 与覆盖层）。`installed` 是初始盘上状态：
      Whisper 分词器缺着，让 Whisper large-v3 演示「权重在、组件缺」的半装态。

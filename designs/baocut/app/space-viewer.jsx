@@ -182,6 +182,7 @@
         <R.Header>
           <span className="spv__hd">
             <R.Badge variant="neutral" size="S">{SP.KINDS[it.kind].label}{it.ver ? ` · v${it.ver}` : ''}</R.Badge>
+            {it.toolId === 'music' && window.BC_MUSIC?.isAce(it.params?.model) ? <R.Link href="https://acemusic.ai" target="_blank" rel="noopener noreferrer">ACE Music</R.Link> : null}
             <window.SpaceItemStatus it={it} />
           </span>
         </R.Header>

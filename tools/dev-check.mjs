@@ -24,6 +24,7 @@ export function checkEnvironment({
   add('rustc', probe('rustc', ['--version']), 'Run rustup default stable; then rerun npm run doctor.');
   add('CMake', probe('cmake', ['--version']), 'Install CMake and add its bin directory to PATH (macOS: brew install cmake).');
   if (platform === 'win32') {
+    add('Ninja', probe('ninja', ['--version']), 'Install Ninja (Visual Studio C++ CMake tools for Windows) and add it to PATH.');
     add('MSVC C++ compiler', probe('cl.exe', ['/?']), 'Install Visual Studio with Desktop development with C++ and a Windows SDK; use an x64 Native Tools Command Prompt or Developer PowerShell configured for x64.');
   } else if (platform === 'darwin') {
     add('Apple C++ compiler', probe('xcrun', ['--find', 'clang++']), 'Install Xcode Command Line Tools: xcode-select --install.');

@@ -12,7 +12,7 @@
 //    不直接打 apps/desktop：它的 dependencies 里有工作区的 TypeScript 包与只给渲染进程用的 React，会被原样塞进 asar。
 // 3. 资源按 `src/main/packaged-resources.ts`（主进程启动 Runtime 时用的同一份）放到 `<resources>` 下：bin/（Worker、凭据助手，
 //    CUDA 版另带 NVIDIA 运行库；bin/audiocpp/ 是内置的 audio.cpp 引擎，本地语音合成与音乐共用，由 tools/fetch-audiocpp.ts 按目标平台
-//    从上游发布页取、核对 sha256：Mac 取 Metal 包，Windows 标准版取 CPU 包，CUDA 版与 Vulkan 版取 Vulkan 包）、templates/、stickers/（随包贴纸；动态贴纸只带清单）、skills/（说明书与内置 skill）、model-assets/、web/、
+//    从校验过的固定源码构建：Apple Silicon 用 Metal，Intel Mac 与 Windows 标准版用 CPU，CUDA 版与 Vulkan 版用 Vulkan）、templates/、stickers/（随包贴纸；动态贴纸只带清单）、skills/（说明书与内置 skill）、model-assets/、web/、
 //    open-artifact/。都在 asar 外面，子进程要按路径读。
 // 4. electron-builder 出包。它会把 Electron 的 win32-x64 发行包与 NSIS 工具下到自己的缓存目录（~/Library/Caches/electron-builder 等）。
 // 5. 核对解开的包：resources 里的每一项都在，asar 里有主进程、Runtime 与 editor.wasm。在 Windows 上另由 check-packaged-app.mjs 真跑一遍。
@@ -339,18 +339,19 @@ try {
     if (isMac) runMac('lipo', [file, '-verify_arch', macPlan.intel ? 'x86_64' : 'arm64']);
     cpSync(file, path.join(bin, exe(name)));
   }
-  // 压缩包缓存在 cargo 产物目录的 audiocpp-download/（与 npm run build:audiocpp 共用）；BAOCUT_TOOLS_ENDPOINT 给了时走镜像。
+  // 源码归档和各后端的引擎缓存在 cargo 产物目录的 audiocpp-download/（与 npm run build:audiocpp 共用）；BAOCUT_TOOLS_ENDPOINT 给了时走镜像。
   try {
     await fetchAudioCpp({
       platform: isMac ? 'darwin' : 'win32',
       arch: isMac ? macPlan.electronArch : 'x64',
       variant: isMac ? null : options.variant,
+      prebuilt: path.join(binSource, AUDIO_CPP_TOOL),
       dest: path.join(bin, AUDIO_CPP_TOOL),
       cacheDir: path.join(devTargetDir(), `${AUDIO_CPP_TOOL}-download`),
       mirror: process.env.BAOCUT_TOOLS_ENDPOINT || null,
     });
   } catch (error) {
-    fail(`取 audio.cpp 引擎失败：${error.message}`);
+    fail(`Could not package audio.cpp: ${error.message}`);
   }
   if (isMac) for (const file of AUDIO_CPP_EXECUTABLES) runMac('lipo', [path.join(bin, file), '-verify_arch', macPlan.intel ? 'x86_64' : 'arm64']);
   // Windows 的 LiteRT-LM C 库（本机语义检索）：上游没有发布，用仓库里核对过 sha256 的那份构建，解开到 bin/litertlm-runtime/ 并写清单。

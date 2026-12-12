@@ -89,6 +89,8 @@ npm run package:win:cuda     # CUDA 版：candle 与 Whisper 都走 CUDA（NVIDI
 npm run package:win:vulkan   # Vulkan 版：Whisper 用 Vulkan GPU（candle 仍在 CPU 上），要 Vulkan SDK；尚未实测
 ```
 
+三个版本都要用 CMake 3.20 或更新版本和 Ninja 构建内置的 audio.cpp。标准版用 CPU，CUDA 与 Vulkan 版都用 Vulkan，因此两个 GPU 版本都要安装 Vulkan SDK（含 glslc）。脚本先校验上游源码归档，构建后检查版本、后端与模型族，开发和打包复用同一份缓存。
+
 三个版本的 Model Worker 都带 `backend-litert`（本机语义检索，LiteRT-LM 在 CPU 上）。上游没有 Windows 的 LiteRT-LM C 库，打包脚本把仓库里 BaoCut 自己构建的那份（`packages/models/vendor/litertlm-runtime/`，来源与重建步骤见那里的 README）核对 sha256 后解开到 `resources/bin/litertlm-runtime/` 并写组件清单；开发时 `npm run build:litertlm-runtime`（`npm run setup` 包含）把它放进 cargo 产物目录。
 
 三个版本按用户的显卡选：NVIDIA（Ampere / RTX 30 起）用 CUDA 版；AMD、Intel 显卡（以及不支持 CUDA 13 的旧 NVIDIA 显卡）用 Vulkan 版；都没有用标准版。一个包在运行期自己选 CUDA 或 Vulkan 现在做不到（[架构设计 §14](../../docs/architecture/architecture-design.md#14-待评审事项)「单一 GPU 安装包在运行期自选后端」）。
@@ -116,7 +118,7 @@ Windows 同样启用上述字体与 WASM 共享：Export Worker 用 `external-fo
 
 | `resources/` 下 | 来源 | 交给 Runtime 的变量 |
 | --- | --- | --- |
-| `bin/` | `engine-host`、`export-worker`、`model-worker`、`speech-worker`、`credential-helper` 的 `.exe`；CUDA 版另有 NVIDIA 运行库与说明 | `BAOCUT_BIN_DIR` |
+| `bin/` | `engine-host`、`export-worker`、`model-worker`、`speech-worker`、`credential-helper` 的 `.exe`，以及 `audiocpp/` 的命令行引擎、服务与运行库；CUDA 版另有 NVIDIA 运行库与说明 | `BAOCUT_BIN_DIR` |
 | `templates/` | 仓库根的 `templates/` | `BAOCUT_TEMPLATES_DIR` |
 | `stickers/` | 仓库根的 `stickers/`：元素面板的随包贴纸（SVG 与 Lottie）、来源与许可 | `BAOCUT_STICKERS_DIR` |
 | `skills/` | 仓库根的 `skills/`：说明书 `baocut/` 与它下面的内置 skill `baocut/built-in-skills/` | `BAOCUT_AGENT_SKILLS_DIR`（`skills/`）、`BAOCUT_SKILLS_DIR`（`skills/baocut/built-in-skills/`） |
@@ -149,7 +151,7 @@ gh workflow run desktop-windows-publish.yml --ref main \
 
 Windows 安装包尚无 Authenticode 签名。当前 Worker 链接 `MSVCP140.dll`、`VCRUNTIME140.dll` 与 `VCRUNTIME140_1.dll`，LiteRT-LM 的 `litert-lm.dll` 另要 `VCRUNTIME140_THREADS.dll`（同属当前的 VC++ v14 运行库），安装器和 ZIP 尚未随附这些运行库；用户需先安装 [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)。Hosted runner 已装运行库，因此其自检不能证明全新系统无需此依赖。流水线中的启动、安装、同版覆盖升级、卸载与 ZIP 自检不替代真实 CUDA / Vulkan 硬件上的推理；没有通过 native job 的变体不得发布。验证发布门本身可运行 `node --test apps/desktop/tools/windows-release.test.mjs` 和 `actionlint .github/workflows/desktop-windows-publish.yml`。
 
-**没有 Windows 机器时**：在 GitHub Actions 手动触发 `desktop-windows` 工作流（`.github/workflows/desktop-windows.yml`），它出各变体的包，对解开的包、zip 与静默安装后的目录各跑一遍自检，核对安装目录里有 `Uninstall BaoCut.exe`、按更新的参数（`/S --updated`）在装好的上面再装一遍，再上传安装包、zip 与发布报告。macOS 上可以交叉编译 Worker（`cargo build --release --target x86_64-pc-windows-gnu ...`，要 mingw-w64），再用 `node apps/desktop/tools/package-desktop.mjs --target x86_64-pc-windows-gnu --bin-dir <产物目录> --targets zip --out <仓库外的目录>` 出 zip 核对结构；NSIS 的 `makensis` 是 x86_64 程序，Apple 芯片上要 Rosetta。这样出的包不能代替 Windows 上的自检。
+**没有 Windows 机器时**：在 GitHub Actions 手动触发 `desktop-windows` 工作流（`.github/workflows/desktop-windows.yml`），它出各变体的包，对解开的包、zip 与静默安装后的目录各跑一遍自检，核对安装目录里有 `Uninstall BaoCut.exe`、按更新的参数（`/S --updated`）在装好的上面再装一遍，再上传安装包、zip 与发布报告。在 macOS 上核对 Windows 包结构时，先在 Windows 用 `npm run build:audiocpp -- --variant cpu` 构建，将 Cargo 产物目录的 `audiocpp/` 连同 `.release.json` 复制到 `--bin-dir` 指定目录下。macOS 上可以交叉编译 Worker（`cargo build --release --target x86_64-pc-windows-gnu ...`，要 mingw-w64），再用 `node apps/desktop/tools/package-desktop.mjs --target x86_64-pc-windows-gnu --bin-dir <产物目录> --targets zip --out <仓库外的目录>` 出 zip 核对结构；NSIS 的 `makensis` 是 x86_64 程序，Apple 芯片上要 Rosetta。这样出的包不能代替 Windows 上的自检。
 
 **现状与限制**（详见[架构设计 §14](../../docs/architecture/architecture-design.md#14-待评审事项)）：
 

@@ -42,6 +42,8 @@ import { M as SEMANTIC } from '../../model/semantic-copy.ts';
 import type { EntryIndexState } from '../../model/space-index.ts';
 import { MADE_SHOWN } from '../../model/shorts-result.ts';
 import { formatBytes, isPlayable, KIND_LABEL, measureText, SPACE_STATUS, statusText } from '../../model/space.ts';
+import { isAceMusic } from '../../model/tools-music.ts';
+import { AceMusicCredit } from '../ace-music-credit.tsx';
 import { FilePreview } from '../file-preview.tsx';
 import { SemanticNote } from '../semantic-note.tsx';
 import { useIndexFolderName } from '../../state/semantic-store.ts';
@@ -254,6 +256,7 @@ function ViewerBody({
           <Badge variant="neutral" size="S">
             {KIND_LABEL[entry.kind]}
           </Badge>
+          {origin?.capability === 'generateMusic' && isAceMusic(null, origin.provider?.modelId) ? <AceMusicCredit /> : null}
           {entry.status && status ? (
             <StatusLight size="S" variant={SPACE_STATUS[entry.status].tone}>
               {status}

@@ -27,8 +27,7 @@ export const tr: OnboardingMessages = {
     semantic:
       'Söylenenleri ve gösterilenleri anlamına göre bulur: Space araması, konuya göre malzeme seçme, görüntü eşleştirme ve çeviri belleği bunu kullanır. Yüklendikten sonra mevcut videolarınız arka planda dizinlenir.',
     image: 'Tek bir cümleden kapak ve illüstrasyonlar için görseller oluşturur.',
-    music:
-      'Bu bilgisayarda bir stilden veya şarkı sözlerinden arka plan müziği ve şarkılar oluşturur; bunları doğrudan bir videonun müzik parçasına ekleyebilirsiniz. Oluşturma yavaştır: 30 saniye için birkaç dakika kadar sürer.',
+    music: 'Bu bilgisayarda bir stilden veya şarkı sözlerinden arka plan müziği ve şarkılar oluşturur; bunları doğrudan bir videonun müzik parçasına ekleyebilirsiniz.',
   },
   where: {
     tts: {

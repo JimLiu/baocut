@@ -267,8 +267,7 @@ export interface EmbeddingVisionProfile {
  * 一个本地音乐生成模型包能做什么（架构设计 §6.1、§6.3）。权重由随应用内置的 audio.cpp 引擎（`engine`，或由
  * `BAOCUT_AUDIOCPP_CLI` 指定）直接读取，不经 Model Worker；一次一段、只出 WAV、接受 seed。
  */
-export interface MusicBundleProfile {
-  family: string;
+interface MusicProfileBase {
   /** 引擎可执行文件名（不带后缀）。 */
   engine: string;
   /** 能做歌曲（有歌词）还是纯音乐，或两者。 */
@@ -276,40 +275,40 @@ export interface MusicBundleProfile {
   /** 风格描述与歌词的上限（Unicode 码点）。 */
   maxStyleChars: number;
   maxLyricsChars: number;
-  /** 一段最长几秒（引擎按语义帧率换算成 token 上限），与不指定时的时长。 */
+  /** 时长范围（秒）与不指定时的时长。 */
+  minDurationSec?: number;
   maxDurationSec: number;
   defaultDurationSec: number;
-  /** 引擎的语义 token 帧率（每秒几个 token）：`maxDurationSec` × 它 = 引擎的 `semantic_max_tokens`。 */
-  semanticTokensPerSec: number;
-  /**
-   * 权重自带的语义 token 下限（生成配置的 `semantic.min_tokens`，到它之前不接受结束）。引擎要求 `semantic_max_tokens` 不小于它，
-   * 时长换算出的上限更小时一并把下限降到上限（`musicEngineRunOf`）。
-   */
-  semanticMinTokens: number;
   /** 输出的采样率。 */
   sampleRate: number;
-  /** 编排（引擎的 `cot`）：先想整体结构再写（`full`）、只想旋律（`melody`）或不想（`off`）。 */
+  /** 编排：先想整体结构再写（`full`）、只想旋律（`melody`）或不想（`off`）。 */
   planning: { options: MusicPlanning[]; default: MusicPlanning };
   /** 请求能给的扩散步数；`default` 是不指定时的步数（引擎用同一个默认值）。 */
   steps: SpeechKnobRange;
   /** 歌词支持的语言（BCP 47 主语言）；上游没有逐个核对过时 `unverified`。 */
   lyricLanguages: string[] | 'unverified';
-  /** 引擎要的权重文件（相对仓库目录）：主模型与 VAE 的 GGUF。 */
-  files: { model: string; vae: string };
-  /**
-   * 纯音乐的 AR 适配器在 `instrumental` 组件里的文件（相对组件目录）。YuE2 是按歌词唱的模型，空歌词照样补唱人声；`instrumental`
-   * 方式要加载这个适配器才是器乐（`musicEngineRunOf`）。没有这一项的模型族，或组件没装时，纯音乐只是尽力而为。
-   */
-  instrumentalAdapter?: string;
-  /**
-   * 引擎进程的峰值内存（字节）。上游只在一块 32 GB 的 NVIDIA 卡上实测过（Q8 主模型加 F16 VAE 约 8.9 GB 显存），没有在这个仓库
-   * 里重新测量：资源调度按它计，`peakEstimated` 标明是估计。
-   */
+  /** 引擎进程的峰值内存（字节）。资源调度按模型包估计。 */
   peakBytes: number;
   peakEstimated: true;
   /** 在这台机器上一段要几分钟：界面提示耗时。 */
   slow: boolean;
 }
+
+/** YuE2 uses a model directory and a semantic token budget. ACE Music accepts a single GGUF and seconds. */
+export type MusicBundleProfile = MusicProfileBase & (
+  | {
+      family: 'yue2';
+      files: { model: string; vae: string };
+      semanticTokensPerSec: number;
+      semanticMinTokens: number;
+      instrumentalAdapter?: string;
+    }
+  | {
+      family: 'ace_music';
+      files: { model: string };
+      instrumentalAdapter?: never;
+    }
+);
 
 /**
  * 一个本地语音合成模型包能做什么（架构设计 §6.1、§6.3）。

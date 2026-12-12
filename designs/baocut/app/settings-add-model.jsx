@@ -119,7 +119,7 @@
   }
 
   /* 自己指定文件时先选好的族：跟着打开它的能力页 */
-  const CUSTOM_FAM = {tts: 'qwen3_tts', music: 'yue2', sep: 'htdemucs'};
+  const CUSTOM_FAM = {tts: 'qwen3_tts', sep: 'htdemucs'};
 
   /**
    * 添加模型对话框。`cat` 是打开它的能力页（tts / music / sep），决定先看哪一组与自己指定时默认按哪一族；`onAdd(entry)` 由设置页落记录并接着下载。
@@ -172,7 +172,7 @@
     const Row = window.ShellRow;
     const n = A.moreCount(CAT.families, cat);
     return <Row label="添加更多模型"
-      desc={cat === 'sep'
+      desc={cat === 'music' ? undefined : cat === 'sep'
         ? `内置之外，audio.cpp 还有 ${n} 种人声 / 背景分离模型能用；也能指定一个 GGUF 文件。`
         : `内置之外，audio.cpp 还支持 ${n} 种${A.TASK_LABEL[cat]}模型，内置的也有别的精度；也能指定一个 GGUF 文件。`}>
       <Btn size="s" variant="secondary" icon="plus" onClick={onOpen}>添加模型…</Btn>

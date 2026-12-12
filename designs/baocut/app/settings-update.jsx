@@ -353,6 +353,7 @@
         <Card layer className="about-card">
           <div className="t-heading-sm">BaoCut</div>
           <div className="t-detail t-mono">{D.app.version} ({D.app.build})</div>
+          <RSP.Link href="https://acemusic.ai" target="_blank" rel="noopener noreferrer">ACE Music</RSP.Link>
           <UpdateStatus />
           <div className="t-body-sm about-card__tag">
             {'本地优先的视频编辑器。转录、翻译、剪辑都在你自己的机器上跑；要用云端模型是你的选择，不是默认。'}

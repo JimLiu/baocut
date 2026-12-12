@@ -48,8 +48,7 @@ const en = {
     semantic:
       'Find what was said and shown by meaning: Space search, picking material by topic, matching footage and translation memory all use it. Once it’s installed, your existing videos are indexed in the background.',
     image: 'Generate images from a sentence, for covers and illustrations.',
-    music:
-      'Generate background music and songs from a style or lyrics on this computer, ready to add to a video’s music track. Generating is slow: about a few minutes for 30 seconds.',
+    music: 'Generate background music and songs from a style or lyrics on this computer, ready to add to a video’s music track.',
   },
   /** 下好之后在哪儿用（只写工具页里有入口的那几类）。 */
   where: {

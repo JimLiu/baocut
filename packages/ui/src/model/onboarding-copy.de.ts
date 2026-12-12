@@ -27,8 +27,7 @@ export const de: OnboardingMessages = {
     semantic:
       'Findet Gesagtes und Gezeigtes nach Bedeutung: Space-Suche, Materialauswahl nach Thema, passende Bilder und das Übersetzungsgedächtnis nutzen es. Nach der Installation werden Ihre vorhandenen Videos im Hintergrund indexiert.',
     image: 'Erzeugt Bilder aus einem Satz, für Titelbilder und Illustrationen.',
-    music:
-      'Erzeugt auf diesem Computer Hintergrundmusik und Songs aus einem Stil oder Liedtext, bereit für die Musikspur eines Videos. Das Erzeugen dauert: etwa einige Minuten für 30 Sekunden.',
+    music: 'Erzeugt auf diesem Computer Hintergrundmusik und Songs aus einem Stil oder Liedtext, bereit für die Musikspur eines Videos.',
   },
   where: {
     tts: {

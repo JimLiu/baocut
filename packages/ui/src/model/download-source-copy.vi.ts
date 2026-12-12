@@ -7,7 +7,7 @@ export const vi: DownloadSourceMessages = {
   kindTools: "Công cụ và môi trường chạy",
   kindModelsDesc: "Trọng số mô hình và hầu hết thành phần được tải từ đây. Mirror phải cung cấp tệp theo cùng đường dẫn với Hugging Face.",
   kindToolsDesc:
-    "Công cụ bên ngoài như yt-dlp, cùng các tệp phát hành trên trang phát hành của GitHub như môi trường chạy LiteRT-LM và bộ máy audio.cpp. Mirror cung cấp tệp tại <base>/<name>/<version>/<file>.",
+    "Công cụ bên ngoài như yt-dlp, cùng các tệp phát hành trên trang phát hành của GitHub như môi trường chạy LiteRT-LM. Mirror cung cấp tệp tại <base>/<name>/<version>/<file>.",
   isDefault: "Mặc định",
   msHint: "Thường nhanh hơn ở Trung Quốc đại lục",
   ghHint: "Trang phát hành chính thức",
@@ -17,7 +17,7 @@ export const vi: DownloadSourceMessages = {
   ghDesc: "Tải xuống từ trang phát hành chính thức trên GitHub của từng dự án.",
   modelsMirrorDesc: (base: string) => `Tải xuống từ mirror tại ${base}.`,
   toolsMirrorDesc: (base: string) => `Tải xuống từ mirror tại ${base}.`,
-  msNote: "Một vài tệp ModelScope không có (whisper.cpp) vẫn được tải từ Hugging Face. Mỗi tệp đều được đối chiếu với tổng kiểm tra tích hợp.",
+  msNote: "Các phiên bản cần thiết của whisper.cpp và ACE Music vẫn được tải từ Hugging Face. Mỗi tệp đều được đối chiếu với tổng kiểm tra tích hợp.",
   envNote: (name: string) => `Nếu đặt biến môi trường ${name}, giá trị đó được dùng thay thế.`,
   webNote: "Trình duyệt không thể đổi nguồn tải xuống. Hãy đặt các nguồn này trong ứng dụng BaoCut trên máy tính.",
   lead:

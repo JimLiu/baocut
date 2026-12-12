@@ -304,8 +304,7 @@ export type GenerationParameters =
   | {
       /**
        * 本地音乐生成（架构设计 §6.1）：风格描述与歌词照原样记下；`mode: 'instrumental'` 时 `lyrics` 为 null（不填说明文字凑数）。
-       * `maxDurationSec` 是计算预算（映射到模型的 token 上限），不是承诺的时长：实际时长以发布时探测的为准，到了上限的结果
-       * 标为 `truncated`。`seed` 在提交时冻结（请求没给时抽一个）。
+       * YuE2 把预算换成 token 上限，ACE Music 直接请求目标时长或预算。实际时长以发布时探测的为准。`seed` 在提交时冻结（请求没给时抽一个）。
        */
       capability: 'generateMusic';
       mode: MusicMode;
@@ -764,7 +763,7 @@ export interface GenerateImageRequest {
 /**
  * `models.generateMusic` 的参数：按风格（与歌词）生成一段音乐。选择、上限与视频的规则同 `SynthesizeSpeechRequest`；只有本地
  * Provider。`mode: 'song'` 要给歌词；`instrumental` 不收歌词。`maxDurationSec` 是生成预算（不超过模型的 `maxDurationSec`），
- * 不给时用模型的默认预算；`targetDurationSec` 只是给模型的创作意图，不保证精确。到了预算的结果带 `output-truncated` 警告（`JobRecord.warnings`）。
+ * 不给时先取目标时长、再取模型默认。两者都可能提前结束。YuE2 到了预算的结果带 `output-truncated` 警告（`JobRecord.warnings`）。
  */
 export interface GenerateMusicRequest {
   mode: MusicMode;

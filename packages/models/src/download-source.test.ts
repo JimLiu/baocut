@@ -59,6 +59,7 @@ describe('下载来源', () => {
       'https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/master/config.json',
     );
     expect(repoEndpoint(MODELSCOPE_ENDPOINT, 'ggerganov/whisper.cpp')).toBe(DEFAULT_MODELS_ENDPOINT);
+    expect(repoEndpoint(MODELSCOPE_ENDPOINT, 'audio-cpp/ACE-Music-V1-Flash-GGUF')).toBe(DEFAULT_MODELS_ENDPOINT);
     expect(modelFileUrl(MODELSCOPE_ENDPOINT, 'ggerganov/whisper.cpp', 'abc', 'ggml.bin')).toBe(
       'https://huggingface.co/ggerganov/whisper.cpp/resolve/abc/ggml.bin',
     );
@@ -68,7 +69,7 @@ describe('下载来源', () => {
 
   it('改名表与缺失表只列内置清单里真有的下载仓库', () => {
     const repos = new Set(REPO_MANIFESTS.map((m) => m.sourceRepo ?? m.repo));
-    for (const repo of ['openai/whisper-large-v3', 'OpenMOSS-Team/MOSS-Transcribe-Diarize', 'ggerganov/whisper.cpp']) {
+    for (const repo of ['openai/whisper-large-v3', 'OpenMOSS-Team/MOSS-Transcribe-Diarize', 'ggerganov/whisper.cpp', 'audio-cpp/ACE-Music-V1-Flash-GGUF']) {
       expect(repos.has(repo), repo).toBe(true);
     }
   });

@@ -317,11 +317,11 @@ BaoCut 的 Qwen3-ASR、Whisper、强制对齐、Silero VAD，以及 HTDemucs 人
 
 ## audio.cpp
 
-- 来源：[audio.cpp](https://github.com/0xShug0/audio.cpp)，版本 0.9.8（标签 `v0.9.8`）
+- 来源：[audio.cpp](https://github.com/0xShug0/audio.cpp/tree/5c3becb5bbab461a4e5bc7ec9eb4d67fa81a3222)，版本 0.9.8-5c3becb5b
 - 版权：Copyright 2026 ShugoAI LLC
 - 许可：Apache License, Version 2.0；[audio.cpp 与第三方组件的许可原文](packages/models/licenses/audio.cpp.txt)收录上游 `LICENSE` 与下列组件的完整许可条款。
 
-BaoCut 的本地语音合成、本地音乐生成、添加的人声分离模型与 Cohere Transcribe 2 的本地转写都由 audio.cpp 引擎执行。应用原样分发上游发布页的可执行文件 `audiocpp_cli` 与 `audiocpp_server`（Apple Silicon 的 macOS 为 Metal 构建，Intel Mac 为 CPU 构建；Windows 标准版为 CPU 构建，CUDA 版与 Vulkan 版为 Vulkan 构建），放在 `resources/bin/audiocpp/`，旁边附上游 `LICENSE`；BaoCut 没有修改其源码，源码见上游仓库对应标签。BaoCut 以子进程调用它（命令行与本机 HTTP 接口），不链接它的代码。上游构建静态链接了下列第三方组件，许可原文均收在上面的副本里：
+BaoCut 的本地语音合成、本地音乐生成、添加的人声分离模型与 Cohere Transcribe 2 的本地转写都由 audio.cpp 引擎执行。应用从上游固定提交的未修改源码构建并分发可执行文件 `audiocpp_cli` 与 `audiocpp_server`（Apple Silicon 的 macOS 为 Metal 构建，Intel Mac 为 CPU 构建；Windows 标准版为 CPU 构建，CUDA 版与 Vulkan 版为 Vulkan 构建），放在 `resources/bin/audiocpp/`，旁边附上游 `LICENSE`。BaoCut 以子进程调用它（命令行与本机 HTTP 接口），不链接它的代码。引擎链接了下列第三方组件，许可原文均收在上面的副本里：
 
 | 组件（上游路径） | 许可 |
 | --- | --- |

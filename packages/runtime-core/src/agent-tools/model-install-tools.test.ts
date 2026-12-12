@@ -10,7 +10,7 @@ import { toolRisk, type ToolConfirmation, type ToolPrincipal } from './tool-scop
 const MUSIC = 'yue2-3b@audio-cpp-q8';
 const agent = { kind: 'agent', conversationId: 'conv_1' } as unknown as ToolPrincipal;
 
-function harness(upToDate: boolean) {
+function harness(upToDate: boolean, bundles: unknown[] = []) {
   const confirmed: ToolConfirmation[] = [];
   const submitted: Array<{ bundleId: string; confirmBytes?: number }> = [];
   const plan = (bundleId: string) => ({
@@ -35,7 +35,7 @@ function harness(upToDate: boolean) {
         return { plan: plan(request.bundleId), jobId: request.confirmBytes !== undefined ? 'job_model' : null };
       },
     },
-    catalog: { list: async () => [] },
+    catalog: { list: async () => bundles },
     scope: {
       authorize: (principal: ToolPrincipal) => ({ principal, submitter: { kind: 'agent', id: 'conv_1' } }),
       confirm: async (_access: unknown, request: ToolConfirmation) => {
@@ -49,6 +49,17 @@ function harness(upToDate: boolean) {
 }
 
 describe('models_install 与音乐模型包', () => {
+  it('surfaces conditional license terms before an ACE Music download', async () => {
+    const license = {
+      name: 'ACE Music v1 Flash Community License Agreement',
+      url: 'https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE',
+      commercialUse: null,
+      summary: 'Conditions apply',
+    };
+    const { tools } = harness(false, [{ bundleId: 'ace-music-v1-flash@audio-cpp-q8', license }]);
+    expect(await tools.dispatch('models_list', {}, agent)).toMatchObject({ bundles: [{ license }] });
+  });
+
   it('要下载：一次确认，部件只有模型的权重；结果只有模型包的任务、没有引擎', async () => {
     const { tools, confirmed, submitted } = harness(false);
     const result = (await tools.dispatch('models_install', { bundleId: MUSIC, commandId: 'cmd_1' }, agent)) as Record<string, any>;
