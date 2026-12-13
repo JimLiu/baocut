@@ -35,6 +35,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | [`design/video-dubbing/seed-audio-dubbing.md`](design/video-dubbing/seed-audio-dubbing.md) | **视频翻译配音接 Seed Audio 1.5（方案稿，待实测与确认）**：整段视频翻配的接口事实、本地视频的托管办法、流程与结果落地，逐句配音的改进、云端分轨、费用与实测清单 |
 | [`design/shorts-framing/`](design/shorts-framing/README.md) | **短视频的分屏同框（一期已实现；二期待做）**：横版多人访谈剪成竖版时，多人全景镜头每人一格上下排开：什么时候分屏、不频繁切换、两到四人的版式与取景换算、`VideoItem.panels`、派生的输入与警告、结果页版式条与编辑器的「版式」段 |
 | [`design/color-lut/`](design/color-lut/README.md) | **时间线上的 LUT 效果（方案稿）**：统一色调不再烧进新文件：LUT 存成素材、`fx.lut` 的引用与强度、整数四面体采样与一致性夹具、导出性能的实测与门槛、`match-color` 改写效果、版本号、分期与待裁决的问题 |
+| [`design/custom-elements/`](design/custom-elements/README.md) | **自定义元素（方案稿）**：智能体写的带参数的代码包作为可复用的画面部件：参数声明的 Schema 子集与清单里的 `parameters`、`setCodeParameters` 的校验、素材参数、入场 / 中段 / 退场的弹性时长（`stretch`）、叠在画面上的实时层、按参数烘焙与过期、品牌库的 `codeElement` 条目与 `.bcelement` 交换格式、检查器参数区与「我的元素」；分期与待裁决的问题 |
 | [`design/screen-recording/`](design/screen-recording/README.md) | **屏幕录制与可编辑的录制素材（方案稿；格式已定）**：屏幕、摄像头、麦克风、系统音频作为普通片段进时间线；录制清单与录制时间、指针轨、键盘轨、屏幕取景（鼠标跟随的缩放与另画的光标）、联动组；入口与录制过程（启动器、选取覆盖层、控制条、摄像头预览）、`record` 与 `recordings` 命令、智能体怎样唤起、录完怎样编辑；自己实现的 Recording Worker 的职责、与 Cap 数据的对照、分期与已定的裁决 |
 | [`design/bot-mode/`](design/bot-mode/README.md) | **Bot 模式（方案稿）**：按主题建频道、每个频道一条持续对话；协调者分派、后台线程做活并回报；任务的产生、状态与流转、Make（建议任务与周期任务）、对话里的智能提示、后台常驻服务；需求与交互设计、技术方案各一份 |
 | [`design/browser/`](design/browser/README.md) | **内置浏览器（设计稿，未实现）**：智能体读网页与操作网页：沿用功能区的网页标签，主进程经调试器驱动页面，Runtime 经浏览器宿主通道派发；`browser_*` 工具、正文与元素快照、标签归属与「交给智能体」、操作的风险分级与审批、登录与不可信内容、标签上的标记、接管与网页标注；实测门、分期与已定的裁决 |
@@ -66,6 +67,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | 做轻量编辑器：段、按段分格的播放条、侧栏脚本与逐句、图层开关、画面标记、与时间线视图的切换 | [`design/lite-editor/`](design/lite-editor/README.md)；产品设计 §5.3；[`design/motion-video/`](design/motion-video/README.md) §2、§5 |
 | 改剪成短视频的取景：多人全景分屏、版式、`panels` | [`design/shorts-framing/`](design/shorts-framing/README.md)；产品设计 §5.10；视频格式规范 §3.4、§3.5 |
 | 做非破坏的调色：LUT 效果、统一色调（`match-color`） | [`design/color-lut/`](design/color-lut/README.md)；视频格式规范 §3.9、§4.1；架构设计 §9.1、§9.3 |
+| 做可复用的画面部件：代码包的公开参数、检查器里改参数、弹性时长、存进品牌库 | [`design/custom-elements/`](design/custom-elements/README.md)；代码包规范 §2–§4、§7；视频格式规范 §3.7；架构设计 §5.9 |
 | 做屏幕录制：录制素材进时间线、摄像头、鼠标跟随的缩放、成组剪辑 | [`design/screen-recording/`](design/screen-recording/README.md)；视频格式规范 §3.18、§4.7–§4.10、§1.4 |
 | 让智能体读网页、操作网页：浏览器宿主通道、`browser_*` 工具、风险分级 | [`design/browser/`](design/browser/README.md)；架构设计 §12.10、§3.5、§3.12；产品设计 §3.3 |
 | 做 Bot 模式：频道、协调者与后台线程、任务状态、Make、智能提示、后台常驻 | [`design/bot-mode/`](design/bot-mode/README.md)；架构设计 §3、§3.13、§7.2；产品设计 §3.2.5、§7.8 |
