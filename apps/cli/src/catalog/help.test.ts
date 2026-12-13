@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 describe('帮助', () => {
-  it.each(['zh-Hans', 'en'] as const)('一屏帮助不超过 40 行（%s）', (locale) => {
+  it.each(['zh-Hans', 'en'] as const)('一屏帮助遵守共享行数预算（%s）', (locale) => {
     vi.stubEnv('BAOCUT_LOCALE', locale);
     setLocale(locale);
     const text = renderMainHelp(snapshot.tools, admin);
@@ -37,7 +37,7 @@ describe('帮助', () => {
   });
 
   // 真实的管理桶占后半屏好几行，各语言「更多」的宽度也不一样；cli-e2e 在没有引擎的 CI 上跳过，这里按目录快照核对。
-  it.each(LOCALES)('带上真实的管理桶也不超过 40 行、不超过 100 列（%s）', (locale) => {
+  it.each(LOCALES)('带上真实的管理桶也遵守共享行数预算、不超过 100 列（%s）', (locale) => {
     vi.stubEnv('BAOCUT_LOCALE', locale);
     setLocale(locale);
     const lines = renderMainHelp(snapshot.tools, adminBucket.entries).split('\n');
@@ -128,7 +128,7 @@ describe('帮助', () => {
       const [noun, verb] = word.split(' ');
       expect(lines.some((line) => new RegExp(`^ {2}${noun} {2,}${verb}$`).test(line)), word).toBe(false);
     }
-    expect(lines.length).toBeLessThanOrEqual(40);
+    expect(lines.length).toBeLessThanOrEqual(HELP_MAX_LINES);
   });
 
   it('omits an oversized first command without inventing a partial name', () => {
