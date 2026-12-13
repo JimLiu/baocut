@@ -161,6 +161,8 @@ export const zhHant: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}：圖片（${p.count} 張）用 ${p.executor} 處理，PNG 存到 ${p.dir}`,
   imageEditDefaultModel: '生圖的預設模型',
   upscaleGenerativeSummary: (p) => `把圖片（${p.count} 張）傳給 ${p.model} 按 ${p.scale} 倍重畫，PNG 存到 ${p.dir}`,
+  saveElementSummary: (p) => `將 ${p.path} 儲存為元素範本「${p.name}」，供這台電腦上的所有專案使用`,
+  copyElementSummary: (p) => `將元素範本「${p.name}」複製到 ${p.path}`,
   browserReadSummary: (p) => `讀取網頁 ${p.url}`,
   browserReadManySummary: (p) => `讀取 ${p.hosts} 上的 ${p.count} 個網頁`,
   browserOpenSummary: (p) => `在內建瀏覽器中開啟 ${p.url}`,

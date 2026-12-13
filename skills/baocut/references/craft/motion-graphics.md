@@ -2,9 +2,11 @@
 
 # 动效图形
 
-> 给音频视频定制内容背景与标题，或要在视频上加一段动效图形时用：下横栏（姓名职务）、关键词字幕、大数字与图表、标注与引导、品牌贴片与片尾、倒计时与进度。不选模板，按规则写一个自包含的 HTML 画面（时间的纯函数），打包成代码包导入后放上时间线。只加静态文字、贴纸或已有的文字动画预设时不用；声波一律用内置的声波元素，不用本 skill 画；整条成片的规划看「从简报到成片」。
+> 制作、保存和跨视频复用动效模板，例如按歌单批量放歌曲卡片、换封面或改一张卡片。也用于音频视频的内容背景与标题、下横栏、关键词字幕、大数字与图表、标注、品牌贴片与片尾、倒计时与进度。用自包含的 HTML 画面，打包成代码包导入后放上时间线。静态文字、贴纸和已有的文字动画预设不用本 skill。声波用内置元素，整条成片的规划看「从简报到成片」。
 
-一段动效图形就是**一个按时间 seek 的纯函数画面**：给它第 t 秒，它画出第 t 秒该有的样子。不从模板库里挑，而是按本 skill 的规则把骨架的三个槽填上：结构（有哪些元素）、布局（放在哪）、动效（每个元素怎么进、停、出）。同一份槽换一行布局就是竖版，换三个颜色 token 就是另一套皮肤。顺序：
+**做可复用的元素、重用上次的样式、批量换内容或改其中一张**，先读 [跨视频复用动效模板](motion-graphics/references/reusable-elements.md)。跨项目复用先用 `baocut elements list` 按名字找，再用 `baocut elements copy` 取一份。用户要保存时用 `baocut elements save`。歌曲卡片有现成范例，按该页生成独立的透明代码包。
+
+**做一次性的动效**，按下列步骤填骨架的三个槽。画面是时间的纯函数，给它第 t 秒，它画出第 t 秒该有的样子。
 
 1. 定类别、时长、画幅与合成方式（第 1 节）。
 2. 读骨架与一个最接近的范例（第 2 节）。
@@ -113,6 +115,8 @@
 
 在 `references/craft/motion-graphics/` 下，用到时再打开；代码与样例原样复制，按正文说的用法取用。
 
+- [`examples/now-playing/bundle/index.html`](motion-graphics/examples/now-playing/bundle/index.html)
+- [`examples/now-playing/template.json`](motion-graphics/examples/now-playing/template.json)
 - [`exemplars/big-number/16x9.html`](motion-graphics/exemplars/big-number/16x9.html)
 - [`exemplars/big-number/9x16.html`](motion-graphics/exemplars/big-number/9x16.html)
 - [`exemplars/callout-pin/16x9.html`](motion-graphics/exemplars/callout-pin/16x9.html)
@@ -125,5 +129,7 @@
 - [`exemplars/lower-third/9x16.html`](motion-graphics/exemplars/lower-third/9x16.html)
 - [音频视频的画面设计](motion-graphics/references/audio-backdrop.md)
 - [动效图形的语法](motion-graphics/references/grammar.md)
+- [跨视频复用动效模板](motion-graphics/references/reusable-elements.md)
 - [`scaffold.html`](motion-graphics/scaffold.html)
 - [`scripts/build-bundle.mjs`](motion-graphics/scripts/build-bundle.mjs)
+- [`scripts/instantiate-element.mjs`](motion-graphics/scripts/instantiate-element.mjs)

@@ -143,6 +143,8 @@ export const ru: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}: обработать изображения (${p.count}) с ${p.executor} и сохранить PNG в ${p.dir}`,
   imageEditDefaultModel: 'моделью изображений по умолчанию',
   upscaleGenerativeSummary: (p) => `Отправить изображения (${p.count}) в ${p.model}, чтобы перерисовать их в ${p.scale}× крупнее, и сохранить PNG в ${p.dir}`,
+  saveElementSummary: (p) => `Сохранить ${p.path} как шаблон элемента «${p.name}» для всех проектов на этом компьютере`,
+  copyElementSummary: (p) => `Скопировать шаблон элемента «${p.name}» в ${p.path}`,
   browserReadSummary: (p) => `Прочитать веб-страницу ${p.url}`,
   browserReadManySummary: (p) => `Прочитать веб-страницы (${p.count}) на ${p.hosts}`,
   browserOpenSummary: (p) => `Открыть ${p.url} во встроенном браузере`,

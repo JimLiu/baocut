@@ -4,6 +4,7 @@ import { AssembleTools } from './assemble-tools.ts';
 import { CompositionTools } from './composition-tools.ts';
 import { ConversationTools } from './conversation-tools.ts';
 import { DownloadTools } from './download-tools.ts';
+import { ElementTools } from './element-tools.ts';
 import { ExportTools } from './export-tools.ts';
 import { FlowTools } from './flow-tools.ts';
 import { GrantTools } from './grant-tools.ts';
@@ -61,6 +62,7 @@ export function allToolSets(): ToolSet[] {
     new EditAidTools(none),
     new VideoDeleteTools(none),
     new CompositionTools(none),
+    new ElementTools(none),
     new AssembleTools(none),
     new OpenMediaTools(none),
     new AudioTools(none),

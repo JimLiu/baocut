@@ -47,6 +47,8 @@ instructionsNotSet: 'Oturum yönergeleri ayarlanmadı: Runtime birleştirme sır
   imageEditSummary: (p) => `${p.tool}: görüntüleri (${p.count}) ${p.executor} ile işle ve PNG'leri ${p.dir} konumuna kaydet`,
   imageEditDefaultModel: 'varsayılan görüntü modeli',
   upscaleGenerativeSummary: (p) => `Görüntüleri (${p.count}) ${p.scale}× daha büyük yeniden çizmesi için ${p.model} modeline gönder ve PNG'leri ${p.dir} konumuna kaydet`,
+  saveElementSummary: (p) => `${p.path} klasörünü bu bilgisayardaki tüm projeler için “${p.name}” adlı öğe şablonu olarak kaydet`,
+  copyElementSummary: (p) => `“${p.name}” öğe şablonunu ${p.path} konumuna kopyala`,
   browserReadSummary: (p) => `${p.url} web sayfasını oku`,
   browserReadManySummary: (p) => `${p.hosts} üzerindeki ${p.count} web sayfasını oku`,
   browserOpenSummary: (p) => `${p.url} adresini yerleşik tarayıcıda aç`,

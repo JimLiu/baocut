@@ -1,0 +1,12 @@
+{
+  "format": "baocut.element-template/1",
+  "description": "A floating record sleeve with a spinning vinyl disc, song credits and a line that tracks the duration of the card.",
+  "fields": {
+    "title": { "type": "text", "required": true },
+    "artist": { "type": "text", "required": true },
+    "album": { "type": "text", "required": true },
+    "artwork": { "type": "image", "required": true },
+    "accentColor": { "type": "color", "default": "#A4F4CE" },
+    "duration": { "type": "number", "default": 8 }
+  }
+}

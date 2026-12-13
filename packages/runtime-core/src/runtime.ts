@@ -171,6 +171,8 @@ import { ProjectTools } from './agent-tools/project-tools.ts';
 import { HostTools } from './agent-tools/host-tools.ts';
 import { LibraryTools } from './agent-tools/library-tools.ts';
 import { CompositionTools } from './agent-tools/composition-tools.ts';
+import { ElementTools } from './agent-tools/element-tools.ts';
+import { ElementStore } from './elements/element-store.ts';
 import { AssembleTools } from './agent-tools/assemble-tools.ts';
 import { CompositionService, SharedCompositionHost } from './compositions/composition-service.ts';
 import { findOnPath } from './external-tools/tool-probe.ts';
@@ -1185,6 +1187,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       online: onlineAssets,
       videos,
     });
+    const elements = new ElementStore(home.root);
     const toolSets = (toolScope: ToolScope): ToolSet[] => {
       // 从链接下载：`download` 与 `transcribe` 给 `url` 时共用。
       const linkImport = {
@@ -1262,6 +1265,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           scope: toolScope,
         }),
         new CompositionTools({ videos, scope: toolScope, compositions }),
+        new ElementTools({ elements, scope: toolScope }),
         // 一次放好制作计划：代码画面走同一个导入服务，其余每笔与 edits_apply 同一条路径。
         new AssembleTools({ videos, scope: toolScope, compositions, edits: videoTools }),
         // 公开许可的网上素材（Agent 面设计 §4.3）：检索只读；下载进视频与 assets_import 同级，严格离线时都拒绝。
