@@ -487,5 +487,5 @@
     );
   }
 
-  window.TtsForm = {useSound, ModelLine, EngineGrid, CloudVoiceSection, VoiceSection, OptionsSection, WORKBENCH_MODES};
+  window.TtsForm = {useSound, stopSound: () => { if (sounding) sounding.pause(); sounding = null; }, ModelLine, EngineGrid, CloudVoiceSection, VoiceSection, OptionsSection, WORKBENCH_MODES};
 })();

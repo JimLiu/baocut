@@ -34,7 +34,7 @@ export async function build() {
   const licenses = [
     ['React', 'react/LICENSE'], ['React DOM', 'react-dom/LICENSE'], ['Scheduler', 'scheduler/LICENSE'],
     ['Lottie Web', 'lottie-web/LICENSE.md'], ['JSZip', 'jszip/LICENSE.markdown'],
-    ['markdown-it', 'markdown-it/LICENSE'], ['linkify-it', 'linkify-it/LICENSE'], ['mdurl', 'mdurl/LICENSE'],
+    ['markdown-it', 'markdown-it/LICENSE'], ['linkify-it', 'linkify-it/LICENSE'], ['mdurl', 'mdurl/LICENSE'], ['ABCJS', 'abcjs/LICENSE.md'],
     ['uc.micro', 'uc.micro/LICENSE.txt'], ['entities', 'entities/LICENSE'], ['punycode.js', 'punycode.js/LICENSE-MIT.txt']
   ].map(([name, file]) => name + '\n' + read('node_modules/' + file)).join('\n\n');
   emit('generated/licenses.txt', licenses.trimEnd() + '\n');
@@ -44,13 +44,18 @@ export async function build() {
   const mediaURL = emit('generated/media.js', media);
   /* npm 包按入口打进编译后的 JS（不另开 <script>）：入口模板里写 <script data-npm="名字"></script>，
      只有声明了它的入口带上这份 IIFE。markdown-it 只给 App 的 Agent 消息流用，Web 入口不声明。 */
+  const protocolRoot = path.resolve(root, '../../packages/protocol');
+  const protocolExports = JSON.parse(fs.readFileSync(path.join(protocolRoot, 'package.json'), 'utf8')).exports;
   const NPM = {
+    'music-melody': "import abcjs from 'abcjs'; import {COPY} from './app/music-melody-copy.ts'; import {setLocale,intlLocale} from '@baocut/protocol/i18n'; setLocale(new URLSearchParams(location.search).get('melodyLocale') || 'zh-Hans'); window.BC_MUSIC_ABC = abcjs; window.BC_MUSIC_MELODY_COPY = COPY; window.BC_MUSIC_MELODY_INTL = intlLocale;",
     'markdown-it': "import markdownit from 'markdown-it'; window.BC_MARKDOWN_IT = markdownit;",
   };
   const npmCode = {};
   for (const [name, contents] of Object.entries(NPM)) {
     const out = await bundle({stdin: {contents, resolveDir: root}, bundle: true, write: false, format: 'iife', minify: true,
-      target: 'es2022', legalComments: 'inline'});
+      // Keep ABCJS's significant multiline string whitespace escaped in generated source.
+      ...(name === 'music-melody' ? {supported: {'template-literal': false}} : {}),
+      target: 'es2022', legalComments: 'inline', alias: {'@baocut/protocol/i18n': path.resolve(protocolRoot, protocolExports['./i18n'])}});
     npmCode[name] = out.outputFiles[0].text;
   }
   const spectrumURL = 'vendor/react-spectrum-s2/react-spectrum-s2.js?v=' + hash(read('vendor/react-spectrum-s2/react-spectrum-s2.js'));

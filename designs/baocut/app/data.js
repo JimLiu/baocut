@@ -4137,7 +4137,9 @@ description: 「确定性渲染」课程的统一规范：讲师口吻、代码�
       ]},
   };
 
+  const musicMelodySample = 'X:1\nT:Morning tide\nM:4/4\nL:1/8\nQ:1/4=96\nK:C\nC2 E2 G2 c2 | B2 G2 A4 | A2 F2 D2 G2 | E4 C4 |';
   window.BC_DATA = {
+    musicMelodySample,
     DUR, speakers, chapters, projectTitle, clips, cues, paras, initialSegments,
     srcLang: LANG.zh, dstLang: LANG.en, activateProject, projectSetup,
     elements, textGroup, ELEMENT_HUE_STOPS,

@@ -144,6 +144,7 @@
       "app/model-openai-api.js",
       "app/model-mcp-tools.js",
       "app/model-music.js",
+      "app/model-music-melody.js",
       "app/model-tools.js",
       "app/model-image-edit.js",
       "app/model-footage.js",
@@ -278,6 +279,7 @@
       "app/image-gen.jsx",
       "app/tool-image.jsx",
       "app/tool-music.jsx",
+      "app/music-melody.jsx",
       "app/tool-video.jsx",
       "app/tool-video-jobs.jsx",
       "app/tool-video-compress.jsx",
@@ -520,6 +522,7 @@
       "app/page-bot.css",
       "app/services.css",
       "app/tools.css",
+      "app/music-melody.css",
       "app/image-gen.css",
       "app/image-edit.css",
       "app/tool-footage.css",
@@ -554,9 +557,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=5527df270465",
-    "css": "generated/app.css?v=bda13885183b",
-    "bytes": 5424004
+    "js": "generated/app.js?v=16d654e4197f",
+    "css": "generated/app.css?v=43c9b20bde1a",
+    "bytes": 5432398
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -836,9 +839,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=448de1c82860",
+    "js": "generated/web.js?v=dc9db2c3506a",
     "css": "generated/web.css?v=34e8076c7045",
-    "bytes": 2955590
+    "bytes": 2955700
   },
   "components": {
     "file": "Components.html",

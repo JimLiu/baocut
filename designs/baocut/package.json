@@ -12,6 +12,7 @@
   "devDependencies": {
     "@react-spectrum/ai": "0.4.0",
     "@react-spectrum/s2": "1.7.1",
+    "abcjs": "6.7.0",
     "esbuild": "0.25.12",
     "jszip": "3.10.1",
     "lottie-web": "5.13.0",

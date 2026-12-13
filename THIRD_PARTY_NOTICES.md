@@ -4,6 +4,12 @@ BaoCut 的原创材料采用 [BaoCut Community License 1.0](LICENSE)。下列第
 
 BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。代码文件开头的注释写明了来源文件与改动；复制的资源文件列在各节里。
 
+## 原型旋律预览
+
+- ABCJS 6.7.0（https://github.com/paulrosen/abcjs），MIT，Copyright (c) 2009–2026 Paul Rosen and Gregory Dyke。
+- 仅用于 `designs/baocut` 的拟议旋律预览，构建打进 `generated/app.js`；完整许可随 `designs/baocut/generated/licenses.txt` 分发。
+- ABCJS 负责 ABC 解析、谱面与音符时序；原型的试听以 Web Audio 合成音符，不下载 SoundFont，不调用音乐模型，也不改变生产客户端。
+
 ## 文件预览
 
 - PDF.js（Mozilla，`pdfjs-dist`，Apache-2.0）：PDF Worker、渲染器、CMap、标准字体与图片解码器；字体、CMap 和解码器保留各自的许可。

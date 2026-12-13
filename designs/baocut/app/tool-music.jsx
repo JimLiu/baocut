@@ -98,13 +98,13 @@
       musicBed: {name: entry.name, file: entry.file, pieceSec: dur, layout}});
     return {summary: M.loopSummary(layout, total), already: false, undo: () => R.patchMovie(app, movieId, before)};
   }
-  function enqueue(app, f, saveDir, model, movie, warning) {
+  function enqueue(app, f, saveDir, model, movie, warning, melodyPlan = null) {
     jobs.seq += 1;
     const form = Object.assign({}, f, {maxDurationSec: M.maxOf(f)});
     /* params：这次的表单与来处，任务详情「再做一次」把它填回这一页 */
     const params = Object.assign({}, form, movie ? {movie: movie.id, movieTitle: movie.title, movieDuration: movie.duration} : {});
     const rec = {id: jobs.seq, name: M.nameFor(form, jobs.seq), form, modelName: model ? model.label : form.model, status: 'queued', pct: 0, saveDir, params, warning,
-      movie: movie ? movie.id : null, movieTitle: movie ? movie.title : null, movieDuration: movie ? movie.duration : null, request: M.request(form)};
+      movie: movie ? movie.id : null, movieTitle: movie ? movie.title : null, movieDuration: movie ? movie.duration : null, request: M.request(form), melodyPlan};
     jobs.list = [rec].concat(jobs.list);
     emit();
     const ahead = aheadOf(rec.id);
@@ -170,6 +170,7 @@
         <span className="t-detail-xs">{M.recordMeta(r)}{r.movieTitle ? ` · 配给「${r.movieTitle}」` : ''}</span>
         {M.isAce(r.form.model) ? <AceCredit /> : <span className="t-detail-xs">仅限非商业用途</span>}
         {r.warning ? <span className="t-detail-xs ttsw__err">{r.warning}</span> : null}
+        {r.melodyPlan ? <span className="t-detail-xs">{window.BC_MUSIC_MELODY_COPY.verified}</span> : null}
         {r.bed ? <span className="t-detail-xs">已加进音乐轨 · {r.bed}</span> : null}
 
         {r.status === 'running' ? (
@@ -246,6 +247,8 @@
     const list = useRecords();
     const [tried, setTried] = useState(false);
     const [lyricsOpen, setLyricsOpen] = useState(false);
+    const [previewMelody, setPreviewMelody] = useState(false);
+    const [melody, setMelody] = useState(null);
     const model = models.find((m) => m.id === f.model) || null;
     const bad = M.validate(f) || window.BC_TOOL_FRAME.modelReason(models, f.model, '用哪个音乐模型');
     const busy = list.filter((r) => r.status === 'running' || r.status === 'queued').length;
@@ -260,6 +263,13 @@
     const generate = () => {
       setTried(true);
       if (bad) { app.toast(bad); return; }
+      if (previewMelody) {
+        const P = window.BC_MUSIC_MELODY, C = window.BC_MUSIC_MELODY_COPY;
+        if (!P.supported(f, row)) { app.toast(C.unsupported); return; }
+        const seed = f.seed || '7';
+        setMelody({form: {...f, seed}, key: P.fingerprint(f), seed: Number(seed), model, movie, dir: save.dir, warning});
+        return;
+      }
       enqueue(app, f, save.dir, model, movie, warning);
       if (movie) setMovie(null);
     };
@@ -335,6 +345,8 @@
               <span className="t-detail-xs">{M.planningOf(f.planning).desc}。</span>
             </Section>
 
+            <window.MusicMelodySection form={f} model={row} enabled={previewMelody} setEnabled={setPreviewMelody} />
+
             <window.ToolModelRow localOnly label="用哪个音乐模型" models={models} value={f.model} onChange={(id) => set(M.switchModel(f, id, movie?.duration))} settings={{r: 'settings', sec: 'music'}}>
               {row?.license ? <span className="t-detail-xs"><RSP.Link href={row.license.url} target="_blank" rel="noopener noreferrer">{row.license.name}</RSP.Link> · {row.license.summary}</span> : null}
               <div className="ttsw__row">
@@ -363,6 +375,12 @@
             </div>
           </aside>
         </div>
+        {melody ? <window.MusicMelodyDialog snapshot={melody} currentKey={window.BC_MUSIC_MELODY.fingerprint(f)} onClose={() => setMelody(null)} onContinue={(plan) => {
+          if (melody.key !== window.BC_MUSIC_MELODY.fingerprint(f)) { app.toast(window.BC_MUSIC_MELODY_COPY.stale); return; }
+          enqueue(app, melody.form, melody.dir, melody.model, melody.movie, melody.warning, plan);
+          setMelody(null);
+          if (melody.movie) setMovie(null);
+        }} /> : null}
       </window.Page>
     );
   }

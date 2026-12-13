@@ -1,0 +1,10 @@
+.music-melody__content { display: flex; flex-direction: column; gap: 16px; overflow-wrap: anywhere; }
+.music-melody__content p, .music-melody__content h3 { margin: 0; }
+.music-melody__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.music-melody__columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; min-width: 0; }
+.music-melody__editor { min-width: 0; }
+.music-melody__editor textarea { min-height: 160px; font-family: var(--mono); }
+.music-melody__score { min-width: 0; max-height: 40vh; overflow: auto; padding: 8px; color: var(--gray-900); background: var(--gray-25); border-radius: 8px; }
+.music-melody__summary { color: var(--gray-700); }
+.music-melody__error { color: var(--red-900); }
+@media (max-width: 700px) { .music-melody__columns { grid-template-columns: minmax(0, 1fr); } }
