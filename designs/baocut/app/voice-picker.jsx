@@ -52,13 +52,13 @@
   /** @param pickKey 这只选择器的身份（回程认领用），如 'panel-tts' / 'dub:s1' / 'quick:indextts2'
    *  @param from    人读的来处，写在设置页的回程条上
    *  @param reopen  回来时编辑器要翻开的 {tab, paneView | ai}（面板的子页不在路由里） */
-  function VoicePicker({engine, value, onChange, pickKey, from, reopen, lang, size = 's', popWidth = 280, popAlign = 'left', file = true, builtin = true, preset = true, defaultLabel, defaultSub, disabled, className}) {
+  function VoicePicker({engine, model, value, onChange, pickKey, from, reopen, lang, size = 's', popWidth = 280, popAlign = 'left', file = true, builtin = true, preset = true, defaultLabel, defaultSub, disabled, className}) {
     const app = useApp();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const fileInput = useRef(null);
     const voices = app.voices;
-    const groups = V.pickerGroups(engine, voices, {file, builtin, preset, defaultLabel, defaultSub, query, lang, saved: app.cloudSaved, extra: app.cloudCustom});
+    const groups = V.pickerGroups(engine, voices, {file, builtin, preset, defaultLabel, defaultSub, query, lang, model, saved: app.cloudSaved, extra: app.cloudCustom});
     const handoff = app.voiceHandoff;
     useEffect(() => {
       if (handoff && handoff.key === pickKey && handoff.voiceId) {
@@ -115,7 +115,7 @@
 
   /** 选中后写在控件下面的一句：这只引擎会怎么用它。云端下选中的我的声音还没建好时，后面跟一个补那一步的按钮
    *  （`pickKey / from / reopen` 同 VoicePicker，去我的声音补时回程用） */
-  function VoiceLine({engine, value, lang, text, className, pickKey, from, reopen}) {
+  function VoiceLine({engine, model, value, lang, text, className, pickKey, from, reopen}) {
     const app = useApp();
     const v = value || {kind: 'default'};
     let line = null;
@@ -123,7 +123,7 @@
     const e = TTS.engineOf(engine);
     if (e.cloud) {
       const C = window.BC_CLOUD_TTS;
-      const opt = {lang: lang && lang !== 'auto' ? lang : null, saved: app.cloudSaved, extra: app.cloudCustom};
+      const opt = {lang: lang && lang !== 'auto' ? lang : null, model, saved: app.cloudSaved, extra: app.cloudCustom};
       line = C.valueLine(e.provider, v, app.voices, opt);
       const m = v.kind === 'my' ? app.voices.find((x) => x.id === v.id) : null;
       const st = m ? C.cloneStatus(m, e.provider, opt) : null;

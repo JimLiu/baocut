@@ -15,7 +15,8 @@ import { OnlineProviderSource } from './online-source.ts';
 import { CompatibleImageAdapter, CompatibleSpeechAdapter, declaredImageInfo } from './openai-compatible/compatible-media.ts';
 import { OpenAiImageAdapter, OpenAiSpeechAdapter } from './openai/openai-media-adapters.ts';
 import { SEED_AUDIO_MODEL_ID, SeedAudioSpeechAdapter, SeedAudioVoiceAdapter, seedAudioPrompt, seedAudioVoiceUrl } from './volcengine/seed-audio.ts';
-import { VolcengineSpeechAdapter, parseSpeechStream } from './volcengine/volcengine-speech.ts';
+import { VOLCENGINE_SPEECH_DEFAULT_BASE_URL, VolcengineSpeechAdapter, parseSpeechStream } from './volcengine/volcengine-speech.ts';
+import { SEED_TTS_3_DEFAULT_BASE_URL, SEED_TTS_3_MODEL_ID, classifySeedTts3, parseSeedTts3Stream, seedTts3BaseUrl, seedTts3Language } from './volcengine/seed-tts-3.ts';
 import {
   audioReply,
   fakeArkAudioHandler,
@@ -652,6 +653,137 @@ describe('豆包语音', () => {
     await adapter.validateCredential(config(`${server.origin}/api/v3`, VOLC_KEY), new AbortController().signal, http);
     expect((server.requests[0]!.json as { req_params: { text: string } }).req_params.text).toBe('');
     expect(await adapter.listModels(config(`${server.origin}/api/v3`, VOLC_KEY), new AbortController().signal, http)).toEqual({});
+    const bad = await failure(adapter.validateCredential(config(`${server.origin}/api/v3`, 'wrong'), new AbortController().signal, http));
+    expect(bad.details.code).toBe('PROVIDER_AUTH_FAILED');
+  });
+});
+
+describe('豆包语音 3.0', () => {
+  const say3 = (cfg: AdapterConfig, overrides: Partial<SpeechParameters> = {}) =>
+    synthesize(new VolcengineSpeechAdapter(), cfg, SEED_TTS_3_MODEL_ID, speech({ voice: 'multi_female_tuanzi_v3_uranus_bigtts', ...overrides }));
+
+  it('模型表：2.0 仍是默认，3.0 另列一只，带自己的 3.0 音色与 100 多种语言', () => {
+    const models = new VolcengineSpeechAdapter().models(config('x', null));
+    expect(models.map((m) => [m.modelId, m.default])).toEqual([
+      ['seed-tts-2.0', true],
+      [SEED_TTS_3_MODEL_ID, false],
+    ]);
+    const v3 = models[1]!;
+    expect(v3).toMatchObject({
+      defaultVoice: 'multi_female_tuanzi_v3_uranus_bigtts',
+      voiceModes: ['preset', 'custom'],
+      maxInputChars: 5000,
+      formats: ['mp3', 'wav'],
+      acceptsInstructions: true,
+      speedRange: { min: 0.5, max: 2 },
+      acceptsSeed: false,
+    });
+    expect(v3.voices.every((v) => /_v3_uranus_bigtts$/.test(v.voiceId))).toBe(true);
+    expect(v3.voices.some((v) => v.voiceId === v3.defaultVoice)).toBe(true);
+    expect(v3.languages).toEqual(expect.arrayContaining(['zh', 'yue', 'en', 'ja', 'it', 'hi', 'sw']));
+    expect((v3.languages as string[]).length).toBeGreaterThan(100);
+  });
+
+  it('请求形状：音色在路径里、X-Api-Key、没有资源 ID；语速与风格放进 voice_settings，语言换成 language_code', async () => {
+    server = await startFakeProviderServer(fakeVolcengineSpeechHandler(VOLC_KEY));
+    const out = await say3(config(`${server.origin}/api/v3`, VOLC_KEY), { speed: 1.25, instructions: ' 温柔自然 ', language: 'pt-BR' });
+    expect(out.bytes.equals(mp3Fixture())).toBe(true);
+    expect(out.usage).toBeUndefined();
+    const [request] = server.requests;
+    expect(request).toMatchObject({ method: 'POST', path: '/api/v3/text-to-speech/multi_female_tuanzi_v3_uranus_bigtts/streaming' });
+    expect(request!.headers['x-api-key']).toBe(VOLC_KEY);
+    expect(request!.headers['x-api-resource-id']).toBeUndefined();
+    expect(request!.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(request!.json).toEqual({
+      text: 'hello',
+      model_id: 'doubao-seed-tts-3.0',
+      language_code: 'pt-BR',
+      output_format: { format: 'mp3', sample_rate: 24000 },
+      voice_settings: { speed: 1.25, instructions: ['温柔自然'] },
+    });
+  });
+
+  it('WAV：取 24 kHz PCM 自己补头；没有语言、语速与风格时不带这几项', async () => {
+    server = await startFakeProviderServer(fakeVolcengineSpeechHandler(VOLC_KEY));
+    const out = await say3(config(`${server.origin}/api/v3`, VOLC_KEY), { format: 'wav' });
+    expect(out.bytes.equals(wavFixture())).toBe(true);
+    expect(server.requests[0]!.json).toEqual({ text: 'hello', model_id: 'doubao-seed-tts-3.0', output_format: { format: 'pcm', sample_rate: 24000 } });
+  });
+
+  it('基址：账号用豆包语音的默认基址时换成 3.0 的域名，改写过的端点照用', () => {
+    expect(seedTts3BaseUrl(VOLCENGINE_SPEECH_DEFAULT_BASE_URL, VOLCENGINE_SPEECH_DEFAULT_BASE_URL)).toBe(SEED_TTS_3_DEFAULT_BASE_URL);
+    expect(SEED_TTS_3_DEFAULT_BASE_URL).toBe('https://voice.cn-beijing.volces.com/api/v3');
+    expect(seedTts3BaseUrl('https://proxy.example/api/v3', VOLCENGINE_SPEECH_DEFAULT_BASE_URL)).toBe('https://proxy.example/api/v3');
+  });
+
+  it('language_code：带地区的三种原样、其余取主语言，别名换成文档的写法，列表外的不发', () => {
+    expect(seedTts3Language(null)).toBeNull();
+    expect(seedTts3Language('zh-Hans')).toBe('zh');
+    expect(seedTts3Language('en-GB')).toBe('en-GB');
+    expect(seedTts3Language('en-US')).toBe('en');
+    expect(seedTts3Language('es-MX')).toBe('es-MX');
+    expect(seedTts3Language('pt-br')).toBe('pt-BR');
+    expect(seedTts3Language('yue-Hant-HK')).toBe('yue');
+    expect(seedTts3Language('or')).toBe('ory');
+    expect(seedTts3Language('nb-NO')).toBe('no');
+    expect(seedTts3Language('tlh')).toBeNull();
+  });
+
+  it('错误：密钥不对是 PROVIDER_AUTH_FAILED 且不带密钥；2.0 的音色被拒；没开通 3.0 不算密钥不对；错误码按分类', async () => {
+    server = await startFakeProviderServer(fakeVolcengineSpeechHandler('another-key'));
+    const auth = await failure(say3(config(`${server.origin}/api/v3`, VOLC_KEY)));
+    expect(auth.details.code).toBe('PROVIDER_AUTH_FAILED');
+    expect(JSON.stringify({ message: auth.message, details: auth.details })).not.toContain(VOLC_KEY);
+    await server.close();
+
+    server = await startFakeProviderServer(fakeVolcengineSpeechHandler(VOLC_KEY));
+    const oldVoice = await failure(say3(config(`${server.origin}/api/v3`, VOLC_KEY), { voice: 'zh_female_vv_uranus_bigtts' }));
+    expect(oldVoice.details.code).toBe('PROVIDER_REJECTED');
+    expect(oldVoice.message).toContain('only Seed TTS 3.0 voices');
+    await server.close();
+
+    server = await startFakeProviderServer(fakeVolcengineSpeechHandler(VOLC_KEY, ['2.0']));
+    expect((await failure(say3(config(`${server.origin}/api/v3`, VOLC_KEY)))).details.code).toBe('PROVIDER_REJECTED');
+
+    const body = (code: string) => JSON.stringify({ event: 'error', error: { type: 'x', code, message: 'm' } });
+    expect(classifySeedTts3(402, body('insufficient_credits'))).toEqual({ code: 'PROVIDER_QUOTA_EXCEEDED', reason: 'insufficient-quota' });
+    expect(classifySeedTts3(429, body('concurrent_limit_exceeded'))).toBe('PROVIDER_QUOTA_EXCEEDED');
+    expect(classifySeedTts3(400, body('text_too_long'))).toBe('INPUT_TOO_LONG');
+    expect(classifySeedTts3(403, body('voice_access_denied'))).toBe('PROVIDER_REJECTED');
+    expect(classifySeedTts3(403, body('forbidden'))).toBe('PROVIDER_AUTH_FAILED');
+    expect(classifySeedTts3(400, 'not json')).toBeNull();
+  });
+
+  it('JSONL：按行拼音频，ready 与字幕不管；没有 final 或没有音频是协议错误，流里的 error 按分类抛出', () => {
+    const lines = (...events: unknown[]) => events.map((e) => JSON.stringify(e)).join('\n');
+    const a = Buffer.from('ab').toString('base64');
+    const b = Buffer.from('cd').toString('base64');
+    const final = { event: 'final', is_final: true, reason: 'TTS_STREAM_FINAL_REASON_CLOSED' };
+    const ok = parseSeedTts3Stream(lines({ event: 'ready', session_id: 's' }, { event: 'audio', audio: a }, { event: 'alignment', text: '}', words: [] }, { event: 'audio', audio: b }, final));
+    expect(Buffer.concat(ok).toString()).toBe('abcd');
+    expect(() => parseSeedTts3Stream(lines({ event: 'audio', audio: a }))).toThrow(ProviderFailure);
+    expect(() => parseSeedTts3Stream(lines(final))).toThrow(ProviderFailure);
+    expect(() => parseSeedTts3Stream('{"event":"audio"')).toThrow(ProviderFailure);
+    const tooLong = (() => {
+      try {
+        parseSeedTts3Stream(lines({ event: 'audio', audio: a }, { event: 'error', error: { code: 'text_too_long', message: 'too long' } }));
+      } catch (error) {
+        return error as ProviderFailure;
+      }
+      return null;
+    })();
+    expect(tooLong?.details.code).toBe('INPUT_TOO_LONG');
+  });
+
+  it('验证密钥：只开通了 3.0 的密钥在 2.0 那边是 403，再问 3.0 被拒空文本算通过；两边都说认证失败才算不对', async () => {
+    server = await startFakeProviderServer(fakeVolcengineSpeechHandler(VOLC_KEY, ['3.0']));
+    const adapter = new VolcengineSpeechAdapter();
+    await adapter.validateCredential(config(`${server.origin}/api/v3`, VOLC_KEY), new AbortController().signal, http);
+    expect(server.requests.map((r) => r.path)).toEqual([
+      '/api/v3/tts/unidirectional',
+      '/api/v3/text-to-speech/multi_female_tuanzi_v3_uranus_bigtts/streaming',
+    ]);
+    expect(server.requests[1]!.json).toEqual({ text: '', model_id: 'doubao-seed-tts-3.0' });
     const bad = await failure(adapter.validateCredential(config(`${server.origin}/api/v3`, 'wrong'), new AbortController().signal, http));
     expect(bad.details.code).toBe('PROVIDER_AUTH_FAILED');
   });
