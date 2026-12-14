@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "cpu",
-  "version": "3.23.0",
-  "build": 109,
-  "date": "2026-12-13",
-  "notes": "Ask the agent to save a motion graphic by name and reuse it across projects on this computer. The Now Playing example shows the song, artist, album and cover art. Give the agent a timed setlist to make a card for each song. Changing a card renders that clip again and leaves the other cards untouched.\nDoubao Seed TTS 3.0 is available through the Volcengine speech provider. Choose from 19 preset voices or enter a 3.0 voice ID. Your account needs access to 3.0. Seed TTS 2.0 remains the default.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.23.1",
+  "build": 110,
+  "date": "2026-12-14",
+  "notes": "Updated the bundled audio.cpp engine to v0.9.8-mr3-acemusic for local speech, music and audio separation.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "可以让智能体给动效模板起名并保存在本机，换个项目也能复用。内置的“正在播放”卡片会显示歌名、歌手、专辑和封面。给智能体一份带时间戳的歌单，就能为每首歌放一张卡片。单独换封面或改字时，只重新渲染这一张。\n火山引擎语音合成新增豆包 Seed TTS 3.0，可选 19 种预设音色，也可填写 3.0 音色 ID。需在火山引擎开通 3.0，默认模型仍为 Seed TTS 2.0。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "内置的 audio.cpp 引擎已更新至 v0.9.8-mr3-acemusic，用于本地语音、音乐和音频分离。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.0-build.109/BaoCut-3.23.0-build.109-win-x64-setup.exe",
-    "size": 241983589,
-    "sha256": "5142e38f83632efbf20de12f5e952884958508583e290bdbec5ecdceac100cde"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.1-build.110/BaoCut-3.23.1-build.110-win-x64-setup.exe",
+    "size": 242487476,
+    "sha256": "58b7a6406c70e503cd8611b2c5ee0b4c1da8388544eb663b9d6e9b7357f8f5fa"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.0-build.109/BaoCut-CLI-3.23.0-build.109-x86_64-pc-windows-msvc.zip",
-    "size": 203339640,
-    "sha256": "7bc3d5e683c30832da889536ad66aa73835bc05872a19ccb3c33b1f03b2a33dd"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.1-build.110/BaoCut-CLI-3.23.1-build.110-x86_64-pc-windows-msvc.zip",
+    "size": 203912741,
+    "sha256": "5ff551ca4079e031d7b151a871e79d60d052e0fb8d38b0b61d90023e767fcac2"
   }
 }
