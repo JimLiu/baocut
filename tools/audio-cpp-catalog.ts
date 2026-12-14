@@ -2,7 +2,7 @@
 /**
  * 生成 audio.cpp 模型目录（`packages/models/src/audio-cpp-catalog.data.ts`，架构设计 §6.3「添加 audio.cpp 模型」）。
  *
- * 来源都钉在内置引擎的版本上（`AUDIO_CPP_RELEASE.revision`）：
+ * 来源都钉在内置引擎的版本上（`AUDIO_CPP_REVISION`，发布标签指向的提交）：
  * - 上游仓库在这个提交上的 `model_specs/*.json`（每个模型族的任务、语言、请求参数与 GGUF 包）与 `docs/model_licenses.md`（许可表）；
  * - 内置引擎 `audiocpp_cli --list-loaders --json`（引擎真的编进去的模型族、服务端点与任务路由）；
  * - 每个 GGUF 包的 Hugging Face 仓库：规格写的 `revision`（多是 `main`）解析成提交，按这个提交取每个文件的大小与 sha256。LFS 文件用
@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { BUILTIN_PACKAGES, partsOf, type AudioCppCatalogFamily } from '../packages/models/src/audio-cpp-catalog.ts';
 import { AUDIO_CPP_CATALOG_DATA } from '../packages/models/src/audio-cpp-catalog.data.ts';
-import { AUDIO_CPP_RELEASE, AUDIO_CPP_TOOL } from '../packages/models/src/audio-cpp-engine.ts';
+import { AUDIO_CPP_RELEASE, AUDIO_CPP_REVISION, AUDIO_CPP_TOOL } from '../packages/models/src/audio-cpp-engine.ts';
 import { cargoTargetDirs } from '../packages/process-host/src/cargo-target.ts';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,7 +38,7 @@ const { values: args } = parseArgs({
   options: { cli: { type: 'string' }, cache: { type: 'string' } },
 });
 const cacheDir = args.cache ?? path.join(os.tmpdir(), 'baocut-audiocpp-catalog');
-const engineRevision = AUDIO_CPP_RELEASE.revision;
+const engineRevision = AUDIO_CPP_REVISION;
 
 interface SpecOption {
   name: string;

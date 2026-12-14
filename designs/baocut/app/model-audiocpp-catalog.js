@@ -1,6 +1,6 @@
 /* audio.cpp 模型目录（issue 113：除了内置的模型，audio.cpp 支持的模型都能按需添加）。纯数据，不碰 React、不碰 DOM。
-   来源：内置引擎同一版本（提交 5c3becb5bbab461a4e5bc7ec9eb4d67fa81a3222）的上游 `model_specs/*.json`，每个族的模型包（只取 GGUF、
-   不需要登录就能下的）；大小取下载来源 Hugging Face 的文件列表（2026-10-28 取，0.9.3 新增与变动的包 2026-10-29 取，0.9.8 的 2026-12-08 取，5c3becb5b 的 2026-12-12 取；每个文件另有 LFS 的 sha256，产品里按它校验）；
+   来源：内置引擎同一版本（v0.9.8-mr3-acemusic，提交 d6b1e19fcf02f825031b11e610f482010e424bb9）的上游 `model_specs/*.json`，每个族的模型包（只取 GGUF、
+   不需要登录就能下的）；大小取下载来源 Hugging Face 的文件列表（2026-10-28 取，0.9.3 新增与变动的包 2026-10-29 取，0.9.8 的 2026-12-08 取，5c3becb5b 的 2026-12-12 取，0.9.8-mr3-acemusic 的 2026-12-13 取；每个文件另有 LFS 的 sha256，产品里按它校验）；
    许可取上游同一版本的 `docs/model_licenses.md`（vieneu_v3_turbo、xtts_v2 那张表里没有，记为不明）；表里许可名带链接的，url 取那条许可原文。
    字段：f 族 · cap BaoCut 里用在哪（tts / music / asr / sep / other，按上游的 tasks 与 category 归）· status 上游标的成熟度 ·
    langs 语言（超过 12 种只记个数）· traits 从请求参数与能力词表读出的特点 · pkgs 模型包：mb 是 MiB，file 是第一个文件，
@@ -179,5 +179,5 @@
     {"f": "zonos2", "name": "ZONOS2", "cap": "tts", "tasks": ["tts", "clone"], "status": "community", "langs": ["en", "fr", "de", "es", "it", "pt", "ja", "zh", "ko"], "traits": {"clone": true}, "lic": {"name": "Apache-2.0", "commercial": "yes", "url": "https://huggingface.co/Zyphra/ZONOS2"}, "pkgs": [{"id": "zonos2_q8_0", "name": "ZONOS2 Q8_0", "prec": "q8_0", "mb": 8411.6, "repo": "Zyphra/ZONOS2-GGUF", "file": "zonos2-q8_0.gguf", "nfiles": 3, "dflt": true}]},
     {"f": "zonos3", "name": "ZONOS3-Mini", "cap": "tts", "tasks": ["tts", "clone"], "status": "community", "langs": ["en", "fr", "de", "es", "it", "pt", "ja", "zh", "ko"], "traits": {"clone": true}, "lic": {"name": "Apache-2.0", "commercial": "yes", "url": "https://huggingface.co/Zyphra/ZONOS3-Mini"}, "pkgs": [{"id": "zonos3_mini_ptq", "name": "ZONOS3-Mini PTQ", "prec": "q4_0", "mb": 1107.1, "repo": "Zyphra/ZONOS3-Mini", "file": "gguf/backbone-ptq.gguf", "nfiles": 3, "dflt": true},{"id": "zonos3_mini_ptq_raw_reference", "name": "ZONOS3-Mini PTQ + raw-reference encoder", "prec": "q4_0", "mb": 6431.8, "repo": "Zyphra/ZONOS3-Mini", "file": "gguf/backbone-ptq.gguf", "nfiles": 5}]},
   ];
-  window.BC_AUDIOCPP_CATALOG = {engine: '0.9.8-5c3becb5b', checked: '2026-12-12', families};
+  window.BC_AUDIOCPP_CATALOG = {engine: '0.9.8-mr3-acemusic', checked: '2026-12-13', families};
 })();

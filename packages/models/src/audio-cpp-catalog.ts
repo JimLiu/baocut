@@ -2,7 +2,7 @@ import type { AudioCppAddableFamily, AudioCppAddablePackage, AudioCppIdleReason,
 import { ModelsAudioCppCatalog as M } from '@baocut/protocol/messages/models/audio-cpp-catalog.ts';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { AUDIO_CPP_RELEASE } from './audio-cpp-engine.ts';
+import { AUDIO_CPP_REVISION } from './audio-cpp-engine.ts';
 import type { BundleDefinition, MusicBundleProfile, SeparationBundleProfile, SpeechBundleProfile } from './bundle-registry.ts';
 import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
 import { ACE_MUSIC_V1_FLASH_Q8, YUE2_3B_Q8, YUE2_INSTRUMENTAL_ADAPTER } from './music-bundles.ts';
@@ -104,7 +104,7 @@ const SEP_FAMILIES: Readonly<Record<string, Omit<SeparationBundleProfile, 'famil
 /** 添加的模型包放在模型目录的这个「所有者」下：`<root>/audio-cpp-added/<名字>/`。 */
 export const ADDED_REPO_OWNER = 'audio-cpp-added';
 
-const LICENSE_TABLE_URL = `https://github.com/0xShug0/audio.cpp/blob/${AUDIO_CPP_RELEASE.revision}/docs/model_licenses.md`;
+const LICENSE_TABLE_URL = `https://github.com/0xShug0/audio.cpp/blob/${AUDIO_CPP_REVISION}/docs/model_licenses.md`;
 const CATALOG_PROVENANCE =
   "Sizes and sha256 come from the download source's LFS records at this revision; non-LFS files were downloaded at this revision and hashed (tools/audio-cpp-catalog.ts)";
 const CUSTOM_PROVENANCE = "Size and sha256 come from the download source's LFS record for this file at this revision, read when the model was added";

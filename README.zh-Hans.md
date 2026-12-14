@@ -169,7 +169,7 @@ Intel Mac 改用 candle／whisper.cpp，需要 CMake 与 C++ 编译器。发布�
 
 **Windows x64**
 
-安装 [Visual Studio／Build Tools](https://visualstudio.microsoft.com/downloads/)，勾选 **Desktop development with C++（使用 C++ 的桌面开发）**，包含 MSVC x64 工具与 Windows SDK；见 [Rust 的 MSVC 安装说明](https://rust-lang.github.io/rustup/installation/windows-msvc.html)。安装 [CMake](https://cmake.org/download/) 3.20 或更新版本和 [Ninja](https://ninja-build.org/)，并加入 PATH；安装 [LLVM](https://releases.llvm.org/download.html) 提供 Rust 绑定使用的 libclang。绑定找不到 libclang 时，将 `LIBCLANG_PATH` 设为 LLVM 的 `bin` 目录。安装 FFmpeg，并把含 `ffmpeg.exe` 与 `ffprobe.exe` 的目录加入 PATH。
+安装 [Visual Studio／Build Tools](https://visualstudio.microsoft.com/downloads/)，勾选 **Desktop development with C++（使用 C++ 的桌面开发）**，包含 MSVC x64 工具与 Windows SDK；见 [Rust 的 MSVC 安装说明](https://rust-lang.github.io/rustup/installation/windows-msvc.html)。安装 [CMake](https://cmake.org/download/) 时启用加入 PATH 的选项；安装 [LLVM](https://releases.llvm.org/download.html) 提供 Rust 绑定使用的 libclang。绑定找不到 libclang 时，将 `LIBCLANG_PATH` 设为 LLVM 的 `bin` 目录。安装 FFmpeg，并把含 `ffmpeg.exe` 与 `ffprobe.exe` 的目录加入 PATH。
 
 下载并运行 [rustup-init.exe](https://rust-lang.org/tools/install/)，保留默认的 `x86_64-pc-windows-msvc` 宿主。随后重新打开 **x64 Native Tools Command Prompt** 或**配置为 x64 的 Developer PowerShell**，再执行源码构建；普通终端可能找得到 Rust，却没有 `cl.exe` 与 SDK 环境。
 
@@ -178,7 +178,6 @@ rustup default stable
 rustup target add wasm32-unknown-unknown
 cargo --version
 cmake --version
-ninja --version
 cl /?
 ```
 
@@ -242,7 +241,7 @@ Windows Command Prompt 中，先执行 `set "BAOCUT_HOME=.dev/baocut-home"`，�
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm run doctor` / `npm run setup` | 检查源码构建依赖／检查并构建原生 Worker、内置的 audio.cpp 引擎和 WASM。 |
+| `npm run doctor` / `npm run setup` | 检查源码构建依赖／检查并构建原生 Worker、取内置的 audio.cpp 引擎并构建 WASM。 |
 | `npm run dev:lite` | 跳过 Rust 构建启动桌面外壳；功能限制见上方。 |
 | `npm run dev:designs` | 用 Vite 启动可交互原型，起始地址为 `http://127.0.0.1:4331/#/home`，源码变化后自动构建并刷新。首次运行前执行 `npm --prefix designs/baocut ci`；见[原型 README](designs/baocut/README.md)。 |
 | `npm run build` | 构建 WASM、工具目录、外部 Agent skill，以及主进程、preload、Runtime 与界面；桌面产物位于 `apps/desktop/out`。 |
@@ -252,7 +251,7 @@ Windows Command Prompt 中，先执行 `set "BAOCUT_HOME=.dev/baocut-home"`，�
 | `npm run runtime` | 单独启动 Runtime，默认主目录为 `~/.baocut`。 |
 | `npm run cli -- --help` | 查看 `baocut` 命令一览。工具命令从 Runtime 的工具目录派生，与 MCP 共用；`baocut help <command>` 查看参数，`baocut spec` 输出机器可读目录。没有 Runtime 时自动在后台启动，空闲后退出；可用 `baocut runtime status\|ensure\|stop` 管理。退出码：0 成功、1 失败、2 需要用户处理、3 Runtime 不可用、4 参数错误。见 [Agent 面设计 §5](docs/design/agent-surface/agent-surface-design.md#5-cli-约定)。 |
 | `npm run build:engine` | 构建视频引擎 `engine-host`、成片渲染器 `export-worker`、`speech-worker`、人脸检测 `face-detect`、抠像 `matte`、录屏 `recording-worker` 与本地推理进程 `model-worker`。Apple Silicon 使用 MLX 与 Core ML，其他平台使用 candle 与 whisper.cpp；文本嵌入在各平台都用 LiteRT-LM；额外参数原样交给 cargo，例如 `npm run build:engine -- --release`。 |
-| `npm run build:audiocpp` | 下载固定提交的源码归档（可用 `BAOCUT_TOOLS_ENDPOINT` 指定镜像），核对大小和 SHA-256，用 CMake 3.20 或更新版本构建。产物缓存在 Cargo 产物目录。Windows / Linux 默认用 CPU，设置了 `VULKAN_SDK` 或启用 Worker 的 Vulkan 功能时用 Vulkan，也可显式指定 `-- --variant vulkan` 或 `-- --variant cpu`。 |
+| `npm run build:audiocpp` | 按登记的固定版本下载这台机器的 audio.cpp 引擎（本地语音合成与音乐用）到 cargo 产物目录的 `audiocpp/`，核对大小与 sha256；`-- --variant cpu` 在 Windows / Linux 取 CPU 构建；给了 `BAOCUT_TOOLS_ENDPOINT` 时从镜像下载。打包时内置同一个版本。 |
 | `npm run build:litertlm-runtime` | 在 Windows x64 上把 BaoCut 为本机语义检索构建的 LiteRT-LM C 库（`packages/models/vendor/litertlm-runtime/`）核对大小与 sha256 后解开到 cargo 产物目录的 `litertlm-runtime/`；其他平台什么都不做（macOS 随模型包下载）。打包时内置同一份。 |
 | `npm test` | 单元测试与使用假 Driver 的 Runtime 端到端测试，无需 Codex。 |
 | `npm run check:file-fonts` | 构建桌面应用，在 Electron 隐藏窗口中通过 `file://` 检查预览渲染器加载全部字体。 |
