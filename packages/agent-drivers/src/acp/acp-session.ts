@@ -8,7 +8,7 @@
  * packages/plugin/src/server/acp-internal/connection.ts 的 deferTurnOnRunningTools（end_turn 后还有后台工具时延后结束回合，
  * 续写以 usage_update 为界）。
  * 改成 BaoCut 的 AgentSession 事件；「本会话放行」由 Driver 自己记，从不选原生的「总是允许」；访问模式按更严的一方映射；
- * 选择请求转成 BaoCut 的提问。
+ * 选择请求与表单征询（`elicitation/create`，见 acp-elicitation.ts）转成 BaoCut 的提问。
  */
 import fs from 'node:fs/promises';
 import { RpcError, newId, normalizeAgentMode, type AgentErrorCode, type DriverProbe, type Id, type Localized } from '@baocut/protocol';
@@ -28,6 +28,8 @@ import type {
   AgentCapabilities,
   Client,
   ContentBlock,
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   PermissionOption,
   RequestPermissionRequest,
   RequestPermissionResponse,
@@ -38,6 +40,7 @@ import type {
 import { refField, textOf, type DriverText } from '../driver-text.ts';
 import type { AcpInstall } from './acp-binary.ts';
 import { AcpProcess, acpErrorMessage, isAuthRequired, withTimeout } from './acp-connection.ts';
+import { parseFormElicitation, type FormElicitation } from './acp-elicitation.ts';
 import {
   acpMcpServers,
   approvalOf,
@@ -105,7 +108,11 @@ interface DeferredEnd {
 const DEFERRED_SETTLE_MS = 500;
 const DEFERRED_QUIET_LIMIT_MS = 120_000;
 
-interface PendingApproval {
+/** 等用户答复的请求：权限请求（`session/request_permission`），或表单征询（`elicitation/create`）。 */
+type PendingApproval = PendingPermission | PendingForm;
+
+interface PendingPermission {
+  kind: 'permission';
   turnId: string;
   toolCallId: string;
   options: PermissionOption[];
@@ -115,7 +122,23 @@ interface PendingApproval {
   resolve: (response: RequestPermissionResponse) => void;
 }
 
+/** 表单征询（如 agy 的 `ask_question`）：作为提问交给用户，答案换回表单内容。 */
+interface PendingForm {
+  kind: 'form';
+  turnId: string;
+  /** 征询所属的工具调用；没有时为 null。 */
+  toolCallId: string | null;
+  form: FormElicitation;
+  resolve: (response: CreateElicitationResponse) => void;
+}
+
 const CANCELLED: RequestPermissionResponse = { outcome: { outcome: 'cancelled' } };
+
+/** 收起挂着的请求：权限请求以 cancelled 作答，表单征询以 cancel 作答。 */
+function cancelPending(pending: PendingApproval): void {
+  if (pending.kind === 'form') pending.resolve({ action: 'cancel' });
+  else pending.resolve(CANCELLED);
+}
 
 export class AcpSession implements AgentSession {
   readonly id: Id = newId('ags');
@@ -161,6 +184,7 @@ export class AcpSession implements AgentSession {
     const client: Client = {
       requestPermission: (params) => session.#onPermission(params),
       sessionUpdate: (params) => session.#onUpdate(params),
+      unstable_createElicitation: (params) => session.#onElicitation(params),
     };
     try {
       session.#proc = await AcpProcess.start({
@@ -320,6 +344,15 @@ export class AcpSession implements AgentSession {
     if (!pending) return;
     this.#approvals.delete(approvalId);
     if (this.#turn?.id === pending.turnId) this.#scheduleDeferredEnd(this.#turn);
+    if (pending.kind === 'form') {
+      // 表单征询：回答换回表单内容（对不上时按拒绝）；跳过与用户直接发消息是 decline；取消同普通审批，并结束这一轮。
+      const content = response.decision === 'accept' && response.answers ? pending.form.content(response.answers) : null;
+      if (content) return pending.resolve({ action: 'accept', content });
+      if (response.decision !== 'cancel') return pending.resolve({ action: 'decline' });
+      pending.resolve({ action: 'cancel' });
+      if (this.#turn?.id === pending.turnId) await this.interrupt(pending.turnId);
+      return;
+    }
     if (pending.chooser) {
       // 选择请求：回答选中对应的候选；跳过（与用户直接发消息）选拒绝的选项；取消同普通审批。
       const option = response.decision === 'accept' ? chooserOption(pending.options, response.answers?.[CHOOSER_QUESTION_ID]?.[0]) : null;
@@ -352,7 +385,7 @@ export class AcpSession implements AgentSession {
     }
   }
 
-  #reject(pending: PendingApproval): void {
+  #reject(pending: PendingPermission): void {
     if (this.#turn?.id === pending.turnId) this.#turn.declined.add(pending.toolCallId);
     const option = selectPermissionOption(pending.options, 'reject');
     pending.resolve(option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : CANCELLED);
@@ -510,7 +543,15 @@ export class AcpSession implements AgentSession {
       const question = chooserQuestion(params.toolCall, params.options, String(DriversAcp.chooserFallback({ name: this.#preset.name })));
       return new Promise((resolve) => {
         const approvalId = newId('appr');
-        this.#approvals.set(approvalId, { turnId: turn.id, toolCallId: id, options: params.options, grantKey: '', chooser: true, resolve });
+        this.#approvals.set(approvalId, {
+          kind: 'permission',
+          turnId: turn.id,
+          toolCallId: id,
+          options: params.options,
+          grantKey: '',
+          chooser: true,
+          resolve,
+        });
         const request = { kind: 'question' as const, questions: [question], reason: null, rule: null };
         this.#emit({ type: 'approval.requested', turnId: turn.id, approvalId, request });
       });
@@ -526,7 +567,32 @@ export class AcpSession implements AgentSession {
     }
     return new Promise((resolve) => {
       const approvalId = newId('appr');
-      this.#approvals.set(approvalId, { turnId: turn.id, toolCallId: id, options: params.options, grantKey, resolve });
+      this.#approvals.set(approvalId, { kind: 'permission', turnId: turn.id, toolCallId: id, options: params.options, grantKey, resolve });
+      this.#emit({ type: 'approval.requested', turnId: turn.id, approvalId, request });
+      this.#scheduleDeferredEnd(turn);
+    });
+  }
+
+  /**
+   * 表单征询（ACP `elicitation/create`，如 agy 的 `ask_question`）：转成提问，任何模式下都等用户回答。只认这个会话进行中的
+   * 回合里的表单：回合已取消的以 cancel 作答；别的（回合之外、别的会话、URL 模式、转不成提问的表单）以 decline 作答，
+   * 智能体改用文字问，不会一直等。
+   */
+  #onElicitation(params: CreateElicitationRequest): Promise<CreateElicitationResponse> {
+    const turn = this.#turn;
+    if (turn?.cancelled) return Promise.resolve({ action: 'cancel' });
+    const sessionId = 'sessionId' in params ? params.sessionId : null;
+    if (this.#replaying || !turn || sessionId !== this.#sessionId) return Promise.resolve({ action: 'decline' });
+    const form = parseFormElicitation(params);
+    if (!form) {
+      this.#log.warn('ACP form elicitation could not be shown as a question; declined', { mode: params.mode });
+      return Promise.resolve({ action: 'decline' });
+    }
+    const toolCallId = 'toolCallId' in params ? (params.toolCallId ?? null) : null;
+    return new Promise((resolve) => {
+      const approvalId = newId('appr');
+      this.#approvals.set(approvalId, { kind: 'form', turnId: turn.id, toolCallId, form, resolve });
+      const request = { kind: 'question' as const, questions: form.questions, reason: null, rule: null };
       this.#emit({ type: 'approval.requested', turnId: turn.id, approvalId, request });
       this.#scheduleDeferredEnd(turn);
     });
@@ -730,17 +796,17 @@ export class AcpSession implements AgentSession {
     for (const [approvalId, pending] of this.#approvals) {
       if (pending.toolCallId !== toolCallId) continue;
       this.#approvals.delete(approvalId);
-      pending.resolve(CANCELLED);
+      cancelPending(pending);
       this.#emit({ type: 'approval.resolved', approvalId });
     }
   }
 
-  /** 挂着的审批以 cancelled 作答，界面上的卡片收起。`turnId` 为 null 时全部。 */
+  /** 挂着的审批以取消作答，界面上的卡片收起。`turnId` 为 null 时全部。 */
   #settleApprovals(turnId: string | null): void {
     for (const [approvalId, pending] of this.#approvals) {
       if (turnId !== null && pending.turnId !== turnId) continue;
       this.#approvals.delete(approvalId);
-      pending.resolve(CANCELLED);
+      cancelPending(pending);
       this.#emit({ type: 'approval.resolved', approvalId });
     }
   }

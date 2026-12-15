@@ -196,7 +196,7 @@ export interface AcpProcessOptions {
 
 /**
  * 一个以 ACP 运行的智能体进程：spawn、接上连接、`initialize`。不提供文件读写与终端（智能体自己读写、自己跑命令），
- * 审批经 `session/request_permission` 回到 BaoCut。
+ * 审批经 `session/request_permission` 回到 BaoCut；`client` 处理表单征询时声明 `elicitation.form`（不声明 URL 模式）。
  */
 export class AcpProcess {
   readonly child: ChildProcess;
@@ -276,7 +276,12 @@ export class AcpProcess {
         Promise.race([
           proc.connection.initialize({
             protocolVersion: PROTOCOL_VERSION,
-            clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+            clientCapabilities: {
+              fs: { readTextFile: false, writeTextFile: false },
+              terminal: false,
+              // 会话接得住表单征询（转成提问）才声明：agy 不见这一项时，`ask_question` 不发 `elicitation/create`。
+              ...(options.client.unstable_createElicitation ? { elicitation: { form: {} } } : {}),
+            },
             clientInfo: { name: 'baocut', title: 'BaoCut', version: RUNTIME_VERSION },
           }),
           exitedEarly,

@@ -63,6 +63,8 @@ let mode = 'default';
 let configModel = 'fake-pro';
 const pending = new Map<number | string, (message: Message) => void>();
 let cancel: (() => void) | null = null;
+/** BaoCut 在 `initialize` 里声明了表单征询（`clientCapabilities.elicitation.form`）。 */
+let formElicitation = false;
 
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
@@ -188,6 +190,7 @@ async function handleRequest(message: Message): Promise<void> {
         process.exit(1);
         return;
       }
+      formElicitation = !!(params.clientCapabilities as { elicitation?: { form?: unknown } } | undefined)?.elicitation?.form;
       return reply({
         protocolVersion: 1,
         agentCapabilities: {
@@ -301,6 +304,28 @@ async function runTurn(sessionId: string, reply: (result: unknown) => void, fail
       return reply({ stopReason: 'cancelled' });
     }
     update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
+  }
+  if (turn.form) {
+    const toolCallId = 'ask-1';
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId, title: 'Run ask_question', kind: 'other', status: 'in_progress' });
+    if (!formElicitation) {
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '- [1] Red\n- [2] Blue\n' } });
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
+    } else {
+      const answer = await request('elicitation/create', {
+        sessionId,
+        toolCallId,
+        mode: 'form',
+        message: turn.form.message ?? 'The agent has a question.',
+        requestedSchema: turn.form.schema,
+      });
+      const action = (answer.result as { action?: string } | undefined)?.action;
+      if (action === 'cancel' || cancelled) {
+        update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed' });
+        return reply({ stopReason: 'cancelled' });
+      }
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
+    }
   }
   if (turn.tool) {
     const asks = Math.max(turn.ask ?? 0, 0);

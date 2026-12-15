@@ -35,6 +35,7 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 - `packages/agent-drivers/src/antigravity/antigravity-wire.ts`
 - `packages/agent-drivers/src/acp/acp-connection.ts`
 - `packages/agent-drivers/src/acp/acp-driver.ts`
+- `packages/agent-drivers/src/acp/acp-elicitation.ts`
 - `packages/agent-drivers/src/acp/acp-items.ts`
 - `packages/agent-drivers/src/acp/acp-presets.ts`
 - `packages/agent-drivers/src/acp/acp-session.ts`

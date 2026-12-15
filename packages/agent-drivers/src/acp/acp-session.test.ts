@@ -321,6 +321,74 @@ describe('AcpSession（假 ACP 智能体）', () => {
     expect(fake.permissionAnswers().at(-1)).toEqual({ outcome: 'cancelled' });
   });
 
+  it('表单征询（agy 的 ask_question）：声明 elicitation.form，转成提问，完全访问下也等用户；回答换回表单内容，跳过答 decline', async () => {
+    driver = new AcpDriver('antigravity', silentLogger, { locate: fake.locate });
+    const schema = {
+      type: 'object',
+      properties: {
+        q1: { type: 'string', title: 'Pick a color:', oneOf: [{ const: '1', title: 'Red' }, { const: '2', title: 'Blue' }] },
+        q1_other: { type: 'string', title: 'Other', description: 'Optional free-form answer to: Pick a color:' },
+      },
+    };
+    const s = await start({ turn: { form: { schema }, reply: 'ok' } });
+    expect(fake.requests('initialize').at(-1)!.params.clientCapabilities).toMatchObject({ elicitation: { form: {} } });
+
+    const t1 = await s.session.startTurn({ text: 'ask me' }, settings('fullAccess'));
+    const first = await s.approval();
+    expect(first.request).toEqual({
+      kind: 'question',
+      questions: [
+        {
+          id: 'q1',
+          header: '',
+          question: 'Pick a color:',
+          options: [
+            { label: 'Red', description: null },
+            { label: 'Blue', description: null },
+          ],
+          multiSelect: false,
+          allowOther: true,
+        },
+      ],
+      reason: null,
+      rule: null,
+    });
+    await s.session.respondToApproval(first.approvalId, { decision: 'accept', answers: { q1: ['Blue'] } });
+    expect((await s.completed(t1.turnId)).outcome).toBe('completed');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'accept', content: { q1: '2' } });
+    const asked = s.events.find((e) => e.type === 'item.completed' && e.item.kind === 'tool-call');
+    expect(asked).toMatchObject({ item: { status: 'completed' } });
+
+    const t2 = await s.session.startTurn({ text: 'again' }, settings());
+    const second = await s.approval(2);
+    await s.session.respondToApproval(second.approvalId, { decision: 'accept', answers: { q1: ['Green'] } });
+    await s.completed(t2.turnId);
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'accept', content: { q1_other: 'Green' } });
+
+    const t3 = await s.session.startTurn({ text: 'once more' }, settings());
+    const third = await s.approval(3);
+    await s.session.respondToApproval(third.approvalId, { decision: 'decline' });
+    expect((await s.completed(t3.turnId)).outcome).toBe('completed');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'decline' });
+  });
+
+  it('表单征询：等回答时中断，以 cancel 作答、收起卡片，回合以 interrupted 结束；转不成提问的表单直接 decline', async () => {
+    const color = { type: 'string', title: 'Pick a color:', enum: ['Red', 'Blue'] };
+    const s = await start({ turn: { form: { schema: { type: 'object', properties: { q1: color } } }, reply: 'ok' } });
+    const t1 = await s.session.startTurn({ text: 'ask me' }, settings());
+    const asked = await s.approval();
+    await s.session.interrupt(t1.turnId);
+    expect((await s.completed(t1.turnId)).outcome).toBe('interrupted');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'cancel' });
+    expect(s.events).toContainEqual({ type: 'approval.resolved', approvalId: asked.approvalId });
+
+    const numbers = await start({ turn: { form: { schema: { type: 'object', properties: { n: { type: 'number' } } } }, reply: 'ok' } });
+    const t2 = await numbers.session.startTurn({ text: 'ask me' }, settings());
+    expect((await numbers.completed(t2.turnId)).outcome).toBe('completed');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'decline' });
+    expect(numbers.events.some((e) => e.type === 'approval.requested')).toBe(false);
+  });
+
   it('改文件成功：output 是由 diff 内容块生成的 unified diff（路径相对工作目录，新建的旧侧是 /dev/null）', async () => {
     const s = await start({
       turn: {

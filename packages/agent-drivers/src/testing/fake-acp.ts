@@ -33,6 +33,12 @@ export interface FakeAcpTurn {
   ask?: number;
   /** 先借权限请求让用户挑一个（Kimi Code 的 AskUserQuestion 那样）：`text` 放进工具调用的内容，`options` 原样作为选项。 */
   chooser?: { title?: string; text?: string; options: Array<{ optionId: string; name: string; kind: string }> };
+  /**
+   * agy 的 `ask_question` 那样：先发 in_progress 的工具调用 `Run ask_question`，再发表单征询（`elicitation/create`，
+   * `schema` 原样作为 `requestedSchema`）等回答；回答 accept / decline 时工具完成，cancel 时工具失败、回合以 cancelled 结束。
+   * BaoCut 没在 `initialize` 声明 `elicitation.form` 时不发征询，像 agy 一样把选项写成文字。
+   */
+  form?: { schema: Record<string, unknown>; message?: string };
   /** 文字回复（分两段发）。 */
   reply?: string;
   /** 一直不结束，直到收到 `session/cancel`。 */
@@ -110,6 +116,8 @@ export interface FakeAcp {
   requests(method: string): Array<{ pid: number; params: Record<string, unknown> }>;
   /** BaoCut 对审批请求的答复（`outcome`），按到达顺序。 */
   permissionAnswers(): Array<{ outcome: string; optionId?: string }>;
+  /** BaoCut 对表单征询的答复（`action` 与 `content`），按到达顺序。 */
+  elicitationAnswers(): Array<{ action: string; content?: Record<string, unknown> }>;
 }
 
 const DEFAULT_SCENARIO: FakeAcpScenario = {
@@ -177,6 +185,11 @@ export async function createFakeAcp(dir: string, scenario: Partial<FakeAcpScenar
       return log()
         .filter((e) => e.kind === 'in' && !e.msg?.method && (e.msg?.result as { outcome?: unknown } | undefined)?.outcome)
         .map((e) => (e.msg!.result as { outcome: { outcome: string; optionId?: string } }).outcome);
+    },
+    elicitationAnswers() {
+      return log()
+        .filter((e) => e.kind === 'in' && !e.msg?.method && typeof (e.msg?.result as { action?: unknown } | undefined)?.action === 'string')
+        .map((e) => e.msg!.result as { action: string; content?: Record<string, unknown> });
     },
   };
 }

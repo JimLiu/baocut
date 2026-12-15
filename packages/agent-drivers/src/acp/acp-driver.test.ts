@@ -42,6 +42,8 @@ describe('AcpDriver.probe（假 ACP 智能体）', () => {
     expect(probe.capabilities).toEqual({ steer: false, approvals: true, resume: true, images: true });
     expect(probe.models.map((m) => [m.id, m.tier])).toEqual([['fake-pro-high', null], ['fake-flash-low', 'balanced']]);
     expect(fake.log().find((e) => e.kind === 'start')?.args).toEqual(['acp']);
+    // 探测进程接不住表单征询，不声明 elicitation（会话进程才声明，见 acp-session.test.ts）。
+    expect(fake.requests('initialize').at(-1)!.params.clientCapabilities).not.toHaveProperty('elicitation');
     expect(probe.install.map((i) => [i.kind, i.upgrade])).toEqual([['script', 'agy update']]);
     fake.scenario({ version: '1.5.9' });
     expect(await driver.probe({ force: true })).toMatchObject({ state: 'outdated' });
