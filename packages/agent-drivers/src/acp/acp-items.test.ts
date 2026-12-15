@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toolItem, type ToolSnapshot } from './acp-items.ts';
+import { approvalOf, isOwnMcpTool, toolItem, type ToolSnapshot } from './acp-items.ts';
 
 /** ACP 工具调用 → 时间线上的一步：读、搜、取网页带结构化事实。 */
 
@@ -73,5 +73,47 @@ describe('toolItem web search', () => {
     expect(item.tool).toBe('other');
     expect(item.title).toBe('x');
     expect(item.info).toEqual({ type: 'search', pattern: 'TODO', path: 'src' });
+  });
+});
+
+/** agy 1.5.31 的 `call_mcp_tool`：标题 `MCP Tool <工具>`、种类 execute、`rawInput` 带服务名与工具名（实测的形状）。 */
+describe('agy generic MCP call', () => {
+  const servers = new Set(['baocut']);
+  const call = (title: string, rawInput: unknown, kind: ToolSnapshot['kind'] = 'execute'): ToolSnapshot => ({
+    ...snap(kind, rawInput),
+    title,
+    status: 'completed',
+    rawOutput: 'BAOCUT_MCP_PONG',
+    content: [{ type: 'content', content: { type: 'text', text: 'BAOCUT_MCP_PONG' } }],
+  });
+  const ping = call('MCP Tool baocut_ping', { Arguments: {}, ServerName: 'baocut', ToolName: 'baocut_ping' });
+
+  it('counts as an own tool only when the input names a session server and the title names the same tool', () => {
+    expect(isOwnMcpTool(ping, servers)).toBe(true);
+    expect(isOwnMcpTool(ping, new Set())).toBe(false);
+    expect(isOwnMcpTool(call('MCP Tool create_issue', { ServerName: 'github', ToolName: 'create_issue', Arguments: {} }), servers)).toBe(false);
+    expect(isOwnMcpTool(call('MCP Tool other_tool', { ServerName: 'baocut', ToolName: 'baocut_ping', Arguments: {} }), servers)).toBe(false);
+    expect(isOwnMcpTool(call('MCP Tool baocut_ping', { ServerName: 'baocut', ToolName: 'baocut_ping' }, 'edit'), servers)).toBe(false);
+    // 带同名键的命令不算：标题得是 `MCP Tool <工具>`。
+    expect(isOwnMcpTool(call('printf hi', { command: 'printf hi', ServerName: 'baocut', ToolName: 'printf hi' }), servers)).toBe(false);
+    // 1.5.14 的写法照旧。
+    expect(isOwnMcpTool(call('Run mcp_baocut_baocut_ping', { toolSummary: 'x' }, 'other'), servers)).toBe(true);
+  });
+
+  it('shows as an MCP step titled <server>.<tool> with the arguments as detail', () => {
+    expect(toolItem(ping)).toMatchObject({ tool: 'mcp', title: 'baocut.baocut_ping', detail: '{}', output: 'BAOCUT_MCP_PONG', exitCode: null });
+    const args = call('MCP Tool videos_list', { ServerName: 'baocut', ToolName: 'videos_list', Arguments: { limit: 5 } });
+    expect(toolItem(args)).toMatchObject({ tool: 'mcp', title: 'baocut.videos_list', detail: '{"limit":5}' });
+    expect(toolItem(call('MCP Tool videos_list', { ServerName: 'baocut', ToolName: 'videos_list', Arguments: '{"limit":5}' })).detail).toBe('{"limit":5}');
+    expect(toolItem(call('MCP Tool other_tool', { ServerName: 'baocut', ToolName: 'baocut_ping', Arguments: {} }))).toMatchObject({ tool: 'command', title: 'MCP Tool other_tool' });
+  });
+
+  it('asks as a tool approval with a server-qualified rule, not as an "MCP" command', () => {
+    const issue = call('MCP Tool create_issue', { ServerName: 'github', ToolName: 'create_issue', Arguments: { title: 'x' } });
+    expect(approvalOf(issue, '/w')).toEqual({
+      request: { kind: 'tool', tool: 'create_issue', reason: '{"title":"x"}', files: [], server: 'github', rule: 'mcp__github__create_issue' },
+      grantKey: 'tool:mcp__github__create_issue',
+    });
+    expect(approvalOf(ping, '/w').request).toMatchObject({ kind: 'tool', tool: 'baocut_ping', reason: null, server: 'baocut' });
   });
 });

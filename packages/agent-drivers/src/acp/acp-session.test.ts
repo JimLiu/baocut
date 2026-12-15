@@ -471,6 +471,39 @@ describe('AcpSession（假 ACP 智能体）', () => {
     await agy.completed(agyTurn.turnId);
   });
 
+  it('agy 1.5.31 的通用 MCP 调用（MCP Tool <工具>，种类 execute）：按输入里的服务名认，自己的直接放行并记成 MCP 步骤；别的服务按工具询问', async () => {
+    const mcpServers = { baocut: { url: 'http://127.0.0.1:9/mcp', headers: {} } };
+    const call = (server: string, tool: string, args: unknown) => ({
+      kind: 'execute',
+      title: `MCP Tool ${tool}`,
+      rawInput: { ServerName: server, ToolName: tool, Arguments: args },
+      output: 'PONG',
+    });
+    const own = await start({ turn: { tool: call('baocut', 'videos_list', { limit: 5 }), ask: 1, reply: 'ok' } }, { mcpServers });
+    const before = fake.permissionAnswers().length;
+    const { turnId } = await own.session.startTurn({ text: 'go' }, settings());
+    await own.completed(turnId);
+    expect(own.events.filter((e) => e.type === 'approval.requested')).toHaveLength(0);
+    expect(fake.permissionAnswers().slice(before)).toEqual([{ outcome: 'selected', optionId: 'allow' }]);
+    const step = own.events.find((e) => e.type === 'item.completed' && e.item.kind === 'tool-call');
+    expect(step).toMatchObject({ item: { tool: 'mcp', title: 'baocut.videos_list', detail: '{"limit":5}', output: 'PONG', status: 'completed' } });
+
+    // 别的服务：工具审批（不是一条「MCP Tool …」命令），服务名取输入；规则带服务名，不是第一个词「MCP」。
+    const other = await start({ turn: { tool: call('github', 'create_issue', { title: 'x' }), ask: 1, reply: 'ok' } }, { mcpServers });
+    const otherTurn = await other.session.startTurn({ text: 'go' }, settings());
+    const asked = await other.approval();
+    expect(asked.request).toEqual({
+      kind: 'tool',
+      tool: 'create_issue',
+      reason: '{"title":"x"}',
+      files: [],
+      server: 'github',
+      rule: 'mcp__github__create_issue',
+    });
+    await other.session.respondToApproval(asked.approvalId, { decision: 'accept' });
+    await other.completed(otherTurn.turnId);
+  });
+
   it('中断：session/cancel，回合以 interrupted 结束；没在跑的回合报 not-running', async () => {
     const s = await start({ turn: { hang: true } });
     const { turnId } = await s.session.startTurn({ text: 'go' }, settings());

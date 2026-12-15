@@ -12,7 +12,8 @@ import { AcpDriver } from './acp-driver.ts';
  * 真 agy 的 ACP 协议验收（D08）：显式给官方二进制路径（`BAOCUT_ANTIGRAVITY_TEST_BINARY`）才运行；假 API 密钥 + 回环模型服务，
  * 不用用户的账号。HOME、配置、工程与日志全在临时目录，测试结束删除。模型应答按 Gemini 的 functionCall 格式驱动真实工具
  * （1.5.14 的 `run_command` 只收 `CommandLine`、`WaitMsBeforeAsync`、`toolSummary`；1.5.31 的 `ask_question` 收
- * `questions: [{ question, options, is_multi_select? }]`）。1.5.31 起会校验输入图片，夹具得是合法的 PNG。
+ * `questions: [{ question, options, is_multi_select? }]`，`call_mcp_tool` 收 `ServerName`、`ToolName`、`Arguments`）。
+ * 1.5.31 起会校验输入图片，夹具得是合法的 PNG。
  */
 const binary = process.env.BAOCUT_ANTIGRAVITY_TEST_BINARY;
 const waitFor = async <T>(read: () => Promise<T | undefined> | T | undefined, ms = 20_000): Promise<T> => {
@@ -179,17 +180,26 @@ it.skipIf(!binary || process.platform === 'win32')('real agy acp: MCP channel, s
     expect(await a.completed(skipping.turnId)).toMatchObject({ outcome: 'completed' });
     expect(seen.at(-1)!.contents).toContain('A1: User Skipped');
 
-    // BaoCut 的工具：名字取模型请求里登记的那个，模型调用后经 MCP 服务回到智能体。
-    const mcpTool = seen.at(-1)!.tools.find((name) => name.includes('baocut_ping'));
-    expect(mcpTool).toBeTruthy();
-    // agy 给每个工具（MCP 的也一样）都加了必填的 `toolSummary`。
-    plan = [{ name: mcpTool!, args: { toolSummary: 'BaoCut tool test' } }];
+    // BaoCut 的工具，模型调用后经 MCP 服务回到智能体。1.5.14 给每个 MCP 工具登记一个函数（名字带 baocut_ping，与别的工具一样
+    // 有必填的 `toolSummary`）；1.5.31 把它列在系统提示的懒加载一组，只登记通用的 `call_mcp_tool`（`ServerName`、`ToolName`、
+    // `Arguments` 必填，不收 `toolSummary`）。
+    const declared = seen.at(-1)!.tools;
+    const perTool = declared.find((name) => name.includes('baocut_ping'));
+    expect(perTool ?? declared.find((name) => name === 'call_mcp_tool')).toBeTruthy();
+    plan = [
+      perTool
+        ? { name: perTool, args: { toolSummary: 'BaoCut tool test' } }
+        : { name: 'call_mcp_tool', args: { ServerName: 'baocut', ToolName: 'baocut_ping', Arguments: {} } },
+    ];
     const tool = await a.session.startTurn({ text: 'Call the BaoCut tool.' }, settings);
     await a.completed(tool.turnId);
     // 原生侧来问时 Driver 认出是 BaoCut 自己的工具，直接放行，不出审批卡（由工具通道按访问模式把关）。
     expect(a.events.filter((e) => e.type === 'approval.requested' && e.turnId === tool.turnId)).toHaveLength(0);
     expect(mcpCalls).toContainEqual(expect.objectContaining({ method: 'tools/call', name: 'baocut_ping' }));
     expect(seen.at(-1)!.contents).toContain('BAOCUT_MCP_PONG');
+    // 1.5.31 的通用调用种类是 execute、标题不带服务名：时间线上记成 MCP 步骤，不是一条命令。
+    const step = a.events.find((e) => e.type === 'item.completed' && e.turnId === tool.turnId && e.item.kind === 'tool-call');
+    expect(step).toMatchObject({ item: perTool ? { status: 'completed' } : { tool: 'mcp', title: 'baocut.baocut_ping', status: 'completed' } });
 
     // 中断：命令放行后挂住，中断回合并让命令的子进程结束。
     plan = [{ name: 'run_command', args: { CommandLine: `sleep 60 & printf '%s' "$!" > '${pidFile}'; wait`, WaitMsBeforeAsync: 10000, toolSummary: 'BaoCut interrupt test' } }];
