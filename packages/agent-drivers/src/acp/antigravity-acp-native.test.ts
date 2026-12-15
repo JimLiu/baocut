@@ -11,7 +11,8 @@ import { AcpDriver } from './acp-driver.ts';
 /**
  * 真 agy 的 ACP 协议验收（D08）：显式给官方二进制路径（`BAOCUT_ANTIGRAVITY_TEST_BINARY`）才运行；假 API 密钥 + 回环模型服务，
  * 不用用户的账号。HOME、配置、工程与日志全在临时目录，测试结束删除。模型应答按 Gemini 的 functionCall 格式驱动真实工具
- * （1.5.14 的 `run_command` 只收 `CommandLine`、`WaitMsBeforeAsync`、`toolSummary`）。
+ * （1.5.14 的 `run_command` 只收 `CommandLine`、`WaitMsBeforeAsync`、`toolSummary`；1.5.31 的 `ask_question` 收
+ * `questions: [{ question, options, is_multi_select? }]`）。1.5.31 起会校验输入图片，夹具得是合法的 PNG。
  */
 const binary = process.env.BAOCUT_ANTIGRAVITY_TEST_BINARY;
 const waitFor = async <T>(read: () => Promise<T | undefined> | T | undefined, ms = 20_000): Promise<T> => {
@@ -24,7 +25,7 @@ const waitFor = async <T>(read: () => Promise<T | undefined> | T | undefined, ms
   throw new Error('Antigravity ACP test timed out');
 };
 
-it.skipIf(!binary || process.platform === 'win32')('real agy acp: MCP channel, system prompt, approvals, image, interrupt, background command, resume, and legacy handles', async () => {
+it.skipIf(!binary || process.platform === 'win32')('real agy acp: MCP channel, system prompt, approvals, image, questions, interrupt, background command, resume, and legacy handles', async () => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-agy-acp-test-')));
   const home = path.join(dir, 'home');
   const cwd = path.join(dir, 'workspace');
@@ -32,7 +33,7 @@ it.skipIf(!binary || process.platform === 'win32')('real agy acp: MCP channel, s
   await fs.mkdir(cwd);
   await fs.writeFile(path.join(home, '.gemini/antigravity-cli/settings.json'), JSON.stringify({ modelProvider: 'gemini' }));
   const image = path.join(cwd, 'image.png');
-  await fs.writeFile(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jYQAAAABJRU5ErkJggg==', 'base64'));
+  await fs.writeFile(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64'));
   const pidFile = path.join(cwd, 'child.pid');
 
   // 回环模型服务：带工具的请求按 plan 依次回 functionCall，其余回文字。用量逐次增加：agy 只在用量变了时推 usage_update。
@@ -122,6 +123,61 @@ it.skipIf(!binary || process.platform === 'win32')('real agy acp: MCP channel, s
     const system = seen.at(-1)!.system;
     expect(system.split('BAOCUT_SYSTEM_MARKER')).toHaveLength(2);
     expect(seen.every((s) => !s.contents.includes('BAOCUT_SYSTEM_MARKER'))).toBe(true);
+
+    // 提问：ask_question 经表单征询（elicitation/create）变成提问卡，完全访问下也等用户；选项名与自己写的答案回到模型，
+    // 跳过时模型收到 User Skipped（1.5.31 实测）。
+    const question = (turnId: string) =>
+      waitFor(() => a.events.find((e): e is Extract<AgentEvent, { type: 'approval.requested' }> => e.type === 'approval.requested' && e.turnId === turnId));
+    plan = [
+      {
+        name: 'ask_question',
+        args: {
+          questions: [
+            { question: 'Pick a color:', options: ['(Recommended) Red', 'Blue'] },
+            { question: 'Which parts?', options: ['Intro', 'Outro'], is_multi_select: true },
+          ],
+        },
+      },
+    ];
+    const asking = await a.session.startTurn({ text: 'Ask me.' }, { ...settings, accessMode: 'fullAccess' });
+    const asked2 = await question(asking.turnId);
+    expect(asked2.request).toEqual({
+      kind: 'question',
+      questions: [
+        {
+          id: 'q1',
+          header: '',
+          question: 'Pick a color:',
+          options: [
+            { label: '(Recommended) Red', description: null },
+            { label: 'Blue', description: null },
+          ],
+          multiSelect: false,
+          allowOther: true,
+        },
+        {
+          id: 'q2',
+          header: '',
+          question: 'Which parts?',
+          options: [
+            { label: 'Intro', description: null },
+            { label: 'Outro', description: null },
+          ],
+          multiSelect: true,
+          allowOther: true,
+        },
+      ],
+      reason: null,
+      rule: null,
+    });
+    await a.session.respondToApproval(asked2.approvalId, { decision: 'accept', answers: { q1: ['Blue'], q2: ['Intro', 'Credits'] } });
+    expect(await a.completed(asking.turnId)).toMatchObject({ outcome: 'completed' });
+    expect(seen.at(-1)!.contents).toContain('A1: Blue\\nA2: Intro, Credits');
+    plan = [{ name: 'ask_question', args: { questions: [{ question: 'Skip me?', options: ['A', 'B'] }] } }];
+    const skipping = await a.session.startTurn({ text: 'Ask again.' }, settings);
+    await a.session.respondToApproval((await question(skipping.turnId)).approvalId, { decision: 'decline' });
+    expect(await a.completed(skipping.turnId)).toMatchObject({ outcome: 'completed' });
+    expect(seen.at(-1)!.contents).toContain('A1: User Skipped');
 
     // BaoCut 的工具：名字取模型请求里登记的那个，模型调用后经 MCP 服务回到智能体。
     const mcpTool = seen.at(-1)!.tools.find((name) => name.includes('baocut_ping'));

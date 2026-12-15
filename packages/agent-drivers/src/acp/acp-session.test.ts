@@ -496,15 +496,17 @@ describe('AcpSession（假 ACP 智能体）', () => {
     }
   });
 
-  it('Antigravity：常驻服务（IsDaemon）与定时任务不留回合；别的 ACP 智能体也不延后', async () => {
-    const cases: Array<['antigravity' | 'gemini', unknown]> = [
+  it('Antigravity：常驻服务（IsDaemon）、定时任务与等回答的 ask_question 不留回合；别的 ACP 智能体也不延后', async () => {
+    const cases: Array<['antigravity' | 'gemini', unknown, string?]> = [
       ['antigravity', { CommandLine: 'npm run dev', IsDaemon: true }],
       ['antigravity', { CronExpression: '0 * * * *', Prompt: 'check' }],
+      // agy 没收到表单征询能力时：选项写成文字，工具留在 pending，答案在下一条消息里。
+      ['antigravity', { questions: [{ question: 'Pick a color:', options: ['Red', 'Blue'] }] }, 'Run ask_question'],
       ['gemini', { CommandLine: 'sleep 1' }],
     ];
-    for (const [id, rawInput] of cases) {
+    for (const [id, rawInput, title = 'bg'] of cases) {
       driver = new AcpDriver(id, silentLogger, { locate: fake.locate });
-      const s = await start({ turn: { reply: 'started', background: { title: 'bg', rawInput, afterMs: 3000, followUp: 'late' } } });
+      const s = await start({ turn: { reply: 'started', background: { title, rawInput, afterMs: 3000, followUp: 'late' } } });
       const started = Date.now();
       const { turnId } = await s.session.startTurn({ text: 'go' }, settings('fullAccess'));
       expect((await s.completed(turnId)).outcome).toBe('completed');
