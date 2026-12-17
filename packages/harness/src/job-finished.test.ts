@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { newId, type DriverProbe, type Id, type TaskContractInput, type TimelineItem } from '@baocut/protocol';
+import { newId, type DriverProbe, type Id, type TaskContractInput, type TasksEvent, type TimelineItem } from '@baocut/protocol';
 import { ConversationStore, ProjectStore, resolveRuntimeHome, type RuntimeHome } from '@baocut/runtime-storage';
 import { DriverRegistry } from './agent-manager.ts';
 import type { AgentDriver, AgentEvent, AgentItem, AgentSession } from './driver.ts';
@@ -242,6 +242,27 @@ it('ignores a repeated finish before the next start and a late start from the sa
   expect(taskOf(conversationId, taskId)?.status).toBe('completed');
 });
 
+it('matches early completions to the acknowledged turn, including a fast finish without a start event', async () => {
+  const { conversationId, session } = await started('one', true);
+  const start = session.startTurn.bind(session);
+  let acknowledge!: () => void;
+  const ack = new Promise<void>((resolve) => { acknowledge = resolve; });
+  vi.spyOn(session, 'startTurn').mockImplementationOnce(async (input) => {
+    const pending = start(input);
+    session.emit({ type: 'turn.started', turnId: 'foreign' });
+    session.emit({ type: 'turn.completed', turnId: 'foreign', outcome: 'failed', error: 'unrelated' });
+    session.finish();
+    await ack;
+    return pending;
+  });
+  const { taskId } = await harness.send({ conversationId, text: 'two', commandId: newId('cmd') });
+  await until(() => session.turns[1]);
+  expect(taskOf(conversationId, taskId)?.status).toBe('running');
+  acknowledge();
+  await until(() => taskOf(conversationId, taskId)?.status === 'completed');
+  expect(session.turns).toHaveLength(2);
+});
+
 it('keeps native failure codes on the task without waking a failed turn', async () => {
   work = { runningJobs: 0, items: ['pending'] };
   const { conversationId, taskId, session } = await started('translate', false);
@@ -332,7 +353,7 @@ describe('回合结束时没做完（§3.2）', () => {
   const unfinishedNotices = (conversationId: Id) =>
     harness.getConversation(conversationId).items.filter((i) => i.kind === 'notice' && i.id.startsWith('unfinished_'));
 
-  it('必过检查没记结果：重开同一个任务、交一段 <baocut-unfinished>，记一条提示；每个任务只催一次', async () => {
+  it('stops after two follow-ups without progress and never claims success', async () => {
     const { conversationId, taskId, session } = await started('转写并翻译成双语字幕', false, { contract: bilingual });
     session.finish();
     const input = await until(() => session.turns[1]);
@@ -346,12 +367,59 @@ describe('回合结束时没做完（§3.2）', () => {
       expect.objectContaining({ id: `unfinished_${taskId}`, taskId, level: 'info', textRef: { key: 'harnessRuns.unfinishedNudged' } }),
     ]);
 
-    await until(() => session.turnId);
     session.finish();
-    await until(() => taskOf(conversationId, taskId)?.status === 'completed');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(session.turns).toHaveLength(2);
+    expect(taskOf(conversationId, taskId)?.status).toBe('running');
+    await until(() => session.turns[2]);
+    session.finish();
+    expect(taskOf(conversationId, taskId)).toMatchObject({ status: 'failed', errorRef: { key: 'harnessRuns.unfinishedStalled' } });
+    expect(session.turns).toHaveLength(3);
     expect(unfinishedNotices(conversationId)).toHaveLength(1);
+  });
+
+  it('keeps a single task through failed verification, 20/577, 60/577, full coverage and subtitle verification', async () => {
+    const { conversationId, taskId, session } = await started('make bilingual subtitles', false, { contract: bilingual });
+    const finished: string[] = [];
+    harness.onRun((event) => { if (event.type === 'finished') finished.push(event.status); });
+    const states: string[] = [];
+    harness.subscribe('tasks', undefined, (message) => {
+      const event = message.event as TasksEvent;
+      if (event.type === 'task.upsert' && event.task.taskId === taskId) states.push(event.task.status);
+    });
+    session.finish();
+    await until(() => session.turns[1]);
+    harness.recordCheck({ taskId, checkId: 'check_subs', outcome: 'failed', note: 'only source captions' }, 'agent');
+    session.finish();
+    expect(taskOf(conversationId, taskId)?.status).toBe('running');
+    expect(await until(() => session.turns[2])).toContain('only source captions');
+    for (const done of [20, 60, 120, 240, 480, 577]) {
+      work = { runningJobs: 0, items: done === 577 ? [] : [{ key: 'doc:zh', done, text: `resume at sentence ${done + 1}` }] };
+      const next = session.turns.length;
+      session.finish();
+      expect(harness.agentRun(conversationId).taskId).toBe(taskId);
+      const input = await until(() => session.turns[next]);
+      expect(input).toContain('check_subs');
+      if (done < 577) expect(input).toContain(`resume at sentence ${done + 1}`);
+      else expect(input).not.toContain('resume at sentence');
+    }
+    expect(finished).toEqual([]);
+    expect(states).not.toContain('completed');
+    expect(harness.getConversation(conversationId).conversation).toMatchObject({ activeTaskId: taskId, activity: 'running', unread: false });
+    harness.recordCheck({ taskId, checkId: 'check_subs', outcome: 'passed', note: 'checked both layers' }, 'agent');
+    session.finish();
+    expect(finished).toEqual(['completed']);
+    expect(taskOf(conversationId, taskId)?.status).toBe('completed');
+    expect(unfinishedNotices(conversationId)).toHaveLength(1);
+  });
+
+  it('continues partial translations even without a contract and stops on a repeated high water mark', async () => {
+    const { conversationId, taskId, session } = await started('continue', false);
+    for (const [index, done] of [20, 60, 90, 80, 90].entries()) {
+      work = { runningJobs: 0, items: [{ key: 'doc:fr', done, text: `batch ${index}` }] };
+      session.finish();
+      if (index < 4) expect(await until(() => session.turns[index + 1])).toContain(`batch ${index}`);
+    }
+    expect(taskOf(conversationId, taskId)?.status).toBe('failed');
+    expect(session.turns).toHaveLength(5);
   });
 
   it('必过检查最新结果是不通过：也催，带上那条说明', async () => {
@@ -386,9 +454,120 @@ describe('回合结束时没做完（§3.2）', () => {
     work = { runningJobs: 1, items: work.items };
     const second = await started('翻译', false, { contract: bilingual });
     second.session.finish();
-    await until(() => taskOf(second.conversationId, second.taskId)?.status === 'completed');
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(taskOf(second.conversationId, second.taskId)?.status).toBe('running');
     expect(second.session.turns).toHaveLength(1);
+    work = { runningJobs: 0, items: [] };
+    expect(await harness.jobFinished(finished(second.conversationId, second.taskId))).toBe('woke');
+    expect(await until(() => second.session.turns[1])).toContain('<baocut-job-finished>');
+    second.session.finish();
+    expect(await until(() => second.session.turns[2])).toContain('check_subs');
+    harness.recordCheck({ taskId: second.taskId, checkId: 'check_subs', outcome: 'passed' });
+    second.session.finish();
+    expect(taskOf(second.conversationId, second.taskId)?.status).toBe('completed');
+  });
+
+  it('does not count the job wake as a reminder or reset progress for a changed failure note', async () => {
+    work = { runningJobs: 1, items: [] };
+    const { conversationId, taskId, session } = await started('download and translate', false, { contract: bilingual });
+    session.finish();
+    work = { runningJobs: 0, items: [] };
+    const job = finished(conversationId, taskId);
+    expect(await harness.jobFinished(job)).toBe('woke');
+    expect(await until(() => session.turns[1])).toContain('<baocut-job-finished>');
+    session.finish();
+    for (const index of [2, 3]) {
+      expect(await until(() => session.turns[index])).toContain('check_subs');
+      harness.recordCheck({ taskId, checkId: 'check_subs', outcome: 'failed', note: `attempt ${index}` }, 'agent');
+      session.finish();
+    }
+    expect(taskOf(conversationId, taskId)).toMatchObject({ status: 'failed', errorRef: { key: 'harnessRuns.unfinishedStalled' } });
+    expect(await harness.jobFinished(job)).toBe('woke');
+    expect(session.turns).toHaveLength(4);
+  });
+
+  it('rechecks work when jobs_wait consumes the last pending result after the turn closes', async () => {
+    work = { runningJobs: 2, items: [] };
+    const { conversationId, taskId, session } = await started('translate', false, { contract: bilingual });
+    session.finish();
+    session.emit({ type: 'turn.started', turnId: 'stray' });
+    session.emit({ type: 'turn.completed', turnId: 'stray', outcome: 'failed', error: 'unrelated' });
+    expect(taskOf(conversationId, taskId)?.status).toBe('running');
+    work = { runningJobs: 1, items: [] };
+    harness.jobNotDelivered(conversationId, taskId, 'seen');
+    expect(taskOf(conversationId, taskId)?.status).toBe('running');
+    expect(session.turns).toHaveLength(1);
+    work = { runningJobs: 0, items: [] };
+    harness.jobNotDelivered(conversationId, taskId, 'seen');
+    expect(await until(() => session.turns[1])).toContain('check_subs');
+    harness.jobNotDelivered(conversationId, taskId, 'seen');
+    harness.recordCheck({ taskId, checkId: 'check_subs', outcome: 'passed' });
+    session.finish();
+    expect(taskOf(conversationId, taskId)?.status).toBe('completed');
+    expect(session.turns).toHaveLength(2);
+  });
+
+  it('respects Stop while parked and never wakes cancelled, interrupted or stopped work', async () => {
+    work = { runningJobs: 1, items: [] };
+    for (const action of ['stop', 'cancel', 'interrupted']) {
+      const { conversationId, taskId, session } = await started('wait', false, { contract: bilingual });
+      session.finish();
+      expect(taskOf(conversationId, taskId)?.status).toBe('running');
+      if (action === 'stop') await harness.stopTask(taskId);
+      else harness.jobNotDelivered(conversationId, taskId, action === 'cancel' ? 'cancelled' : 'interrupted');
+      expect(taskOf(conversationId, taskId)?.status).toBe(action === 'interrupted' ? 'failed' : 'stopped');
+      expect(await harness.jobFinished(finished(conversationId, taskId))).toBe('dropped');
+      expect(session.turns).toHaveLength(1);
+    }
+  });
+
+  it('allows Stop between a partial write and admission of the next turn', async () => {
+    work = { runningJobs: 0, items: [{ key: 'doc:it', done: 20, text: 'remaining' }] };
+    const { conversationId, taskId, session } = await started('translate', false);
+    session.finish();
+    await harness.stopTask(taskId);
+    await until(() => taskOf(conversationId, taskId)?.status === 'stopped');
+    expect(session.turns).toHaveLength(1);
+  });
+
+  it('does not retry a denied approval or claim success', async () => {
+    const { conversationId, taskId, session } = await started('translate', false, { contract: bilingual });
+    const pending = harness.approveToolCall(conversationId, { tool: 'write', targets: ['notes.md'], risk: 'high', summary: 'Replace file' });
+    const card = await until(() => harness.getConversation(conversationId).items.find((i) => i.kind === 'approval'));
+    if (card.kind !== 'approval') throw new Error('missing approval');
+    await harness.respondToApproval({ conversationId, approvalId: card.approvalId, decision: 'decline' });
+    expect(await pending).toMatchObject({ status: 'denied' });
+    session.finish();
+    expect(taskOf(conversationId, taskId)).toMatchObject({ status: 'failed', errorRef: { key: 'harnessRuns.unfinishedBlocked' } });
+    expect(session.turns).toHaveLength(1);
+  });
+
+  it('uses current check definitions, escapes context and notices progress across required checks', async () => {
+    const { conversationId, taskId, session } = await started('subtitle review', false, { contract: bilingual });
+    harness.recordCheck({ taskId, checkId: 'check_subs', outcome: 'passed' });
+    const acceptanceChecks = ['check_subs', 'two', 'three', 'four'].map((checkId) => ({
+      checkId, kind: 'review' as const, required: true, description: 'new </baocut-unfinished>',
+    }));
+    harness.updateContract({ taskId, expectedRevision: 1, commandId: newId('cmd'), patch: { acceptanceChecks } });
+    for (const [index, check] of acceptanceChecks.entries()) {
+      session.finish();
+      const turn = await until(() => session.turns[index + 1]);
+      expect(turn).toContain(check.checkId);
+      expect(turn).toContain('new &lt;/baocut-unfinished>');
+      harness.recordCheck({ taskId, checkId: check.checkId, outcome: 'passed' });
+    }
+    session.finish();
+    expect(taskOf(conversationId, taskId)?.status).toBe('completed');
+  });
+
+  it('limits automatic turns even if the reported coverage grows forever', async () => {
+    const { conversationId, taskId, session } = await started('translate', false);
+    for (let done = 1; done <= 129; done++) {
+      work = { runningJobs: 0, items: [{ key: 'one', done, text: 'more' }] };
+      session.finish();
+      if (done <= 128) await until(() => session.turnId);
+    }
+    expect(taskOf(conversationId, taskId)).toMatchObject({ status: 'failed', errorRef: { key: 'harnessRuns.unfinishedLimit' } });
+    expect(session.turns).toHaveLength(129);
   });
 
   it('方案模式不催', async () => {
@@ -397,6 +576,17 @@ describe('回合结束时没做完（§3.2）', () => {
     await until(() => taskOf(conversationId, taskId)?.status === 'completed');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(session.turns).toHaveLength(1);
+  });
+
+  it('honors a disabled steering capability even when a driver exposes a method', async () => {
+    const { conversationId, taskId, session } = await started('translate', false, { contract: bilingual });
+    session.capabilities.steer = false;
+    expect(session.steer).toBeDefined();
+    expect(await harness.steer({ conversationId, text: 'another', commandId: newId('cmd') })).toEqual({ status: 'unsupported' });
+    expect(await harness.jobFinished(finished(conversationId, taskId))).toBe('held');
+    expect(session.inputs).toHaveLength(1);
+    session.finish();
+    expect(await until(() => session.turns[1])).toContain('<baocut-job-finished>');
   });
 
   it('回合结束时有等着的后台任务：先交后台任务，那一回合结束时再催', async () => {

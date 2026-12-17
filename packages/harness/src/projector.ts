@@ -174,6 +174,26 @@ export function finishTask(
   errorCode: AgentErrorCode | null = null,
   providerErrorCode?: string,
 ): void {
+  finishTurnItems(state, run);
+  const task = state.item(run.taskId);
+  if (task?.kind === 'task') {
+    const { errorRef: _stale, errorCode: _code, providerErrorCode: _provider, ...rest } = task;
+    state.upsert({
+      ...rest,
+      status,
+      endedAt: nowIso(),
+      error: error === null ? null : String(error),
+      ...(error !== null && typeof error !== 'string' ? { errorRef: refOf(error) } : {}),
+      ...(errorCode ? { errorCode } : {}),
+      ...(status === 'failed' && providerErrorCode ? { providerErrorCode } : {}),
+    });
+  }
+  // 结束的任务等用户看过才算读过；正在看这个会话的界面会立刻标为已读。
+  state.updateConversation({ activity: status === 'failed' ? 'failed' : 'idle', activeTaskId: null, unread: true });
+}
+
+/** 只收起一轮的条目。还有交付要做时不发布任务终态。 */
+export function finishTurnItems(state: ConversationState, run: RunContext): void {
   // 后台子智能体不随回合结束：它和它在跑的步骤留着，等驱动报结束（`subagent.updated`）。前台的随回合一起停下。
   const background = new Set<Id>();
   for (const item of state.items()) {
@@ -193,21 +213,6 @@ export function finishTask(
       state.upsert({ ...item, status: 'cancelled', decidedAt: nowIso() });
     }
   }
-  const task = state.item(run.taskId);
-  if (task?.kind === 'task') {
-    const { errorRef: _stale, errorCode: _code, providerErrorCode: _provider, ...rest } = task;
-    state.upsert({
-      ...rest,
-      status,
-      endedAt: nowIso(),
-      error: error === null ? null : String(error),
-      ...(error !== null && typeof error !== 'string' ? { errorRef: refOf(error) } : {}),
-      ...(errorCode ? { errorCode } : {}),
-      ...(status === 'failed' && providerErrorCode ? { providerErrorCode } : {}),
-    });
-  }
-  // 结束的任务等用户看过才算读过；正在看这个会话的界面会立刻标为已读。
-  state.updateConversation({ activity: status === 'failed' ? 'failed' : 'idle', activeTaskId: null, unread: true });
 }
 
 /**

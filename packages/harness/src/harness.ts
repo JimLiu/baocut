@@ -116,6 +116,7 @@ import { HarnessAgents as HA, HarnessBot as HB, HarnessProjects as HP, HarnessRu
 import { AgentManager, type DriverRegistry } from './agent-manager.ts';
 import { ApprovalService, type ApprovalResolution } from './approval-service.ts';
 import { ConversationState } from './conversation-state.ts';
+import { Continuation, pendingChecks, unfinishedText, type UnfinishedWork } from './unfinished-work.ts';
 import { contextBlock, escapeContextTags, userMessageTag } from './context-tags.ts';
 import { forkHistory, forkHistoryBlock, forkNoteOf, forkPoint, touchedVideos, type TouchedVideo } from './fork.ts';
 import { importedItems } from './import.ts';
@@ -134,6 +135,7 @@ import type { Logger } from './logger.ts';
 import {
   addNotice,
   finishTask,
+  finishTurnItems,
   latestTaskId,
   projectAgentEvent,
   refreshActivity,
@@ -145,6 +147,8 @@ import {
 import { TopicLog, type TopicSubscription } from './topic-log.ts';
 import { NO_TASK_BUDGET, assertAgentPatch, buildContract, carriedInput, reviseContract, type TaskBudgetPort } from './task-contracts.ts';
 import { containsVideo, firstVideoName, isInside, moveEntries, moveInto, removeIfEmpty, reusableProjectDir } from './scratch.ts';
+
+export type { UnfinishedWork } from './unfinished-work.ts';
 
 export interface HarnessOptions {
   home: RuntimeHome;
@@ -234,7 +238,16 @@ const RECHECK_ERROR_CODES = new Set<AgentErrorCode>([
   'AGENT_MODEL_UNAVAILABLE',
 ]);
 
+const RECENT_TURN_LIMIT = 50;
+
 interface ActiveRun extends RunContext {
+  /** 驱动可能先通知结束、再返回 startTurn 的回执。只结算回执指向的那一轮。 */
+  starting?: Extract<AgentEvent, { type: 'turn.completed' }>[];
+  /** 同一任务的多轮执行共用进展记录；等后台结果时没有原生回合。 */
+  continuation?: Continuation;
+  waitingForJobs?: boolean;
+  /** 用户拒绝了权限或打断了回复，不自动重试。 */
+  preventContinuation?: boolean;
   /** 此刻生效的访问模式：任务开始时取定，任务进行中切换模式时跟着改（§3.12）。 */
   mode: AgentMode;
   /**
@@ -341,14 +354,6 @@ export interface JobFinished {
   kind: string;
   attempt: number;
   state: 'completed' | 'failed';
-}
-
-/** 一个任务此刻还没做完的事（`HarnessOptions.work`），回合正常结束时查。 */
-export interface UnfinishedWork {
-  /** 这个任务提交、还在排队或运行的后台 Job（进度记录不算）：有时不催，Job 结束时完成收件箱会叫醒它（§7.2）。 */
-  runningJobs: number;
-  /** 智能体开了头、还没做完的事，每项一句给模型看的英文（例如用 `translateTo` 读了转写、还没写入的译文）。 */
-  items: readonly string[];
 }
 
 /**
@@ -2013,10 +2018,10 @@ export class Harness {
     if (project) throw projectMissingError(project);
   }
 
-  #checkCanSend(conversationId: Id): void {
+  #checkCanSend(conversationId: Id, continuing?: Id): void {
     if (this.#closing) throw new RpcError('busy', HA.runtimeStopping());
     const state = this.#require(conversationId);
-    if (state.conversation.activeTaskId) {
+    if (state.conversation.activeTaskId && state.conversation.activeTaskId !== continuing) {
       throw new RpcError('busy', HA.sessionBusy());
     }
   }
@@ -2060,7 +2065,7 @@ export class Harness {
     const run = this.#runs.get(state.id);
     const session = this.#agents.get(state.id);
     if (!run?.turnId || !session || run.stopRequested) return { status: 'no-active-turn' };
-    if (!session.steer) return { status: 'unsupported' };
+    if (!session.capabilities.steer || !session.steer) return { status: 'unsupported' };
     let attached: { ref: AttachmentRef; path: string }[] = [];
     if (params.attachments?.length) {
       attached = await this.#resolveAttachments(state, params.attachments);
@@ -2140,7 +2145,12 @@ export class Harness {
       const run = this.#runs.get(state.id);
       if (!run) break;
       const session = this.#agents.get(state.id);
-      if (run.turnId && !run.stopRequested && session?.steer) {
+      if (run.waitingForJobs && !run.stopRequested && jobs.some((job) => job.taskId === run.taskId)) {
+        this.#holdJobs(state, jobs, run.taskId);
+        this.#finish(state, run, 'completed', null);
+        return;
+      }
+      if (run.turnId && !run.stopRequested && session?.capabilities.steer && session.steer) {
         let result: 'accepted' | 'unavailable' = 'unavailable';
         try {
           result = await session.steer(run.turnId, { text: jobFinishedText(jobs) });
@@ -2212,11 +2222,11 @@ export class Harness {
    * 空闲会话里重开一个已完成的任务之前的检查，同 `send`：会话没归档、能发、项目目录在、Driver 能用、访问模式这个 Driver 支持。
    * 返回此刻的起始模式；过不了时返回 null（记一条日志，`why` 说明是为了什么叫醒）。
    */
-  #wakeMode(state: ConversationState, why: string): { mode: AgentMode; source: AutonomySource } | null {
+  #wakeMode(state: ConversationState, why: string, continuing?: Id): { mode: AgentMode; source: AutonomySource } | null {
     const conversation = state.conversation;
     if (conversation.archived) return null;
     try {
-      this.#checkCanSend(state.id);
+      this.#checkCanSend(state.id, continuing);
       this.#checkProjectNotMissing(conversation);
       this.#checkDriverUsable(conversation.driverId);
       const autonomy = this.#startMode(state);
@@ -2309,54 +2319,75 @@ export class Harness {
   }
 
   /**
-   * 回合正常结束时还有没做完的事（架构设计 §3.2「做完再结束」）：合同里必过、还没做成的验收检查（没记结果的，与最新结果是不通过的），
-   * 与 Runtime 报的智能体开了头没做完的事（`HarnessOptions.work`）。有时在会话里记一条提示，重新打开这个任务、起一个回合交给它一段 `<baocut-unfinished>`，
-   * 让它做完、记下检查结果，或说清卡在哪里。每个任务至多一次（提示的 id 由任务决定，重启后也认得）。
-   *
-   * 不催的情形：方案模式；这个任务还有后台 Job 在跑（结束时完成收件箱会叫醒它）；Bot 角色的会话（回合由 Bot 汇报，§8.1）；
-   * 过不了 `#wakeMode` 或叫醒闸门。调用方已经排除了回合结束时还有别的东西要交（等着的投递与后台任务）的情形。
+   * 在结算任务之前检查交付。接着做时只收起这一轮的步骤，任务、审批范围与翻译进度都留着。
+   * 返回 null 才能结算为完成；不能继续时给出失败原因。
    */
-  #checkUnfinished(state: ConversationState, run: ActiveRun): void {
-    if (run.mode === 'plan' || isBotRole(state.conversation)) return;
-    const taskId = run.taskId;
-    const noteId = unfinishedNoteId(taskId);
-    if (state.item(noteId)) return;
-    const task = state.item(taskId);
-    if (task?.kind !== 'task' || task.status !== 'completed') return;
-    let work: UnfinishedWork = { runningJobs: 0, items: [] };
+  #continueTask(state: ConversationState, run: ActiveRun): 'continued' | Localized | null {
+    if (run.mode === 'plan' || isBotRole(state.conversation) || this.#closing) return null;
+    const { taskId } = run;
+    const log = this.#tasksOf(state)[taskId];
+    const checks = log ? pendingChecks(log) : [];
+    let work: UnfinishedWork;
     try {
-      if (this.#work) work = this.#work.pending(state.id, taskId);
+      work = this.#work?.pending(state.id, taskId) ?? { runningJobs: 0, items: [] };
     } catch (error) {
       this.#log.warn('Failed to read unfinished work at the end of a turn', { conversationId: state.id, error: String(error) });
-      return;
+      return HR.unfinishedBlocked();
     }
-    if (work.runningJobs > 0) return;
-    const checks = this.#openChecks(state, taskId);
-    if (checks.length === 0 && work.items.length === 0) return;
-    const autonomy = this.#wakeMode(state, 'unfinished work');
-    if (!autonomy || autonomy.mode === 'plan') return;
-    if (this.#jobWakeGate && !this.#jobWakeGate(state.id)) return;
-    const text = HR.unfinishedNudged();
-    state.upsert({ kind: 'notice', id: noteId, createdAt: nowIso(), taskId, level: 'info', text: String(text), textRef: refOf(text) });
-    this.#wakeTask(state, taskId, autonomy.mode, true, unfinishedText(checks, work.items));
+    if (!checks.length && !work.items.length) return null;
+    if (run.preventContinuation || checks.some(({ failed }) => failed?.blockedBy)) return HR.unfinishedBlocked();
+
+    const held = this.#heldJobs.get(state.id);
+    const ready = [...(held?.values() ?? [])].filter((job) => job.taskId === taskId);
+    const waiting = !ready.length && work.runningJobs > 0;
+    const autonomy = this.#wakeMode(state, 'unfinished work', taskId);
+    if (!autonomy || autonomy.mode === 'plan' || (this.#jobWakeGate && !this.#jobWakeGate(state.id))) return HR.unfinishedBlocked();
+
+    const continuation = run.continuation ?? new Continuation();
+    if (!waiting) {
+      const required = log?.revisions.at(-1)?.acceptanceChecks.filter((check) => check.required).length ?? 0;
+      const result = continuation.advance(work, required - checks.length, ready.length > 0);
+      if (result === 'stalled') return HR.unfinishedStalled();
+      if (result === 'limit') return HR.unfinishedLimit();
+    }
+
+    finishTurnItems(state, run);
+    const next: ActiveRun = {
+      ...run,
+      runGeneration: ++this.#runGeneration,
+      turnId: null,
+      errorCode: null,
+      mode: rankMode(autonomy.mode) < rankMode(run.mode) ? autonomy.mode : run.mode,
+      model: state.conversation.model,
+      effort: state.conversation.effort,
+      continuation,
+      waitingForJobs: waiting,
+    };
+    this.#runs.set(state.id, next);
+    refreshActivity(state);
+    if (waiting) return 'continued';
+
+    // 和完成收件箱一样，先交同一任务的后台结果。其他任务等当前任务结束再交。
+    for (const job of ready) {
+      held!.delete(jobNoteId(job));
+      this.#noteJob(state, job, 'woke', taskId);
+    }
+    if (held?.size === 0) this.#heldJobs.delete(state.id);
+    const noteId = unfinishedNoteId(taskId);
+    if (!ready.length && !state.item(noteId)) {
+      const text = HR.unfinishedNudged();
+      state.upsert({ kind: 'notice', id: noteId, createdAt: nowIso(), taskId, level: 'info', text: String(text), textRef: refOf(text) });
+    }
+    void this.#startRun(state, next, { text: ready.length ? jobFinishedText(ready) : unfinishedText(checks, work.items) });
+    return 'continued';
   }
 
-  /**
-   * 合同最新修订里必过、还没做成的验收检查：还没有任何结果的，与最新一条结果是不通过的（带上那条结果）。跳过的算处理过。
-   * 依据（2026-11-11）：智能体一句没译就把「双语字幕」记成不通过、结束回合，只看有没有结果时叫不醒它。
-   */
-  #openChecks(state: ConversationState, taskId: Id): OpenCheck[] {
-    const log = this.#tasksOf(state)[taskId];
-    const latest = log?.revisions.at(-1);
-    if (!log || !latest) return [];
-    const current = new Map<Id, CheckResult>();
-    for (const result of log.checkResults) current.set(result.checkId, result);
-    return latest.acceptanceChecks.flatMap((check): OpenCheck[] => {
-      if (!check.required) return [];
-      const result = current.get(check.checkId);
-      if (!result) return [{ check, failed: null }];
-      return result.outcome === 'failed' ? [{ check, failed: result }] : [];
-    });
+  /** 等待期间 jobs_wait 已看过结果就重查交付。取消与异常结束的 Job 不唤醒模型。 */
+  jobNotDelivered(conversationId: Id, taskId: Id, reason: 'seen' | 'cancelled' | 'interrupted' | 'needs-reconciliation'): void {
+    const run = this.#runs.get(conversationId);
+    if (!run?.waitingForJobs || run.taskId !== taskId || run.stopRequested) return;
+    const status = reason === 'seen' ? 'completed' : reason === 'cancelled' ? 'stopped' : 'failed';
+    this.#finish(this.#require(conversationId), run, status, status === 'failed' ? HR.unfinishedBlocked() : null);
   }
 
   /** 正在退出：退出时停掉的回合不是用户停的。 */
@@ -2625,7 +2656,7 @@ export class Harness {
     if (run) {
       const session = this.#agents.get(state.id);
       this.#writeRelay(state, d, run.taskId);
-      if (run.turnId && !run.stopRequested && session?.steer) {
+      if (run.turnId && !run.stopRequested && session?.capabilities.steer && session.steer) {
         let result: 'accepted' | 'unavailable' = 'unavailable';
         try {
           result = await session.steer(run.turnId, { text: d.agentText });
@@ -2924,7 +2955,7 @@ export class Harness {
 
   /** 记录一项验收检查的结果（§3.2；首版由用户或智能体记录）。任务结束后也可以记录。 */
   recordCheck(
-    params: { taskId: Id; checkId: Id; outcome: CheckOutcome; note?: string; commandId?: Id },
+    params: { taskId: Id; checkId: Id; outcome: CheckOutcome; note?: string; blockedBy?: CheckResult['blockedBy']; commandId?: Id },
     by: ContractActor = 'user',
   ): { result: CheckResult } {
     const { state, log } = this.#contractLog(params.taskId);
@@ -2942,6 +2973,7 @@ export class Harness {
       contractRevision: latest.revision,
       outcome: params.outcome,
       note: params.note?.trim() || null,
+      ...(by === 'agent' && params.outcome === 'failed' && params.blockedBy && params.note?.trim() ? { blockedBy: params.blockedBy } : {}),
       recordedBy: by,
       recordedAt: nowIso(),
     };
@@ -2949,6 +2981,20 @@ export class Harness {
     if (key) this.#commands.set(key, result.resultId);
     this.#store.markDirty(state.id);
     return { result: structuredClone(result) };
+  }
+
+  /** 新消息可能在追问，也可能在续做。只提供同一会话前一任务的未决检查，不跨任务授予权限或安排工作。 */
+  previousUnfinishedChecks(taskId: Id): CheckDefinition[] {
+    const { state, log } = this.#contractLog(taskId);
+    const current = log.revisions.at(-1)!;
+    if (isBotRole(state.conversation) || current.acceptanceChecks.length || current.supersedes) return [];
+    const tasks = state.tasks();
+    const previous = tasks[tasks.findIndex((task) => task.id === taskId) - 1];
+    if (!previous || previous.status === 'stopped' || previous.autonomy?.mode === 'plan') return [];
+    const prior = this.#tasksOf(state)[previous.id];
+    const videoId = prior?.revisions.at(-1)?.videoId;
+    if (!prior || (videoId && current.videoId && current.videoId !== videoId)) return [];
+    return pendingChecks(prior).map(({ check }) => ({ ...check }));
   }
 
   listChecks(taskId: Id): { checks: CheckDefinition[]; results: CheckResult[] } {
@@ -3220,8 +3266,13 @@ export class Harness {
     const state = this.#require(conversationId);
     const run = this.#runs.get(conversationId);
     if (run) this.#cancelPendingApprovals(state, run);
+    if (run?.waitingForJobs) {
+      this.#finish(state, run, 'stopped', null);
+      return { status: 'requested' };
+    }
     const session = this.#agents.get(conversationId);
     if (!run?.turnId || !session) return { status: 'no-active-turn' };
+    run.preventContinuation = true;
     const receipt = await session.interrupt(run.turnId);
     if (receipt.status === 'unknown') addNotice(state, run.taskId, 'warning', HR.stopReplyUnconfirmed({ agent: this.#driverName(state) }));
     return { status: 'requested' };
@@ -3841,9 +3892,14 @@ export class Harness {
         return;
       }
       // 模式取此刻生效的：发送之后、回合开始之前切换过的也算。
+      run.starting = [];
       const { turnId } = await session.startTurn(input, turnSettings(run));
-      run.turnId ??= turnId;
-      if (run.stopRequested) await this.#interrupt(state, run);
+      if (this.#runs.get(state.id) !== run) return;
+      const ended = run.starting.find((event) => event.turnId === turnId);
+      delete run.starting;
+      run.turnId = turnId;
+      if (ended) this.#onAgentEvent(state.id, session, ended);
+      else if (run.stopRequested) await this.#interrupt(state, run);
     } catch (error) {
       // 原生会话起不来（Claude、Codex 找不到命令时是不带 agentCode 的 driver-unavailable）：缓存可能过时，重新探测。
       if (error instanceof RpcError && error.code === 'driver-unavailable')
@@ -3857,22 +3913,30 @@ export class Harness {
   #onAgentEvent(conversationId: Id, session: AgentSession, event: AgentEvent): void {
     const state = this.#states.get(conversationId);
     if (!state) return;
+    let run = this.#runs.get(conversationId) ?? null;
+    if (this.#refused(conversationId, event)) return;
     if (event.type === 'turn.started' || event.type === 'turn.completed') {
       const finished = this.#finishedTurns.get(session) ?? new Set<string>();
       if (finished.has(event.turnId)) return;
       if (event.type === 'turn.completed') {
+        if (run?.starting) {
+          run.starting.push(event);
+          if (run.starting.length > RECENT_TURN_LIMIT) run.starting.shift();
+          return;
+        }
         finished.add(event.turnId);
-        if (finished.size > 50) finished.delete(finished.values().next().value!);
+        if (finished.size > RECENT_TURN_LIMIT) finished.delete(finished.values().next().value!);
         this.#finishedTurns.set(session, finished);
+      } else if (run && run.turnId !== event.turnId && (run.turnId || (!run.starting && !event.selfStarted))) {
+        return;
       }
     }
-    let run = this.#runs.get(conversationId) ?? null;
     // 智能体自己起的一轮：空闲时接到一个任务上；Harness 正要起回合时（还没有 turnId）就是这一轮，投影照常记下 turnId。
     if (event.type === 'turn.started' && event.selfStarted && !run) {
       run = this.#adoptSelfStarted(state, session, event);
       if (!run) return;
     }
-    if (this.#refused(conversationId, event)) return;
+    if (run?.waitingForJobs && event.type === 'turn.started' && event.selfStarted) run.waitingForJobs = false;
     if (event.type === 'approval.requested' && run && !run.stopRequested) {
       this.#onDriverApproval(state, session, run, event);
       return;
@@ -3886,7 +3950,7 @@ export class Harness {
     switch (signal.type) {
       case 'turn-finished': {
         if (!run || event.type !== 'turn.completed') return;
-        if (run.turnId && run.turnId !== event.turnId) return;
+        if (run.turnId !== event.turnId) return;
         const status: TaskStatus =
           run.stopRequested || signal.outcome === 'interrupted' ? 'stopped' : signal.outcome === 'failed' ? 'failed' : 'completed';
         this.#finish(
@@ -4039,6 +4103,7 @@ export class Harness {
       onSettled: ({ outcome, forSession }) => {
         this.#approvalKeys.delete(key);
         const plan = ask.request.kind === 'plan';
+        if (outcome === 'denied' && !plan) run.preventContinuation = true;
         const settle = plan ? (this.#planSettle.get(key) ?? {}) : {};
         this.#planSettle.delete(key);
         // 批准方案：卡片记下切到的模式，会话先切过去（记一条模式切换），Driver 随后按新模式实施。
@@ -4092,6 +4157,10 @@ export class Harness {
   }
 
   async #interrupt(state: ConversationState, run: ActiveRun): Promise<void> {
+    if (run.waitingForJobs) {
+      this.#finish(state, run, 'stopped', null);
+      return;
+    }
     const session = this.#agents.get(state.id);
     // 回合还没开始：#startRun 会在拿到会话或回合之后看到 stopRequested。
     if (!session || !run.turnId || run.interruptSent) return;
@@ -4124,7 +4193,18 @@ export class Harness {
     providerErrorCode?: string,
   ): void {
     if ('stopTimer' in run && run.stopTimer) clearTimeout(run.stopTimer);
+    if ('attended' in run && (state.conversation.activity === 'awaiting-answer' || state.conversation.activity === 'awaiting-approval')) {
+      run.preventContinuation = true;
+    }
     this.#cancelPendingApprovals(state, run);
+    if (status === 'completed' && 'attended' in run && this.#runs.get(state.id) === run) {
+      const result = this.#continueTask(state, run);
+      if (result === 'continued') return;
+      if (result) {
+        status = 'failed';
+        error = result;
+      }
+    }
     if (this.#runs.get(state.id) === run) this.#runs.delete(state.id);
     finishTask(state, run, status, error, errorCode, providerErrorCode);
     if ('attended' in run) {
@@ -4158,7 +4238,6 @@ export class Harness {
     }
     // 等回合结束的 Bot 投递（报告、转交）现在合成一次交（Bot 技术方案 §8.3「合并」）。先于 Job：两者都有时 Job 落到这个新回合里插话或等它。
     const heldDeliveries = this.#heldDeliveries.get(state.id);
-    const handedOn = Boolean(heldDeliveries?.length) || this.#heldJobs.has(state.id) || this.#gatedJobs.has(state.id);
     if (heldDeliveries?.length && !this.#closing) {
       this.#heldDeliveries.delete(state.id);
       this.#deliverHeld(state, heldDeliveries);
@@ -4176,10 +4255,6 @@ export class Harness {
       void this.releaseJobWakes(state.id).catch((e: unknown) =>
         this.#log.warn('Failed to deliver gated jobs after the turn', { conversationId: state.id, error: String(e) }),
       );
-    }
-    // 回合正常结束、没有别的要接着交时，看看还有没有没做完的事（§3.2「做完再结束」）。
-    if (status === 'completed' && 'attended' in run && !handedOn && !this.#closing && !this.#runs.has(state.id)) {
-      this.#checkUnfinished(state, run);
     }
   }
 
@@ -4325,35 +4400,6 @@ function jobFinishedText(jobs: readonly JobFinished[]): string {
 /** 「没做完」的提示（§3.2）：每个任务一条。 */
 function unfinishedNoteId(taskId: Id): Id {
   return `unfinished_${taskId}`;
-}
-
-/** 必过、还没做成的验收检查：`failed` 是它最新一条不通过的结果，没有结果时为 null。 */
-interface OpenCheck {
-  check: CheckDefinition;
-  failed: CheckResult | null;
-}
-
-/** 回合结束时还有没做完的事，交给智能体的那一段（skills/baocut/SKILL.md 写明了这个段）。检查的说明是用户或智能体写的，段内转义。 */
-function unfinishedText(checks: readonly OpenCheck[], items: readonly string[]): string {
-  return contextBlock(
-    '<baocut-unfinished>',
-    [
-      'Your turn ended, but this task still has unfinished work:',
-      ...checks.map(({ check, failed }) =>
-        failed
-          ? `- Required acceptance check ${check.checkId} was recorded as failed${failed.note ? ` (${failed.note})` : ''}: ${check.description}`
-          : `- Required acceptance check ${check.checkId} has no recorded result: ${check.description}`,
-      ),
-      ...items.map((item) => `- ${item}`),
-      'Continue now and finish what the user asked for. After verifying a check, record it with tasks_record_check (passed or failed; skipped with a note when it no longer applies).',
-      ...(checks.some((open) => open.failed)
-        ? ['A failed required check is still unfinished: fix what failed and record the check again; if it cannot pass, say why.']
-        : []),
-      'If you cannot finish (you need the user\'s answer, a setting, a permission, or a long job), do not retry: tell the user in one or two sentences what is done and what is blocking.',
-      'BaoCut sends this reminder once per task.',
-    ],
-    '</baocut-unfinished>',
-  );
 }
 
 /** 核对提问的回答：每题都有，单选恰好一个，不许自填的只能是选项名。返回去重、去空白后的答案；不合格抛 `invalid-request`。 */

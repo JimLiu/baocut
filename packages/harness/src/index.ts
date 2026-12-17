@@ -1,5 +1,6 @@
 export * from './driver.ts';
 export * from './logger.ts';
+export type { WorkProgress } from './unfinished-work.ts';
 export { TopicLog, type TopicSubscription } from './topic-log.ts';
 export { ConversationState } from './conversation-state.ts';
 export { contextBlock, escapeContextTags, userMessageTag } from './context-tags.ts';

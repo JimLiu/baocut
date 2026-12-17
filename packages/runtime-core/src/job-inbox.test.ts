@@ -20,9 +20,10 @@ function record(over: Partial<JobRecord> = {}): JobRecord {
   } as JobRecord;
 }
 
-function setup() {
+function setup(existing: JobRecord[] = []) {
   let listener: ((job: JobRecord) => void) | null = null;
   const jobs = {
+    list: () => existing,
     onChange: (l: (job: JobRecord) => void) => {
       listener = l;
       return () => {
@@ -31,9 +32,9 @@ function setup() {
     },
   };
   const delivered: JobFinished[] = [];
-  const harness = { jobFinished: async (job: JobFinished) => (delivered.push(job), 'woke' as const) };
+  const harness = { jobNotDelivered: vi.fn(), jobFinished: async (job: JobFinished) => (delivered.push(job), 'woke' as const) };
   const inbox = new JobInbox({ jobs, harness, log: silentLogger, delayMs: 100 });
-  return { inbox, delivered, emit: (job: JobRecord) => listener?.(job), subscribed: () => listener !== null };
+  return { inbox, delivered, harness, emit: (job: JobRecord) => listener?.(job), subscribed: () => listener !== null };
 }
 
 afterEach(() => {
@@ -43,12 +44,14 @@ afterEach(() => {
 describe('JobInbox', () => {
   it('智能体提交的顶层 Job 完成或失败：等一会儿交给 Harness，每次结束只交一次；重跑是新的一次', async () => {
     vi.useFakeTimers();
-    const { emit, delivered } = setup();
+    const { inbox, emit, delivered } = setup();
     emit(record({ state: 'running' }));
     emit(record());
     emit(record());
     expect(delivered).toHaveLength(0);
+    expect(inbox.pending('task_1')).toBe(1);
     await vi.advanceTimersByTimeAsync(100);
+    expect(inbox.pending('task_1')).toBe(0);
     expect(delivered).toEqual([
       { conversationId: 'conv_1', taskId: 'task_1', jobId: 'job_1', kind: 'music', attempt: 1, state: 'completed' },
     ]);
@@ -62,14 +65,39 @@ describe('JobInbox', () => {
 
   it('固定流程里的一步、不是智能体提交的、取消与中断的都不交', async () => {
     vi.useFakeTimers();
-    const { emit, delivered } = setup();
+    const { inbox, emit, delivered, harness } = setup();
     emit(record({ jobId: 'step', parentJobId: 'job_p' }));
+    emit(record({ jobId: 'progress', kind: 'agentTranslate' }));
     emit(record({ jobId: 'user', submitter: { kind: 'connection', id: 'ui' } }));
     emit(record({ jobId: 'c', state: 'cancelled' }));
     emit(record({ jobId: 'i', state: 'interrupted' }));
     emit(record({ jobId: 'n', state: 'needs-reconciliation' }));
     await vi.advanceTimersByTimeAsync(500);
     expect(delivered).toEqual([]);
+    expect(inbox.pending('task_1')).toBe(0);
+    expect(harness.jobNotDelivered.mock.calls.map((args) => args[2])).toEqual(['cancelled', 'interrupted', 'needs-reconciliation']);
+  });
+
+  it('tracks only outstanding attempts, including a late jobs_wait after a turn has already parked', async () => {
+    vi.useFakeTimers();
+    const { inbox, emit, delivered, harness } = setup([
+      record({ state: 'running' }), record({ jobId: 'history' }), record({ jobId: 'progress', kind: 'agentTranslate', state: 'running' }),
+    ]);
+    expect(inbox.pending('task_1')).toBe(1);
+    expect(inbox.pending('task_other')).toBe(0);
+    emit(record());
+    expect(inbox.pending('task_1')).toBe(1);
+    inbox.markSeen(record());
+    expect(inbox.pending('task_1')).toBe(0);
+    emit(record({ attempt: 2, state: 'running' }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(harness.jobNotDelivered).toHaveBeenCalledExactlyOnceWith('conv_1', 'task_1', 'seen');
+    expect(inbox.pending('task_1')).toBe(1);
+    expect(delivered).toEqual([]);
+    emit(record({ attempt: 2 }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(inbox.pending('task_1')).toBe(0);
+    expect(delivered.map((job) => job.attempt)).toEqual([2]);
   });
 
   it('智能体用 jobs_inspect / jobs_wait 看到了终态就不交；看的是别的会话、或还没结束时看的不算', async () => {
@@ -89,6 +117,7 @@ describe('JobInbox', () => {
     emit(record());
     await tools(record({ jobId: 'job_2' })).dispatch('jobs_inspect', { jobId: 'job_2' }, agent('conv_1'));
     emit(record({ jobId: 'job_2' }));
+    expect(inbox.pending('task_1')).toBe(1);
     await vi.advanceTimersByTimeAsync(100);
     expect(delivered.map((j) => j.jobId)).toEqual(['job_1']);
   });

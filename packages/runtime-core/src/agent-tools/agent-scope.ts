@@ -16,7 +16,7 @@ import {
   type VideoCreated,
   type VideoOpenResult,
 } from '@baocut/protocol';
-import { engineProtections, type Harness } from '@baocut/harness';
+import { engineProtections, type Harness, type WorkProgress } from '@baocut/harness';
 import { canonicalJson, isTerminal, locateArtifact, sha256Hex, type HostedJob, type JobManager } from '@baocut/jobs';
 import type { EngineProtection, VideoService } from '../videos/video-service.ts';
 import { scanDirectory } from '../space-catalog.ts';
@@ -70,11 +70,11 @@ export class AgentScope implements ToolScope<AgentAccess> {
    */
   readonly #translations = new Map<string, { job: HostedJob; taskId: Id } & PendingTranslation>();
   /**
-   * 回合结束时还没写完的翻译（进度记录已中断）：任务 → 键同 `#translations` → 范围与写了多少。写入这门语言覆盖完的译文时拿掉；
+   * 任务结束时还没写完的翻译（进度记录已中断）：任务 → 键同 `#translations` → 范围与写了多少。写入这门语言覆盖完的译文时拿掉；
    * 回合结束时的「没做完」检查（`unfinished`）读它。只在内存里，至多留 `UNWRITTEN_TASKS` 个任务。
    */
   readonly #unwritten = new Map<Id, Map<string, PendingTranslation>>();
-  /** 订阅了任务中心（回合结束时收尾进度记录）。第一次登记进度记录时才订阅。 */
+  /** 订阅了任务中心（任务结束时收尾进度记录）。第一次登记进度记录时才订阅。 */
   #watchingTasks = false;
 
   /** 会话另外可以打开视频的项目（Bot 线程：任务资源里的视频所在的项目，技术方案 §7.1）。 */
@@ -326,7 +326,7 @@ export class AgentScope implements ToolScope<AgentAccess> {
 
   /**
    * 智能体要自己翻译一份转写：登记一条 `agentTranslate` 进度记录（托管任务，不排队、不执行，不持有视频的租约），
-   * 视频卡与字幕面板据此显示「正在翻译」。写入这门语言、覆盖了每一句的译文时完成（`translationWritten`）；回合结束还没写完时，
+   * 视频卡与字幕面板据此显示「正在翻译」。写入这门语言、覆盖了每一句的译文时完成（`translationWritten`）；任务结束还没写完时，
    * 用户停止的记为取消，别的记为中断。同一会话、同一视频、同一份转写、同一门语言的记录还在进行时沿用它。
    */
   translationStarted(access: AgentAccess, start: TranslationScope & { sentences: number; sourceRevision?: string }): Id | null {
@@ -334,7 +334,7 @@ export class AgentScope implements ToolScope<AgentAccess> {
     const open = this.#translations.get(key);
     if (open && !isTerminal(open.job.record().state)) {
       if (open.taskId === access.taskId) return open.job.jobId;
-      // 上一个回合留下的（它结束时本该收尾）：中断它，这个回合重新登记。
+      // 上一个任务留下的（它结束时本该收尾）：中断它，这个任务重新登记。
       void open.job.finish('interrupted');
     }
     this.#watchTasks();
@@ -378,12 +378,14 @@ export class AgentScope implements ToolScope<AgentAccess> {
 
   /**
    * 一个任务里智能体开了头、还没做完的事（架构设计 §3.2「做完再结束」），每项一句给模型看的英文：用 `translateTo` 读了转写、
-   * 还没写入这门语言的译文，或写进视频的译文还没覆盖完转写（进度记录还开着的，与回合结束时中断的）。
+   * 还没写入这门语言的译文，或写进视频的译文还没覆盖完转写（进度记录还开着的，与任务结束时中断的）。
    */
-  unfinished(conversationId: Id, taskId: Id): string[] {
+  unfinished(conversationId: Id, taskId: Id): WorkProgress[] {
     const pending = new Map<string, PendingTranslation>(this.#unwritten.get(taskId));
     for (const [key, open] of this.#translations) if (open.taskId === taskId) pending.set(key, { scope: open.scope, written: open.written });
-    return [...pending].filter(([key]) => key.startsWith(`${conversationId}\u0000`)).map(([, entry]) => unfinishedTranslation(entry));
+    return [...pending]
+      .filter(([key]) => key.startsWith(`${conversationId}\u0000`))
+      .map(([key, entry]) => ({ key, done: entry.written?.covered ?? 0, text: unfinishedTranslation(entry) }));
   }
 
   /**
@@ -411,7 +413,7 @@ export class AgentScope implements ToolScope<AgentAccess> {
     void open.job.finish('completed', { result: { documentId: written.documentId, artifactId: '' } });
   }
 
-  /** 回合结束（任务中心里任务不再进行）时收尾它还开着的进度记录：用户停止的记为取消，别的记为中断。 */
+  /** 任务结束时收尾它还开着的进度记录：用户停止的记为取消，别的记为中断。 */
   #watchTasks(): void {
     if (this.#watchingTasks) return;
     this.#watchingTasks = true;
@@ -676,7 +678,7 @@ function unfinishedTranslation({ scope, written }: PendingTranslation): string {
   const next = written.nextSentenceId ? ` starting at sentence ${written.nextSentenceId}` : '';
   return (
     `${doc} ("${scope.language}") of transcript ${scope.sourceDocumentId} in video ${scope.videoId} covers ${written.covered} of ${written.total} sentences. ` +
-    `Translate the remaining ${written.total - written.covered}${next}, append them to that translation in batches with edits_apply patchDocument, then create the captions.`
+    `Translate the remaining ${written.total - written.covered}${next}, append them to that translation in batches with edits_apply patchDocument, then create and verify any requested captions.`
   );
 }
 

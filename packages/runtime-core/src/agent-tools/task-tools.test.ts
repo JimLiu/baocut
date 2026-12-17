@@ -210,6 +210,35 @@ describe.skipIf(!engine || !ffmpeg)('任务合同的工具与保护范围（真�
     expect((await client.request('tasks.listChecks', { taskId })).results).toHaveLength(1);
   });
 
+  it('records a genuine blocker and offers unresolved checks only as context for a new request', async () => {
+    const { taskId } = await client.request('tasks.create', {
+      conversationId, goal: 'translate', commandId: newId('cmd'), accessMode: 'auto',
+      contract: { acceptanceChecks: [{ checkId: 'check_subs', kind: 'review', description: 'Both layers', required: true }] },
+    });
+    const session = await until(() => driver.sessions.find((s) => s.turnId));
+    const blocked = { checkId: 'check_subs', outcome: 'failed', blockedBy: 'configuration' };
+    expect((await tool(session, 'tasks_record_check', blocked)).body.error.code).toBe('INVALID_ARGUMENTS');
+    expect((await tool(session, 'tasks_record_check', { checkId: 'check_subs', outcome: 'skipped' })).body.error.code).toBe('INVALID_ARGUMENTS');
+    const recorded = await tool(session, 'tasks_record_check', { ...blocked, note: 'No credentials configured' });
+    expect(recorded.body.result).toMatchObject(blocked);
+    session.finish();
+    expect(runtime.harness.getConversation(conversationId).items.find((i) => i.id === taskId)).toMatchObject({ status: 'failed' });
+    const { taskId: next } = await client.request('tasks.create', { conversationId, goal: 'continue', commandId: newId('cmd') });
+    await until(() => session.turnId);
+    const { body } = await tool(session, 'tasks_contract', {});
+    expect(body).toMatchObject({ contract: { taskId: next, acceptanceChecks: [] }, previousUnfinishedChecks: [{ checkId: 'check_subs' }] });
+    const updated = await tool(session, 'tasks_update_contract', {
+      expectedRevision: body.contract.revision, patch: { acceptanceChecks: body.previousUnfinishedChecks },
+    });
+    expect(updated.body.contract.acceptanceChecks).toEqual(body.previousUnfinishedChecks);
+    session.finish();
+    await until(() => session.turnId);
+    expect(session.inputs.at(-1)).toContain('check_subs');
+    expect((await tool(session, 'tasks_record_check', { checkId: 'check_subs', outcome: 'passed' })).isError).toBe(false);
+    session.finish();
+    expect(runtime.harness.getConversation(conversationId).items.find((i) => i.id === next)).toMatchObject({ status: 'completed' });
+  });
+
   it('不在任务里的修改（界面）与没有保护的任务照常提交', async () => {
     const { taskId } = await client.request('tasks.create', {
       conversationId,

@@ -96,6 +96,8 @@ export interface CheckResult {
   /** 记录时合同的修订。 */
   contractRevision: number;
   outcome: CheckOutcome;
+  /** 需要用户介入才可能通过；仅智能体报告失败且说明原因时写。 */
+  blockedBy?: 'user' | 'permission' | 'configuration' | 'budget';
   note: string | null;
   recordedBy: 'user' | 'agent';
   recordedAt: string;
