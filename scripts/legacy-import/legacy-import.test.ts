@@ -754,7 +754,7 @@ describe('经过引擎写入与核对', { skip: noEngine }, () => {
   test('两个项目都导入，没有失败项', () => {
     assert.equal(report.projects.length, 2);
     for (const r of report.projects) assert.deepEqual(r.failed, [], r.source);
-    assert.equal(snapshot.schemaVersion, 3);
+    assert.equal(snapshot.schemaVersion, 4);
   });
 
   test('引擎没有退回任何字段：丢掉与夹住的都是计划时就定下的', () => {
