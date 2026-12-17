@@ -607,6 +607,7 @@ R0 与 R1 的前半按四个起步版本交付，各自的出口：
 任务合同的自动化检查（测试只用临时目录与假的 Driver，不调用真实的云端服务）：
 
 - M21、M24：`packages/harness/src/task-contracts.test.ts`（默认合同、修订与持久、智能体的只读字段、改变目标的停止与保留、旧记录补默认合同）；`apps/cli/src/tasks-output.test.ts`；`packages/runtime-core/src/services/web-service.test.ts` 与 `services.test.ts`（Web 只读与 MCP 的边界）。
+- M21 续做与结算：`packages/harness/src/job-finished.test.ts` 覆盖回合归属、停滞、停止和审批，`packages/runtime-core/src/job-inbox.test.ts` 覆盖后台投递，`packages/runtime-core/src/agent-tools/object-tools.test.ts` 用 577 句素材验证分批写入到双语字幕，`packages/runtime-core/src/agent-tools/task-tools.test.ts` 验证阻塞与续做。驱动的失败码、消息重放、提交回执和丢失的终态通知由 `packages/agent-drivers/src/` 下各驱动的会话测试覆盖。
 - M22：`crates/video-engine/tests/task_protection.rs` 与 `crates/engine-host/src/host.rs` 的测试（四种保护、撤销、带任务的系统写入同样受检查、用户不受限）；端到端 `packages/runtime-core/src/agent-tools/task-tools.test.ts`（真实的 Engine Host）；`packages/runtime-core/src/agent-tools/task-protection-jobs.test.ts`（真实引擎、本机的假供应商与假 yt-dlp：任务里的生成结果触碰整个视频的保护，应用记为被拒、产物还在，`jobs.reconcile apply` 写入且不再调用供应商，用户提交的照常写入；智能体启动的从链接导入停在导入一步、下载的文件留着，用户启动的照常导入）。
 - M23：`packages/runtime-storage/src/grant-store.test.ts`（跨 Provider 合计、金额与币种、结算与崩溃后只记一次）；`packages/runtime-core/src/grants/grant-flow.test.ts`（超出不建 Job、不进审批，流程的子步骤找到所在任务，界面提交不受限）；`packages/runtime-core/src/grants/pipeline-budget.test.ts`（假智能体经 MCP 启动从链接导入：假 yt-dlp、真实引擎，转写走本机的假供应商；转写计入任务预算，超出时流程停在转写一步并以 `TASK_BUDGET_EXCEEDED` 报告、供应商没有收到请求，界面启动的不受限；转写的产物写进产物库后崩溃，重启补做应用，预算只结算一次，再重启不变）。
 

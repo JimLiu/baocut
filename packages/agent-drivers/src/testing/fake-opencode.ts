@@ -34,6 +34,9 @@ export interface FakeOpenCodeTurn {
   end?: 'succeeded' | 'failed' | 'hang';
   error?: string;
   status?: number;
+  /** 模拟丢失或重放的执行事件、可恢复的中断、迟到的提交失败。 */
+  recovery?: 'missing' | 'replayed' | 'shutdown' | 'busy' | 'rejected';
+  messageTail?: Array<{ type: string; error?: Record<string, unknown> }>;
   /** 执行开始后进程直接退出（意外退出）。 */
   crash?: boolean;
   /** 回复之前照原样广播的事件；`data` 补上 `sessionID`。 */

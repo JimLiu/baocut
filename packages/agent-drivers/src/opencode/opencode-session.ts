@@ -3,7 +3,7 @@
  * packages/server/src/server/agent/providers/opencode/v2/session.ts（先订阅事件流、等 `server.connected`；按 sessionID
  * 过滤事件；`mcp.add` 远程 MCP 后轮询 `mcp.list` 到 connected；开发者指令写进会话的 instructions 条目；恢复时
  * `session.get`），v2/turns.ts（回合由 `session.execution.*` 收尾、`session.active` 确认不再运行、steer 用
- * `delivery: 'steer'`、中断用 `session.interrupt`、scheduleRecovery：读不到状态时稍后再读），v2/permissions.ts（`permission.asked` / `permission.replied`、
+ * `delivery: 'steer'`、中断用 `session.interrupt`、漏掉终态时按 `time.idle` 与 `outcome` 核对），v2/permissions.ts（`permission.asked` / `permission.replied`、
  * 以 once / reject 作答；提问表单 `form.created` / `form.replied` / `form.cancelled`，以 form reply / cancel 作答），
  * v2/timeline.ts（文字与推理按 assistantMessageID 与 ordinal 分段）。
  * 改成 BaoCut 的 AgentSession 事件：一个会话一个 serve 进程；「本会话放行」由 Driver 自己记，从不回原生的 always；
@@ -65,8 +65,8 @@ export const OPENCODE_DRIVER_ID: DriverId = 'opencode';
 
 /** 执行结束之后等多久再确认会话不再运行（排在后面的插话会立即开始下一次执行）。 */
 const SETTLE_MS = 150;
-/** 查会话状态出错时重试几次，再按已知的结束事件收尾。 */
-const SETTLE_RETRIES = 3;
+/** 漏掉执行结束通知时，定期核对会话。查询失败只重查，不能据此结算任务。 */
+const RECOVERY_MS = 5_000;
 
 interface OpenMessage {
   id: string;
@@ -86,8 +86,13 @@ interface Turn {
   /** 最近一次执行的结局；新的执行开始时清掉。 */
   ending: { kind: 'succeeded' | 'failed' | 'interrupted'; error: string | null; reason: string | null; code?: string } | null;
   settleTimer: NodeJS.Timeout | null;
-  /** 这一轮里查会话状态出错的次数。 */
   settleErrors: number;
+  /** 每次执行变化、插话都会使进行中的查询过期。 */
+  revision: number;
+  accepted: boolean;
+  steering: number;
+  /** 提交前的 time.idle。null 表示尚无历史，undefined 表示读取失败，不能只凭历史结算。 */
+  baselineIdle?: number | null;
   /** 这一轮的提示词送到了（成功与否都算结束）：插话与中断等它，免得插话排到正文前面、中断落在执行开始之前。 */
   submitted: Promise<void>;
 }
@@ -119,6 +124,7 @@ export class OpenCodeSession implements AgentSession {
   /** 开发者指令写不进会话的 instructions 条目时（接口不在），在第一轮前面附上。 */
   #instructions: string | null = null;
   #turn: Turn | null = null;
+  #executionSeq = -1;
   #closed = false;
   #unsubscribe: (() => void) | null = null;
   #connected: (() => void) | null = null;
@@ -284,20 +290,43 @@ export class OpenCodeSession implements AgentSession {
       ending: null,
       settleTimer: null,
       settleErrors: 0,
+      revision: 0,
+      accepted: false,
+      steering: 0,
       submitted: Promise.resolve(),
     };
     this.#turn = turn;
     this.#instructions = null;
+    turn.submitted = this.#submit(turn, sessionId, body);
     this.#emit({ type: 'turn.started', turnId });
-    turn.submitted = this.#server.request('POST', `/api/session/${sessionId}/prompt`, { body }).then(
-      () => undefined,
-      (error: unknown) => {
-        // 进程退了：交给 session.exited（Harness 记成 AGENT_EXITED），这里不再报一遍。
-        if (this.#server.hasExited) return this.#dropTurn(turn);
-        this.#finishTurn(turn, 'failed', DriversOpencode.promptRejected({ name: OPENCODE_PRESET.name, error: message(error) }), null);
-      },
-    );
     return { turnId };
+  }
+
+  async #submit(turn: Turn, sessionId: string, body: unknown): Promise<void> {
+    try {
+      const info = await this.#sessionInfo(sessionId);
+      turn.baselineIdle = info.time?.idle ?? null;
+    } catch (error) {
+      this.#log.warn('Could not read OpenCode state before submission', { error: message(error) });
+    }
+    if (this.#closed || this.#turn !== turn) return;
+    if (turn.cancelled) return this.#finishTurn(turn, 'interrupted', null, null);
+    // 读取基线期间的通知属于提交前的执行。
+    turn.ending = null;
+    try {
+      await this.#server.request('POST', `/api/session/${sessionId}/prompt`, { body });
+      if (this.#turn !== turn || this.#closed) return;
+      turn.accepted = true;
+      this.#scheduleSettle(turn, SETTLE_MS);
+    } catch (error) {
+      if (this.#server.hasExited) return this.#dropTurn(turn);
+      this.#finishTurn(turn, 'failed', DriversOpencode.promptRejected({ name: OPENCODE_PRESET.name, error: message(error) }), null);
+    }
+  }
+
+  async #sessionInfo(sessionId: string): Promise<SessionInfo> {
+    const res = await this.#server.request<{ data: SessionInfo }>('GET', `/api/session/${encodeURIComponent(sessionId)}`, { timeoutMs: 3000 });
+    return res.data;
   }
 
   async steer(turnId: string, input: AgentInput): Promise<'accepted' | 'unavailable'> {
@@ -305,13 +334,19 @@ export class OpenCodeSession implements AgentSession {
     if (!turn || turn.id !== turnId || turn.cancelled || this.#closed) return 'unavailable';
     await turn.submitted;
     if (this.#turn !== turn || turn.cancelled) return 'unavailable';
+    turn.steering++;
+    turn.revision++;
     try {
       const body = { ...(await this.#prompt(input)), delivery: 'steer' };
+      if (this.#turn !== turn || turn.cancelled) return 'unavailable';
       await this.#server.request('POST', `/api/session/${this.#requireSession()}/prompt`, { body });
       return 'accepted';
     } catch (error) {
       this.#log.warn('OpenCode steer failed', { error: message(error) });
       return 'unavailable';
+    } finally {
+      turn.steering--;
+      if (!turn.steering) this.#scheduleSettle(turn, SETTLE_MS);
     }
   }
 
@@ -446,6 +481,10 @@ export class OpenCodeSession implements AgentSession {
     }
     if (!this.#sessionId || data.sessionID !== this.#sessionId) return;
     const turn = this.#turn;
+    if (event.type.startsWith('session.execution.') && event.durable) {
+      if (event.durable.seq <= this.#executionSeq) return;
+      this.#executionSeq = event.durable.seq;
+    }
     if (event.type === 'permission.asked') {
       this.#onPermission(data as unknown as PermissionRequest);
       return;
@@ -459,8 +498,7 @@ export class OpenCodeSession implements AgentSession {
     switch (event.type) {
       case 'session.execution.started':
         turn.ending = null;
-        if (turn.settleTimer) clearTimeout(turn.settleTimer);
-        turn.settleTimer = null;
+        this.#scheduleSettle(turn, SETTLE_MS);
         return;
       case 'session.execution.succeeded':
         turn.ending = { kind: 'succeeded', error: null, reason: null };
@@ -639,11 +677,14 @@ export class OpenCodeSession implements AgentSession {
     const turn = this.#turn;
     if (!turn || turn.id !== pending.turnId) return;
     turn.rejected = pending.form ? 'question' : 'tool';
+    this.#scheduleSettle(turn, SETTLE_MS);
     if (pending.toolId) turn.declined.add(pending.toolId);
   }
 
-  /** 执行结束（或中断没有命中）之后：稍等片刻，确认会话不再运行再收尾；期间开始了新的执行就继续这一轮。 */
+  /** 重新安排核对时，连已经发出、还没返回的查询一起作废。 */
   #scheduleSettle(turn: Turn, delayMs: number): void {
+    if (this.#turn !== turn || this.#closed) return;
+    turn.revision++;
     if (turn.settleTimer) clearTimeout(turn.settleTimer);
     turn.settleTimer = setTimeout(() => {
       turn.settleTimer = null;
@@ -652,30 +693,42 @@ export class OpenCodeSession implements AgentSession {
   }
 
   async #settle(turn: Turn): Promise<void> {
-    if (this.#turn !== turn || this.#closed) return;
-    // 查询期间插话可能已经开始下一次执行，旧请求的空闲快照不能结束它。
-    const ending = turn.ending;
+    if (this.#turn !== turn || this.#closed || !turn.accepted || turn.steering) return;
+    const revision = turn.revision;
+    const current = () => this.#turn === turn && !this.#closed && turn.revision === revision;
+    const sessionId = this.#requireSession();
+    let ending = turn.ending;
     try {
-      const res = await this.#server.request<{ data?: Record<string, unknown> }>('GET', '/api/session/active');
-      if (this.#turn !== turn || turn.ending !== ending || turn.settleTimer) return;
-      if (this.#sessionId && res?.data?.[this.#sessionId]) {
-        // 还在运行：等它的执行事件。
-        if (!turn.ending) return;
-        this.#scheduleSettle(turn, SETTLE_MS * 4);
-        return;
+      const res = await this.#server.request<{ data: Record<string, unknown> }>('GET', '/api/session/active');
+      if (!current()) return;
+      if (res.data[sessionId]) {
+        turn.settleErrors = 0;
+        return this.#scheduleSettle(turn, RECOVERY_MS);
+      }
+      // shutdown 也可能是一次可恢复的重启。没有用户拒绝或停止时，等新执行或本轮持久化的结果。
+      if (!turn.cancelled && (!ending || (ending.reason === 'shutdown' && !turn.rejected))) {
+        const info = await this.#sessionInfo(sessionId);
+        if (!current()) return;
+        const outcome = persistedOutcome(info, turn.baselineIdle);
+        if (!outcome) {
+          if (!turn.rejected) return this.#scheduleSettle(turn, RECOVERY_MS);
+          ending = { kind: 'interrupted', error: null, reason: 'shutdown' };
+        } else if (outcome === 'failed') {
+          ending = await this.#persistedFailure(sessionId);
+        } else {
+          ending = { kind: outcome, error: null, reason: outcome === 'interrupted' ? 'user' : null };
+        }
+        if (!current()) return;
+        turn.ending = ending;
       }
     } catch (error) {
-      if (this.#server.hasExited || turn.ending !== ending) return;
-      this.#log.warn('Querying OpenCode session status failed', { error: message(error), attempt: turn.settleErrors + 1 });
-      // 说不清还在不在运行：先别收尾，稍后再问；还在运行时收尾会让之后的事件没有回合可归。
-      if (this.#turn === turn && !turn.settleTimer && ++turn.settleErrors <= SETTLE_RETRIES) {
-        this.#scheduleSettle(turn, SETTLE_MS * 4);
-        return;
-      }
-      if (this.#turn !== turn || turn.settleTimer) return;
+      if (!current() || this.#server.hasExited) return;
+      const attempt = ++turn.settleErrors;
+      if (attempt <= 3) this.#log.warn('Querying OpenCode session status failed', { error: message(error), attempt });
+      return this.#scheduleSettle(turn, attempt <= 3 ? SETTLE_MS * 4 : RECOVERY_MS);
     }
     if (turn.cancelled) return this.#finishTurn(turn, 'interrupted', null, null);
-    if (!ending) return this.#finishTurn(turn, 'completed', null, null);
+    if (!ending) return;
     switch (ending.kind) {
       case 'succeeded':
         return this.#finishTurn(turn, 'completed', null, null);
@@ -693,6 +746,26 @@ export class OpenCodeSession implements AgentSession {
         }
         return this.#finishTurn(turn, 'interrupted', null, null);
     }
+  }
+
+  /** 只找本轮的错误。新版在 idle 上，旧版在 assistant 上。 */
+  async #persistedFailure(sessionId: string): Promise<NonNullable<Turn['ending']>> {
+    try {
+      const page = await this.#server.request<{ data: Array<{ type: string; error?: unknown }> }>(
+        'GET', `/api/session/${encodeURIComponent(sessionId)}/message`, { query: { order: 'desc', limit: '5' }, timeoutMs: 3000 },
+      );
+      let seenIdle = false;
+      for (const entry of page.data) {
+        if (entry.type === 'user' || (entry.type === 'idle' && seenIdle)) break;
+        if (entry.type === 'idle') seenIdle = true;
+        else if (entry.type !== 'assistant') continue;
+        const error = errorMessage(entry.error);
+        if (error) return { kind: 'failed', error, reason: null, code: failureCode(entry.error) };
+      }
+    } catch (error) {
+      this.#log.warn('Reading the OpenCode failure detail failed', { error: message(error) });
+    }
+    return { kind: 'failed', error: null, reason: null };
   }
 
   #finishTurn(turn: Turn, outcome: 'completed' | 'interrupted' | 'failed', error: DriverText | null, code: AgentErrorCode | null): void {
@@ -784,7 +857,17 @@ export class OpenCodeSession implements AgentSession {
 
 interface SessionInfo {
   id: string;
+  time?: { busy?: number; idle?: number };
+  outcome?: 'succeeded' | 'failed' | 'interrupted';
   model?: { providerID: string; id: string; variant?: string };
+}
+
+function persistedOutcome(info: SessionInfo, baseline: number | null | undefined): SessionInfo['outcome'] {
+  const idle = info.time?.idle;
+  const busy = info.time?.busy;
+  if (baseline === undefined || typeof idle !== 'number' || !Number.isFinite(idle)) return;
+  if ((baseline !== null && idle <= baseline) || (typeof busy === 'number' && idle < busy)) return;
+  if (info.outcome === 'succeeded' || info.outcome === 'failed' || info.outcome === 'interrupted') return info.outcome;
 }
 
 function readSessionId(handle: AgentPersistenceHandle | null): string | null {
