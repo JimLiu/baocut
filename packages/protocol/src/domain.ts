@@ -422,6 +422,11 @@ export type TimelineItem =
       title: string;
       detail: string | null;
       output: string;
+      /**
+       * 这一份里没有带输出，`output` 为空，这里是它的字符数（`SNAPSHOT_OUTPUT_LIMIT`）；完整的用 `conversations.getItem` 取。
+       * 只出现在送给客户端的快照、翻页与补发里，会话记录里没有。
+       */
+      outputOmitted?: number;
       status: ToolCallStatus;
       exitCode: number | null;
       durationMs: number | null;

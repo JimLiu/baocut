@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OUTPUT_LIMIT, type ConversationEvent, type SequencedEvent, type TimelineItem } from '@baocut/protocol';
+import { OUTPUT_LIMIT, SNAPSHOT_OUTPUT_LIMIT, type ConversationEvent, type SequencedEvent, type TimelineItem } from '@baocut/protocol';
 import type { ConversationRecord } from '@baocut/runtime-storage';
 import { ConversationState } from './conversation-state.ts';
 
@@ -286,6 +286,54 @@ describe('ConversationState 分页', () => {
     if (sub.result.mode !== 'snapshot') return;
     expect(sub.result.snapshot.offset).toBe(3);
     expect(ids(sub.result.snapshot.items)).toEqual(['u_t2', 't2', 'm1_t2']);
+  });
+});
+
+describe('ConversationState 快照不带长输出', () => {
+  const at = '2026-01-01T00:00:00.000Z';
+  const long = 'x'.repeat(SNAPSHOT_OUTPUT_LIMIT + 1);
+  const step = (id: string, output: string, extra: object = {}) =>
+    ({ id, taskId: 't1', createdAt: at, kind: 'tool-call', tool: 'mcp', title: id, detail: null, output, status: 'completed', exitCode: null, durationMs: 1, ...extra }) as unknown as TimelineItem;
+  const outputs = (items: readonly TimelineItem[]) =>
+    items.map((i) => (i.kind === 'tool-call' ? [i.id, i.output.length, i.outputOmitted] : [i.id]));
+
+  it('带 tail 的快照与翻页：结束了的长输出换成字符数；短的、在跑的、子智能体的照带；记录本身与整份快照不动', () => {
+    const items = [
+      step('short', 'x'.repeat(SNAPSHOT_OUTPUT_LIMIT)),
+      step('long', long),
+      step('failed', long, { status: 'failed' }),
+      step('running', long, { status: 'running' }),
+      step('agent', long, { info: { type: 'subAgent' } }),
+    ];
+    const { state } = make(items);
+    const expected = [
+      ['short', SNAPSHOT_OUTPUT_LIMIT, undefined],
+      ['long', 0, long.length],
+      ['failed', 0, long.length],
+      ['running', long.length, undefined],
+      ['agent', long.length, undefined],
+    ];
+    expect(outputs(state.snapshot(30).items)).toEqual(expected);
+    expect(outputs(state.page(5, 30).items)).toEqual(expected);
+    expect(state.snapshot().items).toEqual(items);
+    expect(state.item('long')).toMatchObject({ output: long });
+  });
+
+  it('一个回合上千步、每步输出都到上限时，快照仍然很小', () => {
+    const { state } = make(Array.from({ length: 1500 }, (_, i) => step(`k${i}`, 'x'.repeat(OUTPUT_LIMIT))));
+    expect(JSON.stringify(state.snapshot(30)).length).toBeLessThan(1024 * 1024);
+  });
+
+  it('带 tail 的补发同样不带长输出，实时事件照带', () => {
+    const { state } = make([step('a', '')]);
+    const live: SequencedEvent<ConversationEvent>[] = [];
+    const first = state.subscribe(undefined, (e) => live.push(e), 30);
+    state.upsert(step('b', long));
+    const replay = state.subscribe(first.result.seq, () => {}, 30).result;
+    expect(replay.mode).toBe('replay');
+    if (replay.mode !== 'replay') return;
+    expect(replay.events.map((e) => e.event)).toMatchObject([{ type: 'item.upsert', index: 1, item: { id: 'b', output: '', outputOmitted: long.length } }]);
+    expect(live.map((e) => e.event)).toMatchObject([{ type: 'item.upsert', item: { id: 'b', output: long } }]);
   });
 });
 

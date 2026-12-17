@@ -1,10 +1,10 @@
 import net from 'node:net';
 import { createServer } from 'node:http';
 import { WebSocket } from 'ws';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { silentLogger } from '@baocut/harness';
 import { PROTOCOL_VERSION, RUNTIME_VERSION, type RuntimeInfo } from '@baocut/protocol';
-import { Gateway, connectionSubmitter, type TrustedPrincipal } from './gateway.ts';
+import { Gateway, MAX_BUFFERED_BYTES, SEND_STALL_MS, connectionSubmitter, type TrustedPrincipal } from './gateway.ts';
 import type { RpcHandlers } from './handlers.ts';
 
 const runtime: RuntimeInfo = {
@@ -413,6 +413,80 @@ describe('网关', () => {
       await gateway.close();
     } finally {
       await new Promise((resolve) => blocker.close(resolve));
+    }
+  });
+
+  it('a response above the backlog limit does not disconnect a client that keeps reading', async () => {
+    const big = 'x'.repeat(MAX_BUFFERED_BYTES + 1024 * 1024);
+    let releaseBig = () => {};
+    const handlers = {
+      methods: {
+        'conversations.list': () => new Promise((resolve) => { releaseBig = () => resolve({ big }); }),
+        // Answers a few microtasks after the big one, before any I/O can drain it: the small frame always finds it still buffered.
+        'projects.list': async () => {
+          releaseBig();
+          for (let i = 0; i < 20; i++) await null;
+          return { ok: true };
+        },
+      },
+    } as unknown as RpcHandlers;
+    const gateway = new Gateway({ token: 'token', runtime, handlers, log: silentLogger });
+    const socket = new WebSocket(await gateway.listen());
+    try {
+      const responses: string[] = [];
+      const ended = new Promise<string>((resolve) => {
+        socket.on('open', () => socket.send(hello()));
+        socket.on('close', (code) => resolve(`closed ${code}`));
+        socket.on('message', (data) => {
+          const frame = JSON.parse(data.toString()) as { type: string; id?: string };
+          if (frame.type === 'welcome') {
+            socket.send(JSON.stringify({ type: 'request', id: 'big', method: 'conversations.list', params: {} }));
+            socket.send(JSON.stringify({ type: 'request', id: 'small', method: 'projects.list', params: {} }));
+          } else if (frame.id) responses.push(frame.id);
+          if (responses.length === 2) resolve('answered');
+        });
+      });
+      expect(await within(ended, 10_000)).toBe('answered');
+      expect(responses).toEqual(['big', 'small']);
+    } finally {
+      socket.terminate();
+      await gateway.close();
+    }
+  });
+
+  it('disconnects a client that stops reading once its backlog has made no progress for the stall window', async () => {
+    const big = 'x'.repeat(MAX_BUFFERED_BYTES + 1024 * 1024);
+    let answered = 0;
+    const handlers = { methods: { 'conversations.list': () => (answered++, { big }) } } as unknown as RpcHandlers;
+    const onDisconnect = vi.fn();
+    const gateway = new Gateway({ token: 'token', runtime, handlers, log: silentLogger, onDisconnect });
+    const socket = new WebSocket(await gateway.listen());
+    const clock = vi.spyOn(performance, 'now');
+    const request = (id: string) => socket.send(JSON.stringify({ type: 'request', id, method: 'conversations.list', params: {} }));
+    try {
+      await within(
+        new Promise<void>((resolve) => {
+          socket.on('open', () => socket.send(hello()));
+          socket.once('message', () => resolve());
+        }),
+        2_000,
+      );
+      const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
+      socket.pause();
+      request('1');
+      request('2');
+      await vi.waitFor(() => expect(answered).toBe(2));
+      expect(onDisconnect).not.toHaveBeenCalled();
+      const later = performance.now() + SEND_STALL_MS + 1_000;
+      clock.mockImplementation(() => later);
+      request('3');
+      await vi.waitFor(() => expect(onDisconnect).toHaveBeenCalledOnce());
+      socket.resume();
+      await within(closed, 5_000);
+    } finally {
+      clock.mockRestore();
+      socket.terminate();
+      await gateway.close();
     }
   });
 

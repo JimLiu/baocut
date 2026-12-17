@@ -464,6 +464,7 @@ export function createHandlers({
       'conversations.forkVideos': async (p, principal) => ({ videos: await forkVideoOptions(forkVideos, p, principal) }),
       'conversations.get': (p) => harness.getConversation(p.conversationId, p.tail),
       'conversations.page': (p) => harness.pageConversation(p.conversationId, p.before, p.turns),
+      'conversations.getItem': (p) => ({ item: harness.getConversationItem(p.conversationId, p.itemId) }),
       'conversations.search': (p) => harness.searchConversation(p.conversationId, p.query),
       'conversations.update': async (p) => ({ conversation: await harness.updateConversation(p) }),
       'conversations.markRead': (p) => ({ conversation: harness.markRead(p.conversationId) }),

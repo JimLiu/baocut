@@ -5,6 +5,12 @@ export function clampOutput(output: string): string {
   return output.length > OUTPUT_LIMIT ? `…\n${output.slice(-OUTPUT_LIMIT)}` : output;
 }
 
+/**
+ * 带 `tail` 的会话快照、翻页与补发里，结束了的工具步骤的输出超过这么多字符就不带（架构设计 §11.3），只标 `outputOmitted`，
+ * 展开那一步时用 `conversations.getItem` 取。一个回合可以有上千步、每步的输出到 `OUTPUT_LIMIT`，全带上时一份快照有几十 MB。
+ */
+export const SNAPSHOT_OUTPUT_LIMIT = 2_000;
+
 /** 消息附件（产品设计 §3.2.4）：单张图片的上限、每条消息最多几张、接受的格式。客户端先拦，Runtime 再验。 */
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 8;

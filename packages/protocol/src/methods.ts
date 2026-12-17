@@ -32,6 +32,7 @@ import type {
   VideoDeriveResult,
   VideoShotsParams,
   VideoShotsResult,
+  TimelineItem,
 } from './domain.ts';
 import type { ConversationPage, ConversationSearch, ConversationSnapshot, DirectorySnapshot, SequencedEvent, Topic } from './events.ts';
 import type { ExportCreateRequest, ExportRenderTextRequest, ExportRenderTextResult } from './exports.ts';
@@ -464,7 +465,7 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
     };
     result: { conversation: Conversation };
   };
-  /** `tail`：只要最近几个回合（`ConversationSnapshot.offset` 标出切口）；不给时整份。 */
+  /** `tail`：只要最近几个回合（`ConversationSnapshot.offset` 标出切口），长的工具输出不带（`outputOmitted`）；不给时整份。 */
   'conversations.get': {
     params: { conversationId: Id; tail?: number };
     result: ConversationSnapshot & { seq: Seq };
@@ -477,6 +478,8 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
     params: { conversationId: Id; before: number; turns?: number };
     result: ConversationPage;
   };
+  /** 会话里的一条完整条目：快照与翻页里没带输出的工具步骤（`outputOmitted`），展开时取。没有这一条时 `not-found`。 */
+  'conversations.getItem': { params: { conversationId: Id; itemId: Id }; result: { item: TimelineItem } };
   /**
    * 在会话中查找（产品设计 §3.2.2）：用户消息与回复正文里不分大小写的纯文本命中，步骤与工具输出不查。查整条记录，
    * 不管客户端载入了多少；命中在已载入那一段之前时客户端按 `index` 往前翻页。

@@ -1,4 +1,5 @@
 import {
+  SNAPSHOT_OUTPUT_LIMIT,
   clampOutput,
   nowIso,
   type Conversation,
@@ -98,14 +99,16 @@ export class ConversationState {
 
   /**
    * 快照。`tail`：只要最近几个回合（架构设计 §11.3），从后往前数第 `tail` 个回合的开头切开，`offset` 是切口；
-   * 切口之前、被这一段引用的任务条目（完成收件箱唤醒的旧任务）放在最前面，之后它的更新客户端按 id 接住。回合不够时整份。
+   * 切口之前、被这一段引用的任务条目（完成收件箱唤醒的旧任务）放在最前面，之后它的更新客户端按 id 接住。回合不够时从头给。长的工具输出不带（`withoutLongOutput`）：
+   * 一个回合可以有上千步，只按回合切挡不住。不给 `tail` 时是完整的记录。
    */
   snapshot(tail?: number): ConversationSnapshot {
     const conversation = this.record.conversation;
     const items = this.record.items;
-    const offset = tail === undefined ? 0 : turnStart(items, items.length, tail);
-    if (offset === 0) return { conversation, items };
-    const slice = items.slice(offset);
+    if (tail === undefined) return { conversation, items };
+    const offset = turnStart(items, items.length, tail);
+    const slice = items.slice(offset).map(withoutLongOutput);
+    if (offset === 0) return { conversation, items: slice };
     return { conversation, items: [...this.#pinnedTasks(slice, offset), ...slice], offset };
   }
 
@@ -114,7 +117,7 @@ export class ConversationState {
     const items = this.record.items;
     const end = Math.min(Math.max(0, before), items.length);
     const offset = turnStart(items, end, turns);
-    const slice = items.slice(offset, end);
+    const slice = items.slice(offset, end).map(withoutLongOutput);
     return { items: [...this.#pinnedTasks(slice, offset), ...slice], offset };
   }
 
@@ -222,7 +225,14 @@ export class ConversationState {
     tail?: number,
   ): TopicSubscription<ConversationSnapshot, ConversationEvent> {
     this.flush();
-    return this.log.subscribe(afterSeq, listener, tail === undefined ? undefined : () => this.snapshot(tail));
+    if (tail === undefined) return this.log.subscribe(afterSeq, listener);
+    const { result, unsubscribe } = this.log.subscribe(afterSeq, listener, () => this.snapshot(tail));
+    if (result.mode === 'snapshot') return { result, unsubscribe };
+    // 补发最多两千条，逐条带着完整输出同样会有几十 MB：与快照同一个规则。
+    const events = result.events.map((e) =>
+      e.event.type === 'item.upsert' ? { ...e, event: { ...e.event, item: withoutLongOutput(e.event.item) } } : e,
+    );
+    return { result: { ...result, events }, unsubscribe };
   }
 
   /** 会话被丢弃：清掉定时器，未发的增量不再发布（订阅者随后被断开）。 */
@@ -291,6 +301,15 @@ export class ConversationState {
     this.record.seq = this.log.publish(event);
     this.#dirty();
   }
+}
+
+/**
+ * 结束了的工具步骤，输出超过 `SNAPSHOT_OUTPUT_LIMIT` 时换成不带输出的一份（架构设计 §11.3）。在跑的照带：之后的 `item.append`
+ * 要接在它后面。子智能体的也照带：旧记录里它就是交回来的结论，列表行直接显示。
+ */
+function withoutLongOutput(item: TimelineItem): TimelineItem {
+  if (item.kind !== 'tool-call' || item.status === 'running' || item.info?.type === 'subAgent') return item;
+  return item.output.length > SNAPSHOT_OUTPUT_LIMIT ? { ...item, output: '', outputOmitted: item.output.length } : item;
 }
 
 /**

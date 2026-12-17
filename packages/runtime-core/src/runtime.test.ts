@@ -1043,6 +1043,16 @@ describe('Runtime（假 Driver）', () => {
     expect(runtime.harness.conversationMode(conversation.id)).toBe('fullAccess');
   });
 
+  it('conversations.getItem 给出一条完整的条目；没有这一条时 not-found', async () => {
+    const { conversation } = await client.request('conversations.create', {});
+    const { taskId } = await client.request('conversations.send', { conversationId: conversation.id, text: 'hello', commandId: newId('cmd') });
+    await until(() => runtime.harness.getConversation(conversation.id).conversation.activity === 'idle');
+    const { items } = await client.request('conversations.get', { conversationId: conversation.id });
+    const { item } = await client.request('conversations.getItem', { conversationId: conversation.id, itemId: taskId });
+    expect(item).toEqual(items.find((i) => i.id === taskId));
+    expect((await rejection(client.request('conversations.getItem', { conversationId: conversation.id, itemId: 'missing' }))).code).toBe('not-found');
+  });
+
   it('新会话读默认 Driver：设的引擎没有注册时拒绝创建', async () => {
     await client.request('settings.set', { values: { 'agent.defaultDriver': 'claude' } });
     expect((await rejection(client.request('conversations.create', {}))).code).toBe('driver-unavailable');

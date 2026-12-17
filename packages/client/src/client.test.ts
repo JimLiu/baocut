@@ -115,3 +115,37 @@ it('sends the tail window on the first subscription and again when it re-takes a
   expect(params[0]).toEqual({ topic: 'settings', tail: 30 });
   expect(params[1]).toMatchObject({ topic: 'settings', tail: 30 });
 });
+
+it('backs off while connections drop right after the handshake, and starts over once one has been stable', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    const sockets: TestSocket[] = [];
+    class Socket extends TestSocket {
+      constructor() {
+        super(() => {});
+        sockets.push(this);
+        queueMicrotask(() => this.onopen?.());
+      }
+    }
+    const client = new BaoCutClient({
+      resolve: async () => ({ endpoint: 'ws://test', token: 'test' }),
+      client: { kind: 'desktop', name: 'test', version: '0' },
+      WebSocket: Socket as unknown as typeof WebSocket,
+    });
+    clients.push(client);
+    const delays: (number | null)[] = [];
+    client.onState((state) => { if (state.status === 'disconnected') delays.push(state.retryInMs); });
+    await client.connect();
+    for (let i = 0; i < 6; i++) {
+      sockets.at(-1)!.close();
+      await vi.advanceTimersByTimeAsync(delays.at(-1)!);
+      expect(client.state.status).toBe('connected');
+    }
+    expect(delays).toEqual([250, 500, 1000, 2000, 5000, 5000]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    sockets.at(-1)!.close();
+    expect(delays.at(-1)).toBe(250);
+  } finally {
+    vi.useRealTimers();
+  }
+});

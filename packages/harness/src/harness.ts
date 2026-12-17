@@ -1496,6 +1496,15 @@ export class Harness {
     return state.page(before, turns);
   }
 
+  /** 会话里的一条完整条目（`conversations.getItem`）。 */
+  getConversationItem(id: Id, itemId: Id): TimelineItem {
+    const state = this.#require(id);
+    state.flush();
+    const item = state.item(itemId);
+    if (!item) throw new RpcError('not-found', `Conversation item not found: ${itemId}`);
+    return item;
+  }
+
   /** 在会话中查找（`conversations.search`，产品设计 §3.2.2）。 */
   searchConversation(id: Id, query: string): ConversationSearch {
     const state = this.#require(id);

@@ -308,6 +308,15 @@ export class RuntimeSession {
     }
   }
 
+  /**
+   * 取一条工具步骤的完整输出（快照与翻页里标了 `outputOmitted` 的，架构设计 §11.3），写进镜像。与事件走同一条连接、按序到达，
+   * 不会盖掉更新的状态。
+   */
+  async loadItem(id: Id, itemId: Id): Promise<void> {
+    const { item } = await this.client.request('conversations.getItem', { conversationId: id, itemId });
+    useTimeline.getState().fill(id, item);
+  }
+
   /** 在会话中查找（产品设计 §3.2.2）：查整条记录，不管载入了多少。 */
   searchConversation(id: Id, query: string): Promise<ConversationSearch> {
     return this.client.request('conversations.search', { conversationId: id, query });

@@ -1,6 +1,6 @@
-import { memo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { newId, type Id, type TimelineItem } from '@baocut/protocol';
-import { ActionButton, Button } from '@react-spectrum/s2';
+import { ActionButton, Button, ToastQueue } from '@react-spectrum/s2';
 import { PixelLoader } from '@react-spectrum/ai/loader';
 import AlertTriangle from '@react-spectrum/s2/icons/AlertTriangle';
 import Asset from '@react-spectrum/s2/icons/Asset';
@@ -60,6 +60,7 @@ import { changedFiles, stepsSummary, toolStep, type StepKind, type StepsBlock } 
 import { itemKey } from '../../model/workspace.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { agentTabViewer, useBrowser } from '../../state/browser-store.ts';
+import { useConnection } from '../../state/connection-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useNow } from '../use-now.ts';
 import { loaderSequence } from './agent-loader-icons.ts';
@@ -376,6 +377,23 @@ function useLatchedStatus(status: ToolCall['status']): ToolCall['status'] {
   return latched.current;
 }
 
+/**
+ * 快照里没带输出的步骤（`outputOmitted`，架构设计 §11.3）展开时取来；取到后条目里就有了，收起再展开不再取。
+ * 断着连接时不取，连上后接着取；没取到时弹提示，收起再展开重试。返回是否还在等。
+ */
+function useOmittedOutput(item: ToolCall, conversationId: string, open: boolean): boolean {
+  const runtime = useRuntime();
+  const connected = useConnection((s) => s.state.status === 'connected');
+  const omitted = item.outputOmitted !== undefined;
+  useEffect(() => {
+    if (!open || !omitted || !connected) return;
+    runtime.loadItem(conversationId, item.id).catch((error: Error) => {
+      if (useConnection.getState().state.status === 'connected') ToastQueue.negative(error.message, { timeout: 5000 });
+    });
+  }, [runtime, conversationId, item.id, open, omitted, connected]);
+  return omitted;
+}
+
 /** `substeps`：交给子智能体的这一步下面，子智能体自己走的步骤；展开后在详情的最前面，一步一行，也能再展开。 */
 function ToolRow({
   item,
@@ -402,6 +420,7 @@ function ToolRow({
   const failed = status === 'failed';
   const running = status === 'running';
   const changed = status === 'completed' ? changedFiles(item) : [];
+  const fetching = useOmittedOutput(item, conversationId, open);
   const icon = failed ? <AlertTriangle /> : status === 'interrupted' ? <Clock /> : step.tool ? TOOL_ICON[step.tool] : KIND_ICON[step.kind];
   const loaderKey = step.tool ?? step.kind;
   const row = (
@@ -458,7 +477,7 @@ function ToolRow({
           ) : null}
           {item.output ? (
             <Section title={T.steps.output} text={item.output} diff={looksLikeDiff(item.output)} />
-          ) : running && !substeps?.length ? (
+          ) : fetching || (running && !substeps?.length) ? (
             <div className="bc-step__skel" role="status" aria-label={T.steps.waiting}>
               <span />
               <span />
