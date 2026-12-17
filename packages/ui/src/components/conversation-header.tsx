@@ -21,6 +21,7 @@ import Brand from '@react-spectrum/s2/icons/Brand';
 import ClockPending from '@react-spectrum/s2/icons/ClockPending';
 import Delete from '@react-spectrum/s2/icons/Delete';
 import Edit from '@react-spectrum/s2/icons/Edit';
+import Link from '@react-spectrum/s2/icons/Link';
 import More from '@react-spectrum/s2/icons/More';
 import MovieCamera from '@react-spectrum/s2/icons/MovieCamera';
 import OpenIn from '@react-spectrum/s2/icons/OpenIn';
@@ -38,7 +39,7 @@ import { useRuntime } from '../runtime/context.tsx';
 import { useConnection } from '../state/connection-store.ts';
 import { openConversationFind } from '../state/conversation-find-store.ts';
 import { useProject } from '../state/directory-store.ts';
-import { useShell } from '../state/shell-store.ts';
+import { sessionLink, useShell } from '../state/shell-store.ts';
 import { useSpace } from '../state/space-store.ts';
 import { useTasks } from '../state/tasks-store.ts';
 import { useTimelineItems } from '../state/timeline-store.ts';
@@ -113,6 +114,16 @@ export function ConversationHeader({
   const status = liveWord(conversation);
   const word = status ? STATUS_WORD[status] : null;
 
+  const copyLink = async () => {
+    try {
+      const link = sessionLink(conversation.id, runtime.host.platform === 'web' ? location.origin : undefined);
+      await navigator.clipboard.writeText(link);
+      ToastQueue.positive(S.conversationHeader.linkCopied, { timeout: 3000 });
+    } catch {
+      ToastQueue.negative(S.conversationHeader.copyLinkFailed, { timeout: 5000 });
+    }
+  };
+
   const onAction = (key: Key) => {
     if (key === 'new') go({ tab: 'home', conversationId: null, projectId: conversation.projectId });
     else if (key === 'rename') setDialog('rename');
@@ -125,6 +136,7 @@ export function ConversationHeader({
     else if (key === 'brand' && project) go({ tab: 'skills', brand: project.id });
     else if (key === 'reveal') void runtime.host.revealPath(project?.path ?? conversation.cwd);
     else if (key === 'find') openConversationFind(conversation.id);
+    else if (key === 'copy-link') void copyLink();
     else if (key === 'schedule') setDialog('schedule');
   };
 
@@ -160,6 +172,10 @@ export function ConversationHeader({
                 <Keyboard>{FIND_SHORTCUT}</Keyboard>
               </MenuItem>
             ) : null}
+            <MenuItem id="copy-link" textValue={S.conversationHeader.copyLink}>
+              <Link />
+              <Text slot="label">{S.conversationHeader.copyLink}</Text>
+            </MenuItem>
             <MenuItem id="pin" textValue={conversation.pinned ? S.common.unpin : S.common.pin}>
               {conversation.pinned ? <PinOff /> : <PinOn />}
               <Text slot="label">{conversation.pinned ? S.common.unpin : S.common.pin}</Text>

@@ -6,6 +6,7 @@ import {
   fileTargetQuery,
   isLanguagePreference,
   newId,
+  sessionDeepLink,
   type AgentMode,
   type FileTarget,
   type MediaTarget,
@@ -761,6 +762,12 @@ export function routeVideo(route: Route): FileTarget | undefined {
 
 function sameRoute(a: Route, b: Route): boolean {
   return hrefFor(a) === hrefFor(b);
+}
+
+/** Web sessions belong to the current server. Never copy the current pane, sign-in code or review key. */
+export function sessionLink(conversationId: Id, webOrigin?: string): string {
+  if (!webOrigin) return sessionDeepLink(conversationId);
+  return new URL(hrefFor({ tab: 'home', conversationId, projectId: null }), webOrigin).href;
 }
 
 /**

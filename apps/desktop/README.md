@@ -12,6 +12,10 @@ BaoCut 的 Electron 桌面端：主进程（`src/main`）、preload 与渲染进
 
 Electron 升级同时更新 `package.json`、根 lockfile 与安装脚本许可。桌面 Runtime 使用 Electron 内置的 Node，升级开发机或 CI 的 Node 不会替换它。当前 Electron 44.9.3 含 Chromium 安全回移，但内置 Node 24.22.0 尚未包含 [2026 年 10 月 Node 安全公告](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)的 24.22.1 修复；须待 Electron 上游整合后再次升级，不能据此宣称这批漏洞已在桌面包中全部修复。版本对应以 [Electron 官方发布表](https://releases.electronjs.org/release/v44.9.3)为准。
 
+## 会话链接
+
+会话标题旁的「⋯」中可以选择「复制会话链接」。macOS 的应用包在 `Info.plist` 中声明 `baocut` 协议，Windows 安装程序通过 [installer.nsh](build/installer.nsh) 为当前用户注册协议。Windows 免安装包和开发环境不注册系统协议。开发时可以把 `baocut://sessions/<会话 ID>` 作为启动参数传给桌面端，目标会话须在该实例使用的 Runtime 中。
+
 ## 外部 Agent 与 CLI
 
 桌面构建把当前 CLI、离线工具目录和 Runtime 放在同一个 App 中。macOS 的入口是 `BaoCut.app/Contents/MacOS/baocut-cli`，Windows 是安装目录里的 `baocut.cmd`；两者都使用包内的 Electron，无需另装 Node。让终端直接找到 `baocut`：App 第一次启动时，那里还没有 `baocut` 就自动装上（每个 Runtime Home 一次，已有文件不动，用户移除后不再装回来）；移除过或想重装时，用入口的完整路径跑一次 `cli install`（如 `/Applications/BaoCut.app/Contents/MacOS/baocut-cli cli install`），或在 Skills 页「在终端或其他应用的 Agent 里使用 BaoCut」卡片里安装。macOS 在 `~/.local/bin/baocut` 放指向入口的软链接，Windows 在 `%LOCALAPPDATA%\BaoCut\bin` 放转发用的 `baocut.cmd` 并把这个目录加进用户 PATH（对新开的终端生效）；都不要管理员权限，那里已有不是 BaoCut 放的文件时不覆盖。`~/.local/bin` 不在 shell 的 PATH 上时 `baocut cli status` 给出要加进配置的那一行；App 被移动后，下次启动会把自己装的链接改指向新位置。Homebrew 的 cask `baocut` 装同一个 App 并把 `baocut` 链接进 Homebrew 的 `bin`，带 `auto_updates true`，之后由 App 自己更新；源文件是 [`releases/homebrew/baocut.rb`](releases/homebrew/baocut.rb)，由 `tools/homebrew-cask.mjs` 按 Mac appcast 生成，tap 仓库（GitHub 上的 `homebrew-tap`）由维护者建好并复制过去后才能 `brew install --cask`。也可以把入口的完整路径设为 `BAOCUT_CLI`，或通过绝对路径调用。macOS 的启动器也支持用户自己建立的符号链接；打包时用 Xcode 的 clang 编译为与宿主相同架构的 Mach-O，随 App 签名，避免脚本放在 `Contents/MacOS` 造成嵌套代码签名失败。

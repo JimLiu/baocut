@@ -16,6 +16,7 @@ import { RuntimeSupervisor } from './runtime-supervisor.ts';
 import { installWebTabs } from './web-tabs.ts';
 import { installBrowserHost, type BrowserHost } from './browser-host/host-channel.ts';
 import { installNotifications } from './notifications.ts';
+import { installSessionLinks } from './session-links.ts';
 import { BUNDLE_ID } from './app-update-rules.ts';
 import { openLocalFile } from './open-local-file.ts';
 import { trashProjectBrand } from './trash-brand.ts';
@@ -90,6 +91,7 @@ export function startDesktopApp(): void {
   /** 录制的小窗、菜单栏图标与全局快捷键（屏幕录制设计 §11）。就绪之前还没有。 */
   let recording: RecordingService | null = null;
   const appContents = new Set<number>();
+  const hasSessionLink = installSessionLinks(appContents, showWindow);
   let runtimeEndpoint: string | null = null;
 
   async function connection() {
@@ -443,7 +445,7 @@ export function startDesktopApp(): void {
       },
     });
     // 开机自动启动（隐藏方式）：只起 Runtime，不开窗口（托盘按设置挂，Windows / Linux 上没有窗口时总会挂上）；没有活要等就直接退出。
-    if (launchedHidden(process.platform, process.argv, app)) {
+    if (!hasSessionLink() && launchedHidden(process.platform, process.argv, app)) {
       void bot.monitor.ready.then(() => {
         if (!bot?.monitor.resident && BrowserWindow.getAllWindows().length === 0 && quitState === 'idle') app.quit();
       });
@@ -464,7 +466,6 @@ export function startDesktopApp(): void {
     app.on('activate', () => {
       if (appWindows().length === 0) createWindow();
     });
-    app.on('second-instance', () => showWindow());
   });
 
   function onAllWindowsClosed(): void {

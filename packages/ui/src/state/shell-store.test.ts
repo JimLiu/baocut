@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { webVideoHref, type FileTarget } from '@baocut/protocol';
-import { BOT_HOME, HOME, hasSidebar, hrefFor, migrateShell, parseHref, railTabOf, routeWithoutBot, useShell, type Route } from './shell-store.ts';
+import { BOT_HOME, HOME, hasSidebar, hrefFor, migrateShell, parseHref, railTabOf, routeWithoutBot, sessionLink, useShell, type Route } from './shell-store.ts';
 import { itemKey } from '../model/workspace.ts';
 
 // Node 里没有可用的 localStorage：给持久化一个内存版本，先于 store 模块加载。
@@ -72,6 +72,13 @@ const routes: Route[] = [
 ];
 
 describe('界面内链接', () => {
+  it('copies a desktop deep link or a same-origin Web link to the session alone', () => {
+    expect(sessionLink('conv_42')).toBe('baocut://sessions/conv_42');
+    const link = sessionLink('conv_42', 'http://127.0.0.1:8181/home?video=v1#code=secret');
+    expect(link).toBe('http://127.0.0.1:8181/c/conv_42');
+    expect(parseHref(new URL(link).pathname)).toEqual({ tab: 'home', conversationId: 'conv_42', projectId: null });
+  });
+
   it('hrefFor 与 parseHref 互逆', () => {
     for (const route of routes) expect(parseHref(hrefFor(route))).toEqual(route);
   });

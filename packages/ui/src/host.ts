@@ -4,6 +4,8 @@ import type { RecordingChoice, RecordingNotice } from './model/recording.ts';
 /** 宿主（Electron 预加载脚本）提供的原生能力。界面包不直接依赖 Electron。 */
 export interface HostBridge {
   platform: string;
+  /** Session links opened by the desktop OS, including the initial launch. */
+  onSessionLink?(listener: (conversationId: Id) => void): () => void;
   /** Web 服务未开放附件上传时为 false；桌面网关默认支持。 */
   supportsImageAttachments?: boolean;
   /** Same-origin, authenticated upload support for ordinary documents/media. */

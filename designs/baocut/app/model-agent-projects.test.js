@@ -4,6 +4,14 @@ global.window = {};
 require('./model-agent-projects.js');
 const P = global.window.BC_AGENT_PROJECTS;
 
+test('会话链接只带会话 id，新会话草稿还没有链接', () => {
+  assert.equal(P.sessionDeepLink(null), null);
+  assert.equal(P.sessionDeepLink({id: ''}), null);
+  assert.equal(P.sessionDeepLink({id: 's2?extra=1'}), null);
+  assert.equal(P.sessionDeepLink({id: 's2', title: 'Demo', project: 'p1'}), 'baocut://sessions/s2');
+  assert.equal(P.sessionDeepLink({id: 's2', archived: true}), 'baocut://sessions/s2');
+});
+
 test('内部检查导出不触发会话视频卡，检查文件不算产物', () => {
   const items = [{id: 'v1', kind: 'movie'}, {id: 'sample', session: 's1', status: 'done', purpose: 'preview'}, {id: 'delivery', session: 's1', status: 'done'}];
   const sess = {id: 's1', messages: [{id: 'call', role: 'tool', taskId: 'preview', artifactIds: ['sample', 'v1']}]};

@@ -148,6 +148,18 @@ const recording: NonNullable<HostBridge['recording']> = {
  */
 contextBridge.exposeInMainWorld('baocut', {
   platform: process.platform,
+  onSessionLink: (listener) => {
+    const take = () =>
+      void ipcRenderer.invoke('baocut:take-session-link').then(
+        (id: unknown) => {
+          if (typeof id === 'string') listener(id);
+        },
+        () => {},
+      );
+    ipcRenderer.on('baocut:session-link', take);
+    take();
+    return () => void ipcRenderer.removeListener('baocut:session-link', take);
+  },
   // 主进程说明连不上的原因（Runtime 起不来、在等旧版做完）：去掉 Electron 加的「Error invoking remote method …」前缀，界面直接显示。
   getConnection: () =>
     ipcRenderer.invoke('baocut:connection').catch((error: unknown) => {
