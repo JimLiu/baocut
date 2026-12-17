@@ -256,13 +256,24 @@ describe('CodexSession（假 codex）', () => {
       },
     });
     const { turnId } = await session.startTurn({ text: 'hi' }, { accessMode: 'ask', model: null, effort: null });
-    expect(await completed(turnId)).toMatchObject({ outcome: 'failed', error: "You've hit your usage limit.", errorCode: 'AGENT_RATE_LIMITED' });
+    expect(await completed(turnId)).toMatchObject({ outcome: 'failed', error: "You've hit your usage limit.", errorCode: 'AGENT_RATE_LIMITED', providerErrorCode: 'usageLimitExceeded' });
     expect(events.filter((e) => e.type === 'session.error')).toEqual([
       { type: 'session.error', turnId, message: 'Reconnecting... 1/5', willRetry: true, code: null },
     ]);
   });
 
   it('错误码：重试中的 429 带码而回合照常完成；回合失败按结构化原因与原文分类', async () => {
+    const failed = await start({
+      turn: {
+        status: 'failed',
+        error: 'connection closed',
+        errors: [{ message: 'connection closed', codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: 429 } }, willRetry: false }],
+      },
+    });
+    const request = await failed.session.startTurn({ text: 'hi' }, { accessMode: 'ask', model: null, effort: null });
+    expect(await failed.completed(request.turnId)).toMatchObject({
+      outcome: 'failed', errorCode: 'AGENT_RATE_LIMITED', providerErrorCode: 'responseStreamDisconnected',
+    });
     const retrying = await start({
       turn: {
         status: 'completed',

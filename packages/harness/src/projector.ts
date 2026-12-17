@@ -172,6 +172,7 @@ export function finishTask(
   status: TaskStatus,
   error: string | Localized | null,
   errorCode: AgentErrorCode | null = null,
+  providerErrorCode?: string,
 ): void {
   // 后台子智能体不随回合结束：它和它在跑的步骤留着，等驱动报结束（`subagent.updated`）。前台的随回合一起停下。
   const background = new Set<Id>();
@@ -194,7 +195,7 @@ export function finishTask(
   }
   const task = state.item(run.taskId);
   if (task?.kind === 'task') {
-    const { errorRef: _stale, ...rest } = task;
+    const { errorRef: _stale, errorCode: _code, providerErrorCode: _provider, ...rest } = task;
     state.upsert({
       ...rest,
       status,
@@ -202,6 +203,7 @@ export function finishTask(
       error: error === null ? null : String(error),
       ...(error !== null && typeof error !== 'string' ? { errorRef: refOf(error) } : {}),
       ...(errorCode ? { errorCode } : {}),
+      ...(status === 'failed' && providerErrorCode ? { providerErrorCode } : {}),
     });
   }
   // 结束的任务等用户看过才算读过；正在看这个会话的界面会立刻标为已读。
@@ -235,7 +237,7 @@ export function stopSubagents(state: ConversationState): void {
 export function reopenTask(state: ConversationState, taskId: Id): void {
   const task = state.item(taskId);
   if (task?.kind === 'task') {
-    const { errorRef: _ref, errorCode: _code, ...rest } = task;
+    const { errorRef: _ref, errorCode: _code, providerErrorCode: _provider, ...rest } = task;
     state.upsert({ ...rest, status: 'running', endedAt: null, error: null });
   }
   state.updateConversation({ activity: 'running', activeTaskId: taskId });

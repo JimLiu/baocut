@@ -157,6 +157,20 @@ describe('OpenCodeSession（假 opencode serve）', () => {
     const done = await completed(turnId);
     expect(done.outcome).toBe('failed');
     expect(done.error).toBe('rate limited');
+    expect(done.providerErrorCode).toBe('provider');
+  });
+
+  it('does not settle a new execution with the idle response from the previous one', async () => {
+    const { session, completed, events } = await start({ restartDuringActiveRead: true, turn: { reply: 'first execution' } });
+    const { turnId } = await session.startTurn({ text: 'hi' }, settings());
+    await completed(turnId);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'item.completed', item: expect.objectContaining({ text: 'second execution' }) }));
+  });
+
+  it('prefers the HTTP failure status to the OpenCode error type', async () => {
+    const { session, completed } = await start({ turn: { end: 'failed', error: 'payment required', status: 402 } });
+    const { turnId } = await session.startTurn({ text: 'hi' }, settings());
+    expect(await completed(turnId)).toMatchObject({ outcome: 'failed', error: 'payment required', providerErrorCode: '402' });
   });
 
   it('文件修改要审批：允许之后完成，步骤的输出是统一 diff', async () => {

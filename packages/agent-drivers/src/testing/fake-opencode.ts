@@ -33,6 +33,7 @@ export interface FakeOpenCodeTurn {
   /** `hang`：一直不结束，直到收到中断。 */
   end?: 'succeeded' | 'failed' | 'hang';
   error?: string;
+  status?: number;
   /** 执行开始后进程直接退出（意外退出）。 */
   crash?: boolean;
   /** 回复之前照原样广播的事件；`data` 补上 `sessionID`。 */
@@ -50,6 +51,8 @@ export interface FakeOpenCodeScenario {
   coldPluginCalls: number;
   /** 最先几次 `/api/session/active` 回 500。 */
   activeErrors?: number;
+  /** 第一份空闲快照送达之前启动第二次执行。 */
+  restartDuringActiveRead?: boolean;
   catalog: 'ok' | 'error';
   /** 登记的 MCP 服务最后的状态。 */
   mcp: 'connected' | 'failed';

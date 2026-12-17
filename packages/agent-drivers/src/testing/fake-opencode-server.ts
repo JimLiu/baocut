@@ -191,7 +191,7 @@ async function runTurn(sessionID: string, turn: FakeOpenCodeTurn): Promise<void>
     broadcast('session.step.failed', { ...base, error: { type: 'aborted', message: 'Step interrupted' } }, true);
     broadcast('session.execution.interrupted', { sessionID, reason: 'user' }, true);
   } else if (turn.end === 'failed') {
-    broadcast('session.execution.failed', { sessionID, error: { type: 'provider', message: turn.error ?? 'boom' } }, true);
+    broadcast('session.execution.failed', { sessionID, error: { type: 'provider', message: turn.error ?? 'boom', status: turn.status } }, true);
   } else {
     broadcast('session.execution.succeeded', { sessionID }, true);
   }
@@ -301,6 +301,11 @@ const server = http.createServer(async (req, res) => {
     }
     case 'GET /api/session/active':
       activeCalls++;
+      if (activeCalls === 1 && scenario.restartDuringActiveRead) {
+        void runTurn(Object.keys(loadSessions())[0]!, { delayMs: 200, reply: 'second execution' });
+        await delay(50);
+        return send(res, 200, { data: {} });
+      }
       if (activeCalls <= (scenario.activeErrors ?? 0)) return send(res, 500, { _tag: 'UnknownError', message: 'status unavailable' });
       return send(res, 200, { data: Object.fromEntries([...active].map((s) => [s, { type: 'running' }])) });
     case `POST /api/session/:id/permission/${parts[4]}/reply`: {

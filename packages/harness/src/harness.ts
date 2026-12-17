@@ -422,6 +422,8 @@ export class Harness {
   readonly #attachments: HarnessAttachments | null;
   readonly #states = new Map<Id, ConversationState>();
   readonly #runs = new Map<Id, ActiveRun>();
+  /** 防止驱动迟到的开始、结束事件抢走新一轮（它可能还没拿到 turnId）。后台步骤仍可更新。 */
+  readonly #finishedTurns = new WeakMap<AgentSession, Set<string>>();
   /**
    * 没接的、智能体自己起的回合（`#adoptSelfStarted`）：会话 → turnId。已经打断，到它结束为止它的事件不进会话。
    */
@@ -3855,6 +3857,15 @@ export class Harness {
   #onAgentEvent(conversationId: Id, session: AgentSession, event: AgentEvent): void {
     const state = this.#states.get(conversationId);
     if (!state) return;
+    if (event.type === 'turn.started' || event.type === 'turn.completed') {
+      const finished = this.#finishedTurns.get(session) ?? new Set<string>();
+      if (finished.has(event.turnId)) return;
+      if (event.type === 'turn.completed') {
+        finished.add(event.turnId);
+        if (finished.size > 50) finished.delete(finished.values().next().value!);
+        this.#finishedTurns.set(session, finished);
+      }
+    }
     let run = this.#runs.get(conversationId) ?? null;
     // 智能体自己起的一轮：空闲时接到一个任务上；Harness 正要起回合时（还没有 turnId）就是这一轮，投影照常记下 turnId。
     if (event.type === 'turn.started' && event.selfStarted && !run) {
@@ -3884,6 +3895,7 @@ export class Harness {
           status,
           status === 'failed' ? (signal.error ?? HR.turnFailed()) : null,
           status === 'failed' ? (signal.errorCode ?? run.errorCode ?? null) : null,
+          event.providerErrorCode,
         );
         this.#savePersistence(state, session);
         return;
@@ -4109,11 +4121,12 @@ export class Harness {
     status: TaskStatus,
     error: string | Localized | null,
     errorCode: AgentErrorCode | null = null,
+    providerErrorCode?: string,
   ): void {
     if ('stopTimer' in run && run.stopTimer) clearTimeout(run.stopTimer);
     this.#cancelPendingApprovals(state, run);
     if (this.#runs.get(state.id) === run) this.#runs.delete(state.id);
-    finishTask(state, run, status, error, errorCode);
+    finishTask(state, run, status, error, errorCode, providerErrorCode);
     if ('attended' in run) {
       this.#emitRun({
         type: 'finished',

@@ -84,7 +84,7 @@ interface Turn {
   finished: Set<string>;
   declined: Set<string>;
   /** 最近一次执行的结局；新的执行开始时清掉。 */
-  ending: { kind: 'succeeded' | 'failed' | 'interrupted'; error: string | null; reason: string | null } | null;
+  ending: { kind: 'succeeded' | 'failed' | 'interrupted'; error: string | null; reason: string | null; code?: string } | null;
   settleTimer: NodeJS.Timeout | null;
   /** 这一轮里查会话状态出错的次数。 */
   settleErrors: number;
@@ -467,7 +467,7 @@ export class OpenCodeSession implements AgentSession {
         this.#scheduleSettle(turn, SETTLE_MS);
         return;
       case 'session.execution.failed':
-        turn.ending = { kind: 'failed', error: errorMessage(data.error), reason: null };
+        turn.ending = { kind: 'failed', error: errorMessage(data.error), reason: null, code: failureCode(data.error) };
         this.#scheduleSettle(turn, SETTLE_MS);
         return;
       case 'session.execution.interrupted':
@@ -653,9 +653,11 @@ export class OpenCodeSession implements AgentSession {
 
   async #settle(turn: Turn): Promise<void> {
     if (this.#turn !== turn || this.#closed) return;
+    // 查询期间插话可能已经开始下一次执行，旧请求的空闲快照不能结束它。
+    const ending = turn.ending;
     try {
       const res = await this.#server.request<{ data?: Record<string, unknown> }>('GET', '/api/session/active');
-      if (this.#turn !== turn || turn.settleTimer) return;
+      if (this.#turn !== turn || turn.ending !== ending || turn.settleTimer) return;
       if (this.#sessionId && res?.data?.[this.#sessionId]) {
         // 还在运行：等它的执行事件。
         if (!turn.ending) return;
@@ -663,7 +665,7 @@ export class OpenCodeSession implements AgentSession {
         return;
       }
     } catch (error) {
-      if (this.#server.hasExited) return;
+      if (this.#server.hasExited || turn.ending !== ending) return;
       this.#log.warn('Querying OpenCode session status failed', { error: message(error), attempt: turn.settleErrors + 1 });
       // 说不清还在不在运行：先别收尾，稍后再问；还在运行时收尾会让之后的事件没有回合可归。
       if (this.#turn === turn && !turn.settleTimer && ++turn.settleErrors <= SETTLE_RETRIES) {
@@ -672,7 +674,6 @@ export class OpenCodeSession implements AgentSession {
       }
       if (this.#turn !== turn || turn.settleTimer) return;
     }
-    const ending = turn.ending;
     if (turn.cancelled) return this.#finishTurn(turn, 'interrupted', null, null);
     if (!ending) return this.#finishTurn(turn, 'completed', null, null);
     switch (ending.kind) {
@@ -711,7 +712,10 @@ export class OpenCodeSession implements AgentSession {
     }
     void this.#settleApprovals(turn.id, false);
     this.#turn = null;
-    this.#emit({ type: 'turn.completed', turnId: turn.id, outcome, error: textOf(error), ...refField('errorRef', error), errorCode: code });
+    this.#emit({
+      type: 'turn.completed', turnId: turn.id, outcome, error: textOf(error), ...refField('errorRef', error), errorCode: code,
+      ...(outcome === 'failed' && turn.ending?.code ? { providerErrorCode: turn.ending.code } : {}),
+    });
   }
 
   #dropTurn(turn: Turn): void {
@@ -798,6 +802,12 @@ function requireModel(id: string, effort: string | null): { providerID: string; 
 
 function messageKey(data: Record<string, unknown>, kind: OpenMessage['kind']): string {
   return `${String(data.assistantMessageID)}:${kind}:${String(data.ordinal ?? 0)}`;
+}
+
+function failureCode(error: unknown): string | undefined {
+  const { status, type } = record(error) ?? {};
+  if (typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599) return String(status);
+  return typeof type === 'string' && type ? type : undefined;
 }
 
 function errorMessage(error: unknown): string | null {

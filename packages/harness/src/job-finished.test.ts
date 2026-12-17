@@ -60,13 +60,13 @@ class Session implements AgentSession {
     this.inputs.push(input.text);
     setTimeout(() => {
       this.started.push(turnId);
-      this.#emit({ type: 'turn.started', turnId });
+      this.emit({ type: 'turn.started', turnId });
     }, 1);
     return Promise.resolve({ turnId });
   }
 
   finish() {
-    if (this.turnId) this.#emit({ type: 'turn.completed', turnId: this.turnId, outcome: 'completed', error: null });
+    if (this.turnId) this.emit({ type: 'turn.completed', turnId: this.turnId, outcome: 'completed', error: null });
     this.turnId = null;
   }
 
@@ -74,13 +74,13 @@ class Session implements AgentSession {
   selfStart(after: { turnId: string; itemId: string } | null): string {
     const turnId = `own-${++this.#own}`;
     this.turnId = turnId;
-    this.#emit({ type: 'turn.started', turnId, selfStarted: { after } });
+    this.emit({ type: 'turn.started', turnId, selfStarted: { after } });
     return turnId;
   }
 
   /** 当前回合里完成一个条目。 */
   item(item: AgentItem) {
-    this.#emit({ type: 'item.completed', turnId: this.turnId!, item });
+    this.emit({ type: 'item.completed', turnId: this.turnId!, item });
   }
 
   async interrupt(turnId: string) {
@@ -88,7 +88,7 @@ class Session implements AgentSession {
     setTimeout(() => {
       if (this.turnId === turnId) {
         this.turnId = null;
-        this.#emit({ type: 'turn.completed', turnId, outcome: 'interrupted', error: null });
+        this.emit({ type: 'turn.completed', turnId, outcome: 'interrupted', error: null });
       }
     }, 5);
     return { status: 'requested' as const };
@@ -113,7 +113,7 @@ class Session implements AgentSession {
     this.closed = true;
   }
 
-  #emit(event: AgentEvent) {
+  emit(event: AgentEvent) {
     for (const listener of this.#listeners) listener(event);
   }
 }
@@ -229,6 +229,25 @@ beforeEach(async () => {
 afterEach(async () => {
   await harness.shutdown();
   await fs.rm(dir, { recursive: true, force: true });
+});
+
+it('ignores a repeated finish before the next start and a late start from the same session', async () => {
+  const { conversationId, session } = await started('one', true);
+  const { taskId } = await harness.send({ conversationId, text: 'two', commandId: newId('cmd') });
+  session.emit({ type: 'turn.completed', turnId: 'turn-1', outcome: 'completed', error: null });
+  expect(taskOf(conversationId, taskId)?.status).toBe('running');
+  await until(() => session.started.includes('turn-2'));
+  session.emit({ type: 'turn.started', turnId: 'turn-1' });
+  session.finish();
+  expect(taskOf(conversationId, taskId)?.status).toBe('completed');
+});
+
+it('keeps native failure codes on the task without waking a failed turn', async () => {
+  work = { runningJobs: 0, items: ['pending'] };
+  const { conversationId, taskId, session } = await started('translate', false);
+  session.emit({ type: 'turn.completed', turnId: session.turnId!, outcome: 'failed', error: 'limit', providerErrorCode: 'contextWindowExceeded' });
+  expect(taskOf(conversationId, taskId)).toMatchObject({ status: 'failed', error: 'limit', providerErrorCode: 'contextWindowExceeded' });
+  expect(session.turns).toHaveLength(1);
 });
 
 describe('Harness.jobFinished', () => {

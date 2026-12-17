@@ -955,6 +955,30 @@ describe('ClaudeSession：恢复、错误与退出', () => {
     expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'new-1' } });
   });
 
+  it('clears a recovered main-turn error and preserves a rejected rate limit on failure', async () => {
+    const fake = createFakeClaude({
+      turn: (t) => {
+        t.apiError('overloaded', 'retrying');
+        t.text('recovered');
+        t.result();
+      },
+    });
+    const s = track(open(fake));
+    const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+    const done = await s.completed(turnId);
+    expect(done).toMatchObject({ outcome: 'completed', error: null, errorCode: null });
+    expect(done).not.toHaveProperty('providerErrorCode');
+
+    const rejected = track(open(createFakeClaude({
+      turn: (t) => {
+        t.emit({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected' }, uuid: crypto.randomUUID(), session_id: t.query.sessionId });
+        t.result({ is_error: true, result: 'Limit reached' });
+      },
+    })));
+    const next = await rejected.session.startTurn({ text: 'go' }, settings());
+    expect(await rejected.completed(next.turnId)).toMatchObject({ outcome: 'failed', errorCode: 'AGENT_RATE_LIMITED', providerErrorCode: 'rate_limit' });
+  });
+
   const ERRORS: Array<[SDKAssistantMessageError, string | null]> = [
     ['authentication_failed', 'AGENT_AUTH_REQUIRED'],
     ['oauth_org_not_allowed', 'AGENT_AUTH_REQUIRED'],
@@ -980,7 +1004,7 @@ describe('ClaudeSession：恢复、错误与退出', () => {
     });
     const s = track(open(fake));
     const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
-    expect(await s.completed(turnId)).toEqual({ type: 'turn.completed', turnId, outcome: 'failed', error: `API Error: ${error}`, errorCode: code });
+    expect(await s.completed(turnId)).toEqual({ type: 'turn.completed', turnId, outcome: 'failed', error: `API Error: ${error}`, errorCode: code, providerErrorCode: error });
     expect(s.items()).toEqual([]);
   });
 
