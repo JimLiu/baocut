@@ -1443,7 +1443,9 @@ CLI 的 `baocut settings`（列出键、当前值、是否默认）、`settings 
   - `versions.cadence` 是 `turn` 时，Harness 的任务主题里出现新的运行中任务就是新回合：先把各视频还没写的改动写掉，之后每部视频下一次有改动的写带 `boundary: 'turn'`。
   - 只给项目里的视频写；不属于项目的视频（会话文件夹里的）不写，保存、回到与删除版本以 `invalid-request`（`VERSIONS_NEED_PROJECT`）拒绝，列表为空。
   - 写失败只记日志、不影响编辑：快照是派生物，下一笔修改或关闭时再写。
-  - 外部改动（视频格式规范 §9.8）在两处发现：写快照报 `SNAPSHOT_CONFLICT` 时（打开视频时立即的那次写会发现关着时的 `git pull`），与每部打开的视频单独监视自己的 `.bcut-snapshot/`（不含 `history/` 与临时文件，Space 的监视跳过点目录看不到它；有变化后去抖 300 毫秒）。发现后调 `videos.applySnapshot`，操作者是 `system:history`：只有快照被改就导入；两边都改了或快照读不出时引擎拒绝，Runtime 只记一次日志，不导入也不覆盖，编辑照常，等用户经 `videos.versions.resolve` 选。选完清掉这条记录，之后照常去抖写快照。引擎自己写快照也触发监视，它认得出自己写的，什么也不做。
+  - 写快照时引擎会检查外部改动（视频格式规范 §9.8），发现后报 `SNAPSHOT_CONFLICT`。打开视频时立即写一次，因此视频关着时的 `git pull` 也能被发现。
+  - Space 跳过点目录，每部打开的项目视频单独监视自己的 `.bcut-snapshot/`，忽略 `history/` 与临时文件。为防目录通知延迟或丢失，Runtime 还每秒检查一次 `video.json` 的文件元数据。两种通知共用 300 毫秒的去抖计时器，关闭视频时一起停止。
+  - 发现变化后调用 `videos.applySnapshot`，操作者是 `system:history`。引擎识别并忽略自己的写入。只有快照被外部修改时才导入。两边都改了或快照读不出时引擎拒绝，Runtime 只记一次日志，不导入也不覆盖，编辑照常，等用户经 `videos.versions.resolve` 选择。选完清掉这条记录，之后照常去抖写快照。
 - **Space** 把只有快照、没有 `video.db` 的目录列为视频（§5.7）；打开项目的预处理（§5.1）与打开视频时先重建、再认领或打开。
 
 **对外的方法**（命令与协议规范 §4.1）：`videos.versions.list`、`get`、`status` 只读，Web 也能用；`save`、`restore`、`delete`、`resolve` 是写入，视频要已经打开。智能体工具是 `videos_versions`、`videos_version_diff`、`videos_save_version`、`videos_restore_version`（§3.5），后两个与 `edits_undo` 同级（`edit`，§3.12）。没有选外部改动去留的工具：两边都改了时选哪边都会丢掉一边的工作，由用户决定；`videos_versions` 报告冲突，智能体转告用户。
