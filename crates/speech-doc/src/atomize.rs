@@ -997,7 +997,10 @@ pub fn ends_sentence(text: &str) -> bool {
 }
 
 /// 句末判定（对拍 `TranscriptModel.sentenceEnd`）：至多一个 closer 后的终止
-/// 标点；`.` 在 token 内部另有 `.`（`2.14`/`a.com`）或词干是缩写时不算句末。
+/// 标点；词干是缩写（`Dr.`）、首字母缩写（`U.S.`、`e.g.`、`a.m.`）或以点收尾
+/// （`so...`）时 `.` 不算句末。词干里另有 `.` 而最后一段是数字或两个字以上的名字
+/// （`5.2.`、`3.14.`、`claude.ai.`、`CLAUDE.md.`）时，这个 `.` 是句末：以前词干
+/// 含 `.` 就一律不算，「launched Fable 5.2. And these models」被并成一句。
 pub fn sentence_end(token: &str) -> bool {
     let trimmed: Vec<char> = token.chars().collect();
     let mut index = trimmed.len();
@@ -1016,7 +1019,7 @@ pub fn sentence_end(token: &str) -> bool {
     if last == '.' {
         let stem: String = trimmed[..index - 1].iter().collect();
         if stem.contains('.') {
-            return false; // 2.14 / a.com / U.S.
+            return dotted_stem_ends(&stem);
         }
         let stem_lower = stem
             .trim_matches(|ch: char| !ch.is_alphanumeric())
@@ -1026,6 +1029,27 @@ pub fn sentence_end(token: &str) -> bool {
         }
     }
     true
+}
+
+/// 词干里有 `.` 时，它后面的 `.` 是不是句末：去掉两端的符号（`$3.50`、`(v5.2`）后
+/// 按 `.` 分段，每段都是字母或数字、最后一段是数字或至少两个字符才算。`U.S`、
+/// `e.g`、`Ph.D`、`a.m` 最后一段只有一个字母，是缩写；`so..`（省略号）以点收尾，
+/// 都不算。
+fn dotted_stem_ends(stem: &str) -> bool {
+    if stem.ends_with('.') {
+        return false;
+    }
+    let core = stem.trim_matches(|ch: char| !ch.is_alphanumeric());
+    let pieces: Vec<&str> = core.split('.').collect();
+    if pieces.len() < 2
+        || pieces
+            .iter()
+            .any(|piece| piece.is_empty() || !piece.chars().all(char::is_alphanumeric))
+    {
+        return false;
+    }
+    let last = pieces[pieces.len() - 1];
+    last.chars().all(|ch| ch.is_ascii_digit()) || last.chars().count() >= 2
 }
 
 /// 从句标点（`clauseEndChar`）：至多跳过一个右引号/括号后取尾标点。
@@ -1069,6 +1093,34 @@ pub fn seam_backed_by_whitespace(text: &str, atoms: &[String], cut: usize) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_period_after_a_dotted_number_or_name_ends_the_sentence() {
+        for token in [
+            "5.2.",
+            "3.14.",
+            "1.2.3.",
+            "$3.50.",
+            "3.5%.",
+            "(v5.2).",
+            "claude.ai.",
+            "CLAUDE.md.",
+            "报告.pdf.",
+            "5.2.\"",
+        ] {
+            assert!(sentence_end(token), "{token}");
+        }
+        for token in [
+            "5.2", "3.14", "U.S.", "e.g.", "i.e.", "Ph.D.", "a.m.", "U.S.A.", "so...", "5.2...",
+            "Dr.", "etc.",
+        ] {
+            assert!(!sentence_end(token), "{token}");
+        }
+        // Unchanged: ordinary ends.
+        for token in ["done.", "5.", "really?", "好。", "wow!\"", "so…"] {
+            assert!(sentence_end(token), "{token}");
+        }
+    }
 
     #[test]
     fn normalize_cjk_ascii_punctuation_targets_cjk_neighbors_only() {
