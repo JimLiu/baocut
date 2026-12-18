@@ -1037,12 +1037,14 @@ export class PreviewEngine {
 
   /**
    * 这一刻能当主声音的声音（按计划的顺序）：素材有声音、按正速走、元素在页面上没出错、没放完，源时刻还在素材之内。
-   * 预览的静音钮与监听音量不算：元素静音了照样走 `currentTime`。
+   * 预览的静音钮与监听音量不算：元素静音了照样走 `currentTime`。要的速度超过 `MAX_RATE` 的不算：元素只能按上限放，
+   * 跟着它时钟就比该走的慢（20 倍的实例只走 16/20）。
    */
   #voiced(plan: FramePlan): Voiced[] {
     const voiced: Voiced[] = [];
     for (const voice of plan.voices) {
       if (!(voice.sourceRate > 0) || this.#silent(voice.asset)) continue;
+      if (voice.sourceRate * this.#rate > MAX_RATE) continue;
       const key = voice.source === 'audio' ? audioKey(voice.itemId) : this.#slotOf.get(voice.itemId);
       const element = key ? this.#elements.get(key) : undefined;
       if (!key || !(element instanceof HTMLMediaElement) || element.error || element.ended) continue;
@@ -1205,7 +1207,17 @@ export class PreviewEngine {
     }
   }
 
-  /** 让一个元素对上目标。`run` 为假时播放中也先停在原处（时钟在等主声音，见 `#runs`），偏过 `RESYNC_SECONDS` 才重新定位。 */
+  /**
+   * 播放中容许元素偏离目标多少（素材秒）。要的速度（实例的速率乘倍速）在 `MAX_RATE` 之内时是 `RESYNC_SECONDS`。超过时元素
+   * 只能按上限放、一直落后：还按 `RESYNC_SECONDS` 算，几十毫秒就偏满一次，元素不停地重新定位，画面一直在等定位。这时按播放的
+   * 时间容许同样久（`RESYNC_SECONDS` 乘要的速度）：元素按上限连着放，落后攒够了才定位一次，两次定位之间不少于 `RESYNC_SECONDS`。
+   */
+  #slack(sourceRate: number): number {
+    const wanted = sourceRate * this.#rate;
+    return wanted > MAX_RATE ? RESYNC_SECONDS * wanted : RESYNC_SECONDS;
+  }
+
+  /** 让一个元素对上目标。`run` 为假时播放中也先停在原处（时钟在等主声音，见 `#runs`），偏过 `#slack` 才重新定位。 */
   #drive(element: HTMLMediaElement, target: Target, run: boolean): void {
     element.muted = target.muted || this.#monitor.muted;
     element.volume = target.volume * this.#monitor.volume;
@@ -1215,7 +1227,7 @@ export class PreviewEngine {
     const seconds = clampToMedia(element, target.seconds);
     const drift = element.currentTime - seconds;
     if (playing) sample(this.#stats.drift, Math.abs(drift));
-    if (Math.abs(drift) > (playing && !this.#reseat ? RESYNC_SECONDS : EXACT_SECONDS)) {
+    if (Math.abs(drift) > (playing && !this.#reseat ? this.#slack(target.rate) : EXACT_SECONDS)) {
       if (!element.paused && !(playing && run)) element.pause();
       if (playing) this.#stats.resyncs++;
       element.currentTime = seconds;
@@ -1258,7 +1270,8 @@ export class PreviewEngine {
     if (element.error) return 'absent';
     if (element.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || element.seeking) return 'pending';
     const seconds = clampToMedia(element, layer.sourceSeconds ?? 0);
-    const tolerance = this.#playing && (layer.sourceRate ?? 1) > 0 ? RESYNC_SECONDS : EXACT_SECONDS;
+    const sourceRate = layer.sourceRate ?? 1;
+    const tolerance = this.#playing && sourceRate > 0 ? this.#slack(sourceRate) : EXACT_SECONDS;
     return Math.abs(element.currentTime - seconds) <= tolerance ? 'ready' : 'pending';
   }
 
