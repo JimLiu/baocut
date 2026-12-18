@@ -42,9 +42,9 @@
   const SUFFIXES = 'app ai avi bin c cc cn com conf cpp css csv dev doc docx edu gif go gov h hpp html io java jpeg jpg js json log m md mov mp3 mp4 net org pdf php plist png py rb rs sh sql svg swift toml ts txt uk us vtt wav xml yaml yml zip'.split(' ');
   const ABBREVIATIONS = 'mr mrs ms dr prof st sr jr rev hon fr gen gov sen rep col lt sgt capt vs etc inc ltd corp dept vol fig'.split(' ');
   const tokenChar = c => !!c && /^[a-z0-9._@/:~%+?=&()[\]{}\\-]$/i.test(c);
+  const cjk = c => /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(c || '');
   function keepPeriod(s, i) {
     const next = s[i + 1], previous = s[i - 1];
-    const cjk = c => /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(c || '');
     if (cjk(previous) || cjk(next)) {
       const parts = ((s.slice(i + 1).match(/^[a-z0-9.]+/i) || [''])[0]).toLowerCase().split('.').filter(Boolean);
       return cjk(previous) && (SUFFIXES.includes(parts[0]) || SUFFIXES.includes(parts.at(-1)));
@@ -56,6 +56,9 @@
     const pieces = token.split('.').filter(Boolean);
     const suffix = parts => parts.length >= 2 && SUFFIXES.includes(parts.at(-1));
     if (!tokenChar(next) && suffix(s.slice(left, i).toLowerCase().split('.').filter(Boolean))) return false;
+    // 数字后面、词到这里结束的句点是句末（Fable 5.2.、counted to 3.、$3.50.）；行首的序号（1. Open）保留。
+    const core = s.slice(left, i).replace(/^["'()[\]{}<>,;:!?，。！？%]+|["'()[\]{}<>,;:!?，。！？%]+$/g, '');
+    if (!tokenChar(next) && /[0-9]$/.test(core) && !((!left || s[left - 1] === '\n') && /^[0-9]+$/.test(core))) return false;
     if (/[a-z0-9]/i.test(previous || '') && /[a-z0-9]/i.test(next || '')) return true;
     if (i === left && /[a-z0-9]/i.test(next || '') && (!left || /\s/.test(s[left - 1]))) return true;
     if (['://', '@', '/', '\\', '=', '{', '}', '[', ']', '_', '::', '->'].some(k => token.includes(k)) || (token.includes('(') && token.includes(')'))) return true;
@@ -71,7 +74,9 @@
       if (c === '\n' || c === '\r') { output += c; pending = false; continue; }
       const number = /[0-9]/.test(s[i - 1] || '') && /[0-9]/.test(s[i + 1] || '');
       const ellipsis = c === '.' && (s.slice(Math.max(0, i - 2), i + 3).match(/\.{3,}/));
-      if ('，,。．.'.includes(c) && !number && !(c === '.' && (ellipsis || keepPeriod(s, i)))) {
+      // 分号：全角的都换；ASCII 的后面是空白、收尾的引号括号、CJK 或行尾才换（a;b、&amp;x 保留）。
+      const semicolon = c === '；' || (c === ';' && (i + 1 >= s.length || /[\s)\]}）］｝】〕」』〉》”’"']/.test(s[i + 1]) || cjk(s[i + 1]) || cjk(s[i - 1])));
+      if (semicolon || ('，,。．.'.includes(c) && !number && !(c === '.' && (ellipsis || keepPeriod(s, i))))) {
         output = output.replace(/[^\S\r\n]+$/, ''); pending = true; continue;
       }
       if (/\s/.test(c)) { if (!pending) output += c; continue; }

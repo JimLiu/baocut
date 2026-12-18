@@ -47,7 +47,7 @@ export const it: HelpGuidesMessages = {
       steps: [
         ['Seleziona un sottotitolo', 'Fai clic su un sottotitolo nella timeline: il pannello destro passa a «Proprietà dei sottotitoli». Qui modifichi lo stile, quindi cambiano insieme tutti i sottotitoli che lo usano.'],
         ['Regola posizione e stile del testo', '«Posizione» imposta la collocazione verticale e orizzontale e la larghezza; «Stile del testo» imposta font, dimensione, colore e allineamento, e permette di attivare sfondo, contorno, bagliore e ombra. L’immagine segue il trascinamento e la modifica viene salvata quando rilasci.'],
-        ['Regola i tempi', '«Prima» e «Dopo» sotto «Visualizzazione» stabiliscono quanto prima del parlato appare ogni riga e quanto dopo scompare; «Punteggiatura» può sostituire virgole e punti con spazi.'],
+        ['Regola i tempi', '«Prima» e «Dopo» sotto «Visualizzazione» stabiliscono quanto prima del parlato appare ogni riga e quanto dopo scompare; «Punteggiatura» può sostituire virgole, punti e punti e virgola con spazi.'],
       ], tip: 'Quando la timeline contiene sottotitoli originali e tradotti, «Proprietà dei sottotitoli» aggiunge una sezione «Bilingue» per stabilire quale riga sta sopra e la loro distanza. Se qualcosa non va, annulla (⌘Z / Ctrl+Z).', cta: 'Apri proprietà dei sottotitoli',
     },
     elements: {

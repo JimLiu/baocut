@@ -196,7 +196,7 @@ const en = {
         ],
         [
           'Adjust the timing',
-          '“Earlier” and “Later” under “Display” set how long before the speech each line appears and how long after it disappears; “Punctuation” can replace commas and periods with spaces.',
+          '“Earlier” and “Later” under “Display” set how long before the speech each line appears and how long after it disappears; “Punctuation” can replace commas, periods and semicolons with spaces.',
         ],
       ],
       tip: 'When the timeline has both source and translated subtitles, “Subtitle properties” gains a “Bilingual” section that sets which line goes on top and how far apart the two lines are. If something goes wrong, undo (⌘Z / Ctrl+Z).',

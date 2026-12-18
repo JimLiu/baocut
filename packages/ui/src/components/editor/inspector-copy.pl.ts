@@ -311,7 +311,7 @@ export const pl: InspectorMessages = {
   lead: "Wcześniej",
   lag: "Później",
   punctuation: "Interpunkcja",
-  punctToSpace: "Zastępuj przecinki i kropki spacjami",
+  punctToSpace: "Zastępuj przecinki, kropki i średniki spacjami",
   panelSeam: "Umieszczaj na styku paneli",
   content: 'Treść',
   contentWrite: 'Własny tekst',

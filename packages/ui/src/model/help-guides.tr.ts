@@ -126,7 +126,7 @@ export const tr: HelpGuidesMessages = {
         ],
         [
           "Zamanlamayı ayarla",
-          "“Gösterim” altındaki “Daha erken” ve “Daha geç” satırın konuşmadan ne kadar önce göründüğünü ve ne kadar sonra kaybolduğunu ayarlar; “Noktalama” virgül ve noktaları boşlukla değiştirebilir."
+          "“Gösterim” altındaki “Daha erken” ve “Daha geç” satırın konuşmadan ne kadar önce göründüğünü ve ne kadar sonra kaybolduğunu ayarlar; “Noktalama” virgül, nokta ve noktalı virgülleri boşlukla değiştirebilir."
         ]
       ],
       "tip": "Zaman çizelgesinde hem kaynak hem çeviri altyazısı varsa “Altyazı özellikleri” içine “İki dilli” kısmı eklenir; üstteki satırı ve aralarındaki uzaklığı ayarlar. Sorun olursa geri alın (⌘Z / Ctrl+Z).",

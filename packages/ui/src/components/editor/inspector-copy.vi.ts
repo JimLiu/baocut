@@ -308,7 +308,7 @@ export const vi: InspectorMessages = {
   lead: "Sớm hơn",
   lag: "Để sau",
   punctuation: "Dấu câu",
-  punctToSpace: "Thay dấu phẩy và chấm bằng dấu cách",
+  punctToSpace: "Thay dấu phẩy, chấm và chấm phẩy bằng dấu cách",
   panelSeam: "Đặt trên đường nối giữa các ô",
   content: 'Nội dung',
   contentWrite: 'Tự viết',

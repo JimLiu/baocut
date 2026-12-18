@@ -424,8 +424,8 @@
                 onChange={(leadIn) => ctx.setSubStyle({displayTiming: {...timing, leadIn}})} />
               <ValueRow label="延后" value={timing.tail} min={0} max={3} step={0.1} unit="秒"
                 onChange={(tail) => ctx.setSubStyle({displayTiming: {...timing, tail}})} />
-              <PRow label="标点"><Switch ariaLabel="逗号句号换成空格" on={st.punct !== false}
-                onChange={(punct) => ctx.setSubStyle({punct})} /><span>逗号句号换成空格</span></PRow>
+              <PRow label="标点"><Switch ariaLabel="逗号句号分号换成空格" on={st.punct !== false}
+                onChange={(punct) => ctx.setSubStyle({punct})} /><span>逗号句号分号换成空格</span></PRow>
               <div className="hint">修改的选项会记住，下次新建字幕继续使用。</div>
             </div>
           </React.Fragment>;

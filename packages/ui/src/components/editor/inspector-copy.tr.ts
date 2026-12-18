@@ -308,7 +308,7 @@ export const tr: InspectorMessages = {
   lead: "Daha erken",
   lag: "Daha sonra",
   punctuation: "Noktalama işaretleri",
-  punctToSpace: "Virgül ve noktaları boşlukla değiştir",
+  punctToSpace: "Virgül, nokta ve noktalı virgülleri boşlukla değiştir",
   panelSeam: "Paneller arasındaki birleşim çizgisine yerleştir",
   content: 'İçerik',
   contentWrite: 'Kendin yaz',

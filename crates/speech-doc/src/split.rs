@@ -198,6 +198,17 @@ fn delivery_closing_delimiter(chars: &[char], index: usize) -> bool {
 
 fn should_replace_delivery_punctuation(chars: &[char], index: usize) -> bool {
     let ch = chars[index];
+    if ch == '；' {
+        return true;
+    }
+    if ch == ';' {
+        // 结束一个小句的分号：后面是空白、收尾的引号括号、CJK 或行尾；`a;b`、`&amp;x`
+        // 这类后面紧跟字符的 ASCII 分号保留。
+        let previous = index.checked_sub(1).and_then(|i| chars.get(i)).copied();
+        return chars.get(index + 1).copied().is_none_or(|next| {
+            next.is_whitespace() || ")]}）］｝】〕」』〉》”’\"'".contains(next) || is_cjk_char(next)
+        }) || previous.is_some_and(is_cjk_char);
+    }
     let comma = matches!(ch, ',' | '，');
     let period = matches!(ch, '.' | '。' | '．');
     if !comma && !period {
@@ -228,9 +239,9 @@ fn should_replace_delivery_punctuation(chars: &[char], index: usize) -> bool {
 
 /// 字幕的非破坏性交付投影（扩展 Voice Ink
 /// `SubtitlePresentation.projectPunctuation` 的展示语义到所有语言）：普通逗号/
-/// 句号不占字幕预算，只在两侧仍有可见内容时投影成一个半角分隔空格；数字与
+/// 句号/分号不占字幕预算，只在两侧仍有可见内容时投影成一个半角分隔空格；数字与
 /// ASCII 数据 token 内部的逗号/句号保留，数字后面、词到此结束的句点（`5.2.`）
-/// 是句末，照样投影掉。
+/// 是句末，照样投影掉；后面紧跟字符的 ASCII 分号（`a;b`、`&amp;x`）保留。
 pub fn target_delivery_projection(text: &str, _lang: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut output = String::new();
@@ -1615,6 +1626,22 @@ mod tests {
             "Hello world"
         );
         assert_eq!(target_cps_chars("Hello, world.", "en"), 10);
+    }
+
+    #[test]
+    fn delivery_projection_drops_semicolons_that_end_a_clause() {
+        for (text, drawn) in [
+            ("一、二；三。", "一、二 三"),
+            ("它很快；也很稳；", "它很快 也很稳"),
+            ("It works; it is fast;", "It works it is fast"),
+            ("好;然后", "好 然后"),
+            ("(so;) then", "(so) then"),
+            // Kept: an ASCII semicolon with a character right after it.
+            ("a;b &amp;x", "a;b &amp;x"),
+        ] {
+            assert_eq!(target_delivery_projection(text, "zh"), drawn, "{text}");
+        }
+        assert_eq!(target_cps_chars("它很快；也很稳。", "zh"), 6);
     }
 
     #[test]

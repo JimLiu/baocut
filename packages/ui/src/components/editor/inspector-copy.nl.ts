@@ -308,7 +308,7 @@ export const nl: InspectorMessages = {
   lead: "Eerder",
   lag: "Later",
   punctuation: "Interpunctie",
-  punctToSpace: "Komma’s en punten vervangen door spaties",
+  punctToSpace: "Komma’s, punten en puntkomma’s vervangen door spaties",
   panelSeam: "Op de naad tussen de vakken plaatsen",
   content: 'Inhoud',
   contentWrite: 'Zelf schrijven',

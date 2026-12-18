@@ -47,7 +47,7 @@ export const ptBR: HelpGuidesMessages = {
       steps: [
         ['Selecionar uma legenda', 'Clique em uma legenda na linha do tempo; o painel direito mostra “Propriedades da legenda”. Você altera o estilo, então todas as legendas que o usam mudam juntas.'],
         ['Ajustar a posição e o estilo de texto', '“Posição” define o posicionamento vertical e horizontal e a largura; “Estilo de texto” define fonte, tamanho, cor e alinhamento e permite ativar fundo, contorno, brilho e sombra. A imagem acompanha o arrasto e a alteração é salva quando você solta.'],
-        ['Ajustar o tempo', '“Mais cedo” e “Mais tarde” em “Exibição” definem quanto antes da fala cada linha aparece e quanto depois desaparece; “Pontuação” pode substituir vírgulas e pontos por espaços.'],
+        ['Ajustar o tempo', '“Mais cedo” e “Mais tarde” em “Exibição” definem quanto antes da fala cada linha aparece e quanto depois desaparece; “Pontuação” pode substituir vírgulas, pontos e pontos e vírgulas por espaços.'],
       ], tip: 'Quando a linha do tempo tem legendas originais e traduzidas, “Propriedades da legenda” ganha uma seção “Bilíngue” para escolher qual linha fica acima e a distância entre elas. Se algo der errado, desfaça (⌘Z / Ctrl+Z).', cta: 'Abrir propriedades da legenda',
     },
     elements: {

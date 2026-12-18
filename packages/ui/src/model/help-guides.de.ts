@@ -130,7 +130,7 @@ export const de: HelpGuidesMessages = {
         ],
         [
           "Timing anpassen",
-          "„Früher“ und „Später“ unter „Anzeige“ regeln Erscheinen vor und Verschwinden nach der Sprache. „Zeichensetzung“ kann Kommas und Punkte durch Leerzeichen ersetzen.",
+          "„Früher“ und „Später“ unter „Anzeige“ regeln Erscheinen vor und Verschwinden nach der Sprache. „Zeichensetzung“ kann Kommas, Punkte und Semikolons durch Leerzeichen ersetzen.",
         ],
       ],
       tip: "Bei Original- und übersetzten Untertiteln erscheint unter „Untertiteleigenschaften“ der Bereich „Zweisprachig“ für Zeilenreihenfolge und Abstand. Bei Fehlern rückgängig machen (⌘Z / Ctrl+Z).",
