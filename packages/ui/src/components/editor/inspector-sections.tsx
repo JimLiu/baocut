@@ -21,6 +21,7 @@ import Target from '@react-spectrum/s2/icons/Target';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { formatFps, formatSeconds, formatTimecode, itemFrames, parseSecondsInput, trackRows } from '../../model/editor.ts';
 import {
+  SPEED_ENGINE_MAX,
   SPEED_MAX,
   SPEED_MIN,
   decimalSeconds,
@@ -133,7 +134,7 @@ const SPEEDS = [
 ] as const;
 type SpeedKey = (typeof SPEEDS)[number]['key'];
 
-/** 变速（视频、音频的线性时间映射）：常用倍速一点即改，自定义 0.25–4×。取用的素材不变，长度按新速率重算。 */
+/** 变速（视频、音频的线性时间映射）：常用倍速一点即改，自定义的滑杆 0.25–4×，数字框可到 20×。取用的素材不变，长度按新速率重算。 */
 export function SpeedSection({ item, sequence, edit, canChange }: ItemPageProps<VideoItem | AudioItem>) {
   const map = item.timeMap;
   const speed = map.kind === 'linear' ? speedOf(map.rate) : 1;
@@ -165,6 +166,7 @@ export function SpeedSection({ item, sequence, edit, canChange }: ItemPageProps<
             value={speed}
             min={SPEED_MIN}
             max={SPEED_MAX}
+            hardMax={SPEED_ENGINE_MAX}
             step={0.05}
             digits={2}
             unit="×"

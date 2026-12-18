@@ -279,7 +279,7 @@ const en = {
   setAudioMixEmpty: 'setAudioMix must change at least one thing',
   noSound: 'has no sound',
   fadesTooLong: 'Fade-in and fade-out together cannot be longer than the clip',
-  speedRange: 'The rate must be between 0.1× and 10×',
+  speedRange: 'The rate must be between 0.1× and 20×',
   speedNotMedia: 'is not a video or audio clip, so its speed cannot change',
   speedNotLinear: 'has no linear time mapping, so its speed cannot change',
   updateSequenceEmpty: 'updateSequence must change at least one thing',

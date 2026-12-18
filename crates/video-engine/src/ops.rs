@@ -3961,9 +3961,9 @@ fn set_audio_mix(
 pub(crate) fn set_speed(state: &mut VideoState, sequence_id: Option<&str>, item_id: &str, rate: Rate) -> EngineResult<()> {
     rate.validate("rate")?;
     let speed = rate.ratio();
-    let (min, max) = (Ratio::new(1, 10).expect("常数"), Ratio::from_int(10).expect("常数"));
+    let (min, max) = (Ratio::new(1, 10).expect("常数"), Ratio::from_int(20).expect("常数"));
     if speed < min || speed > max {
-        return Err(ErrorBody::invalid_operation(msg!("engine.speedRange", "The rate must be between 0.1× and 10×")).entities([item_id]));
+        return Err(ErrorBody::invalid_operation(msg!("engine.speedRange", "The rate must be between 0.1× and 20×")).entities([item_id]));
     }
     let placed = checked_item(state, sequence_id, item_id)?;
     if !matches!(placed.value, TimelineItem::Video(_) | TimelineItem::Audio(_)) {

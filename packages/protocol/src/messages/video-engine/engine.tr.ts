@@ -258,7 +258,7 @@ export const tr: EngineMessages = {
   setAudioMixEmpty: "setAudioMix en az bir şey değiştirmeli",
   noSound: "sesi yok",
   fadesTooLong: "Giriş ve çıkış ses geçişleri toplamı klipten uzun olamaz",
-  speedRange: "Hız 0,1×–10× arasında olmalı",
+  speedRange: "Hız 0,1×–20× arasında olmalı",
   speedNotMedia: "video veya ses klipi değil; hızı değiştirilemez",
   speedNotLinear: "doğrusal zaman eşlemesi yok; hızı değiştirilemez",
   updateSequenceEmpty: "updateSequence en az bir şey değiştirmeli",

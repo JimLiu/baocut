@@ -258,7 +258,7 @@ export const ko: EngineMessages = {
   setAudioMixEmpty: 'setAudioMix는 하나 이상 변경해야 합니다',
   noSound: '소리가 없습니다',
   fadesTooLong: '페이드 인과 페이드 아웃을 합한 길이는 클립보다 길 수 없습니다',
-  speedRange: '속도는 0.1×에서 10× 사이여야 합니다',
+  speedRange: '속도는 0.1×에서 20× 사이여야 합니다',
   speedNotMedia: '영상이나 오디오 클립이 아니어서 속도를 바꿀 수 없습니다',
   speedNotLinear: '선형 시간 매핑이 없어 속도를 바꿀 수 없습니다',
   updateSequenceEmpty: 'updateSequence는 하나 이상 변경해야 합니다',

@@ -385,13 +385,13 @@ export const EDIT_OPERATIONS: readonly EditOperationSpec[] = [
     type: 'setSpeed',
     family: 'items',
     doc: [
-      '- {"type":"setSpeed","itemId","rate":{"num":3,"den":2}}：视频、音频恒定变速（0.1–10 倍，分数须约分）；取用的素材范围不变，长度随之变化，盖住后面的片段时失败。',
+      '- {"type":"setSpeed","itemId","rate":{"num":3,"den":2}}：视频、音频恒定变速（0.1–20 倍，分数须约分）；取用的素材范围不变，长度随之变化，盖住后面的片段时失败。',
     ],
     schema: op('setSpeed', {
       itemId: idOf('视频或音频片段 ID'),
       rate: z
         .object({ num: z.number().int().positive().describe('分子'), den: z.number().int().positive().describe('分母') })
-        .describe('速率（约分过的分数），0.1–10 倍'),
+        .describe('速率（约分过的分数），0.1–20 倍'),
       sequenceId,
     }),
     example: { type: 'setSpeed', itemId: 'item_1', rate: { num: 3, den: 2 } },

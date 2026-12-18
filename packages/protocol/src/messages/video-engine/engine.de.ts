@@ -250,7 +250,7 @@ export const de: EngineMessages = {
   setAudioMixEmpty: "setAudioMix muss mindestens eine Sache ändern",
   noSound: "hat keinen Ton",
   fadesTooLong: "Ein- und Ausblenden dürfen zusammen nicht länger als der Clip sein",
-  speedRange: "Die Geschwindigkeit muss zwischen 0,1× und 10× liegen",
+  speedRange: "Die Geschwindigkeit muss zwischen 0,1× und 20× liegen",
   speedNotMedia: "ist kein Video- oder Audioclip und kann daher die Geschwindigkeit nicht ändern",
   speedNotLinear: "hat keine lineare Zeitzuordnung und kann daher die Geschwindigkeit nicht ändern",
   updateSequenceEmpty: "updateSequence muss mindestens eine Sache ändern",

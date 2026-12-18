@@ -250,7 +250,7 @@ export const nl: EngineMessages = {
   setAudioMixEmpty: "setAudioMix moet minstens één ding wijzigen",
   noSound: "heeft geen geluid",
   fadesTooLong: "In- en uitfaden mogen samen niet langer zijn dan de clip",
-  speedRange: "De snelheid moet tussen 0,1× en 10× liggen",
+  speedRange: "De snelheid moet tussen 0,1× en 20× liggen",
   speedNotMedia: "is geen video- of audioclip, dus de snelheid kan niet worden gewijzigd",
   speedNotLinear: "heeft geen lineaire tijdtoewijzing, dus de snelheid kan niet worden gewijzigd",
   updateSequenceEmpty: "updateSequence moet minstens één ding wijzigen",
