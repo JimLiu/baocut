@@ -259,7 +259,7 @@ export const fr: EngineMessages = {
   setAudioMixEmpty: "setAudioMix doit modifier au moins un élément",
   noSound: "n’a aucun son",
   fadesTooLong: "Les fondus d’entrée et de sortie cumulés ne peuvent pas dépasser le clip",
-  speedRange: "La vitesse doit être entre 0,1× et 10×",
+  speedRange: "La vitesse doit être entre 0,1× et 20×",
   speedNotMedia: "n’est ni un clip vidéo ni audio et sa vitesse ne peut pas changer",
   speedNotLinear: "n’a aucune correspondance temporelle linéaire et sa vitesse ne peut pas changer",
   updateSequenceEmpty: "updateSequence doit modifier au moins un élément",

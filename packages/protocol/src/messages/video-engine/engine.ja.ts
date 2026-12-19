@@ -258,7 +258,7 @@ export const ja: EngineMessages = {
   setAudioMixEmpty: 'setAudioMix では少なくとも 1 つの項目を変更する必要があります',
   noSound: '音声がありません',
   fadesTooLong: 'フェードインとフェードアウトの合計をクリップより長くすることはできません',
-  speedRange: '速度は 0.1×〜10× の範囲にしてください',
+  speedRange: '速度は 0.1×〜20× の範囲にしてください',
   speedNotMedia: '動画クリップでも音声クリップでもないため、速度を変更できません',
   speedNotLinear: '線形の時間マッピングがないため、速度を変更できません',
   updateSequenceEmpty: 'updateSequence では少なくとも 1 つの項目を変更する必要があります',

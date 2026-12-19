@@ -447,6 +447,40 @@ describe.skipIf(!engine || !worker || !ffmpeg)('成片导出（真实引擎 + Re
     expect(video(videoId).revision).toBe(revision);
   });
 
+  // 20 倍速是 `setSpeed` 的上限：20 秒的源（前 10 秒红、后 10 秒蓝，440 Hz）成片 1 秒，前半红、后半蓝，声音还在。
+  it('20 倍速的片段：成片的长度按速率缩短，画面按速率取源，声音照样有', { timeout: 120_000 }, async () => {
+    const videoId = await newVideo('二十倍速');
+    const source = path.join(project.path, 'fast-source.mp4');
+    execFileSync('ffmpeg', [
+      ...['-v', 'error', '-nostdin', '-y'],
+      ...['-f', 'lavfi', '-i', 'color=c=0xFF0000:size=320x180:rate=30:duration=10'],
+      ...['-f', 'lavfi', '-i', 'color=c=0x0000FF:size=320x180:rate=30:duration=10'],
+      ...['-f', 'lavfi', '-i', `sine=frequency=440:duration=20:sample_rate=${SAMPLE_RATE}`],
+      ...['-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-map', '2:a'],
+      ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', source],
+    ], { stdio: 'pipe' });
+    const { sequenceId } = video(videoId);
+    await edit(videoId, [
+      { type: 'importAsset', path: source, ref: 'source' },
+      { type: 'addItem', sequenceId, asset: { ref: 'source' }, at: at(0), alignment: 'nearest-frame' },
+    ]);
+    const clip = video(videoId).items.find((i) => i.type === 'video')!;
+    await edit(videoId, [{ type: 'setSpeed', sequenceId, itemId: clip.id, rate: { num: 20, den: 1 } }]);
+    const rate = video(videoId).fps.num / video(videoId).fps.den;
+    const job = await exportOnce({ videoId, settings: { kind: 'video', format: 'mp4' } });
+    const output = job.result!.outputs![0]!;
+    expect(output.media).toMatchObject({ kind: 'video', frames: Math.round(rate), videoCodec: 'h264', audioCodec: 'aac' });
+    expect(Math.abs(output.validation!.durationSec - 1)).toBeLessThan(0.1);
+    // 成片的 0.25 秒取源的第 5 秒（红），0.75 秒取源的第 15 秒（蓝）。
+    const early = pixel(frameAt(output.path!, Math.round(0.25 * rate), rate, 320, 180), 320, 160, 90);
+    const late = pixel(frameAt(output.path!, Math.round(0.75 * rate), rate, 320, 180), 320, 160, 90);
+    expect(early[0]).toBeGreaterThan(220);
+    expect(early[2]).toBeLessThan(30);
+    expect(late[0]).toBeLessThan(30);
+    expect(late[2]).toBeGreaterThan(220);
+    expect(tone(samples(output.path!), 440, 0.5)).toBeGreaterThan(0.08);
+  });
+
   // 代码合成带 alpha 的替身（代码包规范 §7）是 PNG 编码的 MOV，此前是 ProRes 4444：同一份画面编成两种，各自单独导出。
   // 两份成片逐像素相差在编码误差以内；叠在黑底上，透明处是黑、半透明处按 alpha 减半、细线的颜色不被旁边糊掉（4:4:4）。
   it('带 alpha 的 PNG MOV 替身按透明度叠加，成片与 ProRes 4444 替身相同', async () => {

@@ -1782,7 +1782,7 @@ export type EditOperation =
   | { type: 'setAudioMix'; sequenceId?: Id; itemId: Id; muted?: boolean; volume?: number; fadeIn?: string; fadeOut?: string }
   /**
    * 恒定速率变速（视频、音频）：取用的源区间不变，长度按新速率重算——视频向下取整到帧，音频保持精确。
-   * 速率在 0.1–10 之间，须约分。变长之后盖住后面的实例就拒绝，不推开别人。
+   * 速率在 0.1–20 之间，须约分。变长之后盖住后面的实例就拒绝，不推开别人。
    */
   | { type: 'setSpeed'; sequenceId?: Id; itemId: Id; rate: Rate }
   /** 字幕实例换一份字幕样式文档（`kind` 为 `caption-style`）。 */

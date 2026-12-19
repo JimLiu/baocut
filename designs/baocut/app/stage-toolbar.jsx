@@ -547,7 +547,7 @@
                   </div>
                   {custom ? (
                     <div className="mval">
-                      <Slider value={rate} min={E.SPEED_MIN} max={E.SPEED_MAX} step={0.05}
+                      <Slider value={Math.min(rate, E.SPEED_MAX)} min={E.SPEED_MIN} max={E.SPEED_MAX} step={0.05}
                         onChange={(v) => set({rate: v})} />
                       <span className="v">{rate}×</span>
                     </div>
