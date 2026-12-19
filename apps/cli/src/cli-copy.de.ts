@@ -5,7 +5,7 @@ import type { CliMessages } from './cli-copy.ts';
 export const de: CliMessages = {
   // 一屏帮助（Agent 面设计 §5.7）
   helpTagline:
-    "baocut — Videos mit BaoCut transkribieren, übersetzen, bearbeiten, vertonen und exportieren. Führen Sie zuerst `baocut status` aus, um die Möglichkeiten dieses Computers zu prüfen.",
+    "baocut — Transkription, Übersetzung, Schnitt, Vertonung und Videoexport. Zuerst `baocut status`.",
   helpFlows: "Abläufe (geben einen Auftrag zurück; warten standardmäßig auf dessen Abschluss)",
   helpObjects: "Objekte",
   helpAdmin: "Lokale Verwaltung (für Menschen; Agenten fragen zuerst den Benutzer)",

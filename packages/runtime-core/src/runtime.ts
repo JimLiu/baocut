@@ -12,7 +12,7 @@ import {
   onLoginShellProbeFailure,
   resolveToolSearchPath,
 } from '@baocut/agent-drivers';
-import { DriverRegistry, Harness, engineProtections, projectMissingError, type AgentDriver, type Logger, type UnfinishedWork } from '@baocut/harness';
+import { DriverRegistry, Harness, engineProtections, projectMissingError, type AgentDriver, type Logger } from '@baocut/harness';
 import {
   BUILTIN_DRIVER_IDS,
   MCP_INTERFACE_VERSION,
@@ -171,6 +171,8 @@ import { ProjectTools } from './agent-tools/project-tools.ts';
 import { HostTools } from './agent-tools/host-tools.ts';
 import { LibraryTools } from './agent-tools/library-tools.ts';
 import { CompositionTools } from './agent-tools/composition-tools.ts';
+import { ElementTools } from './agent-tools/element-tools.ts';
+import { ElementStore } from './elements/element-store.ts';
 import { AssembleTools } from './agent-tools/assemble-tools.ts';
 import { CompositionService, SharedCompositionHost } from './compositions/composition-service.ts';
 import { findOnPath } from './external-tools/tool-probe.ts';
@@ -941,7 +943,12 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       // 主停止（§7.4）一并取消这个会话的智能体提交、还没结束的 Job。
       jobs: { cancelSubmittedBy: (conversationId) => cancelAgentJobs(models.jobs, conversationId) },
       // 回合结束时的「没做完」检查（§3.2）：任务还在跑的后台 Job，与智能体用 translateTo 读了、还没写入的译文。
-      work: { pending: (conversationId, taskId) => unfinishedWork(models.jobs, agentScope, conversationId, taskId) },
+      work: {
+        pending: (conversationId, taskId) => ({
+          runningJobs: jobInbox.pending(taskId),
+          items: agentScope?.unfinished(conversationId, taskId) ?? [],
+        }),
+      },
       attachments,
       // 任务预算（§3.2、§7.8）：合同的预算策略登记在授权账本里，任务里的每次外发调用在授权之外还要通过它。
       budgets: models.grants,
@@ -1185,6 +1192,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       online: onlineAssets,
       videos,
     });
+    const elements = new ElementStore(home.root);
     const toolSets = (toolScope: ToolScope): ToolSet[] => {
       // 从链接下载：`download` 与 `transcribe` 给 `url` 时共用。
       const linkImport = {
@@ -1262,6 +1270,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           scope: toolScope,
         }),
         new CompositionTools({ videos, scope: toolScope, compositions }),
+        new ElementTools({ elements, scope: toolScope }),
         // 一次放好制作计划：代码画面走同一个导入服务，其余每笔与 edits_apply 同一条路径。
         new AssembleTools({ videos, scope: toolScope, compositions, edits: videoTools }),
         // 公开许可的网上素材（Agent 面设计 §4.3）：检索只读；下载进视频与 assets_import 同级，严格离线时都拒绝。
@@ -1737,17 +1746,6 @@ async function cancelAgentJobs(jobs: JobManager, conversationId: Id): Promise<nu
   await Promise.race([Promise.all(barriers), timeout]);
   clearTimeout(timer);
   return pending.length;
-}
-
-/**
- * 一个任务此刻还没做完的事（回合结束时的检查，§3.2）：它提交、还没结束的后台 Job（智能体翻译的进度记录不算，没写入的译文
- * 由 `AgentScope` 报），与智能体开了头、还没做完的事。
- */
-function unfinishedWork(jobs: JobManager, agent: AgentScope | null, conversationId: Id, taskId: Id): UnfinishedWork {
-  const runningJobs = jobs
-    .list()
-    .filter((job) => job.submitter.kind === 'agent' && job.submitter.taskId === taskId && job.kind !== 'agentTranslate' && !isTerminal(job.state)).length;
-  return { runningJobs, items: agent?.unfinished(conversationId, taskId) ?? [] };
 }
 
 /** 主停止等引擎确认停止屏障的上限：引擎卡住时不拖住停止（之后到的提交仍有 Node 侧的屏障）。 */

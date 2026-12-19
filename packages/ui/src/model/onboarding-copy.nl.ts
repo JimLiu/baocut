@@ -27,8 +27,7 @@ export const nl: OnboardingMessages = {
     semantic:
       'Vindt wat er gezegd en getoond is op betekenis: zoeken in Space, materiaal kiezen op onderwerp, beelden koppelen en het vertaalgeheugen gebruiken het. Na de installatie worden je bestaande video’s op de achtergrond geïndexeerd.',
     image: 'Genereer afbeeldingen uit één zin, voor omslagen en illustraties.',
-    music:
-      'Genereer op deze computer achtergrondmuziek en liedjes op basis van een stijl of songtekst, klaar om aan het muziekspoor van een video toe te voegen. Genereren gaat langzaam: reken op een paar minuten voor 30 seconden.',
+    music: 'Genereer op deze computer achtergrondmuziek en liedjes op basis van een stijl of songtekst, klaar om aan het muziekspoor van een video toe te voegen.',
   },
   where: {
     tts: {

@@ -8,7 +8,7 @@
   const DEMO_WAV = 'assets/cloud-test.wav';
   const drafts = new Map();   // 模型 id → 面板状态，收起再展开不丢
 
-  function MusicQuickTest({m, check, onCheck}) {
+  function MusicQuickTest({m, on, check, onCheck}) {
     const app = useApp();
     const CK = window.BC_LOCALCHECK;
     const saved = drafts.get(m.id) || {};
@@ -22,6 +22,7 @@
     useEffect(() => { drafts.set(m.id, {pick, result}); }, [pick, result]);
 
     const form = M.quickForm(pick, m.id);
+    const warning = M.adapterWarning(m, pick.mode, on);
     const key = M.quickKey(form);
     const stale = !!result && result.key !== key;
     const busy = pct >= 0;
@@ -86,11 +87,14 @@
           </div>
         </div>
         <p className="ttst__note t-detail-xs">
-          试听固定 {M.QUICK.seconds} 秒、{M.QUICK.steps} 步、不先编排，只看这只模型和它的引擎能不能出声；{M.etaText(M.QUICK.seconds, {planning: 'off'})}。
+          试听设为 {M.QUICK.seconds} 秒、{M.QUICK.steps} 步，直接生成。
+          {M.isAce(m.id) ? null : M.etaText(M.QUICK.seconds, {planning: 'off'}) + '。'}
           {pick.mode === 'song' ? ' 带唱的歌用一句自带的示例歌词。' : ''}要正式做配乐去工具 › 生成音乐。
         </p>
 
+        {warning ? <p className="ttst__note t-detail-xs ttsw__err">{warning}</p> : null}
         <div className="ttst__go">
+          {M.isAce(m.id) ? <RSP.Link href="https://acemusic.ai" target="_blank" rel="noopener noreferrer">ACE Music</RSP.Link> : null}
           {busy ? (
             <div className="ttst__busy">
               <span className="t-detail-xs">正在生成 · {M.phase(pct, form)} · {pct}%</span>

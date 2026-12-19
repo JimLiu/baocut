@@ -83,7 +83,8 @@ export function toolCallKind(kind: ToolKind | null): ToolCallKind {
 /**
  * 时间线上的一步。`status` 给了就用它（回合结束时还没终态的记成 `interrupted`，被拒的记成 `declined`）。
  * 改文件的步骤成功时 `output` 是 unified diff（架构设计 §3.1）：由 ACP 的 `diff` 内容块（`oldText` → `newText`）生成，
- * 文件头的路径相对 `cwd`；没有 `diff` 块时退回文字内容。
+ * 文件头的路径相对 `cwd`；没有 `diff` 块时退回文字内容。agy 的通用 MCP 调用（`genericMcpCall`）记成 MCP 步骤，
+ * 标题与 Codex 的 MCP 步骤同形（`<服务>.<工具>`），`detail` 是工具参数的 JSON，界面据此认出 BaoCut 自己的工具。
  */
 export function toolItem(
   snapshot: ToolSnapshot,
@@ -92,10 +93,11 @@ export function toolItem(
 ): Extract<AgentItem, { kind: 'tool-call' }> {
   const raw = record(snapshot.rawInput);
   const out = record(snapshot.rawOutput);
+  const mcp = genericMcpCall(snapshot);
   const command = snapshot.kind === 'execute' ? shellCommand(snapshot) : null;
   const exit = out?.exitCode ?? out?.exit_code;
   const web = snapshot.kind === 'search' ? webSearch(snapshot, raw, out) : null;
-  const tool = web ? 'web-search' : toolCallKind(snapshot.kind);
+  const tool = mcp ? 'mcp' : web ? 'web-search' : toolCallKind(snapshot.kind);
   const finalStatus = status ?? mapToolStatus(snapshot.status);
   const diff = tool === 'file-change' && finalStatus === 'completed' ? toolDiff(snapshot.content, cwd) : null;
   const info = web ? web.info : toolInfo(snapshot, raw);
@@ -104,8 +106,10 @@ export function toolItem(
     id: snapshot.toolCallId,
     tool,
     // 网页搜索的标题常只是「Web search:」，界面按标题写步骤行：换成查询词或打开的网址（同 Codex 的 webSearch）。
-    title: web?.query ?? snapshot.title,
-    detail: command ?? snapshot.locations?.[0]?.path ?? readString(raw, ['path', 'file_path', 'url', 'query']) ?? null,
+    title: mcp ? `${mcp.server}.${mcp.tool}` : (web?.query ?? snapshot.title),
+    detail: mcp
+      ? inputText(mcp.args)
+      : (command ?? snapshot.locations?.[0]?.path ?? readString(raw, ['path', 'file_path', 'url', 'query']) ?? null),
     output:
       diff ??
       toolText(snapshot.content) ??
@@ -256,6 +260,16 @@ export function approvalOf(snapshot: ToolSnapshot, cwd: string): { request: Appr
     ...(snapshot.locations ?? []).map((l) => l.path),
     ...['path', 'file_path', 'filePath'].map((k) => raw?.[k]).filter((v): v is string => typeof v === 'string'),
   ].filter((v, i, all) => all.indexOf(v) === i);
+  const generic = genericMcpCall(snapshot);
+  if (generic) {
+    // agy 的通用 MCP 调用种类是 execute，按命令问就成了「MCP Tool …」一条命令、规则是第一个词「MCP」（会放行所有 MCP 工具）。
+    // 按工具问；标题不带服务名，规则取 Claude 的工具名 `mcp__<服务>__<工具>`，与 Claude 的 Driver 存的一致。
+    const rule = `mcp__${generic.server}__${generic.tool}`;
+    return {
+      request: { kind: 'tool', tool: generic.tool, reason: summarizeInput(generic.args), files, server: generic.server, rule },
+      grantKey: `tool:${rule}`,
+    };
+  }
   switch (snapshot.kind) {
     case 'execute': {
       const command = shellCommand(snapshot) ?? snapshot.title;
@@ -289,7 +303,8 @@ const STABLE_KINDS = new Set<ToolKind>(['read', 'search', 'fetch', 'think', 'swi
  * 标题里认出的 MCP 工具：`mcp__<服务>__<工具>`（claude-code-acp 等沿用 Claude Code 的命名）、
  * `<工具> (<服务> MCP Server)`（Gemini CLI 的显示名；未验证：按 Gemini CLI 0.46.0 的源码推断，没跑真实回合核对）或
  * `Run mcp_<服务>_<工具>`（agy 1.5.14 实测）。agy 的分隔符只有一个下划线：给了 `servers` 时按其中的服务名前缀切，
- * 否则在第一个下划线处切（服务名本身带下划线时只影响显示）。认不出时为 null。
+ * 否则在第一个下划线处切（服务名本身带下划线时只影响显示）。认不出时为 null。agy 1.5.31 起的标题 `MCP Tool <工具>` 不带服务名，
+ * 只凭标题认不出，见 `genericMcpCall`。
  */
 export function mcpToolOf(title: string, servers?: ReadonlySet<string>): { server: string; tool: string } | null {
   const claude = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(title);
@@ -306,20 +321,42 @@ export function mcpToolOf(title: string, servers?: ReadonlySet<string>): { serve
 }
 
 /**
+ * agy 1.5.31 起的通用 MCP 调用 `call_mcp_tool`：懒加载的 MCP 工具（实测 BaoCut 的在这一组）模型看不到逐个工具的函数，调用时给服务名与工具名。
+ * 它的工具调用标题是 `MCP Tool <工具>`（不带服务名），种类 execute，`rawInput` 是 `{ ServerName, ToolName, Arguments }`
+ * （1.5.31 与回环模型服务实测）。按输入里的服务名认，标题里的工具名要与 `ToolName` 对得上；改文件一类的种类不算。认不出时为 null。
+ */
+export function genericMcpCall(snapshot: ToolSnapshot): { server: string; tool: string; args: unknown } | null {
+  if (snapshot.kind !== null && snapshot.kind !== 'execute' && snapshot.kind !== 'other') return null;
+  const tool = /^MCP Tool (.+)$/.exec(snapshot.title)?.[1];
+  const raw = record(snapshot.rawInput);
+  const server = readString(raw, ['ServerName']);
+  return tool && server && raw?.ToolName === tool ? { server, tool, args: raw.Arguments } : null;
+}
+
+/**
  * 这次审批是不是 BaoCut 自己的工具（经工具通道交给智能体的 MCP 服务，`servers` 是开会话时传过去的服务名）。
  * 这些工具在 Runtime 里按访问模式与风险另行把关（架构设计 §3.12），原生侧直接放行，免得同一个动作问两次、只读的也来问
- * （Claude 的 Driver 同样在 canUseTool 里放行 `mcp__baocut__*`）。只认种类为 other / 没给的：命令与改文件不算。
+ * （Claude 的 Driver 同样在 canUseTool 里放行 `mcp__baocut__*`）。按标题认的只认种类为 other / 没给的：命令与改文件不算；
+ * agy 的通用 MCP 调用种类是 execute，按输入里的服务名认（`genericMcpCall`）。
  */
 export function isOwnMcpTool(snapshot: ToolSnapshot, servers: ReadonlySet<string>): boolean {
-  if (servers.size === 0 || (snapshot.kind !== null && snapshot.kind !== 'other')) return false;
+  if (servers.size === 0) return false;
+  const generic = genericMcpCall(snapshot);
+  if (generic) return servers.has(generic.server);
+  if (snapshot.kind !== null && snapshot.kind !== 'other') return false;
   const mcp = mcpToolOf(snapshot.title, servers);
   return mcp !== null && servers.has(mcp.server);
 }
 
-function summarizeInput(raw: Record<string, unknown> | null): string | null {
-  if (!raw) return null;
-  const text = JSON.stringify(raw);
-  return text === '{}' ? null : text.length > 300 ? `${text.slice(0, 300)}…` : text;
+/** 工具的输入或参数写成一段文字：字符串原样，其余转 JSON；没有时为 null。 */
+function inputText(args: unknown): string | null {
+  if (args === undefined || args === null) return null;
+  return typeof args === 'string' ? args : JSON.stringify(args);
+}
+
+function summarizeInput(input: unknown): string | null {
+  const text = inputText(input);
+  return !text || text === '{}' ? null : text.length > 300 ? `${text.slice(0, 300)}…` : text;
 }
 
 /**

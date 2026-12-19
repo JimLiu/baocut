@@ -4,10 +4,9 @@ import type { BundleComponentSource, BundleDefinition } from './bundle-registry.
 import { AUDIO_CPP_COMMAND } from './audio-cpp-engine.ts';
 
 /**
- * 本地音乐生成的模型包（架构设计 §6.3）。`bundleId` 是 `<模型>@<backend>-<量化>`。权重是 YuE2 的 GGUF 转换版，由 audio.cpp 引擎
- * （`audiocpp_cli`，随应用内置，见 `audio-cpp-engine.ts`）执行，不经 Model Worker：主模型、VAE 与分词表同在一个仓库里，整个仓库是
- * 一个 `music` 组件，只下载清单（`repo-manifests.ts`）里列出的 Q8 主模型、F16 VAE 与配置文件，仓库里别的量化（Q4、BF16、F32 VAE）
- * 不下载。
+ * 本地音乐生成的模型包（架构设计 §6.3）。`bundleId` 是 `<模型>@<backend>-<量化>`。由随应用内置的 audio.cpp 引擎
+ * （`audiocpp_cli`，见 `audio-cpp-engine.ts`）执行，不经 Model Worker。每个模型只下载清单（`repo-manifests.ts`）里的文件：
+ * YuE2 有 Q8 主模型、F16 VAE、配置文件与可选的纯音乐适配器，ACE Music 把推理所需的权重、分词表与语言分类器都放在单个 GGUF 里。
  *
  * 引擎按构建选设备（macOS 上 Metal，Windows 与 Linux 是 Vulkan 或 CPU），所以登记的 `device` 是 `auto`；全平台列出，主机没有内置
  * 引擎时模型包报告为 `unsupported`。
@@ -64,7 +63,7 @@ export const YUE2_SEMANTIC_TOKENS_PER_SEC = 25;
  */
 export const YUE2_SEMANTIC_MIN_TOKENS = 200;
 
-export const YUE2_3B_Q8: BundleDefinition = {
+export const YUE2_3B_Q8 = {
   bundleId: 'yue2-3b@audio-cpp-q8',
   capability: 'music',
   backend: 'audio-cpp',
@@ -86,7 +85,8 @@ export const YUE2_3B_Q8: BundleDefinition = {
     defaultDurationSec: 120,
     semanticTokensPerSec: YUE2_SEMANTIC_TOKENS_PER_SEC,
     semanticMinTokens: YUE2_SEMANTIC_MIN_TOKENS,
-    sampleRate: 44100,
+    // 随包的 sidecars/yue2-vae-config.json 中 sample_rate 为 48000。
+    sampleRate: 48000,
     planning: { options: ['off', 'melody', 'full'], default: 'melody' },
     // 上游 CLI 的 `num_inference_steps` 默认 8。
     steps: { min: 1, max: 50, step: 1, default: 8 },
@@ -98,6 +98,46 @@ export const YUE2_3B_Q8: BundleDefinition = {
     peakEstimated: true,
     slow: true,
   },
-};
+} satisfies BundleDefinition;
 
-export const MUSIC_BUNDLES: readonly BundleDefinition[] = [YUE2_3B_Q8];
+/** audio.cpp 的 ACE Music V1 Flash，采用上游推荐的 Q8_0。权重适用社区许可，商用有条件。 */
+export const ACE_MUSIC_V1_FLASH_Q8 = {
+  bundleId: 'ace-music-v1-flash@audio-cpp-q8',
+  capability: 'music',
+  backend: 'audio-cpp',
+  device: 'auto',
+  components: {
+    music: { family: 'ace_music', repo: 'audio-cpp/ACE-Music-V1-Flash-GGUF', revision: '64e7b49ec800af688b0c7d7670d9274eb51fd8ec' },
+  },
+  label: 'ACE Music V1 Flash',
+  license: {
+    name: 'ACE Music v1 Flash Community License Agreement',
+    url: 'https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE',
+    commercialUse: null,
+    get summary() {
+      return M.aceMusicLicense().text;
+    },
+  },
+  music: {
+    family: 'ace_music',
+    engine: AUDIO_CPP_ENGINE,
+    modes: ['song', 'instrumental'],
+    // 上游 session.cpp 的 4096 码点包含 21 个固定字符。按两个独立上限分配，两个字段填满时也能一起提交。
+    maxStyleChars: 1024,
+    maxLyricsChars: 3051,
+    minDurationSec: 0.08,
+    maxDurationSec: 600,
+    defaultDurationSec: 30,
+    sampleRate: 48000,
+    planning: { options: ['off', 'full'], default: 'off' },
+    steps: { min: 1, max: 50, step: 1, default: 15 },
+    lyricLanguages: 'unverified',
+    files: { model: 'ace-music-v1-flash-q8_0.gguf' },
+    // 上游 Q8 用标准 GGML 在 RTX 5090 跑 30 秒钢琴三重奏，峰值约 9600 MiB。为更长的片段与不同后端留余量。
+    peakBytes: 12 * GiB,
+    peakEstimated: true,
+    slow: true,
+  },
+} satisfies BundleDefinition;
+
+export const MUSIC_BUNDLES: readonly BundleDefinition[] = [YUE2_3B_Q8, ACE_MUSIC_V1_FLASH_Q8];

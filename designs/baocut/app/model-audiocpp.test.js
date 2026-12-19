@@ -15,6 +15,10 @@ test('目录：每一族有分组，能添加的三组都有包，配件不单�
   const yue = fam('yue2');
   assert.ok(A.pkgsOf(yue).every((p) => !p.part));
   assert.equal(A.defaultPkg(yue).builtin, 'yue2-3b');
+  const ace = fam('ace_music');
+  assert.equal(A.groupOf(ace), 'music');
+  assert.equal(A.defaultPkg(ace).builtin, 'ace-music-v1-flash');
+  assert.equal(A.licenseOf(ace).commercialUse, null);
   // 每个包的配件都在同一族里
   C.families.forEach((f) => (f.pkgs || []).forEach((p) => assert.equal(A.partsOf(f, p).length, (p.needs || []).length, p.id)));
 });
@@ -35,7 +39,8 @@ test('音源分离：只开人声 / 背景两轨、速度能用的两族，其�
   const seps = C.families.filter((f) => f.cap === 'sep');
   assert.deepEqual(seps.filter((f) => A.groupOf(f) === 'sep').map((f) => f.f).sort(), ['htdemucs', 'mel_band_roformer']);
   const idle = seps.filter((f) => A.groupOf(f) === 'idle');
-  assert.deepEqual(idle.map((f) => f.f).sort(), ['bs_roformer', 'htdemucs_6stems', 'mossformer2', 'tf_gridnet']);
+  assert.deepEqual(idle.map((f) => f.f).sort(), ['bs_roformer', 'dbs', 'htdemucs_6stems', 'mossformer2', 'tf_gridnet']);
+  assert.match(A.idleReason(fam('dbs')), /音乐、音效与说话声/);
   assert.match(A.idleReason(fam('bs_roformer')), /慢/);
   assert.match(A.idleReason(fam('htdemucs_6stems')), /两轨/);
   assert.match(A.idleReason(fam('mossformer2')), /说话声/);
@@ -87,7 +92,7 @@ test('行：大小只算权重，配件挂在 uses；整体大小含配件', () 
   const row = A.rowOf(y, bf16);
   assert.equal(row.id, 'audiocpp:yue2_main_bf16');
   assert.equal(row.cat, 'music');
-  assert.deepEqual(row.uses, ['audiocpp:yue2_vae_f16']);
+  assert.deepEqual(row.uses, ['audiocpp:yue2_vae_f16', 'yue2-instrumental']);
   assert.equal(row.size, Math.round(bf16.mb));
   assert.ok(A.sizeOf(y, bf16) > row.size);
   assert.equal(row.added, 'catalog');

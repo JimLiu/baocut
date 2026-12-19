@@ -27,8 +27,7 @@ export const es: OnboardingMessages = {
     semantic:
       'Encuentra lo que se dijo y lo que se ve por su significado: lo usan la búsqueda de Space, la elección de material por tema, el emparejamiento de imágenes y la memoria de traducción. Una vez instalada, tus vídeos existentes se indexan en segundo plano.',
     image: 'Genera imágenes a partir de una frase, para portadas e ilustraciones.',
-    music:
-      'Genera música de fondo y canciones a partir de un estilo o una letra en este ordenador, listas para añadir a la pista de música de un vídeo. La generación es lenta: unos minutos por cada 30 segundos.',
+    music: 'Genera música de fondo y canciones a partir de un estilo o una letra en este ordenador, listas para añadir a la pista de música de un vídeo.',
   },
   where: {
     tts: {

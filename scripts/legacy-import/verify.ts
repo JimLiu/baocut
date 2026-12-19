@@ -1,5 +1,5 @@
 // 导入之后的核对：逐个打开项目文件夹里的视频，确认素材都按原路径找得到、没有被复制进视频目录，文档正文都读得出来，
-// 实例都是视频格式第 3 版的字段（没有旧的 `baocut.legacy-*` 包装，导入扩展里只剩来源说明），剪口集合的正文成立。
+// 实例都是当前视频格式的字段（没有旧的 `baocut.legacy-*` 包装，导入扩展里只剩来源说明），剪口集合的正文成立。
 //
 //   node scripts/legacy-import/verify.ts <项目文件夹> [--engine <engine-host>]
 
@@ -10,6 +10,9 @@ import { parseArgs } from 'node:util';
 
 import { EngineFailure, EngineHost } from './engine-host.ts';
 import type { ProjectReport } from './video-plan.ts';
+
+// 视频格式规范 §1.4：核对新导入的视频，要求引擎写出的当前版本。
+const VIDEO_SCHEMA_VERSION = 4;
 
 const { values, positionals } = parseArgs({ options: { engine: { type: 'string' }, ffprobe: { type: 'string' } }, allowPositionals: true });
 const root = path.resolve(positionals[0] ?? '.');
@@ -100,7 +103,7 @@ for (const entry of readdirSync(root).sort((a, b) => a.localeCompare(b))) {
   try {
     const { videoId, snapshot } = await host.request<{ videoId: string; snapshot: Snapshot }>('videos.open', { path: dir });
     try {
-      if (snapshot.schemaVersion !== 3) note(`schemaVersion 是 ${snapshot.schemaVersion}，不是 3`);
+      if (snapshot.schemaVersion !== VIDEO_SCHEMA_VERSION) note(`schemaVersion ${snapshot.schemaVersion} ≠ ${VIDEO_SCHEMA_VERSION}`);
       for (const asset of Object.values(snapshot.assets)) {
         totals.assets++;
         const blob = await host.request<{ path: string; storage: string }>('assets.blobPath', { videoId, assetId: asset.id });

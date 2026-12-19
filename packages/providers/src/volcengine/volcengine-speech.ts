@@ -1,4 +1,5 @@
-// 火山引擎豆包语音合成适配器（架构设计 §6.4）。2026-10-15 读过的文档：
+// 火山引擎豆包语音合成适配器（架构设计 §6.4）：2.0 写在这里，3.0 是另一套接口（`seed-tts-3.ts`），按模型分派。
+// 2.0 在 2026-10-15 读过的文档：
 //   https://www.volcengine.com/docs/6561/2528925（单向流式语音合成 HTTP，V3）
 //   https://www.volcengine.com/docs/6561/1816214（API Key 使用）
 //   https://www.volcengine.com/docs/6561/2534853（错误码）
@@ -31,6 +32,7 @@ import {
   type SpeechRequest,
 } from '../adapter.ts';
 import { providerFetch, type ProviderHttpOptions, type RejectionCode } from '../http/provider-fetch.ts';
+import { SEED_TTS_3_MODEL, SEED_TTS_3_MODEL_ID, probeSeedTts3, seedTts3BaseUrl, synthesizeSeedTts3 } from './seed-tts-3.ts';
 import { ProvidersConfig as PC, ProvidersHttp as PH } from '@baocut/protocol/messages/providers';
 
 export const VOLCENGINE_SPEECH_DEFAULT_BASE_URL = 'https://openspeech.bytedance.com/api/v3';
@@ -79,6 +81,8 @@ const MODELS: SpeechModelInfo[] = [
     acceptsSeed: false,
     cost: 'unknown',
   },
+  // 3.0 不是默认：只开通了 2.0 的账号调不了它。
+  SEED_TTS_3_MODEL,
 ];
 
 export class VolcengineSpeechAdapter implements SpeechAdapter, ModelLister {
@@ -92,6 +96,10 @@ export class VolcengineSpeechAdapter implements SpeechAdapter, ModelLister {
     const { config, parameters } = request;
     if (parameters.format !== 'mp3' && parameters.format !== 'wav') {
       throw new ProviderFailure('rejected', PH.formatUnsupported({ label: label(), format: parameters.format }).text, { code: 'PROVIDER_REJECTED' });
+    }
+    if (request.model.modelId === SEED_TTS_3_MODEL_ID) {
+      const { audio, format } = await synthesizeSeedTts3(request, seedTts3BaseUrl(config.baseUrl, VOLCENGINE_SPEECH_DEFAULT_BASE_URL));
+      return { bytes: format === 'pcm' ? wavOf(audio) : audio };
     }
     const language = parameters.language ? primaryLanguage(parameters.language) : null;
     const instructions = parameters.instructions?.trim();
@@ -116,7 +124,8 @@ export class VolcengineSpeechAdapter implements SpeechAdapter, ModelLister {
 
   /**
    * 这种密钥没有只读接口：发一个空文本的合成请求。密钥不对时网关回 401；密钥对时服务端拒绝空文本（4xx 或流里的错误码），
-   * 不出音频、不计费——这两种都算验证通过。
+   * 不出音频、不计费——这两种都算验证通过。2.0 那边说认证失败时再问一次 3.0（只开通了 3.0 的账号在 2.0 那边也是 403），
+   * 3.0 也说认证失败才算密钥不对。
    */
   async validateCredential(config: AdapterConfig, signal: AbortSignal, http: AdapterHttp): Promise<void> {
     try {
@@ -126,8 +135,14 @@ export class VolcengineSpeechAdapter implements SpeechAdapter, ModelLister {
         audio_params: { format: 'mp3', sample_rate: SAMPLE_RATE },
       });
     } catch (error) {
-      if (error instanceof ProviderFailure && error.kind === 'rejected' && error.details.code !== 'PROVIDER_AUTH_FAILED') return;
-      throw error;
+      if (rejectedButAuthorized(error)) return;
+      if (!(error instanceof ProviderFailure && error.details.code === 'PROVIDER_AUTH_FAILED')) throw error;
+      try {
+        await probeSeedTts3(http, config, seedTts3BaseUrl(config.baseUrl, VOLCENGINE_SPEECH_DEFAULT_BASE_URL), signal);
+      } catch (retry) {
+        if (rejectedButAuthorized(retry)) return;
+        throw error;
+      }
     }
   }
 
@@ -267,6 +282,11 @@ function wavOf(pcm: Buffer): Buffer {
   header.write('data', 36, 'latin1');
   header.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([header, pcm]);
+}
+
+/** 服务端拒绝了请求，但不是因为密钥：验证密钥时算通过。 */
+function rejectedButAuthorized(error: unknown): boolean {
+  return error instanceof ProviderFailure && error.kind === 'rejected' && error.details.code !== 'PROVIDER_AUTH_FAILED';
 }
 
 /** 名字随界面语言（读取时取）。 */

@@ -157,6 +157,8 @@ export const zhHans: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}：图片（${p.count} 张）用 ${p.executor} 处理，PNG 存到 ${p.dir}`,
   imageEditDefaultModel: '生图的默认模型',
   upscaleGenerativeSummary: (p) => `把图片（${p.count} 张）发给 ${p.model} 按 ${p.scale} 倍重画，PNG 存到 ${p.dir}`,
+  saveElementSummary: (p) => `将 ${p.path} 保存为元素模板「${p.name}」，供本机所有项目使用`,
+  copyElementSummary: (p) => `将元素模板「${p.name}」复制到 ${p.path}`,
   browserReadSummary: (p) => `读网页 ${p.url}`,
   browserReadManySummary: (p) => `读 ${p.hosts} 上的 ${p.count} 个网页`,
   browserOpenSummary: (p) => `在内置浏览器里打开 ${p.url}`,

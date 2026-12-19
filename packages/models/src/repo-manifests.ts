@@ -660,7 +660,7 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     estimatedBytes: 8097599687,
     provenance: UPSCALE_LOCAL,
   },
-  // ---- 本地音乐生成（music-bundles.ts）：只下载 Q8 主模型、F16 VAE 与配置文件 ----
+  // ---- 本地音乐生成（music-bundles.ts）----
   {
     repo: 'audio-cpp/Yue2-3B-GGUF',
     revision: 'cca74d8980c00f30ab8d52248a367c01ad633ec2',
@@ -681,6 +681,18 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     files: [{ path: 'ar_lora_inst_v3abc.bf16.safetensors', size: 139502088, sha256: 'e408fd3148b75b1165f7ddbf63db575d83bb6402a0b5f876fcb767dbcb2c5414' }],
     estimatedBytes: 139502088,
     provenance: MUSIC_INSTRUMENTAL_HUB,
+  },
+  {
+    repo: 'audio-cpp/ACE-Music-V1-Flash-GGUF',
+    revision: '64e7b49ec800af688b0c7d7670d9274eb51fd8ec',
+    files: [
+      { path: 'ace-music-v1-flash-q8_0.gguf', size: 6772986560, sha256: 'ba4214d5165a7868c36971936d96da79d521d120c6bbadaa79bf7952400ea485' },
+      { path: 'LICENSE', size: 14145, sha256: 'a1a67b8bb86ac2b13a203a5029acf119c79b72f6e7c8715d848d5fe1316a4f16' },
+      { path: 'LICENSE-py3langid', size: 1676, sha256: '1694ffed7731df5c6e3d95ad5aa2398bf64f9377636ead34a23f385dd3598a0c' },
+      { path: 'NOTICE', size: 686, sha256: '705f1579e9b0456149d9e16fc0659cd87ee2831b1966b1efd873e903714ae74c' },
+    ],
+    estimatedBytes: 6773003067,
+    provenance: 'GGUF size and sha256 from Hugging Face LFS, verified after downloading this revision. Both licenses and NOTICE hashed from the same revision.',
   },
   // 本机语义检索（EmbeddingGemma 2，`embedding-bundles.ts`）：只下载 `.litertlm` 单文件。
   {

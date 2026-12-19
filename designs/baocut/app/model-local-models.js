@@ -15,7 +15,7 @@
     /* 图片放大（2026-11-28）：工具 › 放大图片里的本机模型；Real-ESRGAN、waifu2x 是外部工具，不在这里 */
     {k: 'upscale', title: '图片放大', desc: '工具 › 放大图片选「Kandinsky ImageSR」时用：在这台电脑上把图片放大或修画质，不联网。Apple Silicon 上跑得快；Windows/Linux 上 NVIDIA 加速需 CUDA 运行时，CPU 每块 1024² 要两分钟左右。Real-ESRGAN、waifu2x 在工具页第一次用时另外下载。'},
     /* 音乐生成（2026-10-11 YuE2 技术方案）：工具 › 生成音乐、编辑器 AI 工具「生成配乐」、Agent 做视频时配乐都用它 */
-    {k: 'music', title: '音乐生成', desc: '工具 › 生成音乐、编辑器里的「生成配乐」与 Agent 配乐用：按风格或歌词在这台电脑上生成音乐，不联网。YuE2 3B 跑在 audio.cpp 引擎上，引擎随应用内置（与本地语音合成共用），只下载模型；Apple Silicon 与 Windows/Linux x64 都能用，一段 30 秒的音乐要几分钟。'},
+    {k: 'music', title: '音乐生成', desc: '工具 › 生成音乐、编辑器里的「生成配乐」与 Agent 配乐都在这台电脑上运行。只需下载模型，应用已内置 audio.cpp 引擎。'},
   ];
   const catOf = (m) => m.cat || 'asr';
   const visionDefaultName = (m) => ({'vision-person': 'YuNet 2023mar', 'vision-speaker': 'LR-ASD',

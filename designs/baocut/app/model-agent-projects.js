@@ -45,6 +45,13 @@
   }
   const statusInfo = (k) => (k ? STATUS[k] || null : null);
 
+  // product-design §3.1: a session link stays the same after a rename, a move or an archive.
+  const LINK_COPY = {action: '复制会话链接', copied: '已复制会话链接', failed: '未能复制会话链接'};
+  function sessionDeepLink(sess) {
+    if (typeof sess?.id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(sess.id)) return null;
+    return `baocut://sessions/${sess.id}`;
+  }
+
   /* ---------- 归属 ---------- */
   const byId = (list) => { const m = {}; (list || []).forEach((x) => { m[x.id] = x; }); return m; };
 
@@ -394,6 +401,7 @@
   }
 
   root.BC_AGENT_PROJECTS = {
+    LINK_COPY, sessionDeepLink,
     sessionArtifacts, artifactList, STATUS, ORDER, sessionStatus, statusInfo, dirOf, moviePath, summarize, summaryText, byRecent, activity,
     tree, sidebarView, archivedView, attention, search, sessionForMovie, fitsMovie, sessionsOfMovieProject,
     DIR_ROOT, NEW_DIR_NAME, DEMO_OPEN_DIR, dirCreationError, matchDirs, dirPath, uniqueDirName, newDir, openDir, removeDir,

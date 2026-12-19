@@ -9,6 +9,9 @@ import { noticeAfterTry, tryFailureKind, tryFailureView, type TryAction, type Tr
 import { probeFromJob } from '../../model/models-probe.ts';
 import {
   etaText,
+  isAceMusic,
+  musicAdapterWarning,
+  planningLabel,
   modeDesc,
   modeLabel,
   modesOf,
@@ -22,8 +25,11 @@ import {
   styleLabel,
   type MusicQuickPick,
 } from '../../model/tools-music.ts';
+import { M as MUSIC } from '../../model/tools-music-copy.ts';
+import { AceMusicCredit } from '../ace-music-credit.tsx';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useJobs } from '../../state/jobs-store.ts';
+import { useModels } from '../../state/models-store.ts';
 import { useMusicQuick, type MusicQuickDraft } from '../../state/music-quick-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useArtifactUrl, useCancelJob, useDownloadArtifact } from '../tools/use-tool-records.ts';
@@ -103,6 +109,9 @@ export function MusicQuickTest({ bundleId, name, model, notice = null, canCheck 
   const key = quickKey(pick, bundleId);
   const steps = quickSteps(model);
   const modes = useMemo(() => modesOf(model), [model]);
+  const bundle = useModels((s) => s.bundles.find((b) => b.bundleId === bundleId));
+  const warning = musicAdapterWarning(pick.mode, bundle);
+  const ace = isAceMusic(model);
 
   const runJob = run ? jobs.find((j) => j.jobId === run.jobId) : undefined;
   const runState = run ? probeFromJob(run.jobId, runJob) : null;
@@ -168,11 +177,16 @@ export function MusicQuickTest({ bundleId, name, model, notice = null, canCheck 
         </div>
       ) : null}
       <p className={note}>
-        {COPY.note(QUICK.seconds, steps, etaText(QUICK.seconds, { planning: 'off' }))} {pick.mode === 'song' ? `${COPY.songNote} ` : ''}
+        {ace
+          ? [MUSIC.sec(QUICK.seconds), steps !== null && MUSIC.steps(steps), planningLabel('off')].filter(Boolean).join(' · ')
+          : COPY.note(QUICK.seconds, steps, etaText(QUICK.seconds, { planning: 'off' }))}{' '}
+        {pick.mode === 'song' ? `${COPY.songNote} ` : ''}
         {COPY.toolNote}
       </p>
+      {warning ? <p className={note} role="note">{warning}</p> : null}
 
       <div className={go}>
+        {ace ? <AceMusicCredit /> : null}
         {busy ? (
           <>
             <div className={busyBox}>

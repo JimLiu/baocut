@@ -37,6 +37,8 @@ interface SessionRecord {
   agent: string;
   model: { providerID: string; id: string; variant?: string } | null;
   permissions: unknown[];
+  outcome?: 'succeeded' | 'failed';
+  time?: { idle: number; busy?: number };
 }
 
 function loadSessions(): Record<string, SessionRecord> {
@@ -70,13 +72,13 @@ const interruptWaiters = new Map<string, () => void>();
 /** 收到中断、但执行还没走到等待点的会话：走到时直接结束。 */
 const interruptRequested = new Set<string>();
 
-function broadcast(type: string, data: Record<string, unknown>, durable = false): void {
+function broadcast(type: string, data: Record<string, unknown>, durable = false, replaySeq?: number): void {
   const event = {
     id: id('evt'),
     created: Date.now(),
     type,
     data,
-    ...(durable ? { durable: { aggregateID: data.sessionID, seq: ++seq, version: 1 } } : {}),
+    ...(durable ? { durable: { aggregateID: data.sessionID, seq: replaySeq ?? ++seq, version: 1 } } : {}),
   };
   for (const res of streams) res.write(`data: ${JSON.stringify(event)}\n\n`);
 }
@@ -95,7 +97,20 @@ async function runTurn(sessionID: string, turn: FakeOpenCodeTurn): Promise<void>
   active.add(sessionID);
   const messageID = id('msg');
   const base = { sessionID, assistantMessageID: messageID };
+  const busy = Date.now();
   broadcast('session.execution.started', { sessionID }, true);
+  if (turn.recovery === 'shutdown' || turn.recovery === 'busy') {
+    if (turn.recovery === 'busy') {
+      const session = loadSessions()[sessionID]!;
+      session.time = { busy, idle: busy - 1 };
+      session.outcome = 'succeeded';
+      saveSession(session);
+    }
+    broadcast('session.execution.interrupted', { sessionID, reason: 'shutdown' }, true);
+    active.delete(sessionID);
+    await delay(450);
+    return runTurn(sessionID, { ...turn, recovery: undefined });
+  }
   await delay(turn.delayMs ?? 5);
   if (turn.crash) {
     log({ kind: 'crash' });
@@ -145,7 +160,7 @@ async function runTurn(sessionID: string, turn: FakeOpenCodeTurn): Promise<void>
           true,
         );
         broadcast('session.step.failed', { ...base, error: { type: 'aborted', message: 'Step interrupted' } }, true);
-        broadcast('session.execution.interrupted', { sessionID, reason: 'shutdown' }, true);
+        if (turn.recovery !== 'missing') broadcast('session.execution.interrupted', { sessionID, reason: 'shutdown' }, true);
         active.delete(sessionID);
         return;
       }
@@ -190,10 +205,19 @@ async function runTurn(sessionID: string, turn: FakeOpenCodeTurn): Promise<void>
     interruptWaiters.delete(sessionID);
     broadcast('session.step.failed', { ...base, error: { type: 'aborted', message: 'Step interrupted' } }, true);
     broadcast('session.execution.interrupted', { sessionID, reason: 'user' }, true);
-  } else if (turn.end === 'failed') {
-    broadcast('session.execution.failed', { sessionID, error: { type: 'provider', message: turn.error ?? 'boom' } }, true);
   } else {
-    broadcast('session.execution.succeeded', { sessionID }, true);
+    const session = loadSessions()[sessionID]!;
+    session.outcome = turn.end === 'failed' ? 'failed' : 'succeeded';
+    session.time = { busy, idle: Date.now() };
+    saveSession(session);
+    if (turn.recovery !== 'missing') {
+      if (turn.end === 'failed') {
+        broadcast('session.execution.failed', { sessionID, error: { type: 'provider', message: turn.error ?? 'boom', status: turn.status } }, true);
+      } else {
+        broadcast('session.execution.succeeded', { sessionID }, true);
+        if (turn.recovery === 'replayed') broadcast('session.execution.failed', { sessionID, error: { message: 'old failure' } }, true, seq - 1);
+      }
+    }
   }
   active.delete(sessionID);
 }
@@ -266,8 +290,11 @@ const server = http.createServer(async (req, res) => {
     case 'GET /api/session/:id': {
       const session = loadSessions()[sessionID!];
       if (!session) return send(res, 404, { _tag: 'SessionNotFoundError', sessionID, message: `Session not found: ${sessionID}` });
-      return send(res, 200, { data: { id: session.id, agent: session.agent, model: session.model } });
+      const { id, agent, model, outcome = 'succeeded', time = { idle: 1 } } = session;
+      return send(res, 200, { data: { id, agent, model, outcome, time } });
     }
+    case 'GET /api/session/:id/message':
+      return send(res, 200, { data: scenario.turn.messageTail ?? [] });
     case 'PATCH /api/session/:id': {
       const session = loadSessions()[sessionID!];
       if (!session) return send(res, 404, { _tag: 'SessionNotFoundError', sessionID, message: 'not found' });
@@ -286,6 +313,11 @@ const server = http.createServer(async (req, res) => {
       if (scenario.instructions === 'missing') return send(res, 404, { _tag: 'NotFound', message: 'no route' });
       return send(res, 204);
     case 'POST /api/session/:id/prompt': {
+      if (scenario.turn.recovery === 'rejected') {
+        await runTurn(sessionID!, scenario.turn);
+        await delay(350);
+        return send(res, 409, { _tag: 'Conflict', message: 'prompt not accepted' });
+      }
       const delivery = payload.delivery ?? 'steer';
       send(res, 200, { data: { id: id('msg'), sessionID, type: 'user', payload: { text: payload.text }, delivery } });
       if (active.has(sessionID!)) return; // 插话：并入进行中的执行。
@@ -301,6 +333,11 @@ const server = http.createServer(async (req, res) => {
     }
     case 'GET /api/session/active':
       activeCalls++;
+      if (activeCalls === 1 && scenario.restartDuringActiveRead) {
+        void runTurn(Object.keys(loadSessions())[0]!, { delayMs: 200, reply: 'second execution' });
+        await delay(50);
+        return send(res, 200, { data: {} });
+      }
       if (activeCalls <= (scenario.activeErrors ?? 0)) return send(res, 500, { _tag: 'UnknownError', message: 'status unavailable' });
       return send(res, 200, { data: Object.fromEntries([...active].map((s) => [s, { type: 'running' }])) });
     case `POST /api/session/:id/permission/${parts[4]}/reply`: {

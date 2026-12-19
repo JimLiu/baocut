@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JobRecord, JobWarning } from '@baocut/protocol';
 import {
   MANIFEST_FILE,
-  MUSIC_BUNDLES,
+  YUE2_3B_Q8 as YUE,
+  ACE_MUSIC_V1_FLASH_Q8 as ACE,
   ModelCatalog,
   ProviderFailure,
   localMusicModelInfo,
@@ -25,7 +26,6 @@ import { LOCAL_MUSIC_DEMAND, localMusicResources } from './resource-profiles.ts'
  * 引擎是假的（一个按同样命令行写 WAV 的脚本），真实的推理不在这里。
  */
 
-const YUE = MUSIC_BUNDLES[0]!;
 const GiB = 1024 * 1024 * 1024;
 
 /** 假引擎：读 `--out-dir` / `--out` 写一段正弦 WAV，时长取 `semantic_max_tokens / 25`（撞上限）或环境变量给的秒数；按环境变量失败或挂起。 */
@@ -188,7 +188,22 @@ describe('本地音乐生成', () => {
       expect(args).toContain('seed=11');
       expect(args).toContain('semantic_max_tokens=100');
       expect(args).toContain(`yue2.model_gguf=${YUE.music!.files.model}`);
-      expect(args).not.toContain('--backend');
+      expect(args.slice(-2)).toEqual(['--backend', 'best']);
+    });
+
+    it('passes the ACE Music GGUF to the engine and treats a full-length self test as a normal completion', async () => {
+      const repo = await installRepo(path.join(dir, 'models'), ACE.components.music, [ACE.music.files.model]);
+      const { s, warnings } = sink();
+      env.FAKE_SECONDS = '8';
+      const attempt = await provider.generateMusic(
+        run({ modelId: ACE.bundleId, parameters: musicSelfTestParameters() }), s, new AbortController().signal, { steps: 4 },
+      );
+      expect(attempt.outcome).toBe('completed');
+      const args: string[] = JSON.parse(await fs.readFile(path.join(dir, 'staging', 'args.json'), 'utf8'));
+      expect(args[args.indexOf('--model') + 1]).toBe(path.join(repo, ACE.music.files.model));
+      expect(args).toEqual(expect.arrayContaining(['ace_music', 'duration_sec=8', 'num_inference_steps=4', 'generate_score=false']));
+      expect(args).not.toContain('--lyrics');
+      expect(warnings).toEqual([]);
     });
 
     it('没撞上限不记截断警告；自检的少步数进命令行；引擎自己改了输出名时退回 staging 里的 WAV', async () => {

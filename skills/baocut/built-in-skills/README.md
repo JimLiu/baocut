@@ -31,7 +31,7 @@ BaoCut 随应用分发的内置 Agent skill，也叫 craft（做法）：一件�
 | [`character-animation`](character-animation/SKILL.md) | 角色动画 | 把生成的场景与角色抠成可动的部件，用代码绑定按旁白的字演成动画，附绑定库（`rig-kit/`）、抠图与检查脚本；风格与讲法每期自己定 |
 | [`virtual-host`](virtual-host/SKILL.md) | 虚拟主播 | 用内置的原创主播（按性别、年龄、适合的片子挑），或生成一个卡通主播拆成分层的角色包；按读音与音量算出动作轨，自动对口型、眨眼、点头转头、换表情；放上时间线是一个角色贴纸，预览与导出直接画。附内置主播表、头发遮罩、角色包打包与动作轨脚本 |
 | [`production-scripts`](production-scripts/SKILL.md) | 制作脚本 | 有命令行环境时按段配旁白、对齐、打包代码画面、摆上时间线、建字幕、叠实拍、量画面占比的现成脚本，附代码场景的绘图起点（`scene-kit/`）；它是一条省事的路，不规定片子的形态 |
-| [`motion-graphics`](motion-graphics/SKILL.md) | 动效图形 | 用自包含 HTML 定制音频视频的背景与标题，或做下横栏、关键词、大数字、标注与品牌贴片，导入后放上时间线 |
+| [`motion-graphics`](motion-graphics/SKILL.md) | 动效图形 | 用 HTML 制作背景、标题、下横栏和品牌贴片，保存动效模板，跨视频复用或按歌单批量放歌曲卡片 |
 
 幻灯片、文档、设计稿这类作品不在这里：由 Open Artifact 的 `artifacts` skill 负责，Runtime 把它写进 skill 的集成目录，见[作品设计](../../../docs/design/artifacts/artifacts-design.md#6-skill-与-artifacts-命令)。
 

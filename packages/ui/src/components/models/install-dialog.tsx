@@ -7,7 +7,9 @@ import { CHECK_LABEL } from '../../model/model-check-copy.ts';
 import { installFolderView, installPlanView, problemText, rpcProblem } from '../../model/models-install.ts';
 import { licenseFlag } from '../../model/models-added.ts';
 import { M as ADDED } from '../../model/models-added-copy.ts';
+import { isAceMusic } from '../../model/tools-music.ts';
 import { licenseBrief } from '../../model/models-tts-local.ts';
+import { ModelLicenseLink } from './model-license-link.tsx';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useSetting } from '../../state/settings-store.ts';
 import { useShell } from '../../state/shell-store.ts';
@@ -235,8 +237,8 @@ export function InstallDialog({
                             {TTS.licenseTitle} · {name}
                           </p>
                           <p className={text}>{licenseBrief(restricted)}</p>
-                          <p className={fine}>{restricted.url}</p>
-                          <p className={text}>{restricted.commercialUse === null ? ADDED.licenseCheckUse : licenseUse}</p>
+                          <p className={fine}><ModelLicenseLink license={restricted} /></p>
+                          {isAceMusic(null, bundleId) ? null : <p className={text}>{restricted.commercialUse === null ? ADDED.licenseCheckUse : licenseUse}</p>}
                         </div>
                       ) : null}
                     </>

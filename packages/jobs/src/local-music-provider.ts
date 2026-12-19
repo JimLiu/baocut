@@ -138,7 +138,7 @@ export class LocalMusicProvider implements GenerationProvider {
     if (output === null) throw new ProviderFailure('protocol', L.musicNoOutput(), { tail: exit.tail });
     const bytes = await fs.readFile(output);
     const wav = inspectWav(bytes);
-    if (wav.ok && wav.wav.durationSec >= parameters.maxDurationSec * TRUNCATED_RATIO) {
+    if (plan.semanticMaxTokens !== null && wav.ok && wav.wav.durationSec >= parameters.maxDurationSec * TRUNCATED_RATIO) {
       sink.warning?.(jobWarning('output-truncated', L.musicTruncated({ seconds: parameters.maxDurationSec })));
     }
     sink.progress(1, 1);

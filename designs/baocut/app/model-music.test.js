@@ -2,6 +2,36 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./model-music.js');
 
+test('ACE Music uses seconds and a direct or full score, including added precisions', () => {
+  for (const id of ['ace-music-v1-flash', 'audiocpp:ace_music_v1_flash_f16', 'audiocpp:ace_music_v1_flash_q4_0']) {
+    const f = {...M.blank(id), style: 'piano', targetDurationSec: 600};
+    assert.equal(M.validate(f), null);
+    assert.equal(M.validate({...f, style: '𐐀'.repeat(1024)}), null);
+    assert.match(M.validate({...f, style: 'a'.repeat(1025)}), /1024/);
+    assert.match(M.validate({...f, mode: 'song', lyrics: 'a'.repeat(3052)}), /3051/);
+    assert.deepEqual(M.plannings(id).map((p) => p.k), ['full', 'off']);
+    assert.deepEqual(M.request(f), {mode: 'instrumental', style: 'piano', targetDurationSec: 600, maxDurationSec: 600, planning: 'off', model: id});
+    assert.equal(M.truncated(600, f), false);
+    assert.equal(M.validate(M.quickForm({style: 'lofi', mode: 'song'}, id)), null);
+    const old = {...M.blank('yue2-3b'), targetDurationSec: 300};
+    const ace = {...old, ...M.switchModel(old, id, 451)};
+    assert.equal(ace.targetDurationSec, 455);
+    assert.equal(M.soundtrackFor(451, M.limitOf(id)).loop, false);
+    assert.equal(M.switchModel(ace, 'yue2-3b', 451).targetDurationSec, 300);
+    assert.equal(M.soundtrackFor(720, M.limitOf(id)).targetDurationSec, 600);
+  }
+});
+
+test('only an installed YuE2 without its adapter warns in instrumental mode', () => {
+  const m = {id: 'yue2-3b', uses: ['yue2-instrumental']};
+  const old = {[m.id]: true};
+  assert.ok(M.adapterWarning(m, 'instrumental', old));
+  assert.equal(M.adapterWarning(m, 'song', old), null);
+  assert.equal(M.adapterWarning(m, 'instrumental', {...old, 'yue2-instrumental': true}), null);
+  assert.equal(M.adapterWarning(m, 'instrumental', {}), null);
+  assert.equal(M.adapterWarning({id: 'ace-music-v1-flash', uses: []}, 'instrumental', {'ace-music-v1-flash': true}), null);
+});
+
 test('表单字段与 Runtime 的 GenerateMusicRequest 同名；提交体按模式带歌词、按需带种子', () => {
   const f = Object.assign(M.blank('yue2-3b'), {style: ' calm piano ', targetDurationSec: 30});
   assert.deepEqual(Object.keys(M.blank()), ['mode', 'style', 'lyrics', 'targetDurationSec', 'maxDurationSec', 'planning', 'seed', 'model']);

@@ -311,7 +311,7 @@ export const ru: InspectorMessages = {
   lead: "Раньше",
   lag: "Позже",
   punctuation: "Пунктуация",
-  punctToSpace: "Заменять запятые и точки пробелами",
+  punctToSpace: "Заменять запятые, точки и точки с запятой пробелами",
   panelSeam: "Размещать на стыке панелей",
   content: 'Содержимое',
   contentWrite: 'Свой текст',

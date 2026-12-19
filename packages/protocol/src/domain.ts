@@ -422,6 +422,11 @@ export type TimelineItem =
       title: string;
       detail: string | null;
       output: string;
+      /**
+       * 这一份里没有带输出，`output` 为空，这里是它的字符数（`SNAPSHOT_OUTPUT_LIMIT`）；完整的用 `conversations.getItem` 取。
+       * 只出现在送给客户端的快照、翻页与补发里，会话记录里没有。
+       */
+      outputOmitted?: number;
       status: ToolCallStatus;
       exitCode: number | null;
       durationMs: number | null;
@@ -474,6 +479,8 @@ export type TimelineItem =
       autonomy?: { mode: AgentMode; source: AutonomySource };
       /** 可恢复的失败原因，界面据此给出「去登录」「换个模型重发」这类出路。 */
       errorCode?: AgentErrorCode | null;
+      /** 驱动原生失败代码，只用于诊断。 */
+      providerErrorCode?: string;
       /** 任务合同的当前修订（架构设计 §3.2）。旧记录没有，读入时补上默认合同。历史修订经 `tasks.getContract` 查。 */
       contract?: TaskContract;
       /** 智能体的待办清单（架构设计 §11.3），最新的一份。智能体没列过、或清空了时没有。任务结束后留着，界面只在进行中显示。 */

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { finished } from 'node:stream/promises';
 import { test } from 'node:test';
 import { createPackage } from '@electron/asar';
 import { parseManifest, releaseManifest } from '../src/main/app-update-rules.ts';
@@ -36,7 +37,9 @@ async function fakeApp(dir, platform) {
   write(path.join(code, 'out/preload/index.js'), 'preload');
   write(path.join(code, 'node_modules/ws/package.json'), '{"name":"ws"}');
   write(path.join(code, 'package.json'), JSON.stringify({ name: 'baocut', version: '3.17.0', baocutBuild: 93, baocutSourceCommit: COMMIT, baocutVariant: 'cpu' }));
-  await createPackage(code, path.join(resources, 'app.asar'));
+  // createPackage returns the output stream after end(), before all bytes have reached disk.
+  const archive = await createPackage(code, path.join(resources, 'app.asar'));
+  await finished(archive);
   return app;
 }
 

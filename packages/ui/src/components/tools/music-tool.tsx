@@ -7,11 +7,13 @@ import { modelReason, saveTarget, withSaveDir } from '../../model/tool-frame.ts'
 import { findOption, initialModelKey } from '../../model/tools-models.ts';
 import {
   DURATION,
+  isAceMusic,
   maxOf,
   maxSecOf,
   modeDesc,
   modeLabel,
   modesOf,
+  musicAdapterWarning,
   musicAgainDraft,
   musicHeaderChip,
   musicModelLine,
@@ -38,6 +40,8 @@ import { useShell } from '../../state/shell-store.ts';
 import { useTools } from '../../state/tools-store.ts';
 import { useNow } from '../use-now.ts';
 import { MusicIcon } from '../music-icon.tsx';
+import { ModelLicenseLink } from '../models/model-license-link.tsx';
+import { AceMusicCredit } from '../ace-music-credit.tsx';
 import { MUSIC_LOCAL_COPY } from '../models/music-local-copy.ts';
 import { EmptyCard, PageStatus } from '../models/model-parts.tsx';
 import { LocalDownloadGate } from './local-model-gate.tsx';
@@ -91,6 +95,7 @@ const card = style({
   minWidth: 0,
 });
 const cardTitle = style({ font: 'ui', fontWeight: 'bold', color: 'gray-900' });
+const warning = style({ font: 'ui-sm', color: 'orange-1000', overflowWrap: 'anywhere' });
 
 type Soundtrack = NonNullable<ToolPreset['soundtrack']>;
 
@@ -117,6 +122,8 @@ export function MusicTool() {
   const option = findOption(options, initialModelKey(options, draft.model, view?.generateMusic.effective ?? null));
   const info = option?.info ?? null;
   const limit = maxSecOf(info);
+  const ace = isAceMusic(info);
+  const license = info?.local?.license;
 
   usePreset('generate-music', (_entryId, preset) => {
     if (!preset.soundtrack) return;
@@ -170,6 +177,7 @@ export function MusicTool() {
 
   const bar = (
     <>
+      {ace ? <AceMusicCredit /> : null}
       <BarStatus text={status.text} bad={status.bad} />
       <Button variant="accent" isDisabled={!option?.usable} isPending={submitting} onPress={generate}>
         <MusicIcon />
@@ -191,7 +199,8 @@ export function MusicTool() {
   const plannings = planningsOf(info);
   const planning = planningFor(draft, info);
   const max = maxOf(draft, limit);
-  const modelName = (job: JobRecord) => options.find((o) => o.providerId === job.providerId && o.modelId === job.modelId)?.label ?? job.modelId;
+  const adapterWarning = option?.usable ? musicAdapterWarning(mode, bundles.find((b) => b.bundleId === option.modelId)) : null;
+  const followVideo = soundtrack && draft.targetDurationSec === soundtrackFor(soundtrack.videoSec, limit).targetDurationSec;
 
   const main = (
     <>
@@ -215,7 +224,11 @@ export function MusicTool() {
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        <span className={detail}>{modeDesc(mode)}</span>
+        {adapterWarning ? (
+          <div className={warning} role="note">
+            {adapterWarning}{' '}<SectionLink onPress={toSettings}>{COPY.manage}</SectionLink>
+          </div>
+        ) : <span className={detail}>{modeDesc(mode)}</span>}
       </Section>
 
       <Section title={COPY.style} aside={<span className={detail}>{COPY.styleAside}</span>}>
@@ -236,7 +249,7 @@ export function MusicTool() {
         </Section>
       ) : null}
 
-      <Section title={COPY.duration} aside={<span className={detail}>{etaText(draft.targetDurationSec, { planning })}</span>}>
+      <Section title={COPY.duration} aside={ace ? null : <span className={detail}>{etaText(draft.targetDurationSec, { planning })}</span>}>
         <Row label={COPY.target}>
           <Slider
             aria-label={COPY.target}
@@ -251,22 +264,24 @@ export function MusicTool() {
             onChange={(sec) => patch(setTarget(draft, sec))}
           />
         </Row>
-        <Row label={COPY.limit}>
-          <Slider
-            aria-label={COPY.limit}
-            labelPosition="side"
-            size="S"
-            formatOptions={SECONDS}
-            styles={slider}
-            minValue={Math.min(draft.targetDurationSec, limit)}
-            maxValue={limit}
-            step={1}
-            value={max}
-            onChange={(sec) => patch({ maxDurationSec: sec })}
-          />
-          {draft.maxDurationSec !== null ? <SectionLink onPress={() => patch({ maxDurationSec: null })}>{COPY.followTarget}</SectionLink> : null}
-        </Row>
-        <span className={detail}>{COPY.durationNote(tokens(max), TOKENS_PER_SEC)}</span>
+        {!ace ? (
+          <Row label={COPY.limit}>
+            <Slider
+              aria-label={COPY.limit}
+              labelPosition="side"
+              size="S"
+              formatOptions={SECONDS}
+              styles={slider}
+              minValue={Math.min(draft.targetDurationSec, limit)}
+              maxValue={limit}
+              step={1}
+              value={max}
+              onChange={(sec) => patch({ maxDurationSec: sec })}
+            />
+            {draft.maxDurationSec !== null ? <SectionLink onPress={() => patch({ maxDurationSec: null })}>{COPY.followTarget}</SectionLink> : null}
+          </Row>
+        ) : null}
+        <span className={detail}>{ace ? COPY.targetNote : COPY.durationNote(tokens(max), TOKENS_PER_SEC)}</span>
       </Section>
 
       <Section title={COPY.planning}>
@@ -286,9 +301,14 @@ export function MusicTool() {
         onSettings={toSettings}
         options={options}
         selected={option}
-        onSelect={(o) => patch(switchMusicModel(draft, o))}
+        onSelect={(o) => patch(switchMusicModel(draft, o, followVideo ? soundtrack.videoSec : undefined))}
         factsOf={(o) => musicModelLine(o.info)}
         localGate={!!gateBundle}>
+        {license ? (
+          <span className={detail}>
+            <ModelLicenseLink license={license} label={license.name} /> · {license.summary}
+          </span>
+        ) : null}
         {gateBundle && option ? (
           <LocalDownloadGate
             bundle={gateBundle}
@@ -334,7 +354,10 @@ export function MusicTool() {
       {!records.ready ? (
         <PageStatus>{GALLERY_COPY.loading}</PageStatus>
       ) : list.length ? (
-        list.map((job) => <MusicRecord key={job.jobId} job={job} all={records.all} modelName={modelName(job)} now={now} onReuse={reuse} />)
+        list.map((job) => (
+          <MusicRecord key={job.jobId} job={job} all={records.all} now={now} onReuse={reuse}
+            option={options.find((o) => o.providerId === job.providerId && o.modelId === job.modelId)} />
+        ))
       ) : (
         <EmptyCard icon={<MusicIcon />} title={COPY.empty} body={COPY.emptyBody} />
       )}

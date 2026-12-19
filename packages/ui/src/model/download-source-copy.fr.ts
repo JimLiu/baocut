@@ -7,7 +7,7 @@ export const fr: DownloadSourceMessages = {
   kindTools: "Outils et environnements d’exécution",
   kindModelsDesc: "Les poids des modèles et la plupart des composants sont téléchargés d’ici. Un miroir doit servir les fichiers aux mêmes chemins que Hugging Face.",
   kindToolsDesc:
-    "Outils externes comme yt-dlp, ainsi que les fichiers publiés sur les pages de versions GitHub, comme l’environnement d’exécution LiteRT-LM et le moteur audio.cpp. Un miroir sert les fichiers à <base>/<name>/<version>/<file>.",
+    "Outils externes comme yt-dlp, ainsi que les fichiers publiés sur les pages de versions GitHub, comme l’environnement d’exécution LiteRT-LM. Un miroir sert les fichiers à <base>/<name>/<version>/<file>.",
   isDefault: "Par défaut",
   msHint: "Souvent plus rapide en Chine continentale",
   ghHint: "Pages de versions officielles",
@@ -17,7 +17,7 @@ export const fr: DownloadSourceMessages = {
   ghDesc: "Télécharger depuis la page de versions GitHub officielle de chaque projet.",
   modelsMirrorDesc: (base: string) => `Télécharger depuis le miroir ${base}.`,
   toolsMirrorDesc: (base: string) => `Télécharger depuis le miroir ${base}.`,
-  msNote: "Les quelques fichiers absents de ModelScope (whisper.cpp) viennent toujours de Hugging Face. Chaque fichier est vérifié avec sa somme de contrôle intégrée.",
+  msNote: "Les versions requises de whisper.cpp et d’ACE Music proviennent toujours de Hugging Face. Chaque fichier est vérifié avec sa somme de contrôle intégrée.",
   envNote: (name: string) => `Si la variable d’environnement ${name} est définie, c’est elle qui est utilisée.`,
   webNote: "Un navigateur ne peut pas changer les sources de téléchargement. Réglez-les dans l’app de bureau BaoCut.",
   lead:

@@ -143,6 +143,10 @@ export const TOOL_RISK: Readonly<Record<string, RiskLevel>> = {
   assets_prune: 'edit',
   // 采用来源章节：dryRun 时只读；否则编译成一个 setChapters，一笔可撤销的修改，同级。
   chapters_adopt: 'edit',
+  // 模板保存在工作目录外的 Runtime Home，取用时只在工作目录内新建副本。
+  elements_list: 'read',
+  elements_save: 'high',
+  elements_copy: 'edit',
   // 导入代码画面（架构设计 §8）：验证、烘焙后编译成导入素材与放置片段两笔可撤销的修改，与 assets_import 同级。
   compositions_import: 'edit',
   // 补烘代码画面（代码包规范 §7.5）：不改时间线的安排，只给已有的实例写进替身（每段两笔），与 compositions_import 同级。
@@ -424,7 +428,8 @@ export interface ToolScope<A extends ToolAccess = ToolAccess> {
    */
   adoptCreatedVideo?(access: A, videoId: Id): void | Promise<void>;
   /**
-   * 写文件的目录：`artifacts_save` 的目标，`videos_frames` 在它下面的 `.baocut-out/frames/` 里写帧，`videos_import_package` 的
+   * 写文件的目录：`artifacts_save` 的目标、`elements_save` 的来源与 `elements_copy` 的目标。
+   * `videos_frames` 在它下面的 `.baocut-out/frames/` 里写帧，`videos_import_package` 的
    * 相对路径也按它解析。给了 `opened` 时是为这个视频写（对外服务只在这时提供：视频所属项目的 `exports/`）。
    */
   saveRoot(access: A, opened?: VideoOpenResult): string;

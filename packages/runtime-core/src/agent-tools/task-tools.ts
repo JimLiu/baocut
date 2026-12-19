@@ -31,7 +31,9 @@ const schemas = {
   tasks_record_check: z.strictObject({
     checkId: z.string().min(1).max(200).describe('合同 acceptanceChecks 里的 checkId'),
     outcome: z.enum(['passed', 'failed', 'skipped']).describe('结果：passed（通过）、failed（不通过）或 skipped（跳过）'),
-    note: z.string().max(2000).optional().describe('可选。依据或说明，给用户看'),
+    blockedBy: z.enum(['user', 'permission', 'configuration', 'budget']).optional()
+      .describe('For a failed check only. Specify user, permission, configuration or budget and explain what must change in note. Never use for partial progress or a pending job.'),
+    note: z.string().max(2000).optional().describe('Evidence or an explanation for the user. Required for skipped checks or blockedBy.'),
   }),
 };
 
@@ -113,7 +115,14 @@ export class TaskTools implements ToolSet {
     const taskId = this.#task(this.#scope.authorize(principal, false));
     const view = this.#harness.getContract(taskId, args.revision);
     const { results } = this.#harness.listChecks(taskId);
-    return { ...view, checkResults: results };
+    const previous = this.#harness.previousUnfinishedChecks(taskId);
+    return {
+      ...view, checkResults: results,
+      ...(previous.length ? {
+        previousUnfinishedChecks: previous,
+        next: 'Only if the user asks to resume that work, restore the applicable required checks with tasks_update_contract before continuing. Otherwise ignore previousUnfinishedChecks.',
+      } : {}),
+    };
   }
 
   #update(args: UpdateArgs, principal: ToolPrincipal) {
@@ -127,8 +136,14 @@ export class TaskTools implements ToolSet {
 
   #record(args: CheckArgs, principal: ToolPrincipal) {
     const taskId = this.#task(this.#scope.authorize(principal, false));
+    if (args.outcome === 'skipped' && !args.note?.trim()) {
+      throw new ToolError('INVALID_ARGUMENTS', 'Explain why the check no longer applies in note.');
+    }
+    if (args.blockedBy && (args.outcome !== 'failed' || !args.note?.trim())) {
+      throw new ToolError('INVALID_ARGUMENTS', 'blockedBy requires a failed check and a note describing the blocker.');
+    }
     const { result } = this.#harness.recordCheck(
-      { taskId, checkId: args.checkId, outcome: args.outcome, ...(args.note !== undefined ? { note: args.note } : {}) },
+      { taskId, checkId: args.checkId, outcome: args.outcome, blockedBy: args.blockedBy, ...(args.note !== undefined ? { note: args.note } : {}) },
       'agent',
     );
     return { result };

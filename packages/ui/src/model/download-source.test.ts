@@ -177,6 +177,7 @@ describe('copy', () => {
       expect(models.list[0]!.hint).toContain('huggingface.co');
       expect(models.list[1]!.hint).toContain('modelscope.cn');
       expect(sourceNotes('models', models.active)[0]).toMatch(/whisper\.cpp/);
+      expect(sourceNotes('models', models.active)[0]).toContain('ACE Music');
       expect(sourceNotes('models', models.active).at(-1)).toContain('BAOCUT_MODELS_ENDPOINT');
       expect(sourceNotes('tools', sourceState('tools', null, []).active).at(-1)).toContain('BAOCUT_TOOLS_ENDPOINT');
     }

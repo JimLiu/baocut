@@ -89,6 +89,13 @@ export {
   classifyVolcengineSpeech,
   parseSpeechStream,
 } from './volcengine/volcengine-speech.ts';
+export {
+  SEED_TTS_3_DEFAULT_BASE_URL,
+  SEED_TTS_3_MODEL_ID,
+  classifySeedTts3,
+  parseSeedTts3Stream,
+  seedTts3Language,
+} from './volcengine/seed-tts-3.ts';
 export { AgentProviderSource, type AgentDrivers, type AgentSourceOptions } from './agent/agent-source.ts';
 export { AgentImageGenerator, type AgentImageGeneratorOptions, type AgentReadiness } from './agent/agent-image-generator.ts';
 export { AgentTextGenerator, type AgentTextGeneratorOptions } from './agent/agent-text-generator.ts';

@@ -7,7 +7,7 @@ export const pl: DownloadSourceMessages = {
   kindTools: "Narzędzia i środowiska uruchomieniowe",
   kindModelsDesc: "Stąd pobierane są wagi modeli i większość komponentów. Serwer lustrzany musi udostępniać pliki pod tymi samymi ścieżkami co Hugging Face.",
   kindToolsDesc:
-    "Zewnętrzne narzędzia, takie jak yt-dlp, oraz pliki publikowane na stronach wydań w GitHub, takie jak środowisko uruchomieniowe LiteRT-LM i silnik audio.cpp. Serwer lustrzany udostępnia pliki pod <base>/<name>/<version>/<file>.",
+    "Zewnętrzne narzędzia, takie jak yt-dlp, oraz pliki publikowane na stronach wydań w GitHub, takie jak środowisko uruchomieniowe LiteRT-LM. Serwer lustrzany udostępnia pliki pod <base>/<name>/<version>/<file>.",
   isDefault: "Domyślne",
   msHint: "Zwykle szybsze w Chinach kontynentalnych",
   ghHint: "Oficjalne strony wydań",
@@ -17,7 +17,7 @@ export const pl: DownloadSourceMessages = {
   ghDesc: "Pobieraj z oficjalnej strony wydań każdego projektu w GitHub.",
   modelsMirrorDesc: (base: string) => `Pobieraj z serwera lustrzanego ${base}.`,
   toolsMirrorDesc: (base: string) => `Pobieraj z serwera lustrzanego ${base}.`,
-  msNote: "Nieliczne pliki, których nie ma w ModelScope (whisper.cpp), nadal pochodzą z Hugging Face. Każdy plik jest sprawdzany wbudowaną sumą kontrolną.",
+  msNote: "Wymagane wersje whisper.cpp i ACE Music są nadal pobierane z Hugging Face. Każdy plik jest sprawdzany przy użyciu wbudowanej sumy kontrolnej.",
   envNote: (name: string) => `Jeśli ustawiono zmienną środowiskową ${name}, używana jest ona.`,
   webNote: "W przeglądarce nie można zmienić źródeł pobierania. Ustaw je w aplikacji BaoCut na komputer.",
   lead:

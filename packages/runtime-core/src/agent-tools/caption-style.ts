@@ -166,7 +166,7 @@ export const captionStylePatch = z
     punct: z
       .boolean()
       .optional()
-      .describe('true（缺省）时逗号、句号在画面上换成空格；false 照原文画标点。只影响画面，转写与导出的字幕文件不变'),
+      .describe('true（缺省）时逗号、句号、分号在画面上换成空格；false 照原文画标点。只影响画面，转写与导出的字幕文件不变。换成空格是缺省样式而不是错误，只在用户要求时写'),
     textOutline: textOutline.optional(),
     dropShadow: dropShadow.optional(),
     background: background.optional(),

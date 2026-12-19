@@ -125,7 +125,7 @@ const SENTENCE_ABBREV = new Set([
   'rep', 'col', 'lt', 'sgt', 'capt', 'vs', 'etc', 'inc', 'ltd', 'corp', 'dept', 'vol', 'fig',
 ]);
 
-/** 句末：至多跳过一个右引号或括号后是终止标点；`.` 的词干里另有 `.` 或词干是缩写时不算。 */
+/** 句末（atomize.rs `sentence_end`）：至多跳过一个右引号或括号后是终止标点；`.` 的词干是缩写时不算，词干里另有 `.` 时看 [`dottedStemEnds`]。 */
 function sentenceEnd(token: string): boolean {
   const chars = [...token];
   let index = chars.length;
@@ -135,11 +135,25 @@ function sentenceEnd(token: string): boolean {
   if (!TERMINAL.has(last)) return false;
   if (last === '.') {
     const stem = chars.slice(0, index - 1).join('');
-    if (stem.includes('.')) return false;
+    if (stem.includes('.')) return dottedStemEnds(stem);
     const bare = stem.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase();
     if (SENTENCE_ABBREV.has(bare)) return false;
   }
   return true;
+}
+
+/**
+ * 词干里有 `.` 时，它后面的 `.` 是不是句末（atomize.rs `dotted_stem_ends`）：去掉两端的符号（`$3.50`、`(v5.2`）后按
+ * `.` 分段，每段都是字母或数字、最后一段是数字或至少两个字符才算（`5.2.`、`claude.ai.`、`CLAUDE.md.`）。`U.S`、`e.g`、
+ * `a.m` 最后一段只有一个字母，是缩写；`so..`（省略号）以点收尾，都不算。
+ */
+function dottedStemEnds(stem: string): boolean {
+  if (stem.endsWith('.')) return false;
+  const core = stem.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const pieces = core.split('.');
+  if (pieces.length < 2 || pieces.some((piece) => !/^[\p{L}\p{N}]+$/u.test(piece))) return false;
+  const last = pieces[pieces.length - 1]!;
+  return /^[0-9]+$/.test(last) || [...last].length >= 2;
 }
 
 /** 从句标点：至多跳过一个右引号或括号后的尾标点；不是时返回 null。 */

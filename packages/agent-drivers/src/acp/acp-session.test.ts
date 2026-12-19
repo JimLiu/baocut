@@ -321,6 +321,74 @@ describe('AcpSession（假 ACP 智能体）', () => {
     expect(fake.permissionAnswers().at(-1)).toEqual({ outcome: 'cancelled' });
   });
 
+  it('表单征询（agy 的 ask_question）：声明 elicitation.form，转成提问，完全访问下也等用户；回答换回表单内容，跳过答 decline', async () => {
+    driver = new AcpDriver('antigravity', silentLogger, { locate: fake.locate });
+    const schema = {
+      type: 'object',
+      properties: {
+        q1: { type: 'string', title: 'Pick a color:', oneOf: [{ const: '1', title: 'Red' }, { const: '2', title: 'Blue' }] },
+        q1_other: { type: 'string', title: 'Other', description: 'Optional free-form answer to: Pick a color:' },
+      },
+    };
+    const s = await start({ turn: { form: { schema }, reply: 'ok' } });
+    expect(fake.requests('initialize').at(-1)!.params.clientCapabilities).toMatchObject({ elicitation: { form: {} } });
+
+    const t1 = await s.session.startTurn({ text: 'ask me' }, settings('fullAccess'));
+    const first = await s.approval();
+    expect(first.request).toEqual({
+      kind: 'question',
+      questions: [
+        {
+          id: 'q1',
+          header: '',
+          question: 'Pick a color:',
+          options: [
+            { label: 'Red', description: null },
+            { label: 'Blue', description: null },
+          ],
+          multiSelect: false,
+          allowOther: true,
+        },
+      ],
+      reason: null,
+      rule: null,
+    });
+    await s.session.respondToApproval(first.approvalId, { decision: 'accept', answers: { q1: ['Blue'] } });
+    expect((await s.completed(t1.turnId)).outcome).toBe('completed');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'accept', content: { q1: '2' } });
+    const asked = s.events.find((e) => e.type === 'item.completed' && e.item.kind === 'tool-call');
+    expect(asked).toMatchObject({ item: { status: 'completed' } });
+
+    const t2 = await s.session.startTurn({ text: 'again' }, settings());
+    const second = await s.approval(2);
+    await s.session.respondToApproval(second.approvalId, { decision: 'accept', answers: { q1: ['Green'] } });
+    await s.completed(t2.turnId);
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'accept', content: { q1_other: 'Green' } });
+
+    const t3 = await s.session.startTurn({ text: 'once more' }, settings());
+    const third = await s.approval(3);
+    await s.session.respondToApproval(third.approvalId, { decision: 'decline' });
+    expect((await s.completed(t3.turnId)).outcome).toBe('completed');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'decline' });
+  });
+
+  it('表单征询：等回答时中断，以 cancel 作答、收起卡片，回合以 interrupted 结束；转不成提问的表单直接 decline', async () => {
+    const color = { type: 'string', title: 'Pick a color:', enum: ['Red', 'Blue'] };
+    const s = await start({ turn: { form: { schema: { type: 'object', properties: { q1: color } } }, reply: 'ok' } });
+    const t1 = await s.session.startTurn({ text: 'ask me' }, settings());
+    const asked = await s.approval();
+    await s.session.interrupt(t1.turnId);
+    expect((await s.completed(t1.turnId)).outcome).toBe('interrupted');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'cancel' });
+    expect(s.events).toContainEqual({ type: 'approval.resolved', approvalId: asked.approvalId });
+
+    const numbers = await start({ turn: { form: { schema: { type: 'object', properties: { n: { type: 'number' } } } }, reply: 'ok' } });
+    const t2 = await numbers.session.startTurn({ text: 'ask me' }, settings());
+    expect((await numbers.completed(t2.turnId)).outcome).toBe('completed');
+    expect(fake.elicitationAnswers().at(-1)).toEqual({ action: 'decline' });
+    expect(numbers.events.some((e) => e.type === 'approval.requested')).toBe(false);
+  });
+
   it('改文件成功：output 是由 diff 内容块生成的 unified diff（路径相对工作目录，新建的旧侧是 /dev/null）', async () => {
     const s = await start({
       turn: {
@@ -403,6 +471,39 @@ describe('AcpSession（假 ACP 智能体）', () => {
     await agy.completed(agyTurn.turnId);
   });
 
+  it('agy 1.5.31 的通用 MCP 调用（MCP Tool <工具>，种类 execute）：按输入里的服务名认，自己的直接放行并记成 MCP 步骤；别的服务按工具询问', async () => {
+    const mcpServers = { baocut: { url: 'http://127.0.0.1:9/mcp', headers: {} } };
+    const call = (server: string, tool: string, args: unknown) => ({
+      kind: 'execute',
+      title: `MCP Tool ${tool}`,
+      rawInput: { ServerName: server, ToolName: tool, Arguments: args },
+      output: 'PONG',
+    });
+    const own = await start({ turn: { tool: call('baocut', 'videos_list', { limit: 5 }), ask: 1, reply: 'ok' } }, { mcpServers });
+    const before = fake.permissionAnswers().length;
+    const { turnId } = await own.session.startTurn({ text: 'go' }, settings());
+    await own.completed(turnId);
+    expect(own.events.filter((e) => e.type === 'approval.requested')).toHaveLength(0);
+    expect(fake.permissionAnswers().slice(before)).toEqual([{ outcome: 'selected', optionId: 'allow' }]);
+    const step = own.events.find((e) => e.type === 'item.completed' && e.item.kind === 'tool-call');
+    expect(step).toMatchObject({ item: { tool: 'mcp', title: 'baocut.videos_list', detail: '{"limit":5}', output: 'PONG', status: 'completed' } });
+
+    // 别的服务：工具审批（不是一条「MCP Tool …」命令），服务名取输入；规则带服务名，不是第一个词「MCP」。
+    const other = await start({ turn: { tool: call('github', 'create_issue', { title: 'x' }), ask: 1, reply: 'ok' } }, { mcpServers });
+    const otherTurn = await other.session.startTurn({ text: 'go' }, settings());
+    const asked = await other.approval();
+    expect(asked.request).toEqual({
+      kind: 'tool',
+      tool: 'create_issue',
+      reason: '{"title":"x"}',
+      files: [],
+      server: 'github',
+      rule: 'mcp__github__create_issue',
+    });
+    await other.session.respondToApproval(asked.approvalId, { decision: 'accept' });
+    await other.completed(otherTurn.turnId);
+  });
+
   it('中断：session/cancel，回合以 interrupted 结束；没在跑的回合报 not-running', async () => {
     const s = await start({ turn: { hang: true } });
     const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
@@ -428,15 +529,17 @@ describe('AcpSession（假 ACP 智能体）', () => {
     }
   });
 
-  it('Antigravity：常驻服务（IsDaemon）与定时任务不留回合；别的 ACP 智能体也不延后', async () => {
-    const cases: Array<['antigravity' | 'gemini', unknown]> = [
+  it('Antigravity：常驻服务（IsDaemon）、定时任务与等回答的 ask_question 不留回合；别的 ACP 智能体也不延后', async () => {
+    const cases: Array<['antigravity' | 'gemini', unknown, string?]> = [
       ['antigravity', { CommandLine: 'npm run dev', IsDaemon: true }],
       ['antigravity', { CronExpression: '0 * * * *', Prompt: 'check' }],
+      // agy 没收到表单征询能力时：选项写成文字，工具留在 pending，答案在下一条消息里。
+      ['antigravity', { questions: [{ question: 'Pick a color:', options: ['Red', 'Blue'] }] }, 'Run ask_question'],
       ['gemini', { CommandLine: 'sleep 1' }],
     ];
-    for (const [id, rawInput] of cases) {
+    for (const [id, rawInput, title = 'bg'] of cases) {
       driver = new AcpDriver(id, silentLogger, { locate: fake.locate });
-      const s = await start({ turn: { reply: 'started', background: { title: 'bg', rawInput, afterMs: 3000, followUp: 'late' } } });
+      const s = await start({ turn: { reply: 'started', background: { title, rawInput, afterMs: 3000, followUp: 'late' } } });
       const started = Date.now();
       const { turnId } = await s.session.startTurn({ text: 'go' }, settings('fullAccess'));
       expect((await s.completed(turnId)).outcome).toBe('completed');

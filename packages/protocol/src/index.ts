@@ -14,6 +14,7 @@ export * from './exports.ts';
 export * from './library.ts';
 export * from './glossary-terms.ts';
 export * from './video-link.ts';
+export * from './session-link.ts';
 export * from './pipelines.ts';
 export * from './space.ts';
 export * from './semantic.ts';

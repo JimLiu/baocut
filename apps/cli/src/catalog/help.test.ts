@@ -31,7 +31,7 @@ describe('帮助', () => {
       if (commands.size > 1) expect(lines.some((line) => line.startsWith(`  ${noun} `)), noun).toBe(true);
       else expect(lines.some((line) => line.includes(`${noun} ${[...commands.keys()][0]}`)), noun).toBe(true);
     }
-    for (const line of lines.slice(2)) expect(displayWidth(line)).toBeLessThanOrEqual(120);
+    for (const line of lines) expect(displayWidth(line), line).toBeLessThanOrEqual(100);
     expect(text).toContain('help <command>');
     expect(text).toContain('spec [<name>]');
   });
@@ -42,7 +42,22 @@ describe('帮助', () => {
     setLocale(locale);
     const lines = renderMainHelp(snapshot.tools, adminBucket.entries).split('\n');
     expect(lines.length).toBeLessThanOrEqual(HELP_MAX_LINES);
-    for (const line of lines.slice(2)) expect(displayWidth(line), line).toBeLessThanOrEqual(100);
+    expect(lines[0]).toContain('baocut status');
+    expect(lines.find((line) => line.startsWith('  music '))).toContain('ACE Music https://acemusic.ai');
+    expect(renderCommandHelp(buildTree(snapshot.tools).verbs.get('music')!)).toContain('ACE Music https://acemusic.ai');
+    for (const line of lines) expect(displayWidth(line), line).toBeLessThanOrEqual(100);
+  });
+
+  it('pairs only adjacent short flows as needed, preserving summaries and aligning by display width', () => {
+    // 缩进和命令名列占 10 列，wide 超出半行一列，left 与 right 各占整整半行。
+    const flows = { first: 'Start', wide: 'x'.repeat(41), left: 'Ａ'.repeat(20), right: 'x'.repeat(40), next: 'Load', last: 'Save' };
+    const tools = Object.entries(flows).map(([name, description]) => ({ ...snapshot.tools[0]!, name, description }));
+    const roomy = renderMainHelp(tools, []).split('\n');
+    const entries = Array.from({ length: HELP_MAX_LINES + 1 - roomy.length }, (_, i) => ({ name: `admin${i}${'x'.repeat(50)}` }));
+    const compact = renderMainHelp(tools, entries).split('\n');
+    expect(compact).toHaveLength(HELP_MAX_LINES);
+    const [first, wide, left, right, next, last] = roomy.slice(2, 8);
+    expect(compact.slice(2, 7)).toEqual([first, wide, `${left}${right}`, next, last]);
   });
 
   it('名词组的动词一行排不下时整个略去、以 … 收尾，不折行；help <名词> 仍列全部', () => {

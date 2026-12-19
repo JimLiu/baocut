@@ -27,8 +27,7 @@ export const it: OnboardingMessages = {
     semantic:
       'Trova ciò che è stato detto e mostrato in base al significato: la usano la ricerca di Space, la scelta del materiale per argomento, l’abbinamento delle immagini e la memoria di traduzione. Una volta installata, i video esistenti vengono indicizzati in background.',
     image: 'Genera immagini da una frase, per copertine e illustrazioni.',
-    music:
-      'Genera musica di sottofondo e canzoni da uno stile o da un testo su questo computer, pronte da aggiungere alla traccia musicale di un video. La generazione è lenta: qualche minuto ogni 30 secondi.',
+    music: 'Genera musica di sottofondo e canzoni da uno stile o da un testo su questo computer, pronte da aggiungere alla traccia musicale di un video.',
   },
   where: {
     tts: {

@@ -198,6 +198,8 @@ CLI 不区分「人敲的」与「Agent 敲的」。要让 Agent 宿主的权限
 | `artifacts` | `save` | mutation | 把任务产物复制成文件（`cwd` 下的路径） |
 | `skills` | `list` / `read` | query | 内置与用户层 craft skill 的索引与正文（§8.3 的「现取」路径） |
 | `library` | `list` / `show` | query | 术语表、音色、品牌素材（只读） |
+| `elements` | `list` | query | 按名称或说明查找本机动效模板，仅会话与 CLI |
+| | `save` / `copy` | mutation | 保存工作目录里的模板或取一份工作副本。仅会话与 CLI，见[自定义元素设计 §4](../custom-elements/README.md#4-保存查找和复制) |
 | `hosts` | `list` / `show` | query | 内置主播：BaoCut 自带的原创卡通角色包（目录是 `@baocut/protocol` 的 `BUILTIN_HOSTS`，文件在 `stickers/hosts/`）。`list` 给画风、性别、看上去的年龄、外貌与缩略图路径（挑哪个按内置 skill `virtual-host` 的主播表：气质、适合的片子与配音建议）；`show` 把角色包备好在本机（打包的应用第一次用时从素材 CDN 取、按清单核对），返回绝对路径与一条现成的 `importAsset`，放进视频走 `edits_apply`。不改视频；只在工具桥与 CLI |
 
 **网上素材**：`assets_search { query, kind?, sources?, commercial?, creativeCommons?, limit?, preview? }` 只读，在 Wikimedia Commons、Internet Archive 的策展公有领域集合（Prelinger、NASA、FedFlix）与 YouTube 里检索视频、图片与音频，每条候选带许可（`license.class`）、一行署名（TASL）与 `downloadWith`；两处媒体库去掉禁止演绎与许可认不出的，`commercial` 时再去掉非商业的。YouTube 经 yt-dlp 检索，网站登录与 `download` 同一项设置（设置 › 视频下载，对外服务匿名），要登录或读不到 Cookie 时在 `errors` 里给 `LINK_LOGIN_REQUIRED` / `LINK_COOKIES_UNAVAILABLE` 与设置链接，`next` 要求提醒用户；许可多半没写，照常列出，用之前由用户决定。`preview` 时把缩略图拼成一张接触表。`assets_download { video? | outDir?, source, id, kind?, file?, maxHeight?, name?, place?, revision? }` 只收两处媒体库的结果：按 id 重新取许可与文件地址，只从它们的文件主机下载；Commons 的视频原文件高于 `maxHeight`（缺省 1080）或是导入不了的格式（Theora 的 `.ogv`、MPEG）时，换不超过上限高度的 WebM 转码，导入不了又没有转码时 `OPEN_MEDIA_UNSUPPORTED`；给 `video` 时编译成 `importAsset`（可加 `addItem`），许可与署名记进素材的 `provenance`（`origin: open-media`），`videos_inspect` 的素材 `credit` 读得回来；给 `outDir` 时只把文件存进那个目录（任意位置，相对路径按会话的工作目录或 CLI 的当前目录，不存在时建好；重名时编号，不覆盖），不碰视频，回执给 `path`、许可与署名，`place`、`revision` 不能同给，对外服务不收；YouTube 的结果用 `download`。
@@ -233,7 +235,7 @@ export --video V --kind subtitles --format srt --bilingual
 
 | 命令 | 做什么 |
 | --- | --- |
-| `baocut` / `baocut --help` | 一屏：按任务分组列出一级动词与名词组各一行摘要，末尾一行说 `help <命令>` 与 `spec` |
+| `baocut` / `baocut help` / `baocut --help` | 在一屏内列出流程、对象与本机管理命令，末尾给出 `help <命令>`、`spec` 等入口和常用旗标，见 [§5.7](#57-帮助的形态) |
 | `baocut help <命令> [<子命令>]` | 该命令的参数、效果、示例（从目录派生） |
 | `baocut spec [<名字>]` | 机器可读：整个目录或一项的 JSON（schema、`effect`、`risk`、`examples`、接口版本）；`spec edits.<op>` 给操作的 schema |
 | `baocut status` | Runtime 在不在、版本、此刻能做什么：每种能力的默认 Provider 与可用性、本地模型包、外部工具（yt-dlp、ffmpeg）；不可用的带补救命令。能力与模型包默认是摘要（每种能力此刻用哪个、哪些 Provider 能用；每个包的状态），`--full` 时是 `models_capabilities` 与 `models_list` 的完整结果（各 Provider 的模型、参数与限制）。替代 v2 的 `doctor --quick` |
@@ -301,30 +303,30 @@ export --video V --kind subtitles --format srt --bilingual
 
 ### 5.7 帮助的形态
 
-`baocut --help` 的全部内容必须在一屏（约 40 行，测试的上限是 42 行）以内，形如：
+`baocut` 和 `baocut --help` 在每种语言下都应排在一屏内，含标题最多 40 行，每行最多 100 个显示列。流程默认各占一行。总行数超限时，按顺序将相邻且各自不超过 50 列的流程并排，直到排进一屏。并排保留原有摘要，按显示宽度对齐。以下节选省略了部分命令。
 
 ```text
 baocut — 用 BaoCut 转录、翻译、剪辑、配音与导出视频。先 `baocut status` 看这台机器能做什么。
-
 流程（返回任务，默认等到完成）
-  transcribe   转录：文件、链接或视频 → 文稿 + 字幕层        translate   用配置的文本模型翻译文稿或字幕文件
-  dub          翻译配音                                       download    从链接下载，可导入或新建视频
-  export       导出字幕 / 文稿 / 音频 / 成片 / 便携包 / 工程   transcode   压缩、合并、提取音轨（文件到文件）
-  speak        合成语音                                       image       生成图片
-  music        生成音乐（本机模型，很慢）                       record      录这台电脑的屏幕进视频
+  transcribe   转录：转写成一份新文稿并建立字幕层，需要时先新建视频
+  …
+  speak        把一段文本合成为语音                 image        按提示词生成图片
+  …
+  music        按风格描述（与可选的歌词）生成一段音乐：配乐、片头曲… · ACE Music https://acemusic.ai
+  record       Record this computer's screen into a video
 对象
-  videos       list · inspect · create · frames · history · delete · import-package
-  documents    read · put
-  edits        ops · apply · undo
-  jobs         list · inspect · wait · cancel · retry
-  recordings   sources · status · list · pause · resume · stop · discard · recover
+  videos         list · create · inspect · frames · shots · history · versions · version-diff · …
+  documents      read · put
   …
   captions create   artifacts save   chapters adopt   browser read
 本机管理（给人用；Agent 先征得同意）
-  models configure|accounts|default|…   services   share   nodes   settings   grants   approvals   fonts   external-tools
-  skills add|import|enable|disable|remove   library import|export|remove|voice-clone   templates   chat   text   web
+  models configure|accounts|…  jobs resources|reconcile  space rescan|rebuild|…
+  …
 更多
-  help <命令>    参数、效果与示例        spec [<名字>]    机器可读的目录        status / runtime / version
+  help <command>  参数、效果与示例   status  这台机器此刻能做什么
+  spec [<name>]  机器可读的目录（JSON）   runtime · version · doctor · update
+  --json --project <目录> --yes --max-bytes <n> --result-file <文件> --no-start
+  任务：--no-wait --timeout <秒> --progress jsonl
 ```
 
 对象里有两个以上动词的名词各占一行，按目录顺序列它的动词；一行排不下时只列排得下的前几个，以 `…` 收尾，不折行（折行会挤破一屏的行数），名词列的宽度只按这些名词算。只有一个动词的名词（`captions create`、`artifacts save`、`chapters adopt`、`browser read`）写成「名词 动词」，按同样的先后排在它们后面，按宽度共用几行；写成一个词就超过一行宽的，照多动词的名词一行一个。全部动词与摘要用 `baocut help <名词>` 看。

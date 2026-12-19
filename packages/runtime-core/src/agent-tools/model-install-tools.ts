@@ -200,7 +200,13 @@ function digestBundle(bundle: ModelBundleStatus) {
     ...(bundle.reason ? { reason: bundle.reason } : {}),
     ...(bundle.detail ? { detail: bundle.detail } : {}),
     ...(bundle.estimatedBytes != null ? { estimatedBytes: bundle.estimatedBytes, size: formatBytes(bundle.estimatedBytes) } : {}),
-    ...(bundle.license ? { license: { name: bundle.license.name, commercialUse: bundle.license.commercialUse } } : {}),
+    ...(bundle.license ? {
+      license: {
+        name: bundle.license.name,
+        commercialUse: bundle.license.commercialUse,
+        ...(bundle.license.commercialUse === null ? { url: bundle.license.url, summary: bundle.license.summary } : {}),
+      },
+    } : {}),
     ...(bundle.components?.length
       ? {
           components: bundle.components.map((c) => ({ component: c.component, state: c.state, ...(c.optional ? { optional: true } : {}) })),

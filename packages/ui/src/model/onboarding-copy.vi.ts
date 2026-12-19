@@ -27,8 +27,7 @@ export const vi: OnboardingMessages = {
     semantic:
       'Tìm lời đã nói và hình ảnh đã xuất hiện theo ý nghĩa: tìm kiếm Space, chọn tư liệu theo chủ đề, ghép hình ảnh và bộ nhớ dịch đều dùng đến nó. Sau khi cài, các video sẵn có sẽ được lập chỉ mục trong nền.',
     image: 'Tạo hình ảnh từ một câu, dùng làm ảnh bìa và minh họa.',
-    music:
-      'Tạo nhạc nền và bài hát từ một phong cách hoặc lời bài hát ngay trên máy tính này, sẵn sàng thêm vào rãnh nhạc của video. Tạo nhạc khá chậm: khoảng vài phút cho 30 giây.',
+    music: 'Tạo nhạc nền và bài hát từ một phong cách hoặc lời bài hát ngay trên máy tính này, sẵn sàng thêm vào rãnh nhạc của video.',
   },
   where: {
     tts: {

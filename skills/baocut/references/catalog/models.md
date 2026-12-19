@@ -54,13 +54,14 @@ description: 模型能力的机制：各能力可用的服务、模型与限制�
 
 ## 音乐生成（`generateMusic`）
 
-只有本机的服务：模型是已安装的音乐模型包（目前是 `yue2-3b@audio-cpp-q8`，YuE2 3B，下载约 4.6 GB），由 audio.cpp 引擎（`audiocpp_cli`）在本机执行，不联网，没有在线服务，也没有出厂默认。先 {{tool:models_capabilities}}（能力 `generateMusic`）看有没有可用的模型、时长上限（`maxDurationSec`，YuE2 为 300 秒）、默认预算（`defaultDurationSec`）、编排选项（`local.planning.options` 与默认值）与风格、歌词的字数上限（`maxStyleChars`、`maxLyricsChars`）。
+由随 BaoCut 内置的 audio.cpp 引擎在本机离线执行。没有出厂默认模型。用 {{tool:models_capabilities}} 查看可用的模型、时长范围、编排选项和字数上限。用 {{tool:models_list}} 看安装状态、组件和许可。
 
-给视频配乐与要一段音乐时怎么提交、风格怎么写、长视频怎么铺满、怎么放上配乐轨，见 [music](music.md)。这里只留能力本身的事实：
+| 内置模型包 | 单段预算与编排 | 下载与许可 |
+| --- | --- | --- |
+| YuE2 3B `yue2-3b@audio-cpp-q8` | 默认 120 秒，上限 300 秒。可选 `off`、`melody`、`full` | 约 4.6 GB，CC-BY-NC-4.0，仅限非商业用途。旧包的 `instrumental` 组件为 `missing` 时，补齐纯音乐适配器约需 140 MB |
+| [ACE Music](https://acemusic.ai) V1 Flash `ace-music-v1-flash@audio-cpp-q8` | 默认 30 秒，范围 0.08–600 秒。可选 `off`、`full` | 约 6.8 GB，适用[社区许可](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)，有署名、使用限制和商用条件。下载或运行前确认用户同意该许可 |
 
-- **很慢**：一段要几分钟到十几分钟（CPU 更慢），提交一次，用 {{tool:jobs_wait}} 等，不重复提交。
-- **许可**：YuE2 是 CC-BY-NC-4.0，只许非商业用途（`license.commercialUse: false`）。用户要商用时先告诉用户这一点，由用户决定。
-- 没装模型包时 {{tool:models_install}} 给 {{arg:bundleId}} `yue2-3b@audio-cpp-q8`（先把大小告诉用户）；装好了但找不到引擎时能力报 `unsupported`，处理见下节。
+安装或补齐前说明大小和许可。用户同意后，调用 {{tool:models_install}} 并给出对应的 {{arg:bundleId}}。生成可能需要几分钟或更久，提交一次，用 {{tool:jobs_wait}} 等待。生成与剪辑见 [music](music.md)。
 
 ## 「没配置」与「要授权」怎么处理
 
@@ -68,7 +69,7 @@ description: 模型能力的机制：各能力可用的服务、模型与限制�
 | --- | --- |
 | {{tool:translate}} 报 `CAPABILITY_NOT_CONFIGURED` | 自己翻译（[subtitles](subtitles.md) 的自译路径），**不**请用户去配置 |
 | 转写、语音合成、图片生成、音乐生成报 `CAPABILITY_NOT_CONFIGURED`，`remedy.action` 为 `install-model` | 本机模型包没装：告诉用户要装哪个、多大，同意后 {{tool:models_install}}，装好再重提 |
-| `generateMusic` 的模型包装好了，能力仍 `unavailableReason: 'unsupported'`，`detail` 说找不到 audio.cpp 引擎 | 引擎（`audiocpp_cli`）不在这台机器上：先告诉用户引擎要下载（约 30–70 MB，Apache-2.0，来自 audio.cpp 的发布页），同意后带 {{arg:bundleId}} `yue2-3b@audio-cpp-q8` 调 {{tool:models_install}}，它在确认后安装引擎，用 {{tool:jobs_wait}} 等结果的 `engine.jobId`；`engine` 没有 `jobId` 而带 `reason` 时（`BAOCUT_AUDIOCPP_CLI` 指定的引擎不能运行、离线、这台机器没有包）照 `reason` 与 `remedy` 转告用户 |
+| 音乐模型已装，能力报 `unsupported` 且找不到 audio.cpp 引擎 | 检查 `BAOCUT_AUDIOCPP_CLI` 是否指向可运行且支持该模型的版本。未指定时检查 BaoCut 安装或开发构建。重新下载模型包无法修复引擎 |
 | 同上，其他 `remedy` | 要用户启用一项在线服务或配置账号：照 `remedy` 与 `next` 告诉用户要在哪里启用哪项，停在这里（图片只是交付的一部分时，停下的只是画图这一步，见 [media](media.md) 的「生成图片」） |
 | `GRANT_REQUIRED`、`GRANT_REVOKED` | 要把数据发给在线服务，但用户没有授权：照 `remedy` 转告用户 |
 | `BUDGET_EXCEEDED`、`TASK_BUDGET_EXCEEDED` | 超了预算：转告用户，由用户决定 |

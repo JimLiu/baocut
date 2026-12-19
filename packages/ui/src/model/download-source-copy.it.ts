@@ -7,7 +7,7 @@ export const it: DownloadSourceMessages = {
   kindTools: "Strumenti e runtime",
   kindModelsDesc: "I pesi dei modelli e la maggior parte dei componenti vengono scaricati da qui. Un mirror deve fornire i file agli stessi percorsi di Hugging Face.",
   kindToolsDesc:
-    "Strumenti esterni come yt-dlp, più i file pubblicati nelle pagine delle release di GitHub, come il runtime LiteRT-LM e il motore audio.cpp. Un mirror fornisce i file in <base>/<name>/<version>/<file>.",
+    "Strumenti esterni come yt-dlp, più i file pubblicati nelle pagine delle release di GitHub, come il runtime LiteRT-LM. Un mirror fornisce i file in <base>/<name>/<version>/<file>.",
   isDefault: "Predefinita",
   msHint: "Di solito più veloce nella Cina continentale",
   ghHint: "Pagine ufficiali delle release",
@@ -17,7 +17,7 @@ export const it: DownloadSourceMessages = {
   ghDesc: "Scarica dalla pagina ufficiale delle release su GitHub di ciascun progetto.",
   modelsMirrorDesc: (base: string) => `Scarica dal mirror all’indirizzo ${base}.`,
   toolsMirrorDesc: (base: string) => `Scarica dal mirror all’indirizzo ${base}.`,
-  msNote: "I pochi file che ModelScope non ha (whisper.cpp) vengono ancora scaricati da Hugging Face. Ogni file viene verificato con il checksum integrato.",
+  msNote: "Le versioni richieste di whisper.cpp e ACE Music vengono ancora scaricate da Hugging Face. Ogni file viene verificato con la somma di controllo integrata.",
   envNote: (name: string) => `Se è impostata la variabile d’ambiente ${name}, viene usata quella.`,
   webNote: "Un browser non può cambiare le origini del download. Impostale nell’app desktop di BaoCut.",
   lead:

@@ -308,7 +308,7 @@ export const ko: InspectorMessages = {
   lead: '앞당기기',
   lag: '늦추기',
   punctuation: '문장 부호',
-  punctToSpace: '쉼표와 마침표를 공백으로 바꾸기',
+  punctToSpace: '쉼표, 마침표, 세미콜론을 공백으로 바꾸기',
   panelSeam: '칸과 칸의 경계에 놓기',
   content: '내용',
   contentWrite: '직접 입력',

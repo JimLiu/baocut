@@ -190,6 +190,8 @@ export const nl: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}: afbeeldingen (${p.count}) bewerken met ${p.executor} en PNG's opslaan in ${p.dir}`,
   imageEditDefaultModel: 'het standaard-beeldmodel',
   upscaleGenerativeSummary: (p) => `Afbeeldingen (${p.count}) naar ${p.model} sturen om ze ${p.scale}× groter opnieuw te tekenen en PNG's opslaan in ${p.dir}`,
+  saveElementSummary: (p) => `${p.path} opslaan als elementsjabloon ‘${p.name}’ voor alle projecten op deze computer`,
+  copyElementSummary: (p) => `Elementsjabloon ‘${p.name}’ kopiëren naar ${p.path}`,
   browserReadSummary: (p) => `Webpagina ${p.url} lezen`,
   browserReadManySummary: (p) => `${p.count} webpagina’s op ${p.hosts} lezen`,
   browserOpenSummary: (p) => `${p.url} openen in de ingebouwde browser`,

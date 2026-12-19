@@ -142,6 +142,8 @@ export const pl: RcAgentToolsMessages = {
   imageEditSummary: (p) => `${p.tool}: przetwórz obrazy (${p.count}) za pomocą ${p.executor} i zapisz pliki PNG w ${p.dir}`,
   imageEditDefaultModel: 'domyślnego modelu obrazów',
   upscaleGenerativeSummary: (p) => `Wyślij obrazy (${p.count}) do ${p.model}, aby narysować je od nowa ${p.scale}× większe, i zapisz pliki PNG w ${p.dir}`,
+  saveElementSummary: (p) => `Zapisz ${p.path} jako szablon elementu „${p.name}” dla wszystkich projektów na tym komputerze`,
+  copyElementSummary: (p) => `Skopiuj szablon elementu „${p.name}” do ${p.path}`,
   browserReadSummary: (p) => `Odczytaj stronę ${p.url}`,
   browserReadManySummary: (p) => `Odczytaj strony (${p.count}) w ${p.hosts}`,
   browserOpenSummary: (p) => `Otwórz ${p.url} we wbudowanej przeglądarce`,

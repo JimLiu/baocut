@@ -85,8 +85,14 @@ export function originAllowed(origin: string | undefined, allowedOrigins: readon
 
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 30_000;
-/** 发送缓冲超过这个量就断开，让客户端重连后按序号补发或取快照，而不是在内存里无限堆积。 */
-const MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
+/**
+ * 发送积压的上限（架构设计 §4.4）：积压超过 `MAX_BUFFERED_BYTES`、并且 `SEND_STALL_MS` 内没有一帧发完，才算客户端读得太慢，断开让它
+ * 重连后按序号补发或取快照。只看某一刻的积压会误伤：一份大的快照刚写进去、还没来得及发，下一帧就把正常的客户端断开，
+ * 它重连后又要同一份，永远连不上。`MAX_BACKLOG_BYTES` 是内存的硬上限，到了不等。
+ */
+export const MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
+export const MAX_BACKLOG_BYTES = 256 * 1024 * 1024;
+export const SEND_STALL_MS = 30_000;
 /** Bound every message at the receiver while preserving large document submissions. */
 export const MAX_FRAME_BYTES = 64 * 1024 * 1024;
 /** A hello contains only a token, protocol version and short client metadata. */
@@ -225,6 +231,8 @@ class Connection {
   #principal: TrustedPrincipal | null = null;
   #alive = true;
   #preauthBytes = 0;
+  /** 上一次有帧发完（或从空的缓冲开始发）的时刻，单调时钟。 */
+  #sendProgressAt = 0;
   readonly #limitPreauth = (chunk: Buffer | string): void => {
     this.#preauthBytes += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.byteLength;
     if (this.#preauthBytes <= MAX_PREAUTH_BYTES) return;
@@ -391,12 +399,22 @@ class Connection {
 
   #send(frame: ServerFrame): void {
     if (this.#socket.readyState !== this.#socket.OPEN) return;
-    if (this.#socket.bufferedAmount > MAX_BUFFERED_BYTES) {
-      this.#log.warn('Client reading too slowly; disconnecting', { connectionId: this.#principal?.connectionId });
+    const buffered = this.#socket.bufferedAmount;
+    const now = performance.now();
+    if (buffered === 0) this.#sendProgressAt = now;
+    const stalledMs = now - this.#sendProgressAt;
+    if (buffered > MAX_BACKLOG_BYTES || (buffered > MAX_BUFFERED_BYTES && stalledMs > SEND_STALL_MS)) {
+      this.#log.warn('Client reading too slowly; disconnecting', {
+        connectionId: this.#principal?.connectionId,
+        bufferedBytes: buffered,
+        stalledMs: Math.round(stalledMs),
+      });
       this.#socket.terminate();
       return;
     }
-    this.#socket.send(JSON.stringify(frame));
+    this.#socket.send(JSON.stringify(frame), (error) => {
+      if (!error) this.#sendProgressAt = performance.now();
+    });
   }
 }
 

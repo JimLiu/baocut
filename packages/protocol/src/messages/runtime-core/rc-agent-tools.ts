@@ -256,6 +256,8 @@ const en = {
   imageEditSummary: (p: { tool: string; count: number; executor: string; dir: string }) => `${p.tool}: images (${p.count}) with ${p.executor}, save PNGs to ${p.dir}`,
   imageEditDefaultModel: 'the default image model',
   upscaleGenerativeSummary: (p: { count: number; scale: number; model: string; dir: string }) => `Send images (${p.count}) to ${p.model} to redraw them ${p.scale}× larger, and save PNGs to ${p.dir}`,
+  saveElementSummary: (p: { name: string; path: string }) => `Save ${p.path} as the element template “${p.name}” for all projects on this computer`,
+  copyElementSummary: (p: { name: string; path: string }) => `Copy the element template “${p.name}” to ${p.path}`,
   browserReadSummary: (p: { url: string }) => `Read the web page ${p.url}`,
   browserReadManySummary: (p: { count: number; hosts: string }) => `Read ${p.count} web pages on ${p.hosts}`,
   browserOpenSummary: (p: { url: string }) => `Open ${p.url} in the built-in browser`,

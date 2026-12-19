@@ -26,12 +26,10 @@ const NOUN_ORDER = [
   'library',
 ];
 
-/**
- * 一屏帮助的行数上限（§5.7 的「约 40 行」）。录屏的 `record` 与 `recordings` 各占一行之后到了 42；`browser read` 加进来时把只有一个
- * 动词的名词并排成 `名词 动词`、共用几行，回到 40。再超就要把流程也并排。
- */
-export const HELP_MAX_LINES = 42;
+export const HELP_MAX_LINES = 40;
 const WIDTH = 100;
+// i18n-ignore: ACE Music 社区许可 §3 要求显示的产品原名与网址，不随语言变化。
+const ACE_MUSIC_CREDIT = 'ACE Music https://acemusic.ai';
 
 /** 管理桶的一个名词：一屏帮助只列名字，`help <名字>` 列子命令。 */
 export interface AdminEntry {
@@ -44,17 +42,16 @@ export interface AdminEntry {
 
 export function renderMainHelp(tools: readonly CatalogTool[], admin: readonly AdminEntry[]): string {
   const tree = buildTree(tools);
-  const out: string[] = [M.helpTagline];
-
-  out.push(M.helpFlows);
+  const header = [M.helpTagline, M.helpFlows];
   const flows = ordered([...tree.verbs.keys()], FLOW_ORDER);
   const flowWidth = Math.max(...flows.map((name) => name.length)) + 3;
-  for (const name of flows) {
+  const flowRows = flows.map((name) => {
     const summary = trimPeriod(summaryOf(tree.verbs.get(name)!.tool.description));
-    out.push(`  ${name.padEnd(flowWidth)}${truncate(summary, WIDTH - flowWidth - 2)}`);
-  }
+    const credit = name === 'music' ? ` · ${ACE_MUSIC_CREDIT}` : '';
+    return `  ${name.padEnd(flowWidth)}${truncate(summary, WIDTH - flowWidth - 2 - displayWidth(credit))}${credit}`;
+  });
 
-  out.push(M.helpObjects);
+  const out: string[] = [M.helpObjects];
   // 两个以上动词的名词一行一个；只有一个动词的写成 `名词 动词`，排在后面共用几行（一屏有行数上限，§5.7）。
   const nouns = ordered([...tree.nouns.keys()], NOUN_ORDER);
   const verbsOf = (noun: string) => [...tree.nouns.get(noun)!.keys()];
@@ -75,7 +72,18 @@ export function renderMainHelp(tools: readonly CatalogTool[], admin: readonly Ad
   const moreWords = [`help <command>  ${M.helpMoreHelp}`, `status  ${M.helpMoreStatus}`, `spec [<name>]  ${M.helpMoreSpec}`, 'runtime · version · doctor · update'];
   out.push(...wrap(moreWords, '   ', WIDTH));
   out.push(`  ${M.helpGlobalFlags}`, `  ${M.helpJobFlags}`);
-  return out.join('\n');
+
+  // 超出一屏时，仅把相邻且各自放得下半行的流程并排，保留原有顺序和摘要。
+  const available = HELP_MAX_LINES - header.length - out.length;
+  const column = WIDTH / 2;
+  for (let i = 0; flowRows.length > available && i + 1 < flowRows.length; i++) {
+    const left = flowRows[i]!;
+    const right = flowRows[i + 1]!;
+    const gap = column - displayWidth(left);
+    if (gap < 0 || displayWidth(right) > column) continue;
+    flowRows.splice(i, 2, left + ' '.repeat(gap) + right);
+  }
+  return [...header, ...flowRows, ...out].join('\n');
 }
 
 /**
@@ -148,6 +156,7 @@ export function renderCommandHelp(command: CatalogCommand, names: readonly strin
   const out = [usage.join(' '), '', `${tool.title} — ${M.effectLabel(effectText(tool.effect))}`, '', render(tool.description.trim()), ''];
   // 说明是给模型的 `jobs_wait`（最多 50 秒、超时再调）；CLI 的 `jobs wait` 走默认等待（run.ts），一直等到终态。
   if (tool.name === 'jobs_wait') out.push(M.helpJobsWaitCli, '');
+  if (tool.name === 'music') out.push(ACE_MUSIC_CREDIT, '');
 
   out.push(M.helpParameters);
   if (specs.length === 0) out.push(`  ${M.helpNoParameters}`);

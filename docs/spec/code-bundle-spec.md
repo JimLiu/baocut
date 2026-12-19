@@ -207,6 +207,18 @@ Schema 中建议为每个参数提供：类型、默认值、取值范围或枚�
 
 三层在界面、命令与回执中始终分开。回执必须说明这次修改属于哪一层。
 
+**源码编辑用的动效模板**。`baocut.element-template/1` 是导入前的源码约定。目录只含 `template.json`（UTF-8，最多 64 KiB）和 `bundle/`。与[首页创作模板](template-spec.md)分开。清单只有以下字段。
+
+| 字段 | 约束 |
+| --- | --- |
+| `format` | 固定为 `baocut.element-template/1` |
+| `description` | 非空说明，最多 500 个 UTF-16 码元 |
+| `fields` | 1–64 项。键匹配 `^[A-Za-z][A-Za-z0-9_]{0,63}$`，保留 `constructor` 和 `prototype`。每项有 `type` 和二选一的 `required: true`、`default`。默认值必须符合类型 |
+
+`type` 可以是 `text`（字符串）、`number`（有限数字）、`color`（`#RRGGBB`）或 `image`（必填，给相对输入文件的本地图片路径）。可选的 `duration` 字段专用于显示秒数，类型为 `number`，取值大于 0 且不超过 3600，换算到输出帧率时至少一帧。
+
+`bundle/index.html` 静态声明合成 ID、宽高、帧率和时长，引用同目录的 `data.js`。模板只保存可复用的源码和静态文件。生成时在独立目录写入 `data.js`，给 `window.ELEMENT_DATA` 赋值，图片复制到 `assets/inputs/`，值替换成包内相对路径。两个路径都由生成步骤保留。导入生成目录时按 §2 合成清单。变量已进入源码摘要，`parameterValues` 保持空对象。修改走 §3.3，详见[自定义元素设计 §5](../design/custom-elements/README.md#5-从歌单到时间线)。
+
 对于参数做不到的复杂修改，界面提供「交给智能体修改这个合成」。交给智能体的上下文包含：代码包版本、选中的实例、时间范围、当前参数和截图。
 
 ### 3.5 拆分与变速

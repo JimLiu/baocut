@@ -8,6 +8,7 @@ import { shellShortcut } from '../model/shell-shortcuts.ts';
 import { sideTabFromRoute } from '../model/bot-side.ts';
 import { isVideoReferenced, targetKey } from '../model/workspace.ts';
 import { isBotVideoReferenced, useBotLayout } from '../state/bot-layout-store.ts';
+import { useDirectory } from '../state/directory-store.ts';
 import { useHelp } from '../state/help-store.ts';
 import { useBotEnabled, useSettings } from '../state/settings-store.ts';
 import { HOME, hasSidebar, routeVideo, routeWithoutBot, useShell } from '../state/shell-store.ts';
@@ -30,6 +31,7 @@ import { Rail } from './rail.tsx';
 import { ServicesPage } from './services-page.tsx';
 import { SettingsPage } from './settings-page.tsx';
 import { ShellPeek, ShellPeekProvider } from './shell-peek.tsx';
+import { S } from './shell-copy.ts';
 import { SpacePage } from './space/space-page.tsx';
 import { TasksPage } from './tasks-page.tsx';
 import { TitleBar } from './title-bar.tsx';
@@ -77,6 +79,19 @@ export function AppShell({ platform }: { platform: string }) {
   const botVideo = useBotLayout((s) => (botTab ? s.videos[botTab.key] : undefined));
   const video = routeVideo(route) ?? botVideo;
   const sheetRef = useRef<HTMLElement>(null);
+
+  // Wait for this Runtime's directory before taking the link. A stale link leaves the current view intact.
+  const directoryReady = useDirectory((s) => s.ready);
+  useEffect(() => {
+    if (!directoryReady) return;
+    return runtime.host.onSessionLink?.((conversationId) => {
+      if (!useDirectory.getState().conversations.some((c) => c.id === conversationId)) {
+        ToastQueue.negative(S.conversationView.missing, { timeout: 5000 });
+        return;
+      }
+      useShell.getState().go({ tab: 'home', conversationId, projectId: null });
+    });
+  }, [runtime, directoryReady]);
 
   // Bot 模式的功能开关（`features.bot`）关着：指向 Bot 的路由换掉。等设置快照到了才判断，开着时重新载入不丢位置。
   const botEnabled = useBotEnabled();

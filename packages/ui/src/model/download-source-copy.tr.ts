@@ -7,7 +7,7 @@ export const tr: DownloadSourceMessages = {
   kindTools: "Araçlar ve çalışma zamanları",
   kindModelsDesc: "Model ağırlıkları ve bileşenlerin çoğu buradan indirilir. Yansı, dosyaları Hugging Face ile aynı yollarda sunmalıdır.",
   kindToolsDesc:
-    "yt-dlp gibi harici araçlar ile LiteRT-LM çalışma zamanı ve audio.cpp motoru gibi GitHub sürüm sayfalarında yayımlanan dosyalar. Yansı, dosyaları <base>/<name>/<version>/<file> yolunda sunar.",
+    "yt-dlp gibi harici araçlar ile LiteRT-LM çalışma zamanı gibi GitHub sürüm sayfalarında yayımlanan dosyalar. Yansı, dosyaları <base>/<name>/<version>/<file> yolunda sunar.",
   isDefault: "Varsayılan",
   msHint: "Çin anakarasında genellikle daha hızlı",
   ghHint: "Resmî sürüm sayfaları",
@@ -17,7 +17,7 @@ export const tr: DownloadSourceMessages = {
   ghDesc: "Her projenin GitHub’daki resmî sürüm sayfasından indir.",
   modelsMirrorDesc: (base: string) => `${base} adresindeki yansıdan indir.`,
   toolsMirrorDesc: (base: string) => `${base} adresindeki yansıdan indir.`,
-  msNote: "ModelScope’ta olmayan birkaç dosya (whisper.cpp) yine Hugging Face’ten gelir. Her dosya yerleşik sağlama toplamıyla denetlenir.",
+  msNote: "whisper.cpp ve ACE Music için gereken sürümler yine Hugging Face üzerinden indirilir. Her dosya yerleşik sağlama toplamıyla denetlenir.",
   envNote: (name: string) => `${name} ortam değişkeni ayarlıysa o kullanılır.`,
   webNote: "Tarayıcı indirme kaynaklarını değiştiremez. Bunları BaoCut masaüstü uygulamasında ayarlayın.",
   lead:

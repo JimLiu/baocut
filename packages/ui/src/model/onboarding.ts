@@ -136,6 +136,7 @@ export function stepChoices(step: ModelStep, bundles: readonly ModelBundleStatus
 
 function noteOf(step: ModelStep, bundle: ModelBundleStatus, pack: string | null): string | null {
   const family = familyOf(bundle.bundleId);
+  if (step === 'music' && bundle.license?.commercialUse === null) return bundle.license.summary;
   if (step !== 'asr') return M.familyNote[family] ?? null;
   if (SELF_DIARIZING.includes(family)) return M.diarizes;
   return pack ? M.needsDiarization(pack) : null;

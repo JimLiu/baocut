@@ -23,8 +23,10 @@ import {
 import { MANIFEST_FILE, ModelCatalog } from './model-catalog.ts';
 import type { ModelChoice } from './model-selection.ts';
 import {
+  ACE_MUSIC_V1_FLASH_Q8 as ACE,
   AUDIO_CPP_ENGINE,
   MUSIC_BUNDLES,
+  YUE2_3B_Q8 as YUE,
   YUE2_INSTRUMENTAL_ADAPTER,
   YUE2_INSTRUMENTAL_ADAPTER_FILE,
   YUE2_SEMANTIC_MIN_TOKENS,
@@ -40,7 +42,6 @@ import { MUSIC_OUTPUT_FILE } from './worker-contract.ts';
 
 /** 本地音乐生成的模型包登记、模型描述、冻结参数到引擎命令行的换算与自检判定（架构设计 §6.1、§6.3；Model Worker 协议规范 §4.4）。 */
 
-const YUE = MUSIC_BUNDLES[0]!;
 const GiB = 1024 * 1024 * 1024;
 const status = { detail: undefined } as unknown as ModelBundleStatus;
 
@@ -48,6 +49,7 @@ describe('本地音乐模型包的登记', () => {
   it('YuE2 3B 的 q8 GGUF 在总登记里，是 music / audio-cpp；仓库整个是 music 组件（引擎随应用内置），另有可选的纯音乐适配器；有非商用许可与名字', () => {
     expect(MUSIC_BUNDLES.map((b) => b.bundleId)).toEqual([
       'yue2-3b@audio-cpp-q8',
+      'ace-music-v1-flash@audio-cpp-q8',
     ]);
     expect(BUNDLES).toContain(YUE);
     expect(YUE).toMatchObject({
@@ -140,7 +142,7 @@ describe('本地音乐模型包的登记', () => {
             .filter((d) => d.capability === 'music')
             .map((d) => d.bundleId),
           `${platform}/${arch}`,
-        ).toEqual([YUE.bundleId]);
+        ).toEqual([YUE.bundleId, ACE.bundleId]);
         expect(
           await catalog.status(YUE.bundleId),
           `${platform}/${arch}`,
@@ -274,7 +276,7 @@ describe('模型描述与冻结参数', () => {
     expect(info.notes).toBeTruthy();
     expect(info.local).toMatchObject({
       family: 'yue2',
-      sampleRate: 44_100,
+      sampleRate: 48_000,
       lyricLanguages: 'unverified',
       slow: true,
     });
@@ -368,7 +370,7 @@ describe('模型描述与冻结参数', () => {
     expect(args[args.indexOf('--out-dir') + 1]).toBe('/staging');
     expect(args[args.indexOf('--out') + 1]).toBe(MUSIC_OUTPUT_FILE);
     expect(args).toContain('--log');
-    expect(args).not.toContain('--backend');
+    expect(args.slice(-2)).toEqual(['--backend', 'best']);
     // 歌曲不用纯音乐适配器，给了也不交出去
     expect(args.some((a) => a.startsWith('yue2.ar_lora='))).toBe(false);
     expect(run.instrumentalAdapterMissing).toBe(false);
@@ -501,6 +503,37 @@ describe('提交时的检查', () => {
     }
     throw new Error('expected a rejection');
   };
+
+  it('uses ACE Music duration and planning limits for native instrumental and lyric generation', () => {
+    const info = localMusicModelInfo(ACE, status, true, '/opt/audiocpp_cli');
+    expect(info).toMatchObject({
+      minDurationSec: 0.08, maxDurationSec: 600, defaultDurationSec: 30,
+      local: { family: 'ace_music', sampleRate: 48_000, planning: { options: ['off', 'full'], default: 'off' }, steps: { default: 15 } },
+    });
+    const plan = (request: GenerateMusicRequest) => musicEngineRunOf(musicParameters(choice(info), request, 4294967295), ACE.music, {
+      modelDir: '/models/ACE Music', staging: '/staging', threads: 4, instrumentalAdapter: '/unexpected/adapter',
+    });
+    const instrumental = plan(base);
+    expect(instrumental).toMatchObject({ semanticMaxTokens: null, instrumentalAdapterMissing: false });
+    expect(instrumental.args).toEqual([
+      '--task', 'gen', '--family', 'ace_music', '--model', path.join('/models/ACE Music', ACE.music.files.model),
+      '--threads', '4', '--text', base.style, '--seed', '4294967295',
+      '--request-option', 'duration_sec=30', '--request-option', 'generate_score=false',
+      '--session-option', 'decoder_tile_frames=64',
+      '--out-dir', '/staging', '--out', 'music.wav', '--log', '--backend', 'best',
+    ]);
+    const lyrics = '[Verse]\nÁgua e sol\n光と風';
+    const song = plan({ ...base, mode: 'song', lyrics, planning: 'full', targetDurationSec: 28.5, maxDurationSec: 40, steps: 24 });
+    expect(song.args).toEqual(expect.arrayContaining(['duration_sec=28.5', 'generate_score=true', `lyrics=${lyrics}`, 'num_inference_steps=24']));
+    expect(plan({ ...base, maxDurationSec: 600 }).args).toContain('duration_sec=600');
+    const minimum = plan({ ...base, targetDurationSec: 0.08 }).args.find((a) => a.startsWith('duration_sec='));
+    const seconds = Math.fround(Number(minimum?.split('=')[1]));
+    expect(seconds).toBeGreaterThanOrEqual(0.08);
+    expect(Math.floor(seconds * 25)).toBe(2);
+    for (const extra of [{ planning: 'melody' as const }, { maxDurationSec: 601 }, { targetDurationSec: 0.07 }, { maxDurationSec: 0.05 }]) {
+      expect(reject({ ...base, ...extra }, info)).toBe('invalid-request');
+    }
+  });
 
   it('纯音乐不带歌词：时长缺省取模型的默认值，编排取模型默认，格式 wav，seed 是调用方冻结的', () => {
     expect(musicParameters(choice(), base, 99)).toEqual({

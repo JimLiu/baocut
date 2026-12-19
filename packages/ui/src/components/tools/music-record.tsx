@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { JobRecord } from '@baocut/protocol';
+import { localizeText, type JobRecord } from '@baocut/protocol';
 import { ActionButton, ActionMenu, Button, MenuItem, ProgressBar, Text, ToastQueue } from '@react-spectrum/s2';
 import Copy from '@react-spectrum/s2/icons/Copy';
 import Delete from '@react-spectrum/s2/icons/Delete';
@@ -13,6 +13,7 @@ import { aheadOf, didNotFinish, failureText, phaseLabel, queuedDetail, recordSta
 import { audioOutput } from '../../model/tools-tts.ts';
 import {
   etaText,
+  isAceMusic,
   musicFileName,
   musicGeneration,
   musicRecordMeta,
@@ -20,7 +21,10 @@ import {
   musicText,
   musicTitle,
   musicTruncated,
+  type MusicOption,
 } from '../../model/tools-music.ts';
+import { M as MUSIC } from '../../model/tools-music-copy.ts';
+import { AceMusicCredit } from '../ace-music-credit.tsx';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useShell } from '../../state/shell-store.ts';
 import { useTools } from '../../state/tools-store.ts';
@@ -53,13 +57,13 @@ function useMusicRetry(job: JobRecord) {
 export function MusicRecord({
   job,
   all,
-  modelName,
+  option,
   now,
   onReuse,
 }: {
   job: JobRecord;
   all: readonly JobRecord[];
-  modelName: string;
+  option: MusicOption | undefined;
   now: number;
   onReuse: (job: JobRecord) => void;
 }) {
@@ -75,7 +79,9 @@ export function MusicRecord({
   const live = status === 'queued' || status === 'running';
   const off = job.state === 'cancelled' || didNotFinish(job);
   const pct = jobPercent(job);
-  const eta = g ? etaText(g.targetDurationSec ?? g.maxDurationSec, { planning: g.planning }) : '';
+  const ace = isAceMusic(option?.info, job.modelId);
+  const eta = g && !ace ? etaText(g.targetDurationSec ?? g.maxDurationSec, { planning: g.planning }) : null;
+  const missing = job.warnings.find((w) => w.code === 'instrumental-adapter-missing');
 
   const act = (key: string) => {
     if (key === 'reuse') onReuse(job);
@@ -118,12 +124,14 @@ export function MusicRecord({
         </ActionMenu>
       </div>
       <p className={recordText({ isOff: off })}>{musicText(job)}</p>
-      <span className={detail}>{musicRecordMeta(job, modelName)}</span>
+      <span className={detail}>{musicRecordMeta(job, option?.label ?? job.modelId)}</span>
+      {ace ? <AceMusicCredit /> : option?.info.local?.license.commercialUse === false ? <span className={detail}>{MUSIC.nonCommercial}</span> : null}
+      {missing ? <span className={detail}>{localizeText(missing.detail, missing.detailRef)}</span> : null}
 
       {status === 'running' ? (
         <>
           <div className={recordRow}>
-            <span className={detailGrow}>{COPY.running(phaseLabel(job), eta)}</span>
+            <span className={detailGrow}>{eta ? COPY.running(phaseLabel(job), eta) : phaseLabel(job)}</span>
             <ActionButton isQuiet size="S" onPress={() => cancel(job.jobId)}>
               <Text>{RECORD_COPY.cancel}</Text>
             </ActionButton>

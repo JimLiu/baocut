@@ -21,7 +21,7 @@ test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + Cohere + C
     'volcengine', 'volcengine-speech', 'cohere', 'xai', 'mistral', 'groq', 'openrouter', 'siliconflow', 'agent:codex']);
   // 豆包语音与方舟的密钥不通用（architecture §6.4）：两家，各自的能力
   assert.deepEqual(V.byId('volcengine-speech').caps, ['tts']);
-  assert.deepEqual(V.modelsOf('volcengine-speech', 'tts').map((m) => m.id), ['seed-tts-2.0']);
+  assert.deepEqual(V.modelsOf('volcengine-speech', 'tts').map((m) => m.id), ['seed-tts-2.0', 'doubao-seed-tts-3.0']);
   // 方舟的密钥另有一只语音合成模型 Seed Audio 1.5
   assert.ok(V.byId('volcengine').caps.indexOf('tts') >= 0 && V.byId('volcengine').p1.indexOf('tts') < 0);
   assert.deepEqual(V.modelsOf('volcengine', 'tts').map((m) => m.id), ['doubao-seed-audio-1-5-261128']);

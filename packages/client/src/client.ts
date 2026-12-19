@@ -104,6 +104,8 @@ interface PendingRequest {
 }
 
 const BACKOFF_MS = [250, 500, 1000, 2000, 5000];
+/** 握手之后稳住这么久，下次断线才从最短的间隔重试；刚连上就断的照旧拉长间隔，不每秒几次地反复重连。 */
+const STABLE_CONNECTION_MS = 10_000;
 
 /**
  * Runtime 的客户端：握手、请求、按主题订阅与断线恢复（架构设计 §4.4）。
@@ -283,7 +285,7 @@ export class BaoCutClient {
 
     const socket = new this.#WebSocket(target.endpoint);
     this.#socket = socket;
-    let welcomed = false;
+    let welcomedAt: number | null = null;
 
     socket.onopen = () => {
       socket.send(JSON.stringify({ type: 'hello', protocolVersion: PROTOCOL_VERSION, token: target.token, client: this.#options.client }));
@@ -296,7 +298,7 @@ export class BaoCutClient {
         return;
       }
       if (frame.type === 'welcome') {
-        welcomed = true;
+        welcomedAt = performance.now();
         this.#onWelcome(frame.runtime, frame.connectionId);
       } else if (frame.type === 'fatal') {
         if (frame.error.code === 'protocol-mismatch') {
@@ -314,8 +316,8 @@ export class BaoCutClient {
       this.#socket = null;
       this.#failPending(new RpcError('internal', C.disconnected()));
       for (const entry of this.#topics.values()) entry.pending = false;
-      if (welcomed) this.#attempt = 0;
-      this.#scheduleReconnect(event.reason || (welcomed ? C.connectionLost() : C.cannotConnect()).text);
+      if (welcomedAt !== null && performance.now() - welcomedAt >= STABLE_CONNECTION_MS) this.#attempt = 0;
+      this.#scheduleReconnect(event.reason || (welcomedAt !== null ? C.connectionLost() : C.cannotConnect()).text);
     };
     socket.onerror = () => {
       // close 事件随后到达，在那里统一处理。

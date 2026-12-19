@@ -129,7 +129,7 @@ export const pl: HelpGuidesMessages = {
         ],
         [
           "Dostosuj czas",
-          "„Wcześniej” i „Później” w sekcji „Wyświetlanie” określają, jak długo przed mową pojawia się wiersz i jak długo po niej znika; „Interpunkcja” może zastąpić przecinki i kropki spacjami.",
+          "„Wcześniej” i „Później” w sekcji „Wyświetlanie” określają, jak długo przed mową pojawia się wiersz i jak długo po niej znika; „Interpunkcja” może zastąpić przecinki, kropki i średniki spacjami.",
         ],
       ],
       tip: "Gdy oś czasu zawiera oryginalne i przetłumaczone napisy, sekcja „Dwujęzyczny” we „Właściwościach napisów” ustawia kolejność wierszy i odstęp między nimi. Jeśli coś pójdzie nie tak, cofnij (⌘Z / Ctrl+Z).",

@@ -612,6 +612,83 @@ describe.skipIf(!engine || !ffmpeg)('对象的读写工具：会话里的智能�
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  it.skipIf(!editorWasmAvailable())('resumes a 577-sentence translation across MCP turns and verifies bilingual captions before completion', async () => {
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:r=1:d=577', '-c:v', 'mpeg4', path.join(project.path, 'long.mp4')]);
+    const { conversation } = await client.request('conversations.create', { projectId: project.id });
+    const conversationId = conversation.id;
+    const { taskId } = await client.request('tasks.create', {
+      conversationId, goal: 'Translate and add bilingual subtitles', commandId: newId('cmd'), accessMode: 'fullAccess',
+      contract: { acceptanceChecks: [{ checkId: 'subs', kind: 'review', description: 'Bilingual captions cover all sentences', required: true }] },
+    });
+    const session = await until(() => driver.sessions.find((s) => s.turnId));
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await tool(session, name, args);
+      expect(result.isError, JSON.stringify(result.body.error)).toBe(false);
+      return result.body;
+    };
+    const nextTurn = async () => {
+      const next = session.inputs.length;
+      session.finish();
+      expect(runtime.harness.agentRun(conversationId).taskId).toBe(taskId);
+      return until(() => session.inputs[next]);
+    };
+    const { videoId: video } = await call('videos_create', { name: 'Batch translation' });
+    const { assetId } = await call('assets_import', { video, path: 'long.mp4', place: { at: '0' } });
+    const list = Array.from({ length: 577 }, (_, i) => ({ id: `w${i}`, start: i * 1000, end: i * 1000 + 800, text: 'Hello.' }));
+    const { documentId: speech } = await call('documents_put', { video, kind: 'speech', language: 'en', sourceAsset: assetId, body: speechBody(list) });
+    const source = await call('captions_create', { video, documentId: speech });
+    expect(await nextTurn()).toContain('subs');
+    await call('tasks_record_check', { checkId: 'subs', outcome: 'failed', note: 'Only source captions exist' });
+    expect(await nextTurn()).toContain('Only source captions exist');
+
+    const jobs = () => runtime.models.jobs.list().filter((job) => job.kind === 'agentTranslate');
+    let cursor: string | undefined;
+    let documentId: string | undefined;
+    let done = 0;
+    do {
+      const page = await call('documents_read', { video, documentId: speech, view: 'sentences', translateTo: 'es', cursor });
+      const { sentences, sourceBasis } = page.translationBasis;
+      const units = sentences.map((s: Loose) => ({
+        id: `t-${s.id}`, sourceSentenceId: s.id, sourceFingerprint: s.fingerprint, naturalText: 'Hola.', alignment: null, status: 'draft',
+      }));
+      cursor = page.nextCursor;
+      for (const batch of done === 0 ? [units.slice(0, 20), units.slice(20)] : [units]) {
+        if (!batch.length) continue;
+        const result: Loose = documentId
+          ? await call('edits_apply', {
+              video, expectedRevision: runtime.videos.mirror(video)!.video.revision, label: 'Append translation',
+              operations: [{ type: 'patchDocument', documentId, changes: batch.map((unit: Loose) => ({ path: ['units', { id: unit.id }], value: unit, beforeId: null })) }],
+            })
+          : await call('documents_put', {
+              video, kind: 'translation', language: 'es', sourceDocument: speech,
+              body: { schema: 'baocut.translation/2', language: 'es', sourceBasis, units: batch },
+            });
+        documentId ??= result.documentId;
+        done += batch.length;
+        const input = await nextTurn();
+        if (done < 577) {
+          expect(input).toContain(`covers ${done} of 577`);
+          expect(input).toContain(result.translationCoverage[0].nextSentenceId);
+          expect(jobs()).toMatchObject([{ jobId: page.translationJob, state: 'running', progress: { done, total: 577 } }]);
+        } else {
+          expect(input).toContain('subs');
+          expect(input).not.toContain('Translate the remaining');
+        }
+      }
+    } while (cursor);
+    expect(done).toBe(577);
+    expect(jobs()).toMatchObject([{ state: 'completed', result: { documentId } }]);
+    const captions = await call('captions_create', { video, documentId, bilingual: true });
+    expect(captions).toMatchObject({
+      bilingual: true, enabled: true, pairedOriginal: { documentId: source.documentId, created: false }, cueCount: source.cueCount,
+    });
+    expect(captions.cueCount).toBeGreaterThan(0);
+    await call('tasks_record_check', { checkId: 'subs', outcome: 'passed', note: 'Verified both layers' });
+    session.finish();
+    const tasks = runtime.harness.getConversation(conversationId).items.filter((item) => item.kind === 'task');
+    expect(tasks).toMatchObject([{ taskId, status: 'completed' }]);
+  }, 30_000);
+
   it('规划模式：videos_frames 与查询照常，documents_put 与 assets_import 拒绝（PLAN_ONLY）', async () => {
     const opened = await client.request('videos.create', { projectId: project.id, name: '样片' });
     const videoId = opened.ref.videoId;

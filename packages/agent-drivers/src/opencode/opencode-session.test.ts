@@ -157,6 +157,76 @@ describe('OpenCodeSession（假 opencode serve）', () => {
     const done = await completed(turnId);
     expect(done.outcome).toBe('failed');
     expect(done.error).toBe('rate limited');
+    expect(done.providerErrorCode).toBe('provider');
+  });
+
+  it('does not settle a new execution with the idle response from the previous one', async () => {
+    const { session, completed, events } = await start({ restartDuringActiveRead: true, turn: { reply: 'first execution' } });
+    const { turnId } = await session.startTurn({ text: 'hi' }, settings());
+    await completed(turnId);
+    expect(events).toContainEqual(expect.objectContaining({ type: 'item.completed', item: expect.objectContaining({ text: 'second execution' }) }));
+  });
+
+  it('prefers the HTTP failure status to the OpenCode error type', async () => {
+    const { session, completed } = await start({ turn: { end: 'failed', error: 'payment required', status: 402 } });
+    const { turnId } = await session.startTurn({ text: 'hi' }, settings());
+    expect(await completed(turnId)).toMatchObject({ outcome: 'failed', error: 'payment required', providerErrorCode: '402' });
+  });
+
+  it('waits for admission even when a success event arrives first', async () => {
+    const { session, completed } = await start({ turn: { recovery: 'rejected' } });
+    const { turnId } = await session.startTurn({ text: 'submit' }, settings());
+    expect(await completed(turnId)).toMatchObject({ outcome: 'failed', error: expect.stringContaining('prompt not accepted') });
+  });
+
+  it.each(['shutdown', 'busy'] as const)('waits out a resumable %s state without accepting the old idle result', async (recovery) => {
+    const { session, completed } = await start({ turn: { recovery, end: 'failed', error: 'after resume' } });
+    const { turnId } = await session.startTurn({ text: 'resume' }, settings());
+    expect(await completed(turnId)).toMatchObject({ outcome: 'failed', error: 'after resume' });
+  });
+
+  it('ignores an older execution event replayed after success', async () => {
+    const { session, completed } = await start({ turn: { recovery: 'replayed' } });
+    const { turnId } = await session.startTurn({ text: 'run' }, settings());
+    expect((await completed(turnId)).outcome).toBe('completed');
+  });
+
+  it.each(['idle', 'assistant'])('recovers a missed failure from the latest %s without crossing a user message', async (type) => {
+    const messageTail = [
+      { type: 'idle', error: type === 'idle' ? { message: 'limit', status: 429 } : undefined },
+      { type: 'assistant', error: { message: 'provider failed', type: 'provider' } },
+      { type: 'user' },
+      { type: 'idle', error: { message: 'older failure' } },
+    ];
+    const { session, completed } = await start({ turn: { recovery: 'missing', end: 'failed', messageTail } });
+    const { turnId } = await session.startTurn({ text: 'recover' }, settings());
+    const error = type === 'idle' ? 'limit' : 'provider failed';
+    expect(await completed(turnId)).toMatchObject({ outcome: 'failed', error, providerErrorCode: type === 'idle' ? '429' : 'provider' });
+  });
+
+  it('recovers a missing success once the new idle state is durable', async () => {
+    const { session, completed } = await start({ turn: { recovery: 'missing', reply: 'done' } });
+    const { turnId } = await session.startTurn({ text: 'recover' }, settings());
+    expect(await completed(turnId)).toMatchObject({ outcome: 'completed', error: null });
+    expect(fake.requests('GET', '/api/session/:id').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it.each(['user', 'idle'])('does not copy a prior failure across a %s boundary', async (type) => {
+    const messageTail = [{ type: 'idle' }, { type }, { type: 'assistant', error: { message: 'past failure', status: 403 } }];
+    const { session, completed } = await start({ turn: { recovery: 'missing', end: 'failed', messageTail } });
+    const { turnId } = await session.startTurn({ text: 'recover' }, settings());
+    const done = await completed(turnId);
+    expect(done.outcome).toBe('failed');
+    expect(done.error).not.toContain('past failure');
+    expect(done.providerErrorCode).toBeUndefined();
+  });
+
+  it('handles a denied tool when its shutdown event never arrives', async () => {
+    const { session, completed, approval, events } = await start({ turn: { recovery: 'missing', tool: EDIT_TOOL } });
+    const { turnId } = await session.startTurn({ text: 'write' }, settings());
+    await session.respondToApproval((await approval()).approvalId, { decision: 'decline' });
+    expect((await completed(turnId)).outcome).toBe('completed');
+    expect(events.some((event) => event.type === 'session.warning')).toBe(true);
   });
 
   it('文件修改要审批：允许之后完成，步骤的输出是统一 diff', async () => {

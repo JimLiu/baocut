@@ -23,7 +23,7 @@ const addable = families.flatMap((f) => f.packages.filter((p) => p.state === nul
 
 describe('audio.cpp 模型目录', () => {
   it('分组：合成、YuE2 与两种人声 / 背景分离能加，别的音乐模型、识别、分离与其余任务暂时用不上，各有原因', () => {
-    expect(families.filter((f) => f.group === 'music').map((f) => f.family)).toEqual(['yue2']);
+    expect(families.filter((f) => f.group === 'music').map((f) => f.family)).toEqual(['ace_music', 'yue2']);
     expect(families.filter((f) => f.group === 'sep').map((f) => f.family).sort()).toEqual(['htdemucs', 'mel_band_roformer']);
     const reasons = new Set(families.filter((f) => f.group === 'idle').map((f) => f.idle));
     expect([...reasons].sort()).toEqual([
@@ -93,12 +93,28 @@ describe('audio.cpp 模型目录', () => {
     }
   });
 
+  it('maps ACE Music precision variants to self-contained GGUFs with the same license and no YuE2 adapter', () => {
+    const ace = families.find((f) => f.family === 'ace_music')!;
+    expect(ace.packages.find((p) => p.id === 'ace_music_v1_flash_q8_0')).toMatchObject({
+      state: 'builtin', bundleId: 'ace-music-v1-flash@audio-cpp-q8',
+    });
+    for (const precision of ['q4_0', 'f16']) {
+      const { definition, manifest } = catalogBundle(`ace_music_v1_flash_${precision}`)!;
+      expect(definition.music).toMatchObject({ family: 'ace_music', files: { model: `ace-music-v1-flash-${precision}.gguf` } });
+      expect(Object.keys(definition.components)).toEqual(['music']);
+      expect(definition.license).toEqual(ace.license);
+      expect(manifest!.files.map((f) => f.path)).toEqual([definition.music!.files.model, 'LICENSE', 'LICENSE-py3langid', 'NOTICE']);
+    }
+  });
+
   it('YuE2 别的精度带上 VAE，权重文件换成这个包的', () => {
     const bundle = catalogBundle('yue2_main_bf16')!;
     expect(bundle.definition.capability).toBe('music');
+    expect(bundle.definition.license).toMatchObject({ name: 'CC-BY-NC-4.0', commercialUse: false });
     expect(bundle.manifest!.files.map((f) => f.path).some((p) => /vae/i.test(p))).toBe(true);
     expect(bundle.definition.music!.files.model).toMatch(/bf16/i);
-    expect(bundle.manifest!.files.map((f) => f.path)).toContain(bundle.definition.music!.files.vae);
+    const profile = bundle.definition.music!;
+    expect(profile.family === 'yue2' && bundle.manifest!.files.some((f) => f.path === profile.files.vae)).toBe(true);
   });
 
   it('分离的包：交给引擎那个 GGUF，人声与背景按族对上引擎写出的各轨，不经 Model Worker', () => {

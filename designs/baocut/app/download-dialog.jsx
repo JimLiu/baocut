@@ -68,12 +68,11 @@
     ms.forEach((m) => modelParts(m, ms.length > 1).forEach((p) => { if (!seen[p.id]) { seen[p.id] = true; parts.push(p); } }));
     const licOf = window.ttsLicenseOf || (() => null);
     // 许可只在要下权重时写；权重已在、只补齐组件时不再写
-    const licenses = ms.filter((m) => !on[m.id]).map((m) => ({name: m.name, lic: licOf(m.id), cat: m.cat})).filter((x) => x.lic);
+    const licenses = ms.filter((m) => !on[m.id]).map((m) => ({name: m.name, lic: m.license?.commercialUse === null ? m.license : licOf(m.id), cat: m.cat})).filter((x) => x.lic);
     openDownload({
       name: ms.map((m) => m.name).join('、'), parts, on, licenses,
       // 添加的 audio.cpp 模型（issue 113）：校验值是添加时从仓库的文件列表记下的，不是随应用内置的
       added: ms.some((m) => m.added),
-      licenseUse: licenses.length && window.ttsLicenseUse ? window.ttsLicenseUse(licenses[0].cat) : null,
       run,
     });
   }
@@ -228,8 +227,9 @@
                 {lic.map((x) => (
                   <div key={x.name} className="ttslic__item">
                     <b>许可 · {x.name}</b>
-                    <span>{window.ttsLicenseBrief(x.lic)}</span>
-                    <span className="t-detail-xs">{x.lic.url}</span>
+                    <span>{x.lic.commercialUse === null ? x.lic.name + ' · ' + x.lic.summary : window.ttsLicenseBrief(x.lic)}</span>
+                    {x.lic.url ? <RSP.Link href={x.lic.url} target="_blank" rel="noopener noreferrer">{x.lic.url}</RSP.Link> : null}
+                    {x.lic.commercialUse === false && x.cat ? <span className="t-detail">{window.ttsLicenseUse(x.cat)}</span> : null}
                   </div>
                 ))}
                 {ask.licenseUse ? <span className="t-detail">{ask.licenseUse}</span> : null}

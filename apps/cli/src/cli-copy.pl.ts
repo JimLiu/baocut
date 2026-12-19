@@ -1,7 +1,7 @@
 import type { CliMessages } from './cli-copy.ts';
 
 export const pl: CliMessages = {
-  helpTagline: "baocut – transkrypcja, tłumaczenie, edycja, dubbing i eksport wideo z BaoCut. Najpierw uruchom `baocut status`, aby zobaczyć możliwości komputera.",
+  helpTagline: "baocut — Transkrypcja, tłumaczenie, montaż, dubbing i eksport wideo. Zacznij od `baocut status`.",
   helpFlows: "Procesy (zwracają operację; domyślnie czekają na ukończenie)",
   helpObjects: "Obiekty",
   helpAdmin: "Zarządzanie lokalne (dla ludzi; agenci najpierw pytają użytkownika)",

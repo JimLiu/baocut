@@ -71,7 +71,7 @@
 - 译文字幕：documentId 给译文文档。
 - 双语字幕：给译文文档并带 `bilingual: true`。
 
-用户要改位置、字色或念到的词的效果（不高亮、换色、KTV 扫色）时，建层时带 `style`，建好的用 `baocut edits apply` 的 `setCaptionStyle` 改，键见 BaoCut 的字幕页。
+用户要改位置、字色或念到的词的效果（不高亮、换色、KTV 扫色）时，建层时带 `style`，建好的用 `baocut edits apply` 的 `setCaptionStyle` 改，键见 BaoCut 的字幕页。用户没要求的键不写、建好后也不自己改：缺省样式就是用户要的样子。逗号、句号、分号在画面上换成空格是缺省的标点设置，不是渲染错误，不要为它改 `punct`；觉得哪里不对时在交付里告诉用户，由用户决定。
 
 同一份文档每调用一次就多建一层，不覆盖。调用前先 `baocut videos inspect` 看这份文档是不是已经有字幕层：有了就不重复建（转写时建的原文层已经跟着润色改了字，照用；双语时 `baocut captions create` 也沿用它，不再建原文层）；用户要重做时先说明会多出一层，问清是否删掉旧的。回执给出 transactionId 和字幕条数，说给用户。
 

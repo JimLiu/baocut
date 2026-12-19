@@ -24,6 +24,32 @@ test('方舟的 Seed Audio 1.5：音色沿用豆包语音 2.0；收语气指令�
   assert.ok(C.card('volcengine').tags.some((t) => t.label === '克隆'));
 });
 
+test('豆包语音 3.0：2.0 仍是缺省；3.0 的音色挂在模型上，与 2.0 不通用；换模型时不在新表里的预置音色退回默认', () => {
+  require('./model-tools.js');
+  const T = global.window.BC_TOOLS;
+  const p = C.providerById('volcengine-speech');
+  assert.deepEqual(p.models.map((m) => m.id), ['seed-tts-2.0', 'doubao-seed-tts-3.0']);
+  const c3 = C.capabilities('volcengine-speech', 'doubao-seed-tts-3.0');
+  assert.deepEqual([c3.instruct, c3.maxChars, c3.langs, c3.langCount], [true, 5000, '*', 100]);
+  assert.equal(C.langsShort('volcengine-speech', 'doubao-seed-tts-3.0'), '100+ 种语言');
+  // 不给模型是缺省模型（2.0）的表；3.0 的表全是 v3 音色
+  assert.equal(C.voicesOf('volcengine-speech')[0].id, 'zh_female_vv_uranus_bigtts');
+  const v3 = C.voicesOf('volcengine-speech', null, 'cloud:volcengine-speech/doubao-seed-tts-3.0');
+  assert.ok(v3.length > 10 && v3.every((v) => /_v3_uranus_bigtts$/.test(v.id)));
+  assert.equal(C.defaultVoice('volcengine-speech', 'zh', null, 'doubao-seed-tts-3.0').id, 'multi_female_tuanzi_v3_uranus_bigtts');
+  assert.equal(C.defaultVoice('volcengine-speech', 'en', null, 'doubao-seed-tts-3.0').lang, 'en');
+  assert.equal(C.voiceById('volcengine-speech', 'zh_female_vv_uranus_bigtts', null, 'doubao-seed-tts-3.0'), null);
+  // 只为显示名字时不给模型也认得出 3.0 的音色
+  assert.equal(C.valueLabel('volcengine-speech', {kind: 'voice', id: 'multi_male_qingcang_v3_uranus_bigtts'}), '擎苍 3.0');
+  const groups = C.pickerGroups('volcengine-speech', [], {model: 'cloud:volcengine-speech/doubao-seed-tts-3.0'});
+  assert.ok(groups.find((g) => g.k === 'voices').items.every((it) => /_v3_/.test(it.id)));
+  // 换模型：2.0 的预置音色到 3.0 退回默认，我的声音与默认留着
+  const f = {engine: 'cloud:volcengine-speech', cloudModel: 'cloud:volcengine-speech/seed-tts-2.0', lang: 'auto', cloudVoice: {kind: 'voice', id: 'zh_female_vv_uranus_bigtts'}};
+  assert.deepEqual(T.switchCloudModel(f, 'cloud:volcengine-speech/doubao-seed-tts-3.0').cloudVoice, {kind: 'default'});
+  const mine = Object.assign({}, f, {cloudVoice: {kind: 'my', id: 'v1'}});
+  assert.deepEqual(T.switchCloudModel(mine, 'cloud:volcengine-speech/doubao-seed-tts-3.0').cloudVoice, {kind: 'my', id: 'v1'});
+});
+
 test('模型 id：cloud:<provider>/<model> 拼与拆，非 cloud 前缀回 null', () => {
   assert.equal(C.modelId('elevenlabs', 'eleven_v3'), 'cloud:elevenlabs/eleven_v3');
   assert.deepEqual(C.parse('cloud:minimax/speech-2.8-hd'), {provider: 'minimax', model: 'speech-2.8-hd'});

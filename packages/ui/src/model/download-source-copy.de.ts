@@ -7,7 +7,7 @@ export const de: DownloadSourceMessages = {
   kindTools: "Tools und Laufzeiten",
   kindModelsDesc: "Modellgewichte und die meisten Komponenten werden von hier heruntergeladen. Ein Spiegel muss die Dateien unter denselben Pfaden wie Hugging Face bereitstellen.",
   kindToolsDesc:
-    "Externe Tools wie yt-dlp sowie Dateien, die auf GitHub-Release-Seiten veröffentlicht werden, etwa die LiteRT-LM-Laufzeit und die audio.cpp-Engine. Ein Spiegel stellt die Dateien unter <base>/<name>/<version>/<file> bereit.",
+    "Externe Tools wie yt-dlp sowie Dateien, die auf GitHub-Release-Seiten veröffentlicht werden, etwa die LiteRT-LM-Laufzeit. Ein Spiegel stellt die Dateien unter <base>/<name>/<version>/<file> bereit.",
   isDefault: "Standard",
   msHint: "In Festlandchina meist schneller",
   ghHint: "Offizielle Release-Seiten",
@@ -17,7 +17,7 @@ export const de: DownloadSourceMessages = {
   ghDesc: "Von der offiziellen GitHub-Release-Seite des jeweiligen Projekts herunterladen.",
   modelsMirrorDesc: (base: string) => `Vom Spiegel unter ${base} herunterladen.`,
   toolsMirrorDesc: (base: string) => `Vom Spiegel unter ${base} herunterladen.`,
-  msNote: "Die wenigen Dateien, die ModelScope nicht hat (whisper.cpp), kommen weiterhin von Hugging Face. Jede Datei wird mit ihrer integrierten Prüfsumme abgeglichen.",
+  msNote: "Die benötigten Versionen von whisper.cpp und ACE Music kommen weiterhin von Hugging Face. Jede Datei wird anhand der integrierten Prüfsumme geprüft.",
   envNote: (name: string) => `Ist die Umgebungsvariable ${name} gesetzt, wird sie stattdessen verwendet.`,
   webNote: "Im Browser lassen sich die Downloadquellen nicht ändern. Stellen Sie sie in der BaoCut-Desktop-App ein.",
   lead:

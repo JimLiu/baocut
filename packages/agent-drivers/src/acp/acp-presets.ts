@@ -149,9 +149,12 @@ export function antigravityLegacySessionId(data: unknown): string | null {
 
 /**
  * agy 在后台跑的工具留住回合（agy 1.5.14 实测：end_turn 时命令还是 in_progress，跑完后推 completed 并自己续写一段）。
- * `IsDaemon` 的命令（开发服务器之类）与带 `CronExpression` 的定时任务一直不结束，不留回合。
+ * `IsDaemon` 的命令（开发服务器之类）与带 `CronExpression` 的定时任务一直不结束，不留回合。提问工具 `ask_question` 也不留：
+ * 它等的是用户。客户端没声明表单征询时 agy 把选项写成文字、工具停在 pending 并 end_turn，答案在下一条消息里（1.5.31 实测）；
+ * 留住回合就一直显示在跑，用户只能发消息打断（issue #164）。
  */
 export function antigravityKeepsTurnOpen(tool: ToolSnapshot): boolean {
+  if (/(?:^|\s)ask_question$/.test(tool.title)) return false;
   const input = tool.rawInput;
   if (typeof input !== 'object' || input === null || Array.isArray(input)) return true;
   const fields = input as { IsDaemon?: unknown; CronExpression?: unknown };

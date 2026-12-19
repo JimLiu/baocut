@@ -317,10 +317,13 @@
     }
     return next;
   }
-  /** 云端引擎内换模型：语言不在新模型的表里退回「自动」 */
+  /** 云端引擎内换模型：语言不在新模型的表里退回「自动」；挑的预置音色不在新模型的表里（豆包语音 2.0 与 3.0 的音色不通用）退回默认 */
   function switchCloudModel(f, model) {
     const next = Object.assign({}, f, {cloudModel: model});
     if (!langOptions(f.engine, true, model).some((l) => l.code === f.lang)) next.lang = 'auto';
+    const v = f.cloudVoice || {kind: 'default'};
+    const e = TTS().engineOf(f.engine);
+    if (v.kind === 'voice' && e.cloud && !C().voiceById(e.provider, v.id, null, model)) next.cloudVoice = {kind: 'default'};
     return next;
   }
   /** 打开工作台时先落到一只已经装好的模型：默认那只（Qwen3-TTS 1.7B 预设音色）装了就用它，
@@ -413,7 +416,7 @@
   /** 音色的短名：Serena / 中文女声 / my-voice.wav / 默认音色 / 温暖女声 / 自己描述 */
   function voiceLabel(f, voices) {
     const e = TTS().engineOf(f.engine);
-    if (e.cloud) return C().voiceLabel(e.provider, f.cloudVoice, voices || [], {lang: f.lang !== 'auto' ? f.lang : detectLang(f.text)});
+    if (e.cloud) return C().voiceLabel(e.provider, f.cloudVoice, voices || [], {lang: f.lang !== 'auto' ? f.lang : detectLang(f.text), model: modelOf(f)});
     if (f.mode === 'preset') return f.preset;
     if (f.mode === 'describe') {
       if (TTS().describeByVocab(f.engine)) return TTS().omniLabel(f.omni) || '描述的声音';

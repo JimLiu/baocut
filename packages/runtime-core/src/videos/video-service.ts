@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from 'node:fs';
+import fsSync, { type FSWatcher } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -123,6 +123,8 @@ interface Session {
   snapshotConflict: boolean;
   /** 监视自己的 `.bcut-snapshot/`（不含版本文件）：外部改了就导入（视频格式规范 §9.8）。 */
   snapshotWatcher: FSWatcher | null;
+  /** 目录通知可能延迟或丢失。仅检查 video.json 的文件元数据，不轮询整个目录。 */
+  stopSnapshotPoll?: () => void;
   /** 快照有变化之后的去抖计时器。 */
   snapshotCheck: ReturnType<typeof setTimeout> | null;
   /** 正在进行的那次写快照（git 桥提交之前等它写完）。 */
@@ -194,6 +196,7 @@ const SNAPSHOT_DIR = '.bcut-snapshot';
 const SNAPSHOT_VIDEO_FILE = path.join(SNAPSHOT_DIR, 'video.json');
 /** 快照目录有变化之后等多久再查（一次 `git pull` 会连着改好几个文件）。 */
 const SNAPSHOT_WATCH_DELAY_MS = 300;
+const SNAPSHOT_POLL_MS = 1_000;
 /** 导入外部改动的操作者（视频格式规范 §9.8）。 */
 const HISTORY_ACTOR: Actor = { kind: 'system', id: 'system:history' };
 
@@ -1216,18 +1219,34 @@ export class VideoService {
    */
   #watchSnapshot(videoId: Id, session: Session): void {
     if (session.snapshotWatcher || !session.ref.source.projectId || this.#channels.get(videoId)?.session !== session) return;
+    const changed = () => {
+      if (this.#channels.get(videoId)?.session !== session) return;
+      if (session.snapshotCheck) clearTimeout(session.snapshotCheck);
+      session.snapshotCheck = setTimeout(() => {
+        session.snapshotCheck = null;
+        if (this.#channels.get(videoId)?.session === session) void this.#importSnapshot(videoId, session);
+      }, SNAPSHOT_WATCH_DELAY_MS);
+      session.snapshotCheck.unref?.();
+    };
+    if (!session.stopSnapshotPoll) {
+      const file = path.join(session.ref.path, SNAPSHOT_VIDEO_FILE);
+      try {
+        fsSync.watchFile(file, { interval: SNAPSHOT_POLL_MS, persistent: false }, changed);
+        session.stopSnapshotPoll = () => fsSync.unwatchFile(file, changed);
+      } catch (error) {
+        this.#log.debug('Polling the workspace snapshot failed', { videoId, error: String(error) });
+      }
+    }
     try {
-      const watcher = watch(path.join(session.ref.path, SNAPSHOT_DIR), { recursive: true, persistent: false }, (_event, name) => {
+      const watcher = fsSync.watch(path.join(session.ref.path, SNAPSHOT_DIR), { recursive: true, persistent: false }, (_event, name) => {
         const rel = String(name ?? '').split(path.sep).join('/');
         if (rel === 'history' || rel.startsWith('history/') || path.posix.basename(rel).startsWith('.')) return;
-        if (session.snapshotCheck) clearTimeout(session.snapshotCheck);
-        session.snapshotCheck = setTimeout(() => {
-          session.snapshotCheck = null;
-          if (this.#channels.get(videoId)?.session === session) void this.#importSnapshot(videoId, session);
-        }, SNAPSHOT_WATCH_DELAY_MS);
-        session.snapshotCheck.unref?.();
+        changed();
       });
-      watcher.on('error', () => this.#unwatchSnapshot(session));
+      watcher.on('error', () => {
+        watcher.close();
+        if (session.snapshotWatcher === watcher) session.snapshotWatcher = null;
+      });
       session.snapshotWatcher = watcher;
     } catch (error) {
       // 目录还不在（写快照失败）：下一次成功的写或选择之后再试。
@@ -1238,6 +1257,8 @@ export class VideoService {
   #unwatchSnapshot(session: Session): void {
     session.snapshotWatcher?.close();
     session.snapshotWatcher = null;
+    session.stopSnapshotPoll?.();
+    session.stopSnapshotPoll = undefined;
     if (session.snapshotCheck) clearTimeout(session.snapshotCheck);
     session.snapshotCheck = null;
   }
@@ -1371,6 +1392,7 @@ export class VideoService {
           this.#log.info('Reopened video after engine restart', { videoId });
         } catch (error) {
           this.#log.error("Couldn't reopen video after engine restart", { videoId, error: String(error) });
+          this.#unwatchSnapshot(session);
           channel.session = null;
           channel.log.publish({ type: 'video.closed', reason: 'engine-failed' });
         }

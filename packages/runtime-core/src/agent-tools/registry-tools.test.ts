@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaoCutClient } from '@baocut/client';
-import { newId, type CatalogCallResult, type ClientKind, type Id, type JobRecord, type JobSubmitter, type Project } from '@baocut/protocol';
+import { newId, type AgentMode, type CatalogCallResult, type ClientKind, type Id, type JobRecord, type JobSubmitter, type Project } from '@baocut/protocol';
 import { resolveRuntimeHome, type RuntimeHome } from '@baocut/runtime-storage';
 import type { HostedJob } from '@baocut/jobs';
 import { startRuntime, type RunningRuntime } from '../runtime.ts';
@@ -13,7 +13,7 @@ import { ToolDriver, tool, until, type ToolSession } from './testing/fake-agent.
 
 /**
  * 登记类工具（Agent 面设计 §4.3）：`jobs_wait` / `jobs_list` / `jobs_retry`、`models_list`、`projects_list` / `projects_create`、
- * `skills_list`、`library_list` / `library_show`。三种主体（会话、对外服务、终端）各走一遍可见范围；任务用托管任务直接造，
+ * `skills_list`、`elements_*`、`library_list` / `library_show`。三种主体（会话、对外服务、终端）各走一遍可见范围；任务用托管任务直接造，
  * 不需要视频引擎与模型。
  */
 
@@ -75,10 +75,10 @@ describe('登记类工具', () => {
   }
 
   /** 一个属于 `projectId` 的会话（不给时不属于项目）与它的原生会话。 */
-  async function agent(projectId: Id | null = project.id): Promise<{ conversationId: Id; session: ToolSession }> {
+  async function agent(projectId: Id | null = project.id, accessMode?: AgentMode): Promise<{ conversationId: Id; session: ToolSession }> {
     const { conversation } = await client.request('conversations.create', { projectId });
     const before = driver.sessions.length;
-    await client.request('conversations.send', { conversationId: conversation.id, text: 'hi', commandId: newId('cmd') });
+    await client.request('conversations.send', { conversationId: conversation.id, text: 'hi', commandId: newId('cmd'), ...(accessMode && { accessMode }) });
     const session = await until(() => driver.sessions[before]);
     return { conversationId: conversation.id, session };
   }
@@ -293,6 +293,78 @@ describe('登记类工具', () => {
 
     const viaCli = await localOk('skills_list', {});
     expect(viaCli.skills.map((s: Loose) => s.id)).toEqual(['b-roll', 'caption-layout']);
+  });
+
+  describe('reusable element templates', () => {
+    const save = { name: 'Now playing', path: 'song-card' };
+    const html = [
+      '<!doctype html>',
+      '<div data-composition-id="main" data-width="1280" data-height="720" data-fps="30" data-duration="8"></div>',
+      '<script src="data.js"></script>',
+    ].join('\n');
+
+    beforeEach(async () => {
+      const source = path.join(project.path, save.path);
+      await fs.mkdir(path.join(source, 'bundle'), { recursive: true });
+      const template = { format: 'baocut.element-template/1', description: 'Concert overlay', fields: { title: { type: 'text', required: true } } };
+      await fs.writeFile(path.join(source, 'template.json'), JSON.stringify(template));
+      await fs.writeFile(path.join(source, 'bundle', 'index.html'), html);
+    });
+
+    it('asks before saving across projects, then copies into another session or the CLI working directory', async () => {
+      const { session } = await agent(project.id, 'auto');
+      const invalid = await tool(session, 'elements_save', { ...save, path: '../outside' });
+      expect(invalid.isError).toBe(true);
+      expect(runtime.harness.approvals.pending()).toEqual([]);
+      const decide = async (decision: 'allow' | 'deny') => {
+        const pending = await until(() => runtime.harness.approvals.pending()[0]);
+        expect(pending).toMatchObject({ risk: 'high', action: { name: 'elements_save', targets: [save.path] } });
+        expect((await localOk('elements_list', {})).elements).toEqual([]);
+        await client.request('approvals.respond', { approvalId: pending.approvalId, decision });
+      };
+      const denied = tool(session, 'elements_save', save);
+      await decide('deny');
+      expect((await denied).body.error.code).toBe('APPROVAL_DENIED');
+      expect((await localOk('elements_list', {})).elements).toEqual([]);
+      const accepted = tool(session, 'elements_save', save);
+      await decide('allow');
+      const { body: saved } = await accepted;
+      expect(saved).toMatchObject({ name: save.name, fields: ['title'], reused: false, approval: { risk: 'high', decidedBy: 'user' } });
+      expect(await localOk('elements_save', save, project.path)).toMatchObject({ id: saved.id, reused: true });
+
+      const { project: other } = await client.request('projects.create', { name: 'Tour' });
+      const { session: next } = await agent(other.id, 'auto');
+      const listed = await tool(next, 'elements_list', { query: 'concert' });
+      expect(listed.body.elements).toMatchObject([{ id: saved.id, name: save.name, contentHash: saved.contentHash }]);
+      expect(JSON.stringify(listed.body)).not.toContain(home.root);
+      const copy = { id: saved.id, path: 'design' };
+      const copied = await tool(next, 'elements_copy', copy);
+      expect(copied.body).toMatchObject({ path: copy.path, reused: false, approval: { risk: 'edit', decidedBy: 'auto' } });
+      expect(await fs.readFile(path.join(other.path, copy.path, 'bundle', 'index.html'), 'utf8')).toBe(html);
+      expect(await localOk('elements_copy', copy, dir)).toMatchObject({ id: saved.id, path: copy.path, reused: false });
+      expect(await fs.readFile(path.join(dir, copy.path, 'bundle', 'index.html'), 'utf8')).toBe(html);
+    });
+
+    it('allows only listing in plan mode and exposes no element tools to the external MCP service', async () => {
+      const { tools } = await cli.request('catalog.list', {});
+      expect(tools.filter((entry) => entry.name.startsWith('elements_'))).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'elements_list', effect: 'query', risk: 'read' }),
+          expect.objectContaining({ name: 'elements_save', effect: 'mutation', risk: 'high' }),
+          expect.objectContaining({ name: 'elements_copy', effect: 'mutation', risk: 'edit' }),
+        ]),
+      );
+      const { id } = await localOk('elements_save', save, project.path);
+      const { session } = await agent(project.id, 'plan');
+      const copy = { id, path: 'design' };
+      expect((await tool(session, 'elements_list', {})).body.elements).toMatchObject([{ id }]);
+      expect((await tool(session, 'elements_save', save)).body.error.code).toBe('PLAN_ONLY');
+      expect((await tool(session, 'elements_copy', copy)).body.error.code).toBe('PLAN_ONLY');
+      const { url, token } = await openMcp();
+      for (const [name, args] of Object.entries({ elements_list: {}, elements_save: save, elements_copy: copy })) {
+        expect((await mcpCall(url, token, name, args)).body.error.code).toBe('UNKNOWN_TOOL');
+      }
+    });
   });
 
   it('library_list / library_show：条目摘要与内容；没有的条目报 LIBRARY_ENTRY_NOT_FOUND', async () => {

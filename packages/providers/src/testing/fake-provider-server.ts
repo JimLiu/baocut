@@ -419,15 +419,21 @@ export function fakeArkAudioHandler(key: string, options: { outputOrigin?: strin
 }
 
 /**
- * 假豆包语音：`POST /tts/unidirectional` 回一串首尾相接的 JSON 包（音频分两片，再加结束包）。`format: 'pcm'` 回
+ * 假豆包语音：2.0 的 `POST /tts/unidirectional` 回一串首尾相接的 JSON 包（音频分两片，再加结束包）。`format: 'pcm'` 回
  * `wavFixture()` 去掉 44 字节头的 PCM，`mp3` 回 `mp3Fixture()`；空文本回流里的错误码；密钥不是 `key` 时回网关的 401。
+ * 3.0 的 `POST /text-to-speech/{voice}/streaming` 回 JSONL 事件（`ready`、两片 `audio`、`final`）；错误回 `error` 事件：
+ * 密钥不对 401，空文本 400 `empty_text`，不是 3.0 的音色 400 `invalid_voice_id`。`grants` 是这把密钥开通了哪几代
+ * （默认都开通）：没开通 2.0 时 2.0 回 403，没开通 3.0 时 3.0 回 403 `model_access_denied`。
  */
-export function fakeVolcengineSpeechHandler(key: string): FakeHandler {
+export function fakeVolcengineSpeechHandler(key: string, grants: readonly ('2.0' | '3.0')[] = ['2.0', '3.0']): FakeHandler {
   return (request) => {
+    const v3 = /\/text-to-speech\/([^/]+)\/streaming$/.exec(request.path);
+    if (request.method === 'POST' && v3) return seedTts3Response(request, decodeURIComponent(v3[1]!), key, grants.includes('3.0'));
     if (request.method !== 'POST' || !request.path.endsWith('/tts/unidirectional')) {
       return { status: 404, json: { header: { code: 40400000, message: 'not found' } } };
     }
     if (request.headers['x-api-key'] !== key) return { status: 401, json: { header: { code: 45000010, message: 'Invalid X-Api-Key' } } };
+    if (!grants.includes('2.0')) return { status: 403, json: { header: { code: 45000030, message: 'requested resource not granted' } } };
     const params = (request.json as { req_params?: { text?: string; audio_params?: { format?: string } } } | undefined)?.req_params;
     if (!params?.text) return { status: 200, text: JSON.stringify({ code: 45002001, message: 'No readable text!', data: null }) };
     const audio = params.audio_params?.format === 'pcm' ? wavFixture().subarray(44) : mp3Fixture();
@@ -439,4 +445,26 @@ export function fakeVolcengineSpeechHandler(key: string): FakeHandler {
     ];
     return { status: 200, text: packets.map((p) => JSON.stringify(p)).join('\n'), headers: { 'content-type': 'application/json' } };
   };
+}
+
+/** 假豆包语音 3.0 的一次合成（`fakeVolcengineSpeechHandler`）。 */
+function seedTts3Response(request: RecordedRequest, voice: string, key: string, granted: boolean): FakeReply {
+  const error = (status: number, type: string, code: string, message: string): FakeReply => ({
+    status,
+    json: { event: 'error', error: { type, code, message, param: null, request_id: 'req-test' } },
+  });
+  if (request.headers['x-api-key'] !== key) return error(401, 'authentication_error', 'invalid_api_key', 'Invalid API key');
+  if (!granted) return error(403, 'authorization_error', 'model_access_denied', 'model not activated');
+  const body = request.json as { text?: string; output_format?: { format?: string } } | undefined;
+  if (!body?.text) return error(400, 'validation_error', 'empty_text', 'text is empty');
+  if (!/_v3_/.test(voice)) return error(400, 'validation_error', 'invalid_voice_id', 'only Seed TTS 3.0 voices are supported');
+  const audio = body.output_format?.format === 'pcm' ? wavFixture().subarray(44) : mp3Fixture();
+  const half = Math.floor(audio.length / 2);
+  const events = [
+    { event: 'ready', session_id: 'session-test' },
+    { event: 'audio', audio: audio.subarray(0, half).toString('base64') },
+    { event: 'audio', audio: audio.subarray(half).toString('base64') },
+    { event: 'final', is_final: true, reason: 'TTS_STREAM_FINAL_REASON_CLOSED' },
+  ];
+  return { status: 200, text: events.map((e) => JSON.stringify(e)).join('\n') + '\n', headers: { 'content-type': 'text/plain; charset=utf-8' } };
 }

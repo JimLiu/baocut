@@ -12,6 +12,8 @@ export interface TimelineStore {
   apply(id: Id, event: ConversationEvent): void;
   /** 往前翻到的一页（`before`：请求时已载入那一段的起点）。 */
   prepend(id: Id, before: number, page: ConversationPage): void;
+  /** 取来的完整条目（`conversations.getItem`）：只替换镜像里已有的那一条。 */
+  fill(id: Id, item: TimelineItem): void;
   drop(id: Id): void;
 }
 
@@ -34,6 +36,13 @@ export const useTimeline = create<TimelineStore>()((set) => ({
       if (!current) return s;
       const next = prependConversationPage(current, before, page);
       return next === current ? s : { byConversationId: { ...s.byConversationId, [id]: next } };
+    }),
+  fill: (id, item) =>
+    set((s) => {
+      const current = s.byConversationId[id];
+      if (!current?.items.some((i) => i.id === item.id)) return s;
+      const items = current.items.map((i) => (i.id === item.id ? item : i));
+      return { byConversationId: { ...s.byConversationId, [id]: { ...current, items } } };
     }),
   drop: (id) =>
     set((s) => {

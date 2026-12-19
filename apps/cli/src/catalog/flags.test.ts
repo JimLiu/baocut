@@ -75,6 +75,13 @@ describe('旗标派生', () => {
     expect((await rejection(parse(['videos', 'list'], ['extra']))).code).toBe('INVALID_ARGUMENTS');
   });
 
+  it('derives reusable element commands and their positional arguments from the tool catalog', async () => {
+    const id = 'el_0123456789abcdef01234567';
+    expect(await parse(['elements', 'list'], ['--query', 'concert'])).toEqual({ query: 'concert' });
+    expect(await parse(['elements', 'save'], ['templates/card', '--name', 'Now playing'])).toEqual({ path: 'templates/card', name: 'Now playing' });
+    expect(await parse(['elements', 'copy'], [id, '--path', 'templates/design'])).toEqual({ id, path: 'templates/design' });
+  });
+
   it('不认识的旗标、缺值、类型不对都是 INVALID_ARGUMENTS，退出码 4', async () => {
     const unknown = await rejection(parse(['videos', 'inspect'], ['demo', '--bogus']));
     expect(unknown.code).toBe('INVALID_ARGUMENTS');

@@ -244,6 +244,7 @@ export const WEB_READ_METHODS: readonly RpcMethod[] = [
   'conversations.list',
   'conversations.get',
   'conversations.page',
+  'conversations.getItem',
   'conversations.search',
   'schedules.list',
   'tasks.getContract',

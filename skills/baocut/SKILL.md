@@ -62,6 +62,7 @@ BaoCut 是以**可编辑视频**为中心的剪辑工具：素材在时间线上
 | 做一条某类视频，但没说清 | 先问清主题、目标、受众、手上的材料，再动手 | [workflows](references/workflows.md) | {{skill:video-production}} |
 | 有命令行环境、旁白按段配的片子要跑脚本：配音、对齐、打包、摆上时间线、建字幕、叠实拍、量画面占比 | 拷走现成的脚本，写一份计划（配置、旁白稿、场景代码、实拍片段清单）按顺序跑，改一段只重做那一段；脚本不规定片子的形态。没有命令行环境时把定好的段落、实拍片段与卡片写成计划交给 {{tool:edits_assemble}} 一次放好 | [voice](references/catalog/voice.md)、[media](references/catalog/media.md)、[editing](references/catalog/editing.md) | {{skill:production-scripts}} |
 | 加下横栏、关键词、大数字、标注、品牌贴片这类动效图形 | 按规则写一个自包含的 HTML 画面，打包成代码包导入，放上时间线对齐旁白 | [media](references/catalog/media.md) | {{skill:motion-graphics}} |
+| 创建、保存或复用动效模板，例如按歌单放歌曲卡片、给其中一首换封面 | 按名称取模板，逐张填数据并导入。修改时原地替换指定片段 | [editing](references/catalog/editing.md) | {{skill:motion-graphics}} |
 | 把音频做成视频、给播客或录音配上画面与声波；把历史演讲、讲座这类说话的影像排成同样的版面（影像只占一格） | 建可编辑视频：背景、标题、声波、字幕与配图按内容排成一张版面，背景可用 HTML；影像放进版面的一格；说到的人与事可配许可干净的图，有章节时作副标题；声波只用内置元素；转写、润色、翻译与字幕按对应做法 | [workflows](references/workflows.md)、[editing](references/catalog/editing.md) | {{skill:subtitle-workflow}}、{{skill:polish-transcript}}；HTML 背景按需读 {{skill:motion-graphics}} |
 | 给一首歌做 MV、歌词视频；手上有歌词、讲稿或台词，要按声音对上时间 | 转写只取时间，文字以用户的原文为准、写回转写；按需译成双语字幕层，画面按成片做 | [workflows](references/workflows.md)、[subtitles](references/catalog/subtitles.md) | {{skill:polish-transcript}}、{{skill:video-production}} |
 | 整镜整段用代码画：逐句配画面、角色小动画、Canvas 或 SVG 场景 | 画面是时间的纯函数，按段打包成代码包导入；角色与场景底图先成套生成，再在代码里动起来 | [media](references/catalog/media.md) | {{skill:video-production}}（代码场景） |
@@ -161,7 +162,7 @@ BaoCut 自带的 craft（做法）。第 1 节的表按用户的话指到其中�
 | {{skill:character-animation}} | 角色动画 | 把生成的场景与角色抠成可动的部件，用代码绑定按旁白的字演成动画，风格与讲法每期自己定；有现成的绑定库、抠图与检查脚本 |
 | {{skill:virtual-host}} | 虚拟主播 | 用内置主播或生成一个卡通主播，跟着旁白自动对口型、眨眼、点头、换表情，常驻画面角落讲解或整镜出镜；有内置主播表、角色包打包与口型计算脚本 |
 | {{skill:production-scripts}} | 制作脚本 | 有命令行环境时按段配旁白、对齐、打包代码画面、摆上时间线、建字幕、叠实拍、量画面占比的现成脚本，不规定片子的形态 |
-| {{skill:motion-graphics}} | 动效图形 | 用自包含 HTML 定制音频视频的背景与标题，或做下横栏、关键词、大数字、标注与品牌贴片，导入后放上时间线 |
+| {{skill:motion-graphics}} | 动效图形 | 用 HTML 制作背景、标题、下横栏和品牌贴片，保存动效模板，跨视频复用或按歌单批量放歌曲卡片 |
 
 这些页是内置 skill 随这份 skill 发布时的副本；`baocut skills read <id>` 取的是这台机器上当前的版本（含用户自己加的 skill），两者不同时以后者为准。
 <!-- /surface -->
@@ -177,7 +178,8 @@ BaoCut 自带的 craft（做法）。第 1 节的表按用户的话指到其中�
 - 多步的任务你是导演：先写出计划（交付物、步骤、每步用哪个工具或 craft），按步骤做，每步读完结果再走下一步。
 - **交付物做完再结束回合。** 用户这次要的东西（例如转写加翻译、双语字幕）没做完时不结束回合，也不拿「下一步可以……」收尾；只有要等用户回答、缺配置或权限、或在等很久的任务（硬规则 5）时才停，并说清做到了哪一步、卡在哪里。结果读得不全（分页、被截断）不是停下的理由：照 `nextCursor` 或缩小范围接着读，见 [conventions](references/conventions.md)「大结果」。
 <!-- surface: agent -->
-  多步的任务开工时，把用户要的每件交付物用 {{tool:tasks_update_contract}} 写成一项必过的验收检查（`required: true`，说明写成能核对的一句，例如「双语字幕层覆盖全部句子」）；做完、核对过一项就用 {{tool:tasks_record_check}} 记结果。回合结束时还有必过的检查没记结果或记成了不通过，或用 translateTo 读了转写、还没写入译文，或写进视频的译文还没覆盖全文，BaoCut 会用一段 `<baocut-unfinished>` 叫醒你一次：照段里列的接着做完、记下结果；记成不通过的检查要修好再记一次。确实做不了时不重试，用一两句话告诉用户做到了哪里、卡在哪里。
+  多步任务先读 {{tool:tasks_contract}}，用 {{tool:tasks_update_contract}} 把每件交付物列为必过检查（`required: true`）。用户要求续做时，把 `previousUnfinishedChecks` 中仍适用的项加进来；只问原因或进度时不要恢复旧任务。
+  每批保存后按回执继续，不等用户再说「继续」。收到 `<baocut-unfinished>` 就从未完成处接着做。核对每件交付物后用 {{tool:tasks_record_check}} 记结果；检查没过就修好再验，只有不再适用时才能跳过并写明原因。确实要用户介入时记 `failed`，用 `blockedBy` 指明缺回答、权限、配置或预算（`user`、`permission`、`configuration`、`budget`），在 `note` 和回复里说清原因。分批、分页、等待后台任务都不算这种阻塞。
 <!-- /surface -->
 - 写操作与占 GPU 的任务（转写、合成、音乐生成、导出成片）都由你自己下，一台机器上一次一个；子代理只交文件与结论，不让它们改视频或提交任务。
 - 跨回合接着做时，先读视频的当前状态（{{tool:videos_inspect}}），从已经做到的那一步接着做，不重复已完成的步骤。
@@ -220,7 +222,7 @@ BaoCut 自带的 craft（做法）。第 1 节的表按用户的话指到其中�
 <!-- surface: agent -->
    用 {{tool:jobs_wait}} 等：一次最多 50 秒，`settled` 为 `false` 时再调一次；不用 {{tool:jobs_inspect}} 反复轮询。要等很久的（生成音乐、长视频）也可以先告诉用户在做什么、结束这一回合：任务结束时 BaoCut 会在一条消息里用 `<baocut-job-finished>` 段叫醒你（段里有 `job`、`kind`、`state`、`attempt`），收到后用 {{tool:jobs_inspect}} 取结果接着做，并告诉用户结果。
 <!-- /surface -->
-6. **只改要求的，改完读回执。** 只改用户要求的部分。改之前读当前版本与对象 ID（{{tool:videos_inspect}}）；只有回执里的才是真正改了的，向用户说明回执里实际改了什么（对象、时间、时长变化）。相关的几步放进同一笔修改，一起撤销。
+6. **只改要求的，改完读回执。** 只改用户要求的部分。BaoCut 的缺省外观也是用户的设置：给用户的视频建字幕层、加文字时照缺省样式，用户没要求就不改字幕的标点替换（`punct`）、当前词效果、字体、字号、颜色、描边这类开关；画面上看着像出错（比如字幕里的逗号、句号、分号成了空格）时先问用户，不自己「修」。改之前读当前版本与对象 ID（{{tool:videos_inspect}}）；只有回执里的才是真正改了的，向用户说明回执里实际改了什么（对象、时间、时长变化）。相关的几步放进同一笔修改，一起撤销。
 7. **版本冲突就重新读。** `PROJECT_REVISION_CONFLICT` 说明视频刚被改过：重新 {{tool:videos_inspect}}，按新的状态决定，不拿旧 ID 盲目重试。
 8. **改错了撤销自己那一步。** 用 {{tool:edits_undo}}，不手工反向修改。
 <!-- surface: cli -->

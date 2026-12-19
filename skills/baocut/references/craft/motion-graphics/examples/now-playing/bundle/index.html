@@ -1,0 +1,178 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; overflow: hidden; background: transparent; }
+  canvas { display: block; }
+</style>
+<div id="root" data-composition-id="main" data-width="1920" data-height="1080" data-fps="30" data-duration="8" data-alpha="true">
+  <canvas></canvas>
+</div>
+<script src="data.js"></script>
+<script>
+  const data = window.ELEMENT_DATA;
+  const accent = data.accentColor;
+  const height = 248, sleeve = 200, labelX = 324;
+  const turn = Math.PI * 2;
+  const clamp = value => Math.max(0, Math.min(1, value));
+  const easeOut = value => 1 - (1 - clamp(value)) ** 4;
+  let stage, seconds, scale, x, y, width, labelWidth, panel, artwork, disc, labels;
+
+  function rounded(ctx, x, y, w, h, radius, color) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, radius);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  // Cache fixed details at output resolution. Only the main canvas is attached to the page.
+  function layer(w, h, paint) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(w * scale);
+    canvas.height = Math.ceil(h * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+    paint(ctx);
+    return canvas;
+  }
+
+  function makePanel() {
+    return layer(width + 96, height + 96, ctx => {
+      ctx.translate(48, 48);
+      const base = ctx.createLinearGradient(0, 0, width, height);
+      base.addColorStop(0, '#1D2028F8');
+      base.addColorStop(1, '#111218ED');
+      ctx.shadowColor = '#00000066';
+      ctx.shadowBlur = 30 * scale;
+      ctx.shadowOffsetY = 10 * scale;
+      rounded(ctx, 0, 0, width, height, 36, base);
+      ctx.shadowColor = 'transparent';
+      const light = ctx.createRadialGradient(86, 0, 0, 86, 0, 505);
+      light.addColorStop(0, accent + '59');
+      light.addColorStop(1, accent + '00');
+      rounded(ctx, 0, 0, width, height, 36, light);
+      ctx.strokeStyle = '#FFFFFF40';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      rounded(ctx, labelX, 212, labelWidth, 4, 2, '#FFFFFF30');
+    });
+  }
+
+  function makeDisc() {
+    return layer(200, 200, ctx => {
+      ctx.translate(100, 100);
+      const vinyl = ctx.createConicGradient(0, 0, 0);
+      const shades = ['#141519', '#37383B', '#101014', '#08080B', '#111216', '#4D4D53', '#16171B', '#090A0B'];
+      for (let i = 0; i <= 16; i++) vinyl.addColorStop(i / 16, shades[i % 8]);
+      rounded(ctx, -96, -96, 192, 192, 96, vinyl);
+      for (let radius = 38; radius <= 95; radius += 3) {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, turn);
+        ctx.strokeStyle = radius === 95 ? '#FFFFFF70' : '#FFFFFF22';
+        ctx.stroke();
+      }
+      rounded(ctx, -35, -35, 70, 70, 35, accent);
+      rounded(ctx, -5, -5, 10, 10, 5, '#121317');
+    });
+  }
+
+  function makeSleeve(image) {
+    const size = Math.min(image.naturalWidth, image.naturalHeight);
+    return layer(sleeve, sleeve, ctx => {
+      rounded(ctx, 0, 0, sleeve, sleeve, 16, '#141519');
+      ctx.clip();
+      ctx.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2, size, size, 0, 0, sleeve, sleeve);
+      ctx.strokeStyle = '#FFFFFF40';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    });
+  }
+
+  function label(text, size, weight, color, top) {
+    const font = px => weight + ' ' + px + 'px system-ui, sans-serif';
+    stage.font = font(size);
+    // Shrink long credits to a readable floor, then pan the remaining overflow.
+    const fitted = Math.max(size * 0.8, Math.min(size, size * (labelWidth - 6) / stage.measureText(text).width));
+    stage.font = font(fitted);
+    const textWidth = Math.min(labelWidth * 4, Math.ceil(stage.measureText(text).width) + 4);
+    const image = layer(textWidth, size * 1.6, ctx => {
+      ctx.font = font(fitted);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = color;
+      ctx.fillText(text, 2, size, textWidth - 4);
+    });
+    return { image, top, overflow: Math.max(0, textWidth - labelWidth) };
+  }
+
+  function draw(t) {
+    const enter = Math.min(0.8, seconds * 0.32);
+    const exit = Math.min(0.48, seconds * 0.24);
+    const show = easeOut(t / enter);
+    const hide = 1 - easeOut((seconds - t) / exit);
+    stage.clearRect(0, 0, stage.canvas.width, stage.canvas.height);
+    stage.save();
+    stage.scale(scale, scale);
+    stage.translate(x - 180 * (1 - show) - 80 * hide, y + 20 * hide);
+    stage.globalAlpha = show * (1 - hide);
+    const paint = (image, left, top) => stage.drawImage(image, left, top, image.width / scale, image.height / scale);
+    paint(panel, -48, -48);
+    stage.save();
+    stage.translate(124 + 80 * easeOut((t / enter - 0.25) / 0.75) * (1 - hide), 124);
+    stage.rotate(t * turn / 8);
+    paint(disc, -100, -100);
+    stage.restore();
+    paint(artwork, 24, 24);
+    const pan = clamp((t - enter) / (seconds - enter - exit));
+    labels.forEach(({ image, top, overflow }, index) => {
+      const reveal = easeOut((t / enter - 0.10 * (index + 1)) / 0.7);
+      stage.save();
+      stage.globalAlpha *= reveal;
+      const offset = overflow * (1 - Math.cos(pan * Math.PI)) / 2;
+      const span = Math.min(image.width, labelWidth * scale);
+      const left = labelX + 32 * (1 - reveal);
+      stage.drawImage(image, offset * scale, 0, span, image.height,
+        left, Math.round(top * scale) / scale, span / scale, image.height / scale);
+      stage.restore();
+    });
+    const progress = labelWidth * clamp(t / seconds);
+    rounded(stage, labelX, 212, progress, 4, 2, accent);
+    rounded(stage, labelX + progress - 6, 208, 12, 12, 6, accent);
+    stage.restore();
+  }
+
+  window.__baocutCompositions = {
+    main: {
+      async initialize({ target }) {
+        const canvas = target.querySelector('canvas');
+        const w = canvas.width = Number(target.dataset.width);
+        const h = canvas.height = Number(target.dataset.height);
+        stage = canvas.getContext('2d');
+        seconds = Number(target.dataset.duration);
+        const portrait = w < h;
+        scale = portrait ? w / 960 : Math.min(w / 1920, h / 1080);
+        const image = new Image();
+        image.src = data.artwork;
+        await Promise.all([document.fonts.ready, image.decode()]);
+        stage.font = '750 48px system-ui, sans-serif';
+        labelWidth = portrait ? 480 : Math.max(494, Math.min(690, Math.ceil(stage.measureText(data.title).width) + 6));
+        width = labelX + labelWidth + 36;
+        x = Math.round((portrait ? (w / scale - width) / 2 : 110) * scale) / scale;
+        y = (h - Math.round((height + (portrait ? 225 : 108)) * scale)) / scale;
+        panel = makePanel();
+        disc = makeDisc();
+        artwork = makeSleeve(image);
+        labels = [
+          label(data.title, 58, 750, '#FFFFFF', 24),
+          label(data.artist, 40, 550, '#F3F3F7', 95),
+          label(data.album, 32, 450, '#C7CBD3', 148),
+        ];
+        draw(0);
+      },
+      async renderAt(time) {
+        draw(Number(time.ticks) / time.timescale);
+      },
+      dispose() {
+        stage = panel = disc = artwork = labels = null;
+      },
+    },
+  };
+</script>

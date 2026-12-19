@@ -57,7 +57,7 @@ export const es: HelpGuidesMessages = {
  steps: [
  ['Seleccionar un subtítulo', 'Haz clic en un subtítulo de la línea de tiempo; a la derecha aparece «Propiedades de subtítulos». Aquí cambias el estilo de subtítulos; los subtítulos que comparten el mismo estilo cambian juntos.'],
  ['Ajustar la posición y el estilo de texto', '«Posición» ajusta la posición vertical, horizontal y el ancho; «Estilo de texto» ajusta fuente, tamaño, color y alineación, y permite activar fondo, contorno, resplandor y sombra. Al arrastrar, la imagen cambia contigo; el cambio se guarda al soltar.'],
- ['Ajustar cuándo aparecen', '«Antes» y «Después» en «Mostrar» definen cuánto antes de la voz aparece cada frase y cuánto después desaparece; «Puntuación» puede cambiar comas y puntos por espacios.'],
+ ['Ajustar cuándo aparecen', '«Antes» y «Después» en «Mostrar» definen cuánto antes de la voz aparece cada frase y cuánto después desaparece; «Puntuación» puede cambiar comas, puntos y punto y coma por espacios.'],
  ],
  tip: 'Si la línea de tiempo tiene subtítulos originales y traducidos, «Propiedades de subtítulos» añade una sección «Bilingüe» para definir qué línea queda arriba y su separación. Si algo sale mal, deshaz (⌘Z / Ctrl+Z).', cta: 'Abrir propiedades de subtítulos',
  },

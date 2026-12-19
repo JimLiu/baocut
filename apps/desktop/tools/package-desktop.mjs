@@ -50,6 +50,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { BAOCUT_URL_SCHEME } from '@baocut/protocol';
 import { BUNDLE_ID, PRODUCT_NAME, feedFileName, feedTarget, parseManifest, releaseManifest } from '../src/main/app-update-rules.ts';
 import { BUNDLED_EXECUTABLES, RESOURCE_DIRS } from '../src/main/packaged-resources.ts';
 import { ensureCargo } from '../../../tools/cargo-path.mjs';
@@ -350,7 +351,7 @@ try {
       mirror: process.env.BAOCUT_TOOLS_ENDPOINT || null,
     });
   } catch (error) {
-    fail(`取 audio.cpp 引擎失败：${error.message}`);
+    fail(`Could not fetch audio.cpp: ${error.message}`);
   }
   if (isMac) for (const file of AUDIO_CPP_EXECUTABLES) runMac('lipo', [path.join(bin, file), '-verify_arch', macPlan.intel ? 'x86_64' : 'arm64']);
   // Windows 的 LiteRT-LM C 库（本机语义检索）：上游没有发布，用仓库里核对过 sha256 的那份构建，解开到 bin/litertlm-runtime/ 并写清单。
@@ -436,6 +437,7 @@ try {
       // 不改 Electron 的 fuse：渲染进程靠 GrantFileProtocolExtraPrivileges 读 file:// 的模块与字体，Runtime 靠 RunAsNode 以
       // Node 方式启动（架构设计 §9.1 的字体一节）。要关就得先把渲染进程改由自定义协议供给。
       mac: {
+        protocols: [{ name: PRODUCT_NAME, schemes: [BAOCUT_URL_SCHEME], role: 'Viewer' }],
         electronLanguages: macElectronLanguages(LOCALES),
         icon: path.join(DESKTOP, 'build', 'icon.icns'),
         category: 'public.app-category.video',
@@ -460,6 +462,7 @@ try {
         signAndEditExecutable: onWindows,
       },
       nsis: {
+        include: path.join(DESKTOP, 'build', 'installer.nsh'),
         oneClick: true,
         perMachine: false,
         artifactName: `${artifact}-setup.\${ext}`,

@@ -203,6 +203,7 @@ describe('模型工具：能力视图与提交时的拒绝（不需要 ffprobe�
     expect(music.providers.map((p: Loose) => [p.providerId, p.unavailableReason])).toEqual([['local', 'not-installed']]);
     expect(music.next).toContain('models_install');
     expect(music.next).toContain('yue2-3b@audio-cpp-q8');
+    expect(music.next).toContain('ace-music-v1-flash@audio-cpp-q8');
     expect(music.next).not.toContain('设置');
 
     // 用户在设置里启用 OpenAI（这是用户的操作，工具做不到）。

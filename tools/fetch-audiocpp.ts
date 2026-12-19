@@ -11,8 +11,10 @@
  *
  * 压缩包缓存在 `<cargo 产物目录>/audiocpp-download/`，核对过的不再下载；目录里的 `.release.json` 记着解开的是哪个包，一致时什么都不做。
  * `BAOCUT_TOOLS_ENDPOINT` 给了时从镜像 `<基址>/audiocpp/<版本>/<文件名>` 下载（与应用里工具下载镜像的路径相同）。
+ * 取的是这台机器的包时，换上前跑 `--version` 与 `--list-loaders --json`，版本或应用用到的模型族不对就停下。
  * 根 `package.json` 的 `build:audiocpp` 跑它，`setup` 包含它。
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -21,7 +23,9 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { AUDIO_CPP_RELEASE, AUDIO_CPP_TOOL, audioCppAssetKey } from '../packages/models/src/audio-cpp-engine.ts';
+import {
+  AUDIO_CPP_COMMAND, AUDIO_CPP_RELEASE, AUDIO_CPP_SERVER, AUDIO_CPP_TOOL, audioCppAssetKey, parseAudioCppVersion,
+} from '../packages/models/src/audio-cpp-engine.ts';
 import { extractToolArchive } from '../packages/models/src/tool-archive.ts';
 import { cargoTargetDirs } from '../packages/process-host/src/cargo-target.ts';
 
@@ -52,7 +56,7 @@ export async function fetchAudioCpp(options: FetchAudioCppOptions): Promise<stri
   const stamp = { version: AUDIO_CPP_RELEASE.version, file: asset.fileName, sha256: asset.sha256 };
   const current = await fs.readFile(path.join(options.dest, STAMP), 'utf8').then(JSON.parse, () => null);
   if (current && JSON.stringify(current) === JSON.stringify(stamp) && (await isFile(cli))) {
-    log(`audio.cpp ${AUDIO_CPP_RELEASE.version}（${asset.fileName}）已在 ${options.dest}`);
+    log(`audio.cpp ${AUDIO_CPP_RELEASE.version} (${asset.fileName}) is already in ${options.dest}`);
     return cli;
   }
 
@@ -62,7 +66,7 @@ export async function fetchAudioCpp(options: FetchAudioCppOptions): Promise<stri
     const url = options.mirror
       ? `${options.mirror.replace(/\/+$/, '')}/${AUDIO_CPP_TOOL}/${AUDIO_CPP_RELEASE.version}/${encodeURIComponent(asset.fileName)}`
       : AUDIO_CPP_RELEASE.urlTemplate.replace('{version}', AUDIO_CPP_RELEASE.version).replace('{file}', encodeURIComponent(asset.fileName));
-    log(`下载 ${url}（${(asset.size / 2 ** 20).toFixed(1)} MiB）`);
+    log(`Downloading ${url} (${(asset.size / 2 ** 20).toFixed(1)} MiB)`);
     const response = await fetch(url, { redirect: 'follow' });
     if (!response.ok || !response.body) throw new Error(`download failed: HTTP ${response.status} ${url}`);
     const part = `${archive}.part`;
@@ -81,15 +85,35 @@ export async function fetchAudioCpp(options: FetchAudioCppOptions): Promise<stri
   await fs.rm(staging, { recursive: true, force: true });
   await fs.mkdir(staging, { recursive: true });
   const names = await extractToolArchive(archive, asset.archive, staging);
-  for (const required of [asset.executable, asset.executable.replace('audiocpp_cli', 'audiocpp_server')]) {
+  const server = asset.executable.replace(AUDIO_CPP_COMMAND, AUDIO_CPP_SERVER);
+  for (const required of [asset.executable, server]) {
     if (!names.includes(required)) throw new Error(`${asset.fileName} has no ${required}`);
+  }
+  // 这台机器能跑的包当场核对版本与模型族：缺 ACE Music 等模型族的包不能换上去。别的平台的包留给目标机的自检。
+  if (options.platform === process.platform && options.arch === process.arch) {
+    for (const file of [asset.executable, server]) {
+      const text = execFileSync(path.resolve(staging, file), ['--version'], { cwd: staging, encoding: 'utf8' });
+      if (parseAudioCppVersion(text) !== AUDIO_CPP_RELEASE.version) throw new Error(`unexpected ${file} version: ${text.trim()}`);
+    }
+    checkAudioCppLoaders(execFileSync(path.resolve(staging, asset.executable), ['--list-loaders', '--json'], {
+      cwd: staging, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+    }));
   }
   await fs.writeFile(path.join(staging, STAMP), `${JSON.stringify(stamp)}\n`);
   await fs.rm(options.dest, { recursive: true, force: true });
   await fs.mkdir(path.dirname(options.dest), { recursive: true });
   await fs.rename(staging, options.dest);
-  log(`audio.cpp ${AUDIO_CPP_RELEASE.version}（${asset.fileName}）→ ${options.dest}：${names.sort().join('、')}`);
+  log(`audio.cpp ${AUDIO_CPP_RELEASE.version} (${asset.fileName}) -> ${options.dest}: ${names.sort().join(', ')}`);
   return path.join(options.dest, asset.executable);
+}
+
+/** 应用用到的模型族都要有离线加载器；缺了就停下，不换上这个引擎。 */
+export function checkAudioCppLoaders(json: string): void {
+  const { loaders } = JSON.parse(json);
+  const required = { ace_music: 'gen', yue2: 'gen', qwen3_tts: 'tts', cohere_asr2: 'asr', htdemucs: 'sep', mel_band_roformer: 'sep' };
+  for (const [family, task] of Object.entries(required)) {
+    if (!loaders?.[family]?.tasks?.[task]?.includes('offline')) throw new Error(`audio.cpp has no offline loader for ${family} / ${task}`);
+  }
 }
 
 /** 开发时放引擎的 cargo 产物目录：`CARGO_TARGET_DIR`、`.cargo` 配置里的 `target-dir`，都没有时是仓库的 `target/`。 */
@@ -131,7 +155,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       mirror: process.env.BAOCUT_TOOLS_ENDPOINT || null,
     });
   } catch (error) {
-    console.error(`取 audio.cpp 引擎失败：${(error as Error).message}`);
+    console.error(`Could not fetch audio.cpp: ${(error as Error).message}`);
     process.exit(1);
   }
 }
