@@ -671,10 +671,12 @@
 
   /* ---------- 变速与淡入淡出 ----------
      档位就是弹层上那四颗 chip，第五颗 `Custom` 打开一根滑杆（0.25×…4×）。
+     滑杆只管常用范围；属性页那一行的数字框可以敲到 `SPEED_HARD_MAX`（20×，与引擎 `setSpeed` 的上限一致）。
      淡入淡出是**一张卡**：一个开关 ＋ 两根滑杆，关掉时两根一起灰。 */
   const SPEEDS = [0.5, 1, 1.5, 2];
   const SPEED_MIN = 0.25;
   const SPEED_MAX = 4;
+  const SPEED_HARD_MAX = 20;
   const FADE_MAX = 5;
   const isPresetSpeed = (r) => SPEEDS.indexOf(r) >= 0;
 
@@ -848,7 +850,7 @@
     NEW_SPAN, spanAt, newText, textLabel, memberOf, projectMembers, dropMember,
     FX0, FX_COLOR, FX_EFFECT, FX_CORE, fxCss, fxLayers, fxIdentity, fxFull, sharpStep, SHARP_STEPS,
     FILTERS, EFFECTS, filterOf, effectOf, presetCss, stackCss, hasStack,
-    SPEEDS, SPEED_MIN, SPEED_MAX, FADE_MAX, isPresetSpeed,
+    SPEEDS, SPEED_MIN, SPEED_MAX, SPEED_HARD_MAX, FADE_MAX, isPresetSpeed,
     ZOOMS, ZOOM_SCALE, addZoom, CORNERS, radiusOf, setCorner, radiusCss,
   };
 })();

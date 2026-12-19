@@ -638,6 +638,9 @@ test('变速档位就是弹层上那四颗 chip，其余算 Custom', () => {
   assert.ok(E.isPresetSpeed(1.5));
   assert.ok(!E.isPresetSpeed(1.25));
   assert.ok(E.SPEED_MIN < 0.5 && E.SPEED_MAX > 2);
+  // 滑杆到 4×，数字框到 20×（引擎 setSpeed 的上限）
+  assert.strictEqual(E.SPEED_HARD_MAX, 20);
+  assert.ok(E.SPEED_HARD_MAX > E.SPEED_MAX);
 });
 
 /* ---------- 对齐词表（第 89.1 轮收成一处） ---------- */

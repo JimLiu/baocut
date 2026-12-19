@@ -255,8 +255,8 @@ describe('拖右缘改语速', () => {
     expect(t.seconds).toBeLessThanOrEqual(3.7);
   });
 
-  it('夹在合同的 0.1–10 之内', () => {
-    expect(stretchSpeed(d1, 0.01, 4)).toMatchObject({ speed: 10, clamped: true });
+  it('夹在合同的 0.1–20 之内', () => {
+    expect(stretchSpeed(d1, 0.01, 4)).toMatchObject({ speed: 20, rate: { num: 20, den: 1 }, clamped: true });
     expect(stretchSpeed(d1, 1000, null)).toMatchObject({ speed: 0.1, rate: { num: 1, den: 10 }, clamped: true });
     // 空太小，最快也放不下：保持原样
     expect(stretchSpeed(d1, 1, 0.1)).toMatchObject({ speed: 1, seconds: 3, clamped: true });

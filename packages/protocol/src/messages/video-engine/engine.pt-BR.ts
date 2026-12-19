@@ -258,7 +258,7 @@ export const ptBR: EngineMessages = {
   setAudioMixEmpty: "setAudioMix deve mudar ao menos um item",
   noSound: "não tem som",
   fadesTooLong: "Fades de entrada e saída juntos não podem ultrapassar o clipe",
-  speedRange: "A velocidade deve estar entre 0,1× e 10×",
+  speedRange: "A velocidade deve estar entre 0,1× e 20×",
   speedNotMedia: "não é clipe de vídeo nem áudio; velocidade não pode mudar",
   speedNotLinear: "não tem mapeamento de tempo linear; velocidade não pode mudar",
   updateSequenceEmpty: "updateSequence deve mudar ao menos um item",

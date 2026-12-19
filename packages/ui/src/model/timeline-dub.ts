@@ -2,7 +2,7 @@ import type { AssetRecord, AudioItem, DocumentRecord, EditOperation, Id, Rate, S
 import { itemRangeSeconds, mediaTimeToSeconds } from '@baocut/protocol';
 import { DUB_EXTENSION } from './dub-undo.ts';
 import { speechSpeakers } from './dub-setup.ts';
-import { rateFromSpeed, speedOf } from './property-values.ts';
+import { SPEED_ENGINE_MAX, SPEED_ENGINE_MIN, rateFromSpeed, speedOf } from './property-values.ts';
 import { speechSentences } from './translation-doc.ts';
 
 /**
@@ -22,8 +22,8 @@ import { speechSentences } from './translation-doc.ts';
 /** 语速快过它就标「过快」（设计稿 model-tts.js `MAX_RATE`：舒适上限）。 */
 export const DUB_FAST_RATE = 1.35;
 /** 合同 `setSpeed` 收的速率范围。 */
-export const DUB_SPEED_MIN = 0.1;
-export const DUB_SPEED_MAX = 10;
+export const DUB_SPEED_MIN = SPEED_ENGINE_MIN;
+export const DUB_SPEED_MAX = SPEED_ENGINE_MAX;
 
 /** 说话人 → 色相，按说话人在转写里的次序轮转（设计稿 model-tts.js `SPEAKER_HUES`）。 */
 export const SPEAKER_HUES = ['blue', 'green', 'orange', 'purple', 'magenta', 'indigo'] as const;
@@ -314,7 +314,7 @@ export interface Stretch {
 
 /**
  * 把块拉到 `wantSeconds` 秒：取用的源区间不变，速率 = 原速率 × 原长度 / 新长度（设计稿「语速 = 合成时长 / 新时长」，
- * 引擎 `setSpeed` 同一个口径、按有理数精确算）。夹在合同的 0.1–10 之内；`room` 是到同轨下一件起点的长度，变长不能超过它
+ * 引擎 `setSpeed` 同一个口径、按有理数精确算）。夹在合同的 0.1–20 之内；`room` 是到同轨下一件起点的长度，变长不能超过它
  * （速率往上取一档，宁可短一点也不盖住——盖住了引擎整笔拒绝）。
  */
 export function stretchSpeed(item: AudioItem, wantSeconds: number, room: number | null): Stretch {

@@ -687,6 +687,14 @@ describe.skipIf(!engine || !ffmpeg)('导出（真实引擎 + ffmpeg）', () => {
     expect(frequency(window(fastPcm, 0.1, 0.4))).toBeCloseTo(440, -1);
     expect(rms(window(fastPcm, 0.6, 0.9))).toBeLessThan(1e-3);
     expect(frequency(window(fastPcm, 1.2, 1.8))).toBeCloseTo(1000, -1);
+
+    // 20 倍速（`setSpeed` 的上限）：A 只占 0–0.05 秒，照样导得出来，后面到 B 之前是静音。
+    await edit(videoId, [{ type: 'setSpeed', sequenceId, itemId: a.id, rate: { num: 20, den: 1 } }]);
+    const fastest = await exportOnce({ videoId, settings: { kind: 'audio', format: 'wav', channels: 1, sampleRate: 44100 } });
+    const fastestPcm = samples(fastest.result!.outputs![0]!.path!);
+    expect(rms(window(fastestPcm, 0.005, 0.045))).toBeGreaterThan(0.01);
+    expect(rms(window(fastestPcm, 0.1, 0.9))).toBeLessThan(1e-3);
+    expect(frequency(window(fastestPcm, 1.2, 1.8))).toBeCloseTo(1000, -1);
   });
 
   // 母带在 debug 构建的 Worker 里跑，几次导出要的时间比别的用例长。

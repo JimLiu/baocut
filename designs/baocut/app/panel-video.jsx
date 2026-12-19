@@ -11,7 +11,7 @@
 
    **这一页不做的**：
    · 按转写稿剪——这件事归转写稿页，不从这里开第二个口子；
-   · 变速的自定义档是 0.25×…4×，但**变速不改时间轴长度**
+   · 变速的自定义档滑杆是 0.25×…4×、数字框可到 20×，但**变速不改时间轴长度**
      （核心的 speed 语义还没落到原型的时间轴上，登记在分歧台账）。 */
 (function () {
   const {useState} = React;
@@ -90,7 +90,7 @@
         </div>
         {custom ? (
           <div className="sec" style={{marginTop: 8}}>
-            <ValueRow label="倍速" value={rate} min={E.SPEED_MIN} max={E.SPEED_MAX} step={0.05}
+            <ValueRow label="倍速" value={rate} min={E.SPEED_MIN} max={E.SPEED_MAX} hardMax={E.SPEED_HARD_MAX} step={0.05}
               unit="×" onChange={(x) => set({rate: x})} />
           </div>
         ) : null}

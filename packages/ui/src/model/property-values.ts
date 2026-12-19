@@ -7,7 +7,10 @@ import { CLASSIC, CLASSIC_WORD_ANIMATION } from './caption-presets.ts';
 
 // ---- 变速 ----
 
-/** 界面上的变速范围（引擎接受 0.1–10）。 */
+/** 引擎 `setSpeed` 接受的速率范围（视频引擎 `set_speed` 的校验）。 */
+export const SPEED_ENGINE_MIN = 0.1;
+export const SPEED_ENGINE_MAX = 20;
+/** 滑杆的常用范围；数字框可以敲到引擎的上限 `SPEED_ENGINE_MAX`。 */
 export const SPEED_MIN = 0.25;
 export const SPEED_MAX = 4;
 

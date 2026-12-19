@@ -1104,6 +1104,8 @@ async function clockRig(options: {
   layers?: (t: number) => unknown[];
   voices: (t: number) => unknown[];
   elements: (media: ReturnType<typeof fakeMedia>) => Record<string, FakeElement>;
+  /** 计划器另外要有的方法（要画帧的测试给 `render`、`frame` 这些）。 */
+  planner?: (planAt: (seconds: number) => unknown) => Record<string, unknown>;
 }) {
   const media = fakeMedia();
   const elements = options.elements(media);
@@ -1117,7 +1119,7 @@ async function clockRig(options: {
     layers: options.layers?.(seconds) ?? [],
     voices: options.voices(seconds),
   });
-  const planner = { ...fakePlanner(), planAt } as unknown as RenderPlanner;
+  const planner = { ...fakePlanner(), planAt, ...options.planner?.(planAt) } as unknown as RenderPlanner;
   const engine = new PreviewEngine({ onTime: (seconds) => times.push(seconds), onEnded: () => {} }, () => Promise.resolve(planner));
   for (const [key, element] of Object.entries(elements)) engine.register(key, element as unknown as HTMLAudioElement);
   const video = { ...sequence, tracks: options.tracks ?? [], items: options.items } as unknown as Sequence;
@@ -1364,6 +1366,73 @@ test('播放时钟：别的声音按要的速度自由走、不调速，偏离�
     expect(sfx.currentTime).toBeCloseTo(reseatedAt!, 9);
     expect(music.seeking).toBe(false);
     expect(music.playbackRate).toBe(1.5);
+  } finally {
+    rig.dispose();
+  }
+});
+
+test('播放时钟：要的速度超过 16 倍的声音不当主声音（元素只能按 16 倍放，跟着它时钟会变慢），时钟按墙钟走；落后攒够了才重新定位', async () => {
+  const rig = await clockRig({
+    items: [audioItem('fast', 'a1', 0, 10)],
+    tracks: [{ id: 'a1', order: 0 }],
+    // 20 倍的实例：元素最多按 16 倍放，每秒落后 4 秒的素材。
+    voices: (t) => [voiceAt(t, 'fast', 0, { rate: 20 })],
+    elements: ({ media }) => ({ [audioKey('fast')]: Object.assign(media(), { duration: 600 }) }),
+  });
+  const fast = rig.elements[audioKey('fast')]!;
+  try {
+    rig.engine.play();
+    rig.to(1000);
+    expect(fast.playbackRate).toBe(16);
+    // 跟着它走的话这里只有 0.8。
+    expect(rig.engine.time).toBeCloseTo(rig.wall / 1000, 9);
+    // 落后 4 秒的素材，还不到容许的 0.25 × 20 = 5 秒：不定位。
+    expect(20 * rig.engine.time - fast.currentTime).toBeGreaterThan(3.5);
+    expect(rig.engine.stats.resyncs).toBe(0);
+    // 落后满 5 秒（1.25 秒处）定位一次，落地之后接着按 16 倍放，再过 1.25 秒才有下一次。
+    rig.to(2300, () => rig.land());
+    expect(rig.engine.stats.resyncs).toBe(1);
+    expect(rig.engine.time).toBeCloseTo(rig.wall / 1000, 9);
+    expect(20 * rig.engine.time - fast.currentTime).toBeLessThan(5);
+    // 倍速调回到够得着（20 × 0.5 = 10 倍）：它又能当主声音，按 `RESYNC_SECONDS` 对。
+    rig.engine.setRate(0.5);
+    rig.to(3300, () => rig.land());
+    expect(fast.playbackRate).toBe(10);
+    expect(Math.abs(20 * rig.engine.time - fast.currentTime)).toBeLessThan(0.25);
+  } finally {
+    rig.dispose();
+  }
+});
+
+test('播放时钟：要的速度超过 16 倍的只出画面的视频按 16 倍连着放，落后不到容许的量时照画，不停下来等定位', async () => {
+  const rig = await clockRig({
+    items: [brollItem],
+    tracks: [{ id: 'v1', order: 0 }],
+    assets: brollAssets,
+    layers: (t) => [{ ...brollLayer(t), sourceSeconds: t * 20, sourceRate: 20 }],
+    voices: () => [],
+    elements: ({ clip }) => ({ [videoKey(brollAsset, 0)]: Object.assign(clip(), { duration: 600 }) }),
+    planner: (planAt) => ({
+      setDocuments: () => {},
+      clearPictures: () => {},
+      setPicture: () => {},
+      render: (seconds: number) => ({ plan: planAt(seconds), warnings: [], skipped: [], spectra: [], fonts: [] }),
+      frame: () => new Uint8ClampedArray(4),
+    }),
+  });
+  const broll = rig.elements[videoKey(brollAsset, 0)]!;
+  const canvas = { width: 0, height: 0, getContext: () => ({ canvas, putImageData: () => {} }) };
+  rig.engine.attachCanvas(canvas as unknown as HTMLCanvasElement, 1);
+  try {
+    rig.engine.play();
+    rig.to(1000);
+    expect(broll.playbackRate).toBe(16);
+    expect(rig.engine.time).toBeCloseTo(rig.wall / 1000, 9);
+    // 按 `RESYNC_SECONDS` 算的话第 4 个 tick 就偏满，之后一直在定位、画面一直在等。
+    expect(broll.seeking).toBe(false);
+    expect(rig.engine.stats.resyncs).toBe(0);
+    expect(rig.engine.stats.held).toBe(0);
+    expect(rig.engine.stats.presented).toBeGreaterThan(25);
   } finally {
     rig.dispose();
   }
