@@ -248,7 +248,7 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         run: node apps/desktop/tools/check-packaged-app.mjs apps/desktop/dist/${{ matrix.variant }}/win-unpacked
 
-      # 按用户安装（不要管理员）。一键安装的目录名取 package.json 的 name，即 %LOCALAPPDATA%\Programs\baocut。
+      # 按用户安装（不要管理员）。引导式安装的缺省目录名取产品名，即 %LOCALAPPDATA%\Programs\BaoCut。
       # 对装好的目录跑同一份自检。应用靠 exe 旁边的 `Uninstall BaoCut.exe` 认出安装版（app-update-install.ts），这里核对它在。
       # 再按应用内更新的参数（/S --updated，不带 --force-run：runner 上不起界面）在装好的上面装一遍，最后静默卸载。
       - name: Install silently, update in place and self-check the installed app
@@ -259,7 +259,7 @@ jobs:
           if (-not $setup) { throw "no NSIS installer" }
           if ((Get-AuthenticodeSignature -LiteralPath $setup.FullName).Status -ne 'NotSigned') { throw "installer is expected to be unsigned" }
           Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
-          $installed = Join-Path $env:LOCALAPPDATA 'Programs\baocut'
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\BaoCut'
           if (-not (Test-Path (Join-Path $installed 'BaoCut.exe'))) { throw "BaoCut.exe not installed under $installed" }
           $uninstaller = Join-Path $installed 'Uninstall BaoCut.exe'
           if (-not (Test-Path $uninstaller)) { throw "no '$uninstaller': the app would not recognise this install for updates" }
@@ -271,6 +271,38 @@ jobs:
           node apps/desktop/tools/check-packaged-app.mjs $installed
           if ($LASTEXITCODE -ne 0) { throw "self-check failed after the in-place update" }
           Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
+
+      # 换安装目录（installer.nsh）。/D= 指向一个已有别的文件、名字里带 BaoCut 的文件夹（RUNNER_TEMP 在 D 盘）：卸载与每次更新都会
+      # 清空安装目录，所以应装进它里面新建的 BaoCut 子文件夹，而不是直接装进去。应用内更新的参数不带 /D，要留在这个目录；
+      # 卸载后那个文件夹里原有的文件还在。目录带空格，自检顺带核对应用在这样的路径下能起来。
+      - name: Install into a chosen folder, update there and uninstall without touching its other files
+        if: steps.gate.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem apps/desktop/dist/${{ matrix.variant }}/BaoCut-*-setup.exe -File | Select-Object -First 1
+          if (-not $setup) { throw "no NSIS installer" }
+          $default = Join-Path $env:LOCALAPPDATA 'Programs\BaoCut\BaoCut.exe'
+          for ($i = 0; $i -lt 30 -and (Test-Path $default); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $default) { throw "the previous uninstall left $default behind" }
+          $chosen = Join-Path $env:RUNNER_TEMP 'BaoCut Projects'
+          New-Item -ItemType Directory -Force -Path $chosen | Out-Null
+          $keep = Join-Path $chosen 'keep.txt'
+          Set-Content -LiteralPath $keep -Value 'a file of the user'
+          Start-Process -FilePath $setup.FullName -ArgumentList "/S /D=$chosen" -Wait
+          if (Test-Path (Join-Path $chosen 'BaoCut.exe')) { throw "installed straight into '$chosen', which holds other files" }
+          $installed = Join-Path $chosen 'BaoCut'
+          $uninstaller = Join-Path $installed 'Uninstall BaoCut.exe'
+          if (-not (Test-Path (Join-Path $installed 'BaoCut.exe'))) { throw "BaoCut.exe not installed under $installed" }
+          if (-not (Test-Path $uninstaller)) { throw "no '$uninstaller': the app would not recognise this install for updates" }
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S', '--updated' -Wait
+          if (-not (Test-Path (Join-Path $installed 'BaoCut.exe'))) { throw "BaoCut.exe missing from $installed after the in-place update" }
+          if (Test-Path $default) { throw "the update installed to the default folder instead of $installed" }
+          node apps/desktop/tools/check-packaged-app.mjs $installed
+          if ($LASTEXITCODE -ne 0) { throw "self-check failed in the chosen folder" }
+          Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $installed 'BaoCut.exe')); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path (Join-Path $installed 'BaoCut.exe')) { throw "uninstall left $installed behind" }
+          if (-not (Test-Path -LiteralPath $keep)) { throw "uninstall deleted the other file in $chosen" }
 
       - name: Self-check the zip
         if: steps.gate.outputs.skip != 'true'

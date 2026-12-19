@@ -463,8 +463,11 @@ try {
       },
       nsis: {
         include: path.join(DESKTOP, 'build', 'installer.nsh'),
-        oneClick: true,
+        // 引导式安装，可以换安装目录（C 盘小的机器装到别的盘）。仍只按用户安装、不要管理员：installer.nsh 跳过「为谁安装」页，
+        // 并让安装目录只放 BaoCut（卸载与每次更新都会清空它）。
+        oneClick: false,
         perMachine: false,
+        allowToChangeInstallationDirectory: true,
         artifactName: `${artifact}-setup.\${ext}`,
         deleteAppDataOnUninstall: false,
       },
