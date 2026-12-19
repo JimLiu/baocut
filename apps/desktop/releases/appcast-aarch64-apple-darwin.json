@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "aarch64-apple-darwin",
   "variant": "cpu",
-  "version": "3.23.1",
-  "build": 110,
-  "date": "2026-12-14",
-  "notes": "Updated the bundled audio.cpp engine to v0.9.8-mr3-acemusic for local speech, music and audio separation.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.23.3",
+  "build": 112,
+  "date": "2026-12-17",
+  "notes": "Fixed an endless reconnect loop when opening a conversation with very large tool output. Long finished tool outputs now load when you expand the step.\nAdded Copy deeplink to the session title menu. On desktop, baocut:// links open that session; the app registers the scheme on macOS and Windows.\nAntigravity questions now appear in a card with single choice, multiple choice and text answers. Pending questions no longer keep a turn open.\nBaoCut now recognizes its own MCP tools in Antigravity CLI 1.5.31 and requests approval per tool for other servers in Ask mode.\nUpdated agent guidance to preserve your caption style and punctuation settings unless you ask for changes.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "内置的 audio.cpp 引擎已更新至 v0.9.8-mr3-acemusic，用于本地语音、音乐和音频分离。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "修复了打开带有超大工具输出的对话时反复断线重连的问题。已完成的长工具输出会在展开该步骤时再加载。\n会话标题菜单新增“复制会话链接”。在桌面版中，baocut:// 链接会打开对应会话；应用会在 macOS 和 Windows 上注册该协议。\nAntigravity 现在用提问卡片收集单选、多选和文字回答，待处理的问题不再阻止本轮对话结束。\nBaoCut 现在能在 Antigravity CLI 1.5.31 中识别自己的 MCP 工具，询问模式下对其他服务器的工具逐项请求授权。\n更新了智能体指引，要求在你未提出修改时保留字幕样式和标点设置。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.1-build.110/BaoCut-3.23.1-build.110-aarch64-apple-darwin.zip",
-    "size": 328125397,
-    "sha256": "e82c141a717e6bb4f88ebbe20bb4e86db949eda5dd61ca7fb88a97576f46d3cd"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.3-build.112/BaoCut-3.23.3-build.112-aarch64-apple-darwin.zip",
+    "size": 328134666,
+    "sha256": "36a7d64e140cb267521e198776ba1ee8ddc08884a0d6e714f0d9663d70fd3dc8"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.1-build.110/BaoCut-CLI-3.23.1-build.110-aarch64-apple-darwin.zip",
-    "size": 239249922,
-    "sha256": "02ef2868d0f242b6c4973cb0299b1efb1aba3a6d16d0782549023cc380009aac"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.3-build.112/BaoCut-CLI-3.23.3-build.112-aarch64-apple-darwin.zip",
+    "size": 239255984,
+    "sha256": "b4743c121d073688b7febf5bd83a2c8deeb6e4d53f45b5a71acb1253af1d27bf"
   }
 }
