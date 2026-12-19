@@ -734,6 +734,7 @@
       {id: 'qwen3-asr-1.7b',   name: 'Qwen3-ASR 1.7B',  size: '2.3 GB', installed: false, speakers: 'pack'},
       {id: 'whisper-large-v3', name: 'Whisper large-v3', size: '947 MB', installed: true,  speakers: 'pack'},
       {id: 'whisper-turbo',    name: 'Whisper large-v3 turbo', size: '1.5 GB', installed: false, speakers: 'pack'},
+      {id: 'haas-ja-v1.5',     name: 'Haas-ja v1.5', size: '634 MB', installed: false, speakers: 'pack', clean: true},
       {id: 'cohere-transcribe-2-nano', name: 'Cohere Transcribe 2 Nano', size: '519 MB', installed: false, speakers: 'none'},
       {id: 'cohere-transcribe-2', name: 'Cohere Transcribe 2', size: '2.2 GB', installed: false, speakers: 'none'},
     ],
@@ -2937,6 +2938,13 @@
      repo: 'aufklarer/Whisper-Large-v3-Turbo-CoreML', uses: ['vad', 'aligner', 'whisper-tokenizer'],
      license: {name: 'MIT', url: 'https://huggingface.co/openai/whisper-large-v3-turbo', commercialUse: true,
        summary: '上游 openai/whisper-large-v3-turbo 模型卡标 MIT，可商用；CoreML 转换包同为 MIT'}},
+    /* Haas-ja v1.5（2026-12-18）：日语专用的 FastConformer + TDT，发布者自己的 Q8_0 GGUF 一个文件，由 Model Worker 原生跑
+       （Apple Silicon 用 MLX，别的平台 candle）。只认日语、不收识别提示；词时间靠对齐器，说话人靠「说话人区分」包。
+       学过两种写法：缺省照说的写，转录设置里可以「去掉口癖」（模型的 intended 写法，models.local 的 `clean`）。 */
+    {id: 'haas-ja-v1.5', name: 'Haas-ja v1.5', size: 634.1, backend: 'mlx', installed: false,
+     note: '只认日语 · 可去口癖 · Q8', repo: 'third-intelligence/Haas-ja-v1.5-GGUF', uses: ['vad', 'aligner'],
+     license: {name: 'Apache-2.0', url: 'https://huggingface.co/third-intelligence/Haas-ja-v1.5', commercialUse: true,
+       summary: '上游 third-intelligence/Haas-ja-v1.5 模型卡标 Apache-2.0，可商用；同一发布者的 GGUF（Q8_0）沿用同一许可'}},
     /* Cohere Transcribe 2（2026-12-08）：audio.cpp 的 Q8 GGUF，由内置引擎每次转写起一个进程跑（与音源分离一样不常驻），
        不经 Model Worker，所以 Apple Silicon、Intel Mac、Windows/Linux x64 都能用（Apple Silicon 用 Metal，别的用 Vulkan 或 CPU）。
        14 种语言、自带词时间；不区分说话人、不收识别提示（要说话人时转录后再「识别说话人」）。 */

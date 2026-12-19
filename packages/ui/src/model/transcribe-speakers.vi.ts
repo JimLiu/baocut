@@ -12,4 +12,8 @@ summaryOn: 'Nhận dạng người nói',
 offNote: 'Không phân biệt người nói; phụ đề và bản chép lời sẽ không có tên',
 summaryOff: 'Không nhận dạng người nói',
 downloading: (pack, pct) => `Đang tải xuống “${pack}”${pct === null ? '…' : ` · ${pct}%`}`,
+  cleanLabel: "Bỏ từ đệm",
+  cleanOnNote: "Bản chép lời ghi điều người nói muốn nói: các từ đệm như “ờ” hay “kiểu như” và nửa câu nói lại không được ghi, phụ đề gọn hơn. “Tìm chỗ cắt” sẽ không tìm thấy chúng nữa; hãy tắt nếu bạn muốn cắt chúng.",
+  cleanOffNote: "Ghi đúng như nói: từ đệm và chỗ nói lại vẫn giữ nguyên để “Tìm chỗ cắt” tìm ra. Nếu chỉ cần phụ đề, hãy bật để bản chép lời gọn hơn.",
+  cleanSummary: "Bỏ từ đệm",
 };

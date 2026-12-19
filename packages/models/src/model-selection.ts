@@ -16,6 +16,7 @@ import {
   type ProviderUnavailableReason,
   type ProviderView,
   type TranscribeModelInfo,
+  type TranscriptStyle,
 } from '@baocut/protocol';
 import { ModelsModelSelection as M } from '@baocut/protocol/messages/models/model-selection.ts';
 import type { ModelText } from './model-text.ts';
@@ -208,10 +209,22 @@ export function effectiveChoice<C extends ModelServiceCapability>(
 
 /**
  * 转写请求与模型的特性是否相容（提交时检查，不在执行到一半时失败）。识别提示不在这里把关：模型不收提示时提示被忽略，
- * 任务记 `hint-ignored` 提醒（JobManager 提交时处理），不拒绝。
+ * 任务记 `hint-ignored` 提醒（JobManager 提交时处理），不拒绝。写法要模型能写：`clean` 写的是另一份文稿，不能悄悄退回
+ * `verbatim`，所以不能写时拒绝。
  */
-export function checkTranscribeOptions(choice: ModelChoice<'transcribe'>, options: { assertedLanguage: string | null }): void {
+export function checkTranscribeOptions(
+  choice: ModelChoice<'transcribe'>,
+  options: { assertedLanguage: string | null; style?: TranscriptStyle },
+): void {
   const model: TranscribeModelInfo = choice.model;
+  if (options.style && options.style !== 'verbatim' && !transcriptStyles(model).includes(options.style)) {
+    throw new RpcError('invalid-request', M.styleUnsupported({ modelId: choice.modelId }), {
+      providerId: choice.providerId,
+      modelId: choice.modelId,
+      style: options.style,
+      styles: transcriptStyles(model),
+    });
+  }
   if (options.assertedLanguage && model.languages !== 'any') {
     const primary = options.assertedLanguage.toLowerCase().split('-')[0]!;
     if (!model.languages.some((tag) => tag.toLowerCase() === primary || tag.toLowerCase() === options.assertedLanguage!.toLowerCase())) {
@@ -221,6 +234,11 @@ export function checkTranscribeOptions(choice: ModelChoice<'transcribe'>, option
       });
     }
   }
+}
+
+/** 模型能写的写法：没登记时只有 `verbatim`。 */
+export function transcriptStyles(model: TranscribeModelInfo): TranscriptStyle[] {
+  return model.styles?.length ? [...model.styles] : ['verbatim'];
 }
 
 // ---- 内部 ----

@@ -308,7 +308,7 @@ export const fr: InspectorMessages = {
   lead: "Plus tôt",
   lag: "Plus tard",
   punctuation: "Ponctuation",
-  punctToSpace: "Remplacer virgules et points par des espaces",
+  punctToSpace: "Remplacer virgules, points et points-virgules par des espaces",
   panelSeam: "Placer sur la jonction entre les panneaux",
   content: 'Contenu',
   contentWrite: 'Saisir',

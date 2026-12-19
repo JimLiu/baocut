@@ -275,6 +275,8 @@ export class LocalProviderSource implements ProviderSource {
     const usable = bundleUsable(status);
     const reason = usable ? undefined : unavailableReasonOf(status);
     const selfSegmenting = def?.components.asr?.family === 'moss-transcribe-diarize';
+    // Haas 没有识别提示的通道（Worker 收到也只报 `hint-ignored`）。
+    const hintless = def?.components.asr?.family === 'haas';
     // audio.cpp 的识别（Cohere Transcribe 2）：词时间是模型自己给的，没有识别提示的通道，不区分说话人（转写之后用「识别说话人」）。
     const audioCpp = def?.transcription !== undefined;
     // 「说话人区分」模型包的必需组件都装好了，转写之后能区分说话人（§6.6）；MOSS 自己区分。
@@ -294,9 +296,10 @@ export class LocalProviderSource implements ProviderSource {
       // 断言的语言按 `asr` 的模型族把关（Worker 同样的表）；认不出的模型族不限。
       languages: asrLanguagesOf(def),
       // MOSS 没有识别提示的通道：不收提示（Worker 收到也只报 `hint-ignored`）。
-      acceptsHint: !selfSegmenting && !audioCpp,
+      acceptsHint: !selfSegmenting && !audioCpp && !hintless,
       speakers: selfSegmenting ? 'native' : packInstalled ? 'pack' : 'none',
       ...(!selfSegmenting && def?.diarization ? { diarizationPack: def.diarization } : {}),
+      ...(def?.transcriptStyles ? { styles: [...def.transcriptStyles] } : {}),
       cost: 'free-local',
       available: usable,
       ...(reason ? { unavailableReason: reason, ...backendReasonOf(status) } : {}),

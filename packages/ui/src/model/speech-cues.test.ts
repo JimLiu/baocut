@@ -162,6 +162,15 @@ describe('字符规则（与远端导出一致，谚文空格除外）', () => {
     expect(clauseEndChar('said,"')).toBe(',');
     expect(clauseEndChar('plain')).toBeNull();
   });
+
+  it('带点的数字或名字后面的句点是句末（Fable 5.2.）；首字母缩写与省略号不是', () => {
+    for (const token of ['5.2.', '3.14.', '1.2.3.', '$3.50.', '3.5%.', '(v5.2).', 'claude.ai.', 'CLAUDE.md.', '报告.pdf.', '5.2."']) {
+      expect(sentenceEnd(token), token).toBe(true);
+    }
+    for (const token of ['5.2', 'U.S.', 'e.g.', 'i.e.', 'Ph.D.', 'a.m.', 'U.S.A.', 'so...', '5.2...', 'Dr.', 'etc.']) {
+      expect(sentenceEnd(token), token).toBe(false);
+    }
+  });
 });
 
 describe('切条（cue.rs 的夹具）', () => {

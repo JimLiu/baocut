@@ -161,3 +161,20 @@ test('识别说话人的说明与折叠标题', () => {
   assert.equal(R.speakerCopy(R.speakerSwitch({id: 'whisper-1', provider: 'OpenAI'}, null, () => true), 'whisper-1', pack).note,
     'whisper-1 不区分说话人；需要时换一只本机模型，或自带区分的服务');
 });
+
+test('去掉口癖开关：只给学过通顺写法的模型，缺省关；拨开了才交 clean 写法', () => {
+  const haas = {id: 'haas-ja-v1.5', name: 'Haas-ja v1.5', speakers: 'pack', clean: true};
+  const whisper = {id: 'whisper-large-v3', name: 'Whisper large-v3', speakers: 'pack'};
+  assert.deepEqual(R.cleanSwitch(haas, null), {show: true, on: false, style: 'verbatim'});
+  assert.deepEqual(R.cleanSwitch(haas, true), {show: true, on: true, style: 'clean'});
+  // 别的模型没有这只开关；拨过的值不带过去
+  assert.deepEqual(R.cleanSwitch(whisper, true), {show: false, on: false, style: 'verbatim'});
+  assert.deepEqual(R.cleanSwitch(null, true), {show: false, on: false, style: 'verbatim'});
+  // 说明写清剪口播的代价；折叠标题只在开着时报
+  const on = R.cleanCopy(R.cleanSwitch(haas, true));
+  assert.equal(on.summary, '去掉口癖');
+  assert.match(on.note, /剪口播就找不到/);
+  const off = R.cleanCopy(R.cleanSwitch(haas, false));
+  assert.equal(off.summary, '');
+  assert.match(off.note, /剪口播靠它们/);
+});

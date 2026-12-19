@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AsrResult } from '@baocut/models';
-import type { GeneratedOutput } from '@baocut/protocol';
+import type { GeneratedOutput, TranscriptStyle } from '@baocut/protocol';
 import { JobsDownloadTranscript } from '@baocut/protocol/messages/jobs/download-transcript.ts';
 import { asLocalized } from '../job-text.ts';
 import { PipelineStepError, type PipelineStepContext } from './pipeline.ts';
@@ -23,6 +23,7 @@ export async function downloadTranscript(
     model?: string;
     language?: string;
     hint?: string;
+    style?: TranscriptStyle;
     naming?: 'job' | 'source';
   },
 ): Promise<{ jobId: string; files: string[]; outputs: GeneratedOutput[]; language: string | null }> {
@@ -38,6 +39,7 @@ export async function downloadTranscript(
     ...(request.model !== undefined ? { model: request.model } : {}),
     ...(request.language !== undefined ? { language: request.language } : {}),
     ...(request.hint !== undefined ? { hint: request.hint } : {}),
+    ...(request.style !== undefined ? { style: request.style } : {}),
   };
   const { jobId } = previous ?? await jobs.submitFile(submit, { kind: 'pipeline', id: parentJobId });
   const abort = () => { void jobs.cancel(jobId).catch(() => {}); };

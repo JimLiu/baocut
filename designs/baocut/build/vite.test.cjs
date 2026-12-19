@@ -6,7 +6,8 @@ const root = path.resolve(__dirname, '..');
 
 test('Vite serves all prototype entries and legacy assets without rewriting classic scripts', async () => {
   const {createServer} = await import('vite');
-  const server = await createServer({configFile: path.join(root, 'vite.config.mjs'), logLevel: 'silent', server: {port: 0}});
+  // Vite may resolve port 0 to 5173. Let only the test server try another port if it is busy.
+  const server = await createServer({configFile: path.join(root, 'vite.config.mjs'), logLevel: 'silent', server: {port: 0, strictPort: false}});
   try {
     await server.listen();
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`;

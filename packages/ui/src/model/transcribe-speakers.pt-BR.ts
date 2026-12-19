@@ -12,4 +12,8 @@ export const ptBR: TranscribeSpeakersMessages = {
   offNote: 'Os falantes não são diferenciados; as legendas e transcrições não incluem nomes',
   summaryOff: 'Não identificar falantes',
   downloading: (pack: string, pct: number | null) => `Baixando “${pack}”${pct === null ? '…' : ` · ${pct}%`}`,
+  cleanLabel: "Tirar vícios de linguagem",
+  cleanOnNote: "A transcrição registra o que a pessoa quis dizer: vícios de linguagem como “é…” e “tipo” e frases recomeçadas pela metade ficam de fora, e as legendas ficam mais limpas. “Identificar cortes” não vai mais encontrá-los; desative se quiser cortá-los.",
+  cleanOffNote: "Do jeito que foi falado: vícios de linguagem e recomeços ficam, para “Identificar cortes” encontrá-los. Se você só precisa de legendas, ative para uma transcrição mais limpa.",
+  cleanSummary: "Tirar vícios de linguagem",
 };

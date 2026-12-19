@@ -71,4 +71,5 @@ export const ko: ToolRunsMessages = {
   carryDub: (language, kept, stale) => `${language} 더빙 · 유지: ${kept} · 오래됨: ${stale}`,
   nothingToCarry: '이 영상에는 이어 갈 번역, 자막 pin, 더빙이 없었습니다',
   refreshHint: "오래된 번역은 '오래된 번역 새로 고침'으로 다시 번역하세요",
+  cleanTranscript: "군말과 다시 말하느라 끊긴 반쪽 문장을 뺐습니다. 이 전사본에서는 “잘라낼 곳 찾기”가 군말을 찾지 못합니다",
 };

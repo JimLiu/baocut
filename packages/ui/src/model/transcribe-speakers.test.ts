@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { JobRecord, ModelCapabilitiesView } from '@baocut/protocol';
 import { bundle, fixtureView, transcribeModel } from './models-test-fixtures.ts';
 import {
+  cleanCopy,
+  cleanSwitch,
   diarizeStepOf,
   speakerCopy,
   speakerGateLine,
@@ -98,6 +100,21 @@ describe('识别说话人的开关', () => {
     expect(speakerGateLine({ name: '说话人区分', size: null }, undefined)).toBe('说话人区分');
     expect(speakerGateLine(pack, 40)).toBe('正在下载「说话人区分」· 40%');
     expect(speakerGateLine(pack, null)).toBe('正在下载「说话人区分」…');
+  });
+});
+
+describe('去掉口癖的开关', () => {
+  const haas = transcribeModel('haas-ja-v1.5@mlx', { styles: ['verbatim', 'clean'] });
+  it('只有能写 clean 的模型有开关，缺省关；拨过的值只在能写的模型上生效', () => {
+    expect(cleanSwitch(haas, null)).toEqual({ show: true, on: false, style: 'verbatim' });
+    expect(cleanSwitch(haas, true)).toEqual({ show: true, on: true, style: 'clean' });
+    expect(cleanSwitch(qwen, true)).toEqual({ show: false, on: false, style: 'verbatim' });
+    expect(cleanSwitch(null, true).show).toBe(false);
+    expect(cleanCopy(cleanSwitch(haas, true))).toMatchObject({ label: '去掉口癖', summary: '去掉口癖' });
+    expect(cleanCopy(cleanSwitch(haas, true)).note).toContain('想剪口播请关掉');
+    // 关着时折叠标题不写，说明里讲剪口播靠口癖
+    expect(cleanCopy(cleanSwitch(haas, false))).toMatchObject({ summary: '' });
+    expect(cleanCopy(cleanSwitch(haas, false)).note).toContain('剪口播靠它们');
   });
 });
 

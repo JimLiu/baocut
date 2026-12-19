@@ -79,6 +79,16 @@ const BUNDLES: BundleDefinition[] = [
     label: 'Fake MOSS',
     components: { asr: { family: 'moss-transcribe-diarize', repo: 'test/asr', revision: 'r-asr' } },
   },
+  // 学过 `clean` 写法的模型包（Haas-ja v1.5 那样）。
+  {
+    bundleId: 'fake-haas@cpu',
+    capability: 'transcribe',
+    backend: 'candle',
+    device: 'cpu',
+    label: 'Fake Haas',
+    components: { ...COMPONENTS, asr: { family: 'haas', repo: 'test/asr', revision: 'r-asr' } },
+    transcriptStyles: ['verbatim', 'clean'],
+  },
 ];
 
 async function writeRepo(root: string, repo: string, revision: string): Promise<void> {
@@ -485,6 +495,32 @@ describe('JobManager（假 Model Worker）', () => {
     const diarized = await transcribe({ diarize: true });
     expect(diarized.speakers.map((s) => s.id)).toEqual(['spk-1', 'spk-2']);
     expect(diarized.segments.map((s) => s.speakerId)).toEqual(['spk-1', 'spk-2', 'spk-1']);
+  });
+
+  it('写法：clean 只给能写的模型包（不能写时提交即拒绝），进记录、输入摘要与 Worker；verbatim 与不给是同一个输入', async () => {
+    await start({ control: { transcript: 'um testing uh one two three' } });
+    const refused = await submit('fake@cpu', { style: 'clean' }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(RpcError);
+    expect(refused).toMatchObject({ code: 'invalid-request', details: { style: 'clean', styles: ['verbatim'] } });
+
+    const transcript = async (extra: object = {}) => {
+      const { jobId } = await submit('fake-haas@cpu', extra);
+      await manager.settled(jobId);
+      const job = manager.inspect(jobId);
+      expect(job.state).toBe('completed');
+      const result = JSON.parse((await manager.artifacts.read(job.result!.artifactId))!.toString('utf8')) as AsrResult;
+      return { job, text: result.segments.map((segment) => segment.text).join(' ') };
+    };
+    const plain = await transcript();
+    expect(plain.text).toBe('um testing uh one two three');
+    expect(plain.job.transcribe).toEqual({ language: { mode: 'prefer', tag: null }, diarize: false });
+    const clean = await transcript({ style: 'clean' });
+    expect(clean.text).toBe('testing one two three');
+    expect(clean.job.transcribe).toEqual({ language: { mode: 'prefer', tag: null }, diarize: false, style: 'clean' });
+    expect(clean.job.inputHash).not.toBe(plain.job.inputHash);
+    const explicit = await transcript({ style: 'verbatim' });
+    expect(explicit.job.inputHash).toBe(plain.job.inputHash);
+    expect(explicit.job.transcribe).toEqual(plain.job.transcribe);
   });
 
   it('阶段耗时：准入时记排队，完成时补上加载与 Worker 各阶段；落账，重启后仍在', async () => {
@@ -1206,6 +1242,18 @@ describe('JobManager（假 Model Worker）', () => {
         ...extra,
       };
     };
+
+    it('写法交给 Worker：模型写不了 clean 时 Worker 拒绝，任务失败而模型包照常可用', async () => {
+      await start();
+      const { jobId } = await manager.submitFile(await fileRequest({ style: 'clean' }), NODE);
+      expect(await manager.settled(jobId)).toBe('failed');
+      expect(manager.inspect(jobId).error).toMatchObject({
+        code: 'MODEL_LOAD_FAILED',
+        details: { reason: 'unsupported', workerDetails: { style: 'clean', reason: 'unsupported-style' } },
+      });
+      const { jobId: plain } = await manager.submitFile(await fileRequest(), NODE);
+      expect(await manager.settled(plain)).toBe('completed');
+    });
 
     it('完成：结果交到指定文件，不发布产物、不碰视频；记录里没有视频', async () => {
       await start();

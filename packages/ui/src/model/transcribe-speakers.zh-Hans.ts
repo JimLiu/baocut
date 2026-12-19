@@ -12,4 +12,8 @@ export const zhHans: TranscribeSpeakersMessages = {
   offNote: '不区分说话人，字幕与文稿不标名字',
   summaryOff: '不识别说话人',
   downloading: (pack: string, pct: number | null) => `正在下载「${pack}」${pct === null ? '…' : `· ${pct}%`}`,
+  cleanLabel: "去掉口癖",
+  cleanOnNote: "文稿写说话人想说的话：「嗯、那个」这类口癖和说错重来的半句不写进去，字幕更干净。剪口播就找不到这些口了，想剪口播请关掉。",
+  cleanOffNote: "照说的写：口癖和说错重来都留着，剪口播靠它们找可剪的口。只要字幕时可以打开，文稿更干净。",
+  cleanSummary: "去掉口癖",
 };

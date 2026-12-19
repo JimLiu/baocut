@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "cpu",
-  "version": "3.23.3",
-  "build": 112,
-  "date": "2026-12-17",
-  "notes": "Fixed an endless reconnect loop when opening a conversation with very large tool output. Long finished tool outputs now load when you expand the step.\nAdded Copy deeplink to the session title menu. On desktop, baocut:// links open that session; the app registers the scheme on macOS and Windows.\nAntigravity questions now appear in a card with single choice, multiple choice and text answers. Pending questions no longer keep a turn open.\nBaoCut now recognizes its own MCP tools in Antigravity CLI 1.5.31 and requests approval per tool for other servers in Ask mode.\nUpdated agent guidance to preserve your caption style and punctuation settings unless you ask for changes.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.24.0",
+  "build": 113,
+  "date": "2026-12-19",
+  "notes": "Added local Japanese transcription with Haas-ja v1.5 (Q8_0 GGUF) on both MLX and candle, with Silero VAD, optional forced alignment and speaker diarization.\nAdded a Leave out filler words switch under More options in Transcribe and Retranscribe for models that support clean transcripts (Haas-ja v1.5). It is off by default and also available via CLI, HTTP API and the agent transcribe tool.\nUpdated caption punctuation replacement to hide semicolons along with commas and periods, and to treat periods after dotted numbers or names as sentence ends dropped from delivered text.\nFixed Claude Code subagents resumed by SendMessage so they appear as background subagent steps, finish cleanly when reopened and capture their closing reply from the transcript.\nImproved the agent harness to continue unfinished tasks until verified or blocked, ignore stale turn boundaries and OpenCode idle responses, preserve provider diagnostics and reconcile OpenCode turns with confirmed results.\nFixed version history to recover external edits when directory watchers miss notifications, and kept top-level CLI help within 40 rows across all locales.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "修复了打开带有超大工具输出的对话时反复断线重连的问题。已完成的长工具输出会在展开该步骤时再加载。\n会话标题菜单新增“复制会话链接”。在桌面版中，baocut:// 链接会打开对应会话；应用会在 macOS 和 Windows 上注册该协议。\nAntigravity 现在用提问卡片收集单选、多选和文字回答，待处理的问题不再阻止本轮对话结束。\nBaoCut 现在能在 Antigravity CLI 1.5.31 中识别自己的 MCP 工具，询问模式下对其他服务器的工具逐项请求授权。\n更新了智能体指引，要求在你未提出修改时保留字幕样式和标点设置。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "新增 Haas-ja v1.5 本地日语转写模型（Q8_0 GGUF），支持 MLX 和 candle 后端，可配合 Silero VAD、可选的强制对齐和说话人分离使用。\n转写与重新转写的“更多选项”中新增“去掉口癖”开关（仅对支持 clean 模式的 Haas-ja v1.5 显示，默认关闭），同时支持通过 CLI、HTTP API 和智能体 transcribe 工具传入。\n更新字幕标点替换规则：开启时一并隐藏分号，并将数字或域名/文件名后的句点（如 5.2.、claude.ai.）视为句末并在输出字幕中省略。\n修复了 Claude Code 通过 SendMessage 恢复的子智能体不显示为后台子智能体步骤、重开后卡在运行中以及漏掉最终回复的问题。\n改进智能体执行框架：未完成任务会继续执行直至验证通过或遇到真实阻塞，忽略过期的轮次边界与 OpenCode 空闲响应，保留原生错误诊断，并按已确认结果对账 OpenCode 轮次。\n修复了目录监听漏报时版本历史无法恢复外部编辑的问题，并让各语言的 CLI 顶层帮助都控制在 40 行以内。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.3-build.112/BaoCut-3.23.3-build.112-win-x64-setup.exe",
-    "size": 242493171,
-    "sha256": "db225b0ca301a15a03aa4353d3b37930688db5b381b8d298719521d82644429c"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.0-build.113/BaoCut-3.24.0-build.113-win-x64-setup.exe",
+    "size": 242794611,
+    "sha256": "e6f0c1bf848ea9a8bcd7064f5610a824a0096d8668ec3c2f7d5a5b62e6c02940"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.23.3-build.112/BaoCut-CLI-3.23.3-build.112-x86_64-pc-windows-msvc.zip",
-    "size": 203918502,
-    "sha256": "8f2fd378f48e3aa3f01425e167616999919c17d667966d3aef2af9089768a800"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.0-build.113/BaoCut-CLI-3.24.0-build.113-x86_64-pc-windows-msvc.zip",
+    "size": 204378174,
+    "sha256": "a8b84969ad14a8a2061e6f4703608d7dd9657bbdf80ed589c52039a6ca9af124"
   }
 }

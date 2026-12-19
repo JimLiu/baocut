@@ -71,4 +71,5 @@ export const de: ToolRunsMessages = {
   carryDub: (language: string, kept: number, stale: number) => `Vertonung in ${language} · behalten: ${kept} · veraltet: ${stale}`,
   nothingToCarry: 'Dieses Video hatte keine Übersetzungen, Untertitel-Pins oder Vertonungen zum Übernehmen',
   refreshHint: 'Veraltete Sätze mit „Veraltete Übersetzungen erneuern“ neu übersetzen',
+  cleanTranscript: "Füllwörter und abgebrochene Satzanfänge weggelassen; „Schnitte finden“ findet in diesem Transkript keine Füllwörter",
 };

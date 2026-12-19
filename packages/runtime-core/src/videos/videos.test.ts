@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import fsSync, { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaoCutClient, applyVideoTopicEvent } from '@baocut/client';
 import { RpcError, newId, type EngineErrorBody, type VideoTopicEvent, type VideoTopicSnapshot, type Project } from '@baocut/protocol';
 import { resolveRuntimeHome } from '@baocut/runtime-storage';
@@ -958,6 +958,31 @@ describe.skipIf(!engine || !ffmpeg)('视频（真实引擎）', () => {
     await client.request('edits.undo', { videoId: ref.videoId, commandId: newId('cmd'), target: { transaction: history.entries[0]!.transactionId } });
     expect(runtime.videos.mirror(ref.videoId)!.video.name).toBe('本机改的');
     await eventually(async () => (await fs.readFile(snapshotFile, 'utf8')).includes('本机改的'));
+  });
+
+  it('imports external changes when directory notifications are lost and stops polling on close', async () => {
+    const original = fsSync.watch;
+    const watch = vi.spyOn(fsSync, 'watch').mockImplementation(((...args: Parameters<typeof fsSync.watch>) => {
+      const watcher = original(...args);
+      if (path.basename(String(args[0])) === '.bcut-snapshot') watcher.removeAllListeners('change');
+      return watcher;
+    }) as typeof fsSync.watch);
+    const unwatch = vi.spyOn(fsSync, 'unwatchFile');
+    try {
+      const { ref, snapshot } = await create(client, 'Initial');
+      const { videoId } = ref;
+      await renameVideo(videoId, snapshot.video.revision, 'Before');
+      await versionsOf(videoId, 1);
+      expect(watch.mock.calls.some(([dir]) => dir === path.join(ref.path, '.bcut-snapshot'))).toBe(true);
+      await editSnapshot(ref.path, 'Before', 'Outside');
+      await until(() => runtime.videos.mirror(videoId)?.video.name === 'Outside');
+      expect((await versionsOf(videoId, 2)).versions[0]!.kind).toBe('external');
+      await client.request('videos.close', { videoId });
+      expect(unwatch).toHaveBeenCalledWith(path.join(ref.path, '.bcut-snapshot', 'video.json'), expect.any(Function));
+    } finally {
+      watch.mockRestore();
+      unwatch.mockRestore();
+    }
   });
 
   it('打开中的视频的快照被外部改了：发现后导入；两边都改了时等用户选，选过之后照常写快照', async () => {

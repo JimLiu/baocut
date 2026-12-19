@@ -25,6 +25,7 @@ import {
 } from '@baocut/models';
 import { audioWindow, killProcessTree } from '@baocut/process-host';
 import { ModelsModelCatalog as MC } from '@baocut/protocol/messages/models/model-catalog.ts';
+import { ModelsModelSelection as MS } from '@baocut/protocol/messages/models/model-selection.ts';
 import { JobsLocalProvider as L } from '@baocut/protocol/messages/jobs/local-provider.ts';
 import { ProvidersHttp as PH } from '@baocut/protocol/messages/providers';
 import { audioCppExitFailure, runAudioCppEngine } from './audio-cpp-process.ts';
@@ -125,6 +126,10 @@ export class LocalAudioCppTranscriber implements TranscribeProvider {
     const profile = def?.transcription;
     const asr = def?.components.asr;
     if (!profile || !asr) throw new ProviderFailure('unavailable', L.notHandled({ capability: 'transcribe' }), { bundleId });
+    // 引擎只照说的写：`clean` 提交时就该挡住（模型没登记这种写法），到这里也不悄悄写成逐字稿。
+    if (run.options.style === 'clean') {
+      throw new ProviderFailure('load-failed', MS.styleUnsupported({ modelId: bundleId }), { reason: 'unsupported', style: 'clean', bundleId });
+    }
     const engine = this.#engine();
     if (engine === null) throw new ProviderFailure('unavailable', MC.engineMissing(), { reason: 'unsupported', bundleId });
     if (this.#catalog.blocked(bundleId)) {

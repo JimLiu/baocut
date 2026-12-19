@@ -13,12 +13,13 @@ export const DEFAULT_TIMESCALE = 1_000_000;
 
 export type ModelFamily =
   // 识别主模型（`components.asr.family`）：Qwen3-ASR、Whisper 的 MLX 包、CoreML 包与 GGML（whisper.cpp）包、MOSS-Transcribe-Diarize
-  // （自己切段、不要 VAD）。
+  // （自己切段、不要 VAD）、Haas（日语，单个 GGUF，词表内嵌，不要分词器）。
   | 'qwen3-asr'
   | 'whisper-mlx'
   | 'whisper-coreml'
   | 'whisper-ggml'
   | 'moss-transcribe-diarize'
+  | 'haas'
   /**
    * Cohere Transcribe 2 与 Nano 的 GGUF（`asr` 组件，§4.4「本地转写」）：由内置 audio.cpp 引擎每次转写起一个进程执行，不交给
    * Model Worker。
@@ -188,6 +189,11 @@ export interface TranscribeOptions {
   language: LanguageOption;
   diarize: boolean;
   hint?: string;
+  /**
+   * 写法，缺省 `verbatim`（照说的写，口癖与说错重来都留着）；`clean` 去掉口癖与说错重来，只有学过这种写法的模型（`haas`）
+   * 收，别的返回 `MODEL_UNSUPPORTED`（`reason: 'unsupported-style'`）。
+   */
+  style?: 'verbatim' | 'clean';
   timescale: number;
 }
 

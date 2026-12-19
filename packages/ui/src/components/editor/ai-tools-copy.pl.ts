@@ -180,4 +180,5 @@ export const pl: AiToolsMessages = {
   stateStale: (count) => `Nieaktualne: ${count}`,
   stateLast: (when) => `Ostatnio · ${when}`,
   soundtrackAdded: (name, summary) => `Dodano „${name}” na ścieżkę muzyczną · ${summary}`,
+  retranscribeClean: "Pomiń wypełniacze i urwane początki zdań",
 };

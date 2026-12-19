@@ -15,6 +15,7 @@ import {
   type TranscribeSummary,
   type TranscriptReplace,
   type TranscriptSwitchImpact,
+  TRANSCRIPT_STYLES,
 } from '@baocut/protocol';
 import { EditorWasmError } from '@baocut/editor-wasm';
 import { JobsParams } from '@baocut/protocol/messages/jobs/params.ts';
@@ -157,6 +158,12 @@ const PARAMS_SCHEMA = {
       description: '识别提示（同 models.transcribe 的 hint；模型不收提示时不交给模型，转写任务记 hint-ignored 提醒）；视频里启用的转写术语表照样拼进去',
     },
     diarize: { type: 'boolean', description: '区分说话人（同 models.transcribe 的 diarize）；不给时按模型，能区分的区分' },
+    style: {
+      type: 'string',
+      enum: TRANSCRIPT_STYLES,
+      default: 'verbatim',
+      description: '写法（同 models.transcribe 的 style）：verbatim 照说的写；clean 去掉口癖与说错重来，只有能写的模型收（models.capabilities 里模型的 styles），不能写时启动即拒绝',
+    },
     captionStyle: {
       type: 'object',
       properties: { schema: { const: 'baocut.legacy-studio-style/0.1' }, style: { type: 'object' } },
@@ -217,6 +224,7 @@ export function transcribePipeline(deps: TranscribeDeps): PipelineDefinition<Fro
       const selection = await deps.transcriber.check({
         ...(params.provider !== undefined ? { provider: params.provider } : {}),
         ...(params.model !== undefined ? { model: params.model } : {}),
+        ...(params.style !== undefined ? { style: params.style } : {}),
       });
       const frozen: FrozenTranscribeParams = {
         ...params,
@@ -342,6 +350,7 @@ export function parseTranscribeParams(raw: Record<string, unknown>): CheckedTran
     'model',
     'hint',
     'diarize',
+    'style',
     'captions',
     'captionStyle',
     'file',
@@ -358,6 +367,8 @@ export function parseTranscribeParams(raw: Record<string, unknown>): CheckedTran
   const provider = reader.string('provider', { max: 128, optional: true });
   const model = reader.string('model', { max: 256, optional: true });
   const hint = reader.string('hint', { max: HINT_MAX, optional: true })?.trim();
+  // 缺省的写法不写进参数：显式给 `verbatim` 与不给是同一次转录。
+  const style = reader.oneOf('style', TRANSCRIPT_STYLES) === 'clean' ? ('clean' as const) : undefined;
   const captionStyle = readCaptionStyle(raw.captionStyle);
   const captions = raw.captions;
   if (captions !== undefined && typeof captions !== 'boolean') throw invalid('captions', JobsParams.mustBeBoolean());
@@ -390,6 +401,7 @@ export function parseTranscribeParams(raw: Record<string, unknown>): CheckedTran
       ...(provider !== undefined ? { provider } : {}),
       ...(model !== undefined ? { model } : {}),
       ...(hint ? { hint } : {}),
+      ...(style ? { style } : {}),
     };
   }
   if (outDir !== undefined) throw invalid('outDir', JobsTranscribe.outDirFileOnly());
@@ -407,6 +419,7 @@ export function parseTranscribeParams(raw: Record<string, unknown>): CheckedTran
     ...(model !== undefined ? { model } : {}),
     ...(hint ? { hint } : {}),
     ...(diarize !== undefined ? { diarize } : {}),
+    ...(style ? { style } : {}),
     ...(captions !== undefined ? { captions } : {}),
     ...(destination !== undefined ? { destination } : {}),
     ...(name ? { name } : {}),
@@ -448,6 +461,7 @@ async function prepareFile(deps: TranscribeDeps, params: CheckedTranscribeParams
   const selection = await deps.transcriber.check({
     ...(params.provider !== undefined ? { provider: params.provider } : {}),
     ...(params.model !== undefined ? { model: params.model } : {}),
+    ...(params.style !== undefined ? { style: params.style } : {}),
   });
   const frozen: FrozenTranscribeParams = {
     ...params,
@@ -481,6 +495,7 @@ async function transcribeFile(
     model: params.model,
     ...(params.language !== undefined ? { language: params.language } : {}),
     ...(params.hint !== undefined ? { hint: params.hint } : {}),
+    ...(params.style !== undefined ? { style: params.style } : {}),
     naming: 'source',
   });
   return {
@@ -645,6 +660,7 @@ async function transcribe(
       ...(params.language !== undefined ? { language: { mode: 'assert' as const, tag: params.language } } : {}),
       ...(params.hint !== undefined ? { hint: params.hint } : {}),
       ...(params.diarize !== undefined ? { diarize: params.diarize } : {}),
+      ...(params.style !== undefined ? { style: params.style } : {}),
       ...(glossaries.length ? { glossaries: glossaries.map((id) => ({ id })) } : {}),
       ...(landing?.kind === 'replace' ? { replace: landing.replace } : {}),
     },

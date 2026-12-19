@@ -12,4 +12,8 @@ export const zhHant: TranscribeSpeakersMessages = {
   offNote: '不區分說話者，字幕與逐字稿不會標上名字',
   summaryOff: '不辨識說話者',
   downloading: (pack: string, pct: number | null) => `正在下載「${pack}」${pct === null ? '…' : ` · ${pct}%`}`,
+  cleanLabel: "去掉贅字",
+  cleanOnNote: "逐字稿寫說話者想說的話：「嗯、那個」這類贅字和說錯重來的半句不寫進去，字幕更乾淨。「找出可剪片段」就找不到這些了，想剪掉贅字請關閉。",
+  cleanOffNote: "照說的寫：贅字和說錯重來都留著，「找出可剪片段」靠它們找出可剪的地方。只需要字幕時可以開啟，逐字稿更乾淨。",
+  cleanSummary: "去掉贅字",
 };

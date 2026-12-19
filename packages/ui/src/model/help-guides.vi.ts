@@ -126,7 +126,7 @@ export const vi: HelpGuidesMessages = {
         ],
         [
           "Chỉnh thời gian",
-          "“Sớm hơn” và “Muộn hơn” trong “Hiển thị” đặt mỗi dòng xuất hiện bao lâu trước lời nói và biến mất bao lâu sau đó; “Dấu câu” có thể đổi dấu phẩy, chấm thành dấu cách."
+          "“Sớm hơn” và “Muộn hơn” trong “Hiển thị” đặt mỗi dòng xuất hiện bao lâu trước lời nói và biến mất bao lâu sau đó; “Dấu câu” có thể đổi dấu phẩy, chấm, chấm phẩy thành dấu cách."
         ]
       ],
       "tip": "Khi dòng thời gian có cả phụ đề nguồn và dịch, “Thuộc tính phụ đề” thêm mục “Song ngữ” đặt dòng trên và khoảng cách hai dòng. Nếu sai, hoàn tác (⌘Z / Ctrl+Z).",

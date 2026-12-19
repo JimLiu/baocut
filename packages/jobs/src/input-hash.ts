@@ -28,13 +28,15 @@ export interface TranscribeInputSpec {
   bundleId: string | null;
   diarize: boolean;
   hint: string | null;
+  /** 写法：只在 `clean` 时有；缺省的 `verbatim` 不写，之前的任务与检查点的 hash 不变。 */
+  style?: 'clean';
   outputContract: string;
 }
 
 /** 输入 hash：`sha256:<hex>`，对上面字段的规范 JSON 求摘要。不同的 Provider 或模型得到不同的 hash。 */
 export function transcribeInputHash(spec: TranscribeInputSpec): string {
-  const { contentHash, track, range, language, providerId, modelId, bundleId, diarize, hint, outputContract } = spec;
-  return `sha256:${sha256Hex(canonicalJson({ contentHash, track, range, language, providerId, modelId, bundleId, diarize, hint, outputContract }))}`;
+  const { contentHash, track, range, language, providerId, modelId, bundleId, diarize, hint, style, outputContract } = spec;
+  return `sha256:${sha256Hex(canonicalJson({ contentHash, track, range, language, providerId, modelId, bundleId, diarize, hint, style, outputContract }))}`;
 }
 
 /** 生成任务规格中决定结果的字段（架构设计 §6.6）：能力、Provider、模型与冻结的参数（含原文或提示词）。 */

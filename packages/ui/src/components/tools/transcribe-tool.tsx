@@ -132,7 +132,13 @@ export function TranscribeTool() {
   const retryJobId = draft.retry && draft.retry.entryId === entryId ? draft.retry.jobId : null;
   const retryJob = useJobs((s) => (retryJobId ? s.jobs.find((j) => j.jobId === retryJobId) : undefined));
   const choice: AsrChoice = asr.option?.usable
-    ? { provider: asr.option.providerId, model: asr.option.modelId, language: asr.language, diarize: asr.speakers.s.on }
+    ? {
+        provider: asr.option.providerId,
+        model: asr.option.modelId,
+        language: asr.language,
+        diarize: asr.speakers.s.on,
+        ...(asr.clean.on ? { style: 'clean' as const } : {}),
+      }
     : {};
   const spaceMedia = row && !intoVideo && row.entry ? entryPath(row.entry, { projects, conversations }) : null;
 
@@ -379,6 +385,7 @@ function prefillAsr(job: JobRecord): void {
     if (mode) Object.assign(patch, { mode, model: key });
   }
   if (p.diarize !== null) patch.speakers = p.diarize;
+  patch.clean = p.clean;
   useTools.getState().patchTranscribe(patch);
 }
 

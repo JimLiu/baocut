@@ -598,7 +598,7 @@ R0 与 R1 的前半按四个起步版本交付，各自的出口：
 | M18 | 资源 URL 过期；跨视频请求；撤销授权 | 只在有效的授权之内刷新；跨范围的请求被拒绝；持久格式里没有临时 URL 与密钥 | §5.6 |
 | M19 | 九个场景加独立的字幕与声音，连续三轮编辑 | 在没有背景依赖时，改字幕不重新渲染代码；更换场景再还原不误伤声音与 ID | §9.5、§10 |
 | M20 | 快速路径的资格检查失败；最终文件损坏；磁盘不足 | 改走同一合同的基线路径，或拒绝；staging 不发布半个文件；保留旧的成功导出 | §9.9、§9.11 |
-| M21 | 发送任务时不给合同；之后用户改合同、切换访问模式、基于旧修订再改，再重开 Runtime | 默认合同由系统生成，经任务条目与任务中心可见；每次修改产生新修订，记下谁改的与改了什么，旧修订可查；切换模式记一个修订；基于旧修订的修改被拒绝；重开之后修订与检查结果都在，早先没有合同的任务补上默认合同 | §3.2 |
+| M21 | 发送任务时不给合同；之后用户改合同、切换访问模式、基于旧修订再改，再重开 Runtime | 默认合同由系统生成，经任务条目与任务中心可见；每次修改产生新修订，记下谁改的与改了什么，旧修订可查；切换模式记一个修订；基于旧修订的修改被拒绝；重开之后修订与检查结果都在，早先没有合同的任务补上默认合同。分批翻译在 20/577、60/577 句处结束回合，或双语字幕检查未通过时，原任务保持进行中，按下一句续做；覆盖全文且必过项通过后只结算一次。连续两次提醒没有进展时报告失败，用户停止后不续跑 | §3.2 |
 | M22 | 用户保护一个对象、一段区间或整个视频，任务里的智能体修改或撤销时触碰它；任务里提交的生成与启动的流程把结果写进同一处；用户自己改同一处 | 智能体的事务整笔拒绝、什么都不写，错误带 `TASK_PROTECTED`、被触碰的对象与保护；任务下的 Job 的应用记为被拒（`TASK_PROTECTED`）、产物留作候选，用户 `jobs.reconcile apply` 才写入；流程停在写视频的那一步；智能体移除不了保护；用户的修改与用户提交的任务照常写入；整个视频的保护不影响别的视频 | §3.2、§7.3 |
 | M23 | 任务预算限定次数，任务里跨两个 Provider 调用直到超出；改成金额上限而模型没有价格；有预留中的调用时崩溃 | 超出时是 `TASK_BUDGET_EXCEEDED`，不创建 Job、不进审批；估不出同币种金额时是 `TASK_BUDGET_UNVERIFIABLE`；重启后预留只结算一次；任务里启动的流程与子步骤同样计入；界面直接提交的不受限制；智能体放宽不了预算 | §7.8、§12.5 |
 | M24 | 任务进行中改目标，分别选择停止与保留旧工作；从 CLI、Web 只读与非只读、MCP 查看或修改合同 | 两种都建立新任务，合同由旧合同派生并指向旧任务；停止时取消旧任务还没结束的 Job，保留时它们照常完成；CLI 与 Web 只读只能查看，Web 非只读可以修改，MCP 不开放合同 | §3.2 |
@@ -607,6 +607,7 @@ R0 与 R1 的前半按四个起步版本交付，各自的出口：
 任务合同的自动化检查（测试只用临时目录与假的 Driver，不调用真实的云端服务）：
 
 - M21、M24：`packages/harness/src/task-contracts.test.ts`（默认合同、修订与持久、智能体的只读字段、改变目标的停止与保留、旧记录补默认合同）；`apps/cli/src/tasks-output.test.ts`；`packages/runtime-core/src/services/web-service.test.ts` 与 `services.test.ts`（Web 只读与 MCP 的边界）。
+- M21 续做与结算：`packages/harness/src/job-finished.test.ts` 覆盖回合归属、停滞、停止和审批，`packages/runtime-core/src/job-inbox.test.ts` 覆盖后台投递，`packages/runtime-core/src/agent-tools/object-tools.test.ts` 用 577 句素材验证分批写入到双语字幕，`packages/runtime-core/src/agent-tools/task-tools.test.ts` 验证阻塞与续做。驱动的失败码、消息重放、提交回执和丢失的终态通知由 `packages/agent-drivers/src/` 下各驱动的会话测试覆盖。
 - M22：`crates/video-engine/tests/task_protection.rs` 与 `crates/engine-host/src/host.rs` 的测试（四种保护、撤销、带任务的系统写入同样受检查、用户不受限）；端到端 `packages/runtime-core/src/agent-tools/task-tools.test.ts`（真实的 Engine Host）；`packages/runtime-core/src/agent-tools/task-protection-jobs.test.ts`（真实引擎、本机的假供应商与假 yt-dlp：任务里的生成结果触碰整个视频的保护，应用记为被拒、产物还在，`jobs.reconcile apply` 写入且不再调用供应商，用户提交的照常写入；智能体启动的从链接导入停在导入一步、下载的文件留着，用户启动的照常导入）。
 - M23：`packages/runtime-storage/src/grant-store.test.ts`（跨 Provider 合计、金额与币种、结算与崩溃后只记一次）；`packages/runtime-core/src/grants/grant-flow.test.ts`（超出不建 Job、不进审批，流程的子步骤找到所在任务，界面提交不受限）；`packages/runtime-core/src/grants/pipeline-budget.test.ts`（假智能体经 MCP 启动从链接导入：假 yt-dlp、真实引擎，转写走本机的假供应商；转写计入任务预算，超出时流程停在转写一步并以 `TASK_BUDGET_EXCEEDED` 报告、供应商没有收到请求，界面启动的不受限；转写的产物写进产物库后崩溃，重启补做应用，预算只结算一次，再重启不变）。
 

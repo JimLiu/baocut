@@ -198,7 +198,7 @@
     return list.map((t, i) => [t, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map((x) => x[0]);
   }
 
-  /** 转录用的是什么（product-design §3.2.2 视频卡）：「MOSS Transcribe · 本机 · 中文 · 识别说话人」。
+  /** 转录用的是什么（product-design §3.2.2 视频卡）：「MOSS Transcribe · 本机 · 中文 · 识别说话人」，开了去掉口癖时再写「去掉口癖」。
       模型名取设置里的模型表（BC_DATA.models，云端写「服务商 · 模型」），表里没有的原样写 id；不是转录、没记模型的返回 null。 */
   function asrLine(task) {
     if (TRANSCRIBE_KINDS.indexOf(task.kind) < 0 || !task.model) return null;
@@ -207,7 +207,7 @@
     const local = (M.local || []).find((m) => m.id === task.model);
     const name = cloud ? `${cloud.provider} · ${cloud.name}` : local ? local.name : task.model;
     const where = cloud ? '云端' : local ? '本机' : null;
-    return [name, where, task.lang || null, task.diarize ? '识别说话人' : null].filter(Boolean).join(' · ');
+    return [name, where, task.lang || null, task.diarize ? '识别说话人' : null, task.clean ? '去掉口癖' : null].filter(Boolean).join(' · ');
   }
 
   /** 能播放的导出：成片和音频可以播放，文件可以在文件夹中显示（product-design §3.2.2 视频卡）。看第一个文件的扩展名。 */

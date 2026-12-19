@@ -75,4 +75,5 @@ export const ptBR: ToolRunsMessages = {
   carryDub: (language: string, kept: number, stale: number) => `Dublagem em ${language} · mantidas: ${kept} · defasadas: ${stale}`,
   nothingToCarry: 'Este vídeo não tinha traduções, pins de legenda nem dublagens para transferir',
   refreshHint: 'Retraduza as frases defasadas com “Atualizar traduções defasadas”',
+  cleanTranscript: "Vícios de linguagem e frases recomeçadas pela metade ficaram de fora; “Identificar cortes” não vai encontrá-los nesta transcrição",
 };

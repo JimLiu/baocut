@@ -409,6 +409,8 @@ export interface AsrChoice {
   language?: string;
   /** 识别不识别说话人（「更多选项」的开关）；工具页总是明确给 true / false，不给时 Runtime 按模型决定。 */
   diarize?: boolean;
+  /** 「更多选项 › 去掉口癖」开着：写法 `clean`。照说的写（缺省）不给。 */
+  style?: 'clean';
 }
 
 /**
@@ -440,12 +442,13 @@ export function transcribeParams(
     ...(asr.model ? { model: asr.model } : {}),
     ...(asr.language ? { language: asr.language } : {}),
     ...(asr.diarize !== undefined ? { diarize: asr.diarize } : {}),
+    ...(asr.style ? { style: asr.style } : {}),
   };
 }
 
 /**
  * 只给文件的转录（`transcribe` 流程不给目标，`TranscribeFileParams`）：本机文件或 Space 里的媒体条目（`{ entryId }`），
- * TXT 与 SRT 写到 `outDir`（不给时是保存位置）。不收 `diarize`、`assetId` 与 `captions`。
+ * TXT 与 SRT 写到 `outDir`（不给时是保存位置）。不收 `diarize`、`assetId` 与 `captions`；收写法 `style`。
  */
 export function transcribeFileParams(file: string | { entryId: Id }, asr: AsrChoice, outDir?: string): Record<string, unknown> {
   return {
@@ -454,6 +457,7 @@ export function transcribeFileParams(file: string | { entryId: Id }, asr: AsrCho
     ...(asr.provider ? { provider: asr.provider } : {}),
     ...(asr.model ? { model: asr.model } : {}),
     ...(asr.language ? { language: asr.language } : {}),
+    ...(asr.style ? { style: asr.style } : {}),
   };
 }
 
@@ -751,6 +755,7 @@ export function resultLines(job: JobRecord, meta: RunMeta | null, videoName: str
         const names = summary.files.filter((f): f is string => typeof f === 'string').map(baseName);
         lines.push(M.savedFiles(names));
         lines.push(M.transcriptLanguage(langLabel(str(summary.language)), model));
+        if (job.pipeline.params.style === 'clean') lines.push(M.cleanTranscript);
         return lines;
       }
       // 落点（`summary.target`，产品设计：重新转录）：新建视频、取代文稿，或原来没有文稿、直接写进去。
@@ -765,6 +770,8 @@ export function resultLines(job: JobRecord, meta: RunMeta | null, videoName: str
       lines.push(M.transcriptLanguage(langLabel(str(summary.language)), model));
       const speakers = job.pipeline.params.diarize === true ? num(summary.speakerCount) : null;
       if (speakers) lines.push(M.speakersFound(speakers));
+      // 去掉了口癖（写法 `clean`）：回执写明，剪口播在这份文稿里找不到口癖（设计稿 tool-specs.jsx `CLEAN_LINE`）。
+      if (job.pipeline.params.style === 'clean') lines.push(M.cleanTranscript);
       const caption = captionsLine(captionsOf(summary.captions), null, false);
       if (caption) lines.push(caption);
       if (target === 'replace') lines.push(...carryLines(summary));

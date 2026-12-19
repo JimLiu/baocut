@@ -25,4 +25,5 @@ export const ko: ModelsBundleRegistryMessages = {
   whisperTurboGgmlLicense:
     '업스트림 openai/whisper-large-v3-turbo 모델 카드에는 MIT로 표시되어 있으며 상업적 사용이 허용됩니다. GGML 변환본도 MIT입니다',
   mossLicense: '업스트림 모델 카드에는 Apache-2.0으로 표시되어 있으며 상업적 사용이 허용됩니다',
+  haasLicense: '업스트림 third-intelligence/Haas-ja-v1.5 모델 카드에는 Apache-2.0으로 표시되어 있으며 상업적 사용이 허용됩니다. 같은 배포자의 GGUF(Q8_0)도 같은 라이선스를 유지합니다',
 };

@@ -18,4 +18,5 @@ export const it: ToolRunsMessages = {
   carryDub: (language: string, kept: number, stale: number) => `Doppiaggio in ${language} · mantenute: ${kept} · non aggiornate: ${stale}`,
   nothingToCarry: 'Questo video non aveva traduzioni, pin dei sottotitoli o doppiaggi da riportare',
   refreshHint: 'Ritraduci le frasi non aggiornate con «Aggiorna traduzioni non aggiornate»',
+  cleanTranscript: "Tolti gli intercalari e le mezze frasi ricominciate; «Trova tagli» non troverà intercalari in questa trascrizione",
 };

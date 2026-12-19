@@ -52,4 +52,5 @@ export const es: ToolRunsMessages = {
   carryDub: (language: string, kept: number, stale: number) => `Doblaje en ${language} · conservadas: ${kept} · desactualizadas: ${stale}`,
   nothingToCarry: 'Este vídeo no tenía traducciones, pins de subtítulos ni doblajes que trasladar',
   refreshHint: 'Vuelve a traducir las frases desactualizadas con «Actualizar traducciones desactualizadas»',
+  cleanTranscript: "Se quitaron las muletillas y las frases a medias repetidas; «Buscar cortes» no encontrará muletillas en esta transcripción",
 };

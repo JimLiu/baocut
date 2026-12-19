@@ -23,6 +23,14 @@ function speechBody(list: W[]) {
 }
 
 describe('读转写（与编辑器的 speech-cues.ts 同一条规则）', () => {
+  it('带点的数字后面的句点是句末：「Fable 5.2.」和下一句不进同一条', () => {
+    const words = ['And', 'earlier', 'this', 'week,', 'we', 'also', 'launched', 'Fable', '5.2.', 'And', 'these', 'models'];
+    const read = readSpeechWords(speechBody(words.map((text, i): W => [`w${i}`, i * 0.25, i * 0.25 + 0.25, text])))!;
+    const texts = deriveCues(read.words).map((cue) => cue.text);
+    expect(texts.some((text) => /5\.2\. And/.test(text)), texts.join('|')).toBe(false);
+    expect(texts.some((text) => text.endsWith('Fable 5.2.')), texts.join('|')).toBe(true);
+  });
+
   it('glue 保留到字幕文字与量宽，不在无空格词缝处提前断条', () => {
     const read = readSpeechWords(speechBody([
       ['w1', 0, 0.5, 'inter'], ['w2', 0.5, 1, 'national', { glue: true }],

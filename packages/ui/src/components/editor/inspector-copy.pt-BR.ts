@@ -308,7 +308,7 @@ export const ptBR: InspectorMessages = {
   lead: "Mais cedo",
   lag: "Mais tarde",
   punctuation: "Pontuação",
-  punctToSpace: "Substituir vírgulas e pontos por espaços",
+  punctToSpace: "Substituir vírgulas, pontos e pontos e vírgulas por espaços",
   panelSeam: "Posicionar na junção entre os painéis",
   content: 'Conteúdo',
   contentWrite: 'Escrever',

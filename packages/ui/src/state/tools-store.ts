@@ -19,9 +19,11 @@ export interface TranscribeDraft {
   language: string;
   /** 「更多选项 › 识别说话人」亲手拨过的值，换模型也留着；null 为没拨过（按模型与装没装「说话人区分」决定）。 */
   speakers: boolean | null;
+  /** 「更多选项 › 去掉口癖」亲手拨过的值，同样跨模型留着、只在能写 `clean` 的模型上生效；null 为没拨过（关）。 */
+  clean: boolean | null;
 }
 
-export const BLANK_TRANSCRIBE: TranscribeDraft = { path: null, mode: null, model: null, language: '', speakers: null };
+export const BLANK_TRANSCRIBE: TranscribeDraft = { path: null, mode: null, model: null, language: '', speakers: null, clean: null };
 
 /**
  * 工具页的本机状态（设计稿里各工具的 `jobs.draft`）：表单草稿，切走再回来还在；「删除这条记录」藏起来的任务；重新提交过的记录。

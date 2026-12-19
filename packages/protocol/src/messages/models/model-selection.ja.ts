@@ -11,6 +11,7 @@ export const ja: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `このモデルを提供するプロバイダはありません：${p.model}`,
   ambiguousModel: (p: { model: string }) => `複数のプロバイダにモデル ${p.model} があります。provider も指定してください`,
   languageUnsupported: (p: { modelId: string; language: string }) => `モデル ${p.modelId} は言語 ${p.language} に対応していません`,
+  styleUnsupported: (p: { modelId: string }) => `モデル ${p.modelId} はフィラーを除いた書き起こし（style: clean）に対応していません`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} にそのモデルはありません：${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `既定のモデル ${p.modelId} は ${p.provider} のモデルにもうありません`,
   missingCredential: (p: { name: string }) => `${p.name} の API キーがまだありません。設定でキーを入力してください。`,

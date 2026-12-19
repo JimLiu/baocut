@@ -131,7 +131,7 @@ export const fr: HelpGuidesMessages = {
         ],
         [
           "Ajuster les horaires",
-          "« Plus tôt » et « Plus tard » dans « Affichage » règlent apparition avant parole et disparition après ; « Ponctuation » remplace virgules et points par des espaces.",
+          "« Plus tôt » et « Plus tard » dans « Affichage » règlent apparition avant parole et disparition après ; « Ponctuation » remplace virgules, points et points-virgules par des espaces.",
         ],
       ],
       tip: "Avec source et traduction, « Bilingue » dans les propriétés règle ordre et espacement. En cas de problème, annulez (⌘Z / Ctrl+Z).",

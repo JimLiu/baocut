@@ -53,6 +53,13 @@ const TTS_GGUF_HUB =
 const ASR_GGUF_HUB =
   "Sizes and sha256 come from Hugging Face LFS records at this revision; both GGUFs were downloaded at this revision, rehashed (identical) and transcribed with audio.cpp 0.9.8";
 
+/**
+ * Haas-ja-v1.5 的 Q8_0 GGUF：大小与 sha256 取自固定版本的 Hugging Face LFS 记录，按这个版本下载后重新算过，一致，并用 Model Worker 的
+ * MLX 与 candle 实现转写过。仓库里另有 F16 与 Q4_K 的 GGUF，不下载。
+ */
+const HAAS_GGUF_HUB =
+  "Size and sha256 come from Hugging Face LFS records at this revision; the GGUF was downloaded at this revision, rehashed (identical) and transcribed with the Model Worker's MLX and candle implementations";
+
 /** 本地识别：sha256 取自旧版的固定清单；大小与哈希已和本机装好的同一版本逐个核对。 */
 const ASR_PINNED_LOCAL =
   'sha256 pinned for the same revision by legacy BaoCut (baocut-app, catalog.rs in bcut-models); sizes and hashes checked one by one against a local install of the same revision';
@@ -460,6 +467,13 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     ],
     estimatedBytes: 1833055757,
     provenance: ASR_PINNED_LOCAL,
+  },
+  {
+    repo: 'third-intelligence/Haas-ja-v1.5-GGUF',
+    revision: 'eee41edbda83f73f995d07d05a6e4444dbb32255',
+    files: [{ path: 'haas-ja-v1.5-q8_0.gguf', size: 664900384, sha256: 'c404b511ed429131c60292aaea0d5f66d7fcf6dbfa29b56fffe2ed69becfa690' }],
+    estimatedBytes: 664900384,
+    provenance: HAAS_GGUF_HUB,
   },
   // ---- 本地语音合成（speech-bundles.ts）：上游同一仓库、同一版本，每个模型包登记在兄弟目录名下，只下载自己的 GGUF ----
   {

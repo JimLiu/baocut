@@ -161,6 +161,7 @@ interface TurnFailure {
   /** Codex 给的原话；没有时是 BaoCut 写的「未知错误」。 */
   message: DriverText;
   code: AgentErrorCode | null;
+  variant?: string;
 }
 
 /**
@@ -513,13 +514,15 @@ export class CodexSession implements AgentSession {
             code: stashed.code,
           });
         }
+        const providerErrorCode = failure?.variant ?? stashed?.variant;
         this.#emit({
           type: 'turn.completed',
           turnId: turn.id,
           outcome,
           error: textOf(failure?.message) ?? turn.error?.message ?? null,
           ...refField('errorRef', failure?.message),
-          errorCode: failure?.code ?? null,
+          errorCode: failure?.code ?? (outcome === 'failed' ? stashed?.code : null) ?? null,
+          ...(outcome === 'failed' && providerErrorCode ? { providerErrorCode } : {}),
         });
         return;
       }
@@ -634,8 +637,12 @@ export function codexMcpServers(servers: Record<string, McpServerSpec>): Record<
 
 function turnFailure(error: Partial<CodexTurnError>): TurnFailure {
   const message: DriverText = typeof error.message === 'string' && error.message ? error.message : DriversCommon.unknownError();
+  const info = error.codexErrorInfo;
+  const keys = info && typeof info === 'object' && !Array.isArray(info) ? Object.keys(info) : [];
+  const variant = typeof info === 'string' ? info : keys.length === 1 ? keys[0] : undefined;
   return {
     message,
+    variant,
     code: classifyCodexError({ message: String(message), codexErrorInfo: error.codexErrorInfo ?? null, additionalDetails: error.additionalDetails ?? null }),
   };
 }

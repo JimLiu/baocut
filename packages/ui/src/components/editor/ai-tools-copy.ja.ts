@@ -180,4 +180,5 @@ export const ja: AiToolsMessages = {
   stateStale: (count) => `${count} 文が古い`,
   stateLast: (when) => `前回 · ${when}`,
   soundtrackAdded: (name, summary) => `「${name}」を音楽トラックに追加しました · ${summary}`,
+  retranscribeClean: "フィラーと言い直しの途中の文を除く",
 };

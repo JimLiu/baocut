@@ -180,4 +180,5 @@ export const zhHant: AiToolsMessages = {
   stateStale: (count) => `${count} 句過期`,
   stateLast: (when) => `上次 · ${when}`,
   soundtrackAdded: (name, summary) => `「${name}」已加到音樂軌 · ${summary}`,
+  retranscribeClean: "去掉贅字和說錯重來的半句",
 };

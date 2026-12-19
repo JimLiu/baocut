@@ -12,6 +12,7 @@ pub mod aligner;
 pub mod audio_encoder;
 #[cfg(feature = "cuda")]
 pub mod cuda_kernels;
+pub mod haas;
 pub mod layers;
 pub mod moss;
 pub mod pyannote;
@@ -30,14 +31,17 @@ use candle_core::{Device, IndexOp, Tensor};
 use serde_json::{Value, json};
 
 use super::{Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedSeparation, LoadedUpscale, ModelPhase, PhaseCallback, RunMode};
-use crate::bundle::{FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, VerifiedBundle, VerifiedFiles};
+use crate::bundle::{FAMILY_HAAS, FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, VerifiedBundle, VerifiedFiles};
 use crate::pressure::{self, MemoryPressure};
 use crate::protocol::{BackendStatus, ErrorBody, MemorySnapshot, codes, transcription_not_wired};
+use crate::speech::haas::HaasRecognizer;
 use crate::speech::qwen3_asr::{Qwen3Config, TokenizerFiles};
 use crate::speech::{
     ForcedAlignment, SegmentedTranscription, SegmentingCallbacks, SegmentingRecognizer, SpeakerDiarization, SpeakerEmbedding,
+    SpeechRecognizer,
 };
 pub use aligner::ForcedAligner;
+pub use haas::CandleHaasEncoder;
 pub use moss::MossTranscribeDiarize;
 pub use pyannote::{DiarizerSlot, PyannoteDiarizer};
 pub use qwen3::Qwen3Asr;
@@ -148,6 +152,9 @@ impl Backend for CandleBackend {
             // backend::load 已经检查过；这里只为类型。
             return Err(ErrorBody::new(codes::MODEL_UNSUPPORTED, "the bundle needs asr and vad components"));
         };
+        if asr_files.family == FAMILY_HAAS {
+            return load_haas(bundle, asr_files, vad_files, device, phase);
+        }
         if asr_files.family != FAMILY_QWEN3_ASR {
             return Err(transcription_not_wired(Some(&asr_files.family)));
         }
@@ -189,7 +196,7 @@ impl Backend for CandleBackend {
         let warmup_ms = started.elapsed().as_millis() as u64;
         Ok(Box::new(CandleModel {
             vad,
-            asr,
+            asr: Box::new(asr),
             aligner,
             diarizer,
             warmup_ms,
@@ -276,6 +283,48 @@ impl Backend for CandleBackend {
             memory,
         })
     }
+}
+
+/// Haas 模型包：GGUF 读一遍，主机上的部分（前端、预测网络、反分词）与编码器各取所需，然后放掉文件映射。可选的对齐器
+/// 与说话人区分同 Qwen3-ASR。
+fn load_haas(
+    bundle: &VerifiedBundle,
+    asr_files: &VerifiedFiles,
+    vad_files: &VerifiedFiles,
+    device: Device,
+    phase: &mut PhaseCallback<'_>,
+) -> Result<Box<dyn LoadedModel>, ErrorBody> {
+    let (file, config) = super::open_haas(asr_files)?;
+    let vad_weights = vad_files.require_extension("safetensors")?;
+    check_aligner_files(bundle)?;
+    let diarizer = DiarizerSlot::new(bundle, &device)?;
+
+    phase(ModelPhase::LoadingWeights, Some("vad"));
+    let vad = SileroVad::load(&vad_weights).map_err(|error| load_failed("vad", &error))?;
+    phase(ModelPhase::LoadingWeights, Some("asr"));
+    let mut asr = HaasRecognizer::load(&file, &config, |file, config| CandleHaasEncoder::load(file, config, &device))
+        .map_err(|error| load_failed("asr", &annotate_out_of_memory(error)))?;
+    drop(file);
+    let aligner = match &bundle.aligner {
+        Some(aligner_files) => {
+            phase(ModelPhase::LoadingWeights, Some("aligner"));
+            Some(ForcedAligner::load(aligner_files, &device).map_err(|error| load_failed("aligner", &error))?)
+        }
+        None => None,
+    };
+
+    phase(ModelPhase::WarmingUp, None);
+    let started = Instant::now();
+    asr.warmup().map_err(|error| load_failed("asr", &annotate_out_of_memory(error)))?;
+    let warmup_ms = started.elapsed().as_millis() as u64;
+    Ok(Box::new(CandleModel {
+        vad,
+        asr: Box::new(asr),
+        aligner,
+        diarizer,
+        warmup_ms,
+        resident_bytes: process_resident_bytes(),
+    }))
 }
 
 /// MOSS 模型包：MOSS 引擎在这里加载；可选的对齐器与说话人模型只核对文件，任务里要用时才加载、任务结束放掉（同 MLX
@@ -412,10 +461,10 @@ fn process_peak_resident_bytes() -> Option<u64> {
     None
 }
 
-/// 加载好的 VAD + ASR（+ 可选的对齐器、按需加载的说话人区分）。
+/// 加载好的 VAD + ASR（Qwen3-ASR 或 Haas，+ 可选的对齐器、按需加载的说话人区分）。
 pub struct CandleModel {
     vad: SileroVad,
-    asr: Qwen3Asr,
+    asr: Box<dyn SpeechRecognizer>,
     aligner: Option<ForcedAligner>,
     diarizer: DiarizerSlot,
     warmup_ms: u64,
@@ -426,7 +475,7 @@ impl LoadedModel for CandleModel {
     fn run_mode(&mut self) -> RunMode<'_> {
         RunMode::Pipeline {
             vad: &mut self.vad,
-            recognizer: &mut self.asr,
+            recognizer: self.asr.as_mut(),
         }
     }
 

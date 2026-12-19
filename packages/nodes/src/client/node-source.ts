@@ -139,6 +139,8 @@ function bundleReason(state: string): ProviderUnavailableReason | null {
 }
 
 function model(modelId: string, label: string, availability: Partial<TranscribeModelInfo>): TranscribeModelInfo {
+  // 写法按内置的模型包定义（节点上的 Worker 按模型文件再核对一次）。
+  const styles = BUNDLES.find((b) => b.bundleId === modelId)?.transcriptStyles;
   return {
     modelId,
     label,
@@ -147,6 +149,7 @@ function model(modelId: string, label: string, availability: Partial<TranscribeM
     wordTimestamps: 'none',
     languages: 'any',
     acceptsHint: true,
+    ...(styles ? { styles: [...styles] } : {}),
     cost: 'free-local',
     ...availability,
   };

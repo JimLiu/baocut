@@ -2,7 +2,7 @@ import type { CliMessages } from './cli-copy.ts';
 
 export const ja: CliMessages = {
   helpTagline:
-    'baocut：BaoCut で動画の文字起こし、翻訳、編集、吹き替え、書き出しを行います。まず `baocut status` を実行して、このコンピュータでできることを確認してください。',
+    'baocut — 動画の文字起こし、翻訳、編集、吹き替え、書き出し。まず `baocut status` を実行。',
   helpFlows: 'フロー（ジョブを返し、既定では完了まで待機）',
   helpObjects: 'オブジェクト',
   helpAdmin: 'ローカル管理（人向け。Agent は先にユーザに確認）',

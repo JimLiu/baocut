@@ -180,4 +180,5 @@ export const ko: AiToolsMessages = {
   stateStale: (count) => `${count}문장 오래됨`,
   stateLast: (when) => `지난번 · ${when}`,
   soundtrackAdded: (name, summary) => `“${name}”을(를) 음악 트랙에 추가했습니다 · ${summary}`,
+  retranscribeClean: "군말과 다시 말하느라 끊긴 반쪽 문장 빼기",
 };

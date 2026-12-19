@@ -287,6 +287,8 @@ export type AgentEvent =
       /** `error` 的消息引用（message-ref.ts）：Driver 自己写的原因带上；Agent 的原话没有。 */
       errorRef?: MessageRef;
       errorCode?: AgentErrorCode | null;
+      /** 原生失败代码，独立于 BaoCut 的恢复操作分类。 */
+      providerErrorCode?: string;
     }
   | { type: 'item.started'; turnId: string; item: AgentItem }
   | { type: 'item.completed'; turnId: string; item: AgentItem }

@@ -10,12 +10,15 @@
   const moss = L.all.map(l => l.code).filter(code => L.asrCanon(code) === code);
   /* Cohere Transcribe 2（本地 audio.cpp 与在线同一份，镜像 `COHERE_TRANSCRIBE_LANGUAGES`） */
   const cohere = ['ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh'];
-  const data = {languages: L.all, whisper: L.whisper, qwen: L.qwen, moss, cohere};
+  /* Haas-ja 只认日语（镜像 `HAAS_LANGUAGES`） */
+  const haas = ['ja'];
+  const data = {languages: L.all, whisper: L.whisper, qwen: L.qwen, moss, cohere, haas};
   const modelId = id => ({'moss-transcribe':'moss-transcribe-diarize','whisper-turbo':'whisper-large-v3-turbo','qwen3-asr':'qwen3-asr-1.7b'}[id] || id);
   const codes = id => {
     id = modelId(id);
     return /^whisper-large-v3(-turbo)?$/.test(id) ? L.whisper : /^qwen3-asr-(0.6|1.7)b$/.test(id) ? L.qwen
-      : id === 'moss-transcribe-diarize' ? moss : /^cohere-transcribe-2(-nano)?$/.test(id) ? cohere : [];
+      : id === 'moss-transcribe-diarize' ? moss : /^cohere-transcribe-2(-nano)?$/.test(id) ? cohere
+      : id === 'haas-ja-v1.5' ? haas : [];
   };
   const resolve = (model, code) => {
     if (!codes(model).length) return code;

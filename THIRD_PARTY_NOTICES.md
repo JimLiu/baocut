@@ -316,6 +316,25 @@ BaoCut 的 Qwen3-ASR、Whisper、强制对齐、Silero VAD，以及 HTDemucs 人
 
 本声明和上游许可副本随桌面与 Web 构建分发；桌面安装包在 `resources/THIRD_PARTY_NOTICES.md` 与 `resources/crates/model-runtime/licenses/speech-swift.txt` 保留可直接读取的副本。
 
+## Haas-ASR
+
+- 来源：[Haas-ASR](https://github.com/third-intelligence/Haas-ASR)（third-intelligence；上游许可文件未附具体的版权声明行）
+- 许可：Apache License, Version 2.0；[Haas-ASR 上游 LICENSE 的原文副本](crates/model-runtime/licenses/haas-asr.txt)保留完整条款与免责声明。
+
+BaoCut 的日语识别模型族 `haas`（Haas-ja）移植自该项目的 GGUF 推理实现 `ondevice/gguf`（C++ / ggml）：算法改写为 Rust，编码器分别适配 BaoCut 的 MLX 与 candle 后端（Q8_0 矩阵在 MLX 上换成逐值相同的 8 位仿射量化），mel 前端、预测网络与 TDT 解码在主机上计算，并接入按清单读取的模型包、VAD 流水线、对齐器与转写接口。每个相关文件开头保留来源文件与修改声明。没有移植上游的流式识别、自定义词表加权（boosting）与 FiLM 条件。模型权重（`third-intelligence/Haas-ja-v1.5-GGUF`，Apache-2.0）的许可独立于本项目的代码许可，由模型包登记的许可说明。
+
+| BaoCut 文件（相对仓库根） | Haas-ASR 来源文件（相对上游根） | 使用方式 |
+| --- | --- | --- |
+| `crates/model-runtime/src/backend/candle/haas.rs` | `ondevice/gguf/src/encoder.cpp` | 移植改写 |
+| `crates/model-runtime/src/backend/mlx/haas.rs` | `ondevice/gguf/src/encoder.cpp` | 移植改写 |
+| `crates/model-runtime/src/speech/haas/config.rs` | `ondevice/gguf/src/model.cpp` | 移植改写 |
+| `crates/model-runtime/src/speech/haas/decoder.rs` | `ondevice/gguf/src/decoder.cpp` | 移植改写 |
+| `crates/model-runtime/src/speech/haas/frontend.rs` | `ondevice/gguf/src/mel.cpp` | 移植改写 |
+| `crates/model-runtime/src/speech/haas/mod.rs` | `ondevice/gguf/src/model.cpp / ondevice/gguf/src/encoder.cpp` | 移植改写 |
+| `crates/model-runtime/src/speech/haas/text.rs` | `ondevice/gguf/src/tokenizer.cpp` | 移植改写 |
+
+上游许可副本与来源路径按 Haas-ASR `b4c7a4febb51c91ca8ec9d11e1851ae61022866c` 核对；该版本号用于定位声明来源，不表示当前实现与该版本完全相同。桌面安装包在 `resources/crates/model-runtime/licenses/haas-asr.txt` 保留可直接读取的许可副本。
+
 ## audio.cpp
 
 - 来源：[audio.cpp](https://github.com/0xShug0/audio.cpp)，版本 0.9.8-mr3-acemusic（标签 `v0.9.8-mr3-acemusic`）

@@ -326,7 +326,7 @@ const en = {
   lead: 'Earlier',
   lag: 'Later',
   punctuation: 'Punctuation',
-  punctToSpace: 'Replace commas and periods with spaces',
+  punctToSpace: 'Replace commas, periods and semicolons with spaces',
   /** 字幕「位置」段：分屏段里开始的字幕挂到两格的接缝上（Studio 样式 `panelSeam`），行名用 `layoutSplit`。 */
   panelSeam: 'Sit on the seam between panels',
   /** 文字页「内容」：自己写，或跟着播放头所在的章节换字（视频格式规范 §3.7 `TextItem.chapter`）。 */

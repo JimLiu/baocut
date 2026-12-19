@@ -20,7 +20,7 @@ use crate::asr_result::{
 };
 use crate::audio::{self, DecodeError, DecodeRange, DecodeRequest, PcmFile};
 use crate::backend::{LoadedModel, RunMode, speech_timing_enabled};
-use crate::bundle::{VerifiedBundle, VerifiedFiles};
+use crate::bundle::{FAMILY_HAAS, VerifiedBundle, VerifiedFiles};
 use crate::checkpoint::{self, Checkpoint, Restored};
 use crate::protocol::{
     AlignOptions, Capability, ErrorBody, HINT_MAX_CHARS, JobOutcome, JobRunParams, JobRunResult, JobStats, LanguageRequest, MemorySnapshot,
@@ -36,7 +36,7 @@ use crate::speech::text_prep::is_han_ideograph;
 use crate::speech::vad_stream::{self, SpanScan};
 use crate::speech::{
     AlignedWord, ChunkProgress, RecognitionRequest, SegmentedTranscription, SegmentingCallbacks, SegmentingCancelled, SpeakerRange,
-    SpeechRecognizer, StreamingVad, WordIn, autolang, language, word_timing,
+    SpeechRecognizer, StreamingVad, TranscriptStyle, WordIn, autolang, language, word_timing,
 };
 use crate::ticks::{seconds_to_ticks, ticks_to_seconds};
 use crate::{SAMPLE_RATE, WORKER_VERSION};
@@ -82,7 +82,8 @@ pub fn run(
 ) -> Result<JobRunResult, ErrorBody> {
     let family = bundle.asr.as_ref().map_or("", |asr| asr.family.as_str());
     let aligner_loaded = model.has_aligner();
-    let job = match prepare(params, family, aligner_loaded) {
+    let clean_style = pipeline(model).is_some_and(|(_, recognizer)| recognizer.supports_style(TranscriptStyle::Clean));
+    let job = match prepare(params, family, aligner_loaded, clean_style) {
         Ok(job) => job,
         Err(error) => {
             model.finish_job();
@@ -115,8 +116,9 @@ fn pipeline(model: &mut dyn LoadedModel) -> Option<(&mut dyn StreamingVad, &mut 
 }
 
 /// `family` 是 `asr` 组件的模型族：断言的语言按它的语言表把关。`align` 要求加载了对齐器（`aligner_loaded`）；
-/// 它的选项换成断言语言、不分离说话人、没有提示的 [`TranscribeOptions`]，已知文本另存。
-fn prepare<'a>(params: &'a JobRunParams, family: &str, aligner_loaded: bool) -> Result<Job<'a>, ErrorBody> {
+/// 它的选项换成断言语言、不分离说话人、没有提示的 [`TranscribeOptions`]，已知文本另存。`clean_style`：加载的识别器
+/// 能按 `clean` 写法识别。
+fn prepare<'a>(params: &'a JobRunParams, family: &str, aligner_loaded: bool, clean_style: bool) -> Result<Job<'a>, ErrorBody> {
     if params.output_contract != OUTPUT_CONTRACT {
         return Err(ErrorBody::invalid_params(format!("outputContract must be {OUTPUT_CONTRACT}")));
     }
@@ -139,6 +141,7 @@ fn prepare<'a>(params: &'a JobRunParams, family: &str, aligner_loaded: bool) -> 
                 language: options.language,
                 diarize: false,
                 hint: None,
+                style: TranscriptStyle::Verbatim,
                 timescale: options.timescale,
             };
             (transcribe, Some(options.text))
@@ -152,6 +155,12 @@ fn prepare<'a>(params: &'a JobRunParams, family: &str, aligner_loaded: bool) -> 
         return Err(ErrorBody::invalid_params(format!(
             "options.hint is longer than {HINT_MAX_CHARS} characters"
         )));
+    }
+    if options.style == TranscriptStyle::Clean && !clean_style {
+        return Err(
+            ErrorBody::new(codes::MODEL_UNSUPPORTED, "the loaded model cannot write the clean transcript style")
+                .with_details(json!({ "style": "clean", "reason": "unsupported-style" })),
+        );
     }
     let asserted_code = match &options.language {
         LanguageRequest::Assert { tag } => {
@@ -412,7 +421,7 @@ impl Runner<'_> {
             detected: false,
             accumulated: String::new(),
         };
-        let hint = self.job.options.hint.clone();
+        let hint = self.recognition_hint();
         let mut segments = Vec::new();
         let total = asr_spans.len();
         for (index, (asr_span, output_span)) in asr_spans.iter().zip(&output_spans).enumerate() {
@@ -432,6 +441,7 @@ impl Runner<'_> {
                         let request = RecognitionRequest {
                             language: self.job.asserted_code.as_deref(),
                             context: hint.as_deref(),
+                            style: self.job.options.style,
                         };
                         let recognition = {
                             let Some((_, recognizer)) = pipeline(model) else {
@@ -981,6 +991,20 @@ impl Runner<'_> {
             Some((checkpoint, restored)) => (Some(checkpoint), restored),
             None => (None, Restored::default()),
         }
+    }
+
+    /// 逐段识别带的提示。Haas 没有提示通道：带了提示时报一次 `hint-ignored`，不交给模型。
+    fn recognition_hint(&mut self) -> Option<String> {
+        let hint = self.job.options.hint.clone()?;
+        let family = self.bundle.asr.as_ref().map_or("", |asr| asr.family.as_str());
+        if family == FAMILY_HAAS {
+            if hint.trim().is_empty() {
+                return None;
+            }
+            self.warn(Warning::new(WarningCode::HintIgnored).detail("this model has no recognition hint channel; the hint was not used"));
+            return None;
+        }
+        Some(hint)
     }
 
     /// 自动识别：优先用模型自报的语言名，其次按累计文本推断；识别出来就定为任务的语言并推送一次 `job.language`

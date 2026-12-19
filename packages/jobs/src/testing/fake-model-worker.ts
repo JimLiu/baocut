@@ -68,7 +68,10 @@ import zlib from 'node:zlib';
 
 const WORKER_VERSION = '0.0.0-fake';
 const DEFAULT_TRANSCRIPT = 'testing one two three baocut is ready';
-const TRANSCRIBE_FAMILIES = ['qwen3-asr', 'whisper-mlx', 'whisper-coreml', 'whisper-ggml', 'moss-transcribe-diarize'];
+/** `clean` 写法去掉的「口癖」。 */
+const FAKE_FILLERS = new Set(['um', 'uh', 'えー', 'あの']);
+
+const TRANSCRIBE_FAMILIES = ['qwen3-asr', 'whisper-mlx', 'whisper-coreml', 'whisper-ggml', 'moss-transcribe-diarize', 'haas'];
 const SEPARATE_FAMILIES = ['htdemucs-ft'];
 const IMAGE_FAMILIES = ['qwen-image'];
 const UPSCALE_FAMILIES = ['kandinsky-image-sr'];
@@ -296,8 +299,14 @@ async function run(id: number, params: Record<string, unknown>): Promise<void> {
   const options = params.options as {
     language: { mode: 'assert'; tag: string } | { mode: 'prefer'; tag: string | null };
     diarize: boolean;
+    style?: 'verbatim' | 'clean';
     timescale: number;
   };
+  // 写法（§2.5.1）：只有 `haas` 收 `clean`，别的模型族在读音频之前拒绝。
+  if (options.style === 'clean' && bundle!.components.asr?.family !== 'haas') {
+    fail(id, 'MODEL_UNSUPPORTED', 'the loaded model cannot write the clean transcript style', false, { style: 'clean', reason: 'unsupported-style' });
+    return;
+  }
   const current: RunningJob = { jobId, phase: 'decoding', startedAt: new Date().toISOString(), cancelled: false };
   job = current;
   state = 'busy';
@@ -350,7 +359,11 @@ async function run(id: number, params: Record<string, unknown>): Promise<void> {
 
   const slow = fault('slow');
   const noSpeech = fault('no-speech');
-  const words = (control().transcript ?? DEFAULT_TRANSCRIPT).split(/\s+/).filter(Boolean);
+  // `clean` 写法：口癖不写进去（假的口癖表，够测试看出写法到了 Worker）。
+  const words = (control().transcript ?? DEFAULT_TRANSCRIPT)
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((word) => options.style !== 'clean' || !FAKE_FILLERS.has(word.toLowerCase()));
   const groups: string[][] = [];
   if (!noSpeech) {
     if (slow) for (let i = 0; i < 20; i++) groups.push([words[i % words.length]!]);

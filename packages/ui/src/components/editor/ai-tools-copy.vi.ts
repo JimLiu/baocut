@@ -141,4 +141,5 @@ export const vi: AiToolsMessages = {
   stateStale: (count) => `${count} câu đã cũ`,
   stateLast: (when) => `Lần trước · ${when}`,
   soundtrackAdded: (name, summary) => `Đã thêm “${name}” vào track nhạc · ${summary}`,
+  retranscribeClean: "Bỏ từ đệm và nửa câu nói lại",
 };

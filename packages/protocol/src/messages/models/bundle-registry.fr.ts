@@ -14,4 +14,5 @@ export const fr: ModelsBundleRegistryMessages = {
   whisperV3GgmlLicense: "La fiche openai/whisper-large-v3 amont indique Apache-2.0, usage commercial autorisé ; le dépôt de conversion GGML whisper.cpp indique MIT",
   whisperTurboGgmlLicense: "La fiche openai/whisper-large-v3-turbo amont indique MIT, usage commercial autorisé ; la conversion GGML aussi",
   mossLicense: "La fiche amont indique Apache-2.0, usage commercial autorisé",
+  haasLicense: "La fiche amont third-intelligence/Haas-ja-v1.5 indique Apache-2.0, usage commercial autorisé ; le GGUF (Q8_0) du même éditeur conserve cette licence",
 };

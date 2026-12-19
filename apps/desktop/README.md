@@ -103,7 +103,7 @@ npm run package:win:vulkan   # Vulkan 版：Whisper 用 Vulkan GPU（candle 仍�
 
 它先 `npm run build`、`npm run build:web`，再由 `tools/package-desktop.mjs` 用 cargo 编 Worker（release、`x86_64-pc-windows-msvc`、`--locked`），用 electron-builder 出包到 `apps/desktop/dist/<cpu|cuda|vulkan>/`（已被 git 忽略）：
 
-- `BaoCut-<版本>[-build.<n>]-win-x64[-cuda|-vulkan]-setup.exe`：NSIS 一键安装，按用户装到 `%LOCALAPPDATA%\Programs\baocut`，不要管理员；
+- `BaoCut-<版本>[-build.<n>]-win-x64[-cuda|-vulkan]-setup.exe`：NSIS 引导式安装，按用户安装、不要管理员，缺省装到 `%LOCALAPPDATA%\Programs\BaoCut`，可以换目录（见下文「安装目录」）；
 - `BaoCut-<版本>[-build.<n>]-win-x64[-cuda|-vulkan].zip`：解开即用；
 - `BaoCut-<版本>[-build.<n>]-win-x64[-cuda|-vulkan]-release.json`：发布报告，版本、build、变体，安装器与 zip 的文件名、大小与 sha256；
 - `win-unpacked/`：同样的内容，未打包。
@@ -115,6 +115,8 @@ Windows 同样启用上述字体与 WASM 共享：Export Worker 用 `external-fo
 **发布与更新**。发布的包要给 build 号：`node apps/desktop/tools/package-desktop.mjs --variant <cpu|cuda|vulkan> --build <n>`（`desktop-windows` 工作流的 `build` 输入）。build 号与变体写进应用的 `package.json`（`baocutBuild`、`baocutVariant`），产物名带 `build.<n>`；没有 build 号的包不检查更新。再给 `--download-base-url <https 目录>`（工作流的 `download_base_url`）时另写更新源 `appcast-x86_64-pc-windows-msvc[-cuda|-vulkan].json`：schema-1 清单，指向那个目录里的安装器，带大小与 sha256，写完用应用的解析器读一遍。再给 `--rollout-hours <n>`（工作流的 `rollout_hours`）时分批推送：更新源另写 `rolloutHours` 与 `releasedAt`（生成的时刻），自动检查在这之后的 n 小时里按本机位置逐步放开，手动检查不受限（[架构设计 §2.6](../../docs/architecture/architecture-design.md#26-应用更新)）；隔了很久才上传时，把 `releasedAt` 改成真正发布的时刻再传（它不在任何摘要里）。应用按自己的变体读对应的一份。更新源为 GitHub 仓库的 `apps/desktop/releases/` 版本钉，安装器为同一 GitHub Release 的不可变资产（[架构设计 §2.6](../../docs/architecture/architecture-design.md#26-应用更新)）；演练时用 `BAOCUT_UPDATE_APPCAST=<清单的路径>` 指过去，清单里的安装器地址这时也可以是本地路径。
 
 应用内更新只认 NSIS 装的那一份（exe 旁边有 `Uninstall BaoCut.exe`）：下载、校验之后，应用正常退出（先经 IPC 停 Runtime），退出时静默起安装器换文件：「重启并更新」用 `/S --updated --force-run`，装完重新打开应用；已下载时用户正常退出用 `/S --updated`，装完不打开。zip 版在资源管理器里显示安装包并打开下载页。
+
+**安装目录**。安装器有选目录页（C 盘小的机器装到别的盘），没有「为谁安装」页：`build/installer.nsh` 的 `customInstallMode` 固定按用户安装，应用内更新静默换文件不用提权。之后的安装与更新（含应用内更新的 `/S --updated`）沿用上次的目录（electron-builder 读 `HKCU\Software\<GUID>` 的 `InstallLocation`）；换了目录时先由旧的卸载程序删掉旧目录里的那一份，数据不动。卸载与每次更新都会整个清空安装目录（`RMDir /r`），所以安装目录只放 BaoCut：选的文件夹路径里带 BaoCut，且不存在、为空或是之前装的那一份（有 `Uninstall BaoCut.exe`）时直接用，否则装进它里面第一个可用的 `BaoCut`（`BaoCut 2`……）子文件夹。规则在 `customPageAfterChangeDir` 插入的不显示的页面里执行，静默安装（`/S /D=<目录>`）在 `customInit` 里执行同一条。应用自带的 CLI 入口（`baocut cli install` 写的转发脚本、MCP 接入写的命令）指向应用目录，换了目录照样能用；按固定位置找应用的地方（CLI 的 `packagedApps`：从仓库运行的 CLI 找装好的 Runtime、独立 CLI 的 `doctor`）只看缺省目录，与 macOS 只找 Applications 一样。
 
 **包里有什么**。asar 里只有 `out/`、生成的 `package.json` 与主进程真正 `require` 的第三方包（现在是 `ws`、`zod`）；工作区的 TypeScript 包已经打进 bundle。Runtime 与 Worker 要按路径读的东西放在 asar 外的 `resources/`，布局只在 `src/main/packaged-resources.ts` 定义，主进程启动 Runtime 时经环境变量交给它（[仓库约定 §2](../../docs/repo-conventions.md#2-放置规则)）：
 
@@ -153,7 +155,7 @@ gh workflow run desktop-windows-publish.yml --ref main \
 
 Windows 安装包尚无 Authenticode 签名。当前 Worker 链接 `MSVCP140.dll`、`VCRUNTIME140.dll` 与 `VCRUNTIME140_1.dll`，LiteRT-LM 的 `litert-lm.dll` 另要 `VCRUNTIME140_THREADS.dll`（同属当前的 VC++ v14 运行库），安装器和 ZIP 尚未随附这些运行库；用户需先安装 [Microsoft Visual C++ v14 x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)。Hosted runner 已装运行库，因此其自检不能证明全新系统无需此依赖。流水线中的启动、安装、同版覆盖升级、卸载与 ZIP 自检不替代真实 CUDA / Vulkan 硬件上的推理；没有通过 native job 的变体不得发布。验证发布门本身可运行 `node --test apps/desktop/tools/windows-release.test.mjs` 和 `actionlint .github/workflows/desktop-windows-publish.yml`。
 
-**没有 Windows 机器时**：在 GitHub Actions 手动触发 `desktop-windows` 工作流（`.github/workflows/desktop-windows.yml`），它出各变体的包，对解开的包、zip 与静默安装后的目录各跑一遍自检，核对安装目录里有 `Uninstall BaoCut.exe`、按更新的参数（`/S --updated`）在装好的上面再装一遍，再上传安装包、zip 与发布报告。macOS 上可以交叉编译 Worker（`cargo build --release --target x86_64-pc-windows-gnu ...`，要 mingw-w64），再用 `node apps/desktop/tools/package-desktop.mjs --target x86_64-pc-windows-gnu --bin-dir <产物目录> --targets zip --out <仓库外的目录>` 出 zip 核对结构；NSIS 的 `makensis` 是 x86_64 程序，Apple 芯片上要 Rosetta。这样出的包不能代替 Windows 上的自检。
+**没有 Windows 机器时**：在 GitHub Actions 手动触发 `desktop-windows` 工作流（`.github/workflows/desktop-windows.yml`），它出各变体的包，对解开的包、zip 与静默安装后的目录各跑一遍自检，核对安装目录里有 `Uninstall BaoCut.exe`、按更新的参数（`/S --updated`）在装好的上面再装一遍；再用 `/D=` 装进一个已有别的文件的文件夹，核对装进了它里面的 `BaoCut` 子文件夹、更新留在那里、卸载后原有的文件还在；最后上传安装包、zip 与发布报告。macOS 上可以交叉编译 Worker（`cargo build --release --target x86_64-pc-windows-gnu ...`，要 mingw-w64），再用 `node apps/desktop/tools/package-desktop.mjs --target x86_64-pc-windows-gnu --bin-dir <产物目录> --targets zip --out <仓库外的目录>` 出 zip 核对结构；NSIS 的 `makensis` 是 x86_64 程序，Apple 芯片上要 Rosetta。这样出的包不能代替 Windows 上的自检。
 
 **现状与限制**（详见[架构设计 §14](../../docs/architecture/architecture-design.md#14-待评审事项)）：
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImageModelInfo, ProviderUnavailableReason, ProviderView, SeparateModelInfo, TranscribeModelInfo } from '@baocut/protocol';
-import { checkTranscribeOptions, effectiveChoice, selectModel, type SelectionInput } from './model-selection.ts';
+import { checkTranscribeOptions, effectiveChoice, selectModel, transcriptStyles, type SelectionInput } from './model-selection.ts';
 
 /** 选择的顺序（架构设计 §6.2）：显式 → 用户默认值 → 出厂默认 → `CAPABILITY_NOT_CONFIGURED`。 */
 
@@ -323,5 +323,17 @@ describe('selectModel', () => {
     expect(() => checkTranscribeOptions(strict, { assertedLanguage: 'zh-Hans' })).not.toThrow();
     expect(() => checkTranscribeOptions(strict, { assertedLanguage: null })).not.toThrow();
     expect(() => checkTranscribeOptions(choice, { assertedLanguage: 'ja' })).not.toThrow();
+  });
+
+  it('checkTranscribeOptions：clean 写法只给能写的模型，不能写时 invalid-request 并列出模型能写的写法', () => {
+    const choice = select({ provider: 'openai' });
+    const haas = { ...choice, model: model('haas', { styles: ['verbatim', 'clean'] }) };
+    expect(() => checkTranscribeOptions(haas, { assertedLanguage: null, style: 'clean' })).not.toThrow();
+    expect(() => checkTranscribeOptions(choice, { assertedLanguage: null, style: 'verbatim' })).not.toThrow();
+    expect(() => checkTranscribeOptions(choice, { assertedLanguage: null, style: 'clean' })).toThrow(
+      expect.objectContaining({ code: 'invalid-request', details: expect.objectContaining({ style: 'clean', styles: ['verbatim'] }) }),
+    );
+    expect(transcriptStyles(haas.model)).toEqual(['verbatim', 'clean']);
+    expect(transcriptStyles(choice.model)).toEqual(['verbatim']);
   });
 });

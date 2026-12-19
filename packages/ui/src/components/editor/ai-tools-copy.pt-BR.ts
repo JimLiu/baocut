@@ -178,4 +178,5 @@ export const ptBR: AiToolsMessages = {
   stateStale: (count) => `${count} desatualizada${count === 1 ? '' : 's'}`,
   stateLast: (when) => `Última · ${when}`,
   soundtrackAdded: (name, summary) => `“${name}” adicionado à faixa de música · ${summary}`,
+  retranscribeClean: "Tirar vícios de linguagem e frases recomeçadas pela metade",
 };

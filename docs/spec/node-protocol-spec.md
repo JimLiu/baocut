@@ -95,7 +95,7 @@ interface NodeJobRequest {
     track: number;
     range: { start: number; end: number } | null;   // tick，同 Model Worker 协议
   };
-  options: TranscribeOptions;         // Model Worker 协议规范 §5 的 options，原样传给 Worker
+  options: TranscribeOptions;         // Model Worker 协议规范 §5 的 options，原样传给 Worker；`style` 只在 'clean' 时给，节点上的模型写不了时 Worker 报 MODEL_UNSUPPORTED，任务失败
 }
 ```
 

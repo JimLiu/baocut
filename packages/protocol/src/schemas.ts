@@ -14,6 +14,7 @@ import { ACCESS_MODES, AGENT_MODES, LEGACY_AGENT_MODES, normalizeAgentMode } fro
 import { GRANT_DATA_KINDS } from './grants.ts';
 import { LANGUAGE_PREFERENCES } from './i18n.ts';
 import { LINK_COOKIE_BROWSERS } from './pipelines.ts';
+import { TRANSCRIPT_STYLES } from './models.ts';
 import { languageTag } from './language-schemas.ts';
 import { USAGE_PERIODS } from './usage.ts';
 import { MAX_SELECTED_GLOSSARIES, MAX_SPEAKER_VOICES } from './library.ts';
@@ -1316,6 +1317,7 @@ export const methodParamSchemas = {
       track: z.number().int().nonnegative().max(64).optional(),
       hint: z.string().max(1200).optional(),
       diarize: z.boolean().optional(),
+      style: z.enum(TRANSCRIPT_STYLES).optional(),
       glossaries: z
         .array(z.object({ id: libraryId, version: libraryVersion.optional() }).strict())
         .max(20)
@@ -1755,6 +1757,7 @@ export const nodeJobRequestSchema = z
         language: languageOption,
         diarize: z.boolean(),
         hint: z.string().max(1200).optional(),
+        style: z.enum(TRANSCRIPT_STYLES).optional(),
         timescale: z.number().int().positive().max(1_000_000_000),
       })
       .strict(),

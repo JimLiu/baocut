@@ -29,6 +29,12 @@ describe('license and third-party notice distribution', () => {
       expect(license).toContain('Copyright 2025 Ivan Digital');
       expect(license).toContain('4. Redistribution.');
       expect(license).toContain('8. Limitation of Liability.');
+      // Haas-ja 的 Rust 移植：上游 Haas-ASR 的许可原文。
+      const haasLink = notices.match(/\[Haas-ASR 上游 LICENSE 的原文副本\]\(([^)]+)\)/)?.[1];
+      expect(haasLink).toBe('crates/model-runtime/licenses/haas-asr.txt');
+      const haas = readFileSync(resolve(output, haasLink!), 'utf8');
+      expect(haas).toContain('Apache License');
+      expect(haas).toContain('4. Redistribution.');
       // 内置的 audio.cpp 引擎：它与静态链接的第三方组件的许可原文。
       const audioCppLink = notices.match(/\[audio\.cpp 与第三方组件的许可原文\]\(([^)]+)\)/)?.[1];
       expect(audioCppLink).toBe('packages/models/licenses/audio.cpp.txt');

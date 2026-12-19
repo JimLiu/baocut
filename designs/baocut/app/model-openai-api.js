@@ -74,6 +74,8 @@
           doc: '含 word 时 verbose_json 里多返回逐词时间 words。只在 verbose_json 下有效。'},
         {name: 'prompt', loc: 'form', kind: 'text', more: true, placeholder: '专有名词、上下文',
           doc: '识别提示：人名、术语、上下文。不支持提示的模型忽略。'},
+        {name: 'style', loc: 'form', kind: 'enum', dflt: 'verbatim', values: ['verbatim', 'clean'], reject: true, more: true, ext: true,
+          doc: '写法：verbatim 照说的写，口癖和说错重来都留着；clean 去掉口癖和说错重来的半句，字幕更干净。只有能写的模型收 clean（目前是 Haas-ja v1.5），别的模型返回 400。'},
         {name: 'temperature', loc: 'form', ignored: true},
         {name: 'stream', loc: 'form', ignored: true, note: '写 true 也拿到一次性返回的完整结果，不是 SSE'},
         {name: 'include[]', loc: 'form', ignored: true},
@@ -525,6 +527,11 @@
       if (v.response_format === 'diarized_json' && !diarizes) {
         return fail('INVALID_REQUEST', `${model} can't tell speakers apart: install the Speaker diarization component in BaoCut, or choose a model that can`,
           `${r.model.name || model} 不能区分说话人：装上「说话人区分」组件，或换 MOSS 这类自带区分的模型。`);
+      }
+      // 写法 clean 只给学过它的模型（`clean: true`，Haas-ja v1.5），别的提交即 400，不悄悄照说的写。
+      if (v.style === 'clean' && !m.clean) {
+        return fail('INVALID_REQUEST', `Model ${model} can't leave out filler words (style: clean)`,
+          `${r.model.name || model} 不能去掉口癖：换 Haas-ja v1.5 这类能写的模型，或去掉 style。`);
       }
       return ok(2400, transcriptBody(v.response_format || 'json', (v['timestamp_granularities[]'] || []).indexOf('word') >= 0, trace(model)));
     }

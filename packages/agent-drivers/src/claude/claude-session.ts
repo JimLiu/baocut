@@ -232,7 +232,7 @@ interface Turn {
   mapper: ClaudeItemMapper;
   /** 已请求中断（用户停止、或审批被 cancel）：结果到达时记为 interrupted。 */
   interrupting: boolean;
-  errorCode: AgentErrorCode | null;
+  providerErrorCode?: SDKAssistantMessageError;
   errorText: string | null;
   /** 本回合追加（steer）的消息 uuid：中断时撤回 Claude 还没读到的。 */
   steers: string[];
@@ -337,7 +337,6 @@ export class ClaudeSession implements AgentSession {
       selfStarted: false,
       mapper: new ClaudeItemMapper(turnId, Date.now, this.#options.cwd),
       interrupting: false,
-      errorCode: null,
       errorText: null,
       steers: [],
       retriedFresh: false,
@@ -746,9 +745,13 @@ export class ClaudeSession implements AgentSession {
       this.#onResult(live, turn, message);
       return;
     }
-    if (message.type === 'assistant' && message.error && !message.parent_tool_use_id) {
-      turn.errorCode ??= claudeErrorCode(message.error);
-      turn.errorText ??= assistantText(message.message.content as unknown) || message.error;
+    // 只跟踪主会话最后一次尝试。后续正常回复说明重试已经恢复。
+    if (message.type === 'rate_limit_event' && message.rate_limit_info.status === 'rejected') {
+      turn.providerErrorCode = 'rate_limit';
+      turn.errorText = null;
+    } else if ((message.type === 'assistant' || message.type === 'user') && !message.parent_tool_use_id) {
+      turn.providerErrorCode = message.type === 'assistant' ? message.error : undefined;
+      turn.errorText = message.type === 'assistant' && message.error ? assistantText(message.message.content as unknown) || message.error : null;
     }
     const events = turn.mapper.map(message);
     for (const event of events) {
@@ -757,7 +760,7 @@ export class ClaudeSession implements AgentSession {
       }
       this.#emit(event);
     }
-    this.#subagents.observe(turn.id, events);
+    this.#subagents.observe(turn.id, events, message);
     const todo = this.#todos.observe(message);
     if (todo) this.#emit({ type: 'todo.updated', turnId: turn.id, items: todo });
   }
@@ -772,17 +775,20 @@ export class ClaudeSession implements AgentSession {
     // 追加的消息没赶上这一轮、作为下一轮排着（queued_turn_count > 0）：BaoCut 的回合等它们跑完再结束。
     if (!turn.interrupting && (result.queued_turn_count ?? 0) > 0) return;
     const aborted = result.terminal_reason === 'aborted_streaming' || result.terminal_reason === 'aborted_tools';
-    const failed = result.is_error || result.subtype !== 'success' || turn.errorCode !== null;
+    const failed = result.is_error || result.subtype !== 'success';
     const outcome = turn.interrupting || aborted ? 'interrupted' : failed ? 'failed' : 'completed';
     const error =
       outcome === 'failed'
         ? turn.errorText ?? (errors.join('\n') || (result.subtype === 'success' ? result.result : '') || DriversClaude.turnFailed({ subtype: result.subtype }))
         : null;
-    const errorCode = outcome === 'failed' ? (turn.errorCode ?? startupErrorCode(result.subtype === 'success' ? undefined : result.startup_failure_reason)) : null;
+    const errorCode = outcome === 'failed' ? (claudeErrorCode(turn.providerErrorCode) ?? startupErrorCode(result.subtype === 'success' ? undefined : result.startup_failure_reason)) : null;
     // i18n-ignore: 交给 Claude 的拒绝说明，给模型看
     this.#settleApprovals('回合已结束。');
     this.#turn = null;
-    this.#emit({ type: 'turn.completed', turnId: turn.id, outcome, error: textOf(error), ...refField('errorRef', error), errorCode });
+    this.#emit({
+      type: 'turn.completed', turnId: turn.id, outcome, error: textOf(error), ...refField('errorRef', error), errorCode,
+      ...(outcome === 'failed' && turn.providerErrorCode ? { providerErrorCode: turn.providerErrorCode } : {}),
+    });
   }
 
   /**
@@ -805,7 +811,6 @@ export class ClaudeSession implements AgentSession {
       selfStarted: true,
       mapper: new ClaudeItemMapper(turnId, Date.now, this.#options.cwd),
       interrupting: false,
-      errorCode: null,
       errorText: null,
       steers: [],
       retriedFresh: true,
@@ -824,6 +829,8 @@ export class ClaudeSession implements AgentSession {
     this.#sessionId = null;
     this.#todos.reset();
     turn.retriedFresh = true;
+    turn.providerErrorCode = undefined;
+    turn.errorText = null;
     const warning = DriversCommon.resumeFailed({ name: 'Claude Code', error: reason });
     this.#emit({ type: 'session.warning', message: String(warning), ...refField('messageRef', warning) });
     try {

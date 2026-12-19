@@ -13,6 +13,7 @@ import {
   type LinkImportParams,
   type LinkImportSummary,
   type PipelineCreateTarget,
+  TRANSCRIPT_STYLES,
 } from '@baocut/protocol';
 import { JobsLinkImport } from '@baocut/protocol/messages/jobs/link-import.ts';
 import { JobsParams } from '@baocut/protocol/messages/jobs/params.ts';
@@ -151,6 +152,8 @@ export interface FrozenLinkImportParams {
   language?: string;
   hint?: string;
   diarize?: boolean;
+  /** 转写的写法：只在 `clean` 时有；之前的版本没有（`verbatim`）。 */
+  style?: 'clean';
   /** 转写之后建字幕层；之前的版本没有（不建）。 */
   captions?: boolean;
   /** 转进视频时套用视频里启用的转写术语表：启动它的不是对外服务的客户端。之前的版本没有（不套）。 */
@@ -209,6 +212,7 @@ const PARAMS_SCHEMA = {
     model: { type: 'string', description: '转写的模型；不给时用 Provider 的默认模型。只与 transcribe 一起给' },
     hint: { type: 'string', maxLength: HINT_MAX, description: '识别提示（同 models.transcribe 的 hint；模型不收提示时不交给模型，转写任务记 hint-ignored 提醒）。只与 transcribe 一起给' },
     diarize: { type: 'boolean', description: '区分说话人；不给时按模型。只与 transcribe 和视频目标一起给' },
+    style: { type: 'string', enum: TRANSCRIPT_STYLES, default: 'verbatim', description: '转写的写法（同 models.transcribe 的 style）：clean 去掉口癖与说错重来，只有能写的模型收。只与 transcribe 一起给' },
     captions: { type: 'boolean', default: false, description: '转写之后建立字幕层。只与 transcribe 和视频目标一起给' },
     saveTo: {
       type: 'string',
@@ -306,15 +310,20 @@ export function linkImportPipeline(deps: LinkImportDeps): PipelineDefinition<Fro
         // 重试时用冻结的选择；第一次提交时用给定的 Provider 与模型（不给时默认值）。
         const frozenSelection = retry ? (params as FrozenLinkImportParams).transcription : undefined;
         const given: { provider?: string; model?: string } = retry ? {} : (params as CheckedLinkImportParams);
+        // 写法跟着核对：模型写不了 `clean` 时不建任务。
+        const style = params.style !== undefined ? { style: params.style } : {};
         transcription = await deps.transcribe.check(
           frozenSelection
-            ? { provider: frozenSelection.providerId, model: frozenSelection.modelId }
+            ? { provider: frozenSelection.providerId, model: frozenSelection.modelId, ...style }
             : given.provider !== undefined || given.model !== undefined
               ? {
                   ...(given.provider !== undefined ? { provider: given.provider } : {}),
                   ...(given.model !== undefined ? { model: given.model } : {}),
+                  ...style,
                 }
-              : undefined,
+              : params.style !== undefined
+                ? style
+                : undefined,
         );
       }
       if (params.videoId !== undefined && !deps.videos.state(params.videoId)) throw new RpcError('not-found', JobsLinkImport.videoNotOpen());
@@ -356,6 +365,7 @@ export function linkImportPipeline(deps: LinkImportDeps): PipelineDefinition<Fro
           ...(checked.language !== undefined ? { language: checked.language } : {}),
           ...(checked.hint !== undefined ? { hint: checked.hint } : {}),
           ...(checked.diarize !== undefined ? { diarize: checked.diarize } : {}),
+          ...(checked.style === 'clean' ? { style: 'clean' as const } : {}),
           ...(checked.captions ? { captions: true } : {}),
           ...(checked.transcribe && submitter?.kind !== 'service' ? { videoGlossaries: true } : {}),
           ...(checked.sections ? { sections: checked.sections } : {}),
@@ -549,6 +559,7 @@ export function parseLinkImportParams(raw: Record<string, unknown>): CheckedLink
     'model',
     'hint',
     'diarize',
+    'style',
     'captions',
     'sections',
   ]);
@@ -587,8 +598,9 @@ export function parseLinkImportParams(raw: Record<string, unknown>): CheckedLink
   const model = reader.string('model', { max: 200, optional: true });
   const hint = reader.string('hint', { max: HINT_MAX, optional: true })?.trim();
   const diarize = bool(raw, 'diarize');
+  const style = reader.oneOf('style', TRANSCRIPT_STYLES);
   const captions = bool(raw, 'captions');
-  const recognition = { language, provider, model, hint, diarize, captions };
+  const recognition = { language, provider, model, hint, diarize, style, captions };
   if (!transcribe) {
     const given = Object.entries(recognition).find(([, value]) => value !== undefined);
     if (given) throw invalid(given[0], JobsLinkImport.requiresTranscribe());
@@ -625,6 +637,8 @@ export function parseLinkImportParams(raw: Record<string, unknown>): CheckedLink
     ...(model !== undefined ? { model } : {}),
     ...(hint ? { hint } : {}),
     ...(diarize !== undefined ? { diarize } : {}),
+    // 缺省的写法不写进参数：显式给 `verbatim` 与不给是同一次导入。
+    ...(style === 'clean' ? { style } : {}),
     ...(captions !== undefined ? { captions } : {}),
     ...(cookieBrowsers?.length ? { cookieBrowsers } : {}),
     ...(saveTo !== undefined ? { saveTo: saveTo as 'downloads' | 'project' } : {}),
@@ -1089,6 +1103,7 @@ async function transcribe(
       ...(params.transcription ? { provider: params.transcription.providerId, model: params.transcription.modelId } : {}),
       ...(params.language !== undefined ? { language: params.language } : {}),
       ...(params.hint !== undefined ? { hint: params.hint } : {}),
+      ...(params.style !== undefined ? { style: params.style } : {}),
     }) };
   }
   const assetId = (outputs.import as ImportOutput).assetId;
@@ -1102,6 +1117,7 @@ async function transcribe(
     ...(params.language !== undefined ? { language: { mode: 'assert' as const, tag: params.language } } : {}),
     ...(params.hint !== undefined ? { hint: params.hint } : {}),
     ...(params.diarize !== undefined ? { diarize: params.diarize } : {}),
+    ...(params.style !== undefined ? { style: params.style } : {}),
     ...(glossaries.length ? { glossaries: glossaries.map((id) => ({ id })) } : {}),
   });
   if (params.captions && !documentId) throw new PipelineStepError('APPLY_FAILED', JobsLinkImport.notWrittenToVideo(), { jobId });

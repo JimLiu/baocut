@@ -14,4 +14,5 @@ wespeakerLicense: 'Được dùng thương mại khi ghi nguồn. Nguồn: mô h
 pyannoteLicense: 'pyannote/segmentation-3.0 gốc ghi MIT, được dùng thương mại; mô hình dấu giọng WeSpeaker dùng riêng CC-BY-4.0 (ghi nguồn WeSpeaker và pyannote.audio)',
 htdemucsLicense: 'facebookresearch/demucs gốc (mã và trọng số) dùng MIT, được dùng thương mại; thẻ mô hình chuyển đổi MLX không ghi giấy phép',
 mossLicense: 'Thẻ mô hình gốc ghi Apache-2.0, được dùng thương mại',
+haasLicense: 'Thẻ mô hình gốc third-intelligence/Haas-ja-v1.5 ghi Apache-2.0, cho phép dùng thương mại; bản GGUF (Q8_0) của cùng nhà phát hành giữ nguyên giấy phép này',
 };

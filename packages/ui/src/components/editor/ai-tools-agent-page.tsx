@@ -30,7 +30,7 @@ import { chapterPieces } from '../../model/export-range.ts';
 import { bundleName } from '../../model/models-local.ts';
 import { readSpeechWords } from '../../model/speech-cues.ts';
 import { transcriptParagraphs, transcriptWords } from '../../model/transcript-cut.ts';
-import { transcribeModelInfo } from '../../model/transcribe-speakers.ts';
+import { cleanSwitch, transcribeModelInfo } from '../../model/transcribe-speakers.ts';
 import { boundaryDefault, pickedChunks, TOPIC_LONG_SECONDS, topicDefault, topicSelection, topicTool, topicUsable } from '../../model/writing-topic.ts';
 import { useAiToolRunner, type AiToolRunner } from '../../state/ai-tool-runner-store.ts';
 import { useModels } from '../../state/models-store.ts';
@@ -228,14 +228,16 @@ export function AiAgentToolPage({
   const [coverText, setCoverText] = useState<CoverText>('phrase');
   const projectRatio = canvasRatio(sequence.canvas.width, sequence.canvas.height);
 
-  // 重新转录的「更多选项 › 识别说话人」（设计稿 panel-aitools.jsx）：按生效的默认语音模型说；只改提示词，
-  // 「说话人区分」没装也不拦「交给 Agent」。
+  // 重新转录的「更多选项 › 识别说话人 / 去掉口癖」（设计稿 panel-aitools.jsx）：按生效的默认语音模型说；只改提示词，
+  // 「说话人区分」没装也不拦「交给 Agent」。「去掉口癖」只在模型能写 `clean` 时出现，缺省关。
   const asrView = useModels((s) => s.capabilities);
   const asrRef = tool === 'retranscribe' ? (asrView?.transcribe.effective ?? null) : null;
   const asrInfo = asrView && asrRef ? transcribeModelInfo(asrView, asrRef) : null;
   const asrBundle = useModels((s) => (asrRef?.providerId === 'local' ? s.bundles.find((b) => b.bundleId === asrRef.modelId) : undefined));
   const [speakerPick, setSpeakerPick] = useState<boolean | null>(null);
   const speakers = useSpeakerState(asrInfo, speakerPick);
+  const [cleanPick, setCleanPick] = useState<boolean | null>(null);
+  const clean = cleanSwitch(asrInfo, cleanPick);
 
   const extra: (string | null)[] = writing
     ? writingExtra(tool, {
@@ -252,6 +254,7 @@ export function AiAgentToolPage({
         ...(tool === 'cleanup' ? cleanupExtra(cleanup) : []),
         tool === 'stale' && preset?.language ? C.staleOnly(preset.language) : null,
         tool === 'retranscribe' && speakers.s.step ? C.retranscribeSpeakers : null,
+        tool === 'retranscribe' && clean.on ? C.retranscribeClean : null,
       ];
   const intent = intentPrompt({
     tool,
@@ -499,7 +502,12 @@ export function AiAgentToolPage({
           ) : null}
           {tool === 'retranscribe' ? <p className={hint}>{C.retranscribeModel}</p> : null}
           {asrInfo ? (
-            <AsrMoreOptions state={speakers} name={asrBundle ? bundleName(asrBundle) : asrInfo.label} onPick={setSpeakerPick} />
+            <AsrMoreOptions
+              state={speakers}
+              name={asrBundle ? bundleName(asrBundle) : asrInfo.label}
+              onPick={setSpeakerPick}
+              clean={{ s: clean, onPick: setCleanPick }}
+            />
           ) : null}
 
           {tool === 'title' || tool === 'cover' ? (

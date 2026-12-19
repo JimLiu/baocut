@@ -308,7 +308,7 @@ export const de: InspectorMessages = {
   lead: "Früher",
   lag: "Später",
   punctuation: "Interpunktion",
-  punctToSpace: "Kommas und Punkte durch Leerzeichen ersetzen",
+  punctToSpace: "Kommas, Punkte und Semikolons durch Leerzeichen ersetzen",
   panelSeam: "Auf die Naht zwischen den Feldern setzen",
   content: 'Inhalt',
   contentWrite: 'Selbst schreiben',

@@ -281,7 +281,7 @@ describe('download：不属于项目的会话把新视频建到别处', () => {
 });
 
 describe('transcribe 给 url：转写的参数', () => {
-  it('语言、服务与模型、提示、说话人与 captions 原样交给流程；确认说明里写明语言', async () => {
+  it('语言、服务与模型、提示、说话人、写法与 captions 原样交给流程；确认说明里写明语言', async () => {
     const { deps, started, confirmed } = harness();
     await startLinkImport(
       deps,
@@ -296,6 +296,7 @@ describe('transcribe 给 url：转写的参数', () => {
         model: 'whisper',
         hint: '人名：佐藤',
         diarize: true,
+        style: 'clean',
         captions: true,
       },
       service,
@@ -308,6 +309,7 @@ describe('transcribe 给 url：转写的参数', () => {
       model: 'whisper',
       hint: '人名：佐藤',
       diarize: true,
+      style: 'clean',
       captions: true,
     });
     expect(confirmed[0]!.summary).toContain('语言 ja');
@@ -317,7 +319,7 @@ describe('transcribe 给 url：转写的参数', () => {
   it('download 不带转写参数：流程参数里没有这些键', async () => {
     const { deps, started } = harness();
     await new LinkImportTools(deps).dispatch('download', { url: LINK, newVideo: true, transcribe: true }, agent);
-    for (const key of ['language', 'provider', 'model', 'hint', 'diarize', 'captions']) expect(started[0]).not.toHaveProperty(key);
+    for (const key of ['language', 'provider', 'model', 'hint', 'diarize', 'style', 'captions']) expect(started[0]).not.toHaveProperty(key);
   });
 });
 

@@ -337,6 +337,7 @@ test('jobRow：转录写出用的模型与参数，在跑与结束后都只读',
     assert.deepEqual(C.jobRow(tr({session: 's1', status: 'queued'})).actions.map((a) => a.k), ['cancel']);
     assert.equal(C.jobRow(tr({model: 'gpt-4o-transcribe', lang: '英语'})).asr, 'OpenAI · gpt-4o-transcribe · 云端 · 英语');
     assert.equal(C.jobRow(tr({model: 'mystery-asr'})).asr, 'mystery-asr', '表里没有的原样写 id');
+    assert.equal(C.jobRow(tr({model: 'moss-transcribe', lang: '日语', clean: true})).asr, 'MOSS Transcribe · 本机 · 日语 · 去掉口癖');
     const done = C.jobRow(tr({session: 's1', status: 'done', lang: '中文'}));
     assert.equal(done.asr, 'MOSS Transcribe · 本机 · 中文');
     assert.deepEqual(done.actions, []);

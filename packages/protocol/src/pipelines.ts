@@ -1,6 +1,6 @@
 import type { MessageRef } from './message-ref.ts';
 import type { Id } from './domain.ts';
-import type { TextEffort } from './models.ts';
+import type { TextEffort, TranscriptStyle } from './models.ts';
 import type { CitationsFile, SemanticEffectiveMode, SemanticReason } from './semantic.ts';
 
 /**
@@ -591,6 +591,8 @@ export interface TranscribeParams {
   hint?: string;
   /** 区分说话人（同 `models.transcribe` 的 `diarize`）；不给时按模型，能区分的区分。 */
   diarize?: boolean;
+  /** 写法（同 `models.transcribe` 的 `style`），不给时 `verbatim`；`clean` 去掉口癖与说错重来，只有能写的模型收。 */
+  style?: TranscriptStyle;
   /** 转写之后建立字幕层，默认 true；同一份文稿已有字幕层时跳过。 */
   captions?: boolean;
   /**
@@ -787,6 +789,7 @@ export interface TranscribeFileParams {
   provider?: string;
   model?: string;
   hint?: string;
+  style?: TranscriptStyle;
 }
 
 /** 只给文件的转录完成时父任务的 `pipeline.summary`；`result.outputs` 是写出的 TXT 与 SRT（带 `path`）。 */
@@ -924,6 +927,8 @@ export interface LinkImportParams {
   hint?: string;
   /** 区分说话人（同 `TranscribeParams.diarize`）。只与 `transcribe` 和视频目标一起给（独立文稿不区分）。 */
   diarize?: boolean;
+  /** 写法（同 `TranscribeParams.style`）。只与 `transcribe` 一起给。 */
+  style?: TranscriptStyle;
   /**
    * 转写之后建立字幕层（与 `TranscribeParams.captions` 同一步），默认 false：`download` 只转写，`transcribe` 给链接时打开。
    * 只与 `transcribe` 和视频目标一起给。

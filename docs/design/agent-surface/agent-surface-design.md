@@ -148,7 +148,7 @@ CLI 不区分「人敲的」与「Agent 敲的」。要让 Agent 宿主的权限
 
 | 名字 | 做什么 | 关键参数 |
 | --- | --- | --- |
-| `transcribe` | 转录流程（架构设计 §7.9）：按需新建视频 → 转写成新文稿 → 建字幕层 | 输入三选一：`file`（本机媒体）、`url`（链接，含下载）、`video`（已有视频，可给 `asset`）；`project`；`no-video`（只出 `.txt` 与 `.srt` 文件，不建视频）；`language`、`provider`、`model`、`diarize`、`glossary`；`no-captions`；`cookie-browsers`（只与 `url`，同 `download`） |
+| `transcribe` | 转录流程（架构设计 §7.9）：按需新建视频 → 转写成新文稿 → 建字幕层 | 输入三选一：`file`（本机媒体）、`url`（链接，含下载）、`video`（已有视频，可给 `asset`）；`project`；`no-video`（只出 `.txt` 与 `.srt` 文件，不建视频）；`language`、`provider`、`model`、`diarize`、`style`（`clean` 去掉口癖，只有能写的模型收）、`glossary`；`no-captions`；`cookie-browsers`（只与 `url`，同 `download`） |
 | `translate` | 由**配置好的文本模型**翻译一份转写或字幕文件，写成新译文并建字幕层 | `video` + `to`，可选 `document`、`style`、`glossary`、`bilingual`、`no-captions`；或 `file`（SRT / VTT）+ `to`。没有文本模型时以 `CAPABILITY_NOT_CONFIGURED` 拒绝，`next` 指向 Agent 自译路径（§4.4） |
 | `dub` | 翻译配音：缺译文先翻译，逐句合成，对齐，加配音轨 | `video`、`to`、`voice`、`translation`、`original`、`separate-background`、`provider`、`model` |
 | `download` | 从链接下载媒体（yt-dlp），可导入视频或新建视频并转写（现 `import-link`） | `url`；落点三选一：`project`（只下载）、`video`（导入已有视频，时间线还空着时同时放上主轨）、`new-video`（新建并放上时间线）；`transcribe`、`subs`、`audio-only`、`name`；`out-dir`（文件放进这个目录，任意位置，代替下载目录；只给 `project` 时与对外服务不收）；`cookie-browsers`（网站登录，见下）。不属于项目的会话给 `new-video` 与 `project`（任意目录或已登记项目）时，同一张确认卡（`high`）写明落点，确认之后会话连同工作目录里的视频与文件放进那个项目（架构设计 §3.10）；只给 `project` 时不行 |
@@ -235,7 +235,7 @@ export --video V --kind subtitles --format srt --bilingual
 
 | 命令 | 做什么 |
 | --- | --- |
-| `baocut` / `baocut --help` | 一屏：按任务分组列出一级动词与名词组各一行摘要，末尾一行说 `help <命令>` 与 `spec` |
+| `baocut` / `baocut help` / `baocut --help` | 在一屏内列出流程、对象与本机管理命令，末尾给出 `help <命令>`、`spec` 等入口和常用旗标，见 [§5.7](#57-帮助的形态) |
 | `baocut help <命令> [<子命令>]` | 该命令的参数、效果、示例（从目录派生） |
 | `baocut spec [<名字>]` | 机器可读：整个目录或一项的 JSON（schema、`effect`、`risk`、`examples`、接口版本）；`spec edits.<op>` 给操作的 schema |
 | `baocut status` | Runtime 在不在、版本、此刻能做什么：每种能力的默认 Provider 与可用性、本地模型包、外部工具（yt-dlp、ffmpeg）；不可用的带补救命令。能力与模型包默认是摘要（每种能力此刻用哪个、哪些 Provider 能用；每个包的状态），`--full` 时是 `models_capabilities` 与 `models_list` 的完整结果（各 Provider 的模型、参数与限制）。替代 v2 的 `doctor --quick` |
@@ -303,30 +303,30 @@ export --video V --kind subtitles --format srt --bilingual
 
 ### 5.7 帮助的形态
 
-`baocut --help` 的全部内容必须在一屏（约 40 行，测试的上限是 42 行）以内，形如：
+`baocut` 和 `baocut --help` 在每种语言下都应排在一屏内，含标题最多 40 行，每行最多 100 个显示列。流程默认各占一行。总行数超限时，按顺序将相邻且各自不超过 50 列的流程并排，直到排进一屏。并排保留原有摘要，按显示宽度对齐。以下节选省略了部分命令。
 
 ```text
 baocut — 用 BaoCut 转录、翻译、剪辑、配音与导出视频。先 `baocut status` 看这台机器能做什么。
-
 流程（返回任务，默认等到完成）
-  transcribe   转录：文件、链接或视频 → 文稿 + 字幕层        translate   用配置的文本模型翻译文稿或字幕文件
-  dub          翻译配音                                       download    从链接下载，可导入或新建视频
-  export       导出字幕 / 文稿 / 音频 / 成片 / 便携包 / 工程   transcode   压缩、合并、提取音轨（文件到文件）
-  speak        合成语音                                       image       生成图片
-  music        生成音乐（本机模型，很慢）                       record      录这台电脑的屏幕进视频
+  transcribe   转录：转写成一份新文稿并建立字幕层，需要时先新建视频
+  …
+  speak        把一段文本合成为语音                 image        按提示词生成图片
+  …
+  music        按风格描述（与可选的歌词）生成一段音乐：配乐、片头曲… · ACE Music https://acemusic.ai
+  record       Record this computer's screen into a video
 对象
-  videos       list · inspect · create · frames · history · delete · import-package
-  documents    read · put
-  edits        ops · apply · undo
-  jobs         list · inspect · wait · cancel · retry
-  recordings   sources · status · list · pause · resume · stop · discard · recover
+  videos         list · create · inspect · frames · shots · history · versions · version-diff · …
+  documents      read · put
   …
   captions create   artifacts save   chapters adopt   browser read
 本机管理（给人用；Agent 先征得同意）
-  models configure|accounts|default|…   services   share   nodes   settings   grants   approvals   fonts   external-tools
-  skills add|import|enable|disable|remove   library import|export|remove|voice-clone   templates   chat   text   web
+  models configure|accounts|…  jobs resources|reconcile  space rescan|rebuild|…
+  …
 更多
-  help <命令>    参数、效果与示例        spec [<名字>]    机器可读的目录        status / runtime / version
+  help <command>  参数、效果与示例   status  这台机器此刻能做什么
+  spec [<name>]  机器可读的目录（JSON）   runtime · version · doctor · update
+  --json --project <目录> --yes --max-bytes <n> --result-file <文件> --no-start
+  任务：--no-wait --timeout <秒> --progress jsonl
 ```
 
 对象里有两个以上动词的名词各占一行，按目录顺序列它的动词；一行排不下时只列排得下的前几个，以 `…` 收尾，不折行（折行会挤破一屏的行数），名词列的宽度只按这些名词算。只有一个动词的名词（`captions create`、`artifacts save`、`chapters adopt`、`browser read`）写成「名词 动词」，按同样的先后排在它们后面，按宽度共用几行；写成一个词就超过一行宽的，照多动词的名词一行一个。全部动词与摘要用 `baocut help <名词>` 看。
@@ -627,7 +627,7 @@ SKILL.md 与 `references/` 的正文等 §10 的第 2 阶段（CLI 切到目录�
 - 空项目登记表上的 MCP（2026-10-06 端到端验收发现，记录见[验收记录](../../acceptance/agent-surface-e2e.md)）：`videos_create` 与 `download` 的新视频对外服务仍必须给已登记的项目、`projects_create` 仍不开放给 MCP；由 `baocut mcp install` 在一个项目都没有时登记默认项目目录下的 `CLI` 项目补上入口。没选的另一条路是让对外服务不给 `project` 时落到默认项目（同 `LocalScope`），那要改 §6.3 与说明书 `mcp.md` 的「必须给 project」。
 - 下载进已有的空视频（同一次验收发现）：当时对外服务不收 `newVideo`（后一条已放开），要新视频只能先 `videos_create` 再 `download` 给 `video`；原来导入已有视频只导入素材、不放上时间线，接着的 `transcribe` 以 `TRANSCRIBE_ASSET_NOT_FOUND` 失败、导出也是空片。改为导入的视频时间线还空着（根序列上没有片段）时同一笔事务放上主轨，与 `newVideo` 一样（架构设计 §7.9）；已经有片段时仍只导入素材。终端与会话里的 `download --video` 同样适用。
 - 对外服务的 `download newVideo`（2026-10-06 端到端验收第二轮）：放开，条件是同时给已登记的 `project`（与 `videos_create` 相同），不给落点仍拒绝；流程新建的视频在父任务记下 `videoId` 时登记进服务的范围（访问策略是视频名单时写进名单，与 `videos_create` 一样），之后 `videos_list`、`videos_inspect` 看得到。`transcribe` 给 `url` 同理。依据是架构设计 §12.9「落点限于范围之内的已有视频或已登记的项目」：新视频建在已登记的项目里，不越出范围。原来「先 `videos_create` 再下载进去」的两步仍然可用。
-- `transcribe` 给 `url`（同一轮）：`language`、`hint`、`provider` / `model`、`diarize`、`name`、`noCaptions` 都透传给 `link-import` 流程，转写进视频之后默认建字幕层，与给 `video`、`file` 时相同（§4.2）；`download --transcribe` 仍用默认值、不建字幕层。
+- `transcribe` 给 `url`（同一轮）：`language`、`hint`、`provider` / `model`、`diarize`、`style`、`name`、`noCaptions` 都透传给 `link-import` 流程，转写进视频之后默认建字幕层，与给 `video`、`file` 时相同（§4.2）；`download --transcribe` 仍用默认值、不建字幕层。
 - 智能体与 CLI 的网站登录（2026-10-12，一次 YouTube Shorts 在下载视频页面能下、经 `transcribe` 反复 `LINK_LOGIN_REQUIRED` 之后定）：`download` 与给 `url` 的 `transcribe` 收 `cookieBrowsers`（按尝试的顺序，不重复，取值同 `link-import`），原样交给流程，空列表是匿名。不给时按设置 › 视频下载的网站登录（`downloads.cookieBrowsers`，默认所有检测到的浏览器；2026-10-12 修订：网站登录从下载视频页面移进设置，界面与智能体、CLI 同用一项），在提交时按此刻检测到的浏览器展开。用到的浏览器写进确认的摘要，用户同意即允许读取它们的 Cookie。对外服务不收（`INVALID_ARGUMENTS`），也不读设置、一律匿名：`auto` 等级的服务不逐次确认，读取本机浏览器的登录信息留给用户在 BaoCut 里决定。参数随流程冻结，`jobs_retry` 沿用原来的浏览器，改了设置或匿名失败的任务要带上浏览器得重新提交；`jobs_inspect` 的 `pipeline.cookieBrowsers` 写这次用了哪些（空是匿名），`LINK_LOGIN_REQUIRED` 与 `LINK_COOKIES_UNAVAILABLE` 的 `next` 照此说明，并让智能体用 `error.details.settingsHref`（`/settings/downloader`）给用户一个设置链接。
 - `mcp install` 在宿主没有环境变量段时明文写入令牌，`--help` 与结果里说明风险并建议 `ask` 等级：实际只有 Claude Code 能放进 `settings.json` 的 `env` 再引用；Codex 的 `bearer_token_env_var` 要在启动它的 shell 里导出，Gemini CLI 会滤掉名字像令牌的环境变量，Cursor 的配置没有可供请求头引用的环境变量段，这三家明文（Codex、Cursor、Gemini CLI 的接入未实际连通验证）。
 - 一级动词在工具桥里也露出（2026-10-06）：工具桥面的目录里有 `transcribe`、`download`、`dub`、`transcode`、`export` 这些一级动词，原来设想的 `models_transcribe`、`link_import_start` 不在任何一面的目录里；说明书在两面共有的编排一节写明有固定流程的事用一级动词一步提交整条流程，不自己拆成几步。

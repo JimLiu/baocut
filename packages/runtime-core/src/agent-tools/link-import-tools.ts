@@ -9,6 +9,7 @@ import {
   type JobRecord,
   type LinkCookieBrowser,
   type PipelineVideoTarget,
+  type TranscriptStyle,
 } from '@baocut/protocol';
 import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
 import type { ExternalToolService } from '../external-tools/external-tool-service.ts';
@@ -104,6 +105,7 @@ export interface LinkImportRequest {
   model?: string | undefined;
   hint?: string | undefined;
   diarize?: boolean | undefined;
+  style?: TranscriptStyle | undefined;
   /** 转写之后建字幕层（`transcribe` 给 `url` 且新建视频时）。 */
   captions?: boolean | undefined;
   /** 读取哪些浏览器的登录 Cookie（按尝试的顺序）；空的是匿名，不给时按设置 › 视频下载。 */
@@ -417,6 +419,7 @@ async function start(deps: LinkImportToolsDeps, args: LinkImportRequest, princip
         ...(args.model !== undefined ? { model: args.model } : {}),
         ...(args.hint !== undefined ? { hint: args.hint } : {}),
         ...(args.diarize !== undefined ? { diarize: args.diarize } : {}),
+        ...(args.style !== undefined ? { style: args.style } : {}),
         ...(args.captions !== undefined ? { captions: args.captions } : {}),
         ...(cookieBrowsers ? { cookieBrowsers } : {}),
       },

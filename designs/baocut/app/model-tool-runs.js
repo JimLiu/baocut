@@ -253,8 +253,30 @@
     return {note: '不区分说话人，字幕与文稿不标名字', summary: '不识别说话人'};
   }
 
+  /* ---------- 去掉口癖（转录设置的「更多选项」，2026-12-18） ---------- */
+
+  /**
+   * 「去掉口癖」开关此刻的样子。只有学过「通顺写法」的模型（`clean: true`，目前是 Haas-ja v1.5）才有这个开关，
+   * 别的模型不出现（不给一个点了没用的控件）；缺省关：文稿照说的写，口癖与说错重来都留着，剪口播靠它们找可剪的口。
+   * 换成没有这个能力的模型时，拨过的值不带过去。
+   * @param {{clean?: boolean}|null} model D.models 的一行
+   * @param {boolean|null} pick 用户亲手拨的值
+   * @returns {{show: boolean, on: boolean, style: 'verbatim'|'clean'}} `style` 是交给 Runtime 的写法
+   */
+  function cleanSwitch(model, pick) {
+    const show = !!(model && model.clean);
+    const on = show && pick === true;
+    return {show, on, style: on ? 'clean' : 'verbatim'};
+  }
+  /** 开关下面那一句与折叠标题上的状态（只在 `show` 时用）。 */
+  function cleanCopy(c) {
+    return c.on
+      ? {note: '文稿写说话人想说的话：「嗯、那个」这类口癖和说错重来的半句不写进去，字幕更干净。剪口播就找不到这些口了，想剪口播请关掉。', summary: '去掉口癖'}
+      : {note: '照说的写：口癖和说错重来都留着，剪口播靠它们找可剪的口。只要字幕时可以打开，文稿更干净。', summary: ''};
+  }
+
   root.BC_TOOL_RUNS = {
-    DIARIZE_PACK, speakerSwitch, speakerCopy,
+    DIARIZE_PACK, speakerSwitch, speakerCopy, cleanSwitch, cleanCopy,
     STEP, plan, create, withOutputs, outputsPatch, advance, fail, retry, pct, phase, taskPatch, NEXT_LABEL, followUps, opensMovie, parsePrice, need, grantNeeds,
   };
 })();

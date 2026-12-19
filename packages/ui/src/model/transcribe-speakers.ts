@@ -1,4 +1,13 @@
-import { defineMessages, type Id, type JobRecord, type ModelBundleStatus, type ModelCapabilitiesView, type ModelRef, type TranscribeModelInfo } from '@baocut/protocol';
+import {
+  defineMessages,
+  type Id,
+  type JobRecord,
+  type ModelBundleStatus,
+  type ModelCapabilitiesView,
+  type ModelRef,
+  type TranscribeModelInfo,
+  type TranscriptStyle,
+} from '@baocut/protocol';
 import { bundleName, downloadBytes, isBundleInstalled } from './models-local.ts';
 import { zhHans } from './transcribe-speakers.zh-Hans.ts';
 import { zhHant } from './transcribe-speakers.zh-Hant.ts';
@@ -29,6 +38,13 @@ const en = {
   summaryOff: 'Don’t identify speakers',
   /** 下载门卡上那一行：`pct` 为 null 时还不知道进度。 */
   downloading: (pack: string, pct: number | null) => `Downloading “${pack}”${pct === null ? '…' : ` · ${pct}%`}`,
+  /** 「去掉口癖」开关（写法 `clean`）。 */
+  cleanLabel: 'Leave out filler words',
+  cleanOnNote:
+    'The transcript keeps what the speaker meant to say: filler words like “um” or “you know” and restarted half-sentences are left out, so subtitles read cleaner. Find cuts then has no filler words to find; turn this off if you want to cut them.',
+  cleanOffNote:
+    'Written as spoken: filler words and restarts stay in, so Find cuts can spot them. If you only need subtitles, turn this on for a cleaner transcript.',
+  cleanSummary: 'Leave out filler words',
 };
 export type TranscribeSpeakersMessages = typeof en;
 const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });
@@ -79,6 +95,40 @@ export function speakerSwitch(info: TranscribeModelInfo | null | undefined, pick
   if (kind === 'none') return { kind, on: false, locked: true, missing: false, step: false };
   const on = pick === null ? installed : pick;
   return { kind, on, locked: false, missing: on && !installed, step: on };
+}
+
+// ---- 去掉口癖 ----
+
+/*
+ * 同一块「更多选项」里的「去掉口癖」（设计稿 model-tool-runs.js `cleanSwitch` / `cleanCopy`）：只有能写 `clean` 的模型
+ * （模型描述的 `styles` 带 `clean`，目前是 Haas-ja v1.5）才有这个开关，别的模型不出现；缺省关——文稿照说的写，
+ * 口癖与说错重来都留着，剪口播靠它们找可剪的口。用户拨过的值跨模型保留，只在能写的模型上生效。
+ */
+
+export interface CleanSwitch {
+  /** 这只模型能写 `clean`，开关出现。 */
+  show: boolean;
+  on: boolean;
+  /** 提交时的写法；`verbatim` 时不给（Runtime 缺省就是它）。 */
+  style: TranscriptStyle;
+}
+
+export function cleanSwitch(info: TranscribeModelInfo | null | undefined, pick: boolean | null): CleanSwitch {
+  const show = !!info?.styles?.includes('clean');
+  const on = show && pick === true;
+  return { show, on, style: on ? 'clean' : 'verbatim' };
+}
+
+/** 「去掉口癖」这几个字（会话视频卡上转录那一行用，与开关同一套用词）。 */
+export function cleanWord(): string {
+  return M.cleanSummary;
+}
+
+/** 开关下面那一句与折叠标题上的状态（只在 `show` 时用；关着时标题不写）。 */
+export function cleanCopy(c: CleanSwitch): { label: string; note: string; summary: string } {
+  return c.on
+    ? { label: M.cleanLabel, note: M.cleanOnNote, summary: M.cleanSummary }
+    : { label: M.cleanLabel, note: M.cleanOffNote, summary: '' };
 }
 
 /** 「说话人区分」那一行：名字与体积（下载任务的总量，没有时按缺的组件算，与设置页同一个数；都不知道时不写）。 */

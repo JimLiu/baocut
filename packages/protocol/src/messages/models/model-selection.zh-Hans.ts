@@ -11,6 +11,7 @@ export const zhHans: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `没有 Provider 提供这个模型：${p.model}`,
   ambiguousModel: (p: { model: string }) => `多个 Provider 都有模型 ${p.model}，请同时指定 provider`,
   languageUnsupported: (p: { modelId: string; language: string }) => `模型 ${p.modelId} 不支持语言 ${p.language}`,
+  styleUnsupported: (p: { modelId: string }) => `模型 ${p.modelId} 不能去掉口癖（style: clean）`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} 没有这个模型：${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `默认的模型 ${p.modelId} 已不在 ${p.provider} 的模型里`,
   missingCredential: (p: { name: string }) => `${p.name} 还没有 API key：在设置里填入密钥。`,

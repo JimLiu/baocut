@@ -2,7 +2,7 @@
 
 把 baocut-app 的 `.bcut` 项目和外部视频项目目录导入成视频（`baocut.video`）。这里保留手动批量导入入口；可复用的转换核心已移到 [`@baocut/legacy-import`](../../packages/legacy-import/README.md)，也供 Runtime 启动迁移使用。它只通过 `engine-host` 的公开协议写视频，不直接碰 `video.db`。
 
-写出来的是视频格式第 3 版（`schemaVersion: 3`）的实例模型。逐字段的映射规则见 [元素模型映射](../../docs/design/timeline/element-model-mapping.md) 第 5 节，下面「映射」一节是摘要。
+新导入的视频采用[视频格式规范 §1.4](../../docs/spec/video-format-spec.md#14-未知字段与扩展) 规定的当前写入版本（`schemaVersion: 4`）。逐字段的映射规则见 [元素模型映射](../../docs/design/timeline/element-model-mapping.md) 第 5 节，下面「映射」一节是摘要。
 
 启动时的 v1 / v2 检测、设置与凭据迁移、完成标记见[架构设计 §2.7](../../docs/architecture/architecture-design.md#27-历史版本的启动迁移)。下面的 CLI 用法保持不变。
 
@@ -32,7 +32,7 @@ node scripts/legacy-import/import.ts \
   --out /Volumes/ExtremeSSD/BaoCut/projects/legacy-import
 ```
 
-导入之后核对（素材都按原路径找得到、没有进视频目录，文档正文都读得出来，实例都是第 3 版的字段，剪口集合的正文成立）。目录里有 `import-report.json` 时，同时核对报告中的视频已写出、没有导入失败和缺失素材；存在这些问题或目录里没有视频时退出码为 1，不能因跳过了缺失素材就把整批导入报告为完整：
+导入后，运行下面的命令检查素材是否仍链接到原路径且没有被复制进视频目录、文档正文能否读出、视频格式版本和实例字段是否符合当前规范，以及剪口集合是否有效。目录里有 `import-report.json` 时，脚本还会核对报告中的视频是否已写出，有没有导入失败或缺失的素材。检查发现问题或目录里没有视频时，脚本以退出码 1 结束。
 
 ```bash
 node scripts/legacy-import/verify.ts /Volumes/ExtremeSSD/BaoCut/projects/legacy-import

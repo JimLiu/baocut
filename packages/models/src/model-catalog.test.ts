@@ -134,7 +134,7 @@ describe('ModelCatalog', () => {
           state: 'installed',
           bytes: 13,
           estimatedBytes: 1_258_291,
-          sharedWith: ['qwen3-asr-1.7b@mlx-8bit', 'whisper-large-v3@coreml', 'whisper-large-v3-turbo@coreml'],
+          sharedWith: ['qwen3-asr-1.7b@mlx-8bit', 'whisper-large-v3@coreml', 'whisper-large-v3-turbo@coreml', 'haas-ja-v1.5@mlx'],
         },
         // 可选的对齐器没装：模型包照样算装好。
         {
@@ -149,6 +149,7 @@ describe('ModelCatalog', () => {
             'whisper-large-v3@coreml',
             'whisper-large-v3-turbo@coreml',
             'moss-transcribe-diarize@mlx-8bit',
+            'haas-ja-v1.5@mlx',
           ],
           optional: true,
           // 组件自己的许可随状态带出。
@@ -276,6 +277,7 @@ describe('ModelCatalog', () => {
         'qwen3-asr-0.6b@candle',
         'qwen3-asr-1.7b@candle',
         'moss-transcribe-diarize@candle',
+        'haas-ja-v1.5@candle',
         'speaker-diarization@candle',
         'whisper-large-v3@ggml',
         'whisper-large-v3-turbo@ggml',
@@ -313,6 +315,7 @@ describe('ModelCatalog', () => {
       'Qwen3-ASR 0.6B',
       'Qwen3-ASR 1.7B',
       'MOSS Transcribe',
+      'Haas-ja v1.5',
       '说话人区分',
       'Whisper large-v3',
       'Whisper large-v3 turbo',
@@ -374,6 +377,7 @@ describe('ModelCatalog', () => {
     linux.setWorkerDevice('candle', 'cuda');
     expect(changed.sort()).toEqual(
       [
+        'haas-ja-v1.5@candle',
         'htdemucs-ft@candle',
         'kandinsky-image-sr-2.0@candle',
         'moss-transcribe-diarize@candle',

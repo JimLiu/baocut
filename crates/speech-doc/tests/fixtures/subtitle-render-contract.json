@@ -498,7 +498,13 @@
     {"text":"Hello, world.","language":"en","enabled":true,"expected":"Hello world"},
     {"text":"Bonjour, monde.","language":"fr","enabled":true,"expected":"Bonjour monde"},
     {"text":"你好，世界。","language":"zh","enabled":false,"expected":"你好，世界。"},
-    {"text":"，，。","language":"zh","enabled":true,"expected":""}
+    {"text":"，，。","language":"zh","enabled":true,"expected":""},
+    {"text":"一、二；三。","language":"zh","enabled":true,"expected":"一、二 三"},
+    {"text":"It works; it is fast;","language":"en","enabled":true,"expected":"It works it is fast"},
+    {"text":"a;b &amp;x","language":"en","enabled":true,"expected":"a;b &amp;x"},
+    {"text":"we also launched Fable 5.2. And these models","language":"en","enabled":true,"expected":"we also launched Fable 5.2 And these models"},
+    {"text":"I counted to 3. It costs $3.50.","language":"en","enabled":true,"expected":"I counted to 3 It costs $3.50"},
+    {"text":"1. Open the file","language":"en","enabled":true,"expected":"1. Open the file"}
   ],
   "wordAnimations": [
     {"name":"None","index":1,"current":1,"expected":{}},

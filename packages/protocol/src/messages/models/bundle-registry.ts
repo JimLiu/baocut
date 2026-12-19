@@ -29,6 +29,7 @@ const en = {
   whisperV3GgmlLicense: 'The upstream openai/whisper-large-v3 model card says Apache-2.0, commercial use allowed; the whisper.cpp GGML conversion repository says MIT',
   whisperTurboGgmlLicense: 'The upstream openai/whisper-large-v3-turbo model card says MIT, commercial use allowed; the GGML conversion is also MIT',
   mossLicense: 'The upstream model card says Apache-2.0, commercial use allowed',
+  haasLicense: 'The upstream third-intelligence/Haas-ja-v1.5 model card says Apache-2.0, commercial use allowed; the publisher\'s own GGUF (Q8_0) keeps the same license',
 };
 
 export type ModelsBundleRegistryMessages = typeof en;

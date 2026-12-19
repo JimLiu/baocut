@@ -181,4 +181,5 @@ export const zhHans: AiToolsMessages = {
   stateStale: (count) => `${count} 句过期`,
   stateLast: (when) => `上次 · ${when}`,
   soundtrackAdded: (name, summary) => `「${name}」已加到音乐轨 · ${summary}`,
+  retranscribeClean: "去掉口癖和说错重来的半句",
 };

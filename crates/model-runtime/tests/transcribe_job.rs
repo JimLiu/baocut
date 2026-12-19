@@ -14,7 +14,7 @@ use model_runtime::protocol::{ErrorBody, JobOutcome, JobRunParams, JobRunResult,
 use model_runtime::speech::pyannote_common::{DiarizedSegment, PyannoteCallbacks, PyannoteCancelled, PyannoteOptions};
 use model_runtime::speech::{
     AlignedWord, ForcedAlignment, Recognition, RecognitionRequest, RowIn, SegmentedTranscription, SegmentingCallbacks, SegmentingCancelled,
-    SegmentingRecognizer, SpeakerDiarization, SpeakerEmbedding, SpeakerRange, SpeechRecognizer, StreamingVad,
+    SegmentingRecognizer, SpeakerDiarization, SpeakerEmbedding, SpeakerRange, SpeechRecognizer, StreamingVad, TranscriptStyle,
 };
 use model_runtime::transcribe::{self, JobSink};
 use serde_json::{Value, json};
@@ -44,6 +44,10 @@ struct ScriptedRecognizer {
     cancel_on_first_call: Option<Arc<AtomicBool>>,
     /// 已经识别过这么多段之后的下一次 panic（模拟 Worker 在识别中途崩溃）。
     crash_after: Option<usize>,
+    /// 能按 `clean` 写法识别（Haas 那样学过这种写法的模型）。
+    clean: bool,
+    /// 逐次收到的写法。
+    styles: Vec<TranscriptStyle>,
 }
 
 impl SpeechRecognizer for ScriptedRecognizer {
@@ -53,6 +57,7 @@ impl SpeechRecognizer for ScriptedRecognizer {
         }
         self.requests
             .push((audio.len(), request.language.map(str::to_owned), request.context.map(str::to_owned)));
+        self.styles.push(request.style);
         if let Some(cancel) = self.cancel_on_first_call.take() {
             cancel.store(true, Ordering::SeqCst);
         }
@@ -63,6 +68,10 @@ impl SpeechRecognizer for ScriptedRecognizer {
             language_name: language_name.map(str::to_owned),
             degenerate: false,
         })
+    }
+
+    fn supports_style(&self, style: TranscriptStyle) -> bool {
+        style == TranscriptStyle::Verbatim || self.clean
     }
 }
 
@@ -174,6 +183,8 @@ impl FakeModel {
                 requests: Vec::new(),
                 cancel_on_first_call: None,
                 crash_after: None,
+                clean: false,
+                styles: Vec::new(),
             },
             aligner: None,
             diarizer_installed: false,
@@ -604,12 +615,28 @@ fn empty_recognitions_are_skipped_and_ids_stay_dense() {
             .iter()
             .all(|(_, language, context)| language.as_deref() == Some("en") && context.as_deref() == Some("BaoCut"))
     );
+    // 没给写法：逐字。
+    assert!(model.asr.styles.iter().all(|style| *style == TranscriptStyle::Verbatim));
     assert!(events.named("job.language").is_empty());
     assert_eq!(
         asr.warnings.iter().map(|warning| warning.code).collect::<Vec<_>>(),
         [WarningCode::DiarizationUnavailable]
     );
     assert_eq!(events.named("job.warning").len(), 1);
+}
+
+/// `style: 'clean'` 交给学过这种写法的识别器，每段都按它识别。
+#[test]
+fn the_clean_style_reaches_a_recognizer_that_supports_it() {
+    let fixture = Fixture::new();
+    let wav = fixture.wav("two.wav", TWO_PHRASES);
+    let staging = fixture.staging("clean");
+    let mut model = FakeModel::new(&["First phrase.", "Second phrase."]);
+    model.asr.clean = true;
+    let options = json!({ "language": { "mode": "prefer", "tag": null }, "style": "clean" });
+    let result = run(&fixture, &mut model, &params(&wav, &staging, options, None), &mut Events::default()).unwrap();
+    assert_eq!(read_result(&result).segments.len(), 2);
+    assert_eq!(model.asr.styles, [TranscriptStyle::Clean, TranscriptStyle::Clean]);
 }
 
 /// 说话人区分（§6.6）：识别完成后跑一遍，区间投影到词，段取说话最多的人；id 按在时间上第一次出现编号，一个词都
@@ -882,6 +909,25 @@ fn bad_requests_are_rejected_before_any_work() {
         None,
     );
     assert_eq!(code(job, &mut model), "INVALID_PARAMS");
+
+    let job = params(
+        &wav,
+        &staging,
+        json!({ "language": { "mode": "prefer", "tag": null }, "style": "tidy" }),
+        None,
+    );
+    assert_eq!(code(job, &mut model), "INVALID_PARAMS");
+
+    // 这只模型没学过 `clean` 写法。
+    let job = params(
+        &wav,
+        &staging,
+        json!({ "language": { "mode": "prefer", "tag": null }, "style": "clean" }),
+        None,
+    );
+    let error = run(&fixture, &mut model, &job, &mut Events::default()).unwrap_err();
+    assert_eq!(error.code, "MODEL_UNSUPPORTED");
+    assert_eq!(error.details.as_ref().unwrap()["reason"], "unsupported-style");
 
     let job = params(&wav, &staging, prefer_auto(), Some(json!({ "start": 5, "end": 5, "timescale": 1 })));
     assert_eq!(code(job, &mut model), "INVALID_PARAMS");

@@ -136,4 +136,5 @@ export const es: AiToolsMessages = {
   stateStale: (count) => (count === 1 ? '1 desactualizada' : `${count} desactualizadas`),
   stateLast: (when) => `Última · ${when}`,
   soundtrackAdded: (name, summary) => `«${name}» añadido a la pista de música · ${summary}`,
+  retranscribeClean: "Quitar muletillas y frases a medias repetidas",
 };

@@ -310,7 +310,7 @@ export const zhHant: InspectorMessages = {
   lead: '提前',
   lag: '延後',
   punctuation: '標點',
-  punctToSpace: '將逗號與句號換成空格',
+  punctToSpace: '將逗號、句號與分號換成空格',
   panelSeam: '掛到兩格的接縫上',
   content: '內容',
   contentWrite: '自己寫',

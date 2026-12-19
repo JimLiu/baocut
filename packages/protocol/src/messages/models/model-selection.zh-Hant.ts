@@ -11,6 +11,7 @@ export const zhHant: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `沒有供應商提供這個模型：${p.model}`,
   ambiguousModel: (p: { model: string }) => `有多個供應商提供模型 ${p.model}，請同時指定 provider`,
   languageUnsupported: (p: { modelId: string; language: string }) => `模型 ${p.modelId} 不支援語言 ${p.language}`,
+  styleUnsupported: (p: { modelId: string }) => `模型 ${p.modelId} 無法去除贅詞（style: clean）`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} 沒有這個模型：${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `預設模型 ${p.modelId} 已不在 ${p.provider} 的模型中`,
   missingCredential: (p: { name: string }) => `${p.name} 尚未設定 API 金鑰。請在設定中輸入金鑰。`,

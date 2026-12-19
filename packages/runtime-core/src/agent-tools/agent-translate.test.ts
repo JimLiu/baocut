@@ -123,12 +123,12 @@ describe('智能体自己翻译的进度记录', () => {
     expect(hosted[1]!.record.submitter).toMatchObject({ taskId: 'task_2' });
   });
 
-  it('回合结束时的「没做完」检查：开着的与回合结束时中断的都报，写入后、用户停止的、任务删掉的不报', () => {
+  it('回合结束时的「没做完」检查：开着的与任务结束时中断的都报，写入后、用户停止的、任务删掉的不报', () => {
     const { scope, access, emit, nextTask } = setup();
     const task = (taskId: string, status: 'completed' | 'stopped') =>
       ({ taskId, status }) as unknown as Extract<TasksEvent, { type: 'task.upsert' }>['task'];
     scope.translationStarted(access(), { ...zh, sentences: 3 });
-    expect(scope.unfinished('conv_1', 'task_1')).toEqual([
+    expect(scope.unfinished('conv_1', 'task_1').map((item) => item.text)).toEqual([
       'You read transcript doc_speech of video video_1 with translateTo "zh-Hans" but have not written that translation.',
     ]);
     expect(scope.unfinished('conv_1', 'task_other')).toEqual([]);
@@ -160,13 +160,13 @@ describe('智能体自己翻译的进度记录', () => {
     expect(hosted).toHaveLength(1);
     expect(hosted[0]!.record.state).toBe('running');
     expect(hosted[0]!.record.progress).toEqual({ done: 60, total: 984, unit: 'units' });
-    expect(scope.unfinished('conv_1', 'task_1')).toEqual([
+    expect(scope.unfinished('conv_1', 'task_1').map((item) => item.text)).toEqual([
       'Translation doc_tr ("zh-Hans") of transcript doc_speech in video video_1 covers 60 of 984 sentences. ' +
-        'Translate the remaining 924 starting at sentence s-61, append them to that translation in batches with edits_apply patchDocument, then create the captions.',
+        'Translate the remaining 924 starting at sentence s-61, append them to that translation in batches with edits_apply patchDocument, then create and verify any requested captions.',
     ]);
     // 同一回合再读一次（translateTo）沿用这条记录。
     expect(scope.translationStarted(access(), { ...zh, sentences: 984 })).toBe(hosted[0]!.record.jobId);
-    expect(scope.unfinished('conv_1', 'task_1')).toEqual([expect.stringContaining('covers 60 of 984')]);
+    expect(scope.unfinished('conv_1', 'task_1')).toEqual([expect.objectContaining({ done: 60, text: expect.stringContaining('covers 60 of 984') })]);
     scope.translationWritten(access(), { ...zh, documentId: 'doc_tr', coverage: { covered: 984, total: 984, nextSentenceId: null } });
     await Promise.resolve();
     expect(hosted[0]!.record.state).toBe('completed');
@@ -182,9 +182,9 @@ describe('智能体自己翻译的进度记录', () => {
     emit({ type: 'task.upsert', task: { taskId: 'task_1', status: 'completed' } } as unknown as TasksEvent);
     await Promise.resolve();
     expect(hosted[0]!.record.state).toBe('interrupted');
-    expect(scope.unfinished('conv_1', 'task_1')).toEqual([
+    expect(scope.unfinished('conv_1', 'task_1').map((item) => item.text)).toEqual([
       'Translation doc_tr ("zh-Hans") of transcript doc_speech in video video_1 covers 38 of 984 sentences. ' +
-        'Translate the remaining 946, append them to that translation in batches with edits_apply patchDocument, then create the captions.',
+        'Translate the remaining 946, append them to that translation in batches with edits_apply patchDocument, then create and verify any requested captions.',
     ]);
     nextTask('task_2');
     scope.translationWritten(access(), { ...zh, documentId: 'doc_tr', coverage: { covered: 984, total: 984 } });

@@ -123,6 +123,16 @@ fn preserve_delivery_ascii_period(chars: &[char], index: usize) -> bool {
         if pieces.len() >= 2 && pieces.last().is_some_and(|piece| delivery_suffix(piece)) {
             return false;
         }
+        // 数字后面、词到这里结束的句点是句末（`Fable 5.2.`、`counted to 3.`、`$3.50.`、
+        // `3.5%.`），与 `sentence_end` 一致；以前带数字的词里的点一律保留，句末的点
+        // 照画。行首的纯数字序号（`1. Open`）保留。
+        let core = prefix.trim_matches(|ch| "\"'()[]{}<>,;:!?，。！？%".contains(ch));
+        let opens_line = left == 0 || chars[left - 1] == '\n';
+        if core.chars().last().is_some_and(|ch| ch.is_ascii_digit())
+            && !(opens_line && core.chars().all(|ch| ch.is_ascii_digit()))
+        {
+            return false;
+        }
     }
     if index == left
         && next.is_some_and(|ch| ch.is_ascii_alphanumeric())
@@ -188,6 +198,17 @@ fn delivery_closing_delimiter(chars: &[char], index: usize) -> bool {
 
 fn should_replace_delivery_punctuation(chars: &[char], index: usize) -> bool {
     let ch = chars[index];
+    if ch == '；' {
+        return true;
+    }
+    if ch == ';' {
+        // 结束一个小句的分号：后面是空白、收尾的引号括号、CJK 或行尾；`a;b`、`&amp;x`
+        // 这类后面紧跟字符的 ASCII 分号保留。
+        let previous = index.checked_sub(1).and_then(|i| chars.get(i)).copied();
+        return chars.get(index + 1).copied().is_none_or(|next| {
+            next.is_whitespace() || ")]}）］｝】〕」』〉》”’\"'".contains(next) || is_cjk_char(next)
+        }) || previous.is_some_and(is_cjk_char);
+    }
     let comma = matches!(ch, ',' | '，');
     let period = matches!(ch, '.' | '。' | '．');
     if !comma && !period {
@@ -218,8 +239,9 @@ fn should_replace_delivery_punctuation(chars: &[char], index: usize) -> bool {
 
 /// 字幕的非破坏性交付投影（扩展 Voice Ink
 /// `SubtitlePresentation.projectPunctuation` 的展示语义到所有语言）：普通逗号/
-/// 句号不占字幕预算，只在两侧仍有可见内容时投影成一个半角分隔空格；数字与
-/// ASCII 数据 token 内部的逗号/句号保留。
+/// 句号/分号不占字幕预算，只在两侧仍有可见内容时投影成一个半角分隔空格；数字与
+/// ASCII 数据 token 内部的逗号/句号保留，数字后面、词到此结束的句点（`5.2.`）
+/// 是句末，照样投影掉；后面紧跟字符的 ASCII 分号（`a;b`、`&amp;x`）保留。
 pub fn target_delivery_projection(text: &str, _lang: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut output = String::new();
@@ -1604,6 +1626,45 @@ mod tests {
             "Hello world"
         );
         assert_eq!(target_cps_chars("Hello, world.", "en"), 10);
+    }
+
+    #[test]
+    fn delivery_projection_drops_semicolons_that_end_a_clause() {
+        for (text, drawn) in [
+            ("一、二；三。", "一、二 三"),
+            ("它很快；也很稳；", "它很快 也很稳"),
+            ("It works; it is fast;", "It works it is fast"),
+            ("好;然后", "好 然后"),
+            ("(so;) then", "(so) then"),
+            // Kept: an ASCII semicolon with a character right after it.
+            ("a;b &amp;x", "a;b &amp;x"),
+        ] {
+            assert_eq!(target_delivery_projection(text, "zh"), drawn, "{text}");
+        }
+        assert_eq!(target_cps_chars("它很快；也很稳。", "zh"), 6);
+    }
+
+    #[test]
+    fn delivery_projection_drops_the_period_after_a_number_that_ends_a_sentence() {
+        for (text, drawn) in [
+            ("we also launched Fable 5.2.", "we also launched Fable 5.2"),
+            ("Fable 5.2. And these models", "Fable 5.2 And these models"),
+            ("I counted to 3.", "I counted to 3"),
+            ("It was 1999. Then", "It was 1999 Then"),
+            ("It costs $3.50.", "It costs $3.50"),
+            ("about 3.5%.", "about 3.5%"),
+            ("(v5.2).", "(v5.2)"),
+            ("\"5.2.\"", "\"5.2\""),
+            ("the 192.168.1.1. server", "the 192.168.1.1 server"),
+            ("我们发布了 Fable 5.2。", "我们发布了 Fable 5.2"),
+            // Kept: a list number opening a line, a number's inside, initials.
+            ("1. Open the file", "1. Open the file"),
+            ("Next\n2. Save it", "Next\n2. Save it"),
+            ("version 3.14 is out", "version 3.14 is out"),
+            ("U.S. and e.g.", "U.S. and e.g."),
+        ] {
+            assert_eq!(target_delivery_projection(text, "en"), drawn, "{text}");
+        }
     }
 
     #[test]

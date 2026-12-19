@@ -21,7 +21,7 @@ import { vi } from './cli-copy.vi.ts';
 const en = {
   // 一屏帮助（Agent 面设计 §5.7）
   helpTagline:
-    'baocut — transcribe, translate, edit, dub and export videos with BaoCut. Run `baocut status` first to see what this machine can do.',
+    'baocut — Transcribe, translate, edit, dub and export videos. Run `baocut status` first.',
   helpFlows: 'Flows (return a job; wait until it finishes by default)',
   helpObjects: 'Objects',
   helpAdmin: 'Local admin (for people; agents ask the user first)',

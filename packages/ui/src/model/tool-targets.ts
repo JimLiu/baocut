@@ -330,6 +330,8 @@ export interface AsrRetryParams {
   model: string | null;
   language: string | null;
   diarize: boolean | null;
+  /** 失败那次开着「去掉口癖」。 */
+  clean: boolean;
 }
 
 export function retryParamsOf(job: JobRecord): AsrRetryParams {
@@ -342,5 +344,6 @@ export function retryParamsOf(job: JobRecord): AsrRetryParams {
     model: text(p.model) ?? text(own?.modelId),
     language: text(p.language),
     diarize: typeof p.diarize === 'boolean' ? p.diarize : null,
+    clean: p.style === 'clean',
   };
 }

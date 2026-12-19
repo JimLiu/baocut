@@ -459,7 +459,7 @@ describe.skipIf(!hasFfprobe)('从链接导入（假 yt-dlp）', () => {
     expect(leases).toBe(0);
   });
 
-  it('转写的参数：语言、提示、说话人与选定的服务带进转写；打开 captions 时转写之后建字幕层（同转录流程那一步）', async () => {
+  it('转写的参数：语言、提示、说话人、写法与选定的服务带进转写；打开 captions 时转写之后建字幕层（同转录流程那一步）', async () => {
     speechDocumentId = 'doc_speech';
     newDocuments.doc_speech = {
       id: 'doc_speech',
@@ -475,6 +475,7 @@ describe.skipIf(!hasFfprobe)('从链接导入（假 yt-dlp）', () => {
       language: 'ja',
       hint: '人名：山田',
       diarize: true,
+      style: 'clean',
       provider: 'openai',
       model: 'whisper-1',
       captions: true,
@@ -482,12 +483,14 @@ describe.skipIf(!hasFfprobe)('从链接导入（假 yt-dlp）', () => {
     const parent = await finished(jobId);
     expect(parent.error).toBeNull();
     expect(parent.state).toBe('completed');
-    expect(checked).toEqual([{ provider: 'openai', model: 'whisper-1' }]);
+    // 写法跟着选择一起核对（模型写不了时启动即拒绝）
+    expect(checked).toEqual([{ provider: 'openai', model: 'whisper-1', style: 'clean' }]);
     expect(parent.pipeline!.params).toMatchObject({
       transcription: { providerId: 'openai', modelId: 'whisper-1' },
       language: 'ja',
       hint: '人名：山田',
       diarize: true,
+      style: 'clean',
       captions: true,
     });
     expect(transcribed[0]!.request).toEqual({
@@ -498,6 +501,7 @@ describe.skipIf(!hasFfprobe)('从链接导入（假 yt-dlp）', () => {
       language: { mode: 'assert', tag: 'ja' },
       hint: '人名：山田',
       diarize: true,
+      style: 'clean',
       commandId: `${jobId}:transcribe`,
     });
     // 字幕层这一步跑了：假视频的时间线是空的，所以没建，摘要说明原因。
@@ -522,6 +526,11 @@ describe.skipIf(!hasFfprobe)('从链接导入（假 yt-dlp）', () => {
       language: 'en',
       hint: '术语',
     });
+    // 写法同样只与 transcribe 一起给；缺省的 verbatim 不写进参数
+    expect(() => parseLinkImportParams({ url, style: 'clean' })).toThrow(/style/);
+    expect(() => parseLinkImportParams({ url, transcribe: true, style: 'tidy' })).toThrow(/style/);
+    expect(parseLinkImportParams({ url, transcribe: true, style: 'clean' })).toMatchObject({ style: 'clean' });
+    expect(parseLinkImportParams({ url, transcribe: true, style: 'verbatim' })).not.toHaveProperty('style');
   });
 
   it('新建视频在会话的来源目录里（不属于项目的会话）：下载目录照常，新建与导入同项目时一样', async () => {

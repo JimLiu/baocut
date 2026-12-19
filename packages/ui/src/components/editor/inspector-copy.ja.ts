@@ -308,7 +308,7 @@ export const ja: InspectorMessages = {
   lead: '早める',
   lag: '遅らせる',
   punctuation: '句読点',
-  punctToSpace: '読点と句点をスペースに置き換える',
+  punctToSpace: '読点・句点・セミコロンをスペースに置き換える',
   panelSeam: '枠と枠の境目に置く',
   content: '内容',
   contentWrite: '自分で入力',

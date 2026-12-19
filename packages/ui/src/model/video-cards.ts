@@ -575,12 +575,14 @@ export function jobRowView(job: JobRecord, jobs: readonly JobRecord[], now: numb
 /**
  * 转录那一行用的是什么（产品设计 §3.2.2 视频卡；原型 `asrLine`）。`language`：语言标签；null 是自动检测；
  * undefined 是不知道（记录里没写，不显示这一段）。`diarize` 是生效的说话人区分（模型不能区分、报了警告的不算）。
+ * `clean` 是写法 `clean`（去掉口癖）。
  */
 export interface AsrFacts {
   providerId: string;
   modelId: string;
   language: string | null | undefined;
   diarize: boolean;
+  clean: boolean;
 }
 
 /** 流程（转录、从链接导入）以自己的 jobId 为提交者提交的转录 Job，后提交的在后。 */
@@ -609,6 +611,7 @@ export function asrFacts(job: JobRecord, jobs: readonly JobRecord[]): AsrFacts |
     modelId: source.modelId,
     language: asked ? asked.language.tag : params ? (typeof params.language === 'string' ? params.language : null) : undefined,
     diarize: (asked ? asked.diarize : params?.diarize === true) && !unavailable,
+    clean: asked ? asked.style === 'clean' : params?.style === 'clean',
   };
 }
 
@@ -633,12 +636,14 @@ export function asrModelName(
 }
 
 /**
- * 转录那一行的字：「模型 · 本机或云端 · 语言 · 识别说话人」（产品设计 §3.2.2）。`words` 是转录工具页的「自动检测」
- * 与「识别说话人」，由界面层传入（与工具页同一套用词）。
+ * 转录那一行的字：「模型 · 本机或云端 · 语言 · 识别说话人 · 去掉口癖」（产品设计 §3.2.2）。`words` 是转录工具页的
+ * 「自动检测」「识别说话人」与「去掉口癖」，由界面层传入（与工具页同一套用词）。
  */
-export function asrLine(facts: AsrFacts, modelName: string, words: { auto: string; speakers: string }): string {
+export function asrLine(facts: AsrFacts, modelName: string, words: { auto: string; speakers: string; clean: string }): string {
   const language = facts.language === undefined ? null : facts.language === null ? words.auto : langName(facts.language);
-  return [modelName, runsOnLabel(facts.providerId), language, facts.diarize ? words.speakers : null].filter(Boolean).join(' · ');
+  return [modelName, runsOnLabel(facts.providerId), language, facts.diarize ? words.speakers : null, facts.clean ? words.clean : null]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 // ---- 摊开与收起 ----

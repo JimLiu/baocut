@@ -25,4 +25,5 @@ export const ja: ModelsBundleRegistryMessages = {
   whisperTurboGgmlLicense:
     '上流の openai/whisper-large-v3-turbo のモデルカードには MIT と記載されており、商用利用が可能です。GGML 変換版も MIT です',
   mossLicense: '上流のモデルカードには Apache-2.0 と記載されており、商用利用が可能です',
+  haasLicense: '上流の third-intelligence/Haas-ja-v1.5 のモデルカードには Apache-2.0 と記載されており、商用利用が可能です。同じ公開元の GGUF（Q8_0）も同じライセンスを引き継いでいます',
 };

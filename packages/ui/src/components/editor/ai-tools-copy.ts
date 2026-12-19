@@ -48,6 +48,7 @@ const en = {
   retranscribeModel: 'The Agent picks a speech model from those installed on this computer; to choose one, say so in the instructions below.',
   /** 重新转录「更多选项」开着识别说话人、要由「说话人区分」来做时，加进发给 Agent 的那句话（设计稿 panel-aitools.jsx）。 */
   retranscribeSpeakers: 'Identify speakers after transcribing',
+  retranscribeClean: 'Leave out filler words and restarted half-sentences',
 
   // 写作与发布
   platform: 'Where to post',

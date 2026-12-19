@@ -2,9 +2,11 @@
 //! 自动识别时也以同样的前缀报出它听到的语言。
 //!
 //! 各识别模型族认的语言各有一张表（从 v2 的语言目录移植）：[`QWEN_LANGUAGES`]、[`WHISPER_LANGUAGES`]、
-//! [`MOSS_LANGUAGES`]；断言的语言由 [`supports`] 按模型族把关。Runtime 的 `@baocut/models` 有同样的三张表。
+//! [`MOSS_LANGUAGES`]、[`HAAS_LANGUAGES`]；断言的语言由 [`supports`] 按模型族把关。Runtime 的 `@baocut/models` 有同样的表。
 
-use crate::bundle::{FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, FAMILY_WHISPER_COREML, FAMILY_WHISPER_GGML, FAMILY_WHISPER_MLX};
+use crate::bundle::{
+    FAMILY_HAAS, FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, FAMILY_WHISPER_COREML, FAMILY_WHISPER_GGML, FAMILY_WHISPER_MLX,
+};
 
 /// Qwen3-ASR 支持的语言：规范码与模型认的语言名。
 pub const QWEN_LANGUAGES: &[(&str, &str)] = &[
@@ -48,6 +50,9 @@ pub const WHISPER_LANGUAGES: &[&str] = &[
     "yo", "so", "af", "oc", "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo", "ht", "ps", "tk", "nn", "mt", "sa", "lb", "my",
     "bo", "tl", "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue",
 ];
+
+/// Haas-ja 只认日语。
+pub const HAAS_LANGUAGES: &[&str] = &["ja"];
 
 /// MOSS-Transcribe-Diarize 认的语言：语言目录里全部主语种（规范码与指令里用的英文名）。
 pub const MOSS_LANGUAGES: &[(&str, &str)] = &[
@@ -163,6 +168,7 @@ pub fn supports(family: &str, tag: &str) -> bool {
         FAMILY_QWEN3_ASR => QWEN_LANGUAGES.iter().any(|(known, _)| *known == code),
         FAMILY_WHISPER_MLX | FAMILY_WHISPER_COREML | FAMILY_WHISPER_GGML => WHISPER_LANGUAGES.contains(&code.as_str()),
         FAMILY_MOSS_TRANSCRIBE_DIARIZE => MOSS_LANGUAGES.iter().any(|(known, _)| *known == code),
+        FAMILY_HAAS => HAAS_LANGUAGES.contains(&code.as_str()),
         _ => false,
     }
 }
@@ -281,12 +287,16 @@ mod tests {
         assert!(supports(FAMILY_WHISPER_MLX, "uk"));
         assert!(supports(FAMILY_MOSS_TRANSCRIBE_DIARIZE, "ja"));
         assert!(supports(FAMILY_MOSS_TRANSCRIBE_DIARIZE, "uk"));
+        assert!(supports(FAMILY_HAAS, "ja-JP"));
+        assert!(supports(FAMILY_HAAS, "jpn"));
+        assert!(!supports(FAMILY_HAAS, "en"));
         // `auto` 与乱写的标签不是语言（`not-a-language` 的主子标签是 `not`，也不在任何表里）。
         for family in [
             FAMILY_QWEN3_ASR,
             FAMILY_WHISPER_MLX,
             FAMILY_WHISPER_GGML,
             FAMILY_MOSS_TRANSCRIBE_DIARIZE,
+            FAMILY_HAAS,
         ] {
             assert!(!supports(family, "auto"), "{family}");
             assert!(!supports(family, "not-a-language"), "{family}");

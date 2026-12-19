@@ -70,4 +70,5 @@ export const zhHans: ToolRunsMessages = {
   carryDub: (language, kept, stale) => `${language}配音：保留 ${kept} 句 · 过期 ${stale} 句`,
   nothingToCarry: '这部视频没有译文、字幕 pin 与配音，没有要结转的',
   refreshHint: '过期的译文用「刷新过期译文」重译',
+  cleanTranscript: "去掉了口癖和说错重来的半句；这份文稿剪口播时找不到口癖",
 };

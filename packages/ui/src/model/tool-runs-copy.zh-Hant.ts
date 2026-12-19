@@ -71,4 +71,5 @@ export const zhHant: ToolRunsMessages = {
   carryDub: (language, kept, stale) => `${language}配音：保留 ${kept} 句 · 過期 ${stale} 句`,
   nothingToCarry: '這部影片沒有譯文、字幕 pin 與配音，沒有要結轉的',
   refreshHint: '過期的譯文請用「更新過期譯文」重譯',
+  cleanTranscript: "去掉了贅字和說錯重來的半句；「找出可剪片段」在這份逐字稿裡找不到贅字",
 };

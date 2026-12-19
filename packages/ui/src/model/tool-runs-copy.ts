@@ -67,6 +67,7 @@ const en = {
     `Created video “${video}”${project ? ` in “${project}”` : ''}; the asset stays where it is and is only linked`,
   wroteTranscript: (video: string) => `Added a transcript to “${video}”`,
   speakersFound: (n: number) => `Found ${n} ${plural(n, 'speaker', 'speakers')}; subtitles and transcript are labeled with names`,
+  cleanTranscript: 'Left out filler words and restarted half-sentences; Find cuts won’t find filler words in this transcript',
   wroteTranslation: (video: string, language: string, source: string | null) =>
     `Added a ${language} translation to “${video}”${source ? ` (from the ${source} transcript)` : ''}; the original is unchanged`,
   unitCount: (n: number) => `${n} ${plural(n, 'sentence', 'sentences')}`,

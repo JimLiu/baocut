@@ -57,6 +57,7 @@ import {
   ModelServiceStore,
   ModelServices,
   UsageLedger,
+  checkTranscribeOptions,
   resolveModelsEndpoint,
   separationHasFourStems,
   type BundleDefinition,
@@ -843,7 +844,10 @@ function pipelineVideos(videos: VideoService, guard: TaskGuard): PipelineVideos 
 function pipelineTranscriber(jobs: JobManager, services: ModelServices): PipelineTranscriber {
   return {
     check: async (target) => {
-      const selection = await services.selectTranscribe(target ?? {});
+      const { style, ...choice } = target ?? {};
+      const selection = await services.selectTranscribe(choice);
+      // 写法在启动流程时核对：模型写不了 `clean` 时不建任务（转写 Job 提交时还会再核对一次）。
+      if (style) checkTranscribeOptions(selection, { assertedLanguage: null, style });
       return { providerId: selection.providerId, modelId: selection.modelId };
     },
     submit: (request, submitter) => jobs.submitTranscribe(request, submitter),

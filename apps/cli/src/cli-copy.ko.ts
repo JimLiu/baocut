@@ -2,7 +2,7 @@ import type { CliMessages } from './cli-copy.ts';
 
 export const ko: CliMessages = {
   helpTagline:
-    'baocut: BaoCut으로 영상을 전사, 번역, 편집, 더빙하고 내보냅니다. 먼저 `baocut status`를 실행해 이 컴퓨터에서 할 수 있는 일을 확인하세요.',
+    'baocut — 영상 전사, 번역, 편집, 더빙 및 내보내기. 먼저 `baocut status`를 실행하세요.',
   helpFlows: '플로(처리를 반환하며, 기본적으로 끝날 때까지 기다림)',
   helpObjects: '객체',
   helpAdmin: '로컬 관리(사람용. Agent는 먼저 사용자에게 물어볼 것)',
