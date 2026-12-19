@@ -119,6 +119,7 @@ fn candle_qwen3_transcription_matches_mlx() {
     let request = RecognitionRequest {
         language: Some("en"),
         context: None,
+        ..Default::default()
     };
 
     let mlx_text = {

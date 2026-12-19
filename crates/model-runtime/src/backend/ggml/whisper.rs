@@ -236,6 +236,7 @@ mod tests {
                 &RecognitionRequest {
                     language: Some("en"),
                     context: None,
+                    ..Default::default()
                 },
             )
             .unwrap();

@@ -44,6 +44,7 @@ fn candle_qwen3_transcribes_reference_fixture() {
     let request = RecognitionRequest {
         language: Some("en"),
         context: None,
+        ..Default::default()
     };
     let result = qwen.recognize(&audio("test-sample.wav"), &request).unwrap();
     let normalized = normalize(&result.text);

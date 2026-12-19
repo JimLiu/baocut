@@ -617,6 +617,7 @@ mod tests {
         let request = RecognitionRequest {
             language: language.as_deref(),
             context: prompt.as_deref(),
+            ..Default::default()
         };
         let mut runs = Vec::new();
         for _ in 0..2 {

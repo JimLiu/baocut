@@ -37,6 +37,16 @@ pub use moss_parse::SpeakerRange;
 pub use segmenter::SpeechSpan;
 pub use vad_stream::{StreamingVad, VadConfig};
 
+/// 转写的写法（Worker 协议 `options.style`）：`verbatim` 照说的写，口癖、说错重来都留着（剪口播靠它们定位）；`clean`
+/// 写说话人想说的话，去掉口癖与说错重来。只有模型自己学过这种写法时才能用 `clean`（[`SpeechRecognizer::supports_style`]）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TranscriptStyle {
+    #[default]
+    Verbatim,
+    Clean,
+}
+
 /// 一次识别的参数。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RecognitionRequest<'a> {
@@ -44,6 +54,8 @@ pub struct RecognitionRequest<'a> {
     pub language: Option<&'a str>,
     /// 术语与上下文提示，进模型的 system 段。
     pub context: Option<&'a str>,
+    /// 写法；任务开始前已按 [`SpeechRecognizer::supports_style`] 把过关。
+    pub style: TranscriptStyle,
 }
 
 /// 一次识别的结果。
@@ -59,6 +71,11 @@ pub struct Recognition {
 /// 一段音频（16 kHz 单声道）→ 文本。
 pub trait SpeechRecognizer {
     fn recognize(&mut self, audio: &[f32], request: &RecognitionRequest<'_>) -> anyhow::Result<Recognition>;
+
+    /// 能不能按这种写法识别。缺省只有 `verbatim`：模型怎么听就怎么写。
+    fn supports_style(&self, style: TranscriptStyle) -> bool {
+        style == TranscriptStyle::Verbatim
+    }
 }
 
 /// 自己切段的识别器（MOSS-Transcribe-Diarize）：整段音频（16 kHz 单声道）进，带绝对时间、可能带说话人标签的

@@ -12,12 +12,16 @@
 //! - 联合网络：`out(relu(enc_proj + pred_proj(g)))`，输出 = 词表 + blank + 各个时长；
 //! - 解码：NeMo `greedy_batch` 的 TDT 循环（batch 为 1）。
 //!
-//! 输出风格固定用模型的默认风格（`verbatim`，没有学习向量）；说话人调制（FiLM）不用。
+//! 写法：模型的默认写法（`verbatim`）没有学习向量；`clean` 对应模型的 `intended` 写法，预测网络每步的输入嵌入加上它那一行
+//! 学习向量（`mode_tags.prednet_term`，上游 `mode_vector`）。说话人调制（FiLM）不用。
 
 use anyhow::{Result, bail};
 
 use super::config::HaasConfig;
 use super::gguf::GgufFile;
+
+/// 模型里 `clean` 写法（去掉口癖与说错重来）的标签名（`haas.modes.tags` 里的一项）。
+const CLEAN_MODE_TAG: &str = "intended";
 
 /// 模型不限制每帧标签数时的兜底：同一帧上发出这么多标签还不前进就报错，不无限循环。
 const RUNAWAY_LABELS: usize = 1 << 16;
@@ -71,6 +75,8 @@ pub struct Decoder {
     /// `[vocab + 1 + durations][J]`。
     joint_out_weight: Vec<f32>,
     joint_out_bias: Vec<f32>,
+    /// `clean` 写法的学习向量 `[D]`；模型没学过这种写法时 `None`。
+    clean_mode: Option<Vec<f32>>,
 }
 
 impl Decoder {
@@ -120,6 +126,14 @@ impl Decoder {
         };
         let j = config.joint_hidden;
         let n_out = config.vocab_size + 1 + config.durations.len();
+        // 默认写法之外每种写法一行（上游 `mode_tags.prednet_term`，`[tags][D]`）。
+        let clean_mode = match config.mode_tags.iter().position(|tag| tag == CLEAN_MODE_TAG) {
+            Some(row) => {
+                let rows = file.host_f32s("mode_tags.prednet_term", config.mode_tags.len() * d)?;
+                Some(rows[row * d..(row + 1) * d].to_vec())
+            }
+            None => None,
+        };
         Ok(Self {
             heads,
             head_dim: k_dim,
@@ -139,19 +153,31 @@ impl Decoder {
             joint_pred_bias: file.host_f32s("joint.pred.bias", j)?,
             joint_out_weight: file.host_f32s("joint.joint_net.2.weight", n_out * j)?,
             joint_out_bias: file.host_f32s("joint.joint_net.2.bias", n_out)?,
+            clean_mode,
         })
     }
 
-    /// 贪心 TDT 解码。`projected` 是编码器输出过 `joint.enc` 之后的 `[frames][joint_hidden]`。
-    pub fn greedy(&self, projected: &[f32], frames: usize) -> Result<Vec<DecodedToken>> {
+    /// 模型学过 `clean` 写法。
+    pub fn has_clean_mode(&self) -> bool {
+        self.clean_mode.is_some()
+    }
+
+    /// 贪心 TDT 解码。`projected` 是编码器输出过 `joint.enc` 之后的 `[frames][joint_hidden]`；`clean` 按 `clean` 写法解码
+    /// （模型没学过时报错）。
+    pub fn greedy(&self, projected: &[f32], frames: usize, clean: bool) -> Result<Vec<DecodedToken>> {
         let mut tokens = Vec::new();
+        let mode = match (clean, &self.clean_mode) {
+            (false, _) => None,
+            (true, Some(mode)) => Some(mode.as_slice()),
+            (true, None) => bail!("this model has no {CLEAN_MODE_TAG} mode for the clean transcript style"),
+        };
         if frames == 0 {
             return Ok(tokens);
         }
         assert_eq!(projected.len(), frames * self.joint_hidden, "projected encoder output size");
         let mut state = State::new(self);
         let mut work = Workspace::new(self);
-        self.advance(self.blank, &mut state, &mut work);
+        self.advance(self.blank, mode, &mut state, &mut work);
         let (mut last_time, mut repeats, mut t) = (None, 0usize, 0usize);
         while t < frames {
             let mut label_time = t;
@@ -175,7 +201,7 @@ impl Decoder {
             if repeats > RUNAWAY_LABELS {
                 bail!("decoding does not advance: more than {RUNAWAY_LABELS} labels at one frame");
             }
-            self.advance(label, &mut state, &mut work);
+            self.advance(label, mode, &mut state, &mut work);
             if t < frames && self.max_symbols > 0 && repeats >= self.max_symbols && last_time == Some(t) {
                 t += 1;
             }
@@ -183,10 +209,15 @@ impl Decoder {
         Ok(tokens)
     }
 
-    /// 预测网络吃进一个标签，更新 `work.pred`（= joint.pred 投影后的预测输出）。
-    fn advance(&self, label: usize, state: &mut State, work: &mut Workspace) {
+    /// 预测网络吃进一个标签，更新 `work.pred`（= joint.pred 投影后的预测输出）。`mode` 是写法的学习向量，加在嵌入上。
+    fn advance(&self, label: usize, mode: Option<&[f32]>, state: &mut State, work: &mut Workspace) {
         let d = self.hidden;
         work.x.copy_from_slice(&self.embed[label * d..(label + 1) * d]);
+        if let Some(mode) = mode {
+            for (x, m) in work.x.iter_mut().zip(mode) {
+                *x += m;
+            }
+        }
         for (layer, layer_state) in self.layers.iter().zip(&mut state.layers) {
             layer_norm(&work.x, &mut work.normed, &layer.norm_weight, &layer.norm_bias, self.norm_eps);
             self.kda_step(layer, layer_state, work);
@@ -459,6 +490,56 @@ mod tests {
         assert!((y[0] - (0.5 - 1.0 / s)).abs() < 1e-5 && (y[1] - 0.5).abs() < 1e-6);
     }
 
+    /// 写法的学习向量加在预测网络的输入上：玩具模型里预测输出 = 嵌入 + 写法向量，`clean` 把全是 blank 的帧变成标签。
+    #[test]
+    fn the_clean_mode_vector_feeds_the_prediction_network() {
+        let decoder = Decoder {
+            heads: 1,
+            head_dim: 1,
+            head_v_dim: 1,
+            hidden: 1,
+            conv: 1,
+            norm_eps: 1e-5,
+            qk_eps: 1e-6,
+            joint_hidden: 4,
+            blank: 1,
+            durations: vec![0, 2],
+            max_symbols: 1,
+            embed: vec![0.0; 2],
+            layers: Vec::new(),
+            final_norm: None,
+            // 预测输出只进隐层第 0 维（标签 a 的 logit）。
+            joint_pred_weight: vec![1.0, 0.0, 0.0, 0.0],
+            joint_pred_bias: vec![0.0; 4],
+            joint_out_weight: vec![
+                1.0, 0.0, 0.0, 0.0, //
+                0.0, 1.0, 0.0, 0.0, //
+                0.0, 0.0, 1.0, 0.0, //
+                0.0, 0.0, 0.0, 1.0,
+            ],
+            joint_out_bias: vec![0.0; 4],
+            clean_mode: Some(vec![5.0]),
+        };
+        // 两帧都是 blank（1.0）+ 时长 2：逐字写法什么都不出。
+        let frames = vec![0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0];
+        assert!(decoder.greedy(&frames, 2, false).unwrap().is_empty());
+        let clean = decoder.greedy(&frames, 2, true).unwrap();
+        assert_eq!(
+            clean[0],
+            DecodedToken {
+                id: 0,
+                frame: 0,
+                duration: 2
+            }
+        );
+        let without = Decoder {
+            clean_mode: None,
+            ..decoder
+        };
+        assert!(!without.has_clean_mode());
+        assert!(without.greedy(&frames, 2, true).is_err());
+    }
+
     /// 两个标签、一维的玩具模型：联合网络只看编码器帧（预测输出恒为 0），检查 TDT 的跳帧与 blank 时长 0 的处理。
     #[test]
     fn greedy_tdt_follows_durations() {
@@ -488,6 +569,7 @@ mod tests {
                 0.0, 0.0, 0.0, 1.0,
             ],
             joint_out_bias: vec![0.0; 4],
+            clean_mode: None,
         };
         // 帧 0：a，时长 0（同一帧再看）→ 又是 a … 直到 max_symbols 强制前进；为了简单，帧 0 给 a + 时长 2。
         // 帧 2：blank + 时长 0 → 按 1；帧 3：a + 时长 2 → 越过末尾。
@@ -497,7 +579,7 @@ mod tests {
             0.0, 1.0, 1.0, 0.0, // t2: blank, dur 0 → 1
             1.0, 0.0, 0.0, 1.0, // t3: a, dur 2
         ];
-        let tokens = decoder.greedy(&frames, 4).unwrap();
+        let tokens = decoder.greedy(&frames, 4, false).unwrap();
         assert_eq!(
             tokens,
             vec![
@@ -515,7 +597,7 @@ mod tests {
         );
         // 同一帧上一直发 a、时长 0：发满 max_symbols 个之后强制前进一帧。
         let stuck = vec![1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0];
-        let tokens = decoder.greedy(&stuck, 2).unwrap();
+        let tokens = decoder.greedy(&stuck, 2, false).unwrap();
         assert_eq!(tokens.iter().filter(|token| token.frame == 0).count(), 10);
     }
 }

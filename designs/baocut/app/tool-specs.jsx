@@ -26,9 +26,12 @@
     }};
   }
   const CREATED_LINK = '下载的媒体已放上时间线';
+  /* 开了「去掉口癖」（style: clean）：回执写明文稿里没有口癖，剪口播找不到它们 */
+  const CLEAN_LINE = '去掉了口癖和说错重来的半句；这份文稿剪口播时找不到口癖';
   /* 开了「识别说话人」：回执报出区分出几位，字幕与文稿带名字（演示数据的说话人表） */
   const txLines = (o) => [`写进一份${TT.langLabel(o.lang)}文稿（${D.cues.length} 句，${o.modelName}）`]
-    .concat(o.speakers ? [`区分出 ${Object.keys(D.speakers).length} 位说话人，字幕与文稿都标上了名字`] : [], ['建立了一条可编辑的字幕层']);
+    .concat(o.speakers ? [`区分出 ${Object.keys(D.speakers).length} 位说话人，字幕与文稿都标上了名字`] : [], o.clean ? [CLEAN_LINE] : [],
+      ['建立了一条可编辑的字幕层']);
 
   /** 转录的输入落到哪一类：Space 里的视频走「写进视频」，Space 里的媒体文件与本机文件一样当文件（BC_TOOL_SPACE_INPUT.runInput） */
   const runInput = (st) => (st.source === 'space' ? window.BC_TOOL_SPACE_INPUT.runInput(st.entry) : st.source);
@@ -43,7 +46,8 @@
    * Space 里的可编辑视频（product-design §5.11、§2.7）：没有文稿时 target = first，直接写进它；
    * 已有文稿时 target = new-video（缺省）在同项目新建一部视频，链接同一份素材，名字默认「<原名> · 重新转录」，这部视频不动；
    * target = replace 走换用文稿：同一份文稿的新版本取代当前文稿，译文按原文配对结转（translations = carry），一笔可撤销。
-   * `speakers`：这次要不要识别说话人；`diarize`：要不要在转写之后单列「识别说话人」一步（模型自带区分时不单列）
+   * `speakers`：这次要不要识别说话人；`diarize`：要不要在转写之后单列「识别说话人」一步（模型自带区分时不单列）；
+   * `clean`：去掉口癖（写法 `clean`，只有学过这种写法的模型才会带上）
    */
   function transcribe(app, st) {
     const input = runInput(st);
@@ -91,13 +95,15 @@
       : create ? [`新建视频「${movieTitle(app, ctx.movie)}」，放进「${dirName(app, st.dir)}」；${st.source === 'link' ? CREATED_LINK : '素材留在原处，只做链接'}`]
       : [`${name}.txt 与 ${name}.srt 保存在 ${window.BC_SAVE_DIR.label(st.saveDir)}，也作为条目出现在 Space 里`]);
     return {params: paramsOf(st), tool: 'transcribe', input: video ? 'video' : st.source === 'link' ? 'link' : 'file',
-      opts: {diarize: !!st.diarize, target: vt || (create ? 'create' : 'none'), translations: vt === 'replace' ? (st.translations || 'carry') : undefined},
-      title, sub: st.modelName + (st.speakers ? ' · 识别说话人' : ''), saveDir: video ? null : st.saveDir,
+      opts: {diarize: !!st.diarize, style: st.clean ? 'clean' : undefined, target: vt || (create ? 'create' : 'none'),
+        translations: vt === 'replace' ? (st.translations || 'carry') : undefined},
+      title, sub: st.modelName + (st.speakers ? ' · 识别说话人' : '') + (st.clean ? ' · 去掉口癖' : ''), saveDir: video ? null : st.saveDir,
       movie: vt === 'new-video' ? null : movie, create: create ? {dir: st.dir} : vt === 'new-video' ? {dir: orig.dir} : null,
       effects, result: (ctx) => ({actions: vt === 'replace' ? replaceActions(movie, orig) : undefined,
         lines: head(ctx).concat(vt === 'replace' ? [`换上一份${TT.langLabel(st.lang)}文稿（${D.cues.length} 句，${st.modelName}）`].concat(carryLines())
         : video || create ? txLines(st)
-        : [`${TT.langLabel(st.lang)}文稿 ${D.cues.length} 句（${st.modelName}）`].concat(st.speakers ? [`区分出 ${Object.keys(D.speakers).length} 位说话人，字幕与文稿都标上了名字`] : []))})};
+        : [`${TT.langLabel(st.lang)}文稿 ${D.cues.length} 句（${st.modelName}）`].concat(st.speakers ? [`区分出 ${Object.keys(D.speakers).length} 位说话人，字幕与文稿都标上了名字`] : [],
+          st.clean ? [CLEAN_LINE] : []))})};
   }
 
   /** 换用文稿的结果卡（product-design §5.11）：有过期译文时给「刷新过期译文」，并且整笔可以撤销 */

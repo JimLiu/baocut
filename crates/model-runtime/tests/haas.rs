@@ -7,8 +7,8 @@
 //!   -- --ignored --test-threads=1 --nocapture
 //!
 //! 另有整条流水线的测试（`*_pipeline_*`）：两段日语中间隔一秒静音写成一个 WAV，按 Haas 的模型包加载（Silero VAD、Haas，
-//! 装了对齐器时带上），语言不断言、带一个识别提示跑转写任务：VAD 切出两段，语言检测成 `ja`，提示报 `hint-ignored`，
-//! 有对齐器时词时间是对齐出来的。
+//! 装了对齐器时带上），语言不断言、带一个识别提示跑转写任务（MLX 用 `clean` 写法，candle 用 `verbatim`）：VAD 切出两段，
+//! 语言检测成 `ja`，提示报 `hint-ignored`，有对齐器时词时间是对齐出来的。MLX 还按 `clean` 写法把两段再识别一遍。
 
 #![cfg(any(
     feature = "backend-candle",
@@ -25,7 +25,7 @@ use model_runtime::backend::{self, Loaded};
 use model_runtime::bundle::{self, FAMILY_HAAS, ModelBundle};
 use model_runtime::protocol::{JobRunParams, MemorySnapshot};
 use model_runtime::speech::haas::{GgufFile, HaasConfig, HaasEncoder, HaasRecognizer};
-use model_runtime::speech::{RecognitionRequest, SpeechRecognizer};
+use model_runtime::speech::{RecognitionRequest, SpeechRecognizer, TranscriptStyle};
 use model_runtime::transcribe::{self, JobSink};
 use serde_json::{Value, json};
 
@@ -93,17 +93,22 @@ fn character_error_rate(hypothesis: &str, reference: &str) -> f64 {
     previous[hypothesis.len()] as f64 / reference.len().max(1) as f64
 }
 
-/// 每段识别一遍：打印文本、字错率与耗时，字错率在门限内；返回各段的文本。
-fn transcribe_clips<E: HaasEncoder>(label: &str, recognizer: &mut HaasRecognizer<E>) -> Vec<String> {
+/// 每段按 `style` 的写法识别一遍：打印文本、字错率与耗时，字错率在门限内；返回各段的文本。
+fn transcribe_clips<E: HaasEncoder>(label: &str, recognizer: &mut HaasRecognizer<E>, style: TranscriptStyle) -> Vec<String> {
+    assert!(recognizer.supports_style(style), "Haas-ja v1.5 writes both styles");
     let mut texts = Vec::new();
     for (name, reference) in CLIPS {
         let audio = clip(name);
         let started = Instant::now();
-        let recognition = recognizer.recognize(&audio, &RecognitionRequest::default()).expect("recognize");
+        let request = RecognitionRequest {
+            style,
+            ..Default::default()
+        };
+        let recognition = recognizer.recognize(&audio, &request).expect("recognize");
         let elapsed = started.elapsed().as_secs_f64();
         let cer = character_error_rate(&recognition.text, reference);
         println!(
-            "[{label}] {name}: {:?} (CER {cer:.3}, {elapsed:.2} s for {:.2} s of audio)",
+            "[{label} {style:?}] {name}: {:?} (CER {cer:.3}, {elapsed:.2} s for {:.2} s of audio)",
             recognition.text,
             audio.len() as f64 / 16_000.0
         );
@@ -148,7 +153,7 @@ fn candle_transcribes_japanese_speech() {
     let mut recognizer = candle_recognizer(&file, &config);
     drop(file);
     println!("[candle] loaded in {:.2} s", started.elapsed().as_secs_f64());
-    transcribe_clips("candle", &mut recognizer);
+    transcribe_clips("candle", &mut recognizer, TranscriptStyle::Verbatim);
     // 短于两个 mel 帧的音频：空文本，不报错。
     let silence = recognizer.recognize(&[0.0; 100], &RecognitionRequest::default()).unwrap();
     assert_eq!(silence.text, "");
@@ -173,7 +178,9 @@ fn mlx_transcribes_japanese_speech() {
     drop(file);
     println!("[mlx] loaded in {:.2} s", started.elapsed().as_secs_f64());
     recognizer.warmup().expect("warm up");
-    transcribe_clips("mlx", &mut recognizer);
+    transcribe_clips("mlx", &mut recognizer, TranscriptStyle::Verbatim);
+    // 朗读的 FLEURS 没有口癖：`clean` 写法的文本同样在门限内。
+    transcribe_clips("mlx", &mut recognizer, TranscriptStyle::Clean);
 }
 
 /// 两个后端的编码器吃同一份 mel，逐帧对拍：candle 在 CPU 上把激活量化成 Q8_0 再乘（同 ggml 的 CPU 后端），MLX 用 f32 激活，
@@ -214,8 +221,8 @@ fn mlx_and_candle_encoders_agree() {
     }
     drop(file);
     let (file, config) = open().expect("model file");
-    let candle_texts = transcribe_clips("candle", &mut candle_recognizer(&file, &config));
-    let mlx_texts = transcribe_clips("mlx", &mut mlx_recognizer(&file, &config));
+    let candle_texts = transcribe_clips("candle", &mut candle_recognizer(&file, &config), TranscriptStyle::Verbatim);
+    let mlx_texts = transcribe_clips("mlx", &mut mlx_recognizer(&file, &config), TranscriptStyle::Verbatim);
     assert_eq!(candle_texts, mlx_texts);
 }
 
@@ -250,7 +257,7 @@ fn write_wav(path: &Path, samples: &[f32]) {
 }
 
 /// 按模型包跑一次转写任务（见文件开头）。
-fn run_pipeline(bundle_id: &str, backend_name: &str, device: &str) {
+fn run_pipeline(bundle_id: &str, backend_name: &str, device: &str, style: &str) {
     let (Some(asr), Some(vad)) = (
         model_files(REPO, FAMILY_HAAS),
         model_files("aufklarer/Silero-VAD-v6.2.1-MLX", "silero-vad"),
@@ -289,7 +296,7 @@ fn run_pipeline(bundle_id: &str, backend_name: &str, device: &str) {
         "runGeneration": 1,
         "capability": "transcribe",
         "input": { "file": input.to_string_lossy(), "contentHash": "sha256:haas", "track": 0 },
-        "options": { "language": { "mode": "prefer", "tag": null }, "diarize": false, "timescale": 1_000_000, "hint": "人工衛星" },
+        "options": { "language": { "mode": "prefer", "tag": null }, "diarize": false, "timescale": 1_000_000, "hint": "人工衛星", "style": style },
         "staging": staging.path().to_string_lossy(),
         "outputContract": "baocut.asr-result/v1",
     }))
@@ -336,12 +343,12 @@ fn run_pipeline(bundle_id: &str, backend_name: &str, device: &str) {
 #[ignore = "needs the Haas-ja-v1.5 GGUF and Silero VAD"]
 fn mlx_pipeline_transcribes_japanese_speech() {
     model_runtime::backend::mlx::runtime::ensure_metal_device().expect("a Metal device");
-    run_pipeline("haas-ja-v1.5@mlx", "mlx", "metal");
+    run_pipeline("haas-ja-v1.5@mlx", "mlx", "metal", "clean");
 }
 
 #[cfg(feature = "backend-candle")]
 #[test]
 #[ignore = "needs the Haas-ja-v1.5 GGUF and Silero VAD"]
 fn candle_pipeline_transcribes_japanese_speech() {
-    run_pipeline("haas-ja-v1.5@candle", "candle", "cpu");
+    run_pipeline("haas-ja-v1.5@candle", "candle", "cpu", "verbatim");
 }

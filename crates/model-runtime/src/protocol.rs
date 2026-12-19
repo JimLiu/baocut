@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::bundle::ModelBundle;
+pub use crate::speech::TranscriptStyle;
 
 /// 一行超过这么多字节视为协议错误，Worker 退出（§1）。
 pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
@@ -179,6 +180,9 @@ pub struct TranscribeOptions {
     pub diarize: bool,
     #[serde(default)]
     pub hint: Option<String>,
+    /// 写法，缺省 `verbatim`；`clean` 只给学过这种写法的模型（否则 `MODEL_UNSUPPORTED`，`reason: 'unsupported-style'`）。
+    #[serde(default)]
+    pub style: TranscriptStyle,
     #[serde(default = "default_timescale")]
     pub timescale: u64,
 }

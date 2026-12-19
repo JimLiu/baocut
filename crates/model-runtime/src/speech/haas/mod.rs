@@ -27,7 +27,7 @@ use frontend::Frontend;
 pub use gguf::GgufFile;
 use text::Detokenizer;
 
-use super::{Recognition, RecognitionRequest, SpeechRecognizer};
+use super::{Recognition, RecognitionRequest, SpeechRecognizer, TranscriptStyle};
 
 /// 模型只认日语：识别出字时报这个语言名（[`super::autolang::code_from_name`] 认得它）。
 const LANGUAGE_NAME: &str = "Japanese";
@@ -109,8 +109,8 @@ impl<E: HaasEncoder> HaasRecognizer<E> {
         self.host.config()
     }
 
-    /// 16 kHz 单声道音频 → 文本。不足两个 mel 帧（20 ms）的音频没有可识别的内容，返回空文本。
-    pub fn transcribe(&mut self, audio: &[f32]) -> Result<HaasTranscript> {
+    /// 16 kHz 单声道音频 → 文本，按 `style` 的写法。不足两个 mel 帧（20 ms）的音频没有可识别的内容，返回空文本。
+    pub fn transcribe(&mut self, audio: &[f32], style: TranscriptStyle) -> Result<HaasTranscript> {
         let Some(mel) = self.host.frontend.log_mel(audio) else {
             return Ok(HaasTranscript {
                 text: String::new(),
@@ -124,27 +124,32 @@ impl<E: HaasEncoder> HaasRecognizer<E> {
             "the encoder returned {} values for {frames} frames",
             projected.len()
         );
-        let tokens = self.host.decoder.greedy(&projected, frames)?;
+        let tokens = self.host.decoder.greedy(&projected, frames, style == TranscriptStyle::Clean)?;
         let text = self.host.detokenizer.decode(tokens.iter().map(|token| token.id));
         Ok(HaasTranscript { text, tokens })
     }
 
     /// 预热：跑一遍一秒的静音，让后端编译好内核、分配好缓冲区。
     pub fn warmup(&mut self) -> Result<()> {
-        self.transcribe(&vec![0.0; 16_000]).map(|_| ())
+        self.transcribe(&vec![0.0; 16_000], TranscriptStyle::Verbatim).map(|_| ())
     }
 }
 
 impl<E: HaasEncoder> SpeechRecognizer for HaasRecognizer<E> {
     /// 语言与提示都不进模型：只认日语（加载前 [`super::language::supports`] 已挡掉别的语言），提示由流水线记成
-    /// `hint-ignored`。
-    fn recognize(&mut self, audio: &[f32], _request: &RecognitionRequest<'_>) -> Result<Recognition> {
-        let transcript = self.transcribe(audio)?;
+    /// `hint-ignored`。写法进预测网络。
+    fn recognize(&mut self, audio: &[f32], request: &RecognitionRequest<'_>) -> Result<Recognition> {
+        let transcript = self.transcribe(audio, request.style)?;
         let language_name = (!transcript.text.is_empty()).then(|| LANGUAGE_NAME.to_owned());
         Ok(Recognition {
             text: transcript.text,
             language_name,
             degenerate: false,
         })
+    }
+
+    /// `verbatim` 总能；`clean` 要模型学过 `intended` 写法（Haas-ja v1.5 学过）。
+    fn supports_style(&self, style: TranscriptStyle) -> bool {
+        style == TranscriptStyle::Verbatim || self.host.decoder.has_clean_mode()
     }
 }

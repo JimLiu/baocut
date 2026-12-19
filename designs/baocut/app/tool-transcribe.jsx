@@ -43,17 +43,21 @@
   /** 「识别说话人」此刻的样子（BC_TOOL_RUNS.speakerSwitch）；`pick` 是用户亲手拨的值，null = 没拨过 */
   const speakerState = (app, model, pick) => RUNS.speakerSwitch(model, pick, app.modelInstalled);
 
-  /** 语音模型下面的「更多选项」：识别说话人。转录工具页与重新转录共用。
+  /** 语音模型下面的「更多选项」：识别说话人；模型学过通顺写法时还有「去掉口癖」。转录工具页与重新转录共用。
       模型自带区分（MOSS）开着锁住并写明「自带」；在线服务不区分的关着锁住；要「说话人区分」包的可拨，
-      拨开了又没装就地给下载，下完就开着。折叠标题带当前状态，收起时也看得见为什么开始不了。 */
-  function AsrMoreOptions({model, pick, onPick}) {
+      拨开了又没装就地给下载，下完就开着。折叠标题带当前状态，收起时也看得见为什么开始不了。
+      「去掉口癖」（2026-12-18）只给学过这种写法的模型（Haas-ja v1.5），缺省关：剪口播要靠文稿里的口癖。 */
+  function AsrMoreOptions({model, pick, onPick, cleanPick, onClean}) {
     const app = useApp();
     const s = speakerState(app, model, pick);
     const pack = D.setModels.find((x) => x.id === RUNS.DIARIZE_PACK);
     const copy = RUNS.speakerCopy(s, model ? model.name : '', pack);
+    const cl = RUNS.cleanSwitch(model, cleanPick);
+    const clCopy = RUNS.cleanCopy(cl);
+    const summary = [copy.summary, cl.show && clCopy.summary].filter(Boolean).join(' · ');
     const pct = app.modelDl && app.modelDl[RUNS.DIARIZE_PACK];
     const downloading = pct !== undefined && pct < 100;
-    return <BCDisclosure className="asrmore" title={<>更多选项 <span className="asrmore__sum">{copy.summary}</span></>}>
+    return <BCDisclosure className="asrmore" title={<>更多选项 <span className="asrmore__sum">{summary}</span></>}>
       <div className="asrmore__body">
         <Switch on={s.on} disabled={s.locked} onChange={onPick} label="识别说话人" />
         <span className="t-detail-xs">{copy.note}</span>
@@ -63,6 +67,10 @@
             ? <Progress value={pct} thin className="asrmore__bar" />
             : <Btn variant="secondary" size="s" icon="download" onClick={() => window.askModelDownload(app, RUNS.DIARIZE_PACK, () => app.downloadModel(RUNS.DIARIZE_PACK))}>下载</Btn>}
         </div> : null}
+        {cl.show && onClean ? <>
+          <Switch on={cl.on} onChange={onClean} label="去掉口癖" />
+          <span className="t-detail-xs">{clCopy.note}</span>
+        </> : null}
       </div>
     </BCDisclosure>;
   }
@@ -77,7 +85,8 @@
         ? `${info.m.provider} · 音轨会发到这家服务${info.m.price ? ' · ' + info.m.price : ''}` : '在这台电脑上识别，不发送任何数据'}</span>}
       <span className="t-detail-xs">转录语言</span>
       <LanguageCombobox value={st.lang} asrModel={st.model} onChange={(lang) => set({lang})} />
-      <AsrMoreOptions model={info.m} pick={st.speakers} onPick={(speakers) => set({speakers})} />
+      <AsrMoreOptions model={info.m} pick={st.speakers} onPick={(speakers) => set({speakers})}
+        cleanPick={st.clean} onClean={(clean) => set({clean})} />
     </window.ToolModelRow>;
   }
 
@@ -148,7 +157,7 @@
     const s = window.useToolRuns();
     const save = window.BC_TOOL_FRAME.useSaveDir();
     const [st, setSt] = useState(() => Object.assign({source: 'file', file: null, url: '', entry: null, target: 'none', dir: null,
-      lang: 'auto', model: 'moss-transcribe', speakers: null, retarget: null, newName: null, retryOf: null}, drafts.st || {}));
+      lang: 'auto', model: 'moss-transcribe', speakers: null, clean: null, retarget: null, newName: null, retryOf: null}, drafts.st || {}));
     const set = (patch) => setSt((x) => Object.assign({}, x, patch));
     /* 从 Space 查看器「用工具处理…」或结果页「接着用工具」带来的条目：切到 Space 并选好它 */
     /* 「再做一次 / 重试」带回的参数先填回表单 */
@@ -200,7 +209,8 @@
     const newName = movie && st.newName && st.newName.id === movie.id ? st.newName.v : movie ? TT.newVideoName(movie) : '';
     const retryOf = st.retryOf && movie && st.retryOf.project === movie.id ? st.retryOf : null;
     const go = () => window.BC_TOOL_RUNNER.start(app, window.BC_TOOL_SPECS.transcribe(app, Object.assign({}, st, {dir, saveDir: save.dir, lang: info.lang,
-      modelName: info.modelName, speakers: sp.on, diarize: sp.step, retryOf: undefined, retarget: undefined, newName: undefined},
+      modelName: info.modelName, speakers: sp.on, diarize: sp.step, clean: RUNS.cleanSwitch(info.m, st.clean).on || null,
+      retryOf: undefined, retarget: undefined, newName: undefined},
       video ? {target: rt ? dest : 'first', translations: 'carry', name: dest === 'new-video' ? (newName.trim() || TT.newVideoName(movie)) : undefined} : {})));
     const agree = () => { window.BC_TOOL_RUNNER.grant(pending.map((n) => n.key)); go(); };
     const dup = movie ? TT.duplicateNote('transcribe', movie) : null;

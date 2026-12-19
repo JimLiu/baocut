@@ -55,7 +55,7 @@ pub const SCHEMA: &str = "baocut.transcribe-checkpoint/1";
 ///   随之覆盖）；
 /// - 模型包：ID、后端、设备、线程数与各组件的 family / revision；
 /// - 输入：内容 hash、音轨、范围，以及解码出来的样本数与样本的 sha256（ffmpeg 换了版本解出不同的音频也作废）；
-/// - 参数：能力、语言、`diarize`、`hint`、`timescale`；
+/// - 参数：能力、语言、`diarize`、`hint`、`style`、`timescale`；
 /// - 影响结果的环境旋钮：是否关了 GPU（`BAOCUT_GPU`）、candle 的计算精度（`BAOCUT_CANDLE_DTYPE`）、MOSS 的量化位数、
 ///   分块时长与跨块说话人合并的阈值。
 ///
@@ -96,6 +96,7 @@ pub fn key(params: &JobRunParams, options: &TranscribeOptions, bundle: &Verified
             "language": language,
             "diarize": options.diarize,
             "hint": options.hint,
+            "style": options.style,
             "timescale": options.timescale,
         },
         "knobs": {

@@ -189,6 +189,11 @@ export interface TranscribeOptions {
   language: LanguageOption;
   diarize: boolean;
   hint?: string;
+  /**
+   * 写法，缺省 `verbatim`（照说的写，口癖与说错重来都留着）；`clean` 去掉口癖与说错重来，只有学过这种写法的模型（`haas`）
+   * 收，别的返回 `MODEL_UNSUPPORTED`（`reason: 'unsupported-style'`）。
+   */
+  style?: 'verbatim' | 'clean';
   timescale: number;
 }
 

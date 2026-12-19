@@ -114,6 +114,9 @@
     const RUNS = window.BC_TOOL_RUNS;
     const [spPick, setSpPick] = useState(null);
     const sp = asr ? RUNS.speakerSwitch(model, spPick, app.modelInstalled) : null;
+    /* 同一块里的「去掉口癖」：只有学过通顺写法的模型有（RUNS.cleanSwitch），缺省关 */
+    const [cleanPick, setCleanPick] = useState(null);
+    const cl = asr ? RUNS.cleanSwitch(model, cleanPick) : null;
     const [waitPack, setWaitPack] = useState(false);
     const packReady = app.modelInstalled(RUNS.DIARIZE_PACK);
 
@@ -126,6 +129,7 @@
       id === 'chapters' && bnd === 'topic' ? '只在本机检测到的话题转折处分章，可以合并不可新增' : null,
       asr ? `用 ${model.name}` : null,
       sp && sp.step ? '转写后识别说话人' : null,
+      cl && cl.on ? '去掉口癖和说错重来的半句' : null,
       ...(id === 'cleanup' ? AICUT.cleanupExtra(opts) : []),
     ]};
     const defaultText = P.template(id, AG.intentPrompt(intentBase, ctx.proj), {lang: D.srcLang.name});
@@ -203,7 +207,7 @@
     const receipt = {
       polish:   `已应用 · 润色 ${eff ? eff.count : 42} 段、重新分段${termSum.hits ? `、按术语库纠正 ${termSum.hits} 处` : ''} · 12.4s · ${by}`,
       chapters: `已应用 · ${pre ? '润色 42 段、' : ''}2 章 → 3 章 · 8.1s · ${by}`,
-      retranscribe: `已应用 · 重新转录 ${eff ? eff.count + ' 段' : '整篇 3 分 26 秒'}${sp && sp.on ? ` · ${Object.keys(D.speakers).length} 位说话人` : ''}`
+      retranscribe: `已应用 · 重新转录 ${eff ? eff.count + ' 段' : '整篇 3 分 26 秒'}${sp && sp.on ? ` · ${Object.keys(D.speakers).length} 位说话人` : ''}${cl && cl.on ? ' · 去掉口癖' : ''}`
         + `${carry && carry.lines.length ? ' · ' + carry.lines.join('；') : ''} · 41s · ${by}`,
       cleanup:  `已应用 · 写入 ${cutSum.n} 处剪辑建议 · 共 ${CUT.label(cutSum.secs)} · ${runner.agent ? '2.4s' : '6.7s'} · ${by}`,
       stale:    `已应用 · 重译 ${staleParts.join('、') || '0 句'} · ${runner.agent ? '5.3s' : '2.1s'} · ${by}`,
@@ -288,7 +292,8 @@
                   </Picker>
                     </div>
                   </PRow>
-                  <window.BC_ASR_FIELDS.AsrMoreOptions model={model} pick={spPick} onPick={setSpPick} />
+                  <window.BC_ASR_FIELDS.AsrMoreOptions model={model} pick={spPick} onPick={setSpPick}
+                    cleanPick={cleanPick} onClean={setCleanPick} />
                 </div>
               </>
             ) : (

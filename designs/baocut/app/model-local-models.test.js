@@ -354,3 +354,8 @@ test('拿不到 GPU：默认模型一行——存着的默认照样勾着、写�
   // 没有「自动选择」的类不写自动那句
   assert.equal(L.defaultView('image', null, '', [], {noGpu: true}).label, '未设置');
 });
+
+test('转录设置的「去掉口癖」只给 Haas-ja v1.5（学过通顺写法），设置页的说明写着它', () => {
+  assert.deepEqual(D.models.local.filter((m) => m.clean).map((m) => m.id), ['haas-ja-v1.5']);
+  assert.match(byId('haas-ja-v1.5').note, /可去口癖/);
+});
