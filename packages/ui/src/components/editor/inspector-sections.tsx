@@ -21,13 +21,13 @@ import Target from '@react-spectrum/s2/icons/Target';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { formatFps, formatSeconds, formatTimecode, itemFrames, parseSecondsInput, trackRows } from '../../model/editor.ts';
 import {
-  SPEED_ENGINE_MAX,
   SPEED_MAX,
   SPEED_MIN,
   decimalSeconds,
   formatDb,
   percentFromVolume,
   rateFromSpeed,
+  speedEngineRange,
   speedOf,
   volumeFromPercent,
 } from '../../model/property-values.ts';
@@ -166,7 +166,7 @@ export function SpeedSection({ item, sequence, edit, canChange }: ItemPageProps<
             value={speed}
             min={SPEED_MIN}
             max={SPEED_MAX}
-            hardMax={SPEED_ENGINE_MAX}
+            hardMax={speedEngineRange()[1]}
             step={0.05}
             digits={2}
             unit="×"

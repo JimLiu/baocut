@@ -258,7 +258,7 @@ export const zhHant: EngineMessages = {
   setAudioMixEmpty: 'setAudioMix 至少必須變更一項',
   noSound: '沒有聲音',
   fadesTooLong: '淡入與淡出加起來不能比片段長',
-  speedRange: '速率必須介於 0.1× 到 20× 之間',
+  speedRange: (p) => `速率必須介於 ${p.lo}× 到 ${p.hi}× 之間`,
   speedNotMedia: '不是影片或音訊片段，因此無法變更速度',
   speedNotLinear: '沒有線性的時間對應，因此無法變更速度',
   updateSequenceEmpty: 'updateSequence 至少必須變更一項',

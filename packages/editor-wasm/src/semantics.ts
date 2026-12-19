@@ -132,6 +132,8 @@ export interface EngineRanges {
   ducking: { depth: Range; time: Range; defaults: { depth: number; attack: number; release: number } };
   /** 实例音量与音量包络（线性倍数）。 */
   volume: Range;
+  /** 视频、音频实例的恒定变速（`setSpeed` 的速率，倍数）。 */
+  speed: Range;
   keyframes: { maxPerProp: number; opacity: Range; volume: Range; percent: Range };
   animation: { duration: Range; period: Range; intensity: Range };
   confetti: {

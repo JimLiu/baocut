@@ -394,6 +394,10 @@ pub enum TimeMap {
     Hold { source_at: MediaTime },
 }
 
+/// `setSpeed` 收的恒定速率（`Linear` 的 `rate`），含两端。只在设定速率时检查：包的校验不设上限，
+/// 上限改过之后旧版本照样打开带更快片段的视频。界面经编辑语义 WASM 的取值区间读它，不另抄一份。
+pub const SPEED_RANGE: (Rate, Rate) = (Rate { num: 1, den: 10 }, Rate { num: 20, den: 1 });
+
 /// 视频时刻 `t` 对应的源时刻：`sourceIn + (t − itemStart) × rate`（§2.5）。不要求 `t` 在整数帧上。
 pub fn map_time(time_map: &TimeMap, item_start: Ratio, t: Ratio) -> Result<Ratio, TimeError> {
     match time_map {

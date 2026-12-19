@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 fn ranges_are_the_validator_constants() {
     let ranges: Value = serde_json::from_str(&engine_ranges(b"{}").unwrap()).unwrap();
     assert_eq!(ranges["volume"], json!([0.0, 4.0]));
+    assert_eq!(ranges["speed"], json!([0.1, 20.0]));
     assert_eq!(ranges["fx"]["adjust"], json!([-1.0, 1.0]));
     assert_eq!(ranges["fx"]["blur"], json!([0.0, 100.0]));
     assert_eq!(ranges["fx"]["shadowBlur"], json!([0.0, 200.0]));

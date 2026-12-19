@@ -258,7 +258,7 @@ export const pl: EngineMessages = {
   setAudioMixEmpty: "setAudioMix musi zmieniać co najmniej jedną rzecz",
   noSound: "nie ma dźwięku",
   fadesTooLong: "Narastanie i wygaszanie razem nie mogą przekraczać długości klipu",
-  speedRange: "Prędkość musi być między 0,1× a 20×",
+  speedRange: (p) => `Prędkość musi być między ${p.lo}× a ${p.hi}×`,
   speedNotMedia: "nie jest klipem wideo ani audio, więc nie może zmieniać prędkości",
   speedNotLinear: "nie ma liniowego mapowania czasu, więc nie może zmieniać prędkości",
   updateSequenceEmpty: "updateSequence musi zmieniać co najmniej jedną rzecz",

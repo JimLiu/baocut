@@ -2,6 +2,7 @@
 //!
 //! 只有引擎的规则在这里；滑杆的常用范围、步长、读数的倍率是界面的设计，留在界面。区间都含两端，写成 `[下限, 上限]`。
 
+use editor_semantics::SPEED_RANGE;
 use serde::Serialize;
 use timeline::animations::{DURATION_MAX, DURATION_MIN, INTENSITY_MAX, INTENSITY_MIN, PERIOD_MAX, PERIOD_MIN};
 use timeline::duck::{DUCK_ATTACK_DEFAULT, DUCK_DEPTH_DEFAULT, DUCK_DEPTH_RANGE, DUCK_RELEASE_DEFAULT, DUCK_TIME_RANGE};
@@ -28,6 +29,8 @@ struct Ranges {
     ducking: DuckingRanges,
     /// 实例音量与音量包络（线性倍数）。
     volume: Range,
+    /// 视频、音频实例的恒定变速（`setSpeed` 的速率，倍数）。
+    speed: Range,
     keyframes: KeyframeRanges,
     animation: AnimationRanges,
     confetti: ConfettiRanges,
@@ -141,6 +144,7 @@ pub fn engine_ranges(_input: &[u8]) -> Result<String, EntryError> {
             },
         },
         volume: range(VOLUME_RANGE),
+        speed: [SPEED_RANGE.0.ratio().to_f64(), SPEED_RANGE.1.ratio().to_f64()],
         keyframes: KeyframeRanges {
             max_per_prop: KEYFRAMES_MAX_PER_PROP,
             opacity: range(OPACITY_RANGE),

@@ -258,7 +258,7 @@ export const zhHans: EngineMessages = {
   setAudioMixEmpty: 'setAudioMix 至少要改一项',
   noSound: '没有声音',
   fadesTooLong: '淡入与淡出加起来不能超过片段的长度',
-  speedRange: '速率须在 0.1–20 倍之间',
+  speedRange: (p) => `速率须在 ${p.lo}–${p.hi} 倍之间`,
   speedNotMedia: '不是视频或音频实例，不能变速',
   speedNotLinear: '没有线性的时间映射，不能变速',
   updateSequenceEmpty: 'updateSequence 至少要改一项',

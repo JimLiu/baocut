@@ -1670,10 +1670,15 @@ fn speed_changes_keep_the_source_range_and_refuse_to_push_neighbours() {
         err_code(video.apply(&tx(&video, "cmd_range", vec![speed(&ids[0], 1, 20)]))),
         "INVALID_OPERATION"
     );
-    // 上限是 20 倍：60 帧的源区间放 3 帧；再快就拒绝。
+    // 上限是 20 倍：60 帧的源区间放 3 帧；再快就拒绝，说明里的区间来自 `SPEED_RANGE`（界面翻译用参数）。
+    let too_fast = video
+        .apply(&tx(&video, "cmd_too_fast", vec![speed(&ids[0], 41, 2)]))
+        .expect_err("应当失败");
+    assert_eq!(too_fast.code, "INVALID_OPERATION");
+    assert_eq!(too_fast.message, "The rate must be between 0.1× and 20×");
     assert_eq!(
-        err_code(video.apply(&tx(&video, "cmd_too_fast", vec![speed(&ids[0], 41, 2)]))),
-        "INVALID_OPERATION"
+        ref_json(too_fast.message_ref.as_ref().unwrap()),
+        json!({ "key": "engine.speedRange", "params": { "lo": 0.1, "hi": 20.0 } })
     );
     video.apply(&tx(&video, "cmd_fastest", vec![speed(&ids[0], 20, 1)])).unwrap();
     assert_eq!(span_of(&video, &ids[0]), (0, 3));

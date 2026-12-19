@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use editor_semantics::{
-    FrameAlignment, GridContext, MediaTime, Rate, Ratio, TimeMap, TimeQuantizationReceipt, TimelineTimeInput, frame_time, frames_at,
-    quantize_exact, quantize_frame,
+    FrameAlignment, GridContext, MediaTime, Rate, Ratio, SPEED_RANGE, TimeMap, TimeQuantizationReceipt, TimelineTimeInput, frame_time,
+    frames_at, quantize_exact, quantize_frame,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -3961,9 +3961,12 @@ fn set_audio_mix(
 pub(crate) fn set_speed(state: &mut VideoState, sequence_id: Option<&str>, item_id: &str, rate: Rate) -> EngineResult<()> {
     rate.validate("rate")?;
     let speed = rate.ratio();
-    let (min, max) = (Ratio::new(1, 10).expect("常数"), Ratio::from_int(20).expect("常数"));
+    let (min, max) = (SPEED_RANGE.0.ratio(), SPEED_RANGE.1.ratio());
     if speed < min || speed > max {
-        return Err(ErrorBody::invalid_operation(msg!("engine.speedRange", "The rate must be between 0.1× and 20×")).entities([item_id]));
+        let (lo, hi) = (min.to_f64(), max.to_f64());
+        return Err(
+            ErrorBody::invalid_operation(msg!("engine.speedRange", "The rate must be between {lo}× and {hi}×", lo, hi)).entities([item_id]),
+        );
     }
     let placed = checked_item(state, sequence_id, item_id)?;
     if !matches!(placed.value, TimelineItem::Video(_) | TimelineItem::Audio(_)) {

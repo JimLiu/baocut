@@ -2,7 +2,7 @@ import type { AssetRecord, AudioItem, DocumentRecord, EditOperation, Id, Rate, S
 import { itemRangeSeconds, mediaTimeToSeconds } from '@baocut/protocol';
 import { DUB_EXTENSION } from './dub-undo.ts';
 import { speechSpeakers } from './dub-setup.ts';
-import { SPEED_ENGINE_MAX, SPEED_ENGINE_MIN, rateFromSpeed, speedOf } from './property-values.ts';
+import { rateFromSpeed, speedEngineRange, speedOf } from './property-values.ts';
 import { speechSentences } from './translation-doc.ts';
 
 /**
@@ -21,9 +21,6 @@ import { speechSentences } from './translation-doc.ts';
 
 /** 语速快过它就标「过快」（设计稿 model-tts.js `MAX_RATE`：舒适上限）。 */
 export const DUB_FAST_RATE = 1.35;
-/** 合同 `setSpeed` 收的速率范围。 */
-export const DUB_SPEED_MIN = SPEED_ENGINE_MIN;
-export const DUB_SPEED_MAX = SPEED_ENGINE_MAX;
 
 /** 说话人 → 色相，按说话人在转写里的次序轮转（设计稿 model-tts.js `SPEAKER_HUES`）。 */
 export const SPEAKER_HUES = ['blue', 'green', 'orange', 'purple', 'magenta', 'indigo'] as const;
@@ -314,19 +311,20 @@ export interface Stretch {
 
 /**
  * 把块拉到 `wantSeconds` 秒：取用的源区间不变，速率 = 原速率 × 原长度 / 新长度（设计稿「语速 = 合成时长 / 新时长」，
- * 引擎 `setSpeed` 同一个口径、按有理数精确算）。夹在合同的 0.1–20 之内；`room` 是到同轨下一件起点的长度，变长不能超过它
- * （速率往上取一档，宁可短一点也不盖住——盖住了引擎整笔拒绝）。
+ * 引擎 `setSpeed` 同一个口径、按有理数精确算）。夹在引擎收的速率区间（`speedEngineRange`）之内；`room` 是到同轨下一件
+ * 起点的长度，变长不能超过它（速率往上取一档，宁可短一点也不盖住——盖住了引擎整笔拒绝）。
  */
 export function stretchSpeed(item: AudioItem, wantSeconds: number, room: number | null): Stretch {
   const seconds0 = mediaTimeToSeconds(item.playDuration);
   const speed0 = itemSpeed(item);
   const source = seconds0 * speed0;
-  let lo = DUB_SPEED_MIN;
+  const [speedMin, speedMax] = speedEngineRange();
+  let lo = speedMin;
   // 向上取：浮点把「正好贴着」算成多一丁点时多进一档（短一点），不会反过来盖住。
   if (room !== null && room > 0) lo = Math.max(lo, Math.ceil((source / room) * 100) / 100);
-  if (lo > DUB_SPEED_MAX) return { rate: rateFromSpeed(speed0), speed: speed0, seconds: seconds0, clamped: true };
+  if (lo > speedMax) return { rate: rateFromSpeed(speed0), speed: speed0, seconds: seconds0, clamped: true };
   const rounded = Math.round((source / Math.max(1e-3, wantSeconds)) * 100) / 100;
-  const speed = Math.min(DUB_SPEED_MAX, Math.max(lo, rounded));
+  const speed = Math.min(speedMax, Math.max(lo, rounded));
   return { rate: rateFromSpeed(speed), speed, seconds: source / speed, clamped: speed !== rounded };
 }
 

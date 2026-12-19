@@ -7,10 +7,9 @@ import { CLASSIC, CLASSIC_WORD_ANIMATION } from './caption-presets.ts';
 
 // ---- 变速 ----
 
-/** 引擎 `setSpeed` 接受的速率范围（视频引擎 `set_speed` 的校验）。 */
-export const SPEED_ENGINE_MIN = 0.1;
-export const SPEED_ENGINE_MAX = 20;
-/** 滑杆的常用范围；数字框可以敲到引擎的上限 `SPEED_ENGINE_MAX`。 */
+/** 引擎 `setSpeed` 收的速率区间 `[下限, 上限]`（`editor-wasm` 的取值区间）。用到时才读 WASM，模块载入时不碰它。 */
+export const speedEngineRange = (): readonly [number, number] => engineRanges().speed;
+/** 滑杆的常用范围；数字框可以敲到引擎的上限（`speedEngineRange`）。 */
 export const SPEED_MIN = 0.25;
 export const SPEED_MAX = 4;
 

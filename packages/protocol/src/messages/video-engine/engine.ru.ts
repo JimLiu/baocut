@@ -258,7 +258,7 @@ export const ru: EngineMessages = {
   setAudioMixEmpty: "setAudioMix должен менять хотя бы одно значение",
   noSound: "не имеет звука",
   fadesTooLong: "Сумма появления и затухания не может превышать длину клипа",
-  speedRange: "Скорость должна быть между 0,1× и 20×",
+  speedRange: (p) => `Скорость должна быть между ${p.lo}× и ${p.hi}×`,
   speedNotMedia: "не является видео- или аудиоклипом и не может менять скорость",
   speedNotLinear: "не имеет линейного отображения времени и не может менять скорость",
   updateSequenceEmpty: "updateSequence должен менять хотя бы одно значение",

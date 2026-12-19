@@ -258,7 +258,7 @@ export const vi: EngineMessages = {
   setAudioMixEmpty: "setAudioMix phải đổi ít nhất một thứ",
   noSound: "không có âm thanh",
   fadesTooLong: "Mờ vào và ra cộng lại không dài hơn clip",
-  speedRange: "Tốc độ phải từ 0,1× đến 20×",
+  speedRange: (p) => `Tốc độ phải từ ${p.lo}× đến ${p.hi}×`,
   speedNotMedia: "không phải clip video hoặc âm thanh nên không đổi tốc độ được",
   speedNotLinear: "không có ánh xạ thời gian tuyến tính nên không đổi tốc độ được",
   updateSequenceEmpty: "updateSequence phải đổi ít nhất một thứ",
