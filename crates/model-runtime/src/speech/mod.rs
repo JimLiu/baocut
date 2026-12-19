@@ -9,6 +9,7 @@
 pub mod align_common;
 pub mod autolang;
 pub mod decoding;
+pub mod haas;
 pub mod hint;
 pub mod language;
 pub mod mel;

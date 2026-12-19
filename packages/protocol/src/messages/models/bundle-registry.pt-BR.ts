@@ -14,4 +14,5 @@ export const ptBR: ModelsBundleRegistryMessages = {
   whisperV3GgmlLicense: 'O cartão do modelo openai/whisper-large-v3 original indica Apache-2.0, com uso comercial permitido; o repositório de conversão GGML do whisper.cpp indica MIT',
   whisperTurboGgmlLicense: 'O cartão do modelo openai/whisper-large-v3-turbo original indica MIT, com uso comercial permitido; a conversão GGML também é MIT',
   mossLicense: 'O cartão do modelo original indica Apache-2.0, com uso comercial permitido',
+  haasLicense: 'O cartão do modelo original third-intelligence/Haas-ja-v1.5 indica Apache-2.0, com uso comercial permitido; o GGUF (Q8_0) do mesmo publicador mantém a mesma licença',
 };

@@ -7,6 +7,7 @@ export const DISTRIBUTED_NOTICES = [
   { source: 'LICENSE', fileName: 'LICENSE' },
   { source: 'THIRD_PARTY_NOTICES.md', fileName: 'THIRD_PARTY_NOTICES.md' },
   { source: 'crates/model-runtime/licenses/speech-swift.txt', fileName: 'crates/model-runtime/licenses/speech-swift.txt' },
+  { source: 'crates/model-runtime/licenses/haas-asr.txt', fileName: 'crates/model-runtime/licenses/haas-asr.txt' },
   { source: 'packages/models/licenses/audio.cpp.txt', fileName: 'packages/models/licenses/audio.cpp.txt' },
   { source: 'packages/models/licenses/litert-lm.txt', fileName: 'packages/models/licenses/litert-lm.txt' },
 ] as const;

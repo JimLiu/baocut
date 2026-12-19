@@ -14,4 +14,5 @@ wespeakerLicense: 'Atıfla ticari kullanım serbest. Atıf: wespeaker-voxceleb-r
 pyannoteLicense: 'Üst kaynak pyannote/segmentation-3.0 MIT olarak belirtilir, ticari kullanım serbest; WeSpeaker ses izi modeli ayrıca CC-BY-4.0 kapsamındadır (WeSpeaker ve pyannote.audio kaynaklarını belirtin)',
 htdemucsLicense: 'Üst kaynak facebookresearch/demucs (kod ve ağırlıklar) MIT, ticari kullanım serbest; MLX dönüştürme model kartında lisans belirtilmiyor',
 mossLicense: 'Üst kaynak model kartında Apache-2.0 yazıyor, ticari kullanım serbest',
+haasLicense: 'Kaynak third-intelligence/Haas-ja-v1.5 model kartında Apache-2.0 yazıyor, ticari kullanıma izin veriliyor; aynı yayıncının GGUF (Q8_0) dosyası aynı lisansı korur',
 };

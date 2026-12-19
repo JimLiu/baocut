@@ -23,7 +23,7 @@
 use serde_json::json;
 
 use crate::bundle::{
-    FAMILY_HTDEMUCS_FT, FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_PYANNOTE_SEGMENTATION, FAMILY_QWEN3_ALIGNER, FAMILY_QWEN3_ASR,
+    FAMILY_HAAS, FAMILY_HTDEMUCS_FT, FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_PYANNOTE_SEGMENTATION, FAMILY_QWEN3_ALIGNER, FAMILY_QWEN3_ASR,
     FAMILY_SILERO_VAD, FAMILY_WESPEAKER, FAMILY_WHISPER_COREML, FAMILY_WHISPER_GGML, FAMILY_WHISPER_MLX, FAMILY_WHISPER_TOKENIZER,
     VerifiedBundle, VerifiedFiles,
 };
@@ -34,6 +34,11 @@ use crate::protocol::{
     upscale_not_wired,
 };
 use crate::separate::{self, Separator};
+#[cfg(any(
+    all(feature = "backend-mlx", target_os = "macos", target_arch = "aarch64"),
+    feature = "backend-candle"
+))]
+use crate::speech::haas::{GgufFile, HaasConfig};
 use crate::speech::{ForcedAlignment, SegmentingRecognizer, SpeakerDiarization, SpeakerEmbedding, SpeechRecognizer, StreamingVad};
 
 #[cfg(all(feature = "backend-mlx", target_os = "macos", target_arch = "aarch64"))]
@@ -271,18 +276,19 @@ pub fn all() -> [&'static dyn Backend; 5] {
 }
 
 /// 本构建认识的识别主模型 family（`components.asr.family`）。
-pub const TRANSCRIBE_FAMILIES: [&str; 5] = [
+pub const TRANSCRIBE_FAMILIES: [&str; 6] = [
     FAMILY_QWEN3_ASR,
     FAMILY_WHISPER_MLX,
     FAMILY_WHISPER_COREML,
     FAMILY_WHISPER_GGML,
     FAMILY_MOSS_TRANSCRIBE_DIARIZE,
+    FAMILY_HAAS,
 ];
 
 /// 这个识别主模型 family 在这个构建里能不能加载。还没接上加载器的报 `false`。
 pub fn transcribe_family_available(family: &str) -> bool {
     match family {
-        FAMILY_QWEN3_ASR | FAMILY_MOSS_TRANSCRIBE_DIARIZE => cfg!(any(
+        FAMILY_QWEN3_ASR | FAMILY_MOSS_TRANSCRIBE_DIARIZE | FAMILY_HAAS => cfg!(any(
             all(feature = "backend-mlx", target_os = "macos", target_arch = "aarch64"),
             feature = "backend-candle"
         )),
@@ -348,8 +354,8 @@ fn transcribe_needs(family: &str) -> Option<[(&'static str, Need); 5]> {
             speaker,
             segmentation,
         ]),
-        // GGML 权重自带词表：带分词器是模型包写错了。
-        FAMILY_WHISPER_GGML => Some([
+        // GGML / GGUF 权重自带词表：带分词器是模型包写错了。
+        FAMILY_WHISPER_GGML | FAMILY_HAAS => Some([
             ("vad", Need::Required(FAMILY_SILERO_VAD)),
             ("tokenizer", Need::Rejected),
             aligner,
@@ -606,6 +612,24 @@ fn check_component(component: &str, files: Option<&VerifiedFiles>, need: Need) -
 pub fn speech_timing_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var_os("BCUT_SPEECH_TIMING").as_deref() == Some(std::ffi::OsStr::new("1")))
+}
+
+/// Haas 的 `asr` 组件：打开它的 `.gguf`（单文件，词表内嵌）并读超参数。文件读不了、不是 Haas 的 GGUF、超参数这里实现不了
+/// （流式的受限注意力、别的下采样……）时是 `MODEL_UNSUPPORTED`（`reason: 'unsupported-config'`），在读权重之前报。
+#[cfg(any(
+    all(feature = "backend-mlx", target_os = "macos", target_arch = "aarch64"),
+    feature = "backend-candle"
+))]
+pub(crate) fn open_haas(files: &VerifiedFiles) -> Result<(GgufFile, HaasConfig), ErrorBody> {
+    let path = files.require_extension_in("", "gguf")?[0].to_path_buf();
+    let file_name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    GgufFile::open(&path)
+        .and_then(|file| HaasConfig::read(&file).map(|config| (file, config)))
+        .map_err(|error| {
+            eprintln!("[model-worker] reading the Haas model failed: {error:#}");
+            ErrorBody::new(codes::MODEL_UNSUPPORTED, "unsupported Haas model file")
+                .with_details(json!({ "component": files.component, "file": file_name, "reason": "unsupported-config" }))
+        })
 }
 
 /// 后端没编译进来时的统一错误。
@@ -1044,6 +1068,7 @@ mod tests {
         }
         if qwen_and_moss {
             expected.push(FAMILY_MOSS_TRANSCRIBE_DIARIZE);
+            expected.push(FAMILY_HAAS);
         }
         assert_eq!(aligner_available(), qwen_and_moss);
         assert_eq!(diarizer_available(), qwen_and_moss);

@@ -68,7 +68,7 @@ import zlib from 'node:zlib';
 
 const WORKER_VERSION = '0.0.0-fake';
 const DEFAULT_TRANSCRIPT = 'testing one two three baocut is ready';
-const TRANSCRIBE_FAMILIES = ['qwen3-asr', 'whisper-mlx', 'whisper-coreml', 'whisper-ggml', 'moss-transcribe-diarize'];
+const TRANSCRIBE_FAMILIES = ['qwen3-asr', 'whisper-mlx', 'whisper-coreml', 'whisper-ggml', 'moss-transcribe-diarize', 'haas'];
 const SEPARATE_FAMILIES = ['htdemucs-ft'];
 const IMAGE_FAMILIES = ['qwen-image'];
 const UPSCALE_FAMILIES = ['kandinsky-image-sr'];

@@ -659,6 +659,37 @@ const MOSS_TRANSCRIBE_DIARIZE: BundleDefinition = {
 };
 
 /**
+ * Haas-ja-v1.5（日语识别，FastConformer 编码器 + TDT 解码器）：发布者自己的 Q8_0 GGUF 一个文件，前端参数、词表与权重都在里面。
+ * MLX 与 candle 读同一个文件（Model Worker 原生实现，Model Worker 协议规范 §4.1）；没有识别提示的通道，词时间靠可选的对齐器。
+ * candle 把 Q8_0 矩阵原样留着乘，常驻量约等于文件大小，所以不给 `weightBits` 与 `parameters`（`candleResidentBytes` 按存储字节算）。
+ */
+const HAAS_JA_V1_5: BundleDefinition = {
+  bundleId: 'haas-ja-v1.5@mlx',
+  capability: 'transcribe',
+  backend: 'mlx',
+  device: 'metal',
+  label: 'Haas-ja v1.5',
+  components: {
+    asr: {
+      family: 'haas',
+      repo: 'third-intelligence/Haas-ja-v1.5-GGUF',
+      revision: 'eee41edbda83f73f995d07d05a6e4444dbb32255',
+    },
+    vad: SILERO_VAD,
+    aligner: QWEN3_FORCED_ALIGNER,
+  },
+  license: {
+    name: 'Apache-2.0',
+    url: 'https://huggingface.co/third-intelligence/Haas-ja-v1.5',
+    commercialUse: true,
+    get summary() {
+      return M.haasLicense().text;
+    },
+  },
+  diarization: SPEAKER_DIARIZATION_BUNDLE,
+};
+
+/**
  * candle 后端的同一个模型包：仓库、组件、许可与名字都不变，只换后端（架构设计 §6.5）。登记的设备是 `cpu`；Worker 握手报告了
  * CUDA 时 Runtime 改用 Worker 报告的设备。用的「说话人区分」模型包同样换成 candle 的。
  */
@@ -763,9 +794,11 @@ export const BUNDLES: readonly BundleDefinition[] = [
     diarization: SPEAKER_DIARIZATION_BUNDLE,
   },
   MOSS_TRANSCRIBE_DIARIZE,
+  HAAS_JA_V1_5,
   onCandle(QWEN3_ASR_0_6B, 'qwen3-asr-0.6b@candle'),
   onCandle(QWEN3_ASR_1_7B, 'qwen3-asr-1.7b@candle'),
   onCandle(MOSS_TRANSCRIBE_DIARIZE, DEFAULT_CANDLE_TRANSCRIBE_BUNDLE),
+  onCandle(HAAS_JA_V1_5, 'haas-ja-v1.5@candle'),
   SPEAKER_DIARIZATION,
   onCandle(SPEAKER_DIARIZATION, SPEAKER_DIARIZATION_CANDLE_BUNDLE),
   // whisper.cpp 的 Whisper：登记的设备是 `cpu`；Worker 握手报告了 GPU 时 Runtime 改用它（`cuda` 或 `vulkan`，与 candle 同一做法）。

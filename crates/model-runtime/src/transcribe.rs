@@ -20,7 +20,7 @@ use crate::asr_result::{
 };
 use crate::audio::{self, DecodeError, DecodeRange, DecodeRequest, PcmFile};
 use crate::backend::{LoadedModel, RunMode, speech_timing_enabled};
-use crate::bundle::{VerifiedBundle, VerifiedFiles};
+use crate::bundle::{FAMILY_HAAS, VerifiedBundle, VerifiedFiles};
 use crate::checkpoint::{self, Checkpoint, Restored};
 use crate::protocol::{
     AlignOptions, Capability, ErrorBody, HINT_MAX_CHARS, JobOutcome, JobRunParams, JobRunResult, JobStats, LanguageRequest, MemorySnapshot,
@@ -412,7 +412,7 @@ impl Runner<'_> {
             detected: false,
             accumulated: String::new(),
         };
-        let hint = self.job.options.hint.clone();
+        let hint = self.recognition_hint();
         let mut segments = Vec::new();
         let total = asr_spans.len();
         for (index, (asr_span, output_span)) in asr_spans.iter().zip(&output_spans).enumerate() {
@@ -981,6 +981,20 @@ impl Runner<'_> {
             Some((checkpoint, restored)) => (Some(checkpoint), restored),
             None => (None, Restored::default()),
         }
+    }
+
+    /// 逐段识别带的提示。Haas 没有提示通道：带了提示时报一次 `hint-ignored`，不交给模型。
+    fn recognition_hint(&mut self) -> Option<String> {
+        let hint = self.job.options.hint.clone()?;
+        let family = self.bundle.asr.as_ref().map_or("", |asr| asr.family.as_str());
+        if family == FAMILY_HAAS {
+            if hint.trim().is_empty() {
+                return None;
+            }
+            self.warn(Warning::new(WarningCode::HintIgnored).detail("this model has no recognition hint channel; the hint was not used"));
+            return None;
+        }
+        Some(hint)
     }
 
     /// 自动识别：优先用模型自报的语言名，其次按累计文本推断；识别出来就定为任务的语言并推送一次 `job.language`

@@ -135,7 +135,7 @@ test('删除：共享组件还有别人在用就保留，最后一个使用者�
 test('组件副题与体积写法', () => {
   const on = L.initial(M, C);
   const vad = C.find((c) => c.id === 'vad');
-  assert.equal(L.compUsage(vad, M, on), '2 个已装模型在用 · 共 4 个需要');
+  assert.equal(L.compUsage(vad, M, on), '2 个已装模型在用 · 共 5 个需要');
   const tok = C.find((c) => c.id === 'whisper-tokenizer');
   assert.equal(L.compUsage(tok, M, on), '1 个已装模型在用 · 共 2 个需要');
   assert.equal(L.compUsage(tok, M, {}), '2 个模型会用到 · 暂无已装');
@@ -304,7 +304,7 @@ test('拿不到 GPU（Model Worker 报 no-metal-device）：MLX 与 Core ML 模�
   const ms = L.withGpu(M, true);
   const blocked = ms.filter(L.gpuBlocked).map((m) => m.id);
   assert.deepEqual(blocked, ['moss-transcribe', 'qwen3-asr-0.6b', 'qwen3-asr-1.7b', 'whisper-large-v3', 'whisper-turbo',
-    'speaker-diarization', 'htdemucs-ft', 'qwen-image-2.1-turbo', 'qwen-image-2.1', 'kandinsky-image-sr-2.0']);
+    'haas-ja-v1.5', 'speaker-diarization', 'htdemucs-ft', 'qwen-image-2.1-turbo', 'qwen-image-2.1', 'kandinsky-image-sr-2.0']);
   ms.filter(L.gpuBlocked).forEach((m) => assert.equal(m.supported, false, m.id));
   ms.filter((m) => m.cat === 'tts' || m.cat === 'music' || m.cat === 'vision').forEach((m) => assert.ok(!L.gpuBlocked(m), m.id));
   // 原数据不动
@@ -329,7 +329,7 @@ test('拿不到 GPU：默认候选与公共组件补齐都跳过跑不了的模�
   const n = L.noGpuNotice(ms, 'asr');
   assert.equal(n.title, 'BaoCut 用不了这台 Mac 的 GPU');
   assert.match(n.body, /MLX、Core ML 模型要用 GPU（Metal）跑/);
-  assert.equal(n.count, 6);
+  assert.equal(n.count, 7);
   assert.match(L.noGpuNotice(ms, 'upscale').body, /这一类的 MLX 模型/);
   // 有 API 提供方的类才说改用它们；图片放大、音源分离只有本机模型，不提
   assert.match(n.why, /改用 API 提供方的模型/);

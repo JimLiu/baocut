@@ -119,6 +119,9 @@ pub const FAMILY_WHISPER_GGML: &str = "whisper-ggml";
 pub const FAMILY_WHISPER_TOKENIZER: &str = "whisper-tokenizer";
 /// MOSS-Transcribe-Diarize（MLX）：自己切段、自带说话人标签，不要 VAD。
 pub const FAMILY_MOSS_TRANSCRIBE_DIARIZE: &str = "moss-transcribe-diarize";
+/// Haas-ja（third-intelligence 的日语 ASR，FastConformer + TDT）：官方的单个 GGUF（`third-intelligence/Haas-ja-v1.5-GGUF`，
+/// 词表内嵌），MLX 与 candle 读同一个文件。要 VAD 切段，不要分词器。
+pub const FAMILY_HAAS: &str = "haas";
 pub const FAMILY_SILERO_VAD: &str = "silero-vad";
 pub const FAMILY_QWEN3_ALIGNER: &str = "qwen3-forced-aligner";
 pub const FAMILY_WESPEAKER: &str = "wespeaker";

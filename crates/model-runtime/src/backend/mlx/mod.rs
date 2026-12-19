@@ -5,6 +5,7 @@
 //! [`runtime::ensure_metal_device`]，否则没有 Metal 设备时 MLX 会在 C++ 里抛异常、整个进程 abort。
 
 pub mod aligner;
+pub mod haas;
 pub mod moss;
 pub mod pyannote;
 pub mod qwen3;
@@ -22,10 +23,11 @@ use super::{
     Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedSeparation, LoadedUpscale, ModelPhase, PhaseCallback,
     REASON_NO_METAL_DEVICE, RunMode,
 };
-use crate::bundle::{FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, FAMILY_WHISPER_MLX, VerifiedBundle, VerifiedFiles};
+use crate::bundle::{FAMILY_HAAS, FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, FAMILY_WHISPER_MLX, VerifiedBundle, VerifiedFiles};
 use crate::pressure::{self, MemoryPressure};
 use crate::protocol::{BackendStatus, ErrorBody, MemorySnapshot, codes, transcription_not_wired};
 use crate::separate;
+use crate::speech::haas::HaasRecognizer;
 use crate::speech::{
     ForcedAlignment, SegmentedTranscription, SegmentingCallbacks, SegmentingRecognizer, SpeakerDiarization, SpeakerEmbedding,
     SpeechRecognizer,
@@ -157,6 +159,9 @@ impl Backend for MlxBackend {
         if asr_files.family == FAMILY_WHISPER_MLX {
             return load_whisper(bundle, asr_files, vad_files, phase);
         }
+        if asr_files.family == FAMILY_HAAS {
+            return load_haas(bundle, asr_files, vad_files, phase);
+        }
         if asr_files.family != FAMILY_QWEN3_ASR {
             return Err(transcription_not_wired(Some(&asr_files.family)));
         }
@@ -241,6 +246,42 @@ fn load_whisper(
     let vad = SileroVad::load(&vad_weights).map_err(|error| load_failed("vad", &error))?;
     phase(ModelPhase::LoadingWeights, Some("asr"));
     let mut asr = WhisperMlx::load(&files).map_err(|error| load_failed("asr", &error))?;
+    let aligner = load_aligner(bundle, phase)?;
+
+    phase(ModelPhase::WarmingUp, None);
+    let started = Instant::now();
+    asr.warmup().map_err(|error| load_failed("asr", &error))?;
+    let warmup_ms = started.elapsed().as_millis() as u64;
+    let resident_bytes = runtime::memory_snapshot().0 as u64;
+    Ok(Box::new(MlxModel {
+        vad,
+        asr: Box::new(asr),
+        aligner,
+        diarizer,
+        warmup_ms,
+        resident_bytes,
+    }))
+}
+
+/// Haas 模型包：GGUF 读一遍，主机上的部分（前端、预测网络、反分词）与编码器各取所需，然后放掉文件映射；编码器的
+/// Q8_0 矩阵换成 MLX 的 8 位仿射量化。VAD、可选的对齐器与说话人区分与 Qwen3-ASR 相同。
+fn load_haas(
+    bundle: &VerifiedBundle,
+    asr_files: &VerifiedFiles,
+    vad_files: &VerifiedFiles,
+    phase: &mut PhaseCallback<'_>,
+) -> Result<Box<dyn LoadedModel>, ErrorBody> {
+    let (file, config) = super::open_haas(asr_files)?;
+    let vad_weights = vad_files.require_extension("safetensors")?;
+    check_aligner_files(bundle)?;
+    let diarizer = DiarizerSlot::new(bundle)?;
+
+    runtime::configure_memory_cache().map_err(|error| load_failed("asr", &error))?;
+    phase(ModelPhase::LoadingWeights, Some("vad"));
+    let vad = SileroVad::load(&vad_weights).map_err(|error| load_failed("vad", &error))?;
+    phase(ModelPhase::LoadingWeights, Some("asr"));
+    let mut asr = HaasRecognizer::load(&file, &config, haas::MlxHaasEncoder::load).map_err(|error| load_failed("asr", &error))?;
+    drop(file);
     let aligner = load_aligner(bundle, phase)?;
 
     phase(ModelPhase::WarmingUp, None);

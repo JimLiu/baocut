@@ -14,4 +14,5 @@ export const zhHans: ModelsBundleRegistryMessages = {
   whisperV3GgmlLicense: '上游 openai/whisper-large-v3 模型卡标 Apache-2.0，可商用；whisper.cpp 的 GGML 转换仓库标 MIT',
   whisperTurboGgmlLicense: '上游 openai/whisper-large-v3-turbo 模型卡标 MIT，可商用；GGML 转换包同为 MIT',
   mossLicense: '上游模型卡标 Apache-2.0，可商用',
+  haasLicense: '上游 third-intelligence/Haas-ja-v1.5 模型卡标 Apache-2.0，可商用；同一发布者的 GGUF（Q8_0）沿用同一许可',
 };

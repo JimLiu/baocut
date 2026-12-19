@@ -248,10 +248,13 @@ export const MOSS_LANGUAGES: readonly string[] = [
   'fil',
 ];
 
-/** 这个识别主模型族认的语言；不是识别主模型的 family 为 null。 */
+/** Haas-ja 只认日语（上游模型卡；Worker 同一张表）。 */
+export const HAAS_LANGUAGES: readonly string[] = ['ja'];
+
 /** Cohere Transcribe 2 与 Nano（audio.cpp 的 `cohere_asr2` 规格与模型卡的语言表；在线的 Cohere 用同一张表）。 */
 export const COHERE_TRANSCRIBE_LANGUAGES: readonly string[] = ['ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh'];
 
+/** 这个识别主模型族认的语言；不是识别主模型的 family 为 null。 */
 export function transcribeLanguages(family: ModelFamily): readonly string[] | null {
   switch (family) {
     case 'qwen3-asr':
@@ -262,6 +265,8 @@ export function transcribeLanguages(family: ModelFamily): readonly string[] | nu
       return WHISPER_LANGUAGES;
     case 'moss-transcribe-diarize':
       return MOSS_LANGUAGES;
+    case 'haas':
+      return HAAS_LANGUAGES;
     case 'cohere-transcribe-2':
       return COHERE_TRANSCRIBE_LANGUAGES;
     default:

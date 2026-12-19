@@ -3,7 +3,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { COHERE_TRANSCRIBE_LANGUAGES, MOSS_LANGUAGES, QWEN3_ASR_LANGUAGES, WHISPER_LANGUAGES, transcribeLanguages } from './asr-languages.ts';
+import {
+  COHERE_TRANSCRIBE_LANGUAGES,
+  HAAS_LANGUAGES,
+  MOSS_LANGUAGES,
+  QWEN3_ASR_LANGUAGES,
+  WHISPER_LANGUAGES,
+  transcribeLanguages,
+} from './asr-languages.ts';
 import {
   BUNDLES,
   QWEN3_FORCED_ALIGNER,
@@ -34,6 +41,7 @@ const ASR_REPOS = [
   'aufklarer/Whisper-Large-v3-Turbo-CoreML',
   'openai/whisper-large-v3',
   'OpenMOSS-Team/MOSS-Transcribe-Diarize',
+  'third-intelligence/Haas-ja-v1.5-GGUF',
 ];
 
 const manifestOf = (repo: string) => REPO_MANIFESTS.find((m) => m.repo === repo)!;
@@ -85,8 +93,8 @@ describe('本地识别的模型包登记', () => {
   it('识别模型包共用可选的对齐器，只有 MOSS 带说话人模型；对齐器与说话人模型各有上游许可', () => {
     // audio.cpp 的识别（Cohere Transcribe 2）不经 Model Worker、不用对齐器，另有测试（`transcribe-audio-cpp-bundles.test.ts`）。
     const transcribe = BUNDLES.filter((b) => b.capability === 'transcribe' && b.backend !== 'audio-cpp');
-    // MLX 的 5 个（含不列出的 2 个 Whisper）与 Core ML 的 2 个，加上 candle 的 3 个（同样的组件）与 GGML 的 2 个。
-    expect(transcribe).toHaveLength(12);
+    // MLX 的 6 个（含不列出的 2 个 Whisper）与 Core ML 的 2 个，加上 candle 的 4 个（同样的组件）与 GGML 的 2 个。
+    expect(transcribe).toHaveLength(14);
     for (const def of transcribe) {
       expect(def.components.aligner, def.bundleId).toBe(QWEN3_FORCED_ALIGNER);
       const moss = def.components.asr?.family === 'moss-transcribe-diarize';
@@ -96,6 +104,7 @@ describe('本地识别的模型包登记', () => {
       ['qwen3-asr-0.6b@candle', 'cpu', 'Qwen3-ASR 0.6B'],
       ['qwen3-asr-1.7b@candle', 'cpu', 'Qwen3-ASR 1.7B'],
       ['moss-transcribe-diarize@candle', 'cpu', 'MOSS Transcribe'],
+      ['haas-ja-v1.5@candle', 'cpu', 'Haas-ja v1.5'],
     ]);
     for (const def of transcribe.filter((b) => b.components.asr?.family === 'qwen3-asr')) {
       expect(requiredSources(def).map((s) => s.family)).toEqual(['qwen3-asr', 'silero-vad']);
@@ -156,6 +165,8 @@ describe('本地识别的模型包登记', () => {
     expect(transcribeLanguages('whisper-coreml')).toBe(WHISPER_LANGUAGES);
     expect(transcribeLanguages('whisper-ggml')).toBe(WHISPER_LANGUAGES);
     expect(transcribeLanguages('moss-transcribe-diarize')).toBe(MOSS_LANGUAGES);
+    expect(transcribeLanguages('haas')).toBe(HAAS_LANGUAGES);
+    expect(HAAS_LANGUAGES).toEqual(['ja']);
     expect(transcribeLanguages('silero-vad')).toBeNull();
     for (const table of [QWEN3_ASR_LANGUAGES, WHISPER_LANGUAGES, MOSS_LANGUAGES]) expect(new Set(table).size).toBe(table.length);
     expect(WHISPER_LANGUAGES).toContain('yue');
@@ -274,6 +285,29 @@ describe('本地识别的模型包登记', () => {
     expect(MOSS.components.asr!.revision).toBe('e5118b411bf5a77d7a90c4941066bec93c967312');
     expect(MOSS.license).toMatchObject({ name: 'Apache-2.0', commercialUse: true });
   });
+
+  it('Haas-ja v1.5：MLX 与 candle 读同一个 GGUF，只下 Q8_0 那一个文件；要 VAD，对齐器可选，用「说话人区分」模型包', () => {
+    const mlx = BUNDLES.find((b) => b.bundleId === 'haas-ja-v1.5@mlx')!;
+    const candle = BUNDLES.find((b) => b.bundleId === 'haas-ja-v1.5@candle')!;
+    expect(mlx).toMatchObject({ capability: 'transcribe', backend: 'mlx', device: 'metal', diarization: 'speaker-diarization@mlx' });
+    expect(candle).toMatchObject({ capability: 'transcribe', backend: 'candle', device: 'cpu', diarization: 'speaker-diarization@candle' });
+    for (const def of [mlx, candle]) {
+      expect(def.label).toBe('Haas-ja v1.5');
+      expect(Object.keys(def.components)).toEqual(['asr', 'vad', 'aligner']);
+      expect(requiredSources(def).map((s) => s.family)).toEqual(['haas', 'silero-vad']);
+      expect(def.components.asr).toEqual(source('haas', 'third-intelligence/Haas-ja-v1.5-GGUF'));
+      expect(def.components.vad).toEqual(BUNDLES[0]!.components.vad);
+      expect(def.license).toMatchObject({ name: 'Apache-2.0', commercialUse: true });
+      expect(def.license!.summary).toContain('Haas-ja-v1.5');
+    }
+    expect(manifestOf('third-intelligence/Haas-ja-v1.5-GGUF').files).toEqual([
+      { path: 'haas-ja-v1.5-q8_0.gguf', size: 664900384, sha256: 'c404b511ed429131c60292aaea0d5f66d7fcf6dbfa29b56fffe2ed69becfa690' },
+    ]);
+    // 同一模型一个平台只列一种：Apple Silicon 列 MLX 的，别的平台列 candle 的。
+    expect(platformBundles('darwin', 'arm64').map((b) => b.bundleId)).toContain(mlx.bundleId);
+    expect(platformBundles('darwin', 'arm64').map((b) => b.bundleId)).not.toContain(candle.bundleId);
+    expect(platformBundles('win32', 'x64').map((b) => b.bundleId)).toContain(candle.bundleId);
+  });
 });
 
 /** 在模型目录里写一个合成的仓库：一个小文件和与之相符的清单。 */
@@ -346,6 +380,19 @@ describe('可选组件', () => {
     );
   });
 
+  it('Haas 不收识别提示，只认日语；装上对齐器后报告原生词时间', async () => {
+    const haas = BUNDLES.find((b) => b.bundleId === 'haas-ja-v1.5@mlx')!;
+    const catalog = new ModelCatalog({ root, bundles: [haas], ...mac, threads: 2 });
+    const model = async () => {
+      const view = await new LocalProviderSource({ catalog, transcriber: null }).describe('local', 'view');
+      return view!.capabilities.transcribe!.models.find((m) => m.modelId === haas.bundleId)!;
+    };
+    await install(haas, 'required');
+    expect(await model()).toMatchObject({ available: true, acceptsHint: false, languages: ['ja'], wordTimestamps: 'none', speakers: 'none' });
+    await install(haas, 'all');
+    expect(await model()).toMatchObject({ acceptsHint: false, wordTimestamps: 'native' });
+  });
+
   it('Qwen3-ASR 没装对齐器照样可用、词时间是估计的；装上对齐器后交给 Worker 并报告原生词时间', async () => {
     const qwen = BUNDLES.find((b) => b.bundleId === 'qwen3-asr-0.6b@mlx-4bit')!;
     const catalog = new ModelCatalog({ root, bundles: [qwen], ...mac, threads: 2 });
@@ -395,6 +442,7 @@ describe('可选组件', () => {
       'whisper-coreml': WHISPER_LANGUAGES,
       'whisper-ggml': WHISPER_LANGUAGES,
       'moss-transcribe-diarize': MOSS_LANGUAGES,
+      haas: HAAS_LANGUAGES,
       'cohere-transcribe-2': COHERE_TRANSCRIBE_LANGUAGES,
     } as const;
     for (const def of registered) {
