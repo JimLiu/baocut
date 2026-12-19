@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "aarch64-apple-darwin",
   "variant": "cpu",
-  "version": "3.24.0",
-  "build": 113,
+  "version": "3.24.1",
+  "build": 114,
   "date": "2026-12-19",
-  "notes": "Added local Japanese transcription with Haas-ja v1.5 (Q8_0 GGUF) on both MLX and candle, with Silero VAD, optional forced alignment and speaker diarization.\nAdded a Leave out filler words switch under More options in Transcribe and Retranscribe for models that support clean transcripts (Haas-ja v1.5). It is off by default and also available via CLI, HTTP API and the agent transcribe tool.\nUpdated caption punctuation replacement to hide semicolons along with commas and periods, and to treat periods after dotted numbers or names as sentence ends dropped from delivered text.\nFixed Claude Code subagents resumed by SendMessage so they appear as background subagent steps, finish cleanly when reopened and capture their closing reply from the transcript.\nImproved the agent harness to continue unfinished tasks until verified or blocked, ignore stale turn boundaries and OpenCode idle responses, preserve provider diagnostics and reconcile OpenCode turns with confirmed results.\nFixed version history to recover external edits when directory watchers miss notifications, and kept top-level CLI help within 40 rows across all locales.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "notes": "The Windows installer now lets you choose the install folder, for example on a drive other than C:. It still installs for the current user without administrator rights, and updates stay in the folder you chose.\nIf the chosen folder already holds other files, BaoCut installs into a BaoCut subfolder inside it, so uninstalling or updating never removes those files.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "新增 Haas-ja v1.5 本地日语转写模型（Q8_0 GGUF），支持 MLX 和 candle 后端，可配合 Silero VAD、可选的强制对齐和说话人分离使用。\n转写与重新转写的“更多选项”中新增“去掉口癖”开关（仅对支持 clean 模式的 Haas-ja v1.5 显示，默认关闭），同时支持通过 CLI、HTTP API 和智能体 transcribe 工具传入。\n更新字幕标点替换规则：开启时一并隐藏分号，并将数字或域名/文件名后的句点（如 5.2.、claude.ai.）视为句末并在输出字幕中省略。\n修复了 Claude Code 通过 SendMessage 恢复的子智能体不显示为后台子智能体步骤、重开后卡在运行中以及漏掉最终回复的问题。\n改进智能体执行框架：未完成任务会继续执行直至验证通过或遇到真实阻塞，忽略过期的轮次边界与 OpenCode 空闲响应，保留原生错误诊断，并按已确认结果对账 OpenCode 轮次。\n修复了目录监听漏报时版本历史无法恢复外部编辑的问题，并让各语言的 CLI 顶层帮助都控制在 40 行以内。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "Windows 安装器现在可以选择安装目录，例如装到 C 盘以外的盘。仍然只为当前用户安装、不需要管理员权限，之后的更新也会留在你选的目录。\n如果选的文件夹里已经有别的文件，BaoCut 会装进其中新建的 BaoCut 子文件夹，卸载或更新都不会删掉那些文件。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.0-build.113/BaoCut-3.24.0-build.113-aarch64-apple-darwin.zip",
-    "size": 328399886,
-    "sha256": "2587c9ae4f8fe372c16396d21ff91a1f7f9662df0257e977f4906c726b1fc5a0"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.1-build.114/BaoCut-3.24.1-build.114-aarch64-apple-darwin.zip",
+    "size": 328399848,
+    "sha256": "88a6db64da00e174f1c5f6f4e884cd224a706e5a047a7719ff77106d8d29d173"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.0-build.113/BaoCut-CLI-3.24.0-build.113-aarch64-apple-darwin.zip",
-    "size": 239509888,
-    "sha256": "46f96f1f6ec668533779e8f6e89d9a3dff1e9dbfed4f7dd3c428dacd8842244a"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.1-build.114/BaoCut-CLI-3.24.1-build.114-aarch64-apple-darwin.zip",
+    "size": 239509887,
+    "sha256": "c4356902b5fc315d4dd38746944df91382658fe4371c78e6277250e72d903335"
   }
 }
