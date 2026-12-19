@@ -760,7 +760,7 @@ export class ClaudeSession implements AgentSession {
       }
       this.#emit(event);
     }
-    this.#subagents.observe(turn.id, events);
+    this.#subagents.observe(turn.id, events, message);
     const todo = this.#todos.observe(message);
     if (todo) this.#emit({ type: 'todo.updated', turnId: turn.id, items: todo });
   }

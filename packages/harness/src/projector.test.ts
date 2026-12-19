@@ -191,6 +191,23 @@ describe('子智能体', () => {
     expect(toolCall(state, 'turn-1/g')?.info).toEqual({ type: 'search', pattern: 'x' });
   });
 
+  it('subagent.updated 把没有 info 的一步记成子智能体（续跑子智能体的 SendMessage），之后不带 info 的完成事件不冲掉', () => {
+    const state = make();
+    const run: RunContext = { taskId: 'task_1', runGeneration: 1, turnId: 'turn-1', stopRequested: false };
+    projectAgentEvent(state, run, { type: 'item.started', turnId: 'turn-1', item: { ...call, id: 's', title: 'SendMessage agent_1' } });
+    projectAgentEvent(state, run, {
+      type: 'subagent.updated',
+      turnId: 'turn-1',
+      itemId: 's',
+      patch: { state: 'running', background: true, description: 'Shoot G1', prompt: 'Also shoot G2' },
+    });
+    projectAgentEvent(state, run, { type: 'item.completed', turnId: 'turn-1', item: { ...call, id: 's', title: 'SendMessage agent_1', status: 'completed', output: '{}' } });
+    expect(toolCall(state, 'turn-1/s')).toMatchObject({
+      status: 'completed',
+      info: { type: 'subAgent', state: 'running', background: true, description: 'Shoot G1', prompt: 'Also shoot G2' },
+    });
+  });
+
   it('子智能体说的话是 subagent-message，挂在父级那一步、记在父级的任务上；空话不留', () => {
     const state = make();
     state.upsert(task('task_1'));
