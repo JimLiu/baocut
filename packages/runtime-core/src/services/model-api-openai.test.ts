@@ -44,6 +44,13 @@ describe('diarized_json', () => {
     }
   });
 
+  it('BaoCut 的扩展字段 style：clean 交给转写，verbatim 与不给相同，别的值回答 UNSUPPORTED_PARAMETER', () => {
+    expect(transcriptionOptions(fields({ style: 'clean' })).style).toBe('clean');
+    expect(transcriptionOptions(fields({ style: 'verbatim' }))).not.toHaveProperty('style');
+    expect(transcriptionOptions(fields({}))).not.toHaveProperty('style');
+    expect(() => transcriptionOptions(fields({ style: 'tidy' }))).toThrow(expect.objectContaining({ code: 'UNSUPPORTED_PARAMETER' }));
+  });
+
   it('已知说话人的参数回答 UNSUPPORTED_PARAMETER；chunking_strategy 照旧忽略', () => {
     for (const key of ['known_speaker_names[]', 'known_speaker_references[]', 'known_speaker_names']) {
       const error = (() => {

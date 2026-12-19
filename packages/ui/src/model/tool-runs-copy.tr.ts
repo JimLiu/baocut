@@ -27,4 +27,5 @@ carryPins: (reanchored, orphaned) => `Altyazı pin'leri · yeniden bağlanan: ${
 carryDub: (language, kept, stale) => `${language} dublajı · korunan: ${kept} · eski: ${stale}`,
 nothingToCarry: 'Bu videoda aktarılacak çeviri, altyazı pin’i veya dublaj yoktu',
 refreshHint: 'Eski cümleleri “Eski çevirileri güncelle” ile yeniden çevirin',
+  cleanTranscript: "Dolgu sözcükleri ve yeniden başlanan yarım cümleler çıkarıldı; “Kesim bul” bu dökümde dolgu sözcüğü bulamaz",
 };

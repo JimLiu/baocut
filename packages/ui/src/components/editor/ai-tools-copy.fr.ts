@@ -178,4 +178,5 @@ export const fr: AiToolsMessages = {
   stateStale: (count) => (count <= 1 ? `${count} obsolète` : `${count} obsolètes`),
   stateLast: (when) => `Dernière · ${when}`,
   soundtrackAdded: (name, summary) => `« ${name} » ajouté à la piste musicale · ${summary}`,
+  retranscribeClean: "Retirer les tics de langage et les débuts de phrase repris",
 };

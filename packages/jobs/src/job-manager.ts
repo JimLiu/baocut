@@ -41,6 +41,7 @@ import {
   type TextJobResult,
   type TranscribeRequest,
   type TranscriptReplace,
+  type TranscriptStyle,
   type DocumentRecord,
 } from '@baocut/protocol';
 import { compileJsonSchema } from '@baocut/protocol/json-schema';
@@ -254,6 +255,8 @@ export interface FileTranscribeRequest {
   range?: { start: number; end: number } | null;
   diarize?: boolean;
   hint?: string | null;
+  /** 写法，不给时 `verbatim`；模型写不了 `clean` 时由 Worker 以 `MODEL_UNSUPPORTED` 拒绝。 */
+  style?: TranscriptStyle;
   /** 输出的 tick 单位，默认 1_000_000。 */
   timescale?: number;
   /** 校验通过的 `result.json` 移到这里（绝对路径，调用方负责删除）。 */
@@ -282,6 +285,8 @@ export interface StandaloneTranscribeRequest {
    * 不像视频的转写那样只带 `diarization-unavailable` 警告。
    */
   diarize?: boolean;
+  /** 写法，不给时 `verbatim`；`clean` 要模型能写（`TranscribeModelInfo.styles`），否则提交即拒绝。 */
+  style?: TranscriptStyle;
 }
 
 export interface FileJobOutput {
@@ -875,7 +880,7 @@ export class JobManager {
     const language = normalizeLanguage(request.language);
     const given = request.hint?.trim() ? request.hint.trim() : null;
     if (given && given.length > 1200) throw new RpcError('invalid-request', J.hintTooLong());
-    checkTranscribeOptions(selection, { assertedLanguage: language.mode === 'assert' ? language.tag : null });
+    checkTranscribeOptions(selection, { assertedLanguage: language.mode === 'assert' ? language.tag : null, style: request.style });
     const { hint: userHint, warnings } = hintFor(selection, given);
     // 术语表在提交时读出并冻结版本；规范写法拼进提示（模型接受提示时）。
     const glossaries = request.glossaries?.length
@@ -899,6 +904,7 @@ export class JobManager {
       // 不给时按模型：能区分说话人的（自己区分，或装了「说话人区分」模型包）区分（§6.6）。
       diarize: request.diarize ?? (selection.model.speakers === 'native' || selection.model.speakers === 'pack'),
       hint,
+      ...(request.style === 'clean' ? { style: 'clean' as const } : {}),
       outputContract: ASR_RESULT_SCHEMA,
     };
     const inputHash = transcribeInputHash(spec);
@@ -948,7 +954,7 @@ export class JobManager {
       result: null,
       warnings,
       // 定下的语言与说话人区分（`diarize` 是生效的值），视频卡上那一行用的模型与参数据此显示（产品设计 §3.2.2）。
-      transcribe: { language: spec.language, diarize: spec.diarize, ...(replace ? { replace } : {}) },
+      transcribe: { language: spec.language, diarize: spec.diarize, ...(spec.style ? { style: spec.style } : {}), ...(replace ? { replace } : {}) },
       ...(glossaries ? { library: glossaries.use } : {}),
       ...(grantUse ? { grant: grantUse } : {}),
     };
@@ -994,7 +1000,7 @@ export class JobManager {
     const language = normalizeLanguage(request.language);
     const given = request.hint?.trim() ? request.hint.trim() : null;
     if (given && given.length > 1200) throw new RpcError('invalid-request', J.hintTooLong());
-    checkTranscribeOptions(selection, { assertedLanguage: language.mode === 'assert' ? language.tag : null });
+    checkTranscribeOptions(selection, { assertedLanguage: language.mode === 'assert' ? language.tag : null, style: request.style });
     const diarize = request.diarize ?? false;
     if (diarize && selection.model.speakers !== 'native' && selection.model.speakers !== 'pack') {
       throw new RpcError('invalid-request', J.diarizationUnavailable({ model: selection.modelId }), {
@@ -1017,6 +1023,7 @@ export class JobManager {
       bundleId: selection.bundleId,
       diarize,
       hint,
+      ...(request.style === 'clean' ? { style: 'clean' as const } : {}),
       outputContract: ASR_RESULT_SCHEMA,
     };
     if (this.#closing) throw new RpcError('busy', J.runtimeStopping());
@@ -1398,6 +1405,7 @@ export class JobManager {
       bundleId: request.bundleId,
       diarize,
       hint,
+      ...(request.style === 'clean' ? { style: 'clean' as const } : {}),
       outputContract: ASR_RESULT_SCHEMA,
     };
     const workerFootprint = await this.#workerFootprint('local', request.bundleId);
@@ -1983,6 +1991,7 @@ export class JobManager {
               language: spec.language,
               diarize: spec.diarize,
               ...(entry.input.hint ? { hint: entry.input.hint } : {}),
+              ...(spec.style ? { style: spec.style } : {}),
               timescale: entry.input.timescale,
             },
             staging,

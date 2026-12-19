@@ -8,7 +8,7 @@ import {
   TRANSLATE_SUBTITLES_PIPELINE,
   type PipelineRunner,
 } from '@baocut/jobs';
-import { LINK_COOKIE_BROWSERS, RpcError, type CapabilityNotConfiguredDetails } from '@baocut/protocol';
+import { LINK_COOKIE_BROWSERS, RpcError, TRANSCRIPT_STYLES, type CapabilityNotConfiguredDetails } from '@baocut/protocol';
 import { RcFlowTools } from '@baocut/protocol/messages/runtime-core';
 import { errorBody, ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
 import { approvalField, bindingConfirmation, confirmSummary, type ToolAccess, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
@@ -119,6 +119,12 @@ const schemas = {
     provider: providerArg.optional().describe('可选。转写的服务商（models_capabilities 列出的 providerId）；不给时用默认值'),
     model: providerArg.optional().describe('可选。转写模型；只与 provider 一起给'),
     diarize: z.boolean().optional().describe('可选。区分说话人；不给时按模型，能区分的区分'),
+    style: z
+      .enum(TRANSCRIPT_STYLES)
+      .optional()
+      .describe(
+        '可选。写法：verbatim（缺省）照说的写，口癖与说错重来都留着，剪口播靠它们找可剪的口；clean 去掉口癖与说错重来，适合只要字幕、不剪口播时。只有能写的模型收（models_capabilities 里转写模型的 styles 带 clean，目前是本机的 Haas-ja v1.5，只认日语）；不能写时拒绝。用户没要求去掉口癖时别给',
+      ),
     hint: z
       .string()
       .min(1)
@@ -354,6 +360,7 @@ export class FlowTools implements ToolSet {
       ...(args.model !== undefined ? { model: args.model } : {}),
       ...(args.hint !== undefined ? { hint: args.hint } : {}),
       ...(args.diarize !== undefined ? { diarize: args.diarize } : {}),
+      ...(args.style !== undefined ? { style: args.style } : {}),
     };
     if (args.video !== undefined) {
       const opened = await scope.open(args.video, access);
@@ -467,6 +474,7 @@ export class FlowTools implements ToolSet {
         ...(args.model !== undefined ? { model: args.model } : {}),
         ...(args.hint !== undefined ? { hint: args.hint } : {}),
         ...(args.diarize !== undefined ? { diarize: args.diarize } : {}),
+        ...(args.style !== undefined ? { style: args.style } : {}),
         ...(args.cookieBrowsers !== undefined ? { cookieBrowsers: args.cookieBrowsers } : {}),
         ...(args.commandId !== undefined ? { commandId: args.commandId } : {}),
       },

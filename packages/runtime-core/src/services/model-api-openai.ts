@@ -2,6 +2,7 @@ import {
   IMAGE_FORMATS,
   SPEECH_FORMATS,
   TEXT_EFFORTS,
+  TRANSCRIPT_STYLES,
   type GenerateImageRequest,
   type GenerateTextRequest,
   type ImageFormat,
@@ -291,6 +292,8 @@ export interface TranscriptionOptions {
   segments: boolean;
   /** 区分说话人：只有 `diarized_json` 要（OpenAI 也只在这个格式里给说话人）。 */
   diarize: boolean;
+  /** BaoCut 的扩展字段 `style`：`clean` 去掉口癖与说错重来（模型能写时）；不给或 `verbatim` 时没有这一项。 */
+  style?: 'clean';
 }
 
 /** multipart 的文本字段 → 转写选项。 */
@@ -311,6 +314,8 @@ export function transcriptionOptions(fields: Map<string, string[]>): Transcripti
   for (const g of granularities) if (g !== 'word' && g !== 'segment') throw invalid(RcModelApi.granularitiesInvalid());
   const language = one('language')?.trim();
   const prompt = one('prompt')?.trim();
+  const style = one('style')?.trim();
+  if (style !== undefined && !(TRANSCRIPT_STYLES as readonly string[]).includes(style)) throw onlySupports('style', TRANSCRIPT_STYLES);
   return {
     format,
     // 调用方给的是音频的语言：按断言处理（模型不得更改）。
@@ -319,6 +324,7 @@ export function transcriptionOptions(fields: Map<string, string[]>): Transcripti
     words: granularities.includes('word'),
     segments: granularities.length === 0 || granularities.includes('segment'),
     diarize: format === 'diarized_json',
+    ...(style === 'clean' ? { style: 'clean' as const } : {}),
   };
 }
 

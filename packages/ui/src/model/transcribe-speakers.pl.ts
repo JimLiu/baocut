@@ -12,4 +12,8 @@ export const pl: TranscribeSpeakersMessages = {
   offNote: "Mówcy nie są rozróżniani; napisy i transkrypcje nie będą zawierać imion",
   summaryOff: "Nie rozpoznawaj mówców",
   downloading: (pack: string, pct: number | null) => `Pobieranie „${pack}”${pct === null ? "…" : ` · ${pct}%`}`,
+  cleanLabel: "Pomiń wypełniacze",
+  cleanOnNote: "Transkrypcja oddaje to, co mówca chciał powiedzieć: wypełniacze typu „yyy” czy „no” i urwane, powtórzone początki zdań są pomijane, więc napisy są czystsze. „Znajdź cięcia” nie znajdzie ich wtedy; wyłącz, jeśli chcesz je wyciąć.",
+  cleanOffNote: "Dosłownie, jak powiedziano: wypełniacze i powtórzenia zostają, więc „Znajdź cięcia” może je znaleźć. Jeśli potrzebujesz tylko napisów, włącz, by transkrypcja była czystsza.",
+  cleanSummary: "Pomiń wypełniacze",
 };

@@ -11,4 +11,8 @@ export const es: TranscribeSpeakersMessages = {
   offNote: 'No se distinguen los hablantes; los subtítulos y las transcripciones no incluirán nombres',
   summaryOff: 'No identificar hablantes',
   downloading: (pack: string, pct: number | null) => `Descargando «${pack}»${pct === null ? '…' : ` · ${pct}%`}`,
+  cleanLabel: "Quitar muletillas",
+  cleanOnNote: "La transcripción recoge lo que el hablante quiso decir: no incluye muletillas como «eh» u «o sea» ni frases a medias que se repiten, así que los subtítulos quedan más limpios. «Buscar cortes» ya no encontrará esas muletillas; desactívalo si quieres cortarlas.",
+  cleanOffNote: "Tal como se dice: las muletillas y los reinicios se conservan para que «Buscar cortes» pueda encontrarlos. Si solo necesitas subtítulos, actívalo para obtener una transcripción más limpia.",
+  cleanSummary: "Quitar muletillas",
 };

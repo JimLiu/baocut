@@ -191,6 +191,7 @@ export {
   capabilityLabel,
   capabilityNotConfiguredError,
   checkTranscribeOptions,
+  transcriptStyles,
   effectiveChoice,
   hasFactoryDefault,
   selectModel,

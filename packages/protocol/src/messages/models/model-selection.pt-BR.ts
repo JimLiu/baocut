@@ -11,6 +11,7 @@ export const ptBR: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `Nenhum provedor oferece este modelo: ${p.model}`,
   ambiguousModel: (p: { model: string }) => `Vários provedores têm o modelo ${p.model}; informe também provider`,
   languageUnsupported: (p: { modelId: string; language: string }) => `Modelo ${p.modelId} não aceita o idioma ${p.language}`,
+  styleUnsupported: (p: { modelId: string }) => `O modelo ${p.modelId} não consegue tirar os vícios de linguagem (style: clean)`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} não tem esse modelo: ${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `O modelo padrão ${p.modelId} não está mais entre os modelos de ${p.provider}`,
   missingCredential: (p: { name: string }) => `${p.name} ainda não tem chave de API. Informe a chave nas Configurações.`,

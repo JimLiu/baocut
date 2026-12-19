@@ -141,4 +141,5 @@ export const it: AiToolsMessages = {
   stateStale: (count) => (count === 1 ? '1 obsoleta' : `${count} obsolete`),
   stateLast: (when) => `Ultima · ${when}`,
   soundtrackAdded: (name, summary) => `“${name}” aggiunto alla traccia musicale · ${summary}`,
+  retranscribeClean: "Togliere intercalari e mezze frasi ricominciate",
 };

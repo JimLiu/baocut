@@ -767,7 +767,7 @@ describe('cardRows', () => {
 });
 
 describe('转录用的模型与参数（产品设计 §3.2.2「转录与重新转录另写一行」）', () => {
-  const words = { auto: '自动检测', speakers: '识别说话人' };
+  const words = { auto: '自动检测', speakers: '识别说话人', clean: '去掉口癖' };
   const view = {
     transcribe: {
       providers: [
@@ -806,6 +806,10 @@ describe('转录用的模型与参数（产品设计 §3.2.2「转录与重新�
     expect(line(job({ modelId: 'mystery-asr', transcribe: { language: { mode: 'prefer', tag: null }, diarize: false } }))).toBe(
       'mystery-asr · 本机 · 自动检测',
     );
+    // 写法 clean：最后写「去掉口癖」
+    expect(
+      line(job({ modelId: 'qwen3-asr-0.6b', transcribe: { language: { mode: 'assert', tag: 'ja' }, diarize: true, style: 'clean' } })),
+    ).toBe('Qwen3-ASR 0.6B · 本机 · 日语 · 识别说话人 · 去掉口癖');
   });
 
   it('模型不能区分说话人（报了警告）时不写识别说话人；之前的记录没写语言时这一段不写', () => {

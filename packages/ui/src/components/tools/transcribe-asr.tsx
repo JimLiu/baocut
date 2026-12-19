@@ -5,6 +5,7 @@ import { bundleName, gpuBlocked } from '../../model/models-local.ts';
 import { M as LOCAL_M } from '../../model/models-local-copy.ts';
 import { findOption, languageOptions } from '../../model/tools-models.ts';
 import { initialTranscribe, switchMode, transcribeOptionLabel, transcribeOptions, type TranscribeMode, type TranscribeOption } from '../../model/tools-transcribe.ts';
+import { cleanSwitch, type CleanSwitch } from '../../model/transcribe-speakers.ts';
 import { useModels } from '../../state/models-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useTools } from '../../state/tools-store.ts';
@@ -15,7 +16,8 @@ import { GALLERY_COPY, TRANSCRIBE_TOOL_COPY } from './tools-copy.ts';
 
 /*
  * 转录页的语音模型一块（设计稿 tool-transcribe.jsx `AsrFields`）：本机 / 在线、模型、转录语言、现状一行与去模型页的链接；
- * 记着的选择在 tools-store（跨次保留）。「识别说话人」只在写进视频时有（只给文件的转录不收 `diarize`）。
+ * 记着的选择在 tools-store（跨次保留）。「识别说话人」只在写进视频时有（只给文件的转录不收 `diarize`）；「去掉口癖」
+ * 只看模型能不能写 `clean`，写进视频与只给文件都有。
  */
 
 const field = style({ width: 'full' });
@@ -32,6 +34,8 @@ export interface AsrPick {
   language: string;
   /** 「更多选项 › 识别说话人」。 */
   speakers: SpeakerState;
+  /** 「更多选项 › 去掉口癖」。 */
+  clean: CleanSwitch;
   /** 模型给人看的名字（本机的取模型包的名字，开关下面那一句用）。 */
   name: string;
 }
@@ -50,16 +54,17 @@ export function useAsrPick(): AsrPick {
   const languages = languageOptions(option?.info.languages ?? 'any', TRANSCRIBE_TOOL_COPY.autoDetect);
   const language = languages.some((l) => l.key === saved.language) ? saved.language : '';
   const speakers = useSpeakerState(option?.info, saved.speakers);
+  const clean = cleanSwitch(option?.info, saved.clean);
   const bundle = useModels((s) => (mode === 'local' && option ? s.bundles.find((b) => b.bundleId === option.modelId) : undefined));
   const name = bundle ? bundleName(bundle) : (option?.label ?? '');
-  return { view, mode, options, option, languages, language, speakers, name };
+  return { view, mode, options, option, languages, language, speakers, clean, name };
 }
 
 /** 语音模型一块（设计稿 `AsrFields`）：本机 / 在线、模型、转录语言、现状一行与去模型页的链接。 */
 export function AsrFields({ pick: p, speakers: showSpeakers = true }: { pick: AsrPick; speakers?: boolean }) {
   const go = useShell((s) => s.go);
   const patch = useTools((s) => s.patchTranscribe);
-  const { view, mode, options, option, languages, language, speakers, name } = p;
+  const { view, mode, options, option, languages, language, speakers, clean, name } = p;
   if (!view) return <PageStatus>{GALLERY_COPY.loading}</PageStatus>;
   const line = !option
     ? mode === 'cloud'
@@ -105,7 +110,14 @@ export function AsrFields({ pick: p, speakers: showSpeakers = true }: { pick: As
         {(l) => <PickerItem id={l.key}>{l.label}</PickerItem>}
       </Picker>
       <span className={detail}>{line}</span>
-      {option && showSpeakers ? <AsrMoreOptions state={speakers} name={name} onPick={(on) => patch({ speakers: on })} /> : null}
+      {option ? (
+        <AsrMoreOptions
+          state={showSpeakers ? speakers : null}
+          name={name}
+          onPick={(on) => patch({ speakers: on })}
+          clean={{ s: clean, onPick: (on) => patch({ clean: on }) }}
+        />
+      ) : null}
     </Section>
   );
 }

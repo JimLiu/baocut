@@ -71,4 +71,5 @@ export const ja: ToolRunsMessages = {
   carryDub: (language, kept, stale) => `${language}の吹き替え · 保持 ${kept} 文 · 古い ${stale} 文`,
   nothingToCarry: 'この動画には引き継ぐ訳文・字幕 pin・吹き替えがありませんでした',
   refreshHint: '古い訳文は「古くなった訳文を更新」で訳し直せます',
+  cleanTranscript: "フィラーと言い直しの途中の文を除きました。この文字起こしでは「カット候補を探す」でフィラーは見つかりません",
 };

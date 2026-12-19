@@ -141,4 +141,5 @@ export const tr: AiToolsMessages = {
   stateStale: (count) => `${count} eskimiş`,
   stateLast: (when) => `Son · ${when}`,
   soundtrackAdded: (name, summary) => `“${name}” müzik parçasına eklendi · ${summary}`,
+  retranscribeClean: "Dolgu sözcüklerini ve yeniden başlanan yarım cümleleri çıkar",
 };

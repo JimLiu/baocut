@@ -27,6 +27,11 @@ describe('转录的参数', () => {
     });
     // 识别提示去掉首尾空白，同 `models.transcribe`。
     expect(parseTranscribeParams({ videoId: 'v1', hint: ' 播客 ' })).toEqual({ videoId: 'v1', hint: '播客' });
+    // 写法：缺省的 verbatim 不写进参数
+    expect(parseTranscribeParams({ videoId: 'v1', style: 'clean' })).toEqual({ videoId: 'v1', style: 'clean' });
+    expect(parseTranscribeParams({ videoId: 'v1', style: 'verbatim' })).toEqual({ videoId: 'v1' });
+    expect(parseTranscribeParams({ file: '/a/b.mp3', style: 'clean' })).toEqual({ file: '/a/b.mp3', style: 'clean' });
+    expect(() => parseTranscribeParams({ videoId: 'v1', style: 'tidy' })).toThrow(expect.objectContaining({ code: 'invalid-request' }));
     expect(parseTranscribeParams({ target: { create: { projectId: 'p1', media: '/a/b.mp4' } } })).toEqual({
       create: { projectId: 'p1', media: '/a/b.mp4' },
     });
@@ -194,7 +199,7 @@ class FakeVideos {
 /** 假转写：提交时（完成时）把一份 speech 文档写进视频，像真的 Job 一样；记下 Ledger 里的记录。 */
 class FakeTranscriber implements PipelineTranscriber {
   records: JobRecord[] = [];
-  submitted: Array<{ commandId?: Id; assetId: Id; videoId: Id; hint?: string; replace?: unknown }> = [];
+  submitted: Array<{ commandId?: Id; assetId: Id; videoId: Id; hint?: string; style?: string; replace?: unknown }> = [];
   outcome: JobState = 'completed';
   /** 写进文稿概要的说话人数；不给时文档没有版本概要。 */
   speakerCount: number | undefined = undefined;
@@ -203,17 +208,23 @@ class FakeTranscriber implements PipelineTranscriber {
     this.videos = videos;
   }
 
-  async check(target?: { provider?: string; model?: string }) {
+  async check(target?: { provider?: string; model?: string; style?: string }) {
     if (target?.provider === 'missing') throw new RpcError('conflict', '没有配置', { code: 'CAPABILITY_NOT_CONFIGURED' });
+    // 只有 fake-haas 能写 `clean`（像 Haas-ja v1.5）。
+    if (target?.style === 'clean' && target.model !== 'fake-haas') throw new RpcError('invalid-request', 'cannot write clean', { style: 'clean' });
     return { providerId: target?.provider ?? 'local', modelId: target?.model ?? 'fake-asr' };
   }
 
-  async submit(request: { videoId: Id; assetId: Id; commandId?: Id; hint?: string; replace?: unknown }, submitter: JobRecord['submitter']) {
+  async submit(
+    request: { videoId: Id; assetId: Id; commandId?: Id; hint?: string; style?: string; replace?: unknown },
+    submitter: JobRecord['submitter'],
+  ) {
     this.submitted.push({
       videoId: request.videoId,
       assetId: request.assetId,
       ...(request.commandId ? { commandId: request.commandId } : {}),
       ...(request.hint ? { hint: request.hint } : {}),
+      ...(request.style ? { style: request.style } : {}),
       ...(request.replace ? { replace: request.replace } : {}),
     });
     const jobId = `job_t${this.records.length + 1}`;
@@ -236,8 +247,8 @@ class FakeTranscriber implements PipelineTranscriber {
 
   /** 只给文件的转写：把一份 ASR 结果放进产物库，像完成了的 Job。 */
   artifacts: { put(bytes: Uint8Array, extension: 'json'): Promise<{ artifactId: string }> } | null = null;
-  files: Array<{ file: string; language?: string; hint?: string }> = [];
-  async submitFile(request: { file: string; language?: string; hint?: string }, submitter: JobRecord['submitter']) {
+  files: Array<{ file: string; language?: string; hint?: string; style?: string }> = [];
+  async submitFile(request: { file: string; language?: string; hint?: string; style?: string }, submitter: JobRecord['submitter']) {
     this.files.push(request);
     const jobId = `job_f${this.records.length + 1}`;
     const asr = { timescale: 1000, language: { tag: 'en' }, segments: [{ start: 0, end: 1500, text: ' Hello ' }] };
@@ -542,6 +553,13 @@ describe('转录流程', () => {
     const given = await finished((await start({ videoId: 'vid_1', assetId: 'asset_b', hint: '播客', captions: false })).jobId);
     expect(given.state).toBe('completed');
     expect(transcriber.submitted.map((s) => [s.assetId, s.hint])).toEqual([['asset_b', '播客']]);
+
+    // 写法启动前核对：模型写不了 clean 时不建任务；能写的交给转写一步
+    videos.add('vid_3', [{ assetId: 'asset_c' }]);
+    await expect(start({ videoId: 'vid_3', style: 'clean', captions: false })).rejects.toMatchObject({ code: 'invalid-request' });
+    const clean = await finished((await start({ videoId: 'vid_3', provider: 'local', model: 'fake-haas', style: 'clean', captions: false })).jobId);
+    expect(clean.state).toBe('completed');
+    expect(transcriber.submitted.at(-1)).toMatchObject({ videoId: 'vid_3', assetId: 'asset_c', style: 'clean' });
   });
 
   it('启动前检查：视频没打开、转写没配置、媒体文件不在', async () => {

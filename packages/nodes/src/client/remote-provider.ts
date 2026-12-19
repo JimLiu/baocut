@@ -192,6 +192,8 @@ export class RemoteNodeProvider implements TranscribeProvider {
         language: run.options.language,
         diarize: run.options.diarize,
         ...(run.options.hint ? { hint: run.options.hint } : {}),
+        // 缺省的写法不过线：不认识 `style` 的旧节点照样收。
+        ...(run.options.style === 'clean' ? { style: run.options.style } : {}),
         timescale: run.options.timescale,
       },
     };

@@ -2,7 +2,7 @@ import type { Id } from './domain.ts';
 import type { CompositionBakeInfo, CompositionBakeJob, CompositionBakeTarget } from './code-bundle.ts';
 import type { ExportJobInfo, ExportValidation } from './exports.ts';
 import type { JobLibraryUse } from './library.ts';
-import type { ImageFormat, ImageInputMediaType, ImageInputMode, MusicMode, MusicPlanning, SpeechFormat, TextEffort, VoiceMode } from './models.ts';
+import type { ImageFormat, ImageInputMediaType, ImageInputMode, MusicMode, MusicPlanning, SpeechFormat, TextEffort, TranscriptStyle, VoiceMode } from './models.ts';
 import type { SpaceEntryInput } from './pipelines.ts';
 import type { JobGrantUse } from './grants.ts';
 import type { RecordingResult } from './recordings.ts';
@@ -475,9 +475,9 @@ export interface JobRecord {
   bakes?: CompositionBakeTarget[];
   /**
    * 视频的转写（`models.transcribe` 与流程提交的，`kind: 'transcribe'`）提交时定下的语言与说话人区分：`language` 是规范化后的请求，
-   * `diarize` 是生效的值（请求没给时按模型定下的）。远端与只给文件的转写、之前的记录没有。
+   * `diarize` 是生效的值（请求没给时按模型定下的）；`style` 只在写法是 `clean` 时有。远端与只给文件的转写、之前的记录没有。
    */
-  transcribe?: { language: LanguageRequest; diarize: boolean; replace?: TranscriptReplace };
+  transcribe?: { language: LanguageRequest; diarize: boolean; style?: 'clean'; replace?: TranscriptReplace };
   /** 用到的用户库条目（提交时冻结的版本与摘要），以及术语表有没有进入识别提示（架构设计 §5.9）。 */
   library?: JobLibraryUse;
   /** 外发调用用到的授权与预算：哪条授权（哪一代）、预留与结算（架构设计 §12.5、§7.8）。本机与节点任务没有。 */
@@ -646,6 +646,11 @@ export interface TranscribeRequest {
    * 给 `true` 而模型不能区分时照常转写，结果带 `diarization-unavailable` 警告。
    */
   diarize?: boolean;
+  /**
+   * 写法（`TranscriptStyle`），不给时 `verbatim`。`clean` 去掉口癖与说错重来，只有模型能写时可用（`TranscribeModelInfo.styles`），
+   * 否则提交时以 `invalid-request` 拒绝。
+   */
+  style?: TranscriptStyle;
   /**
    * 识别用术语表（架构设计 §5.9）：规范写法接在 `hint` 之后作为提示（合计仍 ≤ 1200 字符，放不下的舍去）。模型不接受提示时
    * 忽略术语表，在 `JobRecord.library.glossaryHint` 里说明。提交时冻结条目的版本与摘要。

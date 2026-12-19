@@ -47,4 +47,5 @@ export const fr: ToolRunsMessages = {
   carryDub: (language, kept, stale) => `Doublage en ${language} · conservées : ${kept} · obsolètes : ${stale}`,
   nothingToCarry: 'Cette vidéo n’avait ni traductions, ni pins de sous-titres, ni doublages à reporter',
   refreshHint: 'Retraduisez les phrases obsolètes avec « Actualiser les traductions obsolètes »',
+  cleanTranscript: "Tics de langage et débuts de phrase repris retirés ; « Trouver des coupes » n’en trouvera pas dans cette transcription",
 };

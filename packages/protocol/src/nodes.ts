@@ -76,6 +76,8 @@ export interface NodeTranscribeOptions {
   diarize: boolean;
   /** 术语与上下文，≤ 1200 字符。 */
   hint?: string;
+  /** 写法，不给时 `verbatim`；`clean` 只有学过这种写法的模型收（Model Worker 协议规范 §2.5.1）。 */
+  style?: 'verbatim' | 'clean';
   /** 输出的 tick 单位，默认 1_000_000。 */
   timescale: number;
 }

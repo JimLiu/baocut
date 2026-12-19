@@ -275,7 +275,7 @@ describe('Space 视频条目的转录动作（产品设计 §4.4）', () => {
     expect(failedTranscribeJob('vid_1', [child])?.jobId).toBe('child');
     expect(failedTranscribeJob('vid_1', [parent, job({ jobId: 'ok', state: 'completed', updatedAt: '2026-10-04T00:00:00Z' })])).toBeNull();
     expect(failedTranscribeJob(null, [parent])).toBeNull();
-    expect(retryParamsOf(parent)).toEqual({ provider: 'openai', model: 'gpt-4o-transcribe', language: 'en', diarize: true });
+    expect(retryParamsOf(parent)).toEqual({ provider: 'openai', model: 'gpt-4o-transcribe', language: 'en', diarize: true, clean: false });
     // 流程父任务记录上的 Provider 与模型不是转写用的：参数里没写时不拿它们兜底。
     expect(
       retryParamsOf(job({ kind: 'pipeline', pipeline: { name: 'transcribe', params: {} } as unknown as JobRecord['pipeline'] })),
@@ -284,7 +284,12 @@ describe('Space 视频条目的转录动作（产品设计 §4.4）', () => {
       model: null,
       language: null,
       diarize: null,
+      clean: false,
     });
-    expect(retryParamsOf(child)).toEqual({ provider: 'local', model: 'whisper', language: null, diarize: null });
+    // 失败那次开着「去掉口癖」：重试时照样开着
+    expect(
+      retryParamsOf(job({ kind: 'pipeline', pipeline: { name: 'transcribe', params: { style: 'clean' } } as unknown as JobRecord['pipeline'] })).clean,
+    ).toBe(true);
+    expect(retryParamsOf(child)).toEqual({ provider: 'local', model: 'whisper', language: null, diarize: null, clean: false });
   });
 });

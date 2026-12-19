@@ -299,6 +299,7 @@ export class LocalProviderSource implements ProviderSource {
       acceptsHint: !selfSegmenting && !audioCpp && !hintless,
       speakers: selfSegmenting ? 'native' : packInstalled ? 'pack' : 'none',
       ...(!selfSegmenting && def?.diarization ? { diarizationPack: def.diarization } : {}),
+      ...(def?.transcriptStyles ? { styles: [...def.transcriptStyles] } : {}),
       cost: 'free-local',
       available: usable,
       ...(reason ? { unavailableReason: reason, ...backendReasonOf(status) } : {}),

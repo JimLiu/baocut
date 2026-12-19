@@ -8,6 +8,7 @@ import type {
   SpeechKnobRange,
   SpeechReadings,
   SpeechVoiceDescription,
+  TranscriptStyle,
   VoiceMode,
 } from '@baocut/protocol';
 import { ModelsBundleRegistry as M } from '@baocut/protocol/messages/models/bundle-registry.ts';
@@ -137,6 +138,11 @@ export interface BundleDefinition {
    * （`segmentation` 与 `speaker`），转写要说话人时识别完成后区分。没装时不带，要说话人只报 `diarization-unavailable`。
    */
   diarization?: string;
+  /**
+   * 识别模型包能写的写法（Model Worker 协议规范 §2.5.1 的 `style`）；不给时只有 `verbatim`。Haas-ja v1.5 学过 `clean`
+   * （模型的 `intended` 写法）。
+   */
+  transcriptStyles?: TranscriptStyle[];
 }
 
 /**
@@ -678,6 +684,8 @@ const HAAS_JA_V1_5: BundleDefinition = {
     vad: SILERO_VAD,
     aligner: QWEN3_FORCED_ALIGNER,
   },
+  // 模型的 `intended` 写法：去掉口癖与说错重来（Worker 按 GGUF 的 `haas.modes.tags` 核对）。
+  transcriptStyles: ['verbatim', 'clean'],
   license: {
     name: 'Apache-2.0',
     url: 'https://huggingface.co/third-intelligence/Haas-ja-v1.5',

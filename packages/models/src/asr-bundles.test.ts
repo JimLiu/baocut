@@ -380,7 +380,7 @@ describe('可选组件', () => {
     );
   });
 
-  it('Haas 不收识别提示，只认日语；装上对齐器后报告原生词时间', async () => {
+  it('Haas 不收识别提示，只认日语，能写 clean；装上对齐器后报告原生词时间', async () => {
     const haas = BUNDLES.find((b) => b.bundleId === 'haas-ja-v1.5@mlx')!;
     const catalog = new ModelCatalog({ root, bundles: [haas], ...mac, threads: 2 });
     const model = async () => {
@@ -389,6 +389,9 @@ describe('可选组件', () => {
     };
     await install(haas, 'required');
     expect(await model()).toMatchObject({ available: true, acceptsHint: false, languages: ['ja'], wordTimestamps: 'none', speakers: 'none' });
+    expect((await model()).styles).toEqual(['verbatim', 'clean']);
+    // 别的识别模型包只照说的写：不登记写法
+    expect(BUNDLES.filter((b) => b.transcriptStyles).map((b) => b.bundleId)).toEqual(['haas-ja-v1.5@mlx', 'haas-ja-v1.5@candle']);
     await install(haas, 'all');
     expect(await model()).toMatchObject({ acceptsHint: false, wordTimestamps: 'native' });
   });

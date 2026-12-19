@@ -180,4 +180,5 @@ export const ru: AiToolsMessages = {
   stateStale: (count) => `Устарело: ${count}`,
   stateLast: (when) => `Последний · ${when}`,
   soundtrackAdded: (name, summary) => `«${name}» добавлен на музыкальную дорожку · ${summary}`,
+  retranscribeClean: "Убрать слова-паразиты и оборванные начала фраз",
 };

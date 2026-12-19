@@ -178,4 +178,5 @@ export const de: AiToolsMessages = {
   stateStale: (count) => `${count} veraltet`,
   stateLast: (when) => `Zuletzt · ${when}`,
   soundtrackAdded: (name, summary) => `„${name}“ auf die Musikspur gelegt · ${summary}`,
+  retranscribeClean: "Füllwörter und abgebrochene Satzanfänge weglassen",
 };

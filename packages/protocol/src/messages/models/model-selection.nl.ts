@@ -11,6 +11,7 @@ export const nl: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `Geen aanbieder biedt dit model aan: ${p.model}`,
   ambiguousModel: (p: { model: string }) => `Meerdere aanbieders hebben model ${p.model}; geef ook provider op`,
   languageUnsupported: (p: { modelId: string; language: string }) => `Model ${p.modelId} ondersteunt niet de taal ${p.language}`,
+  styleUnsupported: (p: { modelId: string }) => `Model ${p.modelId} kan geen stopwoorden weglaten (style: clean)`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} heeft dit model niet: ${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `Het standaardmodel ${p.modelId} staat niet meer bij de modellen van ${p.provider}`,
   missingCredential: (p: { name: string }) => `${p.name} heeft nog geen API-sleutel. Voer de sleutel in bij Instellingen.`,

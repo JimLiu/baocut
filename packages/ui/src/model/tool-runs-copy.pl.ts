@@ -71,4 +71,5 @@ export const pl: ToolRunsMessages = {
   carryDub: (language, kept, stale) => `Dubbing (${language}) · zachowane: ${kept} · nieaktualne: ${stale}`,
   nothingToCarry: 'To wideo nie miało tłumaczeń, pinów napisów ani dubbingu do przeniesienia',
   refreshHint: 'Nieaktualne zdania przetłumacz ponownie przez „Odśwież nieaktualne tłumaczenia”',
+  cleanTranscript: "Pominięto wypełniacze i urwane początki zdań; „Znajdź cięcia” nie znajdzie wypełniaczy w tej transkrypcji",
 };

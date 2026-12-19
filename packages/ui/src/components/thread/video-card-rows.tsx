@@ -15,6 +15,7 @@ import { VIDEO_CARD_COPY } from '../../copy.ts';
 import { exportTimeLeft } from '../../model/export-job.ts';
 import { isLinkImport, linkLanded, linkMeta } from '../../model/link-import.ts';
 import { jobLive } from '../../model/task-list.ts';
+import { cleanWord } from '../../model/transcribe-speakers.ts';
 import {
   asrLine,
   asrModelName,
@@ -133,7 +134,7 @@ export function useJobsForPlacement(): readonly JobRecord[] {
 
 const progress = style({ width: 'full' });
 
-/** 转录那一行的字（`asrLine`）：模型名从能力视图与模型包取，「自动检测」「识别说话人」与转录工具页同一套用词。 */
+/** 转录那一行的字（`asrLine`）：模型名从能力视图与模型包取，「自动检测」「识别说话人」「去掉口癖」与转录工具页同一套用词。 */
 function useAsrText(): (row: JobRowView) => string | null {
   const view = useModels((s) => s.capabilities);
   const bundles = useModels((s) => s.bundles);
@@ -142,6 +143,7 @@ function useAsrText(): (row: JobRowView) => string | null {
       ? asrLine(row.asr, asrModelName(view, bundles, row.asr.providerId, row.asr.modelId), {
           auto: TRANSCRIBE_TOOL_COPY.autoDetect,
           speakers: TRANSCRIBE_TOOL_COPY.speakers,
+          clean: cleanWord(),
         })
       : null;
 }

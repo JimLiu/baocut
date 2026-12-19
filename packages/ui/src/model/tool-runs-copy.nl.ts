@@ -71,4 +71,5 @@ export const nl: ToolRunsMessages = {
   carryDub: (language: string, kept: number, stale: number) => `Nasynchronisatie in ${language} · behouden: ${kept} · verouderd: ${stale}`,
   nothingToCarry: 'Deze video had geen vertalingen, ondertitel-pins of nasynchronisaties om mee te nemen',
   refreshHint: 'Vertaal verouderde zinnen opnieuw met ‘Verouderde vertalingen bijwerken’',
+  cleanTranscript: "Stopwoorden en opnieuw begonnen halve zinnen weggelaten; ‘Knipsuggesties zoeken’ vindt in dit transcript geen stopwoorden",
 };

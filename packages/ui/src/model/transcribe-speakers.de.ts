@@ -13,4 +13,8 @@ export const de: TranscribeSpeakersMessages = {
   summaryOff: "Sprecher nicht erkennen",
 
   downloading: (pack: string, pct: number | null) => `Wird heruntergeladen: „${pack}“${pct === null ? "…" : ` · ${pct}%`}`,
+  cleanLabel: "Füllwörter weglassen",
+  cleanOnNote: "Das Transkript gibt wieder, was gemeint war: Füllwörter wie „äh“ oder „halt“ und abgebrochene Satzanfänge werden weggelassen, die Untertitel lesen sich sauberer. „Schnitte finden“ findet diese Stellen dann nicht mehr; schalten Sie die Option aus, wenn Sie sie schneiden möchten.",
+  cleanOffNote: "Wörtlich wie gesprochen: Füllwörter und Neuansätze bleiben stehen, damit „Schnitte finden“ sie aufspüren kann. Brauchen Sie nur Untertitel, schalten Sie die Option ein, um ein saubereres Transkript zu erhalten.",
+  cleanSummary: "Füllwörter weglassen",
 };

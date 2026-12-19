@@ -11,6 +11,7 @@ export const fr: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `Aucun fournisseur ne propose ce modèle : ${p.model}`,
   ambiguousModel: (p: { model: string }) => `Plusieurs fournisseurs proposent le modèle ${p.model} ; indiquez aussi provider`,
   languageUnsupported: (p: { modelId: string; language: string }) => `Le modèle ${p.modelId} ne prend pas en charge la langue ${p.language}`,
+  styleUnsupported: (p: { modelId: string }) => `Le modèle ${p.modelId} ne peut pas retirer les tics de langage (style: clean)`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} n’a pas ce modèle : ${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `Le modèle par défaut ${p.modelId} ne fait plus partie des modèles de ${p.provider}`,
   missingCredential: (p: { name: string }) => `${p.name} n’a pas encore de clé API. Saisissez-la dans Réglages.`,

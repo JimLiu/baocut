@@ -139,6 +139,17 @@ describe('RemoteNodeProvider', () => {
   /** 节点上这个客户端的任务都已删除。 */
   const nodeJobsGone = (node: TestNode) => node.service.jobs.counts().running + node.service.jobs.counts().queued === 0;
 
+  it('写法过线：clean 交给节点上的 Worker；节点的模型写不了时任务在节点上失败', async () => {
+    const { provider, run } = await setup();
+    const r = await run(undefined, {
+      options: { language: { mode: 'prefer', tag: null }, diarize: false, style: 'clean', timescale: 1_000_000 },
+    });
+    const failure = await failureOf(provider.transcribe(r, recorder().sink, new AbortController().signal));
+    expect(failure.kind).toBe('remote-failed');
+    expect(failure.details).toMatchObject({ code: 'MODEL_LOAD_FAILED' });
+    expect(JSON.stringify(failure.details)).toContain('unsupported-style');
+  });
+
   it('完成：结果在 staging 里且核对过，阶段与进度转给 sink，节点上的任务已删除', async () => {
     const { node, provider, run, token } = await setup();
     const r = await run();

@@ -339,6 +339,7 @@ describe('提交参数', () => {
     expect(transcribeParams({ entryId: 'e' }, { language: 'zh' }, 'ast_2')).toEqual({ target: { entryId: 'e' }, assetId: 'ast_2', language: 'zh' });
     expect(transcribeParams({ entryId: 'e' }, { diarize: false })).toEqual({ target: { entryId: 'e' }, diarize: false });
     expect(transcribeParams({ entryId: 'e' }, { diarize: true })).toEqual({ target: { entryId: 'e' }, diarize: true });
+    expect(transcribeParams({ entryId: 'e' }, { style: 'clean' })).toEqual({ target: { entryId: 'e' }, style: 'clean' });
     // 重新转录的落点（产品设计 §5.11）：新建视频带名字；取代带译文结转，确认过改过的文稿时带 acceptEdited。
     expect(transcribeParams({ entryId: 'e' }, {}, null, { destination: 'new-video', name: ' 片花 · 重新转录 ' })).toEqual({
       target: { entryId: 'e' },
@@ -482,6 +483,10 @@ describe('提交参数', () => {
       summary: { file: '/v/访谈.mp4', files: ['/out/访谈.txt', '/out/访谈.srt'], transcribeJobId: 'j', language: 'zh', providerId: 'local', modelId: 'whisper' },
     });
     expect(resultLines(done, null, null)).toEqual(['文稿与字幕保存到保存位置：访谈.txt、访谈.srt', '文稿语言：中文（whisper）']);
+    // 「去掉口癖」：只给文件的转录也收写法，回执写明
+    expect(transcribeFileParams('/v/访谈.mp4', { ...asr, style: 'clean' })).toMatchObject({ style: 'clean' });
+    const clean = job({ ...done, pipeline: { ...done.pipeline!, params: { file: '/v/访谈.mp4', style: 'clean' } } });
+    expect(resultLines(clean, null, null).at(-1)).toBe('去掉了口癖和说错重来的半句；这份文稿剪口播时找不到口癖');
   });
 });
 
@@ -524,6 +529,12 @@ describe('结果页', () => {
     expect(speakers(true, 0)).toHaveLength(2);
     expect(speakers(true, null)).toHaveLength(2);
     expect(speakers(false, 2)).toHaveLength(2);
+    const clean = resultLines(
+      job({ state: 'completed', params: { target: { entryId: 'e' }, diarize: true, style: 'clean' }, summary: { videoId: 'v', language: 'ja', speakerCount: 2 } }),
+      null,
+      '片花',
+    );
+    expect(clean.slice(2)).toEqual(['区分出 2 位说话人，字幕与文稿都标上了名字', '去掉了口癖和说错重来的半句；这份文稿剪口播时找不到口癖']);
   });
 
   it('重新转录：新建视频说原视频没动；取代说可以撤销、逐语言写结转，有过期的提示去刷新', () => {

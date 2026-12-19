@@ -520,6 +520,7 @@ export class ModelApiService implements ManagedService {
             ...(options.language ? { language: options.language } : {}),
             ...(options.hint ? { hint: options.hint } : {}),
             ...(options.diarize ? { diarize: true } : {}),
+            ...(options.style ? { style: options.style } : {}),
           },
           submitter,
           grant,

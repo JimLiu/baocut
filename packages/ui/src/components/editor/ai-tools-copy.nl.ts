@@ -178,4 +178,5 @@ export const nl: AiToolsMessages = {
   stateStale: (count) => `${count} verouderd`,
   stateLast: (when) => `Laatst · ${when}`,
   soundtrackAdded: (name, summary) => `‘${name}’ op het muziekspoor gezet · ${summary}`,
+  retranscribeClean: "Stopwoorden en opnieuw begonnen halve zinnen weglaten",
 };

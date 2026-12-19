@@ -517,6 +517,13 @@ export interface ModelPrice {
  */
 export type ModelCost = 'free-local' | 'estimate' | 'unknown' | 'subscription';
 
+/**
+ * 转写的写法（架构设计 §6.6）：`verbatim` 照说的写，口癖、说错重来都留着（剪口播靠它们定位）；`clean` 写说话人想说的话，
+ * 去掉口癖与说错重来。只有模型自己学过 `clean` 才能用（`TranscribeModelInfo.styles`）。
+ */
+export type TranscriptStyle = 'verbatim' | 'clean';
+export const TRANSCRIPT_STYLES: readonly TranscriptStyle[] = ['verbatim', 'clean'];
+
 /** `transcribe` 的模型描述。 */
 export interface TranscribeModelInfo extends ModelInfoBase {
   /** 单次请求的输入大小上限（字节）；null 为不限。超过时适配器切片提交。 */
@@ -539,6 +546,8 @@ export interface TranscribeModelInfo extends ModelInfoBase {
    * 界面据此知道装上它就能区分（`speakers` 只说此刻能不能）。自己区分的（MOSS）与在线模型不给。
    */
   diarizationPack?: string;
+  /** 能写的写法（`TranscriptStyle`）；没有这一项时只有 `verbatim`。目前只有 Haas-ja v1.5 还能写 `clean`。 */
+  styles?: TranscriptStyle[];
   cost: ModelCost;
 }
 

@@ -234,6 +234,14 @@ test('演示响应：状态码与错误体照 OpenAI 的形状', () => {
   assert.deepEqual(diarized.body.json.segments.map((s) => [s.type, s.speaker]),
     [['transcript.text.segment', 'A'], ['transcript.text.segment', 'B'], ['transcript.text.segment', 'A']]);
   assert.equal(diarized.body.json.words, undefined);
+  // style（BaoCut 的扩展字段）：clean 只给能写的模型（Haas-ja v1.5），别的 400；不认识的值 UNSUPPORTED_PARAMETER
+  const style = asr.params.find((p) => p.name === 'style');
+  assert.ok(style && style.ext && style.more);
+  assert.equal(A.demoResponse(asr, {...A.initialValues(asr, ctx), style: 'clean'}, ctx).status, 400);
+  assert.equal(A.demoResponse(asr, {...A.initialValues(asr, ctx), style: 'verbatim'}, ctx).status, 200);
+  assert.equal(A.demoResponse(asr, {...A.initialValues(asr, ctx), style: 'tidy'}, ctx).body.json.error.code, 'UNSUPPORTED_PARAMETER');
+  const hctx = A.ctxOf([...MODELS, {id: 'haas-ja-v1.5', name: 'Haas-ja v1.5', clean: true}], on(['haas-ja-v1.5']), {asr: 'haas-ja-v1.5'}, {});
+  assert.equal(A.demoResponse(asr, {...A.initialValues(asr, hctx), model: 'haas-ja-v1.5', style: 'clean'}, hctx).status, 200);
   const qctx = ctxWith(['whisper-large-v3']);
   const qv = {...A.initialValues(asr, qctx), model: 'whisper-large-v3', response_format: 'diarized_json'};
   const refused = A.demoResponse(asr, qv, qctx);

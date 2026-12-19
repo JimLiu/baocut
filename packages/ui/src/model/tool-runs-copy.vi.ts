@@ -27,4 +27,5 @@ carryPins: (reanchored, orphaned) => `Pin phụ đề · gắn lại: ${reanchor
 carryDub: (language, kept, stale) => `Lồng tiếng ${language} · giữ: ${kept} · cũ: ${stale}`,
 nothingToCarry: 'Video này không có bản dịch, pin phụ đề hay lồng tiếng cần chuyển sang',
 refreshHint: 'Dịch lại các câu cũ bằng “Cập nhật bản dịch cũ”',
+  cleanTranscript: "Đã bỏ từ đệm và nửa câu nói lại; “Tìm chỗ cắt” sẽ không tìm thấy từ đệm trong bản chép lời này",
 };

@@ -13,4 +13,8 @@ export const nl: TranscribeSpeakersMessages = {
   summaryOff: "Sprekers niet identificeren",
 
   downloading: (pack: string, pct: number | null) => `Downloaden: ‘${pack}’${pct === null ? "…" : ` · ${pct}%`}`,
+  cleanLabel: "Stopwoorden weglaten",
+  cleanOnNote: "Het transcript geeft weer wat de spreker bedoelde: stopwoorden als ‘eh’ en ‘zeg maar’ en opnieuw begonnen halve zinnen worden weggelaten, zodat ondertitels netter lezen. ‘Knipsuggesties zoeken’ vindt ze dan niet meer; zet dit uit als je ze wilt knippen.",
+  cleanOffNote: "Letterlijk zoals gesproken: stopwoorden en herstarts blijven staan, zodat ‘Knipsuggesties zoeken’ ze kan vinden. Heb je alleen ondertitels nodig, zet dit dan aan voor een netter transcript.",
+  cleanSummary: "Stopwoorden weglaten",
 };

@@ -345,6 +345,7 @@ export class NodeJobs {
           range: expected.range,
           diarize: options.diarize,
           hint: options.hint ?? null,
+          ...(options.style ? { style: options.style } : {}),
           timescale: options.timescale,
           resultFile: path.join(entry.dir, RESULT_FILE),
         },

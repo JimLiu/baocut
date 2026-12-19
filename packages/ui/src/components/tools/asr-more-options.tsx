@@ -6,12 +6,14 @@ import type { ModelBundleStatus, TranscribeModelInfo } from '@baocut/protocol';
 import { inlineInstallMode } from '../../model/models-install.ts';
 import { fmtSize } from '../../model/task-facts.ts';
 import {
+  cleanCopy,
   speakerCopy,
   speakerGateLine,
   speakerPackFacts,
   speakerPackId,
   speakerPackInstalled,
   speakerSwitch,
+  type CleanSwitch,
   type SpeakerPackFacts,
   type SpeakerSwitch,
 } from '../../model/transcribe-speakers.ts';
@@ -21,9 +23,9 @@ import { detail } from './tool-parts.tsx';
 import { TRANSCRIBE_TOOL_COPY } from './tools-copy.ts';
 
 /*
- * 语音模型下面的「更多选项」：识别说话人（设计稿 tool-transcribe.jsx `AsrMoreOptions`、tools.css `.asrmore`）。转录工具页与
- * 重新转录共用。默认收起，标题带当前状态，收起时也看得见为什么开始不了。拨开了又没装「说话人区分」时就地给下载（走模型页
- * 同一个安装对话框），下完就开着。
+ * 语音模型下面的「更多选项」：识别说话人；模型能写 `clean` 时还有「去掉口癖」（设计稿 tool-transcribe.jsx `AsrMoreOptions`、
+ * tools.css `.asrmore`）。转录工具页与重新转录共用。默认收起，标题带当前状态，收起时也看得见为什么开始不了。拨开了又没装
+ * 「说话人区分」时就地给下载（走模型页同一个安装对话框），下完就开着。只给文件的转录不收说话人：那时只有「去掉口癖」。
  */
 
 const subtitle = style({ marginStart: 8, font: 'ui-sm', fontWeight: 'normal', color: 'gray-600' });
@@ -65,11 +67,33 @@ export function useSpeakerState(info: TranscribeModelInfo | null | undefined, pi
   };
 }
 
-export function AsrMoreOptions({ state, name, onPick }: { state: SpeakerState; name: string; onPick: (on: boolean) => void }) {
-  const { s, pack, facts } = state;
+export interface CleanOption {
+  s: CleanSwitch;
+  onPick: (on: boolean) => void;
+}
+
+/** `state` 为 null 时不给「识别说话人」；`clean` 不给或模型写不了时不给「去掉口癖」；两样都没有时整块不出现。 */
+export function AsrMoreOptions({
+  state,
+  name,
+  onPick,
+  clean,
+}: {
+  state: SpeakerState | null;
+  name: string;
+  onPick: (on: boolean) => void;
+  clean?: CleanOption | null;
+}) {
   // 打开对话框时定下下载还是补齐，下载中不换计划。
   const [installing, setInstalling] = useState<'install' | 'complete' | null>(null);
-  const copy = speakerCopy(s, name, facts);
+  const cleanShown = clean?.s.show ? clean : null;
+  if (!state && !cleanShown) return null;
+  const s = state?.s ?? null;
+  const pack = state?.pack ?? null;
+  const facts = state?.facts ?? null;
+  const copy = s && facts ? speakerCopy(s, name, facts) : null;
+  const clCopy = cleanShown ? cleanCopy(cleanShown.s) : null;
+  const summary = [copy?.summary, clCopy?.summary].filter(Boolean).join(' · ');
   const install = pack?.install;
   const running = !!install && install.state !== 'paused';
   const pct = running
@@ -82,15 +106,19 @@ export function AsrMoreOptions({ state, name, onPick }: { state: SpeakerState; n
       <Disclosure isQuiet size="S">
         <DisclosureTitle>
           {TRANSCRIBE_TOOL_COPY.more}
-          <span className={subtitle}>{copy.summary}</span>
+          {summary ? <span className={subtitle}>{summary}</span> : null}
         </DisclosureTitle>
         <DisclosurePanel>
           <div className={body}>
-            <Switch size="S" isSelected={s.on} isDisabled={s.locked} onChange={onPick}>
-              {TRANSCRIBE_TOOL_COPY.speakers}
-            </Switch>
-            <span className={detail}>{copy.note}</span>
-            {s.missing ? (
+            {s && copy ? (
+              <>
+                <Switch size="S" isSelected={s.on} isDisabled={s.locked} onChange={onPick}>
+                  {TRANSCRIBE_TOOL_COPY.speakers}
+                </Switch>
+                <span className={detail}>{copy.note}</span>
+              </>
+            ) : null}
+            {s?.missing && facts ? (
               <div className={gate} role={running ? 'status' : undefined}>
                 <span className={gateText}>{speakerGateLine(facts, pct)}</span>
                 {running ? (
@@ -101,7 +129,7 @@ export function AsrMoreOptions({ state, name, onPick }: { state: SpeakerState; n
                     isIndeterminate={pct === null}
                     value={pct ?? undefined}
                   />
-                ) : pack ? (
+                ) : pack && state ? (
                   <Button variant="secondary" size="S" onPress={() => setInstalling(state.mode)}>
                     <Download />
                     {install?.state === 'paused' ? TRANSCRIBE_TOOL_COPY.resumePack : TRANSCRIBE_TOOL_COPY.downloadPack}
@@ -109,10 +137,18 @@ export function AsrMoreOptions({ state, name, onPick }: { state: SpeakerState; n
                 ) : null}
               </div>
             ) : null}
+            {cleanShown && clCopy ? (
+              <>
+                <Switch size="S" isSelected={cleanShown.s.on} onChange={cleanShown.onPick}>
+                  {clCopy.label}
+                </Switch>
+                <span className={detail}>{clCopy.note}</span>
+              </>
+            ) : null}
           </div>
         </DisclosurePanel>
       </Disclosure>
-      {installing && pack ? (
+      {installing && pack && facts ? (
         <InstallDialog
           bundleId={pack.bundleId}
           name={facts.name}
