@@ -947,6 +947,8 @@ describe('JobManager（假 Model Worker）', () => {
     const result = `sha256:${'a'.repeat(64)}`;
     const output = `sha256:${'b'.repeat(64)}`;
     const inSpec = `sha256:${'c'.repeat(64)}`;
+    const exported = `sha256:${'d'.repeat(64)}`;
+    const snapshot = `sha256:${'e'.repeat(64)}`;
     const base = {
       kind: 'transcribe',
       phase: 'transcribing',
@@ -981,11 +983,23 @@ describe('JobManager（假 Model Worker）', () => {
             workerVersion: null,
           },
           { record: { ...base, jobId: 'job_failed', state: 'failed', result: null }, spec: { ...spec, reference: inSpec }, workerVersion: null },
+          // 导出：成片在交付目录里，结果里的 `artifactId` 不留产物库里的副本（旧版本写进去的随清扫释放）；规格里的冻结快照照样算。
+          {
+            record: {
+              ...base,
+              kind: 'export',
+              jobId: 'job_export',
+              state: 'completed',
+              result: { documentId: null, artifactId: exported, outputs: [{ artifactId: exported, path: '/p/exports/a.mp4' }] },
+            },
+            spec: { task: 'export', snapshotArtifactId: snapshot },
+            workerVersion: null,
+          },
         ],
       }),
     );
     await start();
-    expect([...manager.referencedArtifactIds()].sort()).toEqual([result, output, inSpec]);
+    expect([...manager.referencedArtifactIds()].sort()).toEqual([result, output, inSpec, snapshot].sort());
   });
 
   it('停止：在途任务标为中断，Worker 进程退出', async () => {

@@ -724,12 +724,15 @@ export class JobManager {
   /**
    * 账本里全部任务（任何状态，含流程的步骤）引用的产物：公开记录（结果、输出、步骤的产出、应用）、冻结的规格与执行参数、
    * 还没清掉的发布意图里出现的每个 `sha256:<hex>`。按文本找，宁多勿少：多留一个文件无害，少留一个就是丢了结果。
+   * 导出的结果除外（§7.3）：成片发布到交付目录，那里的文件是唯一要留的一份，`artifactId` 只是它的摘要；旧版本还写进产物库的
+   * 成片副本因此不再被账本留住，下一轮清扫释放。冻结快照在规格里，照样保留。
    */
   referencedArtifactIds(): Set<string> {
     const ids = new Set<string>();
     for (const entry of this.#entries.values()) {
+      const record = entry.record.kind === 'export' && entry.record.result ? { ...entry.record, result: null } : entry.record;
       collectArtifactIds(
-        { record: entry.record, spec: entry.spec, publishing: entry.publishing ?? null, input: entry.input, videoPlace: entry.videoPlace ?? null },
+        { record, spec: entry.spec, publishing: entry.publishing ?? null, input: entry.input, videoPlace: entry.videoPlace ?? null },
         ids,
       );
     }

@@ -119,6 +119,7 @@ export {
   artifactIdOf,
   collectArtifactIds,
   locateArtifact,
+  publishedOutputFile,
   type ArtifactExtension,
   type ArtifactSweepResult,
 } from './artifact-store.ts';

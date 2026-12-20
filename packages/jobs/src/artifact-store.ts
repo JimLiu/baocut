@@ -293,3 +293,21 @@ export async function locateArtifact(
   }
   return hash.digest('hex') === match[1] ? file : null;
 }
+
+/**
+ * 不在产物库里的输出（导出的成片、文件转码与从链接下载的文件）在用户目录里的文件：账本里某个任务的输出登记着这个
+ * `artifactId` 与绝对路径，文件还在、大小与登记的一致。只核大小，不算摘要（打开播放用；要内容可信时用 `locateArtifact`）。
+ */
+export async function publishedOutputFile(
+  jobs: ReadonlyArray<{ result?: { outputs?: ReadonlyArray<{ artifactId: string; path?: string | null; byteLength?: number }> } | null }>,
+  artifactId: string,
+): Promise<string | null> {
+  for (const job of jobs) {
+    for (const output of job.result?.outputs ?? []) {
+      if (output.artifactId !== artifactId || typeof output.path !== 'string' || !path.isAbsolute(output.path)) continue;
+      const stat = await fs.stat(output.path).catch(() => null);
+      if (stat?.isFile() && (output.byteLength === undefined || stat.size === output.byteLength)) return output.path;
+    }
+  }
+  return null;
+}

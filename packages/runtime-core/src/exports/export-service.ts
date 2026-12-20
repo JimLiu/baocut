@@ -43,7 +43,6 @@ import {
   canonicalJson,
   sha256Hex,
   videoExportDemand,
-  type ArtifactExtension,
   type JobManager,
   type TaskResources,
   type TaskRun,
@@ -1426,18 +1425,18 @@ export class ExportService {
     const outputs: GeneratedOutput[] = [];
     for (const item of staged) {
       try {
-        const artifact = await this.#jobs.artifacts.putFile(item.file, item.format as ArtifactExtension, {
-          beforeCopy: (bytes) => checkExportSpace(this.#jobs.artifacts.dir, bytes, 'artifact'),
-        });
+        // 成片不进产物库（§7.3）：交付目录里的文件是唯一的一份，`artifactId` 只是它的内容摘要，按发布路径找（`locateArtifact`）。
+        const artifactId = await sha256OfFile(item.file);
+        const { size } = await fs.stat(item.file);
         // staging 与目标同卷，直接挂到最终名字；不在目标盘再复制一次成片。
         const final = await publishInPlace(item.file, dir, item.fileName, {
           overwrite: request.destination?.overwrite === true,
           fixed: request.destination?.fileName !== undefined,
         });
         outputs.push({
-          artifactId: artifact.artifactId,
+          artifactId,
           mediaType: MEDIA_TYPES[item.format] ?? 'application/octet-stream',
-          byteLength: artifact.byteLength,
+          byteLength: size,
           assetId: null,
           media: item.media,
           path: final,

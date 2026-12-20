@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -296,7 +295,13 @@ describe.skipIf(!engine || !ffmpeg)('导出（真实引擎 + ffmpeg）', () => {
     expect(directories).toContain(staging);
     expect(await fs.readdir(destination)).toEqual([path.basename(job.result!.outputs![0]!.path!)]);
     await expect(fs.stat(path.join(home.stagingDir, 'jobs', job.jobId))).rejects.toThrow();
-    expect(await runtime.models.jobs.artifacts.locate(job.result!.outputs![0]!.artifactId)).toBeTruthy();
+    // 成片不进产物库：交付目录里的文件是唯一的一份，产物库里没有副本，也不为副本查产物库所在盘的空间。
+    const output = job.result!.outputs![0]!;
+    expect(await runtime.models.jobs.artifacts.locate(output.artifactId)).toBeNull();
+    expect(await fs.readdir(home.artifactsDir).then((names) => names.filter((n) => !n.endsWith('.json')))).toEqual([]);
+    // 任务页与视频卡的「打开」按发布的文件给句柄。
+    const handle = await client.request('artifacts.openHandle', { artifactId: output.artifactId });
+    expect(handle.size).toBe(output.byteLength);
   });
 
   it('目标盘空间不足时拒绝建任务，说明目标路径和容量，不留临时文件', async () => {
@@ -329,24 +334,18 @@ describe.skipIf(!engine || !ffmpeg)('导出（真实引擎 + ffmpeg）', () => {
     await until(async () => (await fs.readdir(destination)).length === 0);
   });
 
-  it('持久副本需要复制但产物库磁盘不足：明确报告产物库位置，不发布成片且清理 staging', async () => {
+  it('产物库所在的盘已满也照样导出：成片只写交付目录，不在产物库里另留一份', async () => {
     const { videoId } = await speechVideo();
     const destination = await fs.mkdtemp(path.join(project.path, 'baocut-export-space-'));
     exportTestDirectory = destination;
     const stats = await fs.statfs(destination);
     vi.spyOn(fs, 'statfs').mockImplementation(async (file) => ({
-      ...stats, bavail: Math.floor((String(file) === home.artifactsDir ? 1024 ** 3 : 441 * 1024 ** 3) / stats.bsize),
+      ...stats, bavail: Math.floor((String(file) === home.artifactsDir ? 0 : 441 * 1024 ** 3) / stats.bsize),
     }));
-    const copy = fs.copyFile.bind(fs);
-    vi.spyOn(fs, 'copyFile').mockImplementation(async (from, to, flags) => {
-      if (flags === constants.COPYFILE_FICLONE_FORCE) throw Object.assign(new Error('clone unsupported'), { code: 'ENOTSUP' });
-      return copy(from, to, flags);
-    });
-    const { jobId } = await client.request('exports.create', { videoId, destination: { dir: destination }, settings: { kind: 'audio', format: 'wav' } });
-    const job = await finish(jobId);
-    expect(job).toMatchObject({ state: 'failed', error: { code: 'EXPORT_INSUFFICIENT_SPACE', details: { storage: 'artifact', dir: home.artifactsDir } }, result: null });
-    expect(job.error!.message).toContain('持久副本');
-    await until(async () => (await fs.readdir(destination)).length === 0);
+    const job = await exportOnce({ videoId, destination: { dir: destination }, settings: { kind: 'audio', format: 'wav' } });
+    const output = job.result!.outputs![0]!;
+    expect(await fs.readdir(destination)).toEqual([path.basename(output.path!)]);
+    expect(await runtime.models.jobs.artifacts.locate(output.artifactId)).toBeNull();
   });
 
   it('字幕与文稿：时间是时间线时间，剪掉的词不出现，变速后的词时间跟着变（AT-30）', async () => {
@@ -1059,8 +1058,9 @@ describe.skipIf(!engine || !ffmpeg)('导出（真实引擎 + ffmpeg）', () => {
     const again = await client.request('exports.get', { jobId: audio.jobId });
     expect(again.state).toBe('completed');
     expect(again.result!.outputs![0]).toEqual(output);
-    expect(await runtime.models.jobs.artifacts.locate(output.artifactId)).toBeTruthy();
+    expect(await runtime.models.jobs.artifacts.locate(output.artifactId)).toBeNull();
     expect((await fs.stat(output.path!)).isFile()).toBe(true);
+    expect((await client.request('artifacts.openHandle', { artifactId: output.artifactId })).size).toBe(output.byteLength);
     const listed = await client.request('exports.list', { videoId });
     expect(listed.jobs.map((j) => [j.jobId, j.state])).toEqual(
       expect.arrayContaining([

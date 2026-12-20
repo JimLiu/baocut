@@ -19,7 +19,7 @@ import {
   webVideoHref,
 } from '@baocut/protocol';
 import type { Harness, TopicSubscription } from '@baocut/harness';
-import type { ProbeToolResolver } from '@baocut/jobs';
+import { publishedOutputFile, type ProbeToolResolver } from '@baocut/jobs';
 import { compositionPageScript } from '@baocut/code-runtime';
 import { probeFullDiskAccess } from '@baocut/runtime-storage';
 import type { AgentSetup } from './agent-setup.ts';
@@ -723,10 +723,14 @@ export function createHandlers({
         mediaTools: mediaTools ?? DEFAULT_MEDIA_TOOLS,
       }),
       // 产物（转写的原始结果、生成的音频与图片）的短期读取句柄：只读产物库里的文件。
+      // 导出、文件转码、从链接下载这类发布到用户目录的输出不进产物库：按账本里登记的路径打开，文件还在、大小对得上才给
+      // （只核大小：成片常有几 GB，每次打开都算摘要太慢；智能体按 `artifactId` 取文件时走 `locateArtifact`，核内容）。
       'artifacts.openHandle': async (p) => {
         const file = await jobs.artifacts.locate(p.artifactId);
-        if (!file) throw new RpcError('not-found', RcRuntime.outputNotFound());
-        return media.issue(jobs.artifacts.dir, path.basename(file));
+        if (file) return media.issue(jobs.artifacts.dir, path.basename(file));
+        const published = await publishedOutputFile(jobs.list(), p.artifactId);
+        if (!published) throw new RpcError('not-found', RcRuntime.outputNotFound());
+        return media.issue(path.dirname(published), path.basename(published));
       },
       // 随包贴纸（元素面板）：句柄只发给目录里的贴纸；拷进视频是一笔普通编辑。
       'stickers.openHandle': (p) => stickers.openHandle(p, media),
