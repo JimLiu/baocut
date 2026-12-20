@@ -1,8 +1,8 @@
 # Rendered from appcast-aarch64-apple-darwin.json by apps/desktop/tools/homebrew-cask.mjs; the macOS release
 # flow rewrites it with the update feed. Copy it to Casks/baocut.rb in the BaoCut Homebrew tap.
 cask "baocut" do
-  version "3.24.2,115"
-  sha256 "dbca358723dc5ba08720d2e04650263bb82868ae713e42c064111a9e38e90a0b"
+  version "3.24.3,116"
+  sha256 "6c91f0bda017c4d0da223a47698764ad09881c78ebe43d7e99394483a5522199"
 
   url "https://github.com/jimliu/baocut/releases/download/baocut-v#{version.csv.first}-build.#{version.csv.second}/BaoCut-#{version.csv.first}-build.#{version.csv.second}-aarch64-apple-darwin.zip"
   name "BaoCut"

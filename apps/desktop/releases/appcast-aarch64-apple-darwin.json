@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "aarch64-apple-darwin",
   "variant": "cpu",
-  "version": "3.24.2",
-  "build": 115,
-  "date": "2026-12-19",
-  "notes": "Clip speed can now go up to 20× (it was 10×). The inspector's number box accepts values up to 20×, while the slider keeps its 0.25–4× range.\nFixed the preview slowing down or stuttering when a clip plays faster than 16×.\nSpeed out-of-range errors now show the allowed range with clean decimals, such as 0.1×, in all supported languages.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.24.3",
+  "build": 116,
+  "date": "2026-12-20",
+  "notes": "Exports now keep only the delivered file instead of saving a second copy in the artifact store, freeing disk space and avoiding duplicate files. Copies written by earlier versions are released automatically on the next cleanup sweep.\nFixed judder (repeated and skipped frames) when exporting constant-frame-rate videos from containers that round timestamps, such as 30 fps WebM. Same-rate exports now map frames 1:1, and 30→60 fps exports repeat each frame evenly.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "片段变速现在最高支持 20×（原来是 10×）。检查器的数字框可以输入到 20×，滑杆仍保持 0.25–4× 的范围。\n修复了片段速度超过 16× 时预览变慢、卡顿的问题。\n速度超出范围的报错现在会在所有支持的语言里显示规范的取值范围，例如 0.1×。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "导出现在只保留最终交付的文件，不再在产物存储里额外保存副本，避免占用双倍磁盘空间。早期版本留下的副本会在下次清理时自动释放。\n修复了导出时间戳取整容器（例如 30 fps WebM）里的恒定帧率视频时出现卡顿、重复帧或跳帧的问题。同帧率导出现在 1:1 对应源帧，30→60 fps 导出会均匀重复每一帧。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.2-build.115/BaoCut-3.24.2-build.115-aarch64-apple-darwin.zip",
-    "size": 328400408,
-    "sha256": "dbca358723dc5ba08720d2e04650263bb82868ae713e42c064111a9e38e90a0b"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.3-build.116/BaoCut-3.24.3-build.116-aarch64-apple-darwin.zip",
+    "size": 328404295,
+    "sha256": "6c91f0bda017c4d0da223a47698764ad09881c78ebe43d7e99394483a5522199"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.2-build.115/BaoCut-CLI-3.24.2-build.115-aarch64-apple-darwin.zip",
-    "size": 239510094,
-    "sha256": "a68c5d169c3a04bfcbeeb4962f3530c65cedfa5de5d9d829bc1a66bbbae3e237"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.3-build.116/BaoCut-CLI-3.24.3-build.116-aarch64-apple-darwin.zip",
+    "size": 239514767,
+    "sha256": "8e516323303ee1a405580d72e589d83619d8520e704f4b5610a23e5765c3ee4f"
   }
 }
