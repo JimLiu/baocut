@@ -262,6 +262,10 @@ impl LayerMedia for Sources<'_> {
                     .and_then(|item| delivery_size(item, (info.width, info.height), self.canvas))
                     .unwrap_or((info.width, info.height));
                 let mut decoder = VideoDecoder::new(&self.tools, &info.path, origin, width, height);
+                // 恒定帧率的素材先吸附到源帧网格：容器把时间戳取整到毫秒时，同帧率导出也一帧对一帧（issue #168）。
+                if let Some(fps) = self.input.constant_frame_rate(&asset.id, &asset.revision) {
+                    decoder = decoder.with_frame_rate(fps);
+                }
                 match &self.native {
                     Some(_) if info.alpha => self.decode_fallbacks.push(Fallback::decoder(
                         Some(&asset.id),

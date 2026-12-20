@@ -2,7 +2,10 @@
 //!
 //! 每个视频实例一条顺序的解码流：导出的源时刻单调向前，流也只向前读，不逐帧重新定位。帧的时刻来自 `showinfo`
 //! 滤镜（stderr），与 stdout 上的帧一一对应；`-copyts` 保留素材自己的时间戳，减去素材的 PTS 原点就是源时刻。
-//! 取帧的规则与预览的媒体元素一致：取时间戳不晚于目标时刻的最后一帧（目标在第一帧之前时取第一帧，读到末尾之后停在最后一帧）。
+//! 取帧的规则：取时间戳不晚于目标时刻的最后一帧（目标在第一帧之前时取第一帧，读到末尾之后停在最后一帧）。
+//! 恒定帧率的素材（[`VideoDecoder::with_frame_rate`]）先吸附到源帧网格再比：目标落在第 `⌊源时刻 × 帧率⌋` 帧，
+//! 帧的时间戳四舍五入成帧号来认。容器把时间戳取整到时基（WebM 是毫秒：0、33、67、100…，每三帧有一帧比 `n / 30` 晚
+//! 1/3 毫秒）时，帧号不变，同帧率、不变速的导出一帧对一帧，不会重复一帧再跳过下一帧（视频格式规范 §2.6）。
 //! 倒退或向前跳得很远时重开解码流，从目标前的关键帧开始。ffmpeg 按旋转元数据自动转正。
 //! 每条流有一个读帧线程，把管道里的帧读在取帧前面（有界的几帧），取帧时 ffmpeg 已经解好的帧不用再等管道。
 //!
@@ -185,6 +188,8 @@ pub struct VideoDecoder {
     fallback: Option<DecodeFallback>,
     /// 当前流从哪个源时刻起解（回落时没有当前帧就从这里接着解）。
     from: f64,
+    /// 恒定帧率素材的源帧率：有它时取帧先吸附到源帧网格（见模块文档）。
+    frame_rate: Option<f64>,
 }
 
 impl VideoDecoder {
@@ -207,7 +212,15 @@ impl VideoDecoder {
             native: None,
             fallback: None,
             from: 0.0,
+            frame_rate: None,
         }
+    }
+
+    /// 素材是恒定帧率、每秒 `fps` 帧：取帧先吸附到源帧网格（见模块文档）。帧率不是有限正数时不吸附。
+    /// 可变帧率的素材不要挂：它的帧不在网格上，仍按时间戳取。
+    pub fn with_frame_rate(mut self, fps: f64) -> VideoDecoder {
+        self.frame_rate = (fps.is_finite() && fps > 0.0).then_some(fps);
+        self
     }
 
     /// 先走原生帧源，失败再回落 ffmpeg（见模块文档）。要在第一次取帧之前挂上。
@@ -240,7 +253,7 @@ impl VideoDecoder {
 
     /// 走到源时刻 `seconds` 的画面（规则同 [`frame_at`](Self::frame_at)），返回当前帧的代号：与上一次相同说明还是同一帧。
     pub fn advance(&mut self, seconds: f64) -> Result<u64, MediaError> {
-        let target = seconds + EPSILON;
+        let target = self.deadline(seconds);
         let behind = self.current.as_ref().is_some_and(|c| target < c.seconds);
         let far = self.next.as_ref().is_some_and(|n| seconds - n.seconds > JUMP_SECONDS);
         if self.stream.is_none() && !self.ended || behind || far {
@@ -276,6 +289,15 @@ impl VideoDecoder {
                 "EXPORT_DECODE_FAILED",
                 format!("{} 里解不出画面", self.path.display()),
             )),
+        }
+    }
+
+    /// 源时刻 `seconds` 能取的最晚时间戳：时间戳不晚于它的帧都已经到了。恒定帧率时目标是第 `n = ⌊秒 × 帧率⌋` 帧，
+    /// 时间戳四舍五入到帧号不超过 `n` 的帧都算到了，即不晚于 `(n + 0.5) / 帧率`；两边都容 [`EPSILON`] 的浮点误差。
+    fn deadline(&self, seconds: f64) -> f64 {
+        match self.frame_rate {
+            Some(fps) => (((seconds + EPSILON) * fps).floor() + 0.5) / fps,
+            None => seconds + EPSILON,
         }
     }
 

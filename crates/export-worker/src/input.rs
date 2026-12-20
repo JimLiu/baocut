@@ -9,6 +9,7 @@ use media_core::encode::{AudioTrack, Container, EncodeSettings, Quality, VideoCo
 use render_graph::PlanDocument;
 use render_graph::video_plan::PictureRect;
 use serde::Deserialize;
+use video_model::FrameRateInfo;
 
 use crate::Failure;
 
@@ -246,5 +247,15 @@ impl Input {
             .and_then(|r| r.video.as_ref())
             .and_then(|v| v.pts_origin.to_ratio("ptsOrigin").ok())
             .map_or(0.0, Ratio::to_f64)
+    }
+
+    /// 素材版本是恒定帧率时的帧率（每秒帧数）：解码按它吸附到源帧网格（[`media_core::decode::VideoDecoder::with_frame_rate`]）。
+    /// 可变帧率与没有画面信息的素材是 `None`，按时间戳取帧。
+    pub fn constant_frame_rate(&self, id: &str, revision: &str) -> Option<f64> {
+        let video = self.document.assets.get(id)?.revisions.get(revision)?.video.as_ref()?;
+        match video.frame_rate {
+            FrameRateInfo::Cfr { rate } => Some(rate.ratio().to_f64()),
+            FrameRateInfo::Vfr { .. } => None,
+        }
     }
 }

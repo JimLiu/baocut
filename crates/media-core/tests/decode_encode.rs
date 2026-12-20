@@ -119,6 +119,50 @@ fn decoder_hands_over_frames_and_tells_when_the_frame_changes() {
     assert!(is_red(center(&decoder.swap_current(Vec::new()).unwrap())));
 }
 
+/// 3 秒、30 fps 的 WebM：Matroska 的时间戳按毫秒取整（0、33、67、100…），每 3 帧有一帧比 `n / 30` 晚 1/3 毫秒。
+fn millisecond_webm(tools: &Tools, dir: &Path) -> PathBuf {
+    let path = dir.join("ms.webm");
+    ffmpeg(
+        tools,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=s=64x36:r=30:d=3",
+            "-c:v",
+            "libvpx-vp9",
+            "-deadline",
+            "realtime",
+            "-g",
+            "30",
+            path.to_str().unwrap(),
+        ],
+    );
+    path
+}
+
+/// 恒定帧率的素材吸附到源帧网格：同帧率、不变速时输出第 k 帧取源第 k 帧，不因毫秒取整的时间戳重复一帧再跳过
+/// 下一帧（issue #168）；60 fps 导出时每个源帧正好两次。代号每换上一帧加一（跳过的帧也算），所以按代号就能数出取的是第几帧。
+#[test]
+fn constant_rate_sources_snap_to_their_frame_grid() {
+    let Some(tools) = tools() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let path = millisecond_webm(&tools, dir.path());
+    let mut decoder = VideoDecoder::new(&tools, &path, 0.0, 32, 18).with_frame_rate(30.0);
+    let picked: Vec<u64> = (0..90).map(|k| decoder.advance(f64::from(k) / 30.0).unwrap()).collect();
+    assert_eq!(picked, (1..=90).collect::<Vec<u64>>());
+    assert_eq!(decoder.restarts(), 0);
+
+    let mut decoder = VideoDecoder::new(&tools, &path, 0.0, 32, 18).with_frame_rate(30.0);
+    let picked: Vec<u64> = (0..180).map(|k| decoder.advance(f64::from(k) / 60.0).unwrap()).collect();
+    assert_eq!(picked, (0..180).map(|k| k / 2 + 1).collect::<Vec<u64>>());
+
+    // 不知道帧率（可变帧率）时仍按时间戳取：晚了 1/3 毫秒的第 2 帧在 2/30 秒还没到。
+    let mut decoder = VideoDecoder::new(&tools, &path, 0.0, 32, 18);
+    let picked: Vec<u64> = (0..4).map(|k| decoder.advance(f64::from(k) / 30.0).unwrap()).collect();
+    assert_eq!(picked, vec![1, 2, 2, 4]);
+}
+
 #[test]
 fn still_decodes_first_frame_and_probe_reports_missing_video() {
     let Some(tools) = tools() else { return };
