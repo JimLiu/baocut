@@ -1101,7 +1101,7 @@ interface ErrorBody {
 | `EXPORT_VALIDATION_FAILED` | 输出不满足合同（导出任务的 `error.details.failed[].problems` 是具体的检测项；文件转码的输出时长、视频轨、编码或高度不符时是 `details.problems`） | 保留旧的成功输出；报告具体的检测项 |
 | `EXPORT_KIND_UNSUPPORTED` | 这个版本不能导出这个种类（`details.supported`）。放在 `RpcError.details.code`，`RpcError.code` 为 `invalid-request` | 换一个支持的种类；不用别的办法拼出成片 |
 | `EXPORT_PACKAGE_LOCAL_PATH` / `EXPORT_PACKAGE_UNSUPPORTED` | 便携包预检：有文档的正文里写着本机路径；有文件写不进 ustar 归档（路径超过 255 字节或单个文件 8 GiB 以上）。`details.items` 逐项列出（`invalid-request`） | 告诉用户是哪些；改掉文档或文件之后重新导出 |
-| `EXPORT_INSUFFICIENT_SPACE` | 导出所需磁盘空间不足。`details.dir` 指出实际目录，`required` / `available` 以字节计，需求包括预留；可选 `storage` 为 `temporary`（目标盘的生成中间文件）；`artifact`（Runtime 产物库需要复制的持久副本）只有旧版本的 Runtime 会报，导出不再往产物库复制。预检时放在 `RpcError.details.code`（`conflict`）；执行中放在任务的 `error.code`，之前已发布的输出仍在 `result.outputs` | 临时空间不足时腾出目标盘空间或换导出目录；旧版本报 `artifact` 时腾出产物库所在磁盘空间 |
+| `EXPORT_INSUFFICIENT_SPACE` | 导出所需磁盘空间不足。`details.dir` 指出实际目录，`required` / `available` 以字节计，需求包括预留；可选 `storage` 为 `temporary`（目标盘的生成中间文件；导出不往产物库复制，只查目标盘）。预检时放在 `RpcError.details.code`（`conflict`）；执行中放在任务的 `error.code`，之前已发布的输出仍在 `result.outputs` | 腾出目标盘空间或换导出目录 |
 | `PACKAGE_INVALID` / `PACKAGE_VERSION_UNSUPPORTED` / `PACKAGE_DIGEST_MISMATCH` / `PACKAGE_PATH_UNSAFE` | `videos.importPackage` 拒绝打开的便携包（§4.1 的 `videos` 行）。放在 `RpcError.details.code`（`invalid-request`）；不留下视频目录 | 不重试同一个文件；向导出方要一个新的包，或升级 BaoCut |
 | `VERSION_NOT_FOUND` | 这部视频没有这个版本（`details.version`）：从没有过，或已按保留规则清理。`RpcError.code` 为 `not-found` | 用 `videos.versions.list` 里的序号 |
 | `VERSION_CHAIN_BROKEN` | 版本记录从 `details.brokenAt` 这一版起对不上（版本文件被改过、删过或读不出），它及更早的状态回不去；视频不变。`conflict` | 回到更新的版本；不手工拼接版本文件 |

@@ -9,7 +9,7 @@ describe('导出磁盘空间检查', () => {
   it('按指定目录探测目标盘，错误包含实际位置、需求、可用量与消息引用', async () => {
     const dir = '/Volumes/外置 SSD/导出';
     let probed = '';
-    const error = await checkExportSpace(dir, 10 * GiB, 'temporary', async (path) => {
+    const error = await checkExportSpace(dir, 10 * GiB, async (path) => {
       probed = path;
       return { bavail: 7n * BigInt(GiB), bsize: 1n };
     }).catch((e: unknown) => e);
@@ -31,8 +31,8 @@ describe('导出磁盘空间检查', () => {
   });
 
   it('目标盘有空间时通过；预留也算在需求内', async () => {
-    await expect(checkExportSpace('D:\\导出', 10 * GiB, 'temporary', async () => ({ bavail: 441 * GiB, bsize: 1 }))).resolves.toBeUndefined();
-    await expect(checkExportSpace('D:\\导出', 10 * GiB, 'temporary', async () => ({ bavail: 10 * GiB + EXPORT_DISK_RESERVE, bsize: 1 }))).resolves.toBeUndefined();
+    await expect(checkExportSpace('D:\\导出', 10 * GiB, async () => ({ bavail: 441 * GiB, bsize: 1 }))).resolves.toBeUndefined();
+    await expect(checkExportSpace('D:\\导出', 10 * GiB, async () => ({ bavail: 10 * GiB + EXPORT_DISK_RESERVE, bsize: 1 }))).resolves.toBeUndefined();
   });
 
   it('长视频目标盘只够编码与混音时提前拒绝，计入 MP4 收尾副本', async () => {
@@ -46,20 +46,13 @@ describe('导出磁盘空间检查', () => {
     const available = Math.ceil(encoded * 1.75 + wav + EXPORT_DISK_RESERVE);
     const statfs = async () => ({ bavail: available, bsize: 1 });
     const dir = '/Volumes/External/exports';
-    await expect(checkExportSpace(dir, demand.scratchDisk!, 'temporary', statfs)).rejects.toMatchObject({
+    await expect(checkExportSpace(dir, demand.scratchDisk!, statfs)).rejects.toMatchObject({
       details: { code: 'EXPORT_INSUFFICIENT_SPACE', storage: 'temporary', dir, available },
     });
-    await expect(checkExportSpace(dir, demand.scratchDisk!, 'temporary', async () => ({ bavail: demand.scratchDisk! + EXPORT_DISK_RESERVE, bsize: 1 }))).resolves.toBeUndefined();
-  });
-
-  it('持久副本的磁盘不足时说明释放产物库磁盘空间，更换导出目录无效', async () => {
-    const error = await checkExportSpace('/runtime/artifacts', 2 * GiB, 'artifact', async () => ({ bavail: GiB, bsize: 1 })).catch((e: RpcError) => e);
-    expect(error).toMatchObject({ details: { storage: 'artifact' } });
-    expect((error as RpcError).message).toContain('持久副本');
-    expect((error as RpcError).details).toMatchObject({ recovery: expect.stringContaining('更换导出目录不会') });
+    await expect(checkExportSpace(dir, demand.scratchDisk!, async () => ({ bavail: demand.scratchDisk! + EXPORT_DISK_RESERVE, bsize: 1 }))).resolves.toBeUndefined();
   });
 
   it('探测失败不会当作空间充足', async () => {
-    await expect(checkExportSpace('/missing', GiB, 'temporary', async () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); })).rejects.toMatchObject({ details: { code: 'EXPORT_DESTINATION_UNWRITABLE', path: '/missing' } });
+    await expect(checkExportSpace('/missing', GiB, async () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); })).rejects.toMatchObject({ details: { code: 'EXPORT_DESTINATION_UNWRITABLE', path: '/missing' } });
   });
 });

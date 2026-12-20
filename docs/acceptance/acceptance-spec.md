@@ -446,7 +446,7 @@ R0 与 R1 的前半按四个起步版本交付，各自的出口：
 - 引擎（`crates/video-engine/tests/package.rs`）：解开的包建成内容与版本相同的新视频；被改过的或更高版本的包拒绝且不留下目录。
 - 入口：Web 服务的打开只认项目里的文件（真实路径，含指向外面的符号链接），导出目录同样受限（`services/web-service.test.ts`）；智能体导出工具的两个种类与风险分级（`agent-tools/export-tools.test.ts`，宽高都给时审批摘要写出尺寸）；CLI 的参数（`apps/cli/src/export-args.test.ts`，含只给 `--width` 与宽高都给）；导出面板的画幅（`packages/ui/src/model/export-settings.test.ts`：与画布同比例的档不列，短边由分辨率档定、长边按画幅推并取偶数，宽高都给）；`baocut import-package` 的端到端（`portable.test.ts`：CLI 经测试目录里的 `runtime.json` 连上测试启动的 Runtime，在 `--project` 指定的项目里建成内容相同的新视频；坏包以非零退出、错误码在 stderr、不建目录）。生成过程中真正写满盘（`ENOSPC`）仍没有自动化；执行前和产物复制前的容量变化检查见下面的目标盘暂存测试。
 - 产物副本空间：`jobs/artifact-store.test.ts` 覆盖克隆成功不要求整份文件的额外空间、跨卷复制前检查容量、拒绝后清掉产物临时文件，以及已有同摘要内容不重复检查或复制。导出不进产物库：`exports/exports.test.ts` 覆盖产物库所在盘已满照样导出、产物库里没有成片、`artifacts.openHandle` 按发布的文件打开（重启之后也是）；`jobs/job-manager.test.ts` 覆盖账本里导出任务的结果不算产物引用、冻结快照照样算。
-- 目标盘暂存：`jobs/task-jobs.test.ts` 覆盖完成、失败、取消、有序退出后的清理，以及账本仅留下 running 的异常退出后重启清理；同目录用户文件保留，目标盘失联不重建父目录。`exports/export-space.test.ts` 覆盖目标目录空间、1 GiB 预留、所有出货语言的路径与容量说明、旧版本的持久副本空间文案和探测失败；`exports/exports.test.ts` 用真实引擎与 ffmpeg、模拟两块磁盘的容量，覆盖系统盘临时空间不足但目标盘充足时完成导出，并确认目标盘 staging 清理；设置 `BAOCUT_EXPORT_TEST_DISK` 为实际外置磁盘上的可写目录时，该测试在两个真实设备上执行，并核对设备 ID 不同。
+- 目标盘暂存：`jobs/task-jobs.test.ts` 覆盖完成、失败、取消、有序退出后的清理，以及账本仅留下 running 的异常退出后重启清理；同目录用户文件保留，目标盘失联不重建父目录。`exports/export-space.test.ts` 覆盖目标目录空间、1 GiB 预留、所有出货语言的路径与容量说明和探测失败；`exports/exports.test.ts` 用真实引擎与 ffmpeg、模拟两块磁盘的容量，覆盖系统盘临时空间不足但目标盘充足时完成导出，并确认目标盘 staging 清理；设置 `BAOCUT_EXPORT_TEST_DISK` 为实际外置磁盘上的可写目录时，该测试在两个真实设备上执行，并核对设备 ID 不同。
 - 残留清理：`exports/leftover-files.test.ts` 逐项核对只删自己命名、够旧、没有进行中的任务用着的导出临时文件与打开便携包的暂存目录，用户文件、名字对不上的、目录或符号链接、子目录里的、刚写的与进行中的都留着；`portable.test.ts` 模拟强杀留下的两种残留，重启后被删掉，刚写的与名字对不上的还在。
 
 ### 6.2 Home 与 Space 验收 UI-01–UI-13
