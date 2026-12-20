@@ -43,6 +43,8 @@
 
 summary 写清动作、对象及关键结果，不使用 `update`、`fix some issues`、`auto commit` 等空泛摘要。例如同类文件定位修复统一为 `fix(file-location): handle Windows extended paths`、`fix(file-location): handle directory names with spaces`；发布说明使用 `docs(release): require complete batched changelog summaries`。需要解释原因、影响或兼容性时写进正文；破坏兼容的变化在类型／scope 后加 `!`，并在正文用 `BREAKING CHANGE:` 写明影响与迁移方式。
 
+为 GitHub issue 做的提交（修复、实现或按 issue 调整文档）在正文末尾单独一行写 `Refs #<编号>`，issue 不在本仓库时写 `owner/repo#<编号>`，关联几个就写几行；推送后 GitHub 在 issue 的时间线上列出这些提交。默认只关联不关闭：`Fixes`、`Closes` 这类关键字会在合入默认分支时自动关掉 issue，只在用户明确要求时用。同一 issue 的每个提交都带上，按 §1.2 归并或 squash 之后保留这一行。
+
 每个 commit 表达一个可理解的变更目的。一个功能或修复及其对应文档、测试同属一个提交，类型按主要目的选择；互不相关的改动分开提交，不为分类拆散同一变更。发布日志仍须核对实际内容，不能仅凭类型跳过来源或推断用户影响。
 
 ### 1.2 合并前提交整理
