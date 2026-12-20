@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "cpu",
-  "version": "3.24.1",
-  "build": 114,
+  "version": "3.24.2",
+  "build": 115,
   "date": "2026-12-19",
-  "notes": "The Windows installer now lets you choose the install folder, for example on a drive other than C:. It still installs for the current user without administrator rights, and updates stay in the folder you chose.\nIf the chosen folder already holds other files, BaoCut installs into a BaoCut subfolder inside it, so uninstalling or updating never removes those files.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "notes": "Clip speed can now go up to 20× (it was 10×). The inspector's number box accepts values up to 20×, while the slider keeps its 0.25–4× range.\nFixed the preview slowing down or stuttering when a clip plays faster than 16×.\nSpeed out-of-range errors now show the allowed range with clean decimals, such as 0.1×, in all supported languages.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "Windows 安装器现在可以选择安装目录，例如装到 C 盘以外的盘。仍然只为当前用户安装、不需要管理员权限，之后的更新也会留在你选的目录。\n如果选的文件夹里已经有别的文件，BaoCut 会装进其中新建的 BaoCut 子文件夹，卸载或更新都不会删掉那些文件。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "片段变速现在最高支持 20×（原来是 10×）。检查器的数字框可以输入到 20×，滑杆仍保持 0.25–4× 的范围。\n修复了片段速度超过 16× 时预览变慢、卡顿的问题。\n速度超出范围的报错现在会在所有支持的语言里显示规范的取值范围，例如 0.1×。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.1-build.114/BaoCut-3.24.1-build.114-win-x64-setup.exe",
-    "size": 242856967,
-    "sha256": "b850e3bcfdd7b85af28d0472e848c479aca1f5fb4979c622d22c8683094aede7"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.2-build.115/BaoCut-3.24.2-build.115-win-x64-setup.exe",
+    "size": 242852705,
+    "sha256": "1677e6fc2925a2dd6470cac06b931a815a39ff1ddb59ac39709d0c21eaaced72"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.1-build.114/BaoCut-CLI-3.24.1-build.114-x86_64-pc-windows-msvc.zip",
-    "size": 204378163,
-    "sha256": "710437325e3168014d2c1fe7f59e5d69dac80fa3f9aa82fa8c70e8a8b6730920"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.2-build.115/BaoCut-CLI-3.24.2-build.115-x86_64-pc-windows-msvc.zip",
+    "size": 204378302,
+    "sha256": "72c7e22113fb5c2335c8aba800bb4eed6aa7770ff0710c9d6cab631f5d8f4587"
   }
 }
