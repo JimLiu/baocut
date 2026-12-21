@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "cuda",
-  "version": "3.24.2",
-  "build": 115,
-  "date": "2026-12-20",
-  "notes": "Clip speed can now go up to 20× (it was 10×). The inspector's number box accepts values up to 20×, while the slider keeps its 0.25–4× range.\nFixed the preview slowing down or stuttering when a clip plays faster than 16×.\nSpeed out-of-range errors now show the allowed range with clean decimals, such as 0.1×, in all supported languages.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.24.3",
+  "build": 116,
+  "date": "2026-12-21",
+  "notes": "Exports now keep only the delivered file instead of saving a second copy in the artifact store, freeing disk space and avoiding duplicate files. Copies written by earlier versions are released automatically on the next cleanup sweep.\nFixed judder (repeated and skipped frames) when exporting constant-frame-rate videos from containers that round timestamps, such as 30 fps WebM. Same-rate exports now map frames 1:1, and 30→60 fps exports repeat each frame evenly.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "片段变速现在最高支持 20×（原来是 10×）。检查器的数字框可以输入到 20×，滑杆仍保持 0.25–4× 的范围。\n修复了片段速度超过 16× 时预览变慢、卡顿的问题。\n速度超出范围的报错现在会在所有支持的语言里显示规范的取值范围，例如 0.1×。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "导出现在只保留最终交付的文件，不再在产物存储里额外保存副本，避免占用双倍磁盘空间。早期版本留下的副本会在下次清理时自动释放。\n修复了导出时间戳取整容器（例如 30 fps WebM）里的恒定帧率视频时出现卡顿、重复帧或跳帧的问题。同帧率导出现在 1:1 对应源帧，30→60 fps 导出会均匀重复每一帧。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.2-build.115/BaoCut-3.24.2-build.115-win-x64-cuda-setup.exe",
-    "size": 787134508,
-    "sha256": "2657a379d49ade47ec888b1b478c4d69f3df45b2e6f8a023aff8f8b1c7eb01c6"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.3-build.116/BaoCut-3.24.3-build.116-win-x64-cuda-setup.exe",
+    "size": 787135345,
+    "sha256": "f72c0cf6adb2d74d6c01902f35b5c2a3b4aa67ab2917735a83489ea951125a9c"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.2-build.115/BaoCut-CLI-3.24.2-build.115-x86_64-pc-windows-msvc-cuda.zip",
-    "size": 806459812,
-    "sha256": "8d7cdda3c9602490d360b2407255276fd5ce3e47ac90f36adc0c4ebfa42da352"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.3-build.116/BaoCut-CLI-3.24.3-build.116-x86_64-pc-windows-msvc-cuda.zip",
+    "size": 806460338,
+    "sha256": "0f641f2ff1024a75bde7a176b0d697031a7ba10053ee86ac26341c0dc4b2b14c"
   }
 }
