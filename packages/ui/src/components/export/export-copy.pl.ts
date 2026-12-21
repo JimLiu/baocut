@@ -181,7 +181,6 @@ export const pl: ExportMessages = {
   originalSwitch: (name: string) => `Oryginał: ${name}`,
   translationSwitch: (label: string) => `Tłumaczenie: ${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} obok siebie`,
-  sourceLocked: "Transkrypcja oparta na oryginale; tłumaczenie tylko jako druga połowa pary",
   oneTranslation: "Jedno tłumaczenie naraz · inne zastępuje obecne",
   sourceDocument: "Źródło transkrypcji",
   include: "Uwzględnij",

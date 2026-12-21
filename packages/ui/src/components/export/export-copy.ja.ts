@@ -188,7 +188,6 @@ export const ja: ExportMessages = {
   originalSwitch: (name: string) => `原文：${name}`,
   translationSwitch: (label: string) => `訳文：${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} の対訳`,
-  sourceLocked: '文字起こしは原文が基準です。訳文は 2 言語対訳のもう一方としてのみ使えます',
   oneTranslation: '訳文は一度に 1 つだけ · 別の訳文をオンにすると現在のものと置き換わります',
   sourceDocument: '文字起こしのソース',
   include: '含める項目',

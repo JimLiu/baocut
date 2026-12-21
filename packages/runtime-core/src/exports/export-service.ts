@@ -1566,7 +1566,9 @@ function renderTextPart(frozen: FrozenText, settings: TextSettings, index: numbe
     ? Math.max(primaryPlan.range.durationSeconds, frozen.frontMatter.sourceDuration ?? 0)
     : range.durationSeconds;
   const { sourceDuration: _, ...meta } = frozen.frontMatter;
-  return renderText({
+  const translationOnly = transcript && settings.translationOnly === true;
+  const rendered = renderText({
+    translationOnly,
     kind: settings.kind,
     format: settings.format,
     primary: { document: primary, plan: primaryPlan },
@@ -1597,6 +1599,10 @@ function renderTextPart(frozen: FrozenText, settings: TextSettings, index: numbe
         ? { ...meta, duration: transcriptStamp(rangeDuration) }
         : null,
   });
+  if (translationOnly && !rendered.entries) {
+    throw new RpcError('invalid-request', RcExport.nothingInRange(), { code: 'EXPORT_NOTHING_TO_EXPORT' });
+  }
+  return rendered;
 }
 
 /** 默认的文件名：「视频名.后缀.扩展名」（成片没有后缀：「视频名.mp4」），几段范围各出一份时加 `.partN`。 */

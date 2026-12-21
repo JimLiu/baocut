@@ -188,7 +188,6 @@ export const tr: ExportMessages = {
   originalSwitch: (name) => `Özgün metin: ${name}`,
   translationSwitch: (label) => `Çeviri: ${label}`,
   transcriptPair: (source, translation) => `${source} + ${translation} yan yana`,
-  sourceLocked: "Döküm özgün metne dayanır; çeviri yalnızca iki dilli çiftin diğer yarısı olabilir",
   oneTranslation: "Bir seferde tek çeviri · diğerini açmak mevcut çeviriyi değiştirir",
   sourceDocument: "Kaynak döküm",
   include: "Dahil et",

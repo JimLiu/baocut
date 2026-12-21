@@ -188,7 +188,6 @@ export const vi: ExportMessages = {
   originalSwitch: (name) => `Bản gốc: ${name}`,
   translationSwitch: (label) => `Bản dịch: ${label}`,
   transcriptPair: (source, translation) => `${source} + ${translation} cạnh nhau`,
-  sourceLocked: "Bản chép lời dựa trên nguồn; bản dịch chỉ là nửa kia của cặp song ngữ",
   oneTranslation: "Mỗi lần một bản dịch · bật khác thay bản hiện tại",
   sourceDocument: "Bản chép lời nguồn",
   include: "Bao gồm",

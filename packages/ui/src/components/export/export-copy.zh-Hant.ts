@@ -189,7 +189,6 @@ export const zhHant: ExportMessages = {
   originalSwitch: (name: string) => `原文：${name}`,
   translationSwitch: (label: string) => `譯文：${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} 對照`,
-  sourceLocked: '逐字稿以原文為主；譯文只能作為雙語對照的另一半',
   oneTranslation: '一次只能使用一份譯文 · 開啟另一份會取代目前這份',
   sourceDocument: '逐字稿來源',
   include: '包含',

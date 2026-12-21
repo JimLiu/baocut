@@ -81,6 +81,8 @@ export interface TextExportOptions {
  * 文稿独有的选项（命令与协议规范 §4.4）。默认值保持智能体与 CLI 原来的结果：不写文首元信息与章节小标题，写说话人，跳过剪掉的部分。
  */
 export interface TranscriptExportOptions {
+  /** Markdown 或纯文本只写 bilingual 指定的译文。 */
+  translationOnly?: boolean;
   /**
    * Markdown 的文首元信息（YAML，`---` 之间）：title、description、source、author、published、platform、duration、language、
    * translation，之后是正文里的说话人与章节表；缺的字段不写。纯文本与 JSON 不写。默认 false。
@@ -284,7 +286,7 @@ export interface RenderedTextOutput {
   entries: number;
   /** 最后一条的结束时间（秒，相对范围起点）。 */
   durationSec: number;
-  /** 主文档正文（不含标题、说话人、时间码与译文）里的拉丁词数与汉字数，给界面说篇幅。 */
+  /** 输出正文（不含标题、说话人、时间码与双语对照的第二列）里的拉丁词数与汉字数，给界面说篇幅。 */
   words: number;
   cjkCharacters: number;
 }

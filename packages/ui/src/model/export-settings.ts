@@ -537,7 +537,7 @@ export interface TranscriptSource {
 
 /**
  * 能出文稿的文档：先看转写（`speech`），没有时看时间轴上启用的字幕（与 Runtime 选文稿主文档的顺序一致）。
- * 译文（`translation`）只能作双语的另一份，不能单独成稿——Runtime 的主文档只认转写与字幕。
+ * 仅导出译文时，仍由转写或字幕提供时间和说话人。
  */
 export function transcriptSources(sequence: Sequence, documents: Record<Id, DocumentRecord>): TranscriptSource[] {
   const all = Object.values(documents);
@@ -560,8 +560,9 @@ export function transcriptSources(sequence: Sequence, documents: Record<Id, Docu
 
 export interface TranscriptForm {
   documentId: Id | null;
-  /** 双语对照的译文；null 是只出原文。 */
+  /** 选中的译文；null 是只出原文。 */
   translationId: Id | null;
+  translationOnly?: boolean;
   format: TranscriptExportFormat;
   timestamps: boolean;
   /** 文首元信息：只有 Markdown 写，纯文本时不带。 */
@@ -582,6 +583,7 @@ export function transcriptSettings(form: TranscriptForm, documentId: Id, scope: 
     ...scope,
     documentId,
     ...(form.translationId ? { bilingual: { documentId: form.translationId } } : {}),
+    ...(form.translationId && form.translationOnly ? { translationOnly: true } : {}),
     ...(form.timestamps ? { timestamps: true } : {}),
     ...(form.frontmatter && form.format === 'md' ? { frontmatter: true } : {}),
     ...(form.chapters ? { chapters: true } : {}),

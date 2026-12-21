@@ -188,7 +188,6 @@ export const zhHans: ExportMessages = {
   originalSwitch: (name: string) => `原文：${name}`,
   translationSwitch: (label: string) => `译文：${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} 对照`,
-  sourceLocked: '文稿以原文为主；译文只能作为双语对照的另一份',
   oneTranslation: '译文一次只能配一门 · 开另一门会换掉当前这门',
   sourceDocument: '文稿来源',
   include: '带什么',

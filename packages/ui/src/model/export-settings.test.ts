@@ -409,6 +409,9 @@ describe('文稿设置', () => {
 
   it('双语对照带译文；选项只带与默认值不同的，文首只在 Markdown 时带', () => {
     const defaults = { frontmatter: false, chapters: false, speakers: true, skipCut: true };
+    const translated = { ...defaults, documentId: 'speech', translationId: 'trans', translationOnly: true, format: 'txt' as const, timestamps: false };
+    expect(transcriptSettings(translated, 'speech', {})).toMatchObject({ bilingual: { documentId: 'trans' }, translationOnly: true });
+    expect(transcriptSettings({ ...translated, translationId: null }, 'speech', {})).not.toHaveProperty('translationOnly');
     expect(
       transcriptSettings({ documentId: 'speech', translationId: 'trans', format: 'md', timestamps: true, ...defaults }, 'speech', {}),
     ).toEqual({

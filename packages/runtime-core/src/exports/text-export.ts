@@ -54,6 +54,7 @@ export interface TextExportInput {
   maxCharsPerLine?: number;
   /** 文稿（Markdown、纯文本）在每段末尾写段首的时间（`[mm:ss]`，满一小时 `[hh:mm:ss]`）。 */
   timestamps?: boolean;
+  translationOnly?: boolean;
   /** 文稿写说话人：每段都写（段里有说话人时），默认 true。 */
   speakers?: boolean;
   /** 文稿的章节小标题（与条目同一个时间基准，按开始排好）；null 或不给时不写。 */
@@ -879,7 +880,10 @@ function round3(value: number): number {
 export function renderText(input: TextExportInput): TextExportOutput {
   const warnings: JobWarning[] = [];
   const maxWidth = input.maxCharsPerLine ?? EXPORT_MAX_CHARS_PER_LINE;
-  const segments = segmentsOf(input, warnings).filter((s) => s.text.length > 0);
+  const aligned = segmentsOf(input, warnings);
+  const segments = input.translationOnly
+    ? aligned.flatMap((s) => (s.translation?.trim() ? [{ ...s, text: s.translation, translation: null }] : []))
+    : aligned.filter((s) => s.text.length > 0);
   let written: { content: string; entries: number; end: number; headings?: number };
   switch (input.format) {
     case 'srt':

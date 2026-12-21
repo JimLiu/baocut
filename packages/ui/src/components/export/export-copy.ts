@@ -210,7 +210,6 @@ const en = {
   originalSwitch: (name: string) => `Original: ${name}`,
   translationSwitch: (label: string) => `Translation: ${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} side by side`,
-  sourceLocked: 'The transcript is based on the original; a translation can only be the other half of a bilingual pair',
   oneTranslation: 'Only one translation at a time · turning on another replaces the current one',
   sourceDocument: 'Transcript source',
   include: 'Include',

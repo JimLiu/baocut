@@ -761,6 +761,7 @@ const textExportOptions = {
 };
 /** 文稿独有的选项（`TranscriptExportOptions`）：字幕不认，给了以 `invalid-request` 拒绝。 */
 const transcriptExportOptions = {
+  translationOnly: z.boolean().optional(),
   frontmatter: z.boolean().optional(),
   chapters: z.boolean().optional(),
   speakers: z.boolean().optional(),
@@ -796,6 +797,7 @@ const transcriptExportSettings = z
     ...transcriptExportOptions,
   })
   .strict()
+  .refine((s) => !s.translationOnly || (s.format !== 'json' && !!s.bilingual))
   .refine(oneRange, { error: () => V.rangeOrRanges().text })
   .refine(oneDocumentSource, { error: () => V.documentOrDocuments().text });
 /** `exports.renderText` 只排字幕与文稿：别的种类在这里就以 `invalid-request` 拒绝。 */

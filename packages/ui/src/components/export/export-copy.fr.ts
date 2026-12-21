@@ -183,7 +183,6 @@ export const fr: ExportMessages = {
   originalSwitch: (name: string) => `Original : ${name}`,
   translationSwitch: (label: string) => `Traduction : ${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} côte à côte`,
-  sourceLocked: "La transcription repose sur l’original ; une traduction peut seulement compléter une paire bilingue",
   oneTranslation: "Une seule traduction à la fois · en activer une autre remplace l’actuelle",
   sourceDocument: "Source de transcription",
   include: "Inclure",

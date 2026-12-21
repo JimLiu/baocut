@@ -181,7 +181,6 @@ export const ru: ExportMessages = {
   originalSwitch: (name: string) => `Оригинал: ${name}`,
   translationSwitch: (label: string) => `Перевод: ${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} рядом`,
-  sourceLocked: "Расшифровка основана на оригинале; перевод может быть только второй половиной пары",
   oneTranslation: "Один перевод за раз · другой заменит текущий",
   sourceDocument: "Источник расшифровки",
   include: "Включить",

@@ -188,7 +188,6 @@ export const ko: ExportMessages = {
   originalSwitch: (name: string) => `원문: ${name}`,
   translationSwitch: (label: string) => `번역: ${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} 나란히 보기`,
-  sourceLocked: '전사본은 원문이 기준입니다. 번역은 이중 언어 짝의 나머지 한쪽으로만 쓸 수 있습니다',
   oneTranslation: '번역은 한 번에 하나만 · 다른 번역을 켜면 지금 번역이 바뀝니다',
   sourceDocument: '전사본 출처',
   include: '포함할 항목',

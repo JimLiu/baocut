@@ -396,6 +396,27 @@ describe.skipIf(!engine)('固定流程（真实引擎 + 假供应商）', () => 
     expect(units.schema).toBe('baocut.translation/2');
     expect(units.units.map((u) => u.sourceSentenceId)).toEqual(['s-w1', 's-w5']);
 
+    for (const format of ['md', 'txt'] as const) {
+      const settings = {
+        kind: 'transcript' as const, format, documentId: speechId,
+        bilingual: { documentId: translated.result!.documentId! }, translationOnly: true, timestamps: true,
+      };
+      const { outputs } = await side!.client.request('exports.renderText', { videoId, settings });
+      const preview = outputs[0]!;
+      for (const unit of units.units) expect(preview.content).toContain(unit.naturalText);
+      expect(preview.content).not.toMatch(/大家好|今天讲剪辑|^> /m);
+      expect(preview.content).toContain('[00:00]');
+      expect(preview.cjkCharacters).toBe(0);
+      expect(preview.words).toBeGreaterThan(0);
+      const { jobId } = await side!.client.request('exports.create', { videoId, commandId: newId('cmd'), settings });
+      const file = await until(async () => {
+        const job = await side!.client.request('exports.get', { jobId });
+        return ['completed', 'failed', 'cancelled', 'interrupted'].includes(job.state) && job;
+      }, 30_000);
+      expect(file.state, JSON.stringify(file.error)).toBe('completed');
+      expect(await fs.readFile(file.result!.outputs![0]!.path!, 'utf8')).toBe(preview.content);
+    }
+
     const { jobId: exportId } = await side!.client.request('exports.create', {
       videoId,
       commandId: newId('cmd'),

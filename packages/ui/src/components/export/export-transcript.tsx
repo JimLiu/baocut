@@ -22,11 +22,11 @@ import { useRenderedText } from './use-rendered-text.ts';
  * 「文稿」页（设计稿 export-transcript.jsx、model-transcript.js）：语言、格式、带什么、出去是什么样、摘要。
  *
  * 落到 Runtime（text-export.ts，写法见命令与协议规范 §4.4）的是：主文档（转写，没有时取时间轴上的字幕）、可选一份译文
- * 作双语对照、md / txt，以及五个选项——文首元信息（只 Markdown；勾选跨会话记住，没存过时勾选）、章节标题（来自序列上的
+ * 作双语对照或单独输出、md / txt，以及五个选项——文首元信息（只 Markdown；勾选跨会话记住，没存过时勾选）、章节标题（来自序列上的
  * 章节标记，视频没有章节时置灰）、段落时间戳、说话人、跳过已剪段（关掉时是剪之前的整份原文，时间按素材算）。五个开关与
  * 文稿面板的复制设置共用（transcript-include.tsx）。
  * 分段与文稿面板同一套规则（`TRANSCRIPT_PARAGRAPH`）。
- * 与设计稿的出入：译文不能单独成稿（主文档只认转写与字幕），原文那一行锁着开；译文一次配一门。
+ * 与原型一致，至少保留一种语言，译文一次选一门。
  *
  * 「出去是什么样」的预览、右上角的复制与摘要的篇幅都取 Runtime 不写文件排出的正文（`exports.renderText`），
  * 与导出的文件逐字节相同：预览框固定高度、可滚动，铺全文；复制成功时图标换成绿色对勾，3 秒后换回。
@@ -84,6 +84,7 @@ export function ExportTranscriptTab({ env, submitter, onClose }: { env: ExportEn
   }, [copied]);
   const source = sources.find((s) => s.documentId === form.documentId) ?? sources[0] ?? null;
   const translation = source?.translations.find((t) => t.documentId === form.translationId) ?? null;
+  const original = !translation || !form.translationOnly;
   const format = TRANSCRIPT_FORMATS.find((f) => f.key === form.format) ?? TRANSCRIPT_FORMATS[0]!;
   const settings = source
     ? transcriptSettings({ ...effective, translationId: translation?.documentId ?? null }, source.documentId, {})
@@ -92,7 +93,7 @@ export function ExportTranscriptTab({ env, submitter, onClose }: { env: ExportEn
   const sourceLabel = source ? (source.language ? languageName(source.language) : EXPORT_COPY.original) : '';
   const what = source
     ? [
-        translation ? EXPORT_COPY.transcriptPair(sourceLabel, translation.label) : sourceLabel,
+        translation ? (original ? EXPORT_COPY.transcriptPair(sourceLabel, translation.label) : translation.label) : sourceLabel,
         format.label,
         effective.frontmatter ? EXPORT_COPY.frontmatter : null,
         effective.chapters ? EXPORT_COPY.chapters : null,
@@ -122,7 +123,7 @@ export function ExportTranscriptTab({ env, submitter, onClose }: { env: ExportEn
                 size="S"
                 aria-label={EXPORT_COPY.sourceDocument}
                 selectedKey={source?.documentId ?? null}
-                onSelectionChange={(key) => key !== null && set({ documentId: String(key) as Id, translationId: null })}>
+                onSelectionChange={(key) => key !== null && set({ documentId: String(key) as Id, translationId: null, translationOnly: false })}>
                 {sources.map((s) => (
                   <PickerItem key={s.documentId} id={s.documentId}>
                     {s.name}
@@ -140,7 +141,16 @@ export function ExportTranscriptTab({ env, submitter, onClose }: { env: ExportEn
               icon={<Transcript />}
               name={`${sourceLabel} · ${EXPORT_COPY.original}`}
               sub={source.name}
-              end={<Switch size="S" aria-label={EXPORT_COPY.originalSwitch(source.name)} isSelected isDisabled />}
+              off={!original}
+              end={
+                <Switch
+                  size="S"
+                  aria-label={EXPORT_COPY.originalSwitch(source.name)}
+                  isSelected={original}
+                  isDisabled={!translation}
+                  onChange={(next) => set({ translationOnly: !next })}
+                />
+              }
             />
             {source.translations.map((t) => {
               const on = translation?.documentId === t.documentId;
@@ -151,7 +161,15 @@ export function ExportTranscriptTab({ env, submitter, onClose }: { env: ExportEn
                   name={`${t.label} · ${EXPORT_COPY.translation}`}
                   sub={env.documents[t.documentId]?.name}
                   off={!on}
-                  end={<Switch size="S" aria-label={EXPORT_COPY.translationSwitch(t.label)} isSelected={on} onChange={(next) => set({ translationId: next ? t.documentId : null })} />}
+                  end={
+                    <Switch
+                      size="S"
+                      aria-label={EXPORT_COPY.translationSwitch(t.label)}
+                      isSelected={on}
+                      isDisabled={on && !original}
+                      onChange={(next) => set({ translationId: next ? t.documentId : null })}
+                    />
+                  }
                 />
               );
             })}
@@ -160,7 +178,7 @@ export function ExportTranscriptTab({ env, submitter, onClose }: { env: ExportEn
           <Lane icon={<Transcript />} name={EXPORT_COPY.noTranscript} sub={EXPORT_COPY.noTranscriptSub} off />
         )}
       </Lanes>
-      {source ? <Note>{source.translations.length > 1 ? `${EXPORT_COPY.sourceLocked} · ${EXPORT_COPY.oneTranslation}` : EXPORT_COPY.sourceLocked}</Note> : null}
+      {source && source.translations.length > 1 ? <Note>{EXPORT_COPY.oneTranslation}</Note> : null}
 
       <Sec>{EXPORT_COPY.format}</Sec>
       <SegmentedControl aria-label={EXPORT_COPY.format} selectedKey={form.format} onSelectionChange={(key) => set({ format: key as TranscriptExportFormat })}>
@@ -170,7 +188,7 @@ export function ExportTranscriptTab({ env, submitter, onClose }: { env: ExportEn
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
-      <Note>{format.note}</Note>
+      {original || form.format !== 'md' ? <Note>{format.note}</Note> : null}
 
       <Sec>{EXPORT_COPY.include}</Sec>
       {/* 与文稿面板的复制设置同一组开关（transcript-include.tsx） */}

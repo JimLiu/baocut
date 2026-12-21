@@ -183,7 +183,6 @@ export const ptBR: ExportMessages = {
   originalSwitch: (name: string) => `Original: ${name}`,
   translationSwitch: (label: string) => `Tradução: ${label}`,
   transcriptPair: (source: string, translation: string) => `${source} + ${translation} lado a lado`,
-  sourceLocked: "Transcrição baseada no original; tradução só pode ser a outra metade do par bilíngue",
   oneTranslation: "Uma tradução por vez · ativar outra substitui a atual",
   sourceDocument: "Fonte da transcrição",
   include: "Incluir",
