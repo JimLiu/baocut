@@ -6,19 +6,24 @@ import {
   cameraPlacement,
   canRestart,
   captureShortcutsWanted,
+  clearOf,
   clock,
   currentRecording,
   DEFAULT_HOST_SETTINGS,
+  defaultPrompterBox,
   hideForRecording,
   openShortcutsWanted,
+  parseBounds,
   parseHostSettings,
   parseSessionRequest,
+  placePrompter,
   privacyUrl,
   quitStep,
   sleepStep,
   stillFinishing,
   toggleMethod,
   windowPlan,
+  withRoom,
   workerDisplayFor,
 } from './recording-rules.ts';
 
@@ -90,17 +95,19 @@ describe('快捷键与设置', () => {
     expect(openShortcutsWanted(rec({ state: 'preparing' }), true, true)).toBe(false);
   });
 
-  it('渲染进程给的设置：七个快捷键缺省都不设，不认识的值退回缺省', () => {
+  it('渲染进程给的设置：十个快捷键缺省都不设，不认识的值退回缺省', () => {
     const home = { target: { home: { projectId: null, name: 'Recordings' } }, landing: { text: 'New video', kind: 'new' } };
     expect(
-      parseHostSettings({ shortcuts: { launcher: 'Alt+R', stop: 'Alt+S', pause: '', start: 'Alt+X' }, mainWindow: 'minimize', afterDiscard: 'launcher', trayIcon: false, home }),
+      parseHostSettings({ shortcuts: { launcher: 'Alt+R', stop: 'Alt+S', pause: '', prompterNext: 'Alt+N', start: 'Alt+X' }, mainWindow: 'minimize', afterDiscard: 'launcher', trayIcon: false, home, prompter: { open: true, box: { x: -20.4, y: 25, width: 640, height: 240 } } }),
     ).toEqual({
-      shortcuts: { ...DEFAULT_HOST_SETTINGS.shortcuts, launcher: 'Alt+R', stop: 'Alt+S' },
+      shortcuts: { ...DEFAULT_HOST_SETTINGS.shortcuts, launcher: 'Alt+R', stop: 'Alt+S', prompterNext: 'Alt+N' },
       mainWindow: 'minimize',
       afterDiscard: 'launcher',
       trayIcon: false,
       home,
+      prompter: { open: true, box: { x: -20, y: 25, width: 640, height: 240 } },
     });
+    expect(parseHostSettings({ prompter: { open: 'yes', box: { x: 0, y: 0, width: 640 } } }).prompter).toEqual({ open: false, box: null });
     expect(parseHostSettings({ shortcuts: { launcher: {}, stop: 42, pause: 'x'.repeat(80) }, mainWindow: 'close', trayIcon: 'yes' })).toEqual(parseHostSettings(null));
     expect(parseHostSettings(null)).toEqual(DEFAULT_HOST_SETTINGS);
     expect(Object.values(DEFAULT_HOST_SETTINGS.shortcuts).every((v) => v === '')).toBe(true);
@@ -213,5 +220,44 @@ describe('quitting, sleeping and restarting', () => {
     expect(sleepStep('preparing')).toBe('discard');
     expect(sleepStep('paused')).toBeNull();
     expect(sleepStep('stopping')).toBeNull();
+  });
+});
+
+describe('提词窗摆在哪', () => {
+  // 第二块屏幕：工作区从菜单栏下面开始。
+  const area = { x: 1440, y: 25, width: 1440, height: 875 };
+  const home = { x: 1840, y: 25, width: 640, height: 240 };
+
+  it('没记过时在顶部居中；小屏幕上不超过工作区', () => {
+    expect(defaultPrompterBox(area)).toEqual(home);
+    expect(placePrompter(null, area)).toEqual(home);
+    expect(defaultPrompterBox({ x: 0, y: 0, width: 500, height: 200 })).toEqual({ x: 0, y: 0, width: 500, height: 200 });
+  });
+
+  it('记住的位置：不在屏幕上回缺省，露着一部分的推回来，大小有下限与上限', () => {
+    expect(placePrompter({ x: 0, y: 25, width: 640, height: 240 }, area)).toEqual(home);
+    expect(placePrompter({ x: 1440 - 600, y: 25, width: 640, height: 240 }, area)).toEqual(home);
+    expect(placePrompter({ x: 1300, y: -40, width: 640, height: 240 }, area)).toEqual({ x: 1440, y: 25, width: 640, height: 240 });
+    expect(placePrompter({ x: 2700, y: 800, width: 100, height: 60 }, area)).toEqual({ x: 2560, y: 780, width: 320, height: 120 });
+    expect(placePrompter({ x: 1500, y: 30, width: 4000, height: 4000 }, area)).toEqual(area);
+  });
+
+  it('为菜单临时加高：往下长，或者窗底不动往上长', () => {
+    expect(withRoom(home, null)).toEqual(home);
+    expect(withRoom(home, { height: 100, up: false })).toEqual({ ...home, height: 340 });
+    expect(withRoom({ ...home, y: 600 }, { height: 100, up: true })).toEqual({ ...home, y: 500, height: 340 });
+  });
+
+  it('启动器被压住时让到下面 12，下面放不下就不动', () => {
+    const launcher = { x: 1995, y: 242, width: 330, height: 440 };
+    expect(clearOf(launcher, home, area, 12)).toEqual({ ...launcher, y: 277 });
+    expect(clearOf(launcher, null, area, 12)).toEqual(launcher);
+    expect(clearOf(launcher, { ...home, x: 1440, width: 320 }, area, 12)).toEqual(launcher);
+    expect(clearOf({ ...launcher, y: 200 }, { ...home, height: 500 }, area, 12)).toEqual({ ...launcher, y: 200 });
+  });
+
+  it('页面交来的位置只收四个有限的数', () => {
+    expect(parseBounds({ x: 1.6, y: 2, width: 320, height: 120 })).toEqual({ x: 2, y: 2, width: 320, height: 120 });
+    for (const bad of [null, 'x', { x: 1, y: 2, width: 3 }, { x: NaN, y: 0, width: 1, height: 1 }, { x: 0, y: 0, width: 0, height: 10 }]) expect(parseBounds(bad)).toBeNull();
   });
 });

@@ -2,7 +2,7 @@ import type { RecordingState, RecordingSummary } from '@baocut/protocol';
 
 /*
  * 录制时主进程的规则（屏幕录制设计 §11）：控制条什么时候在、什么时候收起与放回应用窗口、全局快捷键什么时候生效、渲染进程交来的
- * 设置与请求怎么校验、覆盖层盖着的屏幕对上 Worker 的哪块、控制条与摄像头浮窗的缺省位置。都是纯函数，有单测；Electron 的调用在
+ * 设置与请求怎么校验、覆盖层盖着的屏幕对上 Worker 的哪块、控制条、摄像头浮窗与提词窗摆在哪。都是纯函数，有单测；Electron 的调用在
  * recording-service.ts 与 recording-surfaces.ts。
  */
 
@@ -87,11 +87,15 @@ export function sleepStep(state: RecordingState): 'pause' | 'discard' | null {
   return null;
 }
 
-/** 七个全局快捷键：前四个在不录时占着，后三个只在采集时占着。 */
-export const SHORTCUT_KEYS = ['launcher', 'display', 'window', 'area', 'stop', 'pause', 'restart'] as const;
+/** 十个全局快捷键：前四个在不录时占着，中间三个只在采集时占着，后三个只在提词窗开着时占着。 */
+export const SHORTCUT_KEYS = ['launcher', 'display', 'window', 'area', 'stop', 'pause', 'restart', 'prompterToggle', 'prompterPrev', 'prompterNext'] as const;
 export type ShortcutKey = (typeof SHORTCUT_KEYS)[number];
 export const OPEN_SHORTCUTS: readonly ShortcutKey[] = ['launcher', 'display', 'window', 'area'];
 export const CAPTURE_SHORTCUTS: readonly ShortcutKey[] = ['stop', 'pause', 'restart'];
+/** 提词窗的三个快捷键各送什么动作给它。 */
+export const PROMPTER_COMMANDS = { prompterToggle: 'toggle', prompterPrev: 'prev', prompterNext: 'next' } as const satisfies Partial<Record<ShortcutKey, string>>;
+export type PrompterShortcutKey = keyof typeof PROMPTER_COMMANDS;
+export const isPrompterShortcut = (key: ShortcutKey): key is PrompterShortcutKey => key in PROMPTER_COMMANDS;
 
 export type PickerKind = 'display' | 'window' | 'area';
 
@@ -110,21 +114,24 @@ export interface RecordingHostSettings {
   afterDiscard: 'none' | 'launcher';
   trayIcon: boolean;
   home: SessionRequest | null;
+  /** 提词窗上次开没开、摆在哪；只在启动后第一次交来时用，之后以主进程自己记的为准。 */
+  prompter: { open: boolean; box: Bounds | null };
 }
 
 /** 快捷键缺省都不设：占着的组合键别的应用就用不了，由用户自己挑。 */
 export const DEFAULT_HOST_SETTINGS: RecordingHostSettings = {
-  shortcuts: { launcher: '', display: '', window: '', area: '', stop: '', pause: '', restart: '' },
+  shortcuts: { launcher: '', display: '', window: '', area: '', stop: '', pause: '', restart: '', prompterToggle: '', prompterPrev: '', prompterNext: '' },
   mainWindow: 'background',
   afterDiscard: 'none',
   trayIcon: true,
   home: null,
+  prompter: { open: false, box: null },
 };
 
 const ACCELERATOR = /^[A-Za-z0-9+\-=[\];',./`\\ ]{0,64}$/;
 
 export function parseHostSettings(raw: unknown): RecordingHostSettings {
-  const v = (raw ?? {}) as { shortcuts?: Record<string, unknown>; mainWindow?: unknown; afterDiscard?: unknown; trayIcon?: unknown; home?: unknown };
+  const v = (raw ?? {}) as { shortcuts?: Record<string, unknown>; mainWindow?: unknown; afterDiscard?: unknown; trayIcon?: unknown; home?: unknown; prompter?: { open?: unknown; box?: unknown } | null };
   const shortcuts = { ...DEFAULT_HOST_SETTINGS.shortcuts };
   for (const k of SHORTCUT_KEYS) {
     const value = v.shortcuts?.[k];
@@ -136,6 +143,7 @@ export function parseHostSettings(raw: unknown): RecordingHostSettings {
     afterDiscard: v.afterDiscard === 'launcher' ? 'launcher' : 'none',
     trayIcon: typeof v.trayIcon === 'boolean' ? v.trayIcon : DEFAULT_HOST_SETTINGS.trayIcon,
     home: v.home == null ? null : parseSessionRequest(v.home),
+    prompter: { open: v.prompter?.open === true, box: parseBounds(v.prompter?.box) },
   };
 }
 
@@ -233,6 +241,16 @@ export interface Bounds {
   height: number;
 }
 
+/** 页面交来的位置与大小：四个都是有限的数、宽高为正才收，取整。 */
+export function parseBounds(raw: unknown): Bounds | null {
+  const b = raw as Partial<Record<keyof Bounds, unknown>> | null;
+  if (!b || typeof b !== 'object') return null;
+  const values = [b.x, b.y, b.width, b.height];
+  if (!values.every((n): n is number => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e6)) return null;
+  const [x, y, width, height] = values.map(Math.round) as [number, number, number, number];
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
 /**
  * Electron 的一块屏幕对上 Worker 报的哪块（`sources.displays[].id`）：macOS 上两边同为 CGDirectDisplayID，先按 ID；对不上时按
  * 逻辑尺寸与是否主屏；再不行，主屏对主屏。都对不上时 null。
@@ -271,6 +289,52 @@ export const CAMERA_MARGIN = 100;
 export function cameraPlacement(saved: { x: number; y: number } | null, box: { width: number; height: number }, display: Bounds): { x: number; y: number } {
   if (saved) return { x: Math.round(clampN(saved.x, display.x, display.x + display.width - box.width)), y: Math.round(clampN(saved.y, display.y, display.y + display.height - box.height)) };
   return { x: Math.max(display.x, display.x + display.width - CAMERA_MARGIN - box.width), y: Math.max(display.y, display.y + display.height - CAMERA_MARGIN - box.height) };
+}
+
+// ---- 提词窗摆在哪（提词器设计 §2）。`area` 是屏幕的工作区，全局坐标 ----
+
+export const PROMPTER = { width: 640, height: 240, minWidth: 320, minHeight: 120 } as const;
+/** 记住的位置露出来不到这么多就当不在屏幕上。 */
+const PROMPTER_KEEP = 48;
+
+/** 缺省：屏幕顶部居中，紧贴菜单栏下沿，离摄像头最近。 */
+export function defaultPrompterBox(area: Bounds): Bounds {
+  const width = Math.min(PROMPTER.width, area.width);
+  return { x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: Math.min(PROMPTER.height, area.height) };
+}
+
+/** 记住的位置：不在这块屏幕上就回缺省；露着一部分的往回推到整个可见，不小于 320 × 120。 */
+export function placePrompter(saved: Bounds | null, area: Bounds): Bounds {
+  if (!saved) return defaultPrompterBox(area);
+  const shownX = Math.min(saved.x + saved.width, area.x + area.width) - Math.max(saved.x, area.x);
+  const shownY = Math.min(saved.y + saved.height, area.y + area.height) - Math.max(saved.y, area.y);
+  return shownX < PROMPTER_KEEP || shownY < PROMPTER_KEEP ? defaultPrompterBox(area) : fitPrompter(saved, area);
+}
+
+/** 推回到整个都在 `area` 里，不小于 320 × 120（拖动松手时）。 */
+export function fitPrompter(saved: Bounds, area: Bounds): Bounds {
+  const width = clampN(saved.width, PROMPTER.minWidth, area.width);
+  const height = clampN(saved.height, PROMPTER.minHeight, area.height);
+  return {
+    x: Math.round(clampN(saved.x, area.x, area.x + area.width - width)),
+    y: Math.round(clampN(saved.y, area.y, area.y + area.height - height)),
+    width: Math.round(width),
+    height: Math.round(height),
+  };
+}
+
+/** 为窗里的菜单临时加高：往下长，`up` 时往上长（窗底不动）。 */
+export function withRoom(box: Bounds, room: { height: number; up: boolean } | null): Bounds {
+  if (!room) return box;
+  return { ...box, y: room.up ? box.y - room.height : box.y, height: box.height + room.height };
+}
+
+/** 别的小窗缺省要摆在 `r`，被提词窗压住时让到它下面 `gap` 处；下面放不下就不动。 */
+export function clearOf(r: Bounds, box: Bounds | null, area: Bounds, gap: number): Bounds {
+  if (!box) return r;
+  const overlaps = r.x < box.x + box.width && box.x < r.x + r.width && r.y < box.y + box.height && box.y < r.y + r.height;
+  const y = box.y + box.height + gap;
+  return overlaps && y + r.height <= area.y + area.height ? { ...r, y } : r;
 }
 
 function clampN(v: number, lo: number, hi: number): number {

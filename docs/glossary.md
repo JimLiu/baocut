@@ -19,6 +19,7 @@
 | 引用标签 | 输入框上方显示的上下文引用，例如某个对象、某句话、某段时间、某个版本 |
 | 网页标注 | 在功能区的网页标签里点选的一个元素加一句话（可以不写），随下一条消息发给会话：输入框上方一条一个引用标签「网页标注 / 元素的名字」，发送时带结构化文字与一张元素截图「网页标注 N.png」。和视频标注一样只用来定位，不改网页。见产品设计 §3.3。 |
 | 任务卡片 | 对话中由真实事件驱动的结构化卡片：目标、阶段、候选、变更、授权、问题、交付等 |
+| 提词器 | 录制时的悬浮小窗，显示要念的稿子并自动往下滚；窗本身叫提词窗，不录进画面。滚动方式有匀速、有声才滚、跟随语音三种。见[提词器设计](design/teleprompter/README.md) |
 | 在文件夹中显示 | 打开系统的文件管理器并选中目标文件或目录。所有平台同一个说法，不写「访达」「Finder」「资源管理器」等平台专有名词 |
 
 ## 界面英文用词
@@ -64,6 +65,8 @@
 | 设置 / 帮助 / 诊断 / 日志 | Settings / Help / Diagnostics / Logs | |
 | 术语表 / 品牌库 | Glossary / Brand kit | |
 | 虚拟主播 | Virtual host | 元素面板里 BaoCut 自带的原创卡通角色，放进视频是一层角色贴纸；与智能体工具 `hosts_*` 同一个词。不写 Avatar、VTuber、Presenter |
+| 提词器 / 稿子 | Teleprompter / Script | 录制小窗之一；稿子不写 Transcript（那是文稿），不写 Prompter、Autocue |
+| 匀速 / 有声才滚 / 跟随语音 | Steady / While speaking / Follow my voice | 提词器的三种滚动方式；不写 Auto-scroll、Voice tracking |
 | 在文件夹中显示 | Show in Folder | 所有平台同一个说法，不写 Finder、Explorer |
 | 用默认应用打开 | Open in default app | 交给系统里这类文件的默认应用；卡里已有播放器时不写「播放」，免得与卡里播放混淆 |
 | 侧栏 | Sidebar | |

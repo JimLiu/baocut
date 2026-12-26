@@ -96,3 +96,46 @@ export function useMicLevel(name: string | null, sources: RecordingSources | nul
   }, [allowed, name]);
   return allowed ? level : 0;
 }
+
+/** 每隔多久报一格电平。 */
+const LEVEL_MS = 100;
+
+/**
+ * 打开麦克风，一直报到关掉为止：`onLevel` 每 100 毫秒一格（0–1，与 `meterLevel` 同一刻度）。返回关掉它的函数；取不到设备时什么都不报。
+ * 关掉回声消除、降噪与自动增益：这里只听有没有人在说、说到哪，处理过的声音反而更难认，也不该改动别处正在录的那一路。
+ */
+export function openMicrophone(name: string, on: { onLevel(level: number, dt: number): void }): () => void {
+  let stream: MediaStream | null = null;
+  let ctx: AudioContext | null = null;
+  let timer = 0;
+  let gone = false;
+  void (async () => {
+    try {
+      const deviceId = await findDevice('audioinput', name);
+      if (!deviceId || gone) return;
+      const audio = { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+      if (gone) return stream.getTracks().forEach((t) => t.stop());
+      ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const bytes = new Uint8Array(analyser.fftSize);
+      let last = performance.now();
+      timer = window.setInterval(() => {
+        analyser.getByteTimeDomainData(bytes);
+        const now = performance.now();
+        on.onLevel(meterLevel(bytes), (now - last) / 1000);
+        last = now;
+      }, LEVEL_MS);
+    } catch {
+      /* 取不到设备：没有电平 */
+    }
+  })();
+  return () => {
+    gone = true;
+    window.clearInterval(timer);
+    stream?.getTracks().forEach((t) => t.stop());
+    void ctx?.close();
+  };
+}

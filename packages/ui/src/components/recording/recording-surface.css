@@ -1,4 +1,4 @@
-/* 录制的小窗（屏幕录制设计 §11）：启动器、选取覆盖层与录制卡、控制条、摄像头浮窗。从原型 designs/baocut/app/recording-capture.css
+/* 录制的小窗（屏幕录制设计 §11）：启动器、选取覆盖层与录制卡、控制条、摄像头浮窗、提词窗。从原型 designs/baocut/app/recording-capture.css
    移来；颜色是根上 style 宏给的 --rec-* 变量（跟随明暗主题），选区外的压暗用纯黑。每个小窗都是透明、无边框的 Electron 窗口，
    组件铺满自己那扇窗。 */
 html.bc-rec-surface, html.bc-rec-surface body { margin: 0; background: transparent !important; overflow: hidden; }
@@ -33,7 +33,7 @@ html.bc-rec-surface, html.bc-rec-surface body { margin: 0; background: transpare
 .bc-rec-pill--allow { background: var(--rec-orange-400); color: #000; }
 .bc-rec-pill:focus-visible { outline: 2px solid var(--rec-focus); outline-offset: 2px; }
 
-/* ---------- 启动器（§1）：330 × 400，圆角 16，头部 36 ---------- */
+/* ---------- 启动器（§1）：330 × 440，圆角 16，头部 36 ---------- */
 .bc-rl { position: fixed; inset: 0; box-sizing: border-box; display: flex; flex-direction: column;
   border-radius: 16px; background: var(--rec-gray-50); border: 1px solid var(--rec-gray-200); box-shadow: var(--rec-shadow); overflow: hidden;
   color: var(--rec-gray-900); font-size: 14px; }
@@ -182,7 +182,8 @@ html.bc-rec-surface, html.bc-rec-surface body { margin: 0; background: transpare
   gap: 2px; padding: 6px 10px; border-radius: 10px; background: var(--rec-red-900); color: var(--rec-gray-25); font-size: 12px; white-space: nowrap; pointer-events: none; }
 .bc-rp-readout { position: absolute; padding: 2px 6px; border-radius: 4px; background: var(--rec-gray-900); color: var(--rec-gray-25);
   font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
-.bc-rp-tools { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); height: 48px; box-sizing: border-box; display: flex;
+/* top 由页面给：提词窗在那里时让到它下面（model/recording-prompter.ts 的 areaToolsTop）。 */
+.bc-rp-tools { position: absolute; left: 50%; transform: translateX(-50%); height: 48px; box-sizing: border-box; display: flex;
   align-items: center; gap: 8px; padding: 0 8px 0 16px; border-radius: 16px; background: var(--rec-gray-50); border: 1px solid var(--rec-gray-200);
   box-shadow: var(--rec-shadow); cursor: default; white-space: nowrap; }
 .bc-rp-tools__size { min-width: 88px; font-size: 14px; font-weight: 700; color: var(--rec-gray-900); font-variant-numeric: tabular-nums; }
@@ -273,3 +274,77 @@ html.bc-rec-surface, html.bc-rec-surface body { margin: 0; background: transpare
 .bc-rcam__corner--sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
 .bc-rcam__corner--se { right: -4px; bottom: -4px; cursor: nwse-resize; }
 
+/* ---------- 提词窗（录制提词器设计 §2）：从原型 recording-prompter.css 移来 ----------
+   固定深色方案：窗浮在别人的画面上，不跟 BaoCut 的外观走。窗为菜单加高时提词窗自己的大小不变，多出来的一截是透明的。 */
+.bc-rtp { position: absolute; left: 0; box-sizing: border-box; border-radius: 16px; overflow: hidden; color-scheme: dark; color: var(--rec-gray-1000);
+  cursor: grab; touch-action: none; outline: none; }
+.bc-rtp:active { cursor: grabbing; }
+.bc-rtp.is-full { border-radius: 0; cursor: default; }
+/* 只有背景半透明，文字始终不透明 */
+.bc-rtp-bg { position: absolute; inset: 0; box-sizing: border-box; border-radius: inherit; border: 1px solid var(--rec-gray-300);
+  background: color-mix(in srgb, var(--rec-gray-25) var(--bc-rtp-alpha), transparent); pointer-events: none; }
+/* 点过之后键盘归提词窗，亮一圈告诉用户 */
+.bc-rtp:focus .bc-rtp-bg { border-color: var(--rec-focus); }
+.bc-rtp.is-editing .bc-rtp-bg { background: var(--rec-gray-25); }
+
+.bc-rtp-read { position: absolute; inset: 1px; overflow: hidden; border-radius: inherit; }
+.bc-rtp-read.is-mirror { transform: scaleX(-1); }
+.bc-rtp-line { position: absolute; left: 10px; top: 33.33%; width: 0; height: 0; margin-top: -6px; border: 6px solid transparent;
+  border-left: 8px solid var(--rec-blue-800); border-right: 0; }
+.bc-rtp-text { position: absolute; left: 32px; right: 24px; top: 0; font-weight: 500; overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px var(--rec-gray-25); /* 背景调到很透时，字压在任意画面上也要看得清 */ }
+.bc-rtp-text.is-roll { transition: transform 120ms linear; }
+.bc-rtp-text.is-follow { transition: transform 300ms cubic-bezier(0.45, 0, 0.4, 1); } /* 一次换一整行，再快会像跳了一下，眼睛跟丢 */
+.bc-rtp-p { margin: 0 0 0.5em; }
+.bc-rtp-s { color: var(--rec-gray-800); transition: color 150ms cubic-bezier(0.45, 0, 0.4, 1); }
+.bc-rtp-s.is-past { color: var(--rec-gray-600); }
+.bc-rtp-s.is-now { color: var(--rec-gray-1000); }
+.bc-rtp-u { transition: color 400ms linear; } /* 跟着说话变暗，要看不出是一个字一个字跳的 */
+.bc-rtp-u.is-said { color: var(--rec-gray-600); }
+
+/* 工具条浮在稿子上，悬停或用键盘走到它时出现（点过一下之后把鼠标移开就收起，不挡稿子） */
+.bc-rtp-foot { position: absolute; left: 1px; right: 1px; bottom: 1px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  pointer-events: none; }
+.bc-rtp-tools { box-sizing: border-box; width: 100%; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 12px;
+  border-radius: 0 0 15px 15px; background: var(--rec-gray-75); border-top: 1px solid var(--rec-gray-300); cursor: default; }
+.bc-rtp.is-full .bc-rtp-tools { border-radius: 0; }
+.bc-rtp-tools__gap { flex: 1; }
+.bc-rtp-tools, .bc-rtp-note { opacity: 0; pointer-events: none; transition: opacity 150ms cubic-bezier(0.45, 0, 0.4, 1); }
+.bc-rtp:hover .bc-rtp-tools, .bc-rtp-tools:has(:focus-visible), .bc-rtp.is-busy .bc-rtp-tools,
+.bc-rtp:hover .bc-rtp-note, .bc-rtp-note:has(:focus-visible), .bc-rtp.is-busy .bc-rtp-note, .bc-rtp-note.is-shown { opacity: 1; pointer-events: auto; }
+.bc-rtp-pick { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.bc-rtp-pick svg { width: 10px; height: 10px; }
+.bc-rtp-speed { display: inline-flex; align-items: center; }
+.bc-rtp-speed__v { min-width: 64px; text-align: center; font-size: 12px; color: var(--rec-gray-800); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bc-rtp-look { display: flex; flex-direction: column; gap: 12px; width: 240px; padding: 16px; box-sizing: border-box; }
+.bc-rtp-note { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 16px); margin: 0 8px; min-height: 24px; box-sizing: border-box;
+  padding: 2px 4px 2px 10px; border-radius: 8px; background: var(--rec-orange-200); color: var(--rec-gray-1000); font-size: 12px; cursor: default; }
+.bc-rtp-note > span { min-width: 0; padding-right: 6px; }
+.bc-rtp-note > svg { flex: none; width: 16px; height: 16px; fill: currentColor; }
+
+.bc-rtp-edit { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px 8px; box-sizing: border-box; }
+.bc-rtp-edit__text { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; padding: 4px 12px; border: 0; border-radius: 8px; resize: none;
+  background: transparent; color: var(--rec-gray-900); font: inherit; font-size: 16px; line-height: 1.6; cursor: text; user-select: text; -webkit-user-select: text; }
+.bc-rtp-edit__text::placeholder { color: var(--rec-gray-600); }
+.bc-rtp-edit__text:focus { outline: none; }
+.bc-rtp-edit__said { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 4px; padding: 4px 4px 4px 12px; border-radius: 8px;
+  background: var(--rec-gray-100); color: var(--rec-gray-900); font-size: 12px; cursor: default; }
+.bc-rtp-edit__said > span { flex: 1; min-width: 0; }
+.bc-rtp-edit__bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+.bc-rtp-edit__size { flex: 1; min-width: 0; padding: 0 4px; text-align: right; font-size: 12px; color: var(--rec-gray-700); font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bc-rtp-edit__size.is-over { color: var(--rec-red-900); white-space: normal; }
+
+/* 四边四角：缩放。角与圆角一样大，角外面的部分点不到 */
+.bc-rtp-edge { position: absolute; }
+.bc-rtp-edge--n, .bc-rtp-edge--s { left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+.bc-rtp-edge--n { top: 0; }
+.bc-rtp-edge--s { bottom: 0; }
+.bc-rtp-edge--e, .bc-rtp-edge--w { top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+.bc-rtp-edge--e { right: 0; }
+.bc-rtp-edge--w { left: 0; }
+.bc-rtp-edge--nw, .bc-rtp-edge--ne, .bc-rtp-edge--sw, .bc-rtp-edge--se { width: 16px; height: 16px; }
+.bc-rtp-edge--nw { left: 0; top: 0; cursor: nwse-resize; }
+.bc-rtp-edge--ne { right: 0; top: 0; cursor: nesw-resize; }
+.bc-rtp-edge--sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.bc-rtp-edge--se { right: 0; bottom: 0; cursor: nwse-resize; }

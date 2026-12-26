@@ -12,7 +12,7 @@ import { RC } from './recording-copy.ts';
 
 /*
  * 设置 › 通用 › 屏幕录制（屏幕录制设计 §11「设置」）：倒计时、没有麦克风时先确认、开始录制时主窗口、丢弃之后、缺省帧率、菜单栏图标，
- * 与七个全局快捷键（缺省都不设，每个都要带 ⌘、⌥ 或 ⌃）。只有宿主管录制时（桌面端）才有这一组；记在本机（localStorage），
+ * 与十个全局快捷键（缺省都不设，每个都要带 ⌘、⌥ 或 ⌃）。只有宿主管录制时（桌面端）才有这一组；记在本机（localStorage），
  * 交给主进程的那几项由 RecordingHost 交。倒计时与录制卡齿轮菜单改的是同一项。
  */
 
@@ -28,6 +28,9 @@ const SHORTCUT_ROWS: Record<RecordingShortcutKey, { label: () => string; desc?: 
   stop: { label: () => RC.shortcutStop },
   pause: { label: () => RC.shortcutPause },
   restart: { label: () => RC.shortcutRestart },
+  prompterToggle: { label: () => RC.shortcutPrompterToggle, desc: () => RC.shortcutPrompterHint },
+  prompterPrev: { label: () => RC.shortcutPrompterPrev },
+  prompterNext: { label: () => RC.shortcutPrompterNext },
 };
 
 export function RecordingSettingsGroup() {

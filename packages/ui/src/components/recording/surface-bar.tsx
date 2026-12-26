@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { RecordingStreamStatus } from '@baocut/protocol';
-import { ActionButton, Button, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
+import { ActionButton, Button, ToggleButton, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
 import AlertTriangle from '@react-spectrum/s2/icons/AlertTriangle';
 import Close from '@react-spectrum/s2/icons/Close';
 import Delete from '@react-spectrum/s2/icons/Delete';
@@ -8,16 +8,18 @@ import Microphone from '@react-spectrum/s2/icons/Microphone';
 import Pause from '@react-spectrum/s2/icons/Pause';
 import Play from '@react-spectrum/s2/icons/Play';
 import Refresh from '@react-spectrum/s2/icons/Refresh';
+import Transcript from '@react-spectrum/s2/icons/Transcript';
 import type { RecordingBarAction } from '../../host.ts';
 import { barActions, barStatus, canPreview, choiceFromOptions, DEFAULT_CHOICE, lowDisk } from '../../model/recording.ts';
 import { deviceName, useMicLevel } from './recording-media.ts';
+import { RP } from './recording-prompter-copy.ts';
 import { RS } from './recording-surface-copy.ts';
 import { useSurface } from './recording-surface.tsx';
-import { DragDots } from './surface-parts.tsx';
+import { DragDots, togglePrompter } from './surface-parts.tsx';
 
 /*
  * 控制条（屏幕录制设计 §11「控制条」）：透明、置顶、不抢焦点、不被录进去的小窗，宽 320。条高 40：停止 + 计时（倒计时的数字也在这里）、
- * 麦克风电平、暂停 / 继续、重新开始、丢弃、拖动把手。条上方是警示卡（磁盘快满、设备断开、睡眠时自动暂停）与重新开始、丢弃的确认；它们出现时小窗变高，
+ * 麦克风电平、提词器开关、暂停 / 继续、重新开始、丢弃、拖动把手。条上方是警示卡（磁盘快满、设备断开、睡眠时自动暂停）与重新开始、丢弃的确认；它们出现时小窗变高，
  * 底边不动。
  */
 
@@ -137,6 +139,19 @@ export function SurfaceBar() {
               <Microphone />
             </span>
           )}
+          <TooltipTrigger placement="top">
+            <ToggleButton
+              isQuiet
+              size="S"
+              UNSAFE_className="bc-rbar__btn"
+              isDisabled={status.kind === 'finishing'}
+              aria-label={RP.title}
+              isSelected={s.state.prompter.open}
+              onChange={() => togglePrompter(s)}>
+              <Transcript />
+            </ToggleButton>
+            <Tooltip>{s.state.prompter.open ? RP.close : RP.open}</Tooltip>
+          </TooltipTrigger>
           <span className="bc-rbar__sep" aria-hidden="true" />
           <TooltipTrigger placement="top">
             <ActionButton

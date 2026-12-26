@@ -13,6 +13,7 @@ import Folder from '@react-spectrum/s2/icons/Folder';
 import Layout from '@react-spectrum/s2/icons/Layout';
 import Microphone from '@react-spectrum/s2/icons/Microphone';
 import Settings from '@react-spectrum/s2/icons/Settings';
+import Transcript from '@react-spectrum/s2/icons/Transcript';
 import VolumeOff from '@react-spectrum/s2/icons/VolumeOff';
 import VolumeTwo from '@react-spectrum/s2/icons/VolumeTwo';
 import type { RecordingCursorMode, RecordingKeysMode } from '@baocut/protocol';
@@ -23,12 +24,13 @@ import { useRecordingPrefs } from '../../state/recordings-store.ts';
 import { RC } from './recording-copy.ts';
 import { unsupportedText } from './recording-host.tsx';
 import { useMicLevel } from './recording-media.ts';
+import { RP } from './recording-prompter-copy.ts';
 import { RS } from './recording-surface-copy.ts';
 import { useSurface } from './recording-surface.tsx';
-import { deviceItems, devicePatch, deviceView, noticeText, type DeviceView } from './surface-parts.tsx';
+import { deviceItems, devicePatch, deviceView, noticeText, togglePrompter, type DeviceView } from './surface-parts.tsx';
 
 /*
- * 录制启动器（屏幕录制设计 §11「启动器」）：330 × 400 的置顶小窗。自上而下是头部（关闭、设置）、落点、录制对象（屏幕、窗口、区域，
+ * 录制启动器（屏幕录制设计 §11「启动器」）：330 × 440 的置顶小窗。自上而下是头部（关闭、设置）、落点、录制对象（屏幕、窗口、区域，
  * 前两格带下拉）、摄像头与麦克风（右侧药丸）、更多选项、底部提示。没有开始按钮：点一格打开那种选取覆盖层，开始在覆盖层的录制卡上。
  * 下拉与设备行点开是窗口里原地滑出的可搜索列表。
  */
@@ -100,6 +102,7 @@ function LauncherMain({ choice, onList }: { choice: RecordingChoice; onList(kind
   const s = useSurface();
   const session = s.state.session!;
   const sources = s.sources!;
+  const prompter = s.state.prompter.open;
   const [more, setMore] = useState(false);
   const fps = session.agent ? session.agent.options.fps : useRecordingPrefs.getState().fps;
   const screenBlocked = permissionBlocked(sources.permissions.screen);
@@ -203,6 +206,21 @@ function LauncherMain({ choice, onList }: { choice: RecordingChoice; onList(kind
             aria-label={RS.pillLabel(RS.systemAudio, choice.systemAudio ? RS.pillOn : RS.pillOff)}
             onClick={() => s.choose({ systemAudio: !choice.systemAudio })}>
             {choice.systemAudio ? RS.pillOn : RS.pillOff}
+          </button>
+        </div>
+        <div className={`bc-rl-dev${prompter ? ' is-on' : ''}`}>
+          <button type="button" className="bc-rl-dev__main" aria-label={RP.title} onClick={() => togglePrompter(s)}>
+            <span className="bc-rl-dev__ic">
+              <Transcript />
+            </span>
+            <span className="bc-rl-dev__name">{RP.title}</span>
+          </button>
+          <button
+            type="button"
+            className={`bc-rec-pill bc-rec-pill--${prompter ? 'on' : 'off'}`}
+            aria-label={RS.pillLabel(RP.title, prompter ? RP.pillOn : RP.pillOff)}
+            onClick={() => togglePrompter(s)}>
+            {prompter ? RP.pillOn : RP.pillOff}
           </button>
         </div>
       </div>

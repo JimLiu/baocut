@@ -1,4 +1,5 @@
-import type { Id, Locale, RecordingOptions, RecordingSources, RecordingSummary, RecordingTarget, WebBuildNote } from '@baocut/protocol';
+import type { Id, Locale, MessageRef, RecordingOptions, RecordingSources, RecordingSummary, RecordingTarget, WebBuildNote } from '@baocut/protocol';
+import type { FollowModel, PrompterBox } from './model/recording-prompter.ts';
 import type { RecordingChoice, RecordingNotice } from './model/recording.ts';
 
 /** 宿主（Electron 预加载脚本）提供的原生能力。界面包不直接依赖 Electron。 */
@@ -109,8 +110,18 @@ export interface RecordingHost {
 
 export type RecordingPermissionPane = 'screen' | 'camera' | 'microphone' | 'inputMonitoring';
 
-/** 七个全局快捷键（设计 §11「全局快捷键」）：缺省都不设。 */
-export type RecordingShortcutKey = 'launcher' | 'display' | 'window' | 'area' | 'stop' | 'pause' | 'restart';
+/** 十个全局快捷键（设计 §11「全局快捷键」）：缺省都不设。后三个是提词窗的，只在它开着时占用。 */
+export type RecordingShortcutKey =
+  | 'launcher'
+  | 'display'
+  | 'window'
+  | 'area'
+  | 'stop'
+  | 'pause'
+  | 'restart'
+  | 'prompterToggle'
+  | 'prompterPrev'
+  | 'prompterNext';
 export type RecordingShortcuts = Record<RecordingShortcutKey, string>;
 
 export interface RecordingHostConfig {
@@ -124,6 +135,8 @@ export interface RecordingHostConfig {
   trayIcon: boolean;
   /** 菜单栏与快捷键打开时用的落点：此刻 Home 用的项目里的一个新视频。还不能录（远程、不支持）时 null。 */
   home: RecordingSessionRequest | null;
+  /** 提词窗上次开没开、摆在哪（记在界面的本机存储里，主进程据此在启动器打开时一并打开它）。 */
+  prompter: { open: boolean; box: PrompterBox | null };
 }
 
 /** 启动器从哪里打开：落点、落点那一行的字，智能体发起的那次（预先填好它的选项）。 */
@@ -145,7 +158,7 @@ export type RecordingSessionEvent =
 
 // ---- 录制的小窗（apps/desktop 的 preload `recording-surface.ts` 交给页面的 `window.recordingSurface`） ----
 
-export type RecordingSurfaceKind = 'launcher' | 'picker' | 'bar' | 'camera';
+export type RecordingSurfaceKind = 'launcher' | 'picker' | 'bar' | 'camera' | 'prompter';
 
 /** 小窗打开时从主进程拿到的：哪一种、覆盖层盖着哪块屏幕（Electron 的全局坐标与对上的 Worker 屏幕 ID）。 */
 export interface RecordingSurfaceInit {
@@ -164,6 +177,35 @@ export interface RecordingSurfaceState {
   afterDiscard: 'none' | 'launcher';
   /** 正在录的那一次是电脑睡眠时自动暂停的，用户还没有继续（控制条提示一次）。 */
   pausedBySleep: boolean;
+  prompter: RecordingPrompterState;
+}
+
+/** 提词窗（录制提词器设计）里归主进程管的那部分；稿子、念到哪、外观归提词窗的页面。 */
+export interface RecordingPrompterState {
+  open: boolean;
+  /** 铺满它所在的那块屏幕；选取录制对象时先收回原来的大小。 */
+  full: boolean;
+  /** 开着时摆在哪（屏幕全局坐标，不含铺满与临时加高）：选区域时的工具条据此让开；没开时 null。 */
+  box: PrompterBox | null;
+  /** 这次会把提词窗录进画面：选了「也录进 BaoCut」，而录制程序没能把它单独排除。 */
+  captured: boolean;
+  /** 有当前视频的文稿可以带入（录进已有视频时）。 */
+  video: boolean;
+  /** 全局快捷键送来的动作；`seq` 每次加一，页面只认没见过的。 */
+  command: { seq: number; key: 'toggle' | 'prev' | 'next' } | null;
+  /** 跟随语音用的识别模型；还没问到时 null。 */
+  follow: RecordingPrompterFollow | null;
+}
+
+/** 跟随语音能不能用、为什么（设计 §5.5）。 */
+export interface RecordingPrompterFollow {
+  model: FollowModel;
+  /** 模型认得的语言（BCP-47）。 */
+  languages: string[];
+  /** 没装时要下载多少字节。 */
+  bytes: number | null;
+  /** 正在下载时的进度，0–1。 */
+  progress: number | null;
 }
 
 export interface RecordingSessionView {
@@ -201,12 +243,30 @@ export type RecordingSurfaceAction =
   | { type: 'bar-height'; height: number }
   /** 摄像头浮窗：画面的大小与位置（屏幕全局坐标；null 是缺省位置），`pad` 是画面外留给工具条与把手的边。 */
   | { type: 'camera-bounds'; box: { width: number; height: number }; pos: { x: number; y: number } | null; pad: { side: number; top: number } }
-  | { type: 'camera-close' };
+  | { type: 'camera-close' }
+  /** 打开或收起提词窗（启动器、控制条、提词窗自己）。 */
+  | { type: 'prompter-open'; open: boolean }
+  /** 拖着移动或缩放提词窗（屏幕全局坐标）；松手那一下 `final`，主进程把它收进屏幕，回话里是实际的位置。 */
+  | { type: 'prompter-bounds'; box: PrompterBox; final: boolean }
+  | { type: 'prompter-full'; full: boolean }
+  /** 菜单与弹层画在窗里面，窗太矮放不下：打开前把窗往下（`up` 时往上）加高这么多，关掉后给 0 收回。提词窗自己的大小不变。 */
+  | { type: 'prompter-room'; height: number; up: boolean }
+  /** 提词窗里按了 Esc：把键盘交还给别的窗口。 */
+  | { type: 'prompter-blur' }
+  /** 带入稿子：当前视频的文稿，或用系统对话框选的文本文件。取消时回话里没有 `script`。 */
+  | { type: 'prompter-script'; from: 'video' | 'file' }
+  /** 下载跟随语音用的识别模型。 */
+  | { type: 'prompter-download' };
+
+/** 带入的稿子：视频文稿是已经排好段的文字（不含剪掉的部分与说话人）；文件给原始字节，编码与 Markdown 由页面处理。 */
+export type RecordingPrompterScript = { from: 'video'; text: string } | { from: 'file'; name: string; bytes: Uint8Array };
+
+export type RecordingSurfaceReply = { ok: true; box?: PrompterBox; script?: RecordingPrompterScript } | { ok: false; message: string; messageRef?: MessageRef };
 
 export interface RecordingSurfaceBridge {
   init(): Promise<RecordingSurfaceInit>;
   onState(listener: (state: RecordingSurfaceState) => void): () => void;
-  act(action: RecordingSurfaceAction): Promise<{ ok: true } | { ok: false; message: string }>;
+  act(action: RecordingSurfaceAction): Promise<RecordingSurfaceReply>;
 }
 
 /**

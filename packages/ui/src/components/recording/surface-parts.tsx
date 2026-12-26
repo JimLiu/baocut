@@ -1,8 +1,11 @@
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { RecordingSources } from '@baocut/protocol';
 import { devicePill, type DevicePill, type RecordingChoice, type RecordingNotice } from '../../model/recording.ts';
+import { setPrompterOpen } from '../../state/recording-prompter-store.ts';
 import { RC } from './recording-copy.ts';
 import { deviceName } from './recording-media.ts';
 import { RS } from './recording-surface-copy.ts';
+import type { Surface } from './recording-surface.tsx';
 
 /** 摄像头或麦克风此刻的样子：选的设备（或上次选、现在不在的）、名字、药丸。启动器的设备行与录制卡的小控件共用。 */
 export interface DeviceView {
@@ -77,4 +80,29 @@ export function DragDots() {
       {[4.8, 10, 15.2].flatMap((y) => [6.6, 13.4].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={1.35} />))}
     </svg>
   );
+}
+
+/** 按住拖动，报离按下那一点多远（屏幕坐标：小窗自己在跟着动，窗内坐标不能用）。 */
+export function dragScreen(e: ReactPointerEvent, onMove: (dx: number, dy: number) => void, onEnd: () => void): void {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const x0 = e.screenX;
+  const y0 = e.screenY;
+  const move = (ev: PointerEvent) => onMove(ev.screenX - x0, ev.screenY - y0);
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    onEnd();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
+
+/** 启动器与控制条上的提词器开关：记下来（下次打开启动器照旧），并告诉主进程开窗或收起。 */
+export function togglePrompter(s: Surface): void {
+  const open = !s.state.prompter.open;
+  setPrompterOpen(open);
+  void s.act({ type: 'prompter-open', open });
 }

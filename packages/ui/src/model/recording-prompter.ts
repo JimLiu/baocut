@@ -1,3 +1,5 @@
+import type { RecordingState } from '@baocut/protocol';
+
 /*
  * 录制提词器的纯规则（录制提词器设计 docs/design/teleprompter §2–§7）：切稿子、三种滚动方式与兜底、跟录制状态的关系、
  * 位置与像素的换算、缩放与键盘。视图在 components/recording/surface-prompter*.tsx，语音定位在 prompter-follow.ts。
@@ -94,20 +96,6 @@ export function stripMarkdown(md: string): string {
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-}
-
-/** 当前视频的文稿：只取文字，同一位说话人连着的几句接成一段，换人另起一段。 */
-export function scriptFromCues(cues: ReadonlyArray<{ speaker?: string | null; text: string }>): string {
-  const out: Array<{ speaker: string | null; text: string }> = [];
-  for (const c of cues) {
-    const text = c.text.trim();
-    if (!text) continue;
-    const speaker = c.speaker ?? null;
-    const last = out[out.length - 1];
-    if (last && last.speaker === speaker) last.text += (/[\p{L}\p{N},.;:!?]$/u.test(last.text) && !isCharUnit(last.text.slice(-1)) ? ' ' : '') + text;
-    else out.push({ speaker, text });
-  }
-  return out.map((x) => x.text).join('\n\n');
 }
 
 /** 位置所在的那一句（到了结尾就是最后一句）；没有稿子时是 null。 */
@@ -243,6 +231,17 @@ export const isSpeaking = (gate: VoiceGate, now: number): boolean => gate.last !
 /** 提词窗眼里录制走到哪一步。 */
 export type PrompterPhase = 'launcher' | 'picker' | 'countdown' | 'starting' | 'recording' | 'paused' | 'finishing' | 'closed';
 
+/**
+ * 从录制状态看走到哪一步：正在录的那次（准备、倒计时、录制中、收尾）优先，没有时看启动器与选取。两样都没有时 null——
+ * 刚按下开始、Runtime 还没报来那次录制时就是这样，提词窗照旧等着。
+ */
+export function prompterPhase(recording: RecordingState | null, session: 'launcher' | 'picker' | null): PrompterPhase | null {
+  if (recording === 'countdown' || recording === 'recording' || recording === 'paused') return recording;
+  if (recording === 'preparing') return 'starting';
+  if (recording === 'stopping' || recording === 'finalizing' || recording === 'importing') return 'finishing';
+  return session;
+}
+
 export interface PrompterRun {
   /** 念到哪。 */
   pos: number;
@@ -377,6 +376,18 @@ export interface PrompterBox {
 }
 
 export const PROMPTER_MIN = { width: 320, height: 120 } as const;
+
+/** 选区域时的工具条：缺省在屏幕顶上往下 48；被提词窗压住时让到它下面 12，下面放不下就不动。坐标都相对这块屏幕。 */
+export const AREA_TOOLS = { width: 560, height: 48, top: 48, gap: 12 } as const;
+export function areaToolsTop(prompter: PrompterBox | null, screen: { x: number; y: number; width: number; height: number }): number {
+  if (!prompter) return AREA_TOOLS.top;
+  const left = (screen.width - AREA_TOOLS.width) / 2;
+  const x = prompter.x - screen.x;
+  const y = prompter.y - screen.y;
+  const overlaps = x < left + AREA_TOOLS.width && left < x + prompter.width && y < AREA_TOOLS.top + AREA_TOOLS.height && AREA_TOOLS.top < y + prompter.height;
+  const below = y + prompter.height + AREA_TOOLS.gap;
+  return overlaps && below + AREA_TOOLS.height <= screen.height ? below : AREA_TOOLS.top;
+}
 
 /** 拖四边四角缩放：对边不动，不小于 320 × 120。 */
 export function resizeBox(box: PrompterBox, handle: string, dx: number, dy: number): PrompterBox {

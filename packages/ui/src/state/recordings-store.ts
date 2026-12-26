@@ -48,8 +48,8 @@ export const useRecordings = create<RecordingsStore>()((set) => ({
 }));
 
 /** 全局快捷键（Electron accelerator 写法）：缺省都不设，占着的组合键别的应用就用不了。 */
-export const SHORTCUT_KEYS: readonly RecordingShortcutKey[] = ['launcher', 'display', 'window', 'area', 'stop', 'pause', 'restart'];
-export const DEFAULT_SHORTCUTS: RecordingShortcuts = { launcher: '', display: '', window: '', area: '', stop: '', pause: '', restart: '' };
+export const SHORTCUT_KEYS: readonly RecordingShortcutKey[] = ['launcher', 'display', 'window', 'area', 'stop', 'pause', 'restart', 'prompterToggle', 'prompterPrev', 'prompterNext'];
+export const DEFAULT_SHORTCUTS: RecordingShortcuts = { launcher: '', display: '', window: '', area: '', stop: '', pause: '', restart: '', prompterToggle: '', prompterPrev: '', prompterNext: '' };
 /** 旧版本的缺省快捷键：读到原样的旧缺省就当作没设。 */
 const OLD_DEFAULT_SHORTCUTS: Partial<Record<string, string>> = { stop: 'CommandOrControl+Shift+2', pause: 'CommandOrControl+Shift+3' };
 

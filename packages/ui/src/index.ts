@@ -7,6 +7,9 @@ export type {
   RecordingHostConfig,
   RecordingPermissionPane,
   RecordingPickerKind,
+  RecordingPrompterFollow,
+  RecordingPrompterScript,
+  RecordingPrompterState,
   RecordingSessionEvent,
   RecordingSessionRequest,
   RecordingSessionView,
@@ -16,6 +19,7 @@ export type {
   RecordingSurfaceBridge,
   RecordingSurfaceInit,
   RecordingSurfaceKind,
+  RecordingSurfaceReply,
   RecordingSurfaceState,
 } from './host.ts';
 export type { RecordingChoice, RecordingNotice } from './model/recording.ts';

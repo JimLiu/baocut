@@ -1,8 +1,10 @@
-import { BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, type Display, type MenuItemConstructorOptions, type NativeImage } from 'electron';
+import { BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, type Display, type MenuItemConstructorOptions, type NativeImage } from 'electron';
 import { BaoCutClient } from '@baocut/client';
-import { newId, onLocaleChange, type Id, type RecordingOptions, type RecordingSources, type RecordingState, type RecordingSummary, type RecordingTarget } from '@baocut/protocol';
-import type { RecordingChoice, RecordingNotice, RecordingSurfaceAction, RecordingSurfaceInit, RecordingSurfaceKind, RecordingSurfaceState } from '@baocut/ui';
+import { newId, onLocaleChange, RpcError, type Id, type RecordingOptions, type RecordingSources, type RecordingState, type RecordingSummary, type RecordingTarget } from '@baocut/protocol';
+import type { RecordingChoice, RecordingNotice, RecordingSurfaceAction, RecordingSurfaceInit, RecordingPrompterScript, RecordingSurfaceKind, RecordingSurfaceReply, RecordingSurfaceState } from '@baocut/ui';
 import { appTrayImage, macTrayImage } from '../bot/bot-service.ts';
+import { createPrompterWindow } from './prompter-window.ts';
+import { readScriptFile, transcriptText } from './prompter-script.ts';
 import { RB } from './recording-bar-copy.ts';
 import {
   BAR,
@@ -11,16 +13,22 @@ import {
   cameraPlacement,
   canRestart,
   captureShortcutsWanted,
+  clearOf,
   clock,
   currentRecording,
   DEFAULT_HOST_SETTINGS,
+  defaultPrompterBox,
   hideForRecording,
   isCapturing,
+  isPrompterShortcut,
   OPEN_SHORTCUTS,
   openShortcutsWanted,
+  parseBounds,
   parseHostSettings,
   parseSessionRequest,
   privacyUrl,
+  PROMPTER,
+  PROMPTER_COMMANDS,
   quitStep,
   SHORTCUT_KEYS,
   sleepStep,
@@ -36,16 +44,17 @@ import {
 } from './recording-rules.ts';
 
 /*
- * 录制在主进程的部分（屏幕录制设计 §11）：自己连 Runtime、订阅 `recordings` 主题，开着录制的四种小窗，管应用窗口、菜单栏图标与全局快捷键。
+ * 录制在主进程的部分（屏幕录制设计 §11）：自己连 Runtime、订阅 `recordings` 主题，开着录制的五种小窗，管应用窗口、菜单栏图标与全局快捷键。
  * - 一次「打开启动器」到「开始」之间的状态（落点、此刻的选择、在启动器还是在覆盖层）在这里，推给每扇小窗；开始之后的状态归 Runtime。
- * - 小窗：启动器、选取覆盖层（每块屏幕一扇）、控制条、摄像头预览。都是透明、无边框、置顶的窗口，同一个页面
+ * - 小窗：启动器、选取覆盖层（每块屏幕一扇）、控制条、摄像头预览、提词窗（提词器设计，窗的开关与摆放在 prompter-window.ts）。都是透明、无边框、置顶的窗口，同一个页面
  *   （`index.html?surface=<种类>`，界面在 @baocut/ui 的 `recording-surface`）。都开了内容保护（`setContentProtection`）：Windows 上
  *   不被截进画面；macOS 上它设的是 `NSWindowSharingNone`，用 ScreenCaptureKit 的 Recording Worker 仍然截得到，所以还要 Worker 把
  *   BaoCut 的窗口排除在外（`includeSelf` 为假时）。
  * - 应用窗口：开始采集时收到后台或最小化（看设置；这次要把 BaoCut 录进去时不动），采集结束时放回来；断线时也放回来。
  * - 菜单栏图标：不录时是菜单（打开 BaoCut、录制屏幕 / 窗口 / 区域、设置、退出；设置里能关掉）；录制中换成停止图标，点一下就停，
  *   关掉了图标时也有。
- * - 全局快捷键：七个，缺省都不设。打开启动器与直接选屏幕、窗口、区域的四个在不录时占着；停止、暂停与继续、重新开始只在采集时占着。
+ * - 全局快捷键：十个，缺省都不设。打开启动器与直接选屏幕、窗口、区域的四个在不录时占着；停止、暂停与继续、重新开始只在采集时占着；
+ *   提词的继续与暂停、上一句、下一句只在提词窗开着时占着。
  *   改了某个之后注册不上（被别的应用占了）时告诉界面。
  * - 电源：采集中不让显示器睡眠；电脑要睡眠时暂停录制（倒计时里取消），醒来时控制条提示一次。退出之前先停止并保存（`stopForQuit`）。
  * - 来源：启动器或覆盖层开着时每 5 秒静默再问一次（窗口开关、设备插拔），不闪「正在载入」，问不到时留着上一次的。
@@ -116,7 +125,11 @@ interface Surface {
   display: Display | null;
 }
 
-const LAUNCHER = { width: 330, height: 400 } as const;
+/** 同在「屏幕保护」那一层时谁压着谁（macOS）：点一下覆盖层不会盖住摄像头预览与提词窗，控制条一直够得着。 */
+const LEVEL: Record<RecordingSurfaceKind, number> = { launcher: 0, picker: 0, camera: 1, prompter: 1, bar: 2 };
+const LAUNCHER = { width: 330, height: 440 } as const;
+/** 启动器缺省位置被提词窗压住时，让到它下面多远。 */
+const PROMPTER_GAP = 12;
 /** 开始之后到 Runtime 报来第一条采集中的状态之前，摄像头预览不关（免得关了又开）。 */
 const HANDOFF_MS = 5000;
 /** 开始之后小窗先藏起来，过一会儿再关：页面要在 `start` 的结果回来后记下这次的选择。 */
@@ -143,6 +156,8 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   /** 上一次从启动器开始的落点：丢弃之后「重新打开启动器」用它。 */
   let lastRequest: SessionRequest | null = null;
   let reopenAfter: SessionRequest | null = null;
+  /** 正要重新打开启动器（下一拍）：这之间提词窗不关。 */
+  let reopening = false;
   let restarting = false;
   let handoffUntil = 0;
   let handoffTimer: NodeJS.Timeout | null = null;
@@ -218,6 +233,64 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   };
   const cursorDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 
+  // ---- 提词窗 ----
+  const prompter = createPrompterWindow({
+    create: (bounds) => createSurface('prompter', bounds, null),
+    areaOf: (box) => (box ? screen.getDisplayMatching(box) : cursorDisplay()).workArea,
+    onRaise: () => {
+      // 铺满时整块屏幕都被它盖着：启动器与控制条要够得着。
+      if (launcher && !launcher.isDestroyed()) {
+        const over = prompter.active() && prompter.view().full;
+        launcher.setAlwaysOnTop(true, over ? 'screen-saver' : 'floating', over ? LEVEL.bar : 0);
+      }
+      if (bar && !bar.isDestroyed() && bar.isVisible()) bar.moveTop();
+    },
+  });
+  const syncPrompter = () => {
+    const r = current();
+    const alive = !!session || (!!r && isCapturing(r.state)) || restarting || !!reopenAfter || reopening || Date.now() < handoffUntil;
+    prompter.sync({ alive, picking: session?.phase === 'picker' });
+  };
+  /** 录进已有视频时那部视频（稿子可以从它的文稿带入）。 */
+  const prompterVideo = (): Id | null => {
+    const target = session?.request.target ?? current()?.target;
+    return target && 'videoId' in target ? target.videoId : null;
+  };
+  /** 录进项目时项目的目录：选稿子文件从这里开始。 */
+  const prompterDir = async (): Promise<string | undefined> => {
+    const target = session?.request.target ?? current()?.target;
+    const projectId = target && ('create' in target ? target.create.projectId : 'home' in target ? target.home.projectId : null);
+    if (!projectId) return undefined;
+    const { projects } = await client.request('projects.list', {});
+    return projects.find((p) => p.id === projectId && !p.missing)?.path;
+  };
+  const prompterScript = async (from: 'video' | 'file'): Promise<RecordingSurfaceReply> => {
+    try {
+      let script: RecordingPrompterScript | null = null;
+      if (from === 'video') {
+        const videoId = prompterVideo();
+        if (videoId) script = { from: 'video', text: await transcriptText(client, videoId) };
+      } else {
+        const parent = prompter.window();
+        const defaultPath = await prompterDir().catch(() => undefined);
+        const request: Electron.OpenDialogOptions = {
+          title: RB.scriptTitle,
+          properties: ['openFile'],
+          filters: [{ name: RB.scriptFilter, extensions: ['md', 'markdown', 'txt'] }],
+          ...(defaultPath ? { defaultPath } : {}),
+        };
+        const picked = parent ? await dialog.showOpenDialog(parent, request) : await dialog.showOpenDialog(request);
+        const file = picked.canceled ? null : picked.filePaths[0];
+        if (file) script = { from: 'file', ...(await readScriptFile(file)) };
+      }
+      return script ? { ok: true, script } : { ok: true };
+    } catch (error) {
+      // Runtime 的错误连引用一起给：文字按界面的语言显示，不按 Runtime 的。
+      if (error instanceof RpcError) return { ok: false, message: error.message, ...(error.messageRef ? { messageRef: error.messageRef } : {}) };
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  };
+
   // ---- 小窗 ----
   const view = (): RecordingSurfaceState => ({
     session: session
@@ -237,6 +310,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     sources,
     afterDiscard: settings.afterDiscard,
     pausedBySleep: !!sleptId && current()?.recordingId === sleptId && current()?.state === 'paused',
+    prompter: { ...prompter.view(), captured: false, video: prompterVideo() !== null, follow: null },
   });
   function push() {
     const state = view();
@@ -244,7 +318,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   }
 
   const titleOf = (kind: RecordingSurfaceKind) =>
-    kind === 'launcher' ? RB.launcherTitle : kind === 'picker' ? RB.pickerTitle : kind === 'bar' ? RB.barTitle : RB.cameraTitle;
+    ({ launcher: RB.launcherTitle, picker: RB.pickerTitle, bar: RB.barTitle, camera: RB.cameraTitle, prompter: RB.prompterTitle })[kind];
 
   const createSurface = (kind: RecordingSurfaceKind, bounds: Bounds, display: Display | null): BrowserWindow => {
     const win = new BrowserWindow({
@@ -262,11 +336,13 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       enableLargerThanScreen: kind === 'picker',
       show: false,
       title: titleOf(kind),
+      // 提词窗：点一下就按得到上面的按钮，BaoCut 不在前台时也一样；macOS 上用面板，拿键盘时不把 BaoCut 带到前台。
+      ...(kind === 'prompter' ? { acceptFirstMouse: true, ...(options.platform === 'darwin' ? { type: 'panel' } : {}) } : {}),
       webPreferences: { preload: options.preload, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
     });
     // 内容保护：Windows 上不被截进画面；macOS 上见文件头。
     win.setContentProtection(true);
-    win.setAlwaysOnTop(true, kind === 'launcher' ? 'floating' : 'screen-saver');
+    win.setAlwaysOnTop(true, kind === 'launcher' ? 'floating' : 'screen-saver', LEVEL[kind]);
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     if (kind === 'picker') win.setBounds(bounds);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -303,11 +379,13 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   const showLauncher = () => {
     if (!launcher || launcher.isDestroyed()) {
       const area = cursorDisplay().workArea;
-      const bounds = {
+      const centered = {
         x: Math.round(area.x + (area.width - LAUNCHER.width) / 2),
         y: Math.round(area.y + (area.height - LAUNCHER.height) / 2),
         ...LAUNCHER,
       };
+      // 提词窗缺省在屏幕顶部居中：不管它此刻开没开，都先给它让出地方，打开时启动器不用挪。
+      const bounds = clearOf(centered, defaultPrompterBox(area), area, PROMPTER_GAP);
       const win = createSurface('launcher', bounds, null);
       win.once('ready-to-show', () => {
         if (launcher === win && session?.phase === 'launcher') {
@@ -337,6 +415,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
           win.showInactive();
         }
         cameraWin?.moveTop();
+        if (prompter.active()) prompter.window()?.moveTop();
       });
     }
     const front = pickers.get(under.id);
@@ -388,6 +467,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     }, SOURCES_REFRESH_MS);
     if (session.phase === 'launcher') showLauncher();
     else showPickers();
+    syncPrompter();
     emit({ type: 'opened' });
     push();
   };
@@ -399,6 +479,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     if (session.choice) session.choice = { ...session.choice, source: kind };
     if (launcher && !launcher.isDestroyed()) launcher.hide();
     showPickers();
+    syncPrompter();
     push();
   };
   const toLauncher = () => {
@@ -406,6 +487,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     session.phase = 'launcher';
     closePickers();
     showLauncher();
+    syncPrompter();
     push();
   };
   const endSession = (outcome: 'cancelled' | 'started' | 'gone') => {
@@ -420,6 +502,8 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     closePickers(later);
     emit({ type: 'closed', outcome, recordingId: s.agent?.recordingId ?? null });
     if (outcome === 'cancelled' && s.agent) void quietly('recordings.cancel', { recordingId: s.agent.recordingId });
+    syncPrompter();
+    syncShortcuts();
     push();
     syncCamera();
   };
@@ -467,7 +551,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     handoffTimer = setTimeout(() => {
       handoffUntil = 0;
       handoffTimer = null;
-      syncCamera();
+      sync();
     }, HANDOFF_MS);
   };
 
@@ -528,6 +612,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     } finally {
       restarting = false;
       if (!current() && hidden.length) restoreApp();
+      sync();
     }
   };
   const barAction = async (action: unknown) => {
@@ -666,6 +751,9 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       if (r && method) void quietly(method, { recordingId: r.recordingId });
     } else if (key === 'restart') {
       if (r && canRestart(r.state)) void restart(r);
+    } else if (isPrompterShortcut(key)) {
+      prompter.command(PROMPTER_COMMANDS[key]);
+      push();
     } else {
       openHome(key === 'launcher' ? undefined : key);
     }
@@ -678,7 +766,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     // 先放掉这次不要的，再注册要的（同一组键可能从一组换到另一组）。
     const want = new Map<ShortcutKey, string>();
     for (const key of SHORTCUT_KEYS) {
-      const on = OPEN_SHORTCUTS.includes(key) ? openOn : CAPTURE_SHORTCUTS.includes(key) && captureOn;
+      const on = OPEN_SHORTCUTS.includes(key) ? openOn : CAPTURE_SHORTCUTS.includes(key) ? captureOn : prompter.active();
       want.set(key, on ? settings.shortcuts[key] : '');
     }
     for (const [key, accel] of [...registered]) {
@@ -758,10 +846,16 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     if (!r && reopenAfter && !session) {
       const next = reopenAfter;
       reopenAfter = null;
-      setTimeout(() => open(next), 0);
+      reopening = true;
+      setTimeout(() => {
+        reopening = false;
+        open(next);
+        sync();
+      }, 0);
     }
     syncBar();
     syncCamera();
+    syncPrompter();
     syncTray();
     syncShortcuts();
     push();
@@ -824,6 +918,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     const next = parseHostSettings(raw);
     const changed = new Set<ShortcutKey>(configured ? SHORTCUT_KEYS.filter((k) => next.shortcuts[k] !== settings.shortcuts[k]) : []);
     settings = next;
+    if (!configured) prompter.seed(next.prompter);
     configured = true;
     syncShortcuts(changed);
     syncTray(true);
@@ -863,7 +958,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     ready.add(event.sender.id);
     s.win.webContents.send(SURFACE_STATE_CHANNEL, view());
   });
-  ipcMain.handle(SURFACE_ACT_CHANNEL, async (event, raw: unknown): Promise<{ ok: true } | { ok: false; message: string }> => {
+  ipcMain.handle(SURFACE_ACT_CHANNEL, async (event, raw: unknown): Promise<RecordingSurfaceReply> => {
     if (!surfaceOf(event)) return { ok: false, message: 'Not a recording surface' };
     const a = raw as RecordingSurfaceAction | null;
     if (!a || typeof a !== 'object' || typeof a.type !== 'string') return { ok: false, message: 'Bad action' };
@@ -926,6 +1021,31 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       case 'camera-close':
         closeCamera();
         break;
+      case 'prompter-open':
+        prompter.setOpen(a.open === true, session?.phase === 'launcher');
+        syncShortcuts();
+        push();
+        break;
+      case 'prompter-bounds': {
+        const box = parseBounds(a.box);
+        if (!box || box.width < PROMPTER.minWidth || box.height < PROMPTER.minHeight) break;
+        const at = prompter.setBox(box, a.final === true);
+        if (a.final !== true) break;
+        push();
+        return { ok: true, box: at };
+      }
+      case 'prompter-full':
+        prompter.setFull(a.full === true);
+        push();
+        break;
+      case 'prompter-room':
+        if (finite(a.height) && a.height >= 0 && a.height <= 600) prompter.setRoom(Math.ceil(a.height), a.up === true);
+        break;
+      case 'prompter-blur':
+        prompter.window()?.blur();
+        break;
+      case 'prompter-script':
+        return prompterScript(a.from === 'video' ? 'video' : 'file');
       default:
         return { ok: false, message: 'Unknown action' };
     }

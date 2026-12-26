@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   advance,
+  areaToolsTop,
   caretAt,
   carryPosition,
   DEFAULT_PROMPTER,
+  type FollowModel,
   gateLevel,
   initGate,
   initRun,
@@ -17,10 +19,12 @@ import {
   parseScript,
   pieces,
   posAt,
+  type PrompterEnv,
+  prompterPhase,
+  type PrompterRun,
   readingTime,
   resizeBox,
   resolveMode,
-  scriptFromCues,
   snapLine,
   speedOf,
   stepLine,
@@ -29,9 +33,6 @@ import {
   toggleRun,
   units,
   yAt,
-  type FollowModel,
-  type PrompterEnv,
-  type PrompterRun,
 } from './recording-prompter.ts';
 
 describe('切稿子', () => {
@@ -66,19 +67,6 @@ describe('切稿子', () => {
     expect(t).toMatch(/引用 code/);
     expect(stripMarkdown('snake_case_name 与 2 * 3 * 4')).toBe('snake_case_name 与 2 * 3 * 4');
     expect(stripMarkdown('这是 *斜体* 与 _另一种_。')).toBe('这是 斜体 与 另一种。');
-  });
-
-  it('当前视频的文稿：只取文字，换人另起一段', () => {
-    expect(
-      scriptFromCues([
-        { speaker: 'a', text: '第一句。' },
-        { speaker: 'a', text: '第二句。' },
-        { speaker: 'b', text: 'Hello.' },
-        { speaker: 'b', text: 'World.' },
-        { speaker: 'b', text: ' ' },
-      ]),
-    ).toBe('第一句。第二句。\n\nHello. World.');
-    expect(scriptFromCues([])).toBe('');
   });
 
   it('改稿之后留在原来那一句，找不到就停在差不多的地方', () => {
@@ -281,4 +269,32 @@ it('读回记住的设置：不认识的值退回缺省，数值收进范围', (
   const v = mergePrompterPrefs({ open: true, text: '稿子', mode: 'magic', speed: 9999, size: 10, alpha: 'x', box: { x: 1, y: 2, width: 'a', height: 3 } });
   expect([v.open, v.text, v.mode, v.speed, v.size, v.alpha, v.box]).toEqual([true, '稿子', 'steady', 400, 20, 80, null]);
   expect(mergePrompterPrefs({ box: { x: 1, y: 2, width: 3, height: 4 } }).box).toEqual({ x: 1, y: 2, width: 3, height: 4 });
+});
+
+describe('录制走到哪一步', () => {
+  it('正在录的那次优先，没有时看启动器与选取；两样都没有时不知道', () => {
+    expect(prompterPhase(null, 'launcher')).toBe('launcher');
+    expect(prompterPhase(null, 'picker')).toBe('picker');
+    expect(prompterPhase('preparing', 'picker')).toBe('starting');
+    expect(prompterPhase('countdown', null)).toBe('countdown');
+    expect(prompterPhase('recording', null)).toBe('recording');
+    expect(prompterPhase('paused', null)).toBe('paused');
+    for (const state of ['stopping', 'finalizing', 'importing'] as const) expect(prompterPhase(state, null)).toBe('finishing');
+    // 录完、丢弃与出错之后不算在录。
+    expect(prompterPhase('in-timeline', 'launcher')).toBe('launcher');
+    expect(prompterPhase('discarded', null)).toBeNull();
+    expect(prompterPhase(null, null)).toBeNull();
+  });
+});
+
+describe('区域工具条让开提词窗', () => {
+  const screen = { x: 1440, y: 0, width: 1440, height: 900 };
+  it('压住时让到下面 12，不相交或下面放不下时不动', () => {
+    expect(areaToolsTop(null, screen)).toBe(48);
+    expect(areaToolsTop({ x: 1840, y: 25, width: 640, height: 240 }, screen)).toBe(277);
+    // 在另一块屏幕上，或在角落里。
+    expect(areaToolsTop({ x: 400, y: 25, width: 640, height: 240 }, screen)).toBe(48);
+    expect(areaToolsTop({ x: 1440, y: 25, width: 320, height: 120 }, screen)).toBe(48);
+    expect(areaToolsTop({ x: 1440, y: 25, width: 1440, height: 860 }, screen)).toBe(48);
+  });
 });

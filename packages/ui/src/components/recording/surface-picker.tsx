@@ -52,6 +52,7 @@ import {
   type RatioId,
   type Rect,
 } from '../../model/recording-area.ts';
+import { areaToolsTop } from '../../model/recording-prompter.ts';
 import { choiceOptions, COUNTDOWNS, needsMicConfirm, type RecordingChoice } from '../../model/recording.ts';
 import { useRecordingPrefs } from '../../state/recordings-store.ts';
 import { RC } from './recording-copy.ts';
@@ -340,6 +341,7 @@ function AreaMode({
   const small = tooSmall(sel);
   const edges = sel ? edgeHandles(sel) : { n: false, s: false, e: false, w: false };
   const place = sel ? cardPlacement(sel, bounds, cardSize) : null;
+  const toolsTop = areaToolsTop(s.state.prompter.box, s.init.display?.bounds ?? bounds);
   return (
     <div className={`bc-rp-layer bc-rp-area${locked ? ' is-locked' : ''}`} onPointerDown={(e) => begin(e, 'draw')}>
       {sel ? (
@@ -382,7 +384,7 @@ function AreaMode({
           {sizeText(sel)}
         </div>
       ) : null}
-      <div className="bc-rp-tools" role="toolbar" aria-label={RS.areaTools} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="bc-rp-tools" role="toolbar" aria-label={RS.areaTools} style={{ top: toolsTop }} onPointerDown={(e) => e.stopPropagation()}>
         <span className="bc-rp-tools__size">{sel ? sizeText(sel) : RS.areaEmpty}</span>
         <SegmentedControl
           aria-label={RS.ratio}

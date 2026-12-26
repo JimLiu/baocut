@@ -5,7 +5,7 @@ import type { RecordingSources } from '@baocut/protocol';
 import { intlLocale } from '@baocut/protocol';
 import { Provider } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import type { RecordingSurfaceAction, RecordingSurfaceBridge, RecordingSurfaceInit, RecordingSurfaceState } from '../../host.ts';
+import type { RecordingSurfaceAction, RecordingSurfaceBridge, RecordingSurfaceInit, RecordingSurfaceReply, RecordingSurfaceState } from '../../host.ts';
 import { choiceFromOptions, resolveChoice, type RecordingChoice } from '../../model/recording.ts';
 import { localeReady, useLocale } from '../../state/locale.ts';
 import { useRecordingPrefs } from '../../state/recordings-store.ts';
@@ -14,9 +14,10 @@ import { SurfaceBar } from './surface-bar.tsx';
 import { SurfaceCamera } from './surface-camera.tsx';
 import { SurfaceLauncher } from './surface-launcher.tsx';
 import { SurfacePicker } from './surface-picker.tsx';
+import { SurfacePrompter } from './surface-prompter.tsx';
 
 /*
- * 录制的小窗（屏幕录制设计 §11）：启动器、每块屏幕一个选取覆盖层、控制条、摄像头浮窗。都是主进程开的透明窗口，载入同一个页面
+ * 录制的小窗（屏幕录制设计 §11）：启动器、每块屏幕一个选取覆盖层、控制条、摄像头浮窗、提词窗。都是主进程开的透明窗口，载入同一个页面
  * （`?surface=`），经 preload 的 `window.recordingSurface` 拿状态、发动作；不连 Runtime，开始、取消等由主进程代办。
  * 开始之前的这次「会话」（落点、选择、哪种覆盖层）归主进程，各个小窗看到的是同一份；从倒计时起归 Runtime 的那次录制。
  */
@@ -26,6 +27,7 @@ const surfaceVars = style({
   font: 'ui',
   '--rec-gray-25': { type: 'backgroundColor', value: 'gray-25' },
   '--rec-gray-50': { type: 'backgroundColor', value: 'gray-50' },
+  '--rec-gray-75': { type: 'backgroundColor', value: 'gray-75' },
   '--rec-gray-100': { type: 'backgroundColor', value: 'gray-100' },
   '--rec-gray-200': { type: 'backgroundColor', value: 'gray-200' },
   '--rec-gray-300': { type: 'backgroundColor', value: 'gray-300' },
@@ -35,6 +37,7 @@ const surfaceVars = style({
   '--rec-gray-700': { type: 'backgroundColor', value: 'gray-700' },
   '--rec-gray-800': { type: 'backgroundColor', value: 'gray-800' },
   '--rec-gray-900': { type: 'backgroundColor', value: 'gray-900' },
+  '--rec-gray-1000': { type: 'backgroundColor', value: 'gray-1000' },
   '--rec-blue-100': { type: 'backgroundColor', value: 'blue-100' },
   '--rec-blue-400': { type: 'backgroundColor', value: 'blue-400' },
   '--rec-blue-800': { type: 'backgroundColor', value: 'blue-800' },
@@ -58,7 +61,7 @@ export interface Surface {
   sources: RecordingSources | null;
   /** 这次会话的选择（还没落到设备上时 null）。 */
   choice: RecordingChoice | null;
-  act(action: RecordingSurfaceAction): Promise<{ ok: true } | { ok: false; message: string }>;
+  act(action: RecordingSurfaceAction): Promise<RecordingSurfaceReply>;
   /** 改选择的一部分（主进程那份是准的，所有小窗随它更新）。 */
   choose(patch: Partial<RecordingChoice>): void;
 }
@@ -91,7 +94,9 @@ if (typeof window !== 'undefined') {
 
 function SurfaceRoot({ bridge, init }: { bridge: RecordingSurfaceBridge; init: RecordingSurfaceInit }) {
   const [state, setState] = useState<RecordingSurfaceState | null>(null);
-  const scheme = useShell((s) => s.colorScheme);
+  const chosen = useShell((s) => s.colorScheme);
+  // 提词窗浮在别人的画面上，固定深色。
+  const scheme = init.kind === 'prompter' ? 'dark' : chosen;
   const locale = useLocale();
   useEffect(() => bridge.onState(setState), [bridge]);
 
@@ -130,6 +135,7 @@ function SurfaceBody({ kind }: { kind: RecordingSurfaceInit['kind'] }) {
   if (kind === 'launcher') return session?.phase === 'launcher' ? <SurfaceLauncher key={session.id} /> : null;
   if (kind === 'picker') return session?.phase === 'picker' && session.choice ? <SurfacePicker key={`${session.id}-${session.picker}`} /> : null;
   if (kind === 'bar') return state.recording ? <SurfaceBar key={state.recording.recordingId} /> : null;
+  if (kind === 'prompter') return <SurfacePrompter />;
   return <SurfaceCamera />;
 }
 

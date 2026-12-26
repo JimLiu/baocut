@@ -7,6 +7,7 @@ import { useRuntime } from '../../runtime/context.tsx';
 import type { RuntimeSession } from '../../runtime/session.ts';
 import { useConnection } from '../../state/connection-store.ts';
 import { useDirectory } from '../../state/directory-store.ts';
+import { useRecordingPrompter } from '../../state/recording-prompter-store.ts';
 import { useRecordingPrefs, useRecordings } from '../../state/recordings-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useHomeProjectId } from '../start/use-home-project.ts';
@@ -18,7 +19,7 @@ import { RC } from './recording-copy.ts';
  * - 入口（Home、Space「新建」、编辑器素材面板、工具总览）打开主进程的录制启动器，带上落点与落点那一行的字。
  * - 智能体在这条会话里发起的录制停在 `waiting`：正看着这条会话时自动打开预先填好的启动器（关掉就是 `recordings.cancel`）。
  * - 看着一次录制走到「已进时间线」、选项要求打开时，打开编辑器到那个视频（录进当前视频的，编辑器本来就开着）。
- * - 把设置 › 通用 › 屏幕录制的几项与 Home 此刻的落点交给宿主（菜单栏、全局快捷键打开启动器时用）。
+ * - 把设置 › 通用 › 屏幕录制的几项、Home 此刻的落点（菜单栏、全局快捷键打开启动器时用）、提词窗上次开没开与摆在哪交给宿主。
  * Web 没有这些：主题与方法都不对 Web 开放，宿主也没有录制能力。
  */
 
@@ -111,6 +112,9 @@ const SHORTCUT_NAME: Record<RecordingShortcutKey, () => string> = {
   stop: () => RC.shortcutStop,
   pause: () => RC.shortcutPause,
   restart: () => RC.shortcutRestart,
+  prompterToggle: () => RC.shortcutPrompterToggle,
+  prompterPrev: () => RC.shortcutPrompterPrev,
+  prompterNext: () => RC.shortcutPrompterNext,
 };
 
 export function RecordingHost() {
@@ -126,6 +130,8 @@ export function RecordingHost() {
   const mainWindow = useRecordingPrefs((s) => s.mainWindow);
   const afterDiscard = useRecordingPrefs((s) => s.afterDiscard);
   const trayIcon = useRecordingPrefs((s) => s.trayIcon);
+  const prompterOpen = useRecordingPrompter((s) => s.open);
+  const prompterBox = useRecordingPrompter((s) => s.box);
   const { entry } = useRecordingEntry();
   const homeProjectId = useHomeProjectId(route.tab === 'home' || route.tab === 'space' ? (route.projectId ?? null) : null);
   const homeName = useDirectory((s) => (homeProjectId ? (s.projects.find((p) => p.id === homeProjectId)?.name ?? '') : ''));
@@ -153,8 +159,8 @@ export function RecordingHost() {
   useEffect(() => {
     if (!capable) return;
     const home = homeReady ? sessionRequest({ target: { home: { projectId: homeProjectId } } }) : null;
-    runtime.host.recording?.configure({ shortcuts, mainWindow, afterDiscard, trayIcon, home });
-  }, [runtime, capable, shortcuts, mainWindow, afterDiscard, trayIcon, homeReady, homeProjectId, homeName]);
+    runtime.host.recording?.configure({ shortcuts, mainWindow, afterDiscard, trayIcon, home, prompter: { open: prompterOpen, box: prompterBox } });
+  }, [runtime, capable, shortcuts, mainWindow, afterDiscard, trayIcon, prompterOpen, prompterBox, homeReady, homeProjectId, homeName]);
 
   useEffect(() => {
     if (!capable || !runtime.host.recording?.onShortcutFailed) return;

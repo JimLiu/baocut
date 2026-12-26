@@ -11,6 +11,7 @@ import { useRecordingPrefs } from '../../state/recordings-store.ts';
 import { deviceName, useCameraStream } from './recording-media.ts';
 import { RS } from './recording-surface-copy.ts';
 import { useSurface } from './recording-surface.tsx';
+import { dragScreen } from './surface-parts.tsx';
 
 /*
  * 摄像头预览浮窗（屏幕录制设计 §11「摄像头预览」）：缺省 230，拖四角在 150–600 间缩放，任意处拖动并记住位置；悬停时出现工具条：
@@ -41,25 +42,11 @@ export function SurfaceCamera() {
   }, [box.width, box.height, cam.pos?.x, cam.pos?.y]);
 
   const origin = () => ({ x: window.screenX + PAD.side, y: window.screenY + PAD.top });
-  const drag = (e: ReactPointerEvent, onMove: (dx: number, dy: number) => void, onEnd: () => void) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const x0 = e.screenX;
-    const y0 = e.screenY;
-    const move = (ev: PointerEvent) => onMove(ev.screenX - x0, ev.screenY - y0);
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      onEnd();
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
   const onMoveStart = (e: ReactPointerEvent) => {
     if ((e.target as Element).closest('.bc-rcam__tools, .bc-rcam__corner')) return;
     const p0 = origin();
     let pos = p0;
-    drag(
+    dragScreen(
       e,
       (dx, dy) => {
         pos = { x: p0.x + dx, y: p0.y + dy };
@@ -74,7 +61,7 @@ export function SurfaceCamera() {
     const right = p0.x + box.width;
     const bottom = p0.y + box.height;
     let next = { size: cam.size, pos: p0 };
-    drag(
+    dragScreen(
       e,
       (dx, dy) => {
         const size = resizeCamera(cam.size, corner, dx, dy);
