@@ -1,4 +1,4 @@
-import type { Id, Locale, MessageRef, RecordingOptions, RecordingSources, RecordingSummary, RecordingTarget, WebBuildNote } from '@baocut/protocol';
+import type { Id, ListenHeard, Locale, MessageRef, RecordingOptions, RecordingSources, RecordingSummary, RecordingTarget, WebBuildNote } from '@baocut/protocol';
 import type { FollowModel, PrompterBox } from './model/recording-prompter.ts';
 import type { RecordingChoice, RecordingNotice } from './model/recording.ts';
 
@@ -255,13 +255,17 @@ export type RecordingSurfaceAction =
   | { type: 'prompter-blur' }
   /** 带入稿子：当前视频的文稿，或用系统对话框选的文本文件。取消时回话里没有 `script`。 */
   | { type: 'prompter-script'; from: 'video' | 'file' }
+  /** 跟随语音要不要听着：说要听就开始加载模型（`language` 是稿子的语言，null 让模型自己判断）。 */
+  | { type: 'prompter-listen'; on: boolean; language: string | null }
+  /** 麦克风的一小段声音（16 kHz 单声道、16 位小端），`at` 是它末尾的时刻；轮到识别的那一次回话里有听到的文字。 */
+  | { type: 'prompter-voice'; pcm: Uint8Array; at: number }
   /** 下载跟随语音用的识别模型。 */
   | { type: 'prompter-download' };
 
 /** 带入的稿子：视频文稿是已经排好段的文字（不含剪掉的部分与说话人）；文件给原始字节，编码与 Markdown 由页面处理。 */
 export type RecordingPrompterScript = { from: 'video'; text: string } | { from: 'file'; name: string; bytes: Uint8Array };
 
-export type RecordingSurfaceReply = { ok: true; box?: PrompterBox; script?: RecordingPrompterScript } | { ok: false; message: string; messageRef?: MessageRef };
+export type RecordingSurfaceReply = { ok: true; box?: PrompterBox; script?: RecordingPrompterScript; heard?: ListenHeard | null } | { ok: false; message: string; messageRef?: MessageRef };
 
 export interface RecordingSurfaceBridge {
   init(): Promise<RecordingSurfaceInit>;

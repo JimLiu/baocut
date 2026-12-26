@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import enCase from './fixtures/prompter-follow.en.json';
 import zhCase from './fixtures/prompter-follow.zh.json';
-import { followScript, hear, initTrack, locate, trackFrom, VoiceLog, type FollowScript, type FollowTrack } from './prompter-follow.ts';
+import { followScript, hear, initTrack, locate, PrompterFollower, trackFrom, VoiceLog, type FollowScript, type FollowTrack } from './prompter-follow.ts';
 import { parseScript, sentenceAt, units } from './recording-prompter.ts';
 
 /*
@@ -172,5 +172,59 @@ describe('往前推', () => {
     for (let i = 0; i < 20; i++) log.push(i / 10, 0.1, i >= 10);
     expect(log.voiced(0, 0.9)).toBeCloseTo(0);
     expect(log.voiced(0.5, 1.9)).toBeCloseTo(1);
+  });
+});
+
+describe('跟着念一遍', () => {
+  const doc = parseScript('第一步先写稿子。第二步打开录制面板选好屏幕。第三步按下开始按钮等倒计时结束。');
+  /** 一直出声，从 `from` 秒走到 `to` 秒。 */
+  const talk = (who: PrompterFollower, from: number, to: number) => {
+    for (let t = from; t < to; t += 0.1) who.voice(t, 0.1, true);
+  };
+
+  it('没听到之前停在画面上的位置；听到了就走，停顿时不往前推', () => {
+    const who = new PrompterFollower(doc, 0);
+    expect(who.at(1, 0)).toBe(0);
+    talk(who, 0, 1.5);
+    who.heard('第一步先写稿子', 1.5, 1.9);
+    const at = who.at(1.9, 0);
+    expect(at).toBeGreaterThanOrEqual(6);
+    expect(who.at(8, at)).toBeLessThanOrEqual(at + 3);
+    expect(who.lost(8)).toBe(false);
+  });
+
+  it('从中间接着念：就近找，不用从头对', () => {
+    const who = new PrompterFollower(doc, 7);
+    who.heard('第二步打开录制', 1, 1.4);
+    expect(who.at(1, 7)).toBeGreaterThanOrEqual(13);
+  });
+
+  it('手动挪过：之前说的话不再算数，从新位置接着找', () => {
+    const who = new PrompterFollower(doc, 0);
+    who.heard('第一步先写稿子', 1.5, 1.9);
+    who.move(3, 20);
+    expect(who.at(3, 20)).toBe(20);
+    who.heard('第一步先写稿子', 2.8, 3.2);
+    expect(who.at(3.2, 20)).toBe(20);
+    who.heard('第三步按下开始', 5, 5.4);
+    expect(who.at(5, 20)).toBeGreaterThanOrEqual(26);
+  });
+
+  it('一直在说却对不上：出声满 5 秒才算，对上或挪过就好', () => {
+    const who = new PrompterFollower(doc, 0);
+    who.heard('今天天气真不错啊', 1, 1.4);
+    expect(who.lost(20)).toBe(false);
+    talk(who, 1, 5.5);
+    expect(who.lost(5.5)).toBe(false);
+    talk(who, 5.5, 6.5);
+    who.heard('我们晚上去吃火锅吧', 6, 6.4);
+    expect(who.lost(6.5)).toBe(true);
+    who.heard('第一步先写稿子', 7, 7.4);
+    expect(who.lost(7.4)).toBe(false);
+    who.heard('我们晚上去吃火锅吧', 8, 8.4);
+    talk(who, 8, 14);
+    expect(who.lost(14)).toBe(true);
+    who.move(15, 3);
+    expect(who.lost(15)).toBe(false);
   });
 });

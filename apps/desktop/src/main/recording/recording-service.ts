@@ -1,8 +1,9 @@
 import { BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, screen, shell, type Display, type MenuItemConstructorOptions, type NativeImage } from 'electron';
 import { BaoCutClient } from '@baocut/client';
-import { newId, onLocaleChange, RpcError, type Id, type RecordingOptions, type RecordingSources, type RecordingState, type RecordingSummary, type RecordingTarget } from '@baocut/protocol';
+import { LISTEN_PUSH_MAX_SECONDS, LISTEN_SAMPLE_RATE, newId, onLocaleChange, RpcError, type Id, type RecordingOptions, type RecordingSources, type RecordingState, type RecordingSummary, type RecordingTarget } from '@baocut/protocol';
 import type { RecordingChoice, RecordingNotice, RecordingSurfaceAction, RecordingSurfaceInit, RecordingPrompterScript, RecordingSurfaceKind, RecordingSurfaceReply, RecordingSurfaceState } from '@baocut/ui';
 import { appTrayImage, macTrayImage } from '../bot/bot-service.ts';
+import { createPrompterListening } from './prompter-listening.ts';
 import { createPrompterWindow } from './prompter-window.ts';
 import { readScriptFile, transcriptText } from './prompter-script.ts';
 import { RB } from './recording-bar-copy.ts';
@@ -125,6 +126,9 @@ interface Surface {
   kind: RecordingSurfaceKind;
   display: Display | null;
 }
+
+/** 提词窗一次送来的声音至多一秒（`recordings.listenPush` 的上限）。 */
+const MAX_VOICE_BYTES = LISTEN_SAMPLE_RATE * 2 * LISTEN_PUSH_MAX_SECONDS;
 
 /** 同在「屏幕保护」那一层时谁压着谁（macOS）：点一下覆盖层不会盖住摄像头预览与提词窗，控制条一直够得着。 */
 const LEVEL: Record<RecordingSurfaceKind, number> = { launcher: 0, picker: 0, camera: 1, prompter: 1, bar: 2 };
@@ -267,7 +271,24 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     const r = current();
     const alive = !!session || (!!r && isCapturing(r.state)) || restarting || !!reopenAfter || reopening || Date.now() < handoffUntil;
     prompter.sync({ alive, picking: session?.phase === 'picker' });
+    listening.sync({ connected, alive: alive && prompter.active(), recordingId: r?.recordingId ?? null, finishing: !!r && stillFinishing(r) });
   };
+  /** 跟随语音：识别在 Runtime 里，这里替提词窗问与送。 */
+  const listening = createPrompterListening({
+    model: async () => (await client.request('recordings.listenModel', {})).model,
+    start: async (language) => (await client.request('recordings.listenStart', language ? { language } : {})).state,
+    push: (pcm, at) => client.request('recordings.listenPush', { pcm, at }),
+    stop: () => client.request('recordings.listenStop', {}),
+    install: (bundleId, confirmBytes) => client.request('models.install', { bundleId, ...(confirmBytes === null ? {} : { confirmBytes }) }),
+    watchModels: (onBundle) =>
+      client.subscribeModels({
+        snapshot: (snapshot) => snapshot.bundles.forEach(onBundle),
+        event: (event) => {
+          if (event.type === 'bundle.updated') onBundle(event.bundle);
+        },
+      }),
+    onChange: () => push(),
+  });
   /** 录进已有视频时那部视频（稿子可以从它的文稿带入）。 */
   const prompterVideo = (): Id | null => {
     const target = session?.request.target ?? current()?.target;
@@ -280,6 +301,11 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     if (!projectId) return undefined;
     const { projects } = await client.request('projects.list', {});
     return projects.find((p) => p.id === projectId && !p.missing)?.path;
+  };
+  /** Runtime 的错误连引用一起给：文字按界面的语言显示，不按 Runtime 的。 */
+  const refusal = (error: unknown): RecordingSurfaceReply => {
+    if (error instanceof RpcError) return { ok: false, message: error.message, ...(error.messageRef ? { messageRef: error.messageRef } : {}) };
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
   };
   const prompterScript = async (from: 'video' | 'file'): Promise<RecordingSurfaceReply> => {
     try {
@@ -302,9 +328,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       }
       return script ? { ok: true, script } : { ok: true };
     } catch (error) {
-      // Runtime 的错误连引用一起给：文字按界面的语言显示，不按 Runtime 的。
-      if (error instanceof RpcError) return { ok: false, message: error.message, ...(error.messageRef ? { messageRef: error.messageRef } : {}) };
-      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+      return refusal(error);
     }
   };
 
@@ -327,7 +351,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     sources,
     afterDiscard: settings.afterDiscard,
     pausedBySleep: !!sleptId && current()?.recordingId === sleptId && current()?.state === 'paused',
-    prompter: { ...prompter.view(), captured: exclusion.captured(), video: prompterVideo() !== null, follow: null },
+    prompter: { ...prompter.view(), captured: exclusion.captured(), video: prompterVideo() !== null, follow: listening.view() },
   });
   function push() {
     const state = view();
@@ -984,9 +1008,12 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     s.win.webContents.send(SURFACE_STATE_CHANNEL, view());
   });
   ipcMain.handle(SURFACE_ACT_CHANNEL, async (event, raw: unknown): Promise<RecordingSurfaceReply> => {
-    if (!surfaceOf(event)) return { ok: false, message: 'Not a recording surface' };
+    const from = surfaceOf(event);
+    if (!from) return { ok: false, message: 'Not a recording surface' };
     const a = raw as RecordingSurfaceAction | null;
     if (!a || typeof a !== 'object' || typeof a.type !== 'string') return { ok: false, message: 'Bad action' };
+    // 声音与监听只有提词窗送得来。
+    if ((a.type === 'prompter-listen' || a.type === 'prompter-voice') && from.kind !== 'prompter') return { ok: false, message: 'Bad action' };
     switch (a.type) {
       case 'resolve':
         if (session && !session.choice && isObject(a.choice)) {
@@ -1048,6 +1075,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
         break;
       case 'prompter-open':
         prompter.setOpen(a.open === true, session?.phase === 'launcher');
+        syncPrompter();
         syncShortcuts();
         push();
         break;
@@ -1071,6 +1099,16 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
         break;
       case 'prompter-script':
         return prompterScript(a.from === 'video' ? 'video' : 'file');
+      case 'prompter-listen':
+        listening.listen(a.on === true, typeof a.language === 'string' && a.language ? a.language : null);
+        break;
+      case 'prompter-voice': {
+        const pcm: unknown = a.pcm;
+        if (!(pcm instanceof Uint8Array) || !pcm.byteLength || pcm.byteLength > MAX_VOICE_BYTES || !finite(a.at) || a.at < 0) break;
+        return { ok: true, heard: await listening.push(pcm, a.at) };
+      }
+      case 'prompter-download':
+        return listening.download().then(() => ({ ok: true }), refusal);
       default:
         return { ok: false, message: 'Unknown action' };
     }
@@ -1105,6 +1143,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     quitSnapshot,
     stopForQuit,
     dispose() {
+      listening.dispose();
       stopTopic();
       stopState();
       stopLocale();

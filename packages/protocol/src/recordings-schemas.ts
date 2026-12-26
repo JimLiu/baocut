@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LISTEN_PUSH_MAX_SECONDS, LISTEN_SAMPLE_RATE } from './recordings.ts';
 
 /** `recordings.*` 的入站校验（屏幕录制设计 §7、§12），由 `schemas.ts` 并进方法表；`record` 工具也用这份选项的形状。 */
 
@@ -50,6 +51,9 @@ export const recordingTargetSchema = z.union([
     .strict(),
 ]);
 
+/** base64 之后一段声音最长多少个字符。 */
+const PCM_CHARS = Math.ceil((LISTEN_SAMPLE_RATE * 2 * LISTEN_PUSH_MAX_SECONDS) / 3) * 4;
+
 const one = z.object({ recordingId: id }).strict();
 const current = z.object({ recordingId: id.optional() }).strict();
 
@@ -67,4 +71,13 @@ export const RECORDING_PARAM_SCHEMAS = {
   'recordings.discard': one,
   'recordings.recover': one,
   'recordings.excludeWindows': z.object({ windowIds: z.array(deviceId).max(50) }).strict(),
+  'recordings.listenModel': z.object({}).strict(),
+  'recordings.listenStart': z.object({ language: z.string().min(1).max(35).optional() }).strict(),
+  'recordings.listenPush': z
+    .object({
+      pcm: z.string().max(PCM_CHARS).regex(/^[A-Za-z0-9+/]*={0,2}$/),
+      at: z.number().finite().nonnegative(),
+    })
+    .strict(),
+  'recordings.listenStop': z.object({}).strict(),
 };

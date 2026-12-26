@@ -295,6 +295,8 @@ html.bc-rec-surface, html.bc-rec-surface body { margin: 0; background: transpare
   text-shadow: 0 1px 2px var(--rec-gray-25); /* 背景调到很透时，字压在任意画面上也要看得清 */ }
 .bc-rtp-text.is-roll { transition: transform 120ms linear; }
 .bc-rtp-text.is-follow { transition: transform 300ms cubic-bezier(0.45, 0, 0.4, 1); } /* 一次换一整行，再快会像跳了一下，眼睛跟丢 */
+.bc-rtp-text.is-landed .is-now { border-radius: 4px; animation: bc-rtp-landed 1200ms cubic-bezier(0.45, 0, 0.4, 1); }
+@keyframes bc-rtp-landed { from, 40% { background: var(--rec-gray-400); } to { background: transparent; } }
 .bc-rtp-p { margin: 0 0 0.5em; }
 .bc-rtp-s { color: var(--rec-gray-800); transition: color 150ms cubic-bezier(0.45, 0, 0.4, 1); }
 .bc-rtp-s.is-past { color: var(--rec-gray-600); }

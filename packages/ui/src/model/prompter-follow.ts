@@ -5,7 +5,7 @@
  * 往前推到此刻，因为认到的总是约半秒之前念的地方。数值是在 fixtures/prompter-follow.*.json 那两段录音上定的，改它们要看测试里的正确率。
  */
 import fold from './han-fold.json';
-import { clampN, isCharUnit, units, type PrompterDoc } from './recording-prompter.ts';
+import { clampN, isCharUnit, LOST_AFTER, units, type PrompterDoc } from './recording-prompter.ts';
 
 /** 繁体字统一成简体再比：模型对普通话多半写简体，稿子却可能是繁体。两边用同一张表，只用来比，不显示。 */
 const HAN = new Map<string, string>(Array.from(fold.from, (c, i) => [c, Array.from(fold.to)[i]!]));
@@ -134,15 +134,15 @@ export function hear(track: FollowTrack, script: FollowScript, text: string, t: 
 }
 
 /**
- * 此刻念到哪（稿子的单元序号）；还没对上过时 null。`shown` 是画面上现在的位置，`voiced(a, b)` 是 a 到 b 之间有几秒在出声，
+ * 此刻念到哪（稿子的单元序号）；还没对上过（手动挪过之后也是）时 null。`shown` 是画面上现在的位置，`voiced(a, b)` 是 a 到 b 之间有几秒在出声，
  * `lag` 是识别结果通常晚多久回来（秒）。
  */
 export function locate(track: FollowTrack, script: FollowScript, now: number, shown: number, voiced: (a: number, b: number) => number, lag = 0.4): number | null {
-  if (track.cur < 0 || !script.keys.length) return null;
-  const at = (i: number) => script.at[clampN(i, 0, script.keys.length - 1)]!;
   const last = track.hits[track.hits.length - 1];
+  if (!last) return null;
+  const at = (i: number) => script.at[clampN(i, 0, script.keys.length - 1)]!;
   // 最近一次没有对上：不猜，回到最后认到的地方。
-  if (!track.matched || !last) return at(track.cur);
+  if (!track.matched) return at(track.cur);
   const r = script.chars ? RULES.chars : RULES.words;
   const first = track.hits[0]!;
   let rate: number = r.rate;
@@ -178,4 +178,55 @@ export class VoiceLog {
   }
 
   readonly voiced = (a: number, b: number): number => Math.max(0, this.#until(b) - this.#until(a));
+}
+
+/** 识别结果通常晚多久回来（秒）：第一次按这个算，之后跟着实际的走。 */
+const LAG = 0.4;
+
+/**
+ * 跟着念一遍：从打开麦克风到关掉。时刻都是声音的时钟（秒），`voice` 每一格电平记一笔，`heard` 收识别结果，`at` 问此刻念到哪。
+ */
+export class PrompterFollower {
+  readonly #script: FollowScript;
+  readonly #log = new VoiceLog();
+  #track: FollowTrack;
+  #lag = LAG;
+  /** 这一刻之前说的不算（手动挪过位置）。 */
+  #from = 0;
+  /** 从哪一刻起的声音没有对上；对上了就是 null。 */
+  #missing: number | null = null;
+
+  constructor(doc: PrompterDoc, pos: number) {
+    this.#script = followScript(doc);
+    this.#track = trackFrom(this.#script, pos);
+  }
+
+  voice(t: number, dt: number, speaking: boolean): void {
+    this.#log.push(t, dt, speaking);
+  }
+
+  /** 手动挪到了 `pos`：从那里重新找。 */
+  move(t: number, pos: number): void {
+    this.#track = trackFrom(this.#script, pos);
+    this.#from = t;
+    this.#missing = null;
+  }
+
+  /** `t` 是这段声音到哪一刻为止，`now` 是结果回来的时刻。 */
+  heard(text: string, t: number, now: number): void {
+    if (t <= this.#from) return;
+    this.#lag += (clampN(now - t, 0, 2) - this.#lag) * 0.3;
+    this.#track = hear(this.#track, this.#script, text, t);
+    this.#missing = this.#track.matched ? null : (this.#missing ?? t);
+  }
+
+  /** 此刻念到哪；还说不上来时就是画面上现在的位置。 */
+  at(now: number, shown: number): number {
+    return locate(this.#track, this.#script, now, shown, this.#log.voiced, this.#lag) ?? shown;
+  }
+
+  /** 一直在出声，却好一会儿没有对上稿子。 */
+  lost(now: number): boolean {
+    return this.#missing !== null && this.#log.voiced(this.#missing, now) >= LOST_AFTER;
+  }
 }

@@ -137,6 +137,8 @@ describe('滚动', () => {
       expect(resolveMode('follow', env({ model }))).toMatchObject({ mode: 'gated', note: model, action: model === 'missing' ? 'download' : null });
     }
     expect(resolveMode('follow', env({ language: false }))).toMatchObject({ mode: 'gated', note: 'language' });
+    // 模型的情形还没问到：先有声才滚，不说原因。
+    expect(resolveMode('follow', env({ model: null }))).toEqual({ mode: 'gated', note: null, action: null });
     expect(resolveMode('gated', env({ model: 'missing', language: false })).note).toBeNull();
   });
 

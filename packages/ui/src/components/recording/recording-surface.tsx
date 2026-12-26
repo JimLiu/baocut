@@ -1,5 +1,5 @@
 import './recording-surface.css';
-import { createContext, StrictMode, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, StrictMode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { RecordingSources } from '@baocut/protocol';
 import { intlLocale } from '@baocut/protocol';
@@ -99,6 +99,8 @@ function SurfaceRoot({ bridge, init }: { bridge: RecordingSurfaceBridge; init: R
   const scheme = init.kind === 'prompter' ? 'dark' : chosen;
   const locale = useLocale();
   useEffect(() => bridge.onState(setState), [bridge]);
+  // 主进程每推一次状态 surface 就换一个，发动作的函数不跟着换：拿它当依赖的（开着的麦克风）不该重来。
+  const act = useCallback((action: RecordingSurfaceAction) => bridge.act(action), [bridge]);
 
   const surface = useMemo<Surface | null>(() => {
     if (!state) return null;
@@ -108,12 +110,12 @@ function SurfaceRoot({ bridge, init }: { bridge: RecordingSurfaceBridge; init: R
       state,
       sources: state.sources.sources,
       choice,
-      act: (action) => bridge.act(action),
+      act,
       choose: (patch) => {
-        if (choice) void bridge.act({ type: 'choose', choice: { ...choice, ...patch } });
+        if (choice) void act({ type: 'choose', choice: { ...choice, ...patch } });
       },
     };
-  }, [bridge, init, state]);
+  }, [act, init, state]);
 
   useResolveChoice(surface);
 

@@ -71,7 +71,7 @@ import type {
   FontsCatalogueResult,
   FontsUsageResult,
 } from './fonts.ts';
-import type { RecordingSources, RecordingStartParams, RecordingSummary } from './recordings.ts';
+import type { ListenHeard, ListenModel, ListenState, RecordingSources, RecordingStartParams, RecordingSummary } from './recordings.ts';
 import type { ToolCandidatesParams, ToolCandidatesResult, ToolInspectInputsParams, ToolInspectInputsResult, ToolsListResult } from './tool-catalogue.ts';
 import type {
   AgentSkillInstallMode,
@@ -888,6 +888,10 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
    * - `excludeWindows`：只开给桌面端。把 BaoCut 也录进去（`includeSelf`）的时候仍然不录的窗口：提词窗、控制条、摄像头预览。整份换掉
    *   现有的名单，记到这个连接断开；没在录时下一次开始就用它，正在录时马上换。`applied` 是 false 时名单里有窗口会被录进去（正在用的
    *   录制进程不会按窗口排除，或系统不认得那个窗口）。窗口 ID 与 `sources` 里的同一种写法。
+   * - `listenModel` / `listenStart` / `listenPush` / `listenStop`：只开给桌面端，提词器的「跟随语音」（录制提词器设计 §5）用。只用本机的
+   *   识别模型；声音与听到的文字只在内存里，不写盘、不进日志、不走主题。`listenStart` 重复调用只是说一声还在听（可以换语言），不等
+   *   模型加载好；开始之后把麦克风的声音按 `ListenHeard` 说的时钟接连送来，轮到该听的那一次等听完才返回，带着听到的文字。约 5 秒没有
+   *   动静、连接断开、录制收尾都会停下。
    */
   'recordings.sources': { params: Record<string, never>; result: RecordingSources };
   'recordings.list': { params: Record<string, never>; result: { recordings: RecordingSummary[] } };
@@ -900,6 +904,10 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
   'recordings.discard': { params: { recordingId: Id }; result: { recordingId: Id; removed: true } };
   'recordings.recover': { params: { recordingId: Id }; result: { recording: RecordingSummary } };
   'recordings.excludeWindows': { params: { windowIds: string[] }; result: { applied: boolean } };
+  'recordings.listenModel': { params: Record<string, never>; result: { model: ListenModel } };
+  'recordings.listenStart': { params: { language?: string }; result: { state: ListenState } };
+  'recordings.listenPush': { params: { pcm: string; at: number }; result: { state: ListenState; heard: ListenHeard | null } };
+  'recordings.listenStop': { params: Record<string, never>; result: { state: ListenState } };
 
   /**
    * 新建一个视频（视频格式规范 §1）：在项目目录（或不属于项目的会话的工作目录）下建一个视频目录并打开它。

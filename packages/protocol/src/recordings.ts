@@ -254,3 +254,34 @@ export interface RecordingStartParams {
   options?: Partial<RecordingOptions>;
   target?: RecordingTarget;
 }
+
+/** `recordings.listenPush` 的声音：16 kHz 单声道、16 位小端样本；一次至多这么多秒。 */
+export const LISTEN_SAMPLE_RATE = 16_000;
+export const LISTEN_PUSH_MAX_SECONDS = 1;
+
+/**
+ * 听人念稿（录制提词器设计 §5）用的识别模型（`recordings.listenModel`）：`ready` 装好了；`missing` 没装；`downloading` 正在装；
+ * `failed` 装了但用不了（Worker 不在、反复崩溃、正在挪模型目录）；`unsupported` 这台电脑跑不了。
+ */
+export interface ListenModel {
+  bundleId: string;
+  state: 'ready' | 'missing' | 'downloading' | 'failed' | 'unsupported';
+  /** 能听的语言（BCP 47）。 */
+  languages: string[];
+  /** `missing` 时还要下载多少，就是 `models.install` 要确认的 `confirmBytes`；`downloading` 时一共多少。不知道时 null。 */
+  bytes: number | null;
+  /** `downloading` 时装到哪了（0–1）；不知道时 null。 */
+  progress: number | null;
+}
+
+/**
+ * 一个监听会话的状态：`idle` 没有（没开始、停了、断过）；`loading` 在加载模型；`busy` 别的任务正用着模型，空出来自动接上；`ready`
+ * 在听；`slow` 这台电脑跟不上，`failed` 出错了——这两种已经让出模型，不会自己恢复，要先停下再开始。
+ */
+export type ListenState = 'idle' | 'loading' | 'busy' | 'ready' | 'slow' | 'failed';
+
+/** 听到的最近几秒：`at` 是这几秒末尾的时刻，就是那次送声音时给的 `at`。 */
+export interface ListenHeard {
+  text: string;
+  at: number;
+}

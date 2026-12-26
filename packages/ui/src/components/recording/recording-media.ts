@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { RecordingSources } from '@baocut/protocol';
+import { LISTEN_SAMPLE_RATE, type RecordingSources } from '@baocut/protocol';
 import { canPreview } from '../../model/recording.ts';
 import { meterLevel } from '../../model/voice-capture.ts';
 
@@ -99,12 +99,15 @@ export function useMicLevel(name: string | null, sources: RecordingSources | nul
 
 /** 每隔多久报一格电平。 */
 const LEVEL_MS = 100;
+/** 一段声音多少个样本：16 kHz 下 128 毫秒。 */
+const PCM_SAMPLES = 2048;
 
 /**
- * 打开麦克风，一直报到关掉为止：`onLevel` 每 100 毫秒一格（0–1，与 `meterLevel` 同一刻度）。返回关掉它的函数；取不到设备时什么都不报。
+ * 打开麦克风，一直报到关掉为止：`onLevel` 每 100 毫秒一格（0–1，与 `meterLevel` 同一刻度）；要声音时 `onPcm` 每 128 毫秒一段 16 kHz
+ * 单声道的样本，`at` 是这段末尾的时刻（毫秒，按收到的样本数算，从打开时起）。返回关掉它的函数；取不到设备时什么都不报。
  * 关掉回声消除、降噪与自动增益：这里只听有没有人在说、说到哪，处理过的声音反而更难认，也不该改动别处正在录的那一路。
  */
-export function openMicrophone(name: string, on: { onLevel(level: number, dt: number): void }): () => void {
+export function openMicrophone(name: string, on: { onLevel(level: number, dt: number): void; onPcm?(pcm: Int16Array, at: number): void }): () => void {
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
   let timer = 0;
@@ -116,10 +119,12 @@ export function openMicrophone(name: string, on: { onLevel(level: number, dt: nu
       const audio = { deviceId: { exact: deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
       if (gone) return stream.getTracks().forEach((t) => t.stop());
-      ctx = new AudioContext();
+      ctx = on.onPcm ? new AudioContext({ sampleRate: LISTEN_SAMPLE_RATE }) : new AudioContext();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
-      ctx.createMediaStreamSource(stream).connect(analyser);
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+      if (on.onPcm) tapPcm(ctx, source, on.onPcm);
       const bytes = new Uint8Array(analyser.fftSize);
       let last = performance.now();
       timer = window.setInterval(() => {
@@ -138,4 +143,22 @@ export function openMicrophone(name: string, on: { onLevel(level: number, dt: nu
     stream?.getTracks().forEach((t) => t.stop());
     void ctx?.close();
   };
+}
+
+/**
+ * 从这一路里取样本。用的是标着弃用的 ScriptProcessorNode：AudioWorklet 的代码要从单独的地址载入，页面的内容安全策略不许 blob 与
+ * data 地址；这里只有 16 kHz 单声道，在主线程上取也不费事。
+ */
+function tapPcm(ctx: AudioContext, source: AudioNode, onPcm: (pcm: Int16Array, at: number) => void): void {
+  const tap = ctx.createScriptProcessor(PCM_SAMPLES, 1, 1);
+  let samples = 0;
+  tap.onaudioprocess = (e) => {
+    const input = e.inputBuffer.getChannelData(0);
+    const pcm = Int16Array.from(input, (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32768))));
+    samples += pcm.length;
+    onPcm(pcm, (samples / ctx.sampleRate) * 1000);
+  };
+  source.connect(tap);
+  // 接到输出才会触发；输出缓冲不写，就是静音。
+  tap.connect(ctx.destination);
 }

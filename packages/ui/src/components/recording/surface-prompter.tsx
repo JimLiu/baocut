@@ -1,7 +1,7 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button } from '@react-spectrum/s2';
 import AlertTriangle from '@react-spectrum/s2/icons/AlertTriangle';
-import { intlLocale } from '@baocut/protocol';
+import { intlLocale, localizeText } from '@baocut/protocol';
 import { guessLanguage } from '../../model/cue-edit.ts';
 import {
   keyAction,
@@ -45,6 +45,8 @@ import { usePrompterVoice } from './use-prompter-voice.ts';
 const EDGES = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'] as const;
 /** 新出现的说明亮这么久，之后跟着工具条出现。 */
 const NOTE_MS = 6000;
+/** 一下子跳出一屏时，新的当前句标出来这么久。 */
+const LANDED_MS = 1200;
 
 export function SurfacePrompter() {
   const s = useSurface();
@@ -55,7 +57,7 @@ export function SurfacePrompter() {
   const { box, up, popup } = usePrompterRoom();
   // 选取时要看得见下面的屏幕与录制卡：主进程先把铺满的窗收回原来的大小，开始之后再铺满。
   const full = p.full && s.state.session?.phase !== 'picker';
-  const { mode, note, action, microphone } = useMode();
+  const { mode, note, action, microphone, language, wanted } = useMode();
 
   const phase = prompterPhase(s.state.recording?.state ?? null, s.state.session?.phase ?? null);
   useEffect(() => {
@@ -71,7 +73,14 @@ export function SurfacePrompter() {
     seen.current = p.command.seq;
     if (!usePrompterRun.getState().editing) act(p.command.key);
   }, [p.command]);
-  usePrompterVoice({ rolling: p.open && run.playing && !editing, mode, microphone });
+  const rolling = p.open && run.playing && !editing;
+  const { lost } = usePrompterVoice({ rolling, mode, microphone });
+  // 趁倒计时就把模型加载好，开始录的第一句就能跟；停下时让出来，别的任务要用。
+  const listen = wanted && (rolling || (p.open && !run.held && (phase === 'countdown' || phase === 'starting')));
+  const tell = s.act;
+  useEffect(() => {
+    void tell({ type: 'prompter-listen', on: listen, language });
+  }, [tell, listen, language]);
 
   const move = (e: ReactPointerEvent, next: (from: PrompterBox, dx: number, dy: number) => PrompterBox) => {
     const from = { x: window.screenX, y: window.screenY + (up ? window.innerHeight - box.height : 0), ...box };
@@ -125,7 +134,7 @@ export function SurfacePrompter() {
         <>
           <Reader width={box.width} height={box.height} mode={mode} />
           <div className="bc-rtp-foot">
-            <Note note={note} action={action} captured={p.captured} />
+            <Note note={lost ? 'lost' : note} action={action} captured={p.captured} />
             <PrompterTools width={box.width} full={full} mode={mode} popup={popup} />
           </div>
         </>
@@ -146,7 +155,7 @@ export function SurfacePrompter() {
   );
 }
 
-/** 选的方式此刻能不能用、退到哪一档、为什么（§5.5），以及要打开的麦克风。 */
+/** 选的方式此刻能不能用、退到哪一档、为什么（§5.5），以及要打开的麦克风；`wanted` 是除了识别模型都齐了，该让它听着。 */
 function useMode() {
   const s = useSurface();
   const mode = useRecordingPrompter((x) => x.mode);
@@ -158,14 +167,15 @@ function useMode() {
   const microphone = deviceName(s.sources, 'microphone', id);
   const tag = useMemo(() => (language === 'auto' ? guessLanguage(text) : language), [language, text]);
   // 还不知道选了什么（启动器刚开、重新开始时旧的那次刚丢掉）：不当成没选麦克风，免得闪一下提示。
-  if (!r && !s.choice) return { mode, note: null, action: null, microphone };
-  const resolved = resolveMode(mode, {
+  const known = { microphone, language: tag ?? null };
+  if (!r && !s.choice) return { mode, note: null, action: null, wanted: false, ...known };
+  const env = {
     microphone: !!id,
     permission: canPreview(s.sources?.permissions.microphone),
-    model: follow?.model ?? 'offline',
-    language: !tag || !follow || speaks(follow.languages, tag),
-  });
-  return { ...resolved, microphone };
+    model: follow?.model ?? null,
+    language: !tag || !follow?.languages.length || speaks(follow.languages, tag),
+  };
+  return { ...resolveMode(mode, env), wanted: resolveMode(mode, { ...env, model: 'ready' }).mode === 'follow', ...known };
 }
 
 // ---- 稿子正文 ----
@@ -224,7 +234,22 @@ function Reader({ width, height, mode }: { width: number; height: number; mode: 
   }, []);
   const follow = mode === 'follow';
   const y = follow && run.playing ? snapLine(lines, run.pos) : yAt(lines, run.pos);
-  const motion = run.playing ? (follow ? ' is-follow' : ' is-roll') : '';
+  // 跟着念时一下子跳到一屏以外：直接切过去，把新的当前句标出来，不让眼睛跟着飞过一大片字。
+  const from = useRef(y);
+  const [landed, setLanded] = useState(false);
+  useLayoutEffect(() => {
+    const far = Math.abs(y - from.current) > height;
+    from.current = y;
+    if (far && follow && run.playing) setLanded(true);
+    // 只看位置变了多少
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [y]);
+  useEffect(() => {
+    if (!landed) return;
+    const id = window.setTimeout(() => setLanded(false), LANDED_MS);
+    return () => window.clearTimeout(id);
+  }, [landed]);
+  const motion = landed ? ' is-landed' : run.playing ? (follow ? ' is-follow' : ' is-roll') : '';
   return (
     <div ref={view} className={`bc-rtp-read${mirror ? ' is-mirror' : ''}`}>
       <span className="bc-rtp-line" aria-hidden="true" />
@@ -242,42 +267,57 @@ function Reader({ width, height, mode }: { width: number; height: number; mode: 
 
 const percent = (v: number): string => new Intl.NumberFormat(intlLocale(), { style: 'percent' }).format(v);
 
-/** 退下来的原因、会被录进去：新出现时亮几秒，之后跟着工具条出现；可以按的没在滚时一直在，「会被录进画面」与正在下载一直在。 */
-function Note({ note, action, captured }: { note: PrompterNote | null; action: 'permission' | 'download' | null; captured: boolean }) {
+type NoteKind = PrompterNote | 'lost' | 'captured';
+/** 说的是此刻正在发生的事：一直亮着，过去了自己消失。 */
+const LASTING: ReadonlySet<NoteKind> = new Set<NoteKind>(['captured', 'lost', 'downloading']);
+
+/** 退下来的原因、没对上稿子、会被录进去：新出现时亮几秒，之后跟着工具条出现；可以按的没在滚时一直在，`LASTING` 的一直在。 */
+function Note({ note, action, captured }: { note: PrompterNote | 'lost' | null; action: 'permission' | 'download' | null; captured: boolean }) {
   const s = useSurface();
   const playing = usePrompterRun((x) => x.run.playing);
   const follow = s.state.prompter.follow;
-  const kind = captured ? 'captured' : note;
+  const kind: NoteKind | null = captured ? 'captured' : note;
   const [fresh, setFresh] = useState(true);
   useEffect(() => {
     setFresh(true);
     const id = window.setTimeout(() => setFresh(false), NOTE_MS);
     return () => window.clearTimeout(id);
   }, [kind]);
-  const onPress = useCallback(() => {
-    void s.act(action === 'download' ? { type: 'prompter-download' } : { type: 'permission', permission: 'microphone' });
-  }, [s, action]);
+  // 下载没能开始：原因写在这一条里（小窗里没有别处可以说），换了情形或再按一次就清掉。
+  const [refused, setRefused] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  useEffect(() => setRefused(null), [kind]);
+  const onPress = async () => {
+    if (action !== 'download') return void s.act({ type: 'permission', permission: 'microphone' });
+    setRefused(null);
+    setAsking(true);
+    const reply = await s.act({ type: 'prompter-download' });
+    setAsking(false);
+    if (!reply.ok) setRefused(localizeText(reply.message, reply.messageRef));
+  };
   if (!kind) return null;
   const button = captured ? null : action;
-  const shown = fresh || captured || kind === 'downloading' || (!!button && !playing);
-  const text = noteText(kind, follow?.progress ?? null);
+  const shown = fresh || LASTING.has(kind) || (!!button && !playing);
+  const text = refused ?? noteText(kind, follow?.progress ?? null);
   return (
     <div className={`bc-rtp-note${shown ? ' is-shown' : ''}`} role="status">
       {captured ? <AlertTriangle /> : null}
       <span>{text}</span>
       {button ? (
-        <Button size="S" variant="secondary" onPress={onPress}>
-          {button === 'download' ? RP.download(follow?.bytes ? formatBytes(follow.bytes) : '') : RP.openSettings}
+        <Button size="S" variant="secondary" isDisabled={asking} onPress={() => void onPress()}>
+          {button === 'download' ? RP.download(follow?.bytes ? formatBytes(follow.bytes) : '').trim() : RP.openSettings}
         </Button>
       ) : null}
     </div>
   );
 }
 
-function noteText(kind: PrompterNote | 'captured', progress: number | null): string {
+function noteText(kind: NoteKind, progress: number | null): string {
   switch (kind) {
     case 'captured':
       return RP.captured;
+    case 'lost':
+      return RP.lost;
     case 'no-microphone':
       return RP.noMicrophone;
     case 'no-permission':

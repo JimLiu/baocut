@@ -112,7 +112,7 @@ import { SemanticTools } from './agent-tools/semantic-tools.ts';
 import { EditAidTools } from './agent-tools/edit-aid-tools.ts';
 import { openSemanticServices, type SemanticServices } from './space/semantic/services.ts';
 import { probePower, type PowerState } from './space/semantic/power.ts';
-import type { EmbeddingProvider } from '@baocut/models';
+import { listenBundle, type EmbeddingProvider } from '@baocut/models';
 import { VideoDeleteTools } from './agent-tools/video-delete-tools.ts';
 import { VideoTrash } from './videos/video-trash.ts';
 import { locateFileTarget, videoTargetOf } from './handlers.ts';
@@ -141,6 +141,7 @@ import { upscaleImageDefinition } from './external-tools/upscale-image-wiring.ts
 import { footageDefinitions } from './external-tools/footage-wiring.ts';
 import { resolveDownloadsDirectory, resolveSaveDirectory } from './external-tools/downloads-directory.ts';
 import { entryPlace, pipelineTargets, videoPlace } from './videos/pipeline-targets.ts';
+import { RecordingListener } from './recordings/listening.ts';
 import { DESKTOP_BUNDLE_ID, ffprobeDuration, RecordingService, resolveRecordingWorkerCommand, type RecordingServiceOptions } from './recordings/recording-service.ts';
 import { FlowTools } from './agent-tools/flow-tools.ts';
 import { LinkImportTools } from './agent-tools/link-import-tools.ts';
@@ -871,6 +872,14 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       selfExclusion:
         options.recordings?.selfExclusion ??
         (() => ({ bundleIds: [DESKTOP_BUNDLE_ID], pids: (options.launchedBy ?? null) === null && process.ppid > 1 ? [process.ppid] : [] })),
+      listener: new RecordingListener({
+        bundleId: listenBundle(process.platform, process.arch),
+        catalog: models.catalog,
+        provider: models.provider,
+        resources: models.jobs.resources,
+        downloadBytes: async (bundleId) => (await models.installs.installer.plan(bundleId)).plan.confirmBytes,
+        log: log.child('recordings'),
+      }),
       log: log.child('recordings'),
       ...(options.recordings?.secondMs !== undefined ? { secondMs: options.recordings.secondMs } : {}),
       ...(options.recordings?.freeBytes ? { freeBytes: options.recordings.freeBytes } : {}),

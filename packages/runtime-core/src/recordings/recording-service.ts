@@ -31,6 +31,7 @@ import {
 import { RcRecordings } from '@baocut/protocol/messages/runtime-core';
 import type { VideoService } from '../videos/video-service.ts';
 import { importRecording } from './recording-import.ts';
+import type { RecordingListener } from './listening.ts';
 import { buildPackage, RecordingPackageError, type ProbeDuration } from './recording-package.ts';
 import {
   excludeResult,
@@ -138,6 +139,8 @@ export interface RecordingServiceOptions {
    * 不给时不排除；Runtime 缺省给桌面端的 bundle id 与拉起它的进程。
    */
   selfExclusion?: () => WorkerExclusion | null;
+  /** 提词器的「跟随语音」：录制收尾之前停下它，把识别模型让出来。 */
+  listener: RecordingListener;
   log: Logger;
   platform?: NodeJS.Platform;
   /** 测试用：剩余空间与倒计时的一秒。 */
@@ -513,6 +516,7 @@ export class RecordingService {
   /** Runtime 停止：采集中的停下并保留（下次启动可以恢复），等待开始的取消。 */
   async shutdown(): Promise<void> {
     this.#closing = true;
+    await this.#o.listener.close();
     for (const session of this.#sessions.values()) {
       if (BEFORE_CAPTURE.has(session.summary.state)) {
         await this.#dropBeforeCapture(session, 'interrupted', null);
@@ -782,8 +786,13 @@ export class RecordingService {
     }
   }
 
-  /** 桌面端断开了：它的窗口 ID 不再作数。 */
+  get listener(): RecordingListener {
+    return this.#o.listener;
+  }
+
+  /** 桌面端断开了：它的窗口 ID 不再作数，也不再听它的麦克风。 */
   connectionClosed(connectionId: string): void {
+    this.#o.listener.stop(connectionId);
     if (this.#excluded?.connectionId === connectionId) this.#excluded = null;
   }
 
@@ -881,6 +890,8 @@ export class RecordingService {
   #finish(session: Session, how: { import: boolean; end?: 'cancelled' | 'interrupted'; captured?: boolean }): Promise<void> {
     if (session.finishing) return session.finishing;
     const run = async () => {
+      // 收尾与导入之后的转录要用内存：先让出提词器占着的识别模型。
+      this.#o.listener.stop();
       this.#clearTimers(session);
       if (CAPTURING.has(session.summary.state)) {
         session.summary.state = 'stopping';

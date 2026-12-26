@@ -185,7 +185,8 @@ export interface PrompterEnv {
   microphone: boolean;
   /** 系统允许用麦克风。 */
   permission: boolean;
-  model: FollowModel;
+  /** 还没问到时 null。 */
+  model: FollowModel | null;
   /** 稿子的语言在模型的语言表里。 */
   language: boolean;
 }
@@ -196,6 +197,7 @@ export function resolveMode(mode: PrompterMode, env: PrompterEnv): { mode: Promp
   if (!env.microphone) return { mode: 'steady', note: 'no-microphone', action: null };
   if (!env.permission) return { mode: 'steady', note: 'no-permission', action: 'permission' };
   if (mode === 'gated') return { mode: 'gated', note: null, action: null };
+  if (env.model === null) return { mode: 'gated', note: null, action: null };
   if (env.model === 'unsupported') return { mode: 'gated', note: 'unsupported', action: null };
   if (!env.language) return { mode: 'gated', note: 'language', action: null };
   if (env.model === 'ready') return { mode: 'follow', note: null, action: null };
@@ -223,8 +225,8 @@ export function gateLevel(gate: VoiceGate, level: number, dt: number, now: numbe
   return { floor, last: loud ? now : gate.last };
 }
 
-/** 此刻算不算在说话：停下来不到 `PAUSE_MS` 的还算。 */
-export const isSpeaking = (gate: VoiceGate, now: number): boolean => gate.last !== null && now - gate.last <= PAUSE_MS;
+/** 此刻算不算在说话：停下来不到 `PAUSE_MS` 的还算；跟随语音数出了几秒声时收得更紧（`hang`）。 */
+export const isSpeaking = (gate: VoiceGate, now: number, hang: number = PAUSE_MS): boolean => gate.last !== null && now - gate.last <= hang;
 
 // ---- 运行状态，以及与录制状态的关系（§2 那张表） ----
 
