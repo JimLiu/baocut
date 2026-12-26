@@ -109,14 +109,16 @@ test('兜底：没有麦克风退到匀速，识别用不了退到有声才滚�
   assert.equal(at('gated', {model: 'missing', langOk: false}), 'gated');
 });
 
-test('自动滚：匀速一直走，有声才滚停顿时停住，跟随每 0.8 秒认一次', () => {
+test('自动滚：匀速一直走，有声才滚停顿时停住，跟随对上之后边念边走', () => {
   const o = {speed: 240, total: 1000, now: 0};
   const run0 = Object.assign(P.initRun(), {playing: true});
   const go = (mode, sec, extra) => { let r = run0; for (let i = 0; i < Math.round(sec * 10); i++) r = P.advance(r, 0.1, Object.assign({mode}, o, extra)); return r; };
   assert.ok(Math.abs(go('steady', 5).pos - 20) < 0.01);
   assert.ok(Math.abs(go('gated', 5).pos - 16.8) < 0.5, '说 4.2 秒停 0.8 秒');
   assert.equal(go('follow', 0.5).pos, 0);
-  assert.ok(go('follow', 0.9).pos > 2);
+  assert.ok(Math.abs(go('follow', 1.3).pos - 5.2) < 0.01, '两次识别之间按语速往前推，不停在上一次认到的地方');
+  assert.ok(Math.abs(go('follow', 5).pos - 16.8) < 0.5, '停顿时不往前推');
+  assert.equal(P.moveTo(go('follow', 2), 40, 1000, 'recording', 0).matched, false, '手动挪开之后要重新对上');
   const lost = go('follow', 6, {lost: true});
   assert.equal(lost.pos, 0);
   assert.ok(lost.lostFor > P.LOST_AFTER);
@@ -177,6 +179,15 @@ test('位置与像素按行换算：一行有几句、一句占几行都匀着�
   assert.equal(P.posAt(lines, -20), 0);
   assert.deepEqual([3.9, 4, 7.9, 10].map((p) => P.snapLine(lines, p)), [0, 50, 50, 100]);
   assert.deepEqual([P.lineMap(P.parse(''), []), P.yAt([], 3), P.posAt([], 10), P.snapLine([], 1)], [[], 0, 0, 0]);
+});
+
+test('当前句切成一个个字词：标点跟着前一个，拼回来一字不差', () => {
+  const doc = P.parse('先看，“这个”例子。We call this the frame clock.');
+  const cut = doc.sents.map(P.pieces);
+  assert.deepEqual(cut[0].map((x) => x.t), ['先', '看，“', '这', '个”', '例', '子。']);
+  assert.deepEqual(cut[1].map((x) => x.t), ['We ', 'call ', 'this ', 'the ', 'frame ', 'clock.']);
+  assert.equal(cut[1][0].pos, 6);
+  doc.sents.forEach((s, i) => { assert.equal(cut[i].map((x) => x.t).join(''), s.text); assert.equal(cut[i].length, s.len); });
 });
 
 test('一行一行地走：到头停住', () => {

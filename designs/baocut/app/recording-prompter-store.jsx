@@ -65,7 +65,7 @@
     if (!st.editing || !st.doc.total || st.doc.total > P.MAX_UNITS) return;
     const b = st.base;
     const pos = b ? P.carry(b.doc, b.pos, st.doc) : 0;
-    st.run = Object.assign({}, st.run, {pos, heard: pos, start: b ? P.carry(b.doc, b.start, st.doc) : 0});
+    st.run = Object.assign({}, st.run, {pos, heard: pos, matched: false, start: b ? P.carry(b.doc, b.start, st.doc) : 0});
     st.editing = false; st.base = null;
     emit();
   }

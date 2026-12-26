@@ -25,6 +25,8 @@
 .rtp-s { color: var(--gray-800); transition: color 150ms cubic-bezier(0.45, 0, 0.4, 1); }
 .rtp-s.is-past { color: var(--gray-600); }
 .rtp-s.is-now { color: var(--gray-1000); }
+.rtp-u { transition: color 400ms linear; } /* @ds-allow: 跟着说话变暗，要看不出是一个字一个字跳的 */
+.rtp-u.is-said { color: var(--gray-600); }
 
 /* ---------- 工具条：浮在稿子上，悬停或用键盘走到它时出现（点过一下之后把鼠标移开就收起，不挡稿子） ---------- */
 .rtp-foot { position: absolute; left: 1px; right: 1px; bottom: 1px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }

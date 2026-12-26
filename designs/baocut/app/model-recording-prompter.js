@@ -1,6 +1,6 @@
 /* 录制提词器的纯规则：window.BC_REC_PROMPTER（录制提词器设计 docs/design/teleprompter §2–§7，issue 172）。
    只在 App 入口加载——提词窗是录制的一个小窗，跟着录制会话。视图在 recording-prompter.jsx（窗与稿子）和
-   recording-prompter-tools.jsx（工具条与编辑）。原型先行，实现等原型确认后再写。
+   recording-prompter-tools.jsx（工具条与编辑）。
    位置一律用「单元」（字或词的序号，可以是小数）存，不用像素：换字号、换窗口宽度后念稿的节奏不变，匀速、有声才滚、
    跟随语音只是三种办法改同一个数。真正的语音定位（§5.3）不在原型里，原型用一段固定的「说话节奏」演示。 */
 (function () {
@@ -160,8 +160,9 @@
   const TALK = 4.2, REST = 1.4;
   const demoSpeaking = (sec) => sec % (TALK + REST) < TALK;
   /**
-   * 自动滚一步：run 是下面的运行状态，dt 秒。手动滚动之后的 1.5 秒里不动。跟随语音每 0.8 秒认一次，两次之间不动，
-   * 认到了就把位置放到念到的地方；`lost` 时一直有人声但对不上，位置不动，5 秒之后要提示。
+   * 自动滚一步：run 是下面的运行状态，dt 秒。手动滚动之后的 1.5 秒里不动。跟随语音每 0.8 秒认一次，认到的是约半秒之前念的地方，
+   * 所以对上之后按最近的语速往前推，停顿时不推（§5.4）；演示的语速是定的，推出来正好是正在念的地方。
+   * `lost` 时一直有人声但对不上，位置不动，5 秒之后要提示。
    */
   function advance(run, dt, o) {
     if (!run.playing || o.now < run.holdUntil) return run;
@@ -171,8 +172,8 @@
     if (o.mode === 'follow') {
       if (o.lost) return Object.assign({}, run, {t, lostFor: run.lostFor + dt});
       const heard = Math.min(o.total, Math.max(run.heard, run.pos) + (talk ? go : 0));
-      const due = Math.floor(t / 0.8) > Math.floor(run.t / 0.8);
-      return Object.assign({}, run, {t, heard, lostFor: 0, pos: due ? heard : run.pos});
+      const matched = run.matched || Math.floor(t / 0.8) > Math.floor(run.t / 0.8);
+      return Object.assign({}, run, {t, heard, matched, lostFor: 0, pos: matched ? heard : run.pos});
     }
     const pos = o.mode === 'gated' && !talk ? run.pos : Math.min(o.total, run.pos + go);
     return Object.assign({}, run, {t, pos, heard: pos, lostFor: 0});
@@ -181,10 +182,10 @@
 
   /* ---------- 与录制状态的关系（§2 那张表） ---------- */
 
-  /** 运行状态：pos 念到哪，start 开始录制时回到哪，playing 正在自动滚，held 用户自己按了暂停。 */
-  const initRun = () => ({pos: 0, start: 0, playing: false, held: false, holdUntil: 0, t: 0, heard: 0, lostFor: 0});
+  /** 运行状态：pos 念到哪，start 开始录制时回到哪，playing 正在自动滚，held 用户自己按了暂停，matched 跟随语音已经对上。 */
+  const initRun = () => ({pos: 0, start: 0, playing: false, held: false, holdUntil: 0, t: 0, heard: 0, matched: false, lostFor: 0});
   const PRE = ['launcher', 'picker'];
-  const at = (run, pos) => Object.assign({}, run, {pos, heard: pos, lostFor: 0});
+  const at = (run, pos) => Object.assign({}, run, {pos, heard: pos, matched: false, lostFor: 0});
   /**
    * 录制走到下一个阶段时提词窗怎么动：倒计时与正在开始停在起点；录制中自动滚；录制暂停跟着停，继续时接着滚，
    * 但用户自己按过暂停的不替他恢复；重新开始与丢弃回到起点；收尾停下。录制会话结束后，下一次从头开始。
@@ -246,6 +247,18 @@
   function stepLine(lines, pos, dir) {
     const hit = dir > 0 ? lines.find((l) => l.pos > pos + 0.01) : lines.filter((l) => l.pos < pos - 0.01).pop();
     return hit ? hit.pos : pos;
+  }
+  /** 一句切成一个个字词（标点跟着前一个），[{t, pos}]：跟随语音时当前句里念过的逐个变暗。切开的只是颜色，换行不变。 */
+  function pieces(sent) {
+    const out = [];
+    let end = 0;
+    for (const m of sent.text.matchAll(new RegExp(UNIT_SRC, 'gu'))) {
+      if (out.length) out[out.length - 1].t += sent.text.slice(end, m.index);
+      out.push({t: (out.length ? '' : sent.text.slice(0, m.index)) + m[0], pos: sent.start + out.length});
+      end = m.index + m[0].length;
+    }
+    if (out.length) out[out.length - 1].t += sent.text.slice(end);
+    return out;
   }
   /** 跟随语音只在换行时动，不在一行里微抖：念到哪一行，就对着哪一行。 */
   const snapLine = (lines, pos) => (lines.length ? lines[lineAt(lines, 'pos', pos)].y : 0);
@@ -346,7 +359,7 @@
   window.BC_REC_PROMPTER = {
     MAX_UNITS, units, parse, stripMarkdown, fromCues, carry, sentAt, caretAt, stepSentence, sizeLine, unitName,
     MODES, SPEED, SIZE, ALPHA, speedOf, nudgeSpeed, HOLD_MS, resolveMode, demoSpeaking, advance, LOST_AFTER,
-    initRun, onPhase, toggle, moveTo, lineMap, yAt, posAt, stepLine, snapLine,
+    initRun, onPhase, toggle, moveTo, lineMap, yAt, posAt, stepLine, snapLine, pieces,
     WIN, defaultBox, placeBox, moveBox, fullBox, resizeBox, clearOf, speedInBar, keyAction, DEFAULTS, merge, pill, DEMO_FILE,
   };
 })();

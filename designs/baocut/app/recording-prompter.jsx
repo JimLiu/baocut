@@ -1,7 +1,7 @@
 /* 提词窗（docs/design/teleprompter §2、§4、§7，issue 172）：录制时悬浮在屏幕上的稿子，念到哪滚到哪。只在 App 入口加载。
    真实应用里是透明、置顶、不抢焦点、不被录进去的小窗（缺省 640 × 240，最小 320 × 120，屏幕顶部居中、紧贴菜单栏）；原型画成 fixed 层。
      · 跟着录制会话：启动器与选取时可以试讲，录制中自动滚，停止或丢弃时收起；开没开下次还记得。
-     · 阅读线在高度三分之一处，左侧一个小三角：当前句最亮，念过的变暗。拖任意处移动，拖四边四角缩放。
+     · 阅读线在高度三分之一处，左侧一个小三角：当前句最亮，念过的变暗；跟随语音时当前句里念过的字也逐渐变暗。拖任意处移动，拖四边四角缩放。
      · 固定深色外观：它浮在别人的画面上，不跟 BaoCut 的浅色 / 深色走。
    状态与动作在 recording-prompter-store.jsx，工具条与编辑在 recording-prompter-tools.jsx。 */
 (function () {
@@ -12,10 +12,13 @@
   const H = window.BC_REC_HOST;
   const EDGES = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
 
-  /** 稿子正文：只在换稿子或换到下一句时重画。 */
-  const Script = memo(function Script({doc, now}) {
+  /** 正在念的那一句（跟随语音时）：念过的字逐渐变暗，没念到的保持最亮。 */
+  const Spoken = ({sent, upto}) => P.pieces(sent).map((x) => <span key={x.pos} className={cx('rtp-u', x.pos < upto && 'is-said')}>{x.t}</span>);
+
+  /** 稿子正文：只在换稿子、换到下一句，或跟随语音念过下一个字词时重画。upto 是跟随时念到第几个字词，别的方式是 -1。 */
+  const Script = memo(function Script({doc, now, upto}) {
     return doc.paras.map((p, i) => <p key={i} className="rtp-p" dir="auto">
-      {p.map((s) => <React.Fragment key={s.i}><span data-s={s.i} className={cx('rtp-s', s.i < now && 'is-past', s.i === now && 'is-now')}>{s.text}</span>
+      {p.map((s) => <React.Fragment key={s.i}><span data-s={s.i} className={cx('rtp-s', s.i < now && 'is-past', s.i === now && 'is-now')}>{s.i === now && upto >= 0 ? <Spoken sent={s} upto={upto} /> : s.text}</span>
         {s.br ? <br /> : null}</React.Fragment>)}
     </p>);
   });
@@ -42,14 +45,15 @@
       el.addEventListener('wheel', onWheel, {passive: false});
       return () => el.removeEventListener('wheel', onWheel);
     }, []);
-    const follow = run.playing && T.effective().mode === 'follow';
+    const spoken = T.effective().mode === 'follow';
+    const follow = run.playing && spoken;
     const y = follow ? P.snapLine(lines, run.pos) : P.yAt(lines, run.pos);
     const cur = P.sentAt(doc, run.pos);
     return <div className={cx('rtp-read', saved.mirror && 'is-mirror')}>
       <span className="rtp-line" aria-hidden="true" />
       <div ref={ref} className={cx('rtp-text', run.playing && (follow ? 'is-follow' : 'is-roll'))}
         style={{fontSize: saved.size, lineHeight: `${lineH}px`, transform: `translateY(${(box.h / 3 - lineH / 2 - y).toFixed(1)}px)`}}>
-        <Script doc={doc} now={cur ? cur.i : -1} />
+        <Script doc={doc} now={cur ? cur.i : -1} upto={spoken ? Math.floor(run.pos) : -1} />
       </div>
     </div>;
   }
