@@ -3,11 +3,11 @@
      · 入口：Home 快捷开始标题行尾的「录制」、Space「新建」菜单的「录制新视频」、编辑器视频素材栏的「录制」、
        智能体会话里的录制卡、托盘菜单。都打开录制启动器（`BC_RECORDER.open`），带上各自的落点。
      · 启动器（recording-launcher.jsx）→ 选取覆盖层（recording-picker.jsx，录制卡在 recording-card.jsx）→ 控制条、
-       摄像头浮窗与托盘（recording-live.jsx）。原型是网页：独立的小窗画成浮在页面上的层，覆盖层下面是一张模拟桌面。
+       摄像头浮窗与托盘（recording-live.jsx）；提词窗跟着整个录制会话（recording-prompter*.jsx，docs/design/teleprompter）。原型是网页：独立的小窗画成浮在页面上的层，覆盖层下面是一张模拟桌面。
      · 原型不真的录：停止时按启动器的选择从示例录制裁出一段（BC_REC.takeFrom），收尾后回到编辑器。
      · Home 顶上的「没有收完的录制」：恢复，或删掉录下的文件（要确认，不能撤销）。
      · 设置 › 通用 ›「屏幕录制」：倒计时、没有麦克风先确认、开始时主窗口、丢弃之后、缺省帧率、菜单栏图标、全局快捷键。
-   演示用的屏幕、窗口与设备在 BC_REC.DEMO，名字都是虚构的。地址栏带 `?recperm=none` 时演示没有任何录制权限，带 `?recdisk=low` 时演示磁盘快满（启动器底部提示、控制条上的警告卡），带 `?recsleep=on` 时演示录到第 5 秒电脑睡眠（自动暂停，控制条上提示）。 */
+   演示用的屏幕、窗口与设备在 BC_REC.DEMO，名字都是虚构的。地址栏带 `?recperm=none` 时演示没有任何录制权限，带 `?recdisk=low` 时演示磁盘快满（启动器底部提示、控制条上的警告卡），带 `?recsleep=on` 时演示录到第 5 秒电脑睡眠（自动暂停，控制条上提示）；提词窗的 `?recprompt=` 见 recording-prompter-store.jsx。 */
 (function () {
   const {useState, useEffect} = React;
   const R = window.RSP;
@@ -49,6 +49,9 @@
     camera: {size: 230, shape: 'round', mirror: true, pos: null},
   };
   const emit = () => store.subs.forEach((f) => f());
+  /* 会话走到下一个阶段时告诉提词窗（没有会话时算 closed） */
+  const phaseSubs = new Set();
+  const tellPhase = (from, to) => { if (from !== to) phaseSubs.forEach((f) => f(from, to)); };
   function useRecorder() {
     const [, tick] = useState(0);
     useEffect(() => {
@@ -90,6 +93,7 @@
     store.session = Object.assign({phase: o.kind ? 'picker' : 'launcher', kind: o.kind || store.choice.kind, list: null,
       area: store.areaLocked ? store.area : null}, o,
       {project: o.project || projectName(o.dir || (req && req.dir))});
+    tellPhase('closed', store.session.phase);
     emit();
     return true;
   }
@@ -101,6 +105,7 @@
     const next = REC.step(s, ev);
     if (next === s) return;
     store.session = next.phase === 'closed' ? null : next;
+    tellPhase(s.phase, next.phase);
     const req = s.mode === 'agent' && s.request ? s.request : null;
     if (req) {
       const st = next.phase === 'closed' ? (next.outcome === 'done' ? null : next.outcome)
@@ -160,7 +165,7 @@
 
   /* 启动器、覆盖层、控制条与托盘共用的内部接口（只在 App 的录制模块之间用） */
   window.BC_REC_HOST = {store, useRecorder, dispatch, update, setChoice, setSettings, patch, loadSettings,
-    drag, useViewport, useLevel, openPermission, open};
+    drag, useViewport, useLevel, openPermission, open, onPhase: (f) => { phaseSubs.add(f); }};
 
   /* ---------- 宿主：挂在 App 根上 ---------- */
 
@@ -174,6 +179,7 @@
   function RecordingHost() {
     const app = useApp();
     const st = useRecorder();
+    const prompter = window.BC_REC_PROMPT.usePrompter();
     const s = st.session;
     const phase = s && s.phase;
     /* 倒计时与计时：每秒一跳；「正在开始」与「正在收尾…」各停一会儿 */
@@ -205,6 +211,7 @@
       {phase === 'launcher' && L ? <L session={s} /> : null}
       {phase === 'picker' && P ? <P session={s} /> : null}
       {live && Live ? <Live session={s} target={targetOf(s, st.choice)} /> : null}
+      {s && phase !== 'finishing' && prompter.saved.open ? <window.RecPrompter session={s} /> : null}
       {showCam && Cam ? <Cam camera={cam} /> : null}
       {Tray ? <Tray /> : null}
     </>;

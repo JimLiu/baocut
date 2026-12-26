@@ -1,7 +1,7 @@
 /* 录制中（录屏界面重设计 §3–§5、§7）：控制条、摄像头预览浮窗与托盘 / 菜单栏图标。只在 App 入口加载。
      · 控制条：真实应用里是透明、置顶、不抢焦点、不被录进去的小窗（320 × 64，有警示卡时 150）；录屏幕在屏幕底部居中向上 120，
        录窗口在窗口下边缘居中向上 48，拖把手能拖走。条高 40、圆角 16：停止 + 计时（倒计时的数字也在这里，不再有全屏倒计时）、
-       麦克风电平指示、暂停 / 继续、重新开始（确认）、丢弃（确认）、拖动把手。条上方的警示卡讲磁盘快满、设备断开。
+       麦克风电平指示、提词器开关、暂停 / 继续、重新开始（确认）、丢弃（确认）、拖动把手。条上方的警示卡讲磁盘快满、设备断开。
        录制中 BaoCut 主窗口收起，原型画模拟桌面（recording-picker.jsx 的 RecDesktop）。
      · 摄像头预览浮窗：缺省 230，拖四角在 150–600 间缩放，缺省在屏幕右下距两边 100，任意处拖动并记住位置；悬停时上方出现
        工具条：关闭（= 不用摄像头）、大小（230 ↔ 400）、形状（圆 → 方 → 宽屏 16:9）、镜像。开始录制后留在屏幕上。
@@ -29,6 +29,7 @@
   function RecLive({session}) {
     const app = useApp();
     const st = H.useRecorder();
+    const prompter = window.BC_REC_PROMPT.usePrompter();
     const vp = H.useViewport();
     const s = session;
     const D = REC.DEMO;
@@ -62,8 +63,9 @@
       const p0 = {x: pos.x, y: pos.y + (hgt - A.BAR.h)};
       H.drag(e, (dx, dy) => H.patch({barPos: {x: p0.x + dx, y: p0.y + dy}}));
     };
-    return <div className="rlive">
-      <window.RecDesktop vp={vp} />
+    /* 控制条不放在桌面那一层里：提词窗铺满时也要压在它上面，随时能停 */
+    return <>
+      <div className="rlive"><window.RecDesktop vp={vp} /></div>
       <div className="rbar-win" style={{left: pos.x, top: pos.y, height: hgt}}>
         {alert ? <div className="rbar-alert" role="alert">
           <span className="rbar-alert__ic"><R.Icons.AlertTriangle /></span>
@@ -80,6 +82,11 @@
             <R.Tooltip>停止录制</R.Tooltip>
           </R.TooltipTrigger>
           <MicMeter on={micOn} />
+          <R.TooltipTrigger placement="top">
+            <R.ToggleButton isQuiet size="S" UNSAFE_className="rbar__btn" aria-label="提词器" isDisabled={s.phase === 'finishing'}
+              isSelected={prompter.saved.open} onChange={window.BC_REC_PROMPT.setOpen}><R.Icons.Transcript /></R.ToggleButton>
+            <R.Tooltip>{prompter.saved.open ? '收起提词器' : '打开提词器'}</R.Tooltip>
+          </R.TooltipTrigger>
           <span className="rbar__sep" aria-hidden="true" />
           <R.TooltipTrigger placement="top">
             <R.ActionButton isQuiet size="S" UNSAFE_className={cx('rbar__btn', paused && 'is-paused')} isDisabled={!acts.pause}
@@ -103,7 +110,7 @@
           <span className="rbar__grip" onPointerDown={onGrip} role="img" aria-label="拖动控制条"><Ic n="drag" className="ic--16" /></span>
         </div>
       </div>
-    </div>;
+    </>;
   }
 
   /** 摄像头预览浮窗（§4）。形状与镜像只影响预览与导入时摄像头片段的缺省布局预设，不改录下的原始画面。 */

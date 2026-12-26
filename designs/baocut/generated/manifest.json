@@ -28,6 +28,7 @@
       "app/model-screen-view.js",
       "app/model-recording.js",
       "app/model-recording-area.js",
+      "app/model-recording-prompter.js",
       "app/model-ripple.js",
       "app/model-cut.js",
       "app/model-export.js",
@@ -241,6 +242,9 @@
       "app/recording-card.jsx",
       "app/recording-picker.jsx",
       "app/recording-live.jsx",
+      "app/recording-prompter-store.jsx",
+      "app/recording-prompter-tools.jsx",
+      "app/recording-prompter.jsx",
       "app/new-agent.jsx",
       "app/page-new.jsx",
       "app/page-tasks.jsx",
@@ -510,6 +514,7 @@
       "app/stage-panels.css",
       "app/recording.css",
       "app/recording-capture.css",
+      "app/recording-prompter.css",
       "app/daoyazi.css",
       "app/help-center.css",
       "app/player.css",
@@ -554,9 +559,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=de3eeaaecb73",
-    "css": "generated/app.css?v=bda13885183b",
-    "bytes": 5434332
+    "js": "generated/app.js?v=c0a93a77cb90",
+    "css": "generated/app.css?v=b446ba0c181d",
+    "bytes": 5463708
   },
   "web": {
     "file": "BaoCutWeb.html",

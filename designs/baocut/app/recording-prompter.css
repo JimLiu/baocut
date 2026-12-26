@@ -1,0 +1,71 @@
+/* 提词窗（docs/design/teleprompter §2，issue 172；recording-prompter.jsx、recording-prompter-tools.jsx）。只在 App 入口加载。
+   叠放在模拟桌面与选取覆盖层（60）之上、启动器（70）与控制条（75）之下：铺满屏幕时也挡不住它们。
+   固定深色方案（color-scheme: dark）：窗浮在别人的画面上，窗里的颜色与 S2 控件都不跟 BaoCut 的外观走；弹出的菜单照常跟。 */
+.rtp { position: fixed; z-index: 65; box-sizing: border-box; border-radius: 16px; overflow: hidden; color-scheme: dark; color: var(--gray-1000);
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.rtp:active { cursor: grabbing; }
+.rtp.is-full { border-radius: 0; cursor: default; }
+/* 只有背景半透明，文字始终不透明 */
+.rtp-bg { position: absolute; inset: 0; border-radius: inherit; border: 1px solid var(--gray-300);
+  background: color-mix(in srgb, var(--gray-25) var(--rtp-alpha), transparent); pointer-events: none; }
+/* 点过之后键盘归提词窗，亮一圈告诉用户 */
+.rtp:focus .rtp-bg { border-color: var(--focus-ring); }
+.rtp.is-editing .rtp-bg { background: var(--gray-25); }
+
+/* ---------- 稿子 ---------- */
+.rtp-read { position: absolute; inset: 1px; overflow: hidden; border-radius: inherit; }
+.rtp-read.is-mirror { transform: scaleX(-1); }
+.rtp-line { position: absolute; left: 10px; top: 33.33%; width: 0; height: 0; margin-top: -6px; border: 6px solid transparent;
+  border-left: 8px solid var(--blue-800); border-right: 0; }
+.rtp-text { position: absolute; left: 32px; right: 24px; top: 0; font-weight: 500; overflow-wrap: anywhere;
+  text-shadow: 0 1px 2px var(--gray-25); /* @ds-allow: 背景调到很透时，字压在任意画面上也要看得清 */ }
+.rtp-text.is-roll { transition: transform 120ms linear; }
+.rtp-text.is-follow { transition: transform 300ms cubic-bezier(0.45, 0, 0.4, 1); } /* @ds-allow: 一次换一整行，150ms 会像跳了一下，眼睛跟丢 */
+.rtp-p { margin: 0 0 0.5em; }
+.rtp-s { color: var(--gray-800); transition: color 150ms cubic-bezier(0.45, 0, 0.4, 1); }
+.rtp-s.is-past { color: var(--gray-600); }
+.rtp-s.is-now { color: var(--gray-1000); }
+
+/* ---------- 工具条：浮在稿子上，悬停或用键盘走到它时出现（点过一下之后把鼠标移开就收起，不挡稿子） ---------- */
+.rtp-foot { position: absolute; left: 1px; right: 1px; bottom: 1px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+.rtp-tools { box-sizing: border-box; width: 100%; height: 40px; display: flex; align-items: center; gap: 2px; padding: 0 12px; border-radius: 0 0 16px 16px;
+  background: var(--gray-75); border-top: 1px solid var(--gray-300); cursor: default; }
+.rtp.is-full .rtp-tools { border-radius: 0; }
+.rtp-tools__gap { flex: 1; }
+.rtp-tools, .rtp-note { opacity: 0; pointer-events: none; transition: opacity 150ms cubic-bezier(0.45, 0, 0.4, 1); }
+.rtp:hover .rtp-tools, .rtp-tools:has(:focus-visible), .rtp.is-busy .rtp-tools,
+.rtp:hover .rtp-note, .rtp-note:has(:focus-visible), .rtp.is-busy .rtp-note, .rtp-note.is-shown { opacity: 1; pointer-events: auto; }
+.rtp-mode__in { display: inline-flex; align-items: center; gap: 4px; }
+.rtp-mode__in svg { width: 10px; height: 10px; }
+.rtp-speed { display: inline-flex; align-items: center; }
+.rtp-speed__v { min-width: 64px; text-align: center; font-size: 12px; color: var(--gray-800); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rtp-look { display: flex; flex-direction: column; gap: 12px; width: 240px; padding: 16px; box-sizing: border-box; }
+.rtp-note { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 16px); margin: 0 8px; min-height: 24px; box-sizing: border-box; padding: 2px 4px 2px 10px; border-radius: 8px;
+  background: var(--orange-200); color: var(--gray-1000); font-size: 12px; cursor: default; }
+.rtp-note > span { min-width: 0; padding-right: 6px; }
+.rtp-note > svg { flex: none; width: 16px; height: 16px; fill: currentColor; }
+
+/* ---------- 编辑 ---------- */
+.rtp-edit { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px 8px; box-sizing: border-box; }
+.rtp-edit__text { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; padding: 4px 12px; border: 0; border-radius: 8px; resize: none;
+  background: transparent; color: var(--gray-900); font: inherit; font-size: 16px; line-height: 1.6; cursor: text; user-select: text; -webkit-user-select: text; }
+.rtp-edit__text::placeholder { color: var(--gray-600); }
+.rtp-edit__text:focus { outline: none; }
+.rtp-edit__bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px; }
+.rtp-edit__size { flex: 1; min-width: 0; padding: 0 4px; text-align: right; font-size: 12px; color: var(--gray-700); font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtp-edit__size.is-over { color: var(--red-900); white-space: normal; }
+
+/* ---------- 四边四角：缩放 ---------- */
+.rtp-edge { position: absolute; }
+.rtp-edge--n, .rtp-edge--s { left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+.rtp-edge--n { top: 0; }
+.rtp-edge--s { bottom: 0; }
+.rtp-edge--e, .rtp-edge--w { top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+.rtp-edge--e { right: 0; }
+.rtp-edge--w { left: 0; }
+.rtp-edge--nw, .rtp-edge--ne, .rtp-edge--sw, .rtp-edge--se { width: 16px; height: 16px; } /* 与圆角一样大：角外面的部分点不到 */
+.rtp-edge--nw { left: 0; top: 0; cursor: nwse-resize; }
+.rtp-edge--ne { right: 0; top: 0; cursor: nesw-resize; }
+.rtp-edge--sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.rtp-edge--se { right: 0; bottom: 0; cursor: nwse-resize; }

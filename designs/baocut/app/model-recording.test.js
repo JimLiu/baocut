@@ -173,7 +173,8 @@ test('录好的一段：按启动器的选择裁出几路，光标录进画面�
 });
 
 test('设置的缺省值：快捷键都不设、倒计时 3 秒、没有麦克风先确认、关闭到后台', () => {
-  assert.deepEqual(REC.SHORTCUT_ROWS.map((r) => r.k), ['launcher', 'display', 'window', 'area', 'stop', 'pause', 'restart']);
+  assert.deepEqual(REC.SHORTCUT_ROWS.map((r) => r.k), ['launcher', 'display', 'window', 'area', 'stop', 'pause', 'restart',
+    'prompter', 'prompter-prev', 'prompter-next']);
   assert.ok(Object.values(REC.SETTINGS_DEFAULTS.shortcuts).every((k) => k === ''));
   assert.deepEqual(REC.COUNTDOWNS.map((c) => c.id), ['0', '3', '5', '10']);
   const d = REC.mergeSettings(null);

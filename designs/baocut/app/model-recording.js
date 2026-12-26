@@ -219,6 +219,9 @@
     {k: 'stop', label: '停止录制'},
     {k: 'pause', label: '暂停与继续'},
     {k: 'restart', label: '重新开始'},
+    {k: 'prompter', label: '提词器暂停与继续', desc: '这三个只在提词窗开着时占用。'},
+    {k: 'prompter-prev', label: '提词器上一句'},
+    {k: 'prompter-next', label: '提词器下一句'},
   ];
   const SETTINGS_DEFAULTS = {
     shortcuts: SHORTCUT_ROWS.reduce((o, r) => Object.assign(o, {[r.k]: ''}), {}),

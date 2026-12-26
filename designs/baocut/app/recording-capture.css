@@ -12,8 +12,8 @@
 .rec-pill--allow { background: var(--orange-400); color: var(--gray-1000); }
 .rec-pill:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
-/* ---------- 启动器（§1）：330 × 400，圆角 16，头部 36 ---------- */
-.rl { position: fixed; z-index: 70; width: 330px; height: 400px; box-sizing: border-box; display: flex; flex-direction: column;
+/* ---------- 启动器（§1）：330 × 440，圆角 16，头部 36 ---------- */
+.rl { position: fixed; z-index: 70; width: 330px; height: 440px; box-sizing: border-box; display: flex; flex-direction: column;
   border-radius: 16px; background: var(--gray-50); border: 1px solid var(--gray-200); box-shadow: var(--sh-elev); overflow: hidden;
   color: var(--gray-900); font-size: 14px; }
 .rl-head { flex: none; height: 36px; display: flex; align-items: center; padding: 0 4px; cursor: grab; user-select: none; }
@@ -57,7 +57,7 @@
 .rl-target button:disabled { cursor: default; opacity: 0.5; }
 .rl-target button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
-/* 设备三行：高 42、圆角 10；麦克风的电平是整行背景从左向右的强调色半透明填充 */
+/* 设备三行与「提词器」一行：高 42、圆角 10；麦克风的电平是整行背景从左向右的强调色半透明填充 */
 .rl-devs { display: flex; flex-direction: column; gap: 6px; }
 .rl-dev { position: relative; display: flex; align-items: center; height: 42px; padding-right: 9px; border-radius: 10px;
   background: var(--gray-25); border: 1px solid var(--gray-200); overflow: hidden; }
@@ -108,7 +108,6 @@
 /* ---------- 模拟桌面（覆盖层下面、录制中的背景） ---------- */
 .rp, .rlive { position: fixed; inset: 0; z-index: 60; user-select: none; -webkit-user-select: none; }
 .rlive { pointer-events: none; }
-.rlive .rbar-win { pointer-events: auto; }
 .rdesk { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(135deg, var(--indigo-400), var(--purple-400) 55%, var(--blue-400)); }
 .rdesk__bar { position: absolute; left: 0; right: 0; top: 0; height: 24px; display: flex; align-items: center; gap: 16px; padding: 0 16px;
   background: color-mix(in srgb, var(--gray-50) 72%, transparent); backdrop-filter: blur(12px); font-size: 12px; color: var(--gray-900); }
@@ -220,7 +219,7 @@
 .rc-ask__p { margin: 0 0 12px; }
 
 /* ---------- 控制条（§3）：小窗 320 × 64（有警示卡时 150）；条高 40、圆角 16 ---------- */
-.rbar-win { position: fixed; z-index: 75; width: 320px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.rbar-win { position: fixed; z-index: 75; width: 320px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; user-select: none; -webkit-user-select: none; }
 .rbar { height: 40px; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 16px;
   background: var(--gray-50); border: 1px solid var(--gray-300); box-shadow: var(--sh-elev); color: var(--gray-900); }
 .rbar.is-paused { border-color: var(--orange-700); }
@@ -234,7 +233,7 @@
 .rbar__time { font-family: var(--mono); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rbar__stop--countdown .rbar__time { font-size: 16px; font-weight: 700; }
 .rbar__stop--word .rbar__time { font-family: var(--sans); font-size: 12px; color: var(--gray-700); }
-.rbar__mic { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; width: 20px; justify-content: center; }
+.rbar__mic { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; width: 20px; margin-right: 2px; justify-content: center; }
 .rbar__mic i { width: 3px; border-radius: 9999px; background: var(--gray-300); }
 .rbar__mic i.is-lit { background: var(--green-900); }
 .rbar__mic.is-off { position: relative; align-items: center; color: var(--gray-500); }

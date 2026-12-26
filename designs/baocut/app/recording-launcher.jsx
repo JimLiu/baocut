@@ -1,6 +1,7 @@
-/* 录制启动器（录屏界面重设计 §1）：桌面端是一个独立的小浮窗（330 × 400，固定大小、置顶、圆角 16、无系统标题栏）。
+/* 录制启动器（录屏界面重设计 §1）：桌面端是一个独立的小浮窗（330 × 440，固定大小、置顶、圆角 16、无系统标题栏）。
    原型画成浮在页面上的一层，拖头部移动、记住位置。只在 App 入口加载；状态在 new-recording.jsx 的宿主里（BC_REC_HOST）。
-   自上而下：头部（关闭 / 设置）→ 落点行 → 选择录制对象（屏幕 / 窗口 / 区域，前两格带下拉段）→ 摄像头与麦克风（三行，
+   缺省摆在屏幕中央，但让开提词窗的缺省位置（屏幕顶部居中）：开关提词窗时启动器不跳。
+   自上而下：头部（关闭 / 设置）→ 落点行 → 选择录制对象（屏幕 / 窗口 / 区域，前两格带下拉段）→ 摄像头与麦克风（三行加「提词器」一行，
    右侧药丸）→ 更多选项（鼠标、键盘、把 BaoCut 也录进去）→ 底部提示（磁盘、设备已不在）。启动器里没有「开始录制」，
    开始在覆盖层的录制卡上（recording-card.jsx）。下拉段与设备行点开是窗口内原地滑出的可搜索列表。 */
 (function () {
@@ -8,7 +9,8 @@
   const R = window.RSP;
   const REC = window.BC_REC;
   const H = window.BC_REC_HOST;
-  const W = 330, HGT = 400;
+  const P = window.BC_REC_PROMPTER;
+  const W = 330, HGT = 440;
 
   const TARGETS = [
     {k: 'display', label: '屏幕', icon: <R.Icons.DeviceLaptop />, list: 'display', listLabel: '选择屏幕'},
@@ -64,13 +66,14 @@
   function RecLauncher({session}) {
     const app = useApp();
     const st = H.useRecorder();
+    const prompter = window.BC_REC_PROMPT.usePrompter();
     const vp = H.useViewport();
     const [more, setMore] = useState(false);
     const ch = st.choice;
     const s = session;
     const D = REC.DEMO;
     const level = H.useLevel(ch.mic !== 'none' && st.perms.mic);
-    const pos = st.launcherPos || {x: Math.round((vp.w - W) / 2), y: Math.round((vp.h - HGT) / 2)};
+    const pos = st.launcherPos || P.clearOf({x: Math.round((vp.w - W) / 2), y: Math.round((vp.h - HGT) / 2), w: W, h: HGT}, P.defaultBox(vp), vp, 12);
     const x = Math.max(0, Math.min(vp.w - W, pos.x)), y = Math.max(0, Math.min(vp.h - HGT, pos.y));
     const onHead = (e) => {
       if (e.target.closest('button')) return;
@@ -168,6 +171,8 @@
             onPill={() => pillDo(micPill, 'mic', {mic: 'none'})} />
           <DeviceRow icon={ch.system ? <R.Icons.VolumeTwo /> : <R.Icons.VolumeOff />} name={REC.deviceName('system', ch.system)} pill={sysPill}
             rowLabel="系统声音" onRow={() => H.setChoice({system: !ch.system})} onPill={() => H.setChoice({system: !ch.system})} />
+          <DeviceRow icon={<R.Icons.Transcript />} name="提词器" pill={P.pill(prompter.saved.open)} rowLabel="提词器"
+            onRow={() => window.BC_REC_PROMPT.setOpen(!prompter.saved.open)} onPill={() => window.BC_REC_PROMPT.setOpen(!prompter.saved.open)} />
         </div>
         <button type="button" className={cx('rl-more', more && 'is-open')} aria-expanded={more} onClick={() => setMore((v) => !v)}>
           <span>更多选项</span><span className="rl-more__chev"><R.Icons.ChevronDown /></span>

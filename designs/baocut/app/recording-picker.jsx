@@ -3,7 +3,7 @@
      · 屏幕：压暗 60%，鼠标在屏幕上时换成强调色 40% 的蒙层；中央是显示器图标、屏幕名、「宽×高 · 帧率FPS」与录制卡。
      · 窗口：压暗 70%，鼠标下的窗口盖一块强调色 40% 的矩形；单击固定选中，再点别的窗口改选。矩形里有应用图标、应用名、
        「宽 × 高」、录制卡与「调整录制区域」。
-     · 区域：选区外压暗 45%、十字光标；画、移动、八个把手、三分线与跟随的读数；顶部工具条（读数、比例、重置、铺满、锁定）；
+     · 区域：选区外压暗 45%、十字光标；画、移动、八个把手、三分线与跟随的读数；顶部工具条（读数、比例、重置、铺满、锁定），被提词窗压住时让到它下面；
        不足 150 × 150 时出红色小卡、开始不可用；方向键微移（Shift 10），Enter 开始，Esc 先取消拖动再关闭。
    屏幕名与应用名用 28 号（规格写 30 号，不在 S2 字号阶梯上）。 */
 (function () {
@@ -89,11 +89,14 @@
     </div>;
   }
 
+  /* 顶部工具条的地方：宽按最长的读数留 */
+  const TOOLS = {w: 560, h: 48, top: 48};
   const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
   /** 区域模式（§2 第三条）。 */
   function AreaMode({vp, session, card, cardSize, onStart}) {
     const st = H.useRecorder();
+    const prompter = window.BC_REC_PROMPT.usePrompter();
     const sel = session.area || null;
     const locked = st.areaLocked;
     const ratio = st.ratio;
@@ -155,6 +158,9 @@
     const edges = sel ? A.edgeHandles(sel) : {};
     const place = sel ? A.cardPlacement(sel, B, cardSize) : null;
     const lock = (on) => H.patch({areaLocked: on, area: on ? sel : st.area});
+    const PR = window.BC_REC_PROMPTER;
+    const toolsTop = PR.clearOf({x: (vp.w - TOOLS.w) / 2, y: TOOLS.top, w: TOOLS.w, h: TOOLS.h},
+      prompter.saved.open ? PR.placeBox(prompter.saved.box, vp) : null, vp, 12).y;
     return <div className={cx('rp-layer', 'rp-area', locked && sel && 'is-locked')} onPointerDown={(e) => begin(e, 'draw')}>
       {sel ? <div className="rp-sel" style={{left: sel.x, top: sel.y, width: sel.w, height: sel.h}}
         onPointerDown={(e) => begin(e, 'move')}>
@@ -170,7 +176,7 @@
           <div className="rp-hint">或者单击一个窗口，让区域贴合它</div>
         </div></>}
       {live && sel ? <div className="rp-readout" style={{left: live.pt.x + 14, top: live.pt.y + 14}}>{A.sizeText(sel)}</div> : null}
-      <div className="rp-tools" role="toolbar" aria-label="区域" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="rp-tools" role="toolbar" aria-label="区域" style={{top: toolsTop}} onPointerDown={(e) => e.stopPropagation()}>
         <span className="rp-tools__size">{sel ? A.sizeText(sel) : '画一个区域'}</span>
         <Segmented size="s" value={ratio} items={A.RATIOS.map((r) => ({k: r.id, label: r.label}))}
           onChange={(k) => { H.patch({ratio: k}); if (sel && !locked) setSel(A.applyRatio(sel, k, B)); }} />
