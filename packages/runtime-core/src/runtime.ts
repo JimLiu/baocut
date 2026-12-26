@@ -1613,6 +1613,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
         activity.disconnected(principal);
         present.delete(principal.connectionId);
         videos.connectionClosed(principal.connectionId);
+        recordings.connectionClosed(principal.connectionId);
         browser.hostGone(principal.connectionId);
       },
     });

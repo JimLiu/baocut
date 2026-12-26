@@ -885,6 +885,9 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
    * - `pause` / `resume` / `stop`：不给 `recordingId` 是当前的那次。`stop` 停下之后收尾、导入，回答时可能还在导入（看任务）。
    * - `discard`：删掉一次没有成功导入的录制的文件（录着时先停下）；已经导入的不能删（素材在视频里）。
    * - `recover`：把上次没有收完的录制从磁盘上的文件接着收尾、导入。
+   * - `excludeWindows`：只开给桌面端。把 BaoCut 也录进去（`includeSelf`）的时候仍然不录的窗口：提词窗、控制条、摄像头预览。整份换掉
+   *   现有的名单，记到这个连接断开；没在录时下一次开始就用它，正在录时马上换。`applied` 是 false 时名单里有窗口会被录进去（正在用的
+   *   录制进程不会按窗口排除，或系统不认得那个窗口）。窗口 ID 与 `sources` 里的同一种写法。
    */
   'recordings.sources': { params: Record<string, never>; result: RecordingSources };
   'recordings.list': { params: Record<string, never>; result: { recordings: RecordingSummary[] } };
@@ -896,6 +899,7 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
   'recordings.stop': { params: { recordingId?: Id }; result: { recording: RecordingSummary } };
   'recordings.discard': { params: { recordingId: Id }; result: { recordingId: Id; removed: true } };
   'recordings.recover': { params: { recordingId: Id }; result: { recording: RecordingSummary } };
+  'recordings.excludeWindows': { params: { windowIds: string[] }; result: { applied: boolean } };
 
   /**
    * 新建一个视频（视频格式规范 §1）：在项目目录（或不属于项目的会话的工作目录）下建一个视频目录并打开它。

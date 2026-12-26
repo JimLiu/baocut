@@ -43,6 +43,7 @@ function setup(saved: { open: boolean; box: Bounds | null } = { open: false, box
       return win as unknown as BrowserWindow;
     },
     areaOf: () => AREA,
+    whenKeptOut: (show) => show(),
     onRaise,
   });
   p.seed(saved);

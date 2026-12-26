@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  excludeResult,
   helloResult,
   journalLine,
   RECORDING_WORKER_PROTOCOL,
@@ -38,6 +39,7 @@ describe('recording worker protocol fixture', () => {
   const schemas: Array<[string, z.ZodType]> = [
     ['hello', helloResult],
     ['sources', sourcesResult],
+    ['excludeResult', excludeResult],
     ['startResult', startResult],
     ['segmentResult', segmentResult],
     ['stopResult', stopResult],
@@ -54,7 +56,10 @@ describe('recording worker protocol fixture', () => {
     const start = items('start') as WorkerStartParams[];
     expect(start.map((params) => params.source.kind).sort()).toEqual(['area', 'display', 'display', 'window']);
     // 排除名单是后加的可选字段：有的样例带，有的不带。
-    expect(start.filter((params) => params.exclude).map((params) => params.exclude)).toEqual([{ bundleIds: ['com.baocut.app'], pids: [4242] }]);
+    expect(start.filter((params) => params.exclude).map((params) => params.exclude)).toEqual([
+      { bundleIds: ['com.baocut.app'], pids: [4242] },
+      { windowIds: ['4250', '4251'] },
+    ]);
     const pointer = items('pointerEvents') as PointerEventLine[];
     expect(pointer.map((row) => row[1])).toEqual(['m', 'b', 'c']);
     const keys = items('keyEvents') as KeyEventLine[];

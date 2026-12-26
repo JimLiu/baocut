@@ -10,6 +10,8 @@ import { z } from 'zod';
  * - `sources` → 能录的屏幕、窗口、摄像头、麦克风与系统权限的状态。只问状态，不触发系统的授权窗口。
  * - `start` → 在 `dir` 里开始第一段（倒计时由 Runtime 做完再发）。
  * - `pause` / `resume` → 结束当前段、开始新的一段。
+ * - `exclude` → 录制中换掉排除名单（参数同 `start` 的 `exclude`），回答实际排除掉的窗口。后加的方法，协议版本不变：旧的 Worker 回
+ *   `UNKNOWN_METHOD`。
  * - `stop` → 结束当前段、关掉各路写入，文件可读之后才回答。
  *
  * 推送：`stream`（一路流的第一个样本到了）、`device-lost`（设备中途断开）、`disk-low`、`failed`（采集中途失败）。
@@ -68,15 +70,18 @@ export interface WorkerStartParams {
   keys: 'off' | 'shortcuts' | 'all';
   fps: number;
   /**
-   * 整屏与区域录制时不录进画面的应用（按 bundle id 或进程 ID 认，ScreenCaptureKit 的内容过滤）。不给时什么都不排除；
+   * 整屏与区域录制时不录进画面的应用（按 bundle id 或进程 ID 认，ScreenCaptureKit 的内容过滤）或窗口。不给时什么都不排除；
    * 选单个窗口时不起作用。后加的可选字段，协议版本不变：旧的 Worker 不认识就忽略。
    */
   exclude?: WorkerExclusion;
 }
 
+/** 两样不一起用：给了应用就只按应用排除，不看 `windowIds`。 */
 export interface WorkerExclusion {
   bundleIds?: string[];
   pids?: number[];
+  /** 与 `sources` 里窗口的 `id` 同一种写法。后加的可选字段：旧的 Worker 不认，照录这些窗口。 */
+  windowIds?: string[];
 }
 
 export const startResult = z.object({
@@ -88,6 +93,8 @@ export const startResult = z.object({
 });
 export type WorkerStarted = z.infer<typeof startResult>;
 
+/** 按窗口排除掉了哪几个；要的有、这里没有的还会录进去。 */
+export const excludeResult = z.object({ windowIds: z.array(z.string()) });
 export const segmentResult = z.object({ segmentId: z.string(), atNs: nsString });
 export const stopResult = z.object({ journal: z.string() });
 

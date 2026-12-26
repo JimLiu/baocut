@@ -288,12 +288,13 @@ pub struct StartParams {
     pub cursor: CursorMode,
     pub keys: KeysMode,
     pub fps: u32,
-    /// 整屏与区域录制时不录进画面的应用。后加的可选字段，协议版本不变：旧的 Runtime 不发，缺省什么都不排除；选窗口时不起作用。
+    /// 整屏与区域录制时不录进画面的应用或窗口。后加的可选字段，协议版本不变：旧的 Runtime 不发，缺省什么都不排除；选窗口时不起作用。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclude: Option<Exclusion>,
 }
 
-/// 按 bundle id 或进程 ID 认的应用（ScreenCaptureKit 的 `SCRunningApplication`）。
+/// 不录进画面的东西：按 bundle id 或进程 ID 认的整个应用（ScreenCaptureKit 的 `SCRunningApplication`），或者单个窗口。
+/// 两样不能一起用（系统没有这样的过滤器）：给了应用就只按应用排除，不看 `window_ids`。`exclude` 请求的参数也是它，整份换掉现有的。
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Exclusion {
@@ -301,6 +302,17 @@ pub struct Exclusion {
     pub bundle_ids: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pids: Vec<i32>,
+    /// 与 [`Window::id`] 同一种写法。后加的可选字段：旧的 Worker 不认，照录这些窗口。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub window_ids: Vec<String>,
+}
+
+/// `exclude` 的结果。
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExcludeResult {
+    /// 按窗口排除掉了哪几个；请求里有、这里没有的（系统已经不认得的窗口）还会录进去。
+    pub window_ids: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

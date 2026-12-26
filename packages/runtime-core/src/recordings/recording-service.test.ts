@@ -51,9 +51,14 @@ describe.skipIf(!engine || !ffmpeg)('屏幕录制（假 Worker + 真实引擎）
       recordings: { hasWindow: () => true, secondMs: 20, freeBytes: async () => 100 * 1024 ** 3 },
       ...extra,
     });
+    client = await connect('desktop');
+  }
+
+  async function connect(kind: 'desktop' | 'cli'): Promise<BaoCutClient> {
     const { endpoint, token } = runtime.discovery;
-    client = new BaoCutClient({ resolve: async () => ({ endpoint, token }), client: { kind: 'desktop', name: 'test', version: '0' }, reconnect: false });
-    await client.connect();
+    const made = new BaoCutClient({ resolve: async () => ({ endpoint, token }), client: { kind, name: 'test', version: '0' }, reconnect: false });
+    await made.connect();
+    return made;
   }
 
   async function shutdown(): Promise<void> {
@@ -376,6 +381,67 @@ describe.skipIf(!engine || !ffmpeg)('屏幕录制（假 Worker + 真实引擎）
     expect((await sent({})).exclude).toEqual({ bundleIds: ['com.baocut.app'], pids: [4242] });
     expect((await sent({ includeSelf: true })).exclude).toBeUndefined();
     expect((await sent({ source: { kind: 'window', windowId: 'window-7' } })).exclude).toBeUndefined();
+  }, 60_000);
+
+  it('把 BaoCut 也录进去时按窗口排除桌面端点名的窗口：开始时带上，录制中马上换，断开后不再算', async () => {
+    const paramsFile = path.join(dir, 'start-params.json');
+    const excludeFile = path.join(dir, 'exclude.jsonl');
+    await boot(
+      { startParamsFile: paramsFile, excludeFile, knownWindows: ['4250', '4251'] },
+      { recordings: { hasWindow: () => true, secondMs: 20, freeBytes: async () => 100 * 1024 ** 3, selfExclusion: () => ({ bundleIds: ['com.baocut.app'] }) } },
+    );
+    const keepOut = async (...windowIds: string[]) => (await client.request('recordings.excludeWindows', { windowIds })).applied;
+    const calls = async () => (await fs.readFile(excludeFile, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line) as unknown);
+    const begin = async (options: Record<string, unknown>) => {
+      const started = await startRecording({ countdown: 0, microphone: null, ...options });
+      await until(started.recordingId, (r) => r.state === 'recording');
+      return JSON.parse(await fs.readFile(paramsFile, 'utf8')) as { exclude?: unknown };
+    };
+    const end = async () => {
+      const { recording } = await client.request('recordings.status', {});
+      await client.request('recordings.discard', { recordingId: recording!.recordingId });
+    };
+
+    // 没在录：先记着。
+    expect(await keepOut('4250')).toBe(true);
+    expect((await begin({ includeSelf: true })).exclude).toEqual({ windowIds: ['4250'] });
+    expect(await keepOut('4250', '4251')).toBe(true);
+    expect(await keepOut('4250', '9999')).toBe(false);
+    await client.request('recordings.pause', {});
+    expect(await keepOut('4251')).toBe(true);
+    expect(await calls()).toEqual([{ windowIds: ['4250', '4251'] }, { windowIds: ['4250', '9999'] }, { windowIds: ['4251'] }]);
+    await end();
+
+    // 整个 BaoCut 都不录、只录一扇窗口：用不着按窗口排除。
+    expect((await begin({})).exclude).toEqual({ bundleIds: ['com.baocut.app'] });
+    expect(await keepOut('4250')).toBe(true);
+    await end();
+    expect((await begin({ includeSelf: true, source: { kind: 'window', windowId: 'window-7' } })).exclude).toBeUndefined();
+    expect(await keepOut('4251')).toBe(true);
+    await end();
+    expect(await calls()).toHaveLength(3);
+
+    // 给名单的那个连接断开了，窗口也就没了。
+    const other = await connect('desktop');
+    await other.request('recordings.excludeWindows', { windowIds: ['4250'] });
+    other.close();
+    await expect.poll(async () => {
+      const exclude = (await begin({ includeSelf: true })).exclude;
+      await end();
+      return exclude;
+    }).toBeUndefined();
+  }, 60_000);
+
+  it('按窗口排除：录制进程不会时说没有做到，录制照常；只有桌面端可以调', async () => {
+    await boot({ noExclude: true });
+    const started = await startRecording({ countdown: 0, microphone: null, includeSelf: true });
+    await until(started.recordingId, (r) => r.state === 'recording');
+    expect((await client.request('recordings.excludeWindows', { windowIds: ['4250'] })).applied).toBe(false);
+    expect((await client.request('recordings.status', {})).recording?.state).toBe('recording');
+    const cli = await connect('cli');
+    expect((await rejection(cli.request('recordings.excludeWindows', { windowIds: [] }))).code).toBe('forbidden');
+    cli.close();
+    await client.request('recordings.discard', { recordingId: started.recordingId });
   }, 60_000);
 
   it('等待开始：界面按开始才采集，关掉面板任务以取消结束', async () => {

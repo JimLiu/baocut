@@ -66,4 +66,5 @@ export const RECORDING_PARAM_SCHEMAS = {
   'recordings.stop': current,
   'recordings.discard': one,
   'recordings.recover': one,
+  'recordings.excludeWindows': z.object({ windowIds: z.array(deviceId).max(50) }).strict(),
 };

@@ -6,6 +6,7 @@ import { appTrayImage, macTrayImage } from '../bot/bot-service.ts';
 import { createPrompterWindow } from './prompter-window.ts';
 import { readScriptFile, transcriptText } from './prompter-script.ts';
 import { RB } from './recording-bar-copy.ts';
+import { createWindowExclusion, windowIdOf } from './window-exclusion.ts';
 import {
   BAR,
   barPlacement,
@@ -48,8 +49,8 @@ import {
  * - 一次「打开启动器」到「开始」之间的状态（落点、此刻的选择、在启动器还是在覆盖层）在这里，推给每扇小窗；开始之后的状态归 Runtime。
  * - 小窗：启动器、选取覆盖层（每块屏幕一扇）、控制条、摄像头预览、提词窗（提词器设计，窗的开关与摆放在 prompter-window.ts）。都是透明、无边框、置顶的窗口，同一个页面
  *   （`index.html?surface=<种类>`，界面在 @baocut/ui 的 `recording-surface`）。都开了内容保护（`setContentProtection`）：Windows 上
- *   不被截进画面；macOS 上它设的是 `NSWindowSharingNone`，用 ScreenCaptureKit 的 Recording Worker 仍然截得到，所以还要 Worker 把
- *   BaoCut 的窗口排除在外（`includeSelf` 为假时）。
+ *   不被截进画面；macOS 上它设的是 `NSWindowSharingNone`，用 ScreenCaptureKit 的 Recording Worker 仍然可能截得到，所以还要 Worker 把
+ *   BaoCut 排除在外：缺省整个应用，`includeSelf` 时按窗口排除提词窗、控制条与摄像头预览（window-exclusion.ts）。
  * - 应用窗口：开始采集时收到后台或最小化（看设置；这次要把 BaoCut 录进去时不动），采集结束时放回来；断线时也放回来。
  * - 菜单栏图标：不录时是菜单（打开 BaoCut、录制屏幕 / 窗口 / 区域、设置、退出；设置里能关掉）；录制中换成停止图标，点一下就停，
  *   关掉了图标时也有。
@@ -127,6 +128,8 @@ interface Surface {
 
 /** 同在「屏幕保护」那一层时谁压着谁（macOS）：点一下覆盖层不会盖住摄像头预览与提词窗，控制条一直够得着。 */
 const LEVEL: Record<RecordingSurfaceKind, number> = { launcher: 0, picker: 0, camera: 1, prompter: 1, bar: 2 };
+/** 把 BaoCut 也录进去时仍然不录的小窗。 */
+const KEPT_OUT: ReadonlySet<RecordingSurfaceKind> = new Set(['bar', 'camera', 'prompter']);
 const LAUNCHER = { width: 330, height: 440 } as const;
 /** 启动器缺省位置被提词窗压住时，让到它下面多远。 */
 const PROMPTER_GAP = 12;
@@ -233,10 +236,24 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   };
   const cursorDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
 
+  // ---- 不录进画面的小窗 ----
+  const exclusion = createWindowExclusion({
+    send: async (windowIds) => (await client.request('recordings.excludeWindows', { windowIds })).applied,
+    onChange: () => push(),
+  });
+  const syncExclusion = () => {
+    if (options.platform !== 'darwin' || !connected) return;
+    const windowIds = [...surfaces.values()].flatMap((s) => (KEPT_OUT.has(s.kind) && !s.win.isDestroyed() ? (windowIdOf(s.win.getMediaSourceId()) ?? []) : []));
+    const r = current();
+    const inFrame = r && isCapturing(r.state) && !hideForRecording(r);
+    exclusion.sync({ windowIds, recording: inFrame ? { id: r.recordingId, on: r.state === 'recording' || r.state === 'paused' } : null });
+  };
+
   // ---- 提词窗 ----
   const prompter = createPrompterWindow({
     create: (bounds) => createSurface('prompter', bounds, null),
     areaOf: (box) => (box ? screen.getDisplayMatching(box) : cursorDisplay()).workArea,
+    whenKeptOut: exclusion.whenKeptOut,
     onRaise: () => {
       // 铺满时整块屏幕都被它盖着：启动器与控制条要够得着。
       if (launcher && !launcher.isDestroyed()) {
@@ -310,7 +327,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     sources,
     afterDiscard: settings.afterDiscard,
     pausedBySleep: !!sleptId && current()?.recordingId === sleptId && current()?.state === 'paused',
-    prompter: { ...prompter.view(), captured: false, video: prompterVideo() !== null, follow: null },
+    prompter: { ...prompter.view(), captured: exclusion.captured(), video: prompterVideo() !== null, follow: null },
   });
   function push() {
     const state = view();
@@ -349,6 +366,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     win.webContents.on('will-navigate', (event) => event.preventDefault());
     const id = win.webContents.id;
     surfaces.set(id, { win, kind, display });
+    syncExclusion();
     win.on('closed', () => {
       surfaces.delete(id);
       ready.delete(id);
@@ -356,6 +374,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       if (bar === win) bar = null;
       if (cameraWin === win) cameraWin = null;
       for (const [k, w] of pickers) if (w === win) pickers.delete(k);
+      syncExclusion();
     });
     if ('url' in options.page) {
       const url = new URL(options.page.url);
@@ -580,9 +599,11 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     const a = barAnchor(r);
     const p = barPlacement(a.kind, a.target, a.display, barHeight);
     const win = createSurface('bar', { ...p, width: BAR.width, height: barHeight }, null);
-    win.once('ready-to-show', () => {
-      if (bar === win) win.showInactive();
-    });
+    win.once('ready-to-show', () =>
+      exclusion.whenKeptOut(() => {
+        if (bar === win) win.showInactive();
+      }),
+    );
     bar = win;
   };
   const setBarHeight = (height: number) => {
@@ -649,9 +670,11 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     }
     if (cameraWin && !cameraWin.isDestroyed()) return;
     const win = createSurface('camera', cameraBounds(), null);
-    win.once('ready-to-show', () => {
-      if (cameraWin === win) win.showInactive();
-    });
+    win.once('ready-to-show', () =>
+      exclusion.whenKeptOut(() => {
+        if (cameraWin === win) win.showInactive();
+      }),
+    );
     cameraWin = win;
   }
   const setCameraBounds = (next: typeof camera) => {
@@ -856,6 +879,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     syncBar();
     syncCamera();
     syncPrompter();
+    syncExclusion();
     syncTray();
     syncShortcuts();
     push();
@@ -899,6 +923,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   // 断线（Runtime 退出或重启）：窗口放回来，小窗与快捷键拿掉，等重连后的快照。
   const stopState = client.onState((state) => {
     connected = state.status === 'connected';
+    exclusion.reset();
     if (connected) return void sync();
     if (hidden.length) restoreApp();
     recordings.clear();

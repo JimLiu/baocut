@@ -33,6 +33,7 @@ import type { VideoService } from '../videos/video-service.ts';
 import { importRecording } from './recording-import.ts';
 import { buildPackage, RecordingPackageError, type ProbeDuration } from './recording-package.ts';
 import {
+  excludeResult,
   helloResult,
   RECORDING_WORKER_PROTOCOL,
   SETTINGS_PATHS,
@@ -166,6 +167,8 @@ interface Session extends StoredSession {
   finishing: Promise<void> | null;
   /** 用户或 Runtime 正在停这个 Worker：退出不算崩溃。 */
   expectingExit: boolean;
+  /** 已经让 Worker 开始了（它一次做一件事：之后送的请求排在开始后面）。 */
+  startSent: boolean;
   /** 正在走的暂停或继续（Worker 还没回复）：同一时刻只走一个，停止不等它。 */
   switching: Promise<unknown> | null;
 }
@@ -183,6 +186,8 @@ export class RecordingService {
   readonly #o: RecordingServiceOptions;
   readonly #sessions = new Map<Id, Session>();
   readonly #platform: NodeJS.Platform;
+  /** 按窗口排除的名单，是哪个桌面端连接给的（`excludeWindows`）。 */
+  #excluded: { connectionId: string; windowIds: string[] } | null = null;
   #closing = false;
 
   constructor(options: RecordingServiceOptions) {
@@ -522,7 +527,7 @@ export class RecordingService {
   // ---- 内部 ----
 
   #session(stored: StoredSession): Session {
-    return { ...stored, job: null, worker: null, activeSince: null, accumulated: stored.summary.elapsed, timers: new Set(), finishing: null, expectingExit: false, switching: null };
+    return { ...stored, job: null, worker: null, activeSince: null, accumulated: stored.summary.elapsed, timers: new Set(), finishing: null, expectingExit: false, startSent: false, switching: null };
   }
 
   #get(recordingId: Id): Session {
@@ -730,8 +735,9 @@ export class RecordingService {
           keys: options.keys,
           fps: options.fps,
         };
-        const exclude = options.source.kind !== 'window' && options.includeSelf !== true ? this.#o.selfExclusion?.() : null;
-        if (exclude && ((exclude.bundleIds?.length ?? 0) > 0 || (exclude.pids?.length ?? 0) > 0)) params.exclude = exclude;
+        const exclude = this.#exclusion(options);
+        if (exclude && Object.values(exclude).some((list) => list?.length)) params.exclude = exclude;
+        session.startSent = true;
         startResult.parse(await worker.request('start', params, { timeoutMs: 60_000 }));
         if (!BEFORE_CAPTURE.has(session.summary.state)) return;
         session.activeSince = Date.now();
@@ -747,6 +753,38 @@ export class RecordingService {
         await this.#dropBeforeCapture(session, 'failed', this.#errorOf(error));
       }
     })();
+  }
+
+  /** 不录进画面的：缺省是整个 BaoCut；把 BaoCut 也录进去时只剩桌面端点名的那几扇窗；录单个窗口时别的本来就不进画面。 */
+  #exclusion(options: RecordingOptions): WorkerExclusion | null {
+    if (options.source.kind === 'window') return null;
+    if (options.includeSelf !== true) return this.#o.selfExclusion?.() ?? null;
+    return { windowIds: this.#excluded?.windowIds ?? [] };
+  }
+
+  /**
+   * 桌面端换了按窗口排除的名单。正在录、而且是按窗口排除的那种时马上交给 Worker；返回名单里的窗口是不是都不会被录进去。
+   * 失败不影响录制。
+   */
+  async excludeWindows(connectionId: string, windowIds: string[]): Promise<boolean> {
+    this.#excluded = { connectionId, windowIds };
+    const session = this.#current();
+    const exclusion = session && this.#exclusion(session.summary.options);
+    // 停下之后的状态不必再换；开始之前的由 `start` 带过去。
+    const live = session?.startSent && (BEFORE_CAPTURE.has(session.summary.state) || CAPTURING.has(session.summary.state));
+    if (!live || !session?.worker || !exclusion?.windowIds) return true;
+    try {
+      const done = excludeResult.parse(await session.worker.request('exclude', { windowIds }, { timeoutMs: 10_000 }));
+      return windowIds.every((id) => done.windowIds.includes(id));
+    } catch (error) {
+      this.#o.log.warn('Changing the windows left out of the recording failed', { recordingId: session.summary.recordingId, error: String(error) });
+      return false;
+    }
+  }
+
+  /** 桌面端断开了：它的窗口 ID 不再作数。 */
+  connectionClosed(connectionId: string): void {
+    if (this.#excluded?.connectionId === connectionId) this.#excluded = null;
   }
 
   /** 录制中每秒更新一次任务的进度与主题（不写盘）。 */

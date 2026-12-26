@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::protocol::{Capability, Capture, CursorMode, Ns, Sources, StartParams, WorkerError};
+use crate::protocol::{Capability, Capture, CursorMode, ExcludeResult, Exclusion, Ns, Sources, StartParams, WorkerError};
 use crate::sink::Sink;
 
 #[cfg(target_os = "macos")]
@@ -36,6 +36,13 @@ pub trait Capturer {
     fn begin_segment(&mut self, segment: &str, start: Ns) -> Result<(), WorkerError>;
     /// 结束当前段：各路写完、文件可读之后写 `stream-end` 行，再写指针与键盘的事件文件。
     fn end_segment(&mut self, segment: &str, end: Ns) -> Result<(), WorkerError>;
+    /// 换掉采集中的排除名单，正在录的那一段不断开。不会换的平台报 `UNSUPPORTED_PLATFORM`。
+    fn exclude(&mut self, _exclusion: &Exclusion) -> Result<ExcludeResult, WorkerError> {
+        Err(WorkerError::new(
+            "UNSUPPORTED_PLATFORM",
+            "this platform cannot change what a running capture leaves out",
+        ))
+    }
     /// 停止采集、放掉设备。
     fn close(&mut self);
 }

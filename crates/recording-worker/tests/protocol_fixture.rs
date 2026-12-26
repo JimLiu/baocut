@@ -2,7 +2,7 @@
 //! （`packages/runtime-core/src/recordings/worker-protocol.test.ts`）。
 
 use recording_worker::protocol::{
-    HelloResult, JournalLine, Ns, SegmentResult, Sources, StartParams, StartResult, StopResult, WorkerEvent,
+    ExcludeResult, Exclusion, HelloResult, JournalLine, Ns, SegmentResult, Sources, StartParams, StartResult, StopResult, WorkerEvent,
 };
 use recording_worker::sink;
 use serde::de::DeserializeOwned;
@@ -45,6 +45,8 @@ fn fixture_messages_round_trip() {
     round_trip::<HelloResult>("hello");
     round_trip::<Sources>("sources");
     round_trip::<StartParams>("start");
+    round_trip::<Exclusion>("exclude");
+    round_trip::<ExcludeResult>("excludeResult");
     round_trip::<StartResult>("startResult");
     round_trip::<SegmentResult>("segmentResult");
     round_trip::<StopResult>("stopResult");

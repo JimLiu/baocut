@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 
 use objc2::MainThreadMarker;
 
-use crate::protocol::{Capability, Capture, CursorMode, KeysMode, Ns, Role, Sources, StartParams, WorkerError};
+use crate::protocol::{Capability, Capture, CursorMode, ExcludeResult, Exclusion, KeysMode, Ns, Role, Sources, StartParams, WorkerError};
 use crate::sink::Sink;
 
 use av_capture::DeviceCapture;
@@ -184,6 +184,14 @@ impl Capturer for MacCapturer {
             keys.end_segment();
         }
         Ok(())
+    }
+
+    fn exclude(&mut self, exclusion: &Exclusion) -> Result<ExcludeResult, WorkerError> {
+        let screen = self
+            .screen
+            .as_ref()
+            .ok_or_else(|| WorkerError::new("NOT_RECORDING", "not recording"))?;
+        screen.exclude(exclusion)
     }
 
     fn close(&mut self) {

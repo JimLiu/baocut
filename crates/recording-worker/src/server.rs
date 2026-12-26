@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use crate::platform::{Capturer, Platform};
 use crate::protocol::{
-    HelloResult, JournalLine, KeysMode, Ns, PROTOCOL_VERSION, Recorder, Request, SegmentResult, StartParams, StartResult, StopResult,
-    WorkerError, WorkerEvent,
+    ExcludeResult, Exclusion, HelloResult, JournalLine, KeysMode, Ns, PROTOCOL_VERSION, Recorder, Request, SegmentResult, StartParams,
+    StartResult, StopResult, WorkerError, WorkerEvent,
 };
 use crate::sink::Sink;
 
@@ -69,6 +69,11 @@ impl Server {
             }
             "pause" => to_value(self.pause()?),
             "resume" => to_value(self.resume()?),
+            "exclude" => {
+                let exclusion: Exclusion =
+                    serde_json::from_value(params).map_err(|error| WorkerError::new("INVALID_REQUEST", error.to_string()))?;
+                to_value(self.exclude(&exclusion)?)
+            }
             "stop" => to_value(self.stop()?),
             other => Err(WorkerError::new("UNKNOWN_METHOD", format!("unknown method {other}"))),
         }
@@ -172,6 +177,15 @@ impl Server {
         };
         self.recording = Some(recording);
         result
+    }
+
+    /// 录制中换掉排除名单（暂停时也行：采集没有停，继续之后用的就是新名单）。
+    fn exclude(&mut self, exclusion: &Exclusion) -> Result<ExcludeResult, WorkerError> {
+        let recording = self
+            .recording
+            .as_mut()
+            .ok_or_else(|| WorkerError::new("NOT_RECORDING", "not recording"))?;
+        recording.capturer.exclude(exclusion)
     }
 
     fn stop(&mut self) -> Result<StopResult, WorkerError> {
@@ -308,7 +322,122 @@ pub fn free_bytes(_dir: &Path) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::civil_from_days;
+    use std::sync::{Arc, Mutex};
+
+    use serde_json::json;
+
+    use super::{Server, civil_from_days};
+    use crate::platform::{Capturer, Platform};
+    use crate::protocol::{
+        Access, Capability, Capture, CaptureKind, CursorMode, ExcludeResult, Exclusion, Ns, Permissions, Sources, StartParams, WorkerError,
+    };
+    use crate::sink::Sink;
+
+    /// 什么也不录的平台：记下收到的排除名单，只认得 `known` 里的窗口。
+    struct Fake {
+        seen: Arc<Mutex<Vec<Exclusion>>>,
+        known: Vec<String>,
+    }
+
+    struct FakeCapturer {
+        seen: Arc<Mutex<Vec<Exclusion>>>,
+        known: Vec<String>,
+    }
+
+    impl Platform for Fake {
+        fn name(&self) -> &'static str {
+            "fake"
+        }
+        fn capability(&self) -> Capability {
+            Capability {
+                supported: true,
+                reason: None,
+            }
+        }
+        fn sources(&mut self) -> Result<Sources, WorkerError> {
+            let unknown = Access::Unknown;
+            let permissions = Permissions {
+                screen: unknown,
+                camera: unknown,
+                microphone: unknown,
+                input_monitoring: unknown,
+            };
+            Ok(Sources {
+                permissions,
+                displays: vec![],
+                windows: vec![],
+                cameras: vec![],
+                microphones: vec![],
+            })
+        }
+        fn open(&mut self, _params: &StartParams, _sink: Arc<Sink>) -> Result<Box<dyn Capturer>, WorkerError> {
+            Ok(Box::new(FakeCapturer {
+                seen: Arc::clone(&self.seen),
+                known: self.known.clone(),
+            }))
+        }
+        fn now(&self) -> Ns {
+            Ns(1)
+        }
+    }
+
+    impl Capturer for FakeCapturer {
+        fn cursor(&self) -> CursorMode {
+            CursorMode::None
+        }
+        fn capture(&self) -> Capture {
+            Capture {
+                kind: CaptureKind::Display,
+                width: 2,
+                height: 2,
+                scale: 1.0,
+            }
+        }
+        fn begin_segment(&mut self, _segment: &str, _start: Ns) -> Result<(), WorkerError> {
+            Ok(())
+        }
+        fn end_segment(&mut self, _segment: &str, _end: Ns) -> Result<(), WorkerError> {
+            Ok(())
+        }
+        fn exclude(&mut self, exclusion: &Exclusion) -> Result<ExcludeResult, WorkerError> {
+            self.seen.lock().unwrap().push(exclusion.clone());
+            Ok(ExcludeResult {
+                window_ids: exclusion.window_ids.iter().filter(|id| self.known.contains(id)).cloned().collect(),
+            })
+        }
+        fn close(&mut self) {}
+    }
+
+    #[test]
+    fn exclude_reaches_the_running_capture() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let platform = Fake {
+            seen: Arc::clone(&seen),
+            known: vec!["7".to_owned()],
+        };
+        let mut server = Server::new(Box::new(platform), Arc::new(Sink::new(Box::new(std::io::sink()))));
+        let list = json!({ "windowIds": ["7", "8"] });
+        assert_eq!(server.handle("exclude", list.clone()).unwrap_err().code, "NOT_RECORDING");
+
+        let dir = std::env::temp_dir().join(format!("baocut-exclude-{}", std::process::id()));
+        let start = json!({
+            "dir": dir, "source": { "kind": "display" }, "camera": null, "microphone": null, "systemAudio": false,
+            "cursor": "none", "keys": "off", "fps": 30
+        });
+        server.handle("start", start).unwrap();
+        assert_eq!(server.handle("exclude", list.clone()).unwrap(), json!({ "windowIds": ["7"] }));
+        // 暂停时采集还开着，照样换。
+        server.handle("pause", json!({})).unwrap();
+        assert_eq!(server.handle("exclude", json!({})).unwrap(), json!({ "windowIds": [] }));
+        assert_eq!(
+            server.handle("exclude", json!({ "windowIds": "7" })).unwrap_err().code,
+            "INVALID_REQUEST"
+        );
+        server.handle("stop", json!({})).unwrap();
+        assert_eq!(server.handle("exclude", list).unwrap_err().code, "NOT_RECORDING");
+        assert_eq!(seen.lock().unwrap().iter().map(|e| e.window_ids.len()).collect::<Vec<_>>(), [2, 0]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn civil_dates() {

@@ -15,13 +15,15 @@
  * - `replyDelayMs`: per method (`pause`, `stop`), the request takes effect at once but its reply is sent this much later (requests that
  *   arrive meanwhile are answered first), like a real worker that is slow to finish its writers;
  * - `diskLowAfterMs`: the worker reports `disk-low` this long after `start`;
+ * - `knownWindows`: the windows `exclude` can leave out (default: all it is asked for); `noExclude`: true answers `exclude` with
+ *   `UNKNOWN_METHOD`, like a worker from before it existed;
  * - `zeroLength`: every segment ends where it started, so the package has nothing in it (`RECORDING_EMPTY`).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import type { WorkerStartParams } from '../worker-protocol.ts';
+import type { WorkerExclusion, WorkerStartParams } from '../worker-protocol.ts';
 
 interface Scenario {
   ffmpeg?: string;
@@ -34,8 +36,12 @@ interface Scenario {
   replyDelayMs?: Partial<Record<'pause' | 'stop', number>>;
   diskLowAfterMs?: number;
   zeroLength?: boolean;
+  knownWindows?: string[];
+  noExclude?: boolean;
   /** Write the params of every `start` call to this file (JSON), so tests can check what the Runtime sent. */
   startParamsFile?: string;
+  /** Append the params of every `exclude` call to this file (one JSON line each). */
+  excludeFile?: string;
 }
 
 type Role = 'screen' | 'camera' | 'microphone' | 'system-audio';
@@ -276,6 +282,13 @@ function handle(method: string, params: Record<string, unknown>): unknown {
       if (segment || !config) throw { code: 'NOT_PAUSED', message: 'Not paused' };
       segment = openSegment();
       return { segmentId: segment.id, atNs: segment.startNs.toString() };
+    }
+    case 'exclude': {
+      if (scenario.noExclude) throw { code: 'UNKNOWN_METHOD', message: `Unknown method ${method}` };
+      if (!config) throw { code: 'NOT_RECORDING', message: 'Not recording' };
+      if (scenario.excludeFile) fs.appendFileSync(scenario.excludeFile, `${JSON.stringify(params)}\n`);
+      const { windowIds = [] } = params as WorkerExclusion;
+      return { windowIds: windowIds.filter((id) => !scenario.knownWindows || scenario.knownWindows.includes(id)) };
     }
     case 'stop': {
       if (!config) throw { code: 'NOT_RECORDING', message: 'Not recording' };

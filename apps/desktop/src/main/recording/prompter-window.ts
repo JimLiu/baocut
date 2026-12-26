@@ -13,6 +13,8 @@ export interface PrompterWindowDeps {
   create(bounds: Bounds): BrowserWindow;
   /** 这块地方所在屏幕的工作区；null 时是鼠标所在的那块。 */
   areaOf(box: Bounds | null): Bounds;
+  /** 页面备好了：不会被录进去了再显示（window-exclusion.ts）。 */
+  whenKeptOut(show: () => void): void;
   /** 提词窗显示出来了、铺满变了：别的小窗该压在它上面的重新压上来。 */
   onRaise(): void;
 }
@@ -106,11 +108,13 @@ export function createPrompterWindow(deps: PrompterWindowDeps): PrompterWindow {
     settle();
     const made = deps.create(target());
     win = made;
-    made.once('ready-to-show', () => {
-      if (win !== made) return;
-      ready = true;
-      show();
-    });
+    made.once('ready-to-show', () =>
+      deps.whenKeptOut(() => {
+        if (win !== made) return;
+        ready = true;
+        show();
+      }),
+    );
     made.once('closed', () => {
       if (win !== made) return;
       win = null;

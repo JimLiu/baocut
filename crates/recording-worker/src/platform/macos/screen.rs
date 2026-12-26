@@ -2,7 +2,8 @@
 //!
 //! - 内容：屏幕用 `SCContentFilter initWithDisplay:excludingApplications:exceptingWindows:`，排除 `start` 的 `exclude`
 //!   里的应用（按 `SCShareableContent.applications` 的 `bundleIdentifier` 或 `processID` 认，没有例外窗口；名单空时
-//!   什么都不排除），这些应用的窗口不进画面，桌面与程序坞照常录；窗口用
+//!   什么都不排除），这些应用的窗口不进画面，桌面与程序坞照常录；名单给的是窗口时用
+//!   `initWithDisplay:excludingWindows:`，录制中换名单用 `SCStream updateContentFilter:completionHandler:`；窗口用
 //!   `initWithDesktopIndependentWindow:`（窗口移动时跟着它）；区域是屏幕加 `SCStreamConfiguration.sourceRect`
 //!   （屏幕自己的点坐标）。输出的像素尺寸是内容的点尺寸乘 `SCContentFilter.pointPixelScale`（macOS 14）。
 //! - 光标：`showsCursor` 只在 `baked` 时打开，`separate` 时由指针线程另记（[`super::pointer`]）。
@@ -28,7 +29,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize, CFArray, CFDictionary};
-use objc2_core_graphics::{CGDisplayBounds, CGMainDisplayID, CGRectMakeWithDictionaryRepresentation};
+use objc2_core_graphics::{CGDirectDisplayID, CGDisplayBounds, CGMainDisplayID, CGRectMakeWithDictionaryRepresentation};
 use objc2_core_media::{CMSampleBuffer, CMTime};
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSString};
 use objc2_screen_capture_kit::{
@@ -37,7 +38,7 @@ use objc2_screen_capture_kit::{
 };
 
 use crate::pacing;
-use crate::protocol::{CaptureKind, Exclusion, Rect, Source, WorkerError, WorkerEvent};
+use crate::protocol::{CaptureKind, ExcludeResult, Exclusion, Rect, Source, WorkerError, WorkerEvent};
 use crate::sink::Sink;
 
 use super::sources;
@@ -53,6 +54,8 @@ pub type SharedRect = Arc<Mutex<CGRect>>;
 pub struct Resolved {
     filter: Retained<SCContentFilter>,
     pub kind: CaptureKind,
+    /// 录的哪块屏幕；窗口录制没有。
+    display: Option<CGDirectDisplayID>,
     /// 全局坐标里的捕获范围（点）。
     pub rect: CGRect,
     /// 区域录制时屏幕内的范围（点）。
@@ -62,7 +65,22 @@ pub struct Resolved {
     pub height: u32,
 }
 
-/// 把来源换成内容过滤器与几何；整屏与区域按 `exclude` 排除应用（窗口录制不看它）。
+fn find_display(content: &SCShareableContent, wanted: CGDirectDisplayID) -> Result<Retained<SCDisplay>, WorkerError> {
+    let displays = unsafe { content.displays() };
+    // 显示器睡着或屏幕锁着时 ScreenCaptureKit 一块屏幕也不给：说清楚，不说成 ID 不对。
+    if displays.is_empty() {
+        return Err(WorkerError::new(
+            "CAPTURE_UNAVAILABLE",
+            "ScreenCaptureKit lists no displays (the display may be asleep or the screen locked)",
+        ));
+    }
+    displays
+        .iter()
+        .find(|display| unsafe { display.displayID() } == wanted)
+        .ok_or_else(|| WorkerError::new("SOURCE_NOT_FOUND", format!("display {wanted} does not exist")))
+}
+
+/// 把来源换成内容过滤器与几何；整屏与区域按 `exclude` 排除应用或窗口（窗口录制不看它）。
 pub fn resolve(source: &Source, exclude: Option<&Exclusion>) -> Result<Resolved, WorkerError> {
     let content = sources::shareable_content()?;
     let display_for = |id: Option<&str>| {
@@ -70,22 +88,14 @@ pub fn resolve(source: &Source, exclude: Option<&Exclusion>) -> Result<Resolved,
             Some(id) => id.parse::<u32>().map_err(|_| WorkerError::new("SOURCE_NOT_FOUND", format!("display {id} does not exist")))?,
             None => CGMainDisplayID(),
         };
-        let displays = unsafe { content.displays() };
-        // 显示器睡着或屏幕锁着时 ScreenCaptureKit 一块屏幕也不给：说清楚，不说成 ID 不对。
-        if displays.is_empty() {
-            return Err(WorkerError::new("CAPTURE_UNAVAILABLE", "ScreenCaptureKit lists no displays (the display may be asleep or the screen locked)"));
-        }
-        displays
-            .iter()
-            .find(|display| unsafe { display.displayID() } == wanted)
-            .ok_or_else(|| WorkerError::new("SOURCE_NOT_FOUND", format!("display {wanted} does not exist")))
+        find_display(&content, wanted)
     };
     match source {
         Source::Display { display_id } => {
             let display = display_for(display_id.as_deref())?;
-            let filter = display_filter(&content, &display, exclude);
-            let rect = CGDisplayBounds(unsafe { display.displayID() });
-            Ok(geometry(filter, CaptureKind::Display, rect, None))
+            let id = unsafe { display.displayID() };
+            let (filter, _) = display_filter(&content, &display, exclude);
+            Ok(geometry(filter, CaptureKind::Display, Some(id), CGDisplayBounds(id), None))
         }
         Source::Window { window_id } => {
             let wanted: u32 =
@@ -96,22 +106,46 @@ pub fn resolve(source: &Source, exclude: Option<&Exclusion>) -> Result<Resolved,
                 .ok_or_else(|| WorkerError::new("SOURCE_NOT_FOUND", format!("window {window_id} does not exist")))?;
             let filter = unsafe { SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window) };
             let rect = unsafe { window.frame() };
-            Ok(geometry(filter, CaptureKind::Window, rect, None))
+            Ok(geometry(filter, CaptureKind::Window, None, rect, None))
         }
         Source::Area { display_id, rect } => {
             let display = display_for(display_id.as_deref())?;
-            let bounds = CGDisplayBounds(unsafe { display.displayID() });
+            let id = unsafe { display.displayID() };
+            let bounds = CGDisplayBounds(id);
             let inside = clamp(rect, bounds.size).ok_or_else(|| WorkerError::new("INVALID_REQUEST", "the area is outside the display"))?;
-            let filter = display_filter(&content, &display, exclude);
+            let (filter, _) = display_filter(&content, &display, exclude);
             let global = CGRect::new(CGPoint::new(bounds.origin.x + inside.origin.x, bounds.origin.y + inside.origin.y), inside.size);
-            Ok(geometry(filter, CaptureKind::Area, global, Some(inside)))
+            Ok(geometry(filter, CaptureKind::Area, Some(id), global, Some(inside)))
         }
     }
 }
 
-/// 整块屏幕减去排除的应用。名单里的应用此刻没在运行（`applications` 里没有）就没有什么要排除；排除表空时与
-/// `initWithDisplay:excludingWindows:` 加空表一样。
-fn display_filter(content: &SCShareableContent, display: &SCDisplay, exclude: Option<&Exclusion>) -> Retained<SCContentFilter> {
+/// 整块屏幕减去排除的应用或窗口，以及按窗口排除掉了哪几个。名单里的应用此刻没在运行（`applications` 里没有）就没有什么要
+/// 排除；排除表空时两种过滤器一样。
+///
+/// 按应用排除的，应用之后新开的窗口也不进画面；按窗口排除的只管名单里的那几个，新窗口要先换名单再显示。`windows` 里也有
+/// 建好了还没显示的窗口。
+fn display_filter(
+    content: &SCShareableContent,
+    display: &SCDisplay,
+    exclude: Option<&Exclusion>,
+) -> (Retained<SCContentFilter>, Vec<String>) {
+    if let Some(exclude) = exclude
+        && exclude.bundle_ids.is_empty()
+        && exclude.pids.is_empty()
+        && !exclude.window_ids.is_empty()
+    {
+        let (ids, windows): (Vec<String>, Vec<Retained<SCWindow>>) = unsafe { content.windows() }
+            .iter()
+            .map(|window| (unsafe { window.windowID() }.to_string(), window))
+            .filter(|(id, _)| exclude.window_ids.contains(id))
+            .unzip();
+        let windows = NSArray::from_retained_slice(&windows);
+        return (
+            unsafe { SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), display, &windows) },
+            ids,
+        );
+    }
     let excluded: Vec<Retained<SCRunningApplication>> = match exclude {
         Some(exclude) if !exclude.bundle_ids.is_empty() || !exclude.pids.is_empty() => unsafe { content.applications() }
             .iter()
@@ -125,9 +159,10 @@ fn display_filter(content: &SCShareableContent, display: &SCDisplay, exclude: Op
     };
     let applications = NSArray::from_retained_slice(&excluded);
     let no_windows = NSArray::<SCWindow>::new();
-    unsafe {
+    let filter = unsafe {
         SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(SCContentFilter::alloc(), display, &applications, &no_windows)
-    }
+    };
+    (filter, Vec::new())
 }
 
 fn clamp(rect: &Rect, size: CGSize) -> Option<CGRect> {
@@ -149,12 +184,27 @@ fn fit_scale(native: f64, width: f64, height: f64) -> f64 {
     if longest > MAX_SIDE { native * MAX_SIDE / longest } else { native }
 }
 
-fn geometry(filter: Retained<SCContentFilter>, kind: CaptureKind, rect: CGRect, source_rect: Option<CGRect>) -> Resolved {
+fn geometry(
+    filter: Retained<SCContentFilter>,
+    kind: CaptureKind,
+    display: Option<CGDirectDisplayID>,
+    rect: CGRect,
+    source_rect: Option<CGRect>,
+) -> Resolved {
     let size = source_rect.map_or_else(|| unsafe { filter.contentRect() }.size, |inside| inside.size);
     let scale = fit_scale(f64::from(unsafe { filter.pointPixelScale() }).max(1.0), size.width, size.height);
     // H.264 要偶数尺寸。
     let even = |points: f64| ((points * scale).round() as u32 / 2 * 2).max(2);
-    Resolved { filter, kind, rect, source_rect, scale, width: even(size.width), height: even(size.height) }
+    Resolved {
+        filter,
+        kind,
+        display,
+        rect,
+        source_rect,
+        scale,
+        width: even(size.width),
+        height: even(size.height),
+    }
 }
 
 pub struct ScreenIvars {
@@ -251,6 +301,7 @@ fn frame_info(sample: &CMSampleBuffer) -> Option<FrameInfo> {
 
 pub struct ScreenCapture {
     stream: Retained<SCStream>,
+    display: Option<CGDirectDisplayID>,
     _output: Retained<ScreenOutput>,
     _video_queue: DispatchRetained<DispatchQueue>,
     _audio_queue: DispatchRetained<DispatchQueue>,
@@ -377,7 +428,33 @@ impl ScreenCapture {
             return Err(error);
         }
         let keep_alive = KeepAlive::start(Arc::clone(&screen));
-        Ok(Self { stream, _output: output, _video_queue: video_queue, _audio_queue: audio_queue, keep_alive: Some(keep_alive) })
+        Ok(Self {
+            stream,
+            display: resolved.display,
+            _output: output,
+            _video_queue: video_queue,
+            _audio_queue: audio_queue,
+            keep_alive: Some(keep_alive),
+        })
+    }
+
+    /// 换掉正在用的过滤器。录单个窗口时别的窗口本来就不进画面，名单里的都算排除掉了。
+    pub fn exclude(&self, exclusion: &Exclusion) -> Result<ExcludeResult, WorkerError> {
+        let Some(display) = self.display else {
+            return Ok(ExcludeResult {
+                window_ids: exclusion.window_ids.clone(),
+            });
+        };
+        let content = sources::shareable_content()?;
+        let display = find_display(&content, display)?;
+        let (filter, window_ids) = display_filter(&content, &display, Some(exclusion));
+        wait_for(|done| unsafe { self.stream.updateContentFilter_completionHandler(&filter, Some(done)) }).map_err(|message| {
+            WorkerError::new(
+                "CAPTURE_UNAVAILABLE",
+                format!("ScreenCaptureKit did not change the filter: {message}"),
+            )
+        })?;
+        Ok(ExcludeResult { window_ids })
     }
 
     pub fn stop(&mut self) {
