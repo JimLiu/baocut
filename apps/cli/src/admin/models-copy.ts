@@ -271,6 +271,7 @@ const en = {
     'music-request': "This music model takes different requests from YuE2, which BaoCut doesn't support yet",
     'engine-route': "The engine serves this model only for tasks BaoCut doesn't use yet",
     'engine-cpu': "Runs only on the CPU and needs eSpeak NG installed separately; BaoCut doesn't support that yet",
+    'engine-espeak': "Needs eSpeak NG to turn text into pronunciation; BaoCut doesn't support that yet",
   } satisfies Record<AudioCppIdleReason, string>,
   idleHidden: (count: number) => `Can't be used yet: ${count} more (baocut models addable --all lists them with the reason)`,
   customFamilies: (families: readonly string[]) => `Families that take your own .gguf file (--family): ${families.join(', ')}`,

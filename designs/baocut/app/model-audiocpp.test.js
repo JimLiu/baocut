@@ -38,6 +38,15 @@ test('分组与原因：识别、分离、其余任务各有一句', () => {
   assert.equal(A.groupOf(fam('chotu_tts')), 'idle');
   assert.match(A.idleReason(fam('chotu_tts')), /CPU.*eSpeak NG/);
   assert.equal(A.groupOf(fam('irodori_tts_v5')), 'tts');
+  // 靠 eSpeak NG 转读音的合成族不给添加，加过的行照常；`kitten_tts2` 是另一族，不需要
+  for (const f of ['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice']) {
+    assert.equal(A.groupOf(fam(f)), 'idle', f);
+    assert.match(A.idleReason(fam(f)), /^要用 eSpeak NG/, f);
+    assert.ok(A.materialize(C.families, {kind: 'catalog', pkg: A.defaultPkg(fam(f)).id}), f);
+  }
+  assert.equal(A.groupOf(fam('kitten_tts2')), 'tts');
+  // Kokoro 只留中文
+  assert.equal(A.traitsLine(fam('kokoro_tts')), '8 个内置音色 · 能调语速 · 中');
 });
 
 test('音源分离：只开人声 / 背景两轨、速度能用的两族，其余分离族各写原因', () => {

@@ -98,6 +98,8 @@ export function idleText(family: Pick<AudioCppAddableFamily, 'idle' | 'tasks'>):
       return M.idle['engine-route'];
     case 'engine-cpu':
       return M.idle['engine-cpu'];
+    case 'engine-espeak':
+      return M.idle['engine-espeak'];
     default:
       return M.idle.other(tasksLine(family.tasks));
   }

@@ -68,6 +68,42 @@ describe('AddedModels', () => {
     expect(await code(added.add({ source: 'repo-file', family: 'qwen3_tts', address: 'me/repo/model.safetensors' }))).toBe('refused:MODEL_ADD_REFUSED');
   });
 
+  it('加过以后才归入「暂时用不上」的族：重开后条目照样列出、能移出，但不能再加', async () => {
+    const gguf = path.join(root, 'zip.gguf');
+    await fs.writeFile(gguf, Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(60)]));
+    const addedAt = '2026-12-01T00:00:00.000Z';
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        format_version: 1,
+        entries: [
+          { kind: 'catalog', packageId: 'kitten_tts_mini_0_8_orig', addedAt },
+          { kind: 'repo-file', bundleId: 'custom-repo@audio-cpp', family: 'piper_tts', repo: 'me/piper', revision: COMMIT, path: 'p.gguf', size: 9, sha256: SHA, label: 'piper', addedAt },
+          { kind: 'local-file', bundleId: 'custom-zip@audio-cpp', family: 'zipvoice', path: gguf, size: 64, label: 'zip', addedAt },
+        ],
+      }),
+    );
+    const catalog = catalogOf();
+    const added = open(catalog);
+    const ids = ['kitten-tts-mini-0-8-orig@audio-cpp', 'custom-repo@audio-cpp', 'custom-zip@audio-cpp'];
+    expect((await Promise.all(ids.map((id) => catalog.status(id)))).map((s) => [s?.added?.family, s?.state])).toEqual([
+      ['kitten_tts', 'not-installed'],
+      ['piper_tts', 'not-installed'],
+      ['zipvoice', 'installed'],
+    ]);
+
+    const refused = { code: 'MODEL_ADD_REFUSED', ref: { key: 'modelsAudioCppCatalog.idleFamily' } };
+    await expect(added.add({ source: 'catalog', packageId: 'kitten_tts_mini_0_8_orig' })).rejects.toMatchObject(refused);
+    await expect(added.add({ source: 'local-file', family: 'zipvoice', path: gguf })).rejects.toMatchObject(refused);
+    await expect(added.add({ source: 'repo-file', family: 'piper_tts', address: 'me/piper/p.gguf' })).rejects.toMatchObject(refused);
+
+    for (const id of ids) await added.unlist(id);
+    expect(await Promise.all(ids.map((id) => catalog.status(id)))).toEqual([null, null, null]);
+    expect(JSON.parse(await fs.readFile(file, 'utf8')).entries).toEqual([]);
+    expect((await fs.stat(gguf)).size).toBe(64);
+  });
+
   it('本机文件原地引用：加完就装好；大小变了报不完整；移出列表不碰文件', async () => {
     const gguf = path.join(root, 'voices', 'my voice.gguf');
     await fs.mkdir(path.dirname(gguf), { recursive: true });

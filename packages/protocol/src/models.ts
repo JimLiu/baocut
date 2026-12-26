@@ -1242,7 +1242,8 @@ export type ModelsEvent =
  * 别的精度不单独添加；分离模型里只开人声 / 背景两轨、速度能用的族，其余的是 `separate-slow`（分得干净但比实时慢许多、许可也不明，
  * BS-RoFormer）、`separate-stems`（拆成更多轨，翻译配音只要两轨）、`separate-speakers`（拆开几个人的说话声，不是人声与背景）；
  * `other` 别的任务（编解码、对齐……）；`music-request` 音乐模型的请求与 YuE2 不同，还没有接；`engine-route` 引擎只在合成以外的
- * 路由上服务它；`engine-cpu` 引擎只肯用 CPU 跑它、还要系统另装 eSpeak NG（Chotu TTS），BaoCut 按本机的 GPU 后端起引擎，起不来。
+ * 路由上服务它；`engine-cpu` 引擎只肯用 CPU 跑它、还要系统另装 eSpeak NG（Chotu TTS），BaoCut 按本机的 GPU 后端起引擎，起不来；
+ * `engine-espeak` 靠 eSpeak NG 把文字转成读音，应用没有带、引擎也还接不上。
  */
 export type AudioCppIdleReason =
   | 'recognize'
@@ -1253,7 +1254,8 @@ export type AudioCppIdleReason =
   | 'other'
   | 'music-request'
   | 'engine-route'
-  | 'engine-cpu';
+  | 'engine-cpu'
+  | 'engine-espeak';
 
 /** `models.add` 的参数。`label` 是自己指定文件时列表里显示的名字，不给时用文件名。 */
 export type ModelAddParams =

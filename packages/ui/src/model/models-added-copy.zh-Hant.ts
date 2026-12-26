@@ -86,6 +86,7 @@ export const zhHant: ModelsAddedMessages = {
     'music-request': '這個音樂模型的請求方式與 YuE2 不同，BaoCut 尚未支援',
     'engine-route': '引擎只在 BaoCut 尚未用到的功能上提供這個模型',
     'engine-cpu': '只能用 CPU 執行，還要另外安裝 eSpeak NG；BaoCut 尚未支援',
+    'engine-espeak': '需要用 eSpeak NG 把文字轉成讀音；BaoCut 尚未支援',
   },
   sepTraits: {
     htdemucs: '人聲 / 背景分離 · 單一模型，比內建的 HTDemucs-FT 小',

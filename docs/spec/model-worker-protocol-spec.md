@@ -620,7 +620,7 @@ Cohere Transcribe 2 的两只内置模型包（`cohere-transcribe-2-nano@audio-c
 
 - **来源**。组件的来源族是 `audio-cpp-gguf`：从列表或 Hugging Face 添加的，下载与核对照 §4.2，清单是添加时从上游读出的文件、大小与 sha256；本机文件原地引用：组件的仓库名是 `audio-cpp-added/<模型包 ID 中 @ 之前的部分>`（只作标识，模型目录里没有这个目录），`origin: 'local-file'`，`file` 是那个绝对路径，引擎直接读它；不下载、不修复，文件不在或大小变了时组件是 `missing`，要重新添加。
 - **哪一份特性**。上游一个模型族常常包含几个变体（如 `qwen3_tts` 包含 Base、CustomVoice 与 VoiceDesign，规格里的说话人只属于 CustomVoice），所以按「哪个内置模型包」认，不按族认：列表里的包与某个内置包同一个上游仓库（`root`）时沿用那个内置包的特性，只换模型文件；Hugging Face 的文件按所在目录或仓库名（`…-GGUF`）认；本机文件读 GGUF 文件头，`general.name` 加 `-GGUF` 对上内置包的仓库时沿用它，Qwen3-TTS 再按文件里打包的 `config.json` 的 `tts_model_type`（`base`、`custom_voice`、`voice_design`）认变体，认出的变体记在添加记录里（`variant`）。文件比那个内置包大一半以上时标为慢。认不出的才用下面的通用特性。
-- **合成**。认不出变体的按上游规格配一份通用的特性（`packages/models/src/audio-cpp-catalog.ts` 的 `genericSpeechProfile`）：声音方式、说话人、语言、语速按规格写的取；规格只有「auto」「50+ languages」之类说法时语言不限，不发 `language`。请求只发规格列出的参数（`engine.options`），其余（含 `reference_text`）在发出前去掉，引擎遇到不认得的参数会报错；风格说明按引擎的写法交给 `instruct` 或接在正文前（`instructionsAs: 'prefix'`）。采样率以引擎输出的 WAV 头为准。
+- **合成**。认不出变体的按上游规格配一份通用的特性（`packages/models/src/audio-cpp-catalog.ts` 的 `genericSpeechProfile`）：声音方式、说话人、语言、语速按规格写的取（Kokoro 只取中文与中文说话人，架构设计 §6.3）；规格只有「auto」「50+ languages」之类说法时语言不限，不发 `language`。请求只发规格列出的参数（`engine.options`），其余（含 `reference_text`）在发出前去掉，引擎遇到不认得的参数会报错；风格说明按引擎的写法交给 `instruct` 或接在正文前（`instructionsAs: 'prefix'`）。采样率以引擎输出的 WAV 头为准。
 - **音乐**。`yue2` 族的 3B 包与 `ace_music` 族的 V1 Flash 包沿用各自内置模型的请求。前者要带 VAE 与可选适配器，后者用单个 GGUF 并附许可文件。峰值按主模型大于 Q8 的字节数调高。
 - **检查与资源**同内置的合成、音乐模型包（§4.3 与上面两节）。
 

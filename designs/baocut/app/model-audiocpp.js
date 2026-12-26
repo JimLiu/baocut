@@ -25,7 +25,10 @@
     mel_band_roformer: '人声 / 背景分离 · 分得更干净，也更慢'};
   /* 引擎只肯用 CPU 跑的合成族（产品 `engine-cpu`）：合成服务按 GPU 后端起，加了也起不来 */
   const CPU_ONLY = ['chotu_tts'];
-  const groupOf = (fam) => ((fam.cap === 'tts' && !CPU_ONLY.includes(fam.f)) || (fam.cap === 'music' && ['yue2', 'ace_music'].includes(fam.f)) ? fam.cap
+  /* 靠 eSpeak NG 把文字转成读音的合成族（产品 `engine-espeak`）：应用没有带，引擎也还接不上；`kitten_tts2` 是另一族，不需要。
+     加过以后才归进来的，已有的行照常列出、能删除（`materialize` 不看分组）。 */
+  const NEEDS_ESPEAK = ['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice'];
+  const groupOf = (fam) => ((fam.cap === 'tts' && !CPU_ONLY.includes(fam.f) && !NEEDS_ESPEAK.includes(fam.f)) || (fam.cap === 'music' && ['yue2', 'ace_music'].includes(fam.f)) ? fam.cap
     : fam.cap === 'sep' && SEP_OPEN[fam.f] ? 'sep' : 'idle');
 
   const TASK_LABEL = {
@@ -44,6 +47,7 @@
     if (fam.f === 'deformer') return '拆成 12 种乐器各一轨，BaoCut 还没有用到这个功能';
     if (fam.cap === 'sep') return '把几个人的说话声拆开，不是人声与背景分离；BaoCut 还没有用到';
     if (CPU_ONLY.includes(fam.f)) return '只能用 CPU 运行，还要另外安装 eSpeak NG；BaoCut 还没有接';
+    if (NEEDS_ESPEAK.includes(fam.f)) return '要用 eSpeak NG 把文字转成读音；BaoCut 还没有接';
     const tasks = (fam.tasks || []).map((t) => TASK_LABEL[t] || t);
     return (tasks.length ? tasks.join('、') + ' · ' : '') + 'BaoCut 还没有用到它的功能';
   }

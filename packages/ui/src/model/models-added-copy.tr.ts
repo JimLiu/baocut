@@ -86,6 +86,7 @@ export const tr: ModelsAddedMessages = {
     'music-request': 'Bu müzik modeli YuE2’den farklı istekler alır ve BaoCut bunları henüz desteklemiyor',
     'engine-route': 'Motor bu modeli yalnızca BaoCut’ın henüz kullanmadığı görevler için sunar',
     'engine-cpu': 'Yalnızca CPU’da çalışır ve eSpeak NG’nin ayrıca kurulması gerekir; BaoCut bunu henüz desteklemiyor',
+    'engine-espeak': 'Metni telaffuza dönüştürmek için eSpeak NG gerekir; BaoCut bunu henüz desteklemiyor',
   },
   sepTraits: {
     htdemucs: 'Ses ve arka plan · tek model, yerleşik HTDemucs-FT’den küçük',

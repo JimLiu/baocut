@@ -125,12 +125,11 @@ export class AddedModels {
 
   async #addCatalog(packageId: string): Promise<string> {
     if (BUILTIN_PACKAGES[packageId]) throw refused(M.builtinPackage({ id: BUILTIN_PACKAGES[packageId]! }));
+    // 先看族：加过以后才归入「暂时用不上」的族，已有的条目照常登记（`bundleOf`），但不能再加。
+    const family = packageFamily(packageId);
+    if (family && idleReason(family) !== null) throw refused(M.idleFamily({ family: family.name }));
     const bundle = catalogBundle(packageId);
-    if (!bundle) {
-      const family = packageFamily(packageId);
-      if (family && idleReason(family) !== null) throw refused(M.idleFamily({ family: family.name }));
-      throw refused(M.unknownPackage({ id: packageId }));
-    }
+    if (!bundle) throw refused(M.unknownPackage({ id: packageId }));
     return this.#commit({ kind: 'catalog', packageId, addedAt: this.#now() }, bundle);
   }
 

@@ -28,6 +28,7 @@ describe('audio.cpp 模型目录', () => {
     const reasons = new Set(families.filter((f) => f.group === 'idle').map((f) => f.idle));
     expect([...reasons].sort()).toEqual([
       'engine-cpu',
+      'engine-espeak',
       'engine-route',
       'music-request',
       'other',
@@ -52,6 +53,16 @@ describe('audio.cpp 模型目录', () => {
     // 引擎只肯用 CPU 跑它，合成服务按 GPU 后端起。
     expect(idleReason(catalogFamily('chotu_tts')!)).toBe('engine-cpu');
     expect(catalogBundle('chotu_tts_v0_3_f32')).toBeNull();
+    // 靠 eSpeak NG 把文字转成读音的族，应用没有带它；`kitten_tts2` 是另一族，不需要。
+    expect(families.filter((f) => f.idle === 'engine-espeak').map((f) => f.family).sort()).toEqual([
+      'inflect_v2',
+      'kale_tts',
+      'kitten_tts',
+      'piper_tts',
+      'sanotts',
+      'zipvoice',
+    ]);
+    expect(idleReason(catalogFamily('kitten_tts2')!)).toBeNull();
     expect(families.filter((f) => f.group === 'idle').every((f) => f.packages.length === 0)).toBe(true);
     expect(families.filter((f) => f.group === 'tts').length).toBeGreaterThan(40);
   });
@@ -167,6 +178,27 @@ describe('audio.cpp 模型目录', () => {
       expect(profile.voiceModes.includes('clone')).toBe(fam.traits.clone === true);
       if (profile.voiceModes.includes('describe')) expect(fam.request.options).toContain('instruct');
     }
+  });
+
+  it('Kokoro 只列中文与中文说话人：别的语言要 eSpeak NG 或 GGUF 没带的 UniDic', () => {
+    const shown = families.find((f) => f.family === 'kokoro_tts')!;
+    expect(shown).toMatchObject({ group: 'tts', languages: ['zh'], traits: { voices: 8 } });
+    const { definition } = catalogBundle('kokoro_82m_q8_0')!;
+    expect(definition.speech).toMatchObject({ languages: ['zh'], presets: 'model', engine: { languages: ['zh'] } });
+    expect(definition.speech!.speakers).toEqual(['zf_xiaobei', 'zf_xiaoni', 'zf_xiaoxiao', 'zf_xiaoyi', 'zm_yunjian', 'zm_yunxi', 'zm_yunxia', 'zm_yunyang']);
+    const own = localFileBundle({ family: 'kokoro_tts', path: '/a/k.gguf', size: 9, label: 'k' }, 'custom-7@audio-cpp')!;
+    expect(own.definition.speech!.speakers).toHaveLength(8);
+  });
+
+  it('要 eSpeak NG 的族不能新加，但加过的条目照样能登记', () => {
+    for (const family of ['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice']) {
+      const [pkg] = catalogFamily(family)!.packages;
+      expect(catalogBundle(pkg!.id)?.info, family).toMatchObject({ kind: 'catalog', family });
+      expect(localFileBundle({ family, path: '/a/v.gguf', size: 9, label: 'v' }, 'custom-8@audio-cpp')?.info, family).toMatchObject({ family });
+      expect(customFamilies().map((f) => f.family)).not.toContain(family);
+    }
+    // 从来没能加过的族照旧登记不了。
+    expect(localFileBundle({ family: 'chotu_tts', path: '/a/v.gguf', size: 9, label: 'v' }, 'custom-9@audio-cpp')).toBeNull();
   });
 
   it('自己指定的文件只能按能加的合成与分离模型族加，许可待核实', () => {

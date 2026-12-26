@@ -86,6 +86,7 @@ export const de: ModelsAddedMessages = {
     'music-request': 'Dieses Musikmodell erwartet andere Anfragen als YuE2, die BaoCut noch nicht unterstützt',
     'engine-route': 'Die Engine stellt dieses Modell nur für Aufgaben bereit, die BaoCut noch nicht nutzt',
     'engine-cpu': 'Läuft nur auf der CPU und braucht ein separat installiertes eSpeak NG; das unterstützt BaoCut noch nicht',
+    'engine-espeak': 'Braucht eSpeak NG, um Text in Aussprache umzuwandeln; das unterstützt BaoCut noch nicht',
   },
   sepTraits: {
     htdemucs: 'Stimme und Hintergrund · ein einzelnes Modell, kleiner als das integrierte HTDemucs-FT',
