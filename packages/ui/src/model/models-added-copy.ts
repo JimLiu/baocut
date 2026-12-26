@@ -87,6 +87,7 @@ const en = {
     classify: 'Sound classification',
     align: 'Text alignment',
     diar: 'Speaker labels',
+    speaker: 'Speaker recognition',
     vc: 'Voice conversion',
     s2s: 'Spoken dialogue',
     midi: 'To MIDI',
@@ -110,6 +111,7 @@ const en = {
     other: (tasks: string) => (tasks ? `${tasks} · BaoCut doesn’t use this yet` : 'BaoCut doesn’t use this yet'),
     'music-request': 'This music model takes different requests from YuE2, which BaoCut doesn’t support yet',
     'engine-route': 'The engine serves this model only for tasks BaoCut doesn’t use yet',
+    'engine-cpu': 'Runs only on the CPU and needs eSpeak NG installed separately; BaoCut doesn’t support that yet',
   },
   /** 能添加的分离族那一句：分成什么、跟内置的比；不写速度（各平台差得多）。 */
   sepTraits: {

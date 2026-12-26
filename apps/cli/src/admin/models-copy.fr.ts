@@ -346,6 +346,7 @@ export const fr: ModelsMessages = {
     other: 'BaoCut ne s’en sert pas encore',
     'music-request': 'Ce modèle de musique attend d’autres requêtes que YuE2, ce que BaoCut ne prend pas encore en charge',
     'engine-route': 'Le moteur ne fournit ce modèle que pour des tâches que BaoCut n’utilise pas encore',
+    'engine-cpu': 'Fonctionne uniquement sur le processeur et nécessite d’installer eSpeak NG séparément ; BaoCut ne le prend pas encore en charge',
   },
   idleHidden: (count) => `Pas encore utilisables : ${count} de plus (baocut models addable --all les liste avec la raison)`,
   customFamilies: (families) => `Familles qui acceptent votre propre fichier .gguf (--family) : ${families.join(', ')}`,

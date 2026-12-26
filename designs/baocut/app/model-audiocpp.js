@@ -20,14 +20,16 @@
   ];
   /* 能添加的分离族。80 秒人声叠音乐的样本上（内置 HTDemucs-FT 走 MLX：36 秒，人声 / 背景 SDR 17.8 / 14.3 dB）：
      HTDemucs 单模型 17 秒、17.6 / 14.4 dB；Mel-Band RoFormer 72 秒、20.9 / 17.9 dB。
-     BS-RoFormer 21.4 / 18.4 dB 但要 300 秒，许可也不明；6 轨版没测，配音只要两轨；MossFormer2、TF-GridNet 是拆开几个人的说话声。 */
+     BS-RoFormer 21.4 / 18.4 dB 但要 300 秒，许可也不明；6 轨版没测，配音只要两轨；MossFormer2、TF-GridNet、Dialogue Sidon 2 是拆开几个人的说话声。 */
   const SEP_OPEN = {htdemucs: '人声 / 背景分离 · 单模型，比内置的 HTDemucs-FT 轻、快',
     mel_band_roformer: '人声 / 背景分离 · 分得更干净，也更慢'};
-  const groupOf = (fam) => (fam.cap === 'tts' || (fam.cap === 'music' && ['yue2', 'ace_music'].includes(fam.f)) ? fam.cap
+  /* 引擎只肯用 CPU 跑的合成族（产品 `engine-cpu`）：合成服务按 GPU 后端起，加了也起不来 */
+  const CPU_ONLY = ['chotu_tts'];
+  const groupOf = (fam) => ((fam.cap === 'tts' && !CPU_ONLY.includes(fam.f)) || (fam.cap === 'music' && ['yue2', 'ace_music'].includes(fam.f)) ? fam.cap
     : fam.cap === 'sep' && SEP_OPEN[fam.f] ? 'sep' : 'idle');
 
   const TASK_LABEL = {
-    asr: '语音识别', vad: '人声检测', wake_word: '唤醒词', classify: '声音分类', align: '文字对时间', diar: '说话人区分',
+    asr: '语音识别', vad: '人声检测', wake_word: '唤醒词', classify: '声音分类', align: '文字对时间', diar: '说话人区分', speaker: '声纹识别',
     vc: '换声', s2s: '语音对话', midi: '转 MIDI', sfx: '音效生成', sep: '音源分离', svc: '歌声转换', edit: '音频编辑',
     turn: '判断说完没有', tts: '语音合成', clone: '克隆', design: '造声', music: '音乐生成',
   };
@@ -39,7 +41,9 @@
     if (fam.f === 'bs_roformer') return '分得最干净，但比实时慢近 4 倍，许可也不明；先用 Mel-Band RoFormer';
     if (fam.f === 'htdemucs_6stems') return '拆成 6 轨；翻译配音只要人声与背景两轨，用 HTDemucs';
     if (fam.f === 'dbs') return '拆成音乐、音效与说话声三轨，BaoCut 还没有用到这个功能';
+    if (fam.f === 'deformer') return '拆成 12 种乐器各一轨，BaoCut 还没有用到这个功能';
     if (fam.cap === 'sep') return '把几个人的说话声拆开，不是人声与背景分离；BaoCut 还没有用到';
+    if (CPU_ONLY.includes(fam.f)) return '只能用 CPU 运行，还要另外安装 eSpeak NG；BaoCut 还没有接';
     const tasks = (fam.tasks || []).map((t) => TASK_LABEL[t] || t);
     return (tasks.length ? tasks.join('、') + ' · ' : '') + 'BaoCut 还没有用到它的功能';
   }

@@ -59,6 +59,8 @@ describe('添加模型对话框的列表', () => {
   it('暂时用不上的写原因；别的任务列出任务名', () => {
     expect(idleText(fam({ family: 'w', group: 'idle', idle: 'recognize' }))).toMatch(/识别/);
     expect(idleText(fam({ family: 'c', group: 'idle', idle: 'recognize-builtin' }))).toMatch(/已内置/);
+    expect(idleText(fam({ family: 't', group: 'idle', idle: 'engine-cpu', tasks: ['tts'] }))).toMatch(/CPU.*eSpeak NG/);
+    expect(idleText(fam({ family: 's', group: 'idle', idle: 'other', tasks: ['speaker'] }))).toMatch(/^声纹识别 · /);
     expect(idleText(fam({ family: 'v', group: 'idle', idle: 'other', tasks: ['vad', 'x_task'] }))).toBe('人声检测, x_task · BaoCut 还没有用到它的功能');
   });
 

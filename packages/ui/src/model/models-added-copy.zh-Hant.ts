@@ -62,6 +62,7 @@ export const zhHant: ModelsAddedMessages = {
     classify: '聲音分類',
     align: '文字對齊時間',
     diar: '說話者區分',
+    speaker: '聲紋辨識',
     vc: '變聲',
     s2s: '語音對話',
     midi: '轉 MIDI',
@@ -84,6 +85,7 @@ export const zhHant: ModelsAddedMessages = {
     other: (tasks: string) => (tasks ? `${tasks} · BaoCut 尚未用到這項功能` : 'BaoCut 尚未用到這項功能'),
     'music-request': '這個音樂模型的請求方式與 YuE2 不同，BaoCut 尚未支援',
     'engine-route': '引擎只在 BaoCut 尚未用到的功能上提供這個模型',
+    'engine-cpu': '只能用 CPU 執行，還要另外安裝 eSpeak NG；BaoCut 尚未支援',
   },
   sepTraits: {
     htdemucs: '人聲 / 背景分離 · 單一模型，比內建的 HTDemucs-FT 小',

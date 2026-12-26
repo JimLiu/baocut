@@ -21,8 +21,8 @@ import type { ComponentRelease, ComponentReleaseAsset } from './bundle-registry.
  * - Linux arm64、Windows arm64：上游没有发布，这样的主机上本地合成与音乐不可用，只能自己构建后用 `BAOCUT_AUDIOCPP_CLI` 指定。
  *
  * 不随引擎分发：`model_specs/`（模型包的 GGUF 自带规格）、eSpeak-ng 与 MeCab（引擎运行时按需 `dlopen`，这里用到的模型族都不需要）。
- * 大小与 sha256 取自 2026-12-13 上游 Releases API 给出的 `digest`；各平台的包在本机下载后重新算过，一致。v0.9.8-mr3-acemusic
- * 起带 ACE Music，标签指向 `AUDIO_CPP_REVISION`；模型目录按这个提交生成。
+ * 大小与 sha256 取自 2026-12-26 上游 Releases API 给出的 `digest`；各平台的包在本机下载后重新算过，一致。标签指向
+ * `AUDIO_CPP_REVISION`；模型目录按这个提交生成。
  * 许可：上游 `LICENSE` 是 Apache-2.0（Copyright 2026 ShugoAI LLC），静态链接的第三方组件见 `THIRD_PARTY_NOTICES.md` 与随应用分发的
  * `packages/models/licenses/audio.cpp.txt`。模型权重的许可另算，见 `speech-bundles.ts`、`music-bundles.ts`。
  */
@@ -45,8 +45,8 @@ export const AUDIO_CPP_CLI_ENV = 'BAOCUT_AUDIOCPP_CLI';
  */
 export const AUDIO_CPP_BACKEND_ENV = 'BAOCUT_AUDIOCPP_BACKEND';
 
-/** `v0.9.8-mr3-acemusic` 标签指向的上游提交：模型目录与许可表按它取，不随标签移动。 */
-export const AUDIO_CPP_REVISION = 'd6b1e19fcf02f825031b11e610f482010e424bb9';
+/** `v0.9.9` 标签指向的上游提交：模型目录与许可表按它取，不随标签移动。 */
+export const AUDIO_CPP_REVISION = '488cdc6f4b2e16ce01f000c5d93e717e70c0ff76';
 
 const POSIX_SKIP = ['audiocpp_gguf'];
 const WINDOWS_SKIP = ['audiocpp_gguf.exe'];
@@ -62,39 +62,39 @@ function windows(fileName: string, size: number, sha256: string): ComponentRelea
 /** 内置引擎的版本与各平台的压缩包。平台键是 `<platform>-<arch>`，CPU 构建另加 `-cpu`（`audioCppAssetKey`）。 */
 export const AUDIO_CPP_RELEASE: ComponentRelease = {
   name: AUDIO_CPP_TOOL,
-  version: '0.9.8-mr3-acemusic',
+  version: '0.9.9',
   // 上游的标签带 `v`，版本号（`--version` 打印的）不带。
   urlTemplate: 'https://github.com/0xShug0/audio.cpp/releases/download/v{version}/{file}',
   assets: {
     'darwin-arm64': posix(
-      'audio-v0.9.8-mr3-acemusic-bin-macos-arm64-metal.tar.gz',
-      45631133,
-      'b0c976526a46b52b37547b6f21ea81f7af2b467ab7f3a560b7dbc792521c61e7',
+      'audio-v0.9.9-bin-macos-arm64-metal.tar.gz',
+      46786811,
+      'bf02f66333e74a22cf30423e9780e4a00f6de9c61ca3236073895c3ef4098e25',
     ),
     'darwin-x64': posix(
-      'audio-v0.9.8-mr3-acemusic-bin-macos-x64-cpu.tar.gz',
-      48370926,
-      'ec7ec78f9b941cd42c19d06e1936dcf029f497a5229b22b7b2edc3f9eed75ef9',
+      'audio-v0.9.9-bin-macos-x64-cpu.tar.gz',
+      49718387,
+      '41bcd24b96cfc76e8e7fbe3622cbae846008826d15da76f737f89adffda185fc',
     ),
     'linux-x64': posix(
-      'audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-vulkan-portable.tar.gz',
-      93586423,
-      'fb6d918539859dd72f61f8b1db73ba10cf171e75524cefb8a17863a35a75bf4d',
+      'audio-v0.9.9-bin-ubuntu-x64-vulkan-portable.tar.gz',
+      95517504,
+      '6c01ed5f6a6a6add1d15978ed91f4e229f0f10bbaa7f4a7eb1dd98f7ad8a4564',
     ),
     'linux-x64-cpu': posix(
-      'audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cpu-portable.tar.gz',
-      79780055,
-      '297a5177a19edf9345af5409877c0c91f0b239650959b23fb4ca5ffb6be33b9e',
+      'audio-v0.9.9-bin-ubuntu-x64-cpu-portable.tar.gz',
+      81688095,
+      'a5bd44b4b24f59fd2ad04f9ae9910c53ed6212cfda90ccdf045bad4fc2ad388f',
     ),
     'win32-x64': windows(
-      'audio-v0.9.8-mr3-acemusic-bin-windows-x64-vulkan-portable.zip',
-      58397746,
-      '654ca7de4f4b1ba484f3ec2a097971f419c1174ae7cbe361c56f0dc9b3b4d17f',
+      'audio-v0.9.9-bin-windows-x64-vulkan-portable.zip',
+      59411087,
+      '99e8a05111441e504b9c3df7a4f8c4a3d79abc3fd2c4ea14e50d09e11718295f',
     ),
     'win32-x64-cpu': windows(
-      'audio-v0.9.8-mr3-acemusic-bin-windows-x64-cpu-portable.zip',
-      41084349,
-      'a124ca7aa72a06384d69088bd8473320f45f787d2446cc34e975db6d57b49786',
+      'audio-v0.9.9-bin-windows-x64-cpu-portable.zip',
+      42075187,
+      'ff5bd6f59d5ab11b765f0b1253df74da63b4edf153845d68064ddfa2decc410f',
     ),
   },
 };

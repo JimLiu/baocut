@@ -337,7 +337,7 @@ BaoCut 的日语识别模型族 `haas`（Haas-ja）移植自该项目的 GGUF �
 
 ## audio.cpp
 
-- 来源：[audio.cpp](https://github.com/0xShug0/audio.cpp)，版本 0.9.8-mr3-acemusic（标签 `v0.9.8-mr3-acemusic`）
+- 来源：[audio.cpp](https://github.com/0xShug0/audio.cpp)，版本 0.9.9（标签 `v0.9.9`）
 - 版权：Copyright 2026 ShugoAI LLC
 - 许可：Apache License, Version 2.0；[audio.cpp 与第三方组件的许可原文](packages/models/licenses/audio.cpp.txt)收录上游 `LICENSE` 与下列组件的完整许可条款。
 

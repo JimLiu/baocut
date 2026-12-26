@@ -96,6 +96,8 @@ export function idleText(family: Pick<AudioCppAddableFamily, 'idle' | 'tasks'>):
       return M.idle['music-request'];
     case 'engine-route':
       return M.idle['engine-route'];
+    case 'engine-cpu':
+      return M.idle['engine-cpu'];
     default:
       return M.idle.other(tasksLine(family.tasks));
   }

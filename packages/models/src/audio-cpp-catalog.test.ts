@@ -27,6 +27,7 @@ describe('audio.cpp 模型目录', () => {
     expect(families.filter((f) => f.group === 'sep').map((f) => f.family).sort()).toEqual(['htdemucs', 'mel_band_roformer']);
     const reasons = new Set(families.filter((f) => f.group === 'idle').map((f) => f.idle));
     expect([...reasons].sort()).toEqual([
+      'engine-cpu',
       'engine-route',
       'music-request',
       'other',
@@ -43,7 +44,14 @@ describe('audio.cpp 模型目录', () => {
     expect(idleReason(catalogFamily('htdemucs_6stems')!)).toBe('separate-stems');
     expect(idleReason(catalogFamily('mossformer2')!)).toBe('separate-speakers');
     expect(idleReason(catalogFamily('tf_gridnet')!)).toBe('separate-speakers');
+    expect(idleReason(catalogFamily('dialogue_sidon2')!)).toBe('separate-speakers');
+    // 三轨（人声、音乐、音效）与 12 种乐器各一轨：不是人声与背景，也不是「6 轨」那句。
+    expect(idleReason(catalogFamily('dbs')!)).toBe('other');
+    expect(idleReason(catalogFamily('deformer')!)).toBe('other');
     expect(idleReason(catalogFamily('moss_voicegen')!)).toBe('engine-route');
+    // 引擎只肯用 CPU 跑它，合成服务按 GPU 后端起。
+    expect(idleReason(catalogFamily('chotu_tts')!)).toBe('engine-cpu');
+    expect(catalogBundle('chotu_tts_v0_3_f32')).toBeNull();
     expect(families.filter((f) => f.group === 'idle').every((f) => f.packages.length === 0)).toBe(true);
     expect(families.filter((f) => f.group === 'tts').length).toBeGreaterThan(40);
   });
@@ -211,6 +219,19 @@ describe('audio.cpp 模型目录', () => {
     expect(repo('Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/x.gguf').presets).toBe('model');
     expect(repo('x.gguf', 'me/Qwen3-TTS-12Hz-1.7B-Base-GGUF').presets).toBe('builtin-reference');
     expect(repo('x.gguf').engine.options).toBeDefined();
+  });
+
+  it('Irodori-TTS v5 能按描述造声，它的 MeanFlow 版不收 `instruct`：不标描述，也不发风格说明', () => {
+    const speech = (id: string) => catalogBundle(id)!.definition.speech!;
+    expect(speech('irodori_tts_v5_small_q8_0').voiceModes).toEqual(['preset', 'clone', 'describe']);
+    for (const id of ['irodori_tts_v5_small_mf_q8_0', 'irodori_tts_v5_small_mf_f16']) {
+      const mf = speech(id);
+      expect(mf.voiceModes).toEqual(['preset', 'clone']);
+      expect(mf.instructions).toBeNull();
+      expect(mf.engine.options).not.toContain('instruct');
+    }
+    const local = localFileBundle({ family: 'irodori_tts_v5', path: '/a/irodori-tts-v5-small-mf-q8_0.gguf', size: 9, label: 'v' }, 'custom-6@audio-cpp')!;
+    expect(local.definition.speech!.voiceModes).not.toContain('describe');
   });
 
   it('添加的模型只发规格列出的请求参数：规格没有的语速、风格说明不发', () => {

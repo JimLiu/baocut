@@ -62,6 +62,7 @@ export const ja: ModelsAddedMessages = {
     classify: '音の分類',
     align: 'テキストの時間合わせ',
     diar: '話者の区別',
+    speaker: '話者認識',
     vc: '声の変換',
     s2s: '音声対話',
     midi: 'MIDI に変換',
@@ -84,6 +85,7 @@ export const ja: ModelsAddedMessages = {
     other: (tasks: string) => (tasks ? `${tasks} · BaoCut ではまだ使いません` : 'BaoCut ではまだ使いません'),
     'music-request': 'この音楽モデルは YuE2 とは異なるリクエストを受け付けるため、BaoCut はまだ対応していません',
     'engine-route': 'エンジンがこのモデルを提供するのは、BaoCut がまだ使っていない機能だけです',
+    'engine-cpu': 'CPU でしか動作せず、eSpeak NG を別途インストールする必要があります。BaoCut はまだ対応していません',
   },
   sepTraits: {
     htdemucs: 'ボーカル / 背景分離 · 単一モデルで、内蔵の HTDemucs-FT より小さい',

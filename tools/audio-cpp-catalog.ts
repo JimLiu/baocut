@@ -34,6 +34,14 @@ const OUT = path.join(ROOT, 'packages/models/src/audio-cpp-catalog.data.ts');
 const UPSTREAM = '0xShug0/audio.cpp';
 const HF = (process.env.HF_ENDPOINT ?? 'https://huggingface.co').replace(/\/+$/, '');
 
+/**
+ * 不跟着上游 `main` 前进的仓库（仓库 → 提交）。ACE Music 在 2026-12-17（61ee69f3）重新导出了三个 GGUF：张量的登记与偏移不变，只加长了
+ * 内嵌的选项说明，0.9.9 照样读旧文件。换过去会让已经下好的几 GB 模型失效，所以留在内置清单（`repo-manifests.ts`）钉住的提交。
+ */
+const KEPT_REVISIONS: Readonly<Record<string, string>> = {
+  'audio-cpp/ACE-Music-V1-Flash-GGUF': '64e7b49ec800af688b0c7d7670d9274eb51fd8ec',
+};
+
 const { values: args } = parseArgs({
   options: { cli: { type: 'string' }, cache: { type: 'string' } },
 });
@@ -243,7 +251,7 @@ async function main(): Promise<void> {
           dropped++;
           continue;
         }
-        const revision = await commitOf(dl.repo, dl.revision ?? 'main');
+        const revision = KEPT_REVISIONS[dl.repo] ?? (await commitOf(dl.repo, dl.revision ?? 'main'));
         // GGUF 内含第三方语言分类器，各精度的清单都要带上许可与声明。
         const paths = spec.family === 'ace_music' ? [...pkg.files, 'LICENSE', 'LICENSE-py3langid', 'NOTICE'] : pkg.files;
         const files = await filesOf(dl.repo, revision, paths);

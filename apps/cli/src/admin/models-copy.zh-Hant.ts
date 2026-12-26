@@ -220,6 +220,7 @@ export const zhHant: ModelsMessages = {
     other: 'BaoCut 尚未用到這項功能',
     'music-request': '這個音樂模型的請求方式與 YuE2 不同，BaoCut 尚未支援',
     'engine-route': '引擎只在 BaoCut 尚未用到的功能上提供這個模型',
+    'engine-cpu': '只能用 CPU 執行，還要另外安裝 eSpeak NG；BaoCut 尚未支援',
   },
   idleHidden: (count) => `暫時用不到的還有 ${count} 族（baocut models addable --all 列出它們與原因）`,
   customFamilies: (families) => `能自行指定 .gguf 檔案的族（--family）：${families.join('、')}`,

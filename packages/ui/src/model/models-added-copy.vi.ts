@@ -62,6 +62,7 @@ export const vi: ModelsAddedMessages = {
     classify: 'Phân loại âm thanh',
     align: 'Căn thời gian văn bản',
     diar: 'Phân biệt người nói',
+    speaker: 'Nhận dạng người nói',
     vc: 'Chuyển đổi giọng',
     s2s: 'Hội thoại bằng giọng nói',
     midi: 'Chuyển sang MIDI',
@@ -84,6 +85,7 @@ export const vi: ModelsAddedMessages = {
     other: (tasks: string) => (tasks ? `${tasks} · BaoCut chưa dùng đến` : 'BaoCut chưa dùng đến'),
     'music-request': 'Mô hình nhạc này nhận yêu cầu khác với YuE2, BaoCut chưa hỗ trợ',
     'engine-route': 'Công cụ chỉ cung cấp mô hình này cho những tác vụ BaoCut chưa dùng đến',
+    'engine-cpu': 'Chỉ chạy trên CPU và cần cài riêng eSpeak NG; BaoCut chưa hỗ trợ điều này',
   },
   sepTraits: {
     htdemucs: 'Giọng và nền · một mô hình, nhỏ hơn HTDemucs-FT có sẵn',

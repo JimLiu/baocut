@@ -104,6 +104,7 @@ capabilityLabels: { transcribe: 'Chép lời', synthesizeSpeech: 'Tổng hợp g
     other: 'BaoCut chưa dùng đến',
     'music-request': 'Mô hình nhạc này nhận yêu cầu khác với YuE2, BaoCut chưa hỗ trợ',
     'engine-route': 'Công cụ chỉ cung cấp mô hình này cho những tác vụ BaoCut chưa dùng đến',
+    'engine-cpu': 'Chỉ chạy trên CPU và cần cài riêng eSpeak NG; BaoCut chưa hỗ trợ điều này',
   },
   idleHidden: (count) => `Chưa dùng được: thêm ${count} họ nữa (baocut models addable --all liệt kê kèm lý do)`,
   customFamilies: (families) => `Các họ nhận tệp .gguf riêng (--family): ${families.join(', ')}`,

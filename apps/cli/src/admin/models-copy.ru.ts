@@ -324,6 +324,7 @@ export const ru: ModelsMessages = {
     other: 'BaoCut пока это не использует',
     'music-request': 'Эта музыкальная модель принимает другие запросы, чем YuE2, и BaoCut их пока не поддерживает',
     'engine-route': 'Движок предоставляет эту модель только для задач, которые BaoCut пока не использует',
+    'engine-cpu': 'Работает только на процессоре и требует отдельной установки eSpeak NG; BaoCut пока это не поддерживает',
   },
   idleHidden: (count) => `Пока нельзя использовать: ещё ${count} (baocut models addable --all покажет их с причиной)`,
   customFamilies: (families) => `Семейства, принимающие свой файл .gguf (--family): ${families.join(', ')}`,

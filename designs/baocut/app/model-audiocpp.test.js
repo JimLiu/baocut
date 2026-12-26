@@ -33,14 +33,21 @@ test('分组与原因：识别、分离、其余任务各有一句', () => {
   assert.match(A.idleReason(fam('cohere_asr2')), /已内置/);
   const other = C.families.find((f) => f.cap === 'other' && f.tasks.length);
   assert.match(A.idleReason(other), /还没有用到/);
+  assert.match(A.idleReason(fam('wespeaker')), /^声纹识别 · /);
+  // 只肯用 CPU 跑的合成族不给添加；同一版新增的 Irodori-TTS v5 可以
+  assert.equal(A.groupOf(fam('chotu_tts')), 'idle');
+  assert.match(A.idleReason(fam('chotu_tts')), /CPU.*eSpeak NG/);
+  assert.equal(A.groupOf(fam('irodori_tts_v5')), 'tts');
 });
 
 test('音源分离：只开人声 / 背景两轨、速度能用的两族，其余分离族各写原因', () => {
   const seps = C.families.filter((f) => f.cap === 'sep');
   assert.deepEqual(seps.filter((f) => A.groupOf(f) === 'sep').map((f) => f.f).sort(), ['htdemucs', 'mel_band_roformer']);
   const idle = seps.filter((f) => A.groupOf(f) === 'idle');
-  assert.deepEqual(idle.map((f) => f.f).sort(), ['bs_roformer', 'dbs', 'htdemucs_6stems', 'mossformer2', 'tf_gridnet']);
+  assert.deepEqual(idle.map((f) => f.f).sort(), ['bs_roformer', 'dbs', 'deformer', 'dialogue_sidon2', 'htdemucs_6stems', 'mossformer2', 'tf_gridnet']);
   assert.match(A.idleReason(fam('dbs')), /音乐、音效与说话声/);
+  assert.match(A.idleReason(fam('deformer')), /12 种乐器/);
+  assert.match(A.idleReason(fam('dialogue_sidon2')), /说话声拆开/);
   assert.match(A.idleReason(fam('bs_roformer')), /慢/);
   assert.match(A.idleReason(fam('htdemucs_6stems')), /两轨/);
   assert.match(A.idleReason(fam('mossformer2')), /说话声/);

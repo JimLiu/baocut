@@ -90,7 +90,7 @@ const MUSIC_FAMILIES: ReadonlySet<string> = new Set(['ace_music', 'yue2']);
  * 能添加的分离模型族：分成人声与背景两路（HTDemucs 的背景是鼓、贝斯与其他之和），与内置的 HTDemucs-FT 一样直接接上翻译配音。
  * 依据 2026-10-28 在 M4 16 GB 上的实测（80 秒人声叠音乐，人声 / 背景 SDR；内置 HTDemucs-FT 走 MLX：36 秒、17.8 / 14.3 dB）：
  * HTDemucs Q8 17 秒、17.6 / 14.4 dB；Mel-Band RoFormer Q8 72 秒、20.9 / 17.9 dB。BS-RoFormer 21.4 / 18.4 dB 但要 300 秒、许可也不明；
- * 6 轨版配音用不上多出来的轨；MossFormer2、TF-GridNet 拆的是几个人的说话声。只是一段样本、一台机器，速度别写进界面文字。
+ * 6 轨版配音用不上多出来的轨；MossFormer2、TF-GridNet、Dialogue Sidon 2 拆的是几个人的说话声。只是一段样本、一台机器，速度别写进界面文字。
  *
  * `peakBytes` 是引擎进程的峰值，按十分钟的输入估计：同一台机器 Metal 上 640 秒输入实测 HTDemucs 2.7 GB（128 秒）、Mel-Band
  * RoFormer 2.4 GB（488 秒），10 秒输入约 0.46 GB。引擎整段读入、各轨整段写出，峰值随时长增长（约每分钟 0.2 GB），更长的素材
@@ -100,6 +100,12 @@ const SEP_FAMILIES: Readonly<Record<string, Omit<SeparationBundleProfile, 'famil
   htdemucs: { vocals: ['vocals'], background: ['drums', 'bass', 'other'], peakBytes: 3 * 1024 ** 3 },
   mel_band_roformer: { vocals: ['vocals'], background: ['instrumental'], peakBytes: 3 * 1024 ** 3 },
 };
+
+/**
+ * 引擎只肯用 CPU 跑的合成模型族：会话一建就拒绝别的后端，而合成服务按引擎构建编进去的 GPU 后端起（`audioCppServerBackend`）。
+ * Chotu TTS 另要系统里装好的 eSpeak NG，发布包不带。依据是上游 0.9.9 的源码（`chotu_tts/session.cpp`、`frontend.cpp`），没有实际运行。
+ */
+const CPU_ONLY_FAMILIES: ReadonlySet<string> = new Set(['chotu_tts']);
 
 /** 添加的模型包放在模型目录的这个「所有者」下：`<root>/audio-cpp-added/<名字>/`。 */
 export const ADDED_REPO_OWNER = 'audio-cpp-added';
@@ -140,13 +146,15 @@ export function idleReason(family: AudioCppCatalogFamily): AudioCppIdleReason | 
   if (family.group === 'asr') return family.packages.some((p) => BUILTIN_PACKAGES[p.id]) ? 'recognize-builtin' : 'recognize';
   if (family.group === 'sep') {
     if (SEP_FAMILIES[family.family]) return null;
-    if (family.family === 'dbs') return 'other'; // Speech, music and effects.
+    // DBS：人声、音乐、音效三轨；DeFormer：12 种乐器各一轨（没有一条完整的背景轨，权重也不可商用）。
+    if (family.family === 'dbs' || family.family === 'deformer') return 'other';
     if (family.family === 'bs_roformer') return 'separate-slow';
     if (family.family === 'htdemucs_6stems') return 'separate-stems';
     return 'separate-speakers';
   }
   if (family.group === 'other') return 'other';
   if (family.group === 'music') return MUSIC_FAMILIES.has(family.family) ? null : 'music-request';
+  if (CPU_ONLY_FAMILIES.has(family.family)) return 'engine-cpu';
   // 合成走引擎的 `tts` 路由；只在别的路由上服务的（MOSS VoiceGen 只有 `vdes`）暂时接不上。
   return family.engine.tasks.includes('tts') && family.engine.endpoints.includes('/v1/audio/speech') ? null : 'engine-route';
 }
@@ -424,6 +432,14 @@ const REFERENCE_SECONDS: [number, number] = [3, 15];
 const DEFAULT_SAMPLE_RATE = 24_000;
 
 /**
+ * 规格按族写参数，其中有的权重不收 `instruct`：Irodori-TTS v5 的 MeanFlow 版（文件名带 `-mf-`）蒸馏时没有声音描述，带着它的请求会被
+ * 引擎拒绝。目录里的包与自己指定的文件都按文件名认。
+ */
+function rejectsInstruct(family: string, file: string): boolean {
+  return family === 'irodori_tts_v5' && /-mf[-.]/i.test(path.posix.basename(file));
+}
+
+/**
  * 按上游规格给一个没有专门登记的模型族配合成特性（架构设计 §6.3）。只发规格列出的请求参数（`engine.options`），不套用别的模型族
  * 的写法：
  *
@@ -437,6 +453,7 @@ const DEFAULT_SAMPLE_RATE = 24_000;
  */
 export function genericSpeechProfile(family: AudioCppCatalogFamily, file: string, bytes: number): SpeechBundleProfile {
   const options = new Set(family.request.options);
+  if (rejectsInstruct(family.family, file)) options.delete('instruct');
   const speakers = family.request.voices ?? [];
   const clone = family.traits.clone === true;
   const describe = family.traits.design === true && options.has('instruct');

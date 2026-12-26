@@ -123,7 +123,7 @@ describe.skipIf(!hasFfmpeg || process.platform === 'win32')('audio.cpp 本地转
     const { log, sink } = events();
     const attempt = await transcriber.transcribe(run, sink, new AbortController().signal);
     const result = await resultOf(run, attempt);
-    expect(attempt).toMatchObject({ workerVersion: 'audiocpp_cli@0.9.8', timing: { decodeMs: expect.any(Number), asrMs: expect.any(Number) } });
+    expect(attempt).toMatchObject({ workerVersion: 'audiocpp_cli@0.9.9', timing: { decodeMs: expect.any(Number), asrMs: expect.any(Number) } });
     expect(result.outcome).toBe('transcribed');
     expect(result.segments.map((s) => s.text)).toEqual(['Hello everyone.', 'Today we talk.']);
     expect(result.segments.flatMap((s) => s.words).every((w) => w.timingQuality === 'provider')).toBe(true);
@@ -135,7 +135,7 @@ describe.skipIf(!hasFfmpeg || process.platform === 'win32')('audio.cpp 本地转
       models: { asr: { family: 'cohere-transcribe-2', revision: 'local' } },
       backend: 'audio-cpp',
       device: 'metal',
-      workerVersion: 'audiocpp_cli@0.9.8',
+      workerVersion: 'audiocpp_cli@0.9.9',
       inputHash: 'sha256:abc',
     });
     expect(log.phases).toEqual(['decoding', 'transcribing', 'finalizing']);

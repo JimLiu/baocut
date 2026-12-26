@@ -70,6 +70,7 @@ export const pl: ModelsAddedMessages = {
     classify: 'Klasyfikacja dźwięków',
     align: 'Wyrównanie tekstu',
     diar: 'Etykiety mówców',
+    speaker: 'Rozpoznawanie mówcy',
     vc: 'Konwersja głosu',
     s2s: 'Dialog mówiony',
     midi: 'Do MIDI',
@@ -92,6 +93,7 @@ export const pl: ModelsAddedMessages = {
     other: (tasks: string) => (tasks ? `${tasks} · BaoCut jeszcze z tego nie korzysta` : 'BaoCut jeszcze z tego nie korzysta'),
     'music-request': 'Ten model muzyczny przyjmuje inne żądania niż YuE2, a BaoCut jeszcze ich nie obsługuje',
     'engine-route': 'Silnik udostępnia ten model tylko do zadań, z których BaoCut jeszcze nie korzysta',
+    'engine-cpu': 'Działa tylko na procesorze i wymaga osobnej instalacji eSpeak NG; BaoCut jeszcze tego nie obsługuje',
   },
   sepTraits: {
     htdemucs: 'Głos i tło · jeden model, mniejszy niż wbudowany HTDemucs-FT',

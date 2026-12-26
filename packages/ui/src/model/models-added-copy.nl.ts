@@ -62,6 +62,7 @@ export const nl: ModelsAddedMessages = {
     classify: 'Geluidsclassificatie',
     align: 'Tekstuitlijning',
     diar: 'Sprekerlabels',
+    speaker: 'Sprekerherkenning',
     vc: 'Stemconversie',
     s2s: 'Gesproken dialoog',
     midi: 'Naar MIDI',
@@ -84,6 +85,7 @@ export const nl: ModelsAddedMessages = {
     other: (tasks: string) => (tasks ? `${tasks} · BaoCut gebruikt dit nog niet` : 'BaoCut gebruikt dit nog niet'),
     'music-request': 'Dit muziekmodel verwacht andere verzoeken dan YuE2, en die ondersteunt BaoCut nog niet',
     'engine-route': 'De engine biedt dit model alleen aan voor taken die BaoCut nog niet gebruikt',
+    'engine-cpu': 'Draait alleen op de CPU en vereist dat eSpeak NG apart wordt geïnstalleerd; BaoCut ondersteunt dat nog niet',
   },
   sepTraits: {
     htdemucs: 'Stem en achtergrond · één model, kleiner dan het ingebouwde HTDemucs-FT',

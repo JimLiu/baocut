@@ -62,6 +62,7 @@ export const ptBR: ModelsAddedMessages = {
     classify: 'Classificação de sons',
     align: 'Alinhamento de texto',
     diar: 'Identificação de falantes',
+    speaker: 'Reconhecimento de locutor',
     vc: 'Conversão de voz',
     s2s: 'Diálogo falado',
     midi: 'Para MIDI',
@@ -84,6 +85,7 @@ export const ptBR: ModelsAddedMessages = {
     other: (tasks: string) => (tasks ? `${tasks} · o BaoCut ainda não usa isso` : 'O BaoCut ainda não usa isso'),
     'music-request': 'Este modelo de música recebe solicitações diferentes das do YuE2, que o BaoCut ainda não suporta',
     'engine-route': 'O mecanismo só oferece este modelo para tarefas que o BaoCut ainda não usa',
+    'engine-cpu': 'Só roda na CPU e exige instalar o eSpeak NG à parte; o BaoCut ainda não oferece suporte a isso',
   },
   sepTraits: {
     htdemucs: 'Voz e fundo · um único modelo, menor que o HTDemucs-FT integrado',

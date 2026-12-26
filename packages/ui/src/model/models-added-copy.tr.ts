@@ -62,6 +62,7 @@ export const tr: ModelsAddedMessages = {
     classify: 'Ses sınıflandırma',
     align: 'Metin hizalama',
     diar: 'Konuşmacı etiketleri',
+    speaker: 'Konuşmacı tanıma',
     vc: 'Ses dönüştürme',
     s2s: 'Sesli diyalog',
     midi: 'MIDI’ye dönüştürme',
@@ -84,6 +85,7 @@ export const tr: ModelsAddedMessages = {
     other: (tasks: string) => (tasks ? `${tasks} · BaoCut bunu henüz kullanmıyor` : 'BaoCut bunu henüz kullanmıyor'),
     'music-request': 'Bu müzik modeli YuE2’den farklı istekler alır ve BaoCut bunları henüz desteklemiyor',
     'engine-route': 'Motor bu modeli yalnızca BaoCut’ın henüz kullanmadığı görevler için sunar',
+    'engine-cpu': 'Yalnızca CPU’da çalışır ve eSpeak NG’nin ayrıca kurulması gerekir; BaoCut bunu henüz desteklemiyor',
   },
   sepTraits: {
     htdemucs: 'Ses ve arka plan · tek model, yerleşik HTDemucs-FT’den küçük',

@@ -104,6 +104,7 @@ capabilityLabels: { transcribe: 'Yazıya dökme', synthesizeSpeech: 'Konuşma se
     other: 'BaoCut bunu henüz kullanmıyor',
     'music-request': 'Bu müzik modeli YuE2’den farklı istekler alır ve BaoCut bunları henüz desteklemiyor',
     'engine-route': 'Motor bu modeli yalnızca BaoCut’ın henüz kullanmadığı görevler için sunar',
+    'engine-cpu': 'Yalnızca CPU’da çalışır ve eSpeak NG’nin ayrıca kurulması gerekir; BaoCut bunu henüz desteklemiyor',
   },
   idleHidden: (count) => `Henüz kullanılamayan ${count} aile daha var (baocut models addable --all nedenleriyle gösterir)`,
   customFamilies: (families) => `Kendi .gguf dosyanızı kabul eden aileler (--family): ${families.join(', ')}`,

@@ -109,6 +109,7 @@ export const ptBR: ModelsMessages = {
     other: 'O BaoCut ainda não usa isso',
     'music-request': 'Este modelo de música recebe solicitações diferentes das do YuE2, que o BaoCut ainda não suporta',
     'engine-route': 'O mecanismo só oferece este modelo para tarefas que o BaoCut ainda não usa',
+    'engine-cpu': 'Só roda na CPU e exige instalar o eSpeak NG à parte; o BaoCut ainda não oferece suporte a isso',
   },
   idleHidden: (count) => `Ainda não utilizáveis: mais ${count} (baocut models addable --all lista com o motivo)`,
   customFamilies: (families) => `Famílias que aceitam seu próprio arquivo .gguf (--family): ${families.join(', ')}`,
