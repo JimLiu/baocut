@@ -8,7 +8,7 @@
 //   由 ffmpeg 解出来（按预览读像素的尺寸，循环用一小段），字幕与转写照导出冻结的那份送。要先 `cargo build -p engine-host`。
 //
 // 用法：node tools/preview-bench.ts [--video <目录>]... [--at <秒>] [--frames 60] [--size 1920x1080,960x540]
-//       [--playback]（按预览播放时的尺寸规则另画一组）[--wasm <预览 WASM>]... [--no-ablate] [--json <输出文件>]
+//       [--playback]（按预览播放的各档像素预算另画一组）[--wasm <预览 WASM>]... [--no-ablate] [--json <输出文件>]
 // `--wasm` 给两份以上时逐帧轮流画（同一场景、同一尺寸），用来比改动前后：机器忙的时候绝对值会飘，轮流画的比值仍然可信。
 // 输出带上当时的负载（loadavg 与核数）。
 // 环境：CARGO_TARGET_DIR（找 engine-host），BAOCUT_FFMPEG / BAOCUT_FFPROBE（缺省 PATH 里的 ffmpeg、ffprobe）。
@@ -19,6 +19,7 @@ import { cpus, loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { PLAYBACK_BUDGETS, paintSize, pictureSize } from '../packages/ui/src/render/playback-quality.ts';
 import { RenderPlanner, type FrozenDocument } from '../packages/ui/src/render/render-planner.ts';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -148,10 +149,8 @@ function syntheticScenes(): Scene[] {
       picture(itemId, _kind, _asset, _index, _seconds, out) {
         const source = pictures.get(itemId);
         if (!source) return null;
-        // 按预览读像素的规则：不比输出大，按铺满输出缩小（源当作 16:9 的 1080p）。
-        const fit = Math.min(1, Math.max(out.width / 1920, out.height / 1080));
-        const width = Math.max(1, Math.round(1920 * fit));
-        const height = Math.max(1, Math.round(1080 * fit));
+        // 按预览播放中读像素的规则（源当作 16:9 的 1080p）。
+        const { width, height } = pictureSize({ width: 1920, height: 1080 }, out, 'playback');
         const key = `${itemId}:${width}x${height}`;
         if (!big.has(key)) big.set(key, { rgba: bands(width, height, source.bands), width, height });
         return big.get(key)!;
@@ -313,9 +312,7 @@ async function videoScene(host: EngineHost, dir: string, at: number | null, fram
       const entry = paths.get(`${asset.id}@${asset.revision}`);
       if (!entry) return null;
       const size = probe(entry.path);
-      const fit = Math.min(1, Math.max(out.width / size.width, out.height / size.height));
-      const width = Math.max(2, Math.round(size.width * fit));
-      const height = Math.max(2, Math.round(size.height * fit));
+      const { width, height } = pictureSize(size, out, 'playback');
       if (kind === 'image') {
         const key = `${itemId}:${width}x${height}`;
         if (!stills.has(key)) stills.set(key, { rgba: decodeRun(entry.path, 0, 1, width, height)[0]!, width, height });
@@ -525,9 +522,12 @@ async function main(): Promise<void> {
     await addAudioSpectra(kernels[0]!.base, scene);
     const sizes = options.sizes.length > 0 ? [...options.sizes] : [scaled(scene.canvas, 1080), scaled(scene.canvas, 540)];
     if (options.playback) {
-      // 预览播放时的尺寸：按编辑器常见的画布（约 960 CSS 像素宽、2 倍像素比）求出来的那一档。
-      const display = { width: 960, height: Math.round((960 * scene.canvas.height) / scene.canvas.width) };
-      sizes.push(display);
+      // 预览播放时的尺寸：序列画布按显示大小（这里取短边 1080）缩进每一档预算。
+      const display = scaled(scene.canvas, 1080);
+      for (const budget of PLAYBACK_BUDGETS) {
+        const size = paintSize(display, 1, 'playback', budget);
+        if (!sizes.some(({ width, height }) => width === size.width && height === size.height)) sizes.push(size);
+      }
     }
     for (const size of sizes) {
       for (const result of await measure(kernels, scene, size, options.frames, options.ablate)) {

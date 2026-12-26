@@ -6,7 +6,7 @@
 // （`preview-bench-runtime.mts`：不注册智能体、不碰钥匙串、不发现局域网节点），启动 Electron 并看住总时限；
 // Electron 以它为主进程时开隐藏窗口跑基准。页面只放行 file:、data:、blob: 与回环地址上的 Runtime，其余请求一律拦下（不联网）。
 //
-// 场景：缺省是 ffmpeg 生成的合成素材（1080p 30 fps、1080p 60 fps、竖屏 9:16，各带中英两条字幕）；
+// 场景：缺省是 ffmpeg 生成的合成素材（1080p 30 fps、1080p 60 fps、竖屏 9:16、4K 30 fps，各带中英两条字幕）；
 // `--video <视频目录>`（可多次）量本机的视频：复制一份进临时的项目目录再开，链接的素材只读。
 // 用法：node apps/desktop/tools/preview-bench.mjs [--video <目录>]... [--at <秒>] [--seconds 10] [--window 1440x900]
 //       [--dpr 2] [--json <输出文件>] [--screenshots <目录>]（每个场景放完截一张窗口，核对预览的大小与画面）
@@ -54,6 +54,7 @@ const SYNTHETIC = [
   { name: '合成 1080p30 + 双语字幕', width: 1920, height: 1080, fps: 30 },
   { name: '合成 1080p60 + 双语字幕', width: 1920, height: 1080, fps: 60 },
   { name: '合成 9比16 + 双语字幕', width: 1080, height: 1920, fps: 30 },
+  { name: '合成 4K30 + 双语字幕', width: 3840, height: 2160, fps: 30 },
 ];
 
 /** node 一侧：临时目录、素材、隔离的 Runtime，启动 Electron，超时就杀掉，结束后停 Runtime、删掉临时目录。 */

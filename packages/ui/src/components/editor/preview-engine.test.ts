@@ -544,6 +544,10 @@ function manualFrames() {
       callbacks = [];
       for (const callback of due) callback(now);
     },
+    /** 这一帧里花掉 `ms` 毫秒。 */
+    spend(ms: number) {
+      now += ms;
+    },
     restore() {
       clock.mockRestore();
       vi.stubGlobal('requestAnimationFrame', () => 0);
@@ -551,8 +555,8 @@ function manualFrames() {
   };
 }
 
-/** 播放用的计划器：计划的帧号按 30 fps 从时刻求，记下每次画的时刻与尺寸。 */
-function playablePlanner() {
+/** 播放用的计划器：计划的帧号按 30 fps 从时刻求，记下每次画的时刻与尺寸；`onRender` 在画的时候叫。 */
+function playablePlanner(onRender: (width: number, height: number) => void = () => {}) {
   const renders: { seconds: number; width: number; height: number }[] = [];
   const planAt = (seconds: number) => ({
     sequenceId: 'seq',
@@ -569,6 +573,7 @@ function playablePlanner() {
     clearPictures: () => {},
     render: (seconds: number, width: number, height: number) => {
       renders.push({ seconds, width, height });
+      onRender(width, height);
       return { plan: planAt(seconds), warnings: [], skipped: [], spectra: [], fonts: [] };
     },
     frame: () => new Uint8ClampedArray(4),
@@ -609,7 +614,7 @@ test('播放中同一个视频帧只画一次；有东西变了（文档、素�
   engine.dispose();
 });
 
-test('播放中按像素预算降分辨率画；停下来画回原尺寸的那一帧', async () => {
+test('画得过来时播放按显示大小画，但不算精确的那一帧：停下来照样重画', async () => {
   const frames = manualFrames();
   const { planner, renders } = playablePlanner();
   const engine = new PreviewEngine({ onTime: () => {}, onEnded: () => {} }, () => Promise.resolve(planner));
@@ -618,21 +623,62 @@ test('播放中按像素预算降分辨率画；停下来画回原尺寸的那�
   engine.setVideo(playable, {});
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(renders.at(-1)).toMatchObject({ width: 1920, height: 1080 });
-  expect(canvas).toMatchObject({ width: 1920, height: 1080 });
   renders.length = 0;
 
   engine.play();
-  for (let i = 1; i <= 4; i++) frames.tick(i * (1000 / 30));
-  expect(renders.map(({ width, height }) => `${width}×${height}`)).toEqual(Array(4).fill('960×540'));
+  for (let i = 1; i <= 30; i++) frames.tick(i * (1000 / 30));
+  expect(renders.map(({ width, height }) => `${width}×${height}`)).toEqual(Array(30).fill('1920×1080'));
+  expect(engine.stats.size).toEqual({ width: 1920, height: 1080 });
+  expect(engine.exact).toBe(false);
+
+  engine.pause();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(renders).toHaveLength(31);
+  expect(renders[30]).toEqual({ seconds: renders[29]!.seconds, width: 1920, height: 1080 });
+  expect(engine.exact).toBe(true);
+  frames.restore();
+  engine.dispose();
+});
+
+test('播放中画不过来就按像素预算降分辨率；停下来画回原尺寸的那一帧，换一部视频从头来', async () => {
+  const frames = manualFrames();
+  // 一帧在 1920×1080 上画 60 毫秒，与像素数成正比：30 fps 只放得下 1280×720 以下。
+  const { planner, renders } = playablePlanner((width, height) => frames.spend((60 * width * height) / (1920 * 1080)));
+  const engine = new PreviewEngine({ onTime: () => {}, onEnded: () => {} }, () => Promise.resolve(planner));
+  const canvas = { width: 0, height: 0, getContext: () => ({ canvas, putImageData: () => {} }) };
+  engine.attachCanvas(canvas as unknown as HTMLCanvasElement, 1);
+  engine.setVideo(playable, {});
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  renders.length = 0;
+
+  engine.play();
+  for (let i = 1; i <= 40; i++) frames.tick(i * 100);
+  const sizes = renders.map(({ width, height }) => `${width}×${height}`);
+  expect([...new Set(sizes)]).toEqual(['1920×1080', '960×540']);
+  // 头 3 帧不算，之后看 12 帧。
+  expect(sizes.indexOf('960×540')).toBe(15);
   expect(canvas).toMatchObject({ width: 960, height: 540 });
   expect(engine.stats.size).toEqual({ width: 960, height: 540 });
 
   // 停下：停住的那一帧按原尺寸重画（与导出同一帧），时刻是停下的那一刻。
+  const last = renders.at(-1)!;
+  const count = renders.length;
   engine.pause();
   await new Promise((resolve) => setTimeout(resolve, 10));
-  expect(renders).toHaveLength(5);
-  expect(renders[4]).toEqual({ seconds: renders[3]!.seconds, width: 1920, height: 1080 });
+  expect(renders).toHaveLength(count + 1);
+  expect(renders.at(-1)).toEqual({ seconds: last.seconds, width: 1920, height: 1080 });
   expect(canvas).toMatchObject({ width: 1920, height: 1080 });
+
+  // 同一部接着放还是降了的那一档；换一部从显示大小起。
+  engine.play();
+  frames.tick(5000);
+  expect(renders.at(-1)).toMatchObject({ width: 960, height: 540 });
+  engine.pause();
+  engine.setVideo({ ...playable, id: 'other' } as Sequence, {});
+  engine.play();
+  frames.tick(6000);
+  expect(renders.at(-1)).toMatchObject({ width: 1920, height: 1080 });
+  engine.pause();
   frames.restore();
   engine.dispose();
 });
@@ -725,11 +771,12 @@ test('停着定位：视频还在定位时先用它上一张画面马上画，�
   const asset = { id: 'asset_v', revision: 'r1' };
   const renders: { seconds: number; width: number; picture: number | null }[] = [];
   let picture: number | null = null;
+  // 画布比播放的最高一档预算大：播放的分辨率是 1920×1080。
   const planAt = (seconds: number) => ({
     sequenceId: 'seq',
     sequenceRevision: 'r1',
     frame: Math.floor(seconds * 30 + 1e-6),
-    canvas: { width: 1920, height: 1080, background: '#000000', backgroundAlpha: 1 },
+    canvas: { width: 3840, height: 2160, background: '#000000', backgroundAlpha: 1 },
     layers: [{ kind: 'video', itemId: 'clip', asset, sourceSeconds: seconds, sourceRate: 1, matrix: [1, 0, 0, 1, 0, 0], opacity: 1 }],
     voices: [],
   });
@@ -751,7 +798,7 @@ test('停着定位：视频还在定位时先用它上一张画面马上画，�
   engine.register(videoKey(asset, 0), video as unknown as HTMLVideoElement);
   engine.setVideo(sequence, {});
   await new Promise((resolve) => setTimeout(resolve, 10));
-  expect(renders.at(-1)).toEqual({ seconds: 0, width: 1920, picture: 0 });
+  expect(renders.at(-1)).toEqual({ seconds: 0, width: 3840, picture: 0 });
   expect(engine.exact).toBe(true);
 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -760,12 +807,12 @@ test('停着定位：视频还在定位时先用它上一张画面马上画，�
     renders.length = 0;
     engine.seek(2);
     await vi.advanceTimersByTimeAsync(0);
-    expect(renders).toEqual([{ seconds: 2, width: 960, picture: 0 }]);
+    expect(renders).toEqual([{ seconds: 2, width: 1920, picture: 0 }]);
     expect(engine.exact).toBe(false);
     // 落地：画精确的那一帧；停下时已经是了，不再画。
     video.land();
     await vi.advanceTimersByTimeAsync(0);
-    expect(renders.at(-1)).toEqual({ seconds: 2, width: 1920, picture: 2 });
+    expect(renders.at(-1)).toEqual({ seconds: 2, width: 3840, picture: 2 });
     expect(engine.exact).toBe(true);
     await vi.advanceTimersByTimeAsync(300);
     expect(renders).toHaveLength(2);
@@ -778,22 +825,22 @@ test('停着定位：视频还在定位时先用它上一张画面马上画，�
       video.land();
       await vi.advanceTimersByTimeAsync(50);
     }
-    expect(renders.map(({ seconds, width }) => `${seconds}@${width}`)).toEqual(['3@960', '3@1920', '4@960', '4@960', '5@960', '5@960']);
+    expect(renders.map(({ seconds, width }) => `${seconds}@${width}`)).toEqual(['3@1920', '3@3840', '4@1920', '4@1920', '5@1920', '5@1920']);
     expect(engine.exact).toBe(false);
     // 停下：按原尺寸画停住的那一帧，与导出同一帧。
     await vi.advanceTimersByTimeAsync(300);
-    expect(renders.at(-1)).toEqual({ seconds: 5, width: 1920, picture: 5 });
+    expect(renders.at(-1)).toEqual({ seconds: 5, width: 3840, picture: 5 });
     expect(engine.exact).toBe(true);
 
     // 停下时还没落地：等它落地再画精确的那一帧。
     renders.length = 0;
     engine.seek(9);
     await vi.advanceTimersByTimeAsync(300);
-    expect(renders).toEqual([{ seconds: 9, width: 960, picture: 5 }]);
+    expect(renders).toEqual([{ seconds: 9, width: 1920, picture: 5 }]);
     expect(engine.exact).toBe(false);
     video.land();
     await vi.advanceTimersByTimeAsync(0);
-    expect(renders.at(-1)).toEqual({ seconds: 9, width: 1920, picture: 9 });
+    expect(renders.at(-1)).toEqual({ seconds: 9, width: 3840, picture: 9 });
     expect(engine.exact).toBe(true);
   } finally {
     vi.useRealTimers();
@@ -821,8 +868,8 @@ test('静态图片的像素按尺寸只读一次：拖动与停住各读一份�
   const Image = globalThis.HTMLImageElement as unknown as new () => object;
   const image = Object.assign(new Image(), {
     complete: true,
-    naturalWidth: 1254,
-    naturalHeight: 1254,
+    naturalWidth: 5016,
+    naturalHeight: 5016,
     currentSrc: 'blob:a',
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -831,7 +878,7 @@ test('静态图片的像素按尺寸只读一次：拖动与停住各读一份�
     sequenceId: 'seq',
     sequenceRevision: 'r1',
     frame: Math.floor(seconds * 30 + 1e-6),
-    canvas: { width: 1920, height: 1080, background: '#000000', backgroundAlpha: 1 },
+    canvas: { width: 3840, height: 2160, background: '#000000', backgroundAlpha: 1 },
     layers: [{ kind: 'image', itemId: 'chair', asset, matrix: [1, 0, 0, 1, 0, 0], opacity: 1 }],
     voices: [],
   });
@@ -853,12 +900,12 @@ test('静态图片的像素按尺寸只读一次：拖动与停住各读一份�
   engine.register(imageKey(asset), image as unknown as HTMLImageElement);
   engine.setVideo(sequence, {});
   await new Promise((resolve) => setTimeout(resolve, 10));
-  expect(sent.at(-1)).toBe(1254);
+  expect(sent.at(-1)).toBe(3840);
   expect(reads).toBe(1);
 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
-    // 拖动按播放的分辨率画（图片读成 960²），停下画回原尺寸：每个尺寸各读一次，之后照用
+    // 拖动按播放的分辨率画（图片读成 1920²），停下画回原尺寸：每个尺寸各读一次，之后照用
     for (const round of [1, 2]) {
       for (const seconds of [3, 4, 5]) {
         engine.seek(seconds + round * 10);
@@ -866,12 +913,12 @@ test('静态图片的像素按尺寸只读一次：拖动与停住各读一份�
       }
       await vi.advanceTimersByTimeAsync(300);
     }
-    expect(sent).toContain(960);
-    expect(sent.at(-1)).toBe(1254);
+    expect(sent).toContain(1920);
+    expect(sent.at(-1)).toBe(3840);
     expect(reads).toBe(2);
-    // 同一个尺寸接连画：WASM 接着用上一帧那一份，只在换尺寸时送（每轮拖动一次 960²、停下一次 1254²）
+    // 同一个尺寸接连画：WASM 接着用上一帧那一份，只在换尺寸时送（每轮拖动一次 1920²、停下一次 3840²）
     expect(kept).toBeGreaterThan(0);
-    expect(sent.filter((width) => width === 960)).toHaveLength(2);
+    expect(sent.filter((width) => width === 1920)).toHaveLength(2);
     // 图片换了地址：重新读
     image.currentSrc = 'blob:b';
     engine.seek(30);

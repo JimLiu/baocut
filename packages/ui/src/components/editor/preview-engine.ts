@@ -19,7 +19,7 @@ import type { AssetDecoder, AssetSource } from '../../render/asset-source.ts';
 import { SPECTRUM_MAX_BYTES, spectrumDecoder } from '../../render/audio-spectrum.ts';
 import { isMediaLayer, type AudioVoice, type FramePlan, type LiveLayer, type MediaLayer, type VisualLayer } from '../../render/frame-plan.ts';
 import type { FontSource, LoadedFace } from '../../render/local-fonts.ts';
-import { paintSize } from '../../render/playback-quality.ts';
+import { PlaybackBudget, paintSize, pictureSize, type PaintQuality, type PaintSize } from '../../render/playback-quality.ts';
 import { isSpeakerNote, missingFontFamily, renderNote } from '../../render/render-notes.ts';
 import { loadRenderPlanner } from '../../render/preview-wasm.ts';
 import {
@@ -195,6 +195,11 @@ const HOLD_PAUSED_MS = 1000;
  * 按住逐帧）按播放的分辨率画。两样都不是精确的那一帧，停下再按原尺寸画。
  */
 const SCRUB_SETTLE_MS = 200;
+/** 播放的帧间隔（毫秒）按这个范围算像素预算：再密的帧也只按 60 Hz 画，再疏的帧也不让一帧占住主线程太久。 */
+const MIN_FRAME_MS = 1000 / 60;
+const MAX_FRAME_MS = 1000 / 30;
+/** 拖动时跟得上手就行：按每秒 15 帧算像素预算。 */
+const SCRUB_FRAME_MS = 1000 / 15;
 /** 内核的错误码：透明底上有发光像素（RGB 大于 alpha），非预乘 RGBA 装不下，这一帧不能叠在实时层上。 */
 const EMISSIVE_STRAIGHT_ALPHA = 'EMISSIVE_STRAIGHT_ALPHA_UNSUPPORTED';
 
@@ -303,6 +308,10 @@ export class PreviewEngine {
   /** 计划器里现在各实例的画面是哪一份（上一帧送的或接着用的）：同一份不再送，让 WASM 接着用（`keepPicture`）。 */
   #sentPictures = new Map<Id, ImageData>();
   #stats: PlaybackStats = emptyStats();
+  /** 播放与拖动的像素预算（两样共用一种尺寸：内核只留两台渲染器，另一台给停住的）。 */
+  readonly #budget = new PlaybackBudget();
+  /** 最近画的一帧里读画面、送进内核花的毫秒。 */
+  #uploadMs = 0;
   /**
    * 这一层的画面还在来：在载入或定位，或还没有元素（地址还在取、Runtime 在备兼容副本）。载入失败的元素与取不到的素材字节
    * 不算（这一帧照画，跳过它）。
@@ -548,7 +557,10 @@ export class PreviewEngine {
   }
 
   setVideo(sequence: Sequence, assets: Record<Id, AssetRecord>, documents: Record<Id, DocumentRecord> = {}): void {
-    if (this.#video && this.#video.sequence.id !== sequence.id) this.#setPictured(false);
+    if (this.#video && this.#video.sequence.id !== sequence.id) {
+      this.#setPictured(false);
+      this.#budget.reset();
+    }
     this.#video = { sequence, assets };
     this.#documentRecords = documents;
     this.#slotCounts = new Map(videoSlots(sequence).map(({ asset, count }) => [`${asset.id}:${asset.revision}`, count]));
@@ -826,6 +838,8 @@ export class PreviewEngine {
     this.#endScrub();
     this.#exact = false;
     this.#stats = emptyStats();
+    const { canvas } = this.#video.sequence;
+    this.#budget.begin(canvas.width * canvas.height * this.#scale ** 2, this.#frameMs());
     const step = () => {
       if (!this.#playing || !this.#video) return;
       const started = performance.now();
@@ -845,13 +859,18 @@ export class PreviewEngine {
       this.#chooseLead(started);
       const plan = this.#plan;
       const painted = this.#painted;
+      const presented = this.#stats.presented;
       // 视频帧没变、也没有别的东西变：画布上已经是这一帧（显示器刷新比视频帧率高时，一帧只画一次）。
       if (!this.#dirty && plan && painted && plan.frame === painted.frame && plan.sequenceRevision === painted.revision)
         this.#stats.repeated++;
       else if (!this.#paint()) this.#stats.held++;
       this.#callbacks.onTime(now);
       this.#stats.ticks++;
-      sample(this.#stats.tickMs, performance.now() - started);
+      const spent = performance.now() - started;
+      sample(this.#stats.tickMs, spent);
+      const { size } = this.#stats;
+      if (size && this.#stats.presented > presented)
+        this.#budget.record({ total: spent, upload: this.#uploadMs }, size.width * size.height, this.#frameMs());
       this.#tick = requestAnimationFrame(tick);
     };
     // 这一帧里抛了意外的错（不是 PlanFailure）：打出来、接着排下一帧，不让播放停在一张黑屏上。
@@ -868,6 +887,13 @@ export class PreviewEngine {
     this.#chooseLead(begun);
     this.#sync();
     this.#tick = requestAnimationFrame(tick);
+  }
+
+  /** 播放中画面隔多久换一帧（墙钟毫秒，按倍速），夹在 `MIN_FRAME_MS` 与 `MAX_FRAME_MS` 之间。 */
+  #frameMs(): number {
+    const fps = this.#video?.sequence.fps;
+    const interval = fps ? (1000 * fps.den) / (fps.num * this.#rate) : MAX_FRAME_MS;
+    return Math.max(MIN_FRAME_MS, Math.min(MAX_FRAME_MS, interval));
   }
 
   pause(): void {
@@ -1314,9 +1340,10 @@ export class PreviewEngine {
     }
     this.#holdSince = null;
     this.#dirty = false;
-    // 播放中、拖动中与先用旧画面时降分辨率画（内容不变）；停住时画原尺寸，与导出同一帧。
+    // 播放中、拖动中与先用旧画面时按像素预算画（内容不变）；停住时画原尺寸，与导出同一帧。
     const quality = this.#playing || (scrubbing && (this.#dragging || stale.size > 0)) ? 'playback' : 'exact';
-    const { width, height } = paintSize(plan.canvas, this.#scale, quality);
+    const { width, height } = paintSize(plan.canvas, this.#scale, quality, this.#budget.pixels);
+    const begun = performance.now();
     const pending = new Set<Id>();
     const notes: string[] = [];
     let rendered: RenderedFrame;
@@ -1327,8 +1354,9 @@ export class PreviewEngine {
       if (this.#speechLoading) this.#sendSpeech(planner);
       this.#sendAssets(planner, layers, pending);
       const start = performance.now();
-      this.#sendPictures(planner, layers, states, stale, width, height);
+      this.#sendPictures(planner, layers, states, stale, width, height, quality);
       const uploaded = performance.now();
+      this.#uploadMs = uploaded - start;
       // 底是实时合成层、或替身还在来而 iframe 还撑着时画透明底（背景也不铺），iframe 从画布的透明处露出来。
       try {
         rendered = transparent ? planner.render(this.#time, width, height, { transparent: true }) : planner.render(this.#time, width, height);
@@ -1339,7 +1367,7 @@ export class PreviewEngine {
         rendered = planner.render(this.#time, width, height);
       }
       if (this.#playing) {
-        sample(this.#stats.uploadMs, uploaded - start);
+        sample(this.#stats.uploadMs, this.#uploadMs);
         sample(this.#stats.renderMs, performance.now() - uploaded);
       }
       // 这一帧的声波还是占位的样子：频谱到了就送进去，再画一次（播放中下一帧自然会画）。
@@ -1361,6 +1389,9 @@ export class PreviewEngine {
       canvas.height = height;
     }
     context.putImageData(new ImageData(planner.frame(), width, height), 0, 0);
+    // 播放中的在 tick 里记（连同对元素与界面更新）。
+    if (quality === 'playback' && !this.#playing)
+      this.#budget.record({ total: performance.now() - begun, upload: this.#uploadMs }, width * height, SCRUB_FRAME_MS, true);
     // 画布上已经是不透明的这一帧（替身或占位）：现在才收起底下的 iframe。
     if (!plan.live && !transparent && this.#liveHost) {
       this.#liveHost.show(null, plan.frame);
@@ -1667,6 +1698,7 @@ export class PreviewEngine {
     stale: Map<Id, ImageData>,
     width: number,
     height: number,
+    quality: PaintQuality,
   ): void {
     planner.clearPictures();
     const before = this.#sentPictures;
@@ -1678,7 +1710,7 @@ export class PreviewEngine {
       const element = states.get(layer.itemId) === 'ready' ? this.#sourceOf(layer) : null;
       if (element) {
         if (!read.has(element)) {
-          const picture = this.#readPixels(element, width, height);
+          const picture = this.#readPixels(element, { width, height }, quality);
           if (picture) this.#lastPictures.set(element, picture);
           read.set(element, picture);
         }
@@ -1700,13 +1732,11 @@ export class PreviewEngine {
     return mediaType === 'image/svg+xml' || isAnimatedImageType(mediaType);
   }
 
-  #readPixels(element: SourceElement, width: number, height: number): ImageData | null {
+  #readPixels(element: SourceElement, output: PaintSize, quality: PaintQuality): ImageData | null {
     const [sourceWidth, sourceHeight] =
       element instanceof HTMLVideoElement ? [element.videoWidth, element.videoHeight] : [element.naturalWidth, element.naturalHeight];
     if (!(sourceWidth > 0 && sourceHeight > 0)) return null;
-    const fit = Math.min(1, Math.max(width / sourceWidth, height / sourceHeight));
-    const w = Math.max(1, Math.round(sourceWidth * fit));
-    const h = Math.max(1, Math.round(sourceHeight * fit));
+    const { width: w, height: h } = pictureSize({ width: sourceWidth, height: sourceHeight }, output, quality);
     const still = element instanceof HTMLImageElement ? element : null;
     const size = `${w}x${h}`;
     let kept = still ? this.#stills.get(still) : undefined;
