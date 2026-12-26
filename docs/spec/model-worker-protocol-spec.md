@@ -50,7 +50,7 @@ result: {
   contractVersion: 2;
   pid: number;
   backends: Array<{ id: 'mlx' | 'coreml' | 'candle' | 'ggml' | 'litert-lm'; available: boolean; reason?: string; devices: string[] }>;
-  capabilities: Array<'transcribe' | 'align' | 'separate' | 'image' | 'upscale' | 'diarize' | 'embed'>;
+  capabilities: Array<'transcribe' | 'align' | 'separate' | 'image' | 'upscale' | 'diarize' | 'embed' | 'listen'>;
   transcribeFamilies: string[];     // 能加载的识别模型 family（§4.1 `asr` 组件的 family）；没有时为 []
   separateFamilies: string[];       // 能加载的分离模型 family（§4.1 `separator` 组件的 family）；没有时为 []
   imageFamilies: string[];          // 能加载的文生图模型 family（§4.1 `image` 组件的 family）；没有时为 []
@@ -71,7 +71,7 @@ result: {
 
 `devices` 是这个后端此刻能用的设备，首选的在前：`mlx` 为 `['metal']`，`coreml` 为 `['ane']`，`litert-lm` 在 macOS 上为 `['metal', 'cpu']`、别的平台为 `['cpu']`（编进了 `backend-litert` 时可用；C 库加载模型包时才打开，GPU 能不能用到加载时才知道，起不来就在加载里退回 CPU，§4.5），`candle` 为 `['cuda', 'cpu']`（编进了 `cuda` 且 CUDA 初始化成功）或 `['cpu']`，`ggml`（whisper.cpp）为 `[<GPU>, 'cpu']` 或 `['cpu']`：`<GPU>` 是 ggml 枚举到的第一个 GPU 设备所属后端，CUDA 为 `'cuda'`（编进了 `whisper-ggml-cuda` 且找到了 NVIDIA GPU）、Vulkan 为 `'vulkan'`（编进了 `whisper-ggml-vulkan` 且找到了 Vulkan GPU），Metal 为 `'metal'`（macOS 编进了 `whisper-ggml-metal` 且找到了 Metal GPU），两个 CUDA / Vulkan 后端都编进来时 CUDA 先于 Vulkan（ggml 的登记顺序），所以至多一个 GPU。这个 GPU 还必须能在 ggml 里自己算 Whisper 的核心算子：ggml 的 `supports_op` 对编码器形状的矩阵乘（Q8_0、Q5_0 与 F16 权重）、层归一化与 softmax 都回答支持。Metal 与 CUDA 上核对；Vulkan 的 `supports_op` 第一次调用就初始化逻辑设备，会把这笔开销挪进握手，不核对。算不了的 GPU 当作没有，`ggml` 只报 `['cpu']`，并在 stderr 点名那台 GPU 说明一次，也不另挑后面的 GPU；否则 whisper.cpp 仍把权重放进显存、每次计算再拷回 CPU 去算，比只用 CPU 还慢。Metal 上这些算子要 Metal 3 家族的显卡，只支持到 Metal 2 的显卡（如 Polaris 一代的 Radeon Pro 560X）不满足。设备名只取 `metal`、`ane`、`cuda`、`vulkan` 与 `cpu`（BaoCut 的构建编 ggml 的 CUDA、Vulkan 或 Metal GPU 后端；别的 ggml GPU 后端会报它小写的注册名，不在本合同内）。环境变量 `BAOCUT_GPU` 设为 `off`、`0`、`false`、`cpu` 或 `no`（不分大小写）时 Worker 不初始化 GPU，`candle`、`ggml` 与 `litert-lm` 只报 `cpu`；CUDA 或 Vulkan 初始化失败时同样只报 `cpu`，并在 stderr 说明一次。没编进的后端（例如没开 `whisper-ggml` 的构建里的 `ggml`）报 `available: false`、`reason: 'not-compiled'`。Runtime 交给 `model.load` 的 `candle`、`ggml` 与 `litert-lm` 模型包用这里的首选设备；candle 模型包的 `device` 是 `cuda` 而进程没有拿到 CUDA 设备，或不是 `cpu` / `cuda` 时，`model.load` 返回 `MODEL_UNSUPPORTED`（`details: { backend: 'candle', device, reason: 'unsupported-device' }`）；后端 `available: false` 时不发 `model.load`，任务以 `MODEL_LOAD_FAILED`（`details.reason: 'unsupported'`、`detail: 'backend-unavailable'`，`backend` 与 Worker 给的 `backendReason`）失败，模型包不停用；`backendReason` 为 `no-metal-device` 时 Runtime 说明是这台 Mac 的 GPU 用不了（架构设计 §6.5）。握手报 `mlx` 或 `coreml` 为 `no-metal-device` 时，Runtime 还把这两个后端的模型包标成 `error` / `unsupported`（带 `backendReason`），不提供安装、不被自动选上，直到下一次握手报它们可用；Runtime 启动时与 `models.probeWorker` 会起一个只发 `worker.hello` 的 Worker 来探（架构设计 §6.5）。
 
-`capabilities` 只列出这个 Worker 真正能执行的能力。识别同样按模型族声明：`transcribeFamilies` 列出这个构建能加载的 `asr` family（带 MLX 或 candle 的构建是 `qwen3-asr`、`moss-transcribe-diarize` 与 `haas`，带 MLX 的 Apple Silicon 构建加上 `whisper-mlx`，带 Core ML 的构建加上 `whisper-coreml`，带 `whisper-ggml` 的构建加上 `whisper-ggml`），至少有一个时 `capabilities` 才含 `transcribe`。构建能加载强制对齐器（`qwen3-forced-aligner`，带 MLX 或 candle 的构建）时 `capabilities` 含 `align`；真正执行还要求加载的模型包带了 `aligner` 组件（§2.5.1）。构建接上了说话人区分（Pyannote 分段 + WeSpeaker 声纹，带 MLX 或 candle 的构建；MLX 与 Core ML 的 Whisper 用 MLX 的，GGML 的 Whisper 借 candle 的）时 `capabilities` 含 `diarize`：识别时要说话人还要求识别的模型包带了 `segmentation` 组件（§2.5.1）；单独加载「说话人区分」模型包时它也是一个 `job.run` 能力，给已有转写的词区分说话人（§2.5.5）。识别模型包要求 `transcribe`，且它的 `asr` family 在 `transcribeFamilies` 里：不满足时 Runtime 不发 `model.load`，任务以 `MODEL_LOAD_FAILED`（`details.reason: 'unsupported'`、`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `transcribeFamilies`）失败，模型包不停用。文生图同理：`imageFamilies` 列出这个构建能加载的 `image` family（带 MLX 或 candle 的构建是 `qwen-image`），至少有一个时 `capabilities` 才含 `image`；带 `image` 组件的模型包要求 `image`，且它的 family 在 `imageFamilies` 里，不满足时同样以 `capability-missing`（带 `family` 与 `imageFamilies`）失败，模型包不停用。图片放大也一样：`upscaleFamilies` 列出这个构建能加载的 `upscale` family（带 MLX 的 Apple Silicon 构建或带 candle 的构建是 `kandinsky-image-sr`），至少有一个时 `capabilities` 才含 `upscale`；带 `upscale` 组件的模型包要求两者都满足（没有这个字段的旧 Worker 当作 []），否则以 `capability-missing`（带 `family`、`capabilities` 与 `upscaleFamilies`）失败，模型包不停用。分离也一样：`separateFamilies` 列出这个构建能加载的 `separator` family（带 MLX 或 candle 的构建是 `htdemucs-ft`），至少有一个时 `capabilities` 才含 `separate`；带 `separator` 组件的模型包要求两者都满足，否则同样以 `MODEL_LOAD_FAILED`（`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `separateFamilies`）失败，模型包不停用。文本嵌入：编进了 LiteRT-LM 后端（`backend-litert` feature，C 库不在构建时链接；Cargo 默认开启，打包时 Apple Silicon 的 Mac 包用默认 feature，Windows 的三个变体在各自的 feature 列表里加上它，Intel Mac 包的列表目前不含它）时 `capabilities` 含 `embed` 并带 `embeddingCapabilities`（`families` 是 `embeddinggemma2-litert`），否则两者都没有；带 `embedding` 组件的模型包要求 `embed`，且它的 family 在 `embeddingCapabilities.families` 里，不满足时同样以 `capability-missing`（带 `family` 与 `capabilities`）失败，模型包不停用。声明了 `embed` 不代表这个平台有 C 库：C 库是模型包的组件，Runtime 在没有库包的平台上不会把模型包报成装好（§4.5）。
+`capabilities` 只列出这个 Worker 真正能执行的能力。识别同样按模型族声明：`transcribeFamilies` 列出这个构建能加载的 `asr` family（带 MLX 或 candle 的构建是 `qwen3-asr`、`moss-transcribe-diarize` 与 `haas`，带 MLX 的 Apple Silicon 构建加上 `whisper-mlx`，带 Core ML 的构建加上 `whisper-coreml`，带 `whisper-ggml` 的构建加上 `whisper-ggml`），至少有一个时 `capabilities` 才含 `transcribe`，同时含 `listen`：识别的模型包上能听一小段正在说的话（`listen.run`，§2.5.8；旧的 Worker 没有）。`listen` 是这个 Worker 会的一个方法，不是模型包的能力。构建能加载强制对齐器（`qwen3-forced-aligner`，带 MLX 或 candle 的构建）时 `capabilities` 含 `align`；真正执行还要求加载的模型包带了 `aligner` 组件（§2.5.1）。构建接上了说话人区分（Pyannote 分段 + WeSpeaker 声纹，带 MLX 或 candle 的构建；MLX 与 Core ML 的 Whisper 用 MLX 的，GGML 的 Whisper 借 candle 的）时 `capabilities` 含 `diarize`：识别时要说话人还要求识别的模型包带了 `segmentation` 组件（§2.5.1）；单独加载「说话人区分」模型包时它也是一个 `job.run` 能力，给已有转写的词区分说话人（§2.5.5）。识别模型包要求 `transcribe`，且它的 `asr` family 在 `transcribeFamilies` 里：不满足时 Runtime 不发 `model.load`，任务以 `MODEL_LOAD_FAILED`（`details.reason: 'unsupported'`、`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `transcribeFamilies`）失败，模型包不停用。文生图同理：`imageFamilies` 列出这个构建能加载的 `image` family（带 MLX 或 candle 的构建是 `qwen-image`），至少有一个时 `capabilities` 才含 `image`；带 `image` 组件的模型包要求 `image`，且它的 family 在 `imageFamilies` 里，不满足时同样以 `capability-missing`（带 `family` 与 `imageFamilies`）失败，模型包不停用。图片放大也一样：`upscaleFamilies` 列出这个构建能加载的 `upscale` family（带 MLX 的 Apple Silicon 构建或带 candle 的构建是 `kandinsky-image-sr`），至少有一个时 `capabilities` 才含 `upscale`；带 `upscale` 组件的模型包要求两者都满足（没有这个字段的旧 Worker 当作 []），否则以 `capability-missing`（带 `family`、`capabilities` 与 `upscaleFamilies`）失败，模型包不停用。分离也一样：`separateFamilies` 列出这个构建能加载的 `separator` family（带 MLX 或 candle 的构建是 `htdemucs-ft`），至少有一个时 `capabilities` 才含 `separate`；带 `separator` 组件的模型包要求两者都满足，否则同样以 `MODEL_LOAD_FAILED`（`detail: 'capability-missing'`，带 `family`、`capabilities` 与 `separateFamilies`）失败，模型包不停用。文本嵌入：编进了 LiteRT-LM 后端（`backend-litert` feature，C 库不在构建时链接；Cargo 默认开启，打包时 Apple Silicon 的 Mac 包用默认 feature，Windows 的三个变体在各自的 feature 列表里加上它，Intel Mac 包的列表目前不含它）时 `capabilities` 含 `embed` 并带 `embeddingCapabilities`（`families` 是 `embeddinggemma2-litert`），否则两者都没有；带 `embedding` 组件的模型包要求 `embed`，且它的 family 在 `embeddingCapabilities.families` 里，不满足时同样以 `capability-missing`（带 `family` 与 `capabilities`）失败，模型包不停用。声明了 `embed` 不代表这个平台有 C 库：C 库是模型包的组件，Runtime 在没有库包的平台上不会把模型包报成装好（§4.5）。
 
 ### 2.2 `model.load`
 
@@ -344,6 +344,32 @@ result: {
 - `kandinsky-image-sr`（Kandinsky ImageSR 2.0：一步流匹配的 DiT 加 FLUX.1 的 VAE，零文本条件已烘进表里）把源图切成重叠 25% 的块（小于一块时按边缘复制补齐），每块按 bicubic 放到 1024² 的输出块，经 VAE 编码、DiT 预测一次、VAE 解码重建，再按汉宁窗加权拼回、裁到源图乘倍数。`creativity` 与 `factor` 一起定流匹配的起点（表里没有的组合是 `unsupported-request`）。引擎只放大 RGB；源图带透明时，透明通道按 Lanczos 单独缩放后并回。输出是 8 位 RGBA PNG。
 - 阶段依次是 `upscaling`（`job.progress` 的 `unit` 是 `tiles`：开始时报 `0/n`，每完成一块报一次）与 `encoding`。取消时引擎在块间（candle 另在块内）查看取消标志，结果是 `outcome: 'cancelled'`，不写输出。
 - 资源：DiT 与 VAE 加载后常驻；一块的峰值与块数无关。实测 MLX（M5 Max；DiT 的大线性层加载时量化成 8 bit，其余 bf16）的进程峰值约 6.7 GiB（VAE 分条编解码，按阶段限住 MLX 缓存）、一块约 5 秒；candle 的 CPU 上 f32 计算、DiT 权重按层现读，进程常驻峰值约 11.3 GiB、一块约 140 秒；CUDA 上 bf16，没有实测。Runtime 按模型包登记的峰值准入（架构设计 §6.3）。
+
+#### 2.5.8 听一小段 `listen.run`
+
+几秒正在说的话换一段文字，给录制提词器的「跟随语音」用（[提词器设计](../design/teleprompter/README.md) §5）。与 `embed.run` 一样不是任务：没有 `jobId`、staging、事件与产物，声音在请求里，一次请求同步返回。在加载了识别模型包（`asr` 组件）时可用。
+
+```ts
+params: {
+  requestId: string;                // 调用方给的 id，非空；`worker.status` 的 `job.jobId` 报它，`job.phase` 是 'listening'
+  pcm: string;                      // 16 kHz 单声道、little-endian int16 的标准 base64，至多 10 秒
+  language?: string;                // 断言的语言（BCP 47）；不给时由模型判断
+  freshFromMs?: number;             // 这段声音里从第几毫秒起是上次没听过的，缺省 0
+}
+result: {
+  speech: boolean;                  // 有没有新的人声；false 时没有识别，text 为空
+  text: string;                     // 照说的写（verbatim）；模型在复读时为空
+  elapsedMs: number;
+}
+```
+
+- **先找人声再识别**：用模型包自己的 VAD。没有人声，或最后一处人声在 `freshFromMs` 之前就结束了，不识别、返回 `speech: false`；否则把第一处到最后一处人声之间整段识别一次，不切段、不对齐。
+- **Worker 不留状态**：不记得上一次听到了什么。留多长的声音、隔多久听一次、慢了怎么办都由 Runtime 的监听会话决定（架构设计 §7.7）。
+- **没有提示可给**：参数里没有 `hint`，形状严格，多给就是 `INVALID_PARAMS`。把要念的稿子当提示时，模型会接着背出还没念的后文。
+- 参数先按形状检查，再检查状态：没加载或正在跑别的是 `WORKER_BUSY`；加载的不是识别模型包是 `MODEL_UNSUPPORTED`（`details: { capability: 'listen', reason: 'capability-not-loaded' }`）。
+- 自己切段的模型族（`moss-transcribe-diarize`）不能听：`MODEL_UNSUPPORTED`（`details: { capability: 'listen', reason: 'self-segmenting' }`）。断言的语言不在模型族的语言表里同样是 `MODEL_UNSUPPORTED`（`details: { language, reason: 'unsupported-language' }`）。`pcm` 为空、超过 10 秒或不是 16 位样本的 base64 是 `INVALID_PARAMS`。识别失败是 `INFERENCE_FAILED`。
+- 在推理线程上一次算完，`job.cancel` 不适用于它；Runtime 不要时丢弃结果。
+- 声音与文字是用户正在说的话：Worker 不写日志、不写盘，出错时也不带出来。
 
 ### 2.6 `job.cancel`
 
