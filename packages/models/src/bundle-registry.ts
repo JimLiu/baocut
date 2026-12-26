@@ -403,6 +403,8 @@ export const DEFAULT_TRANSCRIBE_BUNDLE = 'moss-transcribe-diarize@mlx-8bit';
 export const DEFAULT_CANDLE_TRANSCRIBE_BUNDLE = 'moss-transcribe-diarize@candle';
 /** Qwen3-ASR 0.6B 的 MLX 模型包（下载最小的识别模型包）。 */
 export const QWEN3_ASR_0_6B_BUNDLE = 'qwen3-asr-0.6b@mlx-4bit';
+/** 同一份权重，candle 后端。 */
+export const QWEN3_ASR_0_6B_CANDLE_BUNDLE = 'qwen3-asr-0.6b@candle';
 /** 各平台的默认转写模型包（不知道对方平台时，例如远端节点还没回报模型包，按这个顺序找）。 */
 export const DEFAULT_TRANSCRIBE_BUNDLES: readonly string[] = [DEFAULT_TRANSCRIBE_BUNDLE, DEFAULT_CANDLE_TRANSCRIBE_BUNDLE];
 
@@ -816,7 +818,7 @@ export const BUNDLES: readonly BundleDefinition[] = [
   },
   MOSS_TRANSCRIBE_DIARIZE,
   HAAS_JA_V1_5,
-  onCandle(QWEN3_ASR_0_6B, 'qwen3-asr-0.6b@candle'),
+  onCandle(QWEN3_ASR_0_6B, QWEN3_ASR_0_6B_CANDLE_BUNDLE),
   onCandle(QWEN3_ASR_1_7B, 'qwen3-asr-1.7b@candle'),
   onCandle(MOSS_TRANSCRIBE_DIARIZE, DEFAULT_CANDLE_TRANSCRIBE_BUNDLE),
   onCandle(HAAS_JA_V1_5, 'haas-ja-v1.5@candle'),
@@ -902,6 +904,14 @@ export function platformBundles(
 /** 这台机器上的默认转写模型包：Apple Silicon 用 MLX 的，别的平台用 candle 的。 */
 export function defaultTranscribeBundle(platform: NodeJS.Platform, arch: string): string {
   return appleSilicon(platform, arch) ? DEFAULT_TRANSCRIBE_BUNDLE : DEFAULT_CANDLE_TRANSCRIBE_BUNDLE;
+}
+
+/**
+ * 这台机器上听人念稿（录制提词器的「跟随语音」）用的模型包：最小的识别模型，几秒的声音要在一秒内识别完。没有独立显卡的电脑上多半
+ * 跟不上，由监听会话按实际用时判断。
+ */
+export function listenBundle(platform: NodeJS.Platform, arch: string): string {
+  return appleSilicon(platform, arch) ? QWEN3_ASR_0_6B_BUNDLE : QWEN3_ASR_0_6B_CANDLE_BUNDLE;
 }
 
 /**

@@ -58,6 +58,10 @@
  * 文字与图片都在加载时给的 `metal` 上算（真的 Worker 图像编码器在 CPU、主干在 GPU，报主干的设备）；故障标记 `gpu-fallback`
  * 模拟 GPU 起不来、退回 CPU。
  *
+ * 听一小段（`listen.run`，§2.5.8）：`capabilities` 含 `listen` 时报告它。声音里 `freshFromMs` 之后有不是 0 的样本就算有人声，
+ * 文字是控制文件的 `heard`（默认 `testing one two three`）；`listenMs` 是一次要多久，`listen-error:<code>` 返回这个错误码，
+ * `crash-on-listen` 直接退出。`record` 给出时追加 `{ method, requestId, language, freshFromMs, seconds }`（不记声音本身）。
+ *
  * 本文件不引用仓库里的任何包：它作为独立脚本运行。
  */
 import crypto from 'node:crypto';
@@ -98,6 +102,8 @@ interface Control {
   unavailableBackends?: Record<string, string>;
   record?: string;
   loads?: string;
+  heard?: string;
+  listenMs?: number;
 }
 
 interface Bundle {
@@ -272,6 +278,10 @@ async function handle(request: Request): Promise<void> {
       const record = control().record;
       if (record) fs.appendFileSync(record, `${JSON.stringify({ method, ...params })}\n`);
       return embed(id, params);
+    }
+    case 'listen.run': {
+      if (state !== 'ready') return fail(id, 'WORKER_BUSY', 'the worker is not ready for a job', true, { state });
+      return listen(id, params);
     }
     case 'job.cancel':
       if (!job || job.jobId !== params.jobId) return fail(id, 'NOT_FOUND', '没有这个任务');
@@ -829,6 +839,30 @@ async function embed(id: number, params: Record<string, unknown>): Promise<void>
     });
     const gpu = bundle?.device === 'metal' && !fault('gpu-fallback');
     return respond(id, { vectors, dims: size, device: gpu ? 'metal' : 'cpu', elapsedMs: Date.now() - started });
+  } finally {
+    state = 'ready';
+    job = null;
+  }
+}
+
+async function listen(id: number, params: Record<string, unknown>): Promise<void> {
+  const pcm = Buffer.from(String(params.pcm), 'base64');
+  const freshFromMs = Number(params.freshFromMs ?? 0);
+  const record = control().record;
+  if (record) {
+    const line = { method: 'listen.run', requestId: params.requestId, language: params.language ?? null, freshFromMs, seconds: pcm.length / 32_000 };
+    fs.appendFileSync(record, `${JSON.stringify(line)}\n`);
+  }
+  if (fault('crash-on-listen')) process.exit(70);
+  state = 'busy';
+  job = { jobId: String(params.requestId), phase: 'listening', startedAt: new Date().toISOString(), cancelled: false };
+  const started = Date.now();
+  try {
+    if (control().listenMs) await sleep(control().listenMs!);
+    const error = faultArg('listen-error');
+    if (error !== null) return fail(id, error, 'simulated listening failure', false, { reason: 'simulated' });
+    const speech = pcm.subarray(Math.round(freshFromMs * 32)).some((byte) => byte !== 0);
+    return respond(id, { speech, text: speech ? (control().heard ?? 'testing one two three') : '', elapsedMs: Date.now() - started });
   } finally {
     state = 'ready';
     job = null;

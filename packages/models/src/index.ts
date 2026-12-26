@@ -9,6 +9,7 @@ export {
   backendSupported,
   candleResidentBytes,
   defaultTranscribeBundle,
+  listenBundle,
   platformBundles,
   requiredSources,
   type BundleComponentSource,

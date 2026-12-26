@@ -46,6 +46,8 @@ export {
   type LocalDiarizeRun,
   type LocalEmbedOptions,
   type LocalEmbedResult,
+  type LocalListenInput,
+  type LocalListenResult,
   type LocalProviderOptions,
   type LocalSeparateOutcome,
   type LocalSeparateRun,

@@ -288,10 +288,11 @@ pub fn input_too_long(index: usize, message: &str) -> ErrorBody {
 /// `f32` 序列 → little-endian 字节 → 标准 base64（带 `=` 填充）。
 pub fn encode_f32_le(values: &[f32]) -> String {
     let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
-    base64_encode(&bytes)
+    encode_bytes(&bytes)
 }
 
-fn base64_encode(bytes: &[u8]) -> String {
+/// 字节 → 标准 base64（带 `=` 填充）。
+pub fn encode_bytes(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -344,12 +345,12 @@ mod tests {
 
     #[test]
     fn base64_matches_the_standard_alphabet_and_padding() {
-        assert_eq!(base64_encode(b""), "");
-        assert_eq!(base64_encode(b"f"), "Zg==");
-        assert_eq!(base64_encode(b"fo"), "Zm8=");
-        assert_eq!(base64_encode(b"foo"), "Zm9v");
-        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
-        assert_eq!(base64_encode(&[0xff, 0xfe, 0xfd]), "//79");
+        assert_eq!(encode_bytes(b""), "");
+        assert_eq!(encode_bytes(b"f"), "Zg==");
+        assert_eq!(encode_bytes(b"fo"), "Zm8=");
+        assert_eq!(encode_bytes(b"foo"), "Zm9v");
+        assert_eq!(encode_bytes(b"foobar"), "Zm9vYmFy");
+        assert_eq!(encode_bytes(&[0xff, 0xfe, 0xfd]), "//79");
         // 1.0f32 = 0x3f800000，little-endian 是 00 00 80 3f。
         assert_eq!(encode_f32_le(&[1.0]), "AACAPw==");
         assert_eq!(encode_f32_le(&[1.0, -2.5]).len(), 12);

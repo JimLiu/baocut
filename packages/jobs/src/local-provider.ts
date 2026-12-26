@@ -36,6 +36,8 @@ import {
   type JobOutput,
   type JobRunParams,
   type JobRunResult,
+  type ListenRunParams,
+  type ListenRunResult,
   type ModelCatalog,
   type ModelLoadResult,
   type SeparateRunResult,
@@ -89,6 +91,8 @@ const NO_METAL_DEVICE = 'no-metal-device';
  * - 本地语音合成不经 Model Worker：由 audio.cpp 引擎的常驻服务执行（`LocalSpeechProvider`）。
  * - 本机 embedding（`embed`，经 `embed()`，语义检索的 Provider 直接调用，不是任务）同样共用：embedding 模型包要求报告 `embed` 且
  *   `embeddingCapabilities.families` 列出它的 `embedding` family，规则同上。一批几百毫秒，Worker 忙时排队等它空下来，不报 `worker-busy`。
+ * - 听一小段正在说的话（`listen`，经 `hear()`，录制提词器的「跟随语音」直接调用，不是任务）用识别的模型包，另外要求报告 `listen`，
+ *   没有时是 `load-failed`（`unsupported` / `capability-missing`）。隔一会儿就来一次，Worker 忙时不排队，直接报 `worker-busy`。
  */
 
 /** 进程持有资源调度里的 holder（`ResourceScheduler.retain`）。 */
@@ -228,6 +232,21 @@ export interface LocalEmbedResult {
   workerVersion: string;
 }
 
+/** 一次 `listen.run`（Model Worker 协议规范 §2.5.8）：16 kHz 单声道的样本，至多 `LISTEN_MAX_SECONDS` 秒。 */
+export interface LocalListenInput {
+  pcm: Int16Array;
+  language?: string;
+  /** 从第几毫秒起是没听过的：之后没有人声时不识别。 */
+  freshFromMs?: number;
+}
+
+/** 听到了什么：没有新的人声时 `speech` 是 false，`text` 为空。 */
+export interface LocalListenResult {
+  speech: boolean;
+  text: string;
+  elapsedMs: number;
+}
+
 interface Slot {
   bundleId: string;
   /** 等 `job` 空下来的 `embed()`（按到达次序）。 */
@@ -264,6 +283,7 @@ export class LocalTranscribeProvider implements TranscribeProvider {
   readonly #crashWindowMs: number;
   #closed = false;
   #embedSeq = 0;
+  #listenSeq = 0;
 
   constructor(options: LocalProviderOptions) {
     this.#options = options;
@@ -710,6 +730,86 @@ export class LocalTranscribeProvider implements TranscribeProvider {
         this.#catalog.setRuntimeState(slot.bundleId, 'ready');
         this.#scheduleIdle(slot);
       }
+    }
+  }
+
+  /**
+   * 听最近几秒正在说的话（录制提词器设计 §5.2）：按需起 Worker、加载模型包，`listen.run` 给出文字。声音与文字只在内存里，不写日志，
+   * 失败的 `details` 里也没有。`signal` 只在加载时生效，已经交给 Worker 的听完再丢弃。
+   */
+  async hear(bundleId: string, input: LocalListenInput, signal?: AbortSignal): Promise<LocalListenResult> {
+    signal?.throwIfAborted();
+    if (this.#closed) throw new ProviderFailure('unavailable', L.runtimeStopping());
+    if (this.#catalog.blocked(bundleId)) {
+      const status = await this.#catalog.status(bundleId);
+      throw new ProviderFailure('unavailable', L.bundleDisabled(), { reason: status?.reason ?? 'resource', state: status?.state });
+    }
+    const slot = this.#slot(bundleId);
+    if (slot.job) throw new ProviderFailure('crashed', L.workerBusy(), { reason: 'worker-busy' });
+    this.#clearIdle(slot);
+    const requestId = `listen-${++this.#listenSeq}`;
+    slot.job = { jobId: requestId, route: () => {} };
+    let loaded: Loaded;
+    try {
+      const acquiring = this.#acquire(slot, () => {});
+      const raced = signal ? await raceAbort(acquiring, signal) : await acquiring;
+      if (raced === ABORTED) {
+        this.#release(slot);
+        acquiring.then(
+          () => this.#scheduleIdle(slot),
+          () => {},
+        );
+        throw signal!.reason;
+      }
+      loaded = raced;
+    } catch (error) {
+      if (slot.job?.jobId === requestId) this.#release(slot);
+      throw error;
+    }
+    const { worker, hello } = loaded;
+    try {
+      if (!hello.capabilities.includes('listen')) {
+        throw new ProviderFailure('load-failed', L.cannotTranscribe(), { reason: 'unsupported', detail: 'capability-missing', workerVersion: hello.workerVersion });
+      }
+      // 模型包的状态留在 `ready`：不到一秒就来一次，来回切成 `busy` 只会让 `models` 主题一直在发。
+      const params: ListenRunParams = {
+        requestId,
+        pcm: Buffer.from(input.pcm.buffer, input.pcm.byteOffset, input.pcm.byteLength).toString('base64'),
+        ...(input.language !== undefined ? { language: input.language } : {}),
+        ...(input.freshFromMs ? { freshFromMs: input.freshFromMs } : {}),
+      };
+      const result = await worker.request<ListenRunResult>('listen.run', params);
+      return { speech: result.speech, text: result.text, elapsedMs: result.elapsedMs };
+    } catch (error) {
+      if (error instanceof WorkerExitedError) {
+        this.#recordCrash(slot);
+        throw new ProviderFailure('crashed', L.workerExitedDuringJob(), {
+          exitCode: error.exit?.code ?? null,
+          signal: error.exit?.signal ?? null,
+          stderrTail: worker.stderrTail(),
+          workerVersion: hello.workerVersion,
+        });
+      }
+      if (error instanceof WorkerRequestError) {
+        const details = {
+          workerCode: error.code,
+          workerMessage: error.body.message,
+          workerVersion: hello.workerVersion,
+          ...(error.body.details !== undefined ? { workerDetails: error.body.details } : {}),
+        };
+        if ((CRASH_CODES as readonly string[]).includes(error.code)) {
+          this.#recordCrash(slot);
+          throw new ProviderFailure('crashed', L.inferenceFailed({ code: error.code }), { ...details, stderrTail: worker.stderrTail() });
+        }
+        if (error.code === 'MODEL_UNSUPPORTED') {
+          throw new ProviderFailure('load-failed', L.workerUnsupported({ message: error.body.message }), { reason: 'unsupported', ...details });
+        }
+        throw new ProviderFailure('protocol', L.jobRunReturned({ code: error.code }), details);
+      }
+      throw error;
+    } finally {
+      this.#release(slot);
+      if (slot.loaded?.worker === worker && worker.alive) this.#scheduleIdle(slot);
     }
   }
 

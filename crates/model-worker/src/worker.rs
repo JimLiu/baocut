@@ -10,7 +10,7 @@
 //! 带 `image` 组件时是一只图像引擎（[`Loaded::Image`]），带 `upscale` 组件时是一只放大引擎（[`Loaded::Upscale`]），只带 `segmentation` 与 `speaker` 时是说话人区分
 //! （[`Loaded::Diarization`]），带 `embedding` 组件时是一只文本嵌入引擎（[`Loaded::Embedding`]）；`job.run` 按
 //! `capability` 分到 [`transcribe::run`]、[`separate::job::run`]、[`image::job::run`] 或 [`diarize::run`]，`embed.run`
-//! 交给 [`embed::run`]。
+//! 交给 [`embed::run`]，`listen.run`（识别的模型包上听一小段正在说的话）交给 [`listen::run`]。
 
 use std::io::{BufWriter, Stdout, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -25,6 +25,7 @@ use model_runtime::bundle::{self, VerifiedBundle};
 use model_runtime::diarize;
 use model_runtime::embed::{self, EmbedRunParams};
 use model_runtime::image;
+use model_runtime::listen::{self, ListenRunParams};
 use model_runtime::priority;
 use model_runtime::protocol::{
     self, CancelParams, DiarizeRunParams, EmptyParams, ErrorBody, HelloParams, ImageRunParams, JobRunParams, LoadParams, MemorySnapshot,
@@ -151,6 +152,7 @@ enum Work {
     Upscale { id: Value, params: Box<UpscaleRunParams> },
     Diarize { id: Value, params: Box<DiarizeRunParams> },
     Embed { id: Value, params: Box<EmbedRunParams> },
+    Listen { id: Value, params: Box<ListenRunParams> },
 }
 
 struct Inference {
@@ -172,6 +174,7 @@ impl Inference {
                 | Work::Upscale { id, .. }
                 | Work::Diarize { id, .. } => (id.clone(), "job.run"),
                 Work::Embed { id, .. } => (id.clone(), "embed.run"),
+                Work::Listen { id, .. } => (id.clone(), "listen.run"),
             };
             if catch_unwind(AssertUnwindSafe(|| self.handle(item))).is_err() {
                 panic_exit(&self.output, &id, method);
@@ -341,6 +344,21 @@ impl Inference {
                 };
                 self.finish_job(&id, response);
             }
+            Work::Listen { id, params } => {
+                let response = match (self.model.as_mut(), self.bundle.as_ref()) {
+                    (Some(Loaded::Transcription(model)), Some(bundle)) => {
+                        let family = bundle.asr.as_ref().map_or("", |asr| asr.family.as_str());
+                        let result = listen::run(model.as_mut(), family, &params);
+                        if let Some(snapshot) = model.memory() {
+                            self.shared.status().memory = Some(snapshot);
+                        }
+                        result.and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
+                    }
+                    (Some(_), _) => Err(capability_not_loaded("listen")),
+                    _ => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
+                };
+                self.finish_job(&id, response);
+            }
         }
     }
 
@@ -477,6 +495,7 @@ impl Worker {
             "model.unload" => self.unload(id, params),
             "job.run" => self.run(id, params).err().map(Err),
             "embed.run" => self.embed(id, params).err().map(Err),
+            "listen.run" => self.listen(id, params).err().map(Err),
             _ => Some(Err(ErrorBody::new(codes::UNKNOWN_METHOD, format!("unknown method: {method}")))),
         }
     }
@@ -498,6 +517,8 @@ impl Worker {
         if !transcribe_families.is_empty() {
             capabilities.push("transcribe");
             checkpoints.push("transcribe");
+            // 听一小段（`listen.run`，§2.5.8）用识别的模型包；自己切段的模型不能听，由那次请求报出。
+            capabilities.push("listen");
         }
         // `align` 要模型包带上可选的 `aligner` 组件；这里只声明这个构建接上了对齐器（§2.5.1）。
         if backend::aligner_available() {
@@ -656,18 +677,7 @@ impl Worker {
                 },
             )
         };
-        let mut status = self.shared.status();
-        if status.state != State::Ready {
-            return Err(state_error(codes::WORKER_BUSY, "the worker is not ready for a job", status.state));
-        }
-        status.state = State::Busy;
-        status.job = Some(JobInfo {
-            job_id,
-            phase: "starting".into(),
-            started_at: utc_now(),
-        });
-        self.shared.cancel.store(false, Ordering::SeqCst);
-        drop(status);
+        self.begin(&job_id, "starting")?;
         self.forward(work);
         Ok(())
     }
@@ -677,22 +687,39 @@ impl Worker {
     fn embed(&self, id: &Value, params: Value) -> Result<(), ErrorBody> {
         let run: EmbedRunParams = parse_params(params)?;
         run.validate()?;
+        self.begin(&run.request_id, "embedding")?;
+        self.forward(Work::Embed {
+            id: id.clone(),
+            params: Box::new(run),
+        });
+        Ok(())
+    }
+
+    /// `listen.run`（协议规范 §2.5.8）：与 [`Self::embed`] 同一套检查；一段至多 10 秒，中途不响应取消。
+    fn listen(&self, id: &Value, params: Value) -> Result<(), ErrorBody> {
+        let run: ListenRunParams = parse_params(params)?;
+        run.validate()?;
+        self.begin(&run.request_id, "listening")?;
+        self.forward(Work::Listen {
+            id: id.clone(),
+            params: Box::new(run),
+        });
+        Ok(())
+    }
+
+    /// 占住推理线程：模型就绪才行，`worker.status` 从这里起报 `busy` 与这个任务。
+    fn begin(&self, job_id: &str, phase: &str) -> Result<(), ErrorBody> {
         let mut status = self.shared.status();
         if status.state != State::Ready {
             return Err(state_error(codes::WORKER_BUSY, "the worker is not ready for a job", status.state));
         }
         status.state = State::Busy;
         status.job = Some(JobInfo {
-            job_id: run.request_id.clone(),
-            phase: "embedding".into(),
+            job_id: job_id.to_owned(),
+            phase: phase.into(),
             started_at: utc_now(),
         });
         self.shared.cancel.store(false, Ordering::SeqCst);
-        drop(status);
-        self.forward(Work::Embed {
-            id: id.clone(),
-            params: Box::new(run),
-        });
         Ok(())
     }
 

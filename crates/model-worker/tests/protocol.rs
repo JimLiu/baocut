@@ -10,12 +10,13 @@ use support::{WorkerProcess, error_code, result};
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 识别主模型的全部 family（`packages/models` 的 `ModelFamily` 里 asr 那几个）。
-const TRANSCRIPTION_FAMILIES: [&str; 5] = [
+const TRANSCRIPTION_FAMILIES: [&str; 6] = [
     "qwen3-asr",
     "whisper-mlx",
     "whisper-coreml",
     "whisper-ggml",
     "moss-transcribe-diarize",
+    "haas",
 ];
 
 /// 文生图的全部 family（`packages/models` 的 `ModelFamily` 里 image 那几个）。
@@ -47,6 +48,10 @@ fn hello_reports_version_backends_and_capabilities() {
     }
     // 能转写就读写转写检查点（`job.run` 的 `checkpoint`）。
     assert_eq!(hello["checkpoints"], json!(expected));
+    // 能转写就能听一小段（`listen.run`）。
+    if !transcribe.is_empty() {
+        expected.push("listen");
+    }
     // 对齐器接在 MLX 与 candle 上：Apple Silicon 的构建与带 candle 的构建声明 `align`。
     if cfg!(any(
         all(target_os = "macos", target_arch = "aarch64", feature = "backend-mlx"),
@@ -120,10 +125,11 @@ fn hello_reports_version_backends_and_capabilities() {
             wired.push("whisper-ggml");
         }
         wired.push("moss-transcribe-diarize");
+        wired.push("haas");
         assert_eq!(transcribe, wired);
         assert_eq!(image, ["qwen-image"]);
     }
-    // candle 编进来时 Qwen3-ASR、MOSS 与 Qwen-Image 在任何平台都能加载（macOS 上也报，由 Runtime 决定登不登记 candle 模型包）。
+    // candle 编进来时 Qwen3-ASR、MOSS、Haas 与 Qwen-Image 在任何平台都能加载（macOS 上也报，由 Runtime 决定登不登记 candle 模型包）。
     #[cfg(feature = "backend-candle")]
     {
         let mut wired = vec!["qwen3-asr"];
@@ -137,6 +143,7 @@ fn hello_reports_version_backends_and_capabilities() {
             wired.push("whisper-ggml");
         }
         wired.push("moss-transcribe-diarize");
+        wired.push("haas");
         assert_eq!(transcribe, wired);
         assert_eq!(image, ["qwen-image"]);
     }

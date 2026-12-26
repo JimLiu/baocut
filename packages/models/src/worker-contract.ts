@@ -129,7 +129,8 @@ export interface WorkerHello {
   contractVersion: number;
   pid: number;
   backends: Array<{ id: ModelBackend; available: boolean; reason?: string; devices: string[] }>;
-  capabilities: ModelCapability[];
+  /** `listen`：识别的模型包上能听一小段正在说的话（`listen.run`，§2.5.8）；旧的 Worker 没有。它不是模型包的能力，`ModelCapability` 里没有。 */
+  capabilities: Array<ModelCapability | 'listen'>;
   /**
    * 这个 Worker 能加载的识别主模型 family（`components.asr.family`）。有一个时 `capabilities` 才含 `transcribe`；
    * 识别的模型包只交给列出了它的 family 的 Worker（§2.1）。
@@ -553,6 +554,32 @@ export interface EmbedRunResult {
   vectors: string[];
   dims: number;
   device: string;
+  elapsedMs: number;
+}
+
+// ---- §2.5.8 听一小段 ----
+
+/** 一次 `listen.run` 至多这么多秒。 */
+export const LISTEN_MAX_SECONDS = 10;
+
+/**
+ * `listen.run` 的参数：识别的模型包上听几秒正在说的话（录制提词器的「跟随语音」）。没有提示（`hint`）可给：把要念的稿子当提示时，
+ * 模型会接着背出还没念的后文。中途不响应取消，由 Runtime 丢弃结果。
+ */
+export interface ListenRunParams {
+  requestId: string;
+  /** 16 kHz 单声道、little-endian `int16` 的标准 base64，至多 `LISTEN_MAX_SECONDS` 秒。 */
+  pcm: string;
+  /** 断言的语言（BCP 47）；不给时由模型判断。 */
+  language?: string;
+  /** 这段声音里从第几毫秒起是上次没听过的：之后没有人声时不识别。缺省 0。 */
+  freshFromMs?: number;
+}
+
+export interface ListenRunResult {
+  /** 有没有新的人声；没有时没有识别，`text` 为空。 */
+  speech: boolean;
+  text: string;
   elapsedMs: number;
 }
 
