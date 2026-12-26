@@ -24,6 +24,17 @@ test('方舟的 Seed Audio 1.5：音色沿用豆包语音 2.0；收语气指令�
   assert.ok(C.card('volcengine').tags.some((t) => t.label === '克隆'));
 });
 
+test('百炼的 Qwen-Audio 3.1 TTS Plus：四只系统音色、收语气指令与语速、没有克隆', () => {
+  const c = C.capabilities('qwen', 'qwen-audio-3.1-tts-plus');
+  assert.deepEqual([c.instruct, c.clone, c.profile, c.maxChars, c.langs.length], [true, false, 'none', 3000, 16]);
+  assert.deepEqual(c.speed, {min: 0.5, max: 2, step: 0.05});
+  assert.deepEqual(C.voicesOf('qwen').map((v) => v.id), ['longanlingxin_v3.1', 'xunanchuan_v3.1', 'longanhuan_v3.1', 'longanfengyue_v3.1']);
+  assert.equal(C.defaultVoice('qwen', 'zh').id, 'longanlingxin_v3.1');
+  assert.equal(C.defaultVoice('qwen', 'en').id, 'longanlingxin_v3.1');
+  const tags = C.card('qwen').tags.map((t) => t.label);
+  assert.ok(tags.includes('风格指令') && tags.includes('16 种语言') && !tags.some((t) => /克隆/.test(t)));
+});
+
 test('豆包语音 3.0：2.0 仍是缺省；3.0 的音色挂在模型上，与 2.0 不通用；换模型时不在新表里的预置音色退回默认', () => {
   require('./model-tools.js');
   const T = global.window.BC_TOOLS;

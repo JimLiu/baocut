@@ -66,6 +66,7 @@ import { OPENAI_DEFAULT_BASE_URL, OpenAiAdapter } from './openai/openai-adapter.
 import { OpenAiImageAdapter, OpenAiSpeechAdapter } from './openai/openai-media-adapters.ts';
 import { OpenAiTextAdapter } from './openai/openai-text.ts';
 import { QwenAdapter } from './qwen/qwen-adapter.ts';
+import { QwenAudioSpeechAdapter } from './qwen/qwen-audio-speech.ts';
 import { accountStatusOf, usageErrorOf, type CallReporter } from './usage-reporter.ts';
 import { COMPAT_VENDOR_IDS, COMPAT_VENDORS, type CompatVendorId } from './vendor-catalog.ts';
 import { SeedAudioSpeechAdapter, SeedAudioVoiceAdapter } from './volcengine/seed-audio.ts';
@@ -81,8 +82,8 @@ const COMPATIBLE_OPERATION_PATH = /\/(?:images\/(?:generations|edits)|audio\/(?:
  * - 能力：`openai` 与 `google` 有 transcribe、synthesizeSpeech、generateImage、generateText；`elevenlabs` 与
  *   `volcengine-speech`（豆包语音，密钥与方舟的 `volcengine` 是两套）只有 synthesizeSpeech；`cohere` 只有 transcribe
  *   （Cohere Transcribe 2）；`anthropic`（Messages 原生
- *   适配器）与目录里的兼容文本服务商（`vendor-catalog.ts`）提供 generateText，qwen 另有 transcribe，`volcengine`（方舟）另有
- *   synthesizeSpeech（Seed Audio，含参考音色；目录标 P1 的能力不报告）。自定义端点按声明的模型的 `capability` 提供
+ *   适配器）与目录里的兼容文本服务商（`vendor-catalog.ts`）提供 generateText，qwen 另有 transcribe 与 synthesizeSpeech
+ *   （Qwen-Audio-TTS），`volcengine`（方舟）另有 synthesizeSpeech（Seed Audio，含参考音色；目录标 P1 的能力不报告）。自定义端点按声明的模型的 `capability` 提供
  *   （一个模型也没声明时只列 transcribe）。目录条目的 `vendor.declarable` 列出的能力可以在内置模型之外手动添加模型
  *   （`models.configure` 的 `models`，现在只有 qwen 的文本与 ASR），modelId 不能与内置模型重名。
  * - 账号（§6.8）：一次调用用第一个启用且有密钥的账号，失败不换账号；调用结束时写一条用量（§6.10）并按结果记下那个
@@ -167,11 +168,11 @@ interface BuiltinEntry {
 }
 
 /**
- * 兼容文本服务商另有专门适配器的能力。方舟的模型列表是给 Chat Completions 用的，没有核对过它列不列音频生成模型，
- * 所以不拿它判断语音合成能不能用。
+ * 兼容文本服务商另有专门适配器的能力。方舟与百炼的模型列表是给 Chat Completions 用的，没有核对过它列不列音频生成与语音合成
+ * 模型，所以不拿它判断语音合成能不能用。
  */
 const COMPAT_EXTRAS: Partial<Record<CompatVendorId, () => Partial<AdapterSet>>> = {
-  qwen: () => ({ transcribe: new QwenAdapter() }),
+  qwen: () => ({ transcribe: new QwenAdapter(), speech: new QwenAudioSpeechAdapter(), unlisted: ['synthesizeSpeech'] }),
   volcengine: () => ({ speech: new SeedAudioSpeechAdapter(), clone: new SeedAudioVoiceAdapter(), unlisted: ['synthesizeSpeech'] }),
 };
 

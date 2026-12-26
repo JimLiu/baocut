@@ -25,6 +25,9 @@ test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + Cohere + C
   // 方舟的密钥另有一只语音合成模型 Seed Audio 1.5
   assert.ok(V.byId('volcengine').caps.indexOf('tts') >= 0 && V.byId('volcengine').p1.indexOf('tts') < 0);
   assert.deepEqual(V.modelsOf('volcengine', 'tts').map((m) => m.id), ['doubao-seed-audio-1-5-261128']);
+  // 百炼的语音合成与文本、识别同一把密钥（issue 169）
+  assert.deepEqual(V.byId('qwen').p1, []);
+  assert.deepEqual(V.modelsOf('qwen', 'tts').map((m) => m.id), ['qwen-audio-3.1-tts-plus']);
   assert.ok(V.byId('google').caps.indexOf('tts') >= 0 && V.byId('google').p1.indexOf('tts') < 0);
   assert.equal(V.byId('replicate'), null);
   ['moonshot', 'qwen', 'zhipu', 'minimax'].forEach((id) => assert.deepEqual(V.byId(id).regions.map((r) => r.k), ['global', 'cn'], id));

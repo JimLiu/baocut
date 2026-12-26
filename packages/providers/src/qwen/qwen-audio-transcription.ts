@@ -8,16 +8,13 @@ import { primaryLanguage, requestTimeoutMs, type ChunkRequest, type ChunkTranscr
 import { CHUNK_FORMATS } from '../audio/audio-prep.ts';
 import { providerFetch } from '../http/provider-fetch.ts';
 import { authOf, httpOptions } from '../openai/openai-transcription.ts';
+import { dashscopeUrl } from './dashscope-url.ts';
 
 export async function qwenAudioTranscribeChunk(request: ChunkRequest, label: string): Promise<ChunkTranscript> {
   const { config, model } = request;
-  // Preserve the configured origin and any proxy prefix; only translate the API suffix.
-  const url = new URL(config.baseUrl);
-  const prefix = url.pathname.replace(/\/+$/, '').replace(/\/(?:compatible-mode\/v1|api\/v1)$/, '');
-  url.pathname = `${prefix}/api/v1/services/aigc/multimodal-generation/generation`;
   const response = await providerFetch(httpOptions(label, config, request.http), {
     method: 'POST',
-    url: url.href,
+    url: dashscopeUrl(config.baseUrl, '/services/aigc/multimodal-generation/generation'),
     headers: { 'Content-Type': 'application/json', 'X-DashScope-SSE': 'disable' },
     auth: authOf(config),
     timeoutMs: requestTimeoutMs(request.durationSec, request.http),

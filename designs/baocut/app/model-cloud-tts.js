@@ -201,6 +201,25 @@
      clone: {min: 2, max: 30, how: '音色文件（方舟 Files API）'}, speed: {min: 0.5, max: 2, step: 0.05}, sliders: [], emotions: null,
      voices: DOUBAO_2_VOICES,
      defaultVoice: {en: 'en_female_dacey_uranus_bigtts', ja: 'ja_male_yusuke_uranus_bigtts', '*': 'zh_female_vv_uranus_bigtts'}},
+    /* 阿里云百炼的 Qwen-Audio-TTS（2026-12-25，issue 169，architecture §6.4）：和百炼的文本、识别模型同一把密钥；语气写进
+       `instruction`（方言也在这里说，如「请讲上海话。」），语速是 `rate`；四只系统音色都能跨语种念。音色复刻没有接，所以不列克隆；
+       国际与中国两个地址跟着账号走，音色两边相同，`region` 只管 MiniMax 那种按接入点作废的克隆，这里不用。 */
+    {id: 'qwen', name: '阿里云百炼（Qwen）', api: 'dashscope', rate: 24000, region: false,
+     desc: 'Qwen-Audio 3.1；收一句语气指令（也能指定方言），可调语速',
+     docs: 'help.aliyun.com/zh/model-studio/qwen-audio-tts-http-api',
+     price: '按字符计费 · 价目以官网为准',
+     models: [
+       {id: 'qwen-audio-3.1-tts-plus', desc: '收语气指令与方言 · 16 种语言 · 一次 3 000 字', instruct: true, maxChars: 3000,
+        langs: ['zh', 'en', 'fr', 'de', 'ja', 'ko', 'ru', 'pt', 'th', 'id', 'vi', 'es', 'it', 'ms', 'fil', 'ar']},
+     ],
+     clone: null, speed: {min: 0.5, max: 2, step: 0.05}, sliders: [], emotions: null,
+     voices: [
+       {id: 'longanlingxin_v3.1', name: '龙安灵心', sub: '女声 · 中文 · 跨语种', lang: 'zh'},
+       {id: 'xunanchuan_v3.1', name: '许南川', sub: '男声 · 中文 · 跨语种', lang: 'zh'},
+       {id: 'longanhuan_v3.1', name: '龙安欢', sub: '女声 · 中文 · 跨语种', lang: 'zh'},
+       {id: 'longanfengyue_v3.1', name: '龙安风悦', sub: '女声 · 中文 · 跨语种', lang: 'zh'},
+     ],
+     defaultVoice: {'*': 'longanlingxin_v3.1'}},
   ];
   /** 演示里已连上账号的 API 提供方（product-design §7.6）；真正的种子是 model-vendors.js 的 SEED_ACCOUNTS，store 从账号推出已连接集合 */
   const SEED_SAVED = ['openai', 'deepseek', 'elevenlabs', 'minimax'];

@@ -37,6 +37,7 @@ import {
   type VoiceCloneRequest,
 } from '../adapter.ts';
 import { trimWavHead } from '../audio/wav-trim.ts';
+import { downloadSpeechAudio } from '../http/audio-download.ts';
 import { providerFetch, redact, type ProviderHttpOptions, type RejectionCode } from '../http/provider-fetch.ts';
 import { DOUBAO_2_VOICES } from './volcengine-speech.ts';
 
@@ -105,7 +106,7 @@ export class SeedAudioSpeechAdapter implements SpeechAdapter {
     });
     const value = response.json<unknown>();
     const url = audioUrlOf(value, config);
-    const bytes = await download(url, request);
+    const bytes = await downloadSpeechAudio(url, request, httpOptions(config, request.http), authOf(config));
     const usage = (value as { usage?: unknown }).usage;
     return { bytes, ...(usage !== undefined ? { usage } : {}) };
   }
@@ -253,33 +254,6 @@ function audioUrlOf(value: unknown, config: AdapterConfig): string {
     throw new ProviderFailure('protocol', PH.missingField({ label: label(), field: 'content.audios[0].url' }).text);
   }
   return first.url;
-}
-
-/** 结果只给下载地址：按同一套请求规矩 GET 回来。与接口同源才带密钥（方舟给的是对象存储的地址，不带）。 */
-async function download(url: string, request: SpeechRequest): Promise<Buffer> {
-  const { config } = request;
-  let target: URL | null = null;
-  try {
-    target = new URL(url);
-  } catch {
-    target = null;
-  }
-  if (!target || (target.protocol !== 'https:' && target.protocol !== 'http:')) {
-    throw new ProviderFailure('protocol', PH.badAudioUrl({ label: label() }).text);
-  }
-  const response = await providerFetch(httpOptions(config, request.http), {
-    method: 'GET',
-    url: target.href,
-    auth: target.origin === new URL(config.baseUrl).origin ? authOf(config) : null,
-    timeoutMs: generationTimeoutMs(request.http),
-    signal: request.signal,
-  });
-  const type = response.contentType?.split(';')[0]!.trim().toLowerCase() ?? '';
-  if (type.startsWith('text/') || type.includes('json') || type.includes('xml')) {
-    throw new ProviderFailure('protocol', PH.audioUrlNotAudio({ label: label(), type }).text);
-  }
-  if (response.bytes.length === 0) throw new ProviderFailure('protocol', PH.emptyAudio({ label: label() }).text);
-  return response.bytes;
 }
 
 function voiceFileOf(value: unknown, config: AdapterConfig): { id: string; status: string; error: string | null } {

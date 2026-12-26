@@ -57,14 +57,14 @@
      base: 'https://api.moonshot.ai/v1', regions: R('https://api.moonshot.ai/v1', 'https://api.moonshot.cn/v1'),
      auth: 'Bearer', site: 'https://platform.moonshot.ai', icon: {mono: true}, balance: true,
      models: {text: [m('kimi-k3', '旗舰'), m('kimi-k2.7-code', '编程'), m('kimi-k2.6', '', {prev: true})]}},
-    {id: 'qwen', name: '阿里云百炼（Qwen）', kind: 'vendor', caps: ['text', 'tts', 'transcribe'], p1: ['tts'], beyond: ['image'],
+    /* 语音合成是 Qwen-Audio 3.1 TTS Plus；模型与音色在 model-cloud-tts.js */
+    {id: 'qwen', name: '阿里云百炼（Qwen）', kind: 'vendor', caps: ['text', 'tts', 'transcribe'], p1: [], beyond: ['image'],
      base: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
      regions: R('https://dashscope-intl.aliyuncs.com/compatible-mode/v1', 'https://dashscope.aliyuncs.com/compatible-mode/v1'),
      auth: 'Bearer', site: 'https://bailian.console.aliyun.com', icon: {mono: false}, balance: false,
      models: {
        text: [m('qwen3.8-max', '旗舰'), m('qwen3.8-flash', '最快'), m('qwen3.7-plus', '均衡')],
        transcribe: [m('qwen-audio-3.0-asr-flash', '多语种'), m('qwen-audio-3.1-asr-flash', '多语种'), m('qwen3-asr-flash', '多语种')],
-       tts: [m('qwen3-tts-flash', '多语种 · 多方言')],
      }},
     {id: 'zhipu', name: '智谱 GLM（Z.ai）', kind: 'vendor', caps: ['text'], p1: [], beyond: ['image'],
      base: 'https://api.z.ai/api/paas/v4', regions: R('https://api.z.ai/api/paas/v4', 'https://open.bigmodel.cn/api/paas/v4'),

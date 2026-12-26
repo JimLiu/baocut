@@ -188,6 +188,7 @@ describe('模型服务（经网关，不需要引擎）', () => {
       ['google', false],
       ['elevenlabs', false],
       ['volcengine-speech', false],
+      ['qwen', false],
       ['volcengine', false],
     ]);
 

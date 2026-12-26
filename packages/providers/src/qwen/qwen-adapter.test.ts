@@ -246,7 +246,7 @@ describe('Qwen ASR protocol selection', () => {
     expect(view.capabilities.transcribe).toMatchObject({ available: true });
     expect(view.capabilities.transcribe!.models).toContainEqual(expect.objectContaining({ modelId: id, wordTimestamps: id.startsWith('qwen-audio-') ? 'native' : 'none' }));
     expect(view.capabilities.generateText).toBeDefined();
-    expect(view.vendor?.planned).not.toContain('transcribe');
+    expect(view.vendor?.planned).toBeUndefined();
     const durationSec = 125;
     const timescale = 48_000;
     const file = path.join(dir, 'long.wav');

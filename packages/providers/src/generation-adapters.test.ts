@@ -1432,6 +1432,7 @@ describe('OnlineProviderSource 的生成能力', () => {
       expect(Object.keys(views.google!.capabilities).sort()).toEqual(['generateImage', 'generateText', 'synthesizeSpeech', 'transcribe']);
       expect(Object.keys(views['volcengine-speech']!.capabilities)).toEqual(['synthesizeSpeech']);
       expect(Object.keys(views.volcengine!.capabilities)).toEqual(['synthesizeSpeech', 'generateText']);
+      expect(Object.keys(views.qwen!.capabilities).sort()).toEqual(['generateText', 'synthesizeSpeech', 'transcribe']);
       // 目录标 P1 的能力只在 `vendor.planned` 里，不报告为能力（AT-34）。
       for (const view of Object.values(views)) {
         for (const planned of view.vendor?.planned ?? []) expect(view.capabilities[planned], `${view.providerId} ${planned}`).toBeUndefined();
@@ -1439,6 +1440,7 @@ describe('OnlineProviderSource 的生成能力', () => {
       expect(views.volcengine!.vendor?.planned).toEqual(['generateImage']);
       expect(views.siliconflow!.vendor).toMatchObject({ kind: 'relay', planned: ['synthesizeSpeech', 'transcribe'] });
       expect(views.openai!.vendor?.planned).toBeUndefined();
+      expect(views.qwen!.vendor?.planned).toBeUndefined();
       expect(views.openai!.vendor?.baseUrl).toBe('https://api.openai.com/v1');
       expect(views.moonshot!.vendor?.regionBaseUrls).toEqual({ global: 'https://api.moonshot.ai/v1', cn: 'https://api.moonshot.cn/v1' });
       expect(Object.keys(views.elevenlabs!.capabilities)).toEqual(['synthesizeSpeech']);
@@ -1449,6 +1451,7 @@ describe('OnlineProviderSource 的生成能力', () => {
       expect(views.google!.capabilities.synthesizeSpeech!.voiceClone).toEqual({ requiresConsentClip: true, sourceSeconds: { min: 10, max: 30 } });
       expect(views.volcengine!.capabilities.synthesizeSpeech!.voiceClone).toEqual({ requiresConsentClip: false, sourceSeconds: { min: 2, max: 30 } });
       expect(views.openai!.capabilities.synthesizeSpeech!.voiceClone).toBeUndefined();
+      expect(views.qwen!.capabilities.synthesizeSpeech!.voiceClone).toBeUndefined();
       expect(views['volcengine-speech']!.capabilities.synthesizeSpeech!.voiceClone).toBeUndefined();
       expect(source.voiceCloner('elevenlabs')!.requiresConsentClip).toBe(false);
       expect(source.voiceCloner('elevenlabs')!.sourceSeconds).toBeUndefined();

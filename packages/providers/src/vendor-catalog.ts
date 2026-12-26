@@ -3,9 +3,9 @@ import { ProvidersConfig as PC } from '@baocut/protocol/messages/providers';
 
 /**
  * 服务商目录里的 OpenAI 兼容文本服务商（架构设计 §6.4 的目录表）：显示名、`kind`、官网、图标、基址（有国际与中国两个基址的
- * 按账号的 `region` 取）与内置模型表。`generateText` 共用兼容适配器；Qwen 另接同步 ASR（`qwen/qwen-adapter.ts`），方舟另接
- * Seed Audio 语音合成与参考音色（`volcengine/seed-audio.ts`）。目录里标 P1 的语音、转写与生图只写进 `vendor.planned`，
- * 界面据此标「尚未接入」，不作为能力报告。
+ * 按账号的 `region` 取）与内置模型表。`generateText` 共用兼容适配器；Qwen 另接同步 ASR（`qwen/qwen-adapter.ts`）
+ * 与 Qwen-Audio 语音合成（`qwen/qwen-audio-speech.ts`），方舟另接 Seed Audio 语音合成与参考音色（`volcengine/seed-audio.ts`）。
+ * 目录里标 P1 的语音、转写与生图只写进 `vendor.planned`，界面据此标「尚未接入」，不作为能力报告。
  *
  * 模型表按各家的官方目录维护，2026-10-16 核对；每家保留少量主力模型，第一个是默认。未逐个核对的限制取保守值：上下文
  * 128K token、单次输出 8192 token；已核对的按模型覆盖。推理强度只声明已核对的档位，适配器按服务商换算；
@@ -92,7 +92,6 @@ export const COMPAT_VENDORS: Record<CompatVendorId, CompatVendor> = {
       regions: GLOBAL_CN,
       website: 'https://bailian.console.aliyun.com',
       icon: 'qwen',
-      planned: ['synthesizeSpeech'],
       // 百炼的模型多、更新快：内置的之外，用户可以手动添加文本与同步 ASR 模型。
       declarable: ['generateText', 'transcribe'],
     },

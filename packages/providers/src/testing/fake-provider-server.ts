@@ -419,6 +419,33 @@ export function fakeArkAudioHandler(key: string, options: { outputOrigin?: strin
 }
 
 /**
+ * 假百炼的语音合成：`POST /api/v1/services/audio/tts/SpeechSynthesizer` 回一个下载地址（缺省指回本服务器的 `/outputs/…`，
+ * GET 它回 `format` 对应的音频）。密钥不是 `key` 时回 401；没有这条路由时回 404。`outputOrigin` 换下载地址的源。
+ */
+export function fakeQwenSpeechHandler(key: string, options: { outputOrigin?: string } = {}): FakeHandler {
+  let count = 0;
+  return (request, server) => {
+    if (request.method === 'GET' && request.path.includes('/outputs/')) return audioReply(request.path.includes('.wav') ? 'wav' : 'mp3');
+    if (request.headers.authorization !== `Bearer ${key}`) {
+      return { status: 401, json: { code: 'InvalidApiKey', message: 'Invalid API-key provided.', request_id: 'req-test' } };
+    }
+    if (request.method !== 'POST' || !request.path.endsWith('/api/v1/services/audio/tts/SpeechSynthesizer')) {
+      return { status: 404, json: { code: 'NotFound', message: 'not found', request_id: 'req-test' } };
+    }
+    const input = (request.json as { input?: { text?: string; format?: string } } | undefined)?.input;
+    const url = `${options.outputOrigin ?? server.origin}/outputs/${++count}.${input?.format ?? 'mp3'}?Signature=signed`;
+    return {
+      status: 200,
+      json: {
+        output: { audio: { data: '', id: `audio_${count}`, expires_at: 1_795_794_025, url }, finish_reason: 'stop' },
+        usage: { characters: input?.text?.length ?? 0 },
+        request_id: 'req-test',
+      },
+    };
+  };
+}
+
+/**
  * 假豆包语音：2.0 的 `POST /tts/unidirectional` 回一串首尾相接的 JSON 包（音频分两片，再加结束包）。`format: 'pcm'` 回
  * `wavFixture()` 去掉 44 字节头的 PCM，`mp3` 回 `mp3Fixture()`；空文本回流里的错误码；密钥不是 `key` 时回网关的 401。
  * 3.0 的 `POST /text-to-speech/{voice}/streaming` 回 JSONL 事件（`ready`、两片 `audio`、`final`）；错误回 `error` 事件：
