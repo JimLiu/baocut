@@ -3,7 +3,9 @@ import { ModelsAudioCppCatalog as M } from '@baocut/protocol/messages/models/aud
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { AUDIO_CPP_REVISION } from './audio-cpp-engine.ts';
-import type { BundleDefinition, MusicBundleProfile, SeparationBundleProfile, SpeechBundleProfile } from './bundle-registry.ts';
+import type { BundleDefinition, MusicBundleProfile, SeparationBundleProfile, SpeechBundleProfile, SpeechEngineModel } from './bundle-registry.ts';
+import { ESPEAK_COMPONENT, ESPEAK_NAME, ESPEAK_RELEASE, espeakAvailable } from './espeak-component.ts';
+import { hostPlatformKey, releaseAsset } from './release-component.ts';
 import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
 import { ACE_MUSIC_V1_FLASH_Q8, YUE2_3B_Q8, YUE2_INSTRUMENTAL_ADAPTER } from './music-bundles.ts';
 import { SPEECH_BUNDLES } from './speech-bundles.ts';
@@ -22,7 +24,8 @@ import type { RepoManifestSpec } from './repo-manifests.ts';
  *   每次分离起一个引擎进程，不经 Model Worker；别的分离族按族写原因；
  * - 识别与其余任务：列出来、写清为什么用不上，不能添加。
  *
- * 一个包加进来是一个模型包，只有一个自己的组件（`tts`、`music` 或 `separator`；YuE2 另带与内置模型包共用的可选纯音乐适配器），装在模型目录的 `audio-cpp-added/<包 ID>/`，从包的上游
+ * 一个包加进来是一个模型包，只有一个自己的组件（`tts`、`music` 或 `separator`；YuE2 另带与内置模型包共用的可选纯音乐适配器，靠
+ * eSpeak NG 读文字的合成模型族另带共用的 `espeak-ng` 组件），装在模型目录的 `audio-cpp-added/<包 ID>/`，从包的上游
  * 仓库下载；包要的同族配件（YuE2 的 VAE、AuK 的 Qwen 与 VAE）一并列进这个组件：引擎只认相对模型根的路径，配件得和主模型在同一个
  * 目录里。
  */
@@ -108,20 +111,41 @@ const SEP_FAMILIES: Readonly<Record<string, Omit<SeparationBundleProfile, 'famil
 const CPU_ONLY_FAMILIES: ReadonlySet<string> = new Set(['chotu_tts']);
 
 /**
- * 靠 eSpeak NG 把文字转成读音的合成模型族。引擎运行时动态加载系统里的 eSpeak NG，应用没有带；macOS 正式版的引擎按现在的签名权限
- * 也加载不了别人签名的库，用户自己装了同样用不上。Piper TTS、sanoTTS、Inflect Micro v2 与 KittenTTS（`kitten_tts`；另一族
- * `kitten_tts2` 不需要）会话一建就要；kale-tts-1 遇到数字或词表外的词才要，ZipVoice 正文或参考录音的原文里有英文字母才要，换一句话
- * 就失败，所以整族不列。依据是上游 0.9.9 的源码，没有用真实权重运行。
+ * 靠 eSpeak NG 把文字转成读音的合成模型族：模型包带 `espeak-ng` 组件（`espeak-component.ts`），没有这个组件的平台归入「暂时用
+ * 不上」。Piper TTS、sanoTTS、Inflect Micro v2 与 KittenTTS（`kitten_tts`；另一族 `kitten_tts2` 不需要）会话一建就要；kale-tts-1
+ * 遇到数字或词表外的词才要，ZipVoice 正文或参考录音的原文里有英文字母才要，换一句话就失败，所以整族都带。
+ *
+ * 值是能新添加的包与它们会念的语言（主语言子标签）、说话人：只列用真实权重念过、再用识别模型核对过文字的（2026-12-26，Apple M4，
+ * 引擎 0.9.9）。上游规格按族列语言与声音，`kitten_tts` 列的是两代模型合在一起的，这里按包写。没列的包不能新添加，也不收自己指定
+ * 的文件；以前加过的照常登记（`packageSpeech`）。
  */
-const ESPEAK_FAMILIES: ReadonlySet<string> = new Set(['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice']);
+const ESPEAK_FAMILIES: Readonly<Record<string, Readonly<Record<string, SpeechScope>>>> = {
+  piper_tts: { piper_lessac_medium_orig: { languages: ['en'] } },
+  sanotts: { sanotts_heart_nano_orig: { languages: ['en'] } },
+  inflect_v2: { inflect_micro_v2_orig: { languages: ['en'] } },
+  kitten_tts: {
+    kitten_tts_mini_0_8_orig: { languages: ['en'], voices: ['Bella', 'Jasper', 'Luna', 'Bruno', 'Rosie', 'Hugo', 'Kiki', 'Leo'] },
+  },
+  kale_tts: { kale_tts_1_nano_f32: { languages: ['en'] } },
+  zipvoice: { zipvoice_distill_q8_0: { languages: ['zh', 'en'] } },
+};
+
+/** 一个合成模型包会念的语言（主语言子标签）与说话人；`voices` 不给时是规格列的全部。 */
+interface SpeechScope {
+  languages: readonly string[];
+  voices?: readonly string[];
+}
+
+/** ZipVoice 的克隆不能没有参考录音的原文（上游 0.9.9 `zipvoice/session.cpp`）。 */
+const TRANSCRIPT_REQUIRED: ReadonlySet<string> = new Set(['zipvoice']);
 
 /**
- * 上游规格列出、BaoCut 里只有一部分能用的合成模型族：留下能用的语言与说话人。Kokoro 的语言由说话人的前缀决定，只有中文（`zf_`、
- * `zm_`）用引擎自带的发音前端；日语要 GGUF 没有带的 UniDic，其余语言要 eSpeak NG（2026-12-26 用 Q8 权重实测中文、英语、法语与日语）。
+ * Kokoro 的说话人各念一种语言，由名字的前缀决定。只有中文用引擎自带的发音前端；其余要 eSpeak NG（可选组件，没装时只有中文）。
+ * 排在前面的是默认：没有 eSpeak NG 也能念的中文。日语（`j`）要 GGUF 没有带的 UniDic，念不了；印地语（`h`）能合成，但没有核对过
+ * 念得对不对。两种都不列（2026-12-26 用 Q8 权重实测）。
  */
-const SPEECH_LIMITS: Readonly<Record<string, { languages: readonly string[]; voices: RegExp }>> = {
-  kokoro_tts: { languages: ['zh'], voices: /^z[fm]_/ },
-};
+const KOKORO_LANGUAGES: Readonly<Record<string, string>> = { z: 'zh', a: 'en', b: 'en', e: 'es', f: 'fr', i: 'it', p: 'pt' };
+const KOKORO_WITHOUT_ESPEAK: readonly string[] = ['zh'];
 
 /** 添加的模型包放在模型目录的这个「所有者」下：`<root>/audio-cpp-added/<名字>/`。 */
 export const ADDED_REPO_OWNER = 'audio-cpp-added';
@@ -131,23 +155,56 @@ const CATALOG_PROVENANCE =
   "Sizes and sha256 come from the download source's LFS records at this revision; non-LFS files were downloaded at this revision and hashed (tools/audio-cpp-catalog.ts)";
 const CUSTOM_PROVENANCE = "Size and sha256 come from the download source's LFS record for this file at this revision, read when the model was added";
 
-const families: readonly AudioCppCatalogFamily[] = AUDIO_CPP_CATALOG_DATA.families.map(limitSpeech);
+const families: readonly AudioCppCatalogFamily[] = AUDIO_CPP_CATALOG_DATA.families;
 const byFamily = new Map(families.map((f) => [f.family, f]));
 
-function limitSpeech(family: AudioCppCatalogFamily): AudioCppCatalogFamily {
-  const limit = SPEECH_LIMITS[family.family];
-  if (!limit) return family;
-  const voices = (family.request.voices ?? []).filter((v) => limit.voices.test(v));
+/** 这个平台上 Kokoro 会念的说话人 → 语言，默认的语言排在前面；别的族给 null。 */
+function kokoroSpeakers(family: AudioCppCatalogFamily, platformKey: string): Record<string, string> | null {
+  if (family.family !== 'kokoro_tts') return null;
+  const languages = [...new Set(Object.values(KOKORO_LANGUAGES))].filter((l) => espeakAvailable(platformKey) || KOKORO_WITHOUT_ESPEAK.includes(l));
+  const voices = family.request.voices ?? [];
+  return Object.fromEntries(languages.flatMap((l) => voices.filter((v) => KOKORO_LANGUAGES[v[0]!] === l).map((v) => [v, l] as const)));
+}
+
+/** 规格按族列语言与声音，有的包只会其中一部分：收窄成这些包合起来会念的。 */
+function narrowed(family: AudioCppCatalogFamily, scope: SpeechScope): AudioCppCatalogFamily {
+  const voices = scope.voices ? [...scope.voices] : (family.request.voices ?? []);
   return {
     ...family,
-    languages: family.languages.filter((l) => limit.languages.includes(l)),
-    traits: { ...family.traits, voices: voices.length },
+    languages: [...scope.languages],
+    traits: { ...family.traits, ...(voices.length > 0 ? { voices: voices.length } : {}) },
     request: { ...family.request, voices },
   };
 }
 
-export function catalogFamily(family: string): AudioCppCatalogFamily | null {
-  return byFamily.get(family) ?? null;
+/** 一个靠 eSpeak NG 的包会念什么；`pkg` 不给时（自己指定的文件，或整族的介绍）按这一族能新添加的包合起来算。 */
+function packageSpeech(family: AudioCppCatalogFamily, pkg?: Pick<AudioCppCatalogPackage, 'id'>): SpeechScope | null {
+  const known = ESPEAK_FAMILIES[family.family];
+  if (!known) return null;
+  if (pkg && known[pkg.id]) return known[pkg.id]!;
+  // 以前加过、现在不能新添加的包：sanoTTS 的语言写在包 ID 里（`sanotts_de_orig`），名字不是语言的都是英语；KittenTTS 2 会念规格列的
+  // 全部；其余各族的几个包语言相同。
+  if (pkg && family.family === 'sanotts') {
+    const code = pkg.id.split('_')[1]!;
+    return { languages: [family.languages.includes(code) ? code : 'en'] };
+  }
+  if (pkg && family.family === 'kitten_tts') return { languages: family.languages };
+  const scopes = Object.values(known);
+  const voices = scopes.flatMap((s) => s.voices ?? []);
+  return { languages: [...new Set(scopes.flatMap((s) => s.languages))], ...(voices.length > 0 ? { voices } : {}) };
+}
+
+/** 模型族（语言与说话人按这个平台上能用的收窄）；目录里没有时 null。 */
+export function catalogFamily(family: string, platformKey: string = hostPlatformKey()): AudioCppCatalogFamily | null {
+  const found = byFamily.get(family);
+  return found ? usableFamily(found, platformKey) : null;
+}
+
+function usableFamily(family: AudioCppCatalogFamily, platformKey: string, pkg?: Pick<AudioCppCatalogPackage, 'id'>): AudioCppCatalogFamily {
+  const speakers = kokoroSpeakers(family, platformKey);
+  if (speakers) return narrowed(family, { languages: [...new Set(Object.values(speakers))], voices: Object.keys(speakers) });
+  const scope = packageSpeech(family, pkg);
+  return scope ? narrowed(family, scope) : family;
 }
 
 /** 包是不是配件。 */
@@ -160,6 +217,12 @@ export function packageFamily(packageId: string): AudioCppCatalogFamily | null {
   return families.find((f) => f.packages.some((p) => p.id === packageId)) ?? null;
 }
 
+/** 包能不能新添加：不是配件；靠 eSpeak NG 的族只有实测过的包（`ESPEAK_FAMILIES`）。族能不能加另看 `idleReason`。 */
+export function packageAddable(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPackage): boolean {
+  const known = ESPEAK_FAMILIES[family.family];
+  return !isPart(family, pkg) && (!known || known[pkg.id] !== undefined);
+}
+
 /** 包要一起下的配件：每种配件取规格里排在前面的那个。 */
 export function partsOf(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPackage): AudioCppCatalogPackage[] {
   if (isPart(family, pkg)) return [];
@@ -168,8 +231,8 @@ export function partsOf(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPacka
     .filter((p): p is AudioCppCatalogPackage => p !== undefined);
 }
 
-/** 模型族在 BaoCut 里能不能加、为什么不能。 */
-export function idleReason(family: AudioCppCatalogFamily): AudioCppIdleReason | null {
+/** 模型族在 BaoCut 里（这个平台上）能不能加、为什么不能。 */
+export function idleReason(family: AudioCppCatalogFamily, platformKey: string = hostPlatformKey()): AudioCppIdleReason | null {
   // 有内置识别模型包的族（Cohere Transcribe 2）：在本地语音识别里直接下载，别的精度不单独添加。
   if (family.group === 'asr') return family.packages.some((p) => BUILTIN_PACKAGES[p.id]) ? 'recognize-builtin' : 'recognize';
   if (family.group === 'sep') {
@@ -183,17 +246,17 @@ export function idleReason(family: AudioCppCatalogFamily): AudioCppIdleReason | 
   if (family.group === 'other') return 'other';
   if (family.group === 'music') return MUSIC_FAMILIES.has(family.family) ? null : 'music-request';
   if (CPU_ONLY_FAMILIES.has(family.family)) return 'engine-cpu';
-  if (ESPEAK_FAMILIES.has(family.family)) return 'engine-espeak';
+  if (ESPEAK_FAMILIES[family.family] && !espeakAvailable(platformKey)) return 'engine-espeak';
   // 合成走引擎的 `tts` 路由；只在别的路由上服务的（MOSS VoiceGen 只有 `vdes`）暂时接不上。
   return family.engine.tasks.includes('tts') && family.engine.endpoints.includes('/v1/audio/speech') ? null : 'engine-route';
 }
 
 /**
- * 这一族能不能登记成模型包：能加的，以及加过以后才归入「要 eSpeak NG」的（条目要照常列出、能删除）。能不能新添加看 `idleReason`，
- * 由 `AddedModels.add` 把关。
+ * 这一族能不能登记成模型包：能加的，以及加过以后才归入「要 eSpeak NG」的（条目要照常列出、能删除）。能不能新添加看 `idleReason` 与
+ * `packageAddable`，由 `AddedModels.add` 把关。
  */
-function registrable(family: AudioCppCatalogFamily): boolean {
-  const idle = idleReason(family);
+function registrable(family: AudioCppCatalogFamily, platformKey: string): boolean {
+  const idle = idleReason(family, platformKey);
   return idle === null || idle === 'engine-espeak';
 }
 
@@ -247,25 +310,26 @@ export function customLicense(): ModelLicense {
 
 /**
  * 添加对话框用的目录（`models.addable`）：每一族的分组、为什么用不上、特点、许可与能加的包。`present` 是模型列表里已有的模型包
- * （内置的与加过的），包据此标「已内置」「已添加」。
+ * （内置的与加过的），包据此标「已内置」「已添加」。`parts` 与 `bytes` 含一起下的配件与必需的 eSpeak NG（可能已经装过，照样计入）。
  */
-export function addableFamilies(present: ReadonlySet<string>): AudioCppAddableFamily[] {
-  return families.map((family) => {
-    const idle = idleReason(family);
+export function addableFamilies(present: ReadonlySet<string>, platformKey: string = hostPlatformKey()): AudioCppAddableFamily[] {
+  return families.map((listed) => {
+    const idle = idleReason(listed, platformKey);
+    const family = idle === null ? usableFamily(listed, platformKey) : listed;
+    const addable = family.packages.filter((p) => packageAddable(family, p));
+    const espeak = ESPEAK_FAMILIES[family.family] ? releaseAsset(ESPEAK_RELEASE, platformKey) : null;
     const packages: AudioCppAddablePackage[] =
       idle === null
-        ? family.packages
-            .filter((p) => !isPart(family, p))
-            .map((p) => {
+        ? addable.map((p) => {
               const builtin = BUILTIN_PACKAGES[p.id] ?? null;
               const bundleId = builtin ?? catalogBundleId(p.id);
               return {
                 id: p.id,
                 name: p.name,
                 precision: p.precision,
-                bytes: packageFiles(family, p).reduce((sum, f) => sum + f.size, 0),
-                parts: partsOf(family, p).map((part) => part.name),
-                ...(p.default ? { default: true } : {}),
+                bytes: packageFiles(family, p).reduce((sum, f) => sum + f.size, 0) + (espeak?.size ?? 0),
+                parts: [...partsOf(family, p).map((part) => part.name), ...(espeak ? [ESPEAK_NAME] : [])],
+                ...(p.default || !addable.some((a) => a.default) ? { default: true } : {}),
                 bundleId,
                 state: builtin ? 'builtin' : present.has(bundleId) ? 'added' : null,
               };
@@ -294,11 +358,12 @@ export interface AddedBundle {
 }
 
 /** 目录里的一个包 → 模型包。不认识的包、配件、内置的包、不能登记的族（`registrable`）返回 null。 */
-export function catalogBundle(packageId: string): AddedBundle | null {
-  for (const family of families) {
-    const pkg = family.packages.find((p) => p.id === packageId);
+export function catalogBundle(packageId: string, platformKey: string = hostPlatformKey()): AddedBundle | null {
+  for (const listed of families) {
+    const pkg = listed.packages.find((p) => p.id === packageId);
     if (!pkg) continue;
-    if (isPart(family, pkg) || BUILTIN_PACKAGES[pkg.id] || !registrable(family)) return null;
+    if (isPart(listed, pkg) || BUILTIN_PACKAGES[pkg.id] || !registrable(listed, platformKey)) return null;
+    const family = usableFamily(listed, platformKey, pkg);
     const files = packageFiles(family, pkg);
     const repo = `${ADDED_REPO_OWNER}/${pkg.id}`;
     const manifest: RepoManifestSpec = {
@@ -342,7 +407,7 @@ export function catalogBundle(packageId: string): AddedBundle | null {
     const file = files.length === 1 ? files[0]!.path : pkg.root;
     const sibling = family.packages.find((p) => p.root === pkg.root && builtinSpeech(p.id) !== null);
     return {
-      definition: speechDefinition(catalogBundleId(pkg.id), label, license, family, source, file, manifest.estimatedBytes, sibling?.id ?? null),
+      definition: speechDefinition(catalogBundleId(pkg.id), label, license, family, source, file, manifest.estimatedBytes, sibling?.id ?? null, platformKey),
       manifest,
       info,
     };
@@ -383,10 +448,11 @@ function customDefinition(
   file: string,
   bytes: number,
   variant: string | null,
+  platformKey: string,
 ): BundleDefinition {
   return family.group === 'sep'
     ? separateDefinition(bundleId, label, customLicense(), family, source, file)
-    : speechDefinition(bundleId, label, customLicense(), family, source, file, bytes, variant);
+    : speechDefinition(bundleId, label, customLicense(), family, source, file, bytes, variant, platformKey);
 }
 
 function speechDefinition(
@@ -398,17 +464,26 @@ function speechDefinition(
   file: string,
   bytes: number,
   variant: string | null,
+  platformKey: string,
 ): BundleDefinition {
+  const speech = (variant !== null ? variantProfile(variant, family, file, bytes) : null) ?? genericSpeechProfile(family, file, bytes);
+  const espeak = espeakAvailable(platformKey) ? espeakUse(family) : null;
   return {
     bundleId,
     capability: 'synthesize',
     backend: 'audio-cpp',
     device: 'auto',
-    components: { tts: source },
+    components: { tts: source, ...(espeak ? { 'espeak-ng': espeak === 'env' ? { ...ESPEAK_COMPONENT, optional: true } : ESPEAK_COMPONENT } : {}) },
     label,
     license,
-    speech: (variant !== null ? variantProfile(variant, family, file, bytes) : null) ?? genericSpeechProfile(family, file, bytes),
+    speech: espeak ? { ...speech, engine: { ...speech.engine, espeak } } : speech,
   };
+}
+
+/** 这一族用不用 eSpeak NG、位置怎么告诉引擎（`SpeechEngineModel.espeak`）：Kokoro 只认环境变量，中文不用它，所以是可选组件。 */
+function espeakUse(family: AudioCppCatalogFamily): SpeechEngineModel['espeak'] | null {
+  if (family.family === 'kokoro_tts') return 'env';
+  return ESPEAK_FAMILIES[family.family] ? 'session' : null;
 }
 
 /** 内置合成模型包的特性，按上游包 ID；不是内置的给 null。 */
@@ -501,13 +576,16 @@ export function genericSpeechProfile(family: AudioCppCatalogFamily, file: string
     speakers.length > 0 ? 'model' : clone ? 'builtin-reference' : describe ? 'builtin-description' : 'model';
   const instructionsAs = family.engine.instructions === 'text_prefix' ? 'prefix' : family.engine.instructions === 'openai_instruct' && options.has('instruct') ? 'option' : null;
   const speed = family.request.speed;
+  const kokoro = family.family === 'kokoro_tts';
   return {
     family: family.family,
     engine: {
       family: family.family,
       task: 'tts',
       file,
-      ...(options.has('language') && codes.length ? { languages: codes } : {}),
+      // 靠 eSpeak NG 的族不给 `language`：Kokoro 按说话人定语言，给的不一致会被拒绝；ZipVoice 把它当成念英文用的 eSpeak 声音，给
+      // `zh` 时英文词会用中文的读法；其余的包只会一种语言。
+      ...(options.has('language') && codes.length && espeakUse(family) === null ? { languages: codes } : {}),
       options: [...options],
       ...(instructionsAs === 'prefix' ? { instructionsAs } : {}),
     },
@@ -515,7 +593,17 @@ export function genericSpeechProfile(family: AudioCppCatalogFamily, file: string
     voiceModes: ['preset', ...(clone ? (['clone'] as const) : []), ...(describe ? (['describe'] as const) : [])],
     presets,
     ...(presets === 'model' ? { speakers: speakers.length > 0 ? [...speakers] : ['default'] } : {}),
-    reference: clone ? { recommendedSeconds: REFERENCE_SECONDS, withTranscriptSeconds: null, acceptsTranscript: options.has('reference_text') } : null,
+    ...(kokoro
+      ? { speakerLanguages: Object.fromEntries(speakers.map((v) => [v, KOKORO_LANGUAGES[v[0]!]!])), languagesWithoutEspeak: KOKORO_WITHOUT_ESPEAK }
+      : {}),
+    reference: clone
+      ? {
+          recommendedSeconds: REFERENCE_SECONDS,
+          withTranscriptSeconds: null,
+          acceptsTranscript: options.has('reference_text'),
+          ...(TRANSCRIPT_REQUIRED.has(family.family) ? { requiresTranscript: true } : {}),
+        }
+      : null,
     voiceDescription: describe ? { kind: 'free' } : null,
     // 按描述造声也用 `instruct`：两样都有时风格说明让给描述。
     instructions: instructionsAs !== null && !describe ? 'style' : null,
@@ -549,10 +637,11 @@ function musicProfile(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPackage
 }
 
 /**
- * 自己指定的文件能按哪些族跑：能添加的合成与分离模型族（一个 GGUF 文件就是整套权重；音乐只接受目录中已核对过的包）。
+ * 自己指定的文件能按哪些族跑：能添加的合成与分离模型族（一个 GGUF 文件就是整套权重；音乐只接受目录中已核对过的包，靠 eSpeak NG 的
+ * 合成模型族也只收实测过的包）。
  */
-export function customFamilies(): AudioCppCatalogFamily[] {
-  return families.filter((f) => takesOwnFile(f) && idleReason(f) === null);
+export function customFamilies(platformKey: string = hostPlatformKey()): AudioCppCatalogFamily[] {
+  return families.filter((f) => takesOwnFile(f) && !ESPEAK_FAMILIES[f.family] && idleReason(f, platformKey) === null).map((f) => usableFamily(f, platformKey));
 }
 
 function takesOwnFile(family: AudioCppCatalogFamily): boolean {
@@ -577,9 +666,9 @@ export function customBundleId(key: string): string {
   return `custom-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 12)}@audio-cpp`;
 }
 
-export function repoFileBundle(entry: RepoFileEntry, bundleId: string): AddedBundle | null {
-  const family = catalogFamily(entry.family);
-  if (!family || !takesOwnFile(family) || !registrable(family)) return null;
+export function repoFileBundle(entry: RepoFileEntry, bundleId: string, platformKey: string = hostPlatformKey()): AddedBundle | null {
+  const family = catalogFamily(entry.family, platformKey);
+  if (!family || !takesOwnFile(family) || !registrable(family, platformKey)) return null;
   const repo = `${ADDED_REPO_OWNER}/${bundleId.replace(/@.*$/, '')}`;
   const manifest: RepoManifestSpec = {
     repo,
@@ -591,7 +680,7 @@ export function repoFileBundle(entry: RepoFileEntry, bundleId: string): AddedBun
   };
   const source = { family: 'audio-cpp-gguf' as const, repo, revision: entry.revision };
   return {
-    definition: customDefinition(bundleId, entry.label, family, source, entry.path, entry.size, repoFileVariant(entry)),
+    definition: customDefinition(bundleId, entry.label, family, source, entry.path, entry.size, repoFileVariant(entry), platformKey),
     manifest,
     info: { kind: 'repo-file', family: family.family, familyName: family.name, source: `${entry.repo}/${entry.path}` },
   };
@@ -622,9 +711,9 @@ export interface LocalFileEntry {
   variant?: string;
 }
 
-export function localFileBundle(entry: LocalFileEntry, bundleId: string): AddedBundle | null {
-  const family = catalogFamily(entry.family);
-  if (!family || !takesOwnFile(family) || !registrable(family)) return null;
+export function localFileBundle(entry: LocalFileEntry, bundleId: string, platformKey: string = hostPlatformKey()): AddedBundle | null {
+  const family = catalogFamily(entry.family, platformKey);
+  if (!family || !takesOwnFile(family) || !registrable(family, platformKey)) return null;
   const source = {
     family: 'audio-cpp-gguf' as const,
     repo: `${ADDED_REPO_OWNER}/${bundleId.replace(/@.*$/, '')}`,
@@ -632,7 +721,7 @@ export function localFileBundle(entry: LocalFileEntry, bundleId: string): AddedB
     local: { path: entry.path, size: entry.size },
   };
   return {
-    definition: customDefinition(bundleId, entry.label, family, source, path.basename(entry.path), entry.size, entry.variant ?? null),
+    definition: customDefinition(bundleId, entry.label, family, source, path.basename(entry.path), entry.size, entry.variant ?? null, platformKey),
     manifest: null,
     info: { kind: 'local-file', family: family.family, familyName: family.name, source: entry.path },
   };

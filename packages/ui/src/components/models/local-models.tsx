@@ -618,7 +618,7 @@ function useClaimAudition(enabled: boolean, speech: ReadonlyMap<string, SpeechMo
     if (!model) return;
     const quick = useTtsQuick.getState();
     const draft = quick.drafts[claim.bundleId] ?? { pick: quickDefaults(model), run: null, last: null };
-    quick.setDraft(claim.bundleId, { ...draft, pick: chooseVoice(draft.pick, claim.voice) });
+    quick.setDraft(claim.bundleId, { ...draft, pick: chooseVoice(model, draft.pick, claim.voice) });
     quick.setOpen(claim.bundleId, true);
     claim.done();
     requestAnimationFrame(() =>

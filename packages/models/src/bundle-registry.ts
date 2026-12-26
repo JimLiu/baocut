@@ -338,6 +338,10 @@ export interface SpeechBundleProfile {
   presets: 'model' | 'builtin-reference' | 'builtin-description' | 'none';
   /** `presets: 'model'` 时模型自带的说话人。 */
   speakers?: string[];
+  /** 说话人各自只会念的语言（BCP 47 主语言子标签）；不给时说话人不限语言。 */
+  speakerLanguages?: Readonly<Record<string, string>>;
+  /** 可选的 `espeak-ng` 组件没装时还能念的语言：别的语言和念它们的说话人这时不列。不给时不受这个组件影响。 */
+  languagesWithoutEspeak?: readonly string[];
   reference: { recommendedSeconds: [number, number]; withTranscriptSeconds: [number, number] | null; acceptsTranscript: boolean; requiresTranscript?: boolean } | null;
   voiceDescription: SpeechVoiceDescription | null;
   instructions: 'style' | null;

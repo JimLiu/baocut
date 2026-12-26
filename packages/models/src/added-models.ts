@@ -14,6 +14,7 @@ import {
   idleReason,
   localFileBundle,
   localVariant,
+  packageAddable,
   packageFamily,
   repoFileBundle,
   type AddedBundle,
@@ -82,7 +83,7 @@ export class AddedModels {
       }
     }
     for (const entry of this.#entries) {
-      const bundle = bundleOf(entry);
+      const bundle = this.#bundleOf(entry);
       if (bundle && !this.#catalog.definition(bundle.definition.bundleId)) this.#catalog.register(bundle);
     }
   }
@@ -90,15 +91,17 @@ export class AddedModels {
   /** 添加对话框的目录：每一族与它的包（标出内置与已添加），以及自己指定文件时能选的族。 */
   addable(): { engine: string; families: AudioCppAddableFamily[]; custom: string[] } {
     const present = new Set(this.#catalog.definitions().map((d) => d.bundleId));
-    return { engine: AUDIO_CPP_CATALOG_ENGINE, families: addableFamilies(present), custom: customFamilies().map((f) => f.family) };
+    const platformKey = this.#catalog.platformKey;
+    return { engine: AUDIO_CPP_CATALOG_ENGINE, families: addableFamilies(present, platformKey), custom: customFamilies(platformKey).map((f) => f.family) };
   }
 
   /** 加一个模型包（不下载）。已经加过的返回原来的。 */
   async add(params: ModelAddParams): Promise<string> {
     if (params.source === 'catalog') return this.#addCatalog(params.packageId);
-    const family = catalogFamily(params.family);
-    if (!family || !customFamilies().includes(family)) {
-      if (family && idleReason(family) !== null) throw refused(M.idleFamily({ family: family.name }));
+    const platformKey = this.#catalog.platformKey;
+    const family = catalogFamily(params.family, platformKey);
+    if (!family || !customFamilies(platformKey).some((f) => f.family === family.family)) {
+      if (family && idleReason(family, platformKey) !== null) throw refused(M.idleFamily({ family: family.name }));
       throw refused(M.noCustomFamily({ family: family?.name ?? params.family }));
     }
     return params.source === 'repo-file' ? this.#addRepoFile(family.family, params.address, params.label) : this.#addLocalFile(family.family, params.path, params.label);
@@ -125,10 +128,12 @@ export class AddedModels {
 
   async #addCatalog(packageId: string): Promise<string> {
     if (BUILTIN_PACKAGES[packageId]) throw refused(M.builtinPackage({ id: BUILTIN_PACKAGES[packageId]! }));
-    // 先看族：加过以后才归入「暂时用不上」的族，已有的条目照常登记（`bundleOf`），但不能再加。
+    // 先看族：加过以后才归入「暂时用不上」的族，已有的条目照常登记（`#bundleOf`），但不能再加；对话框没有列出的包同样不能加。
+    const platformKey = this.#catalog.platformKey;
     const family = packageFamily(packageId);
-    if (family && idleReason(family) !== null) throw refused(M.idleFamily({ family: family.name }));
-    const bundle = catalogBundle(packageId);
+    if (family && idleReason(family, platformKey) !== null) throw refused(M.idleFamily({ family: family.name }));
+    const listed = family?.packages.some((p) => p.id === packageId && packageAddable(family, p)) ?? false;
+    const bundle = listed ? catalogBundle(packageId, platformKey) : null;
     if (!bundle) throw refused(M.unknownPackage({ id: packageId }));
     return this.#commit({ kind: 'catalog', packageId, addedAt: this.#now() }, bundle);
   }
@@ -164,7 +169,7 @@ export class AddedModels {
       label: label?.trim() || baseName(parsed.path),
       addedAt: this.#now(),
     };
-    return this.#commit(entry, bundleOf(entry)!);
+    return this.#commit(entry, this.#bundleOf(entry)!);
   }
 
   async #addLocalFile(family: string, file: string, label: string | undefined): Promise<string> {
@@ -205,7 +210,11 @@ export class AddedModels {
       addedAt: this.#now(),
       ...(variant ? { variant } : {}),
     };
-    return this.#commit(entry, bundleOf(entry)!);
+    return this.#commit(entry, this.#bundleOf(entry)!);
+  }
+
+  #bundleOf(entry: Entry): AddedBundle | null {
+    return bundleOf(entry, this.#catalog.platformKey);
   }
 
   /** 记下并登记；已经登记过的（同一个包或文件）返回原来的，原地引用的文件大小变了时按新的大小重新登记。 */
@@ -274,14 +283,15 @@ function bundleIdOf(entry: Entry): string {
   return entry.kind === 'catalog' ? (catalogBundle(entry.packageId)?.definition.bundleId ?? entry.packageId) : entry.bundleId;
 }
 
-function bundleOf(entry: Entry): AddedBundle | null {
-  if (entry.kind === 'catalog') return catalogBundle(entry.packageId);
+function bundleOf(entry: Entry, platformKey: string): AddedBundle | null {
+  if (entry.kind === 'catalog') return catalogBundle(entry.packageId, platformKey);
   if (entry.kind === 'repo-file') {
-    return repoFileBundle({ family: entry.family, repo: entry.repo, revision: entry.revision, path: entry.path, size: entry.size, sha256: entry.sha256, label: entry.label }, entry.bundleId);
+    return repoFileBundle({ family: entry.family, repo: entry.repo, revision: entry.revision, path: entry.path, size: entry.size, sha256: entry.sha256, label: entry.label }, entry.bundleId, platformKey);
   }
   return localFileBundle(
     { family: entry.family, path: entry.path, size: entry.size, label: entry.label, ...(entry.variant ? { variant: entry.variant } : {}) },
     entry.bundleId,
+    platformKey,
   );
 }
 

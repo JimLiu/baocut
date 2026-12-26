@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FrozenSpeechReference, ModelBundleStatus, SynthesizeSpeechRequest } from '@baocut/protocol';
 import { ModelsLocalSpeech as M } from '@baocut/protocol/messages/models/local-speech.ts';
+import { catalogBundle } from './audio-cpp-catalog.ts';
 import { speechParameters } from './generation-options.ts';
 import {
   audioCppSpeechRequestOf,
@@ -51,6 +52,12 @@ const VOX = local('voxcpm2@audio-cpp-q8');
 const OMNI = local('omnivoice@audio-cpp-q8');
 const FISH = local('fish-s2-pro@audio-cpp-q8');
 
+const KOKORO_DEF = catalogBundle('kokoro_82m_q8_0', 'darwin-arm64')!.definition;
+/** Kokoro 的模型信息；`espeak` 是可选的 eSpeak NG 组件的状态。 */
+const kokoroInfo = (espeak: 'installed' | 'missing', usable = true) =>
+  localSpeechModelInfo(KOKORO_DEF, { components: [{ component: 'tts', state: 'installed' }, { component: 'espeak-ng', state: espeak }] } as unknown as ModelBundleStatus, usable);
+const kokoro = (espeak: 'installed' | 'missing'): ModelChoice<'synthesizeSpeech'> => ({ ...BASE, modelId: KOKORO_DEF.bundleId, model: kokoroInfo(espeak) });
+
 const invalid = (details?: Record<string, unknown>) =>
   expect.objectContaining({ code: 'invalid-request', ...(details ? { details: expect.objectContaining(details) } : {}) });
 
@@ -73,6 +80,17 @@ describe('localSpeechModelInfo', () => {
     expect(notes('voxcpm2@audio-cpp-q8', 'cpu')).toContain('CPU');
     for (const backend of ['metal', 'cuda', 'vulkan', null]) expect(notes('omnivoice@audio-cpp-q8', backend), String(backend)).toBeUndefined();
   });
+
+  it('Kokoro：装了 eSpeak NG 列全部语言；模型能用、只缺它时只列中文；整个没装时照装好以后的样子列', () => {
+    const full = kokoroInfo('installed');
+    expect(full.languages).toEqual(['zh', 'en', 'es', 'fr', 'it', 'pt']);
+    expect(full.voices).toContainEqual({ voiceId: 'af_heart', label: 'af_heart', source: 'model', language: 'en' });
+    expect(full.defaultVoice).toBe('zf_xiaobei');
+    const only = kokoroInfo('missing');
+    expect(only.languages).toEqual(['zh']);
+    expect(new Set(only.voices.map((v) => v.language))).toEqual(new Set(['zh']));
+    expect(kokoroInfo('missing', false).voices).toEqual(full.voices);
+  });
 });
 
 describe('planLocalVoice', () => {
@@ -83,6 +101,24 @@ describe('planLocalVoice', () => {
     expect(plan(CUSTOM, {})).toEqual({ mode: 'preset', voice: 'Vivian', builtin: null });
     expect(plan(CUSTOM, { voice: 'Ryan' })).toEqual({ mode: 'preset', voice: 'Ryan', builtin: null });
     expect(plan(BASE, { voice: 'en-male' })).toMatchObject({ mode: 'preset', voice: 'en-male', builtin: { id: 'en-male' } });
+  });
+
+  it('说话人各念一种语言（Kokoro）：不指定声音时按请求的语言挑，没给语言时按文字的书写系统；指定的照用', () => {
+    const voice = (request: Partial<SynthesizeSpeechRequest>, espeak: 'installed' | 'missing' = 'installed') => {
+      const picked = plan(kokoro(espeak), request);
+      return picked.mode === 'preset' ? picked.voice : null;
+    };
+    const english = voice({ language: 'en-US', text: 'Hello' });
+    expect(KOKORO_DEF.speech!.speakerLanguages![english!]).toBe('en');
+    expect(voice({ language: 'fr', text: 'Bonjour' })).toBe('ff_siwis');
+    expect(voice({ language: 'zh-Hant', text: 'Hello' })).toBe('zf_xiaobei');
+    expect(voice({ text: 'Hello there.' })).toBe(english);
+    expect(voice({ text: '用 BaoCut 剪视频' })).toBe('zf_xiaobei');
+    expect(voice({ text: '2026' })).toBe('zf_xiaobei');
+    expect(voice({ language: 'en', voice: 'zm_yunxi' })).toBe('zm_yunxi');
+    // 没装 eSpeak NG：只有中文说话人，指定别的语言的说话人按「没有这个音色」拒绝。
+    expect(voice({ text: 'Hello there.' }, 'missing')).toBe('zf_xiaobei');
+    expect(() => plan(kokoro('missing'), { voice: 'af_heart' })).toThrow(invalid());
   });
 
   it('克隆：文件或音色库条目；原文只给读原文的模型', () => {

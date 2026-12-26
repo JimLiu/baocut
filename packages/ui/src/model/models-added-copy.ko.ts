@@ -86,7 +86,7 @@ export const ko: ModelsAddedMessages = {
     'music-request': '이 음악 모델은 YuE2와 다른 요청을 받기 때문에 BaoCut이 아직 지원하지 않아요',
     'engine-route': '엔진은 BaoCut이 아직 사용하지 않는 작업에서만 이 모델을 제공해요',
     'engine-cpu': 'CPU에서만 실행되고 eSpeak NG를 따로 설치해야 해요. BaoCut은 아직 지원하지 않아요',
-    'engine-espeak': '글자를 발음으로 바꾸려면 eSpeak NG가 필요해요. BaoCut은 아직 지원하지 않아요',
+    'engine-espeak': '글자를 발음으로 바꾸려면 eSpeak NG가 필요해요. BaoCut에는 아직 이 플랫폼용이 없어요',
   },
   sepTraits: {
     htdemucs: '보컬 / 배경 분리 · 단일 모델로, 내장 HTDemucs-FT보다 작아요',

@@ -322,7 +322,7 @@ export function voiceChoices(options: {
     list.push({
       key: `preset:${v.voiceId}`,
       label: v.label,
-      description: M.presetVoice,
+      description: v.source === 'model' && v.language ? `${M.presetVoice} · ${langName(v.language)}` : M.presetVoice,
       voice: v.voiceId,
       ...(providerId ? { providerId } : {}),
       disabled: null,

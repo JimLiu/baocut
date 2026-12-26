@@ -9,16 +9,23 @@ import {
   idleReason,
   localFileBundle,
   localVariant,
+  packageAddable,
   packageFamily,
   partsOf,
   repoFileBundle,
 } from './audio-cpp-catalog.ts';
 import { BUNDLES } from './bundle-registry.ts';
+import { ESPEAK_COMPONENT, ESPEAK_NAME, ESPEAK_RELEASE } from './espeak-component.ts';
 import { repoManifestFor } from './repo-manifests.ts';
 import type { SpeechParameters } from './generation-options.ts';
 import { audioCppSpeechRequestOf } from './local-speech.ts';
 
-const families = addableFamilies(new Set());
+// 有 eSpeak NG 包的平台与没有的平台各看一遍；其余的断言不分平台，用前者。
+const MAC = 'darwin-arm64';
+const OTHER = 'win32-x64';
+const ESPEAK_ONLY = ['inflect_v2', 'kale_tts', 'kitten_tts', 'piper_tts', 'sanotts', 'zipvoice'];
+
+const families = addableFamilies(new Set(), MAC);
 const addable = families.flatMap((f) => f.packages.filter((p) => p.state === null).map((p) => ({ family: f, pkg: p })));
 
 describe('audio.cpp 模型目录', () => {
@@ -28,7 +35,6 @@ describe('audio.cpp 模型目录', () => {
     const reasons = new Set(families.filter((f) => f.group === 'idle').map((f) => f.idle));
     expect([...reasons].sort()).toEqual([
       'engine-cpu',
-      'engine-espeak',
       'engine-route',
       'music-request',
       'other',
@@ -53,16 +59,6 @@ describe('audio.cpp 模型目录', () => {
     // 引擎只肯用 CPU 跑它，合成服务按 GPU 后端起。
     expect(idleReason(catalogFamily('chotu_tts')!)).toBe('engine-cpu');
     expect(catalogBundle('chotu_tts_v0_3_f32')).toBeNull();
-    // 靠 eSpeak NG 把文字转成读音的族，应用没有带它；`kitten_tts2` 是另一族，不需要。
-    expect(families.filter((f) => f.idle === 'engine-espeak').map((f) => f.family).sort()).toEqual([
-      'inflect_v2',
-      'kale_tts',
-      'kitten_tts',
-      'piper_tts',
-      'sanotts',
-      'zipvoice',
-    ]);
-    expect(idleReason(catalogFamily('kitten_tts2')!)).toBeNull();
     expect(families.filter((f) => f.group === 'idle').every((f) => f.packages.length === 0)).toBe(true);
     expect(families.filter((f) => f.group === 'tts').length).toBeGreaterThan(40);
   });
@@ -99,13 +95,14 @@ describe('audio.cpp 模型目录', () => {
     const builtin = new Set(BUNDLES.map((b) => b.bundleId));
     const seen = new Set<string>();
     for (const { pkg } of addable) {
-      const bundle = catalogBundle(pkg.id)!;
+      const bundle = catalogBundle(pkg.id, MAC)!;
       expect(bundle, pkg.id).not.toBeNull();
       const id = bundle.definition.bundleId;
       expect(id).toBe(pkg.bundleId);
       expect(builtin.has(id) || seen.has(id), id).toBe(false);
       seen.add(id);
-      expect(bundle.manifest!.estimatedBytes).toBe(pkg.bytes);
+      const espeak = pkg.parts.includes(ESPEAK_NAME) ? ESPEAK_RELEASE.assets[MAC]!.size : 0;
+      expect(bundle.manifest!.estimatedBytes + espeak).toBe(pkg.bytes);
       expect(bundle.manifest!.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256 ?? '') && (f.size ?? 0) > 0)).toBe(true);
       expect(bundle.info).toMatchObject({ kind: 'catalog', source: pkg.id });
       expect(bundle.definition.backend).toBe('audio-cpp');
@@ -180,23 +177,84 @@ describe('audio.cpp 模型目录', () => {
     }
   });
 
-  it('Kokoro 只列中文与中文说话人：别的语言要 eSpeak NG 或 GGUF 没带的 UniDic', () => {
-    const shown = families.find((f) => f.family === 'kokoro_tts')!;
+  it('没有 eSpeak NG 包的平台：Kokoro 只列中文与中文说话人，不带组件', () => {
+    const shown = addableFamilies(new Set(), OTHER).find((f) => f.family === 'kokoro_tts')!;
     expect(shown).toMatchObject({ group: 'tts', languages: ['zh'], traits: { voices: 8 } });
-    const { definition } = catalogBundle('kokoro_82m_q8_0')!;
-    expect(definition.speech).toMatchObject({ languages: ['zh'], presets: 'model', engine: { languages: ['zh'] } });
+    const { definition } = catalogBundle('kokoro_82m_q8_0', OTHER)!;
+    expect(definition.speech).toMatchObject({ languages: ['zh'], presets: 'model' });
+    expect(definition.speech!.engine.espeak).toBeUndefined();
+    expect(Object.keys(definition.components)).toEqual(['tts']);
     expect(definition.speech!.speakers).toEqual(['zf_xiaobei', 'zf_xiaoni', 'zf_xiaoxiao', 'zf_xiaoyi', 'zm_yunjian', 'zm_yunxi', 'zm_yunxia', 'zm_yunyang']);
-    const own = localFileBundle({ family: 'kokoro_tts', path: '/a/k.gguf', size: 9, label: 'k' }, 'custom-7@audio-cpp')!;
+    const own = localFileBundle({ family: 'kokoro_tts', path: '/a/k.gguf', size: 9, label: 'k' }, 'custom-7@audio-cpp', OTHER)!;
     expect(own.definition.speech!.speakers).toHaveLength(8);
   });
 
-  it('要 eSpeak NG 的族不能新加，但加过的条目照样能登记', () => {
-    for (const family of ['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice']) {
-      const [pkg] = catalogFamily(family)!.packages;
-      expect(catalogBundle(pkg!.id)?.info, family).toMatchObject({ kind: 'catalog', family });
-      expect(localFileBundle({ family, path: '/a/v.gguf', size: 9, label: 'v' }, 'custom-8@audio-cpp')?.info, family).toMatchObject({ family });
-      expect(customFamilies().map((f) => f.family)).not.toContain(family);
+  it('有 eSpeak NG 包的平台：Kokoro 多出实测过的语言，说话人各念一种，中文排第一；组件可选、经环境变量给', () => {
+    const shown = families.find((f) => f.family === 'kokoro_tts')!;
+    expect(shown).toMatchObject({ group: 'tts', languages: ['zh', 'en', 'es', 'fr', 'it', 'pt'], traits: { voices: 45 } });
+    const { definition } = catalogBundle('kokoro_82m_q8_0', MAC)!;
+    const speech = definition.speech!;
+    expect(speech).toMatchObject({ languages: ['zh', 'en', 'es', 'fr', 'it', 'pt'], languagesWithoutEspeak: ['zh'], engine: { espeak: 'env' } });
+    // 按说话人定语言，不发 `language`：不一致时引擎会拒绝。
+    expect(speech.engine.languages).toBeUndefined();
+    expect(speech.speakers![0]).toBe('zf_xiaobei');
+    expect(speech.speakerLanguages).toMatchObject({ zf_xiaobei: 'zh', af_heart: 'en', bm_george: 'en', ef_dora: 'es', ff_siwis: 'fr', if_sara: 'it', pf_dora: 'pt' });
+    expect(Object.keys(speech.speakerLanguages!)).toEqual(speech.speakers);
+    // 日语要 GGUF 没带的 UniDic；印地语没有核对过。
+    expect(speech.speakers!.filter((v) => /^[jh]/.test(v))).toEqual([]);
+    expect(definition.components['espeak-ng']).toMatchObject({ family: 'espeak-ng', optional: true });
+    // 可选的组件不算进大小：没有它也能用。
+    expect(shown.packages.find((p) => p.id === 'kokoro_82m_q8_0')!.parts).toEqual([]);
+  });
+
+  it('要 eSpeak NG 的族：有它的包时能加实测过的包，组件是必需的；没有时整族用不上', () => {
+    const packages = (platformKey: string) =>
+      Object.fromEntries(
+        addableFamilies(new Set(), platformKey)
+          .filter((f) => ESPEAK_ONLY.includes(f.family))
+          .map((f) => [f.family, f.idle ?? f.packages.map((p) => `${p.id}${p.default ? ' *' : ''} ${f.languages.join('+')}`).join()]),
+      );
+    expect(packages(MAC)).toEqual({
+      inflect_v2: 'inflect_micro_v2_orig * en',
+      kale_tts: 'kale_tts_1_nano_f32 * en',
+      kitten_tts: 'kitten_tts_mini_0_8_orig * en',
+      piper_tts: 'piper_lessac_medium_orig * en',
+      sanotts: 'sanotts_heart_nano_orig * en',
+      zipvoice: 'zipvoice_distill_q8_0 * zh+en',
+    });
+    expect(packages(OTHER)).toEqual(Object.fromEntries(ESPEAK_ONLY.map((f) => [f, 'engine-espeak'])));
+
+    const kitten = catalogBundle('kitten_tts_mini_0_8_orig', MAC)!.definition;
+    expect(kitten.components['espeak-ng']).toEqual(ESPEAK_COMPONENT);
+    expect(kitten.speech).toMatchObject({ speakers: ['Bella', 'Jasper', 'Luna', 'Bruno', 'Rosie', 'Hugo', 'Kiki', 'Leo'], engine: { espeak: 'session' } });
+    expect(kitten.speech!.engine.languages).toBeUndefined();
+    const zip = catalogBundle('zipvoice_distill_q8_0', MAC)!.definition.speech!;
+    // 没有原文引擎就报错；`language` 会被它当成念英文用的 eSpeak 声音，不发。
+    expect(zip.reference).toMatchObject({ acceptsTranscript: true, requiresTranscript: true });
+    expect(zip.engine.languages).toBeUndefined();
+    // 不靠它的模型不带。
+    expect(catalogBundle('yue2_main_bf16', MAC)!.definition.components['espeak-ng']).toBeUndefined();
+    expect(idleReason(catalogFamily('kitten_tts2')!, OTHER)).toBeNull();
+  });
+
+  it('要 eSpeak NG 的族：没实测的包与自己指定的文件不能新加，以前加过的条目照样能登记', () => {
+    for (const family of ESPEAK_ONLY) {
+      expect(customFamilies(MAC).map((f) => f.family)).not.toContain(family);
+      expect(customFamilies(OTHER).map((f) => f.family)).not.toContain(family);
+      for (const platformKey of [MAC, OTHER]) {
+        for (const pkg of catalogFamily(family, platformKey)!.packages) {
+          expect(catalogBundle(pkg.id, platformKey)?.info, `${pkg.id} ${platformKey}`).toMatchObject({ kind: 'catalog', family });
+        }
+        const own = localFileBundle({ family, path: '/a/v.gguf', size: 9, label: 'v' }, 'custom-8@audio-cpp', platformKey)!;
+        expect(own.info).toMatchObject({ family });
+        expect(own.definition.components['espeak-ng'] !== undefined, `${family} ${platformKey}`).toBe(platformKey === MAC);
+      }
     }
+    const sano = packageFamily('sanotts_de_orig')!;
+    expect(sano.packages.filter((p) => packageAddable(sano, p)).map((p) => p.id)).toEqual(['sanotts_heart_nano_orig']);
+    // 规格按族列语言：每个语言包只会自己那种，名字不是语言的都是英语。
+    expect(catalogBundle('sanotts_de_orig', MAC)!.definition.speech!.languages).toEqual(['de']);
+    expect(catalogBundle('sanotts_amy_orig', MAC)!.definition.speech!.languages).toEqual(['en']);
     // 从来没能加过的族照旧登记不了。
     expect(localFileBundle({ family: 'chotu_tts', path: '/a/v.gguf', size: 9, label: 'v' }, 'custom-9@audio-cpp')).toBeNull();
   });

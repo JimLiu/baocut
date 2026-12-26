@@ -14,6 +14,9 @@ import { hostPlatformKey, releaseAsset } from './release-component.ts';
  * 目前只有 Apple 芯片的包；别的平台没有实测过，那里这些模型仍显示用不上（`espeakAvailable`）。
  */
 
+/** 上游项目名：各种语言的界面都这样写，不翻译。 */
+export const ESPEAK_NAME = 'eSpeak NG';
+
 export const ESPEAK_VERSION = '1.52.0';
 
 /** 组件目录里的发音数据目录（引擎要求就叫这个名字，里面有 `phontab`）。 */

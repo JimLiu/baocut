@@ -229,20 +229,25 @@ export const CUSTOM_DESCRIBE = 'describe';
 export const MY_PREFIX = 'my:';
 
 const builtinIds = (model: SpeechModelInfo) => model.voices.filter((v) => v.source === 'builtin').map((v) => v.voiceId);
-const speakerIds = (model: SpeechModelInfo) => model.voices.filter((v) => v.source !== 'builtin').map((v) => v.voiceId);
-const quickSpeakers = (model: SpeechModelInfo) => {
-  const ids = speakerIds(model);
+const speakers = (model: SpeechModelInfo) => model.voices.filter((v) => v.source !== 'builtin');
+/** 说话人只会念的那种语言（Kokoro）；不限语言时 null。 */
+const speakerLang = (model: SpeechModelInfo, id: string) => speakers(model).find((v) => v.voiceId === id)?.language ?? null;
+/** 行上直接露出的说话人：各念一种语言的模型只露念这门语言的。 */
+const quickSpeakers = (model: SpeechModelInfo, lang: string | null) => {
+  const all = speakers(model);
+  const same = all.filter((v) => v.language !== undefined && v.language === lang);
+  const ids = (same.length ? same : all).map((v) => v.voiceId);
   const quick = QUICK_PRESETS.filter((id) => ids.includes(id));
   return quick.length ? quick : ids.slice(0, 4);
 };
 
 /**
  * 快捷音色（设计稿 `quickVoices`）：预设模型给四个说话人；按描述造声的给快捷四只内置音色（在它身上是一句描述）+ 三句现成描述
- * + 自己描述；能克隆的给默认音色、我的声音、快捷四只内置音色与「临时用一段」。
+ * + 自己描述；能克隆的给默认音色、我的声音、快捷四只内置音色与「临时用一段」。`lang` 是正在试听的语言。
  */
-export function quickVoices(model: SpeechModelInfo, mine: readonly MyVoice[]): VoiceOption[] {
+export function quickVoices(model: SpeechModelInfo, mine: readonly MyVoice[], lang: string | null): VoiceOption[] {
   const kind = quickKind(model);
-  if (kind === 'preset') return quickSpeakers(model).map((id) => ({ key: id, label: PRESET_SUB[id] ?? id, sub: id }));
+  if (kind === 'preset') return quickSpeakers(model, lang).map((id) => ({ key: id, label: PRESET_SUB[id] ?? id, sub: id }));
   const builtins = QUICK_BUILTINS.filter((id) => builtinIds(model).includes(id)).map((id) => ({ key: id, label: builtinLabel(id) }));
   if (kind === 'describe') {
     return [
@@ -259,13 +264,13 @@ export function quickVoices(model: SpeechModelInfo, mine: readonly MyVoice[]): V
   ];
 }
 
-/** 「更多音色」：预设模型收其余的说话人，其余收快捷四只之外的内置音色。 */
-export function moreVoices(model: SpeechModelInfo): VoiceOption[] {
+/** 「更多音色」：预设模型收其余的说话人（各念一种语言时副题写哪种），其余收快捷四只之外的内置音色。 */
+export function moreVoices(model: SpeechModelInfo, lang: string | null): VoiceOption[] {
   if (quickKind(model) === 'preset') {
-    const quick = quickSpeakers(model);
-    return speakerIds(model)
-      .filter((id) => !quick.includes(id))
-      .map((id) => ({ key: id, label: PRESET_SUB[id] ?? id, sub: id }));
+    const quick = quickSpeakers(model, lang);
+    return speakers(model)
+      .filter((v) => !quick.includes(v.voiceId))
+      .map(({ voiceId: id, language }) => ({ key: id, label: PRESET_SUB[id] ?? id, sub: language === undefined ? id : languageName(language) }));
   }
   return builtinIds(model)
     .filter((id) => !QUICK_BUILTINS.includes(id))
@@ -310,7 +315,7 @@ export function quickDefaults(model: SpeechModelInfo): QuickPick {
   const kind = quickKind(model);
   const voice =
     kind === 'preset'
-      ? (quickSpeakers(model)[0] ?? '')
+      ? (quickSpeakers(model, lang)[0] ?? '')
       : (defaultBuiltin(model, lang) ?? (kind === 'describe' ? CUSTOM_DESCRIBE : DEFAULT_VOICE));
   const tones = quickTones(model);
   return {
@@ -328,19 +333,28 @@ export function quickDefaults(model: SpeechModelInfo): QuickPick {
   };
 }
 
-/** 换语言：想听同一句换种语言念，台词种类留着（这门语言没有就落回第一句）；没点过音色时默认的内置音色跟着语言走。 */
+/**
+ * 换语言：想听同一句换种语言念，台词种类留着（这门语言没有就落回第一句）；没点过音色时默认的内置音色跟着语言走。说话人只会念别的
+ * 语言时，点过也换成念这门语言的。
+ */
 export function chooseLang(model: SpeechModelInfo, pick: QuickPick, lang: string): QuickPick {
   const next: QuickPick = { ...pick, lang, kind: sampleLine(lang, pick.kind).kind, editing: false };
   if (!pick.voicePicked && quickKind(model) !== 'preset') {
     const builtin = defaultBuiltin(model, lang);
     if (builtin) next.voice = builtin;
   }
+  const bound = speakerLang(model, pick.voice);
+  if (bound !== null && bound !== lang) {
+    next.voice = quickSpeakers(model, lang)[0] ?? pick.voice;
+    next.voicePicked = false;
+  }
   return next;
 }
 
-/** 点了一个音色芯片或「更多音色」里的一项。 */
-export function chooseVoice(pick: QuickPick, voice: string): QuickPick {
-  return { ...pick, voice, voicePicked: true };
+/** 点了一个音色芯片或「更多音色」里的一项。说话人只会念另一种语言时，台词换成那种语言的。 */
+export function chooseVoice(model: SpeechModelInfo, pick: QuickPick, voice: string): QuickPick {
+  const lang = speakerLang(model, voice) ?? pick.lang;
+  return { ...pick, voice, voicePicked: true, lang, kind: lang === pick.lang ? pick.kind : sampleLine(lang, pick.kind).kind };
 }
 
 /** 选好了一段自己的录音（换掉示例录音）。 */

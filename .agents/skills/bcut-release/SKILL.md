@@ -40,6 +40,10 @@ scope; follow the user's explicit method and limits.
   Later platform completion updates that Release's assets, notes and feeds, never
   the Git tag or its source SHA. Report pending platforms separately; advance Latest
   at the completion step below.
+- Before publishing, confirm that every component archive this source registers on
+  BaoCut's own releases is already public with the registered size and sha256; today
+  that is eSpeak NG (`packages/models/vendor/espeak-ng/README.md`). Uploading it needs
+  the user's approval and `--latest=false`: it is not an App release.
 - For every new published version/build, follow [release notes](references/release-notes.md):
   inventory the full commit/PR range, summarize large ranges in batches, reconcile
   coverage and publish the consolidated changelog. A local candidate keeps the

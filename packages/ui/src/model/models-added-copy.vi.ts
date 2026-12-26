@@ -86,7 +86,7 @@ export const vi: ModelsAddedMessages = {
     'music-request': 'Mô hình nhạc này nhận yêu cầu khác với YuE2, BaoCut chưa hỗ trợ',
     'engine-route': 'Công cụ chỉ cung cấp mô hình này cho những tác vụ BaoCut chưa dùng đến',
     'engine-cpu': 'Chỉ chạy trên CPU và cần cài riêng eSpeak NG; BaoCut chưa hỗ trợ điều này',
-    'engine-espeak': 'Cần eSpeak NG để chuyển văn bản thành cách phát âm; BaoCut chưa hỗ trợ điều này',
+    'engine-espeak': 'Cần eSpeak NG để chuyển văn bản thành cách phát âm; BaoCut chưa có bản cho nền tảng này',
   },
   sepTraits: {
     htdemucs: 'Giọng và nền · một mô hình, nhỏ hơn HTDemucs-FT có sẵn',

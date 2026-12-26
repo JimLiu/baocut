@@ -242,8 +242,8 @@ export function TtsQuickTest({ bundleId, name, model, cloneNames, notice = null,
     goTo({ tab: 'models', category: 'tts', page: 'voices' });
   };
 
-  const voices = quickVoices(model, mine);
-  const rest = moreVoices(model);
+  const voices = quickVoices(model, mine, pick.lang);
+  const rest = moreVoices(model, pick.lang);
   const restOn = rest.find((v) => v.key === pick.voice);
   const tones = quickTones(model);
   const langs = sampleLangs(model);
@@ -316,7 +316,7 @@ export function TtsQuickTest({ bundleId, name, model, cloneNames, notice = null,
         <div className={chips}>
           {voices.map((v) =>
             chip(v.key, v.key === FILE_VOICE ? (fileChipLabel ?? v.label) : v.label, pick.voice === v.key, () =>
-              update(chooseVoice(pick, v.key)),
+              update(chooseVoice(model, pick, v.key)),
             ),
           )}
           {kind === 'clone' ? (
@@ -333,7 +333,7 @@ export function TtsQuickTest({ bundleId, name, model, cloneNames, notice = null,
               placeholder={COPY.more}
               selectedKey={restOn ? restOn.key : null}
               onSelectionChange={(key) => {
-                if (key !== null) update(chooseVoice(pick, String(key)));
+                if (key !== null) update(chooseVoice(model, pick, String(key)));
               }}>
               {rest.map((v) => (
                 <PickerItem key={v.key} id={v.key} textValue={v.label}>

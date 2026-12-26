@@ -86,7 +86,7 @@ export const es: ModelsAddedMessages = {
     'music-request': 'Este modelo de música acepta solicitudes distintas de las de YuE2, que BaoCut aún no admite',
     'engine-route': 'El motor ofrece este modelo solo para tareas que BaoCut aún no usa',
     'engine-cpu': 'Solo funciona en la CPU y requiere instalar eSpeak NG aparte; BaoCut aún no lo admite',
-    'engine-espeak': 'Necesita eSpeak NG para convertir el texto en pronunciación; BaoCut aún no lo admite',
+    'engine-espeak': 'Necesita eSpeak NG para convertir el texto en pronunciación; BaoCut aún no lo tiene para esta plataforma',
   },
   sepTraits: {
     htdemucs: 'Voz y fondo · un solo modelo, más pequeño que el HTDemucs-FT integrado',

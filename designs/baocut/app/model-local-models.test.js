@@ -274,7 +274,7 @@ test('音乐生成：audio.cpp 引擎随应用内置，不是 YuE2 的组件；�
   const adapter = C.find((c) => c.id === 'yue2-instrumental');
   assert.equal(adapter.optional, true);
   assert.equal(C.find((c) => c.id === 'audiocpp-engine'), undefined, '引擎不在组件目录里');
-  assert.ok(C.every((c) => !c.release), '组件都来自模型仓库，没有要从 GitHub 发布页下载的');
+  assert.deepEqual(C.filter((c) => c.release).map((c) => c.id), ['espeak-ng'], '只有 eSpeak NG 从 GitHub 发布页下载');
   const lay = L.layout(M, C, 'music');
   assert.deepEqual(lay.shared, []);
   assert.deepEqual(lay.rows[0].own.map((c) => c.id), ['yue2-instrumental']);

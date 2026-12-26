@@ -25,10 +25,12 @@
     mel_band_roformer: '人声 / 背景分离 · 分得更干净，也更慢'};
   /* 引擎只肯用 CPU 跑的合成族（产品 `engine-cpu`）：合成服务按 GPU 后端起，加了也起不来 */
   const CPU_ONLY = ['chotu_tts'];
-  /* 靠 eSpeak NG 把文字转成读音的合成族（产品 `engine-espeak`）：应用没有带，引擎也还接不上；`kitten_tts2` 是另一族，不需要。
-     加过以后才归进来的，已有的行照常列出、能删除（`materialize` 不看分组）。 */
+  /* 靠 eSpeak NG 把文字转成读音的合成族：添加时连同它一起下（公共组件 `espeak-ng`，data.js），只收实测过的包，不收自己指定的文件；
+     `kitten_tts2` 是另一族，不需要。目前只有 Apple 芯片的包，产品在别的平台上把这六族归进「暂时用不上」（`engine-espeak`：「要用
+     eSpeak NG 把文字转成读音；BaoCut 还没有这个平台能用的」），Kokoro 只有中文；原型按 macOS 画。 */
   const NEEDS_ESPEAK = ['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice'];
-  const groupOf = (fam) => ((fam.cap === 'tts' && !CPU_ONLY.includes(fam.f) && !NEEDS_ESPEAK.includes(fam.f)) || (fam.cap === 'music' && ['yue2', 'ace_music'].includes(fam.f)) ? fam.cap
+  const ESPEAK = {id: 'espeak-ng', name: 'eSpeak NG', mb: 8.9, shared: true};
+  const groupOf = (fam) => ((fam.cap === 'tts' && !CPU_ONLY.includes(fam.f)) || (fam.cap === 'music' && ['yue2', 'ace_music'].includes(fam.f)) ? fam.cap
     : fam.cap === 'sep' && SEP_OPEN[fam.f] ? 'sep' : 'idle');
 
   const TASK_LABEL = {
@@ -47,7 +49,6 @@
     if (fam.f === 'deformer') return '拆成 12 种乐器各一轨，BaoCut 还没有用到这个功能';
     if (fam.cap === 'sep') return '把几个人的说话声拆开，不是人声与背景分离；BaoCut 还没有用到';
     if (CPU_ONLY.includes(fam.f)) return '只能用 CPU 运行，还要另外安装 eSpeak NG；BaoCut 还没有接';
-    if (NEEDS_ESPEAK.includes(fam.f)) return '要用 eSpeak NG 把文字转成读音；BaoCut 还没有接';
     const tasks = (fam.tasks || []).map((t) => TASK_LABEL[t] || t);
     return (tasks.length ? tasks.join('、') + ' · ' : '') + 'BaoCut 还没有用到它的功能';
   }
@@ -112,9 +113,12 @@
   /** 能选的包（同族配件不单列） */
   const pkgsOf = (fam) => (fam.pkgs || []).filter((p) => !p.part);
   const defaultPkg = (fam) => pkgsOf(fam).find((p) => p.dflt) || pkgsOf(fam)[0] || null;
-  const partsOf = (fam, pkg) => (pkg.needs || []).map((id) => (fam.pkgs || []).find((p) => p.id === id)).filter(Boolean);
+  /** 同族配件，不含公共组件 */
+  const ownParts = (fam, pkg) => (pkg.needs || []).map((id) => (fam.pkgs || []).find((p) => p.id === id)).filter(Boolean);
+  /** 一起下的：同族配件与必需的 eSpeak NG（Kokoro 的是可选组件，念中文不用它，不算进大小） */
+  const partsOf = (fam, pkg) => ownParts(fam, pkg).concat(NEEDS_ESPEAK.includes(fam.f) ? [ESPEAK] : []);
   const sizeOf = (fam, pkg) => Math.round(partsOf(fam, pkg).reduce((s, p) => s + p.mb, pkg.mb));
-  const idOf = (pkg) => PREFIX + pkg.id;
+  const idOf = (pkg) => (pkg.shared ? pkg.id : PREFIX + pkg.id);
   const precLabel = (pkg) => String(pkg.prec || '').toUpperCase();
   const pkgName = (pkg) => pkg.name.replace(/\s+GGUF$/i, '');
 
@@ -136,7 +140,8 @@
       id: idOf(pkg), name: pkgName(pkg), cat: fam.cap, size: Math.round(pkg.mb), installed: false,
       note: [traitsLine(fam), precLabel(pkg)].filter(Boolean).join(' · '),
       repo: pkg.repo, file: pkg.nfiles ? null : pkg.file, nfiles: pkg.nfiles || 1,
-      uses: partsOf(fam, pkg).map(idOf).concat(fam.f === 'yue2' ? ['yue2-instrumental'] : []), license: licenseOf(fam),
+      uses: partsOf(fam, pkg).map(idOf).concat(fam.f === 'yue2' ? ['yue2-instrumental'] : fam.f === 'kokoro_tts' ? [ESPEAK.id] : []), license: licenseOf(fam),
+      ...(fam.f === 'kokoro_tts' ? {optionalUses: [ESPEAK.id]} : {}),
       added: 'catalog', family: fam.f, familyName: fam.name, status: fam.status, verified: false,
     };
   }
@@ -167,8 +172,8 @@
     'not-hf': '认不出这个地址：贴 Hugging Face 上那个文件的网页地址，或写成 用户/仓库/文件.gguf',
     'not-gguf': '只能加 .gguf 文件；整套多文件的模型请从上面的列表里加',
   };
-  /** 音乐模型只能从目录添加，不能自行指定文件。 */
-  const customFamilies = (families) => (families || []).filter((f) => ['tts', 'sep'].includes(groupOf(f)));
+  /** 音乐模型与靠 eSpeak NG 的合成族只能从目录添加，不能自行指定文件。 */
+  const customFamilies = (families) => (families || []).filter((f) => ['tts', 'sep'].includes(groupOf(f)) && !NEEDS_ESPEAK.includes(f.f));
   const baseName = (p) => String(p).split(/[\\/]/).pop().replace(/\.gguf$/i, '');
 
   /** 自己指定的文件 → 设置页的一行。src 'hf'：从仓库下载；'local'：原地引用这台电脑上的文件（不复制进模型目录），加完就装好。
@@ -200,7 +205,7 @@
   function materialize(families, e) {
     if (e.kind === 'catalog') {
       const hit = findPkg(families, e.pkg);
-      return hit && !hit.pkg.builtin ? {row: rowOf(hit.fam, hit.pkg), comps: partsOf(hit.fam, hit.pkg).map((p) => compOf(hit.fam, p))} : null;
+      return hit && !hit.pkg.builtin ? {row: rowOf(hit.fam, hit.pkg), comps: ownParts(hit.fam, hit.pkg).map((p) => compOf(hit.fam, p))} : null;
     }
     const fam = famById(families, e.fam);
     return fam ? {row: customRow(fam, e), comps: []} : null;

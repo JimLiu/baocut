@@ -239,7 +239,7 @@ export const ja: ModelsMessages = {
     'music-request': 'この音楽モデルは YuE2 とは異なるリクエストを受け付けるため、BaoCut はまだ対応していません',
     'engine-route': 'エンジンがこのモデルを提供するのは、BaoCut がまだ使っていない機能だけです',
     'engine-cpu': 'CPU でしか動作せず、eSpeak NG を別途インストールする必要があります。BaoCut はまだ対応していません',
-    'engine-espeak': 'テキストを発音に変換するのに eSpeak NG が必要です。BaoCut はまだ対応していません',
+    'engine-espeak': 'テキストを発音に変換するのに eSpeak NG が必要です。BaoCut にはこのプラットフォーム用がまだありません',
   },
   idleHidden: (count) => `まだ使えないファミリーがほかに ${count} 件あります（baocut models addable --all で理由付きで表示）`,
   customFamilies: (families) => `自分の .gguf ファイルを使えるファミリー（--family）：${families.join('、')}`,

@@ -582,7 +582,10 @@ export interface SpeechVoice {
    * 模型自带的说话人（`model`）与在线音色不给。
    */
   source?: 'model' | 'builtin';
-  /** 音色的语言（BCP 47 主语言子标签）；不限时不给。 */
+  /**
+   * 音色的语言（BCP 47 主语言子标签）；不限时不给。内置音色（`builtin`）是录音的语言，照样能念别的语言；模型自带的说话人
+   * （`model`）给了时只会念这种语言，不指定音色时 Runtime 按请求的语言（没给时按文字的书写系统）挑。
+   */
   language?: string;
 }
 
@@ -1243,7 +1246,7 @@ export type ModelsEvent =
  * BS-RoFormer）、`separate-stems`（拆成更多轨，翻译配音只要两轨）、`separate-speakers`（拆开几个人的说话声，不是人声与背景）；
  * `other` 别的任务（编解码、对齐……）；`music-request` 音乐模型的请求与 YuE2 不同，还没有接；`engine-route` 引擎只在合成以外的
  * 路由上服务它；`engine-cpu` 引擎只肯用 CPU 跑它、还要系统另装 eSpeak NG（Chotu TTS），BaoCut 按本机的 GPU 后端起引擎，起不来；
- * `engine-espeak` 靠 eSpeak NG 把文字转成读音，应用没有带、引擎也还接不上。
+ * `engine-espeak` 靠 eSpeak NG 把文字转成读音，而这个平台还没有它的包（现在只有 Apple 芯片的）。
  */
 export type AudioCppIdleReason =
   | 'recognize'

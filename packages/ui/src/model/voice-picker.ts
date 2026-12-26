@@ -26,6 +26,7 @@ import { ru } from './voice-picker.ru.ts';
 import { pl } from './voice-picker.pl.ts';
 import { tr } from './voice-picker.tr.ts';
 import { vi } from './voice-picker.vi.ts';
+import { langName } from './tools-models.ts';
 import { cloneRows, type CloneAttempt, type CloneProvider } from './voices-library.ts';
 
 /** 音色选择器的文案（译文在 `voice-picker.<语言>.ts`）。「我的声音」是设置里那一页的名字。 */
@@ -223,7 +224,13 @@ export function voicePickerGroups(option: SpeechOption, voices: MyVoices, activi
     groups.push({
       id: 'presets',
       title: M.providerVoices(option.provider),
-      items: info.voices.map((v) => ({ key: `preset:${v.voiceId}`, label: v.label, description: v.label === v.voiceId ? null : v.voiceId, disabled: false })),
+      // 只会念一种语言的说话人（Kokoro）写出是哪种：名字是权重里的标识，看不出来。
+      items: info.voices.map((v) => ({
+        key: `preset:${v.voiceId}`,
+        label: v.label,
+        description: v.source === 'model' && v.language ? langName(v.language) : v.label === v.voiceId ? null : v.voiceId,
+        disabled: false,
+      })),
     });
   }
   const other: VoicePickerItem[] = [];

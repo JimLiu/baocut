@@ -3042,8 +3042,9 @@
   /* 组件（catalog.rs 的 SharedDependency 与覆盖层）。`installed` 是初始盘上状态：
      Whisper 分词器缺着，让 Whisper large-v3 演示「权重在、组件缺」的半装态。
      `license` 只有登记里带了自己许可的组件写（对齐器、声纹嵌入、纯音乐适配器）；声纹嵌入是 CC-BY-4.0，署名照登记逐字抄。
-     来源都是 Hugging Face 仓库（`repo`）。audio.cpp 引擎随应用内置，不在这张表里。
-     `optional`：缺它模型照常能用（`ready`），只是显示缺件、可补齐；目前只有 YuE2 的纯音乐适配器这样标。 */
+     来源都是 Hugging Face 仓库（`repo`），只有 eSpeak NG 从 BaoCut 的 GitHub 发布页下载（`release`）。audio.cpp 引擎随应用内置，不在这张表里。
+     `optional`：缺它模型照常能用（`ready`），只是显示缺件、可补齐；目前只有 YuE2 的纯音乐适配器这样标。
+     eSpeak NG 只对 Kokoro 可选（念中文不用它），标在模型上（`optionalUses`），其余六族缺它用不了。 */
   const setComponents = [
     {id: 'vad', name: 'VAD 语音活动检测', size: 1.2, installed: true, repo: 'aufklarer/Silero-VAD-v6.2.1-MLX',
      desc: '切出有人说话的段落'},
@@ -3057,6 +3058,10 @@
      desc: '让模型在纯音乐方式下只写配乐、不唱',
      license: {name: 'CC-BY-NC-4.0', url: 'https://huggingface.co/Mothersuperior/YuE2-instrumental-cot-full-loras', commercialUse: false,
        summary: '仅限非商业用途；纯音乐适配器由 YuE2 派生，沿用同一许可'}},
+    {id: 'espeak-ng', name: 'eSpeak NG', size: 8.9, installed: false, release: 'JimLiu/baocut espeak-ng-v1.52.0',
+     desc: '替语音合成模型把文字转成读音；Kokoro 念中文以外的语言要用它',
+     license: {name: 'GPL-3.0-or-later', url: 'https://github.com/espeak-ng/espeak-ng/blob/1.52.0/COPYING', commercialUse: true,
+       summary: 'GPL-3.0-or-later：把文字转成音素的开源软件，作为单独的库使用，不影响你使用生成的音频'}},
     {id: 'wespeaker', name: '声纹嵌入', size: 26.5, installed: true, repo: 'aufklarer/WeSpeaker-ResNet34-LM-MLX',
      desc: '区分谁在说话',
      license: {name: 'CC-BY-4.0', url: 'https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM', commercialUse: true,

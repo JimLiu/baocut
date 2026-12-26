@@ -44,10 +44,17 @@ export function localSpeechModelInfo(
   backend: string | null = null,
 ): SpeechModelInfo {
   const profile = def.speech!;
+  // 模型能用、只缺可选的 eSpeak NG 时，只列不靠它的语言与说话人；整个没装时照装好以后的样子列（一起下载）。
+  const espeakMissing = usable && (status.components?.some((c) => c.component === 'espeak-ng' && c.state !== 'installed') ?? false);
+  const only = espeakMissing ? (profile.languagesWithoutEspeak ?? null) : null;
   const builtin = profile.presets === 'builtin-reference' || profile.presets === 'builtin-description';
   const voices: SpeechVoice[] =
     profile.presets === 'model'
-      ? (profile.speakers ?? []).map((id) => ({ voiceId: id, label: id, source: 'model' as const }))
+      ? (profile.speakers ?? []).flatMap((id) => {
+          const language = profile.speakerLanguages?.[id];
+          if (only && language !== undefined && !only.includes(language)) return [];
+          return [{ voiceId: id, label: id, source: 'model' as const, ...(language !== undefined ? { language } : {}) }];
+        })
       : builtin
         ? BUILTIN_VOICES.map((v) => ({ voiceId: v.id, label: v.id, source: 'builtin' as const, language: v.language }))
         : [];
@@ -71,7 +78,7 @@ export function localSpeechModelInfo(
     voices,
     defaultVoice: voices[0]?.voiceId ?? null,
     voiceModes: [...profile.voiceModes],
-    languages: profile.languages === 'any' ? 'any' : [...profile.languages],
+    languages: profile.languages === 'any' ? 'any' : profile.languages.filter((l) => !only || only.includes(l)),
     maxInputChars: LOCAL_SPEECH_MAX_CHARS,
     formats: ['wav'],
     defaultFormat: 'wav',
@@ -170,13 +177,35 @@ export function planLocalVoice(choice: ModelChoice<'synthesizeSpeech'>, request:
     }
     return { mode: 'preset', voice: listed.voiceId, builtin: listed.source === 'builtin' ? builtinVoice(listed.voiceId) : null };
   }
-  // 不指定声音：内置音色按请求的语言挑（没有那种语言时取第一只），模型的说话人用 `defaultVoice`。
+  // 不指定声音：内置音色按请求的语言挑（没有那种语言时取第一只）；模型的说话人各念一种语言时取念这种语言的第一个，否则用
+  // `defaultVoice`。
   if (local.builtinVoices) {
     const voice = defaultBuiltinVoice(request.language ?? null);
     return { mode: 'preset', voice: voice.id, builtin: voice };
   }
   if (!model.defaultVoice) throw new RpcError('invalid-request', M.noDefaultVoice({ modelId: choice.modelId }), where);
-  return { mode: 'preset', voice: model.defaultVoice, builtin: null };
+  return { mode: 'preset', voice: speakerFor(model, request) ?? model.defaultVoice, builtin: null };
+}
+
+/**
+ * 说话人各念一种语言的模型（Kokoro）：念请求的语言的第一个说话人。没给语言时按文字用的书写系统挑，取清单里第一种对得上的
+ * （有汉字是中文，只有拉丁字母时是清单里第一种用拉丁字母的）：换一种语言的说话人念出来是乱的，不能一律用第一个。说话人不限语言、
+ * 或没有念这种语言的，返回 null。
+ */
+function speakerFor(model: SpeechModelInfo, request: Pick<SynthesizeSpeechRequest, 'text' | 'language'>): string | null {
+  const bound = model.voices.filter((v) => v.source === 'model' && v.language !== undefined);
+  if (bound.length === 0) return null;
+  const wanted = request.language?.toLowerCase().split('-')[0];
+  return bound.find((v) => (wanted !== undefined ? v.language === wanted : writtenIn(request.text, v.language!)))?.voiceId ?? null;
+}
+
+/** CLDR 的合并写法 → 正则认得的书写系统（日语、韩语取自己独有的那种）。 */
+const MIXED_SCRIPTS: Readonly<Record<string, string>> = { Hans: 'Han', Hant: 'Han', Jpan: 'Hiragana', Kore: 'Hangul' };
+
+/** 文字里有没有这种语言的书写系统的字（按 CLDR 的默认书写系统）。 */
+function writtenIn(text: string, language: string): boolean {
+  const script = new Intl.Locale(language).maximize().script;
+  return script !== undefined && new RegExp(`\\p{Script=${MIXED_SCRIPTS[script] ?? script}}`, 'u').test(text);
 }
 
 /** 封闭词表：逗号分隔（半角或全角），每项必须在词表里（英文不分大小写），每类至多一项。 */

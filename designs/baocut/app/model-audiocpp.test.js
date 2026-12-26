@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 global.window = {};
 require('./model-audiocpp-catalog.js');
 require('./model-audiocpp.js');
+require('./model-local-models.js');
 const A = window.BC_AUDIOCPP;
+const L = window.BC_LOCALMODELS;
 const C = window.BC_AUDIOCPP_CATALOG;
 const fam = (f) => C.families.find((x) => x.f === f);
 
@@ -19,8 +21,8 @@ test('目录：每一族有分组，能添加的三组都有包，配件不单�
   assert.equal(A.groupOf(ace), 'music');
   assert.equal(A.defaultPkg(ace).builtin, 'ace-music-v1-flash');
   assert.equal(A.licenseOf(ace).commercialUse, null);
-  // 每个包的配件都在同一族里
-  C.families.forEach((f) => (f.pkgs || []).forEach((p) => assert.equal(A.partsOf(f, p).length, (p.needs || []).length, p.id)));
+  // 每个包的配件都在同一族里，只有公共组件不是
+  C.families.forEach((f) => (f.pkgs || []).forEach((p) => assert.equal(A.partsOf(f, p).filter((x) => !x.shared).length, (p.needs || []).length, p.id)));
 });
 
 test('分组与原因：识别、分离、其余任务各有一句', () => {
@@ -38,15 +40,33 @@ test('分组与原因：识别、分离、其余任务各有一句', () => {
   assert.equal(A.groupOf(fam('chotu_tts')), 'idle');
   assert.match(A.idleReason(fam('chotu_tts')), /CPU.*eSpeak NG/);
   assert.equal(A.groupOf(fam('irodori_tts_v5')), 'tts');
-  // 靠 eSpeak NG 转读音的合成族不给添加，加过的行照常；`kitten_tts2` 是另一族，不需要
-  for (const f of ['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice']) {
-    assert.equal(A.groupOf(fam(f)), 'idle', f);
-    assert.match(A.idleReason(fam(f)), /^要用 eSpeak NG/, f);
-    assert.ok(A.materialize(C.families, {kind: 'catalog', pkg: A.defaultPkg(fam(f)).id}), f);
-  }
   assert.equal(A.groupOf(fam('kitten_tts2')), 'tts');
-  // Kokoro 只留中文
-  assert.equal(A.traitsLine(fam('kokoro_tts')), '8 个内置音色 · 能调语速 · 中');
+});
+
+test('靠 eSpeak NG 转读音的合成族：连同它一起下，只收实测过的包、不收自己指定的文件；Kokoro 的是可选组件', () => {
+  for (const f of ['piper_tts', 'sanotts', 'inflect_v2', 'kitten_tts', 'kale_tts', 'zipvoice']) {
+    assert.equal(A.groupOf(fam(f)), 'tts', f);
+    assert.equal(A.pkgsOf(fam(f)).length, 1, f);
+    const pkg = A.defaultPkg(fam(f));
+    assert.deepEqual(A.partsOf(fam(f), pkg).map(A.pkgName), ['eSpeak NG'], f);
+    assert.equal(A.sizeOf(fam(f), pkg), Math.round(pkg.mb + 8.9), f);
+    const got = A.materialize(C.families, {kind: 'catalog', pkg: pkg.id});
+    assert.deepEqual(got.row.uses, ['espeak-ng'], f);
+    assert.deepEqual(got.comps, [], f);
+    assert.ok(!A.customFamilies(C.families).some((x) => x.f === f), f);
+  }
+  const kokoro = fam('kokoro_tts');
+  assert.equal(A.traitsLine(kokoro), '45 个内置音色 · 能调语速 · 中 / 英 / 西 / 法 等 6 种语言');
+  assert.deepEqual(A.partsOf(kokoro, A.defaultPkg(kokoro)), []);
+  const row = A.materialize(C.families, {kind: 'catalog', pkg: A.defaultPkg(kokoro).id}).row;
+  assert.deepEqual(row.uses, ['espeak-ng']);
+  // 早先装好、没有 eSpeak NG 的 Kokoro 照常能用（中文），显示缺件、能补齐；Piper 缺它用不了
+  const comps = [{id: 'espeak-ng', name: 'eSpeak NG', size: 8.9}];
+  const piper = A.materialize(C.families, {kind: 'catalog', pkg: 'piper_lessac_medium_orig'}).row;
+  assert.equal(L.ready(row, comps, {[row.id]: true}), true);
+  assert.equal(L.half(row, comps, {[row.id]: true}), true);
+  assert.equal(L.ready(piper, comps, {[piper.id]: true}), false);
+  assert.ok(A.customFamilies(C.families).some((x) => x.f === 'kokoro_tts'));
 });
 
 test('音源分离：只开人声 / 背景两轨、速度能用的两族，其余分离族各写原因', () => {

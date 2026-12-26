@@ -28,7 +28,7 @@ function fakeHub(files: Record<string, { size: number; lfs?: boolean }>, calls: 
 describe('AddedModels', () => {
   let root: string;
   let file: string;
-  const catalogOf = () => new ModelCatalog({ root: path.join(root, 'models'), engineAvailable: () => true });
+  const catalogOf = (platformKey?: string) => new ModelCatalog({ root: path.join(root, 'models'), engineAvailable: () => true, ...(platformKey ? { platformKey } : {}) });
   const open = (catalog: ModelCatalog, hub: typeof fetch = fakeHub({})) =>
     new AddedModels({ file, catalog, endpoint: () => 'https://hub.example', fetch: hub });
 
@@ -84,7 +84,7 @@ describe('AddedModels', () => {
         ],
       }),
     );
-    const catalog = catalogOf();
+    const catalog = catalogOf('win32-x64');
     const added = open(catalog);
     const ids = ['kitten-tts-mini-0-8-orig@audio-cpp', 'custom-repo@audio-cpp', 'custom-zip@audio-cpp'];
     expect((await Promise.all(ids.map((id) => catalog.status(id)))).map((s) => [s?.added?.family, s?.state])).toEqual([
@@ -102,6 +102,15 @@ describe('AddedModels', () => {
     expect(await Promise.all(ids.map((id) => catalog.status(id)))).toEqual([null, null, null]);
     expect(JSON.parse(await fs.readFile(file, 'utf8')).entries).toEqual([]);
     expect((await fs.stat(gguf)).size).toBe(64);
+  });
+
+  it('要 eSpeak NG 的族：有它的包的平台上能加实测过的包，没实测的包与自己指定的文件拒绝', async () => {
+    const added = open(catalogOf('darwin-arm64'));
+    expect(await added.add({ source: 'catalog', packageId: 'kitten_tts_mini_0_8_orig' })).toBe('kitten-tts-mini-0-8-orig@audio-cpp');
+    const ref = (key: string) => ({ code: 'MODEL_ADD_REFUSED', ref: { key: `modelsAudioCppCatalog.${key}` } });
+    await expect(added.add({ source: 'catalog', packageId: 'kitten_tts_2_mini_f32' })).rejects.toMatchObject(ref('unknownPackage'));
+    await expect(added.add({ source: 'local-file', family: 'zipvoice', path: path.join(root, 'z.gguf') })).rejects.toMatchObject(ref('noCustomFamily'));
+    expect(added.addable().families.find((f) => f.family === 'kitten_tts')!.packages.map((p) => [p.id, p.state])).toEqual([['kitten_tts_mini_0_8_orig', 'added']]);
   });
 
   it('本机文件原地引用：加完就装好；大小变了报不完整；移出列表不碰文件', async () => {

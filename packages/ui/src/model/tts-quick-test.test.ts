@@ -27,6 +27,15 @@ const exclusive = (r: object) => ['voice', 'reference', 'voiceDescription'].filt
 
 /** 只会中英两门语言的克隆模型。 */
 const ZH_EN = { ...QWEN_BASE, languages: ['zh', 'en'] };
+/** 说话人各念一种语言的预设模型（Kokoro）。 */
+const KOKORO = {
+  ...QWEN_CUSTOM,
+  languages: ['zh', 'en', 'fr'],
+  voices: [
+    ['zf_a', 'zh'], ['zf_b', 'zh'], ['af_a', 'en'], ['af_b', 'en'], ['bm_a', 'en'], ['ff_a', 'fr'],
+  ].map(([id, language]) => ({ voiceId: id!, label: id!, source: 'model' as const, language: language! })),
+  defaultVoice: 'zf_a',
+};
 
 describe('示例台词与语言', () => {
   it('十一门语言、每门三句', () => {
@@ -51,17 +60,17 @@ describe('示例台词与语言', () => {
 
 describe('快捷音色', () => {
   it('预设模型：四个说话人（标签是听感），其余五个在「更多音色」', () => {
-    expect(quickVoices(QWEN_CUSTOM, mine).map((v) => [v.key, v.label])).toEqual([
+    expect(quickVoices(QWEN_CUSTOM, mine, null).map((v) => [v.key, v.label])).toEqual([
       ['Vivian', '女声 · 明亮'],
       ['Serena', '女声 · 沉稳'],
       ['Eric', '男声 · 播音'],
       ['Uncle_Fu', '男声 · 低沉'],
     ]);
-    expect(moreVoices(QWEN_CUSTOM).map((v) => v.key)).toEqual(['Dylan', 'Ryan', 'Aiden', 'Ono_Anna', 'Sohee']);
+    expect(moreVoices(QWEN_CUSTOM, null).map((v) => v.key)).toEqual(['Dylan', 'Ryan', 'Aiden', 'Ono_Anna', 'Sohee']);
   });
 
   it('克隆模型：默认音色、我的声音、快捷四只内置音色、临时用一段；其余四只在「更多音色」', () => {
-    expect(quickVoices(QWEN_BASE, mine).map((v) => v.key)).toEqual([
+    expect(quickVoices(QWEN_BASE, mine, null).map((v) => v.key)).toEqual([
       'default',
       'my:v1',
       'zh-female',
@@ -70,11 +79,11 @@ describe('快捷音色', () => {
       'en-male',
       'file',
     ]);
-    expect(moreVoices(QWEN_BASE).map((v) => v.label)).toEqual(['日语女声', '日语男声', '西班牙语女声', '西班牙语男声']);
+    expect(moreVoices(QWEN_BASE, null).map((v) => v.label)).toEqual(['日语女声', '日语男声', '西班牙语女声', '西班牙语男声']);
   });
 
   it('描述模型：内置音色、三句现成描述与自己描述', () => {
-    expect(quickVoices(QWEN_DESIGN, mine).map((v) => v.key)).toEqual([
+    expect(quickVoices(QWEN_DESIGN, mine, null).map((v) => v.key)).toEqual([
       'zh-female',
       'zh-male',
       'en-female',
@@ -113,8 +122,21 @@ describe('quickForm', () => {
     expect(next).toMatchObject({ lang: 'ja', kind: 'numbers', voice: 'ja-female' });
     // 没有这门语言的内置音色：落到第一只
     expect(chooseLang(INDEX_TTS2, pick, 'ko').voice).toBe('zh-female');
-    next = chooseLang(INDEX_TTS2, chooseVoice(pick, 'en-male'), 'ja');
+    next = chooseLang(INDEX_TTS2, chooseVoice(INDEX_TTS2, pick, 'en-male'), 'ja');
     expect(next.voice).toBe('en-male');
+  });
+
+  it('说话人各念一种语言：只露念这门语言的，换语言就换人，从「更多音色」挑别的语言的说话人时台词跟着换', () => {
+    const pick = { ...quickDefaults(KOKORO), kind: 'numbers' as const };
+    expect(pick).toMatchObject({ lang: 'zh', voice: 'zf_a' });
+    expect(quickVoices(KOKORO, mine, 'zh').map((v) => v.key)).toEqual(['zf_a', 'zf_b']);
+    expect(moreVoices(KOKORO, 'zh').map((v) => [v.key, v.sub])).toEqual([['af_a', 'English'], ['af_b', 'English'], ['bm_a', 'English'], ['ff_a', 'Français']]);
+    // 点过中文说话人再换成英文：换成念英文的，之后再换也照样跟。
+    const english = chooseLang(KOKORO, chooseVoice(KOKORO, pick, 'zf_b'), 'en');
+    expect(english).toMatchObject({ lang: 'en', voice: 'af_a', kind: 'numbers', voicePicked: false });
+    // 同一门语言里点过的留着。
+    expect(chooseLang(KOKORO, chooseVoice(KOKORO, english, 'bm_a'), 'en').voice).toBe('bm_a');
+    expect(quickForm(KOKORO, chooseVoice(KOKORO, english, 'ff_a'), mine).request).toMatchObject({ voice: 'ff_a', language: 'fr', text: expect.stringMatching(/^Ce clip/) });
   });
 
   it('自然语气不带 instructions；自己写的一句不带语言', () => {
@@ -125,16 +147,16 @@ describe('quickForm', () => {
 
   it('默认音色不给 voice（Runtime 按语言挑）；我的声音给 library:<id>', () => {
     const pick = quickDefaults(QWEN_BASE);
-    expect(quickForm(QWEN_BASE, chooseVoice(pick, 'default'), mine).request).not.toHaveProperty('voice');
-    expect(quickForm(QWEN_BASE, chooseVoice(pick, 'my:v1'), mine).request).toMatchObject({ voice: 'library:v1' });
-    expect(quickForm(QWEN_BASE, chooseVoice(pick, 'my:gone'), mine)).toMatchObject({
+    expect(quickForm(QWEN_BASE, chooseVoice(QWEN_BASE, pick, 'default'), mine).request).not.toHaveProperty('voice');
+    expect(quickForm(QWEN_BASE, chooseVoice(QWEN_BASE, pick, 'my:v1'), mine).request).toMatchObject({ voice: 'library:v1' });
+    expect(quickForm(QWEN_BASE, chooseVoice(QWEN_BASE, pick, 'my:gone'), mine)).toMatchObject({
       request: null,
       problem: expect.stringContaining('我的声音'),
     });
   });
 
   it('临时用一段：没选录音时说清楚；选了给 reference（模型读原文时带上原文）；示例录音用内置音色', () => {
-    const pick = chooseVoice(quickDefaults(ZH_EN), 'file');
+    const pick = chooseVoice(ZH_EN, quickDefaults(ZH_EN), 'file');
     expect(quickForm(ZH_EN, pick, mine)).toMatchObject({ request: null, problem: '先选一段参考录音，或换回内置音色' });
     const withFile = { ...chooseFile(pick, '/Users/me/rec/我的录音.wav'), transcript: ' 你好 ' };
     expect(withFile.file).toEqual({ path: '/Users/me/rec/我的录音.wav', name: '我的录音.wav' });
@@ -149,7 +171,7 @@ describe('quickForm', () => {
 
   it('要求参考原文的模型：空原文不能试听，填写后提交克隆请求', () => {
     const model = { ...QWEN_BASE, local: { ...QWEN_BASE.local!, reference: { ...QWEN_BASE.local!.reference!, requiresTranscript: true } } };
-    const pick = chooseFile(chooseVoice(quickDefaults(model), 'file'), '/a.wav');
+    const pick = chooseFile(chooseVoice(model, quickDefaults(model), 'file'), '/a.wav');
     expect(quickForm(model, { ...pick, transcript: '  ' }, mine)).toMatchObject({ request: null, problem: expect.stringContaining('原文') });
     expect(quickForm(model, { ...pick, transcript: ' 参考原文 ' }, mine).request).toMatchObject({ reference: { file: '/a.wav', transcript: '参考原文' } });
   });
@@ -157,11 +179,11 @@ describe('quickForm', () => {
   it('描述模型：现成描述与自己描述走 voiceDescription，内置音色走 voice；自己描述不能空', () => {
     const pick = quickDefaults(QWEN_DESIGN);
     expect(quickForm(QWEN_DESIGN, pick, mine).request).toMatchObject({ voice: 'zh-female' });
-    expect(quickForm(QWEN_DESIGN, chooseVoice(pick, 'warm'), mine).request).toMatchObject({
+    expect(quickForm(QWEN_DESIGN, chooseVoice(QWEN_DESIGN, pick, 'warm'), mine).request).toMatchObject({
       voiceDescription: '温暖、亲切的成年女声，语速适中，像在和朋友聊天',
     });
-    expect(quickForm(QWEN_DESIGN, chooseVoice(pick, 'describe'), mine).problem).toBe('先用一句话描述想要的声音');
-    expect(quickForm(QWEN_DESIGN, { ...chooseVoice(pick, 'describe'), describe: '低沉的老年男声' }, mine).request).toMatchObject({
+    expect(quickForm(QWEN_DESIGN, chooseVoice(QWEN_DESIGN, pick, 'describe'), mine).problem).toBe('先用一句话描述想要的声音');
+    expect(quickForm(QWEN_DESIGN, { ...chooseVoice(QWEN_DESIGN, pick, 'describe'), describe: '低沉的老年男声' }, mine).request).toMatchObject({
       voiceDescription: '低沉的老年男声',
     });
   });
@@ -169,10 +191,10 @@ describe('quickForm', () => {
   it('voice、reference 与 voiceDescription 至多一个', () => {
     const picks: [typeof QWEN_BASE, QuickPick][] = [
       [QWEN_CUSTOM, quickDefaults(QWEN_CUSTOM)],
-      [QWEN_DESIGN, chooseVoice(quickDefaults(QWEN_DESIGN), 'anchor')],
+      [QWEN_DESIGN, chooseVoice(QWEN_DESIGN, quickDefaults(QWEN_DESIGN), 'anchor')],
       [OMNIVOICE, chooseFile(quickDefaults(OMNIVOICE), '/a.wav')],
-      [OMNIVOICE, chooseVoice(quickDefaults(OMNIVOICE), 'my:v1')],
-      [VOXCPM2, chooseVoice(quickDefaults(VOXCPM2), 'default')],
+      [OMNIVOICE, chooseVoice(OMNIVOICE, quickDefaults(OMNIVOICE), 'my:v1')],
+      [VOXCPM2, chooseVoice(VOXCPM2, quickDefaults(VOXCPM2), 'default')],
     ];
     for (const [model, pick] of picks) expect(exclusive(quickForm(model, pick, mine).request!)).toBeLessThanOrEqual(1);
   });
@@ -207,7 +229,7 @@ describe('进度与结果', () => {
     expect(quickSummary(QWEN_CUSTOM, pick, mine, { seconds: 1.64, audioSec: 3.92 })).toBe(
       'Vivian · 热情洋溢 · 中文 · 用时 1.6 秒 · 音频 3.9 秒',
     );
-    const other = { ...chooseLang(QWEN_BASE, chooseVoice(quickDefaults(QWEN_BASE), 'my:v1'), 'en'), kind: 'numbers' as const };
+    const other = { ...chooseLang(QWEN_BASE, chooseVoice(QWEN_BASE, quickDefaults(QWEN_BASE), 'my:v1'), 'en'), kind: 'numbers' as const };
     expect(quickSummary(QWEN_BASE, other, mine, { seconds: null, audioSec: null })).toBe('我自己 · English · 数字');
     const sample = chooseSample(QWEN_BASE, quickDefaults(QWEN_BASE));
     expect(quickSummary(QWEN_BASE, { ...sample, editing: true }, mine, { seconds: 2, audioSec: null })).toBe(

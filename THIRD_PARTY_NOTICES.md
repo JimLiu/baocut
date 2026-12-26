@@ -597,6 +597,7 @@ SOFTWARE.
 - **抠像权重**：都从 rembg 的发布页下载（https://github.com/danielgatis/rembg ，MIT）。`crates/matte` 的前处理与输出的取法参考 rembg，代码是 BaoCut 自己写的。
   - `matte-models`（默认）：`u2netp.onnx`，U²-Net，https://github.com/xuebinqin/U-2-Net ，Apache-2.0。
   - `matte-models-isnet`（要用时才下载）：`isnet-general-use.onnx`，IS-Net，https://github.com/xuebinqin/DIS 。上游写明代码是 Apache-2.0，没有单独写权重的许可；权重用 DIS5K 数据集训练，它的使用条款只许可非商业的研究与教育，并禁止未经许可的商业使用。这个包下载前的说明里写明这一点。
+- **eSpeak NG**（1.52.0）：audio.cpp 引擎运行部分语音合成模型时用它把文字转成音素。来自 https://github.com/espeak-ng/espeak-ng （GPL-3.0-or-later）。BaoCut 不链接它，也不放进安装包；下载用到它的模型时另行下载 BaoCut 构建的动态库与发音数据，压缩包里带许可原文，对应的源码与构建脚本放在同一个发布页（https://github.com/JimLiu/baocut/releases/tag/espeak-ng-v1.52.0 ，做法见 `packages/models/vendor/espeak-ng/README.md`）。
 - **vid.stab**：视频去抖。https://github.com/georgmartius/vid.stab （GPL-2.0-or-later）。BaoCut 不分发也不链接它：用户的 ffmpeg 编进了 libvidstab 时，BaoCut 只作为另一个进程调用 ffmpeg 的滤镜。
 
 下面几项只参考了算法，没有拷贝代码：
