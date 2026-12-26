@@ -1,10 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { ModelsEmbedding as E } from '@baocut/protocol/messages/models/embedding.ts';
 import type { ComponentRelease, ComponentReleaseAsset } from './bundle-registry.ts';
 import { removeEmptyParents } from './model-staging.ts';
+import type { ModelText } from './model-text.ts';
 
 /**
- * 来自 GitHub 发布页的组件（`BundleComponentSource.release`，目前只有 embedding 模型包的 LiteRT-LM C 库；架构设计 §6.3）的位置与地址。
+ * 来自 GitHub 发布页的组件（`BundleComponentSource.release`：embedding 模型包的 LiteRT-LM C 库、
+ * 语音合成模型包的 eSpeak NG；架构设计 §6.3）的位置与地址。
  *
  * - 组件目录：`<toolsDir>/<name>/<version>/`（Runtime Home 的 `tools/`，不在模型目录里，移动模型目录时不跟着走）。解开的文件旁边
  *   写一份 `.bcut-manifest.json`（每个文件的大小与 sha256），装没装好、校验与修复照旧按清单判断。
@@ -33,6 +36,16 @@ export function releaseAsset(release: ComponentRelease, platformKey: string): Co
 /** 这个平台随应用分发时打包用的压缩包（`ComponentRelease.bundled`）；要下载或不支持时 null。 */
 export function bundledReleaseAsset(release: ComponentRelease, platformKey: string): ComponentReleaseAsset | null {
   return release.bundled?.[platformKey] ?? null;
+}
+
+/** 组件没装好时给人看的原因。 */
+export function releaseNotInstalled(release: ComponentRelease): ModelText {
+  return release.messages?.notInstalled(release.version) ?? E.runtimeNotInstalled({ version: release.version });
+}
+
+/** 这个平台没有压缩包时给人看的原因。 */
+export function releaseNoBuild(release: ComponentRelease, platformKey: string): ModelText {
+  return release.messages?.noBuild(platformKey) ?? E.runtimeNoBuild({ platform: platformKey });
 }
 
 /** 组件目录：`<toolsDir>/<name>/<version>/`。 */

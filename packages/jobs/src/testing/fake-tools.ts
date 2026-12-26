@@ -63,6 +63,8 @@ export interface FakeAudioCppRecord {
   pid: number;
   args?: string[];
   config?: { port: number; host: string; models: Array<Record<string, unknown>> } & Record<string, unknown>;
+  /** 服务启动时环境里的 eSpeak NG 位置（Kokoro 用环境变量给）。 */
+  espeak?: { library: string | null; data: string | null };
   body?: { model: string; input: string; voice_ref?: string; reference_text?: string; seed?: number; options: Record<string, unknown> };
   reference?: string | null;
 }

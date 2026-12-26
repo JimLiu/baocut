@@ -64,7 +64,9 @@ export type ModelFamily =
    */
   | 'embeddinggemma2-litert'
   /** LiteRT-LM 的 C 动态库（`litertlm-runtime` 组件，§4.5）：GitHub 发布页的预编译包，Model Worker 运行期打开它。 */
-  | 'litertlm-runtime';
+  | 'litertlm-runtime'
+  /** eSpeak NG 的动态库与发音数据（`espeak-ng` 组件，§4.1）：GitHub 发布页的预编译包，audio.cpp 引擎运行期打开它，不交给 Model Worker。 */
+  | 'espeak-ng';
 /**
  * `asr` / `vad` / `aligner` / `speaker` / `segmentation` / `tokenizer` 是识别的组件；`tts` 是语音合成的组件（§4.1，audio.cpp 的 GGUF，
  * 不交给 Model Worker）；`separator` 是人声与伴奏分离的组件，`image` 是文生图的组件，`upscale` 是图片放大的组件（§4.2）：三者都不与别的组件同在一个模型包里。
@@ -91,7 +93,12 @@ export type BundleComponent =
    * 文本嵌入模型包的 LiteRT-LM C 库（§4.5）：平台专属的共享组件，来自 GitHub 发布页，装在 Runtime Home 的
    * `tools/litertlm-runtime/<版本>/`，交给 Model Worker（Worker 运行期 `dlopen`）。
    */
-  | 'litertlm-runtime';
+  | 'litertlm-runtime'
+  /**
+   * 语音合成模型包的 eSpeak NG（§4.1）：把文字转成音素的动态库与发音数据，平台专属的共享组件，来自 GitHub 发布页，装在 Runtime Home 的
+   * `tools/espeak-ng/<版本>/`。只与 `tts` 同在一个模型包里，不交给 Model Worker：合成时由 audio.cpp 引擎打开它（`local-speech-provider.ts`）。
+   */
+  | 'espeak-ng';
 
 export interface ModelFiles {
   family: ModelFamily;

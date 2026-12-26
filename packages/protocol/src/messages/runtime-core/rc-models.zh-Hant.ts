@@ -8,6 +8,7 @@ export const zhHant: RcModelsMessages = {
   upscaleNoCheck: '圖片放大模型套件沒有獨立的檢查：在「圖片超解析」工具裡用它放大一張圖試試',
   bundleUnavailable: '模型套件目前無法使用',
   installFailed: '安裝模型時發生錯誤',
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} 沒有下載成功：${p.reason}。模型照常可用，缺少的這部分可以之後再補齊`,
   noSuchBundle: (p) => `沒有這個模型套件：${p.bundleId}`,
   movingDirWait: '正在移動模型資料夾。請在移動完成後再試',
   dirMissing: '模型資料夾不存在（外接磁碟未連接時也會發生）。請連接後再試，或在設定中選擇其他模型資料夾',

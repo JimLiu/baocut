@@ -2,6 +2,7 @@ import { pluralForm } from '../../i18n.ts';
 import type { RcModelsMessages } from './rc-models.ts';
 
 export const ptBR: RcModelsMessages = {
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} não foi baixado: ${p.reason}. O modelo funciona sem essa parte, e você pode baixá-la depois`,
 
   offlineStrict: "Modelos não são baixados no modo off-line estrito",
   sizeChanged: "O tamanho do download mudou. Confirme o novo plano",

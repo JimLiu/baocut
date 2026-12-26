@@ -18,6 +18,7 @@ import { MUSIC_BUNDLES } from './music-bundles.ts';
 import { SPEECH_BUNDLES } from './speech-bundles.ts';
 import { AUDIO_CPP_TRANSCRIBE_BUNDLES } from './transcribe-audio-cpp-bundles.ts';
 import { UPSCALE_BUNDLES } from './upscale-bundles.ts';
+import type { ModelText } from './model-text.ts';
 import type { BundleComponent, ModelFamily } from './worker-contract.ts';
 
 /**
@@ -74,10 +75,10 @@ export interface ComponentReleaseAsset {
   sha256: string;
   /**
    * 压缩包的格式与解开时略过的文件（包根目录里同包的其他工具）。只解开包根目录里的普通文件；给了 `root` 时把包里的这个目录
-   * 当作根目录（LiteRT-LM 的动态库在 xcframework 的子目录里）。
+   * 当作根目录（LiteRT-LM 的动态库在 xcframework 的子目录里）；`trees` 里的子目录整棵解开（eSpeak NG 的 `espeak-ng-data/`）。
    */
-  archive: { format: 'tar.gz' | 'zip'; skip: readonly string[]; root?: string };
-  /** 解开之后必须有的可执行文件（相对组件目录）；`workerLibrary` 的组件是那个动态库。 */
+  archive: { format: 'tar.gz' | 'zip'; skip: readonly string[]; root?: string; trees?: readonly string[] };
+  /** 解开之后必须有的可执行文件（相对组件目录）；动态库组件（LiteRT-LM、eSpeak NG）是那个动态库。 */
   executable: string;
 }
 
@@ -101,6 +102,8 @@ export interface ComponentRelease {
    * 一样带上文件清单。audio.cpp 引擎随应用内置（`audio-cpp-engine.ts`），不是发布页组件。
    */
   workerLibrary?: true;
+  /** 没装好与这个平台没有包时给人看的原因；不给时用 LiteRT-LM C 库的那一组（`messages/models/embedding.ts`）。 */
+  messages?: { notInstalled(version: string): ModelText; noBuild(platform: string): ModelText };
 }
 
 export interface BundleDefinition {
@@ -380,6 +383,12 @@ export interface SpeechEngineModel {
    * 引擎认得的请求参数（上游规格的 `options.request`）：给了时只发这里列出的（添加的模型）；不给时按内置模型族的写法发。
    */
   options?: readonly string[];
+  /**
+   * eSpeak NG（模型包的 `espeak-ng` 组件）的位置怎么告诉引擎：`session` 写进服务配置里这个模型的会话选项
+   * （`<family>.espeak_library_path` 与 `<family>.espeak_data_path`），`env` 用环境变量（上游的 Kokoro 只认这个）。不给时这个
+   * 模型族不用 eSpeak NG。
+   */
+  espeak?: 'session' | 'env';
   /** 风格说明怎么交给引擎：`prefix` 是接在正文前（`(说明)正文`，VoxCPM 一类）；不给时内置的 VoxCPM2 接在正文前，其余给 `instruct`。 */
   instructionsAs?: 'prefix';
 }

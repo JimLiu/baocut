@@ -8,6 +8,7 @@ export const ko: RcModelsMessages = {
   upscaleNoCheck: '이미지 확대 모델 패키지에는 자체 확인이 없습니다. 이미지 업스케일 도구에서 이미지를 확대해 보세요',
   bundleUnavailable: '지금은 모델 패키지를 사용할 수 없습니다',
   installFailed: '모델을 설치하는 중에 문제가 발생했습니다',
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part}을(를) 다운로드하지 못했습니다: ${p.reason}. 모델은 그대로 사용할 수 있으며 빠진 부분은 나중에 다운로드할 수 있습니다`,
   noSuchBundle: (p) => `모델 패키지가 없습니다: ${p.bundleId}`,
   movingDirWait: '모델 폴더를 옮기는 중입니다. 끝난 뒤 다시 시도하세요',
   dirMissing:

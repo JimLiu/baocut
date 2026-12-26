@@ -20,8 +20,9 @@ import type { ComponentRelease, ComponentReleaseAsset } from './bundle-registry.
  *   `libvulkan.so.1`），没有时引擎起不来。
  * - Linux arm64、Windows arm64：上游没有发布，这样的主机上本地合成与音乐不可用，只能自己构建后用 `BAOCUT_AUDIOCPP_CLI` 指定。
  *
- * 不随引擎分发：`model_specs/`（模型包的 GGUF 自带规格）、eSpeak-ng 与 MeCab（引擎运行时按需 `dlopen`：内置登记的模型包都不需要，
- * 添加模型时要它们的族见 `audio-cpp-catalog.ts` 的 `ESPEAK_FAMILIES` 与 `SPEECH_LIMITS`）。
+ * 不随引擎分发：`model_specs/`（模型包的 GGUF 自带规格）、eSpeak NG 与 MeCab（引擎运行时按需 `dlopen`：内置登记的模型包都不需要，
+ * 添加模型时要它们的族见 `audio-cpp-catalog.ts` 的 `ESPEAK_FAMILIES` 与 `SPEECH_LIMITS`）。eSpeak NG 另作为模型包的组件下载
+ * （`espeak-component.ts`）。
  * 大小与 sha256 取自 2026-12-26 上游 Releases API 给出的 `digest`；各平台的包在本机下载后重新算过，一致。标签指向
  * `AUDIO_CPP_REVISION`；模型目录按这个提交生成。
  * 许可：上游 `LICENSE` 是 Apache-2.0（Copyright 2026 ShugoAI LLC），静态链接的第三方组件见 `THIRD_PARTY_NOTICES.md` 与随应用分发的

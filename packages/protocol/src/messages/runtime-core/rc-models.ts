@@ -25,6 +25,7 @@ const en = {
   upscaleNoCheck: "The image upscaling model package has no check of its own: upscale an image with it in the Upscale image tool",
   bundleUnavailable: "The model package isn't available right now",
   installFailed: 'Something went wrong while installing the model',
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} wasn't downloaded: ${p.reason}. The model works without it, and you can download the missing part later`,
   noSuchBundle: (p: { bundleId: string }) => `No model package: ${p.bundleId}`,
   movingDirWait: 'The models folder is being moved. Try again after it finishes',
   dirMissing:

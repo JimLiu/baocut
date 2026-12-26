@@ -1057,6 +1057,8 @@ interface ErrorBody {
 
 克隆任务（`voiceClone`）被 Provider 拒绝时，`error.code` 按上表的 `PROVIDER_*`，`details` 带 `providerId` 与 HTTP 的 `status`。`PROVIDER_REJECTED` 认得出原因时另带 `details.reason`，界面按它说明原因与修法：`speaker-mismatch`（授权声明录音与参考录音没被认作同一个人）、`consent-unrecognized`（授权声明没认出来：不是那句原文、念得不全、语言不对，或授权声明录音的时长不对）、`source-duration`（参考录音太短或太长，Provider 收的时长见能力视图的 `voiceClone.sourceSeconds`）、`synthetic-audio`（录音被认作合成的，或带 SynthID、C2PA 水印）、`audio-invalid`（格式、编码或媒体类型不对，文件坏了，或请求体太大，含 HTTP 413）、`voice-limit`（账号或项目里的克隆音色到了上限；以 HTTP 429 返回时也是 `PROVIDER_REJECTED`，不按限速重试）、`feature-unavailable`（这个账号或项目用不了克隆：要付费层级或开通结算、地区不支持、没有权限）。认不出时不带 `reason`，供应商的原话在 `message` 里。密钥无效、过期或项目没开这个 API 仍是 `PROVIDER_AUTH_FAILED`，限速仍是 `PROVIDER_QUOTA_EXCEEDED`，都不带这些原因。现在只有 Gemini 的复刻音色归出原因（原话没有文档，按关键词归类，架构设计 §6.4「音色克隆的请求」）；ElevenLabs 的拒绝不带 `reason`。上传前要把参考录音转成 WAV 的 Provider（能力视图带 `sourceSeconds`），这台机器没有能用的 ffmpeg 时克隆任务以 `MEDIA_TOOL_UNAVAILABLE` 失败（§11.4），不发请求。
 
+安装模型包的告警（`JobRecord.warnings`）：`MODEL_OPTIONAL_PART_MISSING`（发布页上的可选组件没下成，`detail` 说是哪一个与原因；模型包照常装好、可用，再次 `models.install` 只补这一件）。
+
 移动模型目录的告警（`JobRecord.warnings`）：`MODELS_DIR_SOURCE_KEPT`（换过去之后原目录里有文件没能删掉，`detail` 说几个；可以手动删除）。
 
 翻译配音与音色克隆的告警（`JobRecord.warnings`）：`DUB_UNITS_STALE`（过期的译文没有合成）、`DUB_UNITS_OVERLONG`（放不下的句子没有放）、`DUB_UNITS_OFF_TIMELINE`（原句不在时间线上）、`DUB_BACKGROUND_MUTED`（静音原声而没有分离背景，背景一起没了）、`DUB_SEPARATION_NOT_CONFIGURED`（要求分离而没有执行者，这一步跳过）、`DUB_VOICE_UNAVAILABLE`（说话人绑定的音色不可用，那位说话人的句子没有合成，没有换成别的音色）、`DUB_MUTED_UNVOICED`（静音原声的实例里还有音色不可用、没有合成的句子，它们的原声一起静音了）、`VOICE_CLONE_OLD_NOT_DELETED`（被替换的旧克隆没有从远端删掉，`detail` 带它的 `voiceId`）。

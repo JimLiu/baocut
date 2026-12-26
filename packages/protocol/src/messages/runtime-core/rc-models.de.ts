@@ -2,6 +2,7 @@ import { pluralForm } from '../../i18n.ts';
 import type { RcModelsMessages } from './rc-models.ts';
 
 export const de: RcModelsMessages = {
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} wurde nicht heruntergeladen: ${p.reason}. Das Modell funktioniert auch ohne; den fehlenden Teil kannst du später herunterladen`,
 
   offlineStrict: "Im strikten Offlinemodus werden keine Modelle heruntergeladen",
   sizeChanged: "Die Anzahl der herunterzuladenden Bytes hat sich geändert. Den neuen Plan erneut bestätigen",

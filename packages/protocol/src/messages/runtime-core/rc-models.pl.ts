@@ -2,6 +2,7 @@ import { pluralForm } from '../../i18n.ts';
 import type { RcModelsMessages } from './rc-models.ts';
 
 export const pl: RcModelsMessages = {
+  optionalPartSkipped: (p: { part: string; reason: string }) => `Nie pobrano ${p.part}: ${p.reason}. Model działa bez tej części, a brakujący element możesz pobrać później`,
   offlineStrict: "Modele nie są pobierane w ścisłym trybie offline",
   sizeChanged: "Liczba bajtów do pobrania zmieniona. Potwierdź ponownie nowy plan",
   bundleInUse: "Pakiet modelu używany. Usuń po ukończeniu lub anulowaniu zadań",

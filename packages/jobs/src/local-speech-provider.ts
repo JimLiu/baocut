@@ -11,6 +11,7 @@ import {
   audioCppServerBackend,
   audioCppServerOf,
   audioCppSpeechRequestOf,
+  espeakPaths,
   BUILTIN_REFERENCE_LABEL,
   inspectWav,
   limitSpeechPeak,
@@ -51,6 +52,8 @@ import { modelWorkerHolder } from './resource-profiles.ts';
  *   `rejected`，带引擎给的原因；返回的不是 WAV 是 `protocol`。
  * - 资源（§7.7）：服务从启动起持有这个模型包在调度里的 holder（与 Model Worker 同一个，量只计一次），进程真的退出后才归还；
  *   空闲时被要求让位就退出。同一个模型包的请求排队，一次一个。
+ * - eSpeak NG：模型包带着装好的 `espeak-ng` 组件时，按 `SpeechEngineModel.espeak` 把动态库与发音数据的位置写进会话选项或环境变量，
+ *   引擎运行期打开它。服务启动后才装上（或删掉）组件的，下一次请求前换一个服务。
  */
 
 /** 参考录音转 WAV 用的 ffmpeg（与在线 Provider 的同一个解析结果）。 */
@@ -97,12 +100,25 @@ const FFMPEG_TIMEOUT_MS = 5 * 60_000;
 const REFERENCE_WAV = 'reference.wav';
 /** 引擎拿不到原文的参考录音只转开头这么多秒；模型的说明给了建议时长时用它的上限。 */
 const UNTRANSCRIBED_REFERENCE_MAX_SEC = 30;
+/** 引擎的 Kokoro 找 eSpeak NG 用的环境变量（上游没有对应的会话选项）。 */
+const ESPEAK_LIBRARY_ENV = 'AUDIOCPP_ESPEAK_LIBRARY';
+const ESPEAK_DATA_ENV = 'AUDIOCPP_ESPEAK_DATA';
+
+/** 起一个服务要的东西；`espeakDir` 是装好的 eSpeak NG 组件目录（模型不用它或没装时 null）。 */
+interface Launch {
+  engine: string;
+  model: string;
+  profile: SpeechBundleProfile;
+  espeakDir: string | null;
+}
 
 interface Server {
   bundleId: string;
   child: ChildProcess;
   port: number;
   version: string;
+  /** 启动时交给引擎的 eSpeak NG 组件目录；没有时 null。 */
+  espeakDir: string | null;
   /** 进程退出后兑现。 */
   exited: Promise<void>;
   alive: boolean;
@@ -198,7 +214,8 @@ export class LocalSpeechProvider implements GenerationProvider {
     try {
       await previous;
       if (signal.aborted) return { outcome: 'cancelled' };
-      const server = await this.#acquire(slot, bundleId, engine, model, profile, signal);
+      const espeakDir = (profile.engine.espeak && bundle.components['espeak-ng']?.dir) ?? null;
+      const server = await this.#acquire(slot, bundleId, { engine, model, profile, espeakDir }, signal);
       if (server === null) return { outcome: 'cancelled' };
       return await this.#request(server, request.body, request.dropped, run, sink, signal);
     } finally {
@@ -305,28 +322,31 @@ export class LocalSpeechProvider implements GenerationProvider {
     return audioToWav({ tool, file, out, signal, maxSec, timeoutMs: FFMPEG_TIMEOUT_MS, log: this.#log, spawn: this.#spawn });
   }
 
-  /** 这个模型包的服务：已在跑就用它，否则起一个并等它就绪。等待时被取消返回 null（正在起的服务照样起完，留给下次用）。 */
-  async #acquire(
-    slot: Slot,
-    bundleId: string,
-    engine: string,
-    model: string,
-    profile: SpeechBundleProfile,
-    signal: AbortSignal,
-  ): Promise<Server | null> {
-    if (slot.server?.alive) return slot.server;
-    slot.starting ??= this.#start(slot, bundleId, engine, model, profile).finally(() => {
-      slot.starting = null;
-    });
-    const starting = slot.starting;
+  /**
+   * 这个模型包的服务：已在跑就用它，否则起一个并等它就绪。在跑的（或上次取消后留着起完的）用的 eSpeak NG 与现在装的不同时，先停掉它
+   * 再起。等待时被取消返回 null（正在起的服务照样起完，留给下次用）。
+   */
+  async #acquire(slot: Slot, bundleId: string, launch: Launch, signal: AbortSignal): Promise<Server | null> {
     const aborted = new Promise<null>((resolve) => {
       if (signal.aborted) resolve(null);
       else signal.addEventListener('abort', () => resolve(null), { once: true });
     });
-    return Promise.race([starting, aborted]);
+    for (;;) {
+      const running = slot.server;
+      if (running?.alive) {
+        if (running.espeakDir === launch.espeakDir) return running;
+        this.#stop(running);
+        await running.exited;
+      }
+      slot.starting ??= this.#start(slot, bundleId, launch).finally(() => {
+        slot.starting = null;
+      });
+      const server = await Promise.race([slot.starting, aborted]);
+      if (server === null || server.espeakDir === launch.espeakDir) return server;
+    }
   }
 
-  async #start(slot: Slot, bundleId: string, engine: string, model: string, profile: SpeechBundleProfile): Promise<Server> {
+  async #start(slot: Slot, bundleId: string, { engine, model, profile, espeakDir }: Launch): Promise<Server> {
     // 在任何 await 之前、任务还拿着租约时持有 holder 的一份：进程真的退出后才归还；没起成时马上归还。
     const share = this.#resources?.retain(modelWorkerHolder(bundleId), () => void this.unload(bundleId)) ?? null;
     let started = false;
@@ -337,6 +357,9 @@ export class LocalSpeechProvider implements GenerationProvider {
       const build = await this.#build(executable);
       dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-audiocpp-'));
       const port = await this.#freePort();
+      const espeak = espeakDir === null ? null : espeakPaths(espeakDir, this.#catalog.platformKey);
+      const espeakEnv = espeak && profile.engine.espeak === 'env' ? { [ESPEAK_LIBRARY_ENV]: espeak.library, [ESPEAK_DATA_ENV]: espeak.data } : {};
+      const family = profile.engine.family;
       const config = {
         host: '127.0.0.1',
         port,
@@ -347,10 +370,13 @@ export class LocalSpeechProvider implements GenerationProvider {
         models: [
           {
             id: AUDIO_CPP_SPEECH_MODEL_ID,
-            family: profile.engine.family,
+            family,
             path: model,
             task: profile.engine.task ?? 'tts',
             mode: 'offline',
+            ...(espeak && profile.engine.espeak === 'session'
+              ? { session_options: { [`${family}.espeak_library_path`]: espeak.library, [`${family}.espeak_data_path`]: espeak.data } }
+              : {}),
           },
         ],
       };
@@ -362,7 +388,7 @@ export class LocalSpeechProvider implements GenerationProvider {
       try {
         child = this.#spawn(executable, ['--config', configFile, '--no-ui'], {
           cwd: workDir,
-          env: await this.#env(),
+          env: { ...(await this.#env()), ...espeakEnv },
           stdio: ['ignore', 'pipe', 'pipe'],
           detached: process.platform !== 'win32',
           windowsHide: true,
@@ -383,6 +409,7 @@ export class LocalSpeechProvider implements GenerationProvider {
         child,
         port,
         version: build.version,
+        espeakDir,
         alive: true,
         busy: false,
         idleTimer: null,

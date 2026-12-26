@@ -4,11 +4,12 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { RpcError, formatRef, type EditOperation, type JobRecord, type JobSubmitter, type SynthesizeSpeechRequest } from '@baocut/protocol';
 import { FileCredentialStore } from '@baocut/runtime-storage';
 import { LibraryStore } from '@baocut/runtime-storage/library';
 import {
+  ESPEAK_COMPONENT,
   LocalProviderSource,
   MANIFEST_FILE,
   MODEL_ASSETS_ENV,
@@ -52,6 +53,18 @@ const BUNDLES: BundleDefinition[] = [
   speechBundle(FISH, 'fish-s2-pro@audio-cpp-q8'),
   speechBundle(INDEX, 'indextts2@audio-cpp-q8'),
 ];
+/** 靠 eSpeak NG 读文字的两种写法：会话选项（必需组件，如 Piper）与环境变量（可选组件，Kokoro）。 */
+const SESSION = 'session@audio-cpp';
+const ENV = 'env@audio-cpp';
+const espeakBundle = (bundleId: string, espeak: 'session' | 'env'): BundleDefinition => {
+  const like = speechBundle(bundleId, 'qwen3-tts-1.7b-customvoice@audio-cpp-q8');
+  return {
+    ...like,
+    components: { ...like.components, 'espeak-ng': { ...ESPEAK_COMPONENT, ...(espeak === 'env' ? { optional: true } : {}) } },
+    speech: { ...like.speech!, engine: { ...like.speech!.engine, family: espeak === 'session' ? 'piper_tts' : 'kokoro_tts', espeak } },
+  };
+};
+const ESPEAK_BUNDLES = [espeakBundle(SESSION, 'session'), espeakBundle(ENV, 'env')];
 const ggufContent = (bundle: BundleDefinition) => `weights of ${bundle.bundleId}`;
 
 /** 假的 ffmpeg：把 `-i file:<输入>` 原样复制到最后一个参数 `file:<输出>`；读不出时失败。 */
@@ -138,6 +151,9 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
   let manager: JobManager;
   let scheduler: ResourceScheduler;
   let probed: string[];
+  /** 主机平台与登记的模型包（eSpeak NG 只有 Apple 芯片的包，那一组换成它）。 */
+  let host: { platform: NodeJS.Platform; arch: string } = { platform: 'linux', arch: 'x64' };
+  let bundles = BUNDLES;
   const submitter: JobSubmitter = { kind: 'connection', id: 'conn_1' };
 
   const control = (value: FakeAudioCppControl) => fake.control(value);
@@ -152,14 +168,14 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
     fakeFfmpegSpawn = null;
     ffmpegArgs = [];
     const models = path.join(dir, 'models');
-    for (const bundle of BUNDLES) await writeRepo(models, bundle);
+    for (const bundle of bundles) await writeRepo(models, bundle);
     // 内置清单只给资源调度估计常驻量用。
-    const manifests = BUNDLES.map((bundle) => {
+    const manifests = bundles.map((bundle) => {
       const size = ggufContent(bundle).length;
       const source = bundle.components.tts!;
       return { repo: source.repo, revision: source.revision, files: [{ path: bundle.speech!.engine.file, size, sha256: null }], estimatedBytes: size, provenance: 'test' };
     });
-    catalog = new ModelCatalog({ root: models, bundles: BUNDLES, manifests, platform: 'linux', arch: 'x64', engineAvailable: () => true });
+    catalog = new ModelCatalog({ root: models, bundles, manifests, ...host, engineAvailable: () => true });
     scheduler = new ResourceScheduler({});
     provider = new LocalSpeechProvider({
       catalog,
@@ -660,6 +676,57 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
     await control({});
     expect((await speak({ voice: 'en-female' })).state).toBe('completed');
     expect(await recorded('start')).toHaveLength(2);
+  });
+
+  describe('eSpeak NG 组件', () => {
+    beforeAll(() => {
+      host = { platform: 'darwin', arch: 'arm64' };
+      bundles = ESPEAK_BUNDLES;
+    });
+    afterAll(() => {
+      host = { platform: 'linux', arch: 'x64' };
+      bundles = BUNDLES;
+    });
+
+    /** 假装装好组件：写一份清单与一个文件；返回组件目录。 */
+    async function installEspeak(): Promise<string> {
+      const target = catalog.componentDir(ESPEAK_COMPONENT);
+      await fs.mkdir(target, { recursive: true });
+      await fs.writeFile(path.join(target, 'libespeak-ng.dylib'), 'lib');
+      const file = { path: 'libespeak-ng.dylib', size: 3, sha256: crypto.createHash('sha256').update('lib').digest('hex') };
+      const { repo, revision } = ESPEAK_COMPONENT;
+      await fs.writeFile(path.join(target, MANIFEST_FILE), JSON.stringify({ format_version: 1, repo, revision, files: [file] }));
+      return target;
+    }
+
+    it('会话选项：动态库与发音数据的位置写进服务配置', async () => {
+      const target = await installEspeak();
+      expect((await speak({ model: SESSION })).state).toBe('completed');
+      const [start] = await recorded('start');
+      expect(start!.config!.models[0]).toMatchObject({
+        family: 'piper_tts',
+        session_options: {
+          'piper_tts.espeak_library_path': path.join(target, 'libespeak-ng.dylib'),
+          'piper_tts.espeak_data_path': path.join(target, 'espeak-ng-data'),
+        },
+      });
+      expect(start!.espeak).toEqual({ library: null, data: null });
+    });
+
+    it('环境变量：可选组件没装时照常合成、不给位置；服务在跑时装上，下一次请求换一个带位置的服务', async () => {
+      expect((await speak({ model: ENV })).state).toBe('completed');
+      const target = await installEspeak();
+      expect((await speak({ model: ENV })).state).toBe('completed');
+      expect((await speak({ model: ENV })).state).toBe('completed');
+      const starts = await recorded('start');
+      expect(starts.map((s) => s.espeak)).toEqual([
+        { library: null, data: null },
+        { library: path.join(target, 'libespeak-ng.dylib'), data: path.join(target, 'espeak-ng-data') },
+      ]);
+      expect(starts[1]!.config!.models[0]).not.toHaveProperty('session_options');
+      expect(alive(starts[0]!.pid)).toBe(false);
+      expect(scheduler.snapshot().holders).toHaveLength(1);
+    });
   });
 
   it('取消：结束服务进程，归还 holder；正在合成时不卸载', async () => {

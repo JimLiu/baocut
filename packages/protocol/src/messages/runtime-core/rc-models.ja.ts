@@ -9,6 +9,7 @@ export const ja: RcModelsMessages = {
   upscaleNoCheck: '画像拡大のモデルパッケージには単独の確認がありません：「画像の高解像度化」ツールで画像を拡大して試してください',
   bundleUnavailable: 'モデルパッケージは現在使用できません',
   installFailed: 'モデルのインストール中にエラーが発生しました',
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} をダウンロードできませんでした：${p.reason}。モデルはこのまま使えます。足りない部分は後からダウンロードできます`,
   noSuchBundle: (p) => `このモデルパッケージはありません：${p.bundleId}`,
   movingDirWait: 'モデルフォルダを移動中です。完了してから再試行してください',
   dirMissing:

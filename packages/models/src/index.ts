@@ -40,6 +40,7 @@ export {
   LITERTLM_VERSION,
   EMBEDDING_VECTOR_COMPAT,
 } from './embedding-bundles.ts';
+export { ESPEAK_COMPONENT, ESPEAK_RELEASE, ESPEAK_VERSION, espeakAvailable, espeakPaths } from './espeak-component.ts';
 export {
   EMBEDDING_SELF_TEST,
   EMBEDDING_SELF_TEST_LIMITS,

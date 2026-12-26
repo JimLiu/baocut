@@ -664,8 +664,14 @@ describe('ModelInstaller 发布页组件', () => {
     };
   }
 
-  function setup(rel: ComponentRelease, options: { toolsEndpoint?: string } = {}) {
-    const runtime = { family: 'litertlm-runtime' as const, repo: 'google-ai-edge/LiteRT-LM', revision: 'v0.9.1', release: rel };
+  function setup(rel: ComponentRelease, options: { toolsEndpoint?: string; optional?: true } = {}) {
+    const runtime = {
+      family: 'litertlm-runtime' as const,
+      repo: 'google-ai-edge/LiteRT-LM',
+      revision: 'v0.9.1',
+      release: rel,
+      ...(options.optional ? { optional: true as const } : {}),
+    };
     const bundle = (bundleId: string, repo: SyntheticRepo): BundleDefinition => ({
       bundleId,
       capability: 'embed',
@@ -813,6 +819,27 @@ describe('ModelInstaller 发布页组件', () => {
     expect((error as Error).message).toContain('libtest.dylib');
     expect(await fs.stat(libDir).catch(() => null)).toBeNull();
     expect(await fs.stat(path.join(root, '.bcut-tools', '.bcut-staging')).catch(() => null)).toBeNull();
+  });
+
+  it('整棵解开的子目录（trees）进组件目录与清单', async () => {
+    const rel = release(packRelease('dylib'));
+    rel.assets['darwin-arm64']!.archive = { format: 'tar.gz', skip: ['other-tool'], trees: ['tools'] };
+    const { catalog, installer, libDir } = setup(rel);
+    await run(installer, 'embed-a@litert-lm');
+    expect(await fs.readFile(path.join(libDir, 'tools', 'notes.txt'), 'utf8')).toBe('notes');
+    const manifest = JSON.parse(await fs.readFile(path.join(libDir, '.bcut-manifest.json'), 'utf8'));
+    expect(manifest.files.map((f: { path: string }) => f.path)).toContain('tools/notes.txt');
+    expect((await catalog.verify('embed-a@litert-lm')).ok).toBe(true);
+  });
+
+  it('可选的发布页组件没下成：模型照常装好并记下缺的那一件；只剩它要补时照常失败', async () => {
+    const { catalog, installer } = setup(release(packRelease('dylib')), { toolsEndpoint: `${base}/mirror`, optional: true });
+    const outcome = await run(installer, 'embed-a@litert-lm');
+    expect(outcome.skipped.map((s) => [s.component, s.repo, s.error.code])).toEqual([
+      ['litertlm-runtime', 'google-ai-edge/LiteRT-LM', 'MODEL_DOWNLOAD_SOURCE'],
+    ]);
+    expect(await catalog.status('embed-a@litert-lm')).toMatchObject({ state: 'installed' });
+    await expect(run(installer, 'embed-a@litert-lm')).rejects.toMatchObject({ code: 'MODEL_DOWNLOAD_SOURCE' });
   });
 
   it('引用计数：删除一个模型包保留共用的库；最后一个删掉时回收工具目录里的库', async () => {

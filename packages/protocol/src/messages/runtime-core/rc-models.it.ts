@@ -2,6 +2,7 @@ import type { RcModelsMessages } from './rc-models.ts';
 import { pluralForm } from '../../i18n.ts';
 
 export const it: RcModelsMessages = {
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} non è stato scaricato: ${p.reason}. Il modello funziona anche senza e puoi scaricare la parte mancante più tardi`,
   offlineStrict: 'I modelli non vengono scaricati in modalità rigorosamente offline', sizeChanged: 'Il numero di byte da scaricare è cambiato. Conferma di nuovo con il nuovo piano', bundleInUse: 'Il pacchetto di modelli è in uso. Eliminalo dopo il completamento o l’annullamento delle attività', diarizationNoCheck: 'Il pacchetto del modello di diarizzazione dei parlanti non ha una verifica propria: viene usato insieme al modello di riconoscimento durante la trascrizione', bundleUnavailable: 'Il pacchetto di modelli non è disponibile al momento', installFailed: 'Si è verificato un errore nell’installazione del modello', noSuchBundle: (p) => `Nessun pacchetto di modelli: ${p.bundleId}`, movingDirWait: 'La cartella dei modelli viene spostata. Riprova al termine',
   upscaleNoCheck: 'Il pacchetto del modello per ingrandire le immagini non ha un controllo proprio: ingrandisci un’immagine con lo strumento Ingrandisci immagine',
   dirMissing: 'La cartella dei modelli non esiste (accade anche quando un’unità esterna non è collegata). Collegala e riprova oppure scegli un’altra cartella dei modelli nelle Impostazioni', selfTestSampleLabel: 'il campione di verifica del riconoscimento',

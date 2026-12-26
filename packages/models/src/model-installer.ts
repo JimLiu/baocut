@@ -14,6 +14,7 @@ import { dirAccess } from './models-dir.ts';
 import {
   UNPACK_DIR,
   discardReleaseStaging,
+  releaseNoBuild,
   releaseSource,
   releaseStagedBytes,
   releaseStagingDir,
@@ -36,7 +37,7 @@ import { extractToolArchive } from './tool-archive.ts';
  * - 存放位置（`dir`）：这次新下载的模型仓库放进给定的文件夹（`<dir>/<owner>/<repo>/`，暂存区在 `<dir>/.bcut-staging/`，发布照样是
  *   同一个卷上的改名），不给时放模型目录。开始下载一个仓库时就记下它的位置（`ModelCatalog.setLocation`），暂停的下载据此续传；
  *   暂停在某处的下载总在原处续传，这时整个计划都放那里（`plan.dir.fixed`）。修复在仓库所在的地方修。安装记录照旧在模型目录里。
- * - 发布页组件（`release`，LiteRT-LM 的 C 库）：按主机平台的压缩包下载（地址见 `release-component.ts`，不发 HEAD，大小取登记的），
+ * - 发布页组件（`release`，LiteRT-LM 的 C 库与 eSpeak NG）：按主机平台的压缩包下载（地址见 `release-component.ts`，不发 HEAD，大小取登记的），
  *   核对大小与 sha256，在进程内解开到暂存区（只取包根目录的普通文件，略过 `archive.skip`），没有登记的文件或解不开时删掉暂存、
  *   `MODEL_DOWNLOAD_INTEGRITY`；写好清单后原子地改名到 `<toolsDir>/<名字>/<版本>/`。修复时按清单核对 sha256，没有清单的重新下载
  *   压缩包。最后一个持有者删除时回收组件目录。
@@ -114,6 +115,8 @@ export interface InstallOutcome {
   published: BcutManifest[];
   /** 这次实际收到的字节（不含续传前已有的）。 */
   downloadedBytes: number;
+  /** 没下成的可选组件（模型照常可用，缺的以后再补）与原因。 */
+  skipped: Array<{ component: string; repo: string; error: DownloadError }>;
 }
 
 export class ModelInstaller {
@@ -227,7 +230,12 @@ export class ModelInstaller {
     return (await stagedBytes(at, source.repo, source.revision)) > 0 ? at : target;
   }
 
-  /** 照计划下载、核对、发布。信号中止时停下（暂存区保留，下次续传），抛出中止的原因。 */
+  /**
+   * 照计划下载、核对、发布。信号中止时停下（暂存区保留，下次续传），抛出中止的原因。
+   *
+   * 这次还要下必需组件时，发布页上的可选组件（Kokoro 的 eSpeak NG）没下成不算安装失败：模型没有它也能用，记进 `skipped`。磁盘满了、
+   * 或只剩可选组件要下时（补齐）照常失败。
+   */
   async install(
     detail: InstallPlanDetail,
     options: { signal: AbortSignal; onProgress?: (progress: InstallProgress) => void },
@@ -253,6 +261,8 @@ export class ModelInstaller {
       onProgress({ phase, receivedBytes: Math.max(0, received), totalBytes: detail.totalBytes });
     report('downloading');
     const published: BcutManifest[] = [];
+    const skipped: InstallOutcome['skipped'] = [];
+    const hasRequired = downloading.some((c) => !c.source.optional);
     for (const component of downloading) {
       const root = component.root ?? this.root;
       const downloader = new ModelDownloader({
@@ -302,13 +312,18 @@ export class ModelInstaller {
       } catch (error) {
         // 哪一部分没下成：前面下好的已经发布、留着，补齐时只下缺的（界面按它说「X 没下成」）。
         if (error instanceof DownloadError) Object.assign(error.details, { ...this.#failedPart(component, detail), ...error.details });
+        const skippable = hasRequired && component.release && component.source.optional && !signal.aborted;
+        if (skippable && error instanceof DownloadError && error.code !== 'MODEL_DOWNLOAD_NO_SPACE') {
+          skipped.push({ component: component.component, repo: component.source.repo, error });
+          continue;
+        }
         throw error;
       }
     }
     await updateInstallRecord(this.root, (record) => {
       record.bundles[detail.plan.bundleId] = { installedAt: new Date().toISOString() };
     });
-    return { published, downloadedBytes: downloaded };
+    return { published, downloadedBytes: downloaded, skipped };
   }
 
   /** 删除一个模型包独有的组件，保留别的模型包在用的。调用方先确认没有任务在用它。 */
@@ -417,7 +432,7 @@ export class ModelInstaller {
     const asset = this.#catalog.releaseAsset(source);
     if (!asset) {
       const platform = this.#catalog.platformKey;
-      throw new DownloadError('MODEL_DOWNLOAD_SOURCE', ME.runtimeNoBuild({ platform }), { repo: source.repo, platform });
+      throw new DownloadError('MODEL_DOWNLOAD_SOURCE', releaseNoBuild(release, platform), { repo: source.repo, platform });
     }
     if (!repair && (await this.#catalog.componentInstalled(source))) return keep();
     if (repair) {

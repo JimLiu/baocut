@@ -477,6 +477,11 @@ export class ModelInstallService {
         onProgress: (p) =>
           report(p.phase === 'publishing' ? 'publishing' : 'downloading', p.receivedBytes, p.totalBytes, p.phase === 'publishing'),
       });
+      for (const { repo, error } of outcome.skipped) {
+        this.#log.warn('Optional model part not downloaded', { bundleId, jobId: run.jobId, repo, code: error.code });
+        const text = RcModels.optionalPartSkipped({ part: repo.split('/').at(-1)!, reason: localizedOf(error) });
+        run.warn({ code: 'MODEL_OPTIONAL_PART_MISSING', detail: text.text, detailRef: refOf(text) });
+      }
       run.phase('publishing', null);
       const { artifactId } = await this.#jobs.artifacts.put(
         Buffer.from(

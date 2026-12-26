@@ -2,6 +2,7 @@ import type { RcModelsMessages } from './rc-models.ts';
 import { pluralForm } from '../../i18n.ts';
 
 export const fr: RcModelsMessages = {
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} n’a pas été téléchargé : ${p.reason}. Le modèle fonctionne sans cette partie, que vous pourrez télécharger plus tard`,
   offlineStrict: 'Les modèles ne sont pas téléchargés en mode hors ligne strict', sizeChanged: 'Le nombre d’octets à télécharger a changé. Confirmez à nouveau avec le nouveau plan', bundleInUse: 'Le paquet de modèle est utilisé. Supprimez-le après la fin ou l’annulation des tâches', diarizationNoCheck: 'Le paquet du modèle de diarisation des locuteurs n’a pas de vérification propre : il est utilisé avec le paquet de reconnaissance pendant la transcription',
   upscaleNoCheck: 'Le paquet de modèle d’agrandissement d’images n’a pas de vérification propre : agrandissez une image avec lui dans l’outil « Agrandir une image »',
   bundleUnavailable: 'Le paquet de modèle est indisponible pour le moment', installFailed: 'Un problème est survenu pendant l’installation du modèle', noSuchBundle: (p) => `Paquet de modèle introuvable : ${p.bundleId}`, movingDirWait: 'Le dossier des modèles est en cours de déplacement. Réessayez après la fin', dirMissing: 'Le dossier des modèles n’existe pas (cela peut arriver si un disque externe est déconnecté). Connectez-le et réessayez, ou choisissez un autre dossier de modèles dans les Réglages', selfTestSampleLabel: 'l’exemple de vérification de la reconnaissance',

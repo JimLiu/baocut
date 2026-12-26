@@ -32,7 +32,7 @@ import { readInstallRecord } from './install-record.ts';
 import { ModelLocations } from './model-locations.ts';
 import { stagedBytes } from './model-staging.ts';
 import { modelDetail, type ModelText } from './model-text.ts';
-import { bundledReleaseAsset, hostPlatformKey, releaseAsset, releaseDir, releaseStagedBytes } from './release-component.ts';
+import { bundledReleaseAsset, hostPlatformKey, releaseAsset, releaseDir, releaseNoBuild, releaseNotInstalled, releaseStagedBytes } from './release-component.ts';
 import { REPO_MANIFESTS, repoManifestFor, weightBytes, type RepoManifestSpec } from './repo-manifests.ts';
 import type { AddedBundle } from './audio-cpp-catalog.ts';
 import type { BundleComponent, ModelBundle, ModelFiles } from './worker-contract.ts';
@@ -830,14 +830,14 @@ export class ModelCatalog {
     }
     const bundled = this.isBundled(source);
     if (source.release && !bundled && !this.releaseAsset(source)) {
-      return { ok: false, reason: 'unsupported', detail: E.runtimeNoBuild({ platform: this.#platformKey }) };
+      return { ok: false, reason: 'unsupported', detail: releaseNoBuild(source.release, this.#platformKey) };
     }
     const dir = this.componentDir(source);
     const manifest = await readManifest(dir);
     // 随应用分发的组件不在应用里（开发时没放进去，或不是带它的安装包）：装不上，不是「没安装」。
     if (!manifest && bundled) return { ok: false, reason: 'unsupported', detail: E.runtimeNotBundled({ platform: this.#platformKey }) };
     if (!manifest && source.release) {
-      return { ok: false, reason: 'missing-file', detail: E.runtimeNotInstalled({ version: source.release.version }) };
+      return { ok: false, reason: 'missing-file', detail: releaseNotInstalled(source.release) };
     }
     if (!manifest) return { ok: false, reason: 'missing-manifest', detail: M.noManifest({ repo: source.repo }) };
     if (manifest.revision !== source.revision) {

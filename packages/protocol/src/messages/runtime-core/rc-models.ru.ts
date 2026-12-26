@@ -2,6 +2,7 @@ import { pluralForm } from '../../i18n.ts';
 import type { RcModelsMessages } from './rc-models.ts';
 
 export const ru: RcModelsMessages = {
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} не удалось скачать: ${p.reason}. Модель работает и без этой части, её можно скачать позже`,
   offlineStrict: "В строгом офлайн-режиме модели не скачиваются",
   sizeChanged: "Размер скачивания изменился. Подтвердите новый план снова",
   bundleInUse: "Пакет модели используется. Удалите после завершения или отмены задач",

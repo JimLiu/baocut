@@ -4,7 +4,7 @@
  *
  * - `--version`：像 macOS 的发布构建那样打印版本与编进去的后端（`backends: cpu,metal`）。
  * - 否则读 `--config`，在配置的端口上回 `GET /health` 与 `POST /v1/audio/speech`（一秒 24 kHz 的满幅正弦 WAV）。
- * - 每次启动与请求追加一行到 `FAKE_AUDIOCPP_RECORD`：`{ pid, kind: 'start', args, config }` 或
+ * - 每次启动与请求追加一行到 `FAKE_AUDIOCPP_RECORD`：`{ pid, kind: 'start', args, config, espeak }` 或
  *   `{ pid, kind: 'request', body, reference }`（`reference` 是 `voice_ref` 文件的 sha256）。
  * - `FAKE_AUDIOCPP_CONTROL` 的 JSON 控制故障，每次读：`startExit`（启动时以错误退出）、`crash`（请求时崩溃）、
  *   `reject: { status, message }`（HTTP 错误）、`slowMs`（晚回）、`silent`（静音）、`notWav`（回的不是 WAV）。
@@ -40,7 +40,12 @@ const record = (entry: Record<string, unknown>) => {
   if (file) fs.appendFileSync(file, JSON.stringify({ pid: process.pid, ...entry }) + '\n');
 };
 const config = JSON.parse(fs.readFileSync(args[args.indexOf('--config') + 1]!, 'utf8')) as { host: string; port: number };
-record({ kind: 'start', args, config });
+record({
+  kind: 'start',
+  args,
+  config,
+  espeak: { library: process.env.AUDIOCPP_ESPEAK_LIBRARY ?? null, data: process.env.AUDIOCPP_ESPEAK_DATA ?? null },
+});
 const startup = control();
 if (startup.startExit) {
   fs.writeSync(2, `error: ${startup.startExit}\n`);

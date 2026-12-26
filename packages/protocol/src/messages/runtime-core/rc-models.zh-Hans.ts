@@ -8,6 +8,7 @@ export const zhHans: RcModelsMessages = {
   upscaleNoCheck: '图片放大模型包没有单独的检查：在「图片超分」工具里用它放大一张图试试',
   bundleUnavailable: '模型包现在不可用',
   installFailed: '安装模型时出错',
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} 没有下成：${p.reason}。模型照常可用，缺的这部分可以以后再补齐`,
   noSuchBundle: (p) => `没有这个模型包：${p.bundleId}`,
   movingDirWait: '正在移动模型目录：等它结束之后再做',
   dirMissing: '模型目录不存在（外置盘没有接上时也会这样）：接好后再试，或在设置里换一个模型目录',

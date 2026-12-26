@@ -2,6 +2,7 @@ import { pluralForm } from '../../i18n.ts';
 import type { RcModelsMessages } from './rc-models.ts';
 
 export const nl: RcModelsMessages = {
+  optionalPartSkipped: (p: { part: string; reason: string }) => `${p.part} is niet gedownload: ${p.reason}. Het model werkt ook zonder; je kunt het ontbrekende deel later downloaden`,
 
   offlineStrict: "Modellen worden niet gedownload in de strikte offlinemodus",
   sizeChanged: "Het aantal bytes om te downloaden is gewijzigd. Bevestig opnieuw met het nieuwe plan",
