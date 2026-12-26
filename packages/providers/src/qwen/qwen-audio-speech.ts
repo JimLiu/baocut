@@ -53,7 +53,7 @@ const MODELS: SpeechModelInfo[] = [
     // 自定义：在百炼为这只模型复刻或设计的音色 ID。
     voiceModes: ['preset', 'custom'],
     languages: LANGUAGES,
-    // 最慢语速的 WAV 也不超过一次响应的 64 MB。
+    // 文档没写 HTTP 单次的上限，取保守值。WAV 每秒 48 KB，一次响应的 64 MB 约 23 分钟：正常语速远够，最慢的 0.5 倍接近上限，超了报响应过大。
     maxInputChars: 3_000,
     formats: ['mp3', 'wav'],
     defaultFormat: 'mp3',
