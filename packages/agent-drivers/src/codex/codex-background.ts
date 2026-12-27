@@ -5,7 +5,7 @@
  * - packages/server/src/server/agent/providers/codex-app-server-agent.ts 的 endInterruptedTurnProcesses、waitForInterruptedTurnCleanup
  *   （打断之后停掉这个回合起的命令，paseo 7f318bf7c）
  * BaoCut 只看自己的线程，不跟子线程的；往已有的终端里写输入（`unifiedExecInteraction`）不算这个回合起的命令；没起过命令的会话不发请求。
- * 打断之后先列出终端、按条目 id 认出这个回合起的：要审批的命令在 `item/started` 时还没有 `processId`（0.159.0 实测），只记通知里的会漏掉。
+ * 打断之后先列出终端、按条目 id 认出这个回合起的：要审批的命令在 `item/started` 时还没有 `processId`（0.180.0-alpha.5.1 实测），只记通知里的会漏掉。
  */
 import type { AgentBackgroundWork, Logger } from '@baocut/harness';
 import type { CodexBackgroundTerminal, CodexThreadItem } from './codex-protocol.ts';
