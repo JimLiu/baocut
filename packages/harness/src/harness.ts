@@ -211,7 +211,7 @@ export interface HarnessAttachments {
 /** 改合同的一方：用户（界面、CLI、Web）或任务里的智能体（工具）。 */
 export type ContractActor = 'user' | 'agent';
 
-/** 停止请求发出后，等原生侧确认的期限；超过就结束智能体进程（架构设计 §2.4）。 */
+/** 用户要求停止后，等原生侧确认的期限（回合还没开始时，等它开始也算在里面）；超过就结束智能体进程（架构设计 §2.4）。 */
 const STOP_CONFIRM_MS = 10_000;
 const SHUTDOWN_GRACE_MS = 3_000;
 /** 任务结束后原生会话空闲多久就关掉。恢复句柄已经持久化，下次发送时恢复。 */
@@ -4207,19 +4207,19 @@ export class Harness {
       this.#finish(state, run, 'stopped', null);
       return;
     }
+    // 计时从要求停止算起，不等中断请求的应答（paseo 91a0e0c49）；原生会话还没建好、回合还没开始时也一样，那些请求同样可能永远没有应答。
+    if (!this.#closing && !run.stopTimer) this.#armStopTimer(state, run);
     const session = this.#agents.get(state.id);
     // 回合还没开始：#startRun 会在拿到会话或回合之后看到 stopRequested。
     if (!session || !run.turnId || run.interruptSent) return;
     run.interruptSent = true;
-    // 计时从请求发出算起：智能体连中断请求都不答时，也在同样的时间内收尾（paseo 91a0e0c49）。
-    if (!this.#closing) this.#armStopTimer(state, run);
     const receipt = await session.interrupt(run.turnId);
     if (receipt.status === 'unknown' && this.#runs.get(state.id) === run) {
       addNotice(state, run.taskId, 'warning', HR.stopUnconfirmed({ agent: this.#driverName(state) }));
     }
   }
 
-  /** 到时还没等到回合结束：放掉原生会话，按停止收尾。回合结束时 `#finish` 撤掉它。 */
+  /** 到时还没等到回合结束：放掉原生会话（还在建的不等了），按停止收尾。回合结束时 `#finish` 撤掉它。 */
   #armStopTimer(state: ConversationState, run: ActiveRun): void {
     run.stopTimer = setTimeout(() => {
       if (this.#runs.get(state.id) !== run) return;
@@ -4229,7 +4229,7 @@ export class Harness {
         'warning',
         HR.stopTimedOut({ agent: this.#driverName(state) }),
       );
-      void this.#agents.release(state.id).then(() => {
+      void this.#agents.discard(state.id).then(() => {
         if (this.#runs.get(state.id) === run) this.#finish(state, run, 'stopped', null);
       });
     }, STOP_CONFIRM_MS);

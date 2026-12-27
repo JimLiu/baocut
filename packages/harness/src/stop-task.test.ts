@@ -101,4 +101,56 @@ describe('停止任务', () => {
     expect(conv(id)).toMatchObject({ activity: 'idle', activeTaskId: null });
     expect(items(id).filter((i) => i.kind === 'notice')).toHaveLength(1);
   });
+
+  it('原生会话还没建好就停：同样 10 秒收尾；下一条消息另建一个，迟到的那个直接关掉', async () => {
+    const create = driver.createSession.bind(driver);
+    let late!: () => Promise<void>;
+    const opening = vi.fn();
+    driver.createSession = (options) => {
+      opening();
+      return new Promise((resolve) => {
+        late = async () => resolve(await create(options));
+      });
+    };
+    const { id } = await harness.createConversation({ title: 'Main' });
+    await harness.send({ conversationId: id, text: 'go', commandId: 'cmd-1' });
+    await vi.waitFor(() => expect(opening).toHaveBeenCalled());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await harness.stopTask(lastTask(id).id);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(lastTask(id).status).toBe('stopping');
+    await vi.advanceTimersByTimeAsync(1_000);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(lastTask(id).status).toBe('stopped'));
+    expect(conv(id)).toMatchObject({ activity: 'idle', activeTaskId: null });
+
+    driver.createSession = create;
+    driver.script = async (turn) => turn.hold();
+    await harness.send({ conversationId: id, text: 'again', commandId: 'cmd-2' });
+    await vi.waitFor(() => expect(lastTask(id).status).toBe('running'));
+    await vi.waitFor(() => expect(driver.sessions).toHaveLength(1));
+    const current = driver.sessions[0]!;
+    await vi.waitFor(() => expect(current.turnId).toBeTruthy());
+
+    await late();
+    await vi.waitFor(() => expect(driver.sessions[1]?.closed).toBe(true));
+    expect(current.closed).toBe(false);
+    expect(lastTask(id).status).toBe('running');
+    expect(items(id).filter((i): i is Extract<TimelineItem, { kind: 'task' }> => i.kind === 'task').map((t) => t.status)).toEqual(['stopped', 'running']);
+  });
+
+  it('会话开好了、起回合的请求没有应答时停：10 秒后放掉它', async () => {
+    const create = driver.createSession.bind(driver);
+    const starting = vi.fn(() => new Promise<never>(() => {}));
+    driver.createSession = async (options) => Object.assign(await create(options), { startTurn: starting });
+    const { id } = await harness.createConversation({ title: 'Main' });
+    await harness.send({ conversationId: id, text: 'go', commandId: 'cmd-1' });
+    await vi.waitFor(() => expect(starting).toHaveBeenCalled());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await harness.stopTask(lastTask(id).id);
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(lastTask(id).status).toBe('stopped'));
+    expect(driver.sessions[0]!.closed).toBe(true);
+  });
 });

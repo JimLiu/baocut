@@ -92,11 +92,14 @@ function dataMessage(data: unknown): string | null {
   return dataMessage(record.error);
 }
 
+/** `withTimeout` 到时的失败：对方没有应答，和它回了一个错误分得开。 */
+export class AcpTimeoutError extends Error {}
+
 /** 超时就以 `message` 失败。 */
 export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
+    timer = setTimeout(() => reject(new AcpTimeoutError(message)), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

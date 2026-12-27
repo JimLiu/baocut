@@ -173,6 +173,7 @@ const AUTH_REQUIRED = { code: -32000, message: 'Authentication required', data: 
 async function handleRequest(message: Message): Promise<void> {
   const id = message.id!;
   const params = message.params ?? {};
+  if (scenario.silent?.includes(message.method!)) return;
   const reply = (result: unknown) => send({ id, result });
   const fail = (error: unknown) => send({ id, error });
   switch (message.method) {
@@ -406,8 +407,10 @@ async function runTurn(sessionId: string, reply: (result: unknown) => void, fail
   }
   if (turn.reply) {
     const half = Math.ceil(turn.reply.length / 2);
-    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: turn.reply.slice(0, half) } });
-    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: turn.reply.slice(half) } });
+    const id = (n: 0 | 1) => (turn.replyIds ? { messageId: turn.replyIds[n] } : {});
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: turn.reply.slice(0, half) }, ...id(0) });
+    if (turn.progressMidReply) update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'tool-1', status: 'completed' });
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: turn.reply.slice(half) }, ...id(1) });
   }
   reply({ stopReason: cancelled ? 'cancelled' : 'end_turn' });
 }

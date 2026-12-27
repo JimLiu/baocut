@@ -125,6 +125,29 @@ describe('AgentManager 指导热更新', () => {
   });
 });
 
+describe('AgentManager 放掉正在建的会话', () => {
+  it('不等它：下一次 ensure 另建一个；迟到的关掉，不登记', async () => {
+    const { driver, manager, ensure } = setup();
+    const create = driver.createSession.bind(driver);
+    let finish!: () => Promise<void>;
+    driver.createSession = (options) =>
+      new Promise((resolve) => {
+        finish = async () => resolve(await create(options));
+      });
+    const first = expect(ensure()).rejects.toThrow('abandoned');
+    await new Promise((resolve) => setImmediate(resolve));
+    await manager.discard('conv_1');
+
+    driver.createSession = create;
+    const second = (await ensure()) as Session;
+    await finish();
+    await first;
+    expect(driver.sessions[1]!.closed).toBe(true);
+    expect(second.closed).toBe(false);
+    expect(await ensure()).toBe(second);
+  });
+});
+
 describe('AgentManager 换可执行文件', () => {
   it('在跑的原生会话下一轮换成新的可执行文件，带着恢复句柄；没变时接着用', async () => {
     const { driver, drivers, ensure } = setup();

@@ -41,6 +41,10 @@ export interface FakeAcpTurn {
   form?: { schema: Record<string, unknown>; message?: string };
   /** 文字回复（分两段发）。 */
   reply?: string;
+  /** 回复的两段之间推一条先前那次工具调用（`tool`）的进展。 */
+  progressMidReply?: boolean;
+  /** 回复两段各带的消息号。 */
+  replyIds?: [string, string];
   /** 一直不结束，直到收到 `session/cancel`。 */
   hang?: boolean;
   /**
@@ -90,6 +94,8 @@ export interface FakeAcpScenario {
   exitOnInitialize: boolean;
   /** 和 `exitOnInitialize` 一起用：它自己先退出，留下的进程约 150 ms 后往同一个 stderr 写这些（例如「请先登录」）。 */
   exitStderr?: string;
+  /** 收到这些方法的请求时一直不应答。 */
+  silent?: string[];
   /** `session/new` 应答之前先推一条更新，把当前模式换成这个（BaoCut 这时还不知道会话号）。 */
   earlyMode?: string;
   turn: FakeAcpTurn;

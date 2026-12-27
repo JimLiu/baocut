@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentMode } from '@baocut/protocol';
 import { silentLogger, type AgentEvent, type AgentPersistenceHandle, type AgentSession, type CreateSessionOptions } from '@baocut/harness';
 import { createFakeAcp, type FakeAcp, type FakeAcpScenario } from '../testing/fake-acp.ts';
@@ -41,6 +41,7 @@ describe('AcpSession（假 ACP 智能体）', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     await Promise.all(open.splice(0).map((s) => s.close()));
     await fs.rm(dir, { recursive: true, force: true });
   });
@@ -192,6 +193,55 @@ describe('AcpSession（假 ACP 智能体）', () => {
     const warning = await until(() => events.find((e) => e.type === 'session.warning'));
     expect((warning as { message: string }).message).toContain('无法恢复');
     expect(fake.requests('session/new')).toHaveLength(1);
+  });
+
+  it('开会话的请求一直没有应答：到时失败并结束进程；恢复没应答时不另开一个会话', async () => {
+    const handle: AgentPersistenceHandle = { driverId: 'gemini', data: { sessionId: 'old-session' } };
+    const arrived = async (method: string) => {
+      while (!fake.requests(method).length) await new Promise((resolve) => setImmediate(resolve));
+    };
+    for (const [method, resume] of [['session/new', null], ['session/load', handle]] as const) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let settled = false;
+      const failed = expect(start({ silent: [method] }, { resume })).rejects.toThrow(`${method} timed out`).finally(() => (settled = true));
+      await arrived(method);
+      await vi.advanceTimersByTimeAsync(179_000);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      // 收尾也靠定时器轮询进程组：推着它走完。
+      while (!settled) {
+        await vi.advanceTimersByTimeAsync(20);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      vi.useRealTimers();
+      await failed;
+      expect(() => process.kill(fake.requests(method).at(-1)!.pid, 0)).toThrow();
+    }
+    // 只有第一轮要的那一个：恢复没应答之后没有再开。
+    expect(fake.requests('session/new')).toHaveLength(1);
+  });
+
+  it('换模式一直没有应答：到时这一轮失败，不按没换成的模式跑', async () => {
+    const { session } = await start({ silent: ['session/set_mode'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const failed = expect(session.startTurn({ text: 'go' }, settings('fullAccess'))).rejects.toThrow('session/set_mode timed out');
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    await failed;
+    expect(fake.requests('session/prompt')).toHaveLength(0);
+  });
+
+  it('一段话说到一半时来的工具进展不把它切成两条；换了消息号才是另一条', async () => {
+    const tool = { kind: 'execute', title: 'Run ls', rawInput: { command: 'ls' }, output: 'a.mp4' };
+    const said = async (turn: FakeAcpScenario['turn']) => {
+      const { session, events, completed } = await start({ turn });
+      const { turnId } = await session.startTurn({ text: 'go' }, settings());
+      await completed(turnId);
+      return events.flatMap((e) => (e.type === 'item.completed' && e.item.kind === 'agent-message' ? [e.item.text] : []));
+    };
+    expect(await said({ tool, reply: 'one reply', progressMidReply: true })).toEqual(['one reply']);
+    expect(await said({ reply: 'aabb', replyIds: ['m1', 'm1'] })).toEqual(['aabb']);
+    expect(await said({ reply: 'aabb', replyIds: ['m1', 'm2'] })).toEqual(['aa', 'bb']);
   });
 
   it('工具调用：开始与结束各一条，命令的标题、详情与输出', async () => {
