@@ -1832,7 +1832,7 @@
     /* Copilot 的模型表是演示值：真机由 ACP 的 session/new 应答给出，跟着 Copilot 订阅里开放的模型走。 */
     harnessPreset('copilot', 'GitHub Copilot CLI', 'copilot', 'GitHub', 'GitHub Copilot 订阅', '1.0.12',
       [{k: 'npm', label: 'npm', needs: 'Node.js', cmd: 'npm install -g @github/copilot', upgrade: 'npm install -g @github/copilot@latest'}],
-      [{id: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5', dflt: true, tier: 'balanced'}, {id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', tier: 'balanced'}, {id: 'gpt-6-luna', name: 'GPT-6 Luna', tier: 'fast'}, {id: 'gemini-4-argon', name: 'Gemini 4 Argon', tier: 'max'}],
+      [{id: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5', dflt: true, tier: 'balanced'}, {id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', tier: 'balanced'}, {id: 'gpt-6-luna', name: 'GPT-6 Luna', tier: 'fast'}, {id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', tier: 'balanced'}],
       {extra: false, launch: ['copilot', '--acp'], loginHint: '装好后在终端里运行 copilot，在它的交互界面里输入 /login，按提示用 GitHub 账号登录。',
        realBin: '/opt/homebrew/lib/node_modules/@github/copilot/index.js'}),
     harnessPreset('pi', 'Pi', 'pi', '开源项目', 'Pi 里的模型账号', '1.0.4',
@@ -1848,12 +1848,12 @@
         bin: '/opt/homebrew/bin/opencode', realBin: '/opt/homebrew/lib/node_modules/@opencode/cli/bin/opencode.js'}),
     /* Antigravity 经 ACP 接入（`agy acp`，至少 1.5.10）：有逐次审批，BaoCut 的工具通道可用；模型 ID 按本机 agy 目录核对，
        与 `agy models` 一致，推理档位在 ID 里；不与 Gemini API 提供方混用。 */
-    harnessPreset('antigravity', 'Antigravity CLI', 'agy', 'Google', 'Google 账号', '1.5.14',
+    harnessPreset('antigravity', 'Antigravity CLI', 'agy', 'Google', 'Google 账号', '1.5.22',
       [{k: 'script', label: '官方脚本（macOS / Linux）', cmd: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', upgrade: 'agy update'}],
-      [{id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', dflt: true, tier: 'balanced'},
-       {id: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)', tier: 'max'},
-       {id: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)', tier: 'max'}],
-      {extra: false, minVer: '1.5.10', launch: ['agy', 'acp'], bin: '~/.local/bin/agy', realBin: '~/.local/opt/agy/1.5.14/agy',
+      [{id: 'gemini-4-hydrogen-high', name: 'Gemini Hydrogen (High)', dflt: true, tier: 'balanced'},
+       {id: 'gemini-4-neon-high', name: 'Gemini Neon (High)', tier: null},
+       {id: 'gemini-4-carbon-high', name: 'Gemini Carbon (High)', tier: 'max'}],
+      {extra: false, minVer: '1.5.10', launch: ['agy', 'acp'], bin: '~/.local/bin/agy', realBin: '~/.local/opt/agy/1.5.22/agy',
        docs: 'https://antigravity.google/docs/cli/install/',
        loginHint: '装好后在终端里运行 agy，按提示用 Google 账号登录。Windows 请按官方说明在 PowerShell 中安装。'}),
   ];
@@ -1963,9 +1963,9 @@
          （BaoCut 能驱动的最低版本 / 上游最新版本）、loggedIn、runError、installs（原样给你看、也能替你摆进终端的
          安装与升级命令）、模型的 tier（balanced = 推荐 / max = 最强 / fast = 最快，见 model-agent-setup.js）。
          `found:false` 的那一家仍然带着「装好之后」的 ver / bin / realBin，安装演示落定时直接用。 */
-      {id: 'claude', name: 'Claude Code', cmd: 'claude', found: true, ver: '2.1.328', minVer: '2.0.0', latest: '2.1.328',
+      {id: 'claude', name: 'Claude Code', cmd: 'claude', found: true, ver: '2.1.354', minVer: '2.0.0', latest: '2.1.354',
        runtimeModel: 'sonnet', configModel: 'sonnet', configModelKnown: true,
-       bin: '/opt/homebrew/bin/claude', realBin: '/opt/homebrew/Caskroom/claude-code/2.1.328/claude', loggedIn: true, runError: null,
+       bin: '/opt/homebrew/bin/claude', realBin: '/opt/homebrew/Caskroom/claude-code/2.1.354/claude', loggedIn: true, runError: null,
        account: 'Claude Pro 订阅 · 已登录', plan: 'Claude Pro 或 Max 订阅', dflt: true, enabled: true,
        install: 'npm install -g @anthropic-ai/claude-code',
        installs: [
@@ -1973,7 +1973,7 @@
          {k: 'brew', label: 'Homebrew', needs: 'Homebrew', cmd: 'brew install --cask claude-code', upgrade: 'brew upgrade --cask claude-code'},
          {k: 'npm', label: 'npm', needs: 'Node.js', cmd: 'npm install -g @anthropic-ai/claude-code', upgrade: 'npm install -g @anthropic-ai/claude-code@latest'},
        ],
-       models: [{id: 'sonnet', name: 'Sonnet 5.5', dflt: true, tier: 'balanced'}, {id: 'opus', name: 'Opus 5.5', tier: 'max'}, {id: 'haiku', name: 'Haiku 5.5', tier: 'fast'}, {id: 'fable', name: 'Fable 5.2', tier: 'max'}]},
+       models: [{id: 'sonnet', name: 'Sonnet 5.6', dflt: true, tier: 'balanced'}, {id: 'opus', name: 'Opus 5.6', tier: 'max'}, {id: 'haiku', name: 'Haiku 5.5', tier: 'fast'}, {id: 'fable', name: 'Fable 5.2', tier: 'max'}]},
       /* 2026-09-29：configModel = BaoCut 不传模型时 CLI 自己的配置会选哪个（codex 读 `~/.codex/config.toml` 的 model）；
          configModelKnown = 这一版 CLI 的完整模型表（含隐藏模型）里有没有它，内核算好送来。演示场景「默认模型需升级」
          把本机版本压回 0.153.0、模型表换成还没有 gpt-6-sol 的旧表，重现那次事故。
@@ -2019,8 +2019,10 @@
       /* docs/design/artifacts §6：选上后消息以 `/artifacts ` 开头，发送时点选 artifacts skill */
       {cmd: '/artifacts', icon: 'template', label: '做一份作品', sub: '幻灯片、文档、设计稿、表格等，在标签页里打开'},
     ],
-    /* 推理强度：第 111 轮补丁从 Segmented 改成下拉，副文案说清代价。 */
-    efforts: [{k: 'low', label: '低', sub: '快，适合小改动'}, {k: 'mid', label: '中', sub: '默认'}, {k: 'high', label: '高', sub: '慢，想得更久'}],
+    /* 推理强度：第 111 轮补丁从 Segmented 改成下拉，副文案说清代价。真机按所选模型给的档位列，2026-12-27 起
+       Claude 与 Codex 的模型都有「超高」「最高」，名字与设置 › Agent 一致；认不出的新档位用 CLI 自己的名字。 */
+    efforts: [{k: 'low', label: '低', sub: '快，适合小改动'}, {k: 'mid', label: '中', sub: '默认'}, {k: 'high', label: '高', sub: '慢，想得更久'},
+      {k: 'xhigh', label: '超高'}, {k: 'max', label: '最高'}],
     /* 访问模式（第 121 轮，§17.2）：会话级的**粗闸门**，四档从最严到最松，照搬 waku——
        四档永远全部可选，不按 provider、不按任何开关置灰，切档也不弹确认框。
        它只决定「provider 送来审批请求时替不替你答应」，**命令级的判断仍然全部由下面
