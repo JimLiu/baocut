@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "cuda",
-  "version": "3.24.4",
-  "build": 117,
-  "date": "2026-12-26",
-  "notes": "Alibaba Cloud Model Studio (Qwen) accounts can now synthesize speech with Qwen-Audio 3.1 TTS Plus: four system voices, your own voice IDs, 16 languages, tone and dialect instructions, and 0.5–2x speed. It uses the same API key as Qwen text and transcription. It has not been checked with a live account yet; if it cannot connect, set the account's endpoint to your Model Studio workspace domain.\nTranscripts can now be exported as Markdown or plain text with only the translation. Pick a translation in the export dialog, then turn off the original. Sentences without a translation are skipped.\nThe built-in audio.cpp engine is updated to 0.9.9. Add model now offers Irodori-TTS v5 for Japanese and Gradium Phonon for ten more languages. Added models are not individually verified by BaoCut.\nIf you added Supertonic 3 Q8 or the French Gradium Phonon model, you may need to download it again because upstream replaced its weights.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "version": "3.25.0",
+  "build": 118,
+  "date": "2026-12-27",
+  "notes": "Screen recording on macOS now has a teleprompter: a floating window that scrolls your script and stays out of the recording. Open it from the recording launcher or the control bar, then type or paste a script, or import the video's transcript or a .md or .txt file. It scrolls at a steady speed, only while you speak, or by following your voice. Text size, background opacity, mirroring, full screen and optional global shortcuts are included.\nFollowing your voice runs on your computer with the Qwen3-ASR 0.6B model, a download of about 0.7 GB. If the model is missing, busy or too slow, the teleprompter scrolls while you speak and says why. It has been checked mainly with synthesized speech, so accuracy with real voices and rooms may vary.\nWhen you include BaoCut in a recording, the teleprompter, control bar and camera preview are now left out of the picture.\nThe preview now plays at display resolution, up to 1920x1080, instead of a fixed 960x540 that looked soft until you paused. It lowers the resolution only when your computer can't keep up.\nOn Apple silicon, the Piper, sanoTTS, Inflect v2, KittenTTS, kale TTS and ZipVoice voices in Add model now work: BaoCut downloads the eSpeak NG component they need. Kokoro now offers 45 voices in Chinese, English, Spanish, French, Italian and Portuguese.\nOn Windows these voices are not available yet and can no longer be added, and Kokoro offers its 8 Chinese voices only. Models you added earlier stay listed so you can remove them.\nFixed recording launcher options that were cut off in English, German, Spanish, Russian and Vietnamese.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "阿里云百炼（Qwen）账号现在可以用 Qwen-Audio 3.1 TTS Plus 合成语音：四个系统音色、自己的音色 ID、16 种语言、语气与方言指令，语速 0.5–2 倍，和 Qwen 的文本、转写共用一个密钥。这项还没有用真实账号核对过；连不上时，把账号的端点改成百炼业务空间的专属域名。\n文稿导出成 Markdown 或纯文本时，可以只导出译文：在导出对话框里选一门译文，再关掉原文。没有译文的句子会跳过。\n内置的 audio.cpp 引擎升级到 0.9.9。「添加模型」里新增日语合成模型 Irodori-TTS v5，Gradium Phonon 多了十种语言。添加的模型没有经过 BaoCut 逐只验证。\n如果你添加过 Supertonic 3 的 Q8 版或 Gradium Phonon 法语版，可能需要重新下载，因为上游更换了它们的权重。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "macOS 上录屏有了提词器：一扇悬浮的小窗，滚动显示你的稿子，不会录进画面。从录制启动器或控制条打开，可以直接输入或粘贴稿子，也可以导入这个视频的文稿或 .md、.txt 文件。滚动方式有匀速、有声才滚、跟随语音三种，还能调字号和背景不透明度、镜像、铺满屏幕，以及设置全局快捷键。\n跟随语音用 Qwen3-ASR 0.6B 模型在本机识别，要下载约 0.7 GB。模型没装、正忙或者太慢时，改成有声才滚，并说明原因。目前主要用合成语音检查过，真人和真实环境下的准确率可能有出入。\n把 BaoCut 也录进去时，提词器、控制条和摄像头预览现在不会出现在画面里。\n预览播放时按显示大小出画面，最高 1920×1080，不再固定用 960×540，画面不会再等到暂停才清晰。只有电脑跟不上时才降低分辨率。\n在 Apple 芯片的 Mac 上，「添加模型」里的 Piper、sanoTTS、Inflect v2、KittenTTS、kale TTS 和 ZipVoice 现在可以用了，BaoCut 会自动下载它们需要的 eSpeak NG 组件。Kokoro 现在有 45 个音色，支持中文、英语、西班牙语、法语、意大利语和葡萄牙语。\nWindows 上这些声音暂时还不能用，也不能再添加，Kokoro 只提供 8 个中文音色。以前添加过的模型仍会列出，可以删除。\n修复了录制启动器里的选项在英语、德语、西班牙语、俄语和越南语界面下显示不全的问题。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.4-build.117/BaoCut-3.24.4-build.117-win-x64-cuda-setup.exe",
-    "size": 787742582,
-    "sha256": "82d97371eaad69efe734023ba77cd8fd474373f936aa0f4286214ca091d94c74"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.25.0-build.118/BaoCut-3.25.0-build.118-win-x64-cuda-setup.exe",
+    "size": 787818736,
+    "sha256": "98aae63a3b9a213bb0091ad1fdb14ec4c2c7090012533bc129c088fee1f2639f"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.24.4-build.117/BaoCut-CLI-3.24.4-build.117-x86_64-pc-windows-msvc-cuda.zip",
-    "size": 807424242,
-    "sha256": "c24e96fc8ec205adaed3cb4028d60e1a9d2dce01e3bf32a3942cce64d1925689"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.25.0-build.118/BaoCut-CLI-3.25.0-build.118-x86_64-pc-windows-msvc-cuda.zip",
+    "size": 807464049,
+    "sha256": "0d263cbcdaa6e2c3ca011efb626bb90f01cea8858b9ce87626cd84f527fe1d9b"
   }
 }
