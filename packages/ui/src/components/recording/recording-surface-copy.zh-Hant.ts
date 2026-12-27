@@ -28,7 +28,7 @@ export const zhHant: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}：${state}`,
   more: '更多選項',
   cursorBakedNote: '游標會錄進畫面，之後無法更改。',
-  selfOn: 'BaoCut 的視窗也會出現在畫面裡，控制列除外。',
+  selfOn: 'BaoCut 的視窗也會出現在畫面裡，控制列、提詞機和相機預覽除外。',
   selfOff: 'BaoCut 自己的視窗不會錄進去。',
   cameraMissing: (name) => `「${name}」未連接，這次不會錄製相機。`,
   back: '返回',

@@ -6,7 +6,7 @@
   /** 「把 BaoCut 也录进去」只对整块屏幕与区域有意义：录一个窗口时本来就只录那个窗口。 */
   const showsIncludeSelf = (source) => source === 'display' || source === 'area';
   const selfNote = (source, includeSelf) => (!showsIncludeSelf(source) ? '' : includeSelf
-    ? 'BaoCut 的窗口也会出现在画面里，控制条除外。'
+    ? 'BaoCut 的窗口也会出现在画面里，控制条、提词器和摄像头预览除外。'
     : 'BaoCut 自己的窗口不会录进去。');
 
   /* ---------- 磁盘空间 ---------- */

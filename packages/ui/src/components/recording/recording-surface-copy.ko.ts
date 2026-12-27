@@ -28,7 +28,7 @@ export const ko: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}: ${state}`,
   more: '추가 옵션',
   cursorBakedNote: '커서가 화면에 함께 녹화되며 나중에 바꿀 수 없습니다.',
-  selfOn: '컨트롤 막대를 제외한 BaoCut 윈도우도 비디오에 나타납니다.',
+  selfOn: '컨트롤 막대, 프롬프터, 카메라 미리보기를 제외한 BaoCut 윈도우도 비디오에 나타납니다.',
   selfOff: 'BaoCut 자체 윈도우는 녹화되지 않습니다.',
   cameraMissing: (name) => `“${name}”이(가) 연결되어 있지 않아 카메라는 녹화되지 않습니다.`,
   back: '뒤로',

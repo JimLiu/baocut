@@ -44,7 +44,7 @@ const en = {
   pillLabel: (row: string, state: string) => `${row}: ${state}`,
   more: 'More options',
   cursorBakedNote: 'The cursor is recorded into the picture and can’t be changed later.',
-  selfOn: 'BaoCut’s windows appear in the video, except the control bar.',
+  selfOn: 'BaoCut’s windows appear in the video, except the control bar, teleprompter, and camera preview.',
   selfOff: 'BaoCut’s own windows aren’t recorded.',
   cameraMissing: (name: string) => `“${name}” isn’t connected, so the camera won’t be recorded.`,
   back: 'Back',

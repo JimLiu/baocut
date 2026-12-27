@@ -28,7 +28,7 @@ export const ptBR: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}: ${state}`,
   more: 'Mais opções',
   cursorBakedNote: 'O cursor é gravado na imagem e não pode ser alterado depois.',
-  selfOn: 'As janelas do BaoCut aparecem no vídeo, exceto a barra de controle.',
+  selfOn: 'As janelas do BaoCut aparecem no vídeo, exceto a barra de controle, o teleprompter e a prévia da câmera.',
   selfOff: 'As janelas do próprio BaoCut não são gravadas.',
   cameraMissing: (name) => `“${name}” não está conectada, então a câmera não será gravada.`,
   back: 'Voltar',

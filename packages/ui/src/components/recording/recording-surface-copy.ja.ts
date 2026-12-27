@@ -28,7 +28,7 @@ export const ja: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}：${state}`,
   more: 'その他のオプション',
   cursorBakedNote: 'カーソルは映像に収録され、後から変更できません。',
-  selfOn: 'BaoCut のウインドウも映像に映ります（コントロールバーを除く）。',
+  selfOn: 'BaoCut のウインドウも映像に映ります（コントロールバー、プロンプター、カメラプレビューを除く）。',
   selfOff: 'BaoCut 自身のウインドウは収録されません。',
   cameraMissing: (name) => `「${name}」が接続されていないため、カメラは収録されません。`,
   back: '戻る',

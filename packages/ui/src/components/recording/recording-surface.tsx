@@ -1,5 +1,5 @@
 import './recording-surface.css';
-import { createContext, StrictMode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, StrictMode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { RecordingSources } from '@baocut/protocol';
 import { intlLocale } from '@baocut/protocol';
@@ -8,6 +8,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import type { RecordingSurfaceAction, RecordingSurfaceBridge, RecordingSurfaceInit, RecordingSurfaceReply, RecordingSurfaceState } from '../../host.ts';
 import { choiceFromOptions, resolveChoice, type RecordingChoice } from '../../model/recording.ts';
 import { localeReady, useLocale } from '../../state/locale.ts';
+import { setPrompterOpen, useRecordingPrompter } from '../../state/recording-prompter-store.ts';
 import { useRecordingPrefs } from '../../state/recordings-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { SurfaceBar } from './surface-bar.tsx';
@@ -118,6 +119,7 @@ function SurfaceRoot({ bridge, init }: { bridge: RecordingSurfaceBridge; init: R
   }, [act, init, state]);
 
   useResolveChoice(surface);
+  useRememberPrompter(surface);
 
   if (!surface) return null;
   return (
@@ -160,4 +162,17 @@ function useResolveChoice(surface: Surface | null): void {
     // 每次会话落一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, session?.id]);
+}
+
+/** 提词窗被 ⌘W 关掉时没有页面经手：启动器或控制条看到它的开关变了就替它记下，下次打开启动器照旧。 */
+function useRememberPrompter(surface: Surface | null): void {
+  const kind = surface?.init.kind;
+  const open = surface?.state.prompter.open;
+  const before = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    const changed = before.current !== undefined && open !== undefined && before.current !== open;
+    before.current = open;
+    if (!changed || (kind !== 'launcher' && kind !== 'bar')) return;
+    if (useRecordingPrompter.getState().open !== open) setPrompterOpen(open);
+  }, [kind, open]);
 }

@@ -50,7 +50,7 @@ import {
  * - 一次「打开启动器」到「开始」之间的状态（落点、此刻的选择、在启动器还是在覆盖层）在这里，推给每扇小窗；开始之后的状态归 Runtime。
  * - 小窗：启动器、选取覆盖层（每块屏幕一扇）、控制条、摄像头预览、提词窗（提词器设计，窗的开关与摆放在 prompter-window.ts）。都是透明、无边框、置顶的窗口，同一个页面
  *   （`index.html?surface=<种类>`，界面在 @baocut/ui 的 `recording-surface`）。都开了内容保护（`setContentProtection`）：Windows 上
- *   不被截进画面；macOS 上它设的是 `NSWindowSharingNone`，用 ScreenCaptureKit 的 Recording Worker 仍然可能截得到，所以还要 Worker 把
+ *   不被截进画面；macOS 上它设的是 `NSWindowSharingNone`，macOS 27 上 ScreenCaptureKit 截不到（实机录过），更早的系统没有试过，所以还要 Worker 把
  *   BaoCut 排除在外：缺省整个应用，`includeSelf` 时按窗口排除提词窗、控制条与摄像头预览（window-exclusion.ts）。
  * - 应用窗口：开始采集时收到后台或最小化（看设置；这次要把 BaoCut 录进去时不动），采集结束时放回来；断线时也放回来。
  * - 菜单栏图标：不录时是菜单（打开 BaoCut、录制屏幕 / 窗口 / 区域、设置、退出；设置里能关掉）；录制中换成停止图标，点一下就停，
@@ -180,6 +180,8 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   /** 电脑睡眠时自动暂停的那一次（用户继续之前控制条提示）。 */
   let sleptId: Id | null = null;
   let awakeBlocker: number | null = null;
+  /** 应用在退出：小窗的关闭不再拦，再按一次退出要能立刻走。 */
+  let leaving = false;
   let sourcesTimer: NodeJS.Timeout | null = null;
 
   const surfaces = new Map<number, Surface>();
@@ -272,6 +274,13 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     const alive = !!session || (!!r && isCapturing(r.state)) || restarting || !!reopenAfter || reopening || Date.now() < handoffUntil;
     prompter.sync({ alive, picking: session?.phase === 'picker' });
     listening.sync({ connected, alive: alive && prompter.active(), recordingId: r?.recordingId ?? null, finishing: !!r && stillFinishing(r) });
+  };
+  /** 打开或收起提词窗。 */
+  const openPrompter = (open: boolean) => {
+    prompter.setOpen(open, session?.phase === 'launcher');
+    syncPrompter();
+    syncShortcuts();
+    push();
   };
   /** 跟随语音：识别在 Runtime 里，这里替提词窗问与送。 */
   const listening = createPrompterListening({
@@ -388,6 +397,12 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     if (kind === 'picker') win.setBounds(bounds);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());
+    // ⌘W 与菜单「关闭窗口」落在小窗上：按窗上的关闭按钮办，不让窗自己没了、状态还说它开着。自己拆窗用 destroy()，不经过这里。
+    win.on('close', (event) => {
+      if (leaving) return;
+      event.preventDefault();
+      closeAsked(kind);
+    });
     const id = win.webContents.id;
     surfaces.set(id, { win, kind, display });
     syncExclusion();
@@ -411,6 +426,12 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   };
   const destroy = (win: BrowserWindow | null) => {
     if (win && !win.isDestroyed()) win.destroy();
+  };
+  /** 用户要关这扇小窗。控制条没有关闭按钮，不理：录制中不能没有停止的地方。 */
+  const closeAsked = (kind: RecordingSurfaceKind) => {
+    if (kind === 'launcher' || kind === 'picker') endSession('cancelled');
+    else if (kind === 'camera') closeCamera();
+    else if (kind === 'prompter') openPrompter(false);
   };
   /** 先藏起来（不再挡着、不被录进去），稍后再关。 */
   const retire = (win: BrowserWindow | null) => {
@@ -1074,10 +1095,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
         closeCamera();
         break;
       case 'prompter-open':
-        prompter.setOpen(a.open === true, session?.phase === 'launcher');
-        syncPrompter();
-        syncShortcuts();
-        push();
+        openPrompter(a.open === true);
         break;
       case 'prompter-bounds': {
         const box = parseBounds(a.box);
@@ -1121,6 +1139,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   };
 
   const stopForQuit = async ({ wait, timeoutMs = QUIT_WAIT_MS, asked }: { wait: boolean; timeoutMs?: number; asked?: QuitSnapshot | null }) => {
+    leaving = true;
     const r = current();
     const step = r ? quitStep(r.state, asked?.recordingId === r.recordingId ? asked.state : r.state) : null;
     if (!r || !step) return;

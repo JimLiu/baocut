@@ -28,7 +28,7 @@ export const pl: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}: ${state}`,
   more: 'Więcej opcji',
   cursorBakedNote: 'Kursor jest nagrywany w obrazie i nie można go później zmienić.',
-  selfOn: 'Okna BaoCut pojawią się w wideo, z wyjątkiem paska sterowania.',
+  selfOn: 'Okna BaoCut pojawią się w wideo, z wyjątkiem paska sterowania, promptera i podglądu kamery.',
   selfOff: 'Własne okna BaoCut nie są nagrywane.',
   cameraMissing: (name) => `Kamera „${name}” nie jest podłączona, więc obraz z kamery nie zostanie nagrany.`,
   back: 'Wstecz',

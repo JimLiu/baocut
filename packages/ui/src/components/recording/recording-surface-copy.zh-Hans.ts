@@ -28,7 +28,7 @@ export const zhHans: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}：${state}`,
   more: '更多选项',
   cursorBakedNote: '光标录进画面，之后改不了。',
-  selfOn: 'BaoCut 的窗口也会出现在画面里，控制条除外。',
+  selfOn: 'BaoCut 的窗口也会出现在画面里，控制条、提词器和摄像头预览除外。',
   selfOff: 'BaoCut 自己的窗口不会录进去。',
   cameraMissing: (name) => `「${name}」已不在，这次不会录摄像头。`,
   back: '返回',

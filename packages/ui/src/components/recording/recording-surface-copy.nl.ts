@@ -28,7 +28,7 @@ export const nl: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}: ${state}`,
   more: 'Meer opties',
   cursorBakedNote: 'De aanwijzer wordt in het beeld opgenomen en kan later niet worden gewijzigd.',
-  selfOn: 'Vensters van BaoCut komen in de video, behalve de bedieningsbalk.',
+  selfOn: 'Vensters van BaoCut komen in de video, behalve de bedieningsbalk, de teleprompter en de cameravoorvertoning.',
   selfOff: 'De eigen vensters van BaoCut worden niet opgenomen.',
   cameraMissing: (name) => `“${name}” is niet verbonden, dus de camera wordt niet opgenomen.`,
   back: 'Terug',

@@ -28,7 +28,7 @@ export const vi: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}: ${state}`,
   more: 'Tùy chọn khác',
   cursorBakedNote: 'Con trỏ được ghi vào hình ảnh và không thể thay đổi sau.',
-  selfOn: 'Các cửa sổ của BaoCut sẽ xuất hiện trong video, trừ thanh điều khiển.',
+  selfOn: 'Các cửa sổ của BaoCut sẽ xuất hiện trong video, trừ thanh điều khiển, máy nhắc chữ và phần xem trước camera.',
   selfOff: 'Các cửa sổ của chính BaoCut sẽ không được ghi.',
   cameraMissing: (name) => `“${name}” chưa được kết nối nên camera sẽ không được ghi.`,
   back: 'Quay lại',

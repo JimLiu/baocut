@@ -28,7 +28,7 @@ export const de: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}: ${state}`,
   more: 'Weitere Optionen',
   cursorBakedNote: 'Der Zeiger wird ins Bild aufgenommen und kann später nicht geändert werden.',
-  selfOn: 'BaoCut-Fenster erscheinen im Video, außer der Steuerleiste.',
+  selfOn: 'BaoCut-Fenster erscheinen im Video, außer Steuerleiste, Teleprompter und Kameravorschau.',
   selfOff: 'BaoCuts eigene Fenster werden nicht aufgenommen.',
   cameraMissing: (name) => `„${name}“ ist nicht verbunden, daher wird die Kamera nicht aufgenommen.`,
   back: 'Zurück',

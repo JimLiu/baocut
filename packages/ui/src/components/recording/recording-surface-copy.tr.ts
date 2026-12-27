@@ -28,7 +28,7 @@ export const tr: RecordingSurfaceMessages = {
   pillLabel: (row, state) => `${row}: ${state}`,
   more: 'Diğer seçenekler',
   cursorBakedNote: 'İmleç görüntüye kaydedilir ve sonradan değiştirilemez.',
-  selfOn: 'Denetim çubuğu dışındaki BaoCut pencereleri videoda görünür.',
+  selfOn: 'Denetim çubuğu, prompter ve kamera önizlemesi dışındaki BaoCut pencereleri videoda görünür.',
   selfOff: 'BaoCut’un kendi pencereleri kaydedilmez.',
   cameraMissing: (name) => `“${name}” bağlı değil, bu yüzden kamera kaydedilmeyecek.`,
   back: 'Geri',
