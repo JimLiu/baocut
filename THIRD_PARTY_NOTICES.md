@@ -66,6 +66,7 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 - `packages/agent-drivers/src/pi/pi-session.ts`
 - `packages/harness/src/background-work.ts`
 - `packages/ui/src/model/composer-completions.ts`
+- `packages/ui/src/model/composer-recall.test.ts`
 - `packages/ui/src/model/composer-recall.ts`
 - `packages/ui/src/model/message-queue.ts`
 - `packages/ui/src/runtime/message-queue-runner.ts`
