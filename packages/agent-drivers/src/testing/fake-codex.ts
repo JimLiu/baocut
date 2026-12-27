@@ -57,6 +57,8 @@ export interface FakeCodexScenario {
   /** `account/read` 的 `requiresOpenaiAuth`：自定义提供方（密钥来自 `env_key`）为 false。默认 true。 */
   requiresOpenaiAuth?: boolean;
   turn: FakeCodexTurn;
+  /** `thread/resume`：默认接受；`gone` 同真实的 codex 找不到会话文件（-32600），`archived` 会话被归档，`exit` 没应答进程就退了。 */
+  resume?: 'accept' | 'gone' | 'archived' | 'exit';
   /** `model/list` 的模型表（每页 2 个，带游标分页）；`error`：回 -32603；`hang`：一直不应答。 */
   models: CodexModel[] | 'error' | 'hang';
   /**

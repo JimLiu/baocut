@@ -12,6 +12,7 @@ export const zhHant: DriversCommonMessages = {
   openSessionFailed: (p) => `${p.name} 無法開啟對話：${p.error}`,
   confinedUnsupported: (p) => `${p.name} 不支援受限的一次性呼叫`,
   resumeFailed: (p) => `無法繼續 ${p.name} 原生對話${p.error ? `（${p.error}）` : ''}。已開始新對話，Agent 看不到先前的對話內容。`,
+  resumeInterrupted: (p) => `這次無法繼續 ${p.name} 原生對話${p.error ? `（${p.error}）` : ''}。沒有另開新對話，先前的脈絡沒有遺失：請重新傳送訊息再試，或開始新對話。`,
   sessionClosed: (p) => `${p.name} 對話已關閉`,
   sessionNotReady: (p) => `${p.name} 對話尚未就緒`,
   turnInProgress: '上一輪尚未結束',

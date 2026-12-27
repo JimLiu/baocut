@@ -288,6 +288,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { data: { id: session.id, agent: session.agent, model: session.model } });
     }
     case 'GET /api/session/:id': {
+      if (scenario.sessionReadFails) return send(res, 500, { _tag: 'InternalError', message: 'database is locked' });
       const session = loadSessions()[sessionID!];
       if (!session) return send(res, 404, { _tag: 'SessionNotFoundError', sessionID, message: `Session not found: ${sessionID}` });
       const { id, agent, model, outcome = 'succeeded', time = { idle: 1 } } = session;

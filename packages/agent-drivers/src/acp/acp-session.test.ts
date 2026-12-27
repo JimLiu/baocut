@@ -184,15 +184,28 @@ describe('AcpSession（假 ACP 智能体）', () => {
     expect(events.filter((e) => e.type === 'item.delta' || e.type === 'session.warning')).toEqual([]);
   });
 
-  it('恢复：没有 session/load 时用 session/resume；都不支持或失败时新建并如实提示', async () => {
+  it('恢复：没有 session/load 时用 session/resume；都不支持或会话不在了时新建并如实提示', async () => {
     const handle: AgentPersistenceHandle = { driverId: 'gemini', data: { sessionId: 'old-session' } };
     await start({ loadSession: false, resume: true }, { resume: handle });
     expect(fake.requests('session/resume').at(-1)!.params).toMatchObject({ sessionId: 'old-session', cwd });
 
-    const { events } = await start({ loadSession: true, loadFails: true }, { resume: handle });
-    const warning = await until(() => events.find((e) => e.type === 'session.warning'));
-    expect((warning as { message: string }).message).toContain('无法恢复');
-    expect(fake.requests('session/new')).toHaveLength(1);
+    for (const loadFails of ['gone', 'gone-text'] as const) {
+      const before = fake.requests('session/new').length;
+      const { events } = await start({ loadSession: true, loadFails }, { resume: handle });
+      const warning = await until(() => events.find((e) => e.type === 'session.warning'));
+      expect((warning as { message: string }).message, loadFails).toContain('无法恢复');
+      expect(fake.requests('session/new'), loadFails).toHaveLength(before + 1);
+    }
+    const { events } = await start({ loadSession: false, resume: false }, { resume: handle });
+    await until(() => events.find((e) => e.type === 'session.warning' && e.message.includes('无法恢复')));
+  });
+
+  it('恢复：原生会话还在、这次读不出来时按失败结束，不另开一个；再试一次就接上', async () => {
+    const handle: AgentPersistenceHandle = { driverId: 'gemini', data: { sessionId: 'old-session' } };
+    await expect(start({ loadFails: 'busy' }, { resume: handle })).rejects.toThrow(/没有另开新会话/);
+    expect(fake.requests('session/new')).toHaveLength(0);
+    const { session } = await start({ loadFails: false }, { resume: handle });
+    expect(session.describePersistence()).toEqual(handle);
   });
 
   it('开会话的请求一直没有应答：到时失败并结束进程；恢复没应答时不另开一个会话', async () => {

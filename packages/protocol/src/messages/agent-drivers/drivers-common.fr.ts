@@ -14,6 +14,7 @@ export const fr: DriversCommonMessages = {
 
   resumeFailed: (p: { name: string; error: string }) =>
     `Impossible de reprendre la session native ${p.name}${p.error ? ` (${p.error})` : ""}. Une nouvelle session a été créée ; l’Agent ne voit pas la conversation précédente.`,
+  resumeInterrupted: (p: { name: string; error: string }) => `Impossible de reprendre cette fois la session native ${p.name}${p.error ? ` (${p.error})` : ''}. Aucune nouvelle session n’a été créée, le contexte précédent n’est donc pas perdu. Renvoyez votre message pour réessayer ou commencez une nouvelle conversation.`,
   sessionClosed: (p: { name: string }) => `La version de ${p.name} : session fermée`,
   sessionNotReady: (p: { name: string }) => `La version de ${p.name} : session pas encore prête`,
   turnInProgress: "Le tour précédent n’est pas encore terminé",

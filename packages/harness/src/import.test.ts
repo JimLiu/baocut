@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId, type DriverId, type DriverProbe, type TimelineItem } from '@baocut/protocol';
 import { ConversationStore, ProjectStore, resolveRuntimeHome, type RuntimeHome } from '@baocut/runtime-storage';
 import { DriverRegistry } from './agent-manager.ts';
@@ -342,6 +342,20 @@ describe('Harness.importConversation', () => {
     await harness.send({ conversationId: conversation.id, text: 'Continue', commandId: newId('cmd') });
     await until(() => claude.sessions[0]?.turnId !== null && claude.sessions[0]?.turnId !== undefined);
     expect(claude.sessions[0]!.options).toMatchObject({ cwd: work.plain, resume: handleOf('plain') });
+    claude.sessions[0]!.reply('Sure.');
+    await until(() => harness.getConversation(conversation.id).conversation.activity === 'idle');
+  });
+
+  it('原生会话这次没恢复成：这一轮按失败结束，恢复句柄留着，下一条消息还按它恢复', async () => {
+    const conversation = await importOf('plain');
+    const create = vi.spyOn(claude, 'createSession').mockRejectedValueOnce(new Error('resume timed out'));
+    await harness.send({ conversationId: conversation.id, text: 'Continue', commandId: newId('cmd') });
+    await until(() => harness.getConversation(conversation.id).items.some((item) => item.kind === 'task' && item.status === 'failed'));
+    expect(harness.getConversation(conversation.id).items.filter((item) => item.kind === 'user-message').at(-1)).toMatchObject({ text: 'Continue' });
+
+    await harness.send({ conversationId: conversation.id, text: 'Again', commandId: newId('cmd') });
+    await until(() => Boolean(claude.sessions[0]?.turnId));
+    expect(create.mock.calls.map(([options]) => options.resume)).toEqual([handleOf('plain'), handleOf('plain')]);
     claude.sessions[0]!.reply('Sure.');
     await until(() => harness.getConversation(conversation.id).conversation.activity === 'idle');
   });

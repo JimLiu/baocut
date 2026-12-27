@@ -52,6 +52,8 @@ export interface FakeOpenCodeScenario {
   providers: OpenCodeProvider[];
   /** 冷启动：前几次 `/api/plugin` 回空表。 */
   coldPluginCalls: number;
+  /** `GET /api/session/:id` 回 500：会话还在，这次读不出来。 */
+  sessionReadFails?: boolean;
   /** 最先几次 `/api/session/active` 回 500。 */
   activeErrors?: number;
   /** 第一份空闲快照送达之前启动第二次执行。 */

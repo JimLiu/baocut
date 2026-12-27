@@ -1107,6 +1107,29 @@ describe('ClaudeSession：恢复、错误与退出', () => {
     expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'new-1', promptHash: promptHash() } });
   });
 
+  it('恢复时进程没建立会话就退了：说了没有这个会话才换新的，别的原因按进程退出结束、不另开', async () => {
+    const exitWith = async (stderr: string) => {
+      // 一直停在启动里：进程在建立会话之前就没了。
+      const fake = createFakeClaude({ sessionId: 'new-1', startup: () => new Promise(() => undefined) });
+      const s = track(open(fake, { resume: { driverId: 'claude', data: { sessionId: 'old-1' } } }));
+      void s.session.startTurn({ text: '继续' }, settings()).catch(() => undefined);
+      await until(() => fake.queries[0]);
+      fake.queries[0]!.options.stderr!(stderr);
+      fake.queries[0]!.crash(new Error('Claude Code process exited with code 1'));
+      return { fake, s };
+    };
+    const gone = await exitWith('No conversation found with session ID: old-1\n');
+    await until(() => gone.fake.queries[1]);
+    expect(gone.fake.queries[1]!.options).not.toHaveProperty('resume');
+    expect(gone.s.of('session.warning')[0]!.message).toMatch(/无法恢复.*No conversation found with session ID: old-1/);
+
+    const kept = await exitWith('Error: settings file is locked\n');
+    expect((await until(() => kept.s.of('session.exited')[0])).error).toContain('exited with code 1');
+    expect(kept.fake.queries).toHaveLength(1);
+    expect(kept.s.of('session.warning')).toHaveLength(0);
+    expect(kept.s.session.describePersistence()).toMatchObject({ data: { sessionId: 'old-1' } });
+  });
+
   it('clears a recovered main-turn error and preserves a rejected rate limit on failure', async () => {
     const fake = createFakeClaude({
       turn: (t) => {

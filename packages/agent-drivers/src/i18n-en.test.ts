@@ -25,6 +25,7 @@ describe('agent-drivers 的英文文案', () => {
   it('通用文案', () => {
     expect(String(DriversCommon.turnInProgress())).toBe("The previous turn hasn't finished yet");
     expect(String(DriversCommon.resumeFailed({ name: 'Codex', error: '' }))).not.toMatch(/[一-龥]/);
+    expect(String(DriversCommon.resumeInterrupted({ name: 'Codex', error: 'timed out' }))).toMatch(/^Couldn't resume the Codex native session this time \(timed out\)\./);
   });
 
   it('账号描述', () => {

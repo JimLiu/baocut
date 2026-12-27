@@ -14,6 +14,7 @@ export const nl: DriversCommonMessages = {
 
   resumeFailed: (p: { name: string; error: string }) =>
     `Kan de oorspronkelijke sessie niet hervatten van ${p.name}${p.error ? ` (${p.error})` : ""}. Er is een nieuwe sessie gestart; de agent kan het eerdere sessie niet zien.`,
+  resumeInterrupted: (p: { name: string; error: string }) => `De oorspronkelijke sessie van ${p.name} kon deze keer niet worden hervat${p.error ? ` (${p.error})` : ''}. Er is geen nieuwe sessie gestart, dus de eerdere context is niet verloren. Stuur je bericht opnieuw om het nog eens te proberen of begin een nieuw gesprek.`,
   sessionClosed: (p: { name: string }) => `De sessie van ${p.name} is gesloten`,
   sessionNotReady: (p: { name: string }) => `De sessie van ${p.name} is nog niet gereed`,
   turnInProgress: "De vorige beurt is nog niet voltooid",

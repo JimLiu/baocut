@@ -218,6 +218,14 @@ Runtime 失联时，Engine Host 停止接受新的修改并进入受限关闭。
 
 空闲的智能体会话可以在安全时释放，以控制资源占用。能否释放取决于 Driver 是否存在待批请求、后台工具或不能恢复的原生工作。恢复只承诺已持久化的上下文，不承诺原执行栈续跑。这一策略须明确到每个 Driver 的能力：原生会话在最后一个回合结束 10 分钟后收起，收起前先问 Driver（`AgentSession.canRelease`）；Claude 还有回合结束后接着跑的后台任务（后台命令、后台子智能体，按 `background_tasks_changed` 计，不算 ambient 的）、Codex 还有后台终端（到时现问一次，问不到不放）时不放，过 10 分钟再问（§3.1「后台命令」）；别的 Driver 没有回合之外的原生工作，不实现这一问，到时即放。绑定项目、移除项目、删除会话这类用户操作照常直接释放。停止任务仍是停下这一轮起的一切：Claude 不声明 `perTaskStopAffordance`，中断时它的后台任务都随之结束；Codex 的打断只结束回合，由 Driver 停掉这一轮起的命令，更早的回合留在后台的不动（产品设计 §3.2.6）。
 
+恢复原生会话失败时，只有两种情况另开一个新的原生会话，并在时间线上如实提示上下文接不上了：原来的会话确实不在了，或智能体不支持恢复。别的失败（没有应答、进程中途退出、会话被归档、这次读不出来）不另开：这一轮按失败结束，说明原因，恢复句柄保留，下一条消息还按它恢复。另开会换掉句柄，原来的上下文就再也接不回来，所以认不准时按「还在」处理。各 Driver 怎么认「不在了」：
+
+- Codex：`thread/resume` 的错误原文是找不到会话文件或 id 不合格式（没有专门的错误码）。
+- Claude Code：CLI 说 `No conversation found with session ID`（stderr 或 `result.errors`）。
+- OpenCode：取会话回 404。
+- ACP：`session/load`、`session/resume` 回 `-32002`，或错误原文说会话找不到、id 不合格式。
+- Pi：会话文件不在。
+
 ### 2.6 应用更新
 
 桌面应用的更新由 Electron Main 负责：检查更新源、后台下载、校验签名与摘要。Runtime 不参与下载，也不自己替换二进制。v3 的应用身份为 `com.baocut.app`；更新清单为仓库 `apps/desktop/releases/appcast-<target>[-<variant>].json` 的已发布版本钉，经 `raw.githubusercontent.com/jimliu/baocut/main/` 读取，归档地址指向 GitHub Releases 的不可变版本/build 文件：已安装的旧版（3.20 之前）只下清单里的这个地址，清单写最稳的来源；官网上的镜像（`https://baocut.com/releases/download/<tag>/<文件>`，路径与 GitHub 相同）只是应用自己的备用地址。发布时先验证公开归档，再提交与推送清单。历史 skill 的 GitHub Latest 保持原状，新 App release 使用 `--latest=false`；不把旧 `com.jimliu.baocut` 的官网更新源指向新身份。
@@ -2103,7 +2111,7 @@ interface ApplicationRecord {
 1. 把当前 Run 标为 `stopping` 并提升 `runGeneration`，新的工具准入和自动应用立即被拒绝；
 2. 向 Agent Turn 与子 Job 发出取消。子 Job 是这个会话里智能体提交、还在排队或运行的 Job（`submitter` 为这个会话，不限于本次 Task 提交的，§7.9），走与 `jobs.cancel` 相同的路径；已经结束的 Job 保留结果，别的会话与用户提交的 Job 不受影响。请求取消了几个记在会话的一条提示里。
 
-原生回合 10 秒内没有结束（从要求停止算起，中断请求没有应答也算）时，Runtime 关掉这个会话的原生进程、按停止收尾，下次发送时恢复。原生会话还没建好、回合还没开始时也是这 10 秒：不再等那个会话，它之后建成了就关掉、不登记，下一条消息另建一个。ACP 智能体的 `session/new`、`session/load`、`session/resume` 3 分钟没有应答时按失败处理并结束进程，恢复句柄保留、不另开新会话；换模式、模型与配置项的请求是 1 分钟。用户自己停下的任务不把会话标成未读：原来已读的还是已读，原来未读的还是未读。
+原生回合 10 秒内没有结束（从要求停止算起，中断请求没有应答也算）时，Runtime 关掉这个会话的原生进程、按停止收尾，下次发送时恢复。原生会话还没建好、回合还没开始时也是这 10 秒：不再等那个会话，它之后建成了就关掉、不登记，下一条消息另建一个。ACP 智能体的 `session/new`、`session/load`、`session/resume` 3 分钟没有应答时按失败处理并结束进程，恢复句柄保留、不另开新会话（§2.5）；换模式、模型与配置项的请求是 1 分钟。用户自己停下的任务不把会话标成未读：原来已读的还是已读，原来未读的还是未读。
 
 所有待应用的命令必须校验 `runGeneration`。已经进入不可分割提交段的事务先线性化完成并给出回执；停止确认同时列出这些已经完成的修改。
 

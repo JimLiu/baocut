@@ -186,7 +186,10 @@ export class OpenCodeSession implements AgentSession {
         const res = await server.request<{ data: SessionInfo }>('GET', `/api/session/${encodeURIComponent(resumeId)}`);
         this.#adopt(res.data);
       } catch (error) {
-        // 原生会话恢复不了时如实告知，不假装上下文还在（架构设计 §2.5）。
+        // 只有 serve 说没有这个会话（404）才另开一个并如实告知；别的失败按失败结束，恢复句柄留着，下一次再试（架构设计 §2.5）。
+        if (!(error instanceof OpenCodeHttpError && error.status === 404)) {
+          throw agentError('driver-failed', DriversCommon.resumeInterrupted({ name: OPENCODE_PRESET.name, error: message(error) }), null);
+        }
         this.#log.warn('OpenCode session resume failed; starting a new one', { error: message(error) });
         this.#warn(DriversCommon.resumeFailed({ name: OPENCODE_PRESET.name, error: message(error) }));
       }

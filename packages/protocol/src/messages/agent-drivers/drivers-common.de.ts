@@ -14,6 +14,7 @@ export const de: DriversCommonMessages = {
 
   resumeFailed: (p: { name: string; error: string }) =>
     `Wiederaufnahme fehlgeschlagen für die native Sitzung von ${p.name}${p.error ? ` (${p.error})` : ""}. Eine neue Sitzung wurde gestartet; der Agent kann die vorherige Unterhaltung nicht sehen.`,
+  resumeInterrupted: (p: { name: string; error: string }) => `Die native Sitzung von ${p.name} konnte diesmal nicht wiederaufgenommen werden${p.error ? ` (${p.error})` : ''}. Es wurde keine neue Sitzung gestartet, der bisherige Kontext ist also nicht verloren. Sende deine Nachricht erneut oder beginne eine neue Unterhaltung.`,
   sessionClosed: (p: { name: string }) => `Die Sitzung von ${p.name} ist geschlossen`,
   sessionNotReady: (p: { name: string }) => `Die Sitzung von ${p.name} ist noch nicht bereit`,
   turnInProgress: "Die vorherige Runde ist noch nicht abgeschlossen",

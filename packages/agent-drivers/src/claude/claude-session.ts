@@ -192,6 +192,9 @@ export function claudeMcpServers(servers: Record<string, McpServerSpec>): Record
   );
 }
 
+/** 要恢复的会话已经不在了：CLI 在 stderr 与 `result.errors` 里都这样说，然后以 1 退出（真实 CLI 用不存在的 id 实测）。 */
+const NO_CONVERSATION = /\bNo conversation found with session ID\b/;
+
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
 
@@ -770,10 +773,15 @@ export class ClaudeSession implements AgentSession {
     }
     if (live.retired || this.#live !== live) return;
     const turn = this.#turn;
+    const reason = failure ? errorMessage(failure) : lastLine(live.stderr);
     if (turn && !live.initialized && live.resume && !turn.retriedFresh) {
-      // 带着恢复句柄起的进程还没建立会话就没了：多半是原生会话恢复不了，换新会话重发这一轮（未验证：没有真实复现过）。
-      void this.#retryFresh(turn, failure ? errorMessage(failure) : lastLine(live.stderr));
-      return;
+      // 带着恢复句柄起的进程还没建立会话就没了：说了没有这个会话才换新会话重发这一轮；别的原因照进程退出处理，
+      // 恢复句柄留着，下一次再试（架构设计 §2.5）。
+      const gone = [reason, ...live.stderr].find((text) => NO_CONVERSATION.test(text));
+      if (gone) {
+        void this.#retryFresh(turn, gone.trim());
+        return;
+      }
     }
     // 进程没了，会话随之结束（Harness 收到 session.exited 就放下它）；之后的 close() 不再重复发 session.exited。
     this.#closed = true;
@@ -783,7 +791,6 @@ export class ClaudeSession implements AgentSession {
     this.#turn = null;
     // i18n-ignore: 交给 Claude 的拒绝说明，给模型看
     this.#settleApprovals('Claude Code 进程已退出。');
-    const reason = failure ? errorMessage(failure) : lastLine(live.stderr);
     this.#log.warn('Claude Code process exited', { error: reason });
     this.#emit({ type: 'session.exited', error: reason || null });
   }
@@ -860,8 +867,7 @@ export class ClaudeSession implements AgentSession {
 
   #onResult(live: LiveQuery, turn: Turn, result: Extract<SDKMessage, { type: 'result' }>): void {
     const errors = result.subtype === 'success' ? [] : result.errors;
-    if (live.resume && !turn.retriedFresh && errors.some((e) => /^No conversation found with session ID/.test(e))) {
-      // 原生会话恢复不了（按错误原文识别；未验证：没有真实复现过）。
+    if (live.resume && !turn.retriedFresh && errors.some((e) => NO_CONVERSATION.test(e))) {
       void this.#retryFresh(turn, errors.join('\n'));
       return;
     }

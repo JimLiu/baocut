@@ -12,6 +12,7 @@ export const ptBR: DriversCommonMessages = {
   openSessionFailed: (p) => `${p.name} não pôde abrir uma sessão: ${p.error}`,
   confinedUnsupported: (p) => `${p.name} não oferece suporte a chamadas temporárias restritas`,
   resumeFailed: (p) => `Não foi possível retomar a sessão nativa de ${p.name}${p.error ? ` (${p.error})` : ""}. Uma nova sessão foi iniciada; o agente não pode ver a conversa anterior.`,
+  resumeInterrupted: (p) => `Não foi possível retomar a sessão nativa de ${p.name} desta vez${p.error ? ` (${p.error})` : ''}. Nenhuma sessão nova foi iniciada, então o contexto anterior não se perdeu. Envie a mensagem de novo para tentar outra vez ou comece uma nova conversa.`,
   sessionClosed: (p) => `${p.name} tem a sessão fechada`,
   sessionNotReady: (p) => `${p.name} ainda não tem sessão pronta`,
   turnInProgress: "O turno anterior ainda não terminou",
