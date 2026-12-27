@@ -23,7 +23,7 @@ import { officialScript, refField, textOf, type DriverText } from '../driver-tex
 import { compareVersions } from '../login-shell.ts';
 import { claudeAt, claudeConfigDir, locateClaude, readClaudeLogin, readClaudeSettingsModels, type ClaudeInstall } from './claude-binary.ts';
 import { listClaudeSessions, readClaudeSession } from './claude-import.ts';
-import { FALLBACK_CLAUDE_MODELS, claudeModelKnown, mapClaudeModels, withSettingsModels, type ClaudeModelEntry } from './claude-models.ts';
+import { claudeModelKnown, fallbackClaudeModels, mapClaudeModels, withSettingsModels, type ClaudeModelEntry } from './claude-models.ts';
 import { createMessageInput, sdkQueryFactory, type ClaudeQueryFactory } from './claude-query.ts';
 import { ClaudeSession, claudeSettingsOptions } from './claude-session.ts';
 
@@ -143,10 +143,8 @@ export class ClaudeDriver implements AgentDriver {
       this.#readModels(install, realExecutable, settingsFile, options.force === true),
       readClaudeSettingsModels(settingsFile),
     ]);
-    // Fable 5.1 的别名需要 Claude Code 2.1.257+；真实目录优先，兜底时不给旧 CLI 它不认识的选项。
-    const table = models ?? FALLBACK_CLAUDE_MODELS.filter(
-      (model) => model.id !== 'fable' || compareVersions(install.version!, '2.1.257') >= 0,
-    );
+    // 真实目录优先；拿不到时按这一版 CLI 给精简表。
+    const table = models ?? fallbackClaudeModels(install.version);
     const configModel = settings.model;
     const extra: Partial<DriverProbe> = {
       realExecutable,
