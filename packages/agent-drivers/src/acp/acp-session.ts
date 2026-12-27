@@ -158,6 +158,8 @@ export class AcpSession implements AgentSession {
   #state: AcpSessionState = {};
   #modeId: string | null = null;
   #modelId: string | null = null;
+  /** 这个会话里已经明确设过一次模型（`AcpPreset.selectModelExplicitly`）。 */
+  #modelConfirmed = false;
   #modeWarned = false;
   /** `session/load` 回放历史期间：这些更新是旧内容，不当成这一轮的输出。 */
   #replaying = false;
@@ -273,6 +275,7 @@ export class AcpSession implements AgentSession {
     this.#state = { modes: state.modes ?? null, models: state.models ?? null, configOptions: state.configOptions ?? null };
     this.#modeId = state.modes?.currentModeId ?? findSelectOption(state.configOptions, 'mode')?.currentValue ?? null;
     this.#modelId = state.models?.currentModelId ?? findSelectOption(state.configOptions, 'model')?.currentValue ?? null;
+    this.#modelConfirmed = false;
     const early = this.#earlyUpdates.splice(0);
     for (const notification of early) if (notification.sessionId === sessionId) this.#onUpdate(notification);
   }
@@ -491,7 +494,10 @@ export class AcpSession implements AgentSession {
    */
   async #applyModel(settings: TurnSettings): Promise<void> {
     const model = settings.model;
-    if (!model || model === this.#modelId) return;
+    if (!model) return;
+    // 当前模型已经是它：多数智能体不用再设；`selectModelExplicitly` 的第一轮前也设一次。
+    const reaffirm = model === this.#modelId;
+    if (reaffirm && (this.#modelConfirmed || !this.#preset.selectModelExplicitly)) return;
     const sessionId = this.#requireSession();
     const option = findSelectOption(this.#state.configOptions, 'model');
     const legacy = this.#state.models?.availableModels?.some((m) => m.modelId === model) === true;
@@ -510,7 +516,14 @@ export class AcpSession implements AgentSession {
         return;
       }
       this.#modelId = model;
+      this.#modelConfirmed = true;
     } catch (error) {
+      if (reaffirm) {
+        // 智能体报的当前模型本来就是它，多设这一次没成不耽误这一轮。
+        this.#log.warn('Reselecting the current ACP model failed', { model, error: acpErrorMessage(error) });
+        this.#modelConfirmed = true;
+        return;
+      }
       throw agentError(
         'driver-failed',
         DriversCommon.modelSwitchFailed({ name: this.#preset.name, model, error: acpErrorMessage(error) }),
@@ -643,13 +656,20 @@ export class AcpSession implements AgentSession {
         const snapshot = mergeToolSnapshot(id, update, previous);
         turn.tools.set(id, snapshot);
         const terminal = snapshot.status === 'completed' || snapshot.status === 'failed';
-        if (terminal && !turn.finished.has(id)) {
+        const todo = this.#preset.todoTool;
+        const isTodo = todo?.matches(snapshot) === true;
+        const items = isTodo && snapshot.status === 'completed' && !turn.finished.has(id) ? todo!.items(snapshot) : null;
+        if (items) {
+          turn.finished.add(id);
+          this.#settleToolApprovals(id);
+          this.#emit({ type: 'todo.updated', turnId: turn.id, items });
+        } else if (terminal && !turn.finished.has(id)) {
           turn.finished.add(id);
           // 智能体不等答复就结束了这次工具调用（自己取消了审批请求）：收起对应的卡片。
           this.#settleToolApprovals(id);
           const status = turn.declined.has(id) && snapshot.status === 'failed' ? 'declined' : undefined;
           this.#emit({ type: 'item.completed', turnId: turn.id, item: toolItem(snapshot, status, this.#cwd) });
-        } else if (!terminal && (!previous || update.sessionUpdate === 'tool_call')) {
+        } else if (!terminal && !isTodo && (!previous || update.sessionUpdate === 'tool_call')) {
           this.#emit({ type: 'item.started', turnId: turn.id, item: toolItem(snapshot, undefined, this.#cwd) });
         }
         if (turn.deferred) {
@@ -757,6 +777,8 @@ export class AcpSession implements AgentSession {
     for (const [id, snapshot] of turn.tools) {
       if (turn.finished.has(id)) continue;
       turn.finished.add(id);
+      // 没说完的待办更新从没显示过：不补一条中断的步骤，也不拿它替换清单。
+      if (this.#preset.todoTool?.matches(snapshot)) continue;
       this.#emit({
         type: 'item.completed',
         turnId: turn.id,

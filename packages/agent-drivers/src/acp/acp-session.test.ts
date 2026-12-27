@@ -564,13 +564,18 @@ describe('AcpSession（假 ACP 智能体）', () => {
     expect(s.events.filter((e) => e.type === 'turn.completed')).toHaveLength(1);
   });
 
-  it('Antigravity：最后一段回复是执行器错误的 end_turn 回合记为失败；引用这句话的回复与别的智能体照常完成', async () => {
+  it('Antigravity：最后一段回复是执行器错误或服务错误的 end_turn 回合记为失败；引用这句话的回复与别的智能体照常完成', async () => {
     const executor = 'agent executor error: expected pending tool step at index 67, got status CORTEX_STEP_STATUS_DONE';
+    const quota = 'RESOURCE_EXHAUSTED (code 429): Quota exceeded for model.';
     const cases: Array<['antigravity' | 'gemini', string, string | null]> = [
       ['antigravity', `\n⚠ ${executor}\n`, executor],
       ['antigravity', `Checking files.\n⚠ ${executor}\n`, executor],
       ['antigravity', '\n⚠ failed to construct executor: plan model not specified\n', 'failed to construct executor: plan model not specified'],
       ['antigravity', `I investigated:\n⚠ ${executor}\nRoot cause is fixed.`, null],
+      ['antigravity', `Checking files.\r\n⚠\ufe0f ${quota}\r\n`, quota],
+      ['antigravity', `⚠ ${quota}`, quota],
+      ['antigravity', `Checking files.\n⚠ ${quota}`, null],
+      ['antigravity', quota, null],
       ['gemini', `\n⚠ ${executor}\n`, null],
     ];
     for (const [id, reply, error] of cases) {
@@ -694,6 +699,47 @@ describe('AcpSession（假 ACP 智能体）', () => {
     await n.completed(turnId);
     expect(fake.requests('session/set_config_option')).toHaveLength(before);
     expect(n.events.filter((e) => e.type === 'session.warning')).toHaveLength(1);
+  });
+
+  it('Copilot：选的模型就是当前模型时，第一轮前也明确设一次，之后不再设；别的智能体不设', async () => {
+    for (const [id, expected] of [['copilot', ['fake-pro']], ['gemini', []]] as const) {
+      driver = new AcpDriver(id, silentLogger, { locate: fake.locate });
+      const before = fake.requests('session/set_config_option').length;
+      const s = await start({ models: 'config' });
+      for (let i = 0; i < 2; i++) {
+        const { turnId } = await s.session.startTurn({ text: `t${i}` }, settings('ask', 'fake-pro'));
+        expect(await s.completed(turnId)).toMatchObject({ outcome: 'completed' });
+      }
+      const set = fake.requests('session/set_config_option').slice(before).filter((r) => r.params.configId === 'model');
+      expect(set.map((r) => r.params.value)).toEqual(expected);
+    }
+  });
+
+  it('Antigravity：update_steps 换成待办，不占一行；读不出步骤的照常显示', async () => {
+    driver = new AcpDriver('antigravity', silentLogger, { locate: fake.locate });
+    const steps = [
+      { title: 'Read files', status: 'done' },
+      { title: ' Write tests ', status: 'in_progress' },
+      { title: 'Ship', status: 'pending' },
+      { title: 'Docs', status: 'skipped' },
+      { title: '', status: 'pending' },
+    ];
+    const s = await start({ turn: { tool: { kind: 'other', title: 'Run update_steps', rawInput: { steps } }, reply: 'ok' } });
+    await s.completed((await s.session.startTurn({ text: 'go' }, settings())).turnId);
+    expect(s.events.filter((e) => e.type === 'todo.updated').map((e) => e.items)).toEqual([
+      [
+        { text: 'Read files', status: 'completed' },
+        { text: 'Write tests', status: 'inProgress' },
+        { text: 'Ship', status: 'pending' },
+        { text: 'Docs', status: 'completed' },
+      ],
+    ]);
+    const tools = (events: AgentEvent[]) => events.filter((e) => (e.type === 'item.started' || e.type === 'item.completed') && e.item.kind === 'tool-call');
+    expect(tools(s.events)).toEqual([]);
+
+    const odd = await start({ turn: { tool: { kind: 'other', title: 'Run update_steps', rawInput: {} }, reply: 'ok' } });
+    await odd.completed((await odd.session.startTurn({ text: 'go' }, settings())).turnId);
+    expect(tools(odd.events)).toMatchObject([{ type: 'item.completed', item: { status: 'completed' } }]);
   });
 
   it('没有会话模式：不设模式，提示一次', async () => {

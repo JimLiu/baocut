@@ -333,12 +333,14 @@ export class OpenCodeSession implements AgentSession {
     const turn = this.#turn;
     if (!turn || turn.id !== turnId || turn.cancelled || this.#closed) return 'unavailable';
     await turn.submitted;
-    if (this.#turn !== turn || turn.cancelled) return 'unavailable';
+    // 提问被跳过、审批被拒之后，OpenCode 会自己收掉这一轮：这时插话会落进正在结束的执行里，没有回复。
+    // 回 unavailable，消息留在队列，这一轮结束后作为新的一轮发出（paseo ff2759467）。
+    if (this.#turn !== turn || turn.cancelled || turn.rejected) return 'unavailable';
     turn.steering++;
     turn.revision++;
     try {
       const body = { ...(await this.#prompt(input)), delivery: 'steer' };
-      if (this.#turn !== turn || turn.cancelled) return 'unavailable';
+      if (this.#turn !== turn || turn.cancelled || turn.rejected) return 'unavailable';
       await this.#server.request('POST', `/api/session/${this.#requireSession()}/prompt`, { body });
       return 'accepted';
     } catch (error) {
