@@ -154,3 +154,23 @@ describe('停止任务', () => {
     expect(driver.sessions[0]!.closed).toBe(true);
   });
 });
+
+describe('同一个命令号的消息只交一次', () => {
+  const said = (id: Id) => items(id).flatMap((i) => (i.kind === 'user-message' ? [i.text] : []));
+
+  it('插话的应答丢了，任务结束后拿同一个号直接发：认出来，不再交', async () => {
+    const { id, taskId } = await running();
+    await harness.steer({ conversationId: id, text: 'and this', commandId: 'queue-1' });
+    await harness.stopTask(taskId);
+    await vi.waitFor(() => expect(lastTask(id).status).toBe('stopped'));
+    expect(await harness.send({ conversationId: id, text: 'and this', commandId: 'queue-1' })).toMatchObject({ taskId });
+    expect(said(id)).toEqual(['go', 'and this']);
+    expect(conv(id).activeTaskId).toBeNull();
+  });
+
+  it('发送的应答丢了，那一轮还在跑时拿同一个号插话：认出来，不再交', async () => {
+    const { id } = await running();
+    expect(await harness.steer({ conversationId: id, text: 'go', commandId: 'cmd-1' })).toEqual({ status: 'steered' });
+    expect(said(id)).toEqual(['go']);
+  });
+});

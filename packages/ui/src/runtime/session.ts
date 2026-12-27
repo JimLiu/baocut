@@ -352,12 +352,12 @@ export class RuntimeSession {
     template?: TemplateSendRef,
     skills?: readonly SkillSendRef[],
     videoAnnotations?: readonly VideoAnnotation[],
-    options: { skipProjectBrand?: boolean; replyToItemId?: Id } = {},
+    options: { skipProjectBrand?: boolean; replyToItemId?: Id; commandId?: Id } = {},
   ): Promise<Id> {
     const { taskId } = await this.client.request('conversations.send', {
       conversationId,
       text,
-      commandId: newId('cmd'),
+      commandId: options.commandId ?? newId('cmd'),
       ...(context ? { context } : {}),
       ...(attachments?.length ? { attachments } : {}),
       ...(template ? { template } : {}),
@@ -369,17 +369,21 @@ export class RuntimeSession {
     return taskId;
   }
 
-  /** 插进正在运行的回合；Agent 不支持、或已经没有在跑的回合时如实返回，由调用方决定排队还是直接发。 */
+  /**
+   * 插进正在运行的回合；Agent 不支持、或已经没有在跑的回合时如实返回，由调用方决定排队还是直接发。
+   * `commandId`（`send` 的同名选项也是）：会再试的消息每次给同一个，Runtime 据此只交一次；不给时每次都是新的一条。
+   */
   async steer(
     conversationId: Id,
     text: string,
     attachments?: Id[],
     videoAnnotations?: readonly VideoAnnotation[],
+    commandId: Id = newId('cmd'),
   ): Promise<'steered' | 'unsupported' | 'no-active-turn'> {
     const { status } = await this.client.request('conversations.steer', {
       conversationId,
       text,
-      commandId: newId('cmd'),
+      commandId,
       ...(attachments?.length ? { attachments } : {}),
       ...(videoAnnotations?.length ? { videoAnnotations: [...videoAnnotations] } : {}),
     });

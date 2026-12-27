@@ -5,9 +5,10 @@
  * packages/app/src/composer/actions.ts（`sendQueuedComposerMessageNow`、`editQueuedComposerMessage`），modified：
  * 立即发送先走 `conversations.steer`，按它的结果决定移出、留在队列还是改走 `conversations.send`；队列按会话存在 shell-store。
  */
-import { sendSkillRefs, type AttachmentRef, type EditorContext, type Id, type SkillSendRef, type VideoAnnotation } from '@baocut/protocol';
+import { newId, sendSkillRefs, type AttachmentRef, type EditorContext, type Id, type SkillSendRef, type VideoAnnotation } from '@baocut/protocol';
 
 export interface QueuedMessage {
+  /** 也是发送用的命令号：发出去了、应答却没回来（连接断了）时它回到队列，再发一次由 Runtime 认出来，不重复交给智能体。 */
   id: Id;
   text: string;
   /** 入队前已经上传完的图片。 */
@@ -33,12 +34,16 @@ export function removeQueuedMessage(queue: readonly QueuedMessage[], id: Id): Qu
   return queue.filter((m) => m.id !== id);
 }
 
-/** 改排队的文字；改成空的就是删掉（消息必须有正文，图片与标注不能单独发）。 */
+/**
+ * 改排队的文字；改成空的就是删掉（消息必须有正文，图片与标注不能单独发）。改了字就换一个 id：原来那条可能已经发出去了、
+ * 只是没收到应答，沿用旧 id 会让改过的话被当成同一条而不发。
+ */
 export function editQueuedMessage(queue: readonly QueuedMessage[], id: Id, text: string): QueuedMessage[] {
   const trimmed = text.trim();
   return queue.flatMap((m) => {
     if (m.id !== id) return [m];
-    return trimmed ? [{ ...m, text: trimmed }] : [];
+    if (!trimmed) return [];
+    return [trimmed === m.text ? m : { ...m, id: newId('queue'), text: trimmed }];
   });
 }
 

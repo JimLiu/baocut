@@ -1798,7 +1798,7 @@ export class Harness {
     prelude?: string;
   }): Promise<{ taskId: Id; messageId: Id }> {
     const key = `send:${params.commandId}`;
-    const done = this.#commands.get(key);
+    const done = this.#delivered(params.commandId);
     if (done) return { taskId: done, messageId: this.#messageOf(params.conversationId, done) };
     this.#checkCanSend(params.conversationId);
     this.#checkProjectNotMissing(this.#require(params.conversationId).conversation);
@@ -1815,7 +1815,7 @@ export class Harness {
     if (params.attachments?.length) {
       attached = await this.#resolveAttachments(this.#require(params.conversationId), params.attachments);
       // 换附件期间同一条命令可能已经发出，会话也可能被删除或开始了别的任务。
-      const again = this.#commands.get(key);
+      const again = this.#delivered(params.commandId);
       if (again) return { taskId: again, messageId: this.#messageOf(params.conversationId, again) };
       this.#checkCanSend(params.conversationId);
     }
@@ -1955,6 +1955,14 @@ export class Harness {
     return { taskId, messageId };
   }
 
+  /**
+   * 这个命令号的消息已经交出去了：记在哪个任务上，没有时为 undefined。插话与发送共用一个号：排队的一条先试插话、再直接发，
+   * 应答在路上丢了、界面拿同一个号再来时，走的可能是另一条路。
+   */
+  #delivered(commandId: Id): Id | undefined {
+    return this.#commands.get(`send:${commandId}`) ?? this.#commands.get(`steer:${commandId}`);
+  }
+
   /** 一个任务的用户消息（`send` 的幂等重放）。 */
   #messageOf(conversationId: Id, taskId: Id): Id {
     const item = this.#states.get(conversationId)?.items().find((i) => i.kind === 'user-message' && i.taskId === taskId);
@@ -2064,7 +2072,7 @@ export class Harness {
     replyToItemId?: Id;
   }): Promise<{ status: 'steered' | 'unsupported' | 'no-active-turn'; messageId?: Id }> {
     const key = `steer:${params.commandId}`;
-    if (this.#commands.has(key)) return { status: 'steered' };
+    if (this.#delivered(params.commandId)) return { status: 'steered' };
     const state = this.#require(params.conversationId);
     const run = this.#runs.get(state.id);
     const session = this.#agents.get(state.id);
@@ -2073,7 +2081,7 @@ export class Harness {
     let attached: { ref: AttachmentRef; path: string }[] = [];
     if (params.attachments?.length) {
       attached = await this.#resolveAttachments(state, params.attachments);
-      if (this.#commands.has(key)) return { status: 'steered' };
+      if (this.#delivered(params.commandId)) return { status: 'steered' };
       if (this.#runs.get(state.id) !== run || run.stopRequested || this.#agents.get(state.id) !== session) return { status: 'no-active-turn' };
     }
     const videoAnnotations = params.videoAnnotations ?? [];
