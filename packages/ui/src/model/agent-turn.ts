@@ -155,11 +155,14 @@ export function turns(blocks: readonly ThreadBlock[]): Turn[] {
   return out.map(({ texts, ...turn }) => ({ ...turn, text: texts.join('\n\n') }));
 }
 
-/** 页脚要不要出：进行中总出；否则要有用户消息，并且有回复，或者这一轮停下、失败了（状态要交代）。 */
+/**
+ * 页脚要不要出：进行中总出；否则要有用户消息，并且有回复，或者这一轮的任务已经结束。只做了事、没留下话的回合也要交代
+ * 跑了多久、停没停（paseo 351b0a54e）；没有任务的用户消息（还没起回合）不出。
+ */
 export function showFooter(turn: Turn, live: boolean): boolean {
   if (live) return true;
   if (!turn.hasUser) return false;
-  return turn.replied || turn.task?.status === 'stopped' || turn.task?.status === 'failed';
+  return turn.replied || (!!turn.task && turn.task.status !== 'running' && turn.task.status !== 'stopping');
 }
 
 /** 时长：0:42、1:03、1:02:05。 */

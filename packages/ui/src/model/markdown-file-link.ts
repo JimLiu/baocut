@@ -4,6 +4,8 @@ import { entryPath, previewModeOfFileName } from './space.ts';
 /** Markdown 的显式文件链接允许空格、裸文件名与任意扩展名；不把网页、设置路由或锚点当文件。 */
 export function markdownFilePath(href: string): string | null {
   let raw = href.trim();
+  // Codex 与 ChatGPT 一系的模型会把本机文件写成 `sandbox:/绝对路径`：去掉前缀就是那个文件（paseo 4bc95c9c8）。
+  raw = /^sandbox:(\/(?!\/).*)$/i.exec(raw)?.[1] ?? raw;
   if (!raw || /[\u0000-\u001f\u007f]/.test(raw) || /^(?:#|\?|\/\/)/.test(raw)) return null;
   if (/^file:/i.test(raw)) {
     try {

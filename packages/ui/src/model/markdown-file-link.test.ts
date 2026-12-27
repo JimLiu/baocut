@@ -18,12 +18,14 @@ describe('Markdown 产物路径', () => {
     ['C:\\Exports\\clip.mp4', 'C:\\Exports\\clip.mp4'],
     ['src/main.ts:12:3', 'src/main.ts'],
     ['notes.md#chapter', 'notes.md'],
+    ['sandbox:/mnt/data/clip%20one.mp4', '/mnt/data/clip one.mp4'],
   ])('%s 保留文件定位语义', (href, expected) => {
     expect(markdownFilePath(href)).toBe(expected);
   });
 
   it.each(['', '#chapter', '?page=2', 'https://example.com/clip.mp4', '//example.com/clip.mp4',
     'mailto:me@example.com', 'javascript:alert(1)', 'data:text/plain,test.txt', 'file://server/share/clip.mp4',
+    'sandbox://host/clip.mp4', 'sandbox:clip.mp4', 'sandbox:/settings/models',
     '/settings/models/image', '/settings', '/out/bad%ZZ.mp4', '/out/bad%00.mp4'])('不把 %s 当本地文件', (href) => {
     expect(markdownFilePath(href)).toBeNull();
   });

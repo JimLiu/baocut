@@ -18,6 +18,7 @@ import { AGENT_PICKER, QUEUE_COPY } from '../copy.ts';
 import { draftVideoTokenItems } from './annotations-token.tsx';
 import type { AgentChange } from '../model/agent-choice.ts';
 import { sendFailureMessage } from '../model/agent-skills.ts';
+import { sentMessages } from '../model/composer-recall.ts';
 import { enqueueMessage } from '../model/message-queue.ts';
 import { sentVideoAnnotations } from '../model/video-annotations.ts';
 import { VIDEO_NOTES } from '../model/video-annotations-copy.ts';
@@ -252,6 +253,7 @@ export function ConversationView({
         busy={busy}
         queueWhileBusy
         stopping={meta.activity === 'stopping'}
+        sentMessages={() => sentMessages(items)}
         placeholder={
           placeholder && !planPending && !questionPending
             ? placeholder
