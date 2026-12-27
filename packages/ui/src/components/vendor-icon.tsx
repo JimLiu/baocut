@@ -19,6 +19,7 @@ import openrouter from './vendor-icons/openrouter.svg';
 import pi from './vendor-icons/pi.svg';
 import qwen from './vendor-icons/qwen.svg';
 import siliconflow from './vendor-icons/siliconflow.svg';
+import trustedrouter from './vendor-icons/trustedrouter.svg';
 import volcengine from './vendor-icons/volcengine.svg';
 import xai from './vendor-icons/xai.svg';
 import zhipu from './vendor-icons/zhipu.svg';
@@ -47,6 +48,7 @@ const FILES: Readonly<Record<string, string>> = {
   pi,
   qwen,
   siliconflow,
+  trustedrouter,
   volcengine,
   xai,
   zhipu,

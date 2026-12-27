@@ -25,6 +25,7 @@ export const COMPAT_VENDOR_IDS = [
   'groq',
   'openrouter',
   'siliconflow',
+  'trustedrouter',
 ] as const;
 export type CompatVendorId = (typeof COMPAT_VENDOR_IDS)[number];
 
@@ -38,6 +39,8 @@ export interface CompatVendor {
   effortMap?: Partial<Record<TextModelInfo['efforts'][number], string>>;
   /** 没指定推理强度时并进请求体的字段。 */
   bodyWithoutEffort?: Record<string, unknown>;
+  /** 随文本请求发送的固定请求头。 */
+  headers?: Record<string, string>;
   models: TextModelInfo[];
 }
 
@@ -203,5 +206,35 @@ export const COMPAT_VENDORS: Record<CompatVendorId, CompatVendor> = {
     jsonMode: 'json_object',
     // Full listing requires a key (GET /models returns 401); retain existing IDs until an account refresh confirms changes.
     models: [text('zai-org/GLM-5.3', 'GLM-5.3', true), text('moonshotai/Kimi-K3', 'Kimi K3'), text('Qwen/Qwen3.7-Max', 'Qwen3.7 Max')],
+  },
+  trustedrouter: {
+    label: 'TrustedRouter',
+    vendor: {
+      kind: 'relay',
+      website: 'https://trustedrouter.com/?utm_source=baocut',
+      icon: 'trustedrouter',
+      // 中转平台的模型多：内置的之外，用户可以手动添加列表里的其他文本模型。
+      declarable: ['generateText'],
+    },
+    regions: { global: 'https://api.trustedrouter.com/v1' },
+    jsonMode: 'json_schema',
+    headers: { 'X-Title': 'BaoCut' },
+    models: [
+      // IDs verified against https://api.trustedrouter.com/v1/models (public) on 2026-12-27.
+      // Omit sampling overrides for models that ignore or reject custom values.
+      text('anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5', true, { acceptsTemperature: false }),
+      text('anthropic/claude-fable-5.2', 'Claude Fable 5.2', false, { acceptsTemperature: false }),
+      text('openai/gpt-6.2-sol', 'GPT-6.2 Sol', false, { acceptsTemperature: false }),
+      text('openai/gpt-6.2-astra', 'GPT-6.2 Astra', false, { acceptsTemperature: false }),
+      text('google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', false, { acceptsTemperature: false }),
+      text('google/gemini-3.8-flash', 'Gemini 3.8 Flash'),
+      text('x-ai/grok-4.7', 'Grok 4.7', false, { contextTokens: 500_000 }),
+      text('deepseek/deepseek-v4.1-flash', 'DeepSeek V4.1 Flash', false, { contextTokens: 1_048_576, maxOutputTokens: 65_536 }),
+      text('z-ai/glm-5.3', 'GLM-5.3', false, { contextTokens: 1_048_576, maxOutputTokens: 131_072 }),
+      text('moonshotai/kimi-k3', 'Kimi K3'),
+      text('qwen/qwen3.8-max', 'Qwen3.8 Max', false, { acceptsTemperature: false }),
+      text('minimax/minimax-m3', 'MiniMax M3'),
+      text('mistralai/mistral-large-4', 'Mistral Large 4', false, { contextTokens: 1_000_000 }),
+    ],
   },
 };

@@ -427,6 +427,8 @@ DLL 依赖 Windows 系统组件与 Microsoft Visual C++ v14 运行库，后者�
 - `packages/ui/src/components/vendor-icons/pi.svg`
 - `packages/ui/src/components/vendor-icons/xai.svg`
 
+`designs/baocut/assets/vendors/trustedrouter.svg` 及其在 `packages/ui/src/components/vendor-icons/` 下的副本不来自 lobe-icons，取自 TrustedRouter 官网图标（<https://trustedrouter.com/static/favicon.svg>）。
+
 这些图标中的名称与标志是各自所有者的商标，只用于标明 BaoCut 连接的是哪家服务，不表示所有者认可或赞助 BaoCut。
 
 ### MIT License

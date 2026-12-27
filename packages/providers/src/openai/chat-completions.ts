@@ -33,6 +33,8 @@ export interface ChatCompletionsStyle {
   effortMap?: Partial<Record<NonNullable<TextParameters['effort']>, string>>;
   /** 没指定推理强度时并进请求体的字段（服务商的缺省推理行为不适合时）。 */
   bodyWithoutEffort?: Record<string, unknown>;
+  /** 服务商目录里的固定请求头。 */
+  headers?: Record<string, string>;
 }
 
 export function chatCompletionsBody(modelId: string, parameters: TextParameters, style: ChatCompletionsStyle): Record<string, unknown> {
@@ -67,7 +69,7 @@ export async function chatCompletions(request: TextRequest, style: ChatCompletio
   const response = await providerFetch(httpOptions(style.label, config, request.http), {
     method: 'POST',
     url: `${config.baseUrl}/chat/completions`,
-    headers: { 'content-type': 'application/json' },
+    headers: { ...style.headers, 'content-type': 'application/json' },
     auth: authOf(config),
     body: () => body,
     timeoutMs: textTimeoutMs(request.http),

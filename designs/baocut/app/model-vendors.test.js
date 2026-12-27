@@ -15,10 +15,10 @@ test('文本目录使用 DeepSeek、豆包与 GLM 的官方 API 名称', () => {
   assert.deepEqual(V.modelsOf('zhipu', 'text').map((m) => m.id), ['glm-5.3', 'glm-5.3-flash']);
 });
 
-test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + Cohere + Codex，没有 Replicate', () => {
+test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + Cohere + TrustedRouter + Codex，没有 Replicate', () => {
   const ids = V.VENDORS.map((v) => v.id);
   assert.deepEqual(ids, ['openai', 'anthropic', 'google', 'elevenlabs', 'deepseek', 'moonshot', 'qwen', 'zhipu', 'minimax',
-    'volcengine', 'volcengine-speech', 'cohere', 'xai', 'mistral', 'groq', 'openrouter', 'siliconflow', 'agent:codex']);
+    'volcengine', 'volcengine-speech', 'cohere', 'xai', 'mistral', 'groq', 'openrouter', 'siliconflow', 'trustedrouter', 'agent:codex']);
   // 豆包语音与方舟的密钥不通用（architecture §6.4）：两家，各自的能力
   assert.deepEqual(V.byId('volcengine-speech').caps, ['tts']);
   assert.deepEqual(V.modelsOf('volcengine-speech', 'tts').map((m) => m.id), ['seed-tts-2.0', 'doubao-seed-tts-3.0']);
@@ -31,7 +31,7 @@ test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + Cohere + C
   assert.ok(V.byId('google').caps.indexOf('tts') >= 0 && V.byId('google').p1.indexOf('tts') < 0);
   assert.equal(V.byId('replicate'), null);
   ['moonshot', 'qwen', 'zhipu', 'minimax'].forEach((id) => assert.deepEqual(V.byId(id).regions.map((r) => r.k), ['global', 'cn'], id));
-  assert.deepEqual(V.VENDORS.filter((v) => v.kind === 'relay').map((v) => v.id), ['openrouter', 'siliconflow']);
+  assert.deepEqual(V.VENDORS.filter((v) => v.kind === 'relay').map((v) => v.id), ['openrouter', 'siliconflow', 'trustedrouter']);
   V.VENDORS.forEach((v) => {
     v.p1.forEach((c) => assert.ok(v.caps.indexOf(c) >= 0, `${v.id} 的 P1 能力 ${c} 要在 caps 里`));
     if (v.kind !== 'agent') assert.ok(/^https:\/\//.test(v.base), v.id);
@@ -143,7 +143,7 @@ test('添加 API 提供方：搜索与分组；已添加的标出来', () => {
   const {settings} = V.seed(NOW);
   const all = V.catalog('', settings);
   assert.equal(all.vendors.length, 15);
-  assert.deepEqual(all.relays.map((r) => r.vendor.id), ['openrouter', 'siliconflow']);
+  assert.deepEqual(all.relays.map((r) => r.vendor.id), ['openrouter', 'siliconflow', 'trustedrouter']);
   assert.ok(all.vendors.find((r) => r.vendor.id === 'openai').added);
   assert.deepEqual(V.catalog('kimi', settings).vendors.map((r) => r.vendor.id), ['moonshot']);
   assert.ok(V.catalog('语音识别', settings).vendors.some((r) => r.vendor.id === 'groq'));
@@ -183,7 +183,7 @@ test('能力页第 ④ 节的全目录：已连接 → 已添加没账号 → �
   const {settings, accounts} = V.seed(NOW);
   const text = V.capCatalog('text', settings, accounts, NOW);
   assert.deepEqual(text.map((r) => r.id), ['openai', 'google', 'deepseek', 'minimax', 'anthropic', 'moonshot', 'qwen', 'zhipu',
-    'volcengine', 'xai', 'mistral', 'groq', 'openrouter', 'siliconflow']);
+    'volcengine', 'xai', 'mistral', 'groq', 'openrouter', 'siliconflow', 'trustedrouter']);
   assert.deepEqual(text.slice(0, 4).map((r) => r.ready), [true, true, true, true]);
   const anthropic = text.find((r) => r.id === 'anthropic');
   assert.ok(anthropic.added && !anthropic.ready && anthropic.state.k === 'missing');
@@ -198,11 +198,11 @@ test('能力页第 ④ 节的全目录：已连接 → 已添加没账号 → �
 
 test('能力页第 ④ 节的全目录：查询名字 / id / 模型 id；P1 与智能体不列，自建列在最后', () => {
   const {settings, accounts} = V.seed(NOW);
-  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, ' Kimi ').map((r) => r.id), ['moonshot', 'siliconflow']);
-  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'gpt-6.2').map((r) => r.id), ['openai', 'openrouter']);
-  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'gemini-4-hydrogen').map((r) => r.id), ['google', 'openrouter']);
+  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, ' Kimi ').map((r) => r.id), ['moonshot', 'siliconflow', 'trustedrouter']);
+  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'gpt-6.2').map((r) => r.id), ['openai', 'openrouter', 'trustedrouter']);
+  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'gemini-4-hydrogen').map((r) => r.id), ['google', 'openrouter', 'trustedrouter']);
   assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'fable-5-2').map((r) => r.id), ['anthropic']);
-  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'fable-5.2').map((r) => r.id), ['openrouter']);
+  assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'fable-5.2').map((r) => r.id), ['openrouter', 'trustedrouter']);
   assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, 'groq').map((r) => r.id), ['groq']);
   assert.deepEqual(V.capCatalog('text', settings, accounts, NOW, '没有这家'), []);
   assert.ok(!V.capCatalog('tts', settings, accounts, NOW).some((r) => r.id === 'minimax'), 'MiniMax 的合成是 P1');

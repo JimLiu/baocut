@@ -114,6 +114,13 @@
        transcribe: [m('FunAudioLLM/SenseVoiceSmall', '多语种')],
        tts: [m('FunAudioLLM/CosyVoice2-0.5B', '多语种 · 可克隆')],
      }},
+    {id: 'trustedrouter', name: 'TrustedRouter', kind: 'relay', caps: ['text'], p1: [], beyond: [],
+     base: 'https://api.trustedrouter.com/v1', auth: 'Bearer', site: 'https://trustedrouter.com/?utm_source=baocut', icon: {mono: false}, balance: false,
+     models: {text: [m('anthropic/claude-sonnet-5.5', '均衡'), m('anthropic/claude-fable-5.2', '最强 · 最贵'),
+       m('openai/gpt-6.2-sol', '均衡'), m('openai/gpt-6.2-astra', '旗舰'),
+       m('google/gemini-4-hydrogen', '均衡'), m('google/gemini-3.8-flash'), m('x-ai/grok-4.7'),
+       m('deepseek/deepseek-v4.1-flash', '快'), m('z-ai/glm-5.3', '开放权重'), m('moonshotai/kimi-k3', '开放权重'),
+       m('qwen/qwen3.8-max'), m('minimax/minimax-m3'), m('mistralai/mistral-large-4')]}},
     /* 智能体 Provider（product-design §6.9）：不在 API 提供方页列，只在图像生成的默认选择器里出现 */
     {id: 'agent:codex', name: 'Codex', kind: 'agent', caps: ['image'], p1: [], beyond: [], base: '', auth: 'none', icon: {mono: false, file: 'codex'}, balance: false, models: {}},
   ];

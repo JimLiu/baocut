@@ -17,6 +17,7 @@ export interface VendorTextOptions {
   jsonMode: 'json_schema' | 'json_object';
   effortMap?: Partial<Record<TextModelInfo['efforts'][number], string>>;
   bodyWithoutEffort?: Record<string, unknown>;
+  headers?: Record<string, string>;
   /** 目录条目：`declarable` 含 `generateText` 时，用户手动添加的文本模型跟在内置模型后面。 */
   vendor?: Pick<ProviderVendorInfo, 'declarable'>;
 }
@@ -43,6 +44,7 @@ export class VendorTextAdapter implements TextAdapter, ModelLister {
       jsonMode: this.#options.jsonMode,
       effortMap: this.#options.effortMap,
       bodyWithoutEffort: this.#options.bodyWithoutEffort,
+      headers: this.#options.headers,
     });
   }
 

@@ -37,6 +37,7 @@ const CATALOG_ORDER = [
   'groq',
   'openrouter',
   'siliconflow',
+  'trustedrouter',
 ];
 
 /** 能力的显示顺序（设计稿 `CAPS`：文本、识别、合成、生图）。 */

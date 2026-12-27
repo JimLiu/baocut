@@ -284,6 +284,22 @@ describe('OpenAI 兼容服务商（目录）', () => {
     expect(body.messages).toHaveLength(2);
   });
 
+  it('TrustedRouter：文本请求带固定的 X-Title，其他中转平台不带；手动添加的模型跟在内置的后面', async () => {
+    server = await startFakeProviderServer((request) => chatCompletionReply(request, 'ok'));
+    for (const id of ['trustedrouter', 'openrouter'] as const) {
+      const vendor = COMPAT_VENDORS[id];
+      await call(new VendorTextAdapter(vendor), config(`${server.origin}/v1`, VENDOR_KEY), vendor.models[0]!.modelId, params({}));
+    }
+    expect(server.requests.map((r) => r.path)).toEqual(['/v1/chat/completions', '/v1/chat/completions']);
+    expect(server.requests.map((r) => r.headers['x-title'])).toEqual(['BaoCut', undefined]);
+    expect(server.requests[0]!.headers.authorization).toBe(`Bearer ${VENDOR_KEY}`);
+
+    const declared = [{ modelId: 'meta-llama/llama-4-maverick', capability: 'generateText' as const }];
+    const models = new VendorTextAdapter(COMPAT_VENDORS.trustedrouter).models({ ...config(server.origin, VENDOR_KEY), declared });
+    expect(models.at(-1)).toMatchObject({ modelId: 'meta-llama/llama-4-maverick', declared: true });
+    expect(models).toHaveLength(COMPAT_VENDORS.trustedrouter.models.length + 1);
+  });
+
   it('目录：每家都有默认模型、目录信息与至少一个地区；只用 https', () => {
     for (const [id, vendor] of Object.entries(COMPAT_VENDORS)) {
       expect(

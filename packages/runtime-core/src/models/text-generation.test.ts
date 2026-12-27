@@ -151,6 +151,7 @@ describe('文本生成（经网关）', () => {
       'groq',
       'openrouter',
       'siliconflow',
+      'trustedrouter',
     ]);
     expect(capabilities.generateText.providers.every((p) => !p.available)).toBe(true);
 

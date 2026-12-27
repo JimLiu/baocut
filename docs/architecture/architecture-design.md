@@ -1636,6 +1636,7 @@ Node 管理模型目录、版本、下载计划、校验与资源准入；Rust W
 | `groq` | Groq | `vendor` | `generateText`；`transcribe` 为 P1 | `generateText`（兼容） | `https://api.groq.com/openai/v1` | Bearer | `groq`（单色） |
 | `openrouter` | OpenRouter | `relay` | `generateText` | 全部（兼容） | `https://openrouter.ai/api/v1` | Bearer | `openrouter`（单色） |
 | `siliconflow` | 硅基流动（SiliconFlow） | `relay` | `generateText`；`synthesizeSpeech`、`transcribe` 为 P1 | `generateText`（兼容） | `https://api.siliconflow.cn/v1` | Bearer | `siliconcloud-color` |
+| `trustedrouter` | TrustedRouter | `relay` | `generateText` | 全部（兼容；可以手动添加内置之外的文本模型） | `https://api.trustedrouter.com/v1` | Bearer | `trustedrouter` |
 | `custom:<名字>` | 用户起的名字 | `custom` | 用户声明 | 用户声明的（兼容） | 用户填写 | Bearer，密钥可选 | 首字母头像 |
 | `agent:codex` | Codex | `agent` | `generateImage`、`generateText` | 全部（§6.9） | — | 没有密钥 | `codex-color` |
 | `agent:claude` | Claude Code | `agent` | `generateText` | 全部（§6.9） | — | 没有密钥 | `anthropic`（单色） |
@@ -1707,7 +1708,7 @@ Gemini 拒绝克隆时，`createVoiceClone` 用自己的分类（`classifyGoogle
 | `openai` | Chat Completions：`POST {base}/chat/completions`（JSON，Bearer） | `gpt-6.2-sol`（默认）、`gpt-6.1-terra`、`gpt-6.2-astra`、`gpt-6-luna`、`gpt-6.1-sol`、`gpt-6-astra` | 输出上限用 `max_completion_tokens`，推理强度是 `reasoning_effort`；结构化输出发 `json_schema` 且 `strict: false`（严格模式只接受 schema 的子集，校验由 Runtime 做）；不接受 `temperature` 与 `seed` |
 | `google` | `POST {base}/models/{model}:generateContent`（`x-goog-api-key` 请求头） | `gemini-4-hydrogen`（默认）、`gemini-4-neon`、`gemini-4-carbon`、`gemini-4-argon`、`gemini-3.8-flash`、`gemini-3.7-flash`、`gemini-3.6-flash`、`gemini-3.5-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-flash-lite` | 系统消息进 `systemInstruction`；结构化输出用 `responseMimeType: 'application/json'` 与 `responseJsonSchema`；推理强度是 `thinkingConfig.thinkingLevel`；不取 `thought` 的部分；3.x 接受 `temperature` 与 `seed`，4.x 不声明采样参数。Gemini 4 统一上下文窗口 1,048,576 token，非流式 REST 输出上限为 Carbon 与 Argon 的 32,768 token、Hydrogen 与 Neon 的 65,536 token，不启用 long decode。参见 [Gemini API 输出限制](https://aistudio.google.com/docs/long-decode?generate-content=true#default-output-limits) |
 | `anthropic` | Messages：`POST {base}/v1/messages`（`x-api-key` 与 `anthropic-version` 请求头） | `claude-sonnet-5-5`（默认）、`claude-opus-5-5`、`claude-haiku-5-5`、`claude-fable-5-2`、`claude-fable-5-1` | 系统消息放进顶层的 `system`；输出上限 `max_tokens` 必须给出（不给时取模型的上限）；均为 1M 上下文，非流式请求保守声明 64K 输出；均不接受采样参数；低／中／高推理强度原样发送，Opus 与 Haiku 默认中，其余默认高 |
-| 兼容的文本提供方（`deepseek`、`moonshot`、`qwen`、`zhipu`、`minimax`、`volcengine`、`xai`、`mistral`、`groq`、`openrouter`、`siliconflow`） | 与 `custom:<名字>` 相同的端点，基址取目录 | 目录的内置模型表 | 限制按内置模型表；结构化输出、`temperature`、`seed` 与推理强度只在模型描述声明支持时发出 |
+| 兼容的文本提供方（`deepseek`、`moonshot`、`qwen`、`zhipu`、`minimax`、`volcengine`、`xai`、`mistral`、`groq`、`openrouter`、`siliconflow`、`trustedrouter`） | 与 `custom:<名字>` 相同的端点，基址取目录 | 目录的内置模型表 | 限制按内置模型表；结构化输出、`temperature`、`seed` 与推理强度只在模型描述声明支持时发出 |
 | `custom:<名字>` | 与 `openai` 相同的端点，输出上限用 `max_tokens` | 用户声明 `capability` 为 `generateText` 的模型 | 限制按声明，没声明的取保守值：上下文 32768、单次输出 4096 token |
 
 智谱的 `glm-5.3` 与 `glm-5.3-flash` 按[官方模型说明](https://docs.z.ai/guides/llm/glm-5.3)和 [Flash 说明](https://docs.z.ai/guides/vlm/glm-5.3-flash)声明 1M 上下文、128K（131072 token）单次输出；二者强制思考，不能发送 `thinking.type: disabled`。产品的低／中／高三档分别发送 `reasoning_effort: low`／`high`／`max`，最低档按最近档位换成低；自动仍省略参数，使用供应商的默认 `max`。翻译也使用模型页设置的推理强度；需要减少思考消耗时选低。输出上限包含思考占用，不能把保守的 8192 token 当成这两个模型的能力上限。
