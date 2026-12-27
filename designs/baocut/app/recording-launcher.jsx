@@ -1,6 +1,6 @@
 /* 录制启动器（录屏界面重设计 §1）：桌面端是一个独立的小浮窗（330 × 400，固定大小、置顶、圆角 16、无系统标题栏）。
    原型画成浮在页面上的一层，拖头部移动、记住位置。只在 App 入口加载；状态在 new-recording.jsx 的宿主里（BC_REC_HOST）。
-   自上而下：头部（关闭 / 设置）→ 落点行 → 选择录制对象（屏幕 / 窗口 / 区域，前两格带下拉段）→ 摄像头与麦克风（三行，
+   自上而下：头部（关闭 / 提词器 / 设置）→ 落点行 → 选择录制对象（屏幕 / 窗口 / 区域，前两格带下拉段）→ 摄像头与麦克风（三行，
    右侧药丸）→ 更多选项（鼠标、键盘、把 BaoCut 也录进去）→ 底部提示（磁盘、设备已不在）。启动器里没有「开始录制」，
    开始在覆盖层的录制卡上（recording-card.jsx）。下拉段与设备行点开是窗口内原地滑出的可搜索列表。 */
 (function () {
@@ -203,6 +203,10 @@
           <R.Tooltip>关闭启动器</R.Tooltip>
         </R.TooltipTrigger>
         <span className="rl-head__grip" aria-hidden="true" />
+        <R.TooltipTrigger placement="bottom">
+          <R.ActionButton isQuiet size="S" aria-label="提词器" onPress={() => H.openTeleprompter()}><R.Icons.Transcript /></R.ActionButton>
+          <R.Tooltip>提词器</R.Tooltip>
+        </R.TooltipTrigger>
         <R.TooltipTrigger placement="bottom">
           <R.ActionButton isQuiet size="S" aria-label="录制设置" onPress={settings}><R.Icons.Settings /></R.ActionButton>
           <R.Tooltip>设置 › 通用 › 屏幕录制</R.Tooltip>

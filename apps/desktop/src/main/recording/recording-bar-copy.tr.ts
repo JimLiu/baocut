@@ -5,6 +5,7 @@ export const tr: RecordingBarMessages = {
   pickerTitle: 'Neyin kaydedileceğini seçin',
   barTitle: 'Kayıt denetimleri',
   cameraTitle: 'Kamera önizlemesi',
+  teleprompterTitle: 'Teleprompter',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `Kaydı durdur · ${elapsed}`,
   trayFinishing: 'Tamamlanıyor…',

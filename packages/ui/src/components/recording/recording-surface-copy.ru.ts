@@ -97,6 +97,18 @@ export const ru: RecordingSurfaceMessages = {
   rolePointer: 'Мышь',
   roleKeyboard: 'Клавиатура',
 
+  // 提词器浮窗
+  teleprompter: 'Телесуфлёр',
+  play: 'Воспроизвести',
+  speed: 'Скорость прокрутки',
+  textSize: 'Размер текста',
+  slowDown: 'Медленнее',
+  speedUp: 'Быстрее',
+  smallerFont: 'Уменьшить текст',
+  largerFont: 'Увеличить текст',
+  closeTeleprompter: 'Закрыть телесуфлёр',
+  teleprompterPlaceholder: 'Введите или вставьте текст сценария здесь',
+  teleprompterScript: 'Сценарий',
   cameraPreview: (name) => `Предпросмотр камеры: ${name}`,
   cameraTools: 'Предпросмотр камеры',
   cameraClose: 'Закрыть предпросмотр камеры',

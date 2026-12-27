@@ -273,6 +273,40 @@ export function cameraPlacement(saved: { x: number; y: number } | null, box: { w
   return { x: Math.max(display.x, display.x + display.width - CAMERA_MARGIN - box.width), y: Math.max(display.y, display.y + display.height - CAMERA_MARGIN - box.height) };
 }
 
+// ---- 提词器浮窗（屏幕录制设计 §11「提词器」） ----
+
+export const TELEPROMPTER = { w: 400, h: 540, minW: 360, maxW: 640, minH: 400, maxH: 720, margin: 100 } as const;
+/** 提词器窗口外留给 CSS 阴影的透明边；渲染进程报来的画面大小不含它。 */
+export const TELEPROMPTER_PAD = { side: 16, top: 16 } as const;
+
+/** 提词器什么时候可以开着：会话开着（启动器、覆盖层）或采集阶段（准备、倒计时、录制、暂停），或从会话交给录制的交接中。 */
+export function teleprompterWanted(open: boolean, sessionOpen: boolean, recording: RecordingSummary | null, handoff: boolean): boolean {
+  if (!open) return false;
+  if (recording) return isCapturing(recording.state);
+  return sessionOpen || handoff;
+}
+
+/**
+ * 提词器浮窗的位置（文稿窗左上角，屏幕全局坐标）：记下的位置截回屏幕并留出阴影的透明边；没有时在右侧距边 100、竖直居中。
+ * `display` 是屏幕的工作区。
+ */
+export function teleprompterPlacement(
+  saved: { x: number; y: number } | null,
+  box: { width: number; height: number },
+  display: Bounds,
+  pad: { side: number; top: number } = TELEPROMPTER_PAD,
+): { x: number; y: number } {
+  const minX = display.x + pad.side;
+  const maxX = Math.max(minX, display.x + display.width - pad.side - box.width);
+  const minY = display.y + pad.top;
+  const maxY = Math.max(minY, display.y + display.height - pad.side - box.height);
+  if (saved) return { x: Math.round(clampN(saved.x, minX, maxX)), y: Math.round(clampN(saved.y, minY, maxY)) };
+  return {
+    x: Math.round(clampN(display.x + display.width - TELEPROMPTER.margin - box.width, minX, maxX)),
+    y: Math.round(clampN(display.y + Math.round((display.height - box.height) / 2), minY, maxY)),
+  };
+}
+
 function clampN(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }

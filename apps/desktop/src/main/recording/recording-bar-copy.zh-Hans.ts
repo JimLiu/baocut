@@ -5,6 +5,7 @@ export const zhHans: RecordingBarMessages = {
   pickerTitle: '选择要录制的内容',
   barTitle: '录制控制条',
   cameraTitle: '摄像头预览',
+  teleprompterTitle: '提词器',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `停止录制 · ${elapsed}`,
   trayFinishing: '正在收尾…',

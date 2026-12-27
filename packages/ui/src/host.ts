@@ -145,7 +145,7 @@ export type RecordingSessionEvent =
 
 // ---- 录制的小窗（apps/desktop 的 preload `recording-surface.ts` 交给页面的 `window.recordingSurface`） ----
 
-export type RecordingSurfaceKind = 'launcher' | 'picker' | 'bar' | 'camera';
+export type RecordingSurfaceKind = 'launcher' | 'picker' | 'bar' | 'camera' | 'teleprompter';
 
 /** 小窗打开时从主进程拿到的：哪一种、覆盖层盖着哪块屏幕（Electron 的全局坐标与对上的 Worker 屏幕 ID）。 */
 export interface RecordingSurfaceInit {
@@ -164,6 +164,8 @@ export interface RecordingSurfaceState {
   afterDiscard: 'none' | 'launcher';
   /** 正在录的那一次是电脑睡眠时自动暂停的，用户还没有继续（控制条提示一次）。 */
   pausedBySleep: boolean;
+  /** 提词器浮窗开着（启动器头部与控制条的按钮据此显示选中）。 */
+  teleprompterOpen: boolean;
 }
 
 export interface RecordingSessionView {
@@ -201,7 +203,11 @@ export type RecordingSurfaceAction =
   | { type: 'bar-height'; height: number }
   /** 摄像头浮窗：画面的大小与位置（屏幕全局坐标；null 是缺省位置），`pad` 是画面外留给工具条与把手的边。 */
   | { type: 'camera-bounds'; box: { width: number; height: number }; pos: { x: number; y: number } | null; pad: { side: number; top: number } }
-  | { type: 'camera-close' };
+  | { type: 'camera-close' }
+  /** 启动器头部或控制条：打开或关闭提词器浮窗。 */
+  | { type: 'teleprompter'; open: boolean }
+  /** 提词器浮窗：画面（文稿窗）的大小与位置（屏幕全局坐标；null 是缺省位置），`pad` 是窗口外留给阴影的透明边。 */
+  | { type: 'teleprompter-bounds'; box: { width: number; height: number }; pos: { x: number; y: number } | null; pad: { side: number; top: number } };
 
 export interface RecordingSurfaceBridge {
   init(): Promise<RecordingSurfaceInit>;

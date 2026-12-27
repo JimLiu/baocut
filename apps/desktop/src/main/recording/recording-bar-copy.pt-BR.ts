@@ -5,6 +5,7 @@ export const ptBR: RecordingBarMessages = {
   pickerTitle: 'Escolha o que gravar',
   barTitle: 'Controles de gravação',
   cameraTitle: 'Prévia da câmera',
+  teleprompterTitle: 'Teleprompter',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `Parar gravação · ${elapsed}`,
   trayFinishing: 'Finalizando…',

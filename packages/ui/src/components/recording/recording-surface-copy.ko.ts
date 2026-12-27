@@ -97,6 +97,18 @@ export const ko: RecordingSurfaceMessages = {
   rolePointer: '마우스',
   roleKeyboard: '키보드',
 
+  // 提词器浮窗
+  teleprompter: '텔레프롬프터',
+  play: '재생',
+  speed: '스크롤 속도',
+  textSize: '글자 크기',
+  slowDown: '속도 줄이기',
+  speedUp: '속도 높이기',
+  smallerFont: '글자 작게',
+  largerFont: '글자 크게',
+  closeTeleprompter: '텔레프롬프터 닫기',
+  teleprompterPlaceholder: '여기에 대본을 입력하거나 붙여넣으세요',
+  teleprompterScript: '대본',
   cameraPreview: (name) => `카메라 미리보기: ${name}`,
   cameraTools: '카메라 미리보기',
   cameraClose: '카메라 미리보기 닫기',

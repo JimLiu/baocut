@@ -116,6 +116,19 @@ const en = {
   rolePointer: 'Mouse',
   roleKeyboard: 'Keyboard',
 
+  // 提词器浮窗
+  teleprompter: 'Teleprompter',
+  play: 'Play',
+  speed: 'Scroll speed',
+  textSize: 'Text size',
+  slowDown: 'Slow down',
+  speedUp: 'Speed up',
+  smallerFont: 'Smaller text',
+  largerFont: 'Larger text',
+  closeTeleprompter: 'Close teleprompter',
+  teleprompterPlaceholder: 'Type or paste your script here',
+  teleprompterScript: 'Script',
+
   // 摄像头浮窗
   cameraPreview: (name: string) => `Camera preview: ${name}`,
   cameraTools: 'Camera preview',

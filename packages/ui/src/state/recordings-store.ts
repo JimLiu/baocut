@@ -4,6 +4,7 @@ import type { Id, RecordingsEvent, RecordingSummary } from '@baocut/protocol';
 import type { RecordingShortcutKey, RecordingShortcuts } from '../host.ts';
 import { CAMERA, clampCameraSize, isCameraShape, isRatioId, type CameraShape } from '../model/recording-area.ts';
 import { COUNTDOWNS, DEFAULT_CHOICE, RECORDING_FPS, type RecordingChoice, type SourcesState } from '../model/recording.ts';
+import { DEFAULT_TELEPROMPTER, normalizeTeleprompter, type TeleprompterPrefs } from '../model/teleprompter.ts';
 
 export type { RecordingShortcutKey, RecordingShortcuts } from '../host.ts';
 
@@ -83,6 +84,8 @@ export interface RecordingPrefsStore {
   /** 屏幕的缺省帧率（用户自己开始的录制用它；智能体发起的用它给的）。 */
   fps: number;
   camera: CameraPrefs;
+  /** 提词器：文稿、速度、字号、镜像与窗口位置大小（按这台电脑记；开合是本次会话的临时状态）。 */
+  teleprompter: TeleprompterPrefs;
   setChoice(choice: RecordingChoice): void;
   setShortcut(which: RecordingShortcutKey, accelerator: string): void;
   setMainWindow(mode: MainWindowMode): void;
@@ -93,6 +96,7 @@ export interface RecordingPrefsStore {
   /** 缺省倒计时：录制卡的齿轮与设置改的是同一项。 */
   setCountdown(seconds: number): void;
   setCamera(patch: Partial<CameraPrefs>): void;
+  setTeleprompter(patch: Partial<TeleprompterPrefs>): void;
 }
 
 export const useRecordingPrefs = create<RecordingPrefsStore>()(
@@ -106,6 +110,7 @@ export const useRecordingPrefs = create<RecordingPrefsStore>()(
       trayIcon: true,
       fps: RECORDING_FPS[0],
       camera: DEFAULT_CAMERA,
+      teleprompter: DEFAULT_TELEPROMPTER,
       setChoice: (choice) => set({ choice }),
       setShortcut: (which, accelerator) => set((s) => ({ shortcuts: { ...s.shortcuts, [which]: accelerator } })),
       setMainWindow: (mainWindow) => set({ mainWindow }),
@@ -115,10 +120,11 @@ export const useRecordingPrefs = create<RecordingPrefsStore>()(
       setFps: (fps) => set({ fps: knownFps(fps) }),
       setCountdown: (seconds) => set((s) => ({ choice: { ...s.choice, countdown: knownCountdown(seconds, s.choice.countdown) } })),
       setCamera: (patch) => set((s) => ({ camera: knownCamera({ ...s.camera, ...patch }) })),
+      setTeleprompter: (patch) => set((s) => ({ teleprompter: normalizeTeleprompter({ ...s.teleprompter, ...patch }) })),
     }),
     {
       name: 'baocut.recording',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         choice: s.choice,
@@ -129,6 +135,7 @@ export const useRecordingPrefs = create<RecordingPrefsStore>()(
         trayIcon: s.trayIcon,
         fps: s.fps,
         camera: s.camera,
+        teleprompter: s.teleprompter,
       }),
       migrate: (persisted, version) => migrateRecordingPrefs(persisted, version),
       merge: (saved, current) => mergeRecordingPrefs(saved, current),
@@ -173,6 +180,7 @@ export function mergeRecordingPrefs(saved: unknown, current: RecordingPrefsStore
     trayIcon: typeof s.trayIcon === 'boolean' ? s.trayIcon : current.trayIcon,
     fps: knownFps(s.fps),
     camera: knownCamera((s.camera ?? {}) as Partial<CameraPrefs>),
+    teleprompter: normalizeTeleprompter(s.teleprompter),
   };
 }
 

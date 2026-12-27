@@ -5,6 +5,7 @@ export const ja: RecordingBarMessages = {
   pickerTitle: '収録する対象を選択',
   barTitle: '収録コントロール',
   cameraTitle: 'カメラプレビュー',
+  teleprompterTitle: 'テレプロンプター',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `収録を停止 · ${elapsed}`,
   trayFinishing: '仕上げています…',

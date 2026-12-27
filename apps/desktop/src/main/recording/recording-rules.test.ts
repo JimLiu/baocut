@@ -17,6 +17,10 @@ import {
   quitStep,
   sleepStep,
   stillFinishing,
+  TELEPROMPTER,
+  TELEPROMPTER_PAD,
+  teleprompterPlacement,
+  teleprompterWanted,
   toggleMethod,
   windowPlan,
   workerDisplayFor,
@@ -167,6 +171,24 @@ describe('控制条与摄像头浮窗的缺省位置', () => {
   it('浮窗缺省在右下角离边 100；记下的位置截回屏幕', () => {
     expect(cameraPlacement(null, { width: 230, height: 230 }, screen)).toEqual({ x: 1110, y: 570 });
     expect(cameraPlacement({ x: 2000, y: -50 }, { width: 230, height: 230 }, screen)).toEqual({ x: 1210, y: 0 });
+  });
+
+  it('提词器可以在会话里和采集阶段开着；收尾、结束或没打开时不在', () => {
+    expect(teleprompterWanted(false, true, null, false)).toBe(false);
+    expect(teleprompterWanted(true, true, null, false)).toBe(true);
+    expect(teleprompterWanted(true, false, null, true)).toBe(true);
+    expect(teleprompterWanted(true, false, null, false)).toBe(false);
+    expect(['preparing', 'countdown', 'recording', 'paused'].every((state) => teleprompterWanted(true, false, rec({ state: state as RecordingSummary['state'] }), false))).toBe(true);
+    expect(['stopping', 'finalizing', 'importing', 'in-timeline', 'failed', 'discarded'].every((state) => !teleprompterWanted(true, true, rec({ state: state as RecordingSummary['state'] }), true))).toBe(true);
+  });
+
+  it('提词器缺省在右侧距边 100、竖直居中；记下的位置截回屏幕并留出阴影边', () => {
+    const box = { width: TELEPROMPTER.w, height: TELEPROMPTER.h };
+    expect(teleprompterPlacement(null, box, screen)).toEqual({ x: 940, y: 180 });
+    expect(teleprompterPlacement({ x: 2000, y: -50 }, box, screen)).toEqual({ x: 1024, y: 16 });
+    expect(teleprompterPlacement({ x: -10, y: 900 }, box, screen)).toEqual({ x: 16, y: 344 });
+    expect(teleprompterPlacement(null, { width: 640, height: 720 }, screen)).toEqual({ x: 700, y: 90 });
+    expect(TELEPROMPTER_PAD).toEqual({ side: 16, top: 16 });
   });
 });
 

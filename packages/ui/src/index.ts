@@ -19,6 +19,7 @@ export type {
   RecordingSurfaceState,
 } from './host.ts';
 export type { RecordingChoice, RecordingNotice } from './model/recording.ts';
+export type { TeleprompterPrefs } from './model/teleprompter.ts';
 export type {
   AppUpdateFailure,
   AppUpdateFormat,

@@ -97,6 +97,18 @@ export const de: RecordingSurfaceMessages = {
   rolePointer: 'Maus',
   roleKeyboard: 'Tastatur',
 
+  // 提词器浮窗
+  teleprompter: 'Teleprompter',
+  play: 'Abspielen',
+  speed: 'Scrollgeschwindigkeit',
+  textSize: 'Textgröße',
+  slowDown: 'Langsamer',
+  speedUp: 'Schneller',
+  smallerFont: 'Kleinerer Text',
+  largerFont: 'Größerer Text',
+  closeTeleprompter: 'Teleprompter schließen',
+  teleprompterPlaceholder: 'Skript hier eingeben oder einfügen',
+  teleprompterScript: 'Skript',
   cameraPreview: (name) => `Kameravorschau: ${name}`,
   cameraTools: 'Kameravorschau',
   cameraClose: 'Kameravorschau schließen',

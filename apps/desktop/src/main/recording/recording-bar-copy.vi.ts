@@ -5,6 +5,7 @@ export const vi: RecordingBarMessages = {
   pickerTitle: 'Chọn nội dung cần ghi',
   barTitle: 'Điều khiển ghi',
   cameraTitle: 'Xem trước camera',
+  teleprompterTitle: 'Máy nhắc chữ',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `Dừng ghi · ${elapsed}`,
   trayFinishing: 'Đang hoàn tất…',

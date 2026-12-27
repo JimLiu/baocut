@@ -97,6 +97,18 @@ export const nl: RecordingSurfaceMessages = {
   rolePointer: 'Muis',
   roleKeyboard: 'Toetsenbord',
 
+  // 提词器浮窗
+  teleprompter: 'Teleprompter',
+  play: 'Afspelen',
+  speed: 'Scrollsnelheid',
+  textSize: 'Tekstgrootte',
+  slowDown: 'Langzamer',
+  speedUp: 'Sneller',
+  smallerFont: 'Kleinere tekst',
+  largerFont: 'Grotere tekst',
+  closeTeleprompter: 'Teleprompter sluiten',
+  teleprompterPlaceholder: 'Typ of plak je script hier',
+  teleprompterScript: 'Script',
   cameraPreview: (name) => `Cameravoorvertoning: ${name}`,
   cameraTools: 'Cameravoorvertoning',
   cameraClose: 'Sluit cameravoorvertoning',

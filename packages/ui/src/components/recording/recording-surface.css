@@ -251,6 +251,41 @@ html.bc-rec-surface, html.bc-rec-surface body { margin: 0; background: transpare
 .bc-rbar-alert__ic svg { width: 16px; height: 16px; fill: currentColor; }
 .bc-rbar-alert__t { flex: 1; min-width: 0; }
 
+/* ---------- 提词器浮窗（§11）：文稿窗 400 × 540，拖四角在 360 × 400 到 640 × 720；顶部工具条、纯文本文稿区与当前行渐变 ---------- */
+.bc-rtp { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 16px;
+  background: var(--rec-gray-25); border: 1px solid var(--rec-gray-200); box-shadow: var(--rec-shadow); color: var(--rec-gray-900);
+  overflow: hidden; font-size: 14px; }
+.bc-rtp__bar { flex: none; height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 4px;
+  background: var(--rec-gray-50); border-bottom: 1px solid var(--rec-gray-200); cursor: grab; user-select: none; }
+.bc-rtp__bar:active { cursor: grabbing; }
+.bc-rtp__step { display: flex; align-items: center; }
+.bc-rtp__val { min-width: 42px; text-align: center; font-size: 12px; line-height: 16px; color: var(--rec-gray-800);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bc-rtp__val--font { min-width: 34px; }
+.bc-rtp__right { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.bc-rtp__doc { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.bc-rtp__text { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; resize: none; border: 0; outline: none;
+  padding: 16px 20px 20px; background: transparent; color: transparent; caret-color: var(--rec-gray-900); font-family: inherit; line-height: 1.6;
+  white-space: pre-wrap; overflow-y: auto; }
+.bc-rtp__text::placeholder { color: var(--rec-gray-600); opacity: 1; }
+.bc-rtp__doc.is-editing .bc-rtp__text { color: var(--rec-gray-900); }
+.bc-rtp__doc.is-editing .bc-rtp__focus { visibility: hidden; }
+.bc-rtp__text.is-mirror, .bc-rtp__focus.is-mirror { transform: scaleX(-1); }
+.bc-rtp__text:focus-visible { outline: 2px solid var(--rec-focus); outline-offset: -2px; }
+.bc-rtp__focus { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.bc-rtp__focus-text { position: absolute; left: 0; top: 0; box-sizing: border-box; padding: 16px 20px 20px;
+  font-family: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 8; }
+.bc-rtp__focus-text--dim { color: var(--rec-gray-600); }
+.bc-rtp__focus-text--active { color: var(--rec-gray-900); }
+.bc-rtp__focus-band { position: absolute; left: 0; top: 0; width: 100%; height: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--rec-gray-900) 40%, var(--rec-gray-900) 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, var(--rec-gray-900) 40%, var(--rec-gray-900) 60%, transparent 100%); }
+.bc-rtp__corner { position: absolute; width: 20px; height: 20px; z-index: 2; }
+.bc-rtp__corner--nw { left: 0; top: 0; cursor: nwse-resize; }
+.bc-rtp__corner--ne { right: 0; top: 0; cursor: nesw-resize; }
+.bc-rtp__corner--sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.bc-rtp__corner--se { right: 0; bottom: 0; cursor: nwse-resize; }
+
 /* ---------- 摄像头预览浮窗（§4） ---------- */
 .bc-rcam { position: absolute; box-sizing: border-box; cursor: grab; touch-action: none; }
 .bc-rcam:active { cursor: grabbing; }

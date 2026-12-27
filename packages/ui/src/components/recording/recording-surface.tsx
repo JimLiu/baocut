@@ -14,9 +14,10 @@ import { SurfaceBar } from './surface-bar.tsx';
 import { SurfaceCamera } from './surface-camera.tsx';
 import { SurfaceLauncher } from './surface-launcher.tsx';
 import { SurfacePicker } from './surface-picker.tsx';
+import { SurfaceTeleprompter } from './surface-teleprompter.tsx';
 
 /*
- * 录制的小窗（屏幕录制设计 §11）：启动器、每块屏幕一个选取覆盖层、控制条、摄像头浮窗。都是主进程开的透明窗口，载入同一个页面
+ * 录制的小窗（屏幕录制设计 §11）：启动器、每块屏幕一个选取覆盖层、控制条、摄像头浮窗、提词器浮窗。都是主进程开的透明窗口，载入同一个页面
  * （`?surface=`），经 preload 的 `window.recordingSurface` 拿状态、发动作；不连 Runtime，开始、取消等由主进程代办。
  * 开始之前的这次「会话」（落点、选择、哪种覆盖层）归主进程，各个小窗看到的是同一份；从倒计时起归 Runtime 的那次录制。
  */
@@ -130,6 +131,7 @@ function SurfaceBody({ kind }: { kind: RecordingSurfaceInit['kind'] }) {
   if (kind === 'launcher') return session?.phase === 'launcher' ? <SurfaceLauncher key={session.id} /> : null;
   if (kind === 'picker') return session?.phase === 'picker' && session.choice ? <SurfacePicker key={`${session.id}-${session.picker}`} /> : null;
   if (kind === 'bar') return state.recording ? <SurfaceBar key={state.recording.recordingId} /> : null;
+  if (kind === 'teleprompter') return <SurfaceTeleprompter />;
   return <SurfaceCamera />;
 }
 

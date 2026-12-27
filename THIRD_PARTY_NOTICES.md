@@ -20,6 +20,43 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 
 作品（幻灯片、文档、设计稿等，[作品设计](docs/design/artifacts/artifacts-design.md)）由 Open Artifact 提供。桌面安装包在 `resources/open-artifact/` 原样附带 `@open-artifact/cli` 的运行时（`scripts/`、`vendor/`）及其 `LICENSE` 与 `NOTICE`，那份运行时里打进的第三方组件的声明随它分发；Runtime 与界面打进了 `@open-artifact/harness-kit` 与 `@open-artifact/protocol`，没有修改。
 
+## OpenScreen
+
+- 来源：OpenScreen（https://github.com/openscreen/openscreen）
+- Copyright (c) 2025 Siddharth Vaddem
+- Copyright (c) 2025-2026 OpenScreen contributors
+- 许可：MIT License（全文见下）
+
+改写或沿用了其中部分算法的 BaoCut 文件（相对原作有修改，修改内容见各文件开头的注释）：
+
+- `designs/baocut/app/model-teleprompter.js`（提词器自动滚动，参照 `notesTeleprompter.ts`）
+- `packages/ui/src/model/teleprompter.ts`（提词器自动滚动，参照 `notesTeleprompter.ts`）
+
+```text
+MIT License
+
+Copyright (c) 2025 Siddharth Vaddem
+Copyright (c) 2025-2026 OpenScreen contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Paseo
 
 - 来源：Paseo（https://github.com/getpaseo/paseo）

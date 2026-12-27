@@ -97,6 +97,18 @@ export const zhHans: RecordingSurfaceMessages = {
   rolePointer: '鼠标',
   roleKeyboard: '键盘',
 
+  // 提词器浮窗
+  teleprompter: '提词器',
+  play: '播放',
+  speed: '滚动速度',
+  textSize: '字号',
+  slowDown: '减慢速度',
+  speedUp: '加快速度',
+  smallerFont: '减小字号',
+  largerFont: '增大字号',
+  closeTeleprompter: '关闭提词器',
+  teleprompterPlaceholder: '在这里输入或粘贴口播稿',
+  teleprompterScript: '口播稿',
   cameraPreview: (name) => `摄像头预览：${name}`,
   cameraTools: '摄像头预览',
   cameraClose: '关闭摄像头预览',

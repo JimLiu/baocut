@@ -13,6 +13,7 @@ import Folder from '@react-spectrum/s2/icons/Folder';
 import Layout from '@react-spectrum/s2/icons/Layout';
 import Microphone from '@react-spectrum/s2/icons/Microphone';
 import Settings from '@react-spectrum/s2/icons/Settings';
+import Transcript from '@react-spectrum/s2/icons/Transcript';
 import VolumeOff from '@react-spectrum/s2/icons/VolumeOff';
 import VolumeTwo from '@react-spectrum/s2/icons/VolumeTwo';
 import type { RecordingCursorMode, RecordingKeysMode } from '@baocut/protocol';
@@ -28,7 +29,7 @@ import { useSurface } from './recording-surface.tsx';
 import { deviceItems, devicePatch, deviceView, noticeText, type DeviceView } from './surface-parts.tsx';
 
 /*
- * 录制启动器（屏幕录制设计 §11「启动器」）：330 × 400 的置顶小窗。自上而下是头部（关闭、设置）、落点、录制对象（屏幕、窗口、区域，
+ * 录制启动器（屏幕录制设计 §11「启动器」）：330 × 400 的置顶小窗。自上而下是头部（关闭、提词器、设置）、落点、录制对象（屏幕、窗口、区域，
  * 前两格带下拉）、摄像头与麦克风（右侧药丸）、更多选项、底部提示。没有开始按钮：点一格打开那种选取覆盖层，开始在覆盖层的录制卡上。
  * 下拉与设备行点开是窗口里原地滑出的可搜索列表。
  */
@@ -82,6 +83,12 @@ export function SurfaceLauncher() {
           <Tooltip>{RS.close}</Tooltip>
         </TooltipTrigger>
         <span className="bc-rl-head__grip" aria-hidden="true" />
+        <TooltipTrigger placement="bottom">
+          <ActionButton isQuiet size="S" aria-label={RS.teleprompter} onPress={() => void s.act({ type: 'teleprompter', open: true })}>
+            <Transcript />
+          </ActionButton>
+          <Tooltip>{RS.teleprompter}</Tooltip>
+        </TooltipTrigger>
         <TooltipTrigger placement="bottom">
           <ActionButton isQuiet size="S" aria-label={RS.settings} onPress={() => void s.act({ type: 'settings' })}>
             <Settings />

@@ -5,6 +5,7 @@ export const nl: RecordingBarMessages = {
   pickerTitle: 'Kies wat je opneemt',
   barTitle: 'Opnamebediening',
   cameraTitle: 'Cameravoorvertoning',
+  teleprompterTitle: 'Teleprompter',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `Opname stoppen · ${elapsed}`,
   trayFinishing: 'Bezig met afronden…',

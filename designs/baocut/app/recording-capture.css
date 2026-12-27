@@ -1,7 +1,7 @@
-/* 录制启动器、选取覆盖层、录制卡、控制条、摄像头浮窗与托盘（录屏界面重设计 §1–§5；new-recording.jsx、recording-launcher.jsx、
-   recording-picker.jsx、recording-card.jsx、recording-live.jsx）。只在 App 入口加载。
+/* 录制启动器、选取覆盖层、录制卡、控制条、摄像头浮窗、提词器浮窗与托盘（录屏界面重设计 §1–§5 与屏幕录制设计 §11「提词器」；
+   new-recording.jsx、recording-launcher.jsx、recording-picker.jsx、recording-card.jsx、recording-live.jsx、recording-teleprompter.jsx）。只在 App 入口加载。
    真实应用里这些都是独立的小窗或透明的全屏窗口；原型把它们画成 fixed 层，叠放从下到上：模拟桌面 / 覆盖层 → 启动器 → 控制条
-   → 摄像头浮窗 → 托盘图标。压暗用的黑色固定在浅色方案下取（color-scheme: light），深色外观里也是黑的。 */
+   → 提词器浮窗 → 摄像头浮窗 → 托盘图标。压暗用的黑色固定在浅色方案下取（color-scheme: light），深色外观里也是黑的。 */
 
 /* ---------- 共用：状态药丸（高 24、最小宽 40、全圆角、11 号字） ---------- */
 .rec-pill { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
@@ -274,6 +274,41 @@
 .rcam__corner--ne { right: -4px; top: -4px; cursor: nesw-resize; }
 .rcam__corner--sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
 .rcam__corner--se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+
+/* ---------- 提词器浮窗（屏幕录制设计 §11）：缺省 400 × 540，拖四角在 360 × 400 到 640 × 720；顶部工具条与纯文本文稿区 ---------- */
+.rtp { position: fixed; z-index: 78; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 16px;
+  background: var(--gray-25); border: 1px solid var(--gray-200); box-shadow: var(--sh-elev); color: var(--gray-900);
+  overflow: hidden; font-size: 14px; }
+.rtp__bar { flex: none; height: 44px; display: flex; align-items: center; gap: 2px; padding: 0 4px;
+  background: var(--gray-50); border-bottom: 1px solid var(--gray-200); cursor: grab; user-select: none; }
+.rtp__bar:active { cursor: grabbing; }
+.rtp__step { display: flex; align-items: center; }
+.rtp__val { min-width: 42px; text-align: center; font-size: 12px; line-height: 16px; color: var(--gray-800);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rtp__val--font { min-width: 34px; }
+.rtp__right { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.rtp__doc { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.rtp__text { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; resize: none; border: 0; outline: none;
+  padding: 16px 20px 20px; background: transparent; color: transparent; caret-color: var(--gray-900); font-family: var(--sans); line-height: 1.6;
+  white-space: pre-wrap; overflow-y: auto; }
+.rtp__text::placeholder { color: var(--gray-600); opacity: 1; }
+.rtp__doc.is-editing .rtp__text { color: var(--gray-900); }
+.rtp__doc.is-editing .rtp__focus { visibility: hidden; }
+.rtp__text.is-mirror, .rtp__focus.is-mirror { transform: scaleX(-1); }
+.rtp__text:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.rtp__focus { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.rtp__focus-text { position: absolute; left: 0; top: 0; box-sizing: border-box; padding: 16px 20px 20px;
+  font-family: var(--sans); line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 8; }
+.rtp__focus-text--dim { color: var(--gray-600); }
+.rtp__focus-text--active { color: var(--gray-900); }
+.rtp__focus-band { position: absolute; left: 0; top: 0; width: 100%; height: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--gray-900) 40%, var(--gray-900) 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, var(--gray-900) 40%, var(--gray-900) 60%, transparent 100%); }
+.rtp__corner { position: absolute; width: 20px; height: 20px; z-index: 2; }
+.rtp__corner--nw { left: 0; top: 0; cursor: nwse-resize; }
+.rtp__corner--ne { right: 0; top: 0; cursor: nesw-resize; }
+.rtp__corner--sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.rtp__corner--se { right: 0; bottom: 0; cursor: nwse-resize; }
 
 /* ---------- 托盘 / 菜单栏图标（§5）：原型没有系统菜单栏，画在标题栏右侧，虚线框表示示意；模拟桌面出现时落在它的菜单栏上 ---------- */
 .rtray { position: fixed; z-index: 90; top: 8px; right: 168px; width: 32px; height: 24px; min-width: 32px; box-sizing: border-box; padding: 0;

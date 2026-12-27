@@ -97,6 +97,18 @@ export const ptBR: RecordingSurfaceMessages = {
   rolePointer: 'Mouse',
   roleKeyboard: 'Teclado',
 
+  // 提词器浮窗
+  teleprompter: 'Teleprompter',
+  play: 'Reproduzir',
+  speed: 'Velocidade de rolagem',
+  textSize: 'Tamanho do texto',
+  slowDown: 'Diminuir velocidade',
+  speedUp: 'Aumentar velocidade',
+  smallerFont: 'Texto menor',
+  largerFont: 'Texto maior',
+  closeTeleprompter: 'Fechar teleprompter',
+  teleprompterPlaceholder: 'Digite ou cole seu roteiro aqui',
+  teleprompterScript: 'Roteiro',
   cameraPreview: (name) => `Prévia da câmera: ${name}`,
   cameraTools: 'Prévia da câmera',
   cameraClose: 'Fechar prévia da câmera',

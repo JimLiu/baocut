@@ -97,6 +97,18 @@ export const tr: RecordingSurfaceMessages = {
   rolePointer: 'Fare',
   roleKeyboard: 'Klavye',
 
+  // 提词器浮窗
+  teleprompter: 'Teleprompter',
+  play: 'Oynat',
+  speed: 'Kaydırma hızı',
+  textSize: 'Metin boyutu',
+  slowDown: 'Yavaşlat',
+  speedUp: 'Hızlandır',
+  smallerFont: 'Daha küçük metin',
+  largerFont: 'Daha büyük metin',
+  closeTeleprompter: 'Teleprompter’ı kapat',
+  teleprompterPlaceholder: 'Senaryonuzu buraya yazın veya yapıştırın',
+  teleprompterScript: 'Senaryo',
   cameraPreview: (name) => `Kamera önizlemesi: ${name}`,
   cameraTools: 'Kamera önizlemesi',
   cameraClose: 'Kamera önizlemesini kapat',

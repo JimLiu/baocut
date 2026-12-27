@@ -5,6 +5,7 @@ export const ru: RecordingBarMessages = {
   pickerTitle: 'Выберите, что записывать',
   barTitle: 'Управление записью',
   cameraTitle: 'Предпросмотр камеры',
+  teleprompterTitle: 'Телесуфлёр',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `Остановить запись · ${elapsed}`,
   trayFinishing: 'Завершение…',

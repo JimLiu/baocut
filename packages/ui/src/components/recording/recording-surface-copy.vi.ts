@@ -97,6 +97,18 @@ export const vi: RecordingSurfaceMessages = {
   rolePointer: 'Chuột',
   roleKeyboard: 'Bàn phím',
 
+  // 提词器浮窗
+  teleprompter: 'Máy nhắc chữ',
+  play: 'Phát',
+  speed: 'Tốc độ cuộn',
+  textSize: 'Cỡ chữ',
+  slowDown: 'Chậm hơn',
+  speedUp: 'Nhanh hơn',
+  smallerFont: 'Chữ nhỏ hơn',
+  largerFont: 'Chữ lớn hơn',
+  closeTeleprompter: 'Đóng máy nhắc chữ',
+  teleprompterPlaceholder: 'Nhập hoặc dán kịch bản của bạn vào đây',
+  teleprompterScript: 'Kịch bản',
   cameraPreview: (name) => `Xem trước camera: ${name}`,
   cameraTools: 'Xem trước camera',
   cameraClose: 'Đóng xem trước camera',

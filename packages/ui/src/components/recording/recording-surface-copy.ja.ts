@@ -97,6 +97,18 @@ export const ja: RecordingSurfaceMessages = {
   rolePointer: 'マウス',
   roleKeyboard: 'キーボード',
 
+  // 提词器浮窗
+  teleprompter: 'テレプロンプター',
+  play: '再生',
+  speed: 'スクロール速度',
+  textSize: '文字サイズ',
+  slowDown: '速度を下げる',
+  speedUp: '速度を上げる',
+  smallerFont: '文字を小さく',
+  largerFont: '文字を大きく',
+  closeTeleprompter: 'テレプロンプターを閉じる',
+  teleprompterPlaceholder: 'ここに原稿を入力または貼り付け',
+  teleprompterScript: '原稿',
   cameraPreview: (name) => `カメラプレビュー：${name}`,
   cameraTools: 'カメラプレビュー',
   cameraClose: 'カメラプレビューを閉じる',

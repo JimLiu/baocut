@@ -20,6 +20,7 @@ const en = {
   pickerTitle: 'Choose what to record',
   barTitle: 'Recording controls',
   cameraTitle: 'Camera preview',
+  teleprompterTitle: 'Teleprompter',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed: string) => `Stop recording · ${elapsed}`,
   trayFinishing: 'Finishing…',

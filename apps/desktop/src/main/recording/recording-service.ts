@@ -25,6 +25,10 @@ import {
   SHORTCUT_KEYS,
   sleepStep,
   stillFinishing,
+  TELEPROMPTER,
+  TELEPROMPTER_PAD,
+  teleprompterPlacement,
+  teleprompterWanted,
   toggleMethod,
   windowPlan,
   workerDisplayFor,
@@ -38,7 +42,7 @@ import {
 /*
  * 录制在主进程的部分（屏幕录制设计 §11）：自己连 Runtime、订阅 `recordings` 主题，开着录制的四种小窗，管应用窗口、菜单栏图标与全局快捷键。
  * - 一次「打开启动器」到「开始」之间的状态（落点、此刻的选择、在启动器还是在覆盖层）在这里，推给每扇小窗；开始之后的状态归 Runtime。
- * - 小窗：启动器、选取覆盖层（每块屏幕一扇）、控制条、摄像头预览。都是透明、无边框、置顶的窗口，同一个页面
+ * - 小窗：启动器、选取覆盖层（每块屏幕一扇）、控制条、摄像头预览、提词器。都是透明、无边框、置顶的窗口，同一个页面
  *   （`index.html?surface=<种类>`，界面在 @baocut/ui 的 `recording-surface`）。都开了内容保护（`setContentProtection`）：Windows 上
  *   不被截进画面；macOS 上它设的是 `NSWindowSharingNone`，用 ScreenCaptureKit 的 Recording Worker 仍然截得到，所以还要 Worker 把
  *   BaoCut 的窗口排除在外（`includeSelf` 为假时）。
@@ -155,6 +159,14 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   };
   let barHeight: number = BAR.height;
   let hidden: BrowserWindow[] = [];
+  /** 提词器浮窗：开合是这次会话或采集的临时状态；大小与位置由渲染进程报来（包含窗口外留给阴影的透明边）。 */
+  let teleprompterOpen = false;
+  let teleprompterWin: BrowserWindow | null = null;
+  let teleprompter: { box: { width: number; height: number }; pos: { x: number; y: number } | null; pad: { side: number; top: number } } = {
+    box: { width: TELEPROMPTER.w, height: TELEPROMPTER.h },
+    pos: null,
+    pad: { side: TELEPROMPTER_PAD.side, top: TELEPROMPTER_PAD.top },
+  };
   /** 电脑睡眠时自动暂停的那一次（用户继续之前控制条提示）。 */
   let sleptId: Id | null = null;
   let awakeBlocker: number | null = null;
@@ -237,6 +249,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     sources,
     afterDiscard: settings.afterDiscard,
     pausedBySleep: !!sleptId && current()?.recordingId === sleptId && current()?.state === 'paused',
+    teleprompterOpen,
   });
   function push() {
     const state = view();
@@ -244,7 +257,15 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   }
 
   const titleOf = (kind: RecordingSurfaceKind) =>
-    kind === 'launcher' ? RB.launcherTitle : kind === 'picker' ? RB.pickerTitle : kind === 'bar' ? RB.barTitle : RB.cameraTitle;
+    kind === 'launcher'
+      ? RB.launcherTitle
+      : kind === 'picker'
+        ? RB.pickerTitle
+        : kind === 'bar'
+          ? RB.barTitle
+          : kind === 'teleprompter'
+            ? RB.teleprompterTitle
+            : RB.cameraTitle;
 
   const createSurface = (kind: RecordingSurfaceKind, bounds: Bounds, display: Display | null): BrowserWindow => {
     const win = new BrowserWindow({
@@ -279,6 +300,13 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       if (launcher === win) launcher = null;
       if (bar === win) bar = null;
       if (cameraWin === win) cameraWin = null;
+      if (teleprompterWin === win) {
+        teleprompterWin = null;
+        if (teleprompterOpen) {
+          teleprompterOpen = false;
+          push();
+        }
+      }
       for (const [k, w] of pickers) if (w === win) pickers.delete(k);
     });
     if ('url' in options.page) {
@@ -420,6 +448,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     closePickers(later);
     emit({ type: 'closed', outcome, recordingId: s.agent?.recordingId ?? null });
     if (outcome === 'cancelled' && s.agent) void quietly('recordings.cancel', { recordingId: s.agent.recordingId });
+    syncTeleprompter();
     push();
     syncCamera();
   };
@@ -468,6 +497,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       handoffUntil = 0;
       handoffTimer = null;
       syncCamera();
+      syncTeleprompter();
     }, HANDOFF_MS);
   };
 
@@ -579,6 +609,37 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     else if (session?.choice) session.choice = { ...session.choice, camera: null, cameraName: null };
     push();
     syncCamera();
+  };
+
+  // ---- 提词器浮窗 ----
+  const teleprompterBounds = (): Bounds => {
+    const { box, pad } = teleprompter;
+    const ref = teleprompter.pos
+      ? screen.getDisplayNearestPoint({ x: Math.round(teleprompter.pos.x + box.width / 2), y: Math.round(teleprompter.pos.y + box.height / 2) })
+      : cursorDisplay();
+    const p = teleprompterPlacement(teleprompter.pos, box, ref.workArea, pad);
+    return { x: p.x - pad.side, y: p.y - pad.top, width: box.width + pad.side * 2, height: box.height + pad.top + pad.side };
+  };
+  function syncTeleprompter() {
+    const want = teleprompterWanted(teleprompterOpen, !!session, current(), Date.now() < handoffUntil || handoffTimer !== null);
+    if (!want) {
+      teleprompterOpen = false;
+      destroy(teleprompterWin);
+      teleprompterWin = null;
+      return;
+    }
+    if (teleprompterWin && !teleprompterWin.isDestroyed()) return;
+    const win = createSurface('teleprompter', teleprompterBounds(), null);
+    win.once('ready-to-show', () => {
+      if (teleprompterWin !== win) return;
+      win.showInactive();
+      cameraWin?.moveTop();
+    });
+    teleprompterWin = win;
+  }
+  const setTeleprompterBounds = (next: typeof teleprompter) => {
+    teleprompter = next;
+    if (teleprompterWin && !teleprompterWin.isDestroyed()) teleprompterWin.setBounds(teleprompterBounds());
   };
 
   // ---- 应用窗口 ----
@@ -762,6 +823,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
     }
     syncBar();
     syncCamera();
+    syncTeleprompter();
     syncTray();
     syncShortcuts();
     push();
@@ -926,6 +988,31 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       case 'camera-close':
         closeCamera();
         break;
+      case 'teleprompter':
+        if (typeof a.open === 'boolean') {
+          teleprompterOpen = a.open;
+          syncTeleprompter();
+          if (a.open && teleprompterWin && !teleprompterWin.isDestroyed()) teleprompterWin.moveTop();
+          push();
+        }
+        break;
+      case 'teleprompter-bounds': {
+        const box = a.box;
+        const pad = a.pad;
+        const pos = a.pos;
+        if (!isObject(box) || !finite(box.width) || !finite(box.height)) break;
+        const width = Math.round(box.width);
+        const height = Math.round(box.height);
+        if (width < TELEPROMPTER.minW || width > TELEPROMPTER.maxW || height < TELEPROMPTER.minH || height > TELEPROMPTER.maxH) break;
+        if (!isObject(pad) || !finite(pad.side) || !finite(pad.top) || pad.side < 0 || pad.top < 0 || pad.side > 100 || pad.top > 100) break;
+        if (pos !== null && (!isObject(pos) || !finite(pos.x) || !finite(pos.y))) break;
+        setTeleprompterBounds({
+          box: { width, height },
+          pos: pos ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null,
+          pad: { side: Math.round(pad.side), top: Math.round(pad.top) },
+        });
+        break;
+      }
       default:
         return { ok: false, message: 'Unknown action' };
     }
@@ -971,6 +1058,8 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
       if (sourcesTimer) clearInterval(sourcesTimer);
       sourcesTimer = null;
       if (handoffTimer) clearTimeout(handoffTimer);
+      teleprompterOpen = false;
+      teleprompterWin = null;
       for (const s of [...surfaces.values()]) destroy(s.win);
       surfaces.clear();
       tray?.destroy();

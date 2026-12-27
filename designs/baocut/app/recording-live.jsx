@@ -100,6 +100,11 @@
             </R.ActionButton>
             <R.Tooltip>丢弃</R.Tooltip>
           </R.TooltipTrigger>
+          <R.TooltipTrigger placement="top">
+            <R.ToggleButton isQuiet size="S" UNSAFE_className="rbar__btn" aria-label="提词器" isSelected={!!st.teleprompterOpen}
+              onChange={() => H.openTeleprompter()}><R.Icons.Transcript /></R.ToggleButton>
+            <R.Tooltip>提词器</R.Tooltip>
+          </R.TooltipTrigger>
           <span className="rbar__grip" onPointerDown={onGrip} role="img" aria-label="拖动控制条"><Ic n="drag" className="ic--16" /></span>
         </div>
       </div>

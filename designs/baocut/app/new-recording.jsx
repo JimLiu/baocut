@@ -3,7 +3,8 @@
      · 入口：Home 快捷开始标题行尾的「录制」、Space「新建」菜单的「录制新视频」、编辑器视频素材栏的「录制」、
        智能体会话里的录制卡、托盘菜单。都打开录制启动器（`BC_RECORDER.open`），带上各自的落点。
      · 启动器（recording-launcher.jsx）→ 选取覆盖层（recording-picker.jsx，录制卡在 recording-card.jsx）→ 控制条、
-       摄像头浮窗与托盘（recording-live.jsx）。原型是网页：独立的小窗画成浮在页面上的层，覆盖层下面是一张模拟桌面。
+       摄像头浮窗与托盘（recording-live.jsx）；提词器浮窗（recording-teleprompter.jsx）在启动器、覆盖层与采集阶段里存在，
+       停止、丢弃或失败后销毁。原型是网页：独立的小窗画成浮在页面上的层，覆盖层下面是一张模拟桌面。
      · 原型不真的录：停止时按启动器的选择从示例录制裁出一段（BC_REC.takeFrom），收尾后回到编辑器。
      · Home 顶上的「没有收完的录制」：恢复，或删掉录下的文件（要确认，不能撤销）。
      · 设置 › 通用 ›「屏幕录制」：倒计时、没有麦克风先确认、开始时主窗口、丢弃之后、缺省帧率、菜单栏图标、全局快捷键。
@@ -24,6 +25,26 @@
   }
   function saveSettings(v) {
     try { window.localStorage.setItem(SETTINGS_KEY(), JSON.stringify(v)); } catch (e) { /* 存不下：这一次照常生效 */ }
+  }
+
+  /* ---------- 提词器（本机记住：文稿、速度、字号、镜像与窗口位置大小；开合不记） ---------- */
+
+  const TP = window.BC_TELEPROMPTER;
+  const TP_KEY = () => window.BC_SURFACE.storageKey('bc-teleprompter');
+  function loadTeleprompter() {
+    try {
+      const raw = window.localStorage.getItem(TP_KEY());
+      return TP.normalize(raw ? JSON.parse(raw) : null);
+    } catch (e) { return TP.normalize(null); }
+  }
+  /* 文稿随输入变化，300ms 防抖写一次；速度、字号与窗口位置也走同一处，拖动时不会每帧写 localStorage。 */
+  let tpSaveTimer = null;
+  function saveTeleprompterSoon(v) {
+    if (tpSaveTimer) clearTimeout(tpSaveTimer);
+    tpSaveTimer = setTimeout(() => {
+      tpSaveTimer = null;
+      try { window.localStorage.setItem(TP_KEY(), JSON.stringify(v)); } catch (e) { /* 存不下：这一次照常生效 */ }
+    }, 300);
   }
 
   /* ---------- 录制宿主的状态：一次只有一次录制；智能体的请求各记各的状态 ---------- */
@@ -47,6 +68,9 @@
     /* 小窗的位置（拖过就记住） */
     launcherPos: null, barPos: null,
     camera: {size: 230, shape: 'round', mirror: true, pos: null},
+    /* 提词器：文稿、速度、字号、镜像、窗口位置与大小按这台电脑记；开合是本次会话的临时状态 */
+    teleprompter: loadTeleprompter(),
+    teleprompterOpen: false,
   };
   const emit = () => store.subs.forEach((f) => f());
   function useRecorder() {
@@ -65,6 +89,13 @@
   const setChoice = (patch) => { store.choice = Object.assign({}, store.choice, patch); emit(); };
   const setSettings = (patch) => { store.settings = Object.assign({}, store.settings, patch); saveSettings(store.settings); emit(); };
   const patch = (p) => { Object.assign(store, p); emit(); };
+  const setTeleprompter = (p) => {
+    store.teleprompter = TP.normalize(Object.assign({}, store.teleprompter, p));
+    emit();
+    saveTeleprompterSoon(store.teleprompter);
+  };
+  const openTeleprompter = () => { if (!store.teleprompterOpen) patch({teleprompterOpen: true}); };
+  const closeTeleprompter = () => { if (store.teleprompterOpen) patch({teleprompterOpen: false}); };
 
   /** 项目名（落点行用）：Space / Home 带来的项目，或会话、视频所在的项目。 */
   const projectName = (dir) => {
@@ -158,8 +189,9 @@
     patch({perms: Object.assign({}, store.perms, {[which]: true})});
   }
 
-  /* 启动器、覆盖层、控制条与托盘共用的内部接口（只在 App 的录制模块之间用） */
+  /* 启动器、覆盖层、控制条、提词器与托盘共用的内部接口（只在 App 的录制模块之间用） */
   window.BC_REC_HOST = {store, useRecorder, dispatch, update, setChoice, setSettings, patch, loadSettings,
+    setTeleprompter, openTeleprompter, closeTeleprompter,
     drag, useViewport, useLevel, openPermission, open};
 
   /* ---------- 宿主：挂在 App 根上 ---------- */
@@ -198,14 +230,21 @@
       return undefined;
     }, [phase]);
     const L = window.RecLauncher, P = window.RecPicker, Live = window.RecLive, Cam = window.RecCameraPreview, Tray = window.RecTray;
+    const TPView = window.RecTeleprompter;
     const live = phase && phase !== 'launcher' && phase !== 'picker';
     const cam = REC.DEMO.cameras.find((c) => c.id === st.choice.camera);
     const showCam = !!s && !!cam && cam.connected !== false && st.perms.camera;
+    /* 提词器：启动器、覆盖层与采集阶段（准备、倒计时、录制、暂停）里可以存在；停止、丢弃、失败后销毁 */
+    const tpAllowed = !!s && ['launcher', 'picker', 'countdown', 'starting', 'recording', 'paused'].indexOf(phase) >= 0;
+    useEffect(() => {
+      if (!tpAllowed && store.teleprompterOpen) closeTeleprompter();
+    }, [tpAllowed]);
     return <>
       {phase === 'launcher' && L ? <L session={s} /> : null}
       {phase === 'picker' && P ? <P session={s} /> : null}
       {live && Live ? <Live session={s} target={targetOf(s, st.choice)} /> : null}
       {showCam && Cam ? <Cam camera={cam} /> : null}
+      {tpAllowed && st.teleprompterOpen && TPView ? <TPView /> : null}
       {Tray ? <Tray /> : null}
     </>;
   }

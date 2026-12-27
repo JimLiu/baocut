@@ -5,6 +5,7 @@ export const es: RecordingBarMessages = {
   pickerTitle: 'Elige qué grabar',
   barTitle: 'Controles de grabación',
   cameraTitle: 'Vista previa de la cámara',
+  teleprompterTitle: 'Teleprompter',
   trayTip: 'BaoCut',
   trayStopTip: (elapsed) => `Detener grabación · ${elapsed}`,
   trayFinishing: 'Terminando…',
