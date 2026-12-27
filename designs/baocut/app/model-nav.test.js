@@ -164,16 +164,29 @@ test('定时任务详情页经地址往返；没有 id 时落到后台任务', (
   assert.deepEqual(N.routeFromHref('#/schedule'), {r: 'tasks'});
 });
 
-test('Bot：频道进路径，打开的任务与记忆页进 query，任务不同算两条历史；旧的「等你处理」链接落到频道', () => {
-  assert.equal(N.hrefFor({r: 'bot'}), '#/bot');
-  assert.equal(N.hrefFor({r: 'bot', id: 'chan_main', task: 'wi_cut'}), '#/bot/chan_main?task=wi_cut');
+test('Bots：bot 进路径，打开的任务与记忆页进 query，任务不同算两条历史；旧地址 #/bot 与「等你处理」链接照收', () => {
+  assert.equal(N.hrefFor({r: 'bot'}), '#/bots');
+  assert.equal(N.hrefFor({r: 'bot', id: 'chan_main', task: 'wi_cut'}), '#/bots/chan_main?task=wi_cut');
+  assert.deepEqual(N.routeFromHref('#/bots/chan_main?task=wi_cut'), {r: 'bot', id: 'chan_main', task: 'wi_cut'});
+  assert.deepEqual(N.routeFromHref('#/bots'), {r: 'bot'});
   assert.deepEqual(N.routeFromHref('#/bot/chan_main?task=wi_cut'), {r: 'bot', id: 'chan_main', task: 'wi_cut'});
   assert.deepEqual(N.routeFromHref('#/bot?view=inbox'), {r: 'bot'});
   assert.deepEqual(N.routeFromHref('#/bot/chan_shorts?task=wi_short&view=inbox'), {r: 'bot', id: 'chan_shorts', task: 'wi_short'});
-  assert.equal(N.hrefFor({r: 'bot', view: 'inbox'}), '#/bot');
-  assert.equal(N.hrefFor({r: 'bot', id: 'chan_main', task: 'wi_cut', out: '0'}), '#/bot/chan_main?task=wi_cut&out=0');
-  assert.deepEqual(N.routeFromHref('#/bot/chan_main?task=wi_cut&out=0'), {r: 'bot', id: 'chan_main', task: 'wi_cut', out: '0'});
-  assert.deepEqual(N.routeFromHref('#/bot/chan_main?view=memory'), {r: 'bot', id: 'chan_main', view: 'memory'});
+  assert.equal(N.hrefFor({r: 'bot', view: 'inbox'}), '#/bots');
+  assert.equal(N.hrefFor({r: 'bot', id: 'chan_main', task: 'wi_cut', out: '0'}), '#/bots/chan_main?task=wi_cut&out=0');
+  assert.deepEqual(N.routeFromHref('#/bots/chan_main?task=wi_cut&out=0'), {r: 'bot', id: 'chan_main', task: 'wi_cut', out: '0'});
+  assert.deepEqual(N.routeFromHref('#/bots/chan_main?view=memory'), {r: 'bot', id: 'chan_main', view: 'memory'});
   assert.ok(!N.isSame({r: 'bot', id: 'chan_main', task: 'a'}, {r: 'bot', id: 'chan_main', task: 'b'}));
   assert.ok(!N.isSame({r: 'bot', id: 'chan_main', task: 'a'}, {r: 'bot', id: 'chan_main', task: 'a', out: '0'}));
+});
+
+test('没用过的内置 bot：#/bots/new/<定义> 往返，#/bots/new 是「添加 bot」；别的三段路径仍回 Home', () => {
+  assert.equal(N.hrefFor({r: 'bot', def: 'video-edit'}), '#/bots/new/video-edit');
+  assert.deepEqual(N.routeFromHref('#/bots/new/video-edit'), {r: 'bot', def: 'video-edit'});
+  assert.deepEqual(N.routeFromHref('#/bots/x/video-edit'), {r: 'home'});
+  assert.deepEqual(N.routeFromHref('#/bots/new'), {r: 'bot', view: 'add'});
+  assert.equal(N.hrefFor({r: 'bot', view: 'add'}), '#/bots/new');
+  assert.ok(!N.isSame({r: 'bot', view: 'add'}, {r: 'bot'}));
+  assert.ok(!N.isSame({r: 'bot', def: 'video-edit'}, {r: 'bot', def: 'short-clips'}));
+  assert.ok(!N.isSame({r: 'bot', def: 'video-edit'}, {r: 'bot'}));
 });

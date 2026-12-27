@@ -1,4 +1,4 @@
-/* Bot 页（docs/design/bot-mode/bot-mode-requirements.md §11）。类名前缀 `bot`，只在 App 入口加载。
+/* bot 页、开场页与它的对话框（docs/design/bots/bots-design.md §11）。类名前缀 `bot`，只在 App 入口加载。侧栏「Bots」段的行用 Home 侧栏自己的样式，这里只有标记点与颜色。
    sheet 内的竖向、横向分隔都是一根 2px gray-100（AGENTS.md「外壳的边界只画一次」）。 */
 
 /* ---------- 布局 ---------- */
@@ -8,7 +8,6 @@
    下面的宽是量到主区宽之前的兜底。 */
 .bot__side { display: flex; flex-direction: column; flex: none; width: 340px; max-width: 100%; min-height: 0; box-sizing: border-box; background: var(--gray-25); }
 .bot__side--detail { width: 420px; }
-.bot__side--make { width: 380px; }
 .bot__side--output { width: 640px; }
 /* 「占满」与窄时选着右栏的页签：中间收起（留在页面里，草稿不丢），右栏占满主区（占满时里面分两栏） */
 .bot--side-full > .bot__main { display: none; }
@@ -16,16 +15,16 @@
 /* 右栏：页签条（BotSideTabs，页签的样子用 Home 功能区的 .home-tabs__*）照 Home 放在标题栏里——shell.jsx 给 Bot 页留一层 .tbar__bot，
    BotPage 把 .tbar__workspace--bot 放进去、左缘对齐右栏，不占满时左缘画一根和标题栏分隔线一样的竖线；窄时从 Bot 页左缘开始，
    最前面是中间栏的固定页签（用 Home 会话页签的 .home-tabs__conversation：蓝底、后面一道分隔）。
-   中间栏的标题也在这一层（.tbar__conversation--bot，见「频道对话」）。Bot 页放了东西时标题栏不放中间的「BaoCut」与帮助。
+   中间栏的标题也在这一层（.tbar__conversation--bot，见「对话」）。Bot 页放了东西时标题栏不放中间的「BaoCut」与帮助。
    右栏里只剩当前页签；占满时分两栏，中间也是一根分隔条。 */
 .tbar__bot { position: absolute; inset: 0; pointer-events: none; }
-.tbar__workspace--bot { pointer-events: auto; }
+.tbar__bot > * { pointer-events: auto; }
 .tbar__workspace--bot.has-divider::before { content: ''; position: absolute; top: 12px; bottom: 12px; left: 0; width: 1px; transform: translateX(-50%); background: var(--gray-100); }
 .tbar:has(.tbar__bot > *) :is(.tbar__title--mid, .tbar__acts) { visibility: hidden; }
 .bot-side-tabs__controls { display: flex; align-items: center; gap: 4px; flex: none; }
-/* 「任务」「Make」名字短，宽按内容，不跟着打开的页签伸缩 */
+/* 「任务」名字短，宽按内容，不跟着打开的页签伸缩 */
 .bot-side-tabs .home-tabs__item.bot-side-tabs__view { flex: none; min-width: 0; max-width: none; }
-/* 窄时中间栏的页签：频道名常常很短，Home 会话页签定死的 180px 基准比内容宽，条按内容量出来的宽就不够分，后面的页签被挤到最窄；改成按内容 */
+/* 窄时中间栏的页签：bot 名常常很短，Home 会话页签定死的 180px 基准比内容宽，条按内容量出来的宽就不够分，后面的页签被挤到最窄；改成按内容 */
 .bot-side-tabs .home-tabs__item.home-tabs__conversation { flex: 0 1 auto; }
 .bot-side-tabs__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--blue-900); }
 .bot-side__panel, .bot-side__body { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
@@ -42,7 +41,6 @@
 .bot-grow { flex: 1 1 auto; }
 .bot-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; flex: 1 1 auto; font-size: 14px; color: var(--gray-700); }
 .bot-empty { margin: 16px 8px; font-size: 14px; line-height: 20px; color: var(--gray-600); }
-.bot-empty--center { max-width: 420px; margin: auto; padding: 24px; text-align: center; }
 
 /* ---------- 状态图标 ---------- */
 .bot-status { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; }
@@ -57,35 +55,12 @@
 .bot-status--chip.bot-status--positive { background: var(--green-100); }
 .bot-status-label { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; white-space: nowrap; }
 
-/* ---------- 频道侧栏 ---------- */
-.bot-nav__line { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
-.bot-nav__title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-nav__title.is-unread { font-weight: 700; }
-/* The link is a two-column grid; without this the text column sizes to its content and the tail runs under the row menu. */
-.hside--bot .bot-nav__tree a > [data-rsp-slot="text"] { min-width: 0; }
-.bot-nav__tail { display: flex; align-items: center; gap: 4px; flex: none; color: var(--gray-600); }
-.bot-nav__tail svg { width: 16px; height: 16px; }
+/* ---------- 侧栏行尾的标记与 bot 的颜色 ---------- */
 .bot-nav__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green-900); }
-/* 有等你的任务：蓝点（同右栏「任务」页签的 .bot-side-tabs__dot），压过未读的绿点；不显示数 */
+/* 等你处理：蓝点（同右栏「任务」页签的 .bot-side-tabs__dot），压过有新结果的绿点；不显示数 */
 .bot-nav__dot--attention { background: var(--blue-900); }
-.bot-nav__section { display: flex; align-items: center; gap: 4px; }
-/* 综合下面的频道（需求 §11.2 截图修订）：内容缩进 20px，一根拐角线从综合图标的中线下来接到这一行。 */
-.hside--bot [data-bot-child] > [role="gridcell"] > div:has(> a) { padding-inline-start: 20px; }
-.hside--bot [data-bot-child]::before { content: ''; position: absolute; top: 0; inset-inline-start: 20px; z-index: 1; width: 8px; height: 50%; box-sizing: border-box;
-  border-inline-start: 2px solid var(--gray-200); border-bottom: 2px solid var(--gray-200); border-end-start-radius: 4px; pointer-events: none; }
-.bot-nav__new { justify-content: start; margin-inline-start: 20px; color: var(--gray-700); }
-/* S2 SideNav 默认撑满高度；这里按内容高，「新建频道」才能紧跟在最后一段后面 */
-.hside--bot .bot-nav__tree { height: auto; }
-.bot-nav__title.is-archived { color: var(--gray-600); }
-/* 分组行（需求 §11.2 修订）：和综合那一段隔开；文件夹图标与综合的图标对齐，组里频道的拐角线从它下面弯出来。
-   行尾的「⋯」「＋」悬停、键盘聚焦或菜单开着时才出现。 */
-.bot-nav__group { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; margin-top: 12px; }
-.bot-nav__group-toggle { min-width: 0; margin-inline-start: -1px; font-size: 14px; font-weight: 400; color: var(--gray-800); }
-.bot-nav__group-tools { display: flex; align-items: center; flex: none; margin-inline-start: auto; opacity: 0; }
-.bot-nav__group:hover .bot-nav__group-tools, .bot-nav__group:focus-within .bot-nav__group-tools,
-.bot-nav__group-tools:has([aria-expanded="true"]) { opacity: 1; }
 
-/* 频道的颜色：图标用 1000 档，图标选择器的大号预览垫 200 档（S2 色板里两档都有的色相） */
+/* 图标用 1000 档，开场页的大图标垫 200 档（S2 色板里两档都有的色相） */
 .bot-hue, .bot-hue svg { --iconPrimary: var(--bot-hue-ink); }
 .bot-hue--magenta { --bot-hue-ink: var(--magenta-1000); --bot-hue-tint: var(--magenta-200); }
 .bot-hue--red { --bot-hue-ink: var(--red-1000); --bot-hue-tint: var(--red-200); }
@@ -98,15 +73,12 @@
 .bot-hue--indigo { --bot-hue-ink: var(--indigo-1000); --bot-hue-tint: var(--indigo-200); }
 .bot-hue--purple { --bot-hue-ink: var(--purple-1000); --bot-hue-tint: var(--purple-200); }
 
-/* ---------- 频道对话框（page-bot-dialogs.jsx） ---------- */
+/* ---------- 对话框（page-bot-dialogs.jsx、page-bot-editor.jsx） ---------- */
 .bot-dialog__note { margin: 0 0 12px; font-size: 14px; line-height: 20px; color: var(--gray-700); }
 .bot-dialog__body { margin: 0 0 8px; font-size: 14px; line-height: 20px; color: var(--gray-800); }
 .bot-dialog__instructions { width: 100%; }
 .bot-dialog__instructions textarea { min-height: 160px; }
-.bot-icon-pick { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.bot-icon-pick__preview { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 16px; background: var(--bot-hue-tint); }
-/* The preview is a 32px glyph like the Space kind previews, so it outranks the 16px workflow-icon rule in spectrum.css. */
-.bot-icon-pick__preview svg[role="img"][viewBox] { width: 32px; height: 32px; }
+.bot-icon-pick { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px; }
 .bot-icon-pick__head { margin: 8px 0 0; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--gray-800); }
 .bot-icon-pick__grid { display: grid; grid-template-columns: repeat(8, auto); gap: 8px; justify-content: center; }
 .bot-icon-pick__grid--colors { grid-template-columns: repeat(5, auto); gap: 12px; }
@@ -114,22 +86,16 @@
 .bot-icon-pick__grid [data-selected="true"] { background-color: var(--gray-100); box-shadow: inset 0 0 0 2px var(--gray-800); }
 .bot-icon-pick__swatch { display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--bot-hue-ink); }
 
-/* ---------- 频道对话 ---------- */
+/* ---------- 对话 ---------- */
 .bot-channel { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 /* 中间栏的标题在标题栏里（BotPage 放进 .tbar__conversation--bot）：样子照 Home 的会话头（.tbar__conversation .hhd，12px 半粗），
-   频道头是「图标 频道名 ⌄」+ 说明的第一行 + 右栏的两个开关；记忆页是「‹ 记忆 · 频道名」。 */
+   对话头是「图标 名字」+ 说明的第一行 + 模型标签 + 右栏开关、更多与设置；记忆页是「‹ 记忆 · 名字」。 */
 .tbar__conversation--bot { overflow: hidden; }
-.bot-head .hhd__title { display: flex; flex: 0 1 auto; }
-/* 频道名是菜单入口（同视频名）：安静按钮，抵掉一点左内边距，让图标靠近栏的左缘；最大宽要把抵掉的 8px 加回来（写在 .bot-titled 之后的规则会压掉单类）。
-   在标题栏里 12px；窄时放回中间栏顶上（.hhd 本来的样子）是 14px */
-.bot-head .bot-channel__menu { max-width: calc(100% + 8px); margin-inline-start: -8px; font-size: 14px; font-weight: 600; }
-.tbar__conversation--bot .bot-head .bot-channel__menu { font-size: 12px; }
-/* 「图标 名字 ⌄」的按钮：⌄ 跟在文字槽里，名字太长时只截名字 */
-.bot-titled { max-width: 100%; }
-.bot-titled > [data-rsp-slot="text"] { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.bot-titled__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-titled > [data-rsp-slot="text"] svg { flex: none; width: 16px; height: 16px; }
-/* 说明的第一行跟在频道名后面，占掉剩下的宽（基准 0：窄时它先让，频道名后让，两个开关不缩）：点开编辑说明（需求 §11.3「点开看全文并可编辑」） */
+.bot-head .hhd__title { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
+.bot-head .hhd__title svg { flex: none; width: 16px; height: 16px; }
+.bot-head__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-head__model { flex: none; max-width: 200px; color: var(--gray-700); }
+/* 说明的第一行跟在名字后面，占掉剩下的宽（基准 0：窄时它先让，名字后让，按钮不缩）：点开是设置里的「基本」 */
 .bot-head__purpose { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; text-align: start; cursor: pointer;
   font: inherit; font-size: 12px; line-height: 16px; color: var(--gray-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-head__purpose:hover { color: var(--gray-900); }
@@ -144,19 +110,44 @@
 .bot-msg.amsg--user { flex-direction: column; align-items: flex-end; }
 /* 智能体的回复：左侧灰气泡，不带头像；圆角与内边距同你的气泡（S2 AI.UserMessage）。 */
 .bot-msg--ai { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.bot-msg__files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 85%; margin: 4px 0 0; padding: 0; list-style: none; }
+.bot-msg__files > li { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 240px; padding: 4px 8px; border-radius: 8px; background: var(--gray-100); font-size: 12px; line-height: 16px; color: var(--gray-800); }
+.bot-msg__files span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-msg__files svg { flex: none; width: 14px; height: 14px; }
+.bot-msg__unsent { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--red-900); }
 .bot-msg__outputs { display: flex; flex-direction: column; gap: 4px; width: 85%; max-width: 360px; }
 .bot-msg__bubble { max-width: 85%; margin: 0; padding: 8px 16px; border-radius: 10px; background: var(--gray-100);
   font-size: 14px; line-height: 20px; color: var(--gray-900); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.bot-card { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 8px 12px;
+.bot-card { container: bot-card / inline-size; display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 8px 12px;
   border: 1px solid var(--gray-200); border-radius: 10px; background: var(--gray-25); }
-.bot-card > .bot-status { margin-top: 2px; }
+.bot-card > .bot-status { margin-top: 4px; }
 .bot-card__body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
-.bot-card__title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bot-card__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bot-card__title-row { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
 .bot-card__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--gray-900); }
 .bot-card__title.is-struck { text-decoration: line-through; color: var(--gray-600); }
 .bot-card__next { font-size: 12px; line-height: 16px; color: var(--gray-700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-card__next.is-stopped { white-space: normal; color: var(--orange-900); }
 .bot-card__actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.bot-card__btn { display: inline-flex; }
+@container bot-card (max-width: 480px) {
+  .bot-card__actions { gap: 0; }
+  .bot-card__btn :has(> .bot-card__act) { display: none; }
+}
+.bot-card__outputs { display: flex; flex-direction: column; gap: 4px; max-width: 420px; margin-top: 8px; }
+.bot-card__fix { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* 任务卡里的步骤清单（§7.4）：做完的打勾、正在做的转圈、没开始的空圈 */
+.bot-steps { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--gray-800); }
+.bot-steps__row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.bot-steps__row.is-pending { color: var(--gray-600); }
+.bot-steps__row.is-active { font-weight: 500; color: var(--gray-900); }
+.bot-steps__mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; color: var(--green-900); }
+.bot-steps__row.is-pending .bot-steps__mark { color: var(--gray-500); }
+.bot-steps__mark svg { width: 14px; height: 14px; }
+.bot-steps__mark i { width: 8px; height: 8px; box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; }
+.bot-steps__row.is-active .bot-steps__mark { color: var(--gray-800); }
+.bot-steps__result { margin-inline-start: 8px; color: var(--gray-600); }
 
 .bot-relay { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 /* 任务头：弯线从下面那行的展开按钮中线起，拐上来接到任务的状态图标 */
@@ -175,15 +166,64 @@
 .bot-relay__cited { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--gray-700); }
 .bot-relay__cited-head { font-weight: 500; }
 
+/* 新 bot 的草稿卡（page-bot-proposal.jsx）：说明是全文，长了在框里滚；点过或作废的缩成一行 */
+.bot-proposal { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--gray-200); border-radius: 10px; background: var(--gray-25); }
+.bot-proposal__head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bot-proposal__glyph { display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--bot-hue-tint, var(--gray-100)); }
+.bot-proposal__glyph svg[role="img"][viewBox] { width: 20px; height: 20px; }
+.bot-proposal__title { display: flex; flex-direction: column; min-width: 0; }
+.bot-proposal__title h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 20px; color: var(--gray-900); overflow-wrap: anywhere; }
+.bot-proposal__kicker, .bot-proposal__note { margin: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-proposal__summary { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray-800); }
+.bot-proposal__purpose { max-height: 280px; overflow-y: auto; padding: 12px; border-radius: 8px; background: var(--gray-75);
+  font-size: 14px; line-height: 20px; color: var(--gray-900); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bot-proposal__purpose:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.bot-proposal__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bot-proposal-done { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-proposal-done > svg { flex: none; width: 16px; height: 16px; }
+.bot-proposal-done__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .bot-composer { flex: none; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 760px; margin: 0 auto; padding: 0 24px 16px; box-sizing: border-box; }
 .bot-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .bot-reply { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 4px; font-size: 12px; color: var(--gray-700); }
 .bot-reply__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* 对话底下的一条说明：没有可用的 Agent、这个 bot 已归档 */
+.bot-notice { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--gray-75); font-size: 14px; line-height: 20px; color: var(--gray-800); }
+.bot-notice > svg { flex: none; width: 16px; height: 16px; color: var(--gray-700); }
+.bot-notice--problem > svg { color: var(--orange-900); }
+.bot-notice__text { flex: 1 1 auto; min-width: 0; }
+.bot-notice__actions { display: flex; flex: none; gap: 8px; }
+
+/* 菜单栏图标的示意按钮固定在标题栏右侧，会压住模型标签与设置；没在录制时在这一页收起（录制中的停止按钮不收） */
+:root:has(.bot-head) .rtray:not(.rtray--rec, .rtray--desk) { display: none; }
+
+/* ---------- 开场页（page-bot-intro.jsx） ---------- */
+.bot-intro { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.bot-intro__inner { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; max-width: 560px; margin: auto; padding: 32px 24px; box-sizing: border-box; text-align: center; }
+.bot-intro__glyph { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px; background: var(--bot-hue-tint, var(--gray-100)); }
+.bot-intro__glyph svg[role="img"][viewBox] { width: 28px; height: 28px; }
+.bot-intro__name { margin: 4px 0 0; font-size: 22px; font-weight: 700; line-height: 28px; color: var(--gray-900); }
+.bot-intro__summary { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray-800); }
+.bot-intro__hint { margin: 0; font-size: 12px; line-height: 16px; color: var(--gray-600); }
+.bot-intro__starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
+.bot-intro__lang { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--gray-800); }
+.bot-intro__lang-box { display: grid; width: 264px; }
+.bot-intro__quiet { font-size: 12px; line-height: 16px; color: var(--gray-600); }
+.bot-intro__model { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-intro__needs { width: 100%; margin-top: 12px; text-align: start; }
+.bot-intro__needs h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; line-height: 16px; color: var(--gray-700); }
+.bot-intro__needs ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.bot-need { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--gray-200); border-radius: 10px; }
+.bot-need__icon { display: inline-flex; flex: none; color: var(--gray-600); }
+.bot-need__icon.is-missing { color: var(--orange-900); }
+.bot-need__icon svg { width: 16px; height: 16px; }
+.bot-need__text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-need__text b { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--gray-900); }
+
 /* ---------- 任务面板 ---------- */
 .bot-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .bot-panel__head { display: flex; align-items: center; gap: 4px; flex: none; padding: 12px 12px 4px 16px; }
-.bot-panel__title { flex: 1 1 auto; margin: 0; font-size: 16px; font-weight: 700; line-height: 22px; color: var(--gray-900); }
 .bot-panel__head--tools { justify-content: flex-end; padding-top: 8px; }
 .bot-tabs { flex: 1 1 auto; min-height: 0; padding-inline: 16px 8px; }
 .bot-tabs__panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-inline-start: -8px; }
@@ -207,59 +247,6 @@
 .bot-row__title.is-struck { text-decoration: line-through; color: var(--gray-600); }
 .bot-row__sub { font-size: 11px; line-height: 16px; color: var(--gray-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-row__end { display: flex; align-items: center; flex: none; padding: 2px 4px 0 0; }
-
-/* ---------- Make 面板 ---------- */
-.bot-make__scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; padding: 12px 12px 8px 16px; }
-.bot-make__body { display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 24px; }
-.bot-make__section { display: flex; flex-direction: column; gap: 8px; }
-.bot-make__section > .bot-section__title { margin: 0; }
-.bot-make__none { margin: 0; padding: 16px; border-radius: 10px; background: var(--gray-50); font-size: 14px; line-height: 20px; color: var(--gray-700); }
-
-/* 第一条建议：上半是按种类画的示意，下半是种类标签、标题、理由与按钮 */
-.bot-make__hero { position: relative; display: flex; flex-direction: column; flex: none; overflow: hidden; border: 1px solid var(--gray-200); border-radius: 10px; background: var(--gray-25); }
-.bot-make__art { display: flex; align-items: center; justify-content: center; gap: 8px; height: 128px; background: var(--orange-100); color: var(--orange-900); }
-.bot-make__art > svg { width: 32px; height: 32px; }
-.bot-make__frame { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 88px; box-sizing: border-box;
-  border: 1px solid var(--orange-300); border-radius: 8px; background: var(--gray-25); }
-.bot-make__frame--tall { aspect-ratio: 9 / 16; }
-.bot-make__frame--wide { aspect-ratio: 16 / 9; padding-bottom: 12px; }
-.bot-make__caption { width: 72%; height: 6px; border-radius: 4px; background: var(--gray-800); }
-.bot-make__caption--short { width: 48%; }
-.bot-make__dismiss { position: absolute; top: 8px; inset-inline-end: 8px; }
-.bot-make__hero-body { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
-.bot-make__hero-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.bot-make__tag { flex: none; padding: 0 8px; border: 1px solid var(--gray-200); border-radius: 8px; font-size: 12px; line-height: 20px; color: var(--gray-800); }
-.bot-make__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--gray-900); }
-.bot-make__reason { font-size: 12px; line-height: 16px; color: var(--gray-700); }
-.bot-make__actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.bot-make__row .bot-row__end { gap: 4px; }
-
-/* 产物：两列卡片，名字、种类 · 多久以前，下面露出半张占位预览 */
-.bot-make__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.bot-make__output { display: flex; min-width: 0; }
-.bot-make__output-btn { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 12px 12px 0; box-sizing: border-box; overflow: hidden; border: 0; border-radius: 10px;
-  background: var(--gray-75); font: inherit; text-align: start; cursor: default; }
-.bot-make__output-btn:hover { background: var(--gray-100); }
-.bot-make__output-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.bot-make__output-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--gray-900); }
-.bot-make__output-meta { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; line-height: 16px; color: var(--gray-600); }
-.bot-make__output-meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-make__output-meta svg { flex: none; width: 14px; height: 14px; }
-.bot-make__output-thumb { display: flex; align-items: center; justify-content: center; height: 56px; margin-top: 8px; border: 1px solid var(--gray-200); border-bottom: 0;
-  border-radius: 8px 8px 0 0; background: var(--gray-25); color: var(--gray-400); }
-.bot-make__output-thumb svg { width: 24px; height: 24px; }
-
-/* 周期任务模板：横向一排，右边的 › 往后翻 */
-.bot-make__strip-wrap { position: relative; }
-.bot-make__strip { display: flex; gap: 8px; margin: 0; padding: 0 32px 4px 0; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; }
-.bot-make__template { display: flex; flex-direction: column; gap: 4px; flex: none; width: 160px; padding: 8px 8px 12px 12px; box-sizing: border-box;
-  border: 1px solid var(--gray-200); border-radius: 10px; background: var(--gray-25); scroll-snap-align: start; }
-.bot-make__template-top { display: flex; align-items: center; justify-content: space-between; color: var(--gray-700); }
-.bot-make__template-top > svg { width: 20px; height: 20px; }
-.bot-make__template-name { font-size: 14px; font-weight: 700; color: var(--gray-900); }
-.bot-make__template-text { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12px; line-height: 16px; color: var(--gray-700); }
-.bot-make__template-every { font-size: 11px; line-height: 16px; color: var(--gray-600); }
-.bot-make__more { position: absolute; top: 50%; inset-inline-end: 0; transform: translateY(-50%); border-radius: 8px; background: var(--gray-25); }
 
 /* ---------- 任务详情 ---------- */
 .bot-detail { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
@@ -328,7 +315,7 @@
 .bot-output__lines { display: flex; flex-direction: column; font-size: 14px; line-height: 20px; color: var(--gray-900); }
 .bot-output__dst { color: var(--gray-700); }
 
-/* ---------- 频道记忆页（page-bot-memory.jsx） ---------- */
+/* ---------- 记忆页（page-bot-memory.jsx） ---------- */
 .bot-memory { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .bot-memory__inner { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; width: 100%; max-width: 860px; margin-inline: auto; padding: 16px 24px;
   box-sizing: border-box; }
@@ -343,12 +330,50 @@
 .bot-memory__usage.is-near { color: var(--orange-900); }
 .bot-memory__usage.is-over { color: var(--red-900); }
 
-/* ---------- 频道设置（page-bot-channel-dialogs.jsx） ---------- */
-.bot-settings { display: flex; flex-direction: column; gap: 16px; }
+/* ---------- 新建与设置（page-bot-editor.jsx） ---------- */
+.bot-editor { display: flex; flex-direction: column; gap: 4px; }
+.bot-editor__section { scroll-margin-top: 8px; }
+.bot-settings { display: flex; flex-direction: column; gap: 16px; padding: 4px 4px 16px; }
+.bot-settings > * { width: 100%; min-width: 0; }
 .bot-settings__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.bot-settings__row--agent { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .bot-settings__row--budget { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px; }
 .bot-settings__row > * { width: 100%; min-width: 0; }
-.bot-settings__switch { display: flex; flex-direction: column; gap: 4px; }
-.bot-settings__switch > .bot-dialog__note { margin: 0; font-size: 12px; line-height: 16px; color: var(--gray-600); }
-.bot-settings__manage { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--gray-200); }
 .bot-settings__target { font-size: 14px; line-height: 20px; color: var(--gray-800); }
+/* 图标按钮和右边输入框的框对齐：框上面有一行标签 */
+.bot-editor__name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; }
+.bot-editor__name > :first-child { margin-top: 24px; }
+.bot-editor__name > :last-child { width: 100%; }
+.bot-editor__note { margin: 0; font-size: 12px; line-height: 16px; color: var(--gray-600); }
+.bot-editor__note.is-warning { color: var(--orange-900); }
+.bot-editor__restore { display: flex; align-items: center; gap: 4px; margin-top: -8px; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-editor__preview { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 420px; padding: 4px; font-size: 14px; line-height: 20px; color: var(--gray-900); }
+.bot-editor__preview > p { max-height: 240px; margin: 0; overflow-y: auto; white-space: pre-wrap; font-size: 12px; line-height: 18px; color: var(--gray-800); }
+.bot-editor__role { display: flex; flex-direction: column; gap: 8px; }
+.bot-editor__role-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--gray-900); }
+.bot-editor__role-name > span { font-size: 12px; font-weight: 400; line-height: 16px; color: var(--gray-600); }
+.bot-editor__field { display: flex; flex-direction: column; gap: 4px; }
+.bot-editor__field > * { width: 100%; }
+.bot-editor__label { font-size: 14px; line-height: 20px; color: var(--gray-700); }
+
+/* ---------- 「添加 bot」（page-bot-add.jsx） ---------- */
+.bot-catalog { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; }
+.bot-catalog__inner { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 720px; margin-inline: auto; padding: 24px 24px 48px; box-sizing: border-box; }
+.bot-catalog__head h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 28px; color: var(--gray-900); }
+.bot-catalog__head p { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--gray-700); }
+.bot-catalog__group { display: flex; flex-direction: column; gap: 8px; }
+.bot-catalog__group h2 { margin: 0; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--gray-800); }
+.bot-catalog__examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.bot-catalog__note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-catalog__list { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--gray-200); border-radius: 10px; list-style: none; }
+.bot-catalog__row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px; }
+.bot-catalog__row + .bot-catalog__row { border-top: 1px solid var(--gray-200); }
+.bot-catalog__glyph { display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--bot-hue-tint, var(--gray-100)); }
+.bot-catalog__glyph svg[role="img"][viewBox] { width: 20px; height: 20px; }
+.bot-catalog__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-catalog__name { align-self: start; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--gray-900); text-decoration: none; }
+a.bot-catalog__name:hover { text-decoration: underline; }
+a.bot-catalog__name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.bot-catalog__actions { display: flex; align-items: center; flex: none; gap: 8px; margin-inline-start: auto; }
+.bot-catalog__state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-catalog__state svg { width: 14px; height: 14px; color: var(--green-900); }

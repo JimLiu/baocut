@@ -178,6 +178,10 @@
       "app/model-space-index.js",
       "app/model-task-outputs.js",
       "app/model-bot.js",
+      "app/model-bots.js",
+      "app/model-bot-sim.js",
+      "app/model-bot-demo.js",
+      "app/model-bot-create.js",
       "app/model-app-ia.js",
       "app/model-agent-stream.js",
       "app/model-agent-tools.js",
@@ -331,16 +335,21 @@
       "app/agent-schedule.jsx",
       "app/agent-thread.jsx",
       "app/page-agent.jsx",
+      "app/page-bot-store.jsx",
       "app/page-bot.jsx",
       "app/page-bot-channel.jsx",
+      "app/page-bot-intro.jsx",
+      "app/page-bot-proposal.jsx",
       "app/page-bot-tasks.jsx",
-      "app/page-bot-make.jsx",
       "app/page-bot-dialogs.jsx",
-      "app/page-bot-channel-dialogs.jsx",
+      "app/page-bot-editor.jsx",
+      "app/page-bot-add.jsx",
+      "app/page-bot-schedule.jsx",
       "app/page-bot-memory.jsx",
       "app/page-bot-side.jsx",
       "app/apprail.jsx",
       "app/home-sidebar.jsx",
+      "app/home-sidebar-bots.jsx",
       "app/page-archived.jsx",
       "app/home-session.jsx",
       "app/space-list.jsx",
@@ -563,9 +572,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=fa6e2c875b69",
-    "css": "generated/app.css?v=c922cd47a612",
-    "bytes": 5470303
+    "js": "generated/app.js?v=dc1e019dcf8e",
+    "css": "generated/app.css?v=31fd9383aad4",
+    "bytes": 5555722
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -845,9 +854,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=682128631fe9",
+    "js": "generated/web.js?v=41791c723c15",
     "css": "generated/web.css?v=34e8076c7045",
-    "bytes": 2960137
+    "bytes": 2960498
   },
   "components": {
     "file": "Components.html",
@@ -872,8 +881,8 @@
       "vendor/react-spectrum-s2/react-spectrum-s2-font.css",
       "app/spectrum.css"
     ],
-    "js": "generated/components.js?v=c153638be0f1",
+    "js": "generated/components.js?v=17d92c234f9f",
     "css": "generated/components.css?v=27013938ebc4",
-    "bytes": 115625
+    "bytes": 115649
   }
 }

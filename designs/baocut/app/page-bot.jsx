@@ -1,96 +1,11 @@
-/* Bot 页（docs/design/bot-mode/bot-mode-requirements.md §11，技术方案 §17.1）—— 只在 App 入口加载。
-   左边频道侧栏（页面侧栏，由 Shell 放），中间频道对话（或频道记忆），右边是一组页签（任务、Make、打开的任务与产物），
-   中间栏的标题（频道头、记忆页的标题）与右栏的页签条都和 Home 一样在标题栏里。
-   主区窄于 880 时右栏收起，从频道头部的开关浮出；打开任务或产物时总是显示。
-
-   演示态（频道、任务、时间线）是这一页自己的：一个模块级的小 store，侧栏与页面共读，不进 store.jsx。
-   规则（分组、排序、状态对照）在 model-bot.js，与 packages/ui 的 model/bot.ts 同一份。 */
+/* Bot 页（docs/design/bots/bots-design.md §11.1–§11.3）—— 只在 App 入口加载。左边是 Home 侧栏，中间是和这个 bot 的对话，右边是它的任务。
+   这里管布局：中间栏、右栏的页签与占满、窄宽切换，以及标题栏里那两段；内容在 page-bot-channel（对话）、page-bot-intro（开场页）、
+   page-bot-tasks（任务）、page-bot-side（产物）、page-bot-memory（记忆）。演示数据与动作在 page-bot-store.jsx。 */
 (function () {
-  const {useState, useEffect, useLayoutEffect, useRef, useCallback, useSyncExternalStore} = React;
+  const {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} = React;
   const B = window.BC_BOT;
-  const MAIN = 'chan_main';
+  const BOTS = window.BC_BOTS;
   const NARROW = 880;
-
-  /* ---------- 演示 store ---------- */
-  let state = null;
-  const listeners = new Set();
-  const read = () => state || (state = {...B.demo(Date.now()), seq: 0});
-  const write = fn => { state = fn(read()); listeners.forEach(l => l()); };
-  const subscribe = l => { listeners.add(l); return () => listeners.delete(l); };
-  const nextId = prefix => { const n = read().seq + 1; write(s => ({...s, seq: n})); return `${prefix}_${n}`; };
-  const message = (role, text, extra) => ({kind: 'message', role, text, at: Date.now(), ...extra});
-  const pushTimeline = (s, channelId, entries) => ({...s, timelines: {...s.timelines, [channelId]: [...(s.timelines[channelId] || []), ...entries]}});
-  const patchItem = (s, id, fn) => ({...s, items: s.items.map(i => (i.id === id ? fn(i) : i))});
-
-  const BOT_ACTIONS = {
-    /** 任务行与详情里的快捷操作（需求 §11.5）。 */
-    act: (id, action) => write(s => patchItem(s, id, i => B.applyAction(i, action, Date.now()))),
-    /** 新建任务（需求 §4.4）；返回新任务。 */
-    addTask: ({channelId, title, owner, start}) => {
-      const task = B.newTask({id: nextId('wi'), channelId, title, owner, start}, Date.now());
-      write(s => ({...s, items: [...s.items, task]}));
-      return task;
-    },
-    /** 频道里说一句话：演示里智能体答应下来，开一个任务并放一张线程卡（BOT-CV-03）。 */
-    send: (channelId, text) => {
-      const id = nextId('wi');
-      write(s => {
-        const task = {...B.newTask({id, channelId, title: text.length > 24 ? text.slice(0, 24) + '…' : text, owner: 'agent', start: true}, Date.now()),
-          steps: [{text: '读一下上下文', state: 'active'}], thread: [{role: 'user', text, at: Date.now()}]};
-        return pushTimeline({...s, items: [...s.items, task]}, channelId, [
-          message('user', text),
-          message('assistant', '好，在后台开一个任务做这件事，有结果或要你决定时在这里告诉你。'),
-          {kind: 'work-item-ref', workItemId: id},
-        ]);
-      });
-    },
-    /** 任务线程里说一句话或回答问题：问题清掉，任务回到工作中。 */
-    reply: (id, text) => write(s => patchItem(s, id, i => ({...i, question: undefined, updatedAt: Date.now(),
-      ...(i.status === 'active' ? {active: {state: 'working'}} : {}), thread: [...(i.thread || []), {role: 'user', text, at: Date.now()}]}))),
-    /** 建议：现在做、加入接下来、忽略（BOT-SG-05…07）。 */
-    accept: (id, now) => write(s => patchItem(s, id, i => ({...i, suggestion: undefined, updatedAt: Date.now(),
-      ...(now ? {status: 'active', active: {state: 'working'}} : {status: 'upNext'})}))),
-    /** Make 面板的模板「＋」：在这个频道建一条定时任务（BOT-MK-05）；返回新任务。 */
-    schedule: (channelId, template) => {
-      const task = B.taskFromTemplate({id: nextId('wi'), channelId, template}, Date.now());
-      write(s => ({...s, items: [...s.items, task]}));
-      return task;
-    },
-    markRead: channelId => write(s => ({...s, channels: s.channels.map(c => (c.id === channelId && c.unread ? {...c, unread: false} : c))})),
-    /** 频道菜单与对话框（page-bot-dialogs.jsx）：改名、说明、图标、分组、置顶、静音。 */
-    updateChannel: (id, patch) => write(s => ({...s, channels: s.channels.map(c => (c.id === id ? {...c, ...patch} : c))})),
-    /** 归档与恢复（需求 §2.3）：演示里只改标记，任务停下、定时与周期任务的暂停不演示。 */
-    setArchived: (id, archived) => write(s => ({...s, channels: s.channels.map(c => (c.id === id ? {...c, archived} : c))})),
-    /** 删除频道：连同它的任务与时间线。 */
-    deleteChannel: id => write(s => {
-      const timelines = {...s.timelines};
-      delete timelines[id];
-      return {...s, channels: s.channels.filter(c => c.id !== id), items: s.items.filter(i => i.channelId !== id), timelines};
-    }),
-    /** 新建频道（需求 §2.3）：只问名字，可以直接建在一个分组里；返回新频道。 */
-    createChannel: ({name, groupId}) => {
-      const id = nextId('chan');
-      const channel = {id, kind: 'custom', name, purpose: '', lastActivityAt: Date.now(), unread: false, groupId: groupId || null};
-      write(s => ({...s, channels: [...s.channels, channel], timelines: {...s.timelines, [id]: []}}));
-      return channel;
-    },
-    /** 记忆（需求 §11.7）：key 是频道 id，或 'user'（所有频道共用的偏好）；清空就是存空字符串。 */
-    setMemory: (key, text) => write(s => ({...s, memories: {...s.memories, [key]: text}})),
-    /** 分组：建、改名、删（删分组不删频道，组里的回到综合）。 */
-    createGroup: name => {
-      const group = {id: nextId('grp'), name};
-      write(s => ({...s, groups: [...s.groups, group]}));
-      return group;
-    },
-    renameGroup: (id, name) => write(s => ({...s, groups: s.groups.map(g => (g.id === id ? {...g, name} : g))})),
-    deleteGroup: id => write(s => ({...s, groups: s.groups.filter(g => g.id !== id),
-      channels: s.channels.map(c => (c.groupId === id ? {...c, groupId: null} : c))})),
-  };
-
-  /** Bot 页与侧栏共读的演示态。 */
-  function useBot() {
-    return useSyncExternalStore(subscribe, read);
-  }
 
   /* ---------- 状态图标 ---------- */
 
@@ -103,88 +18,10 @@
       {Icon ? <Icon /> : <window.RSP.ProgressCircle size="S" isIndeterminate aria-label={row.label} />}
     </span>;
   }
-  /** 图标加文字的状态标签。 */
+  /** 文字状态标签。 */
   function BotStatusLabel({statusKey}) {
     const row = B.STATUS[statusKey];
-    return <span className={`bot-status-label bot-status--${row.tone}`}><BotStatusIcon statusKey={statusKey} /><span>{row.label}</span></span>;
-  }
-
-  /* ---------- 频道侧栏 ---------- */
-
-  /**
-   * 频道侧栏（BOT-CH-02、需求 §11.2 修订）：最上面是综合（默认频道），没分组的频道缩进挂在它下面，用一根拐角线连着；
-   * 每个分组另起一段（文件夹图标、名字、展开开关，行尾「⋯」与「＋」），组里的频道挂在组下；最后一行是「新建频道」（建在综合下）。
-   * 段内置顶的在前、其余按最近活动。综合行行尾是筛选（状态：进行中 / 已归档 / 全部，代替原来底部的「已归档」折叠组）与「＋」（新建频道、新建分组）。
-   * 每行：频道图标、频道名（有未读时加粗），置顶、静音、私密与已归档的小图标，再一颗点——有等你的任务是蓝点，否则有未读是绿点；
-   * 只显示点不显示数，数留在行的 aria-label 里。行尾「⋯」是频道菜单（page-bot-dialogs.jsx）。
-   */
-  function BotSidebar() {
-    const app = useApp();
-    const R = window.RSP;
-    const bot = useBot();
-    const route = app.route;
-    const rows = B.channelSummaries(bot.channels, bot.items);
-    const [status, setStatus] = useState('active');
-    const [collapsed, setCollapsed] = useState(() => new Set());
-    const tree = B.channelTree(rows, bot.groups, status);
-    const href = r => window.BC_APP_IA.hrefFor(r);
-    const selected = route.r !== 'bot' ? null : href({r: 'bot', id: route.id || MAIN});
-    const toggleGroup = id => setCollapsed(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-    const row = ({channel, unread, counts}) => {
-      const main = channel.kind === 'main';
-      const detail = [channel.name, unread ? '有未读' : null, counts.needsYou ? `${counts.needsYou} 个任务等你` : null, channel.pinned && !main && !channel.archived ? '已置顶' : null,
-        channel.muted ? '已静音' : null, channel.private ? '私密' : null, channel.archived ? '已归档' : null].filter(Boolean).join('，');
-      const to = href({r: 'bot', id: channel.id});
-      return <R.SideNavItem key={channel.id} id={channel.id} textValue={channel.name} href={to} data-bot-row="" data-bot-child={main ? undefined : ''}>
-        <R.SideNavItemContent>
-          <R.SideNavItemLink href={to} aria-label={detail}>
-            <window.BotChannelGlyph channel={channel} />
-            <R.Text><span className="bot-nav__line" title={channel.purpose || channel.name}>
-              <span className={cx('bot-nav__title', unread && 'is-unread', channel.archived && 'is-archived')}>{channel.name}</span>
-              <span className="bot-nav__tail" aria-hidden="true">
-                {channel.archived ? <R.Icons.Archive /> : null}
-                {channel.pinned && !main && !channel.archived ? <R.Icons.PinOn /> : null}
-                {channel.private ? <R.Icons.Lock /> : null}
-                {channel.muted ? <R.Icons.VolumeOff /> : null}
-                {counts.needsYou ? <span className="bot-nav__dot bot-nav__dot--attention" /> : unread ? <span className="bot-nav__dot" /> : null}
-              </span>
-            </span></R.Text>
-          </R.SideNavItemLink>
-          {main ? <window.BotSidebarTools status={status} onStatus={setStatus} /> : <window.BotChannelActionMenu channel={channel} groups={bot.groups} />}
-        </R.SideNavItemContent>
-      </R.SideNavItem>;
-    };
-    const groupSection = ({group, rows: members}) => {
-      const open = !collapsed.has(group.id);
-      return <R.SideNavSection key={group.id} id={`group:${group.id}`}>
-        <R.SideNavHeader><span className="bot-nav__group">
-          <R.ActionButton isQuiet size="S" UNSAFE_className="bot-nav__group-toggle bot-titled" aria-expanded={open} onPress={() => toggleGroup(group.id)}>
-            <R.Icons.Folder /><R.Text><span className="bot-titled__name">{group.name}</span>{open ? <R.Icons.ChevronDown /> : <R.Icons.ChevronRight />}</R.Text>
-          </R.ActionButton>
-          <window.BotGroupTools group={group} />
-        </span></R.SideNavHeader>
-        {open ? members.map(row) : []}
-      </R.SideNavSection>;
-    };
-    return (
-      <div className="hside hside--home hside--bot" style={{width: app.sidebar.width || app.sidebar.last}}>
-        <h2 className="app-section-title">频道</h2>
-        <div className="hside__nav bc-scroll">
-          {/* 分组的键加 `group:`：与条目同名时集合的前后链接成环 */}
-          <R.SideNav aria-label="频道" selectedRoute={selected} UNSAFE_className="bot-nav__tree">
-            <R.SideNavSection id="group:channels">
-              {[tree.main, ...tree.loose].filter(Boolean).map(row)}
-            </R.SideNavSection>
-            {tree.groups.map(groupSection)}
-          </R.SideNav>
-          <R.ActionButton isQuiet size="M" UNSAFE_className="bot-nav__new" onPress={() => window.openBotDialog({kind: 'newChannel'})}>
-            <R.Icons.Add /><R.Text>新建频道</R.Text>
-          </R.ActionButton>
-          {status !== 'active' && !tree.loose.length && !tree.groups.some(g => g.rows.length)
-            ? <p className="bot-empty">{status === 'archived' ? '没有归档的频道。' : '还没有别的频道。'}</p> : null}
-        </div>
-      </div>
-    );
+    return <span className={`bot-status-label bot-status--${row.tone}`}>{row.label}</span>;
   }
 
   /* ---------- 页面 ---------- */
@@ -230,45 +67,47 @@
     return slot && box ? {slot, ...box} : null;
   }
 
-  /** 拖过的宽，按形态各记各的：右栏 tasks / make / detail / output，占满时的左栏 full:tasks / full:make / full:task。 */
+  /** 拖过的宽，按形态各记各的：右栏 tasks / detail / output，占满时的左栏 full:tasks / full:task。 */
   const sideWidths = {};
-  /** 右栏的页签簿（按频道各一份）与每份的占满：照 Home 每个会话各记各的页签与视图，离开 Bot 页再回来还在。 */
+  /** 右栏的页签簿（按 bot 各一份）与每份的占满：照 Home 每个会话各记各的页签与视图，离开 Bot 页再回来还在。 */
   let tabBook = {};
   const fullBook = {};
-  /** 每份页签簿开着哪几个固定页签（「任务」「Make」），没记过就两个都开着。 */
+  /** 每份页签簿的固定页签「任务」是不是开着，没记过就开着。 */
   const fixedBook = {};
   const strip = r => Object.fromEntries(Object.entries(r).filter(([, v]) => v != null));
-  const FULL_HINT = {tasks: '在左边打开一个任务，它会显示在这里。', make: '按左边的一张产物卡，它会在这里打开。'};
+  const FULL_HINT = '在左边打开一个任务，它会显示在这里。';
 
   /**
-   * Bot 页（需求 §11.1 的修订稿）：中间频道对话（或频道记忆），右栏照 Home 的功能区是一组页签（product-design §3.3）。
-   * 路由 {r:'bot', id: 频道, task, out, view: 'memory'}：task / out 是当前的任务或产物页签，没有就是固定页签（「任务」或「Make」，`side`）。
-   * 页签簿按频道各记一份（model-bot.js 的 reconcileSideTabs）：路由里的任务、产物没开就开一个页签；关掉当前页签换到旁边那个。
-   * 照 Home 的标题栏（useTitlebarSlot）：中间栏上方是它的标题（频道头 BotChannelHead、记忆页的标题），
-   * 右栏上方是页签条，左缘跟着右栏；右栏收起时标题铺到右端，占满时只有页签条。
-   * 「任务」「Make」也能关（fixedBook 按页签簿记开着哪几个）：关掉正选着的换到旁边那个，一个不剩右栏收起。
-   * 右栏的开合：宽时默认开着，窄时默认收起；路由里有任务或产物时总是开着。频道头的「任务」「Make」开关打开（关掉过的插回原位）并选中
-   * 那个固定页签，再按一次收起；标题栏右端的「收起右栏」同一件事。收起不关页签。
-   * 窄（`single`，照 Home 窄时，product-design §2.5 / §3.3）：只剩一栏，标题栏是一条页签条——最前面是中间栏（频道）的固定页签，
-   * 选它就是收起右栏；中间栏的标题放回中间栏顶上。记忆页没有右栏，窄时照旧。
-   * 宽时中间与右栏之间有分隔条，宽按当前页签的形态（任务面板 340、Make 380、任务更宽、产物最宽），拖过的各记各的。
+   * 路由 {r:'bot', id | def, task, out, view: 'memory'}：id 是用过的 bot，def 是还没用过的内置 bot（开场页），都没有就是默认 bot；
+   * 第一次发消息、改设置或固定时才建出记录，建好把地址原地换成 id 的那种（§6.3）。task / out 是右栏当前的任务或产物页签，没有就是「任务」。
+   * 页签簿按 bot 各记一份（model-bot.js 的 reconcileSideTabs）：路由里的任务、产物没开就开一个页签；关掉当前页签换到旁边那个。
+   * 照 Home 的标题栏（useTitlebarSlot）：中间栏上方是它的标题，右栏上方是页签条，左缘跟着右栏；右栏收起时标题铺到右端，占满时只有页签条。
+   * 右栏的开合：宽时有任务就开着、还没有任务就收着，窄时默认收起；路由里有任务或产物时总是开着。收起不关页签。
+   * 窄（`single`，照 Home 窄时，product-design §2.5 / §3.3）：只剩一栏，标题栏是一条页签条——最前面是中间栏的固定页签，选它就是收起右栏；
+   * 中间栏的标题放回中间栏顶上。记忆页没有右栏。
    * 占满：中间收起，右栏占满主区并分成两栏——左边是当前页签的上一层，右边是当前页签（model-bot.js 的 fullColumns）；两栏之间也能拖。
-   * 旧链接的 view: 'task'（任务详情占满主区）进来时换成占满；旧的 view: 'inbox'（「等你处理」，已移除）由 model-nav.js 落到频道。
    */
-  function BotPage({id, task, view, out}) {
+  function BotPage({id, def: defId, task, view, out}) {
     const app = useApp();
-    const bot = useBot();
+    const bot = window.useBot();
+    const {channel, def} = BOTS.resolveRoute({id, def: defId}, bot);
+    // 没用过的内置 bot 还没有记录：照定义拼一份只给界面看的，id 是 null
+    const subject = useMemo(() => channel || (def ? {...BOTS.channelFromDefinition(def, {id: null, now: 0}), id: null} : null), [channel, def]);
+    const channelId = channel ? channel.id : null;
+    const mine = bot.items.filter(i => i.channelId === channelId);
     const [contentRef, mainWidth] = useMainWidth();
     const rootRef = useRef(null);
     const setRoot = useCallback(el => { rootRef.current = el; contentRef(el); }, [contentRef]);
     const narrow = mainWidth > 0 && mainWidth < NARROW;
-    const [wideHidden, setWideHidden] = useState(false);
+    // 没动过开关时，有任务才把右栏打开
+    const [hiddenByUser, setWideHidden] = useState(null);
+    const wideHidden = hiddenByUser == null ? !mine.length : hiddenByUser;
     const [narrowShown, setNarrowShown] = useState(false);
-    const [side, setSide] = useState('tasks');
     const [book, setBook] = useState(tabBook);
     const [, bump] = useState(0);
-    const bookKey = B.sideTabBook({id, view});
-    const current = B.reconcileSideTabs(book, {id, view, task, out});
+    const bookId = channelId || `def:${def ? def.id : id}`;
+    const bookKey = B.sideTabBook({id: bookId, view});
+    const current = B.reconcileSideTabs(book, {id: bookId, view, task, out});
     useEffect(() => { if (current !== book) { tabBook = current; setBook(current); } }, [current, book]);
     const tabs = current[bookKey] || {tabs: [], active: null};
     const active = tabs.tabs.find(t => t.key === tabs.active) || null;
@@ -289,26 +128,20 @@
     const setFull = on => { fullBook[bookKey] = on; bump(n => n + 1); };
     const setWidth = (key, width) => { sideWidths[key] = width; bump(n => n + 1); };
     const resetWidth = key => { delete sideWidths[key]; bump(n => n + 1); };
-    useEffect(() => {
-      if (view !== 'task') return;
-      fullBook[bookKey] = true;
-      app.replace(strip({r: 'bot', id, task, out}));
-    }, [view]);
-    const channelId = id || MAIN;
-    const channel = bot.channels.find(c => c.id === channelId) || null;
-    useEffect(() => { if (channel && channel.unread) BOT_ACTIONS.markRead(channel.id); }, [channelId]);
-    const at = next => strip({r: 'bot', id, ...next});
+    // 内置 bot 建出来以后，开场页的地址原地换成它自己的
+    useEffect(() => { if (defId && channel) app.replace(strip({r: 'bot', id: channel.id, task, out})); }, [defId, channelId]);
+    useEffect(() => { if (channel && channel.unread) window.BOT_ACTIONS.markRead(channel.id); }, [channelId, channel && channel.unread]);
+    const at = next => strip({r: 'bot', ...(channel ? {id: channel.id} : defId ? {def: defId} : {id}), ...next});
     const openOutput = taskId => n => app.go(at({task: taskId, out: String(n)}));
     const selectTab = tab => app.go(at(B.sideTabRoute(tab)));
-    const hasSide = !!channel && view !== 'memory';
+    const hasSide = !!subject && view !== 'memory';
     const single = narrow && hasSide;
-    const fixedOpen = channel ? fixedBook[bookKey] || B.FIXED_SIDE_TABS : [];
-    // 没有任务、产物页签选着时右栏显示的固定页签：上次选的那个，关掉了就换开着的另一个
-    const sideKind = fixedOpen.includes(side) ? side : fixedOpen[0] || null;
-    const shown = hasSide && (!!task || (panelShown && !!sideKind));
-    const selectFixed = kind => {
-      fixedBook[bookKey] = B.openFixedTab(fixedOpen, kind);
-      setSide(kind); setShown(true); bump(n => n + 1);
+    const tasksOpen = (fixedBook[bookKey] || B.FIXED_SIDE_TABS).includes('tasks');
+    const fixedOpen = tasksOpen ? ['tasks'] : [];
+    const shown = hasSide && (!!task || (panelShown && tasksOpen));
+    const showTasks = () => {
+      fixedBook[bookKey] = ['tasks'];
+      setShown(true); bump(n => n + 1);
       if (task) app.go(at({}));
     };
     const hide = () => { setShown(false); setFull(false); if (task) app.replace(at({})); };
@@ -318,46 +151,39 @@
       setBook(tabBook);
       if (tabs.active !== tab.key) return;
       const to = next.tabs.find(t => t.key === next.active);
-      if (!to && !sideKind) hide(); else app.replace(at(B.sideTabRoute(to)));
+      if (!to && !tasksOpen) hide(); else app.replace(at(B.sideTabRoute(to)));
     };
-    const closeFixed = kind => {
-      const showing = shown && !active && sideKind === kind;
-      const next = B.afterFixedClose(fixedOpen, kind, tabs.tabs);
-      fixedBook[bookKey] = fixedOpen.filter(k => k !== kind);
+    const closeTasks = () => {
+      const showing = shown && !active;
+      const next = B.afterFixedClose(fixedOpen, 'tasks', tabs.tabs);
+      fixedBook[bookKey] = [];
       bump(n => n + 1);
       if (!showing) return;
-      if (!next) hide();
-      else if (next.startsWith('fixed:')) setSide(next.slice('fixed:'.length));
-      else selectTab(tabs.tabs.find(t => t.key === next));
+      if (next) selectTab(tabs.tabs.find(t => t.key === next)); else hide();
     };
     const tabContent = tab => (tab.kind === 'output'
       ? <window.BotOutputView key={tab.key} item={bot.items.find(i => i.id === tab.task)} index={tab.index}
         onOpenTask={() => app.go(at({task: tab.task}))} onClose={() => closeTab(tab)} />
       : <window.BotTaskDetail key={tab.key} id={tab.task} onOpenOutput={openOutput(tab.task)} />);
-    const fixedContent = kind => (kind === 'make'
-      ? <window.BotMakePanel key={channel.id} channelId={channel.id} onOpenOutput={(i, n) => app.go({r: 'bot', id: i.channelId, task: i.id, out: String(n)})} />
-      : <window.BotTaskPanel key={channel.id} channelId={channel.id} selectedId={active && active.kind === 'task' ? active.task : null} />);
-    const leftContent = left => (left.kind === 'task' ? <window.BotTaskDetail key={`left:${left.task}`} id={left.task} onOpenOutput={openOutput(left.task)} />
-      : fixedContent(left.kind));
+    const panel = () => <window.BotTaskPanel key={bookId} channelId={channelId} selectedId={active && active.kind === 'task' ? active.task : null} />;
+    const leftContent = left => (left.kind === 'task' ? <window.BotTaskDetail key={`left:${left.task}`} id={left.task} onOpenOutput={openOutput(left.task)} /> : panel());
 
     let center;
     let head = null;
-    if (!channel) {
-      center = <div className="bot-missing"><span>这个频道已经不在了。</span>
-        <window.RSP.Button variant="secondary" onPress={() => app.go({r: 'bot'})}>去默认频道</window.RSP.Button></div>;
+    if (!subject) {
+      center = <div className="bot-missing"><span>这个 bot 已经不在了。</span>
+        <window.RSP.Button variant="secondary" onPress={() => app.go({r: 'bot'})}>去默认 bot</window.RSP.Button></div>;
     } else if (view === 'memory') {
-      center = <window.BotMemoryPage key={channel.id} channel={channel} />;
-      head = <window.BotMemoryHead channel={channel} />;
+      center = <window.BotMemoryPage key={bookId} channel={subject} />;
+      head = <window.BotMemoryHead channel={subject} />;
     } else {
-      const fixedOn = kind => shown && !active && sideKind === kind;
-      const suggestions = bot.items.filter(i => i.channelId === channel.id && i.status === 'suggested').length;
-      center = <window.BotChannelView key={channel.id} channel={channel} />;
-      head = <window.BotChannelHead channel={channel}
-        tasksToggle={{shown: fixedOn('tasks'), onToggle: () => (fixedOn('tasks') ? hide() : selectFixed('tasks'))}}
-        makeToggle={{shown: fixedOn('make'), suggestions, onToggle: () => (fixedOn('make') ? hide() : selectFixed('make'))}} />;
+      const on = shown && !active;
+      // 内置 bot 建出记录前后是同一个 key：第一句话发出去，输入框不丢焦点
+      center = <window.BotChannelView key={def ? `def:${def.id}` : channelId} channel={subject} def={def} />;
+      head = <window.BotChannelHead channel={subject} def={def} tasksToggle={{shown: on, waiting: mine.some(B.needsUser), onToggle: () => (on ? hide() : showTasks())}} />;
     }
 
-    const mode = B.sideMode(active, sideKind || 'tasks');
+    const mode = B.sideMode(active, 'tasks');
     const sized = shown && !narrow && !full && mainWidth > 0 ? B.sideWidth(mode, sideWidths[mode], mainWidth) : null;
     const titlebar = useTitlebarSlot(rootRef, [shown, full, narrow, single, mode, view]);
     // 中间栏的标题右缘：右栏开着时到右栏左缘，收起时到中间栏右缘（窄时标题不在标题栏里，见 single）
@@ -365,26 +191,24 @@
     const headWidth = headEnd != null ? headEnd - titlebar.main.left : 0;
     let body = null;
     if (shown && full) {
-      const cols = B.fullColumns(active, sideKind);
+      const cols = B.fullColumns(active, 'tasks');
       const key = `full:${cols.left.kind}`;
       const split = B.fullSplit(cols.left.kind, sideWidths[key], mainWidth);
       body = <div className="bot-side__body bot-side__body--split">
         <div className="bot-side__col" style={{width: split.width}}>{leftContent(cols.left)}</div>
         <window.BotSideSeam {...split} start label="调整两栏宽度" onResize={w => setWidth(key, B.fullSplit(cols.left.kind, w, mainWidth).width)} onReset={() => resetWidth(key)} />
         <div className="bot-side__col bot-side__col--main">
-          {cols.right ? tabContent(cols.right) : <p className="bot-side__hint">{FULL_HINT[cols.left.kind]}</p>}
+          {cols.right ? tabContent(cols.right) : <p className="bot-side__hint">{FULL_HINT}</p>}
         </div>
       </div>;
     } else if (shown) {
-      body = <div className="bot-side__body">{active ? tabContent(active) : fixedContent(sideKind)}</div>;
+      body = <div className="bot-side__body">{active ? tabContent(active) : panel()}</div>;
     }
-    const waiting = channel ? bot.items.filter(i => i.channelId === channel.id && B.needsUser(i)).length : 0;
-    const suggestions = channel ? bot.items.filter(i => i.channelId === channel.id && i.status === 'suggested').length : 0;
+    const waiting = mine.filter(B.needsUser).length;
     // 窄时中间栏是最前面那个固定页签
-    const homeTab = !single ? null : {name: channel.name, aria: `频道「${channel.name}」，固定在第一位`, icon: <window.BotChannelGlyph channel={channel} />, panel: 'bot-main-panel', onSelect: hide};
+    const homeTab = !single ? null : {name: subject.name, aria: `和「${subject.name}」的对话，固定在第一位`, icon: <window.BotChannelGlyph channel={subject} />, panel: 'bot-main-panel', onSelect: hide};
     const stripLeft = !titlebar ? null : single ? titlebar.root : shown ? titlebar.side : null;
     return <div className={cx('bot', shown && (full || single) && 'bot--side-full')} ref={setRoot}>
-      <window.BotDialogs />
       <div className="bot__main" {...(single ? {id: 'bot-main-panel', role: 'tabpanel', 'aria-labelledby': window.botSideTabId(window.BOT_HOME_TAB)} : {})}>
         {single ? head : null}{center}
       </div>
@@ -393,15 +217,15 @@
         {head}
       </div>, titlebar.slot) : null}
       {stripLeft != null ? ReactDOM.createPortal(<div className={cx('tbar__workspace tbar__workspace--bot', !full && !single && 'has-divider')} style={{left: stripLeft}}>
-        <window.BotSideTabs home={homeTab} fixed={fixedOpen} selected={!shown ? window.BOT_HOME_TAB : tabs.active || `fixed:${sideKind}`} tabs={tabs.tabs}
-          waiting={waiting} suggestions={suggestions} full={full} onToggleFull={narrow ? null : () => setFull(!full)} onHide={single ? null : hide}
-          onFixed={selectFixed} onCloseFixed={closeFixed} onSelect={selectTab} onClose={closeTab} />
+        <window.BotSideTabs home={homeTab} fixed={fixedOpen} selected={!shown ? window.BOT_HOME_TAB : tabs.active || 'fixed:tasks'} tabs={tabs.tabs}
+          waiting={waiting} full={full} onToggleFull={narrow ? null : () => setFull(!full)} onHide={single ? null : hide}
+          onFixed={showTasks} onCloseFixed={closeTasks} onSelect={selectTab} onClose={closeTab} />
       </div>, titlebar.slot) : null}
       {shown ? <aside className={cx('bot__side', `bot__side--${mode}`)} style={sized ? {width: sized.width} : undefined} aria-label="右栏">
-        <div id="bot-side-panel" role="tabpanel" className="bot-side__panel" aria-labelledby={window.botSideTabId(tabs.active || `fixed:${sideKind}`)}>{body}</div>
+        <div id="bot-side-panel" role="tabpanel" className="bot-side__panel" aria-labelledby={window.botSideTabId(tabs.active || 'fixed:tasks')}>{body}</div>
       </aside> : null}
     </div>;
   }
 
-  Object.assign(window, {BotPage, BotSidebar, useBot, BOT_ACTIONS, BotStatusIcon, BotStatusLabel});
+  Object.assign(window, {BotPage, BotStatusIcon, BotStatusLabel});
 })();
