@@ -4,7 +4,7 @@
    分组、排序与状态对照照 packages/ui 的 model/bot.ts 与 work-item-status.ts 抄：原型和实现读同一份规则。
    任务的形状是 WorkItem 的简化：
      {id, channelId, title, status: 'suggested'|'upNext'|'scheduled'|'active'|'resolved', owner: 'user'|'agent',
-      active?: {state, reason?}, resolution?: {kind: 'done'|'dismissed'|'merged', at}, priority, dueOn?, startAt?, updatedAt,
+      active?: {state, reason?}, resolution?: {kind: 'done'|'dismissed'|'merged', at}, priority, dueOn?, startAt?, recurring?（周期任务）, updatedAt,
       description?, outcome?, question?: {text, options: [{label, description?}], pick?}, steps: [{text, state}],
       finishedSteps: [{text, result?, at}], outputs: [{kind, label, at?, project?, body?, images?, cues?}], updates: [{text, by, at}], suggestion?: {reason, kind?}, thread?}
    产物可以在右栏推开看（需求 §11.6 修订）：视频带 project（原型里的视频 id，开嵌入的编辑器），文档带 body（几行 Markdown），
@@ -131,10 +131,11 @@
     return null;
   }
 
-  /** 归档确认框里的数（需求 §2.3）：还没解决的任务（建议不算）里，定时的会暂停。 */
+  /** 归档确认框里的数（需求 §2.3）：还没解决的任务（建议与周期任务不算）、其中定时的（先不开始）、周期任务（会暂停）。 */
   function archiveImpact(items, channelId) {
     const open = items.filter(i => i.channelId === channelId && i.status !== 'resolved' && i.status !== 'suggested');
-    return {open: open.length, scheduled: open.filter(i => i.status === 'scheduled').length};
+    const recurring = open.filter(i => i.recurring).length;
+    return {open: open.length - recurring, scheduled: open.filter(i => i.status === 'scheduled' && !i.recurring).length, recurring};
   }
   /** 删除确认框里的数（需求 §2.3）：会停掉的进行中智能体任务、会删掉的任务（建议不算）与定时任务。 */
   function deleteImpact(items, channelId) {
@@ -411,10 +412,10 @@
     };
   }
 
-  /** 从模板建一条定时任务（BOT-MK-05）：交给智能体，到点开线程。 */
+  /** 从模板建一条周期任务（BOT-MK-05）：交给智能体，到点开线程。 */
   function taskFromTemplate({id, channelId, template}, now) {
     return {...newTask({id, channelId, title: template.title, owner: 'agent', start: false}, now),
-      status: 'scheduled', startAt: template.next(now), description: `${template.every}：${template.text}`};
+      status: 'scheduled', recurring: true, startAt: template.next(now), description: `${template.every}：${template.text}`};
   }
 
   /** 最后一条智能体消息带的提示芯片；之后用户又说了话就不再显示（BOT-SG-01）。 */
@@ -499,7 +500,7 @@
         steps: [], finishedSteps: [], outputs: [], updates: []},
       {id: 'wi_script', channelId: W, title: '写第 13 期的提纲', status: 'upNext', owner: 'user', priority: 'high', updatedAt: h(4),
         steps: [], finishedSteps: [], outputs: [], updates: []},
-      {id: 'wi_weekly', channelId: W, title: '每周汇总观看数据', status: 'scheduled', owner: 'agent', priority: 'medium', updatedAt: d(1), startAt: now + 2 * 86400000,
+      {id: 'wi_weekly', channelId: W, title: '每周汇总观看数据', status: 'scheduled', recurring: true, owner: 'agent', priority: 'medium', updatedAt: d(1), startAt: now + 2 * 86400000,
         steps: [], finishedSteps: [], outputs: [], updates: []},
       {id: 'wi_intro', channelId: W, title: '剪第 11 期的片头', status: 'resolved', owner: 'agent', resolution: {kind: 'done', at: d(1)}, priority: 'medium', updatedAt: d(1),
         outcome: '片头 8 秒，已放进时间线', steps: [], finishedSteps: [], outputs: [{kind: 'video', label: '第 11 期 · 片头', at: d(1), project: 'p14'}], updates: [], thread: []},

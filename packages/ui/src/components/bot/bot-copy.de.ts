@@ -413,19 +413,24 @@ export const de: BotMessages = {
       'Videos in deinen Projekten und in Space gespeicherte Ergebnisse sind nicht betroffen. Wenn du ihn nur nicht mehr sehen willst, archiviere ihn stattdessen.',
     archiveInstead: 'Stattdessen archivieren',
     archiveTitle: (name: string) => `„${name}“ archivieren?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'Der Kanal kommt unter „Archiviert“, und du kannst ihn jederzeit wiederherstellen.',
         open === 0
           ? ''
           : open === 1
-            ? 'Die offene Aufgabe bleibt erhalten, laufende Arbeit wird zu Ende geführt.'
-            : `Die ${open} offenen Aufgaben bleiben erhalten, laufende Arbeit wird zu Ende geführt.`,
+            ? 'Die offene Aufgabe bleibt erhalten; laufende Arbeit wird angehalten und lässt sich nach dem Wiederherstellen fortsetzen.'
+            : `Die ${open} offenen Aufgaben bleiben erhalten; laufende Arbeit wird angehalten und lässt sich nach dem Wiederherstellen fortsetzen.`,
         scheduled === 0
           ? ''
           : scheduled === 1
-            ? '1 geplante Aufgabe wird pausiert; setze sie nach dem Wiederherstellen selbst fort.'
-            : `${scheduled} geplante Aufgaben werden pausiert; setze sie nach dem Wiederherstellen selbst fort.`,
+            ? '1 geplante Aufgabe startet nicht, solange der Kanal archiviert ist; nach dem Wiederherstellen startet sie wie gewohnt.'
+            : `${scheduled} geplante Aufgaben starten nicht, solange der Kanal archiviert ist; nach dem Wiederherstellen starten sie wie gewohnt.`,
+        recurring === 0
+          ? ''
+          : recurring === 1
+            ? '1 wiederkehrende Aufgabe wird pausiert; setze sie nach dem Wiederherstellen selbst fort.'
+            : `${recurring} wiederkehrende Aufgaben werden pausiert; setze sie nach dem Wiederherstellen selbst fort.`,
       ]
         .filter(Boolean)
         .join(' '),

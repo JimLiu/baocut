@@ -397,8 +397,8 @@ export const zhHans: BotMessages = {
     deleteNote: '项目里的视频和 Space 里登记的产物不受影响。只是不想再看到它，可以改为归档。',
     archiveInstead: '改为归档',
     archiveTitle: (name: string) => `归档「${name}」？`,
-    archiveBody: (open: number, scheduled: number) =>
-      `频道会收进「已归档」，随时可以恢复。${open ? `它的 ${open} 个没解决的任务照样留着，正在做的会做完。` : ''}${scheduled ? `${scheduled} 个定时任务会暂停，恢复后要你手动继续。` : ''}`,
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
+      `频道会收进「已归档」，随时可以恢复。${open ? `它的 ${open} 个没解决的任务照样留着，正在做的会停下，恢复后可以继续。` : ''}${scheduled ? `${scheduled} 个定时任务在归档期间不会开始，恢复后照常开始。` : ''}${recurring ? `${recurring} 个周期任务会暂停，恢复后要你手动继续。` : ''}`,
     archived: (name: string) => `已归档「${name}」`,
     restored: (name: string) => `已恢复「${name}」`,
     deleted: (name: string) => `已删除「${name}」`,

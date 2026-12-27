@@ -398,11 +398,12 @@ export const vi: BotMessages = {
       'Video trong các dự án và kết quả đã lưu vào Space không bị ảnh hưởng. Nếu chỉ không muốn thấy kênh này nữa, hãy lưu trữ thay vì xóa.',
     archiveInstead: 'Lưu trữ thay vì xóa',
     archiveTitle: (name: string) => `Lưu trữ “${name}”?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'Kênh sẽ chuyển vào “Đã lưu trữ”, bạn có thể khôi phục bất cứ lúc nào.',
-        open === 0 ? '' : `${open} việc chưa giải quyết của kênh vẫn được giữ, phần đang làm sẽ được làm xong.`,
-        scheduled === 0 ? '' : `${scheduled} việc đã lên lịch sẽ tạm dừng; sau khi khôi phục, bạn cần tự tiếp tục.`,
+        open === 0 ? '' : `${open} việc chưa giải quyết của kênh vẫn được giữ; phần đang làm sẽ dừng lại, bạn có thể tiếp tục sau khi khôi phục.`,
+        scheduled === 0 ? '' : `${scheduled} việc đã lên lịch sẽ không bắt đầu khi kênh còn được lưu trữ; sau khi khôi phục, chúng bắt đầu như bình thường.`,
+        recurring === 0 ? '' : `${recurring} việc định kỳ sẽ tạm dừng; sau khi khôi phục, bạn cần tự tiếp tục.`,
       ]
         .filter(Boolean)
         .join(' '),

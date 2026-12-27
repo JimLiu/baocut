@@ -413,19 +413,24 @@ export const nl: BotMessages = {
       'Video’s in je projecten en resultaten die in Space zijn bewaard, blijven onaangetast. Wil je het alleen niet meer zien, archiveer het dan.',
     archiveInstead: 'Liever archiveren',
     archiveTitle: (name: string) => `‘${name}’ archiveren?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'Het kanaal gaat naar ‘Gearchiveerd’ en je kunt het altijd herstellen.',
         open === 0
           ? ''
           : open === 1
-            ? 'De open taak blijft staan en lopend werk wordt afgemaakt.'
-            : `De ${open} open taken blijven staan en lopend werk wordt afgemaakt.`,
+            ? 'De open taak blijft staan; lopend werk stopt en je kunt er na het herstellen mee verdergaan.'
+            : `De ${open} open taken blijven staan; lopend werk stopt en je kunt er na het herstellen mee verdergaan.`,
         scheduled === 0
           ? ''
           : scheduled === 1
-            ? '1 geplande taak wordt gepauzeerd; hervat hem zelf na het herstellen.'
-            : `${scheduled} geplande taken worden gepauzeerd; hervat ze zelf na het herstellen.`,
+            ? '1 geplande taak start niet zolang het kanaal gearchiveerd is; na het herstellen start hij gewoon.'
+            : `${scheduled} geplande taken starten niet zolang het kanaal gearchiveerd is; na het herstellen starten ze gewoon.`,
+        recurring === 0
+          ? ''
+          : recurring === 1
+            ? '1 terugkerende taak wordt gepauzeerd; hervat hem zelf na het herstellen.'
+            : `${recurring} terugkerende taken worden gepauzeerd; hervat ze zelf na het herstellen.`,
       ]
         .filter(Boolean)
         .join(' '),

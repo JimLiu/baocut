@@ -123,18 +123,19 @@ test('频道与分组的名字：必填、最多 40 字，前后空白不算', (
   assert.equal(B.nameError(` ${'x'.repeat(40)} `, '分组'), null);
 });
 
-test('归档与删除确认框里的数：建议不算；归档数没解决的与其中定时的，删除数进行中的智能体任务、全部任务与定时', () => {
+test('归档与删除确认框里的数：建议不算；归档数没解决的、其中定时的与周期任务，删除数进行中的智能体任务、全部任务与定时', () => {
   const items = [
     item('w', {status: 'active', active: {state: 'working'}}),
     item('r', {status: 'active', active: {state: 'needsReview'}}),
     item('u', {status: 'upNext', owner: 'user'}),
     item('s', {status: 'scheduled'}),
+    item('p', {status: 'scheduled', recurring: true}),
     item('d', {status: 'resolved', resolution: {kind: 'done', at: NOW}}),
     item('g', {status: 'suggested'}),
     item('x', {channelId: 'other', status: 'active', active: {state: 'working'}}),
   ];
-  assert.deepEqual(B.archiveImpact(items, 'c'), {open: 4, scheduled: 1});
-  assert.deepEqual(B.deleteImpact(items, 'c'), {working: 1, tasks: 5, scheduled: 1});
+  assert.deepEqual(B.archiveImpact(items, 'c'), {open: 4, scheduled: 1, recurring: 1});
+  assert.deepEqual(B.deleteImpact(items, 'c'), {working: 1, tasks: 6, scheduled: 2});
 });
 
 test('新建任务：默认我来做、进接下来；交给智能体并现在开始才直接开始', () => {

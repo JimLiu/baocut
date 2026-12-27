@@ -398,8 +398,8 @@ export const ja: BotMessages = {
     deleteNote: 'プロジェクト内の動画と Space に保存した成果物には影響しません。表示したくないだけなら、代わりにアーカイブしてください。',
     archiveInstead: '代わりにアーカイブ',
     archiveTitle: (name: string) => `「${name}」をアーカイブしますか？`,
-    archiveBody: (open: number, scheduled: number) =>
-      `チャンネルは「アーカイブ済み」に移り、いつでも元に戻せます。${open ? `未解決のタスク ${open} 件はそのまま残り、進行中の作業は最後まで続きます。` : ''}${scheduled ? `定期タスク ${scheduled} 件は一時停止します。元に戻したあと、自分で再開してください。` : ''}`,
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
+      `チャンネルは「アーカイブ済み」に移り、いつでも元に戻せます。${open ? `未解決のタスク ${open} 件はそのまま残ります。進行中の作業は停止し、元に戻したあとで続けられます。` : ''}${scheduled ? `予定のタスク ${scheduled} 件はアーカイブ中は始まらず、元に戻すと通常どおり始まります。` : ''}${recurring ? `定期タスク ${recurring} 件は一時停止します。元に戻したあと、自分で再開してください。` : ''}`,
     archived: (name: string) => `「${name}」をアーカイブしました`,
     restored: (name: string) => `「${name}」を元に戻しました`,
     deleted: (name: string) => `「${name}」を削除しました`,

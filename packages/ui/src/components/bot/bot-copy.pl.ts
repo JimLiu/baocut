@@ -26,17 +26,24 @@ const schedulesN = (n: number) =>
 
 const openTasksStay = (n: number) =>
   pluralForm('pl', n, {
-    one: `${n} otwarte zadanie zostaje, a rozpoczęta praca zostanie dokończona.`,
-    few: `${n} otwarte zadania zostają, a rozpoczęta praca zostanie dokończona.`,
-    many: `${n} otwartych zadań zostaje, a rozpoczęta praca zostanie dokończona.`,
-    other: `${n} otwartego zadania zostaje, a rozpoczęta praca zostanie dokończona.`,
+    one: `${n} otwarte zadanie zostaje; rozpoczęta praca zostanie zatrzymana i po przywróceniu można ją kontynuować.`,
+    few: `${n} otwarte zadania zostają; rozpoczęta praca zostanie zatrzymana i po przywróceniu można ją kontynuować.`,
+    many: `${n} otwartych zadań zostaje; rozpoczęta praca zostanie zatrzymana i po przywróceniu można ją kontynuować.`,
+    other: `${n} otwartego zadania zostaje; rozpoczęta praca zostanie zatrzymana i po przywróceniu można ją kontynuować.`,
   });
-const scheduledPause = (n: number) =>
+const scheduledWait = (n: number) =>
   pluralForm('pl', n, {
-    one: `${n} zaplanowane zadanie zostanie wstrzymane; po przywróceniu wznów je samodzielnie.`,
-    few: `${n} zaplanowane zadania zostaną wstrzymane; po przywróceniu wznów je samodzielnie.`,
-    many: `${n} zaplanowanych zadań zostanie wstrzymanych; po przywróceniu wznów je samodzielnie.`,
-    other: `${n} zaplanowanego zadania zostanie wstrzymane; po przywróceniu wznów je samodzielnie.`,
+    one: `${n} zaplanowane zadanie nie rozpocznie się, dopóki kanał jest w archiwum; po przywróceniu ruszy normalnie.`,
+    few: `${n} zaplanowane zadania nie rozpoczną się, dopóki kanał jest w archiwum; po przywróceniu ruszą normalnie.`,
+    many: `${n} zaplanowanych zadań nie rozpocznie się, dopóki kanał jest w archiwum; po przywróceniu ruszą normalnie.`,
+    other: `${n} zaplanowanego zadania nie rozpocznie się, dopóki kanał jest w archiwum; po przywróceniu ruszy normalnie.`,
+  });
+const recurringPause = (n: number) =>
+  pluralForm('pl', n, {
+    one: `${n} zadanie cykliczne zostanie wstrzymane; po przywróceniu wznów je samodzielnie.`,
+    few: `${n} zadania cykliczne zostaną wstrzymane; po przywróceniu wznów je samodzielnie.`,
+    many: `${n} zadań cyklicznych zostanie wstrzymanych; po przywróceniu wznów je samodzielnie.`,
+    other: `${n} zadania cyklicznego zostanie wstrzymane; po przywróceniu wznów je samodzielnie.`,
   });
 
 export const pl: BotMessages = {
@@ -442,11 +449,12 @@ export const pl: BotMessages = {
       'Nie dotyczy to wideo w Twoich projektach ani wyników zapisanych w Space. Jeśli po prostu nie chcesz go widzieć, zarchiwizuj go.',
     archiveInstead: 'Zamiast tego zarchiwizuj',
     archiveTitle: (name: string) => `Zarchiwizować „${name}”?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'Kanał trafi do „Zarchiwizowane” i możesz go przywrócić w każdej chwili.',
         open === 0 ? '' : openTasksStay(open),
-        scheduled === 0 ? '' : scheduledPause(scheduled),
+        scheduled === 0 ? '' : scheduledWait(scheduled),
+        recurring === 0 ? '' : recurringPause(recurring),
       ]
         .filter(Boolean)
         .join(' '),

@@ -407,19 +407,24 @@ export const ptBR: BotMessages = {
       'Os vídeos dos seus projetos e os resultados salvos no Space não são afetados. Se você só não quer mais vê-lo, arquive-o em vez disso.',
     archiveInstead: 'Arquivar em vez disso',
     archiveTitle: (name: string) => `Arquivar “${name}”?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'O canal vai para “Arquivados”, e você pode restaurá-lo quando quiser.',
         open === 0
           ? ''
           : open === 1
-            ? 'A tarefa aberta continua lá, e o trabalho em andamento termina.'
-            : `As ${open} tarefas abertas continuam lá, e o trabalho em andamento termina.`,
+            ? 'A tarefa aberta continua lá; o trabalho em andamento para, e você pode continuá-lo depois de restaurar.'
+            : `As ${open} tarefas abertas continuam lá; o trabalho em andamento para, e você pode continuá-lo depois de restaurar.`,
         scheduled === 0
           ? ''
           : scheduled === 1
-            ? '1 tarefa agendada fica pausada; retome-a você mesmo depois de restaurar.'
-            : `${scheduled} tarefas agendadas ficam pausadas; retome-as você mesmo depois de restaurar.`,
+            ? '1 tarefa agendada não começa enquanto o canal estiver arquivado; depois de restaurar, ela começa normalmente.'
+            : `${scheduled} tarefas agendadas não começam enquanto o canal estiver arquivado; depois de restaurar, elas começam normalmente.`,
+        recurring === 0
+          ? ''
+          : recurring === 1
+            ? '1 tarefa recorrente fica pausada; retome-a você mesmo depois de restaurar.'
+            : `${recurring} tarefas recorrentes ficam pausadas; retome-as você mesmo depois de restaurar.`,
       ]
         .filter(Boolean)
         .join(' '),

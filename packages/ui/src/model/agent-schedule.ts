@@ -161,6 +161,11 @@ export function schedulesOf(schedules: readonly Schedule[], conversationId: Id):
   return schedules.filter((s) => s.conversationId === conversationId).length;
 }
 
+/** 频道里还在跑的周期任务有几个（归档确认框）：归档时暂停的就是这些，用户已经暂停的与跑满的不算。 */
+export function activeChannelSchedules(schedules: readonly Schedule[], channelId: Id): number {
+  return schedules.filter((s) => s.target === 'work-item' && s.status === 'active' && s.workItem?.channelId === channelId).length;
+}
+
 /** 「立即运行一次」之后的提示；`pause` 写明原因。 */
 export function outcomeToast(
   outcome: ScheduleFireOutcome,

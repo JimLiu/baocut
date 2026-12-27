@@ -409,19 +409,24 @@ export const it: BotMessages = {
     deleteNote: 'I video nei tuoi progetti e i risultati salvati in Space non vengono toccati. Se vuoi solo non vederlo più, archivialo.',
     archiveInstead: 'Archivia invece',
     archiveTitle: (name: string) => `Archiviare «${name}»?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'Il canale passa in «Archiviati» e puoi ripristinarlo quando vuoi.',
         open === 0
           ? ''
           : open === 1
-            ? 'La sua attività aperta resta e il lavoro in corso viene completato.'
-            : `Le sue ${open} attività aperte restano e il lavoro in corso viene completato.`,
+            ? 'La sua attività aperta resta; il lavoro in corso si ferma e puoi riprenderlo dopo il ripristino.'
+            : `Le sue ${open} attività aperte restano; il lavoro in corso si ferma e puoi riprenderlo dopo il ripristino.`,
         scheduled === 0
           ? ''
           : scheduled === 1
-            ? '1 attività programmata viene messa in pausa; riprendila tu dopo il ripristino.'
-            : `${scheduled} attività programmate vengono messe in pausa; riprendile tu dopo il ripristino.`,
+            ? '1 attività programmata non parte finché il canale è archiviato; dopo il ripristino parte normalmente.'
+            : `${scheduled} attività programmate non partono finché il canale è archiviato; dopo il ripristino partono normalmente.`,
+        recurring === 0
+          ? ''
+          : recurring === 1
+            ? '1 attività ricorrente viene messa in pausa; riprendila tu dopo il ripristino.'
+            : `${recurring} attività ricorrenti vengono messe in pausa; riprendile tu dopo il ripristino.`,
       ]
         .filter(Boolean)
         .join(' '),

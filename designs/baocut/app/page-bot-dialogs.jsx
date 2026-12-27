@@ -256,14 +256,15 @@
     </R.DialogContainer>;
   }
 
-  /** 归档确认（需求 §2.3）：频道收进「已归档」，没解决的任务留着，定时任务暂停；进行中的线程照常跑完。恢复后定时任务不自动继续。 */
+  /** 归档确认（需求 §2.3）：频道收进「已归档」，没解决的任务留着，正在做的停下，定时任务先不开始，周期任务暂停。恢复后定时任务照常开始；停下的任务与周期任务要用户自己继续。 */
   function ArchiveDialog({channel, items}) {
     const app = useApp();
     const R = window.RSP;
-    const {open, scheduled} = B.archiveImpact(items, channel.id);
+    const {open, scheduled, recurring} = B.archiveImpact(items, channel.id);
     const body = ['频道会收进「已归档」，随时可以恢复。',
-      open ? `它的 ${open} 个没解决的任务照样留着，正在做的会做完。` : '',
-      scheduled ? `${scheduled} 个定时任务会暂停，恢复后要你手动继续。` : ''].join('');
+      open ? `它的 ${open} 个没解决的任务照样留着，正在做的会停下，恢复后可以继续。` : '',
+      scheduled ? `${scheduled} 个定时任务在归档期间不会开始，恢复后照常开始。` : '',
+      recurring ? `${recurring} 个周期任务会暂停，恢复后要你手动继续。` : ''].join('');
     const archive = close => { window.BOT_ACTIONS.setArchived(channel.id, true); close(); app.toast(`已归档「${channel.name}」`); };
     return <R.DialogContainer onDismiss={closeBotDialog}>
       <R.Dialog size="S" role="alertdialog">

@@ -59,7 +59,7 @@
     markRead: channelId => write(s => ({...s, channels: s.channels.map(c => (c.id === channelId && c.unread ? {...c, unread: false} : c))})),
     /** 频道菜单与对话框（page-bot-dialogs.jsx）：改名、说明、图标、分组、置顶、静音。 */
     updateChannel: (id, patch) => write(s => ({...s, channels: s.channels.map(c => (c.id === id ? {...c, ...patch} : c))})),
-    /** 归档与恢复（需求 §2.3）：演示里只改标记，定时任务的暂停不演示。 */
+    /** 归档与恢复（需求 §2.3）：演示里只改标记，任务停下、定时与周期任务的暂停不演示。 */
     setArchived: (id, archived) => write(s => ({...s, channels: s.channels.map(c => (c.id === id ? {...c, archived} : c))})),
     /** 删除频道：连同它的任务与时间线。 */
     deleteChannel: id => write(s => {

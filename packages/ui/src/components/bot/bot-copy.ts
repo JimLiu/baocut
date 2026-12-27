@@ -425,15 +425,24 @@ const en = {
     deleteNote: 'Videos in your projects and outputs saved to Space aren’t affected. If you just don’t want to see it, archive it instead.',
     archiveInstead: 'Archive instead',
     archiveTitle: (name: string) => `Archive “${name}”?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'The channel moves to Archived, and you can restore it any time.',
-        open === 0 ? '' : open === 1 ? 'Its 1 open task stays, and work in progress finishes.' : `Its ${open} open tasks stay, and work in progress finishes.`,
+        open === 0
+          ? ''
+          : open === 1
+            ? 'Its 1 open task stays. Work in progress stops, and you can continue it after restoring.'
+            : `Its ${open} open tasks stay. Work in progress stops, and you can continue it after restoring.`,
         scheduled === 0
           ? ''
           : scheduled === 1
-            ? '1 scheduled task pauses; resume it yourself after restoring.'
-            : `${scheduled} scheduled tasks pause; resume them yourself after restoring.`,
+            ? '1 scheduled task won’t start while the channel is archived; it starts as usual after restoring.'
+            : `${scheduled} scheduled tasks won’t start while the channel is archived; they start as usual after restoring.`,
+        recurring === 0
+          ? ''
+          : recurring === 1
+            ? '1 recurring task pauses; resume it yourself after restoring.'
+            : `${recurring} recurring tasks pause; resume them yourself after restoring.`,
       ]
         .filter(Boolean)
         .join(' '),

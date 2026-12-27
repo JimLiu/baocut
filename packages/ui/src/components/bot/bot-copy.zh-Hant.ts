@@ -397,8 +397,8 @@ export const zhHant: BotMessages = {
     deleteNote: '專案裡的影片和 Space 裡登記的產出不受影響。只是不想再看到它，可以改為封存。',
     archiveInstead: '改為封存',
     archiveTitle: (name: string) => `封存「${name}」？`,
-    archiveBody: (open: number, scheduled: number) =>
-      `頻道會收進「已封存」，隨時可以還原。${open ? `它的 ${open} 個沒解決的任務照樣留著，正在做的會做完。` : ''}${scheduled ? `${scheduled} 個定時任務會暫停，還原後要你手動繼續。` : ''}`,
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
+      `頻道會收進「已封存」，隨時可以還原。${open ? `它的 ${open} 個沒解決的任務照樣留著，正在做的會停下，還原後可以繼續。` : ''}${scheduled ? `${scheduled} 個定時任務在封存期間不會開始，還原後照常開始。` : ''}${recurring ? `${recurring} 個週期任務會暫停，還原後要你手動繼續。` : ''}`,
     archived: (name: string) => `已封存「${name}」`,
     restored: (name: string) => `已還原「${name}」`,
     deleted: (name: string) => `已刪除「${name}」`,

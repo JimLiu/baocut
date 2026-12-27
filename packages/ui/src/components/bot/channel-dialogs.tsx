@@ -24,10 +24,12 @@ import {
   ToggleButtonGroup,
 } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { activeChannelSchedules } from '../../model/agent-schedule.ts';
 import { channelLook, nameProblem } from '../../model/bot.ts';
 import { useBotLayout, type BotDialog } from '../../state/bot-layout-store.ts';
 import { useChannelGroup, useChannelSummary } from '../../state/channels-store.ts';
 import { useShell } from '../../state/shell-store.ts';
+import { useTasks } from '../../state/tasks-store.ts';
 import { ScheduleDialog } from '../agent-schedule/schedule-dialog.tsx';
 import { useBotCall } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
@@ -395,10 +397,14 @@ function IconDialog({ channel }: { channel: Channel }) {
   );
 }
 
-/** 归档确认（需求 §2.3）：频道收进「已归档」，没解决的任务留着，定时任务暂停；进行中的线程照常跑完。恢复后定时任务不自动继续。 */
+/**
+ * 归档确认（需求 §2.3）：频道收进「已归档」，没解决的任务留着，正在做的停下，定时任务先不开始，周期任务暂停。
+ * 恢复后定时任务照常开始；停下的任务与周期任务要用户自己继续。
+ */
 function ArchiveDialog({ summary }: { summary: ChannelSummary }) {
   const { channel, counts } = summary;
   const call = useBotCall();
+  const recurring = useTasks((s) => activeChannelSchedules(s.schedules, channel.id));
   const [busy, setBusy] = useState(false);
   const archive = async () => {
     setBusy(true);
@@ -415,7 +421,7 @@ function ArchiveDialog({ summary }: { summary: ChannelSummary }) {
           <>
             <Heading slot="title">{C.dialog.archiveTitle(channel.name)}</Heading>
             <Content>
-              <p className={body}>{C.dialog.archiveBody(counts.open, counts.scheduled)}</p>
+              <p className={body}>{C.dialog.archiveBody(counts.open, counts.scheduled, recurring)}</p>
             </Content>
             <ButtonGroup>
               <Button variant="secondary" onPress={dismiss}>

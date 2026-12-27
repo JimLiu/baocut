@@ -398,11 +398,12 @@ export const ko: BotMessages = {
     deleteNote: '프로젝트의 동영상과 Space에 저장한 결과물은 영향을 받지 않습니다. 보이지 않게만 하려면 대신 보관하세요.',
     archiveInstead: '대신 보관',
     archiveTitle: (name: string) => `“${name}” 채널을 보관할까요?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         '채널이 “보관됨”으로 이동하며, 언제든 복원할 수 있습니다.',
-        open === 0 ? '' : `해결되지 않은 작업 ${open}개는 그대로 남고, 진행 중인 일은 끝까지 마칩니다.`,
-        scheduled === 0 ? '' : `예약된 작업 ${scheduled}개는 일시 중지됩니다. 복원한 뒤 직접 다시 시작하세요.`,
+        open === 0 ? '' : `해결되지 않은 작업 ${open}개는 그대로 남습니다. 진행 중인 일은 멈추며, 복원한 뒤 이어서 할 수 있습니다.`,
+        scheduled === 0 ? '' : `예약된 작업 ${scheduled}개는 보관 중에는 시작되지 않고, 복원하면 평소대로 시작됩니다.`,
+        recurring === 0 ? '' : `반복 작업 ${recurring}개는 일시 중지됩니다. 복원한 뒤 직접 다시 시작하세요.`,
       ]
         .filter(Boolean)
         .join(' '),

@@ -410,19 +410,24 @@ export const es: BotMessages = {
       'Los vídeos de tus proyectos y los resultados guardados en Space no se ven afectados. Si solo quieres dejar de verlo, archívalo.',
     archiveInstead: 'Archivar en su lugar',
     archiveTitle: (name: string) => `¿Archivar «${name}»?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'El canal pasa a «Archivados» y puedes restaurarlo cuando quieras.',
         open === 0
           ? ''
           : open === 1
-            ? 'Su tarea abierta se mantiene y el trabajo en curso termina.'
-            : `Sus ${open} tareas abiertas se mantienen y el trabajo en curso termina.`,
+            ? 'Su tarea abierta se mantiene; el trabajo en curso se detiene y puedes continuarlo después de restaurar.'
+            : `Sus ${open} tareas abiertas se mantienen; el trabajo en curso se detiene y puedes continuarlo después de restaurar.`,
         scheduled === 0
           ? ''
           : scheduled === 1
-            ? '1 tarea programada se pausa; reanúdala tú después de restaurar.'
-            : `${scheduled} tareas programadas se pausan; reanúdalas tú después de restaurar.`,
+            ? '1 tarea programada no empezará mientras el canal esté archivado; después de restaurar, empieza con normalidad.'
+            : `${scheduled} tareas programadas no empezarán mientras el canal esté archivado; después de restaurar, empiezan con normalidad.`,
+        recurring === 0
+          ? ''
+          : recurring === 1
+            ? '1 tarea periódica se pausa; reanúdala tú después de restaurar.'
+            : `${recurring} tareas periódicas se pausan; reanúdalas tú después de restaurar.`,
       ]
         .filter(Boolean)
         .join(' '),

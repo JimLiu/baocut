@@ -400,11 +400,12 @@ export const tr: BotMessages = {
       'Projelerinizdeki videolar ve Space’e kaydedilen çıktılar etkilenmez. Yalnızca görmek istemiyorsanız bunun yerine arşivleyin.',
     archiveInstead: 'Bunun yerine arşivle',
     archiveTitle: (name: string) => `“${name}” arşivlensin mi?`,
-    archiveBody: (open: number, scheduled: number) =>
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
       [
         'Kanal “Arşivlenenler” bölümüne taşınır ve istediğiniz zaman geri yükleyebilirsiniz.',
-        open === 0 ? '' : `Kanalın ${open} açık görevi yerinde kalır ve süren işler tamamlanır.`,
-        scheduled === 0 ? '' : `${scheduled} zamanlanmış görev duraklatılır; geri yükledikten sonra kendiniz sürdürün.`,
+        open === 0 ? '' : `Kanalın ${open} açık görevi yerinde kalır; süren işler durur ve geri yükledikten sonra devam ettirilebilir.`,
+        scheduled === 0 ? '' : `${scheduled} zamanlanmış görev, kanal arşivdeyken başlamaz; geri yükledikten sonra normal şekilde başlar.`,
+        recurring === 0 ? '' : `${recurring} yinelenen görev duraklatılır; geri yükledikten sonra kendiniz sürdürün.`,
       ]
         .filter(Boolean)
         .join(' '),

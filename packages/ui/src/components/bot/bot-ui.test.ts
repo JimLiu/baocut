@@ -28,6 +28,7 @@ import { DialogContainer, ToastQueue } from '@react-spectrum/s2';
 import { useTimeline } from '../../state/timeline-store.ts';
 import { BotSettings } from '../settings/bot-settings.tsx';
 import { useChannels } from '../../state/channels-store.ts';
+import { useTasks } from '../../state/tasks-store.ts';
 import { DEFAULT_BOT_SETTINGS, type JobRecord, type SpaceEntry, type WorkItem } from '@baocut/protocol';
 import { ProposalCard, SuggestionButtons } from './timeline/proposal-card.tsx';
 import { useBotCall, useScopedState } from './bot-actions.ts';
@@ -243,14 +244,29 @@ describe('频道的对话框（需求 §11.2、§2.3）', () => {
     expect(calls('channelGroups.create')).toEqual([{ name: '素材', channelIds: ['c1'] }]);
   });
 
-  it('归档确认写明没解决的任务与定时任务怎么办，确认后交 channels.archive', async () => {
+  it('归档确认写明没解决的任务、定时任务与周期任务怎么办，确认后交 channels.archive', async () => {
     handlers['channels.archive'] = () => ({ channel: {} });
+    const recurring = (id: string, channelId: string, status = 'active') => ({ id, target: 'work-item', status, workItem: { channelId } });
+    useTasks.setState({
+      schedules: [recurring('s1', 'c1'), recurring('s2', 'c1'), recurring('s3', 'c1', 'paused'), recurring('s4', 'c2')] as never,
+    });
+    try {
+      await open({ kind: 'archive', channelId: 'c1' });
+      const text = document.body.textContent ?? '';
+      expect(text).toContain('2 个没解决的任务照样留着，正在做的会停下，恢复后可以继续');
+      expect(text).toContain('1 个定时任务在归档期间不会开始，恢复后照常开始');
+      // 只数这个频道里还在跑的：已经暂停的与别的频道的不算。
+      expect(text).toContain('2 个周期任务会暂停，恢复后要你手动继续');
+      await press('归档');
+      expect(calls('channels.archive')).toEqual([{ id: 'c1' }]);
+    } finally {
+      useTasks.setState({ schedules: [] });
+    }
+  });
+
+  it('频道里没有周期任务时，归档确认不提周期任务', async () => {
     await open({ kind: 'archive', channelId: 'c1' });
-    const text = document.body.textContent ?? '';
-    expect(text).toContain('2 个没解决的任务');
-    expect(text).toContain('1 个定时任务会暂停');
-    await press('归档');
-    expect(calls('channels.archive')).toEqual([{ id: 'c1' }]);
+    expect(document.body.textContent).not.toContain('周期任务');
   });
 
   it('删除确认里可以改为归档', async () => {
