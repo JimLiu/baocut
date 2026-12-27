@@ -5,6 +5,8 @@
  * packages/server/src/server/agent/providers/codex-app-server-agent.ts（`isDefinitiveCodexSteerRejection`、
  * `steerActiveTurn`），Apache-2.0，Copyright (c) 2025-present Mohamed Boudra；modified：
  * 改成 BaoCut 的 `'accepted' | 'unavailable'` 返回值，并按 BaoCut 自己记的活动回合先判一次。后台命令见 codex-background.ts。
+ * 消息被用户自己的 hook 拦下时回合算失败（`#onPromptHook`）移植自同一文件的 `handleHookCompletedNotification` 与
+ * `turnPromptOutcome`（paseo abdaf83f3、fe2977bf3）。
  */
 import { spawn } from 'node:child_process';
 import {
@@ -40,6 +42,7 @@ import type {
   ApprovalsReviewer,
   AskForApproval,
   CodexApprovalDecision,
+  CodexHookRun,
   CodexMcpServer,
   CodexThreadItem,
   CodexTurn,
@@ -213,6 +216,11 @@ export class CodexSession implements AgentSession {
   #activeTurnId: string | null = null;
   #lastCompletedTurnId: string | null = null;
   readonly #turnFailures = new Map<string, TurnFailure>();
+  /**
+   * 正在跑的回合收下用户的消息没有：`accepted` 是已经干过活；`rejection` 是还没干活就被用户配置的 UserPromptSubmit hook 拦下了，
+   * 带着 hook 给的理由（没给时为 null）。
+   */
+  #prompt: 'pending' | 'accepted' | { rejection: string | null } = 'pending';
   /**
    * 同一次压缩 Codex 可能从两个通道各报一次（`thread/compacted` 通知与完成的 `contextCompaction` 条目），也可能只报一个：
    * 先到的报出去，另一个通道随后到的抵掉。每个回合开始时清零。
@@ -517,6 +525,7 @@ export class CodexSession implements AgentSession {
       case 'turn/started': {
         const turnId = (p.turn as CodexTurn).id;
         this.#activeTurnId = turnId;
+        this.#prompt = 'pending';
         this.#unpairedCompactions.notice = this.#unpairedCompactions.item = 0;
         this.#emit({ type: 'turn.started', turnId });
         return;
@@ -528,9 +537,18 @@ export class CodexSession implements AgentSession {
         this.#background.turnSettled(turn.id);
         const stashed = this.#turnFailures.get(turn.id) ?? null;
         this.#turnFailures.delete(turn.id);
-        const outcome = turn.status === 'interrupted' ? 'interrupted' : turn.status === 'failed' ? 'failed' : 'completed';
+        // 消息被 hook 拦下，一点活没干就「完成」了：算失败，说明理由。
+        const rejected = turn.status === 'completed' && typeof this.#prompt === 'object' ? this.#prompt : null;
+        this.#prompt = 'pending';
+        const outcome = rejected ? 'failed' : turn.status === 'interrupted' ? 'interrupted' : turn.status === 'failed' ? 'failed' : 'completed';
         // 失败的回合：优先用回合自己带的错误，没有时用之前那条不再重试的错误通知。
-        const failure = outcome === 'failed' ? (turn.error ? turnFailure(turn.error) : stashed) : null;
+        const failure: TurnFailure | null = rejected
+          ? { message: DriversCodex.promptRejected({ reason: rejected.rejection ?? '' }), code: null }
+          : outcome === 'failed'
+            ? turn.error
+              ? turnFailure(turn.error)
+              : stashed
+            : null;
         if (outcome !== 'failed' && stashed) {
           // 报过错却没失败（按协议不该发生）：别把那条错误吞掉。
           this.#emit({
@@ -557,6 +575,8 @@ export class CodexSession implements AgentSession {
       case 'item/started':
       case 'item/completed': {
         const item = p.item as CodexThreadItem;
+        // 压缩上下文与 hook 自己加的说明不算收下了消息。
+        if (turnId === this.#activeTurnId && item.type !== 'contextCompaction' && item.type !== 'hookPrompt') this.#prompt = 'accepted';
         if (item.type === 'fileChange') {
           const changes = (item as { changes?: Array<{ path: string }> }).changes ?? [];
           this.#fileChanges.set(
@@ -568,11 +588,14 @@ export class CodexSession implements AgentSession {
         this.#emit({
           type: method === 'item/started' ? 'item.started' : 'item.completed',
           turnId,
-          item: mapCodexItem(item),
+          item: mapCodexItem(item, method === 'item/started'),
         });
         if (method === 'item/completed' && item.type === 'contextCompaction') this.#onCompacted('item', turnId);
         return;
       }
+      case 'hook/completed':
+        this.#onPromptHook(turnId, (p.run ?? {}) as Partial<CodexHookRun>);
+        return;
       case 'thread/compacted':
         this.#onCompacted('notice', turnId);
         return;
@@ -626,6 +649,24 @@ export class CodexSession implements AgentSession {
       default:
         this.#log.debug('Ignoring codex notification', { method });
     }
+  }
+
+  /**
+   * 用户在 Codex 里配置的 UserPromptSubmit hook 拦下了一条消息。起这一轮的那条被拦下时 Codex 照样报回合「完成」，不记下来用户只会
+   * 看到一轮什么也没有的回合；已经干过活的回合里（插的话被拦下）只提醒一句，不影响回合的结果。
+   */
+  #onPromptHook(turnId: string, run: Partial<CodexHookRun>): void {
+    if (run.eventName !== 'userPromptSubmit' || (run.status !== 'blocked' && run.status !== 'stopped')) return;
+    if (!turnId || turnId !== this.#activeTurnId) return;
+    const reason = (run.entries ?? [])
+      .filter((entry) => entry.kind === 'feedback' || entry.kind === 'stop' || entry.kind === 'error')
+      .map((entry) => entry.text.trim())
+      .filter(Boolean)
+      .join('\n\n');
+    if (this.#prompt === 'accepted') {
+      const warning = DriversCodex.promptRejected({ reason });
+      this.#emit({ type: 'session.warning', message: String(warning), ...refField('messageRef', warning) });
+    } else if (this.#prompt === 'pending' || !this.#prompt.rejection) this.#prompt = { rejection: reason || null };
   }
 
   #onCompacted(channel: 'notice' | 'item', turnId: string): void {

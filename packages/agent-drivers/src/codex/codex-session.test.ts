@@ -358,4 +358,132 @@ describe('CodexSession（假 codex）', () => {
       { type: 'todo.updated', turnId, items: [] },
     ]);
   });
+
+  describe('用户配置的 UserPromptSubmit hook', () => {
+    const settings = { accessMode: 'ask' as const, model: null, effort: null };
+    const hook = (status: string, entries: Array<{ kind: string; text: string }> = [], eventName = 'userPromptSubmit') => ({
+      method: 'hook/completed',
+      params: { run: { id: 'h1', eventName, status, entries } },
+    });
+
+    it('拦下起这一轮的消息：Codex 报「完成」，这边算失败并带上它给的理由', async () => {
+      const { session, completed } = await start({
+        turn: { notifications: [hook('blocked', [{ kind: 'warning', text: '不算' }, { kind: 'feedback', text: ' No secrets, please. ' }])], reply: '' },
+      });
+      const done = await completed((await session.startTurn({ text: 'hi' }, settings)).turnId);
+      expect(done).toMatchObject({ outcome: 'failed', errorCode: null, errorRef: { params: { reason: 'No secrets, please.' } } });
+      expect(done.error).toMatch(/UserPromptSubmit[^]*\nNo secrets, please\.$/);
+    });
+
+    it('没给理由也说是 hook 拦的；放行的、别的 hook 不算', async () => {
+      const blocked = await start({ turn: { notifications: [hook('stopped')], reply: '' } });
+      const done = await blocked.completed((await blocked.session.startTurn({ text: 'hi' }, settings)).turnId);
+      expect(done.outcome).toBe('failed');
+      expect(done.error).toMatch(/UserPromptSubmit[^\n]*$/);
+
+      const fine = await start({ turn: { notifications: [hook('completed'), hook('blocked', [], 'preToolUse')], reply: '' } });
+      expect(await fine.completed((await fine.session.startTurn({ text: 'hi' }, settings)).turnId)).toMatchObject({ outcome: 'completed', error: null });
+    });
+
+    it('已经在干活的回合里插的话被拦下：提醒一句，回合照常完成', async () => {
+      const { session, events, completed } = await start({
+        turn: {
+          notifications: [
+            { method: 'item/completed', params: { item: { type: 'agentMessage', id: 'm0', text: 'On it.' } } },
+            hook('blocked', [{ kind: 'feedback', text: 'Not now.' }]),
+          ],
+        },
+      });
+      expect(await completed((await session.startTurn({ text: 'hi' }, settings)).turnId)).toMatchObject({ outcome: 'completed', error: null });
+      expect(events.filter((e) => e.type === 'session.warning').map((e) => e.message)).toEqual([expect.stringContaining('Not now.')]);
+    });
+  });
+
+  describe('后台命令', () => {
+    const settings = { accessMode: 'ask', model: null, effort: null } as const;
+    /** 要审批的命令开始时还没有进程号，同真实的 codex。 */
+    const started = (itemId: string, patch: Record<string, unknown> = {}) => ({
+      method: 'item/started',
+      params: {
+        item: { type: 'commandExecution', id: itemId, command: 'x', cwd: '/', processId: null, source: 'unifiedExecStartup', status: 'inProgress', ...patch },
+      },
+    });
+    const DEV = { itemId: 'cmd_dev', processId: '101', command: "/bin/zsh -lc 'npm run dev'" };
+    const LOG = { itemId: 'cmd_log', processId: '102', command: 'tail -f log' };
+    const work = (id: string, command: string) => ({ id, kind: 'shell', description: null, command, canStop: true });
+    const lists = (events: AgentEvent[]) => events.flatMap((e) => (e.type === 'background.updated' ? [e.items] : []));
+
+    it('回合结束后还开着的终端报成后台命令（去掉外层 shell）；还有它们时 canRelease 为 false', async () => {
+      const { session, events, completed } = await start({ terminals: [DEV, LOG], turn: { notifications: [started('cmd_dev'), started('cmd_log')] } });
+      const { turnId } = await session.startTurn({ text: 'go' }, settings);
+      await completed(turnId);
+      await until(() => lists(events).length > 0);
+      expect(lists(events)).toEqual([[work('101', 'npm run dev'), work('102', 'tail -f log')]]);
+      expect(await session.canRelease!()).toBe(false);
+      expect(fake.requests('initialize')).toMatchObject([{ params: { capabilities: { experimentalApi: true } } }]);
+    });
+
+    it('没起过命令的会话不问；旧版本没有这个方法时当没有后台命令，之后不再问', async () => {
+      const quiet = await start({ terminals: [] });
+      await quiet.completed((await quiet.session.startTurn({ text: 'go' }, settings)).turnId);
+      expect(await quiet.session.canRelease!()).toBe(true);
+      expect(fake.requests('thread/backgroundTerminals/list')).toEqual([]);
+
+      const old = await start({ terminals: undefined, turn: { notifications: [started('cmd_dev')] } });
+      for (let i = 0; i < 2; i++) await old.completed((await old.session.startTurn({ text: 'go' }, settings)).turnId);
+      expect(await old.session.canRelease!()).toBe(true);
+      expect(fake.requests('thread/backgroundTerminals/list')).toHaveLength(1);
+      expect(lists(old.events)).toEqual([]);
+    });
+
+    it('正在跑的回合自己的命令不算；停止等它从清单里消失才算，停完可以回收', async () => {
+      const { session, events } = await start({ terminals: [DEV, LOG], turn: { status: 'hang', notifications: [started('cmd_log')] } });
+      await session.startTurn({ text: 'go' }, settings);
+      await until(() => events.some((e) => e.type === 'item.started'));
+      expect(await session.canRelease!()).toBe(false);
+      expect(lists(events)).toEqual([[work('101', 'npm run dev')]]);
+
+      expect(await session.stopBackground!('102')).toBe('not-running');
+      expect(await session.stopBackground!('101')).toBe('stopped');
+      expect(lists(events).at(-1)).toEqual([]);
+      expect(fake.requests('thread/backgroundTerminals/terminate').map((r) => r.params)).toEqual([{ threadId: 'thr_fake', processId: '101' }]);
+      expect(await session.canRelease!()).toBe(true);
+    });
+
+    it('打断：逐个停掉这个回合起的、还没退出的命令，更早留下的与只是往里写输入的不动；停完才开下一轮', async () => {
+      const { session, events, completed } = await start({
+        terminals: [DEV, LOG],
+        turn: {
+          status: 'hang',
+          notifications: [
+            started('cmd_log'),
+            started('cmd_done'),
+            started('cmd_write', { source: 'unifiedExecInteraction' }),
+          ],
+        },
+      });
+      const { turnId } = await session.startTurn({ text: 'go' }, settings);
+      await until(() => events.filter((e) => e.type === 'item.started').length === 3);
+      expect(await session.interrupt(turnId)).toEqual({ status: 'requested' });
+      await session.startTurn({ text: 'next' }, settings);
+      const order = fake.log().flatMap((e) => (e.kind === 'in' && /terminate|turn\/(start|interrupt)/.test(e.msg?.method ?? '') ? [[e.msg!.method, (e.msg!.params as { processId?: string }).processId]] : []));
+      expect(order).toEqual([
+        ['turn/start', undefined],
+        ['turn/interrupt', undefined],
+        ['thread/backgroundTerminals/terminate', '102'],
+        ['turn/start', undefined],
+      ]);
+      expect((await completed(turnId)).outcome).toBe('interrupted');
+      await until(() => lists(events).length > 0);
+      expect(lists(events)).toEqual([[work('101', 'npm run dev')]]);
+    });
+
+    it('关闭会话时清空清单', async () => {
+      const { session, events, completed } = await start({ terminals: [DEV], turn: { notifications: [started('cmd_dev')] } });
+      await completed((await session.startTurn({ text: 'go' }, settings)).turnId);
+      await until(() => lists(events).length > 0);
+      await session.close();
+      expect(lists(events).at(-1)).toEqual([]);
+    });
+  });
 });

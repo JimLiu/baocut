@@ -20,4 +20,5 @@ export const nl: DriversCodexMessages = {
   connectionClosed: "De verbinding met codex app-server is gesloten",
   requestTimeout: (p: { method: string }) => `codex app-server-verzoek verlopen: ${p.method}`,
   appServerGone: "codex app-server is afgesloten",
+  promptRejected: (p) => `Een UserPromptSubmit-hook in je Codex-configuratie heeft dit bericht geblokkeerd.${p.reason ? `\n${p.reason}` : ''}`,
 };

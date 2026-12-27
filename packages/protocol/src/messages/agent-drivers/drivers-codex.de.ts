@@ -20,4 +20,5 @@ export const de: DriversCodexMessages = {
   connectionClosed: "Die Verbindung zu codex app-server ist geschlossen",
   requestTimeout: (p: { method: string }) => `Zeitüberschreitung bei codex app-server-Anfrage: ${p.method}`,
   appServerGone: "codex app-server wurde beendet",
+  promptRejected: (p) => `Ein UserPromptSubmit-Hook in deiner Codex-Konfiguration hat diese Nachricht blockiert.${p.reason ? `\n${p.reason}` : ''}`,
 };

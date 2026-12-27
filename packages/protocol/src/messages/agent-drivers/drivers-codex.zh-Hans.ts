@@ -16,4 +16,5 @@ export const zhHans: DriversCodexMessages = {
   connectionClosed: 'codex app-server 连接已关闭',
   requestTimeout: (p) => `codex app-server 请求超时：${p.method}`,
   appServerGone: 'codex app-server 已退出',
+  promptRejected: (p) => `你在 Codex 里配置的 UserPromptSubmit hook 拦下了这条消息。${p.reason ? `\n${p.reason}` : ''}`,
 };

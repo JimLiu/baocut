@@ -230,9 +230,20 @@ export type CodexThreadItem =
       status: 'inProgress' | 'completed' | 'failed';
       durationMs: number | null;
     }
-  | { type: 'webSearch'; id: string; query: string }
+  /** `results`：新版本带回的搜索结果（`{ url, title? }`），旧版本没有。 */
+  | { type: 'webSearch'; id: string; query: string; results?: unknown[] | null }
+  /** 智能体自己等一会儿（`clock.sleep`）：没有状态字段，`item/completed` 到了才算等完。 */
+  | { type: 'sleep'; id: string; durationMs: number }
   | { type: 'imageGeneration'; id: string; status: string; savedPath?: string | null }
   | { type: string; id: string };
+
+/** `hook/completed` 的 `run`：用户在 Codex 里配置的 hook 跑完一次。 */
+export interface CodexHookRun {
+  eventName: string;
+  /** `blocked` / `stopped`：hook 拦下了这件事。 */
+  status: string;
+  entries: Array<{ kind: string; text: string }>;
+}
 
 export interface CommandApprovalParams {
   threadId: string;

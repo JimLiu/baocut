@@ -57,6 +57,37 @@ describe('mapCodexItem', () => {
   });
 });
 
+describe('mapCodexItem：自己不带状态的条目', () => {
+  it('网页搜索：结果写成标题与网址，去重；不是网页地址的不要；没给结果时为 null', () => {
+    const search = (results: unknown) => mapCodexItem({ type: 'webSearch', id: 'w1', query: 'srt', results } as never);
+    expect(
+      search([
+        { type: 'text_result', url: 'https://a.example/x', title: ' SRT \n format ' },
+        { url: 'https://a.example/x', title: 'Again' },
+        { url: 'https://b.example/' },
+        { url: 'javascript:alert(1)', title: 'No' },
+        null,
+      ]),
+    ).toMatchObject({ output: 'SRT format\nhttps://a.example/x\n\nhttps://b.example/', status: 'completed' });
+    expect(search(null)).toMatchObject({ output: null });
+    expect(mapCodexItem({ type: 'webSearch', id: 'w1', query: '' }, true)).toMatchObject({ output: null, status: 'running' });
+  });
+
+  it('智能体自己等一会儿：一步工具，标题写等多久；完成的通知到了才算等完', () => {
+    const sleep = (durationMs: unknown, inFlight = false) => mapCodexItem({ type: 'sleep', id: 's1', durationMs } as never, inFlight);
+    expect(sleep(303_000, true)).toMatchObject({ kind: 'tool-call', tool: 'other', title: 'sleep 5m 3s', status: 'running' });
+    expect(sleep(303_000)).toMatchObject({ status: 'completed' });
+    expect([500, 45_000, 60_000, 7_800_000, 7_200_000, undefined].map((ms) => (sleep(ms) as { title: string }).title)).toEqual([
+      'sleep <1s',
+      'sleep 45s',
+      'sleep 1m',
+      'sleep 2h 10m',
+      'sleep 2h',
+      'sleep',
+    ]);
+  });
+});
+
 describe('mapCodexItem：内置浏览器工具', () => {
   it('完成时从 result.content 补上 barrier 与开出来的标签；别的服务器、出错时不补', () => {
     const text = JSON.stringify({ tab: 'web_7', url: 'https://example.com/login', title: 'Sign in', barrier: 'login', snapshot: { text: 'x'.repeat(40_000) } });

@@ -16,4 +16,5 @@ export const zhHant: DriversCodexMessages = {
   connectionClosed: 'codex app-server 連線已關閉',
   requestTimeout: (p) => `codex app-server 請求逾時：${p.method}`,
   appServerGone: 'codex app-server 已結束',
+  promptRejected: (p) => `你在 Codex 裡設定的 UserPromptSubmit hook 攔下了這則訊息。${p.reason ? `\n${p.reason}` : ''}`,
 };
