@@ -12,15 +12,17 @@
    以及打开视频时左侧该放哪条会话（§4.5）。 */
 (function () {
   /* ---------- 会话状态（§3.1） ----------
-     五种，永远带字：颜色只是第二信号（§2.6）。顺序就是「要你处理」的急迫度，汇总按它排。 */
+     六种，永远带字：颜色只是第二信号（§2.6）。顺序就是「要你处理」的急迫度，汇总按它排。 */
   const STATUS = {
     waiting: {k: 'waiting', label: '等待批准', tone: 'notice'},
     failed:  {k: 'failed',  label: '失败',     tone: 'negative'},
     running: {k: 'running', label: '进行中',   tone: 'informative'},
     review:  {k: 'review',  label: '有待审阅结果', tone: 'accent'},
     unread:  {k: 'unread',  label: '已完成未读', tone: 'positive'},
+    /* 智能体没有在跑，它放在后台的命令还在跑（`backgroundWork`，§3.2.3）：不用你处理，排最后 */
+    background: {k: 'background', label: '后台命令在跑', tone: 'neutral'},
   };
-  const ORDER = ['waiting', 'failed', 'running', 'review', 'unread'];
+  const ORDER = ['waiting', 'failed', 'running', 'review', 'unread', 'background'];
 
   /** 最后一条不是用户说的话、且带 error —— 这一轮失败了（失败不另存字段）。 */
   function lastFailed(sess) {
@@ -41,6 +43,7 @@
     if (lastFailed(sess)) return 'failed';
     if (sess.review) return 'review';
     if (sess.unread) return 'unread';
+    if (sess.backgroundWork && sess.backgroundWork.length) return 'background';
     return null;
   }
   const statusInfo = (k) => (k ? STATUS[k] || null : null);
@@ -127,7 +130,7 @@
   }
 
   /** 「按状态分组」的段名（§3.1）：等批准与等回答合成一段「等你处理」。 */
-  const STATUS_GROUP_LABEL = {waiting: '等你处理', failed: '失败', running: '进行中', review: '有待审阅结果', unread: '已完成未读'};
+  const STATUS_GROUP_LABEL = {waiting: '等你处理', failed: '失败', running: '进行中', review: '有待审阅结果', unread: '已完成未读', background: '后台命令在跑'};
 
   /**
    * Sidebar organization is a projection: changing it never changes ownership.
@@ -151,7 +154,7 @@
 
   /** 通知：需要你处理的会话（等待批准 / 失败 / 有待审阅 / 已完成未读），按急迫度、再按最近活动。 */
   function attention(sessions) {
-    const need = (sessions || []).filter((s) => !s.archived).map((s) => ({s, k: sessionStatus(s)})).filter((x) => x.k && x.k !== 'running');
+    const need = (sessions || []).filter((s) => !s.archived).map((s) => ({s, k: sessionStatus(s)})).filter((x) => x.k && x.k !== 'running' && x.k !== 'background');
     return need.map((x, i) => ({x, i}))
       .sort((a, b) => (ORDER.indexOf(a.x.k) - ORDER.indexOf(b.x.k)) || ((a.x.s.ago || 0) - (b.x.s.ago || 0)) || (a.i - b.i))
       .map((y) => ({sess: y.x.s, status: STATUS[y.x.k]}));

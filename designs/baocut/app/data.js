@@ -2516,6 +2516,11 @@
       /* 一轮里做两份作品：两张卡挂在同一条回复上。发布计划在原型里第一次打开会失败（BC_DATA.artifactDemo.failOnce），演示「打不开」与「重试」。 */
       {id: 's26', title: '给这门课做一个落地页和发布计划', project: null, dir: 'd5', harness: 'claude', model: 'sonnet', effort: 'mid',
        status: 'done', ago: 30,
+       /* 智能体放在后台、还在跑的命令（product-design §3.2.3「后台命令」）：回合结束了照样留着；`ago` 是已跑秒数 */
+       backgroundWork: [
+         {id: 'bg1', kind: 'shell', description: '落地页的本地预览', command: 'npm run dev -- --port 4173', canStop: true, ago: 1732},
+         {id: 'bg2', kind: 'monitor', description: '有构建错误就叫我', command: 'tail -f build.log | grep --line-buffered error', canStop: false, ago: 1690},
+       ],
        messages: [
          {id: 'm1', role: 'user', text: '/artifacts 给「确定性渲染」这门课做一个落地页设计稿，再把发布计划整理成一份文档。', ...turnDone(30, 120)},
          {id: 'm2', role: 'tool', kind: 'read', summary: 'artifacts', cmd: '读取 skill artifacts · SKILL.md', status: 'done', took: '0.1s'},
