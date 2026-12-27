@@ -8,6 +8,7 @@ import {
   captureShortcutsWanted,
   clearOf,
   clock,
+  closeStep,
   currentRecording,
   DEFAULT_HOST_SETTINGS,
   defaultPrompterBox,
@@ -220,6 +221,19 @@ describe('quitting, sleeping and restarting', () => {
     expect(sleepStep('preparing')).toBe('discard');
     expect(sleepStep('paused')).toBeNull();
     expect(sleepStep('stopping')).toBeNull();
+  });
+});
+
+describe('closing a recording window with Cmd+W', () => {
+  it('does what the close button on that window does', () => {
+    expect(closeStep('launcher')).toBe('cancel-session');
+    expect(closeStep('picker')).toBe('cancel-session');
+    expect(closeStep('camera')).toBe('camera-off');
+    expect(closeStep('prompter')).toBe('prompter-away');
+  });
+
+  it('leaves the control bar up, the only place to stop from', () => {
+    expect(closeStep('bar')).toBeNull();
   });
 });
 

@@ -17,6 +17,7 @@ import {
   captureShortcutsWanted,
   clearOf,
   clock,
+  closeStep,
   currentRecording,
   DEFAULT_HOST_SETTINGS,
   defaultPrompterBox,
@@ -92,6 +93,8 @@ export interface RecordingServiceOptions {
 export interface RecordingService {
   /** 这个窗口是不是录制的小窗（`showWindow` 之类找应用窗口时跳过它）。 */
   isSurfaceWindow(win: BrowserWindow): boolean;
+  /** 应用窗口都关掉、留在后台时：启动器与覆盖层一起收掉。正在录的那次不动，它的小窗都留着。 */
+  cancelSession(): void;
   /**
    * 按下退出那一刻正在进行的那次（问退出之前记下，交回 `stopForQuit`）。
    */
@@ -427,11 +430,12 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
   const destroy = (win: BrowserWindow | null) => {
     if (win && !win.isDestroyed()) win.destroy();
   };
-  /** 用户要关这扇小窗。控制条没有关闭按钮，不理：录制中不能没有停止的地方。 */
+  /** 用户要关这扇小窗。 */
   const closeAsked = (kind: RecordingSurfaceKind) => {
-    if (kind === 'launcher' || kind === 'picker') endSession('cancelled');
-    else if (kind === 'camera') closeCamera();
-    else if (kind === 'prompter') openPrompter(false);
+    const step = closeStep(kind);
+    if (step === 'cancel-session') endSession('cancelled');
+    else if (step === 'camera-off') closeCamera();
+    else if (step === 'prompter-away') openPrompter(false);
   };
   /** 先藏起来（不再挡着、不被录进去），稍后再关。 */
   const retire = (win: BrowserWindow | null) => {
@@ -1159,6 +1163,7 @@ export function installRecordingService(options: RecordingServiceOptions): Recor
 
   return {
     isSurfaceWindow: (win) => [...surfaces.values()].some((s) => s.win === win),
+    cancelSession: () => endSession('cancelled'),
     quitSnapshot,
     stopForQuit,
     dispose() {

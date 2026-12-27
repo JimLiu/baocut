@@ -508,7 +508,9 @@ export function startDesktopApp(): void {
       if (choice === 'keep') {
         // Bot 常驻、用户选了保持后台：关掉窗口，主进程与 Runtime 留着（托盘）。
         quitState = 'idle';
-        for (const win of BrowserWindow.getAllWindows()) win.close();
+        // 正在录的那次照录，它的小窗留着；还没开始的启动器一起收掉。
+        recording?.cancelSession();
+        for (const win of BrowserWindow.getAllWindows()) if (!recording?.isSurfaceWindow(win)) win.close();
         return;
       }
       if (choice === 'cancel') {

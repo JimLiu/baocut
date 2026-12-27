@@ -99,6 +99,15 @@ export const isPrompterShortcut = (key: ShortcutKey): key is PrompterShortcutKey
 
 export type PickerKind = 'display' | 'window' | 'area';
 
+/**
+ * ⌘W（菜单「关闭窗口」）落在一扇小窗上时做什么：与那扇窗自己的关闭按钮一样。控制条没有关闭按钮，不理会：录制中不能没有停止的地方。
+ */
+export function closeStep(kind: 'launcher' | 'picker' | 'bar' | 'camera' | 'prompter'): 'cancel-session' | 'camera-off' | 'prompter-away' | null {
+  if (kind === 'launcher' || kind === 'picker') return 'cancel-session';
+  if (kind === 'camera') return 'camera-off';
+  return kind === 'prompter' ? 'prompter-away' : null;
+}
+
 /** 打开启动器的请求（与 @baocut/ui 的 `RecordingSessionRequest` 同形；这里重新校验）。 */
 export interface SessionRequest {
   target: { videoId: string; at?: number } | { create: { name?: string; projectId?: string; conversationId?: string } } | { home: { projectId: string | null; name: string } };
