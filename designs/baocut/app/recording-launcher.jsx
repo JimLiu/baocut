@@ -2,7 +2,7 @@
    原型画成浮在页面上的一层，拖头部移动、记住位置。只在 App 入口加载；状态在 new-recording.jsx 的宿主里（BC_REC_HOST）。
    缺省摆在屏幕中央，但让开提词窗的缺省位置（屏幕顶部居中）：开关提词窗时启动器不跳。
    自上而下：头部（关闭 / 设置）→ 落点行 → 选择录制对象（屏幕 / 窗口 / 区域，前两格带下拉段）→ 摄像头与麦克风（三行加「提词器」一行，
-   右侧药丸）→ 更多选项（鼠标、键盘、把 BaoCut 也录进去）→ 底部提示（磁盘、设备已不在）。启动器里没有「开始录制」，
+   右侧药丸）→ 更多选项（鼠标与键盘各一组竖排单选、把 BaoCut 也录进去）→ 底部提示（磁盘、设备已不在）。启动器里没有「开始录制」，
    开始在覆盖层的录制卡上（recording-card.jsx）。下拉段与设备行点开是窗口内原地滑出的可搜索列表。 */
 (function () {
   const {useState} = React;
@@ -180,12 +180,16 @@
         {more ? <div className="rl-opts">
           <div className="rl-opt">
             <span className="rl-opt__lb">鼠标</span>
-            <Segmented size="s" value={ch.cursor} onChange={(v) => H.setChoice({cursor: v})} items={CURSORS} />
+            <R.RadioGroup aria-label="鼠标" size="S" value={ch.cursor} onChange={(v) => H.setChoice({cursor: v})}>
+              {CURSORS.map((c) => <R.Radio key={c.k} value={c.k}>{c.label}</R.Radio>)}
+            </R.RadioGroup>
             {cursorNote ? <span className="rl-opt__note">{cursorNote}</span> : null}
           </div>
           <div className="rl-opt">
             <span className="rl-opt__lb">键盘</span>
-            <Segmented size="s" value={ch.keys} onChange={(v) => H.setChoice({keys: v})} items={KEYS} />
+            <R.RadioGroup aria-label="键盘" size="S" value={ch.keys} onChange={(v) => H.setChoice({keys: v})}>
+              {KEYS.map((c) => <R.Radio key={c.k} value={c.k}>{c.label}</R.Radio>)}
+            </R.RadioGroup>
             {keysNote ? <span className="rl-opt__note">{keysNote}</span> : null}
           </div>
           {REC.showsIncludeSelf(ch.kind) ? <div className="rl-opt">

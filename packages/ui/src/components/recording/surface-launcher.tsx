@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ActionButton, Button, ProgressCircle, SearchField, SegmentedControl, SegmentedControlItem, Switch, Text, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
+import { ActionButton, Button, ProgressCircle, Radio, RadioGroup, SearchField, Switch, Text, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
 import AIMark from '@react-spectrum/s2/icons/AIMark';
 import AlertTriangle from '@react-spectrum/s2/icons/AlertTriangle';
 import Camera from '@react-spectrum/s2/icons/Camera';
@@ -232,25 +232,26 @@ function LauncherMain({ choice, onList }: { choice: RecordingChoice; onList(kind
         </span>
       </button>
       {more ? (
+        /* 鼠标与键盘竖排单选：窗口只有 330 宽，多数语言的三个标签并排放不下；竖排时放不下的标签自己折行 */
         <div className="bc-rl-opts">
           <div className="bc-rl-opt">
             <span className="bc-rl-opt__lb">{RC.cursor}</span>
-            <SegmentedControl aria-label={RC.cursor} selectedKey={choice.cursor} onSelectionChange={(k) => s.choose({ cursor: k as RecordingCursorMode })}>
-              <SegmentedControlItem id="separate">{RC.cursorSeparate}</SegmentedControlItem>
-              <SegmentedControlItem id="baked">{RC.cursorBaked}</SegmentedControlItem>
-              <SegmentedControlItem id="none">{RC.cursorNone}</SegmentedControlItem>
-            </SegmentedControl>
+            <RadioGroup aria-label={RC.cursor} size="S" value={choice.cursor} onChange={(v) => s.choose({ cursor: v as RecordingCursorMode })}>
+              <Radio value="separate">{RC.cursorSeparate}</Radio>
+              <Radio value="baked">{RC.cursorBaked}</Radio>
+              <Radio value="none">{RC.cursorNone}</Radio>
+            </RadioGroup>
             <span className="bc-rl-opt__note">
               {choice.cursor === 'separate' ? RC.cursorSeparateNote : choice.cursor === 'baked' ? RS.cursorBakedNote : RC.cursorNoneNote}
             </span>
           </div>
           <div className="bc-rl-opt">
             <span className="bc-rl-opt__lb">{RC.keys}</span>
-            <SegmentedControl aria-label={RC.keys} selectedKey={choice.keys} onSelectionChange={(k) => s.choose({ keys: k as RecordingKeysMode })}>
-              <SegmentedControlItem id="off">{RC.keysOff}</SegmentedControlItem>
-              <SegmentedControlItem id="shortcuts">{RC.keysShortcuts}</SegmentedControlItem>
-              <SegmentedControlItem id="all">{RC.keysAll}</SegmentedControlItem>
-            </SegmentedControl>
+            <RadioGroup aria-label={RC.keys} size="S" value={choice.keys} onChange={(v) => s.choose({ keys: v as RecordingKeysMode })}>
+              <Radio value="off">{RC.keysOff}</Radio>
+              <Radio value="shortcuts">{RC.keysShortcuts}</Radio>
+              <Radio value="all">{RC.keysAll}</Radio>
+            </RadioGroup>
             {choice.keys === 'all' ? <span className="bc-rl-opt__note">{RC.keysAllNote}</span> : null}
           </div>
           {showsIncludeSelf(choice.source) ? (
