@@ -4,9 +4,10 @@
  * steerActiveTurn（priority:'next'）、interruptActiveTurn / discardQueuedSteers（中断前撤回没读到的追加消息）、
  * readMissingResumedConversationError（恢复不了的会话）、handlePermissionRequest（canUseTool 的挂起表；
  * ExitPlanMode 带出计划全文 `planText`）、normalizeClaudeAskUserQuestionRequestInput（AskUserQuestion 的输入形状，
- * BaoCut 映射成提问卡，答案按题目全文回传）、CLAUDE_SETTING_SOURCES（加载设置层；BaoCut 只取 user 层）。
+ * BaoCut 映射成提问卡，答案按题目全文回传）、CLAUDE_SETTING_SOURCES（加载设置层；BaoCut 只取 user 层）；
+ * 停止时撤回还没开始的消息（paseo f124705e8），指令变了恢复时不沿用记下的系统提示词（paseo 6655aa77b、381fb419a）。
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import {
   newId,
@@ -62,6 +63,8 @@ const CAPABILITIES = { steer: true, approvals: true, resume: true, images: true 
 /** 停一项后台命令：等 CLI 答复、等它确认结束各最多这么久。 */
 const STOP_BACKGROUND_TIMEOUT_MS = 15_000;
 
+/** 起进程最多等这么久再把消息交进去：等不到就照交，不让这一轮卡着。 */
+const STARTUP_TIMEOUT_MS = 30_000;
 
 /** BaoCut 自己的 MCP 工具在原生侧一律放行，由 Runtime 的 ApprovalService 把关（见 `TurnSettings` 的说明）。 */
 const BAOCUT_TOOLS = 'mcp__baocut__';
@@ -218,6 +221,8 @@ interface LiveQuery {
   applied: Applied;
   /** 起这个 Query 时请求恢复的原生会话 id。 */
   resume: string | null;
+  /** CLI 起好了，交进去的消息能撤回、能打断（见 `#submit`）。 */
+  ready: boolean;
   /** 收到过 system/init：原生会话已经建立或恢复成功。 */
   initialized: boolean;
   /** 主动关掉的（重启、关闭会话）：它的结束不算进程意外退出。 */
@@ -242,7 +247,19 @@ interface Turn {
   steers: string[];
   /** 恢复失败、已经在新会话里重发过这一轮。 */
   retriedFresh: boolean;
+  /** 起这一轮的消息交给 Claude 了没有（起进程期间先留着，见 `#submit`）。Claude 自己起的一轮恒为 true。 */
+  sent: boolean;
+  /** 等 `sent` 有结果：交出去了，或这一轮已经不在了。追加的消息排在它后面。 */
+  submitted: Promise<void>;
+  /** 收到过这一轮的消息：Claude 已经在干活（也可能是它自己起的一轮抢在前面）。 */
+  active: boolean;
 }
+
+/**
+ * Claude Code 记下的系统提示词是哪一份。它在会话的第一次请求时把系统提示词（连同 BaoCut 给的指令）记进会话，之后恢复都原样用
+ * 这一份（SDK `systemPrompt.snapshot`）。`detached`：用 `snapshot: false` 恢复过，它不再记，记录里留着的是旧的那一份。
+ */
+type PromptRecord = { hash: string } | { detached: true };
 
 interface PendingApproval {
   turnId: string;
@@ -282,10 +299,14 @@ export class ClaudeSession implements AgentSession {
   readonly #subagents: ClaudeSubagents;
   /** 当前进程里放在后台跑的事（claude-background.ts）。 */
   readonly #background = new ClaudeBackground();
+  /** 这个会话的 BaoCut 指令（`developerInstructions`）的指纹。 */
+  readonly #promptHash: string;
 
   #live: LiveQuery | null = null;
   /** 原生会话 id：恢复句柄给的，或 system/init 给的。下一个 Query 带着它恢复。 */
   #sessionId: string | null;
+  /** 原生会话里记下的系统提示词，随恢复句柄存。null：不知道（以前存的句柄、导入的会话）。 */
+  #promptRecord: PromptRecord | null;
   #turn: Turn | null = null;
   #closed = false;
   /** 上一轮的设置：Claude 自己起的一轮沿用。 */
@@ -307,6 +328,8 @@ export class ClaudeSession implements AgentSession {
     this.#log = log;
     this.#factory = factory;
     this.#sessionId = readSessionId(options.resume);
+    this.#promptRecord = readPromptRecord(options.resume);
+    this.#promptHash = createHash('sha256').update(options.developerInstructions ?? '').digest('hex');
     this.#subagents = new ClaudeSubagents({
       emit: (event) => this.#emit(event),
       read: transcripts,
@@ -324,6 +347,7 @@ export class ClaudeSession implements AgentSession {
     if (this.#closed) throw new Error(String(DriversCommon.sessionClosed({ name: 'Claude' })));
     const running = this.#turn;
     if (running) {
+      // Claude 自己起的一轮早就在跑，不用等 `submitted`。
       if (!joinable(running) || !this.#live) throw new Error(String(DriversCommon.turnInProgress()));
       // Claude 自己起的那一轮正好在跑（Harness 起回合的那一刻它刚开始）：这句话插进去，算在那一轮里（driver.ts 的约定）。
       message.priority = 'next';
@@ -336,7 +360,7 @@ export class ClaudeSession implements AgentSession {
     this.#settings = settings;
     // 这之前回合之外做完的后台任务，Claude 会收进这一轮，不再自己另起。
     this.#notified = null;
-    this.#turn = {
+    const turn: Turn = {
       id: turnId,
       message,
       settings,
@@ -346,17 +370,39 @@ export class ClaudeSession implements AgentSession {
       errorText: null,
       steers: [],
       retriedFresh: false,
+      sent: false,
+      submitted: Promise.resolve(),
+      active: false,
     };
+    this.#turn = turn;
     this.#emit({ type: 'turn.started', turnId });
-    live.input.push(message);
+    turn.submitted = this.#submit(live, turn);
     return { turnId };
+  }
+
+  /**
+   * 把起这一轮的消息交给 Claude。进程还在起的时候先不交：那时交进去的消息既撤不回、也打断不了，用户按了停止它照样会跑
+   * （paseo f124705e8）。等到了而这一轮已经停了、换了进程，就不交；起不来由 `#pump` 报。
+   */
+  async #submit(live: LiveQuery, turn: Turn): Promise<void> {
+    if (!live.ready && live.query.initializationResult) {
+      await withTimeout(live.query.initializationResult(), STARTUP_TIMEOUT_MS, 'initialize').catch((error) => {
+        this.#log.debug('Waiting for Claude to start up failed', { error: errorMessage(error) });
+      });
+    }
+    live.ready = true;
+    if (this.#turn !== turn || this.#live !== live || turn.interrupting || !turn.message) return;
+    turn.sent = true;
+    live.input.push(turn.message);
   }
 
   async steer(turnId: string, input: AgentInput): Promise<'accepted' | 'unavailable'> {
     const turn = this.#turn;
     if (!turn || turn.id !== turnId || turn.interrupting || !this.#live) return 'unavailable';
     const message = await toClaudeUserMessage(input);
-    // 读图片的时候回合可能已经结束：结束了就不追加，免得它变成没人等的一轮。
+    // 起这一轮的消息先交：进程还在起的时候等它。
+    await turn.submitted;
+    // 等的时候回合可能已经结束：结束了就不追加，免得它变成没人等的一轮。
     const live = this.#live;
     if (this.#turn !== turn || turn.interrupting || !live) return 'unavailable';
     message.priority = 'next';
@@ -377,6 +423,14 @@ export class ClaudeSession implements AgentSession {
     // i18n-ignore: 交给 Claude 的拒绝说明，给模型看
     this.#settleApprovals('任务已停止。');
     await this.#discardSteers(live, turn);
+    if ((await this.#withdrawPrompt(live, turn)) && !turn.active) {
+      // Claude 没开始这一轮，不会有结果到达：由这里结束。
+      if (this.#turn === turn) {
+        this.#turn = null;
+        this.#emit({ type: 'turn.completed', turnId: turn.id, outcome: 'interrupted', error: null, errorCode: null });
+      }
+      return { status: 'requested' };
+    }
     try {
       await withTimeout(live.query.interrupt(), 10_000, 'interrupt');
       return { status: 'requested' };
@@ -433,7 +487,10 @@ export class ClaudeSession implements AgentSession {
   }
 
   describePersistence(): AgentPersistenceHandle | null {
-    return this.#sessionId ? { driverId: 'claude', data: { sessionId: this.#sessionId } } : null;
+    if (!this.#sessionId) return null;
+    const record = this.#promptRecord;
+    const prompt = !record ? {} : 'hash' in record ? { promptHash: record.hash } : { promptDetached: true };
+    return { driverId: 'claude', data: { sessionId: this.#sessionId, ...prompt } };
   }
 
   /** 还有后台任务在跑（回合结束后接着跑的后台命令、后台子智能体）时不让空闲回收：关掉进程会把它们一起杀掉。 */
@@ -507,16 +564,31 @@ export class ClaudeSession implements AgentSession {
       input,
       applied: { mode, model: settings.model, effort },
       resume,
+      ready: false,
       initialized: false,
       retired: false,
       models: null,
       stderr: [],
     };
-    const options = this.#queryOptions(live, mode, settings.model, effort, resume, confined);
+    const keepPrompt = this.#planPromptRecord(resume);
+    const options = this.#queryOptions(live, mode, settings.model, effort, resume, confined, keepPrompt);
     live.query = this.#factory({ prompt: input.iterable, options });
     this.#live = live;
     void this.#pump(live);
     return live;
+  }
+
+  /**
+   * 起 Query 前定下要不要沿用原生会话里记下的系统提示词（见 `PromptRecord`），返回是否沿用（paseo 6655aa77b、381fb419a）。
+   *
+   * 恢复时默认沿用，BaoCut 给的指令变了（换了技能、改了自定义指令、升级了版本）Claude 也看不到。所以记下的就是这一份时才沿用
+   * （前缀不变，省得重新算缓存），否则带 `snapshot: false` 让它每次重新拼。用过一次就得一直用：它从此不再记，记录里是旧的那一份。
+   */
+  #planPromptRecord(resume: string | null): boolean {
+    const record = this.#promptRecord;
+    const keep = !resume || (record !== null && 'hash' in record && record.hash === this.#promptHash);
+    this.#promptRecord = keep ? { hash: this.#promptHash } : { detached: true };
+    return keep;
   }
 
   #queryOptions(
@@ -526,6 +598,7 @@ export class ClaudeSession implements AgentSession {
     effort: EffortLevel | null,
     resume: string | null,
     confined: boolean,
+    keepPrompt: boolean,
   ): Options {
     const options: Options = {
       // 用用户自己装的 claude，不用 SDK 自带的平台二进制。
@@ -540,6 +613,7 @@ export class ClaudeSession implements AgentSession {
         type: 'preset',
         preset: 'claude_code',
         ...(this.#options.developerInstructions ? { append: this.#options.developerInstructions } : {}),
+        ...(keepPrompt ? {} : { snapshot: false }),
       },
       permissionMode: mode,
       // 只是允许以后切到 bypassPermissions（「完全访问」）；生效的模式仍由 permissionMode 定。不设的话会话中途切不过去。
@@ -763,6 +837,7 @@ export class ClaudeSession implements AgentSession {
       this.#onResult(live, turn, message);
       return;
     }
+    turn.active = true;
     // 只跟踪主会话最后一次尝试。后续正常回复说明重试已经恢复。
     if (message.type === 'rate_limit_event' && message.rate_limit_info.status === 'rejected') {
       turn.providerErrorCode = 'rate_limit';
@@ -832,6 +907,9 @@ export class ClaudeSession implements AgentSession {
       errorText: null,
       steers: [],
       retriedFresh: true,
+      sent: true,
+      submitted: Promise.resolve(),
+      active: true,
     };
     this.#log.info('Claude started a turn on its own', { turnId, after: notified });
     this.#emit({ type: 'turn.started', turnId, selfStarted: { after } });
@@ -847,6 +925,8 @@ export class ClaudeSession implements AgentSession {
     this.#sessionId = null;
     this.#todos.reset();
     turn.retriedFresh = true;
+    turn.sent = false;
+    turn.active = false;
     turn.providerErrorCode = undefined;
     turn.errorText = null;
     const warning = DriversCommon.resumeFailed({ name: 'Claude Code', error: reason });
@@ -854,7 +934,7 @@ export class ClaudeSession implements AgentSession {
     try {
       const live = this.#start(turn.settings, this.#effort(turn.settings.effort));
       await this.#reconcile(live, turn.settings);
-      if (this.#turn === turn && turn.message) live.input.push(turn.message);
+      turn.submitted = this.#submit(live, turn);
     } catch (error) {
       if (this.#turn !== turn) return;
       this.#turn = null;
@@ -925,20 +1005,24 @@ export class ClaudeSession implements AgentSession {
     }
   }
 
-  /**
-   * 中断时撤回 Claude 还没读到的追加消息，否则它们会在中断之后照样跑一轮。SDK 运行时有 `cancelAsyncMessage`，
-   * 公开的 `Query` 类型还没有；没有就跳过（未验证：没有真实复现过撤回）。
-   */
+  /** 中断时撤回 Claude 还没读到的追加消息，否则它们会在中断之后照样跑一轮。 */
   async #discardSteers(live: LiveQuery, turn: Turn): Promise<void> {
-    const cancel = (live.query as ClaudeQuery & { cancelAsyncMessage?: (uuid: string) => Promise<boolean> }).cancelAsyncMessage;
-    const uuids = turn.steers.splice(0);
-    if (!cancel) return;
-    for (const uuid of uuids) {
-      try {
-        await withTimeout(cancel.call(live.query, uuid), 5_000, 'cancelAsyncMessage');
-      } catch (error) {
-        this.#log.debug('Withdrawing a queued message failed', { error: errorMessage(error) });
-      }
+    for (const uuid of turn.steers.splice(0)) await this.#cancelMessage(live, uuid);
+  }
+
+  /** 中断时撤回起这一轮的消息：还没交出去（进程在起），或 Claude 还没开始处理。true：这一轮不会跑了。 */
+  async #withdrawPrompt(live: LiveQuery, turn: Turn): Promise<boolean> {
+    if (!turn.sent) return true;
+    return turn.message?.uuid ? this.#cancelMessage(live, turn.message.uuid) : false;
+  }
+
+  async #cancelMessage(live: LiveQuery, uuid: string): Promise<boolean> {
+    if (!live.query.cancelAsyncMessage) return false;
+    try {
+      return (await withTimeout(live.query.cancelAsyncMessage(uuid), 5_000, 'cancelAsyncMessage')) === true;
+    } catch (error) {
+      this.#log.debug('Withdrawing a queued message failed', { error: errorMessage(error) });
+      return false;
     }
   }
 
@@ -1065,6 +1149,13 @@ function readSessionId(handle: AgentPersistenceHandle | null): string | null {
   if (!handle || handle.driverId !== 'claude') return null;
   const data = handle.data as { sessionId?: unknown } | null;
   return typeof data?.sessionId === 'string' && data.sessionId ? data.sessionId : null;
+}
+
+function readPromptRecord(handle: AgentPersistenceHandle | null): PromptRecord | null {
+  if (!handle || handle.driverId !== 'claude') return null;
+  const data = handle.data as { promptHash?: unknown; promptDetached?: unknown } | null;
+  if (data?.promptDetached === true) return { detached: true };
+  return typeof data?.promptHash === 'string' && data.promptHash ? { hash: data.promptHash } : null;
 }
 
 function assistantText(content: unknown): string {

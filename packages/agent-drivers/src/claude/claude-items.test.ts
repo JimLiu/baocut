@@ -300,6 +300,22 @@ describe('ClaudeItemMapper', () => {
     // 父级已经结束：之后到的子智能体帧不认识，不进时间线。
     expect(mapper.map(child(assistant('c3', [{ type: 'tool_use', id: 'late', name: 'Bash', input: { command: 'ls' } }]), 'task'))).toEqual([]);
   });
+  it('子智能体用 SubagentHandback 交回结论：当成它说的一段话，不是一步工具；没写结论的不留空条目', () => {
+    const mapper = new ClaudeItemMapper('turn_1');
+    const child = (msg: SDKMessage) => ({ ...msg, parent_tool_use_id: 'task' }) as unknown as SDKMessage;
+    const handback = (id: string, message: unknown) => assistant(`m_${id}`, [{ type: 'tool_use', id, name: 'SubagentHandback', input: { message } }]);
+    mapper.map(assistant('m', [{ type: 'tool_use', id: 'task', name: 'Agent', input: { description: 'Find captions', prompt: 'p' } }]));
+    expect(mapper.map(child(handback('h1', ' Two files need captions.\n')))).toEqual([
+      expect.objectContaining({
+        type: 'item.completed',
+        item: { kind: 'agent-message', id: 'm_h1/text-0', text: 'Two files need captions.', parentId: 'task' },
+      }),
+    ]);
+    expect(mapper.map(child(toolResult('h1', 'Delivered to the coordinator.')))).toEqual([]);
+    expect(mapper.map(child(handback('h2', '')))).toEqual([]);
+    expect(mapper.openTools().map((item) => item.id)).toEqual(['task']);
+  });
+
   it('交给子智能体的那一步：前台跑完带上用量与模型，出错带上原因，交到后台的不算结束、也不打断它的子步骤', () => {
     const now = () => Date.UTC(2026, 0, 1, 0, 0, 5);
     const task = (id: string, input: Record<string, unknown>) => assistant(`m_${id}`, [{ type: 'tool_use', id, name: 'Agent', input }]);

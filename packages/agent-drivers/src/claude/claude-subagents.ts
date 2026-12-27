@@ -1,7 +1,7 @@
 import { getSubagentMessages, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { SubAgentPatch, SubAgentState } from '@baocut/protocol';
 import type { AgentEvent, Logger } from '@baocut/harness';
-import { ClaudeItemMapper } from './claude-items.ts';
+import { ClaudeItemMapper, handbackOf } from './claude-items.ts';
 
 /** 原生记录里的一条（SDK `SessionMessage` 用得到的部分）。 */
 export interface SubagentTranscriptMessage {
@@ -53,6 +53,8 @@ interface Sub {
   last: { messageId: string; text: string } | null;
   /** 最后读到的一条是它收尾的回复（见 `closingReply`）。 */
   ended: boolean;
+  /** 它最近一次交回结论（`SubagentHandback`）的调用 id。 */
+  handback: string | null;
   error: string | null;
 }
 
@@ -241,6 +243,7 @@ export class ClaudeSubagents {
       again: false,
       last: null,
       ended: false,
+      handback: null,
       error: null,
     };
     this.#subs.set(toolUseId, sub);
@@ -363,8 +366,9 @@ export class ClaudeSubagents {
       sub.mapper.adopt(sub.toolUseId);
     }
     const fresh = messages.slice(start);
+    for (const entry of fresh) if (entry.type === 'assistant') sub.handback = handbackIn(entry)?.id ?? sub.handback;
     const tail = fresh.findLast((entry) => entry.type === 'assistant' || entry.type === 'user');
-    if (tail) sub.ended = closingReply(tail);
+    if (tail) sub.ended = closingReply(tail) || handbackIn(tail) !== null || handbackAccepted(tail, sub.handback);
     for (const entry of fresh) {
       if (entry.type !== 'assistant' && entry.type !== 'user') continue;
       if (entry.type === 'assistant') this.#remember(sub, entry.message);
@@ -377,6 +381,12 @@ export class ClaudeSubagents {
   #remember(sub: Sub, message: unknown): void {
     const m = message as { id?: unknown; content?: unknown } | null;
     if (!m || !Array.isArray(m.content)) return;
+    const report = handbackIn({ type: 'assistant', message })?.text;
+    if (report) {
+      // 交回的结论就是全文，不接在它之前说的话后面。
+      sub.last = { messageId: '', text: report };
+      return;
+    }
     const text = (m.content as Array<{ type?: unknown; text?: unknown }>)
       .map((block) => (block.type === 'text' && typeof block.text === 'string' ? block.text : ''))
       .join('')
@@ -410,6 +420,26 @@ function closingReply(entry: SubagentTranscriptMessage): boolean {
   if (!m || !Array.isArray(m.content) || m.stop_reason === 'tool_use') return false;
   const blocks = m.content as Array<{ type?: unknown; text?: unknown }>;
   return blocks.some((b) => b.type === 'text' && typeof b.text === 'string' && b.text.trim() !== '') && !blocks.some((b) => b.type === 'tool_use');
+}
+
+/** 这一条里交回结论的调用（自动模式的子智能体用它收尾，之后不再另说一段话）。 */
+function handbackIn(entry: SubagentTranscriptMessage): { id: string; text: string } | null {
+  const content = entry.type === 'assistant' ? (entry.message as { content?: unknown } | null)?.content : null;
+  if (!Array.isArray(content)) return null;
+  for (const block of content as Array<{ type?: unknown }>) {
+    const handback = handbackOf(block);
+    if (handback) return handback;
+  }
+  return null;
+}
+
+/** 这一条是那次交回的结果，而且交到了。没交到（报错）时它还会接着说。 */
+function handbackAccepted(entry: SubagentTranscriptMessage, id: string | null): boolean {
+  const content = id && entry.type === 'user' ? (entry.message as { content?: unknown } | null)?.content : null;
+  if (!Array.isArray(content)) return false;
+  return (content as Array<{ type?: unknown; tool_use_id?: unknown; is_error?: unknown }>).some(
+    (block) => block.type === 'tool_result' && block.tool_use_id === id && block.is_error !== true,
+  );
 }
 
 /**

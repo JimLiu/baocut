@@ -1452,7 +1452,7 @@ export class Harness {
       const from = state.conversation.importedFrom;
       if (from?.driverId === driverId && from.nativeId === nativeId) return state.conversation;
       const own = state.record.agent.persistence as AgentPersistenceHandle | null;
-      if (handle && own?.driverId === driverId && isDeepStrictEqual(own.data, handle.data)) return state.conversation;
+      if (handle && own?.driverId === driverId && sameNative(own.data, handle.data)) return state.conversation;
     }
     return null;
   }
@@ -4353,6 +4353,13 @@ export class Harness {
     state.record.agent = { driverId: handle.driverId, persistence: handle };
     this.#store.markDirty(state.id);
   }
+}
+
+/** 两个恢复句柄指的是不是同一条原生会话：`listed` 里有的字段都一样就是，在跑的那份可以多带 Driver 自己的恢复信息。 */
+function sameNative(own: unknown, listed: unknown): boolean {
+  if (typeof own !== 'object' || !own || typeof listed !== 'object' || !listed) return isDeepStrictEqual(own, listed);
+  const keys = Object.keys(listed);
+  return keys.length > 0 && keys.every((key) => isDeepStrictEqual((own as Record<string, unknown>)[key], (listed as Record<string, unknown>)[key]));
 }
 
 /** 内置 Driver 的名字：还没有探测结果、Driver 也没有 `describe()` 时用（用户添加的智能体用它自己配置的名字）。 */

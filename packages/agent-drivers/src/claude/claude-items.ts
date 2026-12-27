@@ -24,9 +24,20 @@ import { diffBodyLines, diffPath } from '../unified-diff.ts';
  *
  * 读、搜、取网页与子智能体的调用带结构化事实（`info`）：开始时从工具输入取，完成时再从结构化结果补上命中数与 HTTP 状态
  * （`resultInfo`；结果的形状取自 paseo，没有用真实会话核对过）。
+ *
+ * 自动模式的子智能体用 `SubagentHandback` 工具交回结论（Claude Code 2.1.271 起）：那就是它最后说的话，按一段回复画，不当成一次
+ * 工具调用（`handbackOf`）。移植自 paseo（Apache-2.0，Copyright (c) 2025-present Mohamed Boudra；paseo 05637a7f0、bcb2aba55），
+ * modified：改成 BaoCut 的 AgentItem。
  */
 
 type Block = { type: string; [key: string]: unknown };
+
+/** 子智能体交回结论的那次 `SubagentHandback` 调用：它的 id 与结论。它的结果只是一句「已交给协调者」，不画。 */
+export function handbackOf(block: { type?: unknown; [key: string]: unknown }): { id: string; text: string } | null {
+  if (block.type !== 'tool_use' || block.name !== 'SubagentHandback') return null;
+  const message = (block.input as { message?: unknown } | null | undefined)?.message;
+  return { id: String(block.id ?? ''), text: typeof message === 'string' ? message.trim() : '' };
+}
 type PartialEvent = Extract<SDKMessage, { type: 'stream_event' }>['event'];
 
 interface OpenTool {
@@ -165,10 +176,11 @@ export class ClaudeItemMapper {
   #onChildAssistant(parent: string, messageId: string, content: Block[]): AgentEvent[] {
     const events: AgentEvent[] = [];
     for (const block of content) {
-      if (block.type === 'tool_use') {
+      const handback = handbackOf(block);
+      if (block.type === 'tool_use' && !handback) {
         if (!this.#tools.has(String(block.id))) events.push(this.#startTool(block, parent));
-      } else if (block.type === 'text') {
-        const text = String(block.text ?? '').trim();
+      } else if (block.type === 'text' || handback) {
+        const text = handback?.text ?? String(block.text ?? '').trim();
         if (!text) continue;
         const n = this.#childTexts.get(messageId) ?? 0;
         this.#childTexts.set(messageId, n + 1);

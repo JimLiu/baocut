@@ -37,6 +37,10 @@ export interface FakeClaudeOptions {
   resumable?: (sessionId: string) => boolean;
   /** 拒绝的权限模式：`setPermissionMode` 抛错（模拟 CLI 不支持 auto）。 */
   rejectModes?: PermissionMode[];
+  /** 起进程要多久：`initializationResult()` 等它。不给时没有这个方法（消息立即交进去）。 */
+  startup?: () => Promise<unknown>;
+  /** 撤回一条还没处理的消息（`cancelAsyncMessage`）的结果。不给时没有这个方法。 */
+  withdraw?: (uuid: string) => boolean;
   turn?: FakeTurnScript;
 }
 
@@ -153,6 +157,8 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
   readonly calls: Array<{ method: string; args: unknown[] }> = [];
   closed = false;
   inputEnded = false;
+  initializationResult?: () => Promise<unknown>;
+  cancelAsyncMessage?: (uuid: string) => Promise<boolean>;
 
   readonly #config: FakeClaudeOptions;
   readonly #script: () => FakeTurnScript;
@@ -171,6 +177,14 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
     this.#config = config;
     this.#script = script;
     this.sessionId = params.options.resume ?? config.sessionId ?? randomUUID();
+    const { startup, withdraw } = config;
+    if (startup) this.initializationResult = () => startup();
+    if (withdraw) {
+      this.cancelAsyncMessage = async (uuid) => {
+        this.calls.push({ method: 'cancelAsyncMessage', args: [uuid] });
+        return withdraw(uuid);
+      };
+    }
     void this.#consume(params.prompt);
   }
 

@@ -64,6 +64,8 @@ describe('Claude Code 的本机会话', () => {
           '<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args>keep captions</command-args>',
         ),
         user('<local-command-stdout>Compacted</local-command-stdout>'),
+        // 后台任务做完的通知，CLI 自己写的。
+        user('<task-notification>render finished</task-notification>', { origin: { kind: 'task-notification' } }),
         assistant([{ type: 'tool_use', id: 'tu3', name: 'mcp__baocut__videos_open', input: {} }], '2026-10-29T08:03:00.000Z'),
       ],
       new Date('2026-10-29T09:00:00.000Z'),
@@ -102,6 +104,13 @@ describe('Claude Code 的本机会话', () => {
       },
     ]);
     expect(await driver.listNativeSessions({ limit: 1 })).toHaveLength(1);
+  });
+
+  it('会话 id 以文件名为准：分叉出来的记录开头还写着原来那个会话的 id', async () => {
+    const forked = '99999999-aaaa-bbbb-cccc-dddddddddddd';
+    await write('-work-promo', forked, [user('Same beginning')], new Date('2026-10-30T10:00:00.000Z'));
+    const [latest] = await driver.listNativeSessions({ limit: 1 });
+    expect(latest).toMatchObject({ nativeId: forked, persistence: { driverId: 'claude', data: { sessionId: forked } } });
   });
 
   it('读出每一轮：回复文字合并，工具调用只留标题，失败的标出来；斜杠命令写成 /命令 参数', async () => {

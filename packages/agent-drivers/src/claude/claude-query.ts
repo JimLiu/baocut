@@ -2,6 +2,7 @@
  * 部分机制移植自 paseo（Apache-2.0，Copyright (c) 2025-present Mohamed Boudra），modified：
  * - packages/server/src/server/agent/providers/claude/agent.ts 的 createAsyncMessageInput（流式输入队列）
  * - packages/server/src/server/agent/providers/claude/query.ts 的 queryFactory 注入
+ * - 起进程期间先不交消息、停止时撤回还没开始的消息（paseo f124705e8，`initializationResult` 与 `cancelAsyncMessage`）
  */
 import { query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
 import type { ModelInfo, Options, PermissionMode, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -17,6 +18,10 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
   supportedModels(): Promise<ModelInfo[]>;
   /** 停掉一个后台任务；CLI 随后发 `task_notification`。 */
   stopTask(taskId: string): Promise<void>;
+  /** CLI 起好了才有结果；起不来时抛错。 */
+  initializationResult?(): Promise<unknown>;
+  /** 撤回一条排着队、还没开始处理的消息：true 是撤回了，false 是已经开始（或没有这条）。SDK 运行时有，公开类型还没有。 */
+  cancelAsyncMessage?(uuid: string): Promise<boolean>;
   close(): void;
 }
 
