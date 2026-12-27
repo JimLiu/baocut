@@ -46,7 +46,6 @@
        {id: 'gpt-image-2.5-flare', desc: 'Fast iteration', prev: true, price: {normal: 0.04, k2: 0.17}, caps: caps({sizes: {multiple: 16, maxEdge: 3840, maxRatio: 3}, refs: 16, transparent: true, promptMax: 32000, edit: true})},
        {id: 'gpt-image-2.5-sunburst', desc: 'Detailed visual work', prev: true, price: {normal: 0.02, k2: 0.08}, caps: caps({sizes: {multiple: 16, maxEdge: 3840, maxRatio: 3}, refs: 16, transparent: true, promptMax: 32000, edit: true})},
        {id: 'gpt-image-2', desc: '上一代', prev: true, price: {normal: 0.04, k2: 0.17}, caps: caps({sizes: {multiple: 16, maxEdge: 3840, maxRatio: 3}, refs: 16, transparent: true, promptMax: 32000, edit: true})},
-       {id: 'gpt-image-1.5', desc: '上一代 · 便宜', prev: true, price: {normal: 0.01, k2: 0.04}, caps: caps({sizes: {multiple: 16, maxEdge: 3840, maxRatio: 3}, refs: 16, transparent: true, promptMax: 32000, edit: true})},
      ]},
     {id: 'google', name: 'Google Gemini', api: 'gemini', env: 'GOOGLE_API_KEY',
      desc: '1K / 2K 两档；最多 14 张参考图；不认负向提示与种子',

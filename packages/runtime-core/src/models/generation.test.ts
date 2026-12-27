@@ -387,7 +387,7 @@ describe.skipIf(!ffprobe)('生成任务：假供应商 → 校验 → 产物', (
     expect(job.generation).not.toHaveProperty('strength');
     const edit = openai.requests.find((r) => r.path === '/v1/images/edits')!;
     expect(edit.json).toMatchObject({
-      model: 'gpt-image-2',
+      model: 'gpt-image-2.6-sunburst',
       prompt: 'make it snow',
       images: [{ image_url: `data:image/png;base64,${pngFixture(4, 4, 0).toString('base64')}` }],
     });

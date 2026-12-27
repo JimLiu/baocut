@@ -254,9 +254,9 @@ test('在线候选：能力默认值已经指向这家时保留那只模型，�
   const accounts = {openai: key('sk-…a3f9')};
   const model = (current) => OB.onlineChoices('asr', V, settings, accounts, NOW, current).find((r) => r.id === 'openai').model.id;
   assert.equal(model('cloud:openai/gpt-4o-mini-transcribe'), 'gpt-4o-mini-transcribe');
-  assert.equal(model('cloud:openai/gone-model'), 'gpt-4o-transcribe');
-  assert.equal(model('cloud:google/gemini-3.5-transcribe'), 'gpt-4o-transcribe');
-  assert.equal(model(''), 'gpt-4o-transcribe');
+  assert.equal(model('cloud:openai/gone-model'), 'whisper-1');
+  assert.equal(model('cloud:google/gemini-3.5-transcribe'), 'whisper-1');
+  assert.equal(model(''), 'whisper-1');
 });
 
 test('打开在线面板时选中哪家：现在的默认值指向且还连着的那家，否则第一家连着的，都没连不选', () => {

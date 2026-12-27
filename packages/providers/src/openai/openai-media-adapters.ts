@@ -7,6 +7,9 @@
 // 文档确认的：语音模型 tts-1、tts-1-hd、gpt-4o-mini-tts；13 个内置音色，tts-1 / tts-1-hd 只有其中 9 个；指南推荐 marin、cedar；
 // 文本 ≤ 4096 字符；语言大体同 Whisper（指南列出的语言）；mp3 是默认格式；`speed` 0.25–4.0；`instructions` 不用于 tts-1 系列；
 // 没有 `seed`。历史图片模型 gpt-image-1、gpt-image-1-mini、gpt-image-1.5、gpt-image-2（dall-e-2/3 已于 2026-05-12 退役）；
+// 停用日期（https://developers.openai.com/api/docs/deprecations，2026-12-27 核对）：gpt-image-1 是 2026-10-23，gpt-image-1.5 与
+// gpt-image-1-mini 是 2026-12-01，gpt-image-2 是 2027-02-10（所以默认改为 2.6）；三个语音模型都是 2027-01-06，官方的替代只有
+// Realtime API，与这里的 `/audio/speech` 不是同一种接口；
 // 尺寸 1024x1024、1536x1024、1024x1536 与 `auto`（不给 `size`）；gpt-image-2 接受任意 WIDTHxHEIGHT（边长是 16 的倍数、
 // 宽高比 1:3–3:1、最大 3840x2160，超过 2560x1440 为实验性）；`n` 1–10；提示词 ≤ 32000 字符；没有 `seed`；
 // 输入图走 `/images/edits`，按提示词改图，GPT image 模型至多 16 张；没有以图为底按强度重画的参数（`img2img` 为 null）。
@@ -106,24 +109,24 @@ const WIDE_IMAGE_BASE = {
   ),
 } satisfies Partial<ImageModelInfo>;
 
+// Keep retired IDs visible for saved selections, but reject them before dispatch.
+const RETIRED_IMAGE_BASE = {
+  ...IMAGE_BASE,
+  sizes: STANDARD_SIZES,
+  aspectRatios: STANDARD_RATIOS,
+  available: false,
+  unavailableReason: 'unsupported',
+} satisfies Partial<ImageModelInfo>;
+
 const IMAGE_MODELS: ImageModelInfo[] = [
-  { ...WIDE_IMAGE_BASE, modelId: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst' },
+  { ...WIDE_IMAGE_BASE, modelId: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst', default: true },
   { ...WIDE_IMAGE_BASE, modelId: 'gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare' },
   { ...WIDE_IMAGE_BASE, modelId: 'gpt-image-2.5-sunburst', label: 'GPT Image 2.5 Sunburst' },
   { ...WIDE_IMAGE_BASE, modelId: 'gpt-image-2.5-flare', label: 'GPT Image 2.5 Flare' },
-  { ...WIDE_IMAGE_BASE, modelId: 'gpt-image-2', label: 'GPT Image 2', default: true },
-  { ...IMAGE_BASE, modelId: 'gpt-image-1.5', label: 'GPT Image 1.5', sizes: STANDARD_SIZES, aspectRatios: STANDARD_RATIOS },
-  // Keep the retired ID visible for saved selections, but reject it before dispatch.
-  {
-    ...IMAGE_BASE,
-    modelId: 'gpt-image-1',
-    label: 'GPT Image 1',
-    sizes: STANDARD_SIZES,
-    aspectRatios: STANDARD_RATIOS,
-    available: false,
-    unavailableReason: 'unsupported',
-  },
-  { ...IMAGE_BASE, modelId: 'gpt-image-1-mini', label: 'GPT Image 1 mini', sizes: STANDARD_SIZES, aspectRatios: STANDARD_RATIOS },
+  { ...WIDE_IMAGE_BASE, modelId: 'gpt-image-2', label: 'GPT Image 2' },
+  { ...RETIRED_IMAGE_BASE, modelId: 'gpt-image-1.5', label: 'GPT Image 1.5' },
+  { ...RETIRED_IMAGE_BASE, modelId: 'gpt-image-1', label: 'GPT Image 1' },
+  { ...RETIRED_IMAGE_BASE, modelId: 'gpt-image-1-mini', label: 'GPT Image 1 mini' },
 ];
 
 export class OpenAiSpeechAdapter implements SpeechAdapter {

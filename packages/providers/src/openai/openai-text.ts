@@ -1,7 +1,7 @@
-// OpenAI text models (architecture §6.4). GPT-6.2 Sol and Astra support Chat Completions,
+// OpenAI text models (architecture §6.4), checked 2026-12-27. GPT-6.2 Sol and GPT-6.3 Astra support Chat Completions,
 // structured output, and low / medium / high within BaoCut's effort range.
 // https://developers.openai.com/api/docs/models/gpt-6.2-sol
-// https://developers.openai.com/api/docs/models/gpt-6.2-astra
+// https://developers.openai.com/api/docs/models/gpt-6.3-astra
 import { ProviderFailure, type TextReply } from '@baocut/models';
 import type { TextModelInfo } from '@baocut/protocol';
 import type { AdapterConfig, AdapterHttp, ModelLister, ProviderListing, TextAdapter, TextRequest } from '../adapter.ts';
@@ -31,8 +31,9 @@ function model(modelId: string, label: string, efforts: TextModelInfo['efforts']
 const MODELS: TextModelInfo[] = [
   model('gpt-6.2-sol', 'GPT-6.2 Sol', ['low', 'medium', 'high'], { default: true }),
   model('gpt-6.1-terra', 'GPT-6.1 Terra', ['low', 'medium', 'high']),
-  model('gpt-6.2-astra', 'GPT-6.2 Astra', ['low', 'medium', 'high']),
+  model('gpt-6.3-astra', 'GPT-6.3 Astra', ['low', 'medium', 'high']),
   model('gpt-6-luna', 'GPT-6 Luna', ['minimal', 'low', 'medium', 'high']),
+  model('gpt-6.2-astra', 'GPT-6.2 Astra', ['low', 'medium', 'high']),
   model('gpt-6.1-sol', 'GPT-6.1 Sol', ['low', 'medium', 'high']),
   model('gpt-6-astra', 'GPT-6 Astra', ['minimal', 'low', 'medium', 'high']),
 ];

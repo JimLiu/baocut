@@ -85,7 +85,7 @@ export function parseChatCompletion(value: unknown, style: Pick<ChatCompletionsS
   const message = isObject(choice.message) ? choice.message : {};
   // 结构化输出时模型拒绝回答（`refusal`）：按内容过滤处理。
   const refused = typeof message.refusal === 'string' && message.refusal.trim().length > 0;
-  const text = typeof message.content === 'string' ? message.content : '';
+  const text = textOf(message.content);
   const finishReason: TextFinishReason = refused ? 'content-filter' : finishOf(choice.finish_reason, style.label);
   const usage = isObject(value.usage) ? usageOf(value.usage) : null;
   return {
@@ -95,6 +95,16 @@ export function parseChatCompletion(value: unknown, style: Pick<ChatCompletionsS
     modelVersion: typeof value.model === 'string' && value.model ? value.model : null,
     workerVersion: style.version,
   };
+}
+
+/**
+ * 正文通常是字符串。Mistral 的推理回复是分块的列表（`{ type: 'thinking' }`、`{ type: 'text', text }`）：只取正文，跳过思考。
+ * https://docs.mistral.ai/inference/conversations/reasoning
+ */
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.flatMap((chunk) => (isObject(chunk) && chunk.type === 'text' && typeof chunk.text === 'string' ? [chunk.text] : [])).join('');
 }
 
 /** `prompt_tokens` 已含缓存命中；命中数在 `prompt_tokens_details.cached_tokens`，有的服务商写 `prompt_cache_hit_tokens`。 */

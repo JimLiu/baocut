@@ -225,15 +225,15 @@ describe('OpenAI 图片', () => {
   it('张数不对、没有 b64_json：协议错误（官方端点不按 url 取图）', async () => {
     server = await startFakeProviderServer(() => ({ status: 200, json: { data: [{ b64_json: 'AAAA' }] } }));
     const cfg = config(`${server.origin}/v1`, OPENAI_KEY);
-    expect((await failure(generate(new OpenAiImageAdapter(), cfg, 'gpt-image-1.5', image({ count: 2 })))).kind).toBe('protocol');
+    expect((await failure(generate(new OpenAiImageAdapter(), cfg, 'gpt-image-2', image({ count: 2 })))).kind).toBe('protocol');
     server.handler = () => ({ status: 200, json: { data: [{ url: 'https://example.invalid/a.png' }] } });
-    expect((await failure(generate(new OpenAiImageAdapter(), cfg, 'gpt-image-1.5', image()))).kind).toBe('protocol');
+    expect((await failure(generate(new OpenAiImageAdapter(), cfg, 'gpt-image-2', image()))).kind).toBe('protocol');
   });
 
-  it('模型表：gpt-image-2 是默认，宽高比 16:9 对应 1536x864、另有 2K 一档；参考图与 seed 按声明', () => {
+  it('模型表：gpt-image-2.6-sunburst 是默认，宽高比 16:9 对应 1536x864、另有 2K 一档；参考图与 seed 按声明', () => {
     const models = new OpenAiImageAdapter().models(config('x', null));
     const def = models.find((m) => m.default)!;
-    expect(def.modelId).toBe('gpt-image-2');
+    expect(def.modelId).toBe('gpt-image-2.6-sunburst');
     expect(models.filter((m) => m.default)).toHaveLength(1);
     expect(models.slice(0, 5).map((m) => m.modelId)).toEqual(CURRENT_OPENAI_IMAGE_MODELS);
     for (const model of models.slice(0, 5)) {
@@ -243,7 +243,9 @@ describe('OpenAI 图片', () => {
       expect(model.formats).toEqual(['png', 'jpeg', 'webp']);
       expect(model.available).not.toBe(false);
     }
-    expect(models.find((m) => m.modelId === 'gpt-image-1')).toMatchObject({ available: false, unavailableReason: 'unsupported' });
+    for (const modelId of ['gpt-image-1.5', 'gpt-image-1', 'gpt-image-1-mini']) {
+      expect(models.find((m) => m.modelId === modelId)).toMatchObject({ available: false, unavailableReason: 'unsupported' });
+    }
     expect(def.aspectRatios).toContainEqual({
       ratio: '16:9',
       size: '1536x864',

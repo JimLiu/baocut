@@ -563,9 +563,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=63da527c211c",
+    "js": "generated/app.js?v=fa6e2c875b69",
     "css": "generated/app.css?v=c922cd47a612",
-    "bytes": 5469858
+    "bytes": 5470303
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -845,9 +845,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=a91406a2b408",
+    "js": "generated/web.js?v=682128631fe9",
     "css": "generated/web.css?v=34e8076c7045",
-    "bytes": 2959754
+    "bytes": 2960137
   },
   "components": {
     "file": "Components.html",

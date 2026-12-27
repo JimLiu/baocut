@@ -740,6 +740,7 @@
     ],
     // 与内核支持的四家 STT 目录一致；不猜测未提供的价格。
     cloud: [
+      {id: 'gpt-transcribe',         name: 'gpt-transcribe',         provider: 'OpenAI', price: '$0.0045 / 分钟'},
       {id: 'gpt-4o-transcribe',      name: 'gpt-4o-transcribe',      provider: 'OpenAI', price: '$0.006 / 分钟'},
       {id: 'gpt-4o-mini-transcribe', name: 'gpt-4o-mini-transcribe', provider: 'OpenAI', price: '$0.003 / 分钟'},
       {id: 'whisper-1',              name: 'whisper-1',              provider: 'OpenAI', price: '$0.006 / 分钟'},
