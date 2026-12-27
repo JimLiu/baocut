@@ -543,6 +543,34 @@ describe('BOT-SF-06 one thumbs-up answers only its own yes/no question', () => {
     // 一个「好」不能当关任务的确认（它不是用户打的字）。
     expect(kit.bot.isUserTyped(main(), sent()[0]!.id)).toBe(false);
   });
+
+  it('a reaction given while a turn that cannot be steered runs is sent when the turn ends, however it ends', async () => {
+    await kit.close();
+    kit = await BotKit.open({ steer: false });
+    const sent = () => ofKind(main(), 'user-message').filter((m) => m.via === 'reaction');
+    for (const end of ['complete', 'stop'] as const) {
+      await kit.coordinatorTurn('What is ready?', (ctx) => ctx.turn.say(`The intro is ready (${end}).`));
+      await kit.settle();
+      const target = lastAgent(main()).id;
+      const before = sent().length;
+      let turn: TurnContext['turn'] | null = null;
+      kit.coordinator = kit.once((ctx) => {
+        turn = ctx.turn;
+        ctx.turn.hold();
+      }).script;
+      await kit.send(main(), 'Look at the ending too');
+      await kit.until(() => turn);
+      const running = kit.harness.conversationOf(main())!.activeTaskId;
+      expect(await kit.bot.react(main(), target, '\u{1F44E}')).toEqual({ taskId: running });
+      expect(sent()).toHaveLength(before);
+      if (end === 'complete') turn!.complete();
+      else await kit.harness.interrupt(main());
+      await kit.until(() => sent().length > before);
+      await kit.settle();
+      expect(sent().slice(before).map((m) => m.text)).toEqual(['\u{1F44E}']);
+      expect(sent().at(-1)!.taskId).not.toBe(running);
+    }
+  });
 });
 
 describe('BOT-SF-08 BOT-SF-12 spending, sending and publishing always ask', () => {

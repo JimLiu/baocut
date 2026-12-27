@@ -306,6 +306,8 @@ export class BotService {
   readonly #relayRuns = new Map<Id, ThreadReport[]>();
   /** 协调者的上一份报告挂在 held 里：等 onDelivered 再记到那一回合上。 */
   readonly #pendingChips = new Map<Id, PendingChips>();
+  /** 点表情时回合正忙、插不进去的回答：回合结束后按顺序发（BOT-EX-10）。只在内存里，Runtime 重启后不突然替人发消息。 */
+  readonly #waitingReactions = new Map<Id, string[]>();
   /** 要你在场才能跑的投递（§14.2）：用户点「继续」时以有人在场的回合重投。 */
   readonly #needsYou = new Map<Id, Delivery>();
   /** 频道对话接力之后下一回合带的种子（§6.3）。 */
@@ -2455,7 +2457,8 @@ export class BotService {
   // ---- 活动桥（§9.3） ----
 
   #onRun(event: RunEvent): void {
-    void this.#track(this.#handleRun(event).catch((error: unknown) => this.#log.warn('Run handling failed', { error: String(error) })));
+    const handled = this.#handleRun(event).catch((error: unknown) => this.#log.warn('Run handling failed', { error: String(error) }));
+    void this.#track(event.type === 'finished' ? handled.then(() => this.#sendWaitingReactions(event.conversationId)) : handled);
   }
 
   async #handleRun(event: RunEvent): Promise<void> {
@@ -3072,23 +3075,47 @@ export class BotService {
     const yes = emoji === '\u{1F44D}' || emoji === '✓' || emoji === '✔️' || emoji === '✅';
     const no = emoji === '\u{1F44E}';
     if (yes && latest?.id === itemId && isYesNoQuestion(target.text)) {
-      return this.#sendAsUser(conversationId, RcBot.reactionYes().text, 'reaction');
+      return this.#sendReaction(conversationId, RcBot.reactionYes().text);
     }
-    if (no) return this.#sendAsUser(conversationId, '\u{1F44E}', 'reaction');
+    if (no) return this.#sendReaction(conversationId, '\u{1F44E}');
     return { taskId: null };
   }
 
-  async #sendAsUser(conversationId: Id, text: string, via: UserMessageVia): Promise<{ taskId: Id | null }> {
+  /**
+   * 把点表情当作的回答发出去。会话正忙时先插话；插不进去（智能体不支持、回合还没起步）就留到回合结束再发：
+   * 一条消息只能回应一次，丢了用户没法重点。
+   */
+  async #sendReaction(conversationId: Id, text: string): Promise<{ taskId: Id | null }> {
+    const via = 'reaction' as const;
     await this.beforeSend({ conversationId, text, via });
-    const conversation = this.#harness.conversationOf(conversationId);
-    if (conversation && (conversation.activity === 'running' || conversation.activity === 'stopping')) {
+    if (this.#harness.conversationOf(conversationId)?.activeTaskId) {
       const result = await this.#harness.steer({ conversationId, text, commandId: newId('cmd'), via });
-      if (result.status === 'steered' && result.messageId) this.staleSuggestions(conversationId);
-      return { taskId: conversation.activeTaskId };
+      const taskId = this.#harness.conversationOf(conversationId)?.activeTaskId ?? null;
+      if (result.status === 'steered') {
+        if (result.messageId) this.staleSuggestions(conversationId);
+        return { taskId };
+      }
+      // 插话期间回合刚好结束的，照空闲发。
+      if (taskId) {
+        this.#waitingReactions.set(conversationId, [...(this.#waitingReactions.get(conversationId) ?? []), text]);
+        return { taskId };
+      }
     }
     const sent = await this.#harness.send({ conversationId, text, commandId: newId('cmd'), via });
     this.staleSuggestions(conversationId);
     return { taskId: sent.taskId };
+  }
+
+  /** 回合结束（完成、失败、停止都算，与界面的排队一致）：发出等着的回答。又起了别的回合时，插不进去的接着等。 */
+  async #sendWaitingReactions(conversationId: Id): Promise<void> {
+    // Harness 在结束事件之后才把等着的投递交出去：让它先起。
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const waiting = this.#waitingReactions.get(conversationId);
+    this.#waitingReactions.delete(conversationId);
+    if (!waiting || this.#stopped || this.#harness.closing) return;
+    for (const text of waiting) {
+      await this.#sendReaction(conversationId, text).catch((error: unknown) => this.#log.warn('Sending a held reaction failed', { conversationId, error: String(error) }));
+    }
   }
 
   /** `conversations.editMessage`（BOT-EX-06）：改自己的 typed 消息，转给过的线程连同旧文本重投。 */
