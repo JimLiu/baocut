@@ -3245,6 +3245,7 @@ export class Harness {
     }
     if (!run.stopRequested) {
       run.stopRequested = true;
+      run.userStopped = true;
       const task = state.item(taskId);
       if (task?.kind === 'task') state.upsert({ ...task, status: 'stopping' });
       state.updateConversation({ activity: 'stopping' });
@@ -3296,7 +3297,10 @@ export class Harness {
   async interrupt(conversationId: Id): Promise<{ status: 'requested' | 'no-active-turn' }> {
     const state = this.#require(conversationId);
     const run = this.#runs.get(conversationId);
-    if (run) this.#cancelPendingApprovals(state, run);
+    if (run) {
+      run.userStopped = true;
+      this.#cancelPendingApprovals(state, run);
+    }
     if (run?.waitingForJobs) {
       this.#finish(state, run, 'stopped', null);
       return { status: 'requested' };
@@ -4207,11 +4211,16 @@ export class Harness {
     // 回合还没开始：#startRun 会在拿到会话或回合之后看到 stopRequested。
     if (!session || !run.turnId || run.interruptSent) return;
     run.interruptSent = true;
+    // 计时从请求发出算起：智能体连中断请求都不答时，也在同样的时间内收尾（paseo 91a0e0c49）。
+    if (!this.#closing) this.#armStopTimer(state, run);
     const receipt = await session.interrupt(run.turnId);
-    if (receipt.status === 'unknown') {
+    if (receipt.status === 'unknown' && this.#runs.get(state.id) === run) {
       addNotice(state, run.taskId, 'warning', HR.stopUnconfirmed({ agent: this.#driverName(state) }));
     }
-    if (this.#runs.get(state.id) !== run || this.#closing) return;
+  }
+
+  /** 到时还没等到回合结束：放掉原生会话，按停止收尾。回合结束时 `#finish` 撤掉它。 */
+  #armStopTimer(state: ConversationState, run: ActiveRun): void {
     run.stopTimer = setTimeout(() => {
       if (this.#runs.get(state.id) !== run) return;
       addNotice(
