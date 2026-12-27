@@ -39,6 +39,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | [`design/screen-recording/`](design/screen-recording/README.md) | **屏幕录制与可编辑的录制素材（方案稿；格式已定）**：屏幕、摄像头、麦克风、系统音频作为普通片段进时间线；录制清单与录制时间、指针轨、键盘轨、屏幕取景（鼠标跟随的缩放与另画的光标）、联动组；入口与录制过程（启动器、选取覆盖层、控制条、摄像头预览、提词窗）、`record` 与 `recordings` 命令、智能体怎样唤起、录完怎样编辑；自己实现的 Recording Worker 的职责、与 Cap 数据的对照、分期与已定的裁决 |
 | [`design/teleprompter/`](design/teleprompter/README.md) | **录制提词器（第一期已在桌面端实现，真机录制的几项验收还没做）**：录制时悬浮、不进画面的提词窗：入口、稿子来源、匀速 / 有声才滚 / 跟随语音三种滚动；语音跟随的实测、声音通路、在稿子里找位置的规则与兜底；按窗口排除、键盘、隐私、分期与验收 |
 | [`design/bot-mode/`](design/bot-mode/README.md) | **Bot 模式（方案稿）**：按主题建频道、每个频道一条持续对话；协调者分派、后台线程做活并回报；任务的产生、状态与流转、Make（建议任务与周期任务）、对话里的智能提示、后台常驻服务；需求与交互设计、技术方案各一份 |
+| [`design/bots/`](design/bots/README.md) | **Bots（方案稿）**：Home 侧栏里与项目平级的 bot；每个 bot 的说明、协调者与任务两套智能体设置；内置的场景 bot；素材、产物与作品项目；建在 Bot 模式的引擎上，只写变化的部分 |
 | [`design/browser/`](design/browser/README.md) | **内置浏览器（设计稿，未实现）**：智能体读网页与操作网页：沿用功能区的网页标签，主进程经调试器驱动页面，Runtime 经浏览器宿主通道派发；`browser_*` 工具、正文与元素快照、标签归属与「交给智能体」、操作的风险分级与审批、登录与不可信内容、标签上的标记、接管与网页标注；实测门、分期与已定的裁决 |
 | [`glossary.md`](glossary.md) | **术语表**：同一概念只用一个词 |
 | [`repo-conventions.md`](repo-conventions.md) | **仓库约定**：顶层目录、代码放置与文件命名 |
@@ -73,6 +74,7 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | 做录制提词器：提词窗、滚动、语音跟随 | [`design/teleprompter/`](design/teleprompter/README.md)；[`design/screen-recording/`](design/screen-recording/README.md) §7、§11；Model Worker 协议规范 §2.5.8；架构设计 §7.7 |
 | 让智能体读网页、操作网页：浏览器宿主通道、`browser_*` 工具、风险分级 | [`design/browser/`](design/browser/README.md)；架构设计 §12.10、§3.5、§3.12；产品设计 §3.3 |
 | 做 Bot 模式：频道、协调者与后台线程、任务状态、Make、智能提示、后台常驻 | [`design/bot-mode/`](design/bot-mode/README.md)；架构设计 §3、§3.13、§7.2；产品设计 §3.2.5、§7.8 |
+| 做 Home 里的 Bots：说明、模型设置、内置 bot、素材与产物位置 | [`design/bots/`](design/bots/README.md)；引擎规则查 [`design/bot-mode/`](design/bot-mode/README.md) |
 | 实现工具页任务、固定流程与各种导出 | 架构设计 §7.9、§9.13 |
 | 管理外部工具、安装动作与应用更新 | 架构设计 §12.9、§2.6 |
 | 实现 Home 模板库、新增内置模板 | 模板包规范；产品设计 §3.2.1 |
