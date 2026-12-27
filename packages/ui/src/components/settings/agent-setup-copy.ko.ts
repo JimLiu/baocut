@@ -80,6 +80,7 @@ export const ko: AgentSetupMessages = {
   cliConfig: 'CLI 설정을 따름',
   modelMissing: '현재 모델 목록에 없음. 새 세션은 추천 모델을 사용합니다',
   effort: {
+    off: '끔',
     minimal: '최소',
     low: '낮음',
     medium: '보통',

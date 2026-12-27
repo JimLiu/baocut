@@ -94,6 +94,7 @@ const en = {
   cliConfig: 'Follows the CLI settings',
   modelMissing: "Not in the current model list; new sessions use the recommended model",
   effort: {
+    off: 'Off',
     minimal: 'Minimal',
     low: 'Low',
     medium: 'Medium',

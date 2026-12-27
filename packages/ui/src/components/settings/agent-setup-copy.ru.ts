@@ -74,11 +74,12 @@ export const ru: AgentSetupMessages = {
   cliConfig: "По настройкам CLI",
   modelMissing: "Нет в текущем списке моделей; новые сеансы используют рекомендуемую модель",
   effort: {
+    off: "Выключено",
     minimal: "Минимальная",
     low: "Низкий",
     medium: "Средне",
     high: "Высокий",
-    xhigh: "Максимальный",
+    xhigh: "Очень высокий",
     max: "Максимум",
   },
   modelDefaultEffort: "По умолчанию модели",

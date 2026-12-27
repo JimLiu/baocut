@@ -10,6 +10,7 @@ import {
 } from '@baocut/protocol';
 import { AGENT_PICKER, DRIVER_STATE_REASON, EFFORT_COPY, MODEL_TIER_LABEL } from '../copy.ts';
 import { IMPORT_COPY } from '../components/agent-import/import-copy.ts';
+import { M as AGENT_SETUP } from '../components/settings/agent-setup-copy.ts';
 import { listedInPicker } from './agent-catalog.ts';
 import { sourceName } from './agent-import.ts';
 
@@ -295,9 +296,14 @@ export function modelRows(driver: DriverInfo, selected: string | null): ModelRow
   return rows;
 }
 
-/** 推理强度的中文：低、中、高；认不出的原样显示（原生标签，没有就是 id）。 */
+/**
+ * 推理强度的名字：低、中、高用输入区的文案，其余档（`off`、`minimal`、`xhigh`、`max`）用设置页那份；两处都没有的用原生标签。
+ * Codex、Pi、OpenCode 没有原生标签，给的就是 id，这时首字母大写。
+ */
 export function effortLabel(id: string, nativeLabel?: string | null): string {
-  return EFFORT_COPY[id]?.label ?? (nativeLabel || id);
+  const known = EFFORT_COPY[id]?.label ?? AGENT_SETUP.effort[id];
+  if (known) return known;
+  return nativeLabel && nativeLabel !== id ? nativeLabel : id.charAt(0).toUpperCase() + id.slice(1);
 }
 
 export interface EffortRow {

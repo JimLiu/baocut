@@ -74,6 +74,7 @@ export const pl: AgentSetupMessages = {
   cliConfig: "Według ustawień CLI",
   modelMissing: "Brak na obecnej liście modeli; nowe sesje używają zalecanego modelu",
   effort: {
+    off: "Wyłączone",
     minimal: "Minimalny",
     low: "Niski",
     medium: "Średnio",

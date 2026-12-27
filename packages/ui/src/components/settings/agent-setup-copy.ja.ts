@@ -79,6 +79,7 @@ export const ja: AgentSetupMessages = {
   cliConfig: 'CLI の設定に従う',
   modelMissing: '現在のモデル一覧にありません。新しいセッションはおすすめのモデルを使います',
   effort: {
+    off: 'オフ',
     minimal: '最小',
     low: '低',
     medium: '中',

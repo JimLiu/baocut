@@ -79,6 +79,7 @@ export const zhHant: AgentSetupMessages = {
   cliConfig: '依照 CLI 設定',
   modelMissing: '不在目前的模型清單中，新對話會改用推薦模型',
   effort: {
+    off: '關閉',
     minimal: '最低',
     low: '低',
     medium: '中',

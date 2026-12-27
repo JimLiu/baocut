@@ -72,10 +72,16 @@ describe('推理强度标签', () => {
     expect(effortLabel('high')).toBe('高');
   });
 
-  it('认不出的原样显示：有原生标签用标签，没有用 id', () => {
-    expect(effortLabel('xhigh', 'Extra high')).toBe('Extra high');
-    expect(effortLabel('minimal', '')).toBe('minimal');
-    expect(effortLabel('minimal')).toBe('minimal');
+  it('低中高之外的档位与设置页同名，不显示原生英文或裸 id', () => {
+    expect(['off', 'minimal', 'xhigh', 'max'].map((id) => effortLabel(id, id))).toEqual(['关闭', '最低', '超高', '最高']);
+    expect(effortLabel('xhigh', 'Extra high')).toBe('超高');
+  });
+
+  it('认不出的：有原生标签用标签，标签就是 id 或没有时首字母大写', () => {
+    expect(effortLabel('turbo', 'Turbo mode')).toBe('Turbo mode');
+    expect(effortLabel('ultra', 'ultra')).toBe('Ultra');
+    expect(effortLabel('ultra', '')).toBe('Ultra');
+    expect(effortLabel('ultra')).toBe('Ultra');
   });
 
   it('副文案照原型；「默认」标在模型自己的默认强度上', () => {
