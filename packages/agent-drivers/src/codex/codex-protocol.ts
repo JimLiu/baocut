@@ -3,7 +3,8 @@
  *
  * 权威定义由 Codex 生成：`codex app-server generate-ts --out <dir>`。本文件对照 codex-cli 0.158.0；
  * `approvalsReviewer`、`model/list`、`turn/steer`、`localImage` 与错误通知里的 `codexErrorInfo` 对照 0.159.0 导出的 schema。
- * 这些都在稳定接口里（不加 `--experimental` 导出的 schema 就有），所以 `initialize` 不必打开 `experimentalApi`。
+ * 除了 `thread/backgroundTerminals/*`（后台终端，`initialize` 要打开 `experimentalApi`），用到的都在稳定接口里（不加 `--experimental`
+ * 导出的 schema 就有）。打开之后服务端多一种请求 `currentTime/read`，elicitation 多一种 `openai/userVerification`（对照 0.159.0）。
  * 只抄需要读的字段；未知字段一律忽略，不据此推断状态。
  */
 
@@ -22,7 +23,14 @@ export type ApprovalsReviewer = 'user' | 'auto_review';
 
 export interface InitializeParams {
   clientInfo: { name: string; title: string | null; version: string };
-  capabilities: { experimentalApi: boolean; requestAttestation: boolean } | null;
+  capabilities: { experimentalApi?: boolean; requestAttestation?: boolean } | null;
+}
+
+/** `thread/backgroundTerminals/list` 的一行（实验接口，0.159.0）。CPU 与内存占用不读：它们一直在变。 */
+export interface CodexBackgroundTerminal {
+  itemId: string;
+  processId: string;
+  command: string;
 }
 
 export interface ThreadStartParams {
@@ -191,6 +199,8 @@ export type CodexThreadItem =
       id: string;
       command: string;
       cwd: string;
+      /** `unifiedExecInteraction` 是往已有的终端里写输入。 */
+      source?: 'agent' | 'userShell' | 'unifiedExecStartup' | 'unifiedExecInteraction';
       status: ExecStatus;
       aggregatedOutput: string | null;
       exitCode: number | null;

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentMode } from '@baocut/protocol';
 import { silentLogger, type AgentEvent, type AgentItem, type CreateSessionOptions, type Logger, type TurnSettings } from '@baocut/harness';
 import type { PermissionResult, SDKAssistantMessageError, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { createFakeClaude, createFakeClaudeCli, type FakeClaude } from '../testing/fake-claude.ts';
+import { createFakeClaude, createFakeClaudeCli, systemMessage, type FakeClaude } from '../testing/fake-claude.ts';
 import type { ClaudeInstall } from './claude-binary.ts';
 import { ClaudeDriver } from './claude-driver.ts';
 import { ClaudeSession, approvalRequest, claudeAnswers, claudeMcpServers, claudeMcpServersDelivery, claudePermissionMode, claudeQuestions } from './claude-session.ts';
@@ -357,6 +357,76 @@ describe('ClaudeSession：Claude 自己起的一轮', () => {
     expect(await s.completed(own.turnId)).toMatchObject({ outcome: 'interrupted' });
     expect(s.of('approval.resolved').map((e) => e.approvalId)).toEqual([request.approvalId]);
     expect(answers[0]).toMatchObject({ behavior: 'deny' });
+  });
+});
+
+describe('ClaudeSession：后台命令', () => {
+  const changed = (sessionId: string, tasks: Array<Record<string, unknown>>) => systemMessage(sessionId, 'background_tasks_changed', { tasks });
+  const lists = (s: ReturnType<typeof open>) => s.of('background.updated').map((e) => e.items);
+
+  /** 一轮里起一个后台命令（b1）与一个 Monitor（m1），另有后台子智能体与 ambient 的任务。清单先到，`task_started` 后到。 */
+  async function running() {
+    const tasks = [
+      { task_id: 'b1', task_type: 'local_bash', description: 'npm run dev' },
+      { task_id: 'm1', task_type: 'local_bash', description: 'tail -f log' },
+      { task_id: 'agent_1', task_type: 'local_agent', description: 'Shoot G1' },
+      { task_id: 'w1', task_type: 'local_bash', description: 'watcher', ambient: true },
+    ];
+    const fake = createFakeClaude({
+      turn: (t) => {
+        const sid = t.query.sessionId;
+        t.toolUse('Bash', { command: 'npm run dev', description: 'Start the dev server', run_in_background: true }, 'toolu_b');
+        t.emit(changed(sid, tasks.slice(0, 1)));
+        t.emit(systemMessage(sid, 'task_started', { task_id: 'b1', tool_use_id: 'toolu_b', task_type: 'local_bash', description: 'npm run dev' }));
+        t.toolUse('Monitor', { command: 'tail -f log', description: 'errors in the log' }, 'toolu_m');
+        t.emit(systemMessage(sid, 'task_started', { task_id: 'm1', tool_use_id: 'toolu_m', task_type: 'local_bash', description: 'tail -f log' }));
+        t.emit(changed(sid, tasks));
+        t.emit(changed(sid, tasks));
+        t.result();
+      },
+    });
+    const s = track(open(fake));
+    const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+    await s.completed(turnId);
+    return { fake, s, query: fake.last() };
+  }
+
+  const DEV = { id: 'b1', kind: 'shell', description: 'Start the dev server', command: 'npm run dev', canStop: true };
+  const LOG = { id: 'm1', kind: 'monitor', description: 'errors in the log', command: 'tail -f log', canStop: true };
+
+  it('报整份清单，说明与命令取自起它的那次调用；子智能体与 ambient 的不列，一样的不重复报', async () => {
+    const { s } = await running();
+    expect(lists(s)).toEqual([[{ ...DEV, description: 'npm run dev', command: null }], [DEV], [DEV, LOG]]);
+  });
+
+  it('停止：等 CLI 确认结束才算；不在清单里的不发请求；停不下来时返回 unknown', async () => {
+    const { s, query } = await running();
+    expect(await s.session.stopBackground('agent_1')).toBe('not-running');
+    expect(query.callsOf('stopTask')).toEqual([]);
+
+    const real = query.stopTask;
+    query.stopTask = async () => Promise.reject(new Error('No such task'));
+    expect(await s.session.stopBackground('b1')).toBe('unknown');
+    query.stopTask = real;
+
+    expect(await s.session.stopBackground('b1')).toBe('stopped');
+    expect(query.callsOf('stopTask')).toEqual([['b1']]);
+    expect(lists(s).at(-1)).toEqual([]);
+    expect(await s.session.stopBackground('b1')).toBe('not-running');
+  });
+
+  it('停止的时候它自己先结束了：不算停下的', async () => {
+    const { s, query } = await running();
+    query.stopTask = async (id) =>
+      query.emit(systemMessage(query.sessionId, 'task_notification', { task_id: id, status: 'completed', summary: '', output_file: '' }));
+    expect(await s.session.stopBackground('b1')).toBe('not-running');
+  });
+
+  it('进程没了就清空，先于 session.exited 报出来', async () => {
+    const { s, query } = await running();
+    query.end();
+    await until(() => s.of('session.exited')[0]);
+    expect(s.events.slice(-2)).toEqual([{ type: 'background.updated', items: [] }, { type: 'session.exited', error: null }]);
   });
 });
 

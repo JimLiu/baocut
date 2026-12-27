@@ -108,7 +108,30 @@ export interface Conversation {
   workItemId?: Id;
   /** 协调者接力的代数（技术方案 §6.3）。 */
   handoffGeneration?: number;
+  /**
+   * 智能体放在后台、此刻还在跑的命令与监视（架构设计 §3.1「后台命令」）：回合结束后照样在跑。只在有的时候出现；原生进程关了就没有了，
+   * 不跨 Runtime 重启保留。后台子智能体不在这里（见 `ToolCallInfo` 的 `subAgent`），BaoCut 自己的 Job 也不在这里。
+   */
+  backgroundWork?: BackgroundWorkItem[];
 }
+
+/** 一项还在跑的后台命令（`Conversation.backgroundWork`）。 */
+export interface BackgroundWorkItem {
+  /** 原生侧的标识，只在这个会话的原生进程活着时有意义；停止时原样传回（`conversations.stopBackgroundWork`）。 */
+  id: string;
+  /** `monitor`：智能体挂着等消息的监视命令；`other`：认不出种类的后台任务。 */
+  kind: BackgroundWorkKind;
+  /** 智能体给它写的说明；没有时为 null。 */
+  description: string | null;
+  /** 命令全文；不是命令或读不到时为 null。 */
+  command: string | null;
+  /** 能不能单独停掉它。 */
+  canStop: boolean;
+  /** BaoCut 第一次看到它的时间（RFC 3339），不是原生侧的启动时间。 */
+  startedAt: string;
+}
+
+export type BackgroundWorkKind = 'shell' | 'monitor' | 'other';
 
 /** 会话的只读检索范围（`Conversation.spaceReadScope`）。 */
 export type SpaceReadScope = 'all' | 'unfiled';

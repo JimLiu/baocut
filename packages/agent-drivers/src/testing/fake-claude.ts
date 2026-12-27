@@ -224,6 +224,13 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
     return this.#config.models ?? FAKE_CLAUDE_MODELS;
   }
 
+  /** 像真实 CLI 那样：清单里去掉它，再发 `stopped` 的 `task_notification`。换掉它来模拟停不下来。 */
+  stopTask = async (taskId: string): Promise<void> => {
+    this.calls.push({ method: 'stopTask', args: [taskId] });
+    this.emit(systemMessage(this.sessionId, 'background_tasks_changed', { tasks: [] }));
+    this.emit(systemMessage(this.sessionId, 'task_notification', { task_id: taskId, status: 'stopped', summary: '', output_file: '' }));
+  };
+
   async streamInput(stream: AsyncIterable<SDKUserMessage>): Promise<void> {
     this.calls.push({ method: 'streamInput', args: [] });
     for await (const message of stream) this.#receive(message);
@@ -438,6 +445,11 @@ function assistantMessage(sessionId: string, id: string, content: unknown[]): SD
     uuid: randomUUID(),
     session_id: sessionId,
   } as unknown as SDKMessage;
+}
+
+/** 一条 system 消息（`background_tasks_changed`、`task_*` 等）。 */
+export function systemMessage(sessionId: string, subtype: string, fields: Record<string, unknown>): SDKMessage {
+  return { type: 'system', subtype, session_id: sessionId, uuid: randomUUID(), ...fields } as unknown as SDKMessage;
 }
 
 function resultMessage(sessionId: string, patch: Record<string, unknown>): SDKMessage {

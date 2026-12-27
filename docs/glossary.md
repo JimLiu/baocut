@@ -34,6 +34,7 @@
 | 会话 / 新会话 | Session / New session | |
 | 分叉 / 在新会话中接着做 | Fork / Continue in a new session | 从会话的某一轮分出一条新会话；不写 Branch、Clone、Duplicate |
 | 子智能体 / 在后台运行 | Subagent / Running in background | 主智能体交出去的一步；不写 Sub-agent、Child agent、Worker |
+| 后台命令 | Background commands | 智能体放在后台、回合结束后还在跑的命令与监视；「后台任务」（Background tasks）专指 BaoCut 自己的任务，不混用 |
 | 导入（外部会话） | Import | 把 Claude Code / Codex 在终端里的本机会话接到 BaoCut 里继续；不写 Migrate、Sync |
 | 定时任务 / 定时运行 | Scheduled task / Run on a schedule | 按频率把同一段话发给会话；后台任务侧栏的段头是「定时」/ Scheduled。不写 Cron job、Routine、Automation |
 | 工作目录 | Working folder | |

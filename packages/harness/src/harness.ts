@@ -132,6 +132,7 @@ import type {
   TurnSettings,
 } from './driver.ts';
 import type { Logger } from './logger.ts';
+import { applyBackgroundWork } from './background-work.ts';
 import {
   addNotice,
   finishTask,
@@ -433,6 +434,8 @@ export class Harness {
    * 没接的、智能体自己起的回合（`#adoptSelfStarted`）：会话 → turnId。已经打断，到它结束为止它的事件不进会话。
    */
   readonly #refusedTurns = new Map<Id, Set<string>>();
+  /** 正在停的后台命令：键是 `<原生会话>\0<这一项的 id>`（`stopBackgroundWork`）。 */
+  readonly #backgroundStops = new Map<string, Promise<'stopped' | 'not-running' | 'unknown'>>();
   readonly #commands = new Map<string, Id>();
   /** 会话审批 → 统一审批号：键是 `<会话>/<条目里的审批号>`。 */
   readonly #approvalKeys = new Map<string, Id>();
@@ -505,6 +508,7 @@ export class Harness {
       (id, session, event) => this.#onAgentEvent(id, session, event),
       this.#log,
       options.tools ?? null,
+      (id) => this.#onNativeClosed(id),
     );
     this.#directory = new TopicLog(() => this.directorySnapshot(), '0');
     this.#tasks = new TopicLog(() => this.tasksSnapshot(), '0');
@@ -3261,6 +3265,33 @@ export class Harness {
     return { status: task?.kind === 'task' ? task.status : 'stopping' };
   }
 
+  /**
+   * 停掉智能体放在后台的一项命令（§3.1「后台命令」）。不影响正在跑的回合，也不改清单：清单由 Driver 报。
+   * 同一项同时来的几次停止共用一次请求。
+   */
+  async stopBackgroundWork(
+    conversationId: Id,
+    workId: string,
+  ): Promise<{ status: 'stopped' | 'not-running' | 'unsupported' | 'unknown' }> {
+    const item = this.#require(conversationId).conversation.backgroundWork?.find((work) => work.id === workId);
+    const session = this.#agents.get(conversationId);
+    if (!item || !session) return { status: 'not-running' };
+    if (!item.canStop || !session.stopBackground) return { status: 'unsupported' };
+    const key = `${session.id}\0${workId}`;
+    let stopping = this.#backgroundStops.get(key);
+    if (!stopping) {
+      stopping = session
+        .stopBackground(workId)
+        .catch((error: unknown) => {
+          this.#log.warn('Failed to stop a background command', { conversationId, workId, error: String(error) });
+          return 'unknown' as const;
+        })
+        .finally(() => this.#backgroundStops.delete(key));
+      this.#backgroundStops.set(key, stopping);
+    }
+    return { status: await stopping };
+  }
+
   /** 次级操作「停止回复」：只停当前回合，不建立停止屏障，也不取消后台 Job；待处理的审批按取消处理。 */
   async interrupt(conversationId: Id): Promise<{ status: 'requested' | 'no-active-turn' }> {
     const state = this.#require(conversationId);
@@ -3803,6 +3834,8 @@ export class Harness {
       effort: conv.effort ?? null,
       accessMode,
     };
+    // 上次的原生进程已经不在，它的后台命令也不在了（§3.1「后台命令」）。
+    delete record.conversation.backgroundWork;
     record.items = record.items.map((item) =>
       item.kind === 'task' && item.autonomy
         ? { ...item, autonomy: { ...item.autonomy, mode: normalizeAgentMode(item.autonomy.mode as AgentMode | Autonomy) } }
@@ -3866,6 +3899,17 @@ export class Harness {
         if (item.kind === 'notice' && item.job?.delivery === 'held') this.#noteJob(state, item.job, 'dropped', null);
       }
     }
+  }
+
+  /**
+   * 原生会话没了（空闲收起、停止超时、重建、进程退出）：跑在里面的后台子智能体与后台命令随它结束，不会再有事件报
+   * （§3.1「子智能体」「后台命令」）。会话刚被删掉时没有可改的。
+   */
+  #onNativeClosed(conversationId: Id): void {
+    const state = this.#states.get(conversationId);
+    if (!state) return;
+    stopSubagents(state);
+    applyBackgroundWork(state, []);
   }
 
   #require(id: Id): ConversationState {
@@ -3970,8 +4014,6 @@ export class Harness {
       case 'session-exited':
         this.#agents.forget(conversationId, session);
         this.#refusedTurns.delete(conversationId);
-        // 后台子智能体跑在原生进程里，进程退出就跟着结束，不会再报（§3.1「子智能体」）。
-        stopSubagents(state);
         if (run) {
           this.#finish(
             state,

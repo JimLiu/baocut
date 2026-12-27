@@ -401,6 +401,11 @@ export class RuntimeSession {
     await this.client.request('tasks.stop', { taskId });
   }
 
+  /** 停掉智能体放在后台的一项命令（架构设计 §3.1「后台命令」）；不影响正在跑的回合。 */
+  async stopBackgroundWork(conversationId: Id, workId: string): Promise<'stopped' | 'not-running' | 'unsupported' | 'unknown'> {
+    return (await this.client.request('conversations.stopBackgroundWork', { conversationId, workId })).status;
+  }
+
   async interrupt(conversationId: Id): Promise<void> {
     await this.client.request('agents.interrupt', { conversationId });
   }

@@ -216,7 +216,7 @@ Runtime 失联时，Engine Host 停止接受新的修改并进入受限关闭。
 | Engine Host | 释放视频的写入权与锁 | 视频被删除 |
 | Runtime 服务 | 本地业务与执行器关闭 | 远端任务必然取消 |
 
-空闲的智能体会话可以在安全时释放，以控制资源占用。能否释放取决于 Driver 是否存在待批请求、后台工具或不能恢复的原生工作。恢复只承诺已持久化的上下文，不承诺原执行栈续跑。这一策略须明确到每个 Driver 的能力：原生会话在最后一个回合结束 10 分钟后收起，收起前先问 Driver（`AgentSession.canRelease`）；Claude 还有回合结束后接着跑的后台任务（后台命令、后台子智能体，按 `background_tasks_changed` 计，不算 ambient 的）时不放，过 10 分钟再问；别的 Driver 没有回合之外的原生工作，不实现这一问，到时即放。绑定项目、移除项目、删除会话这类用户操作照常直接释放。停止任务仍是停下一切：Claude 不声明 `perTaskStopAffordance`，中断时后台任务随之结束（产品设计 §3.2.6）。
+空闲的智能体会话可以在安全时释放，以控制资源占用。能否释放取决于 Driver 是否存在待批请求、后台工具或不能恢复的原生工作。恢复只承诺已持久化的上下文，不承诺原执行栈续跑。这一策略须明确到每个 Driver 的能力：原生会话在最后一个回合结束 10 分钟后收起，收起前先问 Driver（`AgentSession.canRelease`）；Claude 还有回合结束后接着跑的后台任务（后台命令、后台子智能体，按 `background_tasks_changed` 计，不算 ambient 的）、Codex 还有后台终端（到时现问一次，问不到不放）时不放，过 10 分钟再问（§3.1「后台命令」）；别的 Driver 没有回合之外的原生工作，不实现这一问，到时即放。绑定项目、移除项目、删除会话这类用户操作照常直接释放。停止任务仍是停下这一轮起的一切：Claude 不声明 `perTaskStopAffordance`，中断时它的后台任务都随之结束；Codex 的打断只结束回合，由 Driver 停掉这一轮起的命令，更早的回合留在后台的不动（产品设计 §3.2.6）。
 
 ### 2.6 应用更新
 
@@ -278,6 +278,8 @@ interface AgentSession {
   respondToApproval(id: Id, response: ApprovalResponse): Promise<void>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
   describePersistence(): AgentPersistenceHandle | null;
+  canRelease?(): Promise<boolean>;                                               // §2.5
+  stopBackground?(id: string): Promise<'stopped' | 'not-running' | 'unknown'>;   // 「后台命令」
   close(): Promise<void>;
 }
 ```
@@ -291,6 +293,14 @@ Driver 把原生事件映射成驱动无关的会话条目（`AgentEvent`）。�
 停下的子智能体可以续跑（CLI 2.1.337 实测）：`task_id` 不变，`run_id` 换新的，总在后台，记录接着写在同一个文件里；Driver 只认 `run_id` 与那一步这一次运行相同的 `task_*`。主智能体用 `SendMessage` 续跑时，这一次的 `task_*` 带这次 `SendMessage` 的 `tool_use_id`：那一步记成一个后台子智能体，`subagent.updated` 补上原来的说明与类型、这次交给它的话与开始时刻，记录从最后一条含着这句话的用户消息（CLI 可能在外面包一层说明）起读，只画这一次运行，原来那一步不动；结束时还找不到这句话就不画步骤。发给还在跑的子智能体的话没赶上（它先跑完了）时，CLI 带着这句话让它接着跑，`tool_use_id` 还是原来那一步：那一步重新在跑，开始时刻换成这一次的，记录接着往下读，交给它的话不换；上一次运行没报完的结束不再报。
 
 收尾：任务结束（`finishTask`）时，前台还在跑的子智能体记为 `stopped`，后台的与它在跑的子步骤不动，等 Driver 报结束；原生进程没了（重启、恢复时换新会话）时 Driver 把在跑的记为 `stopped`、之后读到的不再写；Runtime 重启后恢复会话、原生会话退出时，Harness 也把还标着在跑的子智能体收成 `stopped`，它在跑的子步骤记为 `interrupted`（`stopSubagents`）。Claude 在后台子智能体结束后自己起的那一回合按下一段收进会话。OpenCode 只给类型与说明，不给状态（界面按那一步的状态算）；Codex 没有子智能体。界面把子步骤与话收在父级那一行下，不进组头摘要，也不把任务的状态行往后挪；找不到父级时步骤按普通步骤排、话不画（产品设计 §3.2.2「子智能体」）。
+
+
+**后台命令**（机制参考 paseo）。智能体放在后台、回合结束后照样在跑的命令与监视（一个本地服务、一段长构建）是会话的事，不属于哪个任务：Driver 发 `background.updated { items }`，每次是整份清单，变了才发，回合之外照样会到；Harness 记在会话摘要的 `backgroundWork`（`BackgroundWorkItem`：`id`、`kind` 为 `shell` / `monitor` / `other`、`description`、`command`、`canStop`、`startedAt`），空了就去掉这个字段。`startedAt` 是 BaoCut 第一次看到它的时间，按 id 沿用；命令原文最多留 1000 字；更新它不改会话的最近活动，也不标未读。后台子智能体不在这里（上文「子智能体」），BaoCut 自己的 Job 也不在（§7）。它们活在原生进程里：进程没了（空闲收起、停止超时、重建、退出、Runtime 重启）清单就清空，还有在跑的时候空闲不收起（§2.5）。
+
+- 停一项是 `conversations.stopBackgroundWork { conversationId, workId }` → `AgentSession.stopBackground`：不影响正在跑的回合，以原生侧确认它结束为准，等不到确认回 `unknown`，清单仍以 Driver 报的为准；同一项同时来的几次停止共用一次请求；`canStop` 为 false 或 Driver 没有这个方法时回 `unsupported`。
+- Claude Code：清单取 `background_tasks_changed`（整份，去掉 ambient 与子智能体），说明与命令按 `task_started` 的 `tool_use_id` 对回起它的那次 `Bash` / `Monitor` 调用；停止用 `stopTask`，等 `task_notification` 或它从清单里消失，只有 `local_bash` 能停。
+- Codex：没有通知，用实验接口 `thread/backgroundTerminals/list` 问（`initialize` 打开 `experimentalApi`；起过命令的会话才问，回合结束时问一次，还有在跑的每 5 秒再问），正在跑的回合自己起的不算；停止用 `thread/backgroundTerminals/terminate`，从清单里消失才算停了。打断一轮时 Codex 只结束回合、命令还在跑（0.159.0 实测），Driver 按条目 id 认出这一轮起的逐个停掉，下一轮等它收拾完（最多 5 秒）才开始；不用 `clean`，它连更早的回合留下的也停。旧版本没有这组接口时当作没有后台命令。打开 `experimentalApi` 之后 Codex 可能向客户端要当前时间，Driver 答整秒。
+- 其余 Driver 不报。Claude 会话内的定时任务（只有 Stop hook 报得出）不跟踪。
 
 **智能体自己接着做**。交到后台的事（后台子智能体、后台命令）在 BaoCut 的回合结束之后做完时，Claude Code 不等输入，自己起一轮接着说（CLI 2.1.335 实测：回合之外先来 `task_notification`，带交出它的那一步的 `tool_use_id`；再来一条新的 `system/init`、主智能体的输出，最后是 `origin.kind` 为 `task-notification` 的 `result`；不回显用户消息）。Driver 在回合之外收到主智能体自己的输出（`assistant` 或 `stream_event`，不带 `parent_tool_use_id`；子智能体转来的帧不算）时，把它当一个回合照常映射，`turn.started` 带 `selfStarted { after }`：`after` 是做完的那一步（起它的回合与条目 id，按回合之外最近一条 `task_notification` 查 Driver 记下的主智能体步骤）；认不出，或那条通知已经被用户开的下一轮收走时为 null。这一轮沿用上一轮的设置，没有用户消息，原生会话恢复失败时不重发。它在跑时 `startTurn` 不报「回合进行中」：这句话以 `priority: 'next'` 插进这一轮，返回它的 `turnId`（Harness 起回合的那一刻它刚好开始）；在停的那一轮照常报回合进行中。
 

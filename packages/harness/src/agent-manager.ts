@@ -308,6 +308,7 @@ export class AgentManager {
   readonly #onEvent: (conversationId: Id, session: AgentSession, event: AgentEvent) => void;
   readonly #log: Logger;
   readonly #tools: AgentToolAccess | null;
+  readonly #onClosed: (conversationId: Id) => void;
   readonly #live = new Map<Id, LiveSession>();
   readonly #starting = new Map<Id, Promise<AgentSession>>();
   #generation = 0;
@@ -317,11 +318,13 @@ export class AgentManager {
     onEvent: (conversationId: Id, session: AgentSession, event: AgentEvent) => void,
     log: Logger,
     tools: AgentToolAccess | null = null,
+    onClosed: (conversationId: Id) => void = () => {},
   ) {
     this.#drivers = drivers;
     this.#onEvent = onEvent;
     this.#log = log.child('agents');
     this.#tools = tools;
+    this.#onClosed = onClosed;
   }
 
   get(conversationId: Id): AgentSession | null {
@@ -418,9 +421,18 @@ export class AgentManager {
   forget(conversationId: Id, session: AgentSession): void {
     const live = this.#live.get(conversationId);
     if (live?.session !== session) return;
+    this.#drop(conversationId, live);
+  }
+
+  /**
+   * 摘掉一个原生会话的记录：不再听它的事件，收回工具授权，告诉 Harness 它没了（`onClosed`：跑在里面的后台子智能体与后台命令随之结束）。
+   * 关闭时先退订，Driver 之后报的收尾事件到不了 Harness，所以清理只靠这一处。
+   */
+  #drop(conversationId: Id, live: LiveSession): void {
+    this.#live.delete(conversationId);
     live.unsubscribe();
     live.grant?.revoke();
-    this.#live.delete(conversationId);
+    this.#onClosed(conversationId);
   }
 
   /** 空闲回收前问原生会话能不能放（`AgentSession.canRelease`）。没有原生会话、Driver 不实现或问出错时可以放。 */
@@ -436,9 +448,7 @@ export class AgentManager {
   async release(conversationId: Id): Promise<void> {
     const live = this.#live.get(conversationId);
     if (!live) return;
-    this.#live.delete(conversationId);
-    live.unsubscribe();
-    live.grant?.revoke();
+    this.#drop(conversationId, live);
     await live.session.close().catch((error) => {
       this.#log.warn('Failed to close native session', { conversationId, error: String(error) });
     });

@@ -15,6 +15,8 @@ export interface ClaudeQuery extends AsyncIterable<SDKMessage> {
   setPermissionMode(mode: PermissionMode): Promise<void>;
   setModel(model?: string): Promise<void>;
   supportedModels(): Promise<ModelInfo[]>;
+  /** 停掉一个后台任务；CLI 随后发 `task_notification`。 */
+  stopTask(taskId: string): Promise<void>;
   close(): void;
 }
 

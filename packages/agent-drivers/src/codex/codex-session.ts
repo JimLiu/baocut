@@ -4,7 +4,7 @@
  * `steer` 判定「确定没送进去」的那几种拒绝（`isDefinitiveSteerRejection`）移植自 paseo 的
  * packages/server/src/server/agent/providers/codex-app-server-agent.ts（`isDefinitiveCodexSteerRejection`、
  * `steerActiveTurn`），Apache-2.0，Copyright (c) 2025-present Mohamed Boudra；modified：
- * 改成 BaoCut 的 `'accepted' | 'unavailable'` 返回值，并按 BaoCut 自己记的活动回合先判一次。
+ * 改成 BaoCut 的 `'accepted' | 'unavailable'` 返回值，并按 BaoCut 自己记的活动回合先判一次。后台命令见 codex-background.ts。
  */
 import { spawn } from 'node:child_process';
 import {
@@ -34,6 +34,7 @@ import {
   type TurnSettings,
 } from '@baocut/harness';
 import { windowsSpawnOptions } from '../cli-command.ts';
+import { CodexBackground } from './codex-background.ts';
 import { codexCommand, type CodexInstall } from './codex-binary.ts';
 import type {
   ApprovalsReviewer,
@@ -217,10 +218,18 @@ export class CodexSession implements AgentSession {
    * 先到的报出去，另一个通道随后到的抵掉。每个回合开始时清零。
    */
   readonly #unpairedCompactions = { notice: 0, item: 0 };
+  /** 放在后台跑的命令（codex-background.ts）。 */
+  readonly #background: CodexBackground;
 
   private constructor(conn: CodexRpcConnection, log: Logger) {
     this.#conn = conn;
     this.#log = log;
+    this.#background = new CodexBackground({
+      request: (method, params, timeoutMs) => conn.request(method, params, timeoutMs),
+      threadId: () => this.#threadId,
+      report: (items) => this.#emit({ type: 'background.updated', items }),
+      log,
+    });
   }
 
   static async start(install: CodexInstall, options: CreateSessionOptions, log: Logger): Promise<CodexSession> {
@@ -246,6 +255,7 @@ export class CodexSession implements AgentSession {
     conn.onNotification((method, params) => this.#onNotification(method, params));
     conn.onExit((error) => {
       this.#activeTurnId = null;
+      this.#background.close();
       // 报过错、却没等到 turn/completed 进程就退了：把记下的错误报出来，别吞掉。
       for (const [turnId, failure] of this.#turnFailures) {
         this.#emit({
@@ -305,7 +315,7 @@ export class CodexSession implements AgentSession {
         requestedSchema?: { required?: unknown };
       };
       const required = Array.isArray(p.requestedSchema?.required) && p.requestedSchema.required.length > 0;
-      if (this.#confined || p.mode === 'url' || required) return Promise.resolve({ action: 'decline', content: null, _meta: null });
+      if (this.#confined || p.mode === 'url' || p.mode === 'openai/userVerification' || required) return Promise.resolve({ action: 'decline', content: null, _meta: null });
       const server = p.serverName ?? 'mcp';
       return this.#ask(
         rpcId,
@@ -318,9 +328,13 @@ export class CodexSession implements AgentSession {
       );
     });
 
+    // 打开 experimentalApi 之后 Codex 可能向客户端要当前时间（整秒）。
+    conn.handle('currentTime/read', () => ({ currentTimeAt: Math.floor(Date.now() / 1000) }));
+
     const init: InitializeParams = {
       clientInfo: { name: 'baocut', title: 'BaoCut', version: RUNTIME_VERSION },
-      capabilities: null,
+      // 列出与停止后台终端要用的实验接口；受限的一次性调用用不上。
+      capabilities: { experimentalApi: options.confinement !== 'cwd-write-only' },
     };
     await conn.request('initialize', init);
     conn.notify('initialized');
@@ -374,6 +388,7 @@ export class CodexSession implements AgentSession {
       ...(settings.model ? { model: settings.model } : {}),
       ...(settings.effort ? { effort: settings.effort } : {}),
     };
+    await this.#background.idle();
     // 这一轮的审批可能先于应答到达：越界标记在发请求前就换成这一轮的。
     if (!this.#confined) this.#escalationOnly = policy.approvalPolicy === 'on-request';
     const res = await this.#conn.request<TurnStartResponse>('turn/start', params);
@@ -406,7 +421,9 @@ export class CodexSession implements AgentSession {
     // 已经结束的回合：不再发 turn/interrupt（Codex 会回错，回执成了 unknown）。
     if (turnId === this.#lastCompletedTurnId && this.#activeTurnId !== turnId) return { status: 'not-running' };
     try {
-      await this.#conn.request('turn/interrupt', { threadId: this.#requireThread(), turnId }, 15_000);
+      const accepted = this.#conn.request('turn/interrupt', { threadId: this.#requireThread(), turnId }, 15_000);
+      this.#background.interrupting(turnId, accepted);
+      await accepted;
       return { status: 'requested' };
     } catch (error) {
       // 请求在路上时回合刚好结束（Codex 回「no active turn to interrupt」）：结束通知已经先到，不是没停住。
@@ -414,6 +431,15 @@ export class CodexSession implements AgentSession {
       this.#log.warn('Codex interrupt request failed', { error: String(error) });
       return { status: 'unknown' };
     }
+  }
+
+  /** 后台命令还在跑时不能回收：进程一关它们也没了。 */
+  canRelease(): Promise<boolean> {
+    return this.#background.none();
+  }
+
+  stopBackground(id: string): Promise<'stopped' | 'not-running' | 'unknown'> {
+    return this.#background.stop(id);
   }
 
   async respondToApproval(approvalId: Id, response: ApprovalResponse): Promise<void> {
@@ -436,6 +462,7 @@ export class CodexSession implements AgentSession {
   async close(): Promise<void> {
     for (const pending of this.#approvals.values()) pending.abandon();
     this.#approvals.clear();
+    this.#background.close();
     await this.#conn.close();
   }
 
@@ -498,6 +525,7 @@ export class CodexSession implements AgentSession {
         const turn = p.turn as CodexTurn;
         if (this.#activeTurnId === turn.id) this.#activeTurnId = null;
         this.#lastCompletedTurnId = turn.id;
+        this.#background.turnSettled(turn.id);
         const stashed = this.#turnFailures.get(turn.id) ?? null;
         this.#turnFailures.delete(turn.id);
         const outcome = turn.status === 'interrupted' ? 'interrupted' : turn.status === 'failed' ? 'failed' : 'completed';
@@ -536,6 +564,7 @@ export class CodexSession implements AgentSession {
             changes.map((c) => c.path),
           );
         }
+        if (method === 'item/started' && item.type === 'commandExecution') this.#background.commandStarted(turnId, item);
         this.#emit({
           type: method === 'item/started' ? 'item.started' : 'item.completed',
           turnId,

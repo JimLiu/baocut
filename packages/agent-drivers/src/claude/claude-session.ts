@@ -22,6 +22,7 @@ import {
 import { DriversClaude, DriversCommon } from '@baocut/protocol/messages/agent-drivers';
 import {
   MCP_TOOL_CALL_TIMEOUT_MS,
+  type AgentBackgroundWork,
   type AgentEvent,
   type AgentInput,
   type AgentPersistenceHandle,
@@ -49,6 +50,7 @@ import { commandRule } from '../approval-rule.ts';
 import { compareVersions } from '../login-shell.ts';
 import { refField, textOf } from '../driver-text.ts';
 import type { ClaudeInstall } from './claude-binary.ts';
+import { ClaudeBackground } from './claude-background.ts';
 import { ClaudeItemMapper, FILE_TOOLS, splitMcpTool, summarizeToolInput, toolFiles } from './claude-items.ts';
 import { ClaudeSubagents, sdkSubagentTranscripts, type SubagentTranscriptReader } from './claude-subagents.ts';
 import { ClaudeTodoState } from './claude-todo.ts';
@@ -56,6 +58,10 @@ import { claudeAutoModeSupport, isClaudeEffort } from './claude-models.ts';
 import { createMessageInput, sdkQueryFactory, type ClaudeQuery, type ClaudeQueryFactory, type MessageInput } from './claude-query.ts';
 
 const CAPABILITIES = { steer: true, approvals: true, resume: true, images: true };
+
+/** 停一项后台命令：等 CLI 答复、等它确认结束各最多这么久。 */
+const STOP_BACKGROUND_TIMEOUT_MS = 15_000;
+
 
 /** BaoCut 自己的 MCP 工具在原生侧一律放行，由 Runtime 的 ApprovalService 把关（见 `TurnSettings` 的说明）。 */
 const BAOCUT_TOOLS = 'mcp__baocut__';
@@ -218,8 +224,6 @@ interface LiveQuery {
   retired: boolean;
   models: Promise<ModelInfo[]> | null;
   stderr: string[];
-  /** 这个进程里还在跑的后台任务数（后台命令、后台子智能体），不算 ambient 的；按 `background_tasks_changed` 整份替换。 */
-  background: number;
 }
 
 interface Turn {
@@ -276,6 +280,8 @@ export class ClaudeSession implements AgentSession {
   readonly #todos = new ClaudeTodoState();
   /** 子智能体也属于原生会话：后台的跑过回合结束，进展在回合之外到达（claude-subagents.ts）。 */
   readonly #subagents: ClaudeSubagents;
+  /** 当前进程里放在后台跑的事（claude-background.ts）。 */
+  readonly #background = new ClaudeBackground();
 
   #live: LiveQuery | null = null;
   /** 原生会话 id：恢复句柄给的，或 system/init 给的。下一个 Query 带着它恢复。 */
@@ -432,7 +438,20 @@ export class ClaudeSession implements AgentSession {
 
   /** 还有后台任务在跑（回合结束后接着跑的后台命令、后台子智能体）时不让空闲回收：关掉进程会把它们一起杀掉。 */
   async canRelease(): Promise<boolean> {
-    return !this.#live || this.#live.background === 0;
+    return !this.#live || this.#background.running === 0;
+  }
+
+  async stopBackground(id: string): Promise<'stopped' | 'not-running' | 'unknown'> {
+    const live = this.#live;
+    if (!live || !this.#background.has(id)) return 'not-running';
+    const ended = this.#background.ended(id);
+    try {
+      await withTimeout(live.query.stopTask(id), STOP_BACKGROUND_TIMEOUT_MS, 'stopTask');
+      return (await withTimeout(ended, STOP_BACKGROUND_TIMEOUT_MS, 'task_notification')) === 'stopped' ? 'stopped' : 'not-running';
+    } catch (error) {
+      this.#log.warn('Stopping a Claude background task failed', { taskId: id, error: errorMessage(error) });
+      return this.#background.has(id) ? 'unknown' : 'not-running';
+    }
   }
 
   async close(): Promise<void> {
@@ -452,12 +471,12 @@ export class ClaudeSession implements AgentSession {
   async #prepare(settings: TurnSettings): Promise<LiveQuery> {
     const effort = this.#effort(settings.effort);
     let live = this.#live;
-    if (live && live.applied.effort !== effort && live.background > 0) {
+    if (live && live.applied.effort !== effort && this.#background.running > 0) {
       // 重启会结束这个进程里的后台命令与后台子智能体：先按原来的强度跑，后台跑完之后的第一轮再换。
       this.#log.info('Claude effort changed while background tasks run; keeping the Query until they finish', {
         from: live.applied.effort,
         to: effort,
-        background: live.background,
+        background: this.#background.running,
       });
     } else if (live && live.applied.effort !== effort) {
       // 强度只能在起 Query 时给：带着恢复句柄重启（driver.ts 的约定）。2.1.x 的 `applyFlagSettings({ effortLevel })`
@@ -492,7 +511,6 @@ export class ClaudeSession implements AgentSession {
       retired: false,
       models: null,
       stderr: [],
-      background: 0,
     };
     const options = this.#queryOptions(live, mode, settings.model, effort, resume, confined);
     live.query = this.#factory({ prompt: input.iterable, options });
@@ -572,6 +590,7 @@ export class ClaudeSession implements AgentSession {
     live.retired = true;
     // 进程一关，里面的子智能体（含后台的）随之结束，后台任务也不会再报做完。
     this.#subagents.reset();
+    this.#reportBackground(this.#background.reset());
     this.#steps.clear();
     this.#notified = null;
     live.input.end();
@@ -699,6 +718,7 @@ export class ClaudeSession implements AgentSession {
     if ('session_id' in message && typeof message.session_id === 'string' && message.session_id && !this.#sessionId) {
       this.#sessionId = message.session_id;
     }
+    this.#reportBackground(this.#background.observe(message));
     if (message.type === 'system') {
       if (message.subtype === 'init') {
         live.initialized = true;
@@ -712,8 +732,6 @@ export class ClaudeSession implements AgentSession {
         // 会话此刻的访问模式改回去。这是有意的：访问模式归 Harness 管（§3.12 两边取更严），会话仍是「先给方案」时，
         // 原生侧回到 plan 才和 Harness 的查表一致；用户改了访问模式，下一轮就按新的档位切过去。
         live.applied.mode = message.permissionMode;
-      } else if (message.subtype === 'background_tasks_changed') {
-        live.background = message.tasks.filter((task) => !task.ambient).length;
       } else if (isTaskMessage(message)) {
         // 回合之外做完的后台任务（后台子智能体、后台命令）：Claude 接着会自己起一轮，记下是哪一步。
         if (message.subtype === 'task_notification' && !this.#turn && message.tool_use_id) this.#notified = message.tool_use_id;
@@ -922,6 +940,10 @@ export class ClaudeSession implements AgentSession {
         this.#log.debug('Withdrawing a queued message failed', { error: errorMessage(error) });
       }
     }
+  }
+
+  #reportBackground(items: AgentBackgroundWork[] | null): void {
+    if (items) this.#emit({ type: 'background.updated', items });
   }
 
   #emit(event: AgentEvent): void {

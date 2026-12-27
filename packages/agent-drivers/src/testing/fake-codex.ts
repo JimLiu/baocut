@@ -70,6 +70,12 @@ export interface FakeCodexScenario {
   configDeveloperInstructions?: string;
   /** `turn/interrupt`：`finished-first` 先把回合以 completed 结束、再回 -32600 `no active turn to interrupt`（中断与回合结束赛跑）。默认接受。 */
   interrupt?: 'accept' | 'finished-first';
+  /**
+   * `thread/backgroundTerminals/*`：线程里开着的终端（每页 1 个），`terminate` 停掉一个；`stuck` 里的停不掉。
+   * 不给时回 -32600 `unknown variant`，同没有这个方法的旧版本。
+   */
+  terminals?: Array<{ itemId: string; processId: string; command: string }>;
+  stuck?: string[];
 }
 
 export interface FakeCodexThread {

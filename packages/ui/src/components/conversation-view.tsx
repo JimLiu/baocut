@@ -40,6 +40,7 @@ import { useSetting } from '../state/settings-store.ts';
 import { useShell } from '../state/shell-store.ts';
 import { Composer } from './composer.tsx';
 import { QueuedMessages } from './queued-messages.tsx';
+import { BackgroundDock } from './thread/background-dock.tsx';
 import { SubagentDock } from './thread/subagent-dock.tsx';
 import { TodoDock } from './thread/todo-dock.tsx';
 import { useEditorReference } from './use-editor-reference.ts';
@@ -292,6 +293,7 @@ export function ConversationView({
         queue={
           <>
             <SubagentDock key={`subagents/${conversationId}`} items={items} conversationId={conversationId} cwd={meta?.cwd} />
+            <BackgroundDock key={`background/${conversationId}`} items={meta?.backgroundWork} conversationId={conversationId} />
             <TodoDock key={conversationId} task={activeTask} />
             <QueuedMessages conversationId={conversationId} sending={sendingNow} onSendNow={(id) => void sendNow(id)} />
           </>

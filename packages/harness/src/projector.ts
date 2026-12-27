@@ -11,6 +11,7 @@ import {
   type TimelineItem,
 } from '@baocut/protocol';
 import { HarnessRuns as H } from '@baocut/protocol/messages/harness';
+import { applyBackgroundWork } from './background-work.ts';
 import type { AgentEvent, AgentItem, TurnOutcome } from './driver.ts';
 import type { ConversationState } from './conversation-state.ts';
 
@@ -126,6 +127,10 @@ export function projectAgentEvent(state: ConversationState, run: RunContext | nu
       }
       return NONE;
     }
+
+    case 'background.updated':
+      applyBackgroundWork(state, event.items);
+      return NONE;
 
     case 'context.compacted': {
       const text = H.contextCompacted();

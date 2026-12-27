@@ -1044,6 +1044,7 @@ export const methodParamSchemas = {
     size: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
   }),
   'tasks.stop': z.object({ taskId: id }),
+  'conversations.stopBackgroundWork': z.object({ conversationId: id, workId: z.string().min(1).max(1_000) }).strict(),
   'tasks.create': z
     .object({
       conversationId: id,
