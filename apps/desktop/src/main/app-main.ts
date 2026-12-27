@@ -29,7 +29,7 @@ import { captureRect } from './capture-frame.ts';
 import { writeRecording } from './recording-file.ts';
 import { desktopRuntimeHeaders, desktopRuntimeResponseHeaders, isDesktopRuntimeRequest } from './runtime-origin.ts';
 import { installBotService, type BotService } from './bot/bot-service.ts';
-import { launchedHidden } from './bot/login-item.ts';
+import { afterHiddenLaunch, launchedHidden } from './bot/login-item.ts';
 import { installRecordingService, type RecordingService } from './recording/recording-service.ts';
 
 /**
@@ -420,6 +420,7 @@ export function startDesktopApp(): void {
       connection,
       version: app.getVersion(),
       platform: process.platform,
+      appWindows,
       showWindow,
       quitCompletely: () => {
         quitWithoutAsking = true;
@@ -444,10 +445,14 @@ export function startDesktopApp(): void {
         configuredDownloadsDir = dir;
       },
     });
-    // 开机自动启动（隐藏方式）：只起 Runtime，不开窗口（托盘按设置挂，Windows / Linux 上没有窗口时总会挂上）；没有活要等就直接退出。
+    // 开机自动启动（隐藏方式）：只起 Runtime，不开窗口（托盘按设置挂，Windows / Linux 上没有窗口时总会挂上）；没有活要等就直接退出，
+    // 不是 Bot 登记的登录项（用户自己加的）照普通启动开窗口。
     if (!hasSessionLink() && launchedHidden(process.platform, process.argv, app)) {
       void bot.monitor.ready.then(() => {
-        if (!bot?.monitor.resident && BrowserWindow.getAllWindows().length === 0 && quitState === 'idle') app.quit();
+        if (!bot || BrowserWindow.getAllWindows().length > 0 || quitState !== 'idle') return;
+        const next = afterHiddenLaunch(process.argv, bot.monitor.settings?.openAtLogin, bot.monitor.resident);
+        if (next === 'window') createWindow();
+        else if (next === 'quit') app.quit();
       });
     } else {
       createWindow();

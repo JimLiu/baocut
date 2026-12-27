@@ -1391,7 +1391,7 @@ library/
 | `diagnostics.enabled` | 布尔 | `false` | 匿名使用统计与性能摘要（§12.6） |
 | `offline.strict` | 布尔 | `false` | 严格离线（目前拒绝本地模型的下载（§6.3）、受管外部工具的下载（§12.9）、字体的下载（§9.1）与从链接导入（§7.9）；尚未拦截在线调用；产品设计 §12） |
 | `browser.agentAccess` | 布尔 | `true` | 允许智能体使用内置浏览器（还没有界面入口，用 `baocut settings set browser.agentAccess false` 关）。关着时 `browser_*` 一律回 `BROWSER_DISABLED`、不问宿主；用户自己在网页标签里浏览不受影响（[内置浏览器设计 §8](../design/browser/browser-design.md#8-权限与安全)） |
-| `features.bot` | 布尔 | `false` | [Bot 模式](../design/bot-mode/README.md)的功能开关。关着时界面隐藏 Bot 入口、页面与设置（旧链接落到 Home 或设置的通用页），桌面端不挂托盘、不发通知、不常驻、撤下开机启动，Runtime 按暂停全部自动运行处理；频道与任务的数据留着，打开后接着用。没有界面入口，用 `baocut settings set features.bot true` 打开 |
+| `features.bot` | 布尔 | `false` | [Bot 模式](../design/bot-mode/README.md)的功能开关。关着时界面隐藏 Bot 入口、页面与设置（旧链接落到 Home 或设置的通用页），桌面端不挂托盘、不发通知、不常驻，运行中关掉时撤下开机启动（启动时就关着的不碰登录项），Runtime 按暂停全部自动运行处理；频道与任务的数据留着，打开后接着用。没有界面入口，用 `baocut settings set features.bot true` 打开 |
 
 CLI 的 `baocut settings`（列出键、当前值、是否默认）、`settings get <键>`、`settings set <键> <值>`（值按 JSON 解析，解析不了按字符串）与 `settings reset <键>` 用的是同一组方法。
 

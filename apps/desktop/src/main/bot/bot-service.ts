@@ -6,6 +6,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  powerMonitor,
   type MenuItemConstructorOptions,
   type NativeImage,
 } from 'electron';
@@ -26,11 +27,16 @@ import { TrayController, type TrayHost, type TrayMenuItem } from './tray.ts';
  * 在这台 Linux 虚拟机上没法真跑，靠手动验收（技术方案 §20「桌面」一行）。
  */
 
+/** 多久没有键盘鼠标就算人不在跟前，与界面的会话提醒一致（packages/ui model/attention.ts `PRESENCE_MS`）。 */
+const PRESENCE_SECONDS = 180;
+
 export interface BotServiceOptions {
   /** Runtime 的地址与令牌（与渲染进程同一个来源：`RuntimeSupervisor.connection`）。 */
   connection(): Promise<{ endpoint: string; token: string }>;
   version: string;
   platform: NodeJS.Platform;
+  /** 应用窗口（载着完整界面的），不含录制的小窗等。 */
+  appWindows(): BrowserWindow[];
   /** 打开（必要时新建）应用窗口并带到前台。 */
   showWindow(): BrowserWindow;
   /** 「退出后台服务」确认后：停 Runtime 并退出应用，不再问。 */
@@ -103,6 +109,7 @@ export function installBotService(options: BotServiceOptions): BotService {
     tray,
     // Windows / Linux 上窗口全关后托盘是回到应用的唯一入口；macOS 有 Dock 图标。
     trayFallback: () => options.platform !== 'darwin' && BrowserWindow.getAllWindows().length === 0,
+    userPresent: () => userPresent(options.appWindows()),
     loginItem: new LoginItem(options.loginItemApi, options.platform),
     openRoute,
     onResidency: (resident, status) => options.onResidency(resident, status),
@@ -127,6 +134,15 @@ export function installBotService(options: BotServiceOptions): BotService {
       monitor.dispose();
     },
   };
+}
+
+/**
+ * 人在应用窗口前：窗口有焦点、焦点在界面里、三分钟内动过键盘或鼠标。焦点在内置浏览器的网页里时界面的 `document.hasFocus()`
+ * 是 false、不弹提示，所以还要看 `webContents`；拿不准时算不在，照常发系统通知。
+ */
+function userPresent(windows: readonly BrowserWindow[]): boolean {
+  if (!windows.some((win) => win.isFocused() && win.webContents.isFocused())) return false;
+  return powerMonitor.getSystemIdleTime() <= PRESENCE_SECONDS;
 }
 
 function logError(message: string, detail?: unknown): void {

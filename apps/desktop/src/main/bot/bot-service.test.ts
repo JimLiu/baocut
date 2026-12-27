@@ -14,6 +14,7 @@ const env = vi.hoisted(() => ({
   client: null as any,
   fromWebContents: null as any,
   windows: [{}] as unknown[],
+  idleSeconds: 0,
 }));
 
 vi.mock('electron', async () => {
@@ -73,6 +74,7 @@ vi.mock('electron', async () => {
       handle: (channel: string, handler: Function) => env.handlers.set(channel, handler),
       removeHandler: (channel: string) => env.handlers.delete(channel),
     },
+    powerMonitor: { getSystemIdleTime: () => env.idleSeconds },
     BrowserWindow: { fromWebContents: () => env.fromWebContents, getAllWindows: () => env.windows },
   };
 });
@@ -104,6 +106,7 @@ beforeEach(() => {
   env.dialogResponses.length = 0;
   env.dialogs.length = 0;
   env.windows = [{}];
+  env.idleSeconds = 0;
 });
 
 afterEach(() => {
@@ -122,6 +125,7 @@ function install(overrides: Partial<BotServiceOptions> = {}) {
     connection: async () => ({ endpoint: 'ws://127.0.0.1:1', token: 'fixture' }),
     version: '0.0.0',
     platform: 'darwin',
+    appWindows: () => [],
     showWindow: vi.fn(() => win as never),
     quitCompletely: vi.fn(),
     onResidency: vi.fn(),
@@ -197,6 +201,32 @@ describe('Bot service wiring (Electron simulated)', () => {
     expect(win.webContents.send).toHaveBeenCalledWith('baocut:bot-route');
     expect(takeRoute(win)).toEqual({ tab: 'bot', channelId: 'chan_pod', workItemId: 'wi_1', view: 'task' });
     expect(takeRoute(win)).toBeNull();
+  });
+
+  it('sends no system notification while the user is at a focused app window, and does when in doubt', async () => {
+    const focus = { window: true, page: true };
+    const win = { isFocused: () => focus.window, webContents: { isFocused: () => focus.page } };
+    const { client } = install({ appWindows: () => [win as never] });
+    const quietHours = { start: '22:00', end: '08:00', enabled: false };
+    client.snapshot(channelsSnapshot([], { quietHours }));
+    await flush();
+    // One channel per event, so merging never hides one.
+    const shownFor = (channelId: string) => {
+      const before = env.notifications.length;
+      const at = new Date().toISOString();
+      client.event({ type: 'bot.notification', channelId, workItemId: 'wi_1', reason: 'reminder', headline: 'Due', question: null, at, muted: false });
+      return env.notifications.length - before;
+    };
+    expect(shownFor('chan_a')).toBe(0);
+    // Typing in an embedded web page: the app's own page has no focus and shows no toast.
+    focus.page = false;
+    expect(shownFor('chan_b')).toBe(1);
+    focus.page = true;
+    env.idleSeconds = 181;
+    expect(shownFor('chan_c')).toBe(1);
+    env.idleSeconds = 0;
+    focus.window = false;
+    expect(shownFor('chan_d')).toBe(1);
   });
 
   it('a window still loading is not pinged; it takes the route when its page is up', () => {

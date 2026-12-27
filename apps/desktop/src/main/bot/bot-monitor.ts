@@ -16,18 +16,21 @@ import type { TrayController } from './tray.ts';
 /**
  * 主进程自己连着 Runtime 的那一路（技术方案 §15.2「主进程订阅」）：窗口全关时界面不在，托盘、系统通知与常驻判断都靠它。
  *
- * - 只订阅 `channels` 主题：快照里有各频道的计数与 `BotSettings`，事件里有 `bot.notification`。
+ * - `start` 自己连上 Runtime：`BaoCutClient` 只订阅不会去连，断线后的重连由它管。
+ * - 订两个主题：`settings` 看功能开关；`channels` 的快照里有各频道的计数与 `BotSettings`，事件里有 `bot.notification`。
  * - 托盘不带等你的数字；挂不挂见 `syncTray`。
- * - 通知经 `NotificationPolicy`（合并、免打扰、静音），点通知打开窗口并路由到任务（`openRoute`）。
+ * - 通知经 `NotificationPolicy`（合并、免打扰、静音），点通知打开窗口并路由到任务（`openRoute`）。人在应用窗口前时界面自己
+ *   弹提示，这件事不再发系统通知（`userPresent`）。
  * - 常驻 = `settings.background` 且 `bot.status().resident`。`bot.status` 在拿到快照、频道变化（去抖）、设置变化与每分钟
  *   轮询时重取；协议里没有单独的状态事件。变化时调 `onResidency`（告诉 Runtime 与窗口生命周期）。
  * - `settings.openAtLogin` 变化时同步系统登录项。
- * - 功能开关 `features.bot`（`settings` 主题）关着时以上都不做：不订 `channels`、不轮询、不挂托盘、不常驻，并撤下登录项。
+ * - 功能开关 `features.bot` 关着时以上都不做：不订 `channels`、不轮询、不挂托盘、不常驻，也不碰登录项。运行中关掉它时撤下
+ *   登录项；一上来就关着的不撤，系统里的那一项可能是用户自己加的。
  *
  * 不碰 Electron：客户端、通知、托盘、登录项、计时器都由调用方注入，测试用假的。
  */
 
-export type BotClient = Pick<BaoCutClient, 'subscribeChannels' | 'subscribeSettings' | 'request' | 'close'>;
+export type BotClient = Pick<BaoCutClient, 'connect' | 'subscribeChannels' | 'subscribeSettings' | 'request' | 'close'>;
 
 export interface NotificationContent {
   title: string;
@@ -53,6 +56,8 @@ export interface BotMonitorOptions {
   tray: TrayController | null;
   /** 托盘是不是回到应用的唯一入口（Windows / Linux 上窗口全关时）：是的话设置里没开图标也挂上。缺省不是。 */
   trayFallback?: () => boolean;
+  /** 人是不是在应用窗口前：是的话界面已经提示了，系统通知不再重复。缺省不是。 */
+  userPresent?: () => boolean;
   loginItem: { sync(openAtLogin: boolean): unknown } | null;
   openRoute(route: BotRoute): void;
   /** 常驻状态变化（只在变化时调）。 */
@@ -98,7 +103,7 @@ export class BotMonitor {
   #refreshAgain = false;
   #disposed = false;
   #markReady: () => void = () => {};
-  /** 第一次拿到快照并取过一次 `bot.status` 之后（成败都算）兑现；功能开关关着、`dispose` 时也兑现。 */
+  /** 第一次拿到快照并取过一次 `bot.status` 之后（成败都算）兑现；功能开关关着、连不上（协议不兼容）、`dispose` 时也兑现。 */
   readonly ready: Promise<void>;
 
   constructor(options: BotMonitorOptions) {
@@ -133,6 +138,12 @@ export class BotMonitor {
         if (enabled !== undefined) this.#setEnabled(enabled);
       },
     });
+    // 订阅本身不会去连。Runtime 还没起好、断线都由客户端自己重试；走到这里的只有不再重试的失败（协议不兼容）与 `close`。
+    void this.#options.client.connect().catch((error: unknown) => {
+      if (this.#disposed) return;
+      this.#options.log?.('connect failed', error);
+      this.#markReady();
+    });
   }
 
   dispose(): void {
@@ -146,6 +157,7 @@ export class BotMonitor {
 
   #setEnabled(enabled: boolean): void {
     if (enabled === this.#enabled || this.#disposed) return;
+    const wasEnabled = this.#enabled === true;
     this.#enabled = enabled;
     if (enabled) {
       this.#unsubscribe = this.#options.client.subscribeChannels({
@@ -159,12 +171,8 @@ export class BotMonitor {
     this.#snapshot = null;
     this.#status = null;
     this.#updateResidency();
-    // 不留一个开机启动着却什么也不做的后台；再打开时拿到快照会按设置同步回来。
-    try {
-      this.#options.loginItem?.sync(false);
-    } catch (error) {
-      this.#options.log?.('login item sync failed', error);
-    }
+    // 运行中关掉的：不留一个开机启动着却什么也不做的后台；再打开时拿到快照会按设置同步回来。
+    if (wasEnabled) this.#syncLoginItem(false);
     this.#markReady();
   }
 
@@ -251,6 +259,8 @@ export class BotMonitor {
     this.#snapshot = applyChannelsEvent(this.#snapshot, event);
     switch (event.type) {
       case 'bot.notification':
+        // 界面已经弹了提示（bot-notification-host.tsx），也不攒进合并窗口。
+        if (this.#options.userPresent?.() === true) return;
         this.#showAll(this.#policy.push(event, this.#context()));
         this.#scheduleTick();
         return;
@@ -273,12 +283,14 @@ export class BotMonitor {
     const settings = this.#snapshot?.settings;
     if (!settings) return;
     this.syncTray();
-    if (!previous || previous.openAtLogin !== settings.openAtLogin) {
-      try {
-        this.#options.loginItem?.sync(settings.openAtLogin);
-      } catch (error) {
-        this.#options.log?.('login item sync failed', error);
-      }
+    if (!previous || previous.openAtLogin !== settings.openAtLogin) this.#syncLoginItem(settings.openAtLogin);
+  }
+
+  #syncLoginItem(openAtLogin: boolean): void {
+    try {
+      this.#options.loginItem?.sync(openAtLogin);
+    } catch (error) {
+      this.#options.log?.('login item sync failed', error);
     }
   }
 

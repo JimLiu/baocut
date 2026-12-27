@@ -993,6 +993,8 @@ Runtime 能核对的是「来源」：一条消息是谁写的、一个回合是
 
 ### 15.1 现状
 
+这里写的是做 §15.2 之前的状况。
+
 - Runtime 已是独立进程（`RuntimeSupervisor.#spawn`，`ELECTRON_RUN_AS_NODE`），父进程崩溃不影响它，渲染端靠 `runtime.json` 重新找到它。
 - 退出时的「后台继续」：`before-quit` 弹框，选 background 时 `supervisor.detach()`，Runtime 进入空闲退出（`runtime.idleExitMinutes`），手头的活做完后退出。
 - 没有托盘、没有开机自启；非 macOS 上窗口全关即退出。
@@ -1001,16 +1003,16 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 
 ### 15.2 方案：Electron 主进程常驻（推荐）
 
-- **常驻条件**：设置 `bot.background`（新，默认开）为真，**且**有活要等：存在未暂停的 `work-item` 定时任务、`working` / `waitingOnOthers` 的任务、`owner:'agent'` 的 `upNext` 任务，或者设了开始时刻的任务。主频道永远在，所以「有频道」不能当条件。Runtime 在这些条件变化时经 `bot.status` 事件告诉主进程，条件不再成立时回到现在的空闲退出。满足时：
+- **常驻条件**：设置 `BotSettings.background`（默认开）为真，**且**有活要等：存在未暂停的 `work-item` 定时任务、`working` / `waitingOnOthers` 的任务、`owner:'agent'` 的 `upNext` 任务，或者设了开始时刻的任务。主频道永远在，所以「有频道」不能当条件。主进程用 `bot.status` 方法查（`resident`，没有单独的状态事件）：拿到 `channels` 快照时、频道变化后（1.5 秒去抖）、Bot 设置变化时与每分钟各取一次；条件不再成立时回到现在的空闲退出。满足时：
   - `window-all-closed` 不退出（所有平台）；
   - `before-quit` 的弹框文字改为「Bot 会在后台继续工作」，选项「保持后台」「彻底退出」「取消」；
   - Runtime 不进入空闲退出：Electron 主进程通过 IPC `{type:'resident', on:true}` 告诉 Runtime（`apps/runtime/src/main.ts` 新增消息），Runtime 在常驻时忽略 `idleExitMinutes`。
 - **托盘 / 菜单栏**：`apps/desktop/src/main/bot/tray.ts`。用 Electron `Tray` + `Menu`：「打开 BaoCut」「正在工作的任务（n）」子菜单、「暂停全部自动运行」「退出后台服务」。（用户修订 2026-11-01）图标不带数字或角标，悬停只说「后台服务」或「已暂停」。默认不显示：设置 `BotSettings.trayIcon`（新，默认 `false`）打开后，且 `background` 开着时才建托盘（`BotMonitor.syncTray`）；Windows / Linux 上窗口全部关掉时不看这个设置也显示，那时托盘是回到应用的唯一入口（macOS 有 Dock 图标）。macOS 用单色模板图（`apps/desktop/build/tray-mac.png` 与 `@2x`，`tools/app-icon` 从应用图标的字形生成，黑形透明底，`setTemplateImage(true)` 后由系统按菜单栏深浅染色）；`?asset` 打包后文件名带哈希，认不出 `Template` 后缀与 `@2x`，所以两张各读进来再 `addRepresentation` 合成一张。Windows / Linux 照平台惯例用彩色的应用图标。
-- **主进程订阅**：窗口全关时渲染端不在，主进程需要自己连 Runtime。复用 `packages/client` 的 `BaoCutClient`（Node 侧可用），只订阅 `channels` 主题（摘要里有计数），驱动托盘菜单与通知。
-- **通知**：主进程用 Electron `Notification`。来源是 `channels` 主题里 `needsYou` 计数的增加 + `bot.notification` 事件（§16.3，带任务 id、headline、问题与选项）。点通知：打开窗口并路由到任务详情。合并与免打扰都在第一期，在主进程里做：5 分钟窗口按频道合并；免打扰读 `BotSettings.quietHours`（默认 `{ start:'22:00', end:'08:00', enabled:true }`，按 `BotSettings.timeZone`），时段内通知攒着，时段结束时合并成一条「夜里有 n 件等你」；`Channel.muted` 的频道永远不弹通知，侧栏的圆点照常。多条合并成的汇总通知：只有一件时点开是那件任务，都在同一个频道时是那个频道，跨频道时是主频道。
-- **开机自启**：`app.setLoginItemSettings({ openAtLogin, openAsHidden: true })`，设置里的开关（默认关，需求 §11.8）；以隐藏方式启动时只起 Runtime 与托盘，不开窗口。Windows 用同一 API（注册表 Run 键），Linux 第一期不支持（只做 macOS 与 Windows 桌面）。
+- **主进程订阅**：窗口全关时渲染端不在，主进程需要自己连 Runtime。复用 `packages/client` 的 `BaoCutClient`（Node 侧可用），连接名是 `BaoCut background service`。订阅本身不会去连，`BotMonitor.start` 自己调 `connect()`；Runtime 没起好与断线由客户端重试，协议不兼容时写日志、不再等。订两个主题：`settings` 看功能开关 `features.bot`；开关开着才订 `channels`（摘要里有计数，快照里有 `BotSettings`），驱动托盘菜单与通知。开关关着时不订、不轮询、不挂托盘、不常驻，也不碰登录项。
+- **通知**：主进程用 Electron `Notification`。来源是 `channels` 主题里 `needsYou` 计数的增加 + `bot.notification` 事件（§16.3，带任务 id、headline、问题与选项）。点通知：打开窗口并路由到任务详情。合并与免打扰都在第一期，在主进程里做：5 分钟窗口按频道合并；免打扰读 `BotSettings.quietHours`（默认 `{ start:'22:00', end:'08:00', enabled:true }`，按 `BotSettings.timeZone`），时段内通知攒着，时段结束时合并成一条「夜里有 n 件等你」；`Channel.muted` 的频道永远不弹通知，侧栏的圆点照常。人在应用窗口前（窗口与界面有焦点，三分钟内动过键盘或鼠标）时界面自己弹提示，主进程不再发系统通知，也不攒进合并；焦点在内置浏览器的网页里时界面不弹，照常发系统通知。多条合并成的汇总通知：只有一件时点开是那件任务，都在同一个频道时是那个频道，跨频道时是主频道。
+- **开机自启**：`app.setLoginItemSettings({ openAtLogin })`，由 `BotSettings.openAtLogin` 驱动（默认关，需求 §11.8）；以隐藏方式启动时只起 Runtime 与托盘，不开窗口，没有活要等就退出。隐藏启动的判断：macOS 看 `getLoginItemSettings().wasOpenedAtLogin`（Electron 44 没有 `openAsHidden`），它也包括用户自己在系统设置里加的登录项，所以没开 `openAtLogin` 或功能关着时照普通启动开窗口；Windows 用同一 API（注册表 Run 键），登记时带 `--background`，启动时看这个参数。运行中关掉 `features.bot` 时撤下登录项；启动时就关着的不撤（应用没开时用 CLI 关掉的，登记过的那一项会留下）。Linux 第一期不支持（只做 macOS 与 Windows 桌面）。
 - **暂停全部自动运行**：Runtime 新方法 `bot.pauseAutomation({ paused })`，暂停时 `ScheduleService` 不 fire（记 `missed`）、Make 自动触发与刷新巡检不跑；进行中的线程不停。
-- **退出后台服务**：先调 `bot.status` 拿到进行中的线程与即将到点的周期任务，弹框列出，确认后 `supervisor.stop()` 并 `app.exit()`。
+- **退出后台服务**：先调 `bot.status` 拿到进行中的线程与即将到点的周期任务，弹框列出，确认后走 `app.quit()`、不再问：`before-quit` 里停下 Runtime 再退出。
 
 ### 15.3 备选：独立的系统服务
 
@@ -1050,7 +1052,7 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 | `bot.proposals.respond` | `conversationId, itemId, accept, edits?` | `{ resultId }` | 用户 |
 | `bot.make.run` | `channelId` | `{ runId, shown }` | 用户（P1） |
 | `bot.react` | `conversationId, itemId, emoji` | `{}` | 用户（P1） |
-| `bot.status` | — | `{ workingThreads, nextSchedules, paused }` | 用户、桌面主进程 |
+| `bot.status` | — | `{ workingThreads, nextSchedules, paused, resident, needsYou }` | 用户、桌面主进程 |
 | `bot.awaySummary` | `channelId` | `{ since, done, needsYou, stopped: { id, title, headline }[]; firstUnreadItemId }` | 用户（§13.4） |
 | `channels.markSeen` | `id, itemId` | `Channel` | 用户 |
 | `bot.inbox` | — | `InboxRow[]`：所有频道里 `needsReview` / `needsInput` 的任务与待处理授权，按频道分组、最急的在前；每行带问题、选项、付费授权的金额与所属任务；私人频道照常列出（只给用户看）。界面的收件箱已去掉（用户修订 2026-11-01），接口保留，界面不再调用 | 用户 |
@@ -1068,7 +1070,7 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 
 | 主题 | 快照 | 事件 |
 | --- | --- | --- |
-| `channels` | `{ channels: ChannelSummary[] }` | `channel.upsert{summary}`、`channel.removed{id}`、`bot.notification{…}` |
+| `channels` | `{ channels: ChannelSummary[]; groups: ChannelGroup[]; settings: BotSettings }` | `channel.upsert{summary}`、`channel.removed{id}`、`channel-group.upsert{group}`、`channel-group.removed{id}`、`bot.settings{settings}`、`bot.notification{…}` |
 | `work-items:${channelId}` | `{ items: WorkItem[]; resolvedTail: number }` | `work-item.upsert{item}`、`work-item.removed{id}`、`work-item.transition{transition}`、`work-item.report{report}` |
 
 两个主题都是 `TopicLog`（容量 2000），重连时按 `afterSeq` 补发，补不上时重取快照，与现有主题一致。`work-items` 快照里已解决的只给最近 20 条（`resolvedTail`），更多走 `workItems.list({status:'resolved'})` 分页。
@@ -1084,6 +1086,7 @@ interface BotNotificationEvent {
   headline: string;              // 报告的第一句或提醒文字
   question: WorkItemQuestion | null;
   at: string;
+  muted: boolean;                // 静音频道：只计入角标，不弹通知
 }
 ```
 

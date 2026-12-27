@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BACKGROUND_ARG, LoginItem, launchedHidden, loginItemSupported, type LoginItemApi } from './login-item.ts';
+import { BACKGROUND_ARG, LoginItem, afterHiddenLaunch, launchedHidden, loginItemSupported, type LoginItemApi } from './login-item.ts';
 
 /** Stands in for Electron's app.setLoginItemSettings / getLoginItemSettings. */
 function fakeApi(initial = false, wasOpenedAtLogin = false) {
@@ -66,5 +66,17 @@ describe('login item', () => {
     expect(launchedHidden('darwin', ['BaoCut'], fakeApi(true, true))).toBe(true);
     expect(launchedHidden('darwin', ['BaoCut'], fakeApi(true, false))).toBe(false);
     expect(launchedHidden('linux', ['baocut'], fakeApi(true, true))).toBe(false);
+  });
+
+  it('after a hidden launch: stays while resident, else quits, but opens a window when Bot did not register the launch', () => {
+    const background = ['BaoCut.exe', BACKGROUND_ARG];
+    expect(afterHiddenLaunch(background, true, true)).toBe('stay');
+    expect(afterHiddenLaunch(background, true, false)).toBe('quit');
+    // The flag is off or the Runtime refused the connection: the argument still says who started it.
+    expect(afterHiddenLaunch(background, undefined, false)).toBe('quit');
+    expect(afterHiddenLaunch(['BaoCut'], true, true)).toBe('stay');
+    expect(afterHiddenLaunch(['BaoCut'], true, false)).toBe('quit');
+    expect(afterHiddenLaunch(['BaoCut'], false, true)).toBe('window');
+    expect(afterHiddenLaunch(['BaoCut'], undefined, false)).toBe('window');
   });
 });

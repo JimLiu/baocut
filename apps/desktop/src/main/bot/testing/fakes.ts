@@ -44,12 +44,18 @@ export class FakeNotifier implements NotificationHost {
   }
 }
 
-/** A BaoCutClient stand-in: the test pushes snapshots and events, and answers requests. */
+/**
+ * A BaoCutClient stand-in: the test pushes snapshots and events, and answers requests. Like the real client, a
+ * subscription alone never opens a connection: nothing is delivered until `connect()`.
+ */
 export class FakeClient {
   handlers: TopicHandlers<ChannelsSnapshot, ChannelsEvent> | null = null;
   settingsHandlers: TopicHandlers<SettingsSnapshot, SettingsEvent> | null = null;
-  /** What the `settings` snapshot reports for `features.bot` when the monitor subscribes. */
+  /** What the `settings` snapshot reports for `features.bot` once connected. */
   botEnabled = true;
+  connected = false;
+  /** Set before `connect()` to make it fail the way an incompatible Runtime does. */
+  connectError: Error | null = null;
   requests: { method: string; params: unknown }[] = [];
   status: BotStatus = botStatus();
   statusError: Error | null = null;
@@ -58,6 +64,11 @@ export class FakeClient {
 
   get client(): BotClient {
     return {
+      connect: (async () => {
+        if (this.connectError) throw this.connectError;
+        this.connected = true;
+        this.#sendSettings();
+      }) as unknown as BotClient['connect'],
       subscribeChannels: (handlers: TopicHandlers<ChannelsSnapshot, ChannelsEvent>) => {
         this.handlers = handlers;
         this.unsubscribed = false;
@@ -68,8 +79,7 @@ export class FakeClient {
       },
       subscribeSettings: (handlers: TopicHandlers<SettingsSnapshot, SettingsEvent>) => {
         this.settingsHandlers = handlers;
-        const settings = { ...SETTING_DEFAULTS, 'features.bot': this.botEnabled };
-        handlers.snapshot({ settings, defaults: SETTING_DEFAULTS }, '1:1' as never);
+        if (this.connected) this.#sendSettings();
         return () => {
           this.settingsHandlers = null;
         };
@@ -91,6 +101,11 @@ export class FakeClient {
         this.closed = true;
       },
     };
+  }
+
+  #sendSettings() {
+    const settings = { ...SETTING_DEFAULTS, 'features.bot': this.botEnabled };
+    this.settingsHandlers?.snapshot({ settings, defaults: SETTING_DEFAULTS }, '1:1' as never);
   }
 
   snapshot(snapshot: ChannelsSnapshot) {

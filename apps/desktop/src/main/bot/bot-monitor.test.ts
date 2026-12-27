@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BaoCutClient } from '@baocut/client';
 import { setLocale, type BotNotificationEvent } from '@baocut/protocol';
 import { BotMonitor } from './bot-monitor.ts';
 import { TrayController } from './tray.ts';
@@ -16,15 +17,18 @@ afterEach(() => {
 
 const MIN = 60_000;
 
-function setup(platform: NodeJS.Platform = 'darwin', trayFallback?: () => boolean, botEnabled = true) {
+function setup(platform: NodeJS.Platform = 'darwin', trayFallback?: () => boolean, botEnabled = true, connectError: Error | null = null) {
   const fake = new FakeClient();
   fake.botEnabled = botEnabled;
+  fake.connectError = connectError;
   const timers = new FakeTimers();
   const notifier = new FakeNotifier();
   const hosts: FakeTrayHost[] = [];
   const routes: unknown[] = [];
   const residency: { resident: boolean; paused: boolean | null }[] = [];
   const loginSync = vi.fn();
+  const log = vi.fn();
+  const presence = { user: false };
   let monitor: BotMonitor | null = null;
   const tray = new TrayController(
     () => {
@@ -45,14 +49,16 @@ function setup(platform: NodeJS.Platform = 'darwin', trayFallback?: () => boolea
     notifier,
     tray,
     ...(trayFallback ? { trayFallback } : {}),
+    userPresent: () => presence.user,
     loginItem: { sync: loginSync },
     openRoute: (route) => routes.push(route),
     onResidency: (resident, status) => residency.push({ resident, paused: status?.paused ?? null }),
     now: () => timers.now,
     timers,
+    log,
   });
   monitor.start();
-  return { monitor, fake, timers, notifier, hosts, routes, residency, loginSync, tray };
+  return { monitor, fake, timers, notifier, hosts, routes, residency, loginSync, tray, log, presence };
 }
 
 function notification(timers: FakeTimers, overrides: Partial<BotNotificationEvent> = {}): BotNotificationEvent {
@@ -74,8 +80,37 @@ async function flush() {
   for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
+describe('BotMonitor connection', () => {
+  it('connects by itself: with the real client, subscribing alone never opens a connection', () => {
+    const resolve = vi.fn(() => new Promise<never>(() => {}));
+    const client = new BaoCutClient({ resolve, client: { kind: 'desktop', name: 'BaoCut background service', version: '0.0.0' } });
+    const monitor = new BotMonitor({ client, notifier: new FakeNotifier(), tray: null, loginItem: null, openRoute: vi.fn(), onResidency: vi.fn() });
+    expect(resolve).not.toHaveBeenCalled();
+    monitor.start();
+    expect(resolve).toHaveBeenCalledTimes(1);
+    monitor.dispose();
+  });
+
+  it('logs a refused connection and still becomes ready, so a hidden launch does not wait forever', async () => {
+    const refused = new Error('protocol mismatch');
+    const { monitor, fake, hosts, residency, loginSync, log } = setup('darwin', undefined, true, refused);
+    await monitor.ready;
+    expect(log.mock.calls).toEqual([['connect failed', refused]]);
+    expect(fake.requests).toEqual([]);
+    expect(monitor.settings).toBeNull();
+    expect([hosts, residency, loginSync.mock.calls]).toEqual([[], [], []]);
+  });
+
+  it('does not log the pending connection that dispose cancels', async () => {
+    const { monitor, log } = setup('darwin', undefined, true, new Error('client closed'));
+    monitor.dispose();
+    await flush();
+    expect(log).not.toHaveBeenCalled();
+  });
+});
+
 describe('BotMonitor with the features.bot flag', () => {
-  it('stays out of the way while the flag is off: no channels, polling, tray or residency, and no login item', async () => {
+  it('stays out of the way while the flag is off: no channels, polling, tray or residency, and the login item untouched', async () => {
     const { monitor, fake, timers, hosts, residency, loginSync } = setup('darwin', undefined, false);
     await monitor.ready;
     expect(fake.handlers).toBeNull();
@@ -84,11 +119,13 @@ describe('BotMonitor with the features.bot flag', () => {
     expect(hosts).toEqual([]);
     expect(monitor.resident).toBe(false);
     expect(residency).toEqual([]);
-    expect(loginSync.mock.calls).toEqual([[false]]);
+    // Whatever is registered now may be the user's own: only turning the flag off while running withdraws it.
+    expect(loginSync).not.toHaveBeenCalled();
   });
 
   it('starts watching when the flag turns on and syncs the login item from the settings', async () => {
     const { monitor, fake, timers, hosts, loginSync } = setup('darwin', undefined, false);
+    await monitor.ready;
     fake.setBotEnabled(true);
     expect(fake.handlers).not.toBeNull();
     expect(timers.intervals.size).toBe(1);
@@ -173,6 +210,14 @@ describe('BotMonitor', () => {
     await flush();
     fake.event({ type: 'bot.settings', settings: { ...channelsSnapshot([]).settings, trayIcon: true, background: false } });
     expect(hosts[0]!.destroyed).toBe(true);
+  });
+
+  it('does not report residency while nothing keeps it resident: a normal launch is left alone', async () => {
+    const { monitor, fake, residency } = setup('win32');
+    fake.snapshot(channelsSnapshot([channelSummary('chan_main')]));
+    await monitor.ready;
+    expect(monitor.status?.resident).toBe(false);
+    expect(residency).toEqual([]);
   });
 
   it('is resident only when background is on and the Runtime has work to wait for', async () => {
@@ -276,6 +321,19 @@ describe('BotMonitor', () => {
     expect(notifier.shown[1]!.content).toEqual({ title: 'Weekly podcast', body: '2 things need you in Weekly podcast' });
     notifier.shown[1]!.click();
     expect(routes).toEqual([{ tab: 'bot', channelId: 'chan_pod', workItemId: null, view: 'channel' }]);
+  });
+
+  it('leaves it to the app while the user is at its window, without holding it for a merged one later', async () => {
+    const { monitor, fake, timers, notifier, presence } = setup();
+    fake.snapshot(channelsSnapshot([channelSummary('chan_pod', { name: 'Weekly podcast' })]));
+    await monitor.ready;
+    presence.user = true;
+    fake.event(notification(timers));
+    timers.advance(5 * MIN);
+    expect(notifier.shown).toHaveLength(0);
+    presence.user = false;
+    fake.event(notification(timers, { workItemId: 'wi_2' }));
+    expect(notifier.shown).toHaveLength(1);
   });
 
   it('never pops up for a muted channel', async () => {
