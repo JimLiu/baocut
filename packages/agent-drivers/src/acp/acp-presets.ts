@@ -260,8 +260,9 @@ export const ACP_PRESETS: Record<BuiltinAcpDriverId, AcpPreset> = {
     },
     knownLocations: [...LOCAL_BIN('agy'), '%LOCALAPPDATA%/agy/bin/agy.exe'],
     models: 'session',
-    // 推理强度在模型 id 里（`-low` / `-high`）；Flash 档作为推荐，不按 CLI 自己的当前模型推断。
-    modelTier: (id) => (/flash/i.test(id) ? 'balanced' : null),
+    // 推理强度在模型 id 里（`-low` / `-high`）；日常档作为推荐，不按 CLI 自己的当前模型推断。日常档以前叫 Flash，
+    // Gemini 4 起是 Hydrogen（1.5.22 的模型表里已没有 Flash，它自己的当前模型是 `gemini-4-neon-high`）。
+    modelTier: (id) => (/flash|hydrogen/i.test(id) ? 'balanced' : null),
     // 会话模式只有 default / accept-edits / plan（还有按账号出现的 auto）。accept-edits 与 auto 会放过 BaoCut 模式要问的动作，不用；
     // 完全访问也留在 default，由 Harness 的决策表放行，换模式不必重启进程，也不传 `--dangerously-skip-permissions`。
     modes: { plan: ['plan', 'default'], ask: ['default'], fullAccess: ['default'] },
