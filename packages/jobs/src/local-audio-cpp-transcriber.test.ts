@@ -172,6 +172,24 @@ describe.skipIf(!hasFfmpeg || process.platform === 'win32')('audio.cpp 本地转
     expect(log.warnings).toEqual([{ code: 'diarization-unavailable' }]);
   });
 
+  it('中文（断言或猜出）的半角标点换成全角，词与时间照旧；日文与断言成别的语言时原样', async () => {
+    const asrWords: Array<[string, number, number]> = [['你', 0, 4000], ['好', 4000, 8000], ['吗', 8000, 12000], [' Go', 12000, 16000], ['对', 16000, 20000]];
+    await fake.control({ asrText: '你好吗?Go,对', asrWords });
+    const transcribe = async (options: Partial<TranscribeRun['options']> = {}) => {
+      const run = await request({}, options);
+      const result = await resultOf(run, await transcriber.transcribe(run, events().sink, new AbortController().signal));
+      return result.segments.flatMap((s) => s.words).map((w) => [w.text, w.start, w.timingQuality]);
+    };
+    const expected = [['你', 0, 'provider'], ['好', 250, 'provider'], ['吗？', 500, 'provider'], ['Go，', 750, 'provider'], ['对', 1000, 'provider']];
+    expect(await transcribe()).toEqual(expected);
+    expect(await transcribe({ language: { mode: 'assert', tag: 'zh-Hant' } })).toEqual(expected);
+    // 半角的问号两边都不算中日文，「吗?」与「Go,」会并成一个词；换成全角才在标点处分开。
+    expect((await transcribe({ language: { mode: 'assert', tag: 'en' } })).map(([text]) => text)).toEqual(['你', '好', '吗?Go,', '对']);
+
+    await fake.control({ asrText: '何時に来ましたか?', asrWords: [['何時', 0, 8000], ['に', 8000, 10000], ['来ました', 10000, 18000], ['か', 18000, 20000]] });
+    expect((await transcribe()).at(-1)![0]).toBe('か?');
+  });
+
   it('没说话（全文为空、没有词文件）是 no-speech；没有这条音轨是 no-audio-track', async () => {
     await fake.control({ asrText: '' });
     const run = await request();

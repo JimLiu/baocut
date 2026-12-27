@@ -269,6 +269,7 @@ export {
   type ResultContext,
 } from './asr-assembly.ts';
 export { guessTranscriptLanguage, parseAudioCppWords, reconcileWords, type AudioCppWord } from './audio-cpp-words.ts';
+export { fullWidthPunctuation, fullWidthTranscript } from './chinese-punctuation.ts';
 export {
   cleanToken,
   estimateWords,

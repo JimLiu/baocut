@@ -17,6 +17,9 @@ import { estimateWords, isHanIdeograph } from './word-timing.ts';
  *   这样的片段，各成一个词时拼回文本（`joinWords`）中间会多出空格。并起来的词时间取各段引擎时间的首尾，有一段是漏掉的字时
  *   标 `estimated`。
  *
+ * 正文是中文时，调用方先把半角标点换成全角（`chinese-punctuation.ts`）：标点不参与对齐，换了只影响交界处——「首先,AI」的
+ * 半角逗号两边都不算中日文，「先,」会与「AI」并成一个词，全角的不会。
+ *
  * 一个词也对不上时返回空列表：整段文本按字符长度插值（`buildAsrResult` 的「只有文本」）。
  */
 

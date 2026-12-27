@@ -16,7 +16,7 @@
 // 没有真实调用过接口（手头没有密钥）。
 import fs from 'node:fs';
 import path from 'node:path';
-import { COHERE_TRANSCRIBE_LANGUAGES, ProviderFailure } from '@baocut/models';
+import { COHERE_TRANSCRIBE_LANGUAGES, ProviderFailure, fullWidthTranscript, guessTranscriptLanguage } from '@baocut/models';
 import type { TranscribeModelInfo } from '@baocut/protocol';
 import { ProvidersHttp as PH } from '@baocut/protocol/messages/providers';
 import {
@@ -99,7 +99,11 @@ export class CohereAdapter implements TranscribeAdapter, ModelLister {
       timeoutMs: requestTimeoutMs(request.durationSec, request.http),
       signal: request.signal,
     });
-    return parseCohereTranscription(response.json(), LABEL);
+    const transcript = parseCohereTranscription(response.json(), LABEL);
+    // 中文的半角逗号与问号换成全角（与本地的同一只模型相同）；按文字猜出的语言只用来决定换不换，不当作识别结果。
+    const { language } = request;
+    const tag = language.mode === 'assert' ? language.tag : guessTranscriptLanguage(transcript.text, COHERE_TRANSCRIBE_LANGUAGES);
+    return tag && primaryLanguage(tag) === 'zh' ? fullWidthTranscript(transcript) : transcript;
   }
 
   /** `GET /v1/models`（只读）：基址是 v2 的，换成同一个源下的 v1。 */

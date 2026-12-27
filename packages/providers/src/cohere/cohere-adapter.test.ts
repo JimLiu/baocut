@@ -102,6 +102,19 @@ describe('Cohere Transcribe 2', () => {
     expect(server.requests[0]!.fields).toMatchObject({ model: ['cohere-transcribe-2.0-nano'], language: ['zh'] });
   });
 
+  it('中文（断言或按文字猜出）的半角逗号与问号换成全角，正文与词一起换，不报语言；别的语言原样', async () => {
+    let reply = { text: '你好吗?用Go,对', words: ['你好', '吗?', '用', 'Go,', '对'].map((word, i) => ({ word, start: i * 0.1, end: i * 0.1 + 0.1 })) };
+    server = await startFakeProviderServer(() => ({ status: 200, json: reply }));
+    for (const language of [{ mode: 'prefer', tag: null }, { mode: 'assert', tag: 'zh-Hans' }] as const) {
+      const result = await new CohereAdapter().transcribeChunk(await request(language));
+      expect(result.text).toBe('你好吗？用Go，对');
+      expect(result.words).toEqual(reply.words.map((w, i) => ({ start: w.start, end: w.end, text: ['你好', '吗？', '用', 'Go，', '对'][i] })));
+      expect(result).not.toHaveProperty('language');
+    }
+    reply = { text: '何時に来ましたか?', words: [{ word: '何時に来ましたか?', start: 0, end: 0.4 }] };
+    expect(await new CohereAdapter().transcribeChunk(await request({ mode: 'prefer', tag: 'zh' }))).toMatchObject({ text: reply.text, words: [{ text: reply.text }] });
+  });
+
   it('498（含被屏蔽的 token）是内容被拒，不算密钥不对', async () => {
     server = await startFakeProviderServer(() => ({ status: 498, json: { message: 'deny-listed token' } }));
     await expect(new CohereAdapter().transcribeChunk(await request({ mode: 'prefer', tag: null }))).rejects.toMatchObject({
