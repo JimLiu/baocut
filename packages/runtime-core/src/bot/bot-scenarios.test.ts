@@ -524,6 +524,9 @@ describe('BOT-S01..S16', () => {
     await kit.restart();
     expect(kit.item(id)).toMatchObject({ status: 'active', active: { state: 'blocked' }, question: { askedBy: 'system' } });
     expect(causes(id)).toContain('system:interrupted->blocked');
+    // 重启中断的不发通知（BOT-NF-08）。
+    expect(kit.events.some((e) => e.type === 'channel.upsert')).toBe(true);
+    expect(kit.notifications().filter((n) => n.workItemId === id)).toEqual([]);
     // 用户点「继续」：线程收到继续，先读工作笔记。
     kit.thread = () => {};
     await kit.bot.userTransition(id, { type: 'unblocked', cause: 'user' });

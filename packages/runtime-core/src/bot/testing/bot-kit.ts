@@ -234,8 +234,9 @@ export class BotKit {
       if (script) await script(this.#context(turn));
     };
     if (this.otherDriver) this.otherDriver.script = this.driver.script;
-    await this.bot.start();
+    // 先订阅再启动：启动对账时发的事件也要看得到。
     this.bot.subscribe('channels', undefined, ((event: { event: ChannelsEvent }) => this.events.push(event.event)) as never);
+    await this.bot.start();
     this.main = await this.bot.ensureMain();
     await this.settle();
   }

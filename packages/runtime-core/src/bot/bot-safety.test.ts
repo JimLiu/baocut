@@ -991,7 +991,9 @@ describe('an agent that cannot run right now', () => {
       active: { state: 'blocked', reason: RcBot.agentUnavailable({ agent: 'Scripted' }).text },
       question: { askedBy: 'system' },
     });
-    expect(kit.notifications().some((n) => n.reason === 'stalled' && n.workItemId === item.id)).toBe(true);
+    expect(kit.notifications().filter((n) => n.workItemId === item.id)).toMatchObject([
+      { reason: 'stalled', headline: `${RcBot.notifyStalled({ title: item.title }).text}: ${RcBot.agentUnavailable({ agent: 'Scripted' }).text}` },
+    ]);
 
     driver.verified = true;
     await kit.bot.userTransition(item.id, { type: 'unblocked', cause: 'user' });
