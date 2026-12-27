@@ -81,7 +81,8 @@ export function isSessionGone(error: unknown): boolean {
   return error.code === ACP_RESOURCE_NOT_FOUND || SESSION_GONE.test(acpErrorMessage(error));
 }
 
-const SESSION_GONE = /\bsession\b.{0,120}\b(?:not found|does(?: not|n't) exist)|\b(?:no such|unknown) session\b|\binvalid session identifier\b/i;
+// `session` 与 `not found` 之间不跨冒号、分号：`Session load failed: model X not found` 说的是别的东西不见了。
+const SESSION_GONE = /\bsession\b[^:;]{0,120}\b(?:not found|does(?: not|n't) exist)|\b(?:no such|unknown) session\b|\binvalid session identifier\b/i;
 
 /** 错误原文：JSON-RPC 错误带上 `data` 里的说明（`details`、`message` 之类），别的取 message。 */
 export function acpErrorMessage(error: unknown): string {

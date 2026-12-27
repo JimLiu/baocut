@@ -1,7 +1,7 @@
 import { RequestError } from '@agentclientprotocol/sdk';
 import { describe, expect, it } from 'vitest';
 import { silentLogger } from '@baocut/harness';
-import { acpErrorMessage, acpNdJsonStream } from './acp-connection.ts';
+import { acpErrorMessage, acpNdJsonStream, isSessionGone } from './acp-connection.ts';
 
 /** stdout 的分行与错误说明（paseo 154428259 与 e20ea2aaf）。 */
 
@@ -50,6 +50,29 @@ describe('acpNdJsonStream', () => {
     );
     expect(await readAll(readable)).toEqual([{ jsonrpc: '2.0', method: 'a' }]);
     expect(overflows).toHaveLength(1);
+  });
+});
+
+describe('isSessionGone', () => {
+  const id = '01990000-0000-4000-8000-000000000001';
+
+  it.each([
+    [{ code: -32002, message: `Session not found: ${id}` }],
+    [{ code: -32002, message: 'Resource not found', data: { uri: id } }],
+    [{ code: -32602, message: 'Invalid params', data: { message: `Session "${id}" not found` } }],
+    [{ code: -32603, message: 'Internal error', data: { details: `Invalid session identifier "${id}"` } }],
+    [{ code: -32603, message: `No such session: ${id}` }],
+  ])('原会话不在了：%j', (error) => {
+    expect(isSessionGone(error)).toBe(true);
+  });
+
+  it.each([
+    [{ code: -32603, message: `Failed to read session ${id}; retry, or load it with session/load` }],
+    [{ code: -32603, message: 'Session load failed: model fake-pro not found' }],
+    [{ code: -32000, message: 'Authentication required' }],
+    [new Error('session/load timed out')],
+  ])('说不清的当它还在：%j', (error) => {
+    expect(isSessionGone(error)).toBe(false);
   });
 });
 
