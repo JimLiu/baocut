@@ -49,6 +49,7 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 - `packages/agent-drivers/src/claude/claude-session.ts`
 - `packages/agent-drivers/src/claude/claude-todo.ts`
 - `packages/agent-drivers/src/codex/codex-background.ts`
+- `packages/agent-drivers/src/codex/codex-import.ts`
 - `packages/agent-drivers/src/codex/codex-models.ts`
 - `packages/agent-drivers/src/codex/codex-session.ts`
 - `packages/agent-drivers/src/codex/map-item.ts`
