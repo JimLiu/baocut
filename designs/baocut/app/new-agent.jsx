@@ -231,7 +231,7 @@
               onRemove={i => { if (hasMedia && i === 0) { if (recent) onRecent(null); else onMedia(null); } else onFiles(files.filter((_, n) => n !== i - (hasMedia ? 1 : 0))); }} />
           </>}
           inputProps={{value: text, disabled: !ready, placeholder: template ? '想讲什么内容？补充主题、受众或你的要求…' : '描述你想做的视频，或把素材拖到这里…',
-            onChange: e => onText(e.target.value), onPaste: e => { const fs = Array.from(e.clipboardData.files); if (fs.length) { e.preventDefault(); addReal(fs); } }}}
+            onChange: e => onText(e.target.value), onPaste: e => { const fs = Array.from(e.clipboardData.files); if (fs.length) { if (!window.BC_ATTACHMENTS.pastesText(e.clipboardData)) e.preventDefault(); addReal(fs); } }}}
           toolbar={<><window.ComposerInsertMenu onSkill={onSkill} onMovie={onRecent} onFiles={addReal} /><span className="spacer" />
             {ready && <><window.AccessPicker value={sel.mode} narrow={narrow} onChange={mode => onSel({mode})} /><window.ProviderModelPicker sel={sel} compact={narrow} onChange={onSel} /></>}
           </>} />

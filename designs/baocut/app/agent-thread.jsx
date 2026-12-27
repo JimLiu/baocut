@@ -401,7 +401,7 @@
             : waitFor === 'answer' ? '直接在这里回复，或在上面的卡片里选'
             : sess.project ? '要对这部视频做什么？比如：把口癖剪掉，再翻成英文。/ 调用工具，@ 引用章节或说话人' : '用一句话说你要做什么，或者把视频拖进来',
           onChange: (e) => setDraft(e.target.value),
-          onPaste: (e) => { const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/')); if (images.length) { e.preventDefault(); addFiles(images); } },
+          onPaste: (e) => { const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/')); if (images.length) { if (!window.BC_ATTACHMENTS.pastesText(e.clipboardData)) e.preventDefault(); addFiles(images); } },
         }}
         toolbar={<>
           {/* product-design §3.2.3：附件共用「文件和文件夹」入口，@ 引用仍走补全；工具在后面的分区。 */}

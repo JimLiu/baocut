@@ -130,7 +130,8 @@ function MarkdownLink({ href, children, title }: { href?: string; children?: Rea
   }
   const path = href ? markdownFilePath(href) : null;
   if (!href) return <span>{children}</span>;
-  if (!path) return <a href={href} title={title} target="_blank" rel="noreferrer noopener" onClick={event => {
+  // 没写标题的链接把地址放进提示：链接文字和去处可能不一样（paseo 11277e134）。
+  if (!path) return <a href={href} title={title ?? href} target="_blank" rel="noreferrer noopener" onClick={event => {
     if (!runtime.host.web || !/^https?:\/\//i.test(href)) return;
     event.preventDefault();
     useShell.getState().openPane({ kind: 'web', id: crypto.randomUUID(), url: href });

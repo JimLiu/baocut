@@ -96,6 +96,7 @@ import {
 import type { AgentChange } from '../model/agent-choice.ts';
 import { skillMenuItems, skillNameById } from '../model/agent-skills.ts';
 import { admitFiles, admitImages, rejectionMessage } from '../model/composer-attachments.ts';
+import { pastesText, restoreDraft } from '../model/composer-draft.ts';
 import {
   COMPLETION_TRIGGER,
   activeCompletion,
@@ -548,13 +549,14 @@ export function Composer(props: ComposerProps) {
       setOver(false);
       takeFiles([...event.dataTransfer.files]);
     },
-    // 只拦带文件的粘贴；粘贴文字照常进正文。
+    // 只拦带文件的粘贴；粘贴文字照常进正文。文字和图片一起来的两样都收；Agent 不收图片时只要文字，不为那张截图报错。
     onPasteCapture: (event: ClipboardEvent) => {
       const files = [...event.clipboardData.files];
       if (!files.length) return;
-      event.preventDefault();
       event.stopPropagation();
-      takeFiles(files);
+      const text = pastesText(event.clipboardData);
+      if (!text) event.preventDefault();
+      if (!text || imagesOk) takeFiles(files);
     },
   };
 
@@ -603,7 +605,7 @@ export function Composer(props: ComposerProps) {
         useDraftFiles.getState().sent(draftKey, sentFiles);
         // 发出去了：发出去的那几个 skill 跟着摘掉（这期间新挂的留着）。
         for (const id of picked) useDraftSkills.getState().remove(draftKey, id);
-      } else setDraft(draftKey, originalText);
+      } else setDraft(draftKey, restoreDraft(originalText, useShell.getState().drafts[draftKey] ?? ''));
     } finally {
       setSending(false);
       focusPromptEnd(ref.current?.UNSAFE_getDOMNode());

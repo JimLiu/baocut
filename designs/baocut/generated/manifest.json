@@ -563,9 +563,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=da205421c57e",
+    "js": "generated/app.js?v=aba8ad6a26ac",
     "css": "generated/app.css?v=c922cd47a612",
-    "bytes": 5469246
+    "bytes": 5469724
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -845,9 +845,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=4b785a014447",
+    "js": "generated/web.js?v=a7997d4219ed",
     "css": "generated/web.css?v=34e8076c7045",
-    "bytes": 2959567
+    "bytes": 2959684
   },
   "components": {
     "file": "Components.html",
@@ -872,8 +872,8 @@
       "vendor/react-spectrum-s2/react-spectrum-s2-font.css",
       "app/spectrum.css"
     ],
-    "js": "generated/components.js?v=c2f633507a22",
+    "js": "generated/components.js?v=c153638be0f1",
     "css": "generated/components.css?v=27013938ebc4",
-    "bytes": 115508
+    "bytes": 115625
   }
 }

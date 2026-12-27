@@ -373,7 +373,10 @@
         onPasteCapture={(ev) => {
           const list = ev.clipboardData && ev.clipboardData.files;
           if (!on || !list || !list.length) return;
-          ev.preventDefault(); ev.stopPropagation();
+          /* 从 Word、Excel 复制的文字带着自己的截图：文字进提示词，截图不当参考图。 */
+          ev.stopPropagation();
+          if (window.BC_ATTACHMENTS.pastesText(ev.clipboardData)) return;
+          ev.preventDefault();
           addImageRefs(app, f, set, cap, list);
         }}>
         {children}
