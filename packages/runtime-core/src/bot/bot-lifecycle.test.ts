@@ -644,3 +644,28 @@ describe('queued tasks across a restart', () => {
     expect(brief).toContain('file ownership: Only new caption files.');
   });
 });
+
+describe('notifications for a stopped task (BOT-NF-08)', () => {
+  const noticesOf = (id: Id) => kit.notifications().filter((n) => n.workItemId === id);
+
+  it('a turn that fails without a report notifies once, with the reason', async () => {
+    kit.thread = (ctx) => ctx.turn.fail('The model is overloaded. Try again later.');
+    const item = await kit.startTask('Fix the audio');
+    await kit.until(() => kit.item(item.id).active?.state === 'blocked');
+    await kit.settle();
+    const reason = kit.item(item.id).active?.reason;
+    expect(reason).toBeTruthy();
+    expect(noticesOf(item.id)).toMatchObject([{ reason: 'stalled', headline: `${RcBot.notifyStalled({ title: item.title }).text}: ${reason}` }]);
+  });
+
+  it('a task the user stops does not notify', async () => {
+    kit.thread = (ctx) => ctx.turn.hold();
+    const item = await kit.bot.createItem({ channelId: kit.main.id, title: 'Fix the audio', owner: 'agent' });
+    await kit.bot.startItem(item.id, { attended: true });
+    await kit.until(() => kit.item(item.id).threadId && kit.harness.conversationOf(kit.item(item.id).threadId!)?.activity === 'running');
+    await kit.bot.stopItem(item.id);
+    await kit.settle();
+    expect(kit.item(item.id).active?.state).toBe('blocked');
+    expect(noticesOf(item.id)).toEqual([]);
+  });
+});

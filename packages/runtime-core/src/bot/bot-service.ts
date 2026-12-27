@@ -2820,12 +2820,14 @@ export class BotService {
           : reason === 'stalled'
             ? RcBot.notifyStalled({ title: item.title }).text
             : RcBot.notifyReminder({ title: item.title }).text;
+    // 待审阅后接报告的第一句，停下后接原因（线程报告的那句，或卡住、智能体用不了的说明）。
+    const detail = reason === 'needs-review' ? report?.headline : reason === 'stalled' ? item.active?.reason : null;
     this.#channelsTopic.publish({
       type: 'bot.notification',
       channelId: channel.id,
       workItemId: item.id,
       reason,
-      headline: report && reason === 'needs-review' ? `${headline}: ${report.headline}` : headline,
+      headline: detail ? `${headline}: ${detail}` : headline,
       question: item.question,
       at: nowIso(),
       muted: channel.muted,

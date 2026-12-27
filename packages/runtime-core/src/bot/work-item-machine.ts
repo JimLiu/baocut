@@ -280,8 +280,7 @@ export function applyEvent(current: WorkItem, event: WorkItemEvent, ctx: Machine
       }
       applyStop(item, report, now);
       record(`report:${report.stop}`, report.headline);
-      if (item.active?.state === 'needsReview') effects.push({ kind: 'notify', reason: 'needs-review' });
-      if (item.active?.state === 'needsInput') effects.push({ kind: 'notify', reason: 'needs-input' });
+      effects.push(...stopNotice(item));
       break;
     }
     case 'approval': {
@@ -320,8 +319,7 @@ export function applyEvent(current: WorkItem, event: WorkItemEvent, ctx: Machine
         if (deferred && deferred.id === current.lastReportId && deferred.stop === stop) applyStop(item, deferred, now);
         else setActive(STOP_STATE[stop]);
         transitions.push({ workItemId: item.id, from: back, to: stateName(item), actor: 'system', cause: `report:${stop}`, note: null, at: now });
-        if (item.active?.state === 'needsReview') effects.push({ kind: 'notify', reason: 'needs-review' });
-        if (item.active?.state === 'needsInput') effects.push({ kind: 'notify', reason: 'needs-input' });
+        effects.push(...stopNotice(item));
       }
       break;
     }
@@ -463,6 +461,20 @@ export function applyEvent(current: WorkItem, event: WorkItemEvent, ctx: Machine
   }
   item.updatedAt = now;
   return { item, transitions, effects };
+}
+
+/** 报告落下后要用户处理的停点发通知（BOT-NF-08）：待审阅、需要你输入、已停下。等别人的不发。 */
+function stopNotice(item: WorkItem): MachineEffect[] {
+  switch (item.active?.state) {
+    case 'needsReview':
+      return [{ kind: 'notify', reason: 'needs-review' }];
+    case 'needsInput':
+      return [{ kind: 'notify', reason: 'needs-input' }];
+    case 'blocked':
+      return [{ kind: 'notify', reason: 'stalled' }];
+    default:
+      return [];
+  }
 }
 
 /** 报告的停点落到子状态（`done` 一律落成待审阅：线程不能直接关任务）。 */

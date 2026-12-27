@@ -228,7 +228,7 @@ describe('report', () => {
     ['done', 'needsReview', 'needs-review'],
     ['needs-review', 'needsReview', 'needs-review'],
     ['needs-input', 'needsInput', 'needs-input'],
-    ['blocked', 'blocked', null],
+    ['blocked', 'blocked', 'stalled'],
     ['waiting', 'waitingOnOthers', null],
   ] as const)('working + report(%s) lands in %s', (stop, state, notify) => {
     const r = applyEvent(active('working'), { type: 'report', report: report(stop, { question: question() }) }, ctx('thread', { run: run({ origin: 'relay' }) }));
@@ -304,6 +304,8 @@ describe('report', () => {
     const settled = applyEvent(r.item, { type: 'approval', approvalId: 'appr_1', pending: false, deferredReport: stuck }, ctx('system'));
     expect(stateName(settled.item)).toBe('blocked');
     expect(settled.item.active?.reason).toBe('The source file is missing.');
+    expect(r.effects).toEqual([]);
+    expect(settled.effects).toEqual([{ kind: 'notify', reason: 'stalled' }]);
   });
 
   it('a resolved task only takes a done report from the refresh that just closed it (D6)', () => {

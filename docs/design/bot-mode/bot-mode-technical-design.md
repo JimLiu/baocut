@@ -635,7 +635,7 @@ type WorkItemEvent =
 | scheduled（owner=agent） | due | system | active·working | 同 start |
 | scheduled（owner=user） | due | system | upNext | 不开线程（BOT-TK-04）：写一条 `relay{direction:'make'}` 的提醒行，发 `bot.notification{reason:'reminder'}` |
 | scheduled | unschedule | user | upNext | 删一次性定时 |
-| active·working | report(needs-review / needs-input / blocked / waiting) | thread；system（兜底报告） | 对应子状态 | 设 `question`；需要用户时发通知 |
+| active·working | report(needs-review / needs-input / blocked / waiting) | thread；system（兜底报告） | 对应子状态 | 设 `question`；除 `waiting` 外都发通知（`blocked` 的原因是 `stalled`） |
 | active·working | report(done) | thread | active·needsReview | 线程不能直接关任务（§5.2 硬约束），`done` 一律落成待审阅 |
 | active·needsReview / needsInput / blocked / waitingOnOthers | report(任意 stop) | thread，且当前回合 `task.origin = 'refresh'` | 按 stop 落到对应子状态（`done` 仍落 `needsReview`） | 刷新发现了变化（BOT-EX-08）；替换 `question`，旧问题写进 `updates`。刷新没发现变化时不调 `thread_report`，状态原样（§7.4） |
 | resolved·done（由本回合的 refresh 关闭） | report(done) | thread，且同一个 refresh 回合刚刚 `resolve` 了这条任务 | 不变 | 只追加报告并投递给协调者，供转述（D6）；其他情况下对已解决任务的报告拒绝 |
@@ -1009,7 +1009,7 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
   - Runtime 不进入空闲退出：Electron 主进程通过 IPC `{type:'resident', on:true}` 告诉 Runtime（`apps/runtime/src/main.ts` 新增消息），Runtime 在常驻时忽略 `idleExitMinutes`。
 - **托盘 / 菜单栏**：`apps/desktop/src/main/bot/tray.ts`。用 Electron `Tray` + `Menu`：「打开 BaoCut」「正在工作的任务（n）」子菜单、「暂停全部自动运行」「退出后台服务」。（用户修订 2026-11-01）图标不带数字或角标，悬停只说「后台服务」或「已暂停」。默认不显示：设置 `BotSettings.trayIcon`（新，默认 `false`）打开后，且 `background` 开着时才建托盘（`BotMonitor.syncTray`）；Windows / Linux 上窗口全部关掉时不看这个设置也显示，那时托盘是回到应用的唯一入口（macOS 有 Dock 图标）。macOS 用单色模板图（`apps/desktop/build/tray-mac.png` 与 `@2x`，`tools/app-icon` 从应用图标的字形生成，黑形透明底，`setTemplateImage(true)` 后由系统按菜单栏深浅染色）；`?asset` 打包后文件名带哈希，认不出 `Template` 后缀与 `@2x`，所以两张各读进来再 `addRepresentation` 合成一张。Windows / Linux 照平台惯例用彩色的应用图标。
 - **主进程订阅**：窗口全关时渲染端不在，主进程需要自己连 Runtime。复用 `packages/client` 的 `BaoCutClient`（Node 侧可用），连接名是 `BaoCut background service`。订阅本身不会去连，`BotMonitor.start` 自己调 `connect()`；Runtime 没起好与断线由客户端重试，协议不兼容时写日志、不再等。订两个主题：`settings` 看功能开关 `features.bot`；开关开着才订 `channels`（摘要里有计数，快照里有 `BotSettings`），驱动托盘菜单与通知。开关关着时不订、不轮询、不挂托盘、不常驻，也不碰登录项。
-- **通知**：主进程用 Electron `Notification`。来源只有 `channels` 主题里的 `bot.notification` 事件（§16.3，带任务 id、headline、问题与选项）；任务进待你审阅或需要你输入时 Runtime 就会发它，`needsYou` 计数增加不另发，免得同一件事弹两次。点通知：打开窗口并路由到任务详情。合并与免打扰都在第一期，在主进程里做：5 分钟窗口按频道合并；免打扰读 `BotSettings.quietHours`（默认 `{ start:'22:00', end:'08:00', enabled:true }`，按 `BotSettings.timeZone`），时段内通知攒着，时段结束时合并成一条「夜里有 n 件等你」；`Channel.muted` 的频道永远不弹通知，侧栏的圆点照常。人在应用窗口前（窗口与界面有焦点，三分钟内动过键盘或鼠标）时界面自己弹提示，主进程不再发系统通知，也不攒进合并；焦点在内置浏览器的网页里时界面不弹，照常发系统通知。多条合并成的汇总通知：只有一件时点开是那件任务，都在同一个频道时是那个频道，跨频道时是主频道。
+- **通知**：主进程用 Electron `Notification`。来源只有 `channels` 主题里的 `bot.notification` 事件（§16.3，带任务 id、headline、问题与选项）；任务进待你审阅、需要你输入或停下要你处理时 Runtime 就会发它，`needsYou` 计数增加不另发，免得同一件事弹两次。点通知：打开窗口并路由到任务详情。合并与免打扰都在第一期，在主进程里做：5 分钟窗口按频道合并；免打扰读 `BotSettings.quietHours`（默认 `{ start:'22:00', end:'08:00', enabled:true }`，按 `BotSettings.timeZone`），时段内通知攒着，时段结束时合并成一条「夜里有 n 件等你」；`Channel.muted` 的频道永远不弹通知，侧栏的圆点照常。人在应用窗口前（窗口与界面有焦点，三分钟内动过键盘或鼠标）时界面自己弹提示，主进程不再发系统通知，也不攒进合并；焦点在内置浏览器的网页里时界面不弹，照常发系统通知。多条合并成的汇总通知：只有一件时点开是那件任务，都在同一个频道时是那个频道，跨频道时是主频道。
 - **开机自启**：`app.setLoginItemSettings({ openAtLogin })`，由 `BotSettings.openAtLogin` 驱动（默认关，需求 §11.8）；以隐藏方式启动时只起 Runtime 与托盘，不开窗口，没有活要等就退出。隐藏启动的判断：macOS 看 `getLoginItemSettings().wasOpenedAtLogin`（Electron 44 没有 `openAsHidden`），它也包括用户自己在系统设置里加的登录项，所以没开 `openAtLogin` 或功能关着时照普通启动开窗口；Windows 用同一 API（注册表 Run 键），登记时带 `--background`，启动时看这个参数。运行中关掉 `features.bot` 时撤下登录项；启动时就关着的不撤（应用没开时用 CLI 关掉的，登记过的那一项会留下）。Linux 第一期不支持（只做 macOS 与 Windows 桌面）。
 - **暂停全部自动运行**：Runtime 新方法 `bot.pauseAutomation({ paused })`，暂停时 `ScheduleService` 不 fire（记 `missed`）、Make 自动触发与刷新巡检不跑；进行中的线程不停。
 - **退出后台服务**：先调 `bot.status` 拿到进行中的线程与即将到点的周期任务，弹框列出，确认后走 `app.quit()`、不再问：`before-quit` 里停下 Runtime 再退出。
@@ -1083,14 +1083,14 @@ interface BotNotificationEvent {
   channelId: Id;
   workItemId: Id;
   reason: 'needs-review' | 'needs-input' | 'reminder' | 'unattended-approval' | 'stalled';
-  headline: string;              // 报告的第一句或提醒文字
+  headline: string;              // 一句话说明；待审阅时后接报告的第一句，停下时后接原因
   question: WorkItemQuestion | null;
   at: string;
   muted: boolean;                // 静音频道：只计入角标，不弹通知
 }
 ```
 
-只有这五种原因发（BOT-NF-08）；免打扰时段与静音频道见 §15.2。工作中、建议、转述不发。
+只有这五种原因发（BOT-NF-08）。`stalled` 是任务停下要用户处理：线程报告 `blocked`、回合失败的兜底报告、看门狗的三种停下（§9.3）、智能体用不了。用户自己停的与重启对账转成的 `blocked` 不发。免打扰时段与静音频道见 §15.2。工作中、建议、转述不发。
 
 ### 16.4 客户端
 

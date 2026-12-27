@@ -50,6 +50,9 @@ describe('BOT-S17..S31', () => {
     const waiting = await kit.startTask('Export episode 2');
     const stuck = await kit.startTask('Fix the audio of episode 3');
     expect(state(stuck.id)).toBe('blocked');
+    expect(kit.notifications().filter((n) => n.workItemId === stuck.id)).toMatchObject([
+      { reason: 'stalled', headline: `${RcBot.notifyStalled({ title: stuck.title }).text}: The source file is missing.`, question: { text: 'Upload the source again?' } },
+    ]);
     // 用户自己在界面上处理了第一件。
     await kit.bot.userTransition(handled.id, { type: 'resolve', evidence: null });
     // 「等你」收件箱只列待审阅与需要你（BOT-CH-11，与徽标同一批）；停下的在频道的任务列表里，协调者照样看得到。
@@ -289,7 +292,9 @@ describe('BOT-S17..S31', () => {
     kit.clock.offset = 21 * 60_000;
     await kit.bot.watchdog();
     expect(kit.item(id)).toMatchObject({ active: { state: 'blocked', reason: RcBot.stalledNoProgress({ minutes: 20 }).text }, question: { askedBy: 'system' } });
-    expect(kit.notifications().some((n) => n.reason === 'stalled' && n.workItemId === id)).toBe(true);
+    expect(kit.notifications().find((n) => n.reason === 'stalled' && n.workItemId === id)?.headline).toBe(
+      `${RcBot.notifyStalled({ title: kit.item(id).title }).text}: ${RcBot.stalledNoProgress({ minutes: 20 }).text}`,
+    );
     await kit.settle();
     kit.thread = () => {};
     await kit.bot.userTransition(id, { type: 'unblocked', cause: 'user' });
