@@ -29,7 +29,8 @@
     const mine = voice && voice.kind === 'my' ? app.voices.find((v) => v.id === voice.id) : null;
     /* 云端引擎下我的声音靠这家的克隆：没建好时这一格写现状（选择器里选它就去补），建好了写全程同一只 voice id */
     const cloud = mine && TTS.engineOf(engine).cloud ? window.BC_CLOUD_TTS.cloneStatus(mine, TTS.engineOf(engine).provider, {saved: app.cloudSaved, extra: app.cloudCustom}) : null;
-    const mineLine = !mine ? refLine : cloud ? (cloud.ok ? `${cloud.line} · 全程同一只 voice id` : cloud.line) : `${V.metaLine(mine)} · 全程这一段、同一颗种子`;
+    const mineLine = !mine ? refLine : cloud ? (cloud.ok && cloud.k !== 'linked' ? `${cloud.line} · 全程同一只 voice id` : cloud.line)
+      : !V.hasRecording(mine) ? V.profileFor(engine, mine, {extra: app.cloudCustom}).why : `${V.metaLine(mine)} · 全程这一段、同一颗种子`;
     return (
       <div className="dubsp">
         <span className="spkdot" style={{background: `oklch(0.6 0.14 ${sp.hue})`}} />

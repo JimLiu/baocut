@@ -471,6 +471,8 @@
   }
   /** 没在快捷四只里的那几只（设置页「更多音色」） */
   const moreBuiltins = () => BUILTIN_REFS.filter((r) => QUICK_BUILTINS.indexOf(r.id) < 0);
+  /** 音色档有没有录音能当参考（只有 Voice ID 的没有，model-voice-link.js） */
+  const hasClip = (v) => !(v.source && v.source.kind === 'linked');
   /** 参考来源的选项：默认音色 + 快捷四只内置音色 + 自己的音频。
    *  `all` 为真时列全部八只（设置页的「更多音色」）。 */
   function refSources(engine, all, mine) {
@@ -478,7 +480,7 @@
     const items = ids.map((id) => ({k: id, label: builtinRef(id).label}));
     items.push({k: 'file', label: '临时用一段'});
     // 「我的声音」（2026-09-24）：设置页存好的音色档排在默认音色后面、内置音色前面，k = `my:<id>`
-    const my = (mine || []).map((v) => ({k: 'my:' + v.id, label: v.name, my: true, sub: v.text}));
+    const my = (mine || []).filter(hasClip).map((v) => ({k: 'my:' + v.id, label: v.name, my: true, sub: v.text}));
     items.unshift({k: 'none', label: '默认音色'}, ...my);
     return items;
   }
@@ -497,7 +499,7 @@
     if (b) return {ref: {builtin: b.id, name: b.name, dur: b.dur}, refText: b.text, refPicking: false};
     if (typeof source === 'string' && source.indexOf('my:') === 0) {
       const v = (mine || []).find((x) => 'my:' + x.id === source);
-      if (v) return {ref: {my: v.id, name: v.name, dur: v.dur}, refText: v.text || '', refPicking: false};
+      if (v && hasClip(v)) return {ref: {my: v.id, name: v.name, dur: v.dur}, refText: v.text || '', refPicking: false};
     }
     // 选了「临时用一段」还没给文件：`refPicking` 把这半步记下来，免得和「默认音色」混成一个样子
     if (source === 'file') {

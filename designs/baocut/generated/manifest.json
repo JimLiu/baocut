@@ -127,6 +127,7 @@
       "app/model-skill-package.js",
       "app/model-project-brand.js",
       "app/model-readings.js",
+      "app/model-voice-link.js",
       "app/model-cloud-tts.js",
       "app/model-cloud-image.js",
       "app/model-vendors.js",
@@ -313,6 +314,7 @@
       "app/settings-capability.jsx",
       "app/settings-glossary.jsx",
       "app/settings-voice-clone.jsx",
+      "app/settings-voice-link.jsx",
       "app/settings-voice-take.jsx",
       "app/settings-voice-capture.jsx",
       "app/settings-voices.jsx",
@@ -575,9 +577,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=4c41cdcebe91",
-    "css": "generated/app.css?v=ffc3ff035e55",
-    "bytes": 5597734
+    "js": "generated/app.js?v=5944034cd790",
+    "css": "generated/app.css?v=0ea9010abe9c",
+    "bytes": 5614350
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -689,6 +691,7 @@
       "app/model-agent-tools.js",
       "app/model-agent-turn.js",
       "app/model-readings.js",
+      "app/model-voice-link.js",
       "app/model-cloud-tts.js",
       "app/model-cloud-image.js",
       "app/model-vendors.js",
@@ -857,9 +860,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=33793b5ca433",
+    "js": "generated/web.js?v=bf75e32e089e",
     "css": "generated/web.css?v=42b2952a656e",
-    "bytes": 2962392
+    "bytes": 2968426
   },
   "components": {
     "file": "Components.html",
@@ -884,8 +887,8 @@
       "vendor/react-spectrum-s2/react-spectrum-s2-font.css",
       "app/spectrum.css"
     ],
-    "js": "generated/components.js?v=b2538feee8ab",
+    "js": "generated/components.js?v=aff5f7f28c1d",
     "css": "generated/components.css?v=8d40fb675a68",
-    "bytes": 115664
+    "bytes": 115672
   }
 }

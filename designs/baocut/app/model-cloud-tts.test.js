@@ -177,9 +177,11 @@ test('默认音色按语言：精确命中 → 英语 → 表首；目录里的�
 
 test('克隆状态：OpenAI 不能克隆；许可未说明不上传；MiniMax 要 10 秒；没传过要先上传（不再首次用时自动传）；上传过；换参考段后陈旧；移除密钥后 orphan', () => {
   const v = voice({});
-  assert.equal(C.cloneStatus(v, 'openai').k, 'unsupported');
-  assert.match(C.cloneStatus(v, 'openai', {saved: ['openai', 'elevenlabs']}).line, /换 ElevenLabs$/);
-  assert.equal(C.cloneStatus(v, 'openai').fix, null, '不能克隆的没有补法，只能置灰');
+  assert.deepEqual([C.cloneStatus(v, 'openai').k, C.cloneStatus(v, 'openai').fix], ['link', 'link'], '不能克隆但收 Voice ID：能去填');
+  const old = {model: 'cloud:openai/tts-1', saved: ['openai', 'elevenlabs']};
+  assert.equal(C.cloneStatus(v, 'openai', old).k, 'unsupported', 'tts-1 只收内置音色');
+  assert.match(C.cloneStatus(v, 'openai', old).line, /换 ElevenLabs$/);
+  assert.equal(C.cloneStatus(v, 'openai', old).fix, null, '既不能克隆也不收 Voice ID 的没有补法，只能置灰');
   assert.equal(C.cloneStatus(voice({consent: 'unspecified'}), 'elevenlabs').k, 'consent');
   assert.equal(C.cloneStatus(voice({consent: 'unspecified'}), 'elevenlabs').fix, 'declare');
   assert.equal(C.cloneStatus(v, 'minimax').k, 'short');
@@ -217,7 +219,7 @@ test('克隆状态：OpenAI 不能克隆；许可未说明不上传；MiniMax �
   assert.equal(C.cloneStatus(mmUp, 'minimax', {region: 'global'}).k, 'uploaded');
   assert.equal(C.cloneStatus(mmUp, 'minimax', {region: 'cn'}).k, 'stale');
   // 行卡上的 chip 只列已连接的
-  assert.deepEqual(C.cloudChips(v, ['openai', 'minimax']).map((c) => c.k), ['unsupported', 'short']);
+  assert.deepEqual(C.cloudChips(v, ['openai', 'minimax']).map((c) => c.k), ['link', 'short']);
   assert.match(C.uploadNotice(v, 'elevenlabs'), /「主持人」的参考段（7\.4 秒）上传到 ElevenLabs/);
 });
 
@@ -236,7 +238,10 @@ test('选择器分组（§2.3）：默认 / 我的声音 / 提供方音色（多
   assert.equal(g[2].search, true);
   assert.equal(g[2].total, 14);
   assert.deepEqual(C.pickerGroups('openai', voices).map((x) => x.k), ['default', 'my', 'voices']);
-  assert.ok(C.pickerGroups('openai', voices)[1].items.every((it) => it.kind === 'new' || (it.disabled && !it.fix)), 'OpenAI 下我的声音整组置灰（补不了）');
+  assert.ok(C.pickerGroups('openai', voices, {model: 'cloud:openai/tts-1'})[1].items.every((it) => it.kind === 'new' || (it.disabled && !it.fix)), 'tts-1 下我的声音整组置灰（补不了）');
+  assert.deepEqual(C.pickerGroups('openai', voices)[1].items.map((it) => [it.kind, it.fix || null, !!it.disabled]),
+    [['my', 'link', false], ['my', 'link', false], ['link', null, false]], '收 Voice ID 的模型：能选去填；不能克隆就不列「克隆新音色…」');
+  assert.deepEqual(C.pickerGroups('elevenlabs', voices)[1].items.slice(-2).map((it) => it.kind), ['new', 'link']);
   assert.equal(C.pickerGroups('openai', voices)[2].search, true);
   assert.equal(C.pickerGroups('elevenlabs', voices, {query: 'zzz'})[2].items[0].kind, 'none');
   assert.match(C.pickerGroups('minimax', voices, {sourceDur: 0})[3].items[0].sub, /7 天后自动过期/);
@@ -310,7 +315,7 @@ test('Gemini 音色：30 只内置、默认 Kore（任何语言都是它）、�
   const g = C.pickerGroups('google', [v, voice({id: 'b', name: '路人'})], {lang: 'zh'});
   assert.deepEqual(g.map((x) => x.k), ['default', 'my', 'voices'], '要授权录音的没有「临时用一段」');
   assert.match(g[0].items[0].sub, /Kore/);
-  assert.ok(g[1].items.every((it) => it.kind === 'new' || (!it.disabled && it.fix === 'authorize')), '没授权录音的能选，选它去补录');
+  assert.ok(g[1].items.every((it) => it.kind === 'new' || it.kind === 'link' || (!it.disabled && it.fix === 'authorize')), '没授权录音的能选，选它去补录');
   assert.ok(g[1].items.filter((it) => it.fix).every((it) => /授权声明/.test(it.why || '') && /选它去补录$/.test(it.sub)), '写原因和选它会怎样');
   assert.equal(g[2].search, true);
   assert.equal(g[2].total, 30);

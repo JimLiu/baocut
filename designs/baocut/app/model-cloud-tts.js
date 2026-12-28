@@ -10,6 +10,7 @@
   const CATALOG = (typeof window !== 'undefined' && window.BC_LANGUAGES)
     || (typeof require === 'function' ? require('./model-languages.js') : null);
   const native = (code) => (CATALOG ? CATALOG.native(code) : code);
+  const LINK = () => (typeof window !== 'undefined' && window.BC_VOICE_LINK) || (typeof require === 'function' ? require('./model-voice-link.js') : null);
   const PREFIX = 'cloud:';
 
   /* ---------- 语言 ---------- */
@@ -203,6 +204,7 @@
      defaultVoice: {en: 'en_female_dacey_uranus_bigtts', ja: 'ja_male_yusuke_uranus_bigtts', '*': 'zh_female_vv_uranus_bigtts'}},
     /* 阿里云百炼的 Qwen-Audio-TTS（2026-12-25，issue 169，architecture §6.4）：和百炼的文本、识别模型同一把密钥；语气写进
        `instruction`（方言也在这里说，如「请讲上海话。」），语速是 `rate`；四只系统音色都能跨语种念。音色复刻没有接，所以不列克隆；
+       在百炼上复刻好的声音可以把 Voice ID 填进「我的声音」（model-voice-link.js）；
        国际与中国两个地址跟着账号走，音色两边相同，`region` 只管 MiniMax 那种按接入点作废的克隆，这里不用。 */
     {id: 'qwen', name: '阿里云百炼（Qwen）', api: 'dashscope', rate: 24000, region: false,
      desc: 'Qwen-Audio 3.1；收一句语气指令（也能指定方言），可调语速',
@@ -274,7 +276,7 @@
     const m = modelOf(p, model);
     return {
       provider: p.id, model: m.id, api: p.api,
-      instruct: !!m.instruct, clone: !!p.clone, profile: p.clone ? 'remote' : 'none',
+      instruct: !!m.instruct, clone: !!p.clone, link: LINK().canLink(p, m.id), profile: p.clone ? 'remote' : 'none',
       speed: p.speed || null, pitch: p.pitch || null, volume: p.volume || null,
       sliders: p.sliders || [], emotions: p.emotions || null,
       maxChars: m.maxChars, langs: m.langs, langCount: m.langs === '*' ? (m.langCount || 12) : m.langs.length, langExact: !!m.langExact,
@@ -401,11 +403,12 @@
 
   /* ---------- 「我的声音」在某家的克隆状态（§6） ----------
      音色档多一段 `cloud: {<provider>: {voiceId, referenceSha256, at, region?}}`，这次会话里在建的记在 `cloneRun`（model-voices.js cloneAfter）。
-     返回 {k, ok, line, chip, fix, act}：k ∈ uploaded / first / stale / orphan / uploading / failed / short / consent / authorize / unsupported。
+     返回 {k, ok, line, chip, fix, act}：k ∈ uploaded / first / stale / orphan / uploading / failed / short / consent / authorize / unsupported，
+     以及填了用户自己的 Voice ID 的 linked / link-model / link（model-voice-link.js，2026-12-28）——先看它：填了 ID 的那家不再谈上传。
      `ok` = 现在就能用这家合成（Runtime 只认有效克隆，没有就以 VOICE_CLONE_REQUIRED 拒绝，architecture-design §5.9）。
      2026-11-09 起没有「首次用时自动上传」：没建好的音色在选择器里不再置灰成死胡同，而是带一个 `fix`（选它时怎么补）：
        upload（就地确认后上传）/ declare（就地补一句本人声明）/ authorize（去我的声音补录授权声明）/ sample（去换样本）/
-       diagnose（去我的声音看没建成的原因）/ wait（在传，选上等它建好）；`act` 是选择器上写在原因后的那半句。只有这家不能克隆时 `fix` 为 null。
+       diagnose（去我的声音看没建成的原因）/ wait（在传，选上等它建好）/ link（去我的声音填这家的 Voice ID）；`act` 是选择器上写在原因后的那半句。只有这家（这只模型）既不能克隆、也不收 Voice ID 时 `fix` 为 null。
      `consent` 是「许可未说明」（音色档上那一行勾选）；`authorize` 是这家要第二段录音（本人念的授权声明，Gemini）而音色档没有 `consentClip`。 */
   const consentBlocks = (v) => (v.consent || 'unspecified') === 'unspecified';
   /** 这家要不要本人念授权声明 */
@@ -417,6 +420,12 @@
     const o = opt || {};
     const no = (x) => Object.assign({ok: false, fix: null, act: null}, x);
     if (!p) return no({k: 'unsupported', line: '没有这家提供方', chip: '—'});
+    const model = o.model ? (parse(o.model) || {}).model || o.model : null;
+    const linked = LINK().linkStatus(v, p, model);
+    const undeclared = (line) => no({k: 'consent', fix: 'declare', act: '选它补一句说明', chip: `${p.name} —`, line});
+    if (linked) return consentBlocks(v) ? undeclared('许可未说明 · 不拿它合成') : linked;
+    const offer = LINK().linkOffer(v, p, model);
+    if (offer) return offer;
     if (!p.clone) {
       const alt = providers(o.extra).filter((x) => x.clone && (!o.saved || o.saved.indexOf(x.id) >= 0)).map((x) => x.name);
       return no({k: 'unsupported', chip: `${p.name} 不能克隆`,
@@ -430,7 +439,7 @@
       return no({k: 'failed', fix: 'diagnose', act: '选它看原因和办法', chip: `${p.name} — 没建成`, line: `上次没在 ${p.name} 建成`});
     }
     if (consentBlocks(v)) {
-      return no({k: 'consent', fix: 'declare', act: '选它补一句说明', chip: `${p.name} —`, line: '许可未说明 · 不上传到第三方'});
+      return undeclared('许可未说明 · 不上传到第三方');
     }
     if (needsConsentClip(p) && !hasConsentClip(v)) {
       return no({k: 'authorize', fix: 'authorize', act: '选它去补录', chip: `${p.name} — 缺授权录音`,
@@ -503,7 +512,10 @@
       /* 还用不了但补得上的（fix）照样能选，原因后面写选它会怎样；只有这家不能克隆的才置灰 */
       return {kind: 'my', id: v.id, label: v.name, sub: st.act ? `${st.line} · ${st.act}` : st.line, disabled: !st.ok && !st.fix, why: st.line, fix: st.ok ? null : st.fix};
     });
-    mine.push({kind: 'new', label: '克隆新音色…', sub: '去设置 › 模型 › 语音合成 › 我的声音录一段或从视频里取'});
+    /* 收 Voice ID 的给「填已有的」；不能克隆、只收 ID 的（百炼、豆包语音）不列「克隆新音色…」——录了也传不上去 */
+    const canLink = LINK().canLink(p, o.model ? (parse(o.model) || {}).model || o.model : null);
+    if (p.clone || !canLink) mine.push({kind: 'new', label: '克隆新音色…', sub: '去设置 › 模型 › 语音合成 › 我的声音录一段或从视频里取'});
+    if (canLink) mine.push({kind: 'link', label: '填已有的 Voice ID…', sub: `已经在 ${p.name} 有自己的声音，贴上它的 ID 就能用`});
     groups.push({k: 'my', label: '我的声音', items: mine});
     const list = voicesOf(p, o.discovered, o.model);
     const items = searchVoices(list, o.query, 30).map((v) => ({kind: 'voice', id: v.id, label: v.name, sub: v.sub || v.id}));
@@ -533,6 +545,7 @@
       const m = (voices || []).find((x) => x.id === v.id);
       if (!m) return '这只音色已经删了 · 换一只，或退回默认';
       const st = cloneStatus(m, p, o);
+      if (st.k === 'linked' || st.k === 'link' || st.k === 'link-model') return st.line;
       return st.ok ? `${st.line} · 多句时每句都用同一只 voice id` : st.fix === 'wait' ? st.line : `${st.line} · 建好才能合成`;
     }
     if (v.kind === 'voice') { const x = voiceById(p, v.id, o.discovered, o.model); return x ? `${p.name} 的音色 · ${x.sub || x.id}` : `${p.name} 的音色 · ${v.id}`; }
@@ -563,7 +576,7 @@
     if (v.kind === 'my') {
       const m = (voices || []).find((x) => x.id === v.id);
       if (!m) errs.push('选中的音色已经删了，换一只');
-      else { const st = cloneStatus(m, p, o); if (!st.ok) errs.push(st.line); }
+      else { const st = cloneStatus(m, p, Object.assign({}, o, {model: cap.model})); if (!st.ok) errs.push(st.line); }
     }
     if (v.kind === 'file' && !v.name) errs.push('先选一段参考音频，或换回默认音色');
     if (o.saved && o.saved.indexOf(p.id) < 0) errs.push(`先连接 ${p.name} 的密钥`);

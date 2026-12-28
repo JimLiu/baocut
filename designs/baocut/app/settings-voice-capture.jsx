@@ -286,7 +286,8 @@
   /* ---------- 模型页那一行（设置 › 语音合成 › 模型）：绑在这只模型上的音色 + 克隆入口 ----------
      `target` 是 {kind: 'local', id: <engine>} 或 {kind: 'cloud', id: <provider>}；本机引擎列每只音色与它的种子，云端列建过 voice id 的，
      外加正在这家建的（转圈）和没建成的（点开去我的声音看原因）——从这里出发、回来的人不用猜结果。
-     「克隆新音色」带着 target 去我的声音：采集页预选这只模型、云端直接进「录样本」，存好后回来。 */
+     「克隆新音色」带着 target 去我的声音：采集页预选这只模型、云端直接进「录样本」，存好后回来。
+     收 Voice ID 的提供方多一枚「填 Voice ID」（model-voice-link.js）；百炼、豆包语音这类不能克隆的只有这一枚。 */
   function ModelVoicesLine({target, from}) {
     const app = useApp();
     const bound = V.voicesBoundTo(app.voices, target);
@@ -298,19 +299,21 @@
       const raf = requestAnimationFrame(() => { if (ref.current) ref.current.scrollIntoView({block: 'center'}); });
       return () => cancelAnimationFrame(raf);
     }, []);
-    const go = () => {
-      app.setVoiceHandoff({key: 'model:' + target.id, from, route: app.route, target, open: 'mic'});
+    const cap = target.kind === 'cloud' ? window.BC_CLOUD_TTS.capabilities(window.BC_CLOUD_TTS.providerById(target.id, app.cloudCustom) || target.id) : {clone: true, link: false};
+    const go = (h) => {
+      app.setVoiceHandoff({key: 'model:' + target.id, from, route: app.route, target, ...h});
       app.go({r: 'settings', sec: 'voices'});
     };
     return (
       <div ref={ref} className="mvl t-detail-xs">
-        <span className="mvl__lab">克隆音色</span>
+        <span className="mvl__lab">{cap.clone ? '克隆音色' : '我的声音'}</span>
         {bound.map((b) => <span key={b.v.id} className="mvl__item"><b>{b.v.name}</b><span className="t-mono">{b.value}</span></span>)}
         {pending.map((v) => (V.cloneState(v, target.id) === 'uploading'
           ? <span key={v.id} className="mvl__item mvl__item--busy"><R.ProgressCircle size="S" isIndeterminate aria-label={`「${v.name}」正在上传`} /><b>{v.name}</b>上传中</span>
           : <BCAction key={v.id} className="viewall mvl__fail" onClick={() => app.go({r: 'settings', sec: 'voices'})}><Ic n="alert" className="ic--14" />「{v.name}」没建成 · 看原因</BCAction>))}
-        {!bound.length && !pending.length ? <span className="mvl__none">{target.kind === 'cloud' ? '还没在这家建过' : '还没有'}</span> : null}
-        <BCAction className="viewall mvl__go" onClick={go}>{bound.length || pending.length ? '克隆新音色' : '克隆一只'}<Ic n="chevright" className="ic--14" /></BCAction>
+        {!bound.length && !pending.length ? <span className="mvl__none">{target.kind === 'cloud' && cap.clone ? '还没在这家建过' : '还没有'}</span> : null}
+        {cap.clone ? <BCAction className="viewall mvl__go" onClick={() => go({open: 'mic'})}>{bound.length || pending.length ? '克隆新音色' : '克隆一只'}<Ic n="chevright" className="ic--14" /></BCAction> : null}
+        {cap.link ? <BCAction className="viewall mvl__go" onClick={() => go({open: window.voiceLinkMode('', target.id), task: 'link'})}>填 Voice ID<Ic n="chevright" className="ic--14" /></BCAction> : null}
       </div>
     );
   }

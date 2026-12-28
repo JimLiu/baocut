@@ -164,9 +164,12 @@
       {(p.on || p.check) && (p.icon ? <S.Text slot="value"><span className="bc-menu-check"><S.Icons.Checkmark /></span></S.Text> : <S.Icons.Checkmark />)}
       {p.suffix && <S.Keyboard>{p.suffix}</S.Keyboard>}
     </S.MenuItem>;
-    return p.submenu ? <S.SubmenuTrigger key={node.key || index}>{content}
+    // The id is the position, so the key carries it too: an item that moves while the menu is
+    // closing must remount, or React Aria throws "Cannot change the id of an item".
+    const key = `${index}:${node.key || ''}`;
+    return p.submenu ? <S.SubmenuTrigger key={key}>{content}
       <Menu>{p.submenu.type === Menu ? p.submenu.props.children : p.submenu}</Menu>
-    </S.SubmenuTrigger> : React.cloneElement(content, {key: node.key || index});
+    </S.SubmenuTrigger> : React.cloneElement(content, {key});
   }
   function Menu({children}) {
     const blocks = []; let itemIndex = 0; let collection = []; let section = []; let heading = null;

@@ -18,9 +18,10 @@
   const {useState, useEffect, useRef} = React;
   const D = window.BC_DATA;
   const TTS = window.BC_TTS;
+  const L = window.BC_VOICE_LINK;
   const V = window.BC_VOICES;
   const C = window.BC_CLOUD_TTS;
-  const CLOUD_TONE = {uploaded: 'positive', first: 'neutral', stale: 'notice', orphan: 'notice', uploading: 'accent', failed: 'negative', short: 'notice', consent: 'notice', authorize: 'notice', unsupported: 'neutral'};
+  const CLOUD_TONE = {uploaded: 'positive', first: 'neutral', stale: 'notice', orphan: 'notice', uploading: 'accent', failed: 'negative', short: 'notice', consent: 'notice', authorize: 'notice', unsupported: 'neutral', linked: 'positive', 'link-model': 'notice', link: 'neutral'};
 
   /* 演示用：分人页每位说话人试听放哪段随包录音 */
   const LETTER_FILES = ['tts-voice-zh-female.wav', 'tts-voice-zh-male.wav', 'tts-voice-en-female.wav', 'tts-voice-en-male.wav'];
@@ -36,6 +37,9 @@
     const ok = chips.filter((c) => c.ok).map((c) => c.name);
     const no = chips.filter((c) => !c.ok);
     const cloud = v ? V.cloudChips(v, app.cloudSaved, {extra: app.cloudCustom}) : [];
+    if (v && !V.hasRecording(v)) {
+      return <div className="vlib-engines t-detail-xs">{L.noRecordingLine(v, C.providers(app.cloudCustom))} · 要在本机引擎里用，另录一段样本存成音色。</div>;
+    }
     return (
       <div className="vlib-engines t-detail-xs">
         能用它的引擎：{ok.join(' / ')}
@@ -49,7 +53,7 @@
   function CloudAudition({v, engine, onPatch}) {
     const app = useApp();
     const e = TTS.engineOf(engine);
-    const st = C.cloneStatus(v, e.provider, {saved: app.cloudSaved, extra: app.cloudCustom});
+    const st = C.cloneStatus(v, e.provider, {saved: app.cloudSaved, extra: app.cloudCustom, model: e.models.preset});
     const [phase, setPhase] = useState('idle');   // idle | run | done
     const timer = useRef(null);
     useEffect(() => () => clearTimeout(timer.current), []);
@@ -85,13 +89,29 @@
   const mb = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + ' GB' : n + ' MB');
   function Audition({v, onPatch}) {
     const app = useApp();
-    const [engine, setEngine] = useState(() => V.auditionModel(app.modelInstalled) || V.CLONE_MODELS[0]);
+    /* 只有 Voice ID 的音色：本机引擎用不了，只列填过 ID 的那几家 */
+    const recorded = V.hasRecording(v);
+    const cloudEngines = C.engines(app.cloudSaved, app.cloudCustom).filter((e) => !!L.linkOf(v, e.provider)
+      || (recorded && C.capabilities(C.providerById(e.provider, app.cloudCustom) || e.provider).clone));
+    const [engine, setEngine] = useState(() => (recorded ? V.auditionModel(app.modelInstalled) || V.CLONE_MODELS[0] : (cloudEngines[0] || {}).id));
     const [open, setOpen] = useState(false);
     const cloud = C.isCloud(engine);
-    const cloudEngines = C.engines(app.cloudSaved, app.cloudCustom).filter((e) => C.capabilities(C.providerById(e.provider, app.cloudCustom) || e.provider).clone);
     const m = cloud ? null : modelRow(engine);
     const ready = cloud || (!!m && app.modelInstalled(engine));
     const label = cloud ? `${TTS.engineOf(engine).name} · ${(C.parse(TTS.engineOf(engine).models.preset) || {}).model}` : m ? m.name : '选模型';
+    if (!engine) {
+      const k = L.linkedIds(v)[0];
+      const name = (C.providerById(k, app.cloudCustom) || {name: k}).name;
+      return (
+        <div className="vlib-audition">
+          <EngineLine v={v} />
+          <div className="vlib-audition__pick">
+            <span className="t-detail-xs">还没连 {name} 的密钥 · 连上就能试听</span>
+            <Btn variant="secondary" size="s" onClick={() => app.go(window.providerDetailRoute(k))}>去连接</Btn>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="vlib-audition">
         <EngineLine v={v} />
@@ -100,8 +120,8 @@
           <Picker size="s" value={label} open={open} popWidth={300}
             onClick={() => setOpen((x) => !x)} onClose={() => setOpen(false)}>
             <Menu>
-              {cloudEngines.length ? <MenuHead>本机</MenuHead> : null}
-              {V.CLONE_MODELS.map((id) => {
+              {recorded && cloudEngines.length ? <MenuHead>本机</MenuHead> : null}
+              {(recorded ? V.CLONE_MODELS : []).map((id) => {
                 const r = modelRow(id);
                 if (!r) return null;
                 const on = app.modelInstalled(id);
@@ -111,9 +131,9 @@
                     onClick={() => { setOpen(false); setEngine(id); }} />
                 );
               })}
-              {cloudEngines.length ? <><MenuRule /><MenuHead>云端 · 联网计费</MenuHead></> : null}
+              {cloudEngines.length ? <>{recorded ? <MenuRule /> : null}<MenuHead>云端 · 联网计费</MenuHead></> : null}
               {cloudEngines.map((e) => {
-                const st = C.cloneStatus(v, e.provider, {saved: app.cloudSaved, extra: app.cloudCustom});
+                const st = C.cloneStatus(v, e.provider, {saved: app.cloudSaved, extra: app.cloudCustom, model: e.models.preset});
                 return <MenuItem key={e.id} icon="remote" label={e.name} sub={st.line} wrap disabled={!st.ok && st.fix !== 'upload'} on={e.id === engine}
                   onClick={() => { setOpen(false); setEngine(e.id); }} />;
               })}
@@ -132,7 +152,7 @@
 
   /* 云端克隆这次会话的状态：`covered` 是回程条已经在报的那一家（行上只留 chip，不重复报）；`onClone(pid, k)` 接诊断里的按钮 */
   const RUN_CHIP = {uploading: {tone: 'accent', text: '上传中'}, failed: {tone: 'negative', text: '没建成'}};
-  function VoiceRow({v, onPatch, onDelete, onRetake, onConsent, covered, onClone}) {
+  function VoiceRow({v, onPatch, onDelete, onRetake, onConsent, onLink, covered, onClone}) {
     const app = useApp();
     const [menu, setMenu] = useState(false);
     const [renaming, setRenaming] = useState(false);
@@ -142,20 +162,22 @@
     const exportIt = () => copyToClipboard(V.exportBundle(v))
       .then(() => app.toast(`已复制 voice.json · 真机导出的是 ${V.bundleName(v)}（连参考录音一起）`, 'positive'));
     const uploaded = Object.keys(v.cloud || {}).filter((k) => v.cloud[k] && v.cloud[k].voiceId);
+    const recorded = V.hasRecording(v);
+    const linked = L.linkedIds(v);
     const runs = V.cloneRuns(v);
     const busy = runs.filter((r) => RUN_CHIP[r.state]);
     const pname = (k) => (C.providerById(k, app.cloudCustom) || {name: k}).name;
     /* 要授权录音的提供方（Gemini）连着、而这只音色没录那段：行上亮一枚 chip，不等到选它时才发现 */
-    const missingConsent = C.consentProviders(app.cloudSaved, app.cloudCustom).filter((p) => !C.hasConsentClip(v) && !busy.some((r) => r.id === p.id));
+    const missingConsent = C.consentProviders(app.cloudSaved, app.cloudCustom).filter((p) => recorded && !L.linkOf(v, p.id) && !C.hasConsentClip(v) && !busy.some((r) => r.id === p.id));
     const del = () => app.confirm({
       title: `删除「${v.name}」？`,
-      body: `用了它的视频下次生成时会退回默认音色；已经生成的配音不受影响。${uploaded.length ? `会一并删除 ${uploaded.map((k) => (C.providerById(k, app.cloudCustom) || {name: k}).name).join(' / ')} 上的克隆。` : ''}`,
+      body: `用了它的视频下次生成时会退回默认音色；已经生成的配音不受影响。${L.deleteNote(uploaded.map(pname), linked.map(pname))}`,
       tone: 'negative', confirmLabel: '删除', run: onDelete,
     });
     /* ⋯ 里的云端项：能克隆的已连接 API 提供方一家一条——上传过的给「从 X 删除克隆」，没传的给「上传到 X」（不可用的置灰写原因） */
     const cloudItems = C.engines(app.cloudSaved, app.cloudCustom).map((e) => {
       const p = C.providerById(e.provider, app.cloudCustom) || e.provider;
-      if (!C.capabilities(p).clone) return null;
+      if (!recorded || L.linkOf(v, e.provider) || !C.capabilities(p).clone) return null;
       const st = C.cloneStatus(v, p, {saved: app.cloudSaved, extra: app.cloudCustom});
       if (st.k === 'uploaded' || st.k === 'stale' || st.k === 'orphan') {
         return <MenuItem key={e.id} icon="remote" label={`从 ${e.name} 删除克隆`} sub={st.k === 'orphan' ? '密钥已移除 · 只清本地绑定' : st.line} wrap
@@ -168,7 +190,7 @@
     return (
       <div className={cx('vlib-row', audition && 'is-open')}>
         <div className="vlib-row__hd">
-          <window.VoicePlay v={v} />
+          <window.VoicePlay v={v} tip={recorded ? undefined : '没有参考录音'} />
           <div className="vlib-row__main">
             {renaming ? (
               <Field size="s" value={name} autoFocus aria-label="音色名字" onChange={(e) => setName(e.target.value)}
@@ -180,6 +202,7 @@
                 {v.consent === 'unspecified' ? <Chip tone="neutral">未说明是否本人</Chip> : null}
                 {(v.signal || []).map((k) => <Chip key={k} tone="notice">{V.issueLabel(k)}</Chip>)}
                 {uploaded.filter((k) => !busy.some((r) => r.id === k)).map((k) => { const st = C.cloneStatus(v, k, {saved: app.cloudSaved, extra: app.cloudCustom}); return <Chip key={k} tone={CLOUD_TONE[st.k]} icon="remote" title={st.line}>{st.chip}</Chip>; })}
+                {linked.map((k) => { const st = C.cloneStatus(v, k, {saved: app.cloudSaved, extra: app.cloudCustom}); return <Chip key={k} tone={CLOUD_TONE[st.k]} icon="link" title={st.line}>{pname(k)} · Voice ID</Chip>; })}
                 {busy.map((r) => <Chip key={r.id} tone={RUN_CHIP[r.state].tone} icon="remote">{pname(r.id)} · {RUN_CHIP[r.state].text}</Chip>)}
                 {missingConsent.map((p) => { const st = C.cloneStatus(v, p, {saved: app.cloudSaved, extra: app.cloudCustom}); return <Chip key={p.id} tone={CLOUD_TONE[st.k]} icon="remote" title={st.line}>{st.chip}</Chip>; })}
               </span>
@@ -191,12 +214,13 @@
               {v.consentClip && v.consentClip.dur > 0 ? <window.VoicePlay v={{file: v.consentClip.file}} size="xs" tip="听授权声明" /> : null}
             </span>
           </div>
-          <Btn variant={audition ? 'primary' : 'secondary'} size="s" icon="wave" aria-expanded={audition} onClick={() => setAudition((x) => !x)}>试听克隆</Btn>
+          <Btn variant={audition ? 'primary' : 'secondary'} size="s" icon="wave" aria-expanded={audition} onClick={() => setAudition((x) => !x)}>{recorded ? '试听克隆' : '试听'}</Btn>
           <div className="vlib-row__more">
             <IconBtn icon="more" size="s" tip={`更多 · ${v.name}`} on={menu} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((x) => !x)} />
             <Popover open={menu} onClose={() => setMenu(false)} align="right" dir="down" width={240}>
             <Menu>
               <MenuItem icon="edit" label="重命名" onClick={() => { setMenu(false); setRenaming(true); }} />
+              {recorded ? <>
               <MenuItem icon="wave" label="换参考段" sub={v.source.kind === 'media' ? '回到分人页重挑一段' : '重新录一段'}
                 onClick={() => { setMenu(false); onRetake(); }} />
               <MenuItem icon="mic" label={v.consentClip ? '重录授权声明' : '补录授权声明'} sub={v.consentClip ? `${V.phraseLabel(V.consentPhrase(v.consentClip.lang, v.consentClip.text))} · ${v.consentClip.dur.toFixed(1)} 秒 · Google Gemini 用` : 'Google Gemini 复刻要本人念一句，英文最稳'}
@@ -207,9 +231,12 @@
               ))}
               <MenuItem icon="plus" label={v.emotion ? '换情绪片段' : '补一段情绪片段'} sub="IndexTTS 两代用；其他引擎不看"
                 onClick={() => { setMenu(false); onPatch({emotion: v.emotion ? null : {dur: 4.2, file: v.file}}); app.toast(v.emotion ? '已去掉情绪片段' : '交互演示 · 已补一段 4.2 秒的情绪片段'); }} />
+              </> : null}
               {cloudItems.length ? <><MenuRule />{cloudItems}</> : null}
               <MenuRule />
-              <MenuItem icon="export" label="导出音色包…" sub={V.bundleName(v)} onClick={() => { setMenu(false); exportIt(); }} />
+              {window.voiceLinkItems(app, {v, onOpen: onLink, onPatch, close: () => setMenu(false)})}
+              <MenuRule />
+              {recorded ? <MenuItem icon="export" label="导出音色包…" sub={V.bundleName(v)} onClick={() => { setMenu(false); exportIt(); }} /> : null}
               <MenuItem icon="trash" label="删除" tone="negative" onClick={() => { setMenu(false); del(); }} />
             </Menu>
             </Popover>
@@ -379,7 +406,7 @@
 
   function VoicesSection() {
     const app = useApp();
-    const [mode, setMode] = useState('list');   // list | mic | media | consent:<voiceId> | retake:<voiceId>:<provider>
+    const [mode, setMode] = useState('list');   // list | mic | media | consent:<voiceId> | retake:<voiceId>:<provider> | link:<voiceId>:<provider>
     const [addMenu, setAddMenu] = useState(false);
     window.useCloneWatch();
     /* 从模型页的「克隆新音色」过来：直接进采集页（预选那只模型） */
@@ -390,7 +417,7 @@
     const names = (ids) => ids.map((k) => (C.providerById(k, app.cloudCustom) || {name: k}).name).join('、');
     /* 从选择器过来补授权声明 / 换样本的（fixVoiceClone）：补好就把这只音色交给回程，条上报上传进度、带人回去 */
     const handBack = (id) => { const h = app.voiceHandoff; if (h && !h.voiceId) app.setVoiceHandoff({...h, voiceId: id}); };
-    const finish = (made, uploads) => {
+    const finish = (made, uploads, where) => {
       const list = Array.isArray(made) ? made : [made];
       const up = uploads || [];
       app.addVoices(list);
@@ -406,7 +433,7 @@
         }
       } else {
         app.toast(list.length > 1 ? `已存 ${list.length} 只音色 · 生成语音、配音、试听里都能选`
-          : up.length ? `已存「${list[0].name}」 · 正在上传到 ${names(up)}` : `已存「${list[0].name}」 · 生成语音、配音、试听里都能选`, 'positive');
+          : up.length ? `已存「${list[0].name}」 · 正在上传到 ${names(up)}` : where ? `已存「${list[0].name}」 · 用 ${where} 合成时能选它` : `已存「${list[0].name}」 · 生成语音、配音、试听里都能选`, 'positive');
       }
     };
     /* 诊断里的一键去做（BC_VOICES.cloneFailure 的 action.k）与「知道了 / 收起」 */
@@ -414,11 +441,27 @@
       if (k === 'consent') setMode('consent:' + v.id);
       else if (k === 'sample') setMode(`retake:${v.id}:${pid}`);
       else if (k === 'retry' || k === 'grant') window.startVoiceClone(app, v, [pid], {grant: k === 'grant'});
+      else if (k === 'link') setMode(window.voiceLinkMode(v && v.id, pid));
       else if (k === 'provider') app.go(window.providerDetailRoute(pid));
       else if (k === 'dismiss') app.setVoices((list) => list.map((x) => (x.id === v.id ? {...x, ...V.cloneAfter(x, pid, 'dismiss')} : x)));
     };
     if (mode === 'mic') return <div className="vlib"><window.VoiceCapture onDone={finish} onCancel={() => setMode('list')} /></div>;
     if (mode === 'media') return <div className="vlib"><MediaCapture onDone={finish} onCancel={() => setMode('list')} /></div>;
+    /* 用已有的 Voice ID：新加一只（音色 id 留空），或填到已有的音色上 */
+    if (String(mode).indexOf('link:') === 0) {
+      const [, id, pid] = mode.split(':');
+      const target = voices.find((v) => v.id === id) || null;
+      if (target || !id) {
+        return <div className="vlib"><window.VoiceLink key={mode} base={target} entry={pid} onCancel={() => setMode('list')}
+          onDone={(made, p) => {
+            if (!target) { finish(made, [], p.name); return; }
+            patch(id, {links: made.links, consent: made.consent});
+            setMode('list');
+            handBack(id);
+            if (!app.voiceHandoff) app.toast(`已记下「${target.name}」在 ${p.name} 的 Voice ID`, 'positive');
+          }} /></div>;
+      }
+    }
     if (String(mode).indexOf('consent:') === 0) {
       const target = voices.find((v) => v.id === mode.slice(8));
       if (target) {
@@ -438,8 +481,10 @@
       const target = voices.find((v) => v.id === id);
       if (target) {
         return <div className="vlib"><window.VoiceCapture base={target} entry={pid} onCancel={() => setMode('list')}
-          onDone={(draft, up) => {
-            patch(id, {...draft, id, cloud: C.bindAfter(target, null, 'retake'), cloneRun: V.cloneAfter(target, pid, 'dismiss').cloneRun});
+          onDone={(draft, uploads) => {
+            /* 填了自己 Voice ID 的那家不传样本 */
+            const up = uploads.filter((k) => !L.linkOf(target, k));
+            patch(id, {...draft, id, links: target.links || {}, cloud: C.bindAfter(target, null, 'retake'), cloneRun: V.cloneAfter(target, pid, 'dismiss').cloneRun});
             setMode('list');
             handBack(id);
             if (up.length) window.startVoiceClone(app, {id, name: draft.name}, up);
@@ -450,11 +495,12 @@
     const cover = window.voiceHandoffCover(app.voiceHandoff, voices);
 
     const addBtn = (
-      <Picker size="s" icon="plus" value="克隆新音色" open={addMenu} popWidth={280}
+      <Picker size="s" icon="plus" value="添加音色" open={addMenu} popWidth={280}
         onClick={() => setAddMenu((x) => !x)} onClose={() => setAddMenu(false)}>
         <Menu>
           <MenuItem icon="mic" label="录或上传一段样本" sub="先选给哪些模型用；30 秒左右的样本；选了 Google Gemini 再念一句授权声明" onClick={() => { setAddMenu(false); setMode('mic'); }} />
           <MenuItem icon="upload" label="从音频或视频里取…" sub="多人说话会分开，每人挑一段" onClick={() => { setAddMenu(false); setMode('media'); }} />
+          <MenuItem icon="link" label="填已有的 Voice ID…" sub="已经在阿里云百炼、ElevenLabs 等有自己的声音" wrap onClick={() => { setAddMenu(false); setMode(window.voiceLinkMode()); }} />
           <MenuRule />
           <MenuItem icon="download" label="导入音色包…" sub="别人导出的 .bcvoice" onClick={() => { setAddMenu(false); app.toast('交互演示 · 选一个 .bcvoice 文件夹'); }} />
         </Menu>
@@ -467,7 +513,7 @@
         <p className="vlib-lede">
           录或上传一段 30 秒左右的样本，或从视频里取一个人的声音，存成音色。之后生成语音、克隆声音、翻译配音、试听里按名字选，
           每只能克隆的引擎都能用；录音留在这台电脑上。克隆时勾了云端模型（ElevenLabs / MiniMax / Google Gemini）的，保存时把样本上传给它建克隆、记下 voice id，随时可删；
-          Google Gemini 还要本人念一句授权声明。
+          Google Gemini 还要本人念一句授权声明。已经在服务商那边有自己的声音，填上它的 Voice ID 就行，不用再录。
         </p>
         <window.VoiceHandoffBar onAction={onClone} />
         {voices.length ? (
@@ -478,26 +524,27 @@
                   covered={cover && cover.v.id === v.id ? cover.pid : null} onClone={(pid, k) => onClone(v, pid, k)}
                   onDelete={() => { app.setVoices((list) => list.filter((x) => x.id !== v.id)); app.toast(`已删除「${v.name}」`); }}
                   onRetake={() => { if (Object.keys(v.cloud || {}).length) patch(v.id, {cloud: C.bindAfter(v, null, 'retake')}); setMode(v.source.kind === 'media' ? 'media' : 'mic'); }}
-                  onConsent={() => setMode('consent:' + v.id)} />
+                  onConsent={() => setMode('consent:' + v.id)} onLink={(pid) => setMode(window.voiceLinkMode(v.id, pid))} />
               ))}
             </div>
             <div className="vlib-actions">{addBtn}</div>
           </>
         ) : (
           <div className="vlib-empty">
-            <Empty icon="mic" title="还没有音色">录或上传一段 30 秒左右的样本，或从一段视频里取；存好后到处都能选。</Empty>
+            <Empty icon="mic" title="还没有音色">录或上传一段 30 秒左右的样本，或从一段视频里取；已经在服务商那边有自己的声音，填 Voice ID 就行。存好后到处都能选。</Empty>
             <div className="vlib-empty__acts">
               <Btn variant="accent" size="s" icon="mic" onClick={() => setMode('mic')}>录或上传一段样本</Btn>
               <Btn variant="secondary" size="s" icon="upload" onClick={() => setMode('media')}>从音频或视频里取…</Btn>
+              <Btn variant="secondary" size="s" icon="link" onClick={() => setMode(window.voiceLinkMode())}>填已有的 Voice ID…</Btn>
             </div>
           </div>
         )}
         <div className="t-detail-xs vlib-foot vlib-foot--rule">
           一只音色 = 一段 30 秒左右的样本 + 从它截出的 5–10 秒参考段（带原文）+ 来源 + 每只本机引擎一颗种子；给 Google Gemini 用的还带一段本人念的授权声明。
-          本地引擎靠同一段参考 + 那只引擎的种子认人，云端靠对方给的 voice id（一家一只，记在这只音色上，删音色时一并删）。
+          本地引擎靠同一段参考 + 那只引擎的种子认人，云端靠对方给的 voice id（一家一只，记在这只音色上，删音色时一并删；你自己填的 Voice ID 只清本机的记录，不动对方账户）。
           导出的音色包（<span className="t-mono">名字.bcvoice</span>）带着录音、授权声明、种子与 <span className="t-mono">voice.json</span>，可以直接发给别人导入，voice id 不随包走；
           CLI 用 <span className="t-mono">--voice my:名字</span> 选它。
-          Qwen3-TTS CustomVoice 接不了参考音频，OpenAI 的云端模型不能克隆，选了会明说，不会偷偷换成别的声音。
+          Qwen3-TTS CustomVoice 接不了参考音频，OpenAI、阿里云百炼和豆包语音不能在这里克隆、只收你填的 Voice ID，选了会明说，不会偷偷换成别的声音。
           「未说明是否本人」的音色不会上传到任何第三方。
         </div>
         <window.CloneDemo />

@@ -329,15 +329,17 @@
   function makeVoice(o) {
     seq += 1;
     const lang = o.lang || 'zh';
+    const linked = !!o.source && o.source.kind === 'linked';
     return {
       id: o.id || `v-${Date.now().toString(36)}-${seq}`,
       name: String(o.name || '').trim() || '我自己',
       lang,
-      dur: +(+o.dur || REC.target).toFixed(1),
+      /* 只有 Voice ID 的音色（source.kind: linked）没有录音：时长、试听文件、种子都空着，不拿默认值冒充 */
+      dur: linked ? 0 : +(+o.dur || REC.target).toFixed(1),
       text: String(o.text || '').trim(),
       textSource: o.textSource || (o.source && o.source.kind === 'mic' ? 'script' : 'transcript'),
       source: Object.assign({kind: 'mic'}, o.source || {}),
-      file: o.file || (TTS ? TTS.defaultBuiltin(lang, '').file : null),
+      file: o.file || (TTS && !linked ? TTS.defaultBuiltin(lang, '').file : null),
       emotion: o.emotion || null,
       consent: o.consent || 'unspecified',
       signal: o.signal || [],
@@ -348,16 +350,18 @@
       sourceDur: o.sourceDur ? +(+o.sourceDur).toFixed(1) : 0,
       referenceSha256: o.referenceSha256 || null,
       cloud: o.cloud || {},
+      /* 用户自己在服务商那边建好、填进来的 Voice ID：`{<provider>: {voiceId, at}}`，与 `cloud` 分开记（model-voice-link.js） */
+      links: Object.assign({}, o.links || {}),
       /* 2026-10-14：`consentClip` 是本人念授权声明的那段（`consent.wav`，{lang, dur, file, at}），只有要它的提供方（Gemini）看；
          `seed` 是本地引擎的种子——有 voice id 的记 id（`cloud.<provider>.voiceId`），没有的就靠这颗种子复现 */
       consentClip: o.consentClip ? Object.assign({lang: 'en-US', at: '刚刚'}, o.consentClip, {dur: +(+o.consentClip.dur).toFixed(1)}) : null,
-      seed: o.seed || randomSeed(),
+      seed: linked ? 0 : o.seed || randomSeed(),
       /* 二轮：一只音色在几只本机引擎上各一颗种子（`seeds: {<engine>: n}`，没写的引擎用 `seed`），云端各家各一只 voice id（`cloud`） */
       seeds: Object.assign({}, o.seeds || {}),
     };
   }
 
-  /** 演示数据：一只麦克风录的、一只从访谈视频里挑出来的 */
+  /** 演示数据：一只麦克风录的、一只从访谈视频里挑出来的、一只填的阿里云百炼 Voice ID（没有录音） */
   const DEMO = [
     makeVoice({id: 'v-me', name: '我自己', lang: 'zh', dur: 7.8,
       text: '欢迎使用 BaoCut！转录、翻译、配音，全都在你自己的电脑上完成。', textSource: 'script',
@@ -370,7 +374,11 @@
       source: {kind: 'media', name: '第 12 期访谈.mp4', speaker: 'A', start: 0, end: 11.2, separated: true},
       file: 'tts-voice-zh-female.wav', consent: 'permitted', createdAt: '上周', sourceDur: 11.2,
       referenceSha256: 'e3b0c442', cloud: {elevenlabs: {voiceId: 'bc_ele_host', referenceSha256: 'e3b0c442', at: '2026-09-24'}}}),
+    makeVoice({id: 'v-link', name: '播客旁白', lang: 'zh', source: {kind: 'linked'}, consent: 'self', createdAt: '昨天',
+      links: {qwen: {voiceId: 'demo-voice-7f3a2c', at: '2026-12-27'}}}),
   ];
+  const LINK = () => (typeof window !== 'undefined' && window.BC_VOICE_LINK) || (typeof require === 'function' ? require('./model-voice-link.js') : null);
+  const hasRecording = (v) => LINK().hasRecording(v);
   const CLOUD = () => (typeof window !== 'undefined' && window.BC_CLOUD_TTS) || (typeof require === 'function' ? require('./model-cloud-tts.js') : null);
 
   const fmtTime = (t) => {
@@ -384,21 +392,25 @@
     if (s.kind === 'media') {
       return `${s.name || '媒体文件'}${s.speaker ? ' · 说话人 ' + s.speaker : ''} · ${fmtTime(s.start)}–${fmtTime(s.end)}`;
     }
+    if (s.kind === 'linked') return `填的 Voice ID · ${v.createdAt || '刚刚'}`;
     if (s.kind === 'import') return `导入 · ${s.name || '音色包'}`;
     if (s.kind === 'upload') return `上传 · ${s.name || '音频文件'} · ${v.createdAt || '刚刚'}`;
     return `麦克风 · ${v.createdAt || '刚刚'}`;
   }
   /** 行上的元数据：`中文 · 样本 29.1 秒 · 麦克风 · 2 天前`；没有长样本的旧音色写参考段 `中文 · 7.8 秒 · …` */
   function metaLine(v) {
-    const secs = v.sourceDur > 0 ? `样本 ${(+v.sourceDur).toFixed(1)} 秒` : `${(+v.dur).toFixed(1)} 秒`;
+    const secs = !hasRecording(v) ? '没有录音' : v.sourceDur > 0 ? `样本 ${(+v.sourceDur).toFixed(1)} 秒` : `${(+v.dur).toFixed(1)} 秒`;
     return `${TTS ? TTS.langLabel(v.lang) : v.lang} · ${secs} · ${sourceLine(v)}`;
   }
   /** 这只引擎上用的种子：单独给过的用那颗，否则用音色的底种子 */
   const seedFor = (v, engine) => (v && v.seeds && v.seeds[engine]) || (v ? v.seed : 0);
-  /** 这只音色在各处凭什么认人：`[{kind: 'seed', id, name, value} | {kind: 'voice', id, name, value, stale}]`——
+  /** 这只音色在各处凭什么认人：`[{kind: 'seed', id, name, value} | {kind: 'voice', id, name, value, stale} | {kind: 'link', id, name, value}]`——
    *  本机按引擎（没单独给种子的引擎合成一条「其余引擎」），云端按已有 voice id 的提供方。`providers` 是 BC_CLOUD_TTS.providers() */
   function bindings(v, providers) {
     const out = [];
+    const nameOf = (k) => ((providers || []).find((x) => x.id === k) || {name: k}).name;
+    const links = LINK().linkedIds(v).map((k) => ({kind: 'link', id: k, name: nameOf(k), value: v.links[k].voiceId}));
+    if (v && !hasRecording(v)) return links;
     const seeds = (v && v.seeds) || {};
     Object.keys(seeds).forEach((k) => {
       const e = TTS ? TTS.engineOf(k) : null;
@@ -408,10 +420,9 @@
     Object.keys((v && v.cloud) || {}).forEach((k) => {
       const b = v.cloud[k];
       if (!b || !b.voiceId) return;
-      const p = (providers || []).find((x) => x.id === k);
-      out.push({kind: 'voice', id: k, name: p ? p.name : k, value: b.voiceId, stale: !!b.stale});
+      out.push({kind: 'voice', id: k, name: nameOf(k), value: b.voiceId, stale: !!b.stale});
     });
-    return out;
+    return out.concat(links);
   }
   /** 行上第三行：`种子 48213（IndexTTS2 / 其余本机引擎）· 种子 90117（VoxCPM2）· Google Gemini voice_demo7q2mx · 授权声明 English 7.9 秒` */
   function idLine(v, providers) {
@@ -423,18 +434,18 @@
     });
     const parts = byValue.map((x) => `种子 ${x.value}（${x.names.join(' / ')}）`);
     all.filter((b) => b.kind === 'voice').forEach((b) => parts.push(`${b.name} ${b.value}${b.stale ? '（参考已换）' : ''}`));
+    all.filter((b) => b.kind === 'link').forEach((b) => parts.push(`${b.name} ${b.value}（自己填的）`));
     if (v.consentClip && v.consentClip.dur > 0) parts.push(`授权声明 ${phraseLabel(consentPhrase(v.consentClip.lang, v.consentClip.text))} ${(+v.consentClip.dur).toFixed(1)} 秒`);
     return parts.join(' · ');
   }
-  /** 模型页那一行：绑在这只模型上的音色——本机引擎列每只音色与它的种子，云端提供方只列已经建了 voice id 的。
+  /** 模型页那一行：绑在这只模型上的音色——本机引擎列每只音色与它的种子，云端提供方只列已经建了 voice id 或填了 Voice ID 的。
    *  `target` 是 {kind: 'local', id: engine} 或 {kind: 'cloud', id: provider}；回 `[{v, value}]` */
   function voicesBoundTo(voices, target) {
     if (!target) return [];
     if (target.kind === 'cloud') {
-      return (voices || []).filter((v) => v.cloud && v.cloud[target.id] && v.cloud[target.id].voiceId)
-        .map((v) => ({v, value: v.cloud[target.id].voiceId}));
+      return (voices || []).map((v) => ({v, value: ((v.cloud && v.cloud[target.id]) || LINK().linkOf(v, target.id) || {}).voiceId})).filter((x) => x.value);
     }
-    return (voices || []).map((v) => ({v, value: `种子 ${seedFor(v, target.id)}`}));
+    return (voices || []).filter(hasRecording).map((v) => ({v, value: `种子 ${seedFor(v, target.id)}`}));
   }
   const CONSENT = [
     {k: 'self', label: '我自己的'},
@@ -456,13 +467,16 @@
       const st = C.cloneStatus(voice || {consent: 'self', dur: 7.8}, e.provider, opt);
       /* 没建过克隆的（fix: upload）算能用：建一次就行，选择器里选它就上传 */
       return st.ok || st.fix === 'upload' ? {ok: true, mode: 'preset', line: st.line, why: null, alt: null, cloud: st}
-        : {ok: false, mode: null, line: null, why: st.line, alt: st.k === 'unsupported' ? null : '换参考段或补一行许可', cloud: st};
+        : {ok: false, mode: null, line: null, why: st.line, alt: st.k === 'unsupported' ? null : st.fix === 'link' ? '去我的声音填上' : '换参考段或补一行许可', cloud: st};
     }
     if (!e || !e.models || !e.models.clone) {
       const ok = TTS ? TTS.ENGINES.filter((x) => x.models && x.models.clone).map((x) => x.name) : [];
       return {ok: false, mode: null, line: null,
         why: '这只引擎不能克隆',
         alt: `能用它的：${ok.join(' / ')}`};
+    }
+    if (voice && !hasRecording(voice)) {
+      return {ok: false, mode: null, line: null, why: LINK().noRecordingLine(voice, CLOUD().providers(opt && opt.extra)), alt: '本机引擎要一段录音'};
     }
     const lines = {
       'qwen3': '用参考录音克隆 · 有原文就走 ICL',
@@ -587,7 +601,8 @@
     const p = profileFor(engine);
     const groups = [];
     groups.push({k: 'default', label: '默认', items: [{kind: 'default', label: o.defaultLabel || '默认音色', sub: o.defaultSub || '按念的语言挑一只内置音色'}]});
-    const mine = (voices || []).map((v) => ({kind: 'my', id: v.id, label: v.name, sub: metaLine(v), disabled: !p.ok, why: p.why}));
+    /* 只有 Voice ID 的音色没有录音，本机引擎一律用不了：按音色各判各的 */
+    const mine = (voices || []).map((v) => { const own = p.ok ? profileFor(engine, v, o) : p; return {kind: 'my', id: v.id, label: v.name, sub: metaLine(v), disabled: !own.ok, why: own.why}; });
     mine.push({kind: 'new', label: '克隆新音色…', sub: '去设置 › 模型 › 语音合成 › 我的声音录一段或从视频里取'});
     groups.push({k: 'my', label: '我的声音', items: mine});
     if (o.builtin !== false && TTS && e.models && e.models.clone) {
@@ -646,7 +661,7 @@
       source: v.sourceDur ? {file: 'source.wav', seconds: v.sourceDur} : null,
       /* 种子随包走：导入的人用同一段参考 + 同一颗种子，本地引擎出的还是同一个人 */
       seed: v.seed, seeds: v.seeds && Object.keys(v.seeds).length ? v.seeds : null,
-      /* 授权录音随包走（它是本人对这段声音的授权，跟着声音），远端绑定不进导出包：voice id 是这台电脑这把密钥下的，别人导入后在选择器里选它时再建 */
+      /* 授权录音随包走（它是本人对这段声音的授权，跟着声音），远端绑定和填的 Voice ID 都不进导出包：voice id 是这台电脑这把密钥下的，别人导入后在选择器里选它时再建 */
       consentClip: v.consentClip && v.consentClip.dur > 0 ? Object.assign({file: 'consent.wav', seconds: v.consentClip.dur, language: v.consentClip.lang}, v.consentClip.lang === 'custom' ? {text: v.consentClip.text || ''} : {}) : null,
     }, null, 2);
   }
@@ -656,7 +671,7 @@
     REC, WINDOW, takeProblem, makeVoice, DEMO, fmtTime, sourceLine, metaLine, idLine, bindings, seedFor, voicesBoundTo, CONSENT, consentLabel,
     SAMPLE, CONSENT_REC, CONSENT_PHRASES, CONSENT_COMMON, consentPhrase, phraseLabel, consentMore, sampleVerdict, consentProblem, sampleScript, referenceFromSample, cloneTargets, cloneSteps, randomSeed, defaultVoiceName,
     secLabel, liveHint, initialPicks, startStep, savePlan, CLONE_ETA, cloneState, cloneRuns, cloneAfter, cloneFailure, cloneChecklist, CLONE_DEMO,
-    profileFor, engineChips, cloudChips, CLONE_MODELS, auditionModel, RUN_LINE,
+    hasRecording, profileFor, engineChips, cloudChips, CLONE_MODELS, auditionModel, RUN_LINE,
     ISSUES, issueLabel, windowIssues, analyze, speakerLine, candidateLine, voicesFromPicks, saveLabel, STEPS,
     pickerGroups, valueLabel, valueOfForm, applyToForm, exportBundle, bundleName,
   };

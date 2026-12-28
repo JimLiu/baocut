@@ -17,9 +17,9 @@
   const V = window.BC_VOICES;
 
   const same = (a, b) => !!a && !!b && a.kind === b.kind && (a.id || '') === (b.id || '');
-  const ICONS = {my: 'mic', new: 'plus', builtin: 'wave', file: 'upload', voice: 'remote'};
+  const ICONS = {my: 'mic', new: 'plus', builtin: 'wave', file: 'upload', voice: 'remote', link: 'link'};
   /** 控件下那一句后面的按钮：补哪一步就写哪一步 */
-  const FIX_LABEL = {upload: (n) => `上传到 ${n}`, declare: () => '说明是谁的声音', authorize: () => '去补录授权声明', sample: () => '去换样本', diagnose: () => '看原因'};
+  const FIX_LABEL = {upload: (n) => `上传到 ${n}`, declare: () => '说明是谁的声音', authorize: () => '去补录授权声明', sample: () => '去换样本', diagnose: () => '看原因', link: () => '填 Voice ID'};
 
   /** 我的声音里的一只在这家还用不了、但补得上（BC_CLOUD_TTS.cloneStatus 的 fix）：就地上传，或带着回程去我的声音补那一步。
    *  `ctx` = {pickKey, from, reopen}：回程认领用，同 VoicePicker。 */
@@ -38,7 +38,8 @@
     } else if (st.fix === 'declare') {
       /* 本人声明就地补：同保存时那一行勾选（写进音色档），补完接着走下一步（多半是上传；Gemini 没授权录音就去补录） */
       app.confirm({title: `「${v.name}」是谁的声音？`, confirmLabel: '是本人或已获许可',
-        body: `上传到 ${p.name} 建克隆之前，要先说明这是你本人的声音，或已获本人许可。确认后记在这只音色上，往别家上传也不再问；没获许可的声音请别上传。`,
+        body: window.BC_VOICE_LINK.linkOf(v, pid) ? `用 ${p.name} 的 Voice ID 合成之前，要先说明这是你本人的声音，或已获本人许可。确认后记在这只音色上，以后不再问；没获许可的声音请别用。`
+          : `上传到 ${p.name} 建克隆之前，要先说明这是你本人的声音，或已获本人许可。确认后记在这只音色上，往别家上传也不再问；没获许可的声音请别上传。`,
         run: () => {
           const next = Object.assign({}, v, {consent: 'self'});
           app.setVoices((list) => list.map((x) => (x.id === v.id ? Object.assign({}, x, {consent: 'self'}) : x)));
@@ -46,6 +47,7 @@
         }});
     } else if (st.fix === 'authorize') away({open: 'consent:' + v.id, task: 'consent'});
     else if (st.fix === 'sample') away({open: `retake:${v.id}:${pid}`, task: 'sample'});
+    else if (st.fix === 'link') away({open: window.voiceLinkMode(v.id, pid), task: 'link'});
     else if (st.fix === 'diagnose') away({voiceId: v.id});
   }
 
@@ -66,14 +68,18 @@
         app.setVoiceHandoff(null);
       }
     }, [handoff]);
-    const goClone = () => {
-      app.setVoiceHandoff({key: pickKey, from: from || '刚才的面板', route: app.route, reopen: reopen || null});
+    const goClone = (h) => {
+      app.setVoiceHandoff({key: pickKey, from: from || '刚才的面板', route: app.route, reopen: reopen || null, ...h});
       app.go({r: 'settings', sec: 'voices'});
     };
     const pick = (it) => {
       setOpen(false);
       if (it.disabled) return;
       if (it.kind === 'new') return goClone();
+      if (it.kind === 'link') {
+        const pid = TTS.engineOf(engine).provider;
+        return goClone({target: {kind: 'cloud', id: pid}, open: window.voiceLinkMode('', pid), task: 'link'});
+      }
       if (it.kind === 'file') return fileInput.current.click();
       onChange({kind: it.kind, id: it.id});
       /* 还没在这家建好的：先选上（控件下那一句报状态、生成被拦着），再去补那一步；在传的就等它 */
@@ -133,7 +139,7 @@
       } else if (st && st.fix === 'wait') fix = {wait: true};
     } else if (v.kind === 'my') {
       const m = app.voices.find((x) => x.id === v.id);
-      const p = V.profileFor(engine);
+      const p = V.profileFor(engine, m, {extra: app.cloudCustom});
       line = !m ? '这只音色已经删了 · 换一只，或退回默认'
         : !p.ok ? `${p.why} · ${p.alt}`
           : `${V.metaLine(m)} · ${p.line} · ${V.RUN_LINE}`;

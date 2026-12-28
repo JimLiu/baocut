@@ -202,8 +202,8 @@ test('分人页保存：勾了谁就造谁，名字空着用「说话人 X」，
 test('共享选择器：四组按引擎增减', () => {
   const g = V.pickerGroups('qwen3-1.7b', V.DEMO);
   assert.deepEqual(g.map((x) => x.k), ['default', 'my', 'builtin', 'preset', 'file']);
-  assert.equal(g[1].items.length, 3);
-  assert.equal(g[1].items[2].kind, 'new');
+  assert.deepEqual(g[1].items.map((x) => [x.id || x.kind, !!x.disabled]), [['v-me', false], ['v-host', false], ['v-link', true], ['new', false]], '只有 Voice ID 的音色在本机引擎下置灰');
+  assert.equal(g[1].items[2].why, '没有录音，只有 Voice ID · 用 阿里云百炼（Qwen） 合成时能选它');
   assert.deepEqual(V.pickerGroups('indextts2', []).map((x) => x.k), ['default', 'my', 'builtin', 'file']);
   assert.deepEqual(V.pickerGroups('qwen3', []).map((x) => x.k), ['default', 'my', 'builtin', 'file'], '0.6B 只剩 Base：没有预设一组');
 });
