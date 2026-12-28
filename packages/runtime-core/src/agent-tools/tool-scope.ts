@@ -238,7 +238,7 @@ export const TOOL_RISK: Readonly<Record<string, RiskLevel>> = {
   // 用户库（§5.9）：只读。
   library_list: 'read',
   library_show: 'read',
-  // Open Artifact 作品（docs/design/artifacts §3）：按动作定风险，见 `artifact-tools.ts` 的 `artifactRisk`；这里是没有动作时的兜底。
+  // Open Artifacts 作品（docs/design/artifacts §3）：按动作定风险，见 `artifact-tools.ts` 的 `artifactRisk`；这里是没有动作时的兜底。
   Artifact: 'edit',
   ArtifactData: 'edit',
   ArtifactComments: 'read',

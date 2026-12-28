@@ -40,8 +40,13 @@ export interface ThreadStartParams {
   sandbox: SandboxMode;
   model?: string | null;
   developerInstructions?: string | null;
-  /** 覆盖 `config.toml` 的键，例如 `mcp_servers`、`sandbox_workspace_write`。 */
-  config?: { mcp_servers?: Record<string, CodexMcpServer>; sandbox_workspace_write?: SandboxWorkspaceWrite } | null;
+  /** 覆盖 `config.toml` 的键，例如 `mcp_servers`、`sandbox_workspace_write`；按键合并，没写到的插件与 MCP 服务照旧。 */
+  config?: {
+    mcp_servers?: Record<string, CodexMcpServer>;
+    /** `[plugins."<插件>@<市场>"]`。 */
+    plugins?: Record<string, { enabled: boolean }>;
+    sandbox_workspace_write?: SandboxWorkspaceWrite;
+  } | null;
 }
 
 /**

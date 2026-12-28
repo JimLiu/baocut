@@ -1,11 +1,14 @@
 import {
   BOT_DEFINITION_FIELDS,
   agentDefaults,
+  BOT_LIMITS,
   DEFAULT_BOT_AGENTS,
   MAIN_CHANNEL_ID,
+  needsUser,
   overridesAgent,
   sameAgentChoice,
   taskAgentNow,
+  type ActiveState,
   type ArtifactRef,
   type BotAccepts,
   type BotAgentChoice,
@@ -23,7 +26,7 @@ import {
   type TimelineItem,
   type WorkItem,
 } from '@baocut/protocol';
-import { channelLook, outputKey } from './bot.ts';
+import { channelLook, compareWorkItems, outputKey, resolvedAt } from './bot.ts';
 
 /**
  * Home 侧栏的「Bots」段、「添加 bot」页与 bot 设置用的纯函数（docs/design/bots §6、§11；原型 model-bots.js）。
@@ -50,6 +53,8 @@ export interface BotRow {
   mark: BotMark | null;
   /** 有几件等用户处理（读屏的名字里带上）。 */
   needsYou: number;
+  /** 行尾标记算的那批任务有几件（等用户处理的加上正在做的）；有才能在侧栏里展开。 */
+  openTasks: number;
 }
 
 export function rowMark(state: { needsYou: boolean; working: boolean; fresh: boolean }): BotMark | null {
@@ -77,12 +82,13 @@ export function channelRow(summary: ChannelSummary, definitions: readonly BotDef
     isDefault: channel.kind === 'main',
     pinned: channel.pinned,
     needsYou: counts.needsYou,
+    openTasks: counts.needsYou + counts.working,
     mark: rowMark({ needsYou: counts.needsYou > 0, working: counts.working > 0, fresh: unread }),
   };
 }
 
 export function definitionRow(def: BotDefinitionSummary): BotRow {
-  return { key: `def:${def.id}`, channel: null, definition: def, name: def.name, ...definitionLook(def), isDefault: def.isDefault, pinned: false, mark: null, needsYou: 0 };
+  return { key: `def:${def.id}`, channel: null, definition: def, name: def.name, ...definitionLook(def), isDefault: def.isDefault, pinned: false, mark: null, needsYou: 0, openTasks: 0 };
 }
 
 /** 建出来的本体（归档的也算）。定义事件与频道事件分开到，两边都看。 */
@@ -282,6 +288,48 @@ export function stopActions(item: Pick<WorkItem, 'status' | 'owner' | 'active' |
     default:
       return question?.askedBy === 'system' ? { ...none, resume: 'continue' } : { ...none, needs: true };
   }
+}
+
+const inState = (item: WorkItem, ...states: ActiveState[]): boolean => item.status === 'active' && !!item.active && states.includes(item.active.state);
+const newestFirst = (a: WorkItem, b: WorkItem): number => b.updatedAt.localeCompare(a.updatedAt);
+
+/**
+ * 侧栏里一个 bot 展开后列的任务（§11.1）：等用户处理的在前，接着是正在做的。与行尾标记是同一批，
+ * 口径同 Runtime 的 `ChannelCounts`（needsYou 加 working），件数对得上 `BotRow.openTasks`。
+ */
+export function rowTasks(items: readonly WorkItem[]): WorkItem[] {
+  return [...items.filter(needsUser).sort(compareWorkItems), ...items.filter((item) => inState(item, 'working')).sort(newestFirst)];
+}
+
+export type OverviewKey = 'waiting' | 'stopped' | 'working' | 'done';
+export interface OverviewGroup {
+  key: OverviewKey;
+  rows: { item: WorkItem; channel: Channel }[];
+}
+/** 「最近完成」看几天内的。 */
+const OVERVIEW_DAYS = 7;
+
+/**
+ * 总览页（§7.2）：没归档的 bot 的任务分四组，空的组不列。「最近完成」只算做完的，7 天内最多 20 件；
+ * 忽略掉的、排队与定时的在各自的任务面板里看。`itemsOf` 是任务镜像里的一份，还没订到的给空。
+ */
+export function overview(channels: readonly ChannelSummary[], itemsOf: (channelId: Id) => readonly WorkItem[], now: number): OverviewGroup[] {
+  const bots = new Map(channels.filter((r) => !r.channel.archived).map((r) => [r.channel.id, r.channel]));
+  const items = [...bots.keys()].flatMap((id) => itemsOf(id));
+  const cutoff = now - OVERVIEW_DAYS * 86_400_000;
+  const groups: [OverviewKey, WorkItem[]][] = [
+    ['waiting', items.filter(needsUser).sort(compareWorkItems)],
+    ['stopped', items.filter((item) => inState(item, 'blocked')).sort(newestFirst)],
+    ['working', items.filter((item) => inState(item, 'working', 'waitingOnOthers')).sort(newestFirst)],
+    [
+      'done',
+      items
+        .filter((item) => item.status === 'resolved' && item.resolution?.kind === 'done' && Date.parse(resolvedAt(item)) >= cutoff)
+        .sort((a, b) => resolvedAt(b).localeCompare(resolvedAt(a)))
+        .slice(0, BOT_LIMITS.resolvedTail),
+    ],
+  ];
+  return groups.filter(([, list]) => list.length).map(([key, list]) => ({ key, rows: list.map((item) => ({ item, channel: bots.get(item.channelId)! })) }));
 }
 
 /** 上次退出时被打断、还没接着做的任务（§12）。 */

@@ -125,6 +125,9 @@ test('快捷操作与下一步一行', () => {
   assert.equal(B.applyAction(item('a', {status: 'upNext'}), 'markDone', NOW).resolution.kind, 'done');
   assert.equal(B.nextLine(item('a', {status: 'active', question: {text: '用哪张？', options: []}})), '用哪张？');
   assert.equal(B.nextLine(item('a', {status: 'resolved', outcome: '好了'})), '好了');
+  const next = item('b', {status: 'upNext', dependsOn: ['a'], description: '烧录字幕'});
+  assert.equal(B.nextLine(next, [item('a', {status: 'active', title: '翻译'})]), '等「翻译」做完');
+  assert.equal(B.nextLine(next, [item('a', {status: 'resolved', title: '翻译'})]), '烧录字幕');
 });
 
 test('提示芯片只跟最后一条消息走：之后用户说了话就收起', () => {
@@ -136,7 +139,31 @@ test('提示芯片只跟最后一条消息走：之后用户说了话就收起',
 test('周期任务：交给智能体，到点自己开工；产物的种类都有图标与文字', () => {
   const task = B.taskFromTemplate({id: 'x', channelId: 'c', template: {title: '每周转录', text: '转录新素材', every: '每周一 09:00', next: now => now + 1000}}, NOW);
   assert.deepEqual([task.status, task.owner, task.startAt, B.tabOf(task)], ['scheduled', 'agent', NOW + 1000, 'scheduled']);
+  // 面板行上只有暂停与恢复：它是一条定时，不能「开始」或「标为完成」。
+  assert.deepEqual(B.quickActions(task), ['pause']);
+  const paused = B.applyAction(task, 'pause', NOW);
+  assert.deepEqual([paused.paused, B.quickActions(paused), B.applyAction(paused, 'resume', NOW).paused], [true, ['resume'], false]);
   Object.keys(B.OUTPUT_KIND).forEach(k => assert.ok(B.OUTPUT_KIND[k].icon && B.OUTPUT_KIND[k].label, k));
+});
+
+test('同一批任务的标题：语言名单独拆出来，别的标题不拆', () => {
+  const batch = {id: 'b', index: 0, language: '日语', title: '发布会'};
+  assert.deepEqual(B.splitBatchTitle({title: '发布会 · 上半场 · 日语', batch}), {head: '发布会 · 上半场', tail: ' · 日语'});
+  assert.deepEqual(B.splitBatchTitle({title: '改了名', batch}), {head: '改了名', tail: ''});
+  assert.deepEqual(B.splitBatchTitle({title: '剪辑 · 第二版'}), {head: '剪辑 · 第二版', tail: ''});
+});
+
+test('收进 bot 的会话是一件待你审阅的任务，做完之前不再收第二次', () => {
+  const session = {id: 's1', title: '发布会剪辑', messages: [{role: 'user', text: '剪成一分钟'}, {role: 'assistant', text: '好了'}]};
+  const task = B.taskFromSession({id: 'x', channelId: 'c', session, marker: {kind: 'fork'}}, NOW);
+  assert.equal(B.statusKey(task), 'needsReview');
+  assert.match(B.nextLine(task, [task]), /发布会剪辑/);
+  assert.equal(B.importedTask([task], 'c', 's1'), task);
+  assert.equal(B.importedTask([task], 'other', 's1'), null);
+  assert.equal(B.importedTask([{...task, status: 'resolved'}], 'c', 's1'), null);
+  assert.equal(B.canImportSession(session), true);
+  assert.equal(B.canImportSession({...session, status: 'running'}), false);
+  assert.equal(B.canImportSession({...session, messages: []}), false);
 });
 
 test('频道设置：没写的项跟随默认', () => {
@@ -232,4 +259,27 @@ test('上次退出时被打断的：只数停在这个原因上、还没接着�
   const item = (id, active, status = 'active') => ({id, status, active});
   const items = [item('a', {state: 'blocked', code: 'interrupted'}), item('b', {state: 'blocked'}), item('c', {state: 'working'}), item('d', {state: 'blocked', code: 'interrupted'}, 'resolved')];
   assert.deepEqual(B.interrupted(items).map(i => i.id), ['a']);
+});
+
+test('输入框的 # 列任务、@ 列做出来的东西；带空白的加引号', () => {
+  const items = [
+    {id: 'a', title: '剪第一集', status: 'resolved', resolution: {kind: 'done'}, updatedAt: 9, outputs: [{kind: 'video', label: 'EP1 成片'}]},
+    {id: 'b', title: 'Cut episode 2', status: 'active', active: {state: 'working'}, updatedAt: 1, outputs: []},
+    {id: 'c', title: '并掉的', status: 'resolved', resolution: {kind: 'merged'}, updatedAt: 5, outputs: []},
+  ];
+  assert.deepEqual(B.composerRefs('#', items).map(r => r.insert), ['#"Cut episode 2"', '#剪第一集']);
+  assert.deepEqual(B.composerRefs('#剪', items).map(r => r.id), ['a']);
+  assert.deepEqual(B.composerRefs('@', items).map(r => r.insert), ['@"EP1 成片"']);
+});
+
+test('一个视频要几种语言：先做的那件做出视频之前其余的等着，做好的计数含待你审阅', () => {
+  const mate = (id, index, extra) => item(id, {title: id, batch: {id: 'b', index, language: id, title: '发布会'}, outputs: [], ...extra});
+  const en = mate('en', 0, {status: 'active', active: {state: 'working'}});
+  const ja = mate('ja', 1, {status: 'upNext'});
+  assert.deepEqual(B.batchOf(ja, [ja, en]).map(i => i.id), ['en', 'ja']);
+  assert.equal(B.nextLine(ja, [ja, en]), '等「en」做完');
+  const ready = {...en, active: {state: 'needsReview'}, outputs: [{kind: 'video'}]};
+  assert.equal(B.waitsFor(ja, [ja, ready]), null);
+  assert.equal(B.batchReady([ready, ja]), 1);
+  assert.deepEqual(B.batchOf(item('x', {}), [en]).map(i => i.id), ['x']);
 });

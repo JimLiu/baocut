@@ -11,6 +11,7 @@ import {
   type ScheduleFireOutcome,
   type ScheduleProblem,
   type ScheduleRun,
+  type WorkItemOwner,
 } from '@baocut/protocol';
 import { SCHEDULE_COPY as C } from '../components/agent-schedule/schedule-copy.ts';
 import { S } from '../components/shell-copy.ts';
@@ -159,6 +160,14 @@ export function resumable(schedule: Schedule, target: Conversation | undefined, 
 /** 发给这条会话、或建在这条会话上的定时任务有几个（会话菜单「定时运行…」下面那一行）。 */
 export function schedulesOf(schedules: readonly Schedule[], conversationId: Id): number {
   return schedules.filter((s) => s.conversationId === conversationId).length;
+}
+
+/** 任务面板「定时」里列的周期任务（需求 §6.3）：下一次早的在前，暂停的在后，跑满的不列。 */
+export function repeatingTasks(schedules: readonly Schedule[], channelId: Id, owner: WorkItemOwner | null = null): Schedule[] {
+  const at = (s: Schedule) => (s.status === 'active' && s.nextAt ? Date.parse(s.nextAt) : Infinity);
+  return schedules
+    .filter((s) => s.target === 'work-item' && s.status !== 'completed' && s.workItem?.channelId === channelId && (!owner || s.workItem.template.owner === owner))
+    .sort((a, b) => (at(a) === at(b) ? a.name.localeCompare(b.name) : at(a) - at(b)));
 }
 
 /** 频道里还在跑的周期任务有几个（归档确认框）：归档时暂停的就是这些，用户已经暂停的与跑满的不算。 */

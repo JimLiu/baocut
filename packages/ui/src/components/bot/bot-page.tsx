@@ -9,11 +9,12 @@ import { definitionDraftKey, moveBotDraft } from '../../state/bot-draft.ts';
 import { useBotLayout } from '../../state/bot-layout-store.ts';
 import { useChannels } from '../../state/channels-store.ts';
 import { BOT_HOME, botRoute, useShell, type BotView } from '../../state/shell-store.ts';
-import { syncWorkItemSubscriptions } from '../../state/work-items-store.ts';
+import { useWorkItemChannels } from '../../state/work-items-store.ts';
 import { HomeSidebar } from '../home-sidebar.tsx';
 import { botContentRegion, botMainRegion, botSideRegion } from '../pane-edges.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { BotAddPage } from './bot-add.tsx';
+import { BotOverviewPage } from './bot-overview.tsx';
 import { BotHead } from './bot-head.tsx';
 import { BotOutputView } from './bot-output-view.tsx';
 import { useBotSide } from './bot-side-state.ts';
@@ -63,15 +64,6 @@ const centered = style({ display: 'flex', flexDirection: 'column', alignItems: '
 /** 中间栏与右栏的左右缘交给标题栏（pane-edges）：React 19 的 ref 回调带清理，不会拿 null 再调一次。 */
 const mainRegionRef = (element: HTMLDivElement | null) => (element ? botMainRegion(element) : undefined);
 const sideRegionRef = (element: HTMLElement | null) => (element ? botSideRegion(element) : undefined);
-
-/** 任务镜像只订打开的那个 bot（技术方案 §16.2）；离开 bot 页退订。 */
-function useWorkItemSubscription(channelId: Id | null) {
-  const runtime = useRuntime();
-  useEffect(() => {
-    syncWorkItemSubscriptions(runtime.client, channelId ? [channelId] : []);
-  }, [runtime, channelId]);
-  useEffect(() => () => syncWorkItemSubscriptions(runtime.client, []), [runtime]);
-}
 
 /**
  * 量主区的宽，写进 store（标题栏也要知道窄不窄）。宽窄切换照 Home（`narrowShowsConversation`）：变窄时焦点在中间栏、
@@ -159,7 +151,8 @@ export function BotPage({
   }, [view]);
 
   const cols = shown && full ? fullColumns(active, s.sideKind ?? 'tasks') : null;
-  useWorkItemSubscription(openId);
+  // 任务镜像只订打开的那个 bot（技术方案 §16.2），离开时退订；总览页自己订它要的。
+  useWorkItemChannels(openId && view !== 'all' ? [openId] : []);
 
   const setWidth = (key: string, width: number | null) => useBotLayout.getState().setWidth(key, width);
   const detailChannel = channel?.id ?? null;
@@ -180,6 +173,7 @@ export function BotPage({
   // 同一个 bot 建出来前后用同一个键：输入框不重挂，焦点还在。别的 bot 换实例，回复目标、「显示更早的」不串过去。
   const key = definition ? definitionDraftKey(definition.id) : openId;
   if (view === 'add') center = <BotAddPage />;
+  else if (view === 'all') center = <BotOverviewPage />;
   else if (channel) center = view === 'memory' ? <ChannelMemoryPage channel={channel} /> : <ChannelView key={key} channel={channel} definition={definition} />;
   else if (definition) center = <BotStart key={key} definition={definition} />;
   else

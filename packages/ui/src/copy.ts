@@ -1226,7 +1226,7 @@ function slash<C extends `/${SlashKey}`, I extends string>(cmd: C, icon: I) {
 
 /**
  * 斜杠命令（原型 data.js `agent.slash`，产品设计 §5.10）：`/` 点名一个工具，选中只把 `/xxx ` 留在正文里，后面接着说，Agent 自己解释。
- * 原型的智能裁剪与剪成短视频还没有接入 Agent 的流程，不列进来。`/artifacts` 由 Runtime 换成点选 Open Artifact 的 skill（docs/design/artifacts §6）。
+ * 原型的智能裁剪与剪成短视频还没有接入 Agent 的流程，不列进来。`/artifacts` 由 Runtime 换成点选 Open Artifacts 的 skill（docs/design/artifacts §6）。
  */
 export const SLASH_COMMANDS = [
   slash('/polish', 'sparkle'),

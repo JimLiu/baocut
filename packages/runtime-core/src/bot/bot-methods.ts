@@ -37,6 +37,7 @@ type BotMethod =
   | 'workItems.list'
   | 'workItems.get'
   | 'workItems.create'
+  | 'workItems.import'
   | 'workItems.update'
   | 'workItems.transition'
   | 'workItems.stop'
@@ -51,6 +52,7 @@ type BotMethod =
   | 'bot.status'
   | 'bot.awaySummary'
   | 'bot.inbox'
+  | 'bot.trace'
   | 'bot.pauseAutomation'
   | 'conversations.editMessage';
 
@@ -122,6 +124,7 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
         { start: start === true, attended: true },
       ),
     }),
+    'workItems.import': (p, pr) => need(pr).importConversation(p.channelId, p.conversationId),
     'workItems.update': async (p, pr) => ({ item: await need(pr).updateItem(p.id, p.patch) }),
     'workItems.transition': async (p, pr) => ({ item: await need(pr).userTransition(p.id, p.event) }),
     'workItems.stop': async (p, pr) => ({ item: await need(pr).stopItem(p.id) }),
@@ -136,6 +139,7 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
     'bot.status': (_p, pr) => need(pr).status(),
     'bot.awaySummary': (p, pr) => need(pr).awaySummary(p.channelId),
     'bot.inbox': (_p, pr) => ({ rows: need(pr).inbox() }),
+    'bot.trace': (p, pr) => need(pr).trace(p.channelId),
     'bot.pauseAutomation': async (p, pr) => ({ paused: await need(pr).pauseAutomation(p.paused) }),
     'conversations.editMessage': async (p, pr) => ({ item: await need(pr).editMessage(p.conversationId, p.itemId, p.text) }),
   };
@@ -193,7 +197,7 @@ export function wrapBotSteer(
     const role = harness.conversationOf(params.conversationId)?.role;
     const { localPaths, ...rest } = params;
     const result = await inner(bot && (role === 'channel' || role === 'thread') && localPaths ? { ...rest, localPaths } : rest, principal);
-    if (bot && result.status === 'steered') bot.staleSuggestions(params.conversationId);
+    if (bot && result.status === 'steered') await bot.afterSteer(params.conversationId);
     return result;
   };
 }

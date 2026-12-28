@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Id, TimelineItem } from '@baocut/protocol';
 import { ActionButton, Button, ButtonGroup, Content, Dialog, DialogContainer, Heading, TextArea, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
+import Checkmark from '@react-spectrum/s2/icons/Checkmark';
 import Edit from '@react-spectrum/s2/icons/Edit';
 import ThumbDown from '@react-spectrum/s2/icons/ThumbDown';
 import ThumbUp from '@react-spectrum/s2/icons/ThumbUp';
@@ -16,6 +17,7 @@ type AgentMessage = Extract<TimelineItem, { kind: 'agent-message' }>;
 
 export const THUMBS_UP = '\u{1F44D}';
 export const THUMBS_DOWN = '\u{1F44E}';
+export const GO_AHEAD = '\u2705';
 
 const mark = style({ alignSelf: 'center', font: 'ui-xs', color: 'gray-600', whiteSpace: 'nowrap' });
 const editField = style({ width: 'full' });
@@ -24,7 +26,7 @@ const reactions = style({ display: 'flex', alignItems: 'center', gap: 4, minHeig
 /**
  * 频道与线程里每条消息下的 Bot 操作（需求 §11.4 表「用户消息：可编辑、可表情回应」）：
  * 亲手打的消息可以改（BOT-EX-06，`conversations.editMessage`），改过的标「已编辑」；回复线程卡发的写「回复：任务名」（BOT-EX-09）；
- * 智能体的消息下 👍 👎（BOT-EX-10，`bot.react`），点过的高亮。
+ * 智能体的消息下 ✅ 👍 👎（BOT-EX-10，`bot.react`），点过的高亮。
  */
 export function useBotMessageExtras(): Pick<BotThreadExtras, 'userMessage' | 'agentMessage'> {
   return useMemo(
@@ -137,6 +139,7 @@ export function Reactions({ item, conversationId }: { item: AgentMessage; conver
   };
   return (
     <div className={reactions} role="group" aria-label={C.message.reactions}>
+      {button(GO_AHEAD, C.message.agree, <Checkmark />)}
       {button(THUMBS_UP, C.message.thumbsUp, <ThumbUp />)}
       {button(THUMBS_DOWN, C.message.thumbsDown, <ThumbDown />)}
     </div>

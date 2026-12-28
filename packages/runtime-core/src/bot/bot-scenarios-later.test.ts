@@ -199,7 +199,7 @@ describe('BOT-S17..S31', () => {
     );
     kit.thread = byTitle('Caption', (ctx) => escalate(ctx, 'publish-video --platform external'));
     const item = await kit.startTask('Caption episode 9 and publish it');
-    expect(kit.turns(kit.threadOf(item.id))[0]).toContain('channel rules:\n- Add captions without asking (2026-10-31).');
+    expect(kit.turns(kit.threadOf(item.id))[0]).toContain('bot memory (rules, brand and background from the user):\n## Rules\n- Add captions without asking (2026-10-31).');
     await kit.until(() => state(item.id) === 'needsInput');
     expect(kit.harness.approvals.pending()).toHaveLength(1);
     const chip = await kit.coordinatorTurn('ok', async (ctx) => {

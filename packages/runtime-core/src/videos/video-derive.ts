@@ -89,6 +89,7 @@ export async function prepareDerive(videos: Pick<VideoService, 'document'>, snap
     captions: params.captions ?? true,
     translations: params.translations ?? true,
     chapters: params.chapters ?? true,
+    ...(params.variant?.trim() ? { variant: params.variant.trim() } : {}),
   };
   const needs = deriveCall(() => derivationNeeds(snapshot, settings));
   const documents = new Map<Id, unknown>();

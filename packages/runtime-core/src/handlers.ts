@@ -178,7 +178,7 @@ export interface HandlerDeps {
   bot?: BotService | null | (() => BotService | null);
   /** 屏幕录制（docs/design/screen-recording §7）：没有时 `recordings.*` 回 `RECORDING_UNAVAILABLE`。 */
   recordings?: RecordingService | null;
-  /** Open Artifact 作品（docs/design/artifacts §5）：没有时 `artifacts.*` 回 `ARTIFACTS_UNAVAILABLE`。 */
+  /** Open Artifacts 作品（docs/design/artifacts §5）：没有时 `artifacts.*` 回 `ARTIFACTS_UNAVAILABLE`。 */
   artifacts?: ArtifactsService | null;
   /** 内置浏览器（docs/design/browser §3、§4）：宿主通道与标签的归属；没有时 `browser.*` 与 `browserHost.*` 回 `unsupported`。 */
   browser?: BrowserService | null;
@@ -596,7 +596,7 @@ export function createHandlers({
         const { root, scope } = await videoRoot(p);
         return packages.import(p, root, scope, principal);
       },
-      // Open Artifact 作品（docs/design/artifacts §5）：界面在作品标签里打开，Shell 的消息经 Runtime 转发。
+      // Open Artifacts 作品（docs/design/artifacts §5）：界面在作品标签里打开，Shell 的消息经 Runtime 转发。
       'artifacts.open': (p) => requireArtifacts().open(p.url, p.conversationId ?? null),
       'artifacts.shellCommand': async (p) => {
         await requireArtifacts().shellCommand(p.view, p.command);

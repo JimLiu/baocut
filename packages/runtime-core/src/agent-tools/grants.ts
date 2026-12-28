@@ -20,6 +20,7 @@ export class AgentGrants implements AgentToolAccess {
   readonly #extra: ((conversationId: Id) => Promise<string>) | null;
   #endpoint: string | null = null;
   #instructions: string | null = null;
+  #disabledPlugins: readonly string[] = [];
 
   /** `sessionInstructions`：每个原生会话开始时附在指导后面的一段（开着的 skill 的索引，§3.8）。 */
   constructor(onRevoke: (principal: AgentPrincipal) => void, sessionInstructions?: (conversationId: Id) => Promise<string>) {
@@ -49,6 +50,11 @@ export class AgentGrants implements AgentToolAccess {
     this.#endpoint = url;
   }
 
+  /** BaoCut 自己的工具已经取代的插件：拿到工具通道的会话里关掉它们（`ToolGrant.disabledPlugins`）。 */
+  setDisabledPlugins(plugins: readonly string[]): void {
+    this.#disabledPlugins = plugins;
+  }
+
   grant(conversationId: Id): ToolGrant {
     if (!this.#endpoint) return { mcpServers: {}, revoke() {} };
     const token = crypto.randomBytes(32).toString('base64url');
@@ -57,6 +63,7 @@ export class AgentGrants implements AgentToolAccess {
     let revoked = false;
     return {
       mcpServers: { baocut: { url: this.#endpoint, headers: { Authorization: `Bearer ${token}` } } },
+      ...(this.#disabledPlugins.length > 0 ? { disabledPlugins: this.#disabledPlugins } : {}),
       revoke: () => {
         if (revoked) return;
         revoked = true;

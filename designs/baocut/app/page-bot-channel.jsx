@@ -57,12 +57,35 @@
    * 「打开」在右栏打开任务详情；「回复」把下一句话带给这件任务。
    */
   function BotRefCard({workItemId, onReply}) {
+    const {items} = window.useBot();
+    const item = items.find(i => i.id === workItemId);
+    if (!item) return <div className="bot-card" role="group" aria-label="这个任务已经不在了"><span className="bot-card__next">这个任务已经不在了</span></div>;
+    const batch = B.batchOf(item, items);
+    if (batch.length > 1) return batch[0].id === item.id ? <BotBatchCard items={batch} onReply={onReply} /> : null;
+    return <div className="bot-card" role="group" aria-label={cardLabel(item, items)}><BotCardRow item={item} name={item.title} onReply={() => onReply(item.id)} /></div>;
+  }
+  const cardLabel = (item, items) => [item.title, B.statusOf(item).label, B.nextLine(item, items)].filter(Boolean).join('，');
+
+  /** 一个视频要几种语言：几件任务合成一张进度卡，卡头写做好了几种，每种语言一行，各有自己的状态、动作与成果（全部列出，不折叠）。 */
+  function BotBatchCard({items, onReply}) {
+    const all = window.useBot().items;
+    const {title} = items[0].batch;
+    const ready = `${items.length} 种语言，做好了 ${B.batchReady(items)} 种`;
+    return <div className="bot-card bot-card--batch" role="group" aria-label={`${title}，${ready}`}>
+      <div className="bot-card__batch-head"><span className="bot-card__title" title={title}>{title}</span><span className="bot-card__count">{ready}</span></div>
+      {items.map(item => <div key={item.id} className="bot-card__batch-row" role="group" aria-label={cardLabel(item, all)}>
+        <BotCardRow item={item} name={item.batch.language} onReply={() => onReply(item.id)} />
+      </div>)}
+    </div>;
+  }
+
+  /** 卡片里的一件任务：状态、名字、动作与下一步，下面是步骤、录制、产物与能点的按钮。 */
+  function BotCardRow({item, name, onReply}) {
     const app = useApp();
     const R = window.RSP;
-    const item = window.useBot().items.find(i => i.id === workItemId);
-    if (!item) return <div className="bot-card" role="group" aria-label="这个任务已经不在了"><span className="bot-card__next">这个任务已经不在了</span></div>;
+    const {items} = window.useBot();
     const status = B.statusOf(item);
-    const line = B.nextLine(item);
+    const line = B.nextLine(item, items);
     const open = out => app.go({r: 'bot', id: item.channelId, task: item.id, ...(out == null ? {} : {out: String(out)})});
     const steps = item.status === 'active' && item.owner === 'agent' && item.finishedSteps.length + item.steps.length > 1;
     const stopped = item.status === 'active' && item.active && item.active.state === 'blocked';
@@ -72,17 +95,17 @@
       const Icon = R.Icons[icon];
       return <span className="bot-card__btn" title={label}><R.ActionButton isQuiet size="S" aria-label={label} onPress={run}><Icon /><R.Text><span className="bot-card__act">{label}</span></R.Text></R.ActionButton></span>;
     };
-    return <div className="bot-card" role="group" aria-label={line ? `${item.title}，${status.label}，${line}` : `${item.title}，${status.label}`}>
+    return <>
       <window.BotStatusIcon statusKey={status.key} />
       <div className="bot-card__body">
         <div className="bot-card__head">
           <div className="bot-card__title-row">
-            <span className={cx('bot-card__title', status.strike && 'is-struck')} title={item.title}>{item.title}</span>
+            <span className={cx('bot-card__title', status.strike && 'is-struck')} title={item.title}>{name}</span>
             <window.BotStatusLabel statusKey={status.key} />
           </div>
           <div className="bot-card__actions">
             {status.key === 'working' ? act('StopProcessing', '停止', () => window.BOT_ACTIONS.act(item.id, 'stop')) : null}
-            {onReply && item.owner === 'agent' ? act('Comment', '回复', onReply) : null}
+            {item.owner === 'agent' ? act('Comment', '回复', onReply) : null}
             {act('OpenIn', '打开', () => open())}
           </div>
         </div>
@@ -94,7 +117,7 @@
         {item.usedModel ? <span className="bot-card__next">{`默认的用不了，这件用的是 ${item.usedModel}`}</span> : null}
         {stopped ? <div className="bot-card__fix"><BotFixActions item={item} /></div> : null}
       </div>
-    </div>;
+    </>;
   }
 
   /** 运行记录行：Runtime 写进对话的报告、简报、定时与提醒。挂在任务上时上面一行是任务名，点它打开任务；下面默认收成一行灰字，点开看全文。 */
@@ -121,6 +144,8 @@
         </R.ActionButton>
         <span className="bot-relay__summary">{line ? `${label} · ${line}` : label}</span>
       </div>
+      {(item.rules || []).map(rule => <R.ActionButton key={rule} isQuiet size="XS" UNSAFE_className="bot-relay__rule"
+        onPress={() => app.go({r: 'bot', id: channelId, view: 'memory'})}>{`按你说的：${rule}`}</R.ActionButton>)}
       {open ? <div className="bot-relay__details">
         {item.text ? <p className="bot-relay__text">{item.text}</p> : null}
         {item.cited && item.cited.length ? <div className="bot-relay__cited" role="group" aria-label="引用的消息">
@@ -168,8 +193,9 @@
   }
 
   /** 输入框：同普通会话的 PromptField，能拖放、粘贴与选文件；`above` 放提示条、回复目标与建议的回复，`model`（窄不窄 → 节点）放右边的模型选择。`draft` 不给就自己记着。 */
-  function BotComposer({placeholder, onSend, above, model, draft, inputRef}) {
+  function BotComposer({channelId, placeholder, onSend, above, model, draft, inputRef}) {
     const app = useApp();
+    const bot = window.useBot();
     const own = useBotDraft(null);
     const box = useRef(null);
     const narrow = window.useComposerNarrow(box);
@@ -189,11 +215,21 @@
       if (!window.BC_ATTACHMENTS.pastesText(e.clipboardData)) e.preventDefault();
       add(list);
     };
+    // @ 列这个 bot 做过的视频与文件，# 列它的任务（BOT-SG-06）。
+    const completions = filter => {
+      const A = window.RSP.AI;
+      const tasks = bot.items.filter(i => i.channelId === channelId);
+      const refs = window.BC_BOT.composerRefs(filter, tasks);
+      return refs.map(r => <A.InsertTextMenuItem key={r.id} id={r.id} text={r.insert} textValue={r.label}>
+        <window.RSP.Text slot="label">{r.label}</window.RSP.Text>
+        <window.RSP.Text slot="description">{r.sub}</window.RSP.Text>
+      </A.InsertTextMenuItem>);
+    };
     return <div className="bot-composer">
       {above}
       <div ref={box} className={cx('bc-ai-home', over && 'is-over')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); add(Array.from(e.dataTransfer.files)); }}>
-        <PromptField inputRef={inputRef} onSubmit={send} canSubmit={can} hasAttachments={files.length > 0}
+        <PromptField renderCompletions={channelId ? completions : undefined} completionTrigger={/(?<=^|\s)[@#]/} inputRef={inputRef} onSubmit={send} canSubmit={can} hasAttachments={files.length > 0}
           attachments={files.length ? <ComposerAttachments items={files} onRemove={i => set({files: files.filter((_, n) => n !== i)})} /> : null}
           inputProps={{value: text, placeholder, 'aria-label': placeholder, onChange: e => set({text: e.target.value}), onPaste: paste}}
           toolbar={<><window.ComposerInsertMenu onFiles={add} onSkill={id => set(d => ({text: `${d.text}${d.text ? ' ' : ''}用「${(app.agentSkills.find(s => s.id === id) || {name: id}).name}」：`}))} />{model ? <><span className="spacer" />{model(narrow)}</> : null}</>} />
@@ -211,7 +247,7 @@
     useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [entries.length]);
     return <div className="bot-timeline bc-scroll" ref={box}><div className="bot-timeline__list">
       {entries.map((t, i) => t.kind === 'message' ? <BotMessage key={i} m={t} onResend={() => onResend(t)}>{outputs(i)}</BotMessage>
-        : t.kind === 'work-item-ref' ? <BotRefCard key={i} workItemId={t.workItemId} onReply={() => onReply(t.workItemId)} />
+        : t.kind === 'work-item-ref' ? <BotRefCard key={i} workItemId={t.workItemId} onReply={onReply} />
         : t.kind === 'proposal' ? <window.BotProposalCard key={t.id} card={t} channelId={channelId} />
         : t.kind === 'relay' ? <React.Fragment key={i}><BotRelayRow item={t} channelId={channelId} />{outputs(i)}</React.Fragment> : null)}
     </div></div>;
@@ -298,7 +334,7 @@
           <R.Button size="S" variant="secondary" onPress={() => window.openBotDialog({kind: 'enable', definitionId: def.id})}>先改再启用</R.Button>
           <R.Button size="S" variant="accent" onPress={() => window.enableBot(app, def)}>启用</R.Button>
         </>}>这个内置 bot 还没启用</BotNotice></div>
-        : <BotComposer inputRef={input} draft={draft} placeholder="说说你要做什么" onSend={send}
+        : <BotComposer channelId={channel.id} inputRef={input} draft={draft} placeholder="说说你要做什么" onSend={send}
           model={compact => (replyItem ? <window.BotTaskPick item={replyItem} compact={compact} />
             : <window.BotMainPick channel={channel} def={def} started={entries.length > 0} compact={compact} />)} above={<>
           {problem ? <BotNotice problem actions={<>

@@ -84,7 +84,7 @@ describe('排队的增删改', () => {
     expect(readQueuedMessage({ ...msg('a'), skills: [{ id: 'x' }, { id: 'y' }] })).toEqual({ ...msg('a'), skills: [{ id: 'x' }, { id: 'y' }] });
     expect(readQueuedMessage({ ...msg('a'), skill: { id: 'x' }, skills: [{ id: 'x' }, { id: 'y' }] })?.skills).toEqual([{ id: 'x' }, { id: 'y' }]);
     expect(readQueuedMessage(msg('a'))).toEqual(msg('a'));
-    // 幻灯片、设计稿、设计系统与协作文档的标注不再发（这几种编辑器换成了 Open Artifact）：旧队列里存着的丢掉，消息照留。
+    // 幻灯片、设计稿、设计系统与协作文档的标注不再发（这几种编辑器换成了 Open Artifacts）：旧队列里存着的丢掉，消息照留。
     expect(readQueuedMessage({ ...msg('a'), slideAnnotations: [{}], docsAnnotations: 'x' })).toEqual(msg('a'));
     expect(readQueuedMessage({ id: 'a' })).toBeNull();
   });

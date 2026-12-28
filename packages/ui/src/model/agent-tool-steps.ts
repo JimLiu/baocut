@@ -227,7 +227,7 @@ const CATALOG: Record<string, (a: Args) => BaoCutStep> = {
   jobs_inspect: () => ({ kind: 'job', label: M.label.viewTask, summary: '' }),
   jobs_cancel: () => ({ kind: 'job', label: M.label.cancelTask, summary: '' }),
   artifacts_save: (a) => ({ kind: 'artifact', label: M.label.saveOutput, summary: str(a.path) ?? '' }),
-  // Open Artifact 的作品工具（docs/design/artifacts §3）：按动作分读、写与管理；摘要是作品标题或集合名。
+  // Open Artifacts 的作品工具（docs/design/artifacts §3）：按动作分读、写与管理；摘要是作品标题或集合名。
   Artifact: (a) => ({ kind: 'open-artifact', label: artifactLabel(a.action), summary: str(a.title) ?? '' }),
   ArtifactData: (a) => ({ kind: 'open-artifact', label: M.label.artifactData, summary: str(a.collection) ?? '' }),
   ArtifactComments: () => ({ kind: 'open-artifact', label: M.label.artifactComments, summary: '' }),

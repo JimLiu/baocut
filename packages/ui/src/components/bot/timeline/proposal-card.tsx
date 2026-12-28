@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { BOT_LIMITS, type Id, type TimelineItem, type WorkItem, type WorkItemOwner } from '@baocut/protocol';
+import { BOT_LIMITS, nextScheduleRun, type Id, type TimelineItem, type WorkItem, type WorkItemOwner } from '@baocut/protocol';
 import { ActionButton, Button, ButtonGroup, SegmentedControl, SegmentedControlItem, Text, TextField } from '@react-spectrum/s2';
 import Edit from '@react-spectrum/s2/icons/Edit';
 import OpenIn from '@react-spectrum/s2/icons/OpenIn';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { ACCESS_MODE_LABEL } from '../../../copy.ts';
-import { describeCadence } from '../../../model/agent-schedule.ts';
+import { SCHEDULE_COPY } from '../../agent-schedule/schedule-copy.ts';
+import { describeCadence, whenLabel } from '../../../model/agent-schedule.ts';
 import { useChannel } from '../../../state/channels-store.ts';
 import { useShell } from '../../../state/shell-store.ts';
 import { useWorkItem } from '../../../state/work-items-store.ts';
+import { useNow } from '../../use-now.ts';
 import { transitionWorkItem, useBotCall } from '../bot-actions.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
 import { BotDefinitionCard, BotDraftCard } from './bot-proposal.tsx';
@@ -70,6 +72,7 @@ export function ProposalCard({ item, conversationId, channelId }: { item: Propos
 function ScheduleCard({ item, proposal, conversationId }: { item: Proposal; proposal: Extract<Proposal['proposal'], { type: 'schedule' }>; conversationId: Id }) {
   const call = useBotCall();
   const [pending, setPending] = useState<'accept' | 'decline' | null>(null);
+  const now = useNow(60_000);
   const respond = async (accept: boolean) => {
     setPending(accept ? 'accept' : 'decline');
     await call('bot.proposals.respond', { conversationId, itemId: item.id, accept });
@@ -89,6 +92,7 @@ function ScheduleCard({ item, proposal, conversationId }: { item: Proposal; prop
         <span className={heading}>{C.proposal.scheduleTitle}</span>
         <p className={fact}>{proposal.name}</p>
         <p className={factMuted}>{describeCadence(proposal.cadence)}</p>
+        <p className={factMuted}>{SCHEDULE_COPY.statusNext(whenLabel(nextScheduleRun(proposal.cadence, now), now))}</p>
         <p className={factMuted}>{C.proposal.each(proposal.template.title)}</p>
         {proposal.accessMode ? <p className={factMuted}>{C.proposal.access(ACCESS_MODE_LABEL[proposal.accessMode])}</p> : null}
         <ButtonGroup>

@@ -226,9 +226,9 @@ describe('工具步骤', () => {
     // 作品工具：按动作分读、写与管理；没写动作时是发布。
     expect(of('Artifact', { title: '季度回顾', file_path: 'deck/index.html' })).toEqual(['制作作品', '季度回顾', 'open-artifact']);
     expect(of('Artifact', { action: 'quickstart', intent: 'slides' })).toEqual(['查看作品', '', 'open-artifact']);
-    expect(of('Artifact', { action: 'delete', url: 'open-artifact://artifact/a1' })).toEqual(['管理作品', '', 'open-artifact']);
-    expect(of('ArtifactData', { action: 'list', url: 'open-artifact://artifact/a1', collection: 'rows' })).toEqual(['读写作品数据', 'rows', 'open-artifact']);
-    expect(of('ArtifactComments', { action: 'read', url: 'open-artifact://artifact/a1' })).toEqual(['处理作品评论', '', 'open-artifact']);
+    expect(of('Artifact', { action: 'delete', url: 'open-artifacts://artifact/a1' })).toEqual(['管理作品', '', 'open-artifact']);
+    expect(of('ArtifactData', { action: 'list', url: 'open-artifacts://artifact/a1', collection: 'rows' })).toEqual(['读写作品数据', 'rows', 'open-artifact']);
+    expect(of('ArtifactComments', { action: 'read', url: 'open-artifacts://artifact/a1' })).toEqual(['处理作品评论', '', 'open-artifact']);
     expect(of('edits_apply', { video: 'v', operations: [{ type: 'putDocument', kind: 'translation', language: 'en' }] })).toEqual([
       '翻译',
       'en',
@@ -308,7 +308,7 @@ describe('工具步骤', () => {
       id: 'artifact_1',
       createdAt: at,
       taskId: 't1',
-      url: 'open-artifact://artifact/deck1',
+      url: 'open-artifacts://artifact/deck1',
       title: '季度回顾',
       type: 'slides',
     };

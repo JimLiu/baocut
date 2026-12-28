@@ -154,10 +154,15 @@ export class WebService implements ManagedService {
       throw new Error(RcWeb.clientNotBuilt().text);
     }
     const port = this.#deps.store.get('web').port;
+    const { runtime } = this.#binding;
+    const access = () => this.#access();
     const gateway = new Gateway({
       // 浏览器连接在升级时就认证过；这个令牌从不发出，只是让没有会话的连接无论如何过不了 hello。
       token: crypto.randomBytes(32).toString('base64url'),
-      runtime: this.#binding.runtime,
+      // 握手时取此刻的只读设置：改了设置现有连接会断开，重连就是新的。
+      get runtime() {
+        return access().readOnly ? { ...runtime, readOnly: true as const } : runtime;
+      },
       handlers: this.#binding.handlers,
       log: this.#deps.log,
       authorize: (method, params, principal) => this.#authorize(method, params, principal),
@@ -574,7 +579,7 @@ export class WebService implements ManagedService {
   }
 
   #sendApp(pathname: string, request: IncomingMessage, response: ServerResponse): void {
-    void sendStatic(this.#dist!, pathname, this.#port!, request, response, this.#bundlePort).catch(() => {
+    void sendStatic(this.#dist!, pathname, this.#port!, request, response).catch(() => {
       if (!response.headersSent) response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(RcWeb.readFailed().text);
       else response.destroy();
     });

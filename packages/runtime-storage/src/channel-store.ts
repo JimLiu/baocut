@@ -375,5 +375,6 @@ function normalizeSettings(v: unknown): BotSettings {
     automationPaused: bool(v.automationPaused, d.automationPaused),
     makeAutoTrigger: bool(v.makeAutoTrigger, d.makeAutoTrigger),
     supplementHints: bool(v.supplementHints, d.supplementHints),
+    dailyDigest: bool(v.dailyDigest, d.dailyDigest),
   };
 }

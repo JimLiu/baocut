@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { BOT_LIMITS, newId, type Id, type WorkItem, type WorkItemOwner } from '@baocut/protocol';
+import { BOT_LIMITS, newId, type Id, type Schedule, type WorkItem, type WorkItemOwner } from '@baocut/protocol';
 import {
   ActionButton,
   ActionMenu,
@@ -21,6 +21,7 @@ import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
 import Filter from '@react-spectrum/s2/icons/Filter';
 import User from '@react-spectrum/s2/icons/User';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { describeCadence, repeatingTasks, resumable, scheduleStatus } from '../../model/agent-schedule.ts';
 import {
   TASK_TABS,
   defaultTab,
@@ -38,23 +39,26 @@ import { interruptedTasks } from '../../model/bots.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useChannels } from '../../state/channels-store.ts';
 import { useShell } from '../../state/shell-store.ts';
+import { useTasks } from '../../state/tasks-store.ts';
 import { useChannelWorkItems, useWorkItems, useWorkItemsLoaded } from '../../state/work-items-store.ts';
 import { AgentIcon } from '../agent-icon.tsx';
 import { useNow } from '../use-now.ts';
-import { errorText, nextLine, transitionWorkItem, useBotCall, useScopedState } from './bot-actions.ts';
+import { errorText, useNextLine, transitionWorkItem, useBotCall, useScopedState } from './bot-actions.ts';
 import { BotBar } from './bot-bars.tsx';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { formatDay, formatWhen } from './bot-format.ts';
 import { BOTS_COPY as B } from './bots-copy.ts';
+import { pauseSchedule } from './task-parts.tsx';
 import { useTaskSpend } from './task-spend.ts';
 import { StatusIcon } from './status-badge.tsx';
+import { TaskTitle } from './task-title.tsx';
 import { workItemStatus } from './work-item-status.ts';
 
 /** 右栏面板的外框与头部；Make 面板（make-panel.tsx）共用。 */
 export const panel = style({ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, flexGrow: 1 });
 /** 面板顶上只有工具，靠右（原型 page-bot.css `.bot-panel__head--tools`）：名字在页签上。 */
 const head = style({ display: 'flex', alignItems: 'center', justifyContent: 'end', gap: 4, flexShrink: 0, paddingStart: 16, paddingEnd: 12, paddingTop: 8, paddingBottom: 4 });
-const interruptedBox = style({ flexShrink: 0, paddingX: 16, paddingBottom: 8 });
+const interruptedBox = style({ flexShrink: 0, paddingX: { default: 16, isFlush: 0 }, paddingBottom: { default: 8, isFlush: 0 } });
 const addForm = style({
   display: 'flex',
   flexDirection: 'column',
@@ -147,8 +151,9 @@ function TaskRow({ item, today, timeZone, selected, onOpen }: { item: WorkItem; 
   const call = useBotCall();
   const status = workItemStatus(item);
   const late = isOverdue(item, today);
+  const line = useNextLine(item);
   const sub =
-    item.status === 'scheduled' && item.startAt ? C.panel.starts(formatWhen(item.startAt, timeZone)) : (nextLine(item) ?? (item.dueOn ? C.panel.due(formatDay(item.dueOn)) : null));
+    item.status === 'scheduled' && item.startAt ? C.panel.starts(formatWhen(item.startAt, timeZone)) : (line ?? (item.dueOn ? C.panel.due(formatDay(item.dueOn)) : null));
   const actions = quickActions(item);
   const spent = useTaskSpend(item.channelId, item.id);
   const run = (action: QuickAction) => {
@@ -164,7 +169,9 @@ function TaskRow({ item, today, timeZone, selected, onOpen }: { item: WorkItem; 
       <button type="button" className={rowMain} aria-current={selected || undefined} onClick={onOpen} aria-label={C.card.label(item.title, status.label, sub)}>
         <StatusIcon statusKey={status.key} chip />
         <span className={rowText}>
-          <span className={rowTitle({ isStruck: status.strike })}>{item.title}</span>
+          <span className={rowTitle({ isStruck: status.strike })}>
+            <TaskTitle item={item} />
+          </span>
           {late ? <span className={overdue}>{`${C.panel.overdue} · ${C.panel.due(formatDay(item.dueOn!))}`}</span> : sub ? <span className={rowSub}>{sub}</span> : null}
           {spent ? <span className={rowSub}>{spent}</span> : null}
         </span>
@@ -183,6 +190,39 @@ function TaskRow({ item, today, timeZone, selected, onOpen }: { item: WorkItem; 
     </li>
   );
 }
+
+/** 「定时」里的一条周期任务：名称、多久一次、下一次；点开是它的详情（每次的记录、改频率、删除），行尾可暂停与恢复。 */
+function RepeatRow({ schedule, now }: { schedule: Schedule; now: number }) {
+  const runtime = useRuntime();
+  const go = useShell((s) => s.go);
+  const active = schedule.status === 'active';
+  const cadence = describeCadence(schedule.cadence);
+  const next = scheduleStatus(schedule, now).label;
+  const label = active ? B.task.pauseRepeats : B.task.resumeRepeats;
+  return (
+    <li className={row({ isSelected: false })}>
+      <button type="button" className={rowMain} onClick={() => go({ tab: 'tasks', scheduleId: schedule.id })} aria-label={C.card.label(schedule.name, cadence, next)}>
+        <StatusIcon statusKey="scheduled" chip />
+        <span className={rowText}>
+          <span className={rowTitle({ isStruck: false })}>{schedule.name}</span>
+          <span className={rowSub}>{cadence}</span>
+          <span className={rowSub}>{next}</span>
+        </span>
+      </button>
+      {active || resumable(schedule, undefined, true) ? (
+        <span className={rowEnd}>
+          <ActionMenu aria-label={C.common.more} isQuiet size="S" onAction={() => void pauseSchedule(runtime, schedule.id, active)}>
+            <MenuItem key={active ? 'pause' : 'resume'} id={active ? 'pause' : 'resume'} textValue={label}>
+              <Text>{label}</Text>
+            </MenuItem>
+          </ActionMenu>
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
+const FILTER_OWNER: Record<TaskFilter, WorkItemOwner | null> = { all: null, mine: 'user', agent: 'agent' };
 
 export function Section({ title, count = 0, children }: { title: string; count?: number; children: ReactNode }) {
   return (
@@ -282,10 +322,10 @@ const FILTER_LABEL: Record<TaskFilter, () => string> = { all: () => C.panel.all,
 /**
  * 频道右侧的任务面板（BOT-TK-01…05、BOT-SG-05…07、需求 §11.5）：右栏的「任务」页签。顶上是「显示哪些任务」菜单与新任务，
  * 收起与关闭在页签条上；新任务在头部下面直接输入；建议在 Make 面板（make-panel.tsx）。四个页签：进行中（按子状态分组，组头带条数）、
- * 接下来、定时、已解决（最近 20 条、30 天内）。没选过页签时显示第一个有任务的。
+ * 接下来、定时（到点开始的任务与周期任务）、已解决（最近 20 条、30 天内）。没选过页签时显示第一个有任务的。
  */
 /** 上次退出时被打断的有两件以上：一次全部接着做（§12）。一件时它自己的卡上有「接着做」。 */
-function InterruptedBar({ items }: { items: readonly WorkItem[] }) {
+export function InterruptedBar({ items, flush = false }: { items: readonly WorkItem[]; /** 不留左右与下面的空：放在自己带边距的页面里。 */ flush?: boolean }) {
   const call = useBotCall();
   const [busy, setBusy] = useState(false);
   const left = interruptedTasks(items);
@@ -300,7 +340,7 @@ function InterruptedBar({ items }: { items: readonly WorkItem[] }) {
     }
   };
   return (
-    <div className={interruptedBox}>
+    <div className={interruptedBox({ isFlush: flush })}>
       <BotBar text={B.task.interrupted(left.length)}>
         <Button size="S" variant="accent" isPending={busy} onPress={() => void resume()}>
           {B.task.continueAll}
@@ -324,8 +364,10 @@ export function TaskPanel({ channelId, selectedId }: { channelId: Id; selectedId
   const runtime = useRuntime();
   const [adding, setAdding] = useState(false);
   const sections = useMemo(() => taskSections(items, filter, now, allDone), [items, filter, now, allDone]);
-  const counts = tabCounts(sections);
-  const tab = picked ?? defaultTab(sections);
+  const schedules = useTasks((s) => s.schedules);
+  const repeating = useMemo(() => repeatingTasks(schedules, channelId, FILTER_OWNER[filter]), [schedules, channelId, filter]);
+  const counts = tabCounts(sections, repeating.length);
+  const tab = picked ?? defaultTab(sections, repeating.length);
   const today = localDate(now, timeZone);
   const open = (id: Id) => go({ tab: 'bot', channelId, workItemId: id, view: 'channel' });
   const rows = (list: readonly WorkItem[]) =>
@@ -370,8 +412,16 @@ export function TaskPanel({ channelId, selectedId }: { channelId: Id; selectedId
           ) : null}
         </ul>
       ) : null;
+    const repeats = key === 'scheduled' ? repeating : [];
     const list_ = key === 'upNext' ? sections.upNext : sections.scheduled;
-    return list_.length ? <ul className={list}>{rows(list_)}</ul> : null;
+    return list_.length || repeats.length ? (
+      <ul className={list}>
+        {rows(list_)}
+        {repeats.map((schedule) => (
+          <RepeatRow key={schedule.id} schedule={schedule} now={now} />
+        ))}
+      </ul>
+    ) : null;
   };
   const emptyText = (key: TaskTab) => (key === 'active' && !items.length ? C.panel.empty : C.panel.tabEmpty[key]);
 

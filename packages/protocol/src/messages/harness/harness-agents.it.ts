@@ -32,6 +32,8 @@ export const it: HarnessAgentsMessages = {
   questionSingleChoice: (p) => `«${p.question}» ammette una sola risposta`,
   questionUnknownOption: (p) => `«${p.option}» non è un’opzione di «${p.question}»`,
   forkTurnRunning: 'Questo turno non è ancora finito. Diramalo quando finisce.',
+  carryRunning: 'Questa sessione è ancora in corso. Aggiungila a un bot quando è finita.',
+  carryEmpty: 'Questa sessione non ha ancora messaggi da portare in un bot.',
   importUnsupported: (p) => `Non è possibile importare le sessioni di ${p.name}`,
   importFolderMissing: (p) => `La cartella della sessione non esiste più (${p.path}). Deve continuare nella cartella originale.`,
 };

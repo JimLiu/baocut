@@ -799,6 +799,14 @@ describe('planDerivation：铺满画布的取景不丢画面', () => {
     expect(key(a)).not.toBe(key(alignCrops(sequence, range, [shot(1, 3, L)]).crops));
   });
 
+  it('副本名进幂等键：不给时与以前相同，不同的名字各是一份', () => {
+    const key = (extra: Partial<DeriveSettings>) =>
+      derivationKey({ parentVideoId: 'video_parent', parentRevision: '7', range: { start: 0, end: 5 }, settings: { ...settings, ...extra } });
+    expect(key({ variant: undefined })).toBe(key({}));
+    expect(key({ variant: 'ja' })).toBe(key({ variant: 'ja' }));
+    expect(new Set([key({}), key({ variant: 'ja' }), key({ variant: 'es' })]).size).toBe(3);
+  });
+
   it('格数与版式对不上时拒绝（DERIVE_PANELS_INVALID）', () => {
     const sequence = video(items).sequences.seq_1!;
     const range = alignRange(sequence, 1, 5);

@@ -156,6 +156,7 @@ const settingsPatch = z
     automationPaused: z.boolean().optional(),
     makeAutoTrigger: z.boolean().optional(),
     supplementHints: z.boolean().optional(),
+    dailyDigest: z.boolean().optional(),
   })
   .strict();
 
@@ -226,6 +227,7 @@ export const BOT_PARAM_SCHEMAS = {
       commandId: id.optional(),
     })
     .strict(),
+  'workItems.import': z.object({ channelId: id, conversationId: id }).strict(),
   'workItems.update': z
     .object({
       id,
@@ -265,6 +267,7 @@ export const BOT_PARAM_SCHEMAS = {
   'bot.status': empty,
   'bot.awaySummary': z.object({ channelId: id }).strict(),
   'bot.inbox': empty,
+  'bot.trace': z.object({ channelId: id }).strict(),
   'bot.pauseAutomation': z.object({ paused: z.boolean() }).strict(),
   'conversations.editMessage': z.object({ conversationId: id, itemId: id, text: z.string().min(1).max(100_000) }).strict(),
 };

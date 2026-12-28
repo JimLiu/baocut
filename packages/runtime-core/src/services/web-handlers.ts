@@ -6,6 +6,7 @@ import {
   webMethodAccess,
   webTopicAllowed,
   refOf,
+  type BotSettings,
   type JobSubmitter,
   type Localized,
   type ModelBundleStatus,
@@ -18,7 +19,7 @@ import {
   type ToolStatus,
   type WebServiceAccess,
 } from '@baocut/protocol';
-import { RcWeb } from '@baocut/protocol/messages/runtime-core';
+import { RcBot, RcWeb } from '@baocut/protocol/messages/runtime-core';
 import type { Harness } from '@baocut/harness';
 import type { TrustedPrincipal } from '../gateway.ts';
 import { sourceRoot as exportSourceRoot } from '../exports/export-publish.ts';
@@ -35,6 +36,8 @@ import type { VideoService } from '../videos/video-service.ts';
  *   `space.import` 的文件按真实路径必须在项目目录里；`videos.importPackage` 的便携包按真实路径必须在新视频的来源目录
  *   （项目目录，或不属于项目的会话的工作目录）里。导出便携包与工程同样走 `exports.create` 的目标目录约束。
  * - **不给本机模型文件的路径**：`models.list` 与 `models` 主题里原地引用的模型文件（添加的 audio.cpp 模型）只留文件名。
+ * - **Bots**：任务引用的本机文件（`workItems.update` 的 `resources`）与随消息带的一样只能在项目目录里；`bot.settings` 改不了
+ *   管这台电脑的几项；开始前看缺什么时不给下载组件探测失败的原因。
  * - **审计**：写入类的调用记一条最近的请求（方法、目标视频与结果），不记参数正文。
  */
 
@@ -74,6 +77,8 @@ export interface WebHandlerDeps {
 }
 
 const READ = new Set<string>(WEB_READ_METHODS);
+/** Bot 设置里管这台电脑的几项（docs/design/bots §13）：浏览器里不能改。 */
+const BOT_HOST_SETTINGS = ['background', 'trayIcon', 'openAtLogin'] as const satisfies readonly (keyof BotSettings)[];
 
 export function webHandlers(base: RpcHandlers, deps: WebHandlerDeps): RpcHandlers {
   const methods = { ...base.methods } as Record<string, (params: unknown, principal: TrustedPrincipal) => unknown>;
@@ -175,6 +180,52 @@ export function webHandlers(base: RpcHandlers, deps: WebHandlerDeps): RpcHandler
       return submit(name === 'models.generateImage' ? await confineImagePaths(deps.harness, params) : params, principal);
     };
   }
+
+  // 随消息带的本机文件与文件夹（docs/design/bots §8.4）：任务照着路径去读，所以同样只能是已登记项目目录里的。
+  for (const name of ['conversations.send', 'conversations.steer'] as const) {
+    const submit = base.methods[name] as (params: unknown, principal: TrustedPrincipal) => unknown;
+    methods[name] = async (params, principal) => {
+      const { localPaths } = params as { localPaths?: string[] };
+      if (!localPaths?.length) return submit(params, principal);
+      return submit({ ...(params as object), localPaths: await Promise.all(localPaths.map((p) => confineFile(deps.harness, p))) }, principal);
+    };
+  }
+
+  // Bots（docs/design/bots §13）：任务引用的本机文件与随消息带的一样，只能是已登记项目目录里的。
+  const updateItem = base.methods['workItems.update'];
+  methods['workItems.update'] = async (params, principal) => {
+    const p = params as RpcParams<'workItems.update'>;
+    if (!p.patch.resources?.some((ref) => ref.kind === 'file')) return updateItem(p, principal);
+    const resources = await Promise.all(
+      p.patch.resources.map(async (ref) => (ref.kind === 'file' ? { ...ref, path: await confineFile(deps.harness, ref.path) } : ref)),
+    );
+    return updateItem({ ...p, patch: { ...p.patch, resources } }, principal);
+  };
+  // 后台运行、托盘图标与开机启动管的是这台电脑，与其他本机设置一样只在桌面应用里改。
+  const botSettings = base.methods['bot.settings'];
+  methods['bot.settings'] = async (params, principal) => {
+    const p = params as RpcParams<'bot.settings'>;
+    const key = BOT_HOST_SETTINGS.find((k) => p.patch?.[k] !== undefined);
+    if (key) {
+      const method = `bot.settings.${key}`;
+      throw new RpcError('forbidden', RcWeb.methodNotAllowed({ method }), { code: 'WEB_METHOD_NOT_ALLOWED', method });
+    }
+    return botSettings(p, principal);
+  };
+  // 下载组件探测失败的原因可能带本机路径：同工具目录，浏览器里只说它现在不能用。
+  const readiness = base.methods['channels.readiness'];
+  methods['channels.readiness'] = async (params, principal) => {
+    const result = await readiness(params as RpcParams<'channels.readiness'>, principal);
+    const plain = new Set([RcBot.needLinkMissing().text, RcBot.needLinkOutdated().text, RcBot.needLinkConsent().text]);
+    return {
+      ...result,
+      items: result.items.map((item) =>
+        item.kind === 'link-download' && item.state === 'missing' && !plain.has(item.detail)
+          ? { ...item, detail: RcWeb.externalToolUnavailable({ tool: 'yt-dlp' }).text }
+          : item,
+      ),
+    };
+  };
 
   const importPackage = base.methods['videos.importPackage'];
   methods['videos.importPackage'] = async (params, principal) => {
@@ -289,14 +340,19 @@ async function confineImagePaths(harness: Harness, params: unknown): Promise<unk
       confined.push(input);
       continue;
     }
-    const real = path.isAbsolute(input) ? await fs.realpath(input).catch(() => null) : null;
-    if (!real) throw new RpcError('not-found', RcWeb.fileMissing());
-    if (!(await insideRegisteredProject(harness, real))) {
-      throw new RpcError('forbidden', RcWeb.importOutsideProject(), { code: 'PATH_OUTSIDE_PROJECT' });
-    }
-    confined.push(real);
+    confined.push(await confineFile(harness, input));
   }
   return { ...(params as object), images: confined };
+}
+
+/** 一个绝对路径：按真实路径必须在某个已登记的项目目录里，返回真实路径，检查与使用之间不再经过符号链接。 */
+async function confineFile(harness: Harness, file: string): Promise<string> {
+  const real = path.isAbsolute(file) ? await fs.realpath(file).catch(() => null) : null;
+  if (!real) throw new RpcError('not-found', RcWeb.fileMissing());
+  if (!(await insideRegisteredProject(harness, real))) {
+    throw new RpcError('forbidden', RcWeb.importOutsideProject(), { code: 'PATH_OUTSIDE_PROJECT' });
+  }
+  return real;
 }
 
 /** 已登记的项目（按真实路径比较）。 */

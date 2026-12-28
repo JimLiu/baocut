@@ -50,6 +50,7 @@ import { conversationItem, ProjectItem, type ConversationRowActions } from './ho
 import { NameDialog } from './name-dialog.tsx';
 import { BotSectionActions, useBotNavItems } from './bot/bot-rows.tsx';
 import { BOTS_COPY } from './bot/bots-copy.ts';
+import { SessionToBotDialog } from './bot/session-to-bot-dialog.tsx';
 import { CreateProjectDialog } from './start/project-picker.tsx';
 import { PageSidebar, SidebarTitle, sidebarBody, useSidebarGo, useSidebarRoute } from './page-sidebar.tsx';
 import { useNow } from './use-now.ts';
@@ -63,6 +64,7 @@ const nav = style({ height: 'auto' });
 
 type DialogState =
   | { kind: 'new-project' }
+  | { kind: 'add-to-bot'; conversation: Conversation }
   | { kind: 'rename-project'; project: Project }
   | { kind: 'remove-project'; project: Project }
   | { kind: 'import'; project: Project | null }
@@ -77,6 +79,7 @@ function selectedHref(route: Route): string | undefined {
   if (route.tab === 'home') return hrefFor({ tab: 'home', conversationId: route.conversationId, projectId: route.projectId });
   if (route.tab !== 'bot') return undefined;
   if (route.view === 'add') return hrefFor(BOT_ADD);
+  if (route.view === 'all') return undefined;
   return hrefFor(route.definitionId ? definitionRoute(route.definitionId) : botRoute(route.channelId ?? MAIN_CHANNEL_ID));
 }
 
@@ -115,7 +118,6 @@ export function HomeSidebar() {
     const own = botsOn ? botProjectIds(channels) : null;
     return own?.size ? tree.projects.filter((row) => row.conversations.length > 0 || !own.has(row.project.id)) : tree.projects;
   }, [tree, channels, botsOn]);
-  const botItems = useBotNavItems(go);
 
   // 当前会话所在的项目展开着，新会话在侧栏里才看得见。
   const currentProject =
@@ -125,6 +127,7 @@ export function HomeSidebar() {
     if (key && !useShell.getState().expandedProjects.includes(key)) setExpanded([...useShell.getState().expandedProjects, key]);
   }, [currentProject, setExpanded]);
   const expandedKeys = new Set(expanded);
+  const botItems = useBotNavItems(go, botsOn && !collapsed.has('bots') ? expandedKeys : null);
 
   const toggleSection = (key: SectionKey) => setCollapsed((old) => (old.includes(key) ? old.filter((k) => k !== key) : [...old, key]));
 
@@ -193,6 +196,7 @@ export function HomeSidebar() {
         })
         .catch(fail);
     },
+    ...(botsOn ? { addToBot: (conversation: Conversation) => setDialog({ kind: 'add-to-bot', conversation }) } : {}),
     markUnread: (conversation) => void runtime.markUnread(conversation.id).catch(fail),
     markRead: (conversation) => void runtime.markRead(conversation.id).catch(fail),
   };
@@ -326,7 +330,9 @@ export function HomeSidebar() {
         ) : null}
       </div>
 
-      {dialog?.kind === 'new-project' ? (
+      {dialog?.kind === 'add-to-bot' ? (
+        <SessionToBotDialog conversation={dialog.conversation} onClose={() => setDialog(null)} />
+      ) : dialog?.kind === 'new-project' ? (
         <CreateProjectDialog onClose={() => setDialog(null)} onCreated={added} />
       ) : dialog?.kind === 'rename-project' ? (
         <NameDialog

@@ -1,4 +1,4 @@
-import { defineMessages, type FileTarget, type MediaTarget, type Id, type SpaceEntry } from '@baocut/protocol';
+import { artifactKey, defineMessages, type FileTarget, type MediaTarget, type Id, type SpaceEntry } from '@baocut/protocol';
 import { zhHans } from './workspace.zh-Hans.ts';
 import { zhHant } from './workspace.zh-Hant.ts';
 import { ja } from './workspace.ja.ts';
@@ -27,7 +27,7 @@ export type WorkspaceMessages = typeof en;
 const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });
 
 /**
- * Home 功能区的标签页（产品设计 §2.5、§3.3 用户修订）：视频、单个文件、项目文件浏览、网页、Open Artifact 作品（docs/design/artifacts §5：
+ * Home 功能区的标签页（产品设计 §2.5、§3.3 用户修订）：视频、单个文件、项目文件浏览、网页、Open Artifacts 作品（docs/design/artifacts §5：
  * 按作品链接 `url` 打开，`title` 与 `type` 是打开时知道的标题与类型，`conversationId` 是从哪条会话打开的，交给 `artifacts.open`）。
  * 每条会话各自记着一组标签；路由只带当前那一个。预览不改变会话的写入目标。
  *
@@ -71,7 +71,7 @@ export function itemKey(item: WorkspaceItem): string {
     case 'web':
       return `web:${item.id}`;
     case 'artifact':
-      return `artifact:${item.url}`;
+      return `artifact:${artifactKey(item.url)}`;
     case 'subagent':
       return `subagent:${item.itemId}`;
   }

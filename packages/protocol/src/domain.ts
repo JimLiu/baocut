@@ -437,6 +437,8 @@ export type TimelineItem =
       reactions?: string[];
       /** Runtime 代写的兜底消息（转述兜底、静态的第一条）：不是智能体说的。 */
       fallback?: true;
+      /** 不属于任何一轮（每日汇总）：自成一段，前一轮的页脚留在它上面。 */
+      standalone?: true;
     })
   | (TimelineBase & { kind: 'reasoning'; text: string; streaming: boolean })
   /**
@@ -666,6 +668,11 @@ export interface VideoDeriveParams {
    * 裁剪。没盖住的地方用 `crop`。给了才参与幂等键。一段也可以是分屏（{@link VideoDeriveSplit}）。
    */
   crops?: VideoDeriveShot[];
+  /**
+   * 副本名（如目标语言）：同一版本、同一区间与设置要几份互不影响的子视频时，每份给不同的值。给了才参与幂等键，
+   * 同一个值再调用认回同一份。
+   */
+  variant?: string;
   captions?: boolean;
   translations?: boolean;
   chapters?: boolean;
@@ -858,16 +865,16 @@ export interface VideoSpeakerShotsResult {
 export type VideoShotsResult = VideoPictureShotsResult | VideoSpeakerShotsResult;
 
 /**
- * 智能体在这条会话里做了或改了一份 Open Artifact 作品（幻灯片、设计稿、文档、表格……，docs/design/artifacts）：线程里出现作品卡片，
+ * 智能体在这条会话里做了或改了一份 Open Artifacts 作品（幻灯片、设计稿、文档、表格……，docs/design/artifacts）：线程里出现作品卡片，
  * 点开在功能区的作品标签里看、改、评论。同一份作品（同一个 `url`）只有一条，之后再有改动时更新标题与 `taskId`（条目 id 与位置不变）。
  * 旧记录里的 `slides-created`、`design-created`、`design-system-created`、`docs-created` 不再读。
  */
 export interface ArtifactCreated {
-  /** 作品的链接 `open-artifact://artifact/<id>`：打开时原样交给 `artifacts.open`。页面地址会随 daemon 的端口变，不存。 */
+  /** 作品的链接 `open-artifacts://artifact/<id>`（旧回执里是 `open-artifact://`）：打开时原样交给 `artifacts.open`。页面地址会随 daemon 的端口变，不存。 */
   url: string;
   /** 作品的标题（可能为空）。 */
   title: string;
-  /** 作品类型：`slides`、`design`、`docs`、`sheets`…… 由 Open Artifact 定，界面不认识的按通用作品显示。 */
+  /** 作品类型：`slides`、`design`、`docs`、`sheets`…… 由 Open Artifacts 定，界面不认识的按通用作品显示。 */
   type: string;
 }
 
@@ -1247,6 +1254,8 @@ export interface RuntimeInfo {
   build?: string | null;
   /** 这个 Runtime 来自哪一份安装：App 包或独立包的根目录、仓库根目录；认不出时 null。旧版 Runtime 没有。 */
   entry?: string | null;
+  /** 只在 Web 服务的连接里有，且只在它设为只读时为 true（架构设计 §4.8）：界面据此把发得出消息的按钮变灰。改了设置连接会断开重连。 */
+  readOnly?: true;
 }
 
 export type RuntimeLauncher = 'cli';
@@ -1311,7 +1320,7 @@ export interface TaskSummary {
   /** 任务合同的当前修订号；没有合同的旧任务没有。 */
   contractRevision?: number;
   /**
-   * 这个任务在会话之外留下过作用：新建或改过视频、新建过作品（Open Artifact），改过文件，或请求过审批（产品设计 §6.1）。
+   * 这个任务在会话之外留下过作用：新建或改过视频、新建过作品（Open Artifacts），改过文件，或请求过审批（产品设计 §6.1）。
    * 只检索、问答的任务为 false，不进后台任务表；它提交的 Job 由界面按 `submitter.taskId` 另外认。没有这个字段的按 true 对待。
    */
   sideEffects?: boolean;

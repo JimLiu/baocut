@@ -275,13 +275,14 @@ interface WorkItem {
   resources: ResourceRef[];      // ≤ 5
   outputs: ArtifactRef[];        // 线程做出的产物，同一产物只留最新版本；线程的导出与交出的文件由 Runtime 并进（§5.4）
   dependsOn: Id[];               // BOT-EX-14
+  batch?: { id: Id; index: number; language: string; title: string }; // 多语言批量里的一件（BOT-VE-09，§8.7）
   overrides: { accessMode: AgentMode | null; driverId: DriverId | null; model: string | null; budget: Money | null; outputLanguage: string | null } | null;
   baseVersions: { projectId: Id; videoId: Id; version: number }[];   // 任务第一次动某部视频前的版本，整体撤销用（BOT-EX-19）
   lastProgressAt: string | null; // 最近一次有进展的时刻，卡住检测用（BOT-CV-10）
   budgetWarnedAt: string | null; // 预算 80% 已经停过一次的时刻；同一预算只停一次
   files: string[];               // 线程写过的频道目录内文件（相对路径），删除任务记录用（BOT-EX-20）
   suggestion: SuggestionMeta | null;     // status = suggested 时有
-  source: { kind: 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import'; messageId: Id | null; scheduleId: Id | null; runId: Id | null };
+  source: { kind: 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import'; messageId: Id | null; scheduleId: Id | null; runId: Id | null; conversationId?: Id };   // conversationId 只在 import 上有（§8.8）
   threadId: Id | null;
   lastReportId: Id | null;
   createdAt: string;
@@ -601,6 +602,29 @@ Harness.deliver(d: Delivery): Promise<DeliveryResult>;
 3. 有线程但线程会话不存在、或有线程会话但没有任务的，写诊断日志并修复：前者把任务转 `blocked`（「线程丢失」），后者把会话标记为孤儿并归档。
 4. 并发闸门按当前 `working` 数重算，`upNext` 里可以开始的智能体任务按顺序开始。
 
+### 8.7 多语言批量（BOT-VE-09）
+
+用户要同一个视频出几种语言时，协调者调一次 `thread_start { create, languages }`，Runtime 每种语言建一件任务，不加新的任务种类：
+
+- **为什么一种语言一部视频**：同一部视频里的几份译文字幕会一起显示、一起烧进成片，所以每种语言要有自己的视频，成片卡也就各是各的。
+- **建任务**：标题是「标题 · 语言名」，`overrides.outputLanguage` 是这种语言，几件的 `batch.id` 相同、`index` 是给的次序；语言标签先写成规范的样子再去重，少于两种时拒绝。先全部建好再依次开工，每件各写一条 `work-item-ref`。
+- **谁先做**：源视频只下载、转写一次。先开工的那件做出视频之前，其余的留在 `upNext`（`batchWaitsFor`）：同一批里已经有停在「待你审阅」或已完成、并且 `outputs` 里有视频的，就不等；没有别的在做时，下一件自己先做。它不是 `dependsOn`：依赖要等任务完成，这里做出视频、停在「待你审阅」就够了。先做的那件停下、出错或等你回答时其余的继续等，把它放弃或删掉就轮到下一件。
+- **怎么接着做**：简报里多一段 `<baocut-language-batch>`。先做的那件写明别的语言会复制它的视频；其余的写明从哪一件的哪部视频复制，用 `videos_derive` 带 `variant: <语言>` 派生整段副本（不带译文），在副本上译，不重新下载、转写，也不改那部视频；读不到它时从原始来源自己做。
+- **界面**：几条 `work-item-ref` 合成一张进度卡，画在还在的第一件的位置：卡头是标题与做好了几种（待你审阅与已完成），每种语言一行，各有状态、步骤、动作与自己的全部成果。任务面板、任务总览与侧栏里地方不够时只截标题的前半，语言名一直看得到。报告行与 CLI 仍按任务各算各的。
+- **移动**：把其中一件移到别的 bot 时去掉 `batch`，它从此是单独的任务。
+
+### 8.8 把普通会话收进 bot（BOT-TK-10）
+
+`workItems.import { channelId, conversationId }`，由 `BotService.importConversation` 实现。做法是「在 bot 里分叉」（架构设计 §3.4「分叉带进去的记录」），不是把原会话改成任务会话：
+
+- **原会话不动**：`role`、工作目录、条目与原生会话都不改，之后照常能用。任务会话是新建的，按这个 bot 的任务设置选智能体，按 bot 的说明、记忆与访问上限做。
+- **带过去什么**：任务会话第一条是分叉的那条 `notice`，记着原会话到最后一轮的记录。智能体还没有回过话时，`send` 与 `deliver` 都把它放在最前面，所以用户直接回复、协调者转话都带得到；第一次回复还带 `<baocut-thread-brief>`。智能体回过话之后再换智能体，接力种子里补带这份记录。
+- **资源**：原会话改过或建过的视频，最近改的在前，最多 5 份。只带有项目的视频；没有项目的会话里的视频不进资源，记录里仍能看到它。
+- **不自动开工**：任务是 `active` / `needsReview`，`reason` 写明从哪条会话来、回一句就接着做；用户一说话就按现成的 `user-replied` 回到 `working`。主会话写一条 `work-item-ref`。
+- **不收第二次**：同一条会话在这个 bot 里还有没解决的任务时，返回那一件（`existing: true`）；同时点两次也只建一件。解决之后可以再收。
+- **不能收的**：在跑、在停、在等用户的会话（`busy`）；还没有对话的会话、bot 自己的会话、已归档的 bot（`invalid-request`）。没做成时不留下任务会话。
+- **界面**：侧栏会话行的「⋯」里「收进 bot…」，选一个 bot，收完打开那边的任务。Bots 关着时没有这一项。CLI 不做：同移动任务（BOT-TK-09）一样，是整理，在界面里做。
+
 ## 9. 任务状态机
 
 ### 9.1 唯一的写入口
@@ -714,7 +738,7 @@ type Evidence =
 3. `AgentScope.authorize` 再按 `roles` 校验一次（防止 token 被别的通道复用）。
 4. `allToolSets()`（`all-tool-sets.ts`）同步加上 `BotTools`，现有的一致性测试会覆盖。
 
-`BotTools` 的定义都是 `surfaces: ['agent']`，不进 CLI 与对外 MCP（第二期做 CLI 时另开 `bot` 命令组，走 RPC）。
+`BotTools` 的定义都是 `surfaces: ['agent']`，不进 CLI 与对外 MCP（CLI 的 `bots` 命令组走公共 RPC，见 [Bots 设计 §8.5](../bots/bots-design.md#85-cli)）。
 
 ### 10.2 协调者的工具
 
@@ -729,7 +753,7 @@ type Evidence =
 | `work_items_list` | `channelId?`、`status?`、`query?` | 默认本频道；`query` 在标题、描述、结果里搜 |
 | `work_items_create` | `title`、`description`、`owner`、`priority?`、`dueOn?`、`eventOn?`、`resources?`、`steps?`、`sourceMessageId`、`dependsOn?` | 建任务（`upNext`），返回 `id` 与 `duplicates`（§10.5）；`sourceMessageId` 必须是本频道的用户消息 |
 | `work_items_update` | `id`、可改字段、`event?` | 改描述、步骤、资源、优先级、截止日、追加 `updates`；`event` 走状态机 |
-| `thread_start` | `workItemId`、`brief`、`citedMessageIds`（≤ 8）、`fileOwnership?` | 开线程（§8.2）；返回 `threadId` 或排队位置 |
+| `thread_start` | `workItemId`、`brief`、`citedMessageIds`（≤ 8）、`fileOwnership?`；与 `create` 同给的 `languages?`（BCP 47，2–12 种） | 开线程（§8.2）；返回 `threadId` 或排队位置。给了 `languages` 时每种语言建一件任务（§8.7） |
 | `thread_relay` | `workItemId`、`note`、`citedMessageIds` | 转交（§8.2） |
 | `thread_read` | `workItemId`、`tail?` | 读线程最近的条目（只读，用来回答「做到哪了」） |
 | `suggest_replies` | `forItemId?`、`chips` | §12 |
@@ -817,6 +841,15 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 ### 11.4 提醒（BOT-MK-07）
 
 `BotService` 每小时一次轻量扫描（无模型调用）：owner=user 的任务截止前一天未完成、`needsReview` 超过 3 天未看。命中的在频道对话写一条 `relay{direction:'make'}`（不起协调者回合，直接是界面上的一行系统消息），同一任务同一原因只提一次（记在 WorkItem 的 `updates` 里作为标记）。
+
+### 11.5 每日汇总（BOT-MK-08）
+
+`BotSettings.dailyDigest`（默认关）打开后，`BotService` 每分钟的定时器顺带看一次：本地时间过了 8:00、不在免打扰时段、今天还没写过，就在默认 bot 的主会话里写一条 `agent-message{fallback:true, standalone:true}`。协调者正在回答时不插进去，下一分钟再写；`standalone` 让它在页面上自成一段，前一轮的时长与「复制」不算上它。由 Runtime 拼（`daily-digest.ts`），不起回合、不调模型、不发系统通知。
+
+- 三段：等你处理的、昨天做完的（按用户时区的昨天）、今天会自己开始的（安排在今天的任务与周期任务的下一次）。每段最多 10 条，多的写「还有 n 件」；归档的 bot 不列；三段都空就不写。
+- 不含建议：主动建议不放开（Bots 设计 §1.2）。
+- 条目 id 是 `digest_<本地日期>`，重新启动后靠它认出今天写过。应用早上没开着时，当天下次打开后补写；隔天不补。
+- 免打扰的判断（`inQuietHours`）放在 `packages/protocol`，与系统通知共用。
 
 ## 12. 智能提示
 
@@ -917,7 +950,7 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 | 对话语言与产出语言（BH-10） | 对话语言：Runtime 自己写的文字（兜底转述、提醒行、汇总、起手提示、通知）用频道里用户常用的语言（§12.4 的同一判断），`<baocut-channel-state>` 带 `lang`。产出语言：`WorkItem.overrides.outputLanguage ?? Channel.outputLanguage`，写进简报的 `<baocut-task-contract outputLanguage="…">`，为空时不写；线程调用字幕、翻译、配音、标题类工具时，参数里没给语言就用它 | 智能体写给用户的一切跟随对话语言；两者都空又看不出产物该用什么语言时问一次 |
 | 问题写成下一步、过时就撤（BH-11） | 状态机在问题失效时自动清 `question`：任务转 `resolved`、对应审批已处理、`answers` 指向的提问卡已回答；线程下次被叫醒时 `<baocut-refresh>` 里写明「上次的问题已不适用」 | 问题的措辞 |
 | 回答带出处（BH-12） | `ResourceRef.video-range`；转录查询工具的结果本来就带时间码，转述时原样挂成卡片 | 没看到的不说看到 |
-| 逐类放权（BH-13，P2） | 复用现有的「总是允许」规则（`agents.removeRule` 管理的那一套）：用户在提问卡上选「这类以后都允许」时另存规则；新增约束：Bot 角色的会话里「总是允许」规则只对 `edit` / `command` 风险生效，`high` 永远要问；规则按频道存，列在频道设置里可删 | 用户在对话里说的「这类直接做」，由协调者把原话写进记忆，同时在下一次同类审批卡上预选「这类以后都允许」，仍由用户点 |
+| 逐类放权（BH-13，P2） | 只放宽智能体自己的提问：共用规则写明「记忆里说某类事不用问，只免去你自己的提问，只限能撤销的事，做完要说做了什么；不免去任何审批」。审批、访问模式和「总是允许」规则都不变，也没有新的按 bot 存的放权规则 | 用户说「这类以后直接做」时，协调者把原话写进记忆的 `## Rules`，复述以后哪些事不再问；话里带到花钱、发到外面、删除或覆盖用户改动的，说明这些仍会问；用户收回时马上删掉这条 |
 | 确认跟着细节走（SF-12） | 审批记录绑定参数摘要（对象、金额、目标）；同一个任务里参数摘要变了不复用之前的「本次会话允许」，重新出审批卡 | 对话里的「好」覆盖哪一步 |
 | 撤销这条任务的改动（EX-19） | 两种粒度。①线程每次动手前记下视频版本到工作笔记的 `baseVersion`，`work_items_revert({ to: 'before-thread' \| version })` 回到最近一次动手前。②任务菜单走 `workItems.revertAll`：Runtime 在任务第一次动某部视频时把当前版本记进 `WorkItem.baseVersions`；撤销时对每部视频读 `baseVersion` 之后的版本记录，挑出 `Action: user_local` 的版本，先以 `{ dryRun: true }` 返回「用户在中间改过哪些」交界面列出；用户选「连我的一起撤」时恢复到 `baseVersion`，选「只撤智能体的」时按版本归属判断：一个版本只有 `Action: agent:*` 且它的 `Conversation:` 行是本任务的线程会话，才算本任务的版本，反向应用它的补丁；只有 `Action: user_local` 的版本跳过。只要中间有一个版本既有智能体又有用户的 Action（版本历史 §3.1 允许同一版本里合并多次编辑），或者是别的会话（别的任务、普通对话）的智能体改动，就无法只撤本任务的部分：这个选项置灰并说明是哪部视频的哪个版本，只留「连我的一起撤」与「取消」。补丁之间冲突时同样整体拒绝（不半撤）。dryRun 的结果里给出每部视频是否可以「只撤智能体的」。每部视频的恢复都走现有的 `videos.versions.restore` / 版本补丁的反向应用（[版本历史设计 §3.5](../version-history/version-history-design.md)），各自是一笔可撤销的事务 | 判断用户说的是撤哪一次 |
 
@@ -1007,6 +1040,7 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 - **托盘 / 菜单栏**：`apps/desktop/src/main/bot/tray.ts`。用 Electron `Tray` + `Menu`：「打开 BaoCut」「正在工作的任务（n）」子菜单、「暂停全部自动运行」「退出后台服务」。（用户修订 2026-11-01）图标不带数字或角标，悬停只说「后台服务」或「已暂停」。默认不显示：设置 `BotSettings.trayIcon`（新，默认 `false`）打开后，且 `background` 开着时才建托盘（`BotMonitor.syncTray`）；Windows / Linux 上窗口全部关掉时不看这个设置也显示，那时托盘是回到应用的唯一入口（macOS 有 Dock 图标）。macOS 用单色模板图（`apps/desktop/build/tray-mac.png` 与 `@2x`，`tools/app-icon` 从应用图标的字形生成，黑形透明底，`setTemplateImage(true)` 后由系统按菜单栏深浅染色）；`?asset` 打包后文件名带哈希，认不出 `Template` 后缀与 `@2x`，所以两张各读进来再 `addRepresentation` 合成一张。Windows / Linux 照平台惯例用彩色的应用图标。
 - **主进程订阅**：窗口全关时渲染端不在，主进程需要自己连 Runtime。复用 `packages/client` 的 `BaoCutClient`（Node 侧可用），连接名是 `BaoCut background service`。订阅本身不会去连，`BotMonitor.start` 自己调 `connect()`；Runtime 没起好与断线由客户端重试，协议不兼容时写日志、不再等。订两个主题：`settings` 看功能开关 `features.bot`；开关开着才订 `channels`（摘要里有计数，快照里有 `BotSettings`），驱动托盘菜单与通知。开关关着时不订、不轮询、不挂托盘、不常驻，也不碰登录项。
 - **通知**：主进程用 Electron `Notification`。来源只有 `channels` 主题里的 `bot.notification` 事件（§16.3，带任务 id、headline、问题与选项）；任务进待你审阅、需要你输入或停下要你处理时 Runtime 就会发它，`needsYou` 计数增加不另发，免得同一件事弹两次。点通知：打开窗口并路由到任务详情。合并与免打扰都在第一期，在主进程里做：5 分钟窗口按频道合并；免打扰读 `BotSettings.quietHours`（默认 `{ start:'22:00', end:'08:00', enabled:true }`，按 `BotSettings.timeZone`），时段内通知攒着，时段结束时合并成一条「夜里有 n 件等你」；`Channel.muted` 的频道永远不弹通知，侧栏的圆点照常。人在应用窗口前（窗口与界面有焦点，三分钟内动过键盘或鼠标）时界面自己弹提示，主进程不再发系统通知，也不攒进合并；焦点在内置浏览器的网页里时界面不弹，照常发系统通知。多条合并成的汇总通知：只有一件时点开是那件任务，都在同一个频道时是那个频道，跨频道时是主频道。
+- **通知里直接答（BOT-EX-18）**：只有一件事、问题带 1–3 个选项时，通知带选项按钮，正文是「报告首句 + 问题」。点按钮先重取任务，问题没变才按任务卡同样的路子答（继续、停止、回答审批或发一句话）；变了、已答过或没答成时打开任务详情。有风险的选项、录屏请求、授权访问的审批和合并的通知不带按钮。系统不显示按钮时，点通知照常打开任务。
 - **开机自启**：`app.setLoginItemSettings({ openAtLogin })`，由 `BotSettings.openAtLogin` 驱动（默认关，需求 §11.8），只在 `background` 开着时登记；从没开过的，启动时不碰系统登录项，里面的 BaoCut 可能是用户自己加的；以隐藏方式启动时只起 Runtime 与托盘，不开窗口，没有活要等就退出。隐藏启动的判断：macOS 看 `getLoginItemSettings().wasOpenedAtLogin`（Electron 44 没有 `openAsHidden`），它也包括用户自己在系统设置里加的登录项，所以没开 `openAtLogin` 或功能关着时照普通启动开窗口；Windows 用同一 API（注册表 Run 键），登记时带 `--background`，启动时看这个参数。运行中关掉 `features.bot` 时撤下登录项；启动时就关着的不撤（应用没开时用 CLI 关掉的，登记过的那一项会留下）。Linux 第一期不支持（只做 macOS 与 Windows 桌面）。
 - **暂停全部自动运行**：Runtime 新方法 `bot.pauseAutomation({ paused })`，暂停时 `ScheduleService` 不 fire（记 `missed`）、Make 自动触发与刷新巡检不跑；进行中的线程不停。
 - **退出后台服务**：先调 `bot.status` 拿到进行中的线程与即将到点的周期任务，弹框列出，确认后走 `app.quit()`、不再问：`before-quit` 里停下 Runtime 再退出。
@@ -1047,6 +1081,7 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 | `workItems.redirect` | `id, text, oldWork` | `WorkItem` | 用户 |
 | `workItems.refresh` | `id` | `{ delivered: DeliveryResult }` | 用户（P1） |
 | `workItems.move` | `id, toChannelId` | `WorkItem` | 用户（P2） |
+| `workItems.import` | `channelId, conversationId` | `{ item, existing }` | 用户（P2，§8.8） |
 | `bot.proposals.respond` | `conversationId, itemId, accept, edits?` | `{ resultId }` | 用户 |
 | `bot.make.run` | `channelId` | `{ runId, shown }` | 用户（P1） |
 | `bot.react` | `conversationId, itemId, emoji` | `{}` | 用户（P1） |
@@ -1122,7 +1157,7 @@ interface BotNotificationEvent {
 | `channel-memory-page.tsx` | 记忆编辑（P1） | 现有 Markdown 编辑组件 |
 | `channel-dialog.tsx` | 新建与设置 | — |
 
-状态：`state/channels-store.ts`、`state/work-items-store.ts`（Zustand，按频道懒订阅：只订阅当前打开的频道；Make 面板看「全部频道」时订阅所有没归档的频道，见 `wantedWorkItemChannels`）。
+状态：`state/channels-store.ts`、`state/work-items-store.ts`（Zustand，按频道懒订阅：界面上每处用 `useWorkItemChannels` 登记自己要看的频道，订的是各处的并集，最后一处不看了才退订。打开的 bot 页要它自己的，侧栏要展开着的，总览页要所有没归档的）。
 
 ### 17.3 状态表达
 
@@ -1139,6 +1174,7 @@ interface BotNotificationEvent {
 `ThreadRouter.gate`：线程「占名额」的定义是线程会话 `activity ∈ {running, stopping}`（等审批、等回答、等 Job 的不占）。频道上限 `channel.limits.concurrentThreads`（默认 3），全局上限设置 `bot.maxConcurrentThreads`（默认 6）。
 
 - 开线程时名额不够：任务留在 `upNext`，`thread_start` 返回排队位置。
+- 多语言批量里的一件还要等同一批先做的那件做出视频（§8.7）。
 - 名额释放（`ActivityBridge` 看到线程离开 running）：从 `upNext` 里按「优先级 → 截止日 → 创建时间」取第一条 `owner:'agent'` 且依赖已满足的任务开始。
 - 用户在线程里发消息、回答审批、报告投递起的协调者回合、刷新都不受闸门限制（它们是对已有工作的推进，不是新工作）；只有「开始一条任务」受限。所以用户一口气答完几个审批后，同时运行的线程可以暂时超过上限，这是有意的：卡住用户刚答完的事比多占几分钟名额更糟。超出期间不再开始新任务，直到回落到上限以下。
 - 判名额与开始任务在 `ThreadRouter` 的一把异步锁里串行执行（`thread_start`、名额释放后的自动开始、`workItems.transition(start)` 共用），两个并发的 `thread_start` 不会一起通过。
@@ -1156,7 +1192,7 @@ interface BotNotificationEvent {
 ## 19. 可观测与诊断
 
 - 结构化日志（现有 `log`）：`bot.channel.*`、`bot.workitem.transition`、`bot.thread.started`、`bot.report.delivered`、`bot.deliver`（带结果）、`bot.handoff`、`bot.make.run`、`bot.suggestions.rejected`（带原因）。
-- 诊断页（P1，BOT-NF-09）新增「Bot」分区：按任务查转换记录、报告的投递状态、线程会话 id、最近的投递结果；按频道查 Make 运行与接力记录。
+- 诊断页（BOT-NF-09）的「Bot」分区只读：选一个 bot、一件任务，看转换记录（含原因与备注）、报告与投递状态、线程会话 id；这个 bot 的 Make 运行与接力记录由 `bot.trace { channelId }` 给出，Make 运行最多 50 条，都是新的在前。
 - 计数指标：投递结果分布、报告从写入到转述的延迟、线程卡出现延迟（BOT-NF-01 的 2 秒）、接力次数、每日 Make 展示与采纳率。
 
 ## 20. 测试
@@ -1198,9 +1234,9 @@ interface BotNotificationEvent {
 13. **回来与等你的事**：`Channel.lastSeen`、`channels.markSeen`、`bot.awaySummary`、`bot.inbox`（收件箱视图后来去掉了）、卡住检测看门狗。
 14. **对话与产出语言**：`Channel.outputLanguage`（含新建频道表单）、`WorkItem.overrides.outputLanguage`、任务合同里的 `outputLanguage`、Runtime 文字按对话语言输出。
 
-**第二期（P1）**：频道记忆工具与记忆页、工作笔记路径、刷新与巡检、Make 与建议卡、周期任务提议卡、一次性定时、提醒、表情、消歧与下一步与起手提示、任务依赖与文件归属、任务级设置、模板与品牌规范、诊断页、规则编号与冲突提问、整体撤销、改已转交消息的重投、私人频道、删除任务记录、导出频道；Web 端与 CLI `bot` 命令组。
+**第二期（P1）**：频道记忆工具与记忆页、工作笔记路径、刷新与巡检、Make 与建议卡、周期任务提议卡、一次性定时、提醒、表情、消歧与下一步与起手提示、任务依赖与文件归属、任务级设置、模板与品牌规范、诊断页、规则编号与冲突提问、整体撤销、改已转交消息的重投、私人频道、删除任务记录、导出频道；Web 端与 CLI `bots` 命令组。逐条的完成情况见[需求 §14.4](bot-mode-requirements.md#144-第二三期的完成情况)。
 
-**第三期（P2）**：跨频道移动任务、从普通会话导入、日报、外部来源、偏好学习、引用补全、通知里直接答、Space 分享、多语言批量任务。
+**第三期（P2）**：跨频道移动任务、从普通会话导入（§8.8）、日报、引用补全、通知里直接答、逐类放权、多语言批量任务（§8.7）。外部来源、偏好学习与 Space 分享不在这一期，原因与逐条的完成情况见[需求 §14.4](bot-mode-requirements.md#144-第二三期的完成情况)。
 
 ## 22. 风险
 

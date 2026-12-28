@@ -15,6 +15,7 @@ export const vi: ArtifactsMessages = {
     sheets: 'Bảng tính',
     data: 'Dữ liệu',
     whiteboard: 'Bảng trắng',
+    page: 'Trang web',
     motion: 'Hoạt ảnh',
   },
 };

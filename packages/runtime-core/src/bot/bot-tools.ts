@@ -2,10 +2,14 @@
 import { z } from 'zod';
 import {
   AGENT_MODES,
+  BOT_DEFINITION_STARTERS,
   BOT_LIMITS,
+  STARTER_MAX,
   CHANNEL_COLORS,
   CHANNEL_ICONS,
   RpcError,
+  batchTitle,
+  newId,
   type ArtifactRef,
   type Channel,
   type Conversation,
@@ -61,6 +65,8 @@ const chip = z.strictObject({
   target: z.strictObject({ workItemId: id }).nullish().describe('For disambiguate: the task this option points to.'),
   action: z.strictObject({ kind: z.literal('resolve'), workItemId: id }).nullish().describe('Only on a confirm chip: tapping it marks that task done.'),
 });
+/** 语言标签（BCP 47）的样子；是不是真有这种语言不查。 */
+const languageTag = z.string().trim().max(35).regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/, 'Not a language tag.');
 const createFields = z.strictObject({
   title: title.describe(`Up to ${BOT_LIMITS.title} characters, in the user words.`),
   description: z.string().trim().default('').describe('One sentence.'),
@@ -100,6 +106,11 @@ const schemas = {
     icon: z.enum(CHANNEL_ICONS).nullish().describe(`The icon that fits the work best: ${CHANNEL_ICONS.join(', ')}.`),
     color: z.enum(CHANNEL_COLORS).nullish().describe(`Icon color: ${CHANNEL_COLORS.join(', ')}.`),
     templateId: z.string().min(1).nullish().describe('The built-in bot this draft starts from, when it does (an id from <baocut-built-in-bots>).'),
+    starters: z
+      .array(z.string().trim().min(1).max(STARTER_MAX))
+      .max(BOT_DEFINITION_STARTERS)
+      .optional()
+      .describe('Two or three short example messages the user could send this bot first, in their language. They appear on its empty page.'),
   }),
   work_items_list: z.strictObject({
     channelId: id.optional().describe('Another channel to list. Defaults to this one.'),
@@ -145,6 +156,12 @@ const schemas = {
   thread_start: z.strictObject({
     workItemId: id.optional().describe('An existing task in upNext. Give either this or create.'),
     create: createFields.optional().describe('Create the task and start it in one call.'),
+    languages: z
+      .array(languageTag)
+      .min(2)
+      .max(BOT_LIMITS.batchLanguages)
+      .optional()
+      .describe('With create, when the user wants the same video in two or more languages: one task per language (BCP 47 tags, for example ["en", "ja"]). Do not put a language in the title.'),
     brief: z.string().trim().max(BOT_LIMITS.brief).default('').describe('What you already know that helps: earlier findings, decisions, constraints. Do not restate the user; cite them.'),
     citedMessageIds: z.array(id).max(BOT_LIMITS.citedMessages).default([]).describe('Messages to pass on verbatim, usually the user request.'),
     fileOwnership: z.string().trim().max(400).nullish().describe('Which files in the channel folder this thread may change.'),
@@ -325,9 +342,12 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
     [
       'Start the thread that does a task. Pass workItemId, or create to make the task in the same call.',
       'Cite the user request with citedMessageIds instead of restating it. When too many threads are running, the task is queued and starts by itself later.',
+      'The same video in several languages: pass create and languages in one call. It makes one task and one video per language, shown to the user as one progress card; the first one downloads and transcribes, the others wait for its video and copy it.',
     ].join('\n'),
     'mutation',
-    [{ title: 'Create and start', args: { create: { title: 'Cut a 60s highlight', sourceMessageId: 'msg_1' }, citedMessageIds: ['msg_1'] } }],
+    [{ title: 'Create and start', args: { create: { title: 'Cut a 60s highlight', sourceMessageId: 'msg_1' }, citedMessageIds: ['msg_1'] } },
+      { title: 'One video, three languages', args: { create: { title: 'Launch talk', sourceMessageId: 'msg_1' }, languages: ['en', 'ja', 'es'], citedMessageIds: ['msg_1'] } },
+    ],
   ),
   thread_relay: def(
     COORD,
@@ -583,7 +603,7 @@ export class BotTools implements ToolSet {
         const templateId = args.templateId ? builtIn(args.templateId).id : null;
         const proposalId = bot.writeProposal(
           caller.conversation.id,
-          { type: 'channel', name, purpose, icon: args.icon ?? null, color: args.color ?? null, templateId },
+          { type: 'channel', name, purpose, icon: args.icon ?? null, color: args.color ?? null, templateId, ...(args.starters?.length ? { starters: args.starters } : {}) },
           caller.run.taskId,
         );
         return { proposalId, note: 'The user sees the whole draft on a card and decides. The bot does not exist yet: say only that the draft is ready.' };
@@ -602,12 +622,13 @@ export class BotTools implements ToolSet {
       case 'work_items_create': {
         const args = raw as Args<'work_items_create'>;
         const { item, duplicates } = await this.#create(caller, args);
-        return { id: item.id, status: item.status, duplicates };
+        return { id: item.id, status: item.status, duplicates, ...this.#sharing(item) };
       }
       case 'work_items_update':
         return this.#update(caller, raw as Args<'work_items_update'>);
       case 'thread_start': {
         const args = raw as Args<'thread_start'>;
+        if (args.languages) return this.#startBatch(caller, args, args.languages);
         let duplicates: ReturnType<typeof row>[] = [];
         let item: WorkItem;
         if (args.create) {
@@ -633,6 +654,7 @@ export class BotTools implements ToolSet {
           queued: started.queued,
           ...(started.queued ? { position: started.position } : {}),
           duplicates,
+          ...(args.fileOwnership ? {} : this.#sharing(item)),
           note: 'Now tell the user in one short line that you are on it. Do not restate the request.',
         };
       }
@@ -703,7 +725,53 @@ export class BotTools implements ToolSet {
     }
   }
 
-  async #create(caller: Caller, args: Args<'work_items_create'>): Promise<{ item: WorkItem; duplicates: ReturnType<typeof row>[] }> {
+  /**
+   * 同一个视频要几种语言（BOT-VE-09）：每种语言建一件任务，按给的次序开工。先开工的那件下载、转写，其余的由闸门留着
+   * （`batchWaitsFor`），等它做出视频再各自复制一份。
+   */
+  async #startBatch(caller: Caller, args: Args<'thread_start'>, given: string[]): Promise<unknown> {
+    const bot = this.#deps.bot;
+    if (!args.create || args.workItemId) throw new ToolError('INVALID_ARGUMENTS', 'languages goes with create, not with workItemId.');
+    if (args.create.owner === 'user') throw new ToolError('USER_TASK', 'That task is for the user to do; it gets no thread.');
+    const languages = [...new Set(given.map(canonicalTag))];
+    if (languages.length < 2) throw new ToolError('INVALID_ARGUMENTS', 'languages needs two or more different languages. For one language, leave it out and start one task.');
+    assertMax('brief', args.brief, BOT_LIMITS.brief);
+    const cited = await bot.cite(caller.channel.conversationId, args.citedMessageIds);
+    const batchId = newId('batch');
+    let duplicates: ReturnType<typeof row>[] = [];
+    const items: WorkItem[] = [];
+    // 先全部建好再开工：第一件一开工就能看见后面的是同一批。
+    for (const [index, language] of languages.entries()) {
+      const made = await this.#create(caller, args.create, { id: batchId, index, language, title: args.create.title });
+      if (index === 0) duplicates = made.duplicates;
+      items.push(made.item);
+    }
+    const tasks: { workItemId: string; language: string; queued: boolean }[] = [];
+    for (const item of items) {
+      const started = await bot.startItem(item.id, { attended: false, brief: args.brief, cited, fileOwnership: args.fileOwnership ?? null });
+      bot.writeWorkItemRef(caller.conversation.id, item.id, caller.run.taskId);
+      tasks.push({ workItemId: item.id, language: item.batch!.language, queued: started.queued });
+    }
+    return {
+      tasks,
+      duplicates,
+      note: 'One card shows all of them. The queued ones start by themselves once the first video is ready. Now tell the user in one short line that you are on it.',
+    };
+  }
+
+  /** 还有别的没结束的任务在用同一部视频或同一个文件：点名给协调者，提醒写明归属或排先后（BOT-EX-15）。 */
+  #sharing(item: WorkItem): { sameMaterial?: ReturnType<typeof row>[]; sameMaterialNote?: string } {
+    if (item.owner !== 'agent') return {};
+    const others = this.#deps.bot.sharingOf(item.channelId, item.resources, item.id);
+    if (!others.length) return {};
+    return {
+      sameMaterial: others.map(row),
+      sameMaterialNote:
+        'These unfinished tasks use the same video or file. If both would change it, make one wait with dependsOn, or give one of them the ownership in fileOwnership and let the other only produce new files or candidates.',
+    };
+  }
+
+  async #create(caller: Caller, args: Args<'work_items_create'>, batch?: WorkItem['batch']): Promise<{ item: WorkItem; duplicates: ReturnType<typeof row>[] }> {
     const bot = this.#deps.bot;
     assertMax('title', args.title, BOT_LIMITS.title);
     assertMax('description', args.description, BOT_LIMITS.description);
@@ -723,7 +791,8 @@ export class BotTools implements ToolSet {
     const duplicates = bot.duplicatesOf(caller.channel.id, `${args.title} ${args.description}`, args.resources).map(row);
     const item = await bot.createItem({
       channelId: caller.channel.id,
-      title: args.title,
+      title: batch ? batchTitle(args.title, batch.language) : args.title,
+      ...(batch ? { batch, overrides: { accessMode: null, driverId: null, model: null, effort: null, budget: null, outputLanguage: batch.language } } : {}),
       titleBy: 'agent',
       description: args.description,
       owner: args.owner,
@@ -948,6 +1017,15 @@ export class BotTools implements ToolSet {
 function toArtifact(o: z.output<typeof artifact>): ArtifactRef {
   const { label, version, ...ref } = o as ResourceRef & { label: string; version?: string | null };
   return { ...ref, label, version: version ?? null } as ArtifactRef;
+}
+
+/** 语言标签写成规范的样子（`zh-hans` → `zh-Hans`）：同一种语言写法不同也认得出是重复的。 */
+function canonicalTag(tag: string): string {
+  try {
+    return Intl.getCanonicalLocales(tag)[0] ?? tag;
+  } catch {
+    throw new ToolError('INVALID_ARGUMENTS', `${tag} is not a language tag.`);
+  }
 }
 
 /** 给智能体看的一行任务。 */

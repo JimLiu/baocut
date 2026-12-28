@@ -961,7 +961,7 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
     result: VideoOpenResult;
   };
   /**
-   * 在作品标签里打开一份 Open Artifact 作品（docs/design/artifacts §5）：Runtime 请 daemon 为 BaoCut 开一个视图，返回 Shell 页面带一次性
+   * 在作品标签里打开一份 Open Artifacts 作品（docs/design/artifacts §5）：Runtime 请 daemon 为 BaoCut 开一个视图，返回 Shell 页面带一次性
    * 票据的地址。`conversationId` 是谁要看（作品卡片所在的会话）；不给时以 Runtime 自己的名义开。daemon 连不上时 `unsupported`
    * （`ARTIFACTS_UNAVAILABLE`），没有这份作品时 `not-found`（`ARTIFACT_NOT_FOUND`）。
    */

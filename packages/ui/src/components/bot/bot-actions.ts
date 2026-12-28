@@ -1,7 +1,9 @@
 import { useCallback, useState } from 'react';
 import {
   RpcError,
+  batchWaitsFor,
   newId,
+  questionAnswerRoute,
   type BotAgents,
   type Id,
   type RpcMethod,
@@ -16,13 +18,15 @@ import {
 import { ToastQueue } from '@react-spectrum/s2';
 import { sendFailureMessage } from '../../model/agent-skills.ts';
 import { enqueueMessage } from '../../model/message-queue.ts';
-import { chipAction, questionAnswerRoute } from '../../model/bot.ts';
+import { chipAction } from '../../model/bot.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import type { RuntimeSession } from '../../runtime/session.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useTimeline } from '../../state/timeline-store.ts';
+import { findWorkItem, useWorkItems } from '../../state/work-items-store.ts';
 import { focusPromptEnd } from '../focus-prompt.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
+import { BOTS_COPY as B } from './bots-copy.ts';
 
 /**
  * Bot 页的命令（docs/design/bot-mode 技术方案 §16.1）：都是公共 RPC，界面不做乐观修改，结果经 `channels` 与
@@ -152,11 +156,6 @@ export async function answerWorkItemQuestion(
   }
 }
 
-/** 任务等的是一次授权审批（不是提问）：Runtime 提的、指向一张审批卡、没有选项。 */
-export function isApprovalQuestion(question: WorkItemQuestion): question is WorkItemQuestion & { approvalId: Id } {
-  return question.askedBy === 'system' && !!question.approvalId && !question.options.length;
-}
-
 /** 授权审批：允许或拒绝（与线程里那张审批卡一样），每件单独确认，没有批量。 */
 export async function respondApproval(runtime: RuntimeSession, conversationId: Id, approvalId: Id, allow: boolean): Promise<void> {
   try {
@@ -175,6 +174,20 @@ export function nextLine(item: WorkItem): string | null {
   if (step) return step.text;
   if (item.status === 'resolved' && item.outcome) return item.outcome;
   return item.description || null;
+}
+
+/** 同 `nextLine`；还没开始、等着别的任务做完的，写在等哪一件（BOT-EX-14）；同一批的别的语言等先做的那件（BOT-VE-09）。 */
+export function useNextLine(item: WorkItem | undefined): string | null {
+  const waits = item?.status === 'upNext' || (item?.active?.state === 'waitingOnOthers' && !item.active.reason);
+  const title = useWorkItems((s) => {
+    if (!item || !waits) return null;
+    const open = item.dependsOn.map((id) => findWorkItem(s, id)).find((dep) => dep && dep.status !== 'resolved');
+    if (open) return open.title;
+    const mates = item.status === 'upNext' && item.batch ? s.byChannel[item.channelId]?.items : null;
+    return (mates && batchWaitsFor(item, mates)?.title) ?? null;
+  });
+  if (!item) return null;
+  return title && !item.question ? B.task.waitsFor(title) : nextLine(item);
 }
 
 /**

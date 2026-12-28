@@ -89,6 +89,11 @@ describe('one-shot timers', () => {
     const queued = await kit.bot.createItem({ channelId: channel.id, title: 'Render the short cut', owner: 'agent' });
     await kit.bot.startItem(queued.id, { attended: true });
     expect(kit.item(queued.id)).toMatchObject({ status: 'upNext', threadId: null });
+    // 历史里开始与退回排队都有，最后一条就是现在的状态。
+    expect(kit.bot.getItem(queued.id).transitions.map((t) => [t.from, t.to])).toEqual([
+      ['upNext', 'working'],
+      ['working', 'upNext'],
+    ]);
     await kit.bot.archiveChannel(channel.id, true);
     await kit.settle();
     expect(kit.item(first.id).active?.state).toBe('blocked');

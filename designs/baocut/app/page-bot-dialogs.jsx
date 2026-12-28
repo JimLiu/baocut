@@ -136,11 +136,105 @@
     </R.DialogContainer>;
   }
 
+  /** 选一个 bot，再对它做一件事（移动任务、把会话收进来）。`rows` 是能选的 bot。 */
+  function PickBotDialog({title, text, confirm, rows, onPick}) {
+    const R = window.RSP;
+    const [to, setTo] = useState(null);
+    const target = rows.find(c => c.id === to);
+    return <R.DialogContainer onDismiss={closeBotDialog}>
+      <R.Dialog size="M">
+        {({close}) => <>
+          <R.Heading slot="title">{title}</R.Heading>
+          <R.Content>
+            <div className="asch-form">
+              <R.Picker label="bot" selectedKey={to} onSelectionChange={k => setTo(String(k))} autoFocus>
+                {rows.map(c => <R.PickerItem key={c.id} id={c.id}>{c.name}</R.PickerItem>)}
+              </R.Picker>
+              <R.Text>{text}</R.Text>
+            </div>
+          </R.Content>
+          <R.ButtonGroup>
+            <R.Button variant="secondary" onPress={close}>取消</R.Button>
+            <R.Button variant="accent" isDisabled={!target} onPress={() => { onPick(target); close(); }}>{confirm}</R.Button>
+          </R.ButtonGroup>
+        </>}
+      </R.Dialog>
+    </R.DialogContainer>;
+  }
+
+  /** 把任务移到另一个 bot（BOT-TK-09）：选一个没归档的 bot，移完打开那边的这个任务。 */
+  function MoveTaskDialog({item, channels}) {
+    const app = useApp();
+    return <PickBotDialog title="把这个任务移到另一个 bot" confirm="移动" rows={channels.filter(c => !c.archived && c.id !== item.channelId)}
+      text="对话和文件跟着一起过去。之后按那个 bot 的说明、记忆和访问上限来做。"
+      onPick={target => {
+        window.BOT_ACTIONS.move(item.id, target.id);
+        app.go({r: 'bot', id: target.id, task: item.id});
+        app.toast(`已移到「${target.name}」`);
+      }} />;
+  }
+
+  /** 把一条普通会话收进 bot（BOT-TK-10）：选一个 bot，收完打开那边的任务；会话本身留在原处。 */
+  function AddSessionDialog({session, channels}) {
+    const app = useApp();
+    const dir = app.dirById(session.dir);
+    return <PickBotDialog title="把这个会话收进 bot" confirm="收进" rows={channels.filter(c => !c.archived)}
+      text="它会成为那个 bot 的一个任务，带着这段对话接着做。会话本身留在原处。"
+      onPick={target => {
+        const {task, existing} = window.BOT_ACTIONS.importSession(target.id, session, window.forkMarker(session, dir));
+        app.go({r: 'bot', id: target.id, task: task.id});
+        app.toast(existing ? `已经在「${target.name}」里了` : `已收进「${target.name}」`);
+      }} />;
+  }
+
+  /** 编辑任务（BOT-TK-06、BOT-EX-16）：智能体的任务还能只给这一件设访问模式与花费上限，留空就跟随 bot。 */
+  function EditTaskDialog({item}) {
+    const R = window.RSP;
+    const B = window.BC_BOT;
+    const [d, setD] = useState({title: item.title, priority: item.priority || 'medium', dueOn: item.dueOn || '', accessMode: item.accessMode || '', budget: item.budget || ''});
+    const set = patch => setD(x => ({...x, ...patch}));
+    const badBudget = !!d.budget && !(/^\d+(\.\d+)?$/.test(d.budget) && Number(d.budget) > 0);
+    const badDate = !!d.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(d.dueOn);
+    const save = close => { window.BOT_ACTIONS.edit(item.id, {...d, title: d.title.trim()}); close(); };
+    return <R.DialogContainer onDismiss={closeBotDialog}>
+      <R.Dialog size="M">
+        {({close}) => <>
+          <R.Heading slot="title">编辑任务</R.Heading>
+          <R.Content>
+            <div className="asch-form">
+              <R.TextField label="标题" value={d.title} onChange={title => set({title})} isRequired autoFocus />
+              <R.Picker label="优先级" selectedKey={d.priority} onSelectionChange={k => set({priority: String(k)})}>
+                {[['high', '高'], ['medium', '中'], ['low', '低']].map(([k, label]) => <R.PickerItem key={k} id={k}>{label}</R.PickerItem>)}
+              </R.Picker>
+              <R.TextField label="截止日期" value={d.dueOn} onChange={dueOn => set({dueOn})} description="年-月-日，可以不填" isInvalid={badDate} errorMessage="写成 2026-12-31 这样" />
+              {item.owner === 'agent' ? <>
+                <R.Picker label="访问模式" selectedKey={d.accessMode || 'bot'} onSelectionChange={k => set({accessMode: k === 'bot' ? '' : String(k)})}>
+                  <R.PickerItem id="bot">和 bot 一样</R.PickerItem>
+                  {['plan', 'ask', 'autoAcceptEdits', 'auto'].map(k => <R.PickerItem key={k} id={k}>{B.ACCESS_LABEL[k]}</R.PickerItem>)}
+                </R.Picker>
+                <R.TextField label="花费上限（US$）" value={d.budget} onChange={budget => set({budget})} description="到了就停下来问你；不填就跟随 bot" isInvalid={badBudget} errorMessage="写一个大于 0 的数" />
+              </> : null}
+            </div>
+          </R.Content>
+          <R.ButtonGroup>
+            <R.Button variant="secondary" onPress={close}>取消</R.Button>
+            <R.Button variant="accent" isDisabled={!d.title.trim() || badBudget || badDate} onPress={() => save(close)}>保存</R.Button>
+          </R.ButtonGroup>
+        </>}
+      </R.Dialog>
+    </R.DialogContainer>;
+  }
+
   /** 对话框宿主：new 新建，带 proposal（{channelId, card}）时先填好对话里那张草稿，带 agents 时先填好选过的模型；enable 是先改再启用一个内置 bot（definitionId）；settings / rename / schedule / archive / delete 作用于 channelId，settings 也能给没用过的内置 bot。 */
   function BotDialogs() {
     const spec = useSyncExternalStore(subscribe, () => current);
     const bot = window.useBot();
+    const app = useApp();
     if (!spec) return null;
+    if (spec.kind === 'addSession') {
+      const session = app.sessionById(spec.sessionId);
+      return session ? <AddSessionDialog key={session.id} session={session} channels={bot.channels} /> : null;
+    }
     if (spec.kind === 'new') return <window.BotEditorDialog proposal={spec.proposal} agents={spec.agents} onClose={closeBotDialog} />;
     const route = spec.channelId ? {id: spec.channelId} : {def: spec.definitionId};
     const {channel, def} = BOTS.resolveRoute(route, bot);
@@ -151,6 +245,14 @@
     if (!channel) return null;
     switch (spec.kind) {
       case 'schedule': return <window.BotScheduleDialog channel={channel} onClose={closeBotDialog} />;
+      case 'editTask': {
+        const item = bot.items.find(i => i.id === spec.workItemId);
+        return item ? <EditTaskDialog key={item.id} item={item} /> : null;
+      }
+      case 'moveTask': {
+        const item = bot.items.find(i => i.id === spec.workItemId);
+        return item ? <MoveTaskDialog key={item.id} item={item} channels={bot.channels} /> : null;
+      }
       case 'rename': return <RenameDialog channel={channel} />;
       case 'archive': return <ArchiveDialog channel={channel} items={bot.items} />;
       case 'delete': return <DeleteDialog channel={channel} items={bot.items} />;

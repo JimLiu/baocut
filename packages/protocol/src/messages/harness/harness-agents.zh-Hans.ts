@@ -43,6 +43,8 @@ export const zhHans: HarnessAgentsMessages = {
   questionSingleChoice: (p) => `「${p.question}」只能选一个答案`,
   questionUnknownOption: (p) => `「${p.option}」不是「${p.question}」的选项`,
   forkTurnRunning: '这一轮还没结束，结束后再分叉。',
+  carryRunning: '这个会话还在进行。等它结束再收进 bot。',
+  carryEmpty: '这个会话还没有对话，没有可以收进 bot 的内容。',
   importUnsupported: (p) => `不能导入 ${p.name} 的会话`,
   importFolderMissing: (p) => `这条会话的目录不在了（${p.path}）。原会话要在原来的目录里接着跑。`,
 };

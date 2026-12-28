@@ -24,6 +24,11 @@ export const useConnection = create<ConnectionStore>()((set) => ({
   setAgents: (view) => set({ drivers: view.drivers, checking: view.checking, agentPreferences: view.preferences }),
 }));
 
+/** 浏览器里 Web 服务设成了只读（架构设计 §4.8）：看得到，发不出、改不了。桌面里总是 false。 */
+export function useWebReadOnly(): boolean {
+  return useConnection((s) => s.state.status === 'connected' && s.state.runtime.readOnly === true);
+}
+
 /**
  * 新会话默认用的 Agent。结果里没有标默认的那个、又有 Driver 还在首次探测时，默认的多半就在检测中：
  * 返回 null（显示「正在检测」），不拿第一个顶上，免得悄悄换成另一个 Agent。

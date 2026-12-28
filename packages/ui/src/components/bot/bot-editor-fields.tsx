@@ -259,7 +259,8 @@ export function BotProjectField({ form, saved, owned, onChange }: { form: BotFor
     { id: AUTO, name: B.editor.projectAuto(name), detail: null },
     ...(form.folder ? [{ id: FOLDER, name: folderLabel(form.folder), detail: shortenPath(form.folder) }] : []),
     ...projects.filter((p) => !p.archived || p.id === form.projectId).map((p) => ({ id: p.id, name: p.name, detail: shortenPath(p.path) })),
-    { id: PICK, name: B.editor.projectPick, detail: null },
+    // 浏览器选不了这台电脑上的文件夹：只能用已有的项目。
+    ...(runtime.host.platform === 'web' ? [] : [{ id: PICK, name: B.editor.projectPick, detail: null }]),
   ];
   return (
     <div className={field}>

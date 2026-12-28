@@ -11,6 +11,7 @@ import { AwayBanner, ChannelSpend, ReplyTarget, useAwayAndSeen } from './channel
 import { RelayRow } from './timeline/relay-row.tsx';
 import { WorkItemRefCard } from './timeline/work-item-ref-card.tsx';
 import { BotDialogs } from './bot-dialogs.tsx';
+import { BotOverviewPage } from './bot-overview.tsx';
 import { BotSectionActions, useBotNavItems } from './bot-rows.tsx';
 import { useBotLayout, type BotDialog } from '../../state/bot-layout-store.ts';
 import { drainQueue, sendQueuedMessageNow } from '../../runtime/message-queue-runner.ts';
@@ -22,7 +23,11 @@ import { fileRefTarget, refOutput } from '../../model/bot-refs.ts';
 import { useDirectory } from '../../state/directory-store.ts';
 import { useEditor } from '../../state/editor-store.ts';
 import { useJobs } from '../../state/jobs-store.ts';
-import { TaskEditDialog } from './task-edit-dialog.tsx';
+import { TaskEditDialog, taskPatch, validAmount } from './task-edit-dialog.tsx';
+import { canAddToBot } from './session-to-bot-dialog.tsx';
+import { moveTargets } from './task-move-dialog.tsx';
+import type { BotDirectory } from '../../model/bots.ts';
+import { TaskSchedule } from './task-parts.tsx';
 import { Reactions, UserMessageExtras } from './timeline/message-extras.tsx';
 import { ScheduleDialog } from '../agent-schedule/schedule-dialog.tsx';
 import { DialogContainer, SideNav, SideNavSection, ToastQueue } from '@react-spectrum/s2';
@@ -31,16 +36,16 @@ import { BotSettings } from '../settings/bot-settings.tsx';
 import { useChannels } from '../../state/channels-store.ts';
 import { useTasks } from '../../state/tasks-store.ts';
 import { methodParamSchemas } from '@baocut/protocol/schemas';
-import { DEFAULT_BOT_AGENTS, DEFAULT_BOT_SETTINGS, RpcError, type JobRecord, type SpaceEntry, type ThreadReport, type WorkItem } from '@baocut/protocol';
+import { DEFAULT_BOT_AGENTS, DEFAULT_BOT_SETTINGS, RpcError, isApprovalQuestion, type JobRecord, type SpaceEntry, type ThreadReport, type WorkItem } from '@baocut/protocol';
 import { ProposalCard, SuggestionButtons } from './timeline/proposal-card.tsx';
-import { isApprovalQuestion, respondApproval, useBotCall, useScopedState } from './bot-actions.ts';
+import { respondApproval, useBotCall, useNextLine, useScopedState } from './bot-actions.ts';
 import { ChannelMemoryPage } from './channel-memory-page.tsx';
 import { MakePanel } from './make-panel.tsx';
 import { BotOutputLink } from './bot-output-link.tsx';
 import { BotOutputView } from './bot-output-view.tsx';
 import { OutputCard } from '../thread/output-card.tsx';
 import { outputKey } from '../../model/bot.ts';
-import { BOT_ADD, useShell, type Route } from '../../state/shell-store.ts';
+import { BOT_ADD, BOT_ALL, useShell, type Route } from '../../state/shell-store.ts';
 import { useSpace } from '../../state/space-store.ts';
 
 /*
@@ -60,7 +65,13 @@ const request = vi.fn(async (method: string, params: Record<string, unknown>) =>
   return handler(params);
 });
 const host = { platform: 'darwin' };
-const runtime = { client: { request }, host } as unknown as RuntimeSession;
+/** 任务主题的快照，按频道给；订阅立即回一份。 */
+let tasks: Record<string, unknown[]> = {};
+const subscribeWorkItems = vi.fn((channelId: string, on: { snapshot(s: unknown): void }) => {
+  on.snapshot({ items: tasks[channelId] ?? [], resolvedTail: 20, reports: [] });
+  return () => {};
+});
+const runtime = { client: { request, subscribeWorkItems }, host } as unknown as RuntimeSession;
 
 async function render(element: ReactElement) {
   await act(() => root.render(createElement(RuntimeContext.Provider, { value: runtime }, element)));
@@ -104,6 +115,8 @@ afterEach(async () => {
   container.remove();
   document.body.innerHTML = '';
   request.mockClear();
+  subscribeWorkItems.mockClear();
+  tasks = {};
   vi.unstubAllGlobals();
 });
 
@@ -116,12 +129,16 @@ describe('侧栏的 Bots 段（docs/design/bots §11.1）', () => {
     spend: null,
   });
   const definition = (id: string, name: string, enabled: boolean, order: number) => ({ id, name, version: 1, order, isDefault: id === 'general', enabled, channelId: null, icon: 'Chat', color: null });
-  const Nav = ({ go }: { go: (route: Route) => void }) =>
+  const Nav = ({ go, expanded = [] }: { go: (route: Route) => void; expanded?: string[] }) =>
     createElement(
       'div',
       null,
       createElement(BotSectionActions, { go }),
-      createElement(SideNav, { 'aria-label': 'nav', selectedRoute: '' } as never, createElement(SideNavSection, { id: 'bots' } as never, useBotNavItems(go))),
+      createElement(
+        SideNav,
+        { 'aria-label': 'nav', selectedRoute: '', expandedKeys: expanded } as never,
+        createElement(SideNavSection, { id: 'bots' } as never, useBotNavItems(go, new Set(expanded))),
+      ),
     );
   afterEach(() => useChannels.setState({ channels: [], definitions: [] }));
 
@@ -150,6 +167,81 @@ describe('侧栏的 Bots 段（docs/design/bots §11.1）', () => {
     expect(go).toHaveBeenCalledWith(BOT_ADD);
     await act(() => useChannels.setState({ channels: [row('c1', '剪辑'), row('chan_old', 'Old', { archived: true })] as never }));
     expect(button('已归档的 bot')).toBeDefined();
+    await press('全部 bot 的任务');
+    expect(go).toHaveBeenLastCalledWith(BOT_ALL);
+  });
+
+  it('有等你处理或正在做的任务才能展开；展开的才订阅，列的就是这些任务，点了右栏打开它', async () => {
+    const task = (id: string, state: string) => ({ id, channelId: 'c1', title: `任务 ${id}`, status: 'active', owner: 'agent', priority: 'medium', dueOn: null, updatedAt: '', active: { state } });
+    tasks = { c1: [task('run', 'working'), task('ask', 'needsInput'), task('stop', 'blocked')] };
+    const counts = { needsYou: 1, working: 1, upNext: 0, suggested: 0, scheduled: 0, open: 3 };
+    useChannels.setState({ ready: true, definitions: [], channels: [{ ...row('c1', '剪辑'), counts }, row('c2', '笔记')] as never });
+    await render(createElement(Nav, { go: () => {} }));
+    expect(subscribeWorkItems).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('[data-bc-tasks]')).toHaveLength(1);
+    await render(createElement(Nav, { go: () => {}, expanded: ['bot:c1', 'bot:c2'] }));
+    expect(subscribeWorkItems.mock.calls.map(([id]) => id)).toEqual(['c1']);
+    const links = () => [...document.querySelectorAll('[data-bc-row] a')].map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')]);
+    expect(links().slice(1, 3)).toEqual([
+      ['任务 ask · 等你处理', '/bots/c1?task=ask'],
+      ['任务 run · 进行中', '/bots/c1?task=run'],
+    ]);
+    // 任务都做完了：不能再展开，子行一起去掉。
+    await act(() => useChannels.setState({ channels: [row('c1', '剪辑'), row('c2', '笔记')] as never }));
+    expect(links().map(([label]) => label)).toEqual(['剪辑', '笔记']);
+  });
+});
+
+describe('总览页（docs/design/bots §7.2）', () => {
+  const summary = (id: string, name: string, archived = false) => ({
+    channel: { id, name, kind: 'topic', archived, icon: null, color: null },
+    unread: false,
+    counts: { needsYou: 0, working: 0, upNext: 0, suggested: 0, scheduled: 0, open: 0 },
+  });
+  const task = (id: string, channelId: string, patch: Record<string, unknown>) => ({
+    id, channelId, title: `任务 ${id}`, status: 'active', owner: 'agent', priority: 'medium', dueOn: null, updatedAt: new Date().toISOString(), active: null, resolution: null,
+    question: null, steps: [], outputs: [], outcome: null, description: '', ...patch,
+  });
+  const headings = () => [...document.querySelectorAll('h2')].map((h) => h.textContent);
+  afterEach(() => useChannels.setState({ channels: [], definitions: [], ready: false }));
+
+  it('没归档的 bot 都订上，按等你处理、已停下、进行中、最近完成分组；点任务与点产物各到各的地方', async () => {
+    const file = (n: number) => ({ kind: 'file', path: `/out/片段${n}.mp4`, label: null });
+    tasks = {
+      c1: [
+        task('look', 'c1', { active: { state: 'needsReview', reason: null }, outputs: [1, 2, 3, 4].map(file) }),
+        task('a', 'c1', { active: { state: 'blocked', reason: '上次退出 BaoCut 时被打断', code: 'BOT_INTERRUPTED' } }),
+      ],
+      c2: [
+        task('b', 'c2', { active: { state: 'blocked', reason: '上次退出 BaoCut 时被打断', code: 'BOT_INTERRUPTED' } }),
+        task('run', 'c2', { active: { state: 'working', reason: null } }),
+        task('done', 'c2', { status: 'resolved', resolution: { kind: 'done', at: new Date().toISOString() } }),
+      ],
+      old: [task('gone', 'old', { active: { state: 'needsReview', reason: null } })],
+    };
+    useChannels.setState({ ready: true, definitions: [], channels: [summary('c1', '剪辑'), summary('c2', '翻译'), summary('old', '旧的', true)] as never });
+    await render(createElement(BotOverviewPage));
+    expect(subscribeWorkItems.mock.calls.map(([id]) => id).sort()).toEqual(['c1', 'c2']);
+    expect(headings()).toEqual(['等你处理1', '已停下2', '进行中1', '最近完成1']);
+    expect(document.body.textContent).not.toContain('任务 gone');
+    // 两个 bot 各断了一件，合起来有两件，能一次接着做。
+    handlers['workItems.transition'] = ({ id }) => ({ item: { id } });
+    await press('全部继续');
+    expect(calls('workItems.transition').map((p) => p.id)).toEqual(['a', 'b']);
+    expect(document.body.textContent).toContain('还有 1 个');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('任务 run'))!.click());
+    expect(useShell.getState().route).toMatchObject({ tab: 'bot', channelId: 'c2', workItemId: 'run', view: 'channel' });
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === '片段1.mp4')!.click());
+    expect(useShell.getState().route).toMatchObject({ channelId: 'c1', workItemId: 'look', output: expect.any(String) });
+  });
+
+  it('一件任务都没有时说明这里会有什么，带一枚去默认 bot 的按钮', async () => {
+    useChannels.setState({ ready: true, definitions: [], channels: [summary('c1', '剪辑')] as never });
+    await render(createElement(BotOverviewPage));
+    expect(headings()).toEqual([]);
+    expect(document.body.textContent).toContain('还没有任务');
+    await press('去默认 bot');
+    expect(useShell.getState().route).toMatchObject({ tab: 'bot', channelId: null, view: 'channel' });
   });
 });
 
@@ -604,6 +696,29 @@ describe('撤销与删除记录（BOT-EX-19、BOT-EX-20）', () => {
     expect(document.body.textContent).toContain('notes/a.txt');
   });
 
+  it('移到另一个 bot：列出别的没归档的 bot 与没用过的内置 bot，在跑或等回答的任务不给这一项（BOT-TK-09）', () => {
+    const channel = (id: string, archived = false) => ({ channel: { id, name: id, kind: 'topic', archived, pinned: false, createdAt: id }, counts: { needsYou: 0, working: 0 }, unread: false });
+    const definition = (id: string, enabled: boolean) => ({ id, name: id, enabled, isDefault: false, order: 1 });
+    const directory = {
+      channels: [channel('c1'), channel('c2'), channel('c3', true)],
+      definitions: [definition('clips', true), definition('minutes', false)],
+    } as unknown as BotDirectory;
+    expect(moveTargets({ channelId: 'c1' }, directory).map((row) => row.key).sort()).toEqual(['bot:c2', 'def:clips']);
+    const at = (state: string) => ({ ...RUNNING, status: 'active', active: { ...RUNNING.active, state } }) as unknown as WorkItem;
+    expect(menuActions(at('needsReview'))).toContain('move');
+    expect(menuActions(at('blocked'))).toContain('move');
+    expect(menuActions(at('working'))).not.toContain('move');
+    expect(menuActions(at('needsInput'))).not.toContain('move');
+  });
+
+  it('offers to add a session to a bot only while nothing runs in it (BOT-TK-10)', () => {
+    const session = (activity: string, activeTaskId: string | null = null) => canAddToBot({ activity, activeTaskId } as never);
+    expect(session('idle')).toBe(true);
+    expect(session('running', 'task_1')).toBe(false);
+    expect(session('stopping')).toBe(false);
+    expect(session('awaiting-approval')).toBe(false);
+  });
+
   it('整体撤销列出你在每部视频里改了什么，同名操作合计次数', async () => {
     handlers['workItems.revertAll'] = () => ({
       plan: {
@@ -637,11 +752,59 @@ describe('任务详情可改（BOT-TK-06）', () => {
     handlers['workItems.update'] = (p) => ({ item: { ...item, ...(p.patch as object) } });
     await render(createElement(TaskEditDialog, { item, onClose: () => {} }));
     const fields = [...document.querySelectorAll<HTMLInputElement>('input[type="text"], input:not([type])')];
-    expect(fields.map((f) => f.value)).toEqual(['第 12 期字幕改成黄色', '', '']);
+    expect(fields.map((f) => f.value)).toEqual(['第 12 期字幕改成黄色', '', '', '']);
     await typeInto(fields[0]!, '第 12 期字幕改成白色');
     await typeInto(fields[1]!, '2026-11-07');
     await press('保存');
     expect(calls('workItems.update')).toEqual([{ id: 'wi_run', patch: { title: '第 12 期字幕改成白色', dueOn: '2026-11-07' } }]);
+  });
+
+  it('只给这一件设访问模式与花费上限；清空就回到跟随 bot（BOT-EX-16）', () => {
+    const draft = { title: item.title, priority: 'medium' as const, dueOn: '', eventOn: '', accessMode: null, budget: '' };
+    const none = { accessMode: null, driverId: null, model: null, effort: null, budget: null, outputLanguage: null };
+    expect(taskPatch(item, draft, 'USD')).toEqual({});
+    expect(taskPatch(item, { ...draft, accessMode: 'ask', budget: '2.5' }, 'CNY')).toEqual({ overrides: { ...none, accessMode: 'ask', budget: { amount: '2.5', currency: 'CNY' } } });
+    // 已经换过的智能体不被这张表单抹掉。
+    const kept = { ...item, overrides: { ...none, driverId: 'other', model: 'o-fast', budget: { amount: '2.5', currency: 'CNY' } } } as unknown as WorkItem;
+    expect(taskPatch(kept, { ...draft, budget: '2.5' }, 'CNY')).toEqual({});
+    expect(taskPatch(kept, draft, 'CNY')).toEqual({ overrides: { ...none, driverId: 'other', model: 'o-fast' } });
+    expect(['', '2', '0.5'].map(validAmount)).toEqual([true, true, true]);
+    expect(['0', '-1', '1e3', 'abc', '2,5'].map(validAmount)).toEqual([false, false, false, false, false]);
+  });
+
+  it('接下来的任务写明在等哪一件（BOT-EX-14）', async () => {
+    const Line = ({ of }: { of: WorkItem }) => createElement('p', null, useNextLine(of));
+    const dep = { ...RUNNING, id: 'wi_dep', title: '先做好翻译' } as WorkItem;
+    const next = { ...RUNNING, id: 'wi_next', status: 'upNext', active: null, question: null, steps: [], description: '烧录字幕', dependsOn: ['wi_dep'] } as unknown as WorkItem;
+    const put = (items: WorkItem[]) => useWorkItems.setState({ byChannel: { c1: { items, resolvedTail: 20, reports: [] } } });
+    try {
+      put([dep, next]);
+      await render(createElement(Line, { of: next }));
+      expect(container.textContent).toBe('等「先做好翻译」做完');
+      await act(async () => put([{ ...dep, status: 'resolved' } as WorkItem, next]));
+      expect(container.textContent).toBe('烧录字幕');
+    } finally {
+      useWorkItems.setState({ byChannel: {} });
+    }
+  });
+
+  it('定时建的任务能看到多久一次，就地暂停与恢复', async () => {
+    const updateSchedule = vi.fn(async (_params: Record<string, unknown>) => {});
+    Object.assign(runtime, { updateSchedule });
+    const schedule = { id: 's1', name: '整理评论', cadence: { type: 'daily', time: '09:00' }, target: 'work-item', status: 'active', nextAt: null, pauseReason: null, maxRuns: null, runCount: 1 };
+    const made = { ...RUNNING, source: { kind: 'schedule', scheduleId: 's1' } } as unknown as WorkItem;
+    try {
+      useTasks.setState({ schedules: [schedule] as never });
+      await render(createElement(TaskSchedule, { item: made }));
+      expect(container.textContent).toContain('重复：');
+      await press('暂停这个定时');
+      expect(updateSchedule).toHaveBeenLastCalledWith({ scheduleId: 's1', paused: true });
+      await act(async () => useTasks.setState({ schedules: [{ ...schedule, status: 'paused' }] as never }));
+      await press('恢复这个定时');
+      expect(updateSchedule).toHaveBeenLastCalledWith({ scheduleId: 's1', paused: false });
+    } finally {
+      useTasks.setState({ schedules: [] });
+    }
   });
 
   it('日期写错时不能保存', async () => {
@@ -806,7 +969,7 @@ describe('任务的产物与资源卡（BOT-VE-03、需求 §11.6）', () => {
       spaceThumbnails: { retain: () => () => {}, subscribe: () => () => {}, version: () => 0, peek: () => ({ kind: 'image', url: 'blob:poster', width: 640, height: 360 }) },
       videos: { media: { subscribe: () => () => {}, version: () => 0, thumbnail: () => null } },
     });
-    const report = (id: string, createdAt: string) => ({ id, workItemId: 'wi_run', outputs: RUNNING.outputs, createdAt, delivery: 'delivered' }) as unknown as ThreadReport;
+    const report = (id: string, createdAt: string) => ({ id, workItemId: 'wi_run', outputs: RUNNING.outputs, appliedRules: id === 'rp2' ? ['片头不超过 5 秒'] : [], createdAt, delivery: 'delivered' }) as unknown as ThreadReport;
     const row = (reportId: string) => ({ id: `it_${reportId}`, type: 'relay', direction: 'report', workItemId: 'wi_run', reportId, from: 'thread', text: '做好了', cited: [] }) as never;
     try {
       useWorkItems.setState({ byChannel: { c1: { items: [RUNNING], resolvedTail: 20, reports: [report('rp1', '2026-10-31T09:00:00Z')] } } });
@@ -821,8 +984,12 @@ describe('任务的产物与资源卡（BOT-VE-03、需求 §11.6）', () => {
       });
       await render(createElement(RelayRow, { item: row('rp1'), channelId: 'c1' }));
       expect(button('打开编辑器')).toBeUndefined();
+      expect(container.textContent).not.toContain('按你说的');
       await render(createElement(RelayRow, { item: row('rp2'), channelId: 'c1' }));
       expect(button('打开编辑器')).toBeDefined();
+      // 照着哪条记忆规则做的（BOT-EX-11）：点开是记忆。
+      await press('按你说的：片头不超过 5 秒');
+      expect(go).toHaveBeenLastCalledWith({ tab: 'bot', channelId: 'c1', workItemId: null, view: 'memory' });
     } finally {
       useShell.setState({ go: shell.go, openVideo: shell.openVideo });
       useSpace.setState({ entries: [], ready: false, scanning: true, issues: [] });
@@ -1266,7 +1433,7 @@ describe('改已发的消息与表情回应（BOT-EX-06、BOT-EX-10）', () => {
     expect(button('编辑消息')).toBeUndefined();
   });
 
-  it('智能体的消息下 👍 👎 交 bot.react；点过的高亮且不再重复', async () => {
+  it('智能体的消息下 ✅ 👍 👎 交 bot.react；点过的高亮且不再重复', async () => {
     handlers['bot.react'] = () => ({ taskId: 't1' });
     const agent = { kind: 'agent-message', id: 'am1', createdAt: '2026-10-31T09:00:00Z', taskId: 't0', text: '要我把第 2 段也剪短吗？', streaming: false } as Extract<TimelineItem, { kind: 'agent-message' }>;
     await render(createElement(Reactions, { item: agent, conversationId: 'conv_c1' }));
@@ -1291,9 +1458,9 @@ describe('回复线程卡（BOT-EX-09）', () => {
     useTimeline.setState({ byConversationId: { conv_c1: { items: [{ kind: 'work-item-ref', id: 'card1', createdAt: '2026-10-31T09:00:00Z', taskId: null, workItemId: 'wi_run' }], offset: 0 } as never } });
     try {
       const replies: string[] = [];
-      await render(createElement(WorkItemRefCard, { workItemId: 'wi_run', channelId: 'c1', onReply: () => replies.push('card1') }));
+      await render(createElement(WorkItemRefCard, { workItemId: 'wi_run', channelId: 'c1', onReply: (id: string) => replies.push(id) }));
       await press('回复');
-      expect(replies).toEqual(['card1']);
+      expect(replies).toEqual(['wi_run']);
 
       let cancelled = false;
       await render(createElement(ReplyTarget, { workItemId: 'wi_run', onCancel: () => (cancelled = true) }));
@@ -1307,6 +1474,40 @@ describe('回复线程卡（BOT-EX-09）', () => {
     } finally {
       useWorkItems.setState({ byChannel: {} });
       useTimeline.setState({ byConversationId: {} });
+    }
+  });
+
+  it('一个视频要几种语言：几件任务合成一张进度卡，每种语言一行、各自回复，成果都列出（BOT-VE-09）', async () => {
+    const mate = (index: number, language: string, over: Partial<WorkItem>) =>
+      ({ ...task, id: `wi_${language}`, title: `发布会 · ${language}`, batch: { id: 'b1', index, language, title: '发布会' }, dependsOn: [], outputs: [], ...over }) as unknown as WorkItem;
+    const items = [
+      mate(2, 'es', { status: 'upNext', active: null }),
+      mate(0, 'en', { active: { state: 'needsReview' } as never, outputs: [1, 2].map((n) => ({ kind: 'video', projectId: 'p', videoId: `v${n}`, label: `成片 ${n}`, version: null })) as never }),
+      mate(1, 'ja', {}),
+    ];
+    useWorkItems.setState({ byChannel: { c1: { items, resolvedTail: 20, reports: [] } } });
+    try {
+      const replies: string[] = [];
+      const cards = ['wi_en', 'wi_ja', 'wi_es'].map((workItemId) =>
+        createElement(WorkItemRefCard, { key: workItemId, workItemId, channelId: 'c1', onReply: (id: string) => replies.push(id) }),
+      );
+      await render(createElement('div', null, ...cards));
+      expect(container.textContent!.match(/发布会/g)).toHaveLength(1);
+      expect(container.textContent).toContain('3 种语言，做好了 1 种');
+      const rows = [...container.querySelectorAll('[data-work-item]')];
+      expect(rows.map((r) => r.getAttribute('data-work-item'))).toEqual(['wi_en', 'wi_ja', 'wi_es']);
+      expect(rows[0]!.textContent).toContain('成片 1');
+      expect(rows[0]!.textContent).toContain('成片 2');
+      expect(rows[1]!.textContent).toContain('日语');
+      const reply = [...rows[2]!.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '回复')!;
+      await act(async () => reply.click());
+      expect(replies).toEqual(['wi_es']);
+      // 先做的那件还没做出视频时，排着的写在等哪一件。
+      useWorkItems.setState({ byChannel: { c1: { items: [items[0]!, mate(0, 'en', {})], resolvedTail: 20, reports: [] } } });
+      await render(createElement(WorkItemRefCard, { workItemId: 'wi_en', channelId: 'c1' }));
+      expect(container.querySelector('[data-work-item="wi_es"]')!.textContent).toContain('等「发布会 · en」做完');
+    } finally {
+      useWorkItems.setState({ byChannel: {} });
     }
   });
 

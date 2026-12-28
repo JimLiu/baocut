@@ -43,7 +43,7 @@ import type { ArtifactsEvent, ArtifactsSnapshot } from './artifacts.ts';
  *   每个 Driver 的后台探测完成、偏好变化时送 `agents.updated`。
  * - `legacy-import`：旧版项目的导入询问与这次启动里的导入（架构设计 §2.7，`legacy-import.ts`）；快照是等回答的询问与导入的进展，
  *   询问出现或消失时送 `prompt.updated`，导入每有进展送 `run.updated`。
- * - `artifacts`：Open Artifact 作品（docs/design/artifacts）：daemon 连上没有，智能体要给用户看的作品，作品页面（Shell）发给宿主的消息。
+ * - `artifacts`：Open Artifacts 作品（docs/design/artifacts）：daemon 连上没有，智能体要给用户看的作品，作品页面（Shell）发给宿主的消息。
  * - `channels`：Bot 模式的频道摘要（docs/design/bot-mode 技术方案 §16.2），连同 Bot 设置与通知事件。
  * - `work-items:<channelId>`：一个频道的任务、转换记录与线程报告。
  * - `conversation:<id>`：一个会话的内容（卡片投影）。

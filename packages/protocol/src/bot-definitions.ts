@@ -10,6 +10,8 @@ export const BOT_DEFINITION_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** 起手提示最多几条。 */
 export const BOT_DEFINITION_STARTERS = 3;
+/** 一条起手提示的字数上限。 */
+export const STARTER_MAX = 200;
 
 /** 开场页按它写提示：贴链接 / 拖文件 / 写一句话。 */
 export const BOT_ACCEPTS = ['url', 'media', 'text'] as const;

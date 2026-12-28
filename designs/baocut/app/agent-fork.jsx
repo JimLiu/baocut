@@ -42,6 +42,13 @@
     return {rows, item: F.restoreItem(rows), fork};
   }
 
+  /** 把整条会话收进 bot 时，任务会话开头那条分隔线：同分叉，带到最后一轮（BOT-TK-10）。 */
+  const forkMarker = (sess, d) => {
+    const end = sess.messages.length - 1;
+    const ctx = F.context(sess.messages, end, {title: sess.title, folder: d ? d.path : null});
+    return {role: 'marker', kind: 'fork', text: F.refLabel(sess.title, ctx.turns + ctx.omitted), from: sess.id, context: ctx};
+  };
+
   /** 回合页脚上的分叉按钮。 */
   function AgentForkButton({sess, turn}) {
     const R = window.RSP;
@@ -121,5 +128,5 @@
     </div>;
   }
 
-  Object.assign(window, {AgentForkButton, AgentMarker});
+  Object.assign(window, {AgentForkButton, AgentMarker, forkMarker});
 })();

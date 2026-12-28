@@ -2498,7 +2498,7 @@
          {id: 'm9', role: 'assistant', text: "### 视频速览\n\n**口播剪辑 · 实验**\n`~/Movies/口播/talk-take2.mp4` · 3:26 · 中文 · 本机文件，没有来源页面\n\n一段单人口播，讲视频工具为什么该做成本地优先：语音识别不必上云，小模型在笔记本上已经够快，素材不出本机，重跑也不用付钱。后半段有一分钟左右的操作演示，最后落在一句话：能在本机做完的就别上传。\n\n适合想知道本机转录值不值得用的人，三分多钟能听完。\n\n**出场的人**\n\n- 一位讲者：开场说「欢迎回到科浪」，应该是这档节目的主持人；文稿里没报名字，说话人先留作「说话人 1」，告诉我名字我再改\n\n**要点**\n\n- [0:26](/videos/p8?t=26) 语音识别过去默认放在云上，因为模型大、机器带不动\n- [0:41](/videos/p8?t=41) 现在笔记本跑一小时的识别，比上传加排队还快\n- [1:03](/videos/p8?t=63) 访谈、内部会议、没发布的演示，本来就不该往外传\n- [1:44](/videos/p8?t=104) 演示：拖进文件、选中文、点开始，就地得到带时间的文稿\n- [2:46](/videos/p8?t=166) 本地优先不是反对云，是把默认值调回来\n\n### 任务总结\n\n你要的是把这条口播转成文字。做完了：文稿写进了「口播剪辑 · 实验」，62 句、1 位说话人，按话题分了 3 章（开场、正文、收尾）。这次只转录，没有建字幕层；要在画面上看到字幕，告诉我一声。\n\n**要你看一下的**\n\n- [1:44](/videos/p8?t=104) 演示里念的几个界面上的词识别成了同音字，我没改；要我顺一遍文稿吗\n\n| 量出来的 | 看过的 | 要人听的 |\n| --- | --- | --- |\n| 时长 3:26 · 62 句 · 3 章 | 没取帧，没看画面 | 识别错的词要对着声音核对 |"},
        ]},
       /* 未绑定项目的会话再补 7 条：侧栏这一段首屏只露 5 条、每次再加载 5 条，少于 6 条演示不出来 */
-      /* 会话里的作品（docs/design/artifacts §4–§6）：用 `/artifacts` 点选 artifacts skill，智能体经 Open Artifact 的 `Artifact` 工具建作品，
+      /* 会话里的作品（docs/design/artifacts §4–§6）：用 `/artifacts` 点选 artifacts skill，智能体经 Open Artifacts 的 `Artifact` 工具建作品，
          daemon 报回来的作品回执（`role: 'artifact'`）在线程里画成一张作品卡，挂在那一轮的回复上。第二轮是页面上的评论回到会话后再改：
          同一份作品又来一条回执，卡片不重复，标题取最近一次的。 */
       {id: 's25', title: '把第 1 讲的讲稿做成课件', project: null, dir: 'd5', harness: 'claude', model: 'sonnet', effort: 'mid',
@@ -2507,13 +2507,13 @@
          {id: 'm1', role: 'user', text: '/artifacts 按「讲稿/第1讲.md」做一份 16:9 的课件，8 页左右，版式素一点。', ...turnDone(9, 96)},
          {id: 'm2', role: 'tool', kind: 'read', summary: '讲稿/第1讲.md', cmd: '读取 讲稿/第1讲.md · 186 行', status: 'done', took: '0.1s'},
          {id: 'm3', role: 'tool', kind: 'read', summary: 'artifacts', cmd: '读取 skill artifacts · SKILL.md', status: 'done', took: '0.1s'},
-         {id: 'm4', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'slides', title: '确定性渲染 · 第 1 讲'}, status: 'done', took: '1.2s', out: 'open-artifact://artifact/art-deck1'},
-         {id: 'm5', role: 'artifact', url: 'open-artifact://artifact/art-deck1', title: '确定性渲染 · 第 1 讲', type: 'slides', taskId: null},
+         {id: 'm4', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'slides', title: '确定性渲染 · 第 1 讲'}, status: 'done', took: '1.2s', out: 'open-artifacts://artifact/art-deck1'},
+         {id: 'm5', role: 'artifact', url: 'open-artifacts://artifact/art-deck1', title: '确定性渲染 · 第 1 讲', type: 'slides', taskId: null},
          {id: 'm6', role: 'assistant', text: '课件做好了，一共 8 页：封面、三个问题、不确定的来源、一帧的流程、验收标准、实测数据、小结和下一讲预告。\n\n点下面的卡片在右侧打开。哪里要改，直接在页面上评论，评论会回到这条会话。'},
          {id: 'm7', role: 'user', text: '第 3 页的列表太长；第 6 页的标题拆成两行。', direction: 'artifact', ...turnDone(2, 41)},
-         {id: 'm8', role: 'tool', tool: 'ArtifactComments', args: {action: 'list', url: 'open-artifact://artifact/art-deck1'}, status: 'done', took: '0.1s', out: '2 条评论'},
-         {id: 'm9', role: 'tool', tool: 'Artifact', args: {action: 'publish', url: 'open-artifact://artifact/art-deck1'}, status: 'done', took: '0.8s'},
-         {id: 'm10', role: 'artifact', url: 'open-artifact://artifact/art-deck1', title: '确定性渲染 · 第 1 讲（修订）', type: 'slides', taskId: null},
+         {id: 'm8', role: 'tool', tool: 'ArtifactComments', args: {action: 'list', url: 'open-artifacts://artifact/art-deck1'}, status: 'done', took: '0.1s', out: '2 条评论'},
+         {id: 'm9', role: 'tool', tool: 'Artifact', args: {action: 'publish', url: 'open-artifacts://artifact/art-deck1'}, status: 'done', took: '0.8s'},
+         {id: 'm10', role: 'artifact', url: 'open-artifacts://artifact/art-deck1', title: '确定性渲染 · 第 1 讲（修订）', type: 'slides', taskId: null},
          {id: 'm11', role: 'assistant', text: '改好了：第 3 页的四条压成了「浮点误差、字体回退、线程顺序、时间舍入」；第 6 页的标题拆成「同一段 206 秒」和「3 台机器各渲染一次」两行。右侧打开着的作品页面会自己刷新。'},
        ]},
       /* 一轮里做两份作品：两张卡挂在同一条回复上。发布计划在原型里第一次打开会失败（BC_DATA.artifactDemo.failOnce），演示「打不开」与「重试」。 */
@@ -2527,10 +2527,10 @@
        messages: [
          {id: 'm1', role: 'user', text: '/artifacts 给「确定性渲染」这门课做一个落地页设计稿，再把发布计划整理成一份文档。', ...turnDone(30, 120)},
          {id: 'm2', role: 'tool', kind: 'read', summary: 'artifacts', cmd: '读取 skill artifacts · SKILL.md', status: 'done', took: '0.1s'},
-         {id: 'm3', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'design', title: '确定性渲染课程 · 落地页'}, status: 'done', took: '1.6s', out: 'open-artifact://artifact/art-landing1'},
-         {id: 'm4', role: 'artifact', url: 'open-artifact://artifact/art-landing1', title: '确定性渲染课程 · 落地页', type: 'design', taskId: null},
-         {id: 'm5', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'docs', title: '确定性渲染课程 · 发布计划'}, status: 'done', took: '0.9s', out: 'open-artifact://artifact/art-plan1'},
-         {id: 'm6', role: 'artifact', url: 'open-artifact://artifact/art-plan1', title: '确定性渲染课程 · 发布计划', type: 'docs', taskId: null},
+         {id: 'm3', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'design', title: '确定性渲染课程 · 落地页'}, status: 'done', took: '1.6s', out: 'open-artifacts://artifact/art-landing1'},
+         {id: 'm4', role: 'artifact', url: 'open-artifacts://artifact/art-landing1', title: '确定性渲染课程 · 落地页', type: 'design', taskId: null},
+         {id: 'm5', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'docs', title: '确定性渲染课程 · 发布计划'}, status: 'done', took: '0.9s', out: 'open-artifacts://artifact/art-plan1'},
+         {id: 'm6', role: 'artifact', url: 'open-artifacts://artifact/art-plan1', title: '确定性渲染课程 · 发布计划', type: 'docs', taskId: null},
          {id: 'm7', role: 'assistant', text: '两份都做好了：落地页有首屏、功能介绍和手机版三块画板；发布计划分了目标、里程碑和风险。点卡片在右侧打开，评论会回到这条会话。'},
        ]},
       {id: 's7', title: '把 3 段竖屏素材拼成一条 60 秒短片', project: null, harness: 'claude', model: 'sonnet', effort: 'mid',
@@ -3588,7 +3588,12 @@
 
 ## 判断标准
 
-- 要点每条一句话，能在文稿里找到出处。`)},
+- 要点每条一句话，能在文稿里找到出处。
+
+## 播客与访谈
+
+- 做成播客精华作品：导出带时间与说话人的文稿作来源，用 podcast-digest 模板建作品。
+- 只要在对话里看、点名要 Markdown，或作品暂时不可用时，按上面的步骤写文字版。`)},
       ]},
     {id: 'blog-from-video', name: '写成博客文章', source: 'builtin', author: 'BaoCut', category: '文稿', enabled: true, updated: '2026-10-09',
       summary: '把文稿改写成一篇能单独读的文章，视角按视频来源定。',
@@ -3654,20 +3659,21 @@
 - 一般：术语与术语表不一致、漏掉修饰成分
 - 轻微：标点、大小写、空格`},
       ]},
-    /* 作品（docs/design/artifacts §6）：Open Artifact 的 skill，Runtime 写进 skill 集成目录，id 是 `artifacts`。
+    /* 作品（docs/design/artifacts §6）：Open Artifacts 的 skill，Runtime 写进 skill 集成目录，id 是 `artifacts`。
        输入框的 `/artifacts` 命令会给消息点选它；内容以 daemon 渲染的为准，这里只是原型的示意。 */
-    {id: 'artifacts', name: '作品', source: 'builtin', author: 'Open Artifact', category: '作品', enabled: true, updated: '2026-11-20',
+    {id: 'artifacts', name: '作品', source: 'builtin', author: 'Open Artifacts', category: '作品', enabled: true, updated: '2026-11-20',
       summary: '做幻灯片、文档、设计稿、表格等可以评论与协作的作品，在标签页里打开。',
-      description: '用 Open Artifact 做给人看、可以评论与协作的成品：幻灯片、文档、设计稿、设计系统、表格、白板、数据看板。',
+      description: '用 Open Artifacts 做给人看、可以评论与协作的成品：幻灯片、文档、设计稿、设计系统、表格、白板、数据看板、网页。',
       examples: ['/artifacts 按「讲稿/第1讲.md」做一份 16:9 的课件', '/artifacts 给这门课做一个落地页设计稿'],
       files: [
-        {path: 'SKILL.md', body: skillDoc('artifacts', '用 Open Artifact 做给人看、可以评论与协作的成品：幻灯片、文档、设计稿、设计系统、表格、白板、数据看板。', `
+        {path: 'SKILL.md', body: skillDoc('artifacts', '用 Open Artifacts 做给人看、可以评论与协作的成品：幻灯片、文档、设计稿、设计系统、表格、白板、数据看板、网页。', `
 # 作品
 
 ## 什么时候用
 
-- 用户要一份能看、能评论、能接着改的成品：幻灯片、文档、设计稿、设计系统、表格、白板、数据看板。
-- 视频、字幕与音频不用它，那是 BaoCut 自己的工具。
+- 用户要一份能看、能评论、能接着改的成品：幻灯片、文档、设计稿、设计系统、表格、白板、数据看板、网页。
+- 视频、动画、字幕与音频不用它，那是 BaoCut 自己的工具。
+- 播客、访谈的精华与文稿用 podcast-digest 模板，以 BaoCut 的转写为来源。
 
 ## 怎么做
 

@@ -15,6 +15,7 @@ export const tr: ArtifactsMessages = {
     sheets: 'Tablo',
     data: 'Veri',
     whiteboard: 'Beyaz tahta',
+    page: 'Web sayfası',
     motion: 'Animasyon',
   },
 };

@@ -37,7 +37,7 @@ BaoCut 是以**可编辑视频**为中心的剪辑工具：素材在时间线上
 | 切短视频、挑几段发 | 从长视频找出值得单独发的话题，每个话题建成一支可编辑的子视频 | [editing](references/catalog/editing.md) | {{skill:shorts-segments}} |
 | 剪 vlog、旅拍、活动或生活记录，把一堆原始片段（一个文件夹的素材）剪成一条片子 | 全部导入、按拍摄顺序摆上时间线；每段转写、取帧、写素材日志，本人说的话做主线，没人说话的好画面做 B-roll，按剪辑表剪到目标时长；原文件不动 | [editing](references/catalog/editing.md)、[media](references/catalog/media.md) | {{skill:vlog-from-clips}} |
 | 分章、加时间轴目录 | 写进视频的章节 | [editing](references/catalog/editing.md) | {{skill:video-chapters}} |
-| 总结、提炼要点 | 读带时间的文稿，写总结与可跳转的要点 | [subtitles](references/catalog/subtitles.md) | {{skill:video-summary}} |
+| 总结、提炼要点 | 读带时间的文稿，写总结与可跳转的要点；播客、访谈有作品工具时做成播客精华作品 | [subtitles](references/catalog/subtitles.md) | {{skill:video-summary}} |
 | 写成博客、公众号文章 | 读文稿写成完整文章 | [subtitles](references/catalog/subtitles.md) | {{skill:video-blog}} |
 | 我哪一期讲过、这些视频里谁说过 | 按意思跨视频检索，只凭原话回答，每条注明视频与时间 | [system](references/catalog/system.md) | {{skill:cross-video-qa}} |
 | 有哪些……的视频、播客，哪个视频讲了……，找一下…… | 先在用户的视频库里找，列出库里有的；库里没有、不够或用户要库外的才上网搜，网上的另列 | [system](references/catalog/system.md) | {{skill:cross-video-qa}} |
@@ -69,7 +69,7 @@ BaoCut 是以**可编辑视频**为中心的剪辑工具：素材在时间线上
 | 做角色演出来的动画片：人物在插画场景里走路、指向、拿东西、做反应，文字写在牌子上 | 稿子与镜头表先给用户看；成套生成场景与角色，抠成可动的部件，绑上骨骼按旁白的字演出来；风格与讲法每期自己定 | [media](references/catalog/media.md)、[voice](references/catalog/voice.md) | {{skill:character-animation}}、{{skill:video-production}} |
 | 要一个会说话的卡通虚拟主播：角色跟着旁白对口型、眨眼、点头，常驻画面角落讲解或在场景里出镜 | 用户没有自己的角色时，从 BaoCut 自带的原创主播里按片子推荐两三个，缩略图给用户挑；要自己的形象才生成正面像、改图打成角色包。按配音与逐字时间算动作轨，放上时间线是一个角色贴纸，审片后导出；真人照片与实拍视频不做对口型 | [media](references/catalog/media.md)、[voice](references/catalog/voice.md) | {{skill:virtual-host}}、{{skill:video-production}} |
 <!-- surface: agent -->
-| 做幻灯片、文档、设计稿、表格、看板这类可以评论与协作的成品，或按作品上的评论改 | 用户以 `/artifacts` 起头或明说要这类成品时，交给 Open Artifact 做成作品，在功能区的标签里打开，评论会唤醒会话 | [media](references/catalog/media.md) | `artifacts`（由作品服务提供） |
+| 做幻灯片、文档、设计稿、表格、看板这类可以评论与协作的成品，或按作品上的评论改 | 用户以 `/artifacts` 起头或明说要这类成品时，交给 Open Artifacts 做成作品，在功能区的标签里打开，评论会唤醒会话；动画、视频与 GIF 不做成作品，用 BaoCut 自己的做法 | [media](references/catalog/media.md) | `artifacts`（由作品服务提供） |
 <!-- /surface -->
 
 ### 三条底线

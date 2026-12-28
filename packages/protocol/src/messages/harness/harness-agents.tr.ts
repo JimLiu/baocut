@@ -11,6 +11,8 @@ listSeparator: ', ', noDriver: (p) => `${p.id} kimliğiyle kayıtlı ajan yok`, 
   questionSingleChoice: (p) => `"${p.question}" için yalnızca bir yanıt seçilebilir`,
   questionUnknownOption: (p) => `"${p.option}", "${p.question}" sorusunun seçeneği değil`,
   forkTurnRunning: 'Bu tur henüz bitmedi. Bittikten sonra dal oluşturun.',
+  carryRunning: 'Bu oturum hâlâ çalışıyor. Bitince bir bota ekleyin.',
+  carryEmpty: 'Bu oturumda henüz bir bota eklenecek mesaj yok.',
   importUnsupported: (p) => `${p.name} oturumları içe aktarılamaz`,
   importFolderMissing: (p) => `Oturumun klasörü artık yok (${p.path}). Oturum özgün klasöründe sürdürülmelidir.`,
 };

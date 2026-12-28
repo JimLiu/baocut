@@ -130,6 +130,8 @@ export interface Channel {
   maxAccessMode: AgentMode | null;
   /** 从哪个内置 bot 来的：本体与复制出来的都记。 */
   templateId: string | null;
+  /** 开场页的起手提示（BOT-SG-04）：起草它的智能体写的，或从内置 bot 带来的。没有时不显示。 */
+  starters?: string[];
   pinned: boolean;
   archived: boolean;
   archivedAt: string | null;
@@ -325,17 +327,22 @@ export interface WorkItem {
   resources: ResourceRef[];
   outputs: ArtifactRef[];
   dependsOn: Id[];
+  /** 多语言批量里的一件（BOT-VE-09）：批号、批里的次序、这一件的语言与这批共同的标题。单独的任务缺省。 */
+  batch?: { id: Id; index: number; language: string; title: string };
   overrides: WorkItemOverrides | null;
   /** 任务会话下一回合之前按 bot 现在的任务设置重新取智能体（清掉了单独的选择，或因智能体用不了停下）；取过就去掉。 */
   refollowAgent?: true;
   /** 任务第一次动某部视频前的版本，整体撤销用（BOT-EX-19）。 */
   baseVersions: { projectId: Id; videoId: Id; version: number }[];
   lastProgressAt: string | null;
+  /** 定时巡检上一次让线程看来源变化的时刻（BOT-EX-08）：之后再变才再看。 */
+  patrolledAt?: string;
   budgetWarnedAt: string | null;
   /** 线程写过的频道目录内文件（相对路径），删除任务记录用（BOT-EX-20）。 */
   files: string[];
   suggestion: SuggestionMeta | null;
-  source: { kind: WorkItemSourceKind; messageId: Id | null; scheduleId: Id | null; runId: Id | null };
+  /** `conversationId` 只在 `import` 上有：任务是从这条普通会话收进来的（BOT-TK-10）。 */
+  source: { kind: WorkItemSourceKind; messageId: Id | null; scheduleId: Id | null; runId: Id | null; conversationId?: Id };
   threadId: Id | null;
   /** 开过几次线程（简报的幂等键）。 */
   threadStarts: number;
@@ -366,7 +373,7 @@ export interface ThreadReport {
   userTodos: string[];
   followUps: string[];
   waitingFor: { jobIds: Id[]; workItemIds: Id[]; note: string | null } | null;
-  /** 报告里按哪几条规则做的（记忆里规则的编号，BOT-EX-11）。 */
+  /** 这一次照着哪几条记忆规则做的：规则的原文，截短（BOT-EX-11）。 */
   appliedRules: string[];
   /** 线程没有写、由 Runtime 兜底写的。 */
   fallback: boolean;
@@ -388,6 +395,34 @@ export interface WorkItemTransition {
   /** 关任务时核验过的证据、替用户关时用户的那条消息。 */
   evidence?: Evidence[];
   citedMessageId?: Id;
+}
+
+/** 一次「建议任务」的运行记录：何时、为何跑、写出几条、留下几条；没跑成的写原因。 */
+export interface BotMakeRun {
+  id: Id;
+  trigger: SuggestionTrigger;
+  at: string;
+  candidates: number;
+  shown: number;
+  /** 自动触发被挡下的原因：'budget'、'global-cap'、'channel-cap'。 */
+  reason?: string;
+  error?: string;
+}
+
+/** 一次换上下文：主会话（`workItemId` 为 null）或任务会话换了新的智能体会话。 */
+export interface BotHandoff {
+  conversationId: Id;
+  workItemId: Id | null;
+  generation: number;
+  at: string;
+  text: string;
+}
+
+/** 诊断页「Bot」一节要的、别处拿不到的记录（BOT-NF-09）；任务的状态流转与报告走 `workItems.get`。新的在前。 */
+export interface BotTrace {
+  conversationId: Id;
+  handoffs: BotHandoff[];
+  makeRuns: BotMakeRun[];
 }
 
 /** 状态机的事件（技术方案 §9.1）。 */
@@ -472,7 +507,7 @@ export interface RelayBody {
 
 export type ProposalBody =
   /** 新 bot 的草稿；`templateId` 是起草时作底的内置 bot。 */
-  | { type: 'channel'; name: string; purpose: string; icon: ChannelIcon | null; color: ChannelColor | null; templateId: string | null }
+  | { type: 'channel'; name: string; purpose: string; icon: ChannelIcon | null; color: ChannelColor | null; templateId: string | null; starters?: string[] }
   /** 提议用现成的内置 bot：接受就是启用（或恢复、打开）它。 */
   | { type: 'definition'; definitionId: string }
   | { type: 'schedule'; name: string; cadence: ScheduleCadence; template: WorkItemTemplate; accessMode: AgentMode | null }
@@ -533,6 +568,8 @@ export interface BotSettings {
   makeAutoTrigger: boolean;
   /** 补充提示（技术方案 §12.1 的 `system` 来源）：智能体没给提示时，Runtime 在「要我……吗」下面补「好」「不」。 */
   supplementHints: boolean;
+  /** 每日汇总（需求 BOT-MK-08）：早上过了免打扰时段，在默认 bot 的主会话里写一条，不调模型。默认关。 */
+  dailyDigest: boolean;
 }
 
 export const DEFAULT_BOT_SETTINGS: BotSettings = {
@@ -546,6 +583,7 @@ export const DEFAULT_BOT_SETTINGS: BotSettings = {
   automationPaused: false,
   makeAutoTrigger: false,
   supplementHints: true,
+  dailyDigest: false,
 };
 
 export type BotNotificationReason = 'needs-review' | 'needs-input' | 'reminder' | 'unattended-approval' | 'stalled';
@@ -657,6 +695,11 @@ export function parseWorkItemsTopic(topic: string): Id | null {
   return topic.startsWith('work-items:') ? topic.slice('work-items:'.length) : null;
 }
 
+/** 对话里一件任务占位（`work-item-ref`）的条目 id：一件任务在一个对话里只有一条。 */
+export function workItemRefId(workItemId: Id): Id {
+  return `ref_${workItemId}`;
+}
+
 // ---- 限制 ----
 
 export const BOT_LIMITS = {
@@ -684,6 +727,8 @@ export const BOT_LIMITS = {
   brief: 8000,
   note: 4000,
   citedMessages: 8,
+  /** 一批最多几种语言。 */
+  batchLanguages: 12,
   citedText: 4000,
   chips: 4,
   chipLabel: 12,
@@ -706,4 +751,18 @@ export const BOT_LIMITS = {
 /** 进行中的子状态里哪些算「等你」。 */
 export function needsUser(item: Pick<WorkItem, 'status' | 'active' | 'owner'>): boolean {
   return item.status === 'active' && (item.active?.state === 'needsReview' || item.active?.state === 'needsInput');
+}
+
+/**
+ * 一个问题选项怎么送达：Runtime 自己问的（卡住时「继续还是停止」、要你在场才能跑）没有提问卡，第一个选项是继续（`unblocked`），
+ * 第二个是停止（`workItems.stop`）；提问卡推出的按卡作答；线程报告里的问题把选项原话发给线程。
+ */
+export function questionAnswerRoute(question: Pick<WorkItemQuestion, 'askedBy' | 'approvalId' | 'options'>, index: number): 'continue' | 'stop' | 'card' | 'message' {
+  if (question.askedBy === 'system' && !question.approvalId) return index === 0 ? 'continue' : 'stop';
+  return question.approvalId ? 'card' : 'message';
+}
+
+/** 任务等的是一次授权审批（不是提问）：Runtime 提的、指向一张审批卡、没有选项。 */
+export function isApprovalQuestion(question: WorkItemQuestion): question is WorkItemQuestion & { approvalId: Id } {
+  return question.askedBy === 'system' && !!question.approvalId && !question.options.length;
 }

@@ -1,10 +1,12 @@
+import { useEffect, useId } from 'react';
 import { create } from 'zustand';
 import { applyWorkItemsEvent, type BaoCutClient } from '@baocut/client';
 import type { Id, ThreadReport, WorkItem, WorkItemsEvent, WorkItemsSnapshot } from '@baocut/protocol';
+import { useRuntime } from '../runtime/context.tsx';
 
 /**
  * 频道任务的镜像（docs/design/bot-mode 技术方案 §16.2、§17.2）：按频道存 `work-items:<id>` 主题的快照，懒订阅——
- * 只订阅当前打开的频道（Make 看全部频道时是所有没归档的，`model/bot.ts` 的 `wantedWorkItemChannels`），由 Bot 页调 `syncWorkItemSubscriptions`。
+ * 只订阅界面上正在看的：打开的 bot、Home 侧栏里展开的 bot、总览页的所有 bot，各自用 `useWorkItemChannels` 登记，这里取并集。
  * 转换记录不进快照：任务详情按需经 `workItems.get` 取，`transitions` 只记每条任务收到过几次转换事件，详情据此重取。
  */
 export interface WorkItemsStore {
@@ -84,12 +86,17 @@ export function useTransitionTick(id: Id | null): number {
 // ---- 订阅 ----
 
 const subscriptions = new Map<Id, () => void>();
+/** 哪处界面要看哪些频道。同一个频道可以有几处同时在看，最后一处不看了才退订。 */
+const wanted = new Map<string, readonly Id[]>();
 
 /**
- * 让订阅的频道正好是 `wanted`：多的退订并丢掉镜像（不再收事件，留着会过时），少的订上。传空数组即全部退订。
+ * 登记 `source` 这处界面要看的频道（传空数组即不看了），再让订阅正好等于各处的并集：
+ * 多的退订并丢掉镜像（不再收事件，留着会过时），少的订上。
  */
-export function syncWorkItemSubscriptions(client: Pick<BaoCutClient, 'subscribeWorkItems'>, wanted: readonly Id[]): void {
-  const keep = new Set(wanted);
+export function wantWorkItems(client: Pick<BaoCutClient, 'subscribeWorkItems'>, source: string, channelIds: readonly Id[]): void {
+  if (channelIds.length) wanted.set(source, channelIds);
+  else wanted.delete(source);
+  const keep = new Set([...wanted.values()].flat());
   for (const [channelId, unsubscribe] of subscriptions) {
     if (keep.has(channelId)) continue;
     unsubscribe();
@@ -106,6 +113,15 @@ export function syncWorkItemSubscriptions(client: Pick<BaoCutClient, 'subscribeW
       }),
     );
   }
+}
+
+/** 这个组件显示着的时候订阅这些频道的任务；换了频道就跟着换，卸载时不再要。 */
+export function useWorkItemChannels(channelIds: readonly Id[]): void {
+  const { client } = useRuntime();
+  const source = useId();
+  const key = [...new Set(channelIds)].sort().join(' ');
+  useEffect(() => wantWorkItems(client, source, key ? key.split(' ') : []), [client, source, key]);
+  useEffect(() => () => wantWorkItems(client, source, []), [client, source]);
 }
 
 /** 现在订着的频道（测试与诊断用）。 */

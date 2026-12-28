@@ -15,6 +15,7 @@ export const ko: ArtifactsMessages = {
     sheets: '시트',
     data: '데이터',
     whiteboard: '화이트보드',
+    page: '웹 페이지',
     motion: '애니메이션',
   },
 };

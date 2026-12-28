@@ -60,7 +60,7 @@ export type ToolInfo = Omit<ToolDefinition, 'name' | 'inputSchema'>;
 export interface ToolSet {
   readonly schemas: Readonly<Record<string, z.ZodType>>;
   /**
-   * 给智能体看的 JSON Schema，按工具名覆盖 `schemas` 推出来的。只给自带 schema 的外部工具用（Open Artifact 的三个工具，
+   * 给智能体看的 JSON Schema，按工具名覆盖 `schemas` 推出来的。只给自带 schema 的外部工具用（Open Artifacts 的三个工具，
    * docs/design/artifacts §3）：它们的 `schemas` 只查是个对象，细的检查在对方那里。
    */
   readonly inputSchemas?: Readonly<Record<string, Record<string, unknown>>>;

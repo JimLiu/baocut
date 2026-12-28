@@ -203,6 +203,7 @@ describe('CodexDriver（假 codex）', () => {
       effort: null,
       resume: null,
       developerInstructions: 'make one image',
+      disabledPlugins: ['open-artifacts@open-artifacts'],
       confinement: 'cwd-write-only',
     });
     const [start] = fake.requests('thread/start');
@@ -257,6 +258,22 @@ describe('CodexDriver（假 codex）', () => {
     // 工具调用可能在等用户批准：不用 Codex 默认的 60 秒上限。
     expect(config.mcp_servers).toMatchObject({ baocut: { default_tools_approval_mode: 'approve', tool_timeout_sec: CODEX_TOOL_TIMEOUT_SEC } });
     expect(CODEX_TOOL_TIMEOUT_SEC).toBe(86400);
+    await session.close();
+  });
+
+  it('只在这个会话里关掉与 BaoCut 的工具重复的插件：按键覆盖 config，不改用户的 config.toml', async () => {
+    const session = await driver.createSession({
+      cwd: dir,
+      accessMode: 'ask',
+      model: null,
+      effort: null,
+      resume: null,
+      mcpServers: { baocut: { url: 'http://127.0.0.1:1/mcp', headers: {} } },
+      disabledPlugins: ['open-artifacts@open-artifacts'],
+    });
+    const config = fake.requests('thread/start')[0]!.params.config as Record<string, unknown>;
+    expect(config.plugins).toEqual({ 'open-artifacts@open-artifacts': { enabled: false } });
+    expect(Object.keys(config)).toEqual(['mcp_servers', 'plugins']);
     await session.close();
   });
 

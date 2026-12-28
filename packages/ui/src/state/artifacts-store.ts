@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import type { ArtifactOpenResult, ArtifactsEvent, ArtifactsSnapshot, Id } from '@baocut/protocol';
+import { artifactKey, type ArtifactOpenResult, type ArtifactsEvent, type ArtifactsSnapshot, type Id } from '@baocut/protocol';
 
 /**
- * `artifacts` 主题（docs/design/artifacts §5）的界面一侧：Open Artifact 的 daemon 连上没有、智能体要给用户看的作品，
+ * `artifacts` 主题（docs/design/artifacts §5）的界面一侧：Open Artifacts 的 daemon 连上没有、智能体要给用户看的作品，
  * 以及作品页面（Shell）经 Runtime 转来的消息。`RuntimeSession.start()` 只订阅一次（同一主题再订会顶掉前一次），
  * 作品标签按视图票据登记自己要的 Shell 消息。
  */
@@ -39,18 +39,19 @@ export function onArtifactShow(listener: ShowListener): () => void {
 
 /**
  * 已经由 Runtime 打开、带着视图票据的页面：作品标签先用它，不再调一次 `artifacts.open`（票据只认一次）。
- * 按作品链接存，取走就删。
+ * 按作品 id 存，取走就删。
  */
 const preopened = new Map<string, ArtifactOpenResult>();
 
 export function takePreopened(url: string): ArtifactOpenResult | null {
-  const open = preopened.get(url) ?? null;
-  preopened.delete(url);
+  const key = artifactKey(url);
+  const open = preopened.get(key) ?? null;
+  preopened.delete(key);
   return open;
 }
 
 export function rememberPreopened(open: ArtifactOpenResult): void {
-  preopened.set(open.url, open);
+  preopened.set(artifactKey(open.url), open);
 }
 
 /** 交给 `client.subscribe('artifacts', artifactsFeed)`。 */

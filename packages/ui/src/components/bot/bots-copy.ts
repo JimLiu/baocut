@@ -170,6 +170,14 @@ const en = {
     home: (name: string) => `Conversation with “${name}”, always first`,
     emptySide: 'Open a task on the left and it shows up here.',
   },
+  /** 总览页（docs/design/bots §7.2）；各组的名字另用行尾标记与任务状态的字。 */
+  overview: {
+    title: 'Tasks from all bots',
+    lead: 'What every bot is working on, and what it just finished.',
+    done: 'Recently finished',
+    empty: 'No tasks yet. Tell any bot what you need, and its progress and results show up here.',
+    moreOutputs: (n: number) => `${n} more`,
+  },
   dialog: {
     renameTitle: 'Rename bot',
     name: 'Name',
@@ -339,6 +347,17 @@ const en = {
     earlierSteps: (count: number) => `${count} earlier ${count === 1 ? 'step' : 'steps'}`,
     stopped: 'Stopped',
     pickBelow: 'You can pick another agent for just this task in the box below',
+    sameAsBot: 'Same as the bot',
+    budget: 'Spending cap',
+    budgetHint: 'Paid model calls for this task stop at this amount, and it checks with you at 80%. Leave empty for no cap.',
+    budgetInvalid: 'Enter an amount above 0',
+    waitsFor: (title: string) => `Waiting for “${title}”`,
+    asYouAsked: (rule: string) => `As you asked: ${rule}`,
+    repeats: (cadence: string) => `Repeats: ${cadence}`,
+    pauseRepeats: 'Pause the schedule',
+    resumeRepeats: 'Resume the schedule',
+    /** 浏览器里录不了这台电脑的屏幕：等录屏的任务只说去哪里录。 */
+    recordOnDesktop: 'Record it in the BaoCut desktop app',
     replyTo: (title: string) => `Reply to “${title}”`,
     stopReplying: 'Stop replying to this task',
     passedOn: 'Passed on to this task',

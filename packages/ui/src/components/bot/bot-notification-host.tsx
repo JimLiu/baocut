@@ -19,7 +19,7 @@ export function BotNotificationHost() {
     if (event.muted || !document.hasFocus()) return;
     const route = useShell.getState().route;
     const viewing =
-      route.tab === 'bot' && route.view !== 'add' && !route.definitionId && (route.channelId ?? MAIN_CHANNEL_ID) === event.channelId;
+      route.tab === 'bot' && route.view !== 'add' && route.view !== 'all' && !route.definitionId && (route.channelId ?? MAIN_CHANNEL_ID) === event.channelId;
     if (viewing) return;
     const channel = channelById(event.channelId);
     const text = C.notify.toast(channel?.name ?? C.notify.reason[event.reason], event.headline || C.notify.reason[event.reason]);

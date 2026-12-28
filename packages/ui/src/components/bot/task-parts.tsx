@@ -1,13 +1,17 @@
-import type { BotReadiness, WorkItem } from '@baocut/protocol';
-import { Button, ProgressCircle } from '@react-spectrum/s2';
+import type { BotReadiness, Id, WorkItem } from '@baocut/protocol';
+import { ActionButton, Button, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import Checkmark from '@react-spectrum/s2/icons/Checkmark';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { describeCadence, resumable, scheduleStatus } from '../../model/agent-schedule.ts';
 import { stopActions, substitutedParts, taskSteps } from '../../model/bots.ts';
 import { useConversationMeta } from '../../state/directory-store.ts';
 import { useChannel } from '../../state/channels-store.ts';
+import { useTasks } from '../../state/tasks-store.ts';
+import { useNow } from '../use-now.ts';
+import { useRuntime } from '../../runtime/context.tsx';
 import { RecordingCard } from '../recording/recording-card.tsx';
 import { describeParts, useBotAgentEnv } from './bot-agents.ts';
-import { transitionWorkItem, useBotCall } from './bot-actions.ts';
+import { errorText, transitionWorkItem, useBotCall } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { openBotSettings } from './bot-editor.tsx';
 import { useFixNeed } from './bot-needs.tsx';
@@ -31,6 +35,7 @@ const dot = style({ size: 8, boxSizing: 'border-box', borderWidth: 1, borderStyl
 const result = style({ marginStart: 8, color: 'gray-600', fontWeight: 'normal' });
 const buttons = style({ display: 'flex', flexWrap: 'wrap', gap: 8 });
 const note = style({ font: 'ui-sm', color: 'gray-700' });
+const scheduleRow = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 });
 const doneIcon = iconStyle({ size: 'XS', color: 'positive' });
 
 /** 步骤：做完的打勾并写结果，正在做的转圈，没做的空心点。做完的只留最近 `last` 条，更早的收成一行。 */
@@ -94,10 +99,17 @@ export function TaskFix({ item }: { item: WorkItem }) {
   );
 }
 
-/** 等用户录屏时的录制卡（§10.4）：与普通会话里的是同一张。录完、丢弃后问题没了，卡也跟着没了。 */
+const recordHint = style({ margin: 0, font: 'ui-sm', color: 'gray-700' });
+
+/**
+ * 等用户录屏时的录制卡（§10.4）：与普通会话里的是同一张。录完、丢弃后问题没了，卡也跟着没了。
+ * 浏览器录不了这台电脑的屏幕，也看不到录制的状态：只说去桌面应用里录。
+ */
 export function TaskRecording({ item }: { item: WorkItem }) {
+  const { host } = useRuntime();
   const recordingId = item.question?.recordingId;
   if (!recordingId || !item.threadId) return null;
+  if (host.platform === 'web') return <p className={recordHint}>{B.task.recordOnDesktop}</p>;
   return <RecordingCard recordingId={recordingId} conversationId={item.threadId} />;
 }
 
@@ -108,4 +120,29 @@ export function TaskModelNote({ item }: { item: WorkItem }) {
   const thread = useConversationMeta(item.threadId);
   const parts = env && channel ? substitutedParts(item, thread, channel.agents?.threads, env) : null;
   return parts ? <span className={note}>{B.task.substituted(describeParts(env!, parts))}</span> : null;
+}
+
+/** 暂停或恢复一条周期任务；不成时提示原因。 */
+export const pauseSchedule = (runtime: ReturnType<typeof useRuntime>, scheduleId: Id, paused: boolean): Promise<unknown> =>
+  runtime.updateSchedule({ scheduleId, paused }).catch((error: unknown) => ToastQueue.negative(C.common.failed(errorText(error)), { timeout: 5000 }));
+
+/** 定时建的任务：多久重复一次、下一次什么时候，就地暂停或恢复那条定时（docs/design/bots §16 迁移）。 */
+export function TaskSchedule({ item }: { item: WorkItem }) {
+  const runtime = useRuntime();
+  const now = useNow(60_000);
+  const id = item.source.kind === 'schedule' ? item.source.scheduleId : undefined;
+  const schedule = useTasks((s) => (id ? s.schedules.find((x) => x.id === id) : undefined));
+  if (!schedule) return null;
+  const active = schedule.status === 'active';
+  const canResume = resumable(schedule, undefined, true);
+  return (
+    <div className={scheduleRow}>
+      <span className={note}>{`${B.task.repeats(describeCadence(schedule.cadence))} · ${scheduleStatus(schedule, now).label}`}</span>
+      {active || canResume ? (
+        <ActionButton size="S" onPress={() => void pauseSchedule(runtime, schedule.id, active)}>
+          {active ? B.task.pauseRepeats : B.task.resumeRepeats}
+        </ActionButton>
+      ) : null}
+    </div>
+  );
 }

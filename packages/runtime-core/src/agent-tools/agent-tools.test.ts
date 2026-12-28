@@ -101,6 +101,8 @@ describe.skipIf(!engine || !ffmpeg)('智能体工具（真实引擎）', () => {
     const server = session.options.mcpServers?.baocut;
     expect(server?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
     expect(session.options.developerInstructions).toContain('videos_inspect');
+    // 用户给自己的智能体装的 Open Artifacts 插件与 BaoCut 的作品工具重复，这个会话里关掉（docs/design/artifacts §3）。
+    expect(session.options.disabledPlugins).toContain('open-artifacts@open-artifacts');
 
     const init = await mcp(session, 'initialize', {
       protocolVersion: '2025-06-18',

@@ -15,6 +15,7 @@ export const ja: ArtifactsMessages = {
     sheets: 'シート',
     data: 'データ',
     whiteboard: 'ホワイトボード',
+    page: 'Webページ',
     motion: 'アニメーション',
   },
 };

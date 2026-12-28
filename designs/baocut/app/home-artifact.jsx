@@ -1,4 +1,4 @@
-/* 作品标签（docs/design/artifacts §5）：功能区里打开一份 Open Artifact 作品。
+/* 作品标签（docs/design/artifacts §5）：功能区里打开一份 Open Artifacts 作品。
    正式版标签里是一个 iframe，载入 Shell 页面带一次性视图票据的地址；原型没有 daemon，用一张按作品类型画的示意页代替那个 iframe，
    只演示宿主这一侧：正在打开、打不开 + 重试、页面经宿主桥要求的「打开会话」「新会话」，以及跟随明暗主题（示意页只用 token）。
    标签的名字与图标来自会话里的作品回执（BC_HOME_ARTIFACTS.find），见 home-workspace.jsx。
@@ -8,7 +8,7 @@
   const ART = window.BC_HOME_ARTIFACTS;
   const failedOnce = new Set();
 
-  /* 示意页内容：只为让几种类型看得出区别，不是 Open Artifact 的编辑器 */
+  /* 示意页内容：只为让几种类型看得出区别，不是 Open Artifacts 的编辑器 */
   function ArtifactMock({info}) {
     const title = ART.tabTitle(info);
     if (info.type === 'slides') return <div className="hart__slide">
@@ -60,7 +60,7 @@
     if (state !== 'open') return <div className="hart">
       <div className="home-browser__start" role="alert"><R.Icons.AlertTriangle />
         <h2>{state === 'failed' ? ART.COPY.openFailed : ART.COPY.unavailable}</h2>
-        <p>{state === 'failed' ? 'Open Artifact 没有回应，可能还在启动或换了端口。' : '这条会话里找不到这份作品。'}</p>
+        <p>{state === 'failed' ? 'Open Artifacts 没有回应，可能还在启动或换了端口。' : '这条会话里找不到这份作品。'}</p>
         <R.Button variant="secondary" onPress={() => setAttempt(n => n + 1)}>{ART.COPY.retry}</R.Button>
       </div>
     </div>;
@@ -80,7 +80,7 @@
         </header>
         <div className="hart__body bc-scroll"><ArtifactMock info={info} /></div>
       </div>
-      <footer className="home-resource__path">演示：正式版这里是 Open Artifact 的作品页面（iframe），页面上的评论直接回到这条会话。{info.url}</footer>
+      <footer className="home-resource__path">演示：正式版这里是 Open Artifacts 的作品页面（iframe），页面上的评论直接回到这条会话。{info.url}</footer>
     </div>;
   }
 

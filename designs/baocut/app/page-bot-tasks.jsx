@@ -5,19 +5,28 @@
   const {useState} = React;
   const B = window.BC_BOT;
 
+  /** 一行里的任务标题：同一批的几件只有结尾的语言名不同，地方不够时截前半，语言名一直看得到。 */
+  function BotTaskTitle({item}) {
+    const {head, tail} = B.splitBatchTitle(item);
+    return tail ? <span className="bot-title"><span className="bot-title__head">{head}</span><span className="bot-title__tail">{tail}</span></span> : head;
+  }
+
   /** 任务面板里的一行：状态图标、标题（解决了划掉）、下一步或截止日；行尾「⋯」是快捷操作（需求 §11.5）。 */
   function BotTaskRow({item, selected, onOpen}) {
     const R = window.RSP;
+    const {items} = window.useBot();
     const status = B.statusOf(item);
-    const sub = item.status === 'scheduled' && item.startAt ? `${new Date(item.startAt).toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric', weekday: 'short'})} 开始`
-      : B.nextLine(item) || (item.dueOn ? `${item.dueOn.slice(5).replace('-', '/')} 截止` : null);
+    const day = item.startAt ? new Date(item.startAt).toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric', weekday: 'short'}) : null;
+    const sub = item.recurring ? [item.every, item.paused ? '已暂停' : day && `下次 ${day}`].filter(Boolean).join(' · ')
+      : item.status === 'scheduled' && day ? `${day} 开始`
+      : B.nextLine(item, items) || (item.dueOn ? `${item.dueOn.slice(5).replace('-', '/')} 截止` : null);
     const actions = B.quickActions(item);
     return <li className={cx('bot-row', selected && 'is-selected')}>
       <button type="button" className="bot-row__main" aria-current={selected || undefined} onClick={onOpen}
         aria-label={sub ? `${item.title}，${status.label}，${sub}` : `${item.title}，${status.label}`}>
         <window.BotStatusIcon statusKey={status.key} chip />
         <span className="bot-row__text">
-          <span className={cx('bot-row__title', status.strike && 'is-struck')}>{item.title}</span>
+          <span className={cx('bot-row__title', status.strike && 'is-struck')}><BotTaskTitle item={item} /></span>
           {sub ? <span className="bot-row__sub">{sub}</span> : null}
         </span>
       </button>
@@ -145,7 +154,7 @@
     </section>;
   }
 
-  const MENU_LABEL = {...B.QUICK_LABEL, edit: '编辑任务…', redirect: '改变方向…', revertAll: '撤销这个任务的改动…', deleteRecord: '删除记录…'};
+  const MENU_LABEL = {...B.QUICK_LABEL, edit: '编辑任务…', redirect: '改变方向…', move: '移到另一个 bot…', revertAll: '撤销这个任务的改动…', deleteRecord: '删除记录…'};
 
   function BotBlock({label, children}) {
     return <section className="bot-detail__block" aria-label={label}><h3 className="bot-detail__block-title">{label}</h3>{children}</section>;
@@ -170,10 +179,13 @@
     const item = bot.items.find(i => i.id === id);
     if (!item) return <div className="bot-missing"><span>这个任务已经不在了。</span></div>;
     const status = B.statusOf(item);
-    const actions = ['edit', ...B.quickActions(item), ...(item.owner === 'agent' && item.status === 'active' ? ['redirect'] : []), 'revertAll', 'deleteRecord'];
-    const line = B.nextLine(item);
+    const movable = !(item.active && ['working', 'needsInput'].includes(item.active.state));
+    const actions = ['edit', ...B.quickActions(item), ...(item.owner === 'agent' && item.status === 'active' ? ['redirect'] : []), ...(movable ? ['move'] : []), 'revertAll', 'deleteRecord'];
+    const line = B.nextLine(item, bot.items);
     const subline = [status.label, line, item.updates.length ? `${item.updates.length} 条进展` : null].filter(Boolean).join(' · ');
-    const run = key => (B.QUICK_LABEL[key] ? window.BOT_ACTIONS.act(item.id, key) : app.toast(`原型里没有画「${MENU_LABEL[key].replace('…', '')}」对话框`));
+    const run = key => (B.QUICK_LABEL[key] ? window.BOT_ACTIONS.act(item.id, key)
+      : key === 'edit' ? window.openBotDialog({kind: 'editTask', channelId: item.channelId, workItemId: item.id})
+      : key === 'move' ? window.openBotDialog({kind: 'moveTask', channelId: item.channelId, workItemId: item.id}) : app.toast(`原型里没有画「${MENU_LABEL[key].replace('…', '')}」对话框`));
     const toggle = () => { infoOpen[id] = !open; setOpen(!open); };
     const q = item.question;
     const thread = item.thread || [];
@@ -226,7 +238,13 @@
                 {item.dueOn ? <span>{`截止：${item.dueOn}`}</span> : null}
                 <span>{agent ? '智能体' : '我'}</span>
                 {item.usedModel ? <span>{`用的模型：${item.usedModel}`}</span> : null}
+                {item.accessMode ? <span>{`访问模式：${B.ACCESS_LABEL[item.accessMode]}`}</span> : null}
+                {item.budget ? <span>{`花费上限：US$${item.budget}`}</span> : null}
               </div>
+              {item.every ? <div className="bot-detail__facts">
+                <span>{`重复：${item.every}`}</span>{item.paused ? <span>已暂停</span> : null}
+                <R.Button size="S" variant="secondary" onPress={() => window.BOT_ACTIONS.edit(item.id, {paused: !item.paused})}>{item.paused ? '恢复这个定时' : '暂停这个定时'}</R.Button>
+              </div> : null}
               {item.description ? <p className="bot-detail__text">{item.description}</p> : null}
               {!agent ? <p className="bot-detail__note">这件事由你来做，智能体只负责提醒。</p> : null}
               {item.steps.length ? <BotBlock label="步骤"><ol className="bot-detail__items">{item.steps.map((s, n) => <li key={n} className={cx(s.state === 'active' && 'is-active')}>{s.text}</li>)}</ol></BotBlock> : null}
@@ -239,18 +257,19 @@
               </li>)}</ul></BotBlock> : null}
             </div>
           </div>
+          {agent && item.marker ? <window.AgentMarker m={item.marker} /> : null}
           {agent ? thread.map((m, n) => <window.BotMessage key={n} m={m}>
             {m.outputs && m.outputs.length ? <div className="bot-msg__outputs">{m.outputs.filter(k => item.outputs[k]).map(k =>
               <window.BotOutputLink key={k} card output={item.outputs[k]} onOpen={() => onOpenOutput(k)} />)}</div> : null}
           </window.BotMessage>) : null}
         </div>
       </div>
-      {agent ? <window.BotComposer placeholder={placeholder} onSend={t => window.BOT_ACTIONS.reply(item.id, t)}
+      {agent ? <window.BotComposer channelId={item.channelId} placeholder={placeholder} onSend={t => window.BOT_ACTIONS.reply(item.id, t)}
         model={compact => <window.BotTaskPick item={item} compact={compact} />}
         above={<window.BotChips chips={thread.length && thread[thread.length - 1].role === 'assistant' ? thread[thread.length - 1].chips : null}
           onPick={t => window.BOT_ACTIONS.reply(item.id, t)} />} /> : null}
     </section>;
   }
 
-  Object.assign(window, {BotTaskPanel, BotTaskRow, BotTaskDetail});
+  Object.assign(window, {BotTaskPanel, BotTaskRow, BotTaskTitle, BotTaskDetail, BotInterrupted});
 })();

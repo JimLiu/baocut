@@ -6,6 +6,7 @@ import type {
   BotSetup,
   BotSettings,
   BotStatus,
+  BotTrace,
   Channel,
   ChannelColor,
   ChannelGroup,
@@ -162,6 +163,11 @@ export interface BotRpcMethods {
     };
     result: { item: WorkItem };
   };
+  /**
+   * 把一条普通会话收进 bot（BOT-TK-10）：建一件待你审阅的任务，它的任务会话带着那条会话的对话，原会话不动。同一条会话在这个 bot
+   * 里已经有没结束的任务时返回那一件（`existing`）。会话还在跑时 `busy`。
+   */
+  'workItems.import': { params: { channelId: Id; conversationId: Id }; result: { item: WorkItem; existing: boolean } };
   'workItems.update': { params: { id: Id; patch: WorkItemPatch }; result: { item: WorkItem } };
   'workItems.transition': { params: { id: Id; event: UserWorkItemEvent }; result: { item: WorkItem } };
   'workItems.stop': { params: { id: Id }; result: { item: WorkItem } };
@@ -191,6 +197,7 @@ export interface BotRpcMethods {
   'bot.status': { params: Record<string, never>; result: BotStatus };
   'bot.awaySummary': { params: { channelId: Id }; result: AwaySummary };
   'bot.inbox': { params: Record<string, never>; result: { rows: InboxRow[] } };
+  'bot.trace': { params: { channelId: Id }; result: BotTrace };
   'bot.pauseAutomation': { params: { paused: boolean }; result: { paused: boolean } };
   /** 用户改自己亲手打的消息（BOT-EX-06）：原文留在 `history`，转交过的线程收到新旧两版。 */
   'conversations.editMessage': { params: { conversationId: Id; itemId: Id; text: string }; result: { item: TimelineItem } };

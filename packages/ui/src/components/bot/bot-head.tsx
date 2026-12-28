@@ -71,12 +71,12 @@ const toggleOnFill = style({ '--bc-panel-toggle-on': { type: 'backgroundColor', 
 /** 开关右上角的点：有等你的事；数目在读屏名称里。 */
 const toggleDot = style({ position: 'absolute', top: 2, insetEnd: 2, size: 8, borderRadius: 'full', backgroundColor: 'blue-900' });
 
-/** 当前这一页的标题：bot 的头、记忆页或「添加 bot」页的标题；还没载入或不在了时没有。 */
+/** 当前这一页的标题：bot 的头、记忆页或「添加 bot」页、总览页的标题；还没载入或不在了时没有。 */
 export function BotHead({ route, side }: { route: BotRouteView; side: BotSide }) {
-  if (route.view === 'add')
+  if (route.view === 'add' || route.view === 'all')
     return (
       <div className={row}>
-        <h1 className={title}>{B.add.title}</h1>
+        <h1 className={title}>{route.view === 'add' ? B.add.title : B.overview.title}</h1>
       </div>
     );
   if (side.channel) return route.view === 'memory' ? <BotMemoryHead channel={side.channel} /> : <ChannelHead channel={side.channel} side={side} />;

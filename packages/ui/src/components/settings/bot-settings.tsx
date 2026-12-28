@@ -69,7 +69,7 @@ export function BotSettings() {
   const system = useMemo(systemZone, []);
   const zones = useMemo(() => timeZones(settings.timeZone), [settings.timeZone]);
   const disabled = !ready || saving;
-  // 托盘图标只有桌面版有；它挂在后台服务上，后台运行关着时开关跟着变灰。
+  // 托盘图标挂在后台服务上，后台运行关着时没有这一行。
   const platform = runtime.host.platform;
   const trayLabel = platform === 'darwin' ? C.trayIconMac : C.trayIconOther;
 
@@ -132,26 +132,31 @@ export function BotSettings() {
         }>
         <Switch aria-label={C.quietHours} size="S" isSelected={quiet.enabled} isDisabled={disabled} onChange={(enabled) => void save({ quietHours: { ...quiet, enabled } })} />
       </Row>
-      <Row label={C.background} desc={C.backgroundDesc}>
-        <Switch aria-label={C.background} size="S" isSelected={settings.background} isDisabled={disabled} onChange={(background) => void save({ background })} />
-      </Row>
-      {/* 不在后台运行就没有图标可挂、也不用开机起来：两行随它一起出现。 */}
-      {platform === 'web' || !settings.background ? null : (
-        <Row label={trayLabel} desc={platform === 'darwin' ? C.trayIconDesc : C.trayIconDescOther}>
-          <Switch
-            aria-label={trayLabel}
-            size="S"
-            isSelected={settings.trayIcon}
-            isDisabled={disabled}
-            onChange={(trayIcon) => void save({ trayIcon })}
-          />
-        </Row>
+      {/* 这几项管的是这台电脑，只在桌面应用里改（Web 服务也不收）。 */}
+      {platform === 'web' ? null : (
+        <>
+          <Row label={C.background} desc={C.backgroundDesc}>
+            <Switch aria-label={C.background} size="S" isSelected={settings.background} isDisabled={disabled} onChange={(background) => void save({ background })} />
+          </Row>
+          {/* 不在后台运行就没有图标可挂、也不用开机起来：两行随它一起出现。 */}
+          {settings.background ? (
+            <Row label={trayLabel} desc={platform === 'darwin' ? C.trayIconDesc : C.trayIconDescOther}>
+              <Switch
+                aria-label={trayLabel}
+                size="S"
+                isSelected={settings.trayIcon}
+                isDisabled={disabled}
+                onChange={(trayIcon) => void save({ trayIcon })}
+              />
+            </Row>
+          ) : null}
+          {settings.background ? (
+            <Row label={C.openAtLogin} desc={C.openAtLoginDesc}>
+              <Switch aria-label={C.openAtLogin} size="S" isSelected={settings.openAtLogin} isDisabled={disabled} onChange={(openAtLogin) => void save({ openAtLogin })} />
+            </Row>
+          ) : null}
+        </>
       )}
-      {settings.background ? (
-        <Row label={C.openAtLogin} desc={C.openAtLoginDesc}>
-          <Switch aria-label={C.openAtLogin} size="S" isSelected={settings.openAtLogin} isDisabled={disabled} onChange={(openAtLogin) => void save({ openAtLogin })} />
-        </Row>
-      ) : null}
       <Row label={C.stall} desc={C.stallDesc}>
         <NumberField
           aria-label={`${C.stall} (${C.minutes})`}
@@ -185,6 +190,9 @@ export function BotSettings() {
           <Switch aria-label={C.makeAuto} size="S" isSelected={settings.makeAutoTrigger} isDisabled={disabled} onChange={(makeAutoTrigger) => void save({ makeAutoTrigger })} />
         </Row>
       ) : null}
+      <Row label={C.dailyDigest} desc={C.dailyDigestDesc}>
+        <Switch aria-label={C.dailyDigest} size="S" isSelected={settings.dailyDigest} isDisabled={disabled} onChange={(dailyDigest) => void save({ dailyDigest })} />
+      </Row>
       <Row label={C.supplementHints} desc={C.supplementHintsDesc}>
         <Switch
           aria-label={C.supplementHints}

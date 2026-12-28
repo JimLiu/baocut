@@ -30,6 +30,9 @@
   };
 
   /** 运行记录行的种类（技术方案 §4.3）。 */
+  /** 访问模式（同会话），从最谨慎到最放手。 */
+  const ACCESS_LABEL = {plan: '先给方案', ask: '监督', autoAcceptEdits: '自动接受修改', auto: '自动', fullAccess: '完全访问'};
+
   const RELAY = {report: '报告', brief: '简报', relay: '转交', refresh: '刷新', schedule: '定时运行', make: '建议', moved: '已移动'};
 
   /** 界面上的状态键：进行中按子状态，已解决按结局。 */
@@ -43,8 +46,10 @@
   const needsUser = item => item.status === 'active' && !!item.active && (item.active.state === 'needsReview' || item.active.state === 'needsInput');
 
   /** 任务的「下一步」一行：问题 → 进行中的原因 → 当前步骤 → 结论 → 描述。 */
-  function nextLine(item) {
+  function nextLine(item, items) {
     if (item.question) return item.question.text;
+    const waits = item.status === 'upNext' && waitsFor(item, items || []);
+    if (waits) return `等「${waits.title}」做完`;
     if (item.status === 'active' && item.active && item.active.reason) return item.active.reason;
     const steps = item.steps || [];
     const step = steps.find(s => s.state === 'active') || steps[0];
@@ -52,6 +57,20 @@
     if (item.status === 'resolved' && item.outcome) return item.outcome;
     return item.description || null;
   }
+
+  /** 接下来的任务排在哪一件后面：依赖里第一件还没解决的；都解决了就是 null。 */
+  function waitsFor(item, items) {
+    const dep = (item.dependsOn || []).map(id => items.find(i => i.id === id)).find(i => i && i.status !== 'resolved');
+    if (dep || !item.batch) return dep || null;
+    // 同一个视频要几种语言：先做的那件做出视频之前，其余的等着它，做出来再各自复制一份
+    const mates = batchOf(item, items).filter(i => i.id !== item.id);
+    const ready = mates.some(i => (i.status === 'resolved' || statusKey(i) === 'needsReview') && i.outputs.some(o => o.kind === 'video'));
+    return ready ? null : mates.find(i => i.status === 'active') || null;
+  }
+  /** 同一批的几件（一个视频要几种语言，每种一件），按给的次序；单独的任务只有它自己。 */
+  const batchOf = (item, items) => (item.batch ? items.filter(i => i.batch && i.batch.id === item.batch.id).sort((a, b) => a.batch.index - b.batch.index) : [item]);
+  /** 批里做好了几件：待你审阅或已经完成。 */
+  const batchReady = items => items.filter(i => ['needsReview', 'done'].includes(statusKey(i))).length;
 
   // ---- 频道 ----
 
@@ -305,8 +324,14 @@
     return TASK_TABS.find(k => (k === 'resolved' ? sections.done.length > 0 || sections.moreDone > 0 : counts[k] > 0)) || 'active';
   }
 
+  /** 批里一件任务的标题拆成前半与语言名：同一批的前半都一样，地方窄时只截前半（BOT-VE-09）。 */
+  function splitBatchTitle(item) {
+    const at = item.batch ? item.title.lastIndexOf(' · ') : -1;
+    return at > 0 ? {head: item.title.slice(0, at), tail: item.title.slice(at)} : {head: item.title, tail: ''};
+  }
   /** 任务行「⋯」里的快捷操作（需求 §11.5）。 */
   function quickActions(item) {
+    if (item.recurring) return [item.paused ? 'resume' : 'pause'];
     if (item.status === 'upNext' || item.status === 'scheduled') return item.owner === 'agent' ? ['start', 'markDone', 'dismiss'] : ['markDone', 'dismiss'];
     if (item.status === 'active') {
       if (item.owner === 'user') return ['markDone', 'dismiss'];
@@ -315,10 +340,27 @@
     if (item.status === 'resolved') return ['reopen'];
     return [];
   }
-  const QUICK_LABEL = {start: '开始', markDone: '标为完成', dismiss: '放弃', stop: '停止', refresh: '刷新', reopen: '重新打开'};
+  const refText = (sign, text) => sign + (/[\s"']/.test(text) ? `"${text.replace(/"/g, '\\"')}"` : text);
+  /** 输入框里 @ 与 # 的候选（BOT-SG-06）：@ 是这个 bot 的任务做出来的视频与文件，# 是它的任务，没做完的在前。 */
+  function composerRefs(filter, items) {
+    const sign = String(filter || '')[0];
+    const q = String(filter || '').slice(1).toLowerCase();
+    const hit = label => !q || label.toLowerCase().includes(q);
+    if (sign === '#') {
+      const closed = i => Number(i.status === 'resolved');
+      return items.filter(i => hit(i.title) && !(i.resolution && i.resolution.kind === 'merged'))
+        .sort((a, b) => closed(a) - closed(b) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 20)
+        .map(i => ({id: i.id, label: i.title, sub: statusOf(i).label, insert: refText('#', i.title)}));
+    }
+    const seen = new Set();
+    return items.flatMap(i => (i.outputs || []).map((o, n) => ({id: `${i.id}/${n}`, label: o.label, sub: i.title, insert: refText('@', o.label)})))
+      .filter(r => r.label && hit(r.label) && !seen.has(r.label) && seen.add(r.label)).slice(0, 20);
+  }
+  const QUICK_LABEL = {start: '开始', markDone: '标为完成', dismiss: '放弃', stop: '停止', refresh: '刷新', reopen: '重新打开', pause: '暂停这个定时', resume: '恢复这个定时'};
 
   /** 快捷操作落到任务上（演示：只改状态，不跑智能体）。 */
   function applyAction(item, action, now) {
+    if (action === 'pause' || action === 'resume') return {...item, paused: action === 'pause'};
     const base = {...item, updatedAt: now};
     if (action === 'start') return {...base, status: 'active', active: {state: 'working'}};
     if (action === 'markDone') return {...base, status: 'resolved', active: undefined, question: undefined, resolution: {kind: 'done', at: now}};
@@ -351,8 +393,23 @@
   /** 建一条周期任务：交给智能体，到点自己开工。`template` 是 {title, text, every, next(now)}。 */
   function taskFromTemplate({id, channelId, template}, now) {
     return {...newTask({id, channelId, title: template.title, owner: 'agent', start: false}, now),
-      status: 'scheduled', recurring: true, startAt: template.next(now), description: `${template.every}：${template.text}`};
+      status: 'scheduled', recurring: true, every: template.every, startAt: template.next(now), description: `${template.every}：${template.text}`};
   }
+
+  /**
+   * 把一条普通会话收进 bot（BOT-TK-10）：一件停在「待你审阅」的任务，`marker` 是任务会话开头那条「分叉自…」（带着原会话的记录）。
+   * 不自动开工，在任务里回一句才接着做；原会话不动。
+   */
+  function taskFromSession({id, channelId, session, marker}, now) {
+    return {...newTask({id, channelId, title: session.title || '新会话', owner: 'agent', start: false}, now),
+      status: 'active', active: {state: 'needsReview', reason: `从会话「${session.title || '新会话'}」收进来的。在任务里回一句就接着做。`},
+      importedFrom: session.id, marker, thread: []};
+  }
+  /** 这条会话在这个 bot 里还没做完的那件任务；有就打开它，不再收一次。 */
+  const importedTask = (items, channelId, sessionId) =>
+    items.find(i => i.channelId === channelId && i.importedFrom === sessionId && i.status !== 'resolved') || null;
+  /** 会话在跑或在等你时不能收。 */
+  const canImportSession = session => session.status !== 'running' && session.status !== 'waiting' && (session.messages || []).some(m => m.role === 'user');
 
   /** 最后一条智能体消息带的提示芯片；之后用户又说了话就不再显示（BOT-SG-01）。 */
   function openChips(timeline) {
@@ -365,10 +422,10 @@
   }
 
   const root = typeof window !== 'undefined' ? window : globalThis;
-  root.BC_BOT = {STATUS, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, channelSummaries,
+  root.BC_BOT = {composerRefs, STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, batchOf, batchReady, channelSummaries,
     CHANNEL_ICONS, CHANNEL_ICON_LABEL, CHANNEL_COLORS, CHANNEL_COLOR_LABEL, DEFAULT_CHANNEL_ICON,
-    defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
-    OUTPUT_KIND, taskFromTemplate, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,
+    defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, splitBatchTitle, quickActions, applyAction, newTask, openChips,
+    OUTPUT_KIND, taskFromTemplate, taskFromSession, importedTask, canImportSession, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,
     MEMORY_LIMIT, memoryUsage, SIDE_MIN, CENTER_MIN, sideDefault, sideWidth, sideTabBook, sideTabFromRoute, sideTabRoute, reconcileSideTabs, closeSideTab,
     FIXED_SIDE_TABS, openFixedTab, afterFixedClose,
     sideMode, fullColumns, FULL_LEFT, FULL_RIGHT_MIN, fullSplit};

@@ -123,12 +123,17 @@ export function claudePermissionMode(mode: AgentMode | Autonomy): PermissionMode
  *   父进程给的 managed 层 `allowManagedPermissionRulesOnly` 让 user 层的权限规则不生效（`allowedTools` 也随之不生效，
  *   BaoCut 自己的工具另由 canUseTool 放行）。限制（未验证）：机器上已经有 IT 管理的 managed 设置时，SDK 默认丢弃父进程给的
  *   managed 层（管理员设了 `parentSettingsBehavior: 'merge'` 才合并），这时 user 层的 allow 规则照样生效。
+ * - `disabledPlugins`：user 层开着、但这个会话里要关掉的插件（`CreateSessionOptions.disabledPlugins`）。flag 层盖过 user 层，
+ *   只盖写到的那几个，别的插件照旧。
  */
-export function claudeSettingsOptions(): Pick<Options, 'settingSources' | 'settings' | 'managedSettings'> {
+export function claudeSettingsOptions(disabledPlugins: readonly string[] = []): Pick<Options, 'settingSources' | 'settings' | 'managedSettings'> {
   // 每次给一份新的对象，不让几个 Query 共用。
   return {
     settingSources: ['user'],
-    settings: { disableAllHooks: true },
+    settings: {
+      disableAllHooks: true,
+      ...(disabledPlugins.length > 0 ? { enabledPlugins: Object.fromEntries(disabledPlugins.map((plugin) => [plugin, false])) } : {}),
+    },
     managedSettings: { allowManagedPermissionRulesOnly: true },
   };
 }
@@ -611,7 +616,7 @@ export class ClaudeSession implements AgentSession {
       env: this.#install.env,
       cwd: this.#options.cwd,
       // 只加载 user 层，关掉 hooks 与 user 层的权限规则（见 claudeSettingsOptions）。
-      ...claudeSettingsOptions(),
+      ...claudeSettingsOptions(confined ? [] : this.#options.disabledPlugins),
       systemPrompt: {
         type: 'preset',
         preset: 'claude_code',

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { localizeText, type Id, type RevertPlan, type WorkItem, type WorkItemStateName, type WorkItemTransition } from '@baocut/protocol';
+import { isApprovalQuestion, localizeText, type Id, type RevertPlan, type WorkItem, type WorkItemStateName, type WorkItemTransition } from '@baocut/protocol';
 import {
   ActionButton,
   ActionMenu,
@@ -33,7 +33,7 @@ import { useTransitionTick, useWorkItem } from '../../state/work-items-store.ts'
 import { ConversationView } from '../conversation-view.tsx';
 import { useNow } from '../use-now.ts';
 import { APPROVAL_COPY } from '../../copy.ts';
-import { answerWorkItemQuestion, errorText, isApprovalQuestion, nextLine, respondApproval, transitionWorkItem, useBotCall } from './bot-actions.ts';
+import { answerWorkItemQuestion, errorText, respondApproval, transitionWorkItem, useBotCall, useNextLine } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { useTaskPick } from './bot-pick.tsx';
 import { PENDING_AGENT } from './bot-start.tsx';
@@ -41,9 +41,10 @@ import { formatDay } from './bot-format.ts';
 import { useTaskSpend } from './task-spend.ts';
 import { StatusIcon } from './status-badge.tsx';
 import { TaskEditDialog } from './task-edit-dialog.tsx';
+import { TaskMoveDialog, canMove } from './task-move-dialog.tsx';
 import { BotOutputLink } from './bot-output-link.tsx';
 import { BOTS_COPY as B } from './bots-copy.ts';
-import { TaskFix, TaskModelNote, TaskRecording } from './task-parts.tsx';
+import { TaskFix, TaskModelNote, TaskRecording, TaskSchedule } from './task-parts.tsx';
 import { TaskRefs, useRefResolver } from './task-refs.tsx';
 import { BotTimeline } from './timeline/bot-timeline.tsx';
 import { useBotMessageExtras } from './timeline/message-extras.tsx';
@@ -140,6 +141,7 @@ type MenuAction =
   | 'start'
   | 'handToAgent'
   | 'takeOver'
+  | 'move'
   | 'revertAll'
   | 'deleteRecord';
 
@@ -154,6 +156,7 @@ export function menuActions(item: WorkItem): MenuAction[] {
   if (item.status === 'suggested') out.push('dismiss');
   if (item.status === 'resolved') out.push('reopen');
   if (item.status !== 'resolved') out.push(agent ? 'takeOver' : 'handToAgent');
+  if (canMove(item)) out.push('move');
   if (canRevertItem(item)) out.push('revertAll');
   // 删除记录（BOT-EX-20）任何状态都给；进行中的先停线程（Runtime 的 `deleteRecord` 先停再删，对话框里写明）。
   out.push('deleteRecord');
@@ -171,12 +174,13 @@ const MENU_LABEL: Record<MenuAction, () => string> = {
   start: () => C.detail.start,
   handToAgent: () => C.detail.handToAgent,
   takeOver: () => C.detail.takeOver,
+  move: () => C.detail.moveMenu,
   revertAll: () => C.detail.revertAll,
   deleteRecord: () => C.detail.deleteRecord,
 };
 
 /** 转换记录里的状态名：子状态与解决方式用状态表的字，`active`、`resolved` 两个总状态用「工作中」「已完成」。 */
-function stateName(name: WorkItemStateName): string {
+export function stateName(name: WorkItemStateName): string {
   if (name === 'active') return C.status.working;
   if (name === 'resolved') return C.status.done;
   return statusLabel(name as WorkItemStatusKey);
@@ -249,7 +253,7 @@ export function TaskDetail({
   const runtime = useRuntime();
   const call = useBotCall();
   const now = useNow(60_000);
-  const [dialog, setDialog] = useState<'redirect' | 'revert' | 'delete' | 'edit' | null>(null);
+  const [dialog, setDialog] = useState<'redirect' | 'revert' | 'delete' | 'edit' | 'move' | null>(null);
   const [allFinished, setAllFinished] = useState(false);
   const [answering, setAnswering] = useState<number | null>(null);
   // 线程里也能改自己的消息、给智能体的消息点 👍 👎（BOT-EX-06、BOT-EX-10）；线程里的视频与文件卡在右栏开产物页签，
@@ -269,6 +273,7 @@ export function TaskDetail({
   const channel = useChannel(item?.channelId ?? channelId);
   const pick = useTaskPick(item ?? null, channel ?? null);
   const spent = useTaskSpend(item?.channelId ?? channelId, workItemId);
+  const line = useNextLine(item ?? undefined);
 
   const [open, setOpen] = useState(() => infoOpen.get(workItemId) !== false);
   const toggleInfo = () => {
@@ -286,7 +291,6 @@ export function TaskDetail({
 
   const status = workItemStatus(item);
   const actions: MenuAction[] = ['edit', ...menuActions(item)];
-  const line = nextLine(item);
   const sub = [status.label, line, item.updates.length ? C.detail.updateCount(item.updates.length) : null].filter(Boolean).join(' · ');
   const stopped = item.status === 'active' && item.owner === 'agent' && item.active?.state === 'blocked';
   // 停下时的「继续还是停止」由「停下了」那一块给按钮；等录屏的给录制卡。
@@ -307,6 +311,7 @@ export function TaskDetail({
     else if (action === 'handToAgent') void transitionWorkItem(call, item.id, { type: 'set-owner', owner: 'agent' });
     else if (action === 'takeOver') void transitionWorkItem(call, item.id, { type: 'set-owner', owner: 'user' });
     else if (action === 'redirect') setDialog('redirect');
+    else if (action === 'move') setDialog('move');
     else if (action === 'revertAll') setDialog('revert');
     else setDialog('delete');
   };
@@ -425,6 +430,7 @@ export function TaskDetail({
               {spent ? <span>{spent}</span> : null}
               <TaskModelNote item={item} />
             </div>
+            <TaskSchedule item={item} />
             {item.description ? <p className={description}>{item.description}</p> : null}
             {item.owner === 'user' ? <p className={optionNote}>{C.detail.userTask}</p> : null}
             {item.steps.length ? (
@@ -489,7 +495,10 @@ export function TaskDetail({
                 <ul className={items}>
                   {[...record.transitions].reverse().map((transition, index) => (
                     <li key={`${transition.at}:${index}`} className={itemRow}>
-                      <span>{C.detail.transition(stateName(transition.from), stateName(transition.to), C.detail.actor[transition.actor])}</span>
+                      <span>
+                        {C.detail.transition(stateName(transition.from), stateName(transition.to), C.detail.actor[transition.actor])}
+                        {transition.note ? <span className={optionNote}>{` — ${transition.note}`}</span> : null}
+                      </span>
                       <span className={muted}>{agoLabel(transition.at, now)}</span>
                     </li>
                   ))}
@@ -524,6 +533,7 @@ export function TaskDetail({
       )}
       {dialog === 'redirect' ? <RedirectDialog item={item} onClose={() => setDialog(null)} /> : null}
       {dialog === 'edit' ? <TaskEditDialog item={item} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'move' ? <TaskMoveDialog item={item} onClose={() => setDialog(null)} /> : null}
       {dialog === 'revert' ? <RevertDialog item={item} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? <DeleteRecordDialog item={item} onClose={() => setDialog(null)} onDeleted={onClose} /> : null}
     </section>

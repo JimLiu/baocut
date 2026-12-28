@@ -183,6 +183,14 @@ describe('turns', () => {
     expect(first!.task?.id).toBe('t1');
     expect(showFooter(marker!, false)).toBe(false);
   });
+
+  it('每日汇总自成一段：前一轮的页脚与复制的正文都不含它', () => {
+    const digest = { ...agent('digest_2026-10-02', 't1', '**等你处理**'), taskId: null, fallback: true, standalone: true } as TimelineItem;
+    const [answer, daily, next] = turns(buildThread([user('u1', 't1'), task('t1'), agent('a1', 't1', '好'), digest, user('u2', 't2')]));
+    expect([answer!.start, answer!.end, answer!.text]).toEqual([0, 1, '好']);
+    expect([daily!.start, daily!.end, showFooter(daily!, false)]).toEqual([3, 3, false]);
+    expect(next!.start).toBe(4);
+  });
 });
 
 describe('页脚文案', () => {

@@ -804,9 +804,9 @@ describe('移除项目与缺失的目录', () => {
 describe('作品回执', () => {
   it('同一份作品只有一条：再次见到时更新标题、类型与任务，id 与位置不变；没有任务时保留原来的', async () => {
     const conversation = await harness.createConversation({ title: '做幻灯片' });
-    const url = 'open-artifact://artifact/a1';
+    const url = 'open-artifacts://artifact/a1';
     harness.recordArtifactCreated(conversation.id, 'task_1', { url, title: '初稿', type: 'slides' });
-    harness.recordArtifactCreated(conversation.id, 'task_1', { url: 'open-artifact://artifact/a2', title: '另一份', type: 'docs' });
+    harness.recordArtifactCreated(conversation.id, 'task_1', { url: 'open-artifacts://artifact/a2', title: '另一份', type: 'docs' });
     const artifacts = () => harness.getConversation(conversation.id).items.filter((item) => item.kind === 'artifact');
     const [first, other] = artifacts();
     expect(first).toMatchObject({ url, title: '初稿', type: 'slides', taskId: 'task_1' });
@@ -815,6 +815,10 @@ describe('作品回执', () => {
     expect(artifacts()).toEqual([{ ...first, title: '定稿', taskId: 'task_2' }, other]);
     harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 2', type: 'slides' });
     expect(artifacts()[0]).toMatchObject({ id: first!.id, title: '定稿 2', taskId: 'task_2' });
+    // 改名前的链接写法指同一份作品：更新原来那条，不多一条。
+    harness.recordArtifactCreated(conversation.id, null, { url: 'open-artifact://artifact/a1', title: '定稿 3', type: 'slides' });
+    expect(artifacts()).toHaveLength(2);
+    expect(artifacts()[0]).toMatchObject({ id: first!.id, title: '定稿 3' });
   });
 });
 

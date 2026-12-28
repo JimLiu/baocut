@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Channel, ChannelSummary, ResourceRef, SpaceEntry, SuggestionChip, TimelineItem, WorkItem } from '@baocut/protocol';
+import { questionAnswerRoute, type Channel, type ChannelSummary, type ResourceRef, type SpaceEntry, type SuggestionChip, type TimelineItem, type WorkItem } from '@baocut/protocol';
 import {
   channelLook,
   defaultChannelColor,
@@ -7,7 +7,6 @@ import {
   chipAction,
   chipAllowed,
   canRevertItem,
-  questionAnswerRoute,
   isOverdue,
   localDate,
   makeGallery,
@@ -28,7 +27,6 @@ import {
   tabOf,
   defaultTab,
   TASK_TABS,
-  wantedWorkItemChannels,
 } from './bot.ts';
 import type { ConversationOutput } from './conversation-outputs.ts';
 
@@ -170,17 +168,6 @@ describe('bot model', () => {
     expect(nameProblem('x'.repeat(41), 40)).toBe('tooLong');
   });
 
-  it('subscribes only the open channel, even when other channels need you', () => {
-    const rows = [channel('a', {}, { needsYou: 1 }), channel('b'), channel('c', {}, { needsYou: 2 })];
-    expect(wantedWorkItemChannels(rows, 'b')).toEqual(['b']);
-    expect(wantedWorkItemChannels(rows, null)).toEqual([]);
-  });
-
-  it('subscribes every live channel while Make looks at all channels', () => {
-    const rows = [channel('a'), channel('b'), channel('gone', { archived: true }), channel('c', {}, { needsYou: 1 })];
-    expect(wantedWorkItemChannels(rows, 'a', true)).toEqual(['a', 'b', 'c']);
-  });
-
   it('splits tasks into the panel tabs: active grouped by sub-state, scheduled apart from up next', () => {
     const items = [
       active('w', 'working'),
@@ -220,6 +207,9 @@ describe('bot model', () => {
     expect(tabOf(item('a', { status: 'scheduled' }))).toBe('scheduled');
     expect(tabOf(item('a', { status: 'suggested' }))).toBeNull();
     expect(defaultTab(taskSections([item('next')], 'all', NOW))).toBe('upNext');
+    // 只有周期任务时停在「定时」，条数也算上它。
+    expect(defaultTab(taskSections([], 'all', NOW), 1)).toBe('scheduled');
+    expect(tabCounts(taskSections([], 'all', NOW), 2).scheduled).toBe(2);
     expect(defaultTab(taskSections([item('d', { status: 'resolved', updatedAt: '2026-10-30T00:00:00Z' })], 'all', NOW))).toBe('resolved');
     expect(defaultTab(taskSections([item('next'), active('w', 'working')], 'all', NOW))).toBe('active');
     expect(defaultTab(taskSections([item('s', { status: 'suggested' })], 'all', NOW))).toBe('active');

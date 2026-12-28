@@ -5,14 +5,17 @@
    返回的是 SideNav 的集合项，不是组件：S2 的集合要直接看见 SideNavSection 与 SideNavItem。 */
 (function () {
   const IA = window.BC_APP_IA;
+  const B = window.BC_BOT;
   const BOTS = window.BC_BOTS;
 
   const ADD = {r: 'bot', view: 'add'};
+  const ALL = {r: 'bot', view: 'all'};
   const routeOf = row => (row.kind === 'def' ? {r: 'bot', def: row.id} : {r: 'bot', id: row.id});
 
   /** 正开着的 bot 是哪一行（侧栏的选中态）；不带右栏与视图。没有这个 bot 时是 null。 */
   function botRowHref(route, bot) {
     if (route.view === 'add') return IA.hrefFor(ADD);
+    if (route.view === 'all') return null;
     const {channel, def} = BOTS.resolveRoute(route, bot);
     if (channel) return IA.hrefFor({r: 'bot', id: channel.id});
     return def ? IA.hrefFor({r: 'bot', def: def.id}) : null;
@@ -56,13 +59,31 @@
     } else window.openBotDialog({kind: key, ...target});
   }
 
-  function botItem(R, app, row) {
+  /** 展开后的一件任务：标题与行尾标记，点了打开那个 bot、右栏是这件任务。 */
+  function taskItem(R, app, row, item) {
+    const href = IA.hrefFor({r: 'bot', id: row.id, task: item.id});
+    const kind = B.needsUser(item) ? 'waiting' : 'working';
+    const label = BOTS.MARK_LABEL[kind];
+    return (
+      <R.SideNavItem key={item.id} id={`${row.key}/${item.id}`} textValue={item.title} href={href} data-session-row="">
+        <R.SideNavItemContent>
+          <R.SideNavItemLink href={href} aria-label={`${item.title} · ${label}`}>
+            <R.Text><span className="hs-sess" title={`${item.title} · ${label}`}><span className="hs-sess__t"><window.BotTaskTitle item={item} /></span>
+              <span className={cx('hs-sess__status', kind === 'working' && 'hs-sess__status--running')} aria-hidden="true">{MARKS[kind](R)}</span></span></R.Text>
+          </R.SideNavItemLink>
+        </R.SideNavItemContent>
+      </R.SideNavItem>
+    );
+  }
+
+  function botItem(R, app, row, bot, open) {
     const href = IA.hrefFor(routeOf(row));
+    const tasks = row.kind === 'def' ? [] : BOTS.rowTasks(row.id, bot.items);
     const detail = row.mark ? `${row.name} · ${BOTS.MARK_LABEL[row.mark]}` : row.name;
     // 作品项目被移除了就没有可打开的
     const groups = BOTS.menuFor(row).map(keys => keys.filter(k => k !== 'project' || app.dirById(row.channel.projectId)));
     return (
-      <R.SideNavItem key={row.key} id={row.key} textValue={row.name} href={href} data-session-row="">
+      <R.SideNavItem key={row.key} id={row.key} textValue={row.name} href={href} hasChildItems={tasks.length > 0} data-session-row="" data-bot-parent={tasks.length ? '' : undefined}>
         <R.SideNavItemContent>
           <R.SideNavItemLink href={href} aria-label={detail}>
             <window.BotGlyph icon={row.icon} color={row.color} />
@@ -78,12 +99,13 @@
             </R.MenuSection>)}
           </R.ActionMenu>
         </R.SideNavItemContent>
+        {open ? tasks.map(item => taskItem(R, app, row, item)) : null}
       </R.SideNavItem>
     );
   }
 
-  /** 「Bots」段：段头 + 每个 bot 一行 + 添加。 */
-  function homeBotSection(R, app, bot) {
+  /** 「Bots」段：段头 + 每个 bot 一行（有等你处理或正在做的任务时能展开，列出这些任务）+ 添加。 */
+  function homeBotSection(R, app, bot, expanded) {
     const collapsed = !!app.prefs.botsCollapsed;
     const archived = bot.channels.filter(c => c.archived);
     return (
@@ -98,11 +120,12 @@
                   {archived.map(c => <R.MenuItem key={c.id} id={c.id} textValue={c.name}><window.BotChannelGlyph channel={c} /><R.Text>{c.name}</R.Text></R.MenuItem>)}
                 </R.MenuSection>
               </R.ActionMenu> : null}
+              <R.ActionButton isQuiet size="S" UNSAFE_className="hs-head__btn" aria-label="全部 bot 的任务" aria-current={app.route.r === 'bot' && app.route.view === 'all' ? 'page' : undefined} onPress={() => app.go(ALL)}><R.Icons.ListBulleted /></R.ActionButton>
               <R.ActionButton isQuiet size="S" UNSAFE_className="hs-head__btn" aria-label="添加 bot" onPress={() => app.go(ADD)}><R.Icons.Add /></R.ActionButton>
             </span>
           </span>
         </R.SideNavHeader>
-        {collapsed ? null : BOTS.list(bot).map(row => botItem(R, app, row))}
+        {collapsed ? null : BOTS.list(bot).map(row => botItem(R, app, row, bot, expanded.has(row.key)))}
         {collapsed ? null : <R.SideNavItem key="add" id="bots/add" textValue="添加 bot" href={IA.hrefFor(ADD)}>
           <R.SideNavItemContent>
             <R.SideNavItemLink href={IA.hrefFor(ADD)}><R.Icons.Add /><R.Text><span className="hs-row__new">添加 bot</span></R.Text></R.SideNavItemLink>

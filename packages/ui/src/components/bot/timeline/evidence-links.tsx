@@ -1,6 +1,7 @@
 import type { ResourceRef } from '@baocut/protocol';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { videoEntryOf } from '../../../model/bot-refs.ts';
+import { formatClock } from '../../../model/format.ts';
 import { videoTargetOf } from '../../../model/space.ts';
 import { useRuntime } from '../../../runtime/context.tsx';
 import { useChannels } from '../../../state/channels-store.ts';
@@ -8,6 +9,7 @@ import { useShell } from '../../../state/shell-store.ts';
 import { useSpace } from '../../../state/space-store.ts';
 import { useTimeline } from '../../../state/timeline-store.ts';
 import { useWorkItem } from '../../../state/work-items-store.ts';
+import { openVideoAt } from '../../thread/video-time-link.tsx';
 import { jumpTo } from '../bot-jump.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
 
@@ -74,6 +76,9 @@ function Evidence({ target }: { target: ResourceRef }) {
     case 'video-range': {
       const entry = videoEntryOf(entries, target.videoId);
       if (!entry) return <span className={plain}>{kind}</span>;
+      if (target.kind === 'video-range') {
+        return button(`${kind} · ${entry.name} · ${formatClock(target.startMs / 1000)}`, () => void openVideoAt(target.videoId, target.startMs / 1000));
+      }
       return button(`${kind} · ${entry.name}`, () => useShell.getState().openVideo(videoTargetOf(entry)));
     }
     case 'space': {

@@ -24,7 +24,7 @@
   };
   const KIND_ORDER = ['movie', 'final', 'clip', 'image', 'audio', 'subtitle', 'doc', 'template'];
 
-  /* 分类侧栏（§4.3）：全部 ＋ 八类；收藏；回收站。Open Artifact 的作品不是 Space 条目（docs/design/artifacts §1）。 */
+  /* 分类侧栏（§4.3）：全部 ＋ 八类；收藏；回收站。Open Artifacts 的作品不是 Space 条目（docs/design/artifacts §1）。 */
   const CATS = [{k: 'all', label: '全部', icon: 'Apps'}]
     .concat(KIND_ORDER.map((k) => ({k, label: KINDS[k].label, icon: KINDS[k].icon})));
   /* 「未归入视频」（2026-12-06 待确认）：没有收进任何视频组的文件——工具结果、项目里散着的、视频进了回收站的那些。

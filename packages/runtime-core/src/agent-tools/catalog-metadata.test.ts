@@ -15,7 +15,7 @@ interface Entry {
   info: ToolInfo;
   schema: z.ZodType;
   json: { properties?: Record<string, Record<string, unknown>>; required?: string[] };
-  /** 给智能体看的 JSON Schema 来自外部（Open Artifact 的作品工具），不是按 `schema` 派生的。 */
+  /** 给智能体看的 JSON Schema 来自外部（Open Artifacts 的作品工具），不是按 `schema` 派生的。 */
   external: boolean;
 }
 
@@ -74,7 +74,7 @@ describe('工具目录项', () => {
         expect(info.title.trim()).not.toBe('');
       });
 
-      // 外部的 schema 由它的项目自己守（Open Artifact 的 protocol 测试有同一条检查），这里不重复。
+      // 外部的 schema 由它的项目自己守（Open Artifacts 的 protocol 测试有同一条检查），这里不重复。
       it.skipIf(external)('每个字段有 description，枚举值都写进说明', () => {
         for (const [field, prop] of Object.entries(json.properties ?? {})) {
           const text = prop.description;

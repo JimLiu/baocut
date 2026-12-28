@@ -165,13 +165,48 @@
   }
   const MARK_LABEL = {waiting: '等你处理', working: '进行中', fresh: '有新结果'};
 
+  const PRIORITY = {high: 0, medium: 1, low: 2};
+  const since = item => (item.active && item.active.since) || item.updatedAt || 0;
+  /** 等得久的在前；优先级高的更前。 */
+  const byWait = (a, b) => (PRIORITY[a.priority] ?? 1) - (PRIORITY[b.priority] ?? 1) || since(a) - since(b);
+  const byStart = (a, b) => since(b) - since(a);
+  const isActive = (item, ...states) => item.status === 'active' && !!item.active && states.includes(item.active.state);
+
+  /** 侧栏里一个 bot 展开后列的任务（§11.1）：等你处理的在前，接着是正在做的；与行尾标记算的是同一批，停下的不算（总览页里有）。 */
+  function rowTasks(channelId, items) {
+    const mine = (items || []).filter(i => i.channelId === channelId);
+    return [...mine.filter(i => bot().needsUser(i)).sort(byWait), ...mine.filter(isWorking).sort(byStart)];
+  }
+
+  const OVERVIEW_DONE = 20;
+  const OVERVIEW_DAYS = 7;
+  const OVERVIEW_LABEL = {waiting: '等你处理', stopped: '已停下', working: '进行中', done: '最近完成'};
+  /**
+   * 总览页（§7.2）：所有没归档的 bot 的任务分四组，空的组不列。每行带上是哪个 bot。
+   * 「最近完成」只算做完的，7 天内最多 20 件；忽略掉的、排队与定时的在各自的任务面板里看。
+   */
+  function overview({channels, items, now}) {
+    const bots = new Map((channels || []).filter(c => !c.archived).map(c => [c.id, c]));
+    const mine = (items || []).filter(i => bots.has(i.channelId));
+    const cutoff = now - OVERVIEW_DAYS * 86400000;
+    const doneAt = i => (i.resolution && i.resolution.at) || i.updatedAt || 0;
+    const groups = {
+      waiting: mine.filter(i => bot().needsUser(i)).sort(byWait),
+      stopped: mine.filter(stopped).sort(byStart),
+      working: mine.filter(i => isActive(i, 'working', 'waitingOnOthers')).sort(byStart),
+      done: mine.filter(i => i.status === 'resolved' && bot().statusOf(i).key === 'done' && doneAt(i) >= cutoff).sort((a, b) => doneAt(b) - doneAt(a)).slice(0, OVERVIEW_DONE),
+    };
+    return Object.keys(OVERVIEW_LABEL).filter(k => groups[k].length)
+      .map(key => ({key, label: OVERVIEW_LABEL[key], rows: groups[key].map(item => ({item, channel: bots.get(item.channelId)}))}));
+  }
+
   const isWorking = i => i.owner === 'agent' && i.status === 'active' && (!i.active || i.active.state === 'working');
   const stopped = i => i.status === 'active' && !!i.active && i.active.state === 'blocked';
 
   function channelRow(channel, items) {
     const mine = (items || []).filter(i => i.channelId === channel.id);
     const look = bot().channelLook(channel);
-    const needsYou = mine.filter(i => bot().needsUser(i) || stopped(i)).length;
+    const needsYou = mine.filter(i => bot().needsUser(i)).length;
     return {key: `bot:${channel.id}`, kind: 'bot', id: channel.id, definitionId: channel.definition ? channel.definition.id : null, name: channel.name,
       icon: look.icon, color: look.color, isDefault: channel.kind === 'main', pinned: !!channel.pinned, channel, needsYou,
       mark: rowMark({needsYou, working: mine.some(isWorking), fresh: !!channel.unread})};
@@ -469,7 +504,7 @@
     return new Map([...last].map(([id, i]) => [i, id]));
   }
 
-  root.BC_BOTS = {reportCards, DEFINITIONS, DEFAULT_DEFINITION, MAIN_CHANNEL, definition, DEFAULT_ENABLED, catalog, isEnabled, SKILL_LABEL, acceptsHint, INSTRUCTIONS_MAX, firstLine, isBlankMain, rowMark, MARK_LABEL,
+  root.BC_BOTS = {reportCards, DEFINITIONS, DEFAULT_DEFINITION, MAIN_CHANNEL, definition, DEFAULT_ENABLED, catalog, isEnabled, SKILL_LABEL, acceptsHint, INSTRUCTIONS_MAX, firstLine, isBlankMain, rowMark, MARK_LABEL, rowTasks, overview,
     list, menuFor, rowOf, headMenuFor, resolveRoute, hiddenProjectIds, DEFINITION_FIELDS, FIELD_LABEL, DEFAULT_AGENTS, customizedFields, channelFromDefinition, restoreField,
     cannotWorkAlone, problemText, defaultHarness, resolveChoice, resolveAgents, followsDefault, sameAgents, pickAgents, partsOf, resolveTask, followsBot, needsStart, switchTask, AGENT_STOP, describeChoice, nowText, describeAgents, modelLine, draftModelLine, outputLanguage, readiness, unready};
 })();

@@ -15,6 +15,7 @@ export const es: ArtifactsMessages = {
     sheets: 'Hoja',
     data: 'Datos',
     whiteboard: 'Pizarra',
+    page: 'Página web',
     motion: 'Animación',
   },
 };

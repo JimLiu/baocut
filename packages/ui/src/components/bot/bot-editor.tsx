@@ -447,9 +447,12 @@ function AccessSection({ form, set, channel }: { form: BotForm; set: (patch: Par
             </Switch>
             <p className={editorNote({})}>{B.editor.privateHint}</p>
           </div>
-          <Button variant="secondary" fillStyle="outline" size="S" isPending={exporting} onPress={() => void exportBot()} UNSAFE_style={{ alignSelf: 'start' }}>
-            {B.editor.export}
-          </Button>
+          {/* 导出往本机任选的文件夹写：浏览器选不了文件夹，Web 服务也不开放。 */}
+          {runtime.host.platform === 'web' ? null : (
+            <Button variant="secondary" fillStyle="outline" size="S" isPending={exporting} onPress={() => void exportBot()} UNSAFE_style={{ alignSelf: 'start' }}>
+              {B.editor.export}
+            </Button>
+          )}
         </>
       ) : null}
     </>

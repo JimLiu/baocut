@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BOT_SETTINGS, type BotNotificationEvent, type BotSettings } from '@baocut/protocol';
-import {
-  MERGE_WINDOW_MS,
-  NotificationPolicy,
-  QUIET_POLL_MS,
-  inQuietHours,
-  minutesInZone,
-  parseClock,
-  type PolicyContext,
-} from './notification-policy.ts';
+import { DEFAULT_BOT_SETTINGS, inQuietHours, minutesInZone, parseClock, type BotNotificationEvent, type BotSettings } from '@baocut/protocol';
+import { MERGE_WINDOW_MS, NotificationPolicy, QUIET_POLL_MS, type PolicyContext } from './notification-policy.ts';
 
 const UTC: BotSettings = { ...DEFAULT_BOT_SETTINGS, timeZone: 'UTC' };
 const NOON = Date.UTC(2026, 9, 31, 12, 0);

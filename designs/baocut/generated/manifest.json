@@ -345,7 +345,9 @@
       "app/page-bot-dialogs.jsx",
       "app/page-bot-editor.jsx",
       "app/page-bot-add.jsx",
+      "app/page-bot-overview.jsx",
       "app/page-bot-schedule.jsx",
+      "app/settings-bot-trace.jsx",
       "app/page-bot-memory.jsx",
       "app/page-bot-side.jsx",
       "app/apprail.jsx",
@@ -573,9 +575,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=e3a0c334041e",
-    "css": "generated/app.css?v=e8da4b1bcd06",
-    "bytes": 5571698
+    "js": "generated/app.js?v=4c7a93bdfe8c",
+    "css": "generated/app.css?v=aa9733bfb038",
+    "bytes": 5595002
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -855,9 +857,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=6c4cf8ca8b38",
+    "js": "generated/web.js?v=0d829ade91e6",
     "css": "generated/web.css?v=8740271d1501",
-    "bytes": 2961355
+    "bytes": 2962202
   },
   "components": {
     "file": "Components.html",
@@ -882,8 +884,8 @@
       "vendor/react-spectrum-s2/react-spectrum-s2-font.css",
       "app/spectrum.css"
     ],
-    "js": "generated/components.js?v=17d92c234f9f",
+    "js": "generated/components.js?v=b2538feee8ab",
     "css": "generated/components.css?v=cca9f365ea85",
-    "bytes": 115649
+    "bytes": 115664
   }
 }

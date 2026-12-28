@@ -38,6 +38,7 @@ import { closeConversationFind, openConversationFind, useConversationFind } from
 import { useTimelineItems, useTimelineLoaded } from '../state/timeline-store.ts';
 import { useSetting } from '../state/settings-store.ts';
 import { useShell } from '../state/shell-store.ts';
+import { useChannel } from '../state/channels-store.ts';
 import { Composer, type ComposerBotAgent } from './composer.tsx';
 import { QueuedMessages } from './queued-messages.tsx';
 import { BackgroundDock } from './thread/background-dock.tsx';
@@ -92,6 +93,7 @@ export function ConversationView({
 }) {
   const runtime = useRuntime();
   const meta = useConversationMeta(conversationId);
+  const channel = useChannel(meta?.channelId ?? null);
   // 会话没切过访问模式时跟着设置里的默认走（§3.12），设置还没到就按协议的默认。
   const defaultMode = useSetting('agent.defaultAccessMode') ?? DEFAULT_AGENT_MODE;
   const ready = useDirectory((s) => s.ready);
@@ -297,7 +299,11 @@ export function ConversationView({
         }
         videoAnnotations={noteVideoId ? draftVideoTokenItems(noteVideoId, videoAnnotations, videoShots) : null}
         webNotes={webNotes.length ? { items: webNotes, onRemove: (id) => useDraftWebNotes.getState().remove(conversationId, id) } : null}
-        mentionScope={{ projectId: meta.projectId, conversationId }}
+        mentionScope={{
+          projectId: meta.projectId,
+          conversationId,
+          ...(channel ? { bot: { projectId: channel.projectId, channelId: channel.id, folderConversationId: channel.conversationId } } : {}),
+        }}
         queue={
           <>
             <SubagentDock key={`subagents/${conversationId}`} items={items} conversationId={conversationId} cwd={meta?.cwd} />

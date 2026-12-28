@@ -16,7 +16,6 @@ import {
   type TimelineItem,
   type WorkItem,
   type WorkItemPriority,
-  type WorkItemQuestion,
 } from '@baocut/protocol';
 import type { BaoCutClient } from '@baocut/client';
 import type { ConversationOutput } from './conversation-outputs.ts';
@@ -70,17 +69,6 @@ export function nameProblem(name: string, max: number): 'required' | 'tooLong' |
   return value.length > max ? 'tooLong' : null;
 }
 
-/**
- * 要订阅任务主题的频道（技术方案 §17.2）：当前打开的频道；Make 面板看「全部频道」时（`everyChannel`）再加上所有没归档的频道。
- * 按 id 排序，调用方好比较前后两次是不是一样。
- */
-export function wantedWorkItemChannels(channels: readonly ChannelSummary[], openChannelId: Id | null, everyChannel = false): Id[] {
-  const ids = new Set<Id>();
-  if (openChannelId) ids.add(openChannelId);
-  if (everyChannel) for (const row of channels) if (!row.channel.archived) ids.add(row.channel.id);
-  return [...ids].sort();
-}
-
 // ---- 任务面板 ----
 
 export type TaskFilter = 'all' | 'mine' | 'agent';
@@ -132,7 +120,8 @@ function compareActive(a: WorkItem, b: WorkItem): number {
   return rank || compareWorkItems(a, b);
 }
 
-function resolvedAt(item: WorkItem): string {
+/** 什么时候解决的。 */
+export function resolvedAt(item: WorkItem): string {
   return item.resolution?.at ?? item.updatedAt;
 }
 
@@ -166,18 +155,19 @@ export function taskSections(items: readonly WorkItem[], filter: TaskFilter, now
 }
 
 /** 页签上的条数；已解决只列最近一段，不计数。 */
-export function tabCounts(sections: TaskSections): Record<TaskTab, number> {
+/** `repeating`：「定时」里另外列着几条周期任务。 */
+export function tabCounts(sections: TaskSections, repeating = 0): Record<TaskTab, number> {
   return {
     active: sections.active.reduce((n, group) => n + group.items.length, 0),
     upNext: sections.upNext.length,
-    scheduled: sections.scheduled.length,
+    scheduled: sections.scheduled.length + repeating,
     resolved: 0,
   };
 }
 
 /** 用户还没点过页签时停在哪个：第一个有任务的，都没有时是进行中。 */
-export function defaultTab(sections: TaskSections): TaskTab {
-  const counts = tabCounts(sections);
+export function defaultTab(sections: TaskSections, repeating = 0): TaskTab {
+  const counts = tabCounts(sections, repeating);
   return TASK_TABS.find((tab) => (tab === 'resolved' ? sections.done.length > 0 || sections.moreDone > 0 : counts[tab] > 0)) ?? 'active';
 }
 
@@ -403,15 +393,6 @@ export const MAKE_TEMPLATES: readonly { id: MakeTemplateId; cadence: ScheduleCad
 export function canRevertItem(item: Pick<WorkItem, 'threadId' | 'resources' | 'baseVersions'>): boolean {
   if (item.baseVersions.length) return true;
   return !!item.threadId && item.resources.some((ref) => ref.kind === 'video' || ref.kind === 'video-range');
-}
-
-/**
- * 一个问题选项怎么送达：Runtime 自己问的（卡住时「继续还是停止」、要你在场才能跑）没有提问卡，第一个选项是继续（`unblocked`），
- * 第二个是停止（`workItems.stop`）；提问卡推出的按卡作答；线程报告里的问题把选项原话发给线程。
- */
-export function questionAnswerRoute(question: Pick<WorkItemQuestion, 'askedBy' | 'approvalId' | 'options'>, index: number): 'continue' | 'stop' | 'card' | 'message' {
-  if (question.askedBy === 'system' && !question.approvalId) return index === 0 ? 'continue' : 'stop';
-  return question.approvalId ? 'card' : 'message';
 }
 
 // ---- 提示芯片 ----

@@ -91,7 +91,7 @@
     projects_list: () => ({kind: 'project', label: '列出项目', icon: 'folder', summary: ''}),
     projects_create: (a) => ({kind: 'project', label: '新建项目', icon: 'folder', summary: a.name || base(a.path)}),
     projects_adopt_session: (a) => ({kind: 'project', label: '放进新项目', icon: 'folder', summary: a.name || (/[\\/~]/.test(a.project || '') ? base(a.project) : '')}),
-    /* Open Artifact 的作品工具（docs/design/artifacts §3）：`Artifact` 按动作分查看、管理与制作（没写动作时是发布），
+    /* Open Artifacts 的作品工具（docs/design/artifacts §3）：`Artifact` 按动作分查看、管理与制作（没写动作时是发布），
        摘要是作品标题或数据集合名（工具名经 normalize 成 `artifact`、`artifact_data`、`artifact_comments`）；文案照 packages/ui 的 agent-tool-steps.zh-Hans.ts */
     artifact: (a) => ({kind: 'open-artifact', label: ARTIFACT_READS.has(a.action) ? '查看作品' : ARTIFACT_MANAGE.has(a.action) ? '管理作品' : '制作作品',
       icon: ARTIFACT_READS.has(a.action) ? 'eye' : ARTIFACT_MANAGE.has(a.action) ? 'edit' : 'template', summary: a.title || ''}),

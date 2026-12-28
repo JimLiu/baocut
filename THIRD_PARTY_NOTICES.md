@@ -12,13 +12,13 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 
 构建从安装包原文收集这些声明，随 Electron 与 Web 输出到 `assets/file-preview-licenses.txt`（`tools/pdf-licenses.ts`）。
 
-## Open Artifact
+## Open Artifacts
 
-- 来源：Open Artifact（`@open-artifact/cli`、`@open-artifact/harness-kit`、`@open-artifact/protocol`）
-- Copyright 2026 Jim Liu 宝玉
+- 来源：Open Artifacts（https://github.com/openartifactsai/open-artifacts，`@openartifactsai/cli`、`@openartifactsai/harness-kit`、`@openartifactsai/protocol`）
+- Copyright 2026 openartifactsai
 - 许可：Apache License, Version 2.0（全文见下文「Paseo」一节）
 
-作品（幻灯片、文档、设计稿等，[作品设计](docs/design/artifacts/artifacts-design.md)）由 Open Artifact 提供。桌面安装包在 `resources/open-artifact/` 原样附带 `@open-artifact/cli` 的运行时（`scripts/`、`vendor/`）及其 `LICENSE` 与 `NOTICE`，那份运行时里打进的第三方组件的声明随它分发；Runtime 与界面打进了 `@open-artifact/harness-kit` 与 `@open-artifact/protocol`，没有修改。
+作品（幻灯片、文档、设计稿等，[作品设计](docs/design/artifacts/artifacts-design.md)）由 Open Artifacts 提供。桌面安装包在 `resources/open-artifact/` 原样附带 `@openartifactsai/cli` 的运行时（`scripts/`、`vendor/`）及其 `LICENSE` 与 `NOTICE`，那份运行时里打进的第三方组件的声明随它分发；Runtime 与界面打进了 `@openartifactsai/harness-kit` 与 `@openartifactsai/protocol`，没有修改。
 
 ## Paseo
 

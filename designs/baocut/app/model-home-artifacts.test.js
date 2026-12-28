@@ -4,19 +4,22 @@ global.window = {};
 require('./model-home-artifacts.js');
 const A = window.BC_HOME_ARTIFACTS;
 
-test('类型名与图标：八种自带类型各有一个，认不出的退回「作品」与设计稿图标', () => {
+test('类型名与图标：提供的类型各有一个，认不出的退回「作品」与设计稿图标', () => {
   assert.equal(A.typeLabel('slides'), '幻灯片');
   assert.equal(A.iconName('sheets'), 'Table');
+  assert.equal(A.typeLabel('page'), '网页');
+  assert.equal(A.iconName('page'), 'GlobeGrid');
   assert.equal(A.typeLabel('custom-board'), '作品');
   assert.equal(A.iconName(undefined), 'Shapes');
   assert.equal(A.typeLabel('toString'), '作品');
   assert.equal(A.cardDetail({type: 'docs'}), '文档');
 });
 
-test('作品链接与 id 互换，别的链接不认', () => {
-  assert.equal(A.urlOf('art-1'), 'open-artifact://artifact/art-1');
+test('作品链接与 id 互换，改名前的写法也认，别的链接不认', () => {
+  assert.equal(A.urlOf('art-1'), 'open-artifacts://artifact/art-1');
+  assert.equal(A.idOf('open-artifacts://artifact/art-1'), 'art-1');
   assert.equal(A.idOf('open-artifact://artifact/art-1'), 'art-1');
-  assert.equal(A.idOf('open-artifact://artifact/'), null);
+  assert.equal(A.idOf('open-artifacts://artifact/'), null);
   assert.equal(A.idOf('https://example.com/art-1'), null);
   assert.equal(A.idOf(null), null);
 });
@@ -31,6 +34,9 @@ test('find 取所有会话里最近一次回执；没有标题时标签叫「未
   assert.deepEqual(A.find(sessions, 'art-1'), {id: 'art-1', url, title: '修订', type: 'slides', taskId: null, session: 's1b'});
   assert.equal(A.find(sessions, 'art-2').taskId, 't1');
   assert.equal(A.find(sessions, 'missing'), null);
+  const old = [{id: 's3', messages: [{role: 'artifact', url: 'open-artifact://artifact/art-9', title: '旧作品', type: 'motion'}]}];
+  assert.equal(A.find(old, 'art-9').title, '旧作品');
+  assert.equal(A.cardDetail(A.find(old, 'art-9')), '动画');
   assert.equal(A.tabTitle(A.find(sessions, 'art-2')), '未命名作品');
   assert.equal(A.tabTitle(null), '未命名作品');
 });
@@ -54,4 +60,5 @@ test('replyPlan：读 skill、建作品、回执用一个没用过的 id', () =>
   assert.equal(A.replyPlan('/artifacts', []).artifact.title, '新作品');
   assert.equal(A.replyPlan('/artifacts 落地页', []).artifact.type, 'design');
   assert.equal(A.replyPlan('/artifacts 发布计划文档', []).artifact.type, 'docs');
+  assert.notEqual(A.replyPlan('/artifacts 一段片头动画', []).artifact.type, 'motion');
 });

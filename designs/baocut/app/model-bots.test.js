@@ -64,9 +64,9 @@ test('「添加 bot」的内置目录：不列默认 bot；启用了、归档了
   assert.ok(S.isEnabled(S.definition('short-clips'), archived), '归档的恢复后就能用，不算没启用');
 });
 
-test('行尾标记：等你处理 > 进行中 > 有新结果；停下的任务也算等你处理', () => {
+test('行尾标记：等你处理 > 进行中 > 有新结果；停下的任务不算等你处理', () => {
   const marks = Object.fromEntries(S.list(D.demo(NOW)).map(r => [r.name, r.mark]));
-  assert.deepEqual(marks, {通用助手: 'waiting', 每周讲解: 'waiting', 字幕翻译: 'working', 视频剪辑: 'waiting', 长视频切短片: 'fresh', 会议纪要: 'waiting'});
+  assert.deepEqual(marks, {通用助手: 'waiting', 每周讲解: null, 字幕翻译: 'working', 视频剪辑: 'waiting', 长视频切短片: 'fresh', 会议纪要: null});
   assert.equal(S.rowMark({needsYou: 0, working: false, fresh: false}), null);
   assert.equal(S.rowMark({needsYou: 1, working: true, fresh: true}), 'waiting');
   Object.keys(S.MARK_LABEL).forEach(k => assert.ok(S.MARK_LABEL[k]));
@@ -272,4 +272,31 @@ test('产物卡跟着说一件任务做好了的最后一条，报告行也算',
   const entries = [said('w1'), said(), {kind: 'relay', direction: 'report', workItemId: 'w2', text: 'x'}, said('w1'), {kind: 'relay', direction: 'brief', workItemId: 'w3', text: 'x'}];
   assert.deepEqual([...S.reportCards(entries)].sort(), [[2, 'w2'], [3, 'w1']]);
   assert.equal(S.reportCards([]).size, 0);
+});
+
+test('侧栏展开的任务与行尾标记是同一批：等你处理的在前，正在做的在后，停下的不列', () => {
+  const task = (id, over) => ({id, channelId: 'c1', owner: 'agent', title: id, status: 'active', priority: 'medium', updatedAt: 1, ...over});
+  const items = [
+    task('w', {active: {state: 'working'}}), task('q', {active: {state: 'needsInput'}, updatedAt: 5}), task('b', {active: {state: 'blocked'}, updatedAt: 3}),
+    task('done', {status: 'resolved', active: undefined, resolution: {kind: 'done', at: 9}}), task('next', {status: 'upNext', active: undefined}),
+    task('other', {channelId: 'c2', active: {state: 'working'}}),
+  ];
+  assert.deepEqual(S.rowTasks('c1', items).map(i => i.id), ['q', 'w']);
+  assert.deepEqual(S.rowTasks('c3', items), []);
+});
+
+test('总览页跨 bot 分四组：归档的不算，忽略的与太早的不进最近完成，空的组不列', () => {
+  const now = 100 * 86400000;
+  const channels = [{id: 'c1', name: '甲'}, {id: 'c2', name: '乙'}, {id: 'old', name: '丙', archived: true}];
+  const task = (id, channelId, over) => ({id, channelId, owner: 'agent', title: id, status: 'active', priority: 'medium', updatedAt: now, ...over});
+  const done = (id, days, kind = 'done') => task(id, 'c2', {status: 'resolved', active: undefined, resolution: {kind, at: now - days * 86400000}});
+  const groups = S.overview({channels, now, items: [
+    task('low', 'c1', {active: {state: 'needsReview'}, priority: 'low'}), task('high', 'c2', {active: {state: 'needsInput'}, priority: 'high'}),
+    task('run', 'c1', {active: {state: 'working'}}), task('wait', 'c2', {active: {state: 'waitingOnOthers'}, updatedAt: now - 1}),
+    task('gone', 'old', {active: {state: 'needsInput'}}), done('d2', 2), done('d1', 1), done('d9', 9), done('no', 1, 'dismissed'),
+  ]});
+  assert.deepEqual(groups.map(g => [g.key, g.rows.map(r => `${r.channel.name}/${r.item.id}`)]), [
+    ['waiting', ['乙/high', '甲/low']], ['working', ['甲/run', '乙/wait']], ['done', ['乙/d1', '乙/d2']],
+  ]);
+  assert.deepEqual(S.overview({channels, now, items: []}), []);
 });

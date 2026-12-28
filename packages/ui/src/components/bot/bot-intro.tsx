@@ -67,6 +67,8 @@ export function BotIntro({ channel, definition, draftKey }: { channel: Channel |
   );
   const look = channel ? channelLook(channel) : definitionRow(definition!);
   const name = channel?.name ?? definition!.name;
+  // 内置 bot 的跟着界面语言走；自己建的 bot 用起草它的智能体写下的那几条。
+  const starterTexts = definition?.starters ?? channel?.starters ?? [];
   const summary = definition?.summary || firstLine(channel?.purpose ?? '') || B.intro.anything;
   const open = readiness?.items.filter((item) => item.state !== 'ready') ?? [];
 
@@ -89,9 +91,9 @@ export function BotIntro({ channel, definition, draftKey }: { channel: Channel |
       <h2 className={title}>{name}</h2>
       <p className={summaryText}>{summary}</p>
       {channel?.archived ? null : <p className={hint}>{B.intro.hint(B.intro.accepts[acceptsKey(definition?.accepts ?? ANY_INPUT)])}</p>}
-      {live && definition?.starters.length ? (
+      {live && starterTexts.length ? (
         <div className={starters} role="group" aria-label={B.intro.starters}>
-          {definition.starters.map((text) => (
+          {starterTexts.map((text) => (
             <Button key={text} size="S" variant="secondary" fillStyle="outline" onPress={() => fill(text)}>
               {text}
             </Button>

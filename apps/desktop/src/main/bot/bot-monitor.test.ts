@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BaoCutClient } from '@baocut/client';
-import { setLocale, type BotNotificationEvent } from '@baocut/protocol';
+import { setLocale, type BotNotificationEvent, type WorkItemQuestion } from '@baocut/protocol';
 import { BotMonitor } from './bot-monitor.ts';
 import { TrayController } from './tray.ts';
 import { FakeClient, FakeNotifier, FakeTimers, FakeTrayHost, botStatus, channelSummary, channelsSnapshot } from './testing/fakes.ts';
@@ -333,6 +333,99 @@ describe('BotMonitor', () => {
     expect(notifier.shown[1]!.content).toEqual({ title: 'Weekly podcast', body: '2 things need you in Weekly podcast' });
     notifier.shown[1]!.click();
     expect(routes).toEqual([{ tab: 'bot', channelId: 'chan_pod', workItemId: null, view: 'channel' }]);
+  });
+
+  describe('answering from the notification (BOT-EX-18)', () => {
+    const question = (over: Partial<WorkItemQuestion> = {}): WorkItemQuestion => ({
+      text: 'Which cover should I use?',
+      kind: 'input',
+      options: [
+        { label: 'The first', description: null },
+        { label: 'The second', description: null },
+      ],
+      pick: null,
+      risky: false,
+      askedBy: 'thread',
+      approvalId: null,
+      ...over,
+    });
+    async function shown(asked: WorkItemQuestion, current: WorkItemQuestion | null = asked) {
+      const env = setup();
+      env.fake.snapshot(channelsSnapshot([channelSummary('chan_pod', { name: 'Weekly podcast' })]));
+      await env.monitor.ready;
+      env.fake.item = { id: 'wi_1', threadId: 'conv_t', question: current };
+      env.fake.event(notification(env.timers, { reason: 'needs-input', headline: 'Three covers are ready', question: asked }));
+      env.fake.requests.length = 0;
+      const answers = () => env.fake.requests.filter((r) => r.method !== 'workItems.get' && r.method !== 'bot.status');
+      return { ...env, notice: env.notifier.shown[0]!, answers };
+    }
+    const task = { tab: 'bot', channelId: 'chan_pod', workItemId: 'wi_1', view: 'task' };
+
+    it('shows the question with one button per option and sends the chosen one to the task', async () => {
+      const { notice, answers, routes } = await shown(question());
+      expect(notice.content.body).toBe('Three covers are ready\nWhich cover should I use?');
+      expect(notice.buttons.map((b) => b.label)).toEqual(['The first', 'The second']);
+      notice.buttons[1]!.press();
+      await flush();
+      expect(answers()).toEqual([
+        { method: 'conversations.send', params: { conversationId: 'conv_t', text: 'The second', commandId: expect.any(String), via: 'notification' } },
+      ]);
+      expect(routes).toEqual([]);
+    });
+
+    it('answers a question card and the keep-going-or-stop question the way the task card does', async () => {
+      const card = await shown(question({ askedBy: 'system', approvalId: 'ap_1', questionId: 'q_1' }));
+      card.notice.buttons[0]!.press();
+      await flush();
+      expect(card.answers()).toEqual([
+        { method: 'agents.answerQuestion', params: { conversationId: 'conv_t', approvalId: 'ap_1', answers: { q_1: ['The first'] } } },
+      ]);
+      const stalled = await shown(question({ askedBy: 'system' }));
+      stalled.notice.buttons[0]!.press();
+      await flush();
+      stalled.notice.buttons[1]!.press();
+      await flush();
+      expect(stalled.answers()).toEqual([
+        { method: 'workItems.transition', params: { id: 'wi_1', event: { type: 'unblocked', cause: 'user' } } },
+        { method: 'workItems.stop', params: { id: 'wi_1' } },
+      ]);
+    });
+
+    it('opens the task instead when it now asks something else, was answered elsewhere or cannot be reached', async () => {
+      for (const current of [question({ text: 'Export it?' }), question({ risky: true }), null]) {
+        const { notice, answers, routes } = await shown(question(), current);
+        notice.buttons[0]!.press();
+        await flush();
+        expect(answers()).toEqual([]);
+        expect(routes).toEqual([task]);
+      }
+      const answered = await shown(question({ askedBy: 'system', approvalId: 'ap_1', questionId: 'q_1' }));
+      answered.fake.answerStatus = 'already-resolved';
+      answered.notice.buttons[0]!.press();
+      await flush();
+      expect(answered.routes).toEqual([task]);
+      const gone = await shown(question());
+      gone.fake.item = null;
+      gone.notice.buttons[0]!.press();
+      await flush();
+      expect(gone.routes).toEqual([task]);
+    });
+
+    it('has no buttons for risky questions, approvals, recordings, open questions and long lists', async () => {
+      const many = [1, 2, 3, 4].map((n) => ({ label: `Option ${n}`, description: null }));
+      for (const asked of [
+        question({ risky: true }),
+        question({ askedBy: 'system', approvalId: 'ap_1', options: [] }),
+        question({ approvalId: 'ap_1' }),
+        question({ recordingId: 'rec_1' }),
+        question({ options: [] }),
+        question({ options: many }),
+      ]) {
+        const { notice } = await shown(asked);
+        expect(notice.buttons).toEqual([]);
+        expect(notice.content.body).toBe('Three covers are ready');
+      }
+    });
   });
 
   it('leaves it to the app while the user is at its window, without holding it for a merged one later', async () => {
