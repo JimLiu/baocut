@@ -41,6 +41,7 @@ import { formatDay } from './bot-format.ts';
 import { useTaskSpend } from './task-spend.ts';
 import { StatusIcon } from './status-badge.tsx';
 import { TaskEditDialog } from './task-edit-dialog.tsx';
+import { TaskMoveDialog, canMove } from './task-move-dialog.tsx';
 import { BotOutputLink } from './bot-output-link.tsx';
 import { BOTS_COPY as B } from './bots-copy.ts';
 import { TaskFix, TaskModelNote, TaskRecording, TaskSchedule } from './task-parts.tsx';
@@ -140,6 +141,7 @@ type MenuAction =
   | 'start'
   | 'handToAgent'
   | 'takeOver'
+  | 'move'
   | 'revertAll'
   | 'deleteRecord';
 
@@ -154,6 +156,7 @@ export function menuActions(item: WorkItem): MenuAction[] {
   if (item.status === 'suggested') out.push('dismiss');
   if (item.status === 'resolved') out.push('reopen');
   if (item.status !== 'resolved') out.push(agent ? 'takeOver' : 'handToAgent');
+  if (canMove(item)) out.push('move');
   if (canRevertItem(item)) out.push('revertAll');
   // 删除记录（BOT-EX-20）任何状态都给；进行中的先停线程（Runtime 的 `deleteRecord` 先停再删，对话框里写明）。
   out.push('deleteRecord');
@@ -171,6 +174,7 @@ const MENU_LABEL: Record<MenuAction, () => string> = {
   start: () => C.detail.start,
   handToAgent: () => C.detail.handToAgent,
   takeOver: () => C.detail.takeOver,
+  move: () => C.detail.moveMenu,
   revertAll: () => C.detail.revertAll,
   deleteRecord: () => C.detail.deleteRecord,
 };
@@ -249,7 +253,7 @@ export function TaskDetail({
   const runtime = useRuntime();
   const call = useBotCall();
   const now = useNow(60_000);
-  const [dialog, setDialog] = useState<'redirect' | 'revert' | 'delete' | 'edit' | null>(null);
+  const [dialog, setDialog] = useState<'redirect' | 'revert' | 'delete' | 'edit' | 'move' | null>(null);
   const [allFinished, setAllFinished] = useState(false);
   const [answering, setAnswering] = useState<number | null>(null);
   // 线程里也能改自己的消息、给智能体的消息点 👍 👎（BOT-EX-06、BOT-EX-10）；线程里的视频与文件卡在右栏开产物页签，
@@ -307,6 +311,7 @@ export function TaskDetail({
     else if (action === 'handToAgent') void transitionWorkItem(call, item.id, { type: 'set-owner', owner: 'agent' });
     else if (action === 'takeOver') void transitionWorkItem(call, item.id, { type: 'set-owner', owner: 'user' });
     else if (action === 'redirect') setDialog('redirect');
+    else if (action === 'move') setDialog('move');
     else if (action === 'revertAll') setDialog('revert');
     else setDialog('delete');
   };
@@ -528,6 +533,7 @@ export function TaskDetail({
       )}
       {dialog === 'redirect' ? <RedirectDialog item={item} onClose={() => setDialog(null)} /> : null}
       {dialog === 'edit' ? <TaskEditDialog item={item} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'move' ? <TaskMoveDialog item={item} onClose={() => setDialog(null)} /> : null}
       {dialog === 'revert' ? <RevertDialog item={item} onClose={() => setDialog(null)} /> : null}
       {dialog === 'delete' ? <DeleteRecordDialog item={item} onClose={() => setDialog(null)} onDeleted={onClose} /> : null}
     </section>

@@ -136,6 +136,40 @@
     </R.DialogContainer>;
   }
 
+  /** 把任务移到另一个 bot（BOT-TK-09）：选一个没归档的 bot，移完打开那边的这个任务。 */
+  function MoveTaskDialog({item, channels}) {
+    const app = useApp();
+    const R = window.RSP;
+    const [to, setTo] = useState(null);
+    const rows = channels.filter(c => !c.archived && c.id !== item.channelId);
+    const target = rows.find(c => c.id === to);
+    const move = close => {
+      window.BOT_ACTIONS.move(item.id, target.id);
+      close();
+      app.go({r: 'bot', id: target.id, task: item.id});
+      app.toast(`已移到「${target.name}」`);
+    };
+    return <R.DialogContainer onDismiss={closeBotDialog}>
+      <R.Dialog size="M">
+        {({close}) => <>
+          <R.Heading slot="title">把这个任务移到另一个 bot</R.Heading>
+          <R.Content>
+            <div className="asch-form">
+              <R.Picker label="bot" selectedKey={to} onSelectionChange={k => setTo(String(k))} autoFocus>
+                {rows.map(c => <R.PickerItem key={c.id} id={c.id}>{c.name}</R.PickerItem>)}
+              </R.Picker>
+              <R.Text>对话和文件跟着一起过去。之后按那个 bot 的说明、记忆和访问上限来做。</R.Text>
+            </div>
+          </R.Content>
+          <R.ButtonGroup>
+            <R.Button variant="secondary" onPress={close}>取消</R.Button>
+            <R.Button variant="accent" isDisabled={!target} onPress={() => move(close)}>移动</R.Button>
+          </R.ButtonGroup>
+        </>}
+      </R.Dialog>
+    </R.DialogContainer>;
+  }
+
   /** 编辑任务（BOT-TK-06、BOT-EX-16）：智能体的任务还能只给这一件设访问模式与花费上限，留空就跟随 bot。 */
   function EditTaskDialog({item}) {
     const R = window.RSP;
@@ -192,6 +226,10 @@
       case 'editTask': {
         const item = bot.items.find(i => i.id === spec.workItemId);
         return item ? <EditTaskDialog key={item.id} item={item} /> : null;
+      }
+      case 'moveTask': {
+        const item = bot.items.find(i => i.id === spec.workItemId);
+        return item ? <MoveTaskDialog key={item.id} item={item} channels={bot.channels} /> : null;
       }
       case 'rename': return <RenameDialog channel={channel} />;
       case 'archive': return <ArchiveDialog channel={channel} items={bot.items} />;

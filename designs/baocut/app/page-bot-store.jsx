@@ -34,6 +34,7 @@
     /** 任务行与详情里的快捷操作。 */
     /** 改这一件：标题、优先级、日期，以及只给它的访问模式与花费上限。 */
     edit: (id, patch) => write(s => patchItem(s, id, i => ({...i, ...patch, updatedAt: Date.now()}))),
+    move: (id, channelId) => write(s => patchItem(s, id, i => ({...i, channelId, updatedAt: Date.now()}))),
     act: (id, action) => write(s => patchItem(s, id, i => B.applyAction(i, action, Date.now()))),
     /** 手动新建任务；返回新任务。交给 bot 做的带上演示步骤。 */
     addTask: ({channelId, title, owner, start}) => {

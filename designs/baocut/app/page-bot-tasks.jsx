@@ -146,7 +146,7 @@
     </section>;
   }
 
-  const MENU_LABEL = {...B.QUICK_LABEL, edit: '编辑任务…', redirect: '改变方向…', revertAll: '撤销这个任务的改动…', deleteRecord: '删除记录…'};
+  const MENU_LABEL = {...B.QUICK_LABEL, edit: '编辑任务…', redirect: '改变方向…', move: '移到另一个 bot…', revertAll: '撤销这个任务的改动…', deleteRecord: '删除记录…'};
 
   function BotBlock({label, children}) {
     return <section className="bot-detail__block" aria-label={label}><h3 className="bot-detail__block-title">{label}</h3>{children}</section>;
@@ -171,11 +171,13 @@
     const item = bot.items.find(i => i.id === id);
     if (!item) return <div className="bot-missing"><span>这个任务已经不在了。</span></div>;
     const status = B.statusOf(item);
-    const actions = ['edit', ...B.quickActions(item), ...(item.owner === 'agent' && item.status === 'active' ? ['redirect'] : []), 'revertAll', 'deleteRecord'];
+    const movable = !(item.active && ['working', 'needsInput'].includes(item.active.state));
+    const actions = ['edit', ...B.quickActions(item), ...(item.owner === 'agent' && item.status === 'active' ? ['redirect'] : []), ...(movable ? ['move'] : []), 'revertAll', 'deleteRecord'];
     const line = B.nextLine(item, bot.items);
     const subline = [status.label, line, item.updates.length ? `${item.updates.length} 条进展` : null].filter(Boolean).join(' · ');
     const run = key => (B.QUICK_LABEL[key] ? window.BOT_ACTIONS.act(item.id, key)
-      : key === 'edit' ? window.openBotDialog({kind: 'editTask', channelId: item.channelId, workItemId: item.id}) : app.toast(`原型里没有画「${MENU_LABEL[key].replace('…', '')}」对话框`));
+      : key === 'edit' ? window.openBotDialog({kind: 'editTask', channelId: item.channelId, workItemId: item.id})
+      : key === 'move' ? window.openBotDialog({kind: 'moveTask', channelId: item.channelId, workItemId: item.id}) : app.toast(`原型里没有画「${MENU_LABEL[key].replace('…', '')}」对话框`));
     const toggle = () => { infoOpen[id] = !open; setOpen(!open); };
     const q = item.question;
     const thread = item.thread || [];

@@ -24,6 +24,8 @@ import { useDirectory } from '../../state/directory-store.ts';
 import { useEditor } from '../../state/editor-store.ts';
 import { useJobs } from '../../state/jobs-store.ts';
 import { TaskEditDialog, taskPatch, validAmount } from './task-edit-dialog.tsx';
+import { moveTargets } from './task-move-dialog.tsx';
+import type { BotDirectory } from '../../model/bots.ts';
 import { TaskSchedule } from './task-parts.tsx';
 import { Reactions, UserMessageExtras } from './timeline/message-extras.tsx';
 import { ScheduleDialog } from '../agent-schedule/schedule-dialog.tsx';
@@ -691,6 +693,21 @@ describe('撤销与删除记录（BOT-EX-19、BOT-EX-20）', () => {
     await render(createElement(DeleteRecordDialog, { item: RUNNING, onClose: () => {}, onDeleted: () => {} }));
     expect(document.body.textContent).toContain('这个任务还在进行，会先停下来。');
     expect(document.body.textContent).toContain('notes/a.txt');
+  });
+
+  it('移到另一个 bot：列出别的没归档的 bot 与没用过的内置 bot，在跑或等回答的任务不给这一项（BOT-TK-09）', () => {
+    const channel = (id: string, archived = false) => ({ channel: { id, name: id, kind: 'topic', archived, pinned: false, createdAt: id }, counts: { needsYou: 0, working: 0 }, unread: false });
+    const definition = (id: string, enabled: boolean) => ({ id, name: id, enabled, isDefault: false, order: 1 });
+    const directory = {
+      channels: [channel('c1'), channel('c2'), channel('c3', true)],
+      definitions: [definition('clips', true), definition('minutes', false)],
+    } as unknown as BotDirectory;
+    expect(moveTargets({ channelId: 'c1' }, directory).map((row) => row.key).sort()).toEqual(['bot:c2', 'def:clips']);
+    const at = (state: string) => ({ ...RUNNING, status: 'active', active: { ...RUNNING.active, state } }) as unknown as WorkItem;
+    expect(menuActions(at('needsReview'))).toContain('move');
+    expect(menuActions(at('blocked'))).toContain('move');
+    expect(menuActions(at('working'))).not.toContain('move');
+    expect(menuActions(at('needsInput'))).not.toContain('move');
   });
 
   it('整体撤销列出你在每部视频里改了什么，同名操作合计次数', async () => {
