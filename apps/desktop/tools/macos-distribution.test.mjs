@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -31,6 +32,22 @@ test('bundle signing defers the main executable until its sibling CLI is signed'
     execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
     execFileSync(path.join(app, 'Contents/MacOS/baocut-cli'));
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// osx-sign asks isbinaryfile about every file in the app before signing. 4.0.10 threw on some plain text
+// (a Vietnamese bot description), which stopped the whole package; package.json overrides it.
+test('the signing tool can read every text resource that ships with the app', async () => {
+  const { isBinaryFile } = createRequire(createRequire(import.meta.url).resolve('@electron/osx-sign'))('isbinaryfile');
+  const root = path.resolve(import.meta.dirname, '../../..');
+  const failed = [];
+  for (const dir of ['bots', 'skills', 'templates']) {
+    for (const entry of readdirSync(path.join(root, dir), { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const file = path.join(entry.parentPath, entry.name);
+      await isBinaryFile(file).catch((error) => failed.push(`${path.relative(root, file)}: ${error.message}`));
+    }
+  }
+  assert.deepEqual(failed, []);
 });
 
 const lostConnection = 'Error Domain=NSURLErrorDomain Code=-1005 "The network connection was lost."\nThe validate action failed! Error 68.';
