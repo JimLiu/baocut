@@ -34,4 +34,10 @@ export const ko: RcLibraryMessages = {
   cloneUnsupported: (p) => `${p.providerId}에는 목소리 복제 API가 없습니다`,
   cloneVersionGone: '복제할 목소리 버전이 더 이상 없습니다',
   oldCloneNotDeleted: (p) => `교체된 이전 복제(${p.voiceId})를 ${p.label}에서 삭제하지 못했습니다: ${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `목소리 “${p.name}”에는 녹음이 없어 복제할 수 없습니다`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `목소리 “${p.name}”을(를) ${p.label}에서 복제하는 중입니다. 완료될 때까지 기다리거나 취소한 뒤 Voice ID를 추가하세요`,
+  linkUnsupported: (p: { label: string }) => `${p.label}에는 사용자 Voice ID를 받는 음성 모델이 없습니다`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `목소리 “${p.name}”은(는) ${p.label}에서 직접 추가한 Voice ID를 사용합니다. 복제하기 전에 Voice ID를 제거하세요`,
 };

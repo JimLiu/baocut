@@ -345,6 +345,7 @@ function VoiceRows({
         voices={voices}
         onChange={(voice) => setDraft({ voice })}
         onFix={(voice, fix) => fixer.run(voice, option, fix)}
+        onLinkNew={() => fixer.linkNew(option)}
       />
       {voiceKey === 'custom' && customVoiceAllowed(info) ? (
         <TextField

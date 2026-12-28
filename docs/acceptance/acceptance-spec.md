@@ -530,6 +530,7 @@ R0 与 R1 的前半按四个起步版本交付，各自的出口：
 - 端到端（`packages/runtime-core/src/models/dub.test.ts`，真实的 Engine Host 与 ffmpeg，假的 OpenAI 与 ElevenLabs 服务）：没有覆盖 `transcript` 的授权时启动即拒绝、不建任务、不发请求，拒绝的 `remedy` 给出要执行的 `baocut grants create … --data transcript` 命令，启用 Provider 时的默认授权里没有 `transcript`；按说话人选音色——视频里绑定的 Provider 音色与参数的音色各自用在对应说话人的句子上，绑定的库里音色没有克隆时那位说话人的句子不合成、不发请求、逐句报告，计划里是 `failed`，`speakerBindingId` 是说话人 ID；译文用了库里的术语表、之后改了一条术语的译法，只有含这条术语的句子过期（`glossary-changed`）；成片导出的声音来源（只要原声、只要一组配音）只换声音、不改视频的版本。
 - 翻译流程（`packages/jobs/src/pipelines/translate.test.ts`、`translation-glossary.test.ts`）：调用时给的与视频启用的术语表合在一起、执行期间固定、结束时解除，译文记下 `glossaryRef`，摘要列出用了与跳过的表；术语多时每批只带相关的、有上限；不合的表与对外服务的客户端在启动时拒绝、不建任务；语言相配、术语出现的判断、去重顺序与术语表改了之后哪几句过期。
 - 视频里启用的条目（`packages/runtime-core/src/library/library-service.test.ts`）：新视频采用默认启用的术语表且不进撤销栈；改启用的条目校验种类、说话人与库里的音色，是能撤销的编辑；转写没给术语表时用视频启用的。
+- 填已有的音色 ID（`packages/runtime-storage/src/library/voice-link.test.ts`、`packages/runtime-core/src/library/voice-link.test.ts`、`packages/jobs/src/local-speech-jobs.test.ts`）：新建与补到已有音色、换 ID、清 ID 只改本机且一次都不请求远端删除；与克隆互斥；没有本人声明、Provider 不收音色 ID、对外服务的客户端都拒绝；合成用填的那个 ID；没有录音的音色交给本地模型、建克隆、导出都明确拒绝。真实 Provider 是否认得填的 ID 没有自动化。
 - 成片的声音计划（`crates/engine-host/src/host.rs` 的测试）：`audioItems` 只接受音频与成片，成片只换声音、画面计划不变。智能体导出工具的 `source` 与风险分级（`agent-tools/export-tools.test.ts`），CLI 的参数与输出（`apps/cli/src/export-args.test.ts`、`pipelines-output.test.ts`、`library-output.test.ts`）。
 - 没有自动化的：合成途中绑定的音色才失效（这位说话人余下的句子不再调用）；`mute` 时没有合成的句子与有配音的句子在同一个实例里的提醒（`DUB_MUTED_UNVOICED`）只在端到端里出现、没有单独核对静音的范围；术语表版本在 Runtime 重启之后的重试里再固定。
 

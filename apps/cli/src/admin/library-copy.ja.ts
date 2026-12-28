@@ -17,6 +17,13 @@ export const ja: LibraryMessages = {
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    クローンを削除：まずプロバイダに削除を依頼し、成功したら記録を消去します。
                                    --local-only はローカルの記録だけを消去
+  baocut library voice-link [<voice id>] --provider <id> --voice-id <プロバイダの Voice ID>
+                           [--name <name>] [--language <tag>] [--consent]
+                                   プロバイダにすでにある声を使う：その Voice ID をライブラリの声に登録します。voice id を省略すると
+                                   新しい声を作成します（--name が必要）。アップロードも ID の確認もしません。--consent は自分の声である、
+                                   または本人の許可を得ていることの表明です（声にすでに同意の表明がある場合は不要）
+  baocut library voice-unlink <voice id> --provider <id>
+                                   このコンピュータに保存した Voice ID を消去します。プロバイダ側の声には影響しません
   baocut library video-selection <video id> [options]
                                    動画で有効にしているライブラリの項目（動画に保存、取り消し可能）：オプションなしで表示。
                                    指定した部分はまとめて置き換え、指定しなかった部分はそのまま。
@@ -55,4 +62,9 @@ export const ja: LibraryMessages = {
   speakerVoicesNone: '話者の声：（なし）',
   speakerVoice: (documentId, speakerId, voice, providerId) =>
     `話者の声：${documentId}:${speakerId} = ${voice}${providerId ? `（${providerId} でのみ）` : ''}`,
+  voiceLinkUsage: '使い方：baocut library voice-link [<voice id>] --provider <id> --voice-id <プロバイダの Voice ID> [--name <name>] [--language <tag>] [--consent]',
+  voiceUnlinkUsage: '使い方：baocut library voice-unlink <voice id> --provider <id>',
+  voiceConsentStatement: '自分の声であるか、本人の許可を得ています',
+  voiceLinked: (id, provider) => `${provider} の Voice ID を声 ${id} に保存しました。library:${id} で指定できます`,
+  voiceUnlinked: (id, provider) => `声 ${id} から ${provider} の Voice ID を消去しました。プロバイダ側の声は残っています`,
 };

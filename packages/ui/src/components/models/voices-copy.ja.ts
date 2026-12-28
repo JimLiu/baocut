@@ -19,7 +19,7 @@ export const ja: VoicesMessages = {
     importFailed: (text: string) => `読み込めませんでした：${text}`,
     foot:
       '声 = 参照用の録音 + その録音で話している内容 + 同意の表明。参照用の録音はこのコンピュータに残ります。書き出したボイスパック（名前.bcvoice）には録音が含まれ、ほかの人に送って読み込んでもらえますが、クローンは引き継がれません。' +
-      '本人の声かどうかの表明がない声は、第三者にアップロードされることはありません。',
+      '本人の声かどうかの表明がない声は、第三者にアップロードされることはありません。自分で入力した Voice ID を取り除いても、このコンピュータの記録が消えるだけで、プロバイダのアカウントは変わりません。OpenAI、Alibaba Cloud Model Studio、Doubao Speech はここではクローンできず、入力した Voice ID だけを使えます。',
     // 一行
     play: (name: string) => `${name} を試聴`,
     stop: (name: string) => `${name} の試聴を停止`,

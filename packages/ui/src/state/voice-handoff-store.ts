@@ -9,8 +9,8 @@ import type { Route } from './shell-store.ts';
  * 预选那只模型。
  *
  * 音色选择器（共享的 VoicePicker、配音页）里选了一只还没在某家云端建好的：补那一步要去我的声音时也走这里（`pick:` 开头的 `key`）。
- * 补录授权声明带 `task`，到了我的声音直接打开补录、存好就上传，补上 `voiceId` 后回程条跟着那家的克隆走；看没建成的原因直接带
- * `voiceId`。选择器那一处已经选上了这只，回去后由它认领（清掉）。
+ * 补录授权声明带 `task`，到了我的声音直接打开补录、存好就上传，补上 `voiceId` 后回程条跟着那家的克隆走；填音色 ID 也带 `task`，
+ * 到了直接打开那张表单；看没建成的原因直接带 `voiceId`。选择器那一处已经选上了这只，回去后由它认领（清掉）。
  *
  * 另一个方向是「我的声音」的「试听克隆」：记下要在本地模型页展开哪一行的试听、选上哪只音色，那一行认领后清掉。
  * 都只在这次运行里有效，不落盘。
@@ -28,8 +28,11 @@ export interface VoiceHandoff {
   target?: { kind: 'local' | 'cloud'; id: string };
   /** 到了我的声音直接打开：`mic` 克隆新音色（先选模型，样本默认用麦克风）；`task` 打开 `task` 那一步。打开一次就摘掉。 */
   open?: 'mic' | 'task';
-  /** 从音色选择器过来补的一步：给这只音色补录授权声明，存好后上传到 `target` 那家。 */
-  task?: { kind: 'consent'; voiceId: string };
+  /**
+   * 从音色选择器或模型页过来做的一步：`consent` 给这只音色补录授权声明，存好后上传到 `target` 那家；`link` 填 `target` 那家的
+   * 音色 ID，有 `voiceId` 时填到那只音色上，没有时新建一只。
+   */
+  task?: { kind: 'consent'; voiceId: string } | { kind: 'link'; voiceId?: string };
   /** 存好的音色；还没存时没有。 */
   voiceId?: string;
 }

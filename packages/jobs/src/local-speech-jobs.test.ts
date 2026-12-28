@@ -448,6 +448,14 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
     expect(sent[2]).not.toHaveProperty('reference_text');
   });
 
+  it('只有填的音色 ID、没有录音的音色：本机模型在提交时拒绝，不建任务', async () => {
+    const consent = { declared: true, statement: '本人' };
+    const voice = await library.linkVoice({ providerId: 'qwen', voiceId: 'demo-voice', name: '我', consent });
+    const error = await rejection(manager.submitSynthesizeSpeech({ text: '你好', provider: 'local', model: CLONE, voice: `library:${voice.id}` }, submitter));
+    expect(error).toMatchObject({ code: 'conflict', details: { code: 'VOICE_REFERENCE_REQUIRED', reason: 'no-recording' } });
+    expect(manager.list()).toEqual([]);
+  });
+
   it('音色库条目：直接用它的参考录音，任务冻结条目的版本', async () => {
     const ref = path.join(dir, 'lib.wav');
     await fs.copyFile(builtinVoiceFile(builtinVoice('zh-male')!)!, ref);
@@ -459,7 +467,7 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
       generation: {
         voice: `library:${voice.id}`,
         voiceMode: 'clone',
-        reference: { source: 'library', sha256: voice.content.reference.sha256, transcript: '你好' },
+        reference: { source: 'library', sha256: voice.content.reference!.sha256, transcript: '你好' },
       },
       library: { entries: [{ library: 'voices', id: voice.id, version: 1, contentHash: voice.contentHash }] },
     });

@@ -14,7 +14,7 @@ export const zhHant: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p) => `標準寫法「${p.term}」重複`,
   duplicateSource: (p) => `來源詞「${p.term}」重複`,
   glossaryKind: '術語表的 kind 必須是 transcription 或 translation',
-  voiceOrigin: 'origin 必須是 recorded 或 imported',
+  voiceOrigin: 'origin 必須是 recorded、imported 或 linked',
   overlayTemplateShape: '範本必須有 layers 陣列',
   overlayTemplateTooLarge: (p) => `範本超過 ${p.kib} KiB`,
   colorFormat: '顏色必須是 #RRGGBB 或 #RRGGBBAA',
@@ -88,4 +88,14 @@ export const zhHant: RuntimeStorageLibraryMessages = {
   consentRecording: '授權聲明錄音',
   voiceConsentClipRequired: (p) => `${p.provider} 複製音色「${p.name}」前需要說話者本人念授權聲明的錄音。請先在音色庫裡錄授權聲明`,
   voicePackageConsentClip: '音色包裡的授權聲明錄音（consentClip）無效',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) => `音色「${p.name}」沒有同意聲明，不能使用它在 ${p.provider} 上的 Voice ID。請先聲明你有權使用這個聲音`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `音色「${p.name}」沒有錄音可以克隆，也沒有填 ${p.provider} 的 Voice ID。合成前請先填上它在 ${p.provider} 上的 Voice ID`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) => `音色「${p.name}」已經在 ${p.provider} 上建立克隆。請先刪除克隆再填 Voice ID`,
+  voiceNoLink: '這個音色沒有填這個供應商的 Voice ID',
+  voiceLinkLast: (p: { name: string }) => `「${p.name}」沒有錄音，這是它唯一的 Voice ID。不需要時請刪除這個音色`,
+  voiceLinkedNoSource: 'origin linked 只用於沒有錄音的音色；有錄音時請用 recorded 或 imported',
+  voiceLinkedByLink: '沒有錄音的音色要透過填入它在某個供應商上的 Voice ID 來建立（library.linkVoice）',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} 只能在新增音色時提供；現有的音色請直接編輯`,
+  voiceExportNoReference: (p: { name: string }) => `音色「${p.name}」沒有錄音，只有各供應商的 Voice ID，沒有可以匯出的內容`,
 };

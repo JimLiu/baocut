@@ -21,6 +21,7 @@ import AlertIcon from '@react-spectrum/s2/icons/AlertTriangle';
 import CheckmarkIcon from '@react-spectrum/s2/icons/CheckmarkCircle';
 import InfoIcon from '@react-spectrum/s2/icons/InfoCircle';
 import ImportIcon from '@react-spectrum/s2/icons/Import';
+import LinkIcon from '@react-spectrum/s2/icons/Link';
 import MicrophoneIcon from '@react-spectrum/s2/icons/Microphone';
 import MoreIcon from '@react-spectrum/s2/icons/More';
 import PauseIcon from '@react-spectrum/s2/icons/Pause';
@@ -45,6 +46,16 @@ import {
   type CloneRow,
   type VoiceEntry,
 } from '../../model/voices-library.ts';
+import {
+  canAddLink,
+  hasLink,
+  linkAudition,
+  linkedProviderIds,
+  linkProviders,
+  speechLabels,
+  type LinkProvider,
+} from '../../model/voice-link.ts';
+import { VOICE_LINK_COPY as LINK } from '../../model/voice-link-copy.ts';
 import { diagnoseCloneFailure, type CloneDiagnosis } from '../../model/voice-clone-failure.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import type { RuntimeSession } from '../../runtime/session.ts';
@@ -54,7 +65,10 @@ import { useModels } from '../../state/models-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useVoiceClones } from '../../state/voice-clone-store.ts';
 import { useVoiceHandoff, type VoiceHandoff } from '../../state/voice-handoff-store.ts';
+import { useTools } from '../../state/tools-store.ts';
 import { useVoices } from '../../state/voices-store.ts';
+import { modelKeyOf } from '../../model/tools-models.ts';
+import { libraryVoiceKey } from '../../model/tools-tts.ts';
 import { localSpeechModels } from '../../model/models-tts-local.ts';
 import {
   cloneTargets,
@@ -72,9 +86,20 @@ import { auditionBundle } from '../../model/tts-quick-test.ts';
 import { M } from '../settings/general-settings-copy.ts';
 import { TTS_LOCAL_COPY as TTS } from './tts-local-copy.ts';
 import { useVoiceEntries } from './use-voice-entries.ts';
-import { auditionHandle, deleteVoice, exportVoice, importVoicePackage, removeClone, reseedVoice, uploadClone } from './voice-actions.ts';
+import {
+  auditionHandle,
+  deleteVoice,
+  exportVoice,
+  importVoicePackage,
+  linkVoice,
+  removeClone,
+  reseedVoice,
+  unlinkVoice,
+  uploadClone,
+} from './voice-actions.ts';
 import { ConsentCapture, VoiceCapture } from './voice-capture.tsx';
 import { VoiceDialog, type VoiceDialogMode } from './voice-dialog.tsx';
+import { VoiceLinkForm } from './voice-link.tsx';
 import { Card, Chips, EmptyCard, Lede, PageStatus } from './model-parts.tsx';
 import { quoted, VOICES_COPY } from './models-copy.ts';
 import { CAPTURE_COPY as CC, MY_VOICES_COPY as COPY } from './voices-copy.ts';
@@ -148,8 +173,8 @@ type Confirm =
 
 /**
  * 模型 › 语音合成 › 我的声音（设计稿 settings-voices.jsx:480-541）：用户库里的音色（`library` 主题经 voices-store）。
- * 从音频文件新建、克隆新音色（录一段或上传一段样本，voice-capture.tsx）、导入导出音色包、编辑、删除、试听参考录音，
- * 补录授权声明、换种子，以及在能克隆的云端引擎上建 / 删克隆。宿主没有 `writeRecording` 时克隆新音色置灰。
+ * 从音频文件新建、克隆新音色（录一段或上传一段样本，voice-capture.tsx）、填已有的音色 ID（voice-link.tsx）、导入导出音色包、
+ * 编辑、删除、试听参考录音，补录授权声明、换种子，以及在能克隆的云端引擎上建 / 删克隆。宿主没有 `writeRecording` 时克隆新音色置灰。
  * 浏览器里没有这一页的数据：Web 白名单不含 `library.*`，订阅不了 `library` 主题，那里不写「加载中」，直接说浏览器里没有。
  */
 export function MyVoices() {
@@ -161,6 +186,8 @@ export function MyVoices() {
   const capabilities = useModels((s) => s.capabilities);
   const jobs = useJobs((s) => s.jobs);
   const providers = useMemo(() => cloneProviders(capabilities), [capabilities]);
+  const linkable = useMemo(() => linkProviders(capabilities), [capabilities]);
+  const labels = useMemo(() => speechLabels(capabilities), [capabilities]);
   const entryOf = useVoiceEntries(runtime, connected ? voices : []);
   const audition = useAudition(runtime);
   const [dialog, setDialog] = useState<VoiceDialogMode | null>(null);
@@ -179,6 +206,8 @@ export function MyVoices() {
     | { kind: 'capture'; preselect: string | null }
     /** 补录 / 重录授权声明；从克隆失败的补救过来时带上要重新上传的那家与那次的「怎么办」。 */
     | { kind: 'consent'; voice: LibraryEntrySummary; resubmit?: { providerId: string; label: string }; tip?: string | null }
+    /** 填已有的音色 ID：`voice` 空着是新建一只；`providerId` 是从哪家来，那只音色已经填过这家时就是改 ID。 */
+    | { kind: 'link'; voice: LibraryEntrySummary | null; providerId: string | null }
     | null
   >(null);
 
@@ -222,11 +251,18 @@ export function MyVoices() {
     if (canCapture) setView({ kind: 'capture', preselect: handoff.target?.id ?? null });
   }, [handoff, canCapture, setHandoff]);
 
-  /** 从音色选择器过来补的一步（`handoff.task`）：给那只音色补录授权声明，存好就上传到那家。 */
+  /** 从音色选择器或模型页过来做的一步（`handoff.task`）：给那只音色补录授权声明、存好就上传到那家，或填那家的音色 ID。 */
   const resumeTask = (h: VoiceHandoff) => {
-    const voice = h.task ? voices.find((v) => v.id === h.task!.voiceId) : undefined;
-    if (!voice || !canCapture || h.target?.kind !== 'cloud') return false;
+    if (!h.task || h.target?.kind !== 'cloud') return false;
     const providerId = h.target.id;
+    const wanted = h.task.voiceId;
+    const voice = wanted ? voices.find((v) => v.id === wanted) : undefined;
+    if (h.task.kind === 'link') {
+      if (wanted && !voice) return false;
+      setView({ kind: 'link', voice: voice ?? null, providerId });
+      return true;
+    }
+    if (!voice || !canCapture) return false;
     const label = providers.find((p) => p.providerId === providerId)?.label ?? providerId;
     setView({ kind: 'consent', voice, resubmit: { providerId, label } });
     return true;
@@ -262,6 +298,50 @@ export function MyVoices() {
     }
     setFocus({ bundleId, voice: `my:${voice.id}` });
     goTo(local);
+  };
+
+  /** 没有录音的音色：到「生成语音」选好填了 ID 的那家与这只音色去念；还没连密钥时说去连接。 */
+  const auditionLinked = (voice: LibraryEntrySummary) => {
+    const pick = linkAudition(capabilities, voice);
+    const providerId = pick?.providerId ?? linkedProviderIds(voice)[0];
+    if (!providerId) return;
+    if (!pick?.connected) {
+      ToastQueue.info(LINK.connectFirst(labels[providerId] ?? providerId), {
+        actionLabel: LINK.connect,
+        onAction: () => goTo({ tab: 'settings', section: 'providers', providerId }),
+        shouldCloseOnAction: true,
+      });
+      return;
+    }
+    useTools.getState().patchTts({
+      model: modelKeyOf(pick.providerId, pick.modelId),
+      voice: libraryVoiceKey(voice.id),
+      language: '',
+    });
+    goTo({ tab: 'tools', tool: 'synthesize-speech' });
+  };
+
+  /** 移除填的音色 ID：只清本机的记录，能撤销（把同一个 ID 填回去）。 */
+  const unlink = async (voice: LibraryEntrySummary, providerId: string) => {
+    const label = labels[providerId] ?? providerId;
+    const before = entryOf(voice)?.links?.[providerId]?.voiceId;
+    try {
+      await unlinkVoice(runtime, voice.id, providerId);
+    } catch (error) {
+      ToastQueue.negative(LINK.removeFailed(rpcErrorText(error)), { timeout: 8000 });
+      return;
+    }
+    const undo = async (voiceId: string) => {
+      try {
+        await linkVoice(runtime, { id: voice.id, providerId, voiceId });
+      } catch (error) {
+        ToastQueue.negative(CC.saveFailed(rpcErrorText(error)), { timeout: 8000 });
+      }
+    };
+    ToastQueue.neutral(LINK.removed(label), {
+      timeout: 8000,
+      ...(before ? { actionLabel: LINK.undo, onAction: () => void undo(before), shouldCloseOnAction: true } : {}),
+    });
   };
 
   const pickAudio = async () => {
@@ -364,6 +444,7 @@ export function MyVoices() {
       <Text slot="description">{CC.newVoiceHint}</Text>
     </MenuItem>
   );
+  const linkNew = () => setView({ kind: 'link', voice: null, providerId: null });
   const addMenu = (
     <MenuTrigger>
       <Button variant="secondary" size="S">
@@ -377,6 +458,7 @@ export function MyVoices() {
           if (key === 'record') setView({ kind: 'capture', preselect: null });
           else if (key === 'file') void pickAudio();
           else if (key === 'import') void importPackage();
+          else if (key === 'link') linkNew();
         }}>
         <MenuItem id="file" textValue={COPY.fromFile}>
           <UploadIcon />
@@ -389,6 +471,11 @@ export function MyVoices() {
           <Text slot="description">{host.pickFiles ? COPY.importHint : COPY.noPicker}</Text>
         </MenuItem>
         {recordItem}
+        <MenuItem id="link" textValue={LINK.menuItem}>
+          <LinkIcon />
+          <Text slot="label">{LINK.menuItem}</Text>
+          <Text slot="description">{LINK.menuHint}</Text>
+        </MenuItem>
       </Menu>
     </MenuTrigger>
   );
@@ -417,6 +504,10 @@ export function MyVoices() {
               <MicrophoneIcon />
               <Text>{CC.newVoice}</Text>
             </Button>
+            <Button variant="secondary" size="S" onPress={linkNew}>
+              <LinkIcon />
+              <Text>{LINK.menuItem}</Text>
+            </Button>
           </>
         }
         note={host.pickFiles ? null : COPY.noPicker}
@@ -431,6 +522,8 @@ export function MyVoices() {
             voice={voice}
             entry={entryOf(voice)}
             providers={providers}
+            linkable={linkable}
+            labels={labels}
             targets={targets}
             jobs={jobs}
             attempts={attempts}
@@ -438,12 +531,14 @@ export function MyVoices() {
             playing={audition.playing === voice.id}
             canExport={!!host.pickSavePath}
             onPlay={() => void audition.toggle(voice)}
-            onAudition={() => auditionClone(voice)}
+            onAudition={() => (voice.linkedOnly ? auditionLinked(voice) : auditionClone(voice))}
             onEdit={() => setDialog({ kind: 'edit', voice })}
             onExport={() => void exportIt(voice)}
             onConfirm={setConfirm}
             onReseed={(modelId) => void reseed(voice, modelId)}
             onConsent={() => setView({ kind: 'consent', voice })}
+            onLink={(providerId) => setView({ kind: 'link', voice, providerId })}
+            onUnlink={(providerId) => void unlink(voice, providerId)}
             onFix={(row, diagnosis) => fix(voice, row, diagnosis)}
           />
         ))}
@@ -467,9 +562,36 @@ export function MyVoices() {
       </>
     );
   }
+  const linkEntry = view?.kind === 'link' && view.voice ? entryOf(view.voice) : null;
+  if (view?.kind === 'link' && connected && (linkEntry || !view.voice)) {
+    const existing = view.voice;
+    return (
+      <>
+        {handoff?.task?.kind === 'link' ? <HandoffBar /> : null}
+        <VoiceLinkForm
+          key={`${existing?.id ?? 'new'}:${view.providerId ?? ''}`}
+          voice={existing}
+          entry={linkEntry}
+          entries={voices.map(entryOf).filter((e): e is VoiceEntry => !!e)}
+          providers={linkable}
+          preselect={view.providerId}
+          onCancel={() => setView(null)}
+          onSaved={(entry, provider) => {
+            // 为别处填的（同一家）：交给回程条报结果、带人回去；自己来填的、或回程等的是别的，就地说一句。
+            if (handoff && !handoff.voiceId && handoff.target?.id === provider.providerId) saved(entry.id);
+            else {
+              const text = existing ? LINK.savedTo(existing.name, provider.label) : LINK.savedNew(entry.content.name, provider.label);
+              ToastQueue.positive(text, { timeout: 5000 });
+            }
+            setView(null);
+          }}
+        />
+      </>
+    );
+  }
   const consentEntry = view?.kind === 'consent' ? entryOf(view.voice) : null;
   if (view?.kind === 'consent' && consentEntry && connected) {
-    const forTask = handoff?.task?.voiceId === view.voice.id;
+    const forTask = handoff?.task?.kind === 'consent' && handoff.task.voiceId === view.voice.id;
     return (
       <>
         {forTask ? <HandoffBar /> : null}
@@ -491,7 +613,7 @@ export function MyVoices() {
 
   return (
     <>
-      <HandoffBar onResume={handoff?.task && !handoff.voiceId && canCapture ? () => resumeTask(handoff) : undefined} />
+      <HandoffBar onResume={handoff?.task && !handoff.voiceId && (canCapture || handoff.task.kind === 'link') ? () => resumeTask(handoff) : undefined} />
       <Lede first title={VOICES_COPY.title} desc={VOICES_COPY.lede} action={connected && ready && voices.length ? addMenu : null} />
       {body}
       <p className={foot}>{COPY.foot}</p>
@@ -499,7 +621,15 @@ export function MyVoices() {
       {dialog ? <VoiceDialog mode={dialog} onClose={() => setDialog(null)} onCreated={saved} /> : null}
 
       <DialogContainer onDismiss={() => setConfirm(null)}>
-        {confirm ? <ConfirmDialog confirm={confirm} entry={entryOf(confirm.voice)} providers={providers} onConfirm={() => void confirmed(confirm)} /> : null}
+        {confirm ? (
+          <ConfirmDialog
+            confirm={confirm}
+            entry={entryOf(confirm.voice)}
+            providers={providers}
+            labels={labels}
+            onConfirm={() => void confirmed(confirm)}
+          />
+        ) : null}
       </DialogContainer>
     </>
   );
@@ -508,7 +638,7 @@ export function MyVoices() {
 /**
  * 回程条（设计稿 settings-voices.jsx `HandoffBar`）：从试听的「克隆新音色…」过来时写从哪儿来；存好一只后带回去用它。
  * 从模型页某家云端过来、存好之后，跟着那家的克隆走：在传（转圈与要多久）、建好了（回去的主按钮）、没建成（原因与补救在那一行）、
- * 这次没上传。不把人送去任务页。
+ * 这次没上传。填音色 ID 的不用等：存好就能回去。不把人送去任务页。
  */
 function HandoffBar({ onResume }: { onResume?: () => void }) {
   const handoff = useVoiceHandoff((s) => s.handoff);
@@ -526,6 +656,17 @@ function HandoffBar({ onResume }: { onResume?: () => void }) {
     goTo(handoff.route);
   };
   const voice = handoff.voiceId ? (voices.find((v) => v.id === handoff.voiceId) ?? null) : null;
+  if (!quick && voice && handoff.target?.kind === 'cloud' && (handoff.task?.kind === 'link' || hasLink(voice, handoff.target.id))) {
+    return (
+      <div className={handoffBar({ tone: 'positive' })} role="status">
+        <CheckmarkIcon />
+        <span className={handoffText}>{LINK.handoffLinked(voice.name, speechLabels(capabilities)[handoff.target.id] ?? handoff.target.id)}</span>
+        <Button variant="accent" size="S" onPress={back}>
+          {CC.backTo(handoff.from)}
+        </Button>
+      </div>
+    );
+  }
   if (!quick && voice && handoff.target?.kind === 'cloud') {
     const rows = cloneRows(voice, cloneProviders(capabilities), jobs, attempts);
     const outcome = handoffOutcome(handoff.target, rows);
@@ -565,14 +706,15 @@ function HandoffBar({ onResume }: { onResume?: () => void }) {
   }
   if (handoff.task && !handoff.voiceId && handoff.target?.kind === 'cloud') {
     const target = handoff.target.id;
-    const label = cloneProviders(capabilities).find((p) => p.providerId === target)?.label ?? target;
+    const label = speechLabels(capabilities)[target] ?? target;
+    const link = handoff.task.kind === 'link';
     return (
       <div className={handoffBar({})} role="status">
         <InfoIcon />
-        <span className={handoffText}>{CC.handoffConsent(handoff.from, label)}</span>
+        <span className={handoffText}>{link ? LINK.handoffLink(handoff.from, label) : CC.handoffConsent(handoff.from, label)}</span>
         {onResume ? (
           <Button variant="accent" size="S" onPress={onResume}>
-            {CC.recordConsent}
+            {link ? LINK.fixLink : CC.recordConsent}
           </Button>
         ) : null}
         <ActionButton
@@ -622,11 +764,13 @@ function ConfirmDialog({
   confirm,
   entry,
   providers,
+  labels,
   onConfirm,
 }: {
   confirm: Confirm;
   entry: VoiceEntry | null;
   providers: readonly CloneProvider[];
+  labels: Readonly<Record<string, string>>;
   onConfirm: () => void;
 }) {
   switch (confirm.kind) {
@@ -638,7 +782,7 @@ function ConfirmDialog({
           primaryActionLabel={COPY.deleteConfirm}
           cancelLabel={COPY.cancel}
           onPrimaryAction={onConfirm}>
-          {deleteBody(confirm.voice, providers)}
+          {deleteBody(confirm.voice, providers, labels)}
         </AlertDialog>
       );
     case 'upload':
@@ -677,17 +821,17 @@ function ConfirmDialog({
   }
 }
 
-/** 行上「种子与 voice ID」那一行：种子按值合并写引擎名，云端写 voice ID，再写授权声明录音。没有时 null。 */
-function idsLine(entry: VoiceEntry, targets: readonly CloneTarget[], providers: readonly CloneProvider[]): string | null {
+/** 行上「种子与 voice ID」那一行：种子按值合并写引擎名，云端写 voice ID（自己填的注明），再写授权声明录音。没有时 null。 */
+function idsLine(entry: VoiceEntry, targets: readonly CloneTarget[], labels: Readonly<Record<string, string>>): string | null {
   const engineName = (id: string) => targets.find((t) => t.id === id)?.name ?? id;
   const groups = seedGroups(entry.content);
   const seeds = groups.map((g) => {
     const names = g.ids.map((id) => (id === FALLBACK_SEED ? (groups.length === 1 && g.ids.length === 1 ? CC.allEngines : CC.otherEngines) : engineName(id)));
     return CC.seedGroup(g.value, names.join(' / '));
   });
-  const ids = voiceIdBindings(entry.clones).map((b) => {
-    const label = providers.find((p) => p.providerId === b.providerId)?.label ?? b.providerId;
-    return `${label} ${b.voiceId}${b.stale ? ` (${CC.voiceIdStale})` : ''}`;
+  const ids = voiceIdBindings(entry.clones, entry.links).map((b) => {
+    const note = b.linked ? LINK.addedByYou : b.stale ? CC.voiceIdStale : null;
+    return `${labels[b.providerId] ?? b.providerId} ${b.voiceId}${note ? ` (${note})` : ''}`;
   });
   const clip = entry.content.consentClip;
   const clipText = clip
@@ -701,13 +845,16 @@ function idsLine(entry: VoiceEntry, targets: readonly CloneTarget[], providers: 
 }
 
 /**
- * 一行音色：试听、名字与标签、语言 / 录音 / 来源、逐字稿、种子与 voice ID；⋯ 里是编辑、换种子、授权声明、克隆、导出与删除；
+ * 一行音色：试听、名字与标签、语言 / 录音 / 来源、逐字稿、种子与 voice ID；⋯ 里是编辑、换种子、授权声明、克隆、填的音色 ID、
+ * 导出与删除（没有录音的音色没有换种子、授权声明与导出）；
  * 下面是克隆在跑（转圈与要多久）或没建成（原因、怎么办、一键补救与原话）。
  */
 function VoiceRow({
   voice,
   entry,
   providers,
+  linkable,
+  labels,
   targets,
   jobs,
   attempts,
@@ -721,11 +868,15 @@ function VoiceRow({
   onConfirm,
   onReseed,
   onConsent,
+  onLink,
+  onUnlink,
   onFix,
 }: {
   voice: LibraryEntrySummary;
   entry: VoiceEntry | null;
   providers: readonly CloneProvider[];
+  linkable: readonly LinkProvider[];
+  labels: Readonly<Record<string, string>>;
   targets: readonly CloneTarget[];
   jobs: readonly JobRecord[];
   attempts: Readonly<Record<string, CloneAttempt>>;
@@ -739,12 +890,43 @@ function VoiceRow({
   onConfirm: (confirm: Confirm) => void;
   onReseed: (modelId: string) => void;
   onConsent: () => void;
+  /** 填音色 ID：给了 `providerId` 是改那家的，没给时在表单里选。 */
+  onLink: (providerId: string | null) => void;
+  onUnlink: (providerId: string) => void;
   onFix: (row: CloneRow, diagnosis: CloneDiagnosis) => void;
 }) {
   const clones = cloneRows(voice, providers, jobs, attempts);
   const disabled: string[] = canExport ? [] : ['export'];
   if (!entry || !canCapture) disabled.push('consent');
-  const reseedItems = entry
+  const recorded = !voice.linkedOnly;
+  const linked = linkedProviderIds(voice);
+  // 没有录音的音色只剩这一个 ID 时不能移除：那等于删掉它。
+  if (!recorded && linked.length === 1) disabled.push(`unlink:${linked[0]}`);
+  if (!entry) disabled.push(...linked.map((id) => `relink:${id}`));
+  const linkItems = linked.flatMap((id) => {
+    const label = labels[id] ?? id;
+    const now = entry?.links?.[id]?.voiceId;
+    return [
+      <MenuItem key={`relink:${id}`} id={`relink:${id}`} textValue={`${LINK.menuChange} ${label}`}>
+        <Text slot="label">{LINK.menuChange}</Text>
+        <Text slot="description">{now ? LINK.menuChangeHint(label, now) : label}</Text>
+      </MenuItem>,
+      <MenuItem key={`unlink:${id}`} id={`unlink:${id}`} textValue={`${LINK.menuRemove} ${label}`}>
+        <Text slot="label">{LINK.menuRemove}</Text>
+        <Text slot="description">{!recorded && linked.length === 1 ? LINK.removeLast : LINK.menuRemoveHint(label)}</Text>
+      </MenuItem>,
+    ];
+  });
+  if (canAddLink(linkable, voice)) {
+    const label = linked.length ? LINK.menuAddMore : LINK.menuItem;
+    linkItems.push(
+      <MenuItem key="link" id="link" textValue={label}>
+        <Text slot="label">{label}</Text>
+        <Text slot="description">{LINK.menuAddHint}</Text>
+      </MenuItem>,
+    );
+  }
+  const reseedItems = entry && recorded
     ? reseedTargets(entry.content, targets).map((modelId) => {
         const id = `reseed:${modelId}`;
         const engine = targets.find((t) => t.id === modelId)?.name ?? modelId;
@@ -757,7 +939,7 @@ function VoiceRow({
         );
       })
     : [];
-  const ids = entry ? idsLine(entry, targets, providers) : null;
+  const ids = entry ? idsLine(entry, targets, labels) : null;
   const cloneItems = clones.flatMap((c) => {
     const items = [];
     if (c.create) {
@@ -790,8 +972,13 @@ function VoiceRow({
     if (k === 'export') return onExport();
     if (k === 'delete') return onConfirm({ kind: 'delete', voice });
     if (k === 'consent') return onConsent();
+    if (k === 'link') return onLink(null);
+    if (k.startsWith('relink:')) return onLink(k.slice('relink:'.length));
+    if (k.startsWith('unlink:')) return onUnlink(k.slice('unlink:'.length));
     if (k.startsWith('reseed:')) return onReseed(k.slice('reseed:'.length));
-    const [action, providerId] = k.split(':') as [string, string];
+    // 自建服务的 id 里带冒号（`custom:…`）：只在第一个冒号处切开。
+    const cut = k.indexOf(':');
+    const [action, providerId] = [k.slice(0, cut), k.slice(cut + 1)];
     const label = clones.find((c) => c.providerId === providerId)?.label ?? providerId;
     if (action === 'clone' || action === 'reclone') onConfirm({ kind: 'upload', voice, providerId, label });
     else if (action === 'unclone') onConfirm({ kind: 'remove-clone', voice, providerId, label });
@@ -800,13 +987,18 @@ function VoiceRow({
   return (
     <div className={row}>
       <div className={head}>
-        <ActionButton isQuiet size="S" aria-label={playing ? COPY.stop(voice.name) : COPY.play(voice.name)} onPress={onPlay}>
+        <ActionButton
+          isQuiet
+          size="S"
+          isDisabled={!recorded}
+          aria-label={!recorded ? `${voice.name} · ${LINK.noReference}` : playing ? COPY.stop(voice.name) : COPY.play(voice.name)}
+          onPress={onPlay}>
           {playing ? <PauseIcon /> : <PlayIcon />}
         </ActionButton>
         <div className={main}>
           <div className={nameLine}>
             <span className={nameText}>{voice.name}</span>
-            <Chips chips={voiceChips(voice, providers)} />
+            <Chips chips={voiceChips(voice, providers, labels)} />
           </div>
           <div className={meta}>{entry ? voiceMeta(entry) : COPY.loadingMeta}</div>
           {entry?.content.transcript ? <div className={transcript}>{quoted(entry.content.transcript)}</div> : null}
@@ -816,8 +1008,12 @@ function VoiceRow({
             </div>
           ) : null}
         </div>
-        <Button variant="secondary" size="S" aria-label={TTS.auditionCloneLabel(voice.name)} onPress={onAudition}>
-          {TTS.auditionClone}
+        <Button
+          variant="secondary"
+          size="S"
+          aria-label={recorded ? TTS.auditionCloneLabel(voice.name) : `${LINK.audition} · ${voice.name}`}
+          onPress={onAudition}>
+          {recorded ? TTS.auditionClone : LINK.audition}
         </Button>
         <MenuTrigger>
           <ActionButton isQuiet size="S" aria-label={COPY.more(voice.name)}>
@@ -829,17 +1025,22 @@ function VoiceRow({
                 <Text slot="label">{COPY.edit}</Text>
               </MenuItem>
               {reseedItems}
-              <MenuItem id="consent" textValue={entry?.content.consentClip ? CC.redoConsent : CC.recordConsent}>
-                <Text slot="label">{entry?.content.consentClip ? CC.redoConsent : CC.recordConsent}</Text>
-                <Text slot="description">{CC.consentMenuHint}</Text>
-              </MenuItem>
+              {recorded ? (
+                <MenuItem id="consent" textValue={entry?.content.consentClip ? CC.redoConsent : CC.recordConsent}>
+                  <Text slot="label">{entry?.content.consentClip ? CC.redoConsent : CC.recordConsent}</Text>
+                  <Text slot="description">{CC.consentMenuHint}</Text>
+                </MenuItem>
+              ) : null}
             </MenuSection>
             {cloneItems.length ? <MenuSection>{cloneItems}</MenuSection> : null}
+            {linkItems.length ? <MenuSection>{linkItems}</MenuSection> : null}
             <MenuSection>
-              <MenuItem id="export" textValue={COPY.export}>
-                <Text slot="label">{COPY.export}</Text>
-                <Text slot="description">{canExport ? voicePackageName(voice.name) : COPY.noPicker}</Text>
-              </MenuItem>
+              {recorded ? (
+                <MenuItem id="export" textValue={COPY.export}>
+                  <Text slot="label">{COPY.export}</Text>
+                  <Text slot="description">{canExport ? voicePackageName(voice.name) : COPY.noPicker}</Text>
+                </MenuItem>
+              ) : null}
               <MenuItem id="delete" textValue={COPY.remove}>
                 <Text slot="label">{COPY.remove}</Text>
               </MenuItem>

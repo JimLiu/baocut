@@ -216,6 +216,27 @@ describe('一只音色在各 Provider 上的克隆', () => {
   });
 });
 
+describe('填了音色 ID 的音色', () => {
+  const links = [{ providerId: 'elevenlabs', createdAt: '2026-12-28T00:00:00.000Z' }];
+
+  it('填过的那家不再给上传，没有录音的一家都不给', () => {
+    const rows = (patch: Partial<LibraryEntrySummary>) => cloneRows(summary(patch), [ELEVEN, GEMINI], []).map((r) => r.providerId);
+    expect(rows({ links })).toEqual(['google']);
+    expect(rows({ links, linkedOnly: true })).toEqual([]);
+  });
+
+  it('标签、说明行与删除确认', () => {
+    const labels = { elevenlabs: 'ElevenLabs' };
+    expect(voiceChips(summary({ links }), [ELEVEN], labels)).toEqual([{ label: 'ElevenLabs · Voice ID', tone: 'positive' }]);
+    const e = entry({ origin: 'linked' });
+    delete e.content.reference;
+    expect(voiceMeta(e, Date.parse('2026-10-03T08:05:00.000Z'))).toBe('中文（中国） · 没有录音 · 填的 Voice ID · 5 分钟前改过');
+    const both = deleteBody(summary({ links, clones: [{ providerId: 'google', state: 'valid' }] }), [ELEVEN, GEMINI], labels);
+    expect(both).toContain('会先删掉 Google Gemini 上的克隆');
+    expect(both).toContain('你在 ElevenLabs 建的音色不受影响，只清掉这里记的 Voice ID。');
+  });
+});
+
 describe('诊断用的事实', () => {
   const context = { providerId: 'google', label: 'Google Gemini', sourceSeconds: { min: 10, max: 30 }, hasConsentClip: false };
 

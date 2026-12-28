@@ -287,7 +287,7 @@ describe('我的声音', () => {
       '在 ElevenLabs 上的克隆已过期（参考录音改过） · 去我的声音里重新上传',
     );
     expect(libraryVoiceBlock({ ...cloned, consentDeclared: false }, eleven)).toBe('没有说明是本人的声音或已获许可，不上传到第三方 · 去我的声音里补上声明');
-    expect(libraryVoiceBlock(cloned, option(rich))).toBe('OpenAI 不能克隆 · 用它的预置音色');
+    expect(libraryVoiceBlock(cloned, option(rich))).toBe('OpenAI 不能克隆 · 填上这个声音在它那边的 Voice ID 就能用');
     const presetOnly = option(speechModel('tts-1', ['nova'], { voiceModes: ['preset'] }));
     expect(libraryVoiceBlock(cloned, presetOnly)).toBe('tts-1 只收预置音色，用不了我的声音');
   });
@@ -304,9 +304,20 @@ describe('我的声音', () => {
     expect(libraryVoiceBlock(voice('g2', { clones: [{ providerId: 'google', state: 'valid' }] }), gemini)).toBeNull();
     const { voiceClone: _, ...unreported } = gemini;
     expect(speechCanClone(unreported)).toBe(false);
-    expect(libraryVoiceBlock(voice('g1'), unreported)).toBe('Google Gemini 不能克隆 · 用它的预置音色');
+    expect(libraryVoiceBlock(voice('g1'), unreported)).toBe('Google Gemini 不能克隆 · 填上这个声音在它那边的 Voice ID 就能用');
     expect(eleven.voiceClone).toBeUndefined();
     expect(speechCanClone(eleven)).toBe(true);
+  });
+
+  it('填了这家音色 ID 的直接用；没有本人声明不用；只收预置的模型说换一只；没有录音的在本机模型上用不了', () => {
+    const links = [{ providerId: 'openai', createdAt: '2026-12-28T00:00:00.000Z' }];
+    const linked = voice('l1', { links, linkedOnly: true });
+    expect(libraryVoiceBlock(linked, option(rich))).toBeNull();
+    expect(libraryVoiceBlock({ ...linked, consentDeclared: false }, option(rich))).toBe('许可未说明 · 不拿它合成');
+    const presetOnly = option(speechModel('tts-1', ['nova'], { voiceModes: ['preset'] }));
+    expect(libraryVoiceBlock(linked, presetOnly)).toBe('tts-1 只收内置音色 · 换一只模型才能用这个 Voice ID');
+    const base = option(QWEN_BASE, { providerId: 'local', provider: '本机', key: `local/${QWEN_BASE.modelId}`, speechLabels: { openai: 'OpenAI' } });
+    expect(libraryVoiceBlock(linked, base)).toBe('没有录音，只有 Voice ID · 用 OpenAI 合成时能选它');
   });
 
   it('模型选项带上服务商报的 voiceClone：Gemini 生成语音能选我的声音里在它上面建过克隆的那只', () => {

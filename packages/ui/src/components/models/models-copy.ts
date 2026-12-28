@@ -346,9 +346,9 @@ const en = {
   voices: {
     title: 'My voices',
     lede:
-      'Save a reference recording as a voice, then pick it by name when generating speech or translated voice-overs; the reference recording stays on this computer. To have a cloud engine (ElevenLabs, Google Gemini) speak with this voice, first upload the reference recording here to create a clone. You can delete it at any time.',
+      'Save a reference recording as a voice, then pick it by name when generating speech or translated voice-overs; the reference recording stays on this computer. To have a cloud engine (ElevenLabs, Google Gemini) speak with this voice, first upload the reference recording here to create a clone. You can delete it at any time. If you already have your own voice with a provider, enter its voice ID instead; no recording needed.',
     emptyTitle: 'No voices yet',
-    emptyBody: 'Choose a 10–30 second reference recording, or import a voice pack someone exported. Once saved, you can pick it anywhere.',
+    emptyBody: 'Choose a 10–30 second reference recording, or import a voice pack someone exported. Once saved, you can pick it anywhere. If you already have your own voice with a provider, enter its voice ID.',
   },
   /** 界面里引用一段原文（提示词、逐字稿）时加的引号。 */
   quoted: (text: string) => `“${text}”`,

@@ -56,6 +56,13 @@ const en = {
   cloneVersionGone: 'The voice version to clone no longer exists',
   oldCloneNotDeleted: (p: { voiceId: string; label: string; reason: string }) =>
     `The replaced old clone (${p.voiceId}) wasn't deleted from ${p.label}: ${p.reason}`,
+  // 用户填的音色 ID（voice-clone-service）
+  cloneNeedsReference: (p: { name: string }) => `Voice "${p.name}" has no recording, so it can't be cloned`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `Voice "${p.name}" is being cloned on ${p.label}. Wait for it to finish or cancel it before adding a voice ID`,
+  linkUnsupported: (p: { label: string }) => `No speech model of ${p.label} accepts a custom voice ID`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `Voice "${p.name}" uses your own voice ID on ${p.label}. Remove the voice ID before cloning`,
 };
 
 export type RcLibraryMessages = typeof en;

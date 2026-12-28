@@ -1086,7 +1086,7 @@ export class JobManager {
       submitter,
       async (choice) => {
         if (choice.model.local) return this.#freezeLocalSpeech(choice, request, submitter);
-        // `library:<id>`：用这个 Provider 上的有效克隆（§5.9）。
+        // `library:<id>`：用这个 Provider 上填的音色 ID 或有效克隆（§5.9）。
         const voice = libraryVoice(this.#options.library, request.voice, choice.providerId, submitter);
         if (!voice) return { parameters: speechParameters(choice, request) };
         return { parameters: speechParameters(choice, { ...request, voice: voice.voiceId }), library: voice.use };

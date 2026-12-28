@@ -105,6 +105,7 @@ describe.skipIf(!hasFfmpeg)('克隆的参考录音：转成 WAV 再交给适配�
         },
       } as unknown as GrantService,
       cloner: () => cloner(sourceSeconds),
+      customVoices: async () => ({ label: 'Test', accepted: true }),
       ffmpeg: async () => ({ command: ffmpeg, env: process.env }),
       log: { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined, child: () => undefined } as never,
     });

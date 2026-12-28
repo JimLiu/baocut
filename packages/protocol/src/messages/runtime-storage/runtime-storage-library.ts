@@ -32,7 +32,7 @@ const en = {
   duplicateCanonical: (p: { term: string }) => `The canonical term "${p.term}" is duplicated`,
   duplicateSource: (p: { term: string }) => `The source term "${p.term}" is duplicated`,
   glossaryKind: 'The glossary kind must be transcription or translation',
-  voiceOrigin: 'origin must be recorded or imported',
+  voiceOrigin: 'origin must be recorded, imported or linked',
   overlayTemplateShape: 'The template needs a layers array',
   overlayTemplateTooLarge: (p: { kib: number }) => `The template exceeds ${p.kib} KiB`,
   colorFormat: 'The color must be #RRGGBB or #RRGGBBAA',
@@ -115,6 +115,19 @@ const en = {
   voiceConsentClipRequired: (p: { name: string; provider: string }) =>
     `${p.provider} needs a recording of the speaker reading the consent statement before it can clone the voice "${p.name}". Record the consent statement in the voice library first`,
   voicePackageConsentClip: "The voice package's consent recording (consentClip) is invalid",
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `The voice "${p.name}" has no consent statement, so its voice ID on ${p.provider} can't be used. First declare that you have the right to use this voice`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `The voice "${p.name}" has no recording to clone and no voice ID for ${p.provider}. Add its voice ID on ${p.provider} before synthesizing`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `The voice "${p.name}" already has a clone on ${p.provider}. Delete the clone before adding a voice ID`,
+  voiceNoLink: 'This voice has no voice ID for this provider',
+  voiceLinkLast: (p: { name: string }) => `This is the only voice ID of "${p.name}", which has no recording. To drop it, delete the voice`,
+  voiceLinkedNoSource: 'origin linked is only for voices without a recording. Use recorded or imported when there is one',
+  voiceLinkedByLink: 'A voice without a recording is created by adding its voice ID on a provider (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} is only for a new voice. Edit the existing voice instead`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `The voice "${p.name}" has no recording, only voice IDs on providers, so there is nothing to export`,
 };
 
 export type RuntimeStorageLibraryMessages = typeof en;

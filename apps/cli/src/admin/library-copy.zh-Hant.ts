@@ -14,6 +14,12 @@ export const zhHant: LibraryMessages = {
                                    以及涵蓋「audio」的資料分享授權（baocut grants create）；以任務執行，Ctrl-C 取消
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    刪除克隆音色：先請供應商刪除，成功後再清除記錄；--local-only 只清除本機記錄
+  baocut library voice-link [<voice id>] --provider <id> --voice-id <供應商的 Voice ID>
+                           [--name <name>] [--language <tag>] [--consent]
+                                   使用你在供應商那邊已有的音色：把它的 Voice ID 填到庫裡的一個音色上；未提供 voice id 時新增一個（此時需要 --name）。
+                                   不上傳，也不核對這個 ID。--consent 聲明這是你自己的聲音，或已取得本人許可（音色已有同意聲明時可省略）
+  baocut library voice-unlink <voice id> --provider <id>
+                                   清除這台電腦上記錄的 Voice ID；供應商那邊的音色不受影響
   baocut library video-selection <video id> [options]
                                    影片中啟用的資料庫項目（儲存在影片中，可還原）：未指定選項時顯示；
                                    指定的部分會整體取代，其餘維持不變。新影片會自動啟用資料庫中標記為「預設啟用」的術語表
@@ -45,4 +51,9 @@ export const zhHant: LibraryMessages = {
   speakerVoicesNone: '說話者的音色：（無）',
   speakerVoice: (documentId, speakerId, voice, providerId) =>
     `說話者的音色：${documentId}:${speakerId} = ${voice}${providerId ? `（僅限 ${providerId}）` : ''}`,
+  voiceLinkUsage: '用法：baocut library voice-link [<voice id>] --provider <id> --voice-id <供應商的 Voice ID> [--name <name>] [--language <tag>] [--consent]',
+  voiceUnlinkUsage: '用法：baocut library voice-unlink <voice id> --provider <id>',
+  voiceConsentStatement: '這是我自己的聲音，或已取得本人許可',
+  voiceLinked: (id, provider) => `已將 ${provider} 的 Voice ID 存到音色 ${id}；用 library:${id} 選用`,
+  voiceUnlinked: (id, provider) => `已從音色 ${id} 清除 ${provider} 的 Voice ID；對方帳戶裡的音色還在`,
 };

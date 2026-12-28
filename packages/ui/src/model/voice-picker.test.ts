@@ -5,6 +5,7 @@ import type { SpeechOption } from './tools-tts.ts';
 import { QWEN_BASE } from './tts-test-fixtures.ts';
 import {
   CLONE_NEW,
+  LINK_NEW,
   TEMP_REFERENCE,
   cloneFixLabel,
   cloneVoiceKey,
@@ -13,6 +14,7 @@ import {
   selectedCloneFix,
   voicePickerGroups,
   voiceValueLine,
+  waitsForClone,
 } from './voice-picker.ts';
 import { cloneAttemptKey } from './voices-library.ts';
 
@@ -68,6 +70,7 @@ describe('分组', () => {
       { key: 'library:a', label: '我的播客声', description: '已克隆到 ElevenLabs · 用这家的克隆合成', disabled: false, fix: null },
       { key: 'library:b', label: '新录的', description: '还没在 ElevenLabs 建克隆 · 要上传参考录音 · 选它就上传', disabled: false, fix: 'upload' },
       { key: CLONE_NEW, label: '克隆新音色…', description: '去设置 › 模型 › 语音合成 › 我的声音录一段或从文件导入', disabled: false },
+      { key: LINK_NEW, label: '填已有的 Voice ID…', description: '已经在 ElevenLabs 有自己的声音，贴上它的 ID 就能用', disabled: false },
     ]);
     expect(groups[2]!.items[0]).toEqual({ key: 'preset:JBFqnCBsd6', label: 'George', description: 'JBFqnCBsd6', disabled: false });
     expect(groups[3]!.items.map((i) => [i.key, i.disabled])).toEqual([
@@ -76,9 +79,11 @@ describe('分组', () => {
     ]);
   });
 
-  it('不能克隆的服务商：我的声音全部置灰写原因，没有「临时用一段」', () => {
+  it('不能克隆、收音色 ID 的服务商：我的声音选它去填 ID，动作只有「填已有的」，没有「临时用一段」', () => {
     const groups = voicePickerGroups(openai, [cloned]);
-    expect(groups.find((g) => g.id === 'mine')!.items[0]).toMatchObject({ disabled: true, description: 'OpenAI 不能克隆 · 用它的预置音色' });
+    const mine = groups.find((g) => g.id === 'mine')!.items;
+    expect(mine[0]).toMatchObject({ disabled: false, fix: 'link', description: 'OpenAI 不能克隆 · 填上这个声音在它那边的 Voice ID 就能用 · 选它去填' });
+    expect(mine.slice(1).map((i) => i.key)).toEqual([LINK_NEW]);
     expect(groups.find((g) => g.id === 'other')!.items.map((i) => i.key)).toEqual(['custom']);
   });
 
@@ -102,6 +107,7 @@ describe('分组', () => {
     expect(mine.items.map((i) => [i.key, i.disabled])).toEqual([
       ['mine-loading', true],
       [CLONE_NEW, false],
+      [LINK_NEW, false],
     ]);
   });
 
@@ -161,7 +167,23 @@ describe('还没在这家建好的我的声音：选它去补哪一步', () => {
   it('补不上的置灰：只收预置音色、这家不能克隆', () => {
     const presetOnly = option(speechModel('tts-1', ['nova'], { voiceModes: ['preset'] }), 'openai', 'OpenAI');
     expect(libraryVoiceStatus(fresh, presetOnly)).toMatchObject({ ok: false, fix: null });
-    expect(libraryVoiceStatus(fresh, openai)).toEqual({ ok: false, line: 'OpenAI 不能克隆 · 用它的预置音色', fix: null, act: null });
+    const { voiceClone: _, ...unreported } = { ...gemini, info: { ...gemini.info, voiceModes: ['preset'] as SpeechModelInfo['voiceModes'] } };
+    expect(libraryVoiceStatus(fresh, unreported)).toMatchObject({ ok: false, fix: null });
+  });
+
+  it('填了这家音色 ID 的：用得了；没有本人声明先补；没填的去填，不接「建好才能合成」', () => {
+    const links = [{ providerId: 'openai', createdAt: '2026-12-28T00:00:00.000Z' }];
+    const mine = voice('m', { links, linkedOnly: true });
+    expect(libraryVoiceStatus(mine, openai)).toEqual({ ok: true, line: '用你在 OpenAI 的 Voice ID', fix: null, act: null });
+    const undeclared = libraryVoiceStatus({ ...mine, consentDeclared: false }, openai);
+    expect(undeclared).toMatchObject({ ok: false, fix: 'declare', line: '许可未说明 · 不拿它合成' });
+    expect(waitsForClone(undeclared, mine, openai)).toBe(false);
+    // 没有录音：ElevenLabs 能克隆也传不了，去填它的 ID；本机模型用不了。
+    expect(libraryVoiceStatus(mine, eleven)).toMatchObject({ ok: false, fix: 'link', line: '还没填 ElevenLabs 的 Voice ID' });
+    expect(voiceValueLine({ voice: 'library:m' }, eleven, [mine])).toBe('还没填 ElevenLabs 的 Voice ID');
+    expect(libraryVoiceStatus(mine, option(QWEN_BASE, 'local', '本机'))).toMatchObject({ ok: false, fix: null });
+    expect(cloneFixLabel('link', 'OpenAI')).toBe('填 Voice ID');
+    expect(waitsForClone(libraryVoiceStatus(fresh, eleven), fresh, eleven)).toBe(true);
   });
 
   it('按顺序：在传 → 没有本人声明 → 有效克隆 → 缺授权录音 → 上次没建成 → 参考换过 → 没建过', () => {

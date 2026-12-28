@@ -14,6 +14,7 @@ import { normalizeBrandFields } from './library-content.ts';
 import { formatInvalid } from './library-errors.ts';
 import type { LibraryFileInput, LibraryStore } from './library-store.ts';
 import { firstTextChar, isDotLottie, isLottie, looksLikeZip, sniffBytes, SNIFF_HEAD_BYTES } from './media-sniff.ts';
+import { requireVoiceReference } from './voice-access.ts';
 import { decodeVoicePackage, encodeVoicePackage, safeFileName, VOICE_PACKAGE_MAX_BYTES } from './voice-package.ts';
 import { RuntimeStorageLibrary as SL } from '@baocut/protocol/messages/runtime-storage';
 
@@ -127,8 +128,9 @@ export async function writeLibraryExport(store: LibraryStore, entry: LibraryEntr
     format = 'glossary-markdown';
   } else if (entry.library === 'voices') {
     const content = entry.content as VoiceContent;
+    const reference = requireVoiceReference(entry as LibraryEntry<'voices'>, SL.voiceExportNoReference({ name: content.name }));
     const clip = content.consentClip ? await fs.readFile(store.filePath(entry, content.consentClip.file)) : undefined;
-    data = encodeVoicePackage(content, await fs.readFile(store.filePath(entry, content.reference)), clip);
+    data = encodeVoicePackage({ ...content, reference }, await fs.readFile(store.filePath(entry, reference)), clip);
     format = 'voice-package';
   } else {
     const content = entry.content as BrandContent;

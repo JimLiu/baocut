@@ -36,4 +36,8 @@ export const ja: RcLibraryMessages = {
   cloneUnsupported: (p) => `${p.providerId} には声のクローン API がありません`,
   cloneVersionGone: 'クローンする声のバージョンはもう存在しません',
   oldCloneNotDeleted: (p) => `置き換えた古いクローン（${p.voiceId}）を ${p.label} から削除できませんでした：${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `声「${p.name}」には録音がないため、クローンできません`,
+  cloneInProgress: (p: { name: string; label: string }) => `声「${p.name}」は ${p.label} でクローン中です。Voice ID を追加するには、完了を待つかキャンセルしてください`,
+  linkUnsupported: (p: { label: string }) => `${p.label} にはカスタム Voice ID を使える音声モデルがありません`,
+  linkBlocksClone: (p: { name: string; label: string }) => `声「${p.name}」は ${p.label} で追加済みの Voice ID を使っています。クローンする前に Voice ID を外してください`,
 };

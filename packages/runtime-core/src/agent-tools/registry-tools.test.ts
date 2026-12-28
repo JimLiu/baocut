@@ -408,6 +408,17 @@ describe('登记类工具', () => {
     expect((await mcpCall(url, token, 'library_list', {})).body.entries).toHaveLength(1);
   });
 
+  it('library_list / library_show：填了音色 ID 的音色只给服务商，不给 ID；没有录音时 reference 为 null', async () => {
+    const consent = { declared: true, statement: '本人' };
+    const { entry } = await client.request('library.linkVoice', { providerId: 'qwen', voiceId: 'demo-voice-7f3a2c', name: '主播', consent });
+    const { session } = await agent();
+    const listed = (await tool(session, 'library_list', { library: 'voices' })).body;
+    expect(listed.entries).toEqual([expect.objectContaining({ id: entry.id, name: '主播', links: [{ providerId: 'qwen', createdAt: expect.any(String) }], linkedOnly: true })]);
+    const shown = (await tool(session, 'library_show', { library: 'voices', id: entry.id })).body;
+    expect(shown).toMatchObject({ name: '主播', origin: 'linked', reference: null, links: [{ providerId: 'qwen', createdAt: expect.any(String) }] });
+    expect(JSON.stringify([listed, shown])).not.toContain('demo-voice-7f3a2c');
+  });
+
   it('models_list：经对外服务列出模型包，不带本机路径；models_test 不在对外服务里', async () => {
     const { url, token } = await openMcp();
     const listed = await mcpCall(url, token, 'models_list', {});

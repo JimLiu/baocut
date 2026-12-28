@@ -143,7 +143,8 @@ export function TtsQuickTest({ bundleId, name, model, cloneNames, notice = null,
   // 没交到 Runtime 的这一次：表单没填好，或提交被拒。改了选择就清掉。
   const [issue, setIssue] = useState<Omit<TryFailureInput, 'canCheck'> | null>(null);
 
-  const mine = useMemo<MyVoice[]>(() => library.map((v) => ({ id: v.id, name: v.name })), [library]);
+  // 本机引擎拿参考录音克隆：只有音色 ID、没有录音的不列。
+  const mine = useMemo<MyVoice[]>(() => library.filter((v) => !v.linkedOnly).map((v) => ({ id: v.id, name: v.name })), [library]);
   const { pick, run, last } = draft;
   const kind = quickKind(model);
   const form = quickForm(model, pick, mine);

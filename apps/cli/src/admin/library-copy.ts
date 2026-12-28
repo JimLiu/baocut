@@ -32,6 +32,14 @@ const en = {
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Delete a clone: asks the provider to delete it first, then clears
                                    the record on success; --local-only only clears the local record
+  baocut library voice-link [<voice id>] --provider <id> --voice-id <provider voice ID>
+                           [--name <name>] [--language <tag>] [--consent]
+                                   Use a voice you already have at the provider: save its voice ID on a library voice, or on
+                                   a new one when no voice id is given (--name is then required). Nothing is uploaded or
+                                   checked. --consent states that it's your own voice or that you have the person's permission
+                                   (required unless the voice already has a consent statement)
+  baocut library voice-unlink <voice id> --provider <id>
+                                   Remove the voice ID saved on this computer; the voice at the provider isn't touched
   baocut library video-selection <video id> [options]
                                    Library entries enabled in the video (stored in the video, undoable): shown when no
                                    options are given; the parts given are replaced as a whole, the rest stay as they are.
@@ -72,6 +80,12 @@ const en = {
   speakerVoicesNone: 'Speaker voices: (none)',
   speakerVoice: (documentId: string, speakerId: string, voice: string, providerId: string | null) =>
     `Speaker voice: ${documentId}:${speakerId} = ${voice}${providerId ? ` (only on ${providerId})` : ''}`,
+  voiceLinkUsage: 'Usage: baocut library voice-link [<voice id>] --provider <id> --voice-id <provider voice ID> [--name <name>] [--language <tag>] [--consent]',
+  voiceUnlinkUsage: 'Usage: baocut library voice-unlink <voice id> --provider <id>',
+  /** `--consent` 记下的声明原话。 */
+  voiceConsentStatement: "This is my own voice, or I have the person's permission",
+  voiceLinked: (id: string, provider: string) => `Saved the ${provider} voice ID on voice ${id}; use it as library:${id}`,
+  voiceUnlinked: (id: string, provider: string) => `Removed the ${provider} voice ID from voice ${id}; the voice at the provider isn't affected`,
 };
 
 export type LibraryMessages = typeof en;

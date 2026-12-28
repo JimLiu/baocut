@@ -6,4 +6,5 @@ export const ja: JobsLibraryMessages = {
   noLibraryForGlossaries: 'この Runtime にはユーザライブラリがないため、用語集を使用できません',
   noLibraryForVoices: 'この Runtime にはユーザライブラリがないため、ライブラリの声を使用できません',
   translationGlossary: (p: { name: string }) => `「${p.name}」は翻訳用の用語集のため、文字起こしには使用できません`,
+  localNeedsReference: (p: { name: string }) => `声「${p.name}」には録音がなく、プロバイダの Voice ID しかないため、このデバイス上のモデルでは使用できません`,
 };

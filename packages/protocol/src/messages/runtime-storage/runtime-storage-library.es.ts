@@ -1,6 +1,6 @@
 import type { RuntimeStorageLibraryMessages } from './runtime-storage-library.ts';
 export const es: RuntimeStorageLibraryMessages = {
- fieldNotText: (p) => `${p.field} debe ser texto`, fieldEmpty: (p) => `${p.field} no puede estar vacío`, fieldTooLong: (p) => `${p.field} supera los ${p.max} caracteres`, fieldNoNewline: (p) => `${p.field} no puede contener saltos de línea`, fieldNotLanguageTag: (p) => `${p.field} debe ser una etiqueta de idioma BCP 47`, fieldBadLanguageTag: (p) => `${p.field} no es una etiqueta de idioma BCP 47 válida: ${p.value}`, fieldNotBoolean: (p) => `${p.field} debe ser true o false`, fieldNotObject: (p) => `${p.field} debe ser un objeto`, fieldNotArray: (p) => `${p.field} debe ser un array`, fieldTooMany: (p) => `${p.field} supera los ${p.max} elementos`, duplicateCanonical: (p) => `El término canónico «${p.term}» está duplicado`, duplicateSource: (p) => `El término original «${p.term}» está duplicado`, glossaryKind: 'El tipo de glosario debe ser transcription o translation', voiceOrigin: 'origin debe ser recorded o imported',
+ fieldNotText: (p) => `${p.field} debe ser texto`, fieldEmpty: (p) => `${p.field} no puede estar vacío`, fieldTooLong: (p) => `${p.field} supera los ${p.max} caracteres`, fieldNoNewline: (p) => `${p.field} no puede contener saltos de línea`, fieldNotLanguageTag: (p) => `${p.field} debe ser una etiqueta de idioma BCP 47`, fieldBadLanguageTag: (p) => `${p.field} no es una etiqueta de idioma BCP 47 válida: ${p.value}`, fieldNotBoolean: (p) => `${p.field} debe ser true o false`, fieldNotObject: (p) => `${p.field} debe ser un objeto`, fieldNotArray: (p) => `${p.field} debe ser un array`, fieldTooMany: (p) => `${p.field} supera los ${p.max} elementos`, duplicateCanonical: (p) => `El término canónico «${p.term}» está duplicado`, duplicateSource: (p) => `El término original «${p.term}» está duplicado`, glossaryKind: 'El tipo de glosario debe ser transcription o translation', voiceOrigin: 'origin debe ser recorded, imported o linked',
  overlayTemplateShape: 'La plantilla necesita un arreglo layers',
  overlayTemplateTooLarge: (p) => `La plantilla supera ${p.kib} KiB`, colorFormat: 'El color debe ser #RRGGBB o #RRGGBBAA', captionStyleSchema: 'El estilo de subtítulos necesita un schema (el identificador de formato del cuerpo del documento caption-style)', captionStyleTooLarge: (p) => `El estilo de subtítulos supera ${p.kib} KiB`, brandKind: 'El tipo de Kit de marca debe ser uno de image, video, sticker, font, color, captionStyle, overlayTemplate',
  glossaryNoFrontMatter: 'Un archivo de glosario debe empezar con metadatos iniciales (líneas entre ---)', glossaryNoFormat: (p) => `Los metadatos iniciales no tienen format: ${p.format}`, glossaryVersionInteger: 'version de los metadatos iniciales debe ser un entero positivo', glossaryVersionUnsupported: (p) => `Versión de glosario ${p.version} no compatible (esta versión de BaoCut solo lee ${p.supported})`, glossaryFrontMatterKind: 'kind de los metadatos iniciales debe ser transcription o translation', glossaryFrontMatterDefault: 'default de los metadatos iniciales debe ser true o false', glossaryNoTable: 'El glosario no tiene tabla', glossaryOneTable: 'Un glosario solo puede tener una tabla', glossaryHeader: (p) => `El encabezado de tabla debe ser | ${p.header} |`, glossarySeparator: 'El encabezado debe ir seguido de una fila separadora | --- | --- |', glossaryColumns: (p) => `La línea ${p.line} debe tener ${p.expected} columnas, pero tiene ${p.actual}`,
@@ -14,4 +14,18 @@ export const es: RuntimeStorageLibraryMessages = {
   consentRecording: 'grabación de consentimiento',
   voiceConsentClipRequired: (p) => `${p.provider} necesita una grabación de la persona leyendo la declaración de consentimiento para clonar la voz «${p.name}». Graba primero la declaración en la biblioteca de voces`,
   voicePackageConsentClip: 'La grabación de consentimiento del paquete de voz (consentClip) no es válida',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `La voz «${p.name}» no tiene declaración de consentimiento, por lo que no se puede usar su ID de voz en ${p.provider}. Declara primero que tienes derecho a usar esta voz`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `La voz «${p.name}» no tiene una grabación que clonar ni un ID de voz de ${p.provider}. Añade su ID de voz de ${p.provider} antes de sintetizar`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `La voz «${p.name}» ya tiene un clon en ${p.provider}. Elimina el clon antes de añadir un ID de voz`,
+  voiceNoLink: 'Esta voz no tiene un ID de voz de este proveedor',
+  voiceLinkLast: (p: { name: string }) =>
+    `Este es el único ID de voz de «${p.name}», que no tiene grabación. Si ya no lo necesitas, elimina la voz`,
+  voiceLinkedNoSource: 'origin linked es solo para voces sin grabación. Usa recorded o imported cuando haya una',
+  voiceLinkedByLink: 'Una voz sin grabación se crea añadiendo su ID de voz de un proveedor (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} es solo para una voz nueva. Edita la voz existente`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `La voz «${p.name}» no tiene grabación, solo IDs de voz de proveedores, así que no hay nada que exportar`,
 };

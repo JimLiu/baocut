@@ -6,4 +6,6 @@ export const de: JobsLibraryMessages = {
   noLibraryForGlossaries: "Diese Runtime hat keine Benutzerbibliothek; Glossare können daher nicht verwendet werden",
   noLibraryForVoices: "Diese Runtime hat keine Benutzerbibliothek; Stimmen aus der Bibliothek können daher nicht verwendet werden",
   translationGlossary: (p: { name: string }) => `„${p.name}“ ist ein Übersetzungsglossar und kann nicht zur Transkription verwendet werden`,
+  localNeedsReference: (p: { name: string }) =>
+    `Stimme „${p.name}“ hat keine Aufnahme, nur Stimm-IDs bei Anbietern; lokale Modelle können sie daher nicht verwenden`,
 };

@@ -1,4 +1,4 @@
-import { VOICE_CONSENT_CUSTOM, type BrandMediaKind, type CaptionStyleBody, type GlossaryContent, type LibraryContentInput, type LibraryName, type TemplateLayers } from '@baocut/protocol';
+import { VOICE_CONSENT_CUSTOM, type BrandMediaKind, type CaptionStyleBody, type GlossaryContent, type LibraryContentInput, type LibraryName, type TemplateLayers, type VoiceContent } from '@baocut/protocol';
 import { formatInvalid } from './library-errors.ts';
 import { RuntimeStorageLibrary as SL } from '@baocut/protocol/messages/runtime-storage';
 
@@ -122,7 +122,7 @@ export interface VoiceFields {
   name: string;
   language: string | null;
   transcript: string;
-  origin: 'recorded' | 'imported';
+  origin: VoiceContent['origin'];
   consent: { declared: boolean; statement: string | null };
   /** 授权声明录音念的是什么：`undefined` 没给（沿用当前的），`null` 去掉。录音文件由库处理。 */
   consentClip?: { language: string; text: string | null } | null;
@@ -165,7 +165,7 @@ function seedMap(value: unknown): Record<string, number> | undefined {
 
 export function normalizeVoiceFields(value: unknown): VoiceFields {
   const v = object(value, 'content');
-  if (v.origin !== 'recorded' && v.origin !== 'imported') throw formatInvalid(SL.voiceOrigin(), { field: 'origin' });
+  if (v.origin !== 'recorded' && v.origin !== 'imported' && v.origin !== 'linked') throw formatInvalid(SL.voiceOrigin(), { field: 'origin' });
   const consent = object(v.consent, 'consent');
   const statement =
     consent.statement === null || consent.statement === undefined

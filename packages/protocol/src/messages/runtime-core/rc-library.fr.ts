@@ -10,4 +10,10 @@ export const fr: RcLibraryMessages = {
   serviceClientNoLibraryVoice: 'Les clients de services externes ne peuvent pas utiliser les voix de la bibliothèque', clonerNotConfigured: (p) => `${p.label} est désactivé ou n’a pas de clé ; les voix ne peuvent donc pas être clonées`, cloneExists: (p) => `La voix « ${p.name} » a déjà un clone valide sur ${p.label}`,
   clonePurpose: (p) => `Cloner la voix « ${p.name} »`, noClone: 'Cette voix n’a pas de clone chez ce fournisseur', remoteCloneNotDeleted: (p) => `Le clone sur ${p.label} n’a pas été supprimé ; l’enregistrement a donc été conservé : ${p.reason}`, cloneUnsupported: (p) => `${p.providerId} n’a pas d’API de clonage vocal`,
   cloneVersionGone: 'La version de la voix à cloner n’existe plus', oldCloneNotDeleted: (p) => `L’ancien clone remplacé (${p.voiceId}) n’a pas été supprimé de ${p.label} : ${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `La voix « ${p.name} » n’a pas d’enregistrement et ne peut pas être clonée`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `La voix « ${p.name} » est en cours de clonage sur ${p.label}. Attendez la fin ou annulez avant d’ajouter un ID de voix`,
+  linkUnsupported: (p: { label: string }) => `Aucun modèle vocal de ${p.label} n’accepte un ID de voix personnalisé`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `La voix « ${p.name} » utilise votre propre ID de voix sur ${p.label}. Retirez l’ID de voix avant de la cloner`,
 };

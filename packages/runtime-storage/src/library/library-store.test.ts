@@ -335,14 +335,14 @@ describe('用户库的存储', () => {
     await expect(fs.stat(clipAFile)).rejects.toThrow();
     const clipBFile = store.filePath(custom2, custom2.content.consentClip!.file);
     await expect(fs.stat(clipBFile)).resolves.toBeTruthy();
-    await expect(fs.stat(store.filePath(custom2, custom2.content.reference))).resolves.toBeTruthy();
+    await expect(fs.stat(store.filePath(custom2, custom2.content.reference!))).resolves.toBeTruthy();
 
     // `null` 去掉录音，文件随之清掉；参考录音不受影响。
     const removed = (await store.put({ library: 'voices', id, content: { ...content, consentClip: null } })).entry;
     expect(removed.content.consentClip).toBeUndefined();
     expect('consentClip' in removed.content).toBe(false);
     await expect(fs.stat(clipBFile)).rejects.toThrow();
-    await expect(fs.stat(store.filePath(removed, removed.content.reference))).resolves.toBeTruthy();
+    await expect(fs.stat(store.filePath(removed, removed.content.reference!))).resolves.toBeTruthy();
   });
 
   it('固定的旧版本保留，解除固定后清掉；删除了的条目等固定解除再删', async () => {

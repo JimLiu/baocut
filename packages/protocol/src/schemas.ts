@@ -372,7 +372,7 @@ const voiceContentInput = z
     name: libraryEntryName,
     language: languageTag.nullable(),
     transcript: z.string().max(10_000),
-    origin: z.enum(['recorded', 'imported']),
+    origin: z.enum(['recorded', 'imported', 'linked']),
     consent: z.object({ declared: z.boolean(), statement: z.string().max(2000).nullable().optional() }).strict(),
     consentClip: z
       .object({ language: z.union([z.literal('custom'), languageTag]), text: z.string().max(500).nullable().optional() })
@@ -1658,6 +1658,18 @@ export const methodParamSchemas = {
   'library.removeVoiceClone': z
     .object({ id: libraryId, providerId: z.string().min(1).max(100), localOnly: z.boolean().optional() })
     .strict(),
+  'library.linkVoice': z
+    .object({
+      id: libraryId.optional(),
+      providerId: z.string().min(1).max(100),
+      voiceId,
+      name: libraryEntryName.optional(),
+      language: languageTag.nullable().optional(),
+      consent: z.object({ declared: z.boolean(), statement: z.string().max(2000).nullable().optional() }).strict().optional(),
+      commandId: id.optional(),
+    })
+    .strict(),
+  'library.unlinkVoice': z.object({ id: libraryId, providerId: z.string().min(1).max(100) }).strict(),
   'nodes.share.start': z
     .object({
       // 0 表示由系统挑一个空闲端口（测试与诊断用）。

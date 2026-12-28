@@ -59,10 +59,14 @@ export interface VoiceContent {
   language: string | null;
   /** 参考录音的逐字稿。 */
   transcript: string;
-  /** `recorded`：在应用里录的；`imported`：来自文件。 */
-  origin: 'recorded' | 'imported';
+  /**
+   * `recorded`：在应用里录的；`imported`：来自文件；`linked`：没有录音，只有用户在 Provider 那边已经建好的音色 ID
+   * （条目头的 `links`），由 `library.linkVoice` 建立。
+   */
+  origin: 'recorded' | 'imported' | 'linked';
   consent: VoiceConsent;
-  reference: LibraryFile;
+  /** 参考录音。`origin` 是 `linked` 时没有，其余一定有：本机克隆、上传克隆与导出音色包都要它。 */
+  reference?: LibraryFile;
   /**
    * 说话人本人念的授权声明录音：有的 Provider 克隆时要求附上（`ProviderCapability.voiceClone.requiresConsentClip`），
    * 没有时 `library.createVoiceClone` 以 `VOICE_CONSENT_CLIP_REQUIRED` 拒绝。不需要的 Provider 不上传它。没有时省略。
@@ -101,6 +105,38 @@ export interface VoiceClone {
   /** 克隆时参考录音的摘要。 */
   referenceHash: string;
   createdAt: string;
+}
+
+/**
+ * 用户自己在供应商那边建好的音色（控制台里复刻或设计的）：只记下它的 ID，用来合成。与 `VoiceClone` 分开记，因为主人不同：
+ * 解除或删除条目时只清本机的记录，从不请求远端删除。同一个 Provider 上克隆与它二者只有其一（架构设计 §5.9）。
+ */
+export interface VoiceLink {
+  /** 去掉首尾空白之后原样保存，不改写、不校验格式。 */
+  voiceId: string;
+  createdAt: string;
+}
+
+/**
+ * `library.linkVoice`：把一个 Provider 上已有的音色 ID 记进音色库。给 `id` 时记到那个音色上（那家已经填过时换成新的 ID），
+ * 不给时新建一个没有录音的音色（`origin: 'linked'`），此时必须给 `name`。
+ */
+export interface VoiceLinkParams {
+  id?: Id;
+  providerId: string;
+  voiceId: string;
+  /** 新音色的名字与语言；给了 `id` 时不接受。 */
+  name?: string;
+  language?: string | null;
+  /** 本人声明：新音色必须声明；已有音色没有声明过时也要在这里给。 */
+  consent?: { declared: boolean; statement?: string | null };
+  commandId?: Id;
+}
+
+/** `library.unlinkVoice`：清掉本机记的 ID。没有录音的音色的最后一个 ID 不能清（删除音色用 `library.remove`）。 */
+export interface VoiceUnlinkParams {
+  id: Id;
+  providerId: string;
 }
 
 /**
@@ -167,6 +203,8 @@ export interface LibraryEntry<L extends LibraryName = LibraryName> {
   content: LibraryContentMap[L];
   /** 音色：各 Provider 上的克隆，键是 `providerId`。 */
   clones?: Record<string, VoiceClone>;
+  /** 音色：用户在各 Provider 上自己建的音色，键是 `providerId`。 */
+  links?: Record<string, VoiceLink>;
 }
 
 /** 列表与主题里的一行。 */
@@ -187,6 +225,10 @@ export interface LibraryEntrySummary {
   /** 音色：是否带授权声明录音。 */
   consentClip?: boolean;
   clones?: { providerId: string; state: VoiceClone['state'] }[];
+  /** 音色：填了音色 ID 的 Provider；没有时省略。填、改 ID 都不改条目版本，换了 ID 时 `createdAt` 跟着变。 */
+  links?: { providerId: string; createdAt: string }[];
+  /** 音色：没有参考录音，只有填的音色 ID。 */
+  linkedOnly?: boolean;
 }
 
 /** 指向库里的一个条目；不给版本时用当前版本。 */

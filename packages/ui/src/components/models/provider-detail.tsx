@@ -42,6 +42,7 @@ import { CAPABILITY_SHORT, cloudProviders, refreshAfterKey, refreshKind, refresh
 import { probeSupported, probeVerdict } from '../../model/models-probe.ts';
 import { formatMoney } from '../../model/usage-format.ts';
 import { providerCanClone } from '../../model/voice-capture.ts';
+import { linkProviders } from '../../model/voice-link.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useConnection } from '../../state/connection-store.ts';
 import { useShell } from '../../state/shell-store.ts';
@@ -699,6 +700,7 @@ function CapModels({ view, provider }: { view: ModelCapabilitiesView; provider: 
           const desc = planned ? copy.plannedNote : line ? refreshText(line) : models.length ? PROVIDERS_COPY.models(models.length) : copy.noModels;
           const clonable =
             capability === 'synthesizeSpeech' && view.synthesizeSpeech.providers.some((p) => p.providerId === provider.providerId && providerCanClone(p));
+          const takesVoiceId = capability === 'synthesizeSpeech' && linkProviders(view).some((p) => p.providerId === provider.providerId);
           return (
             <div key={capability} className={cap} role="group" aria-label={CAPABILITY_SHORT[capability]}>
               <div className={capHead}>
@@ -770,7 +772,9 @@ function CapModels({ view, provider }: { view: ModelCapabilitiesView; provider: 
                   </div>
                 );
               })}
-              {clonable ? <ModelVoicesLine target={{ kind: 'cloud', id: provider.providerId }} name={provider.label} /> : null}
+              {clonable || takesVoiceId ? (
+                <ModelVoicesLine target={{ kind: 'cloud', id: provider.providerId }} name={provider.label} canClone={clonable} canLink={takesVoiceId} />
+              ) : null}
             </div>
           );
         })}

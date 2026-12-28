@@ -14,7 +14,7 @@ export const nl: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p: { term: string }) => `De canonieke term ‘${p.term}’ is gedupliceerd`,
   duplicateSource: (p: { term: string }) => `De bronterm ‘${p.term}’ is gedupliceerd`,
   glossaryKind: "Het woordenlijsttype moet transcription of translation zijn",
-  voiceOrigin: "origin moet recorded of imported zijn",
+  voiceOrigin: "origin moet recorded, imported of linked zijn",
   overlayTemplateShape: "Het sjabloon heeft een layers-array nodig",
   overlayTemplateTooLarge: (p: { kib: number }) => `Het sjabloon overschrijdt ${p.kib} KiB`,
   colorFormat: "De kleur moet #RRGGBB of #RRGGBBAA zijn",
@@ -96,4 +96,18 @@ export const nl: RuntimeStorageLibraryMessages = {
   consentRecording: 'toestemmingsopname',
   voiceConsentClipRequired: (p) => `${p.provider} heeft een opname nodig waarin de spreker de toestemmingsverklaring voorleest voordat de stem ‘${p.name}’ gekloond kan worden. Neem de verklaring eerst op in de stemmenbibliotheek`,
   voicePackageConsentClip: 'De toestemmingsopname in het stempakket (consentClip) is ongeldig',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `De stem ‘${p.name}’ heeft geen toestemmingsverklaring, dus de stem-ID bij ${p.provider} kan niet worden gebruikt. Verklaar eerst dat je deze stem mag gebruiken`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `De stem ‘${p.name}’ heeft geen opname om te klonen en geen stem-ID bij ${p.provider}. Voeg vóór synthese de stem-ID bij ${p.provider} toe`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `De stem ‘${p.name}’ heeft al een kloon bij ${p.provider}. Verwijder de kloon voordat je een stem-ID toevoegt`,
+  voiceNoLink: 'Deze stem heeft geen stem-ID bij deze aanbieder',
+  voiceLinkLast: (p: { name: string }) =>
+    `Dit is de enige stem-ID van ‘${p.name}’, die geen opname heeft. Verwijder de stem als je deze niet meer nodig hebt`,
+  voiceLinkedNoSource: 'origin linked is alleen voor stemmen zonder opname. Gebruik recorded of imported als er een opname is',
+  voiceLinkedByLink: 'Een stem zonder opname maak je door de stem-ID bij een aanbieder toe te voegen (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} is alleen voor een nieuwe stem. Bewerk in plaats daarvan de bestaande stem`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `De stem ‘${p.name}’ heeft geen opname, alleen stem-ID’s bij aanbieders, dus er is niets te exporteren`,
 };

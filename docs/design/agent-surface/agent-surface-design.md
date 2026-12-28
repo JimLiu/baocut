@@ -380,7 +380,7 @@ Streamable HTTP、回环监听、按客户端发令牌、`Host` 与 `Origin` 检
 | `space list|search` | Agent 面 | |
 | `space rescan|rebuild|trash|restore|purge|delete-video|continue` | 管理桶 | |
 | `library glossaries|voices|brand|show` | Agent 面 `library list|show` | |
-| `library import|export|remove|voice-clone*|video-selection` | 管理桶 | |
+| `library import|export|remove|voice-clone*|voice-link|voice-unlink|video-selection` | 管理桶 | |
 | `skills list|show` | Agent 面 `skills list|read` | 外部 Agent 现取 craft 指导（§8.3） |
 | `skills add|import|enable|disable|remove` | 管理桶 | |
 | `toolbox` | 撤 | 工具页目录是界面的事；自描述由 `spec` 与 `status` 承担 |

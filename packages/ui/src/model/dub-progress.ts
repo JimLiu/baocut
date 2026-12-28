@@ -17,6 +17,7 @@ import { DUB_PIPELINE } from './dub-setup.ts';
 import { jobRemedy, type Remedy } from './task-facts.ts';
 import { jobLive } from './task-list.ts';
 import { chargesOnRetry } from './task-reconcile.ts';
+import { VOICE_LINK_COPY } from './voice-link-copy.ts';
 
 /**
  * 翻译配音流程（`pipelines.start` 的 `dub`，架构设计 §7.9）在工具页上的进度、失败与收据：父任务记着九步（读取原文 →
@@ -267,6 +268,8 @@ export function voiceReasonText(code: string, reason: string): string {
       return M.reasonRemoved;
     case 'service-client':
       return M.reasonServiceClient;
+    case 'no-recording':
+      return VOICE_LINK_COPY.jobNoRecording;
   }
   switch (code) {
     case 'VOICE_CLONE_REQUIRED':
@@ -275,6 +278,8 @@ export function voiceReasonText(code: string, reason: string): string {
       return M.reasonNoConsent;
     case 'VOICE_NOT_FOUND':
       return M.codeNotFound;
+    case 'VOICE_REFERENCE_REQUIRED':
+      return VOICE_LINK_COPY.jobNoRecording;
     default:
       return code;
   }

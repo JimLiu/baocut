@@ -16,6 +16,8 @@ import { M } from './voices-library-copy.ts';
 import { jobErrorText, remedyHintText, remedyText } from './localized-text.ts';
 import { providerCanClone, reseeded } from './voice-capture.ts';
 import type { CloneFailureFacts } from './voice-clone-failure.ts';
+import { hasLink, linkedProviderIds, linksDeleteNote } from './voice-link.ts';
+import { VOICE_LINK_COPY as LINK } from './voice-link-copy.ts';
 
 export { VOICE_CLONE_PROVIDERS } from './voice-capture.ts';
 
@@ -137,6 +139,7 @@ export function rpcCloneFailure(error: unknown, context: FailureContext): CloneF
 
 /**
  * 一只音色在各个能克隆的 Provider 上的状态；条目里记着、但这个 Runtime 已经不登记的 Provider 也列出来，好让人删掉。
+ * 填了音色 ID 的那家不能再传（Runtime 以 `VOICE_LINK_EXISTS` 拒绝），没有录音的一家都传不了：都不列。
  * `attempts` 是这次运行里界面发起的上传（`cloneAttemptKey` 为键）：刚提交、任务还没送回来时也算在跑；提交时就被拒的当作失败。
  */
 export function cloneRows(
@@ -146,7 +149,7 @@ export function cloneRows(
   attempts: Readonly<Record<string, CloneAttempt>> = {},
   now = Date.now(),
 ): CloneRow[] {
-  const ids = [...providers.map((p) => p.providerId)];
+  const ids = voice.linkedOnly ? [] : providers.map((p) => p.providerId).filter((id) => !hasLink(voice, id));
   for (const c of voice.clones ?? []) if (!ids.includes(c.providerId)) ids.push(c.providerId);
   return ids.map((providerId) => {
     const provider = providers.find((p) => p.providerId === providerId) ?? null;
@@ -202,26 +205,31 @@ export function handoffOutcome(target: { kind: 'local' | 'cloud'; id: string } |
 
 // ---- 一行的显示 ----
 
-/** 名字旁边的标签：没有本人声明、各 Provider 上的克隆。 */
-export function voiceChips(voice: LibraryEntrySummary, providers: readonly CloneProvider[]): ModelChip[] {
+/** 名字旁边的标签：没有本人声明、各 Provider 上的克隆与填的音色 ID。`labels` 是语音合成各家的名字（`speechLabels`）。 */
+export function voiceChips(
+  voice: LibraryEntrySummary,
+  providers: readonly CloneProvider[],
+  labels: Readonly<Record<string, string>> = {},
+): ModelChip[] {
   const chips: ModelChip[] = [];
   if (!voice.consentDeclared) chips.push({ label: M.consentUnstated, tone: 'neutral' });
   for (const clone of voice.clones ?? []) {
     const label = providers.find((p) => p.providerId === clone.providerId)?.label ?? clone.providerId;
     chips.push(clone.state === 'valid' ? { label: M.cloned(label), tone: 'positive' } : { label: M.cloneStale(label), tone: 'notice' });
   }
+  for (const id of linkedProviderIds(voice)) chips.push({ label: LINK.chip(labels[id] ?? id), tone: 'positive' });
   return chips;
 }
 
 const FORMAT: Record<string, string> = { 'audio/wav': 'WAV', 'audio/mpeg': 'MP3', 'audio/flac': 'FLAC' };
 
-/** 名字下面的一行：语言 · 录音格式与大小 · 来源 · 什么时候改的。 */
+/** 名字下面的一行：语言 · 录音格式与大小 · 来源 · 什么时候改的；没有录音的写「没有录音 · 填的 Voice ID」。 */
 export function voiceMeta(entry: VoiceEntry, now = Date.now()): string {
   const c = entry.content;
   const parts = [
     c.language ? langName(c.language) : M.languageUnknown,
-    `${FORMAT[c.reference.mediaType] ?? c.reference.mediaType} ${fmtSize(c.reference.byteLength)}`,
-    c.origin === 'recorded' ? M.recorded : M.imported,
+    c.reference ? `${FORMAT[c.reference.mediaType] ?? c.reference.mediaType} ${fmtSize(c.reference.byteLength)}` : LINK.metaNoRecording,
+    c.origin === 'linked' ? LINK.metaLinked : c.origin === 'recorded' ? M.recorded : M.imported,
     M.edited(agoLabel(entry.updatedAt, now)),
   ];
   return parts.join(' · ');
@@ -382,14 +390,17 @@ export function clonesToRemove(voice: LibraryEntrySummary): string[] {
   return (voice.clones ?? []).map((c) => c.providerId);
 }
 
-export function deleteBody(voice: LibraryEntrySummary, providers: readonly CloneProvider[]): string {
-  const labels = clonesToRemove(voice).map((id) => providers.find((p) => p.providerId === id)?.label ?? id);
-  return M.deleteBody(labels.length ? M.deleteClones(labels) : '');
+/** 填的音色 ID 只清本机的记录、不动对方账户，与要删掉的克隆分开说。 */
+export function deleteBody(voice: LibraryEntrySummary, providers: readonly CloneProvider[], labels: Readonly<Record<string, string>> = {}): string {
+  const cloned = clonesToRemove(voice).map((id) => providers.find((p) => p.providerId === id)?.label ?? id);
+  const removed = cloned.length ? M.deleteClones(cloned) : '';
+  const kept = linksDeleteNote(voice, labels);
+  return M.deleteBody(removed && kept ? `${removed}${removed.endsWith('\u3002') ? '' : ' '}${kept}` : removed || kept);
 }
 
 /** 上传前的告知（设计稿的 uploadNotice；这里没有录音时长，给的是大小）。 */
 export function uploadNotice(voice: LibraryEntrySummary, label: string, entry: VoiceEntry | null): string {
-  return M.uploadNotice(voice.name, entry ? fmtSize(entry.content.reference.byteLength) : null, label);
+  return M.uploadNotice(voice.name, entry?.content.reference ? fmtSize(entry.content.reference.byteLength) : null, label);
 }
 
 // ---- 错误 ----

@@ -3,6 +3,7 @@ import {
   type ModelCapabilitiesView,
   type ProviderCapabilityView,
   type VoiceClone,
+  type VoiceLink,
   type VoiceContent,
 } from '@baocut/protocol';
 import { canClone, localSpeechModels } from './models-tts-local.ts';
@@ -464,14 +465,17 @@ export interface VoiceIdBinding {
   providerId: string;
   voiceId: string;
   stale: boolean;
+  /** 用户自己填的，不是 BaoCut 建的克隆。 */
+  linked: boolean;
 }
 
-/** 云端各家的 voice id（有效的在前）。 */
-export function voiceIdBindings(clones: Record<string, VoiceClone> | undefined): VoiceIdBinding[] {
-  return Object.entries(clones ?? {})
+/** 云端各家的 voice id：克隆（有效的在前），再是用户填的。 */
+export function voiceIdBindings(clones: Record<string, VoiceClone> | undefined, links?: Record<string, VoiceLink>): VoiceIdBinding[] {
+  const own = Object.entries(clones ?? {})
     .filter(([, c]) => !!c.voiceId)
-    .map(([providerId, c]) => ({ providerId, voiceId: c.voiceId, stale: c.state === 'stale' }))
+    .map(([providerId, c]) => ({ providerId, voiceId: c.voiceId, stale: c.state === 'stale', linked: false }))
     .sort((a, b) => Number(a.stale) - Number(b.stale));
+  return [...own, ...Object.entries(links ?? {}).map(([providerId, l]) => ({ providerId, voiceId: l.voiceId, stale: false, linked: true }))];
 }
 
 /** ⋯ 菜单里「换种子 · <引擎>」的引擎：本机收种子的引擎，加上已经记着种子、但这个 Runtime 已经不列的。 */
@@ -492,18 +496,27 @@ export interface BoundVoice {
   stale: boolean;
 }
 
-/** 绑在这只模型上的音色：本机引擎列每只音色与它的种子，云端只列在这家建过克隆的。 */
+/** 绑在这只模型上的音色：本机引擎列每只有录音的音色与它的种子，云端只列在这家建过克隆、或填过音色 ID 的。 */
 export function voicesBoundTo(
-  voices: readonly { id: string; content: Pick<VoiceContent, 'name' | 'seed' | 'seeds'>; clones?: Record<string, VoiceClone> }[],
+  voices: readonly {
+    id: string;
+    content: Pick<VoiceContent, 'name' | 'seed' | 'seeds' | 'origin'>;
+    clones?: Record<string, VoiceClone>;
+    links?: Record<string, VoiceLink>;
+  }[],
   target: Pick<CloneTarget, 'kind' | 'id'>,
 ): BoundVoice[] {
   if (target.kind === 'cloud') {
-    return voices.flatMap((v) => {
+    return voices.flatMap((v): BoundVoice[] => {
+      const link = v.links?.[target.id];
+      if (link) return [{ id: v.id, name: v.content.name, seed: null, voiceId: link.voiceId, stale: false }];
       const c = v.clones?.[target.id];
       return c?.voiceId ? [{ id: v.id, name: v.content.name, seed: null, voiceId: c.voiceId, stale: c.state === 'stale' }] : [];
     });
   }
-  return voices.map((v) => ({ id: v.id, name: v.content.name, seed: seedFor(v.content, target.id), voiceId: null, stale: false }));
+  return voices
+    .filter((v) => v.content.origin !== 'linked')
+    .map((v) => ({ id: v.id, name: v.content.name, seed: seedFor(v.content, target.id), voiceId: null, stale: false }));
 }
 
 // ---- 录音的文件 ----

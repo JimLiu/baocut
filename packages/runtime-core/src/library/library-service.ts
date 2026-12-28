@@ -10,6 +10,7 @@ import {
   type Actor,
   type EditOperation,
   type Id,
+  type JobSubmitter,
   type LibraryApplyParams,
   type LibraryApplyResult,
   type LibraryEntry,
@@ -104,6 +105,14 @@ export class LibraryService {
   get voiceClones(): VoiceCloneService {
     if (!this.#clones) throw new RpcError('busy', RcLibrary.clonesNotReady());
     return this.#clones;
+  }
+
+  linkVoice(p: RpcParams<'library.linkVoice'>, submitter: JobSubmitter): Promise<RpcResult<'library.linkVoice'>> {
+    return this.#once(p.commandId, () => this.voiceClones.link(p, submitter));
+  }
+
+  unlinkVoice(p: RpcParams<'library.unlinkVoice'>): Promise<RpcResult<'library.unlinkVoice'>> {
+    return this.voiceClones.unlink(p);
   }
 
   list(p: RpcParams<'library.list'>): RpcResult<'library.list'> {

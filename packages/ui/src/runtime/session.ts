@@ -1253,6 +1253,20 @@ export class RuntimeSession {
     return this.client.request('library.removeVoiceClone', localOnly ? { id, providerId, localOnly: true } : { id, providerId });
   }
 
+  /** 填用户在服务商那边已有的音色 ID：给了 `id` 填到那只音色上（换掉原来填的），没给时新建一只。只写本机，不试探对方认不认。 */
+  async linkVoice(
+    params: Omit<import('@baocut/protocol').VoiceLinkParams, 'commandId'>,
+  ): Promise<import('@baocut/protocol').LibraryEntry<'voices'>> {
+    const { entry } = await this.client.request('library.linkVoice', { ...params, commandId: newId('cmd') });
+    return entry;
+  }
+
+  /** 移除填的音色 ID：只清本机的记录，不动对方账户里的音色。 */
+  async unlinkVoice(id: Id, providerId: string): Promise<import('@baocut/protocol').LibraryEntry<'voices'>> {
+    const { entry } = await this.client.request('library.unlinkVoice', { id, providerId });
+    return entry;
+  }
+
   // ---- 数据外发授权（架构设计 §12.5）：列表走 grants 主题，这里只有撤销 ----
 
   /** 撤销一条授权：之后的新调用与排队中的调用被拒绝；已经交出与计费的部分如实报告。 */

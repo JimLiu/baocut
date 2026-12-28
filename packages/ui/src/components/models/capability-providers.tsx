@@ -8,6 +8,7 @@ import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro'
 import { capabilityGroups, type CapabilityGroup } from '../../model/api-providers.ts';
 import { probeSupported, probeVerdict } from '../../model/models-probe.ts';
 import { providerCanClone } from '../../model/voice-capture.ts';
+import { linkProviders } from '../../model/voice-link.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useConnection } from '../../state/connection-store.ts';
 import { useShell } from '../../state/shell-store.ts';
@@ -153,6 +154,7 @@ export function CapabilityProviders({ view, capability }: { view: ModelCapabilit
   const probeOk = probeSupported(capability);
   const clonable = (providerId: string) =>
     capability === 'synthesizeSpeech' && view.synthesizeSpeech.providers.some((p) => p.providerId === providerId && providerCanClone(p));
+  const takesVoiceId = (providerId: string) => capability === 'synthesizeSpeech' && linkProviders(view).some((p) => p.providerId === providerId);
 
   const metaText = (g: CapabilityGroup): { text: string; mono: boolean; warn: boolean } => {
     const n = PROVIDERS_COPY.models(g.models.length);
@@ -268,7 +270,14 @@ export function CapabilityProviders({ view, capability }: { view: ModelCapabilit
                 {open ? (
                   <div className={models} id={body}>
                     {g.models.length ? g.models.map((model) => modelLine(g, model)) : <p className={none}>{copy.noModels}</p>}
-                    {clonable(g.provider.providerId) ? <ModelVoicesLine target={{ kind: 'cloud', id: g.provider.providerId }} name={g.provider.label} /> : null}
+                    {clonable(g.provider.providerId) || takesVoiceId(g.provider.providerId) ? (
+                      <ModelVoicesLine
+                        target={{ kind: 'cloud', id: g.provider.providerId }}
+                        name={g.provider.label}
+                        canClone={clonable(g.provider.providerId)}
+                        canLink={takesVoiceId(g.provider.providerId)}
+                      />
+                    ) : null}
                   </div>
                 ) : null}
               </div>

@@ -20,6 +20,8 @@ import { langName } from './tools-models.ts';
 import { sameLanguage, TARGET_LANGUAGES, type TextModelChoice } from './translate-setup.ts';
 import { speechSentences } from './translation-doc.ts';
 import type { SpeechOption } from './tools-tts.ts';
+import { hasLink } from './voice-link.ts';
+import { VOICE_LINK_COPY } from './voice-link-copy.ts';
 import { libraryVoiceStatus, type CloneActivity, type CloneFix } from './voice-picker.ts';
 import { zhHans } from './dub-setup.zh-Hans.ts';
 import { zhHant } from './dub-setup.zh-Hant.ts';
@@ -247,13 +249,15 @@ export function voiceName(voice: string, info: Pick<SpeechModelInfo, 'voices'> |
 }
 
 /**
- * 库里的音色在这家服务商上用不用得上：没有本人声明不上传（`VOICE_CONSENT_REQUIRED`），没有有效克隆不能合成
- * （`VOICE_CLONE_REQUIRED`）。用得上时 null。
+ * 库里的音色在这家服务商上用不用得上：没有本人声明不上传（`VOICE_CONSENT_REQUIRED`），没填这家的音色 ID、也没有有效克隆
+ * 不能合成（`VOICE_CLONE_REQUIRED`）。用得上时 null。
  */
 export function libraryVoiceProblem(entry: LibraryEntrySummary | undefined, providerId: string | null, providerLabel: string): string | null {
   if (!entry) return M.voiceRemoved;
   if (!entry.consentDeclared) return M.noConsent;
   if (!providerId) return null;
+  if (hasLink(entry, providerId)) return null;
+  if (entry.linkedOnly) return VOICE_LINK_COPY.linkMissing(providerLabel);
   const clone = entry.clones?.find((c) => c.providerId === providerId);
   if (!clone) return M.notCloned(providerLabel);
   if (clone.state !== 'valid') return M.cloneExpired(providerLabel);

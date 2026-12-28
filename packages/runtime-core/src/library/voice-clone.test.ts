@@ -347,7 +347,7 @@ describe.skipIf(!ffprobe)('音色克隆', () => {
       source: { path: long },
       consentSource: { path: consent },
     });
-    expect((entry as LibraryEntry<'voices'>).content.reference.mediaType).toBe(mp3Encoder ? 'audio/mpeg' : 'audio/flac');
+    expect((entry as LibraryEntry<'voices'>).content.reference!.mediaType).toBe(mp3Encoder ? 'audio/mpeg' : 'audio/flac');
     fake.handler = (request) =>
       request.method === 'POST' && request.path === '/v1beta/voices'
         ? { status: 200, json: { id: 'voice_replicated_1' } }

@@ -12,12 +12,15 @@ import {
   type JobRecord,
   type JobSubmitter,
   type LibraryEntry,
+  type LibraryFile,
   type VoiceCloneCreateParams,
   type VoiceCloneRemoveParams,
   type VoiceCloneRemoveResult,
+  type VoiceLinkParams,
+  type VoiceUnlinkParams,
 } from '@baocut/protocol';
 import type { VoiceCloner } from '@baocut/providers';
-import { assertVoiceConsentClip, assertVoiceUploadAllowed, libraryError, type LibraryStore } from '@baocut/runtime-storage/library';
+import { assertVoiceConsentClip, assertVoiceUploadAllowed, libraryError, requireVoiceReference, type LibraryStore } from '@baocut/runtime-storage/library';
 import { outboundPurpose, type GrantService } from '../grants/grant-service.ts';
 import { RcLibrary } from '@baocut/protocol/messages/runtime-core';
 import { localizedOf, taskFailure, withLocalized, withMessageRef } from '../localized.ts';
@@ -41,19 +44,30 @@ const CLONE_CONVERT_MARGIN_SEC = 3;
 /** 转好的参考录音在任务 staging 里的名字。 */
 const CLONE_REFERENCE_WAV = 'clone-reference.wav';
 
+/** 这个音色在这一家用的是用户填的音色 ID：不能再建克隆（两种只能有一种）。 */
+function linkExists(voice: LibraryEntry<'voices'>, providerId: string, label: string): RpcError {
+  return withLocalized(
+    libraryError('VOICE_LINK_EXISTS', 'conflict', '', { library: 'voices', id: voice.id, providerId }),
+    RcLibrary.linkBlocksClone({ name: voice.content.name, label }),
+  );
+}
+
 export interface VoiceCloneServiceOptions {
   store: LibraryStore;
   jobs: JobManager;
   grants: GrantService;
   /** 一个 Provider 的克隆接口；没有克隆接口（或不认识这个 Provider）时 null。 */
   cloner(providerId: string): VoiceCloner | null;
+  /** 一个 Provider 的名字，以及它有没有收任意音色 ID 的合成模型（`voiceModes` 含 `custom`）；没有这个 Provider 时 `not-found`。 */
+  customVoices(providerId: string): Promise<{ label: string; accepted: boolean }>;
   /** 参考录音转 WAV 用的 ffmpeg（与媒体分析同一个解析结果）；Provider 公开了参考录音的时长范围时才用。 */
   ffmpeg: () => Promise<AudioToWavTool>;
   log: Logger;
 }
 
 /**
- * 音色克隆（架构设计 §5.9）：`library.createVoiceClone` 与 `library.removeVoiceClone`。
+ * 音色在各 Provider 上的对应（架构设计 §5.9）：克隆（`library.createVoiceClone`、`library.removeVoiceClone`）与用户填的
+ * 音色 ID（`library.linkVoice`、`library.unlinkVoice`）。同一个音色在同一家只能有一种。
  *
  * - 创建是一个普通任务（`kind: 'voiceClone'`），进度、取消与失败都在任务里。提交时依次检查：授权声明
  *   （`VOICE_CONSENT_REQUIRED`）、Provider 有没有克隆接口（`VOICE_CLONE_UNSUPPORTED`）、要求本人念授权声明的 Provider
@@ -65,6 +79,7 @@ export interface VoiceCloneServiceOptions {
  *   记的是上传的那份参考录音的摘要，上传期间参考录音改了时直接是 `stale`。替换下来的过期克隆随后请求远端删除，
  *   删不掉时留一条告警（带它的 `voiceId`），不让任务失败。
  * - 删除先请求远端、成功（或远端已经没有）才清掉记录；远端失败时记录保留，以 Provider 的错误码报告。
+ * - 填的音色 ID 是用户自己在那边建的：填与清都只写本机，从不请求远端，也不核对 ID 对不对（合成时照 Provider 的原话报告）。
  */
 export class VoiceCloneService {
   readonly #options: VoiceCloneServiceOptions;
@@ -82,8 +97,10 @@ export class VoiceCloneService {
       );
     }
     const entry = store.get({ library: 'voices', id: params.id });
+    const reference = requireVoiceReference(entry, RcLibrary.cloneNeedsReference({ name: entry.content.name }));
     assertVoiceUploadAllowed(entry, params.providerId);
     const cloner = this.#cloner(params.providerId);
+    if (entry.links?.[params.providerId]) throw linkExists(entry, params.providerId, cloner.label);
     if (cloner.requiresConsentClip) assertVoiceConsentClip(entry, params.providerId);
     if (!cloner.available()) {
       throw new RpcError('conflict', RcLibrary.clonerNotConfigured({ label: cloner.label }), {
@@ -92,7 +109,7 @@ export class VoiceCloneService {
       });
     }
     const existing = entry.clones?.[params.providerId];
-    if (existing?.state === 'valid' && existing.referenceHash === entry.content.reference.sha256) {
+    if (existing?.state === 'valid' && existing.referenceHash === reference.sha256) {
       throw withLocalized(
         libraryError('VOICE_CLONE_EXISTS', 'conflict', '', { library: 'voices', id: entry.id, providerId: params.providerId }),
         RcLibrary.cloneExists({ name: entry.content.name, label: cloner.label }),
@@ -128,7 +145,7 @@ export class VoiceCloneService {
         kind: 'voiceClone',
         spec,
         videoId: null,
-        contentHash: entry.content.reference.sha256,
+        contentHash: reference.sha256,
         inputHash,
         providerId: params.providerId,
         modelId: CLONE_MODEL_ID,
@@ -165,6 +182,52 @@ export class VoiceCloneService {
     return { removed: true, remote };
   }
 
+  /** 记下用户在一个 Provider 上已经建好的音色 ID；不给 `id` 时新建一个没有录音的音色。 */
+  async link(params: VoiceLinkParams, submitter: JobSubmitter): Promise<{ entry: LibraryEntry<'voices'> }> {
+    const { store, jobs, log } = this.#options;
+    if (submitter.kind === 'service') {
+      throw withLocalized(
+        libraryError('LIBRARY_ENTRY_NOT_APPLICABLE', 'invalid-request', '', { reason: 'service-client' }),
+        RcLibrary.serviceClientNoLibraryVoice(),
+      );
+    }
+    const { providerId } = params;
+    const { label, accepted } = await this.#options.customVoices(providerId);
+    if (!accepted) {
+      throw withLocalized(libraryError('VOICE_LINK_UNSUPPORTED', 'invalid-request', '', { providerId }), RcLibrary.linkUnsupported({ label }));
+    }
+    if (params.id !== undefined) {
+      const voice = store.get({ library: 'voices', id: params.id });
+      const active = jobs.list().some((job) => {
+        if (job.kind !== 'voiceClone' || job.providerId !== providerId || (job.state !== 'queued' && job.state !== 'running')) return false;
+        return job.library?.entries.some((e) => e.id === params.id) ?? false;
+      });
+      if (active) {
+        throw withLocalized(
+          libraryError('VOICE_CLONE_IN_PROGRESS', 'conflict', '', { library: 'voices', id: params.id, providerId }),
+          RcLibrary.cloneInProgress({ name: voice.content.name, label }),
+        );
+      }
+    }
+    const entry = await store.linkVoice({
+      providerId,
+      voiceId: params.voiceId,
+      ...(params.id !== undefined ? { id: params.id } : {}),
+      ...(params.name !== undefined ? { name: params.name } : {}),
+      ...(params.language !== undefined ? { language: params.language } : {}),
+      ...(params.consent ? { consent: params.consent } : {}),
+    });
+    log.info('Voice ID linked', { id: entry.id, providerId });
+    return { entry };
+  }
+
+  /** 清掉填的音色 ID：只清本机，用户在那边的音色不动。 */
+  async unlink(params: VoiceUnlinkParams): Promise<{ entry: LibraryEntry<'voices'> }> {
+    const entry = await this.#options.store.unlinkVoice(params.id, params.providerId);
+    this.#options.log.info('Voice ID unlinked', { id: params.id, providerId: params.providerId });
+    return { entry };
+  }
+
   #cloner(providerId: string): VoiceCloner {
     const cloner = this.#options.cloner(providerId);
     if (cloner) return cloner;
@@ -191,9 +254,15 @@ export class VoiceCloneService {
     } catch {
       throw taskFailure('LIBRARY_ENTRY_GONE', RcLibrary.cloneVersionGone(), { library: 'voices', id: frozen.id });
     }
+    const current = this.#currentOrFrozen(entry);
+    // 排队期间（或失败之后重试前）填了这一家的音色 ID：不再建克隆。
+    if (current.links?.[providerId]) {
+      const error = linkExists(current, providerId, this.#cloner(providerId).label);
+      throw withMessageRef(new TaskFailure('VOICE_LINK_EXISTS', error.message, error.details), error);
+    }
     // 排队期间撤回了授权声明：不上传。
     try {
-      assertVoiceUploadAllowed(this.#currentOrFrozen(entry), providerId);
+      assertVoiceUploadAllowed(current, providerId);
     } catch (error) {
       if (error instanceof RpcError) throw withMessageRef(new TaskFailure('VOICE_CONSENT_REQUIRED', error.message, error.details), error);
       throw error;
@@ -208,7 +277,7 @@ export class VoiceCloneService {
         throw error;
       }
     }
-    const reference = entry.content.reference;
+    const reference = requireVoiceReference(entry, RcLibrary.cloneNeedsReference({ name: entry.content.name }));
     // 预留授权之前准备好要上传的参考录音：ffmpeg 不可用时任务失败，不占额度、不发请求。
     const source = await this.#uploadSource(run, cloner, store.filePath(entry, reference), reference);
     const clip = cloner.requiresConsentClip ? entry.content.consentClip : undefined;
@@ -298,7 +367,7 @@ export class VoiceCloneService {
    * ffmpeg 起不来（没装、不可执行）时任务以 `MEDIA_TOOL_UNAVAILABLE` 失败（带安装修法）；ffmpeg 读不出这份录音时原样交出，
    * 由 Provider 判断（收不了时它以 `audio-invalid` 或 `source-duration` 拒绝）。
    */
-  async #uploadSource(run: TaskRun, cloner: VoiceCloner, file: string, reference: LibraryEntry<'voices'>['content']['reference']): Promise<UploadSource> {
+  async #uploadSource(run: TaskRun, cloner: VoiceCloner, file: string, reference: LibraryFile): Promise<UploadSource> {
     const original: UploadSource = { file, fileName: reference.fileName, mediaType: reference.mediaType, converted: false };
     const range = cloner.sourceSeconds;
     if (!range) return original;

@@ -110,7 +110,7 @@ export interface DubVoice {
 
 /** 语音合成：由 Runtime 实现（选择 Provider、换算库里的音色、授权与预算、调用）。 */
 export interface DubSpeech {
-  /** 启动（与重试）时：选定 Provider 与模型，检查音色、语言与格式；`library:<id>` 没有有效克隆时抛 `VOICE_CLONE_REQUIRED`。 */
+  /** 启动（与重试）时：选定 Provider 与模型，检查音色、语言与格式；`library:<id>` 在这一家没有音色 ID 或有效克隆时抛 `VOICE_CLONE_REQUIRED`。 */
   prepare(target: { provider?: string; model?: string; voice?: string; language: string }): Promise<DubVoice>;
   /**
    * 合成一句，输出写在 `staging` 里。每次调用经授权与预算（预留、结算）；失败抛 `PipelineStepError`（错误码同任务的错误码：
@@ -516,6 +516,7 @@ const TERMINAL = new Set([
   'CAPABILITY_NOT_CONFIGURED',
   'VOICE_CLONE_REQUIRED',
   'VOICE_CONSENT_REQUIRED',
+  'VOICE_REFERENCE_REQUIRED',
   'VOICE_NOT_FOUND',
   'MODEL_LOAD_FAILED',
   'MEDIA_TOOL_UNAVAILABLE',
@@ -524,7 +525,7 @@ const TERMINAL = new Set([
 ]);
 const TRANSIENT = new Set(['PROVIDER_UNAVAILABLE', 'PROVIDER_TIMEOUT', 'PROVIDER_RATE_LIMITED', 'MODEL_OUTPUT_INVALID']);
 /** 说话人绑定的音色在合成途中变得不可用：这位说话人余下的句子不合成、逐句报告（参数与默认的音色照旧停下整步）。 */
-const VOICE_LOST = new Set(['VOICE_CLONE_REQUIRED', 'VOICE_CONSENT_REQUIRED', 'VOICE_NOT_FOUND']);
+const VOICE_LOST = new Set(['VOICE_CLONE_REQUIRED', 'VOICE_CONSENT_REQUIRED', 'VOICE_REFERENCE_REQUIRED', 'VOICE_NOT_FOUND']);
 
 export function dubPipeline(deps: DubDeps): PipelineDefinition<FrozenDubParams, DubParams> {
   // 只复用翻译的前几步（不建字幕层）：根序列不交给它。

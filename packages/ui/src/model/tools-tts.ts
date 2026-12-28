@@ -13,6 +13,8 @@ import {
 } from './tools-models.ts';
 import { M, oneDecimal } from './tools-tts-copy.ts';
 import { VOICE_CLONE_PROVIDERS } from './voices-library.ts';
+import { hasLink, linkOfferLine, noRecordingLine } from './voice-link.ts';
+import { VOICE_LINK_COPY } from './voice-link-copy.ts';
 
 /**
  * 生成语音工作台（设计稿 tool-tts.jsx 的云端部分、model-tools.js、model-cloud-tts.js、model-tts.js）：
@@ -186,17 +188,20 @@ export function speechCanClone(option: Pick<SpeechOption, 'providerId' | 'voiceC
 
 /**
  * 我的声音里的一只在这只模型上用不用得了：用得了为 null，否则一句原因。本机能克隆的模型直接用它的参考录音（不出本机，
- * 不用先建克隆，也不看本人声明）；云端 Runtime 只用这家的有效克隆、并且要有本人声明，否则以 `VOICE_CLONE_REQUIRED` /
- * `VOICE_CONSENT_REQUIRED` 拒绝；克隆在 模型 › 语音合成 › 我的声音 里建。
+ * 不用先建克隆，也不看本人声明），没有录音、只有音色 ID 的用不了；云端 Runtime 用这家填的音色 ID（`links`）或有效克隆、
+ * 并且要有本人声明，否则以 `VOICE_CLONE_REQUIRED` / `VOICE_CONSENT_REQUIRED` 拒绝；克隆与 ID 都在 模型 › 语音合成 › 我的声音 里弄。
  */
 export function libraryVoiceBlock(
-  voice: Pick<LibraryEntrySummary, 'consentDeclared' | 'clones'>,
-  option: Pick<SpeechOption, 'providerId' | 'provider' | 'modelId' | 'info' | 'voiceClone'>,
+  voice: Pick<LibraryEntrySummary, 'consentDeclared' | 'clones' | 'links' | 'linkedOnly'>,
+  option: Pick<SpeechOption, 'providerId' | 'provider' | 'modelId' | 'info' | 'voiceClone' | 'speechLabels'>,
 ): string | null {
-  if (!libraryVoiceAllowed(option.info)) return M.presetOnly(option.modelId);
-  if (option.info.local) return null;
+  const linked = !option.info.local && hasLink(voice, option.providerId);
+  if (!libraryVoiceAllowed(option.info)) return linked ? VOICE_LINK_COPY.linkModel(option.modelId) : M.presetOnly(option.modelId);
+  if (option.info.local) return voice.linkedOnly ? noRecordingLine(voice, option.speechLabels) : null;
+  if (linked) return voice.consentDeclared ? null : VOICE_LINK_COPY.noConsent;
   const clone = voice.clones?.find((c) => c.providerId === option.providerId);
-  if (!clone && !speechCanClone(option)) return M.cannotClone(option.provider);
+  const offer = clone ? null : linkOfferLine(voice, option, speechCanClone(option));
+  if (offer) return offer;
   if (!voice.consentDeclared) return M.noConsent;
   if (clone?.state === 'valid') return null;
   if (clone?.state === 'stale') return M.cloneStale(option.provider);

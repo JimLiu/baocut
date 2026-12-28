@@ -12,6 +12,12 @@ export const zhHans: LibraryMessages = {
                                    以及覆盖「audio」的数据外发授权（baocut grants create）；作为任务跑，Ctrl-C 取消
   baocut library voice-clone-remove <音色 id> --provider <id> [--local-only]
                                    删除克隆：先请求远端删除，成功后清掉记录；--local-only 只清本地记录
+  baocut library voice-link [<音色 id>] --provider <id> --voice-id <服务商那边的 Voice ID>
+                           [--name <名字>] [--language <语言标签>] [--consent]
+                                   用你在 Provider 那边已有的音色：把它的 Voice ID 填到库里的一只音色上；不给音色 id 时新建一只（这时要有 --name）。
+                                   不上传，也不核对这个 ID。--consent 声明这是你自己的声音，或已获本人许可（音色已有授权声明时可以不带）
+  baocut library voice-unlink <音色 id> --provider <id>
+                                   清掉这台电脑上记的 Voice ID；Provider 那边的音色不受影响
   baocut library video-selection <视频 id> [选项]
                                    视频里启用的库条目（记在视频里，能撤销）：不给选项时显示；给了的部分整体替换，没给的照旧。
                                    新视频自动启用库里标了「默认启用」的术语表
@@ -43,4 +49,9 @@ export const zhHans: LibraryMessages = {
   speakerVoicesNone: '说话人的音色：（无）',
   speakerVoice: (documentId, speakerId, voice, providerId) =>
     `说话人的音色：${documentId}:${speakerId} = ${voice}${providerId ? `（只在 ${providerId} 上）` : ''}`,
+  voiceLinkUsage: '用法：baocut library voice-link [<音色 id>] --provider <id> --voice-id <服务商那边的 Voice ID> [--name <名字>] [--language <语言标签>] [--consent]',
+  voiceUnlinkUsage: '用法：baocut library voice-unlink <音色 id> --provider <id>',
+  voiceConsentStatement: '这是我自己的声音，或已获本人许可',
+  voiceLinked: (id, provider) => `已把 ${provider} 的 Voice ID 存到音色 ${id}；用 library:${id} 选它`,
+  voiceUnlinked: (id, provider) => `已从音色 ${id} 清掉 ${provider} 的 Voice ID；对方账户里的音色还在`,
 };

@@ -4,13 +4,13 @@ import { M } from './library-copy.ts';
 import { formatVideoSelection, libraryLabel, parseIdList, parseLibraryName, parseSpeakerVoice } from './library-output.ts';
 
 /**
- * 管理桶 `baocut library import|export|remove|voice-clone|voice-clone-remove|video-selection`（架构设计 §5.9）。
+ * 管理桶 `baocut library import|export|remove|voice-clone|voice-clone-remove|voice-link|voice-unlink|video-selection`（架构设计 §5.9）。
  * 列出与查看在 Agent 面（`library list|show`）。
  */
 export const library = defineNoun({
   name: 'library',
   partial: true,
-  verbs: ['import', 'export', 'remove', 'voice-clone', 'voice-clone-remove', 'video-selection'],
+  verbs: ['import', 'export', 'remove', 'voice-clone', 'voice-clone-remove', 'voice-link', 'voice-unlink', 'video-selection'],
   get usage() {
     return M.help;
   },
@@ -18,6 +18,9 @@ export const library = defineNoun({
     provider: { type: 'string' },
     name: { type: 'string' },
     'local-only': { type: 'boolean' },
+    'voice-id': { type: 'string' },
+    language: { type: 'string' },
+    consent: { type: 'boolean' },
     'transcribe-glossaries': { type: 'string' },
     'translate-glossaries': { type: 'string' },
     'speaker-voice': { type: 'string', multiple: true },
@@ -78,6 +81,28 @@ export const library = defineNoun({
           ...(values['local-only'] ? { localOnly: true } : {}),
         });
         return ctx.done(result, [M.voiceCloneRemoved(id, values.provider, M.remoteCloneOutcome[result.remote])]);
+      }
+      case 'voice-link': {
+        const [id] = rest;
+        const providerId = values.provider;
+        const voiceId = values['voice-id'];
+        if (rest.length > 1 || !providerId || !voiceId || (!id && !values.name)) throw ctx.usageError(M.voiceLinkUsage);
+        const result = await ctx.client.request('library.linkVoice', {
+          ...(id ? { id } : {}),
+          providerId,
+          voiceId,
+          ...(values.name ? { name: values.name } : {}),
+          ...(values.language ? { language: values.language } : {}),
+          ...(values.consent ? { consent: { declared: true, statement: M.voiceConsentStatement } } : {}),
+          commandId: newId('cmd'),
+        });
+        return ctx.done(result, [M.voiceLinked(result.entry.id, providerId)]);
+      }
+      case 'voice-unlink': {
+        const [id] = rest;
+        if (!id || rest.length > 1 || !values.provider) throw ctx.usageError(M.voiceUnlinkUsage);
+        const result = await ctx.client.request('library.unlinkVoice', { id, providerId: values.provider });
+        return ctx.done(result, [M.voiceUnlinked(id, values.provider)]);
       }
       case 'video-selection': {
         const [videoId] = rest;

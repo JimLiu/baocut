@@ -278,7 +278,7 @@ async function freezeLocalVoice(
   return { plan, reference, seed };
 }
 
-/** `library:<id>` 换成在线 Provider 上的克隆。 */
+/** `library:<id>` 换成在线 Provider 上填的音色 ID 或有效克隆。 */
 function voiceFromLibrary(library: JobLibrary | undefined, voice: string | undefined, providerId: string) {
   return inLibrary(String(voice), () => libraryVoice(library, voice, providerId, PIPELINE_SUBMITTER));
 }

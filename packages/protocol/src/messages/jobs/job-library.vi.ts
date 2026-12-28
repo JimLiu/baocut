@@ -6,4 +6,6 @@ export const vi: JobsLibraryMessages = {
   noLibraryForGlossaries: 'Runtime này không có thư viện người dùng nên không thể dùng bảng thuật ngữ',
   noLibraryForVoices: 'Runtime này không có thư viện người dùng nên không thể dùng giọng trong thư viện',
   translationGlossary: (p: { name: string }) => `“${p.name}” là bảng thuật ngữ dịch, không thể dùng để chép lời`,
+  localNeedsReference: (p: { name: string }) =>
+    `Giọng “${p.name}” không có bản ghi, chỉ có ID giọng trên các nhà cung cấp nên mô hình trên máy không dùng được`,
 };

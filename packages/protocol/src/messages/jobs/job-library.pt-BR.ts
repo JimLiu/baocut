@@ -6,4 +6,6 @@ export const ptBR: JobsLibraryMessages = {
   noLibraryForGlossaries: "Este Runtime não tem biblioteca do usuário, então não é possível usar glossários",
   noLibraryForVoices: "Este Runtime não tem biblioteca do usuário, então não é possível usar vozes da biblioteca",
   translationGlossary: (p: { name: string }) => `“${p.name}” é um glossário de tradução e não pode ser usado para transcrição`,
+  localNeedsReference: (p: { name: string }) =>
+    `A voz “${p.name}” não tem gravação, só IDs de voz em provedores, então os modelos locais não podem usá-la`,
 };

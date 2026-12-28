@@ -78,6 +78,7 @@ export function VoiceSection({ draft, option, voices, patch }: { draft: TtsDraft
           voices={voices}
           onChange={(voice) => patch({ voice })}
           onFix={(voice, fix) => fixer.run(voice, option, fix)}
+          onLinkNew={() => fixer.linkNew(option)}
         />
         {voiceKey === 'custom' && customVoiceAllowed(info) ? (
           <TextField

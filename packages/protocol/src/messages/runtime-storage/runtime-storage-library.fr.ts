@@ -14,7 +14,7 @@ export const fr: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p: { term: string }) => `Le terme canonique « ${p.term} » est dupliqué`,
   duplicateSource: (p: { term: string }) => `Le terme source « ${p.term} » est dupliqué`,
   glossaryKind: "Le type de glossaire doit être transcription ou translation",
-  voiceOrigin: "origin doit être recorded ou imported",
+  voiceOrigin: "origin doit être recorded, imported ou linked",
   overlayTemplateShape: "Le modèle doit contenir un tableau layers",
   overlayTemplateTooLarge: (p: { kib: number }) => `Le modèle dépasse ${p.kib} Kio`,
   colorFormat: "La couleur doit être #RRGGBB ou #RRGGBBAA",
@@ -96,4 +96,18 @@ export const fr: RuntimeStorageLibraryMessages = {
   consentRecording: 'enregistrement de consentement',
   voiceConsentClipRequired: (p) => `${p.provider} a besoin d’un enregistrement de la personne lisant la déclaration de consentement pour cloner la voix « ${p.name} ». Enregistrez d’abord la déclaration dans la bibliothèque de voix`,
   voicePackageConsentClip: 'L’enregistrement de consentement du pack de voix (consentClip) n’est pas valide',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `La voix « ${p.name} » n’a aucun consentement : son ID de voix chez ${p.provider} ne peut pas être utilisé. Déclarez d’abord que vous avez le droit d’utiliser cette voix`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `La voix « ${p.name} » n’a ni enregistrement à cloner ni ID de voix chez ${p.provider}. Ajoutez son ID de voix chez ${p.provider} avant la synthèse`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `La voix « ${p.name} » a déjà un clone chez ${p.provider}. Supprimez le clone avant d’ajouter un ID de voix`,
+  voiceNoLink: 'Cette voix n’a pas d’ID de voix chez ce fournisseur',
+  voiceLinkLast: (p: { name: string }) =>
+    `C’est le seul ID de voix de « ${p.name} », qui n’a pas d’enregistrement. Pour l’enlever, supprimez la voix`,
+  voiceLinkedNoSource: 'origin linked est réservé aux voix sans enregistrement. Utilisez recorded ou imported s’il y en a un',
+  voiceLinkedByLink: 'Une voix sans enregistrement se crée en ajoutant son ID de voix chez un fournisseur (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} est réservé à une nouvelle voix. Modifiez plutôt la voix existante`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `La voix « ${p.name} » n’a pas d’enregistrement, seulement des ID de voix chez des fournisseurs : il n’y a rien à exporter`,
 };

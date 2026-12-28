@@ -6,4 +6,6 @@ export const tr: JobsLibraryMessages = {
   noLibraryForGlossaries: 'Bu Runtime kullanıcı kitaplığına sahip değil; sözlükler kullanılamaz',
   noLibraryForVoices: 'Bu Runtime kullanıcı kitaplığına sahip değil; kitaplık sesleri kullanılamaz',
   translationGlossary: (p: { name: string }) => `“${p.name}” bir çeviri sözlüğüdür; yazıya dökmede kullanılamaz`,
+  localNeedsReference: (p: { name: string }) =>
+    `“${p.name}” sesinin kaydı yok, yalnızca sağlayıcılarda ses kimlikleri var; cihazdaki modeller bunu kullanamaz`,
 };

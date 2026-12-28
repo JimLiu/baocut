@@ -36,6 +36,8 @@ description: 声音的机制：翻译配音、旁白与语音合成、音色；�
 | 保留背景声、只处理人声 | {{arg:separateBackground}} |
 | 指定服务与模型 | {{arg:provider}}、{{arg:model}} |
 
+用户库的音色先用 {{tool:library_list}}（{{arg:library}} 为 `voices`）查它能用在哪：`linkedOnly` 为 true 的是用户填来的 Voice ID，没有录音，只能在 `links` 列出的服务上合成；本机模型与别的服务用不了，换服务或换音色前先问用户。旁白选音色同样如此。
+
 不给 {{arg:translation}}、只给 {{arg:to}} 时会用配置好的文本模型先翻译：只在用户明确要这样做时用。默认先自己翻译。
 
 ### 旁白与语音合成

@@ -6,4 +6,6 @@ export const ru: JobsLibraryMessages = {
   noLibraryForGlossaries: "У этого Runtime нет пользовательской библиотеки, поэтому глоссарии недоступны",
   noLibraryForVoices: "У этого Runtime нет пользовательской библиотеки, поэтому голоса из неё недоступны",
   translationGlossary: (p: { name: string }) => `«${p.name}» — глоссарий перевода, его нельзя использовать для расшифровки`,
+  localNeedsReference: (p: { name: string }) =>
+    `У голоса «${p.name}» нет записи, только ID голоса у поставщиков, поэтому локальные модели не могут его использовать`,
 };

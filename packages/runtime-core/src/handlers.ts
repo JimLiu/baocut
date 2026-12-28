@@ -749,6 +749,9 @@ export function createHandlers({
       // 音色克隆（§5.9）：创建是普通任务，删除先请求远端。
       'library.createVoiceClone': (p, principal) => library.voiceClones.create(p, connectionSubmitter(principal)),
       'library.removeVoiceClone': (p) => library.voiceClones.remove(p),
+      // 用户自己在 Provider 那边建好的音色：填与清只写本机。
+      'library.linkVoice': (p, principal) => library.linkVoice(p, connectionSubmitter(principal)),
+      'library.unlinkVoice': (p) => library.unlinkVoice(p),
       'nodes.share.start': (p) => nodeChanged(nodes.start(p)),
       'nodes.share.stop': () => nodeChanged(nodes.stop()),
       'nodes.share.status': () => nodes.status(),

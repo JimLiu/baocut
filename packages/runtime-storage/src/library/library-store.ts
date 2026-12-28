@@ -22,6 +22,7 @@ import {
   type VoiceClone,
   type VoiceConsentClip,
   type VoiceContent,
+  type VoiceLink,
 } from '@baocut/protocol';
 import { readJson, writeJsonAtomic } from '../json-file.ts';
 import { contentHashOf } from './content-hash.ts';
@@ -40,7 +41,7 @@ import {
   VOICE_AUDIO_TYPES,
 } from './media-sniff.ts';
 import { safeFileName, VOICE_CONSENT_CLIP_MAX_BYTES, VOICE_REFERENCE_MAX_BYTES } from './voice-package.ts';
-import { assertVoiceUploadAllowed } from './voice-access.ts';
+import { assertVoiceUploadAllowed, voiceLinkConsentRequired } from './voice-access.ts';
 import { RuntimeStorageLibrary as SL } from '@baocut/protocol/messages/runtime-storage';
 
 /**
@@ -48,7 +49,7 @@ import { RuntimeStorageLibrary as SL } from '@baocut/protocol/messages/runtime-s
  *
  * ```text
  * <home>/library/<glossaries|voices|brand>/<id>/
- *   entry.json            条目头：当前版本、保留的版本、删除时间、音色的克隆（原子写；它是提交点）
+ *   entry.json            条目头：当前版本、保留的版本、删除时间、音色的克隆与填的音色 ID（原子写；它是提交点）
  *   versions/<n>.json     第 n 版的内容
  *   files/<hex>.<ext>     文件，按内容摘要命名
  * ```
@@ -88,6 +89,8 @@ interface EntryHeader {
   versions: number[];
   removedAt: string | null;
   clones: Record<string, VoiceClone>;
+  /** 用户自己在各 Provider 上建的音色：只有这里记着，远端从不由我们删。没有时没有这个键。 */
+  links?: Record<string, VoiceLink>;
 }
 
 interface StoredVersion {
@@ -115,6 +118,16 @@ export interface LibraryPutInput {
   consentFile?: LibraryFileInput;
   /** 导入音色包时沿用包里的授权时间。 */
   consentDeclaredAt?: string | null;
+}
+
+/** `linkVoice` 的输入：给 `id` 时记到那个音色上，不给时新建一个没有录音的音色。 */
+export interface VoiceLinkInput {
+  id?: Id;
+  providerId: string;
+  voiceId: string;
+  name?: string;
+  language?: string | null;
+  consent?: { declared: boolean; statement?: string | null };
 }
 
 export interface LibraryPutOutcome<L extends LibraryName = LibraryName> {
@@ -218,6 +231,8 @@ export class LibraryStore {
       held.header.removedAt = now;
       held.header.updatedAt = now;
       for (const clone of Object.values(held.header.clones)) clone.state = 'stale';
+      // 填的音色 ID 是用户自己的音色：没有远端要清，墓碑也不替它留。
+      delete held.header.links;
       await this.#writeHeader(held);
       await this.#prune(held);
       this.#options.onEvent?.({ type: 'entry.removed', library, id });
@@ -239,11 +254,11 @@ export class LibraryStore {
         const entry = this.#entry(held, current!) as LibraryEntry<'voices'>;
         assertVoiceUploadAllowed(entry, providerId);
       }
-      const currentHash = !removed && current ? (current.content as VoiceContent).reference.sha256 : null;
+      const currentHash = !removed && current ? ((current.content as VoiceContent).reference?.sha256 ?? null) : null;
       const uploaded = referenceHash ?? currentHash ?? '';
       held.header.clones[providerId] = {
         voiceId,
-        state: !removed && uploaded === currentHash ? 'valid' : 'stale',
+        state: currentHash !== null && uploaded === currentHash ? 'valid' : 'stale',
         referenceHash: uploaded,
         createdAt: this.#now(),
       };
@@ -277,6 +292,78 @@ export class LibraryStore {
         return;
       }
       this.#options.onEvent?.({ type: 'entry.upsert', entry: this.#summary(held) });
+    });
+  }
+
+  /**
+   * 记下用户在一个 Provider 上已经建好的音色 ID（`library.linkVoice`）。同一家不能同时有克隆（任何状态）：那边的克隆是我们建的，
+   * 要先删掉。没有声明过的音色在这里补上声明，与 ID 一起写。新建时条目头一次写成，不会留下没有录音也没有 ID 的条目。
+   */
+  linkVoice(input: VoiceLinkInput): Promise<LibraryEntry<'voices'>> {
+    return this.#serial(async () => {
+      const { providerId } = input;
+      const voiceId = input.voiceId.trim();
+      if (!voiceId) throw formatInvalid(SL.fieldEmpty({ field: 'voiceId' }), { field: 'voiceId' });
+      const link: VoiceLink = { voiceId, createdAt: this.#now() };
+      if (input.id === undefined) {
+        if (!input.name?.trim()) throw formatInvalid(SL.fieldEmpty({ field: 'name' }), { field: 'name' });
+        if (!input.consent?.declared) throw voiceLinkConsentRequired(input.name, providerId);
+        const content: LibraryContentInput = {
+          name: input.name,
+          language: input.language ?? null,
+          transcript: '',
+          origin: 'linked',
+          consent: input.consent,
+        };
+        try {
+          return (await this.#put({ library: 'voices', content }, { [providerId]: link })).entry as LibraryEntry<'voices'>;
+        } catch (error) {
+          await this.#dropUncommitted('voices');
+          throw error;
+        }
+      }
+      const held = this.#live('voices', input.id);
+      for (const field of ['name', 'language'] as const) {
+        if (input[field] !== undefined) throw formatInvalid(SL.voiceLinkNewOnly({ field }), { field });
+      }
+      const content = held.versions.get(held.header.current)!.content as VoiceContent;
+      if (held.header.clones[providerId]) {
+        throw libraryError('VOICE_CLONE_EXISTS', 'conflict', SL.voiceLinkHasClone({ name: content.name, provider: providerId }), {
+          library: 'voices',
+          id: input.id,
+          providerId,
+        });
+      }
+      if (!content.consent.declared) {
+        if (!input.consent?.declared) throw voiceLinkConsentRequired(content.name, providerId, input.id);
+        const { name, language, transcript, origin } = content;
+        const next: LibraryContentInput = { name, language, transcript, origin, consent: input.consent };
+        return (await this.#put({ library: 'voices', id: input.id, content: next }, { [providerId]: link })).entry as LibraryEntry<'voices'>;
+      }
+      if (held.header.links?.[providerId]?.voiceId !== voiceId) {
+        held.header.links = { ...held.header.links, [providerId]: link };
+        await this.#writeHeader(held);
+        this.#options.onEvent?.({ type: 'entry.upsert', entry: this.#summary(held) });
+      }
+      return this.get({ library: 'voices', id: input.id });
+    });
+  }
+
+  /** 清掉一家填的音色 ID，不动远端。没有录音的音色的最后一个 ID 不能清：清了它就什么都没有了，要删就删条目。 */
+  unlinkVoice(id: Id, providerId: string): Promise<LibraryEntry<'voices'>> {
+    return this.#serial(async () => {
+      const held = this.#live('voices', id);
+      const { [providerId]: gone, ...rest } = held.header.links ?? {};
+      if (!gone) throw new RpcError('not-found', SL.voiceNoLink());
+      const content = held.versions.get(held.header.current)!.content as VoiceContent;
+      if (!content.reference && Object.keys(rest).length === 0) {
+        throw libraryError('VOICE_LINK_LAST', 'conflict', SL.voiceLinkLast({ name: content.name }), { library: 'voices', id, providerId });
+      }
+      if (Object.keys(rest).length > 0) held.header.links = rest;
+      else delete held.header.links;
+      await this.#writeHeader(held);
+      this.#options.onEvent?.({ type: 'entry.upsert', entry: this.#summary(held) });
+      return this.get({ library: 'voices', id });
     });
   }
 
@@ -345,7 +432,8 @@ export class LibraryStore {
     return held;
   }
 
-  async #put(input: LibraryPutInput): Promise<LibraryPutOutcome> {
+  /** `links` 只由 `linkVoice` 给：与内容一起提交的音色 ID。 */
+  async #put(input: LibraryPutInput, links?: Record<string, VoiceLink>): Promise<LibraryPutOutcome> {
     const { library } = input;
     const existing = input.id ? this.#live(library, input.id) : null;
     if (existing && input.expectedVersion !== undefined && input.expectedVersion !== existing.header.current) {
@@ -371,13 +459,13 @@ export class LibraryStore {
       const prev = previous as VoiceContent | null;
       if (input.consentFile && !clipFields) throw formatInvalid(SL.consentSourceWithoutClip(), { field: 'consentClip' });
       if (clipFields && !input.consentFile) throw formatInvalid(SL.consentClipNeedsSource(), { field: 'consentClip' });
-      const reference = input.file
-        ? await this.#ingest(dir, input.file, 'voice')
-        : prev
-          ? prev.reference
-          : (() => {
-              throw formatInvalid(SL.voiceNeedsReference());
-            })();
+      if (fields.origin === 'linked') {
+        // 没有录音的音色：由 `linkVoice` 建立，之后只能改名字、语言与声明；要给录音就换成 `recorded` 或 `imported`。
+        if (input.file || input.consentFile || prev?.reference) throw formatInvalid(SL.voiceLinkedNoSource(), { field: 'origin' });
+        if (!existing && !links) throw formatInvalid(SL.voiceLinkedByLink(), { field: 'origin' });
+      }
+      const reference = input.file ? await this.#ingest(dir, input.file, 'voice') : prev?.reference;
+      if (!reference && fields.origin !== 'linked') throw formatInvalid(SL.voiceNeedsReference());
       // 授权声明录音：给了新录音时收进来；`null` 去掉；没给时沿用。种子同样没给时沿用。
       let consentClip: VoiceConsentClip | undefined;
       if (clipFields && input.consentFile) {
@@ -397,8 +485,8 @@ export class LibraryStore {
           declaredAt: fields.consent.declared ? (keepDeclaredAt ?? input.consentDeclaredAt ?? this.#now()) : null,
           statement: fields.consent.statement,
         },
-        reference,
         // 没有时不写这些键：老条目的内容摘要不变。
+        ...(reference ? { reference } : {}),
         ...(consentClip ? { consentClip } : {}),
         ...(seed !== undefined ? { seed } : {}),
         ...(seeds && Object.keys(seeds).length > 0 ? { seeds } : {}),
@@ -453,9 +541,10 @@ export class LibraryStore {
     held.header.updatedAt = now;
     held.header.versions = [...held.header.versions.filter((v) => v !== version), version];
     held.versions.set(version, stored);
+    if (links) held.header.links = { ...held.header.links, ...links };
     if (library === 'voices') {
-      // 参考录音变了，各 Provider 上的克隆不再代表这个声音。
-      const referenceHash = (content as VoiceContent).reference.sha256;
+      // 参考录音变了，各 Provider 上的克隆不再代表这个声音。填的音色 ID 与录音无关，不受影响。
+      const referenceHash = (content as VoiceContent).reference?.sha256;
       for (const clone of Object.values(held.header.clones)) if (clone.referenceHash !== referenceHash) clone.state = 'stale';
     }
     await this.#writeHeader(held);
@@ -625,6 +714,7 @@ export class LibraryStore {
       updatedAt: stored.createdAt,
       content: stored.content,
       ...(library === 'voices' ? { clones: structuredClone(held.header.clones) } : {}),
+      ...(held.header.links ? { links: structuredClone(held.header.links) } : {}),
     } as LibraryEntry;
   }
 
@@ -650,6 +740,8 @@ export class LibraryStore {
       summary.consentDeclared = (content as VoiceContent).consent.declared;
       if ((content as VoiceContent).consentClip) summary.consentClip = true;
       summary.clones = Object.entries(held.header.clones).map(([providerId, c]) => ({ providerId, state: c.state }));
+      if (held.header.links) summary.links = Object.entries(held.header.links).map(([providerId, link]) => ({ providerId, createdAt: link.createdAt }));
+      if (!(content as VoiceContent).reference) summary.linkedOnly = true;
     }
     return summary;
   }
@@ -660,7 +752,7 @@ function key(library: LibraryName, id: Id): string {
 }
 
 export function fileOfContent(content: LibraryContent): LibraryFile | null {
-  if ('reference' in content) return content.reference;
+  if ('consent' in content) return content.reference ?? null;
   if ('file' in content) return content.file;
   return null;
 }
@@ -668,7 +760,7 @@ export function fileOfContent(content: LibraryContent): LibraryFile | null {
 /** 内容引用的全部文件：主文件，加上音色的授权声明录音。 */
 export function filesOfContent(content: LibraryContent): LibraryFile[] {
   const main = fileOfContent(content);
-  const clip = 'reference' in content ? content.consentClip?.file : undefined;
+  const clip = 'consent' in content ? content.consentClip?.file : undefined;
   return [...(main ? [main] : []), ...(clip ? [clip] : [])];
 }
 

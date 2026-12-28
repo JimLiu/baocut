@@ -32,4 +32,10 @@ export const ru: RcLibraryMessages = {
   cloneUnsupported: (p) => `${p.providerId} не имеет API клонирования голосов`,
   cloneVersionGone: "Версия голоса для клонирования больше не существует",
   oldCloneNotDeleted: (p) => `Заменённый старый клон (${p.voiceId}) не удалён у поставщика ${p.label}: ${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `У голоса «${p.name}» нет записи, поэтому его нельзя клонировать`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `Голос «${p.name}» клонируется у поставщика ${p.label}. Дождитесь завершения или отмените, прежде чем добавлять ID голоса`,
+  linkUnsupported: (p: { label: string }) => `Ни одна модель синтеза ${p.label} не принимает свой ID голоса`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `Голос «${p.name}» использует ваш ID голоса у поставщика ${p.label}. Уберите ID голоса перед клонированием`,
 };

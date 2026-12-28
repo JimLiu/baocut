@@ -69,6 +69,8 @@ export interface ToolModelOption<M> {
   caution?: string;
   /** 云端语音合成：这家能克隆音色（Runtime 报的 `voiceClone`），我的声音建了克隆就能在这里用。 */
   voiceClone?: { requiresConsentClip: boolean; sourceSeconds?: { min: number; max: number } };
+  /** 本机语音合成：语音合成各家的名字。没有录音、只有音色 ID 的那几只要说在哪家能用。 */
+  speechLabels?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -169,6 +171,8 @@ export function localModelOptions<C extends ModelServiceCapability>(
   view: ModelCapabilitiesView,
   capability: C,
 ): ToolModelOption<ModelInfoByCapability[C]>[] {
+  const speechLabels =
+    capability === 'synthesizeSpeech' ? Object.fromEntries(view.synthesizeSpeech.providers.map((p) => [p.providerId, p.label])) : null;
   return view[capability].providers
     .filter((p) => p.kind === 'local')
     .flatMap((p) =>
@@ -185,6 +189,7 @@ export function localModelOptions<C extends ModelServiceCapability>(
           why,
           info,
           local: true,
+          ...(speechLabels ? { speechLabels } : {}),
         };
       }),
     );

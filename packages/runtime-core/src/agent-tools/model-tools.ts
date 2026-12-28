@@ -81,7 +81,7 @@ const schemas = {
       .max(200)
       .optional()
       .describe(
-        '可选。音色 ID，或 library:<用户库的音色 ID>（只限会话里的智能体，要已在这个 Provider 上克隆）；不给时用模型的 defaultVoice（为 null 的模型必须给）',
+        '可选。音色 ID，或 library:<用户库的音色 ID>（只限会话里的智能体，要已在这个 Provider 上克隆，或填了它在那边的音色 ID）；不给时用模型的 defaultVoice（为 null 的模型必须给）',
       ),
     language: z.string().min(1).max(35).optional().describe('可选。文本的语言（BCP 47）'),
     format: z

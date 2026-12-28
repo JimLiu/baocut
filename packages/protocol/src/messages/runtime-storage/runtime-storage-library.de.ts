@@ -14,7 +14,7 @@ export const de: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p: { term: string }) => `Der kanonische Begriff „${p.term}“ ist doppelt vorhanden`,
   duplicateSource: (p: { term: string }) => `Der Quellbegriff „${p.term}“ ist doppelt vorhanden`,
   glossaryKind: "Die Glossarart muss transcription oder translation sein",
-  voiceOrigin: "origin muss recorded oder imported sein",
+  voiceOrigin: "origin muss recorded, imported oder linked sein",
   overlayTemplateShape: "Die Vorlage braucht ein layers-Array",
   overlayTemplateTooLarge: (p: { kib: number }) => `Die Vorlage überschreitet ${p.kib} KiB`,
   colorFormat: "Die Farbe muss #RRGGBB oder #RRGGBBAA sein",
@@ -96,4 +96,18 @@ export const de: RuntimeStorageLibraryMessages = {
   consentRecording: 'Einwilligungsaufnahme',
   voiceConsentClipRequired: (p) => `${p.provider} braucht eine Aufnahme, in der die sprechende Person die Einwilligungserklärung vorliest, bevor die Stimme „${p.name}“ geklont werden kann. Nimm die Erklärung zuerst in der Stimmenbibliothek auf`,
   voicePackageConsentClip: 'Die Einwilligungsaufnahme des Stimmpakets (consentClip) ist ungültig',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `Die Stimme „${p.name}“ hat keine Einwilligungserklärung, daher kann ihre Stimm-ID bei ${p.provider} nicht verwendet werden. Zuerst erklären, dass Sie zur Nutzung dieser Stimme berechtigt sind`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `Die Stimme „${p.name}“ hat weder eine Aufnahme zum Klonen noch eine Stimm-ID bei ${p.provider}. Vor der Synthese die Stimm-ID bei ${p.provider} hinzufügen`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `Die Stimme „${p.name}“ hat bereits einen Klon bei ${p.provider}. Zuerst den Klon löschen, dann eine Stimm-ID hinzufügen`,
+  voiceNoLink: 'Diese Stimme hat keine Stimm-ID bei diesem Anbieter',
+  voiceLinkLast: (p: { name: string }) =>
+    `Das ist die einzige Stimm-ID von „${p.name}“, und es gibt keine Aufnahme. Wenn sie nicht mehr gebraucht wird, die Stimme löschen`,
+  voiceLinkedNoSource: 'origin linked ist nur für Stimmen ohne Aufnahme. Mit Aufnahme recorded oder imported verwenden',
+  voiceLinkedByLink: 'Eine Stimme ohne Aufnahme wird angelegt, indem ihre Stimm-ID bei einem Anbieter hinzugefügt wird (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} gilt nur für eine neue Stimme. Die vorhandene Stimme stattdessen bearbeiten`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `Die Stimme „${p.name}“ hat keine Aufnahme, nur Stimm-IDs bei Anbietern, daher gibt es nichts zu exportieren`,
 };

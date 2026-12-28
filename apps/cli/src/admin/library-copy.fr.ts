@@ -19,6 +19,14 @@ export const fr: LibraryMessages = {
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Supprimer un clone : demande d’abord sa suppression au fournisseur, puis efface
                                    l’enregistrement si réussie ; --local-only efface uniquement l’enregistrement local
+  baocut library voice-link [<voice id>] --provider <id> --voice-id <ID de voix du fournisseur>
+                           [--name <name>] [--language <tag>] [--consent]
+                                   Utiliser une voix que vous avez déjà chez le fournisseur : enregistre son ID sur une voix de la
+                                   bibliothèque, ou sur une nouvelle si aucun voice id n’est donné (--name est alors requis). Rien
+                                   n’est envoyé ni vérifié. --consent déclare qu’il s’agit de votre voix ou que vous avez l’accord de
+                                   la personne (requis sauf si la voix a déjà une déclaration de consentement)
+  baocut library voice-unlink <voice id> --provider <id>
+                                   Retirer l’ID de voix enregistré sur cet ordinateur ; la voix chez le fournisseur reste intacte
   baocut library video-selection <video id> [options]
                                    Entrées activées dans la vidéo (stockées dans la vidéo, annulables) : affichées sans options ;
                                    les parties indiquées sont entièrement remplacées, les autres restent inchangées.
@@ -59,4 +67,9 @@ export const fr: LibraryMessages = {
   speakerVoicesNone: "Voix des locuteurs : (aucune)",
   speakerVoice: (documentId: string, speakerId: string, voice: string, providerId: string | null) =>
     `Voix du locuteur : ${documentId}:${speakerId} = ${voice}${providerId ? ` (uniquement sur ${providerId})` : ""}`,
+  voiceLinkUsage: 'Utilisation : baocut library voice-link [<voice id>] --provider <id> --voice-id <ID de voix du fournisseur> [--name <name>] [--language <tag>] [--consent]',
+  voiceUnlinkUsage: 'Utilisation : baocut library voice-unlink <voice id> --provider <id>',
+  voiceConsentStatement: 'C’est ma propre voix ou j’ai l’accord de la personne',
+  voiceLinked: (id, provider) => `ID de voix de ${provider} enregistré sur la voix ${id} ; à utiliser avec library:${id}`,
+  voiceUnlinked: (id, provider) => `ID de voix de ${provider} retiré de la voix ${id} ; la voix chez le fournisseur reste intacte`,
 };

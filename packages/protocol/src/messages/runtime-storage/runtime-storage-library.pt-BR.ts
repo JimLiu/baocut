@@ -14,7 +14,7 @@ export const ptBR: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p: { term: string }) => `O termo canônico “${p.term}” está duplicado`,
   duplicateSource: (p: { term: string }) => `O termo de origem “${p.term}” está duplicado`,
   glossaryKind: "O tipo de glossário deve ser transcription ou translation",
-  voiceOrigin: "origin deve ser recorded ou imported",
+  voiceOrigin: "origin deve ser recorded, imported ou linked",
   overlayTemplateShape: "O template precisa de uma lista layers",
   overlayTemplateTooLarge: (p: { kib: number }) => `O template ultrapassa ${p.kib} KiB`,
   colorFormat: "A cor deve ser #RRGGBB ou #RRGGBBAA",
@@ -96,4 +96,18 @@ export const ptBR: RuntimeStorageLibraryMessages = {
   consentRecording: 'gravação de consentimento',
   voiceConsentClipRequired: (p) => `${p.provider} precisa de uma gravação da pessoa lendo a declaração de consentimento para clonar a voz “${p.name}”. Grave a declaração na biblioteca de vozes primeiro`,
   voicePackageConsentClip: 'A gravação de consentimento do pacote de voz (consentClip) é inválida',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `A voz “${p.name}” não tem consentimento, então o ID de voz dela em ${p.provider} não pode ser usado. Primeiro declare que tem direito de usar esta voz`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `A voz “${p.name}” não tem gravação para clonar nem ID de voz em ${p.provider}. Adicione o ID de voz dela em ${p.provider} antes de sintetizar`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `A voz “${p.name}” já tem um clone em ${p.provider}. Exclua o clone antes de adicionar um ID de voz`,
+  voiceNoLink: 'Esta voz não tem ID de voz neste provedor',
+  voiceLinkLast: (p: { name: string }) =>
+    `Este é o único ID de voz de “${p.name}”, que não tem gravação. Se não precisar mais dele, exclua a voz`,
+  voiceLinkedNoSource: 'origin linked é só para vozes sem gravação. Use recorded ou imported quando houver uma',
+  voiceLinkedByLink: 'Uma voz sem gravação é criada ao adicionar o ID de voz dela em um provedor (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} é só para uma voz nova. Edite a voz existente`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `A voz “${p.name}” não tem gravação, só IDs de voz em provedores, então não há nada para exportar`,
 };

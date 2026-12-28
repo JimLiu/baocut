@@ -40,4 +40,10 @@ export const nl: RcLibraryMessages = {
   cloneVersionGone: "De stemversie om te klonen bestaat niet meer",
   oldCloneNotDeleted: (p: { voiceId: string; label: string; reason: string }) =>
     `De vervangen oude kloon (${p.voiceId}) is niet verwijderd bij ${p.label}: ${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `Stem ‘${p.name}’ heeft geen opname en kan niet worden gekloond`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `Stem ‘${p.name}’ wordt gekloond bij ${p.label}. Wacht tot het klaar is of annuleer het voordat je een stem-ID toevoegt`,
+  linkUnsupported: (p: { label: string }) => `Geen enkel spraakmodel van ${p.label} accepteert een eigen stem-ID`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `Stem ‘${p.name}’ gebruikt je eigen stem-ID bij ${p.label}. Verwijder de stem-ID voordat je kloont`,
 };

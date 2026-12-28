@@ -6,4 +6,6 @@ export const it: JobsLibraryMessages = {
   noLibraryForGlossaries: "Questo Runtime non ha una libreria utente, quindi non è possibile usare glossari",
   noLibraryForVoices: "Questo Runtime non ha una libreria utente, quindi non è possibile usare le voci della libreria",
   translationGlossary: (p: { name: string }) => `«${p.name}» è un glossario di traduzione e non può essere usato per la trascrizione`,
+  localNeedsReference: (p: { name: string }) =>
+    `La voce «${p.name}» non ha una registrazione, solo ID voce sui provider, quindi i modelli sul dispositivo non possono usarla`,
 };

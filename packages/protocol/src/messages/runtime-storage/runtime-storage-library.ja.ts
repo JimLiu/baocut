@@ -14,7 +14,7 @@ export const ja: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p) => `正規表記「${p.term}」が重複しています`,
   duplicateSource: (p) => `原語「${p.term}」が重複しています`,
   glossaryKind: '用語集の kind は transcription か translation である必要があります',
-  voiceOrigin: 'origin は recorded か imported である必要があります',
+  voiceOrigin: 'origin は recorded、imported、linked のいずれかである必要があります',
   overlayTemplateShape: 'テンプレートには layers 配列が必要です',
   overlayTemplateTooLarge: (p) => `テンプレートが ${p.kib} KiB を超えています`,
   colorFormat: '色は #RRGGBB または #RRGGBBAA で指定してください',
@@ -90,4 +90,15 @@ export const ja: RuntimeStorageLibraryMessages = {
   consentRecording: '同意宣言の録音',
   voiceConsentClipRequired: (p) => `${p.provider} で音声「${p.name}」をクローンするには、話者本人が同意宣言を読み上げた録音が必要です。先に音声ライブラリで同意宣言を録音してください`,
   voicePackageConsentClip: '音声パッケージの同意宣言の録音（consentClip）が無効です',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `声「${p.name}」には同意の表明がないため、${p.provider} の Voice ID を使用できません。先にこの声を使う権利があることを表明してください`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `声「${p.name}」にはクローンに使える録音がなく、${p.provider} の Voice ID もありません。合成する前に ${p.provider} の Voice ID を追加してください`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) => `声「${p.name}」には ${p.provider} 上にクローンがすでにあります。Voice ID を追加する前にクローンを削除してください`,
+  voiceNoLink: 'この声にはこのプロバイダの Voice ID がありません',
+  voiceLinkLast: (p: { name: string }) => `「${p.name}」には録音がなく、これが唯一の Voice ID です。不要な場合は声を削除してください`,
+  voiceLinkedNoSource: 'origin linked は録音のない声にだけ使えます。録音がある場合は recorded か imported を使ってください',
+  voiceLinkedByLink: '録音のない声は、プロバイダの Voice ID を追加して作成します（library.linkVoice）',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} は新しい声にだけ指定できます。既存の声は編集してください`,
+  voiceExportNoReference: (p: { name: string }) => `声「${p.name}」には録音がなく、プロバイダの Voice ID しかないため、書き出せる内容がありません`,
 };

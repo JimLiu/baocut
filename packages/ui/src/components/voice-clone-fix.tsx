@@ -3,24 +3,26 @@ import type { LibraryEntrySummary } from '@baocut/protocol';
 import { AlertDialog, Button, DialogContainer, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { libraryVoiceKey, type SpeechOption, type VoiceKey } from '../model/tools-tts.ts';
+import { hasLink } from '../model/voice-link.ts';
 import { cloneFixLabel, declareCopy, libraryVoiceStatus, type CloneActivity, type CloneFix } from '../model/voice-picker.ts';
 import { formFromEntry, rpcErrorText, uploadNotice, type VoiceEntry } from '../model/voices-library.ts';
 import { useRuntime } from '../runtime/context.tsx';
 import { useJobs } from '../state/jobs-store.ts';
 import { useShell } from '../state/shell-store.ts';
 import { useVoiceClones } from '../state/voice-clone-store.ts';
-import { useVoiceHandoff } from '../state/voice-handoff-store.ts';
+import { useVoiceHandoff, type VoiceHandoff } from '../state/voice-handoff-store.ts';
 import { loadVoice, saveVoice, uploadClone } from './models/voice-actions.ts';
 import { MY_VOICES_COPY as COPY } from './models/voices-copy.ts';
 
 /**
  * 音色选择器里选了我的声音里一只、还没在这家云端建好时去补那一步（设计稿 voice-picker.jsx `fixVoiceClone`）：
  * `upload` 先告知（传什么、传给谁）再上传，进度在控件下那一行；`declare` 就地补一句本人声明（写进音色），接着走下一步；
- * `authorize` 带着回程去我的声音补录授权声明（存好就上传）；`diagnose` 带着回程去我的声音看没建成的原因与一键办法。
+ * `authorize` 带着回程去我的声音补录授权声明（存好就上传）；`link` 带着回程去我的声音填这只音色在这家的 ID；`diagnose` 带着回程
+ * 去我的声音看没建成的原因与一键办法。`linkNew` 是选择器里的「填已有的 Voice ID…」：同样带着回程，新建一只。
  * 去我的声音之前那一处已经选上了这只；回来后由它认领回程（`useHandoffClaim`）。浏览器里读不到我的声音，这里走不到。
  */
 
-type FixOption = Pick<SpeechOption, 'providerId' | 'provider' | 'modelId' | 'info' | 'voiceClone'>;
+type FixOption = Pick<SpeechOption, 'providerId' | 'provider' | 'modelId' | 'info' | 'voiceClone' | 'speechLabels'>;
 
 /** 这次运行里的克隆进展：克隆任务与界面发起的上传，变了就重算现状。 */
 export function useCloneActivity(): CloneActivity {
@@ -38,6 +40,7 @@ type Ask =
  */
 export function useCloneFix({ key, from }: { key: string; from: string }): {
   run: (voice: LibraryEntrySummary, option: FixOption, fix: CloneFix) => void;
+  linkNew: (option: Pick<FixOption, 'providerId'>) => void;
   dialog: ReactNode;
 } {
   const runtime = useRuntime();
@@ -46,7 +49,7 @@ export function useCloneFix({ key, from }: { key: string; from: string }): {
   const setHandoff = useVoiceHandoff((s) => s.setHandoff);
   const [ask, setAsk] = useState<Ask | null>(null);
 
-  const away = (option: FixOption, extra: { voiceId?: string; task?: { kind: 'consent'; voiceId: string }; open?: 'task' }) => {
+  const away = (option: Pick<FixOption, 'providerId'>, extra: Pick<VoiceHandoff, 'voiceId' | 'task' | 'open'>) => {
     setHandoff({ key, from, route, target: { kind: 'cloud', id: option.providerId }, ...extra });
     go({ tab: 'models', category: 'tts', page: 'voices' });
   };
@@ -65,6 +68,9 @@ export function useCloneFix({ key, from }: { key: string; from: string }): {
       case 'authorize':
         away(option, { task: { kind: 'consent', voiceId: voice.id }, open: 'task' });
         return;
+      case 'link':
+        away(option, { task: { kind: 'link', voiceId: voice.id }, open: 'task' });
+        return;
       case 'diagnose':
         away(option, { voiceId: voice.id });
         return;
@@ -72,6 +78,8 @@ export function useCloneFix({ key, from }: { key: string; from: string }): {
         return;
     }
   };
+
+  const linkNew = (option: Pick<FixOption, 'providerId'>) => away(option, { task: { kind: 'link' }, open: 'task' });
 
   const upload = async (voice: LibraryEntrySummary, option: FixOption) => {
     if (await uploadClone(runtime, voice.id, option.providerId)) ToastQueue.neutral(COPY.cloneStarted(option.provider), { timeout: 4000 });
@@ -113,12 +121,12 @@ export function useCloneFix({ key, from }: { key: string; from: string }): {
           primaryActionLabel={declareCopy.confirm}
           cancelLabel={declareCopy.cancel}
           onPrimaryAction={() => void declare(ask.voice, ask.option)}>
-          {declareCopy.body(ask.option.provider)}
+          {declareCopy.body(ask.option.provider, hasLink(ask.voice, ask.option.providerId))}
         </AlertDialog>
       ) : null}
     </DialogContainer>
   );
-  return { run, dialog };
+  return { run, linkNew, dialog };
 }
 
 const lineRow = style({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 4, minWidth: 0 });

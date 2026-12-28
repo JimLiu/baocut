@@ -17,6 +17,14 @@ help: `Kullanım:
   baocut library voice-clone-remove <voice id> --provider <id> [--local-only]
                                    Klon sil: önce sağlayıcıdan silmesini ister, başarıda yerel kaydı
                                    temizler; --local-only yalnızca yerel kaydı temizler
+  baocut library voice-link [<voice id>] --provider <id> --voice-id <sağlayıcıdaki ses kimliği>
+                           [--name <name>] [--language <tag>] [--consent]
+                                   Sağlayıcıda zaten var olan sesinizi kullanın: ses kimliğini kitaplıktaki bir sese, voice id
+                                   verilmezse yeni bir sese kaydeder (bu durumda --name gerekir). Hiçbir şey yüklenmez veya
+                                   denetlenmez. --consent bunun kendi sesiniz olduğunu ya da kişinin iznini aldığınızı beyan eder
+                                   (seste izin beyanı yoksa gerekir)
+  baocut library voice-unlink <voice id> --provider <id>
+                                   Bu bilgisayarda kayıtlı ses kimliğini kaldırır; sağlayıcıdaki ses etkilenmez
   baocut library video-selection <video id> [options]
                                    Videoda etkin kitaplık öğeleri (videoda saklanır, geri alınabilir): seçenek yoksa gösterilir;
                                    verilen kısımlar bütün olarak değiştirilir, kalanı korunur.
@@ -30,4 +38,9 @@ help: `Kullanım:
                                    library:<id> veya sağlayıcının ses ID değeri (ardından @Provider)
     --clear-speaker-voices         Konuşmacı seslerini temizle`,
 importUsage: 'Kullanım: baocut library import <file>', exportUsage: 'Kullanım: baocut library export <glossaries|voices|brand> <id> <path>', removeUsage: 'Kullanım: baocut library remove <glossaries|voices|brand> <id>', voiceCloneUsage: 'Kullanım: baocut library voice-clone <voice id> --provider <id> [--name <name>]', voiceCloneRemoveUsage: 'Kullanım: baocut library voice-clone-remove <voice id> --provider <id> [--local-only]', videoSelectionUsage: 'Kullanım: baocut library video-selection <video id> [--translate-glossaries <id,…>] [--speaker-voice …]…', imported: (label, id, name) => `İçe aktarıldı, kitaplık ${label}: ${id}  ${name}`, exported: (id, version, file, bytes) => `${id} sürüm ${version}, ${file} konumuna dışa aktarıldı (${bytes} bayt)`, deleted: (id) => `${id} silindi`, remoteCloneOutcome: { deleted: 'uzaktan silindi', 'not-found': 'uzaktaki ses zaten yoktu', skipped: 'uzak sunucuya başvurulmadı' }, voiceCloneRemoved: (id, provider, remote) => `${id} sesinin ${provider} sağlayıcısındaki klonu silindi (${remote})`, libraryLabels: { glossaries: 'Sözlük', voices: 'Ses', brand: 'Marka kiti' }, unknownLibrary: (text) => `Böyle kitaplık yok: ${text ?? '(eksik)'}. Kullanılabilir: glossaries, voices, brand`, speakerVoiceFormat: (text) => `--speaker-voice <transcript id>:<speaker>=<voice>[@<Provider>] kabul eder; alınan ${text}`, listSep: ', ', none: '(yok)', selectionHead: (videoId, documentId, revision) => `Video ${videoId}${documentId ? ` (library-selection belgesi ${documentId} sürüm ${revision})` : ' (henüz etkin öğe yok)'}`, transcribeGlossaries: (list) => `Yazıya dökme sözlükleri: ${list}`, translateGlossaries: (list) => `Çeviri sözlükleri: ${list}`, speakerVoicesNone: 'Konuşmacı sesleri: (yok)', speakerVoice: (documentId, speakerId, voice, providerId) => `Konuşmacı sesi: ${documentId}:${speakerId} = ${voice}${providerId ? ` (yalnızca ${providerId} sağlayıcısında)` : ''}`,
+  voiceLinkUsage: 'Kullanım: baocut library voice-link [<voice id>] --provider <id> --voice-id <sağlayıcıdaki ses kimliği> [--name <name>] [--language <tag>] [--consent]',
+  voiceUnlinkUsage: 'Kullanım: baocut library voice-unlink <voice id> --provider <id>',
+  voiceConsentStatement: 'Bu benim sesim ya da kişinin iznini aldım',
+  voiceLinked: (id, provider) => `${provider} ses kimliği ${id} sesine kaydedildi; library:${id} olarak kullanın`,
+  voiceUnlinked: (id, provider) => `${provider} ses kimliği ${id} sesinden kaldırıldı; sağlayıcıdaki ses etkilenmez`,
 };

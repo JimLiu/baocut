@@ -325,9 +325,9 @@ export const ptBR: ModelsMessages = {
   voices: {
     title: "Minhas vozes",
     lede:
-      "Salve uma referência como voz, escolha pelo nome na síntese ou dublagem; referência permanece local. Para nuvem (ElevenLabs, Google Gemini), envie aqui para clonar. Pode excluir quando quiser.",
+      "Salve uma referência como voz, escolha pelo nome na síntese ou dublagem; referência permanece local. Para nuvem (ElevenLabs, Google Gemini), envie aqui para clonar. Pode excluir quando quiser. Se você já tem sua própria voz em um provedor, basta informar o ID dela; não é preciso gravar.",
     emptyTitle: "Sem vozes ainda",
-    emptyBody: "Escolha referência de 10–30 segundos ou importe pacote exportado. Após salvar, escolha em qualquer lugar.",
+    emptyBody: "Escolha referência de 10–30 segundos ou importe pacote exportado. Após salvar, escolha em qualquer lugar. Se você já tem sua própria voz em um provedor, informe o ID dela.",
   },
 
   quoted: (text: string) => `“${text}”`,

@@ -14,7 +14,7 @@ export const ru: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p) => `Канонический термин «${p.term}» повторяется`,
   duplicateSource: (p) => `Исходный термин «${p.term}» повторяется`,
   glossaryKind: "Вид глоссария должен быть transcription или translation",
-  voiceOrigin: "origin должен быть recorded или imported",
+  voiceOrigin: "origin должен быть recorded, imported или linked",
   overlayTemplateShape: "Шаблону нужен массив layers",
   overlayTemplateTooLarge: (p) => `Шаблон превышает ${p.kib} КиБ`,
   colorFormat: "Цвет должен быть #RRGGBB или #RRGGBBAA",
@@ -85,4 +85,18 @@ export const ru: RuntimeStorageLibraryMessages = {
   consentRecording: 'запись согласия',
   voiceConsentClipRequired: (p) => `Чтобы клонировать голос «${p.name}», ${p.provider} нужна запись, где сам говорящий читает заявление о согласии. Сначала запишите его в библиотеке голосов`,
   voicePackageConsentClip: 'Запись согласия в пакете голоса (consentClip) недействительна',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `У голоса «${p.name}» нет заявления о согласии, поэтому его ID голоса у поставщика ${p.provider} использовать нельзя. Сначала подтвердите право использовать этот голос`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `У голоса «${p.name}» нет записи для клонирования и нет ID голоса у поставщика ${p.provider}. Добавьте его ID голоса у поставщика ${p.provider} перед синтезом`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `У голоса «${p.name}» уже есть клон у поставщика ${p.provider}. Удалите клон, прежде чем добавлять ID голоса`,
+  voiceNoLink: 'У этого голоса нет ID голоса у этого поставщика',
+  voiceLinkLast: (p: { name: string }) =>
+    `Это единственный ID голоса «${p.name}», а записи у него нет. Если он больше не нужен, удалите голос`,
+  voiceLinkedNoSource: 'origin linked — только для голосов без записи. Если запись есть, используйте recorded или imported',
+  voiceLinkedByLink: 'Голос без записи создаётся добавлением его ID голоса у поставщика (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} указывают только для нового голоса. Существующий голос нужно изменить напрямую`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `У голоса «${p.name}» нет записи, только ID голоса у поставщиков, поэтому экспортировать нечего`,
 };

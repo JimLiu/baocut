@@ -20,4 +20,10 @@ export const ptBR: RcLibraryMessages = {
   remoteCloneNotDeleted: (p) => `O clone em ${p.label} não foi excluído, então o registro foi mantido: ${p.reason}`,
   cloneUnsupported: (p) => `${p.providerId} não tem API de clonagem de voz`, cloneVersionGone: 'A versão da voz a clonar não existe mais',
   oldCloneNotDeleted: (p) => `O clone antigo substituído (${p.voiceId}) não foi excluído de ${p.label}: ${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `A voz “${p.name}” não tem gravação, então não pode ser clonada`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `A voz “${p.name}” está sendo clonada em ${p.label}. Espere terminar ou cancele antes de adicionar um ID de voz`,
+  linkUnsupported: (p: { label: string }) => `Nenhum modelo de voz de ${p.label} aceita um ID de voz personalizado`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `A voz “${p.name}” usa seu próprio ID de voz em ${p.label}. Remova o ID de voz antes de clonar`,
 };

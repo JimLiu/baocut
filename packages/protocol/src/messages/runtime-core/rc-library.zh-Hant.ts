@@ -34,4 +34,8 @@ export const zhHant: RcLibraryMessages = {
   cloneUnsupported: (p) => `${p.providerId} 沒有音色克隆 API`,
   cloneVersionGone: '要克隆的音色版本已不存在',
   oldCloneNotDeleted: (p) => `被取代的舊克隆（${p.voiceId}）未從 ${p.label} 刪除：${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `音色「${p.name}」沒有錄音，無法克隆`,
+  cloneInProgress: (p: { name: string; label: string }) => `音色「${p.name}」正在 ${p.label} 上克隆。請等它完成或先取消，再填 Voice ID`,
+  linkUnsupported: (p: { label: string }) => `${p.label} 沒有接受自訂 Voice ID 的合成模型`,
+  linkBlocksClone: (p: { name: string; label: string }) => `音色「${p.name}」在 ${p.label} 上使用你填的 Voice ID。請先移除它再克隆`,
 };

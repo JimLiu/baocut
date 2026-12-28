@@ -32,4 +32,10 @@ export const pl: RcLibraryMessages = {
   cloneUnsupported: (p) => `${p.providerId} nie ma API klonowania głosów`,
   cloneVersionGone: "Wersja głosu do sklonowania już nie istnieje",
   oldCloneNotDeleted: (p) => `Zastąpiony stary klon (${p.voiceId}) nie został usunięty u dostawcy ${p.label}: ${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `Głos „${p.name}” nie ma nagrania, więc nie można go sklonować`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `Głos „${p.name}” jest klonowany u dostawcy ${p.label}. Poczekaj na zakończenie lub anuluj, zanim dodasz ID głosu`,
+  linkUnsupported: (p: { label: string }) => `Żaden model mowy ${p.label} nie przyjmuje własnego ID głosu`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `Głos „${p.name}” używa u dostawcy ${p.label} Twojego ID głosu. Usuń ID głosu przed klonowaniem`,
 };

@@ -17,6 +17,13 @@ export const ko: LibraryMessages = {
   baocut library voice-clone-remove <목소리 id> --provider <id> [--local-only]
                                    클론을 삭제합니다: 먼저 공급자에 삭제를 요청하고 성공하면 기록을
                                    지웁니다. --local-only는 로컬 기록만 지웁니다
+  baocut library voice-link [<목소리 id>] --provider <id> --voice-id <공급자의 Voice ID>
+                           [--name <이름>] [--language <태그>] [--consent]
+                                   공급자에 이미 있는 목소리를 사용합니다: 그 Voice ID를 라이브러리의 목소리에 저장하며, 목소리 id를
+                                   생략하면 새로 만듭니다(--name 필요). 업로드하거나 ID를 확인하지 않습니다. --consent는 본인의
+                                   목소리이거나 본인의 허락을 받았다는 진술입니다(목소리에 이미 동의 진술이 있으면 생략 가능)
+  baocut library voice-unlink <목소리 id> --provider <id>
+                                   이 컴퓨터에 저장된 Voice ID를 지웁니다. 공급자에 있는 목소리는 그대로입니다
   baocut library video-selection <영상 id> [옵션]
                                    영상에서 사용하는 라이브러리 항목(영상에 저장되며 실행 취소 가능): 옵션이 없으면
                                    보여 줍니다. 지정한 부분은 통째로 바뀌고 나머지는 그대로입니다.
@@ -56,4 +63,9 @@ export const ko: LibraryMessages = {
   speakerVoicesNone: '화자의 목소리: (없음)',
   speakerVoice: (documentId, speakerId, voice, providerId) =>
     `화자의 목소리: ${documentId}:${speakerId} = ${voice}${providerId ? `(${providerId}에서만)` : ''}`,
+  voiceLinkUsage: '사용법: baocut library voice-link [<목소리 id>] --provider <id> --voice-id <공급자의 Voice ID> [--name <이름>] [--language <태그>] [--consent]',
+  voiceUnlinkUsage: '사용법: baocut library voice-unlink <목소리 id> --provider <id>',
+  voiceConsentStatement: '본인의 목소리이거나 본인의 허락을 받았습니다',
+  voiceLinked: (id, provider) => `${provider}의 Voice ID를 목소리 ${id}에 저장했습니다. library:${id}로 지정하세요`,
+  voiceUnlinked: (id, provider) => `목소리 ${id}에서 ${provider}의 Voice ID를 지웠습니다. 공급자에 있는 목소리는 그대로입니다`,
 };

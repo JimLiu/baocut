@@ -68,6 +68,8 @@ export const EXIT_BY_CODE: Readonly<Record<string, ExitCode>> = {
   // 音色
   VOICE_CONSENT_REQUIRED: EXIT.actionRequired,
   VOICE_CLONE_REQUIRED: EXIT.actionRequired,
+  VOICE_REFERENCE_REQUIRED: EXIT.actionRequired,
+  VOICE_LINK_EXISTS: EXIT.actionRequired,
   // Runtime
   RUNTIME_UNAVAILABLE: EXIT.runtimeUnavailable,
   RUNTIME_START_FAILED: EXIT.runtimeUnavailable,

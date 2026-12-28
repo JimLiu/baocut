@@ -40,4 +40,10 @@ export const de: RcLibraryMessages = {
   cloneVersionGone: "Die zu klonende Stimmversion ist nicht mehr vorhanden",
   oldCloneNotDeleted: (p: { voiceId: string; label: string; reason: string }) =>
     `Der ersetzte alte Klon (${p.voiceId}) wurde nicht gelöscht bei ${p.label}: ${p.reason}`,
+  cloneNeedsReference: (p: { name: string }) => `Stimme „${p.name}“ hat keine Aufnahme und kann nicht geklont werden`,
+  cloneInProgress: (p: { name: string; label: string }) =>
+    `Stimme „${p.name}“ wird gerade bei ${p.label} geklont. Vor dem Hinzufügen einer Stimm-ID das Ende abwarten oder abbrechen`,
+  linkUnsupported: (p: { label: string }) => `Kein Sprachmodell von ${p.label} akzeptiert eine eigene Stimm-ID`,
+  linkBlocksClone: (p: { name: string; label: string }) =>
+    `Stimme „${p.name}“ verwendet bei ${p.label} Ihre eigene Stimm-ID. Vor dem Klonen die Stimm-ID entfernen`,
 };

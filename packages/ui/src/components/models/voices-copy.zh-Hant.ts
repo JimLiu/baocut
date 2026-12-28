@@ -19,7 +19,7 @@ export const zhHant: VoicesMessages = {
     importFailed: (text: string) => `無法匯入：${text}`,
     foot:
       '音色 = 一段參考錄音 + 錄音中說的話 + 同意聲明。參考錄音會留在這台電腦上；匯出的音色套件（名稱.bcvoice）包含錄音，可以傳給別人匯入，但克隆不會一起帶走。' +
-      '沒有聲明是否為說話者本人聲音的音色，絕不會上傳給任何第三方。',
+      '沒有聲明是否為說話者本人聲音的音色，絕不會上傳給任何第三方。移除你自己填入的 Voice ID 只會清除這台電腦上的記錄，不會變更你的供應商帳號。OpenAI、阿里雲百煉和豆包語音無法在這裡克隆，只接受你填入的 Voice ID。',
     // 一行
     play: (name: string) => `試聽 ${name}`,
     stop: (name: string) => `停止試聽 ${name}`,

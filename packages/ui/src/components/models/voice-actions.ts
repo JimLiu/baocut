@@ -1,4 +1,4 @@
-import type { LibraryEntrySummary, LibraryExportResult, MediaHandle, VoiceCloneRemoveResult } from '@baocut/protocol';
+import type { LibraryEntrySummary, LibraryExportResult, MediaHandle, VoiceCloneRemoveResult, VoiceLinkParams } from '@baocut/protocol';
 import type { RuntimeSession } from '../../runtime/session.ts';
 import { useVoiceClones } from '../../state/voice-clone-store.ts';
 import {
@@ -30,6 +30,8 @@ type Session = Pick<
   | 'openLibraryHandle'
   | 'createVoiceClone'
   | 'removeVoiceClone'
+  | 'linkVoice'
+  | 'unlinkVoice'
 >;
 
 export async function loadVoice(session: Session, id: string): Promise<VoiceEntry> {
@@ -134,6 +136,16 @@ export async function uploadClone(session: Session, voiceId: string, providerId:
 /** 删掉一个克隆：先删远端，删不掉时以 Provider 的错误码报告；`localOnly` 只清本机记录。 */
 export async function removeClone(session: Session, voice: LibraryEntrySummary, providerId: string, localOnly = false): Promise<VoiceCloneRemoveResult> {
   return session.removeVoiceClone(voice.id, providerId, localOnly);
+}
+
+/** 填已有的音色 ID：新建一只，或填到（换掉）已有音色在这家的 ID。只写本机。 */
+export async function linkVoice(session: Session, params: Omit<VoiceLinkParams, 'commandId'>): Promise<VoiceEntry> {
+  return session.linkVoice(params);
+}
+
+/** 移除填的音色 ID：只清本机的记录，对方账户里的音色还在。 */
+export async function unlinkVoice(session: Session, voiceId: string, providerId: string): Promise<VoiceEntry> {
+  return session.unlinkVoice(voiceId, providerId);
 }
 
 /** 试听要的地址：手里的还没到期（留 30 秒余量）就接着用，否则重新要一个。 */

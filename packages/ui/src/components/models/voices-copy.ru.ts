@@ -25,8 +25,7 @@ export const ru: VoicesMessages = {
     imported: (name: string) => `Импортировано «${name}» · доступно при генерации речи и озвучки`,
     importFailed: (text: string) => `Не удалось импортировать: ${text}`,
     foot:
-      'A voice = a reference recording + what it says + a consent statement. The reference recording stays on this computer; an exported voice pack (name.bcvoice) includes the recording and can be sent to others to import, but clones don’t travel with it. ' +
-      'Voices without a statement on whether they’re the speaker’s own are never uploaded to any third party.',
+      'Голос = образец записи + текст, который в нём произносится, + заявление о согласии. Образец остаётся на этом компьютере; экспортированный пакет голоса (name.bcvoice) содержит запись, и его могут импортировать другие, но клоны с ним не передаются. Голоса без указания, принадлежат ли они самому говорящему, никогда не загружаются третьим лицам. Удаление указанного вами ID голоса стирает его только на этом компьютере; ваш аккаунт у провайдера не меняется. OpenAI, Alibaba Cloud Model Studio и Doubao Speech здесь не клонируют; они принимают только указанный вами ID голоса.',
 
     play: (name: string) => `Прослушать ${name}`,
     stop: (name: string) => `Остановить прослушивание ${name}`,

@@ -10,7 +10,12 @@ export type LibraryErrorCode =
   | 'VOICE_CONSENT_CLIP_REQUIRED'
   | 'VOICE_CLONE_REQUIRED'
   | 'VOICE_CLONE_UNSUPPORTED'
-  | 'VOICE_CLONE_EXISTS';
+  | 'VOICE_CLONE_EXISTS'
+  | 'VOICE_CLONE_IN_PROGRESS'
+  | 'VOICE_REFERENCE_REQUIRED'
+  | 'VOICE_LINK_UNSUPPORTED'
+  | 'VOICE_LINK_EXISTS'
+  | 'VOICE_LINK_LAST';
 
 export function libraryError(
   code: LibraryErrorCode,

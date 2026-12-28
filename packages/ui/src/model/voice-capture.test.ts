@@ -316,16 +316,27 @@ describe('凭什么认人', () => {
     createdAt: '2026-10-14T00:00:00Z',
   });
   const voices = [
-    { id: 'v1', content: { name: 'Me', seeds: { a: 11 }, seed: 12 }, clones: { elevenlabs: clone('test-voice-1', 'valid') } },
-    { id: 'v2', content: { name: 'Host' }, clones: { elevenlabs: clone('test-voice-2', 'stale') } },
-    { id: 'v3', content: { name: 'Other' } },
+    { id: 'v1', content: { name: 'Me', origin: 'recorded' as const, seeds: { a: 11 }, seed: 12 }, clones: { elevenlabs: clone('test-voice-1', 'valid') } },
+    { id: 'v2', content: { name: 'Host', origin: 'imported' as const }, clones: { elevenlabs: clone('test-voice-2', 'stale') } },
+    { id: 'v3', content: { name: 'Other', origin: 'recorded' as const } },
+    // 没有录音、只填了百炼的音色 ID。
+    { id: 'v4', content: { name: 'Mine', origin: 'linked' as const }, links: { qwen: { voiceId: 'test-voice-4', createdAt: '2026-12-28T00:00:00Z' } } },
   ];
 
   it('云端各家的 voice id，有效的在前', () => {
     expect(voiceIdBindings({ x: clone('old', 'stale'), y: clone('new', 'valid') })).toEqual([
-      { providerId: 'y', voiceId: 'new', stale: false },
-      { providerId: 'x', voiceId: 'old', stale: true },
+      { providerId: 'y', voiceId: 'new', stale: false, linked: false },
+      { providerId: 'x', voiceId: 'old', stale: true, linked: false },
     ]);
+  });
+
+  it('自己填的音色 ID 也列，注明是填的，不会过期', () => {
+    expect(voiceIdBindings({ y: clone('new', 'valid') }, { qwen: { voiceId: 'mine', createdAt: '2026-12-28T00:00:00Z' } })).toContainEqual({
+      providerId: 'qwen',
+      voiceId: 'mine',
+      stale: false,
+      linked: true,
+    });
   });
 
   it('模型页：本机列每只音色与它的种子，云端只列在这家建过克隆的', () => {
@@ -339,6 +350,11 @@ describe('凭什么认人', () => {
       ['Me', 'test-voice-1', false],
       ['Host', 'test-voice-2', true],
     ]);
+  });
+
+  it('模型页：填过音色 ID 的算在那家名下，没有录音的不列给本机模型', () => {
+    expect(voicesBoundTo(voices, { kind: 'cloud', id: 'qwen' }).map((b) => [b.name, b.voiceId, b.stale])).toEqual([['Mine', 'test-voice-4', false]]);
+    expect(voicesBoundTo(voices, { kind: 'local', id: 'a' }).map((b) => b.name)).not.toContain('Mine');
   });
 });
 

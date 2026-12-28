@@ -14,7 +14,7 @@ export const ko: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p) => `표준 용어 “${p.term}”이(가) 중복되었습니다`,
   duplicateSource: (p) => `원본 용어 “${p.term}”이(가) 중복되었습니다`,
   glossaryKind: '용어집의 kind는 transcription 또는 translation이어야 합니다',
-  voiceOrigin: 'origin은 recorded 또는 imported여야 합니다',
+  voiceOrigin: 'origin은 recorded, imported 또는 linked여야 합니다',
   overlayTemplateShape: '템플릿에는 layers 배열이 필요합니다',
   overlayTemplateTooLarge: (p) => `템플릿이 ${p.kib} KiB를 넘습니다`,
   colorFormat: '색상은 #RRGGBB 또는 #RRGGBBAA여야 합니다',
@@ -88,4 +88,16 @@ export const ko: RuntimeStorageLibraryMessages = {
   consentRecording: '동의 진술 녹음',
   voiceConsentClipRequired: (p) => `${p.provider}에서 음성 "${p.name}"을(를) 복제하려면 화자 본인이 동의 진술을 읽은 녹음이 필요합니다. 먼저 음성 라이브러리에서 동의 진술을 녹음하세요`,
   voicePackageConsentClip: '음성 패키지의 동의 진술 녹음(consentClip)이 올바르지 않습니다',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `목소리 “${p.name}”에 동의 선언이 없어 ${p.provider}의 Voice ID를 사용할 수 없습니다. 먼저 이 목소리를 사용할 권리가 있음을 선언하세요`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `목소리 “${p.name}”에는 복제할 녹음도 ${p.provider}의 Voice ID도 없습니다. 합성하기 전에 ${p.provider}의 Voice ID를 추가하세요`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `목소리 “${p.name}”은(는) 이미 ${p.provider}에 복제되어 있습니다. Voice ID를 추가하기 전에 복제를 삭제하세요`,
+  voiceNoLink: '이 목소리에는 이 공급자의 Voice ID가 없습니다',
+  voiceLinkLast: (p: { name: string }) => `“${p.name}”에는 녹음이 없고 이것이 유일한 Voice ID입니다. 필요 없으면 목소리를 삭제하세요`,
+  voiceLinkedNoSource: 'origin linked는 녹음이 없는 목소리에만 사용합니다. 녹음이 있으면 recorded 또는 imported를 사용하세요',
+  voiceLinkedByLink: '녹음이 없는 목소리는 공급자의 Voice ID를 추가해 만듭니다(library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field}은(는) 새 목소리에만 지정할 수 있습니다. 기존 목소리는 직접 편집하세요`,
+  voiceExportNoReference: (p: { name: string }) => `목소리 “${p.name}”에는 녹음 없이 공급자의 Voice ID만 있어 내보낼 내용이 없습니다`,
 };

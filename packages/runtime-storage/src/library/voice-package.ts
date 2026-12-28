@@ -1,4 +1,4 @@
-import type { VoiceContent } from '@baocut/protocol';
+import type { LibraryFile, VoiceContent } from '@baocut/protocol';
 import { sha256Hex } from './content-hash.ts';
 import { normalizeVoiceFields, type VoiceFields } from './library-content.ts';
 import { formatInvalid } from './library-errors.ts';
@@ -27,7 +27,8 @@ import { RuntimeStorageLibrary as SL } from '@baocut/protocol/messages/runtime-s
  * ```
  *
  * - 导出写版本 2；导入也接受版本 1（没有授权声明录音与种子）。授权声明录音 ≤ 3 MiB，时长导入时重新探测。
- * - 只包含声音本身与授权声明；各 Provider 上的克隆不导出（换一台机器、换一个账号都要重新克隆）。
+ * - 只包含声音本身与授权声明；各 Provider 上的克隆与填的音色 ID 不导出（换一台机器、换一个账号都要重新克隆或重填）。
+ *   只有音色 ID、没有录音的音色没有包可导（`VOICE_REFERENCE_REQUIRED`）。
  * - 校验：`format` 与 `version`；字段的类型与长度；整个文件 ≤ 32 MiB，参考录音 ≤ 20 MiB；base64 解出的字节数与摘要和声明一致；
  *   文件头是 wav、mp3 或 flac，且与 `mediaType` 一致；最后由 Runtime 用 ffprobe 解码一遍（库里的 `validateAudio`）。
  */
@@ -56,7 +57,7 @@ export interface DecodedVoicePackage {
   consentClip?: EmbeddedAudio;
 }
 
-export function encodeVoicePackage(content: VoiceContent, reference: Buffer, consentClip?: Buffer): string {
+export function encodeVoicePackage(content: VoiceContent & { reference: LibraryFile }, reference: Buffer, consentClip?: Buffer): string {
   const clip = content.consentClip && consentClip ? content.consentClip : null;
   return `${JSON.stringify(
     {
@@ -106,6 +107,8 @@ export function decodeVoicePackage(value: unknown): DecodedVoicePackage {
   }
   // 版本 1 没有授权声明录音与种子：即使写了也不认。
   const fields = normalizeVoiceFields(v.version === 1 ? { ...v, consentClip: undefined, seed: undefined, seeds: undefined } : v);
+  // 包里一定有录音：只有音色 ID 的音色不会写成包。
+  if (fields.origin === 'linked') throw formatInvalid(SL.voiceLinkedNoSource(), { field: 'origin' });
   const consent = v.consent as Record<string, unknown>;
   const declaredAt =
     fields.consent.declared && typeof consent.declaredAt === 'string' && !Number.isNaN(Date.parse(consent.declaredAt))

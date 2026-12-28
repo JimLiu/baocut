@@ -64,7 +64,7 @@ import {
   type ToolModelOption,
 } from '../../model/tools-models.ts';
 import { libraryIdOf, speechModelLine, type SpeechOption } from '../../model/tools-tts.ts';
-import { libraryVoiceStatus } from '../../model/voice-picker.ts';
+import { libraryVoiceStatus, waitsForClone } from '../../model/voice-picker.ts';
 import { existingTranslations } from '../../model/translate-setup.ts';
 import { isStale, pairRows, readTranslation, speechSentences } from '../../model/translation-doc.ts';
 import { useRuntime } from '../../runtime/context.tsx';
@@ -518,7 +518,7 @@ function DubSetupPage({
             {paramBlocked && paramEntry && voiceModel ? (
               <VoiceFixLine
                 className={warn}
-                line={paramBlocked.fix === 'wait' || !paramBlocked.fix ? paramBlocked.line : C.voiceNotReady(paramBlocked.line)}
+                line={waitsForClone(paramBlocked, paramEntry, voiceModel) ? C.voiceNotReady(paramBlocked.line) : paramBlocked.line}
                 fix={paramBlocked.fix}
                 provider={voiceModel.provider}
                 onFix={() => paramBlocked.fix && fixer.run(paramEntry, voiceModel, paramBlocked.fix)}

@@ -14,7 +14,7 @@ export const pl: RuntimeStorageLibraryMessages = {
   duplicateCanonical: (p) => `Termin kanoniczny „${p.term}” jest zduplikowany`,
   duplicateSource: (p) => `Termin źródłowy „${p.term}” jest zduplikowany`,
   glossaryKind: "Rodzaj słownika musi być transcription lub translation",
-  voiceOrigin: "origin musi być recorded lub imported",
+  voiceOrigin: "origin musi być recorded, imported lub linked",
   overlayTemplateShape: "Szablon wymaga tablicy layers",
   overlayTemplateTooLarge: (p) => `Szablon przekracza ${p.kib} KiB`,
   colorFormat: "Kolor musi być #RRGGBB lub #RRGGBBAA",
@@ -85,4 +85,17 @@ export const pl: RuntimeStorageLibraryMessages = {
   consentRecording: 'nagranie zgody',
   voiceConsentClipRequired: (p) => `${p.provider} wymaga nagrania, w którym mówca sam czyta oświadczenie o zgodzie, zanim sklonuje głos „${p.name}”. Najpierw nagraj oświadczenie w bibliotece głosów`,
   voicePackageConsentClip: 'Nagranie zgody w pakiecie głosu (consentClip) jest nieprawidłowe',
+  voiceLinkConsentRequired: (p: { name: string; provider: string }) =>
+    `Głos „${p.name}” nie ma oświadczenia zgody, więc nie można użyć jego ID głosu u dostawcy ${p.provider}. Najpierw potwierdź prawo używania tego głosu`,
+  voiceLinkMissing: (p: { name: string; provider: string }) =>
+    `Głos „${p.name}” nie ma nagrania do sklonowania ani ID głosu u dostawcy ${p.provider}. Przed syntezą dodaj jego ID głosu u dostawcy ${p.provider}`,
+  voiceLinkHasClone: (p: { name: string; provider: string }) =>
+    `Głos „${p.name}” ma już klon u dostawcy ${p.provider}. Usuń klon, zanim dodasz ID głosu`,
+  voiceNoLink: 'Ten głos nie ma ID głosu u tego dostawcy',
+  voiceLinkLast: (p: { name: string }) => `To jedyne ID głosu „${p.name}”, który nie ma nagrania. Jeśli nie jest już potrzebne, usuń głos`,
+  voiceLinkedNoSource: 'origin linked jest tylko dla głosów bez nagrania. Gdy nagranie istnieje, użyj recorded lub imported',
+  voiceLinkedByLink: 'Głos bez nagrania tworzy się przez dodanie jego ID głosu u dostawcy (library.linkVoice)',
+  voiceLinkNewOnly: (p: { field: string }) => `${p.field} podaje się tylko dla nowego głosu. Zamiast tego edytuj istniejący głos`,
+  voiceExportNoReference: (p: { name: string }) =>
+    `Głos „${p.name}” nie ma nagrania, tylko ID głosu u dostawców, więc nie ma czego eksportować`,
 };

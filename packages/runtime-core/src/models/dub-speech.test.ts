@@ -248,7 +248,7 @@ describe.skipIf(process.platform === 'win32')('配音的逐句合成：本地克
       ['This is the third one.', 7],
     ]);
     for (const request of requests) {
-      expect(request).toMatchObject({ body: { reference_text: '你好' }, reference: entry.content.reference.sha256.replace(/^sha256:/, '') });
+      expect(request).toMatchObject({ body: { reference_text: '你好' }, reference: entry.content.reference!.sha256.replace(/^sha256:/, '') });
     }
   });
 

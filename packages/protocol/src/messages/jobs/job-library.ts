@@ -21,6 +21,8 @@ const en = {
   noLibraryForGlossaries: "This Runtime has no user library, so glossaries can't be used",
   noLibraryForVoices: "This Runtime has no user library, so library voices can't be used",
   translationGlossary: (p: { name: string }) => `"${p.name}" is a translation glossary and can't be used for transcription`,
+  localNeedsReference: (p: { name: string }) =>
+    `Voice "${p.name}" has no recording, only voice IDs on providers, so on-device models can't use it`,
 };
 
 export type JobsLibraryMessages = typeof en;

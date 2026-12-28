@@ -50,8 +50,8 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: '列出用户库',
     description: [
       '列出用户库里的术语表、音色与品牌素材（摘要）。',
-      '每个条目：库、id、名字、种类、版本与更新时间；术语表另有词条数与是否默认启用，音色另有有没有授权声明与各服务商上克隆的状态。内容用 library_show 取。',
-      '只读；修改、导入与音色克隆由用户在 BaoCut 里做。',
+      '每个条目：库、id、名字、种类、版本与更新时间；术语表另有词条数与是否默认启用，音色另有有没有授权声明、各服务商上克隆的状态（clones）与填了音色 ID 的服务商（links）；linkedOnly 为 true 的音色没有录音，只能在 links 里的服务商上合成。内容用 library_show 取。',
+      '只读；修改、导入、音色克隆与填音色 ID 由用户在 BaoCut 里做。',
     ].join('\n'),
     annotations: { readOnlyHint: true },
     effect: 'query',
@@ -65,7 +65,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: '查看用户库条目',
     description: [
       '取用户库里一个条目的内容。',
-      '术语表给出全部词条（识别用的是规范写法与常见误写，翻译用的是源词、译法与说明）与语言；音色给出名字、语言、参考录音的逐字稿与文件事实、授权声明与克隆状态；品牌素材给出文件事实、颜色值或字幕样式。',
+      '术语表给出全部词条（识别用的是规范写法与常见误写，翻译用的是源词、译法与说明）与语言；音色给出名字、语言、参考录音的逐字稿与文件事实（没有录音时 reference 为 null）、授权声明、克隆状态与填了音色 ID 的服务商；品牌素材给出文件事实、颜色值或字幕样式。',
       '只读；不返回文件本身，也不给本机路径。',
     ].join('\n'),
     annotations: { readOnlyHint: true },
@@ -134,6 +134,8 @@ function digestSummary(summary: LibraryEntrySummary) {
     ...(summary.defaultEnabled !== undefined ? { defaultEnabled: summary.defaultEnabled } : {}),
     ...(summary.consentDeclared !== undefined ? { consentDeclared: summary.consentDeclared } : {}),
     ...(summary.clones ? { clones: summary.clones } : {}),
+    ...(summary.links ? { links: summary.links } : {}),
+    ...(summary.linkedOnly ? { linkedOnly: true } : {}),
   };
 }
 
@@ -148,7 +150,7 @@ function digestEntry(entry: LibraryEntry) {
     case 'glossaries':
       return { ...head, ...(entry as LibraryEntry<'glossaries'>).content };
     case 'voices': {
-      const { content, clones } = entry as LibraryEntry<'voices'>;
+      const { content, clones, links } = entry as LibraryEntry<'voices'>;
       return {
         ...head,
         name: content.name,
@@ -156,9 +158,10 @@ function digestEntry(entry: LibraryEntry) {
         language: content.language,
         origin: content.origin,
         transcript: content.transcript,
-        reference: fileFacts(content.reference),
+        reference: content.reference ? fileFacts(content.reference) : null,
         consentDeclared: content.consent.declared,
         clones: Object.entries(clones ?? {}).map(([providerId, clone]) => ({ providerId, state: clone.state, createdAt: clone.createdAt })),
+        ...(links ? { links: Object.entries(links).map(([providerId, link]) => ({ providerId, createdAt: link.createdAt })) } : {}),
       };
     }
     case 'brand': {

@@ -128,6 +128,8 @@ import type {
   VoiceCloneCreateParams,
   VoiceCloneRemoveParams,
   VoiceCloneRemoveResult,
+  VoiceLinkParams,
+  VoiceUnlinkParams,
 } from './library.ts';
 import type { DiscoveredNode, PairedNode, ShareStartParams, ShareStatus } from './nodes.ts';
 import type {
@@ -1430,6 +1432,18 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
    * （`PROVIDER_*`）。删除了的音色留下的克隆也能这样删。
    */
   'library.removeVoiceClone': { params: VoiceCloneRemoveParams; result: VoiceCloneRemoveResult };
+  /**
+   * 记下用户在一个 Provider 上已经建好的音色 ID（架构设计 §5.9），之后 `library:<id>` 在那个 Provider 上就用它合成。不联网、不试探
+   * ID 对不对：填错时第一次合成由 Provider 报告。Provider 没有一只语音模型收自己的音色时 `invalid-request`
+   * （`VOICE_LINK_UNSUPPORTED`）；那家已有克隆、或正在克隆时 `conflict`（`VOICE_CLONE_EXISTS`、`VOICE_CLONE_IN_PROGRESS`）；
+   * 没有本人声明时 `conflict`（`VOICE_CONSENT_REQUIRED`）。
+   */
+  'library.linkVoice': { params: VoiceLinkParams; result: { entry: LibraryEntry<'voices'> } };
+  /**
+   * 清掉本机记的音色 ID，不动 Provider 那边的音色。没有填过时 `not-found`；没有录音的音色的最后一个 ID 以 `conflict`
+   * （`VOICE_LINK_LAST`）拒绝。
+   */
+  'library.unlinkVoice': { params: VoiceUnlinkParams; result: { entry: LibraryEntry<'voices'> } };
 
   /**
    * 创作模板目录（模板包规范 §6）：内置目录与 Runtime Home 下 `templates/` 里的全部可用模板，以及跳过的模板目录与原因。
