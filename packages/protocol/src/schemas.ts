@@ -1224,6 +1224,7 @@ export const methodParamSchemas = {
         .max(64)
         .refine(cropsDisjoint)
         .optional(),
+      variant: z.string().trim().min(1).max(40).optional(),
       captions: z.boolean().optional(),
       translations: z.boolean().optional(),
       chapters: z.boolean().optional(),

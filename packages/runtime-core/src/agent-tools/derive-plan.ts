@@ -105,6 +105,8 @@ export interface DeriveSettings {
    * `crops` 才有（截完可能是空数组），没给时省略，幂等键也不算它。没盖住的地方用 `crop`。
    */
   crops?: CropShot[];
+  /** 副本名：调用方给了 `variant` 才有，没给时省略，幂等键也不算它。 */
+  variant?: string;
 }
 
 /** 一段取景：时间线上的 `[from, to)` 秒，一人（四边裁剪，同 `Crop`）或分屏（{@link SplitShot}）。 */
@@ -432,6 +434,8 @@ export function derivationKey(input: {
             ),
           }
         : {}),
+      // 同上：给了副本名才算进来。
+      ...(s.variant ? { variant: s.variant } : {}),
     },
   });
   return createHash('sha256').update(canonical).digest('hex').slice(0, 12);

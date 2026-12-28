@@ -1573,6 +1573,7 @@ interface Provenance {
     cuts: Array<{ assetId: Id; from: number; to: number }>;  // 区间之外的剪口：主素材源时钟上的秒
     settings: { width: number; height: number; fit: 'cover' | 'contain' | null; crop: Crop | null;
                 captions: boolean; translations: boolean; chapters: boolean;
+                variant?: string;      // 副本名：同一区间与设置要几份时每份一个，派生时调用方给了才有
                 crops?: Array<{ from: number; to: number } & (Crop | { layout: 'rows' | 'grid' | 'spotlight'; panels: Crop[]; main?: number; gap?: number })> };
                                        // 分段取景：父视频剪辑后时间线上的秒，已对到帧、截到区间；分屏段的各格已按区域从左到右排好，
                                        // spotlight 的上格排在最前（记下的 main 是 0）；间距为 0 时不写 gap
@@ -1581,7 +1582,7 @@ interface Provenance {
       shots: Array<{ from: number; to: number; crop: Crop | null;              // 区间里主素材的每一段：源时钟上的秒与它用的裁剪
                      layout?: 'rows' | 'grid' | 'spotlight'; panels?: VideoPanel[] }>;  // 分屏段：版式与写到片段上的格子（crop 为 null；间距已在矩形里）
     };
-    key: string;                       // 幂等键：父视频、版本、区间与设置的 sha256 前 12 位（settings.crops 有才算进来）
+    key: string;                       // 幂等键：父视频、版本、区间与设置的 sha256 前 12 位（settings.crops、settings.variant 有才算进来）
     hook?: string;                     // 开头一句：派生时调用方给了才有
     reason?: string;                   // 为什么挑这一段
     notes?: string[];                  // 提示牌：几句短提醒

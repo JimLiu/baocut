@@ -666,6 +666,11 @@ export interface VideoDeriveParams {
    * 裁剪。没盖住的地方用 `crop`。给了才参与幂等键。一段也可以是分屏（{@link VideoDeriveSplit}）。
    */
   crops?: VideoDeriveShot[];
+  /**
+   * 副本名（如目标语言）：同一版本、同一区间与设置要几份互不影响的子视频时，每份给不同的值。给了才参与幂等键，
+   * 同一个值再调用认回同一份。
+   */
+  variant?: string;
   captions?: boolean;
   translations?: boolean;
   chapters?: boolean;
