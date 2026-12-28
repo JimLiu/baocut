@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { QueuedMessage } from '../model/message-queue.ts';
+import { readQueuedMessage, type QueuedMessage } from '../model/message-queue.ts';
 import { useShell } from '../state/shell-store.ts';
 import { drainQueue, sendQueuedMessageNow } from './message-queue-runner.ts';
 import type { RuntimeSession } from './session.ts';
@@ -49,5 +49,24 @@ describe('排队消息的命令号', () => {
     expect(await sendQueuedMessageNow(runtime, CONV, 'queue_2')).toMatchObject({ status: 'failed' });
     expect(await drainQueue(runtime, CONV)).toEqual({ status: 'sent' });
     expect(commands).toEqual(['steer queue_2', 'send queue_2']);
+  });
+});
+
+describe('排队消息带的本机文件', () => {
+  const localPaths = ['/clips/a.mp4', '/clips/b.mp4'];
+
+  it('直接发与插话都带上', async () => {
+    const { runtime } = fakeRuntime('no-active-turn');
+    vi.mocked(runtime.send).mockResolvedValue('task_1');
+    useShell.getState().setQueue(CONV, () => [{ ...queued('queue_3'), localPaths }]);
+    expect(await sendQueuedMessageNow(runtime, CONV, 'queue_3')).toEqual({ status: 'sent' });
+    expect(vi.mocked(runtime.steer).mock.calls[0]![5]).toEqual(localPaths);
+    expect(vi.mocked(runtime.send).mock.calls[0]![7]).toMatchObject({ localPaths });
+  });
+
+  it('存盘后读回还在；形状不对的整条不要', () => {
+    const message = { ...queued('queue_4'), localPaths };
+    expect(readQueuedMessage(JSON.parse(JSON.stringify(message)))).toEqual(message);
+    expect(readQueuedMessage({ ...message, localPaths: [1] })).toBeNull();
   });
 });

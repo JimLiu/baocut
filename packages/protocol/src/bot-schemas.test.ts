@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNEL_COLORS, CHANNEL_ICONS } from './bot.ts';
+import { attachmentsIn, CHANNEL_COLORS, CHANNEL_ICONS, citedFiles } from './bot.ts';
+import { MAX_LOCAL_PATHS_PER_MESSAGE } from './limits.ts';
 import { methodParamSchemas } from './schemas.ts';
 
 /** 频道的图标、颜色、分组与分组方法的入站校验：只认两张固定的表，名字必填、最多 40 字，多出的字段拒绝。 */
@@ -85,5 +86,31 @@ describe('bot agent params', () => {
       patch: { overrides: { accessMode: null, driverId: 'claude', model: null, budget: null, outputLanguage: null } },
     }) as { patch: { overrides: unknown } };
     expect(parsed.patch.overrides).toEqual({ accessMode: null, driverId: 'claude', model: null, effort: null, budget: null, outputLanguage: null });
+  });
+});
+
+describe('files that come with a bot message', () => {
+  const paths = (n: number) => Array.from({ length: n }, (_, i) => `/clips/${i}.mp4`);
+
+  it('send and steer take up to 200 absolute paths', () => {
+    for (const method of ['conversations.send', 'conversations.steer'] as const) {
+      const ok = (localPaths: unknown) => methodParamSchemas[method].safeParse({ conversationId: 'c', text: 'hi', commandId: 'x', localPaths }).success;
+      expect(ok(paths(MAX_LOCAL_PATHS_PER_MESSAGE)), method).toBe(true);
+      expect(ok(paths(MAX_LOCAL_PATHS_PER_MESSAGE + 1)), method).toBe(false);
+      expect(ok(['C:\\clips\\a.mp4']), method).toBe(true);
+      expect(ok(['clips/a.mp4']), method).toBe(false);
+    }
+  });
+
+  it('attachments quoted in a brief count as attachments of the conversation, also in records without files', () => {
+    const attachment = { id: 'att_1', kind: 'image', fileName: 'a.png', mimeType: 'image/png', size: 1 } as const;
+    const cited = { messageId: 'm', conversationId: 'c', author: 'user', via: 'typed', text: '', truncated: false, at: '' } as const;
+    const items = [
+      { kind: 'user-message', attachments: [{ ...attachment, id: 'att_0' }] },
+      { kind: 'relay', cited: [cited, { ...cited, files: [{ kind: 'upload', attachment, path: '/x' }, { kind: 'local', path: '/y', entry: 'file' }] }] },
+      { kind: 'agent-message' },
+    ] as never;
+    expect(attachmentsIn(items).map((a) => a.id)).toEqual(['att_0', 'att_1']);
+    expect(citedFiles([cited])).toEqual([]);
   });
 });

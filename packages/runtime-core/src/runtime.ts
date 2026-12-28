@@ -1056,6 +1056,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       workItems: workItemStore,
       files: new ChannelFiles(home.channelsDir),
       log,
+      attachmentPath: (attachment) => attachments.pathOf(attachment),
       workspace: runtimeWorkspace({
         projects: () => harness.listProjects(),
         videos: () => space.videos(),

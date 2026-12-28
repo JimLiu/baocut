@@ -69,3 +69,5 @@ export function ComposerToken({
 
 /** 一排标记（起始页的模板与素材，会话输入框上的 skill）。 */
 export const composerTokenList = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 });
+/** 带得多时（bot 的会话一条能带两百个）限高滚动，不把正文挤出去。 */
+export const composerTokenScroll = style({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12, maxHeight: 128, overflowY: 'auto' });

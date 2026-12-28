@@ -41,6 +41,7 @@ export const vi: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} không có mức suy luận ${p.effort}. Hãy chọn mức khác.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Bạn có thể chỉ đổi Agent cho việc này, hoặc xử lý xong rồi thử lại.`,
   agentSwitched: (p: { choice: string }) => `Đã chuyển sang ${p.choice}. Tiếp tục khi bạn sẵn sàng.`,
+  filesMissing: (p: { files: string; more: number }) => `Một số tệp bạn đưa không còn ở chỗ cũ: ${p.files}${p.more ? ` và ${p.more} tệp nữa` : ''}. Hãy đặt lại hoặc kết nối lại ổ đĩa rồi tiếp tục. Bạn cũng có thể cho việc này biết nên dùng gì thay thế.`,
   needsYouToRun: (p: { agent: string }) => `Bước này cần bạn có mặt: ${p.agent} không thể xin phê duyệt từng bước. Tiếp tục ngay bây giờ?`,
   approvalWaiting: (p: { summary: string }) => `Đang chờ bạn phê duyệt: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Bạn đã trả lời: ${p.text}`,

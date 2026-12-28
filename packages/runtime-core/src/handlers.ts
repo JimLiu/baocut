@@ -16,6 +16,7 @@ import {
   type Seq,
   type SequencedEvent,
   type Topic,
+  attachmentsIn,
   webVideoHref,
 } from '@baocut/protocol';
 import type { Harness, TopicSubscription } from '@baocut/harness';
@@ -474,7 +475,7 @@ export function createHandlers({
         return { deleted: true as const };
       },
       // 带模板或 skill 的发送在 `templateMethods` 里：先解析模板与 skill，再交给 Harness。
-      'conversations.steer': wrapBotSteer(botRef, ({ videoAnnotations, ...p }) => {
+      'conversations.steer': wrapBotSteer(botRef, harness, ({ videoAnnotations, ...p }) => {
         const resolvedVideo = videoAnnotationsOf(p.conversationId, videoAnnotations);
         return harness.steer({ ...p, ...(resolvedVideo ? { videoAnnotations: resolvedVideo } : {}) });
       }),
@@ -538,11 +539,9 @@ export function createHandlers({
           return { ...(await media.issue(asset.root, asset.file)), fileName: asset.name };
         }
         if ('attachmentId' in p) {
-          // 只认这条会话自己的消息里出现过的附件：别的会话的、没发出去的，一律当作不存在。
+          // 只认这条会话自己的消息里出现过的附件（任务的会话里还有简报与转交引用的）：别的会话的、没发出去的，一律当作不存在。
           const { items } = harness.getConversation(p.conversationId);
-          const ref = items
-            .flatMap((item) => (item.kind === 'user-message' ? (item.attachments ?? []) : []))
-            .find((a) => a.id === p.attachmentId);
+          const ref = attachmentsIn(items).find((a) => a.id === p.attachmentId);
           if (!ref) throw new RpcError('not-found', RcRuntime.attachmentNotFound());
           const { root, file } = attachments.fileOf(ref);
           return { ...(await media.issue(root, file)), fileName: ref.fileName };

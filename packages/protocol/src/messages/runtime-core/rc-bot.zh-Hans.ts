@@ -41,6 +41,7 @@ export const zhHans: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} 没有 ${p.effort} 这一档推理强度，换一档。`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason}可以只给这个任务换一个 Agent，或者处理好以后重试。`,
   agentSwitched: (p: { choice: string }) => `已换成 ${p.choice}。准备好了就继续。`,
+  filesMissing: (p: { files: string; more: number }) => `你给的文件有些不在原来的位置了：${p.files}${p.more ? `，还有 ${p.more} 个` : ''}。放回去或重新接上硬盘后点「继续」，也可以直接告诉这个任务改用什么。`,
   needsYouToRun: (p: { agent: string }) => `这一步需要你在场：${p.agent} 不支持逐次审批。现在继续吗？`,
   approvalWaiting: (p: { summary: string }) => `等你审批：${p.summary}`,
   youAnswered: (p: { text: string }) => `你的回答：${p.text}`,

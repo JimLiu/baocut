@@ -1,5 +1,5 @@
 import { driverAvailability, newId, type DriverId, type DriverModel, type DriverProbe, type Id } from '@baocut/protocol';
-import type { AgentDriver, AgentEvent, AgentSession, CreateSessionOptions, TurnSettings } from './driver.ts';
+import type { AgentDriver, AgentEvent, AgentInput, AgentSession, CreateSessionOptions, TurnSettings } from './driver.ts';
 import type { AgentToolAccess } from './driver.ts';
 
 /*
@@ -39,6 +39,8 @@ export interface ScriptedDriverOptions {
   name?: string;
   steer?: boolean;
   approvals?: boolean;
+  /** 收不收图片，缺省不收。 */
+  images?: boolean;
   /** 模型表；缺省是空的（Agent 不给模型表）。 */
   models?: DriverModel[];
 }
@@ -48,6 +50,8 @@ export class ScriptedSession implements AgentSession {
   readonly capabilities: DriverProbe['capabilities'];
   readonly turns: string[] = [];
   readonly steered: string[] = [];
+  /** 每个回合、每次插话带的图片（路径）；没带的是空的。 */
+  readonly images: string[][] = [];
   readonly #listeners = new Set<(event: AgentEvent) => void>();
   turnId: string | null = null;
   steer?: AgentSession['steer'];
@@ -56,23 +60,25 @@ export class ScriptedSession implements AgentSession {
   readonly options: CreateSessionOptions;
   readonly driver: ScriptedDriver;
 
-  constructor(conversationId: Id | null, options: CreateSessionOptions, driver: ScriptedDriver, caps: { steer: boolean; approvals: boolean }) {
+  constructor(conversationId: Id | null, options: CreateSessionOptions, driver: ScriptedDriver, caps: { steer: boolean; approvals: boolean; images: boolean }) {
     this.conversationId = conversationId;
     this.options = options;
     this.driver = driver;
-    this.capabilities = { steer: caps.steer, approvals: caps.approvals, resume: false, images: false };
+    this.capabilities = { steer: caps.steer, approvals: caps.approvals, resume: false, images: caps.images };
     if (caps.steer) {
       this.steer = async (turnId, input) => {
         if (turnId !== this.turnId) return 'unavailable';
         this.steered.push(input.text);
+        this.images.push((input.images ?? []).map((i) => i.path));
         return 'accepted';
       };
     }
   }
 
-  async startTurn(input: { text: string }, settings: TurnSettings): Promise<{ turnId: string }> {
+  async startTurn(input: AgentInput, settings: TurnSettings): Promise<{ turnId: string }> {
     const turnId = `turn-${this.turns.length + 1}`;
     this.turns.push(input.text);
+    this.images.push((input.images ?? []).map((i) => i.path));
     this.turnId = turnId;
     let ended = false;
     let held = false;
@@ -153,7 +159,7 @@ export class ScriptedDriver implements AgentDriver {
   readonly #options: Required<ScriptedDriverOptions>;
 
   constructor(options: ScriptedDriverOptions = {}) {
-    this.#options = { id: 'codex', name: 'Scripted', steer: true, approvals: true, models: [], ...options };
+    this.#options = { id: 'codex', name: 'Scripted', steer: true, approvals: true, images: false, models: [], ...options };
     this.id = this.#options.id;
     this.models = this.#options.models;
   }
@@ -186,7 +192,7 @@ export class ScriptedDriver implements AgentDriver {
       checkedAt: new Date().toISOString(),
       verified: true,
       tested: true,
-      capabilities: { steer: this.#options.steer, approvals: this.#options.approvals, resume: false, images: false },
+      capabilities: { steer: this.#options.steer, approvals: this.#options.approvals, resume: false, images: this.#options.images },
     };
   }
 
@@ -195,7 +201,7 @@ export class ScriptedDriver implements AgentDriver {
       Object.values(options.mcpServers ?? {})
         .map((server) => server.headers['x-test-conversation'])
         .find(Boolean) ?? null;
-    const session = new ScriptedSession(conversationId, options, this, { steer: this.#options.steer, approvals: this.#options.approvals });
+    const session = new ScriptedSession(conversationId, options, this, { steer: this.#options.steer, approvals: this.#options.approvals, images: this.#options.images });
     this.sessions.push(session);
     return session;
   }

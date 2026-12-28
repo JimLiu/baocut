@@ -41,6 +41,7 @@ export const ja: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} には推論の強さ ${p.effort} がありません。別の強さを選んでください。`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason}このタスクだけ別の Agent に切り替えるか、直してからやり直せます。`,
   agentSwitched: (p: { choice: string }) => `${p.choice} に切り替えました。準備ができたら続けてください。`,
+  filesMissing: (p: { files: string; more: number }) => `渡されたファイルの一部が元の場所にありません：${p.files}${p.more ? ` ほか ${p.more} 件` : ''}。元に戻すかドライブを接続し直してから続けてください。代わりに使うものをこのタスクに伝えることもできます。`,
   needsYouToRun: (p: { agent: string }) => `この手順にはあなたの立ち会いが必要です。${p.agent} は手順ごとの承認に対応していません。今すぐ続けますか?`,
   approvalWaiting: (p: { summary: string }) => `あなたの承認待ち: ${p.summary}`,
   youAnswered: (p: { text: string }) => `あなたの回答: ${p.text}`,

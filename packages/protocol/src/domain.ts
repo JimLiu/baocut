@@ -403,6 +403,8 @@ export type TimelineItem =
       context?: EditorContext;
       references?: SpaceEntryReference[];
       attachments?: AttachmentRef[];
+      /** Bot 模式：随这条消息选的本机文件与文件夹（绝对路径），文件留在原处。开任务、转交时按它带上，不从正文里反解析。 */
+      localPaths?: string[];
       /** 发送时挂上的场景模板（模板包规范 §5.2）：只是标记，提示词正文与简报引导只交给智能体，不在 `text` 里。 */
       template?: TemplateMessageRef;
       /** 发送时点选的 skill（架构设计 §3.8），按挂上的顺序：只是标记，`SKILL.md` 正文只交给智能体，不在 `text` 里。 */

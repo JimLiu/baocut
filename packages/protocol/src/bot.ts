@@ -1,5 +1,5 @@
 import type { AgentMode } from './access.ts';
-import type { ConversationActivity, DriverId, Id, TaskStatus } from './domain.ts';
+import type { AttachmentRef, ConversationActivity, DriverId, Id, TaskStatus, TimelineItem } from './domain.ts';
 import type { Money } from './grants.ts';
 import type { MessageRef } from './message-ref.ts';
 import type { ScheduleCadence } from './schedule.ts';
@@ -278,6 +278,9 @@ export interface WorkItemOverrides {
 
 export type WorkItemSourceKind = 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import';
 
+/** 任务停下时，界面要给出专门入口的几种原因。 */
+export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING';
+
 export interface WorkItem {
   id: Id;
   channelId: Id;
@@ -289,9 +292,9 @@ export interface WorkItem {
   status: WorkItemStatus;
   /**
    * `code`：停下的原因要让界面给出专门的入口时才有。`BOT_AGENT_UNAVAILABLE` 是智能体用不了（打开 bot 设置、重试、只给这件换一个），
-   * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」。
+   * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」；`BOT_FILES_MISSING` 是开工前发现用户给的文件不在了。
    */
-  active: { state: ActiveState; reason: string | null; since: string; code?: 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' } | null;
+  active: { state: ActiveState; reason: string | null; since: string; code?: WorkItemStopCode } | null;
   resolution: WorkItemResolution | null;
   priority: WorkItemPriority;
   /** 截止日（YYYY-MM-DD，用户时区）：过了不等于不用做。 */
@@ -417,6 +420,31 @@ export interface CitedMessage {
   text: string;
   truncated: boolean;
   at: string;
+  /**
+   * 用户随这条消息给的全部文件（docs/design/bots §8）：不受 `text` 截断影响，任务靠它拿到素材。旧记录没有，
+   * 读的时候用 `citedFiles`。
+   */
+  files?: CitedFile[];
+}
+
+/** 用户随消息给的一个文件。 */
+export type CitedFile =
+  /** 传上来、已经存进 Runtime 的附件；`path` 是它在这台电脑上的位置。 */
+  | { kind: 'upload'; attachment: AttachmentRef; path: string }
+  /** 用户电脑上的原文件或文件夹，不复制。 */
+  | { kind: 'local'; path: string; entry: 'file' | 'folder' };
+
+export function citedFiles(cited: readonly CitedMessage[]): CitedFile[] {
+  return cited.flatMap((c) => c.files ?? []);
+}
+
+/** 会话里引用的附件：用户消息带的，与任务的简报、转交里引用的。 */
+export function attachmentsIn(items: readonly TimelineItem[]): AttachmentRef[] {
+  return items.flatMap((item) => {
+    if (item.kind === 'user-message') return item.attachments ?? [];
+    if (item.kind === 'relay') return citedFiles(item.cited).flatMap((f) => (f.kind === 'upload' ? [f.attachment] : []));
+    return [];
+  });
 }
 
 export type UserMessageVia = 'typed' | 'suggestion' | 'reaction' | 'notification';

@@ -168,8 +168,9 @@ describe('wrapBotSend in a channel', () => {
   it('wrapBotSteer makes suggestions stale only when the steer landed', async () => {
     let staled = 0;
     const bot = { staleSuggestions: () => void staled++ } as never;
-    const steered = wrapBotSteer(() => bot, (() => ({ status: 'steered' })) as never);
-    const queued = wrapBotSteer(() => bot, (() => ({ status: 'queued' })) as never);
+    const harness = { conversationOf: () => ({ role: 'channel' }) } as never;
+    const steered = wrapBotSteer(() => bot, harness, (() => ({ status: 'steered' })) as never);
+    const queued = wrapBotSteer(() => bot, harness, (() => ({ status: 'queued' })) as never);
     await steered({ conversationId: 'c' } as never, desktop);
     await queued({ conversationId: 'c' } as never, desktop);
     expect(staled).toBe(1);

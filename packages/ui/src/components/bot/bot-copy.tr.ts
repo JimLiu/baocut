@@ -85,6 +85,10 @@ export const tr: BotMessages = {
     spend: (today: string, month: string) => `Bugün ${today} · bu ay ${month} harcandı`,
     taskSpend: (amount: string) => `Harcanan: ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `Bir mesaj en fazla ${max} dosya ve klasör taşıyabilir; ${skipped} tanesi eklenmedi. Bunun yerine bulundukları klasörü ekleyin.`,
+    webLimit: (max, mb) => `Web’de bir mesaj, her biri ${mb} MB’a kadar en fazla ${max} dosya taşıyabilir. Masaüstü uygulaması bilgisayarınızdaki dosyaları boyutu ne olursa olsun doğrudan kullanabilir.`,
+  },
   away: {
     done: (n: number) => `${n} bitti`,
     needsYou: (n: number) => `${n} sizi bekliyor`,

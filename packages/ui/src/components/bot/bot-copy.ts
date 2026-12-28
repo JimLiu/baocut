@@ -105,6 +105,11 @@ const en = {
     spend: (today: string, month: string) => `Spent ${today} today · ${month} this month`,
     taskSpend: (amount: string) => `Spent ${amount}`,
   },
+  /** 输入框带本机文件与上传的上限。 */
+  files: {
+    tooMany: (max: number, skipped: number) => `A message can carry up to ${max} files and folders; ${skipped} weren’t added. Add the folder they’re in instead.`,
+    webLimit: (max: number, mb: number) => `On the web, a message can carry up to ${max} files of ${mb} MB each. The desktop app can use the files on your computer directly, whatever their size.`,
+  },
   away: {
     done: (n: number) => (n === 1 ? '1 done' : `${n} done`),
     needsYou: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`),

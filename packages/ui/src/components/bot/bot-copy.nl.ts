@@ -85,6 +85,10 @@ export const nl: BotMessages = {
     spend: (today: string, month: string) => `Vandaag ${today} · deze maand ${month} uitgegeven`,
     taskSpend: (amount: string) => `Uitgegeven: ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `Een bericht kan maximaal ${max} bestanden en mappen bevatten; ${skipped} zijn niet toegevoegd. Voeg in plaats daarvan de map toe waarin ze staan.`,
+    webLimit: (max, mb) => `Op het web kan een bericht maximaal ${max} bestanden van elk ${mb} MB bevatten. De desktop-app kan bestanden op je computer rechtstreeks gebruiken, hoe groot ze ook zijn.`,
+  },
   away: {
     done: (n: number) => `${n} klaar`,
     needsYou: (n: number) => (n === 1 ? '1 wacht op je' : `${n} wachten op je`),

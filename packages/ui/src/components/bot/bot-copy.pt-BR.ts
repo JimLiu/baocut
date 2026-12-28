@@ -85,6 +85,10 @@ export const ptBR: BotMessages = {
     spend: (today: string, month: string) => `Gasto hoje ${today} · este mês ${month}`,
     taskSpend: (amount: string) => `Gasto: ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `Uma mensagem pode levar até ${max} arquivos e pastas; ${skipped} não foram adicionados. Adicione a pasta em que eles estão.`,
+    webLimit: (max, mb) => `Na web, uma mensagem pode levar até ${max} arquivos de ${mb} MB cada. O app para computador pode usar diretamente os arquivos do seu computador, de qualquer tamanho.`,
+  },
   away: {
     done: (n: number) => (n === 1 ? '1 concluída' : `${n} concluídas`),
     needsYou: (n: number) => (n === 1 ? '1 espera por você' : `${n} esperam por você`),

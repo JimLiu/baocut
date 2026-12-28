@@ -575,6 +575,8 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
       suggestionChipId?: Id;
       /** 回复的线程卡（`work-item-ref` 条目）。 */
       replyToItemId?: Id;
+      /** Bot 模式：随这条消息选的本机文件与文件夹，绝对路径，最多 `MAX_LOCAL_PATHS_PER_MESSAGE` 个。别的会话忽略。 */
+      localPaths?: string[];
       /** 用户在「添加 bot」页给想要的新 bot 选的 Agent、模型与强度：记在这条消息引出的提议卡上（docs/design/bots §11.4）。 */
       newBotAgents?: BotAgents;
     };
@@ -591,6 +593,8 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
       commandId: Id;
       attachments?: Id[];
       videoAnnotations?: VideoAnnotation[];
+      /** 与 `conversations.send` 的相同。 */
+      localPaths?: string[];
     };
     result: { status: 'steered' | 'unsupported' | 'no-active-turn' };
   };

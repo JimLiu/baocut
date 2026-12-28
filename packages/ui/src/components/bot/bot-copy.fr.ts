@@ -85,6 +85,10 @@ export const fr: BotMessages = {
     spend: (today: string, month: string) => `Dépensé aujourd’hui ${today} · ce mois-ci ${month}`,
     taskSpend: (amount: string) => `Dépensé : ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `Un message peut contenir jusqu’à ${max} fichiers et dossiers ; ${skipped} n’ont pas été ajoutés. Ajoutez plutôt le dossier qui les contient.`,
+    webLimit: (max, mb) => `Sur le Web, un message peut contenir jusqu’à ${max} fichiers de ${mb} Mo chacun. L’application de bureau peut utiliser directement les fichiers de votre ordinateur, quelle que soit leur taille.`,
+  },
   away: {
     done: (n: number) => (n === 1 ? '1 terminée' : `${n} terminées`),
     needsYou: (n: number) => (n === 1 ? '1 vous attend' : `${n} vous attendent`),

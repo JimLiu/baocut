@@ -44,6 +44,7 @@ export const nl: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} heeft het redeneerniveau ${p.effort} niet. Kies een ander niveau.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Je kunt alleen deze taak op een andere agent zetten, of het probleem oplossen en het opnieuw proberen.`,
   agentSwitched: (p: { choice: string }) => `Overgeschakeld naar ${p.choice}. Ga verder wanneer je klaar bent.`,
+  filesMissing: (p: { files: string; more: number }) => `Sommige bestanden die je gaf staan niet meer op hun plek: ${p.files}${p.more ? ` en nog ${p.more}` : ''}. Zet ze terug of sluit de schijf weer aan en ga dan verder. Of vertel deze taak wat er in plaats daarvan gebruikt moet worden.`,
   needsYouToRun: (p: { agent: string }) => `Voor deze stap moet je erbij zijn: ${p.agent} kan niet per stap om goedkeuring vragen. Nu doorgaan?`,
   approvalWaiting: (p: { summary: string }) => `Wacht op je goedkeuring: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Je antwoordde: ${p.text}`,

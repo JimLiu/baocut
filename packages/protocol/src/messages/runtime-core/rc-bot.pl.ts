@@ -44,6 +44,7 @@ export const pl: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} nie ma poziomu rozumowania ${p.effort}. Wybierz inny.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Możesz przełączyć tylko to zadanie na innego agenta albo usunąć problem i spróbować ponownie.`,
   agentSwitched: (p: { choice: string }) => `Przełączono na ${p.choice}. Kontynuuj, gdy zechcesz.`,
+  filesMissing: (p: { files: string; more: number }) => `Części podanych plików nie ma już na miejscu: ${p.files}${p.more ? ` i jeszcze ${p.more}` : ''}. Przywróć je lub podłącz dysk ponownie, a potem kontynuuj. Możesz też powiedzieć temu zadaniu, czego użyć zamiast nich.`,
   needsYouToRun: (p: { agent: string }) => `Ten krok wymaga Twojej obecności: ${p.agent} nie może prosić o zatwierdzenie krok po kroku. Kontynuować teraz?`,
   approvalWaiting: (p: { summary: string }) => `Czeka na Twoje zatwierdzenie: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Twoja odpowiedź: ${p.text}`,

@@ -85,6 +85,10 @@ export const zhHant: BotMessages = {
     spend: (today: string, month: string) => `今天花了 ${today} · 本月 ${month}`,
     taskSpend: (amount: string) => `已花 ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `一則訊息最多帶 ${max} 個檔案和資料夾，有 ${skipped} 個沒加上。檔案多時直接加它們所在的資料夾。`,
+    webLimit: (max, mb) => `網頁裡一則訊息最多帶 ${max} 個檔案，每個不超過 ${mb} MB。在桌面應用程式裡可以直接用本機檔案，不限大小。`,
+  },
   away: {
     done: (n: number) => `${n} 個已完成`,
     needsYou: (n: number) => `${n} 個等你`,

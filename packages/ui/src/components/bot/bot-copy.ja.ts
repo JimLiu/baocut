@@ -85,6 +85,10 @@ export const ja: BotMessages = {
     spend: (today: string, month: string) => `今日 ${today} · 今月 ${month}`,
     taskSpend: (amount: string) => `使用額 ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `1 件のメッセージに付けられるファイルとフォルダは ${max} 個までです。${skipped} 個は追加されませんでした。多いときは、入っているフォルダを追加してください。`,
+    webLimit: (max, mb) => `ウェブでは 1 件のメッセージに ${max} 個まで、1 個 ${mb} MB までです。デスクトップアプリなら、この制限なしにパソコン上のファイルをそのまま使えます。`,
+  },
   away: {
     done: (n: number) => `${n} 件完了`,
     needsYou: (n: number) => `${n} 件があなた待ち`,

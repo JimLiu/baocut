@@ -202,6 +202,7 @@ interface CitedMessage {
   text: string;                  // 原文，超过 4000 字截断并标 truncated
   truncated: boolean;
   at: string;
+  files?: CitedFile[];           // 用户随这条消息给的全部文件，不受截断影响（Bots 设计 §8.2）
 }
 
 interface ProposalItem {         // 智能体提出、等用户点的卡片
@@ -862,6 +863,7 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 | --- | --- | --- |
 | `<baocut-thread-brief>` | 线程 | 任务、简报、引用、资源、文件归属、频道规则 |
 | `<baocut-relay>` | 线程 | 协调者的备注；`<baocut-cited author="user" via="typed" at="…">` 原文 |
+| `<baocut-attachments>` | 线程 | 接在它所属的 `<baocut-cited>` 后面：用户随那条消息给的全部文件，每个一行 `<baocut-attachment name path mime size/>`（[Bots 设计 §8](../bots/bots-design.md#8-素材怎么到任务手里)） |
 | `<baocut-thread-report>` | 协调者 | 一份报告（可以一回合多个） |
 | `<baocut-channel-state>` | 协调者 | 每回合前置：未解决任务的紧凑列表（id、标题、状态、问题）、本频道记忆的版本号与「规则」一节 |
 | `<baocut-channel-handoff>` | 协调者 | 接力种子（§6.3） |

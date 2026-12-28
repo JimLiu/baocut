@@ -44,6 +44,7 @@ export const ptBR: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} não tem o nível de raciocínio ${p.effort}. Escolha outro.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Você pode trocar só esta tarefa para outro agente, ou resolver o problema e tentar de novo.`,
   agentSwitched: (p: { choice: string }) => `Trocado para ${p.choice}. Continue quando quiser.`,
+  filesMissing: (p: { files: string; more: number }) => `Alguns dos arquivos que você deu não estão mais no lugar: ${p.files}${p.more ? ` e mais ${p.more}` : ''}. Coloque-os de volta ou reconecte o disco e continue. Ou diga a esta tarefa o que usar no lugar deles.`,
   needsYouToRun: (p: { agent: string }) => `Esta etapa precisa de você presente: ${p.agent} não pode pedir aprovação passo a passo. Continuar agora?`,
   approvalWaiting: (p: { summary: string }) => `Aguardando sua aprovação: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Você respondeu: ${p.text}`,

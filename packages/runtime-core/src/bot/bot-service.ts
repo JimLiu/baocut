@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import {
   AGENT_MODES,
@@ -19,8 +20,10 @@ import {
   resolveTaskAgent,
   sameAgentChoice,
   sameAgentParts,
+  citedFiles,
   workItemsTopic,
   type AgentMode,
+  type AttachmentRef,
   type AwaySummary,
   type BotActor,
   type BotAgentChoice,
@@ -37,6 +40,7 @@ import {
   type ChannelSummary,
   type ChannelsEvent,
   type ChannelsSnapshot,
+  type CitedFile,
   type CitedMessage,
   type Conversation,
   type TaskBudgetLimits,
@@ -205,6 +209,8 @@ export interface BotServiceOptions {
   /** 功能开关 `features.bot`：关着时按暂停全部自动运行处理（`#automationHalted`）。缺省开着。 */
   enabled?: () => boolean;
   clock?: BotClock;
+  /** 传上来的附件在这台电脑上的位置；不认识时 null。缺省都不认识。 */
+  attachmentPath?: (attachment: AttachmentRef) => string | null;
   /** 种子回合等多久没写出消息就兜底（毫秒）。 */
   seedTimeoutMs?: number;
 }
@@ -347,6 +353,7 @@ export class BotService {
   readonly #seedTimers = new Map<Id, () => void>();
   readonly #approvalSeen = new Map<Id, Id | null>();
   #cancelOneShot: (() => void) | null = null;
+  readonly #attachmentPath: (attachment: AttachmentRef) => string | null;
   #cancelWatchdog: (() => void) | null = null;
   #cancelHourly: (() => void) | null = null;
   readonly #unsubscribe: (() => void)[] = [];
@@ -364,6 +371,7 @@ export class BotService {
     this.#defaults = options.defaults;
     this.#enabled = options.enabled ?? (() => true);
     this.#clock = options.clock ?? systemClock;
+    this.#attachmentPath = options.attachmentPath ?? (() => null);
     this.#seedTimeoutMs = options.seedTimeoutMs ?? 60_000;
     this.#channelsTopic = new TopicLog(() => this.channelsSnapshot(), '0');
   }
@@ -2000,7 +2008,7 @@ export class BotService {
     this.#topicOf(item.channelId).publish({ type: 'work-item.upsert', item: withThread });
     const memory = await this.#files.readMemory(channel.id).catch(() => '');
     const userMemory = await this.#files.readUserMemory().catch(() => '');
-    const cited = options.cited ?? (item.source.messageId ? this.#citeFrom(channel.conversationId, [item.source.messageId]) : []);
+    const cited = options.cited ?? (item.source.messageId ? await this.#citeFrom(channel.conversationId, [item.source.messageId]) : []);
     const brief = threadBriefBlock({
       item: withThread,
       brief: options.brief ?? '',
@@ -2055,6 +2063,7 @@ export class BotService {
       unattended: d.unattended,
       userCitations: citations,
       ...(d.reopenTaskId ? { reopenTaskId: d.reopenTaskId } : {}),
+      ...citedImages(d.cited ?? []),
     };
     const mode = this.#deliveryMode(item);
     if (mode) delivery.accessMode = mode;
@@ -2072,6 +2081,7 @@ export class BotService {
       const held = await this.#takeHeld(item);
       if (held) delivery = mergeDeliveries(held, delivery);
     }
+    if (await this.#stopForMissingFiles(item, delivery)) return { result: 'dropped', reason: 'files-missing' };
     await this.#refreshSpend(item.channelId);
     this.#expecting.add(item.threadId);
     let outcome;
@@ -2223,6 +2233,32 @@ export class BotService {
     ]);
   }
 
+  /**
+   * 交给任务之前看一眼用户给的本机文件还在不在（docs/design/bots §8.3）：外置盘拔了、文件移走了，任务停下并写明缺哪些，
+   * 这一份留着，等用户放回来点「继续」，或在任务里说用别的。
+   */
+  async #stopForMissingFiles(item: WorkItem, delivery: Delivery): Promise<boolean> {
+    const missing = await missingFiles(citedFiles(delivery.item.cited));
+    if (!missing.length) return false;
+    await this.#hold(item, delivery);
+    const current = this.#items.get(item.id) ?? item;
+    if (current.status !== 'active') return true;
+    const names = [...new Set(missing.map((file) => path.basename(file) || file))];
+    const shown = names.slice(0, MISSING_FILES_SHOWN);
+    const now = nowIso();
+    const reason = RcBot.filesMissing({ files: shown.join(', '), more: names.length - shown.length }).text;
+    const next: WorkItem = {
+      ...current,
+      active: { state: 'blocked', reason, since: now, code: 'BOT_FILES_MISSING' },
+      question: continueQuestion(),
+      updatedAt: now,
+    };
+    await this.#commit(current, next, [{ workItemId: item.id, from: stateName(current), to: 'blocked', actor: 'system', cause: 'system:files-missing', note: reason, at: now }], [
+      { kind: 'notify', reason: 'stalled' },
+    ]);
+    return true;
+  }
+
   async #driverName(driverId: DriverId): Promise<string> {
     const view = this.#harness.agentsSnapshot();
     return view.drivers?.find((d) => d.id === driverId)?.name ?? driverId;
@@ -2246,6 +2282,7 @@ export class BotService {
     }
     // 要你在场的、智能体当时用不了的，都留着原来那份：先重投它。
     const held = await this.#takeHeld(item);
+    if (held && (await this.#stopForMissingFiles(item, held))) return;
     if (held) {
       this.#expecting.add(item.threadId);
       try {
@@ -2285,8 +2322,8 @@ export class BotService {
     }
   }
 
-  /** 复制频道对话里的消息成引用（§8.2）：只认用户消息与协调者自己的消息。 */
-  #citeFrom(conversationId: Id, ids: readonly Id[]): CitedMessage[] {
+  /** 复制频道对话里的消息成引用（§8.2）：只认用户消息与协调者自己的消息。用户随消息给的文件一个不少地带上。 */
+  async #citeFrom(conversationId: Id, ids: readonly Id[]): Promise<CitedMessage[]> {
     const items = this.#harness.getConversation(conversationId).items;
     const out: CitedMessage[] = [];
     for (const id of ids.slice(0, BOT_LIMITS.citedMessages)) {
@@ -2295,6 +2332,7 @@ export class BotService {
       if (found.kind === 'agent-message' && found.fallback) continue;
       const text = found.text;
       const chars = [...text];
+      const files = found.kind === 'user-message' ? await this.#filesOf(found) : [];
       out.push({
         messageId: found.id,
         conversationId,
@@ -2303,15 +2341,48 @@ export class BotService {
         text: chars.slice(0, BOT_LIMITS.citedText).join(''),
         truncated: chars.length > BOT_LIMITS.citedText,
         at: found.createdAt,
+        ...(files.length ? { files } : {}),
       });
     }
     return out;
   }
 
+  /** 任务开工之后又拿到的文件：后来的转交带的，与用户直接在任务里给的。换 Agent 接着做时要重新告诉它。 */
+  #laterFiles(items: readonly TimelineItem[], brief: TimelineItem | undefined): CitedFile[] {
+    const known = new Set(brief?.kind === 'relay' ? citedFiles(brief.cited).map((f) => f.path) : []);
+    const found = items.flatMap((it): CitedFile[] => {
+      if (it.kind === 'relay' && it !== brief) return citedFiles(it.cited);
+      if (it.kind !== 'user-message') return [];
+      const uploads = (it.attachments ?? []).flatMap((attachment): CitedFile[] => {
+        const at = this.#attachmentPath(attachment);
+        return at ? [{ kind: 'upload', attachment, path: at }] : [];
+      });
+      // 回合上下文是同步取的；只在换 Agent 后的第一回合用到。
+      const locals = (it.localPaths ?? []).map((file): CitedFile => ({ kind: 'local', path: file, entry: statSync(file, { throwIfNoEntry: false })?.isDirectory() ? 'folder' : 'file' }));
+      return [...uploads, ...locals];
+    });
+    return found.filter((f) => !known.has(f.path) && known.add(f.path));
+  }
+
+  /** 一条用户消息带的文件：传上来的附件，与选的本机文件和文件夹。 */
+  async #filesOf(message: Extract<TimelineItem, { kind: 'user-message' }>): Promise<CitedFile[]> {
+    const uploads = (message.attachments ?? []).flatMap((attachment): CitedFile[] => {
+      const at = this.#attachmentPath(attachment);
+      return at ? [{ kind: 'upload', attachment, path: at }] : [];
+    });
+    const locals = await Promise.all(
+      (message.localPaths ?? []).map(async (file): Promise<CitedFile> => {
+        const folder = await fs.stat(file).then((s) => s.isDirectory(), () => false);
+        return { kind: 'local', path: file, entry: folder ? 'folder' : 'file' };
+      }),
+    );
+    return [...uploads, ...locals];
+  }
+
   /** 协调者的 `thread_relay`。 */
   async relay(item: WorkItem, note: string, citedIds: readonly Id[]): Promise<DeliveryResult> {
     const channel = this.channel(item.channelId);
-    const cited = this.#citeFrom(channel.conversationId, citedIds);
+    const cited = await this.#citeFrom(channel.conversationId, citedIds);
     if (!item.threadId) {
       // 任务还没线程（排队中）：把补充记在任务上，开工时一起带上。
       const prev = this.#queuedBriefs.get(item.id) ?? launchFrom(await this.#files.readQueued(item.channelId, item.id).catch(() => null)) ?? {};
@@ -2865,7 +2936,8 @@ export class BotService {
       const { parts } = this.#taskAgent(next);
       if (parts) await this.#assertChoice({ kind: 'custom', ...parts });
     }
-    if (item.active?.state !== 'blocked' || !item.active.code) return next;
+    // 缺文件停下的与智能体无关：原因照旧写着。
+    if (item.active?.state !== 'blocked' || !item.active.code || item.active.code === 'BOT_FILES_MISSING') return next;
     const agent = await this.#settledAgent(() => this.#taskAgent(next));
     const env = this.#harness.botAgentEnv();
     const issue = agent.issue ?? (agent.parts ? null : { kind: 'none' as const });
@@ -3217,7 +3289,7 @@ export class BotService {
         asOf: brief?.createdAt ?? nowIso(),
       }),
       ...(userBlock ? [userBlock] : []),
-      threadHandoffBlock({ item, transcript, todo: lastTodo(items) }),
+      threadHandoffBlock({ item, transcript, todo: lastTodo(items), files: this.#laterFiles(items, brief) }),
     ].join('\n');
   }
 
@@ -3229,7 +3301,8 @@ export class BotService {
       const it = items[i]!;
       if (it.kind !== 'user-message' && it.kind !== 'agent-message') continue;
       // 用户的话带上 id（同 `<baocut-user-message>`）：接力后协调者引用早先的消息还要用它。
-      const line = it.kind === 'user-message' ? `user [${it.id}]: ${it.text}` : `you: ${it.text}`;
+      const files = it.kind === 'user-message' ? (it.attachments?.length ?? 0) + (it.localPaths?.length ?? 0) : 0;
+      const line = it.kind === 'user-message' ? `user [${it.id}]${files ? ` (${files} files)` : ''}: ${it.text}` : `you: ${it.text}`;
       if (size + line.length > BOT_LIMITS.handoffChars) break;
       size += line.length;
       transcript.unshift(line);
@@ -3993,7 +4066,7 @@ export class BotService {
     return item?.kind === 'user-message' && (!item.via || item.via === 'typed');
   }
 
-  cite(conversationId: Id, ids: readonly Id[]): CitedMessage[] {
+  cite(conversationId: Id, ids: readonly Id[]): Promise<CitedMessage[]> {
     return this.#citeFrom(conversationId, ids);
   }
 
@@ -4114,6 +4187,29 @@ function heldFrom(raw: unknown, item: WorkItem): Delivery | null {
   return d as Delivery;
 }
 
+/** 停下时最多点名几个缺的文件，其余只说还有几个。 */
+const MISSING_FILES_SHOWN = 8;
+
+/** 已经不在原处的本机文件与文件夹。没有权限看的不算（那是在的）。 */
+async function missingFiles(files: readonly CitedFile[]): Promise<string[]> {
+  const found = await Promise.all(
+    files.map(async (file) => {
+      if (file.kind !== 'local') return null;
+      return fs.stat(file.path).then(
+        () => null,
+        (error: NodeJS.ErrnoException) => (error.code === 'EACCES' || error.code === 'EPERM' ? null : file.path),
+      );
+    }),
+  );
+  return found.filter((file): file is string => !!file);
+}
+
+/** 引用的消息里传上来的图片：Agent 收图片时一并给它看。 */
+function citedImages(cited: readonly CitedMessage[]): Pick<Delivery, 'images'> {
+  const images = citedFiles(cited).flatMap((f) => (f.kind === 'upload' && f.attachment.kind === 'image' ? [{ path: f.path, mimeType: f.attachment.mimeType }] : []));
+  return images.length ? { images } : {};
+}
+
 /** 两份没交出去的投递并成一份：先来的（简报）在前，两边的话与引用都在。 */
 function mergeDeliveries(first: Delivery, next: Delivery): Delivery {
   const known = new Set(first.item.cited.map((c) => c.messageId));
@@ -4125,6 +4221,7 @@ function mergeDeliveries(first: Delivery, next: Delivery): Delivery {
       cited: [...first.item.cited, ...next.item.cited.filter((c) => !known.has(c.messageId))],
     },
     agentText: `${first.agentText}\n${next.agentText}`,
+    ...(first.images || next.images ? { images: [...(first.images ?? []), ...(next.images ?? [])] } : {}),
     userCitations: [...new Set([...(first.userCitations ?? []), ...(next.userCitations ?? [])])],
   };
 }

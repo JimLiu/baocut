@@ -44,6 +44,7 @@ export const de: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} hat die Denkstufe ${p.effort} nicht. Wähle eine andere.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Du kannst nur diese Aufgabe auf einen anderen Agent umstellen oder das Problem beheben und es erneut versuchen.`,
   agentSwitched: (p: { choice: string }) => `Gewechselt zu ${p.choice}. Fahre fort, wenn du bereit bist.`,
+  filesMissing: (p: { files: string; more: number }) => `Einige deiner Dateien sind nicht mehr am alten Ort: ${p.files}${p.more ? ` und ${p.more} weitere` : ''}. Leg sie zurück oder schließ das Laufwerk wieder an und fahre dann fort. Oder sag dieser Aufgabe, was sie stattdessen verwenden soll.`,
   needsYouToRun: (p: { agent: string }) => `Für diesen Schritt musst du dabei sein: ${p.agent} kann nicht schrittweise um Freigabe bitten. Jetzt weitermachen?`,
   approvalWaiting: (p: { summary: string }) => `Wartet auf deine Freigabe: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Deine Antwort: ${p.text}`,

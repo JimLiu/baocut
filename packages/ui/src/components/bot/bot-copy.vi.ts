@@ -85,6 +85,10 @@ export const vi: BotMessages = {
     spend: (today: string, month: string) => `Đã chi hôm nay ${today} · tháng này ${month}`,
     taskSpend: (amount: string) => `Đã chi: ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `Một tin nhắn mang được tối đa ${max} tệp và thư mục; ${skipped} mục chưa được thêm. Hãy thêm thư mục chứa chúng.`,
+    webLimit: (max, mb) => `Trên web, một tin nhắn mang được tối đa ${max} tệp, mỗi tệp ${mb} MB. Ứng dụng máy tính có thể dùng trực tiếp tệp trên máy của bạn, bất kể kích thước.`,
+  },
   away: {
     done: (n: number) => `${n} việc xong`,
     needsYou: (n: number) => `${n} việc chờ bạn`,

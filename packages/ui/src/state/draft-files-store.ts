@@ -7,7 +7,8 @@ const EMPTY: DraftFile[] = [];
 
 interface DraftFilesStore {
   files: Record<string, DraftFile[]>;
-  add(key: string, files: readonly DraftFile[]): number;
+  /** `max`：这个输入框一条消息能带几个，缺省同附件；返回没放下的个数。 */
+  add(key: string, files: readonly DraftFile[], max?: number): number;
   remove(key: string, path: string): void;
   /** 只清掉本次发出的引用；发送期间新加的文件保留。 */
   sent(key: string, paths: readonly string[]): void;
@@ -16,12 +17,12 @@ interface DraftFilesStore {
 /** 本机引用按会话草稿存；只带路径，不改 Agent 的权限范围。 */
 export const useDraftFiles = create<DraftFilesStore>()((set, get) => ({
   files: {},
-  add(key, incoming) {
+  add(key, incoming, max = MAX_ATTACHMENTS_PER_MESSAGE) {
     const next = [...(get().files[key] ?? EMPTY)];
     let rejected = 0;
     for (const file of incoming) {
       if (!file.path || next.some(entry => entry.path === file.path)) continue;
-      if (next.length >= MAX_ATTACHMENTS_PER_MESSAGE) rejected++;
+      if (next.length >= max) rejected++;
       else next.push({ path: file.path, kind: file.kind });
     }
     set(state => ({ files: { ...state.files, [key]: next } }));

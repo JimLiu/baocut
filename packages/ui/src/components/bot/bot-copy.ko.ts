@@ -85,6 +85,10 @@ export const ko: BotMessages = {
     spend: (today: string, month: string) => `오늘 ${today} · 이번 달 ${month} 사용`,
     taskSpend: (amount: string) => `사용 ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `메시지 하나에 파일과 폴더를 ${max}개까지 넣을 수 있습니다. ${skipped}개는 추가되지 않았습니다. 파일이 많으면 파일이 든 폴더를 추가하세요.`,
+    webLimit: (max, mb) => `웹에서는 메시지 하나에 파일 ${max}개까지, 파일당 ${mb} MB까지 넣을 수 있습니다. 데스크톱 앱에서는 크기 제한 없이 컴퓨터의 파일을 바로 쓸 수 있습니다.`,
+  },
   away: {
     done: (n: number) => `${n}개 완료`,
     needsYou: (n: number) => `${n}개가 나를 기다림`,

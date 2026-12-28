@@ -43,7 +43,7 @@ import { BROWSER_PARAM_SCHEMAS } from './browser-schemas.ts';
 import { COMPOSITION_PARAM_SCHEMAS } from './code-bundle-schemas.ts';
 import { TOOL_CATALOGUE_PARAM_SCHEMAS } from './tool-catalogue-schemas.ts';
 import { DRIVER_ID_PATTERN, isBuiltinDriverId } from './domain.ts';
-import { ATTACHMENT_UPLOAD_MIME_TYPES, ATTACHMENT_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_MESSAGE, MAX_PROJECT_FILES_LIMIT, PLAYBACK_CODECS } from './limits.ts';
+import { ATTACHMENT_UPLOAD_MIME_TYPES, ATTACHMENT_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_MESSAGE, MAX_LOCAL_PATHS_PER_MESSAGE, MAX_PROJECT_FILES_LIMIT, PLAYBACK_CODECS } from './limits.ts';
 
 /**
  * 入站校验（Runtime 侧）。单独的子路径导出，界面打包不带上 zod。
@@ -573,6 +573,8 @@ const absolutePath = z
   .string()
   .max(4096)
   .regex(/^(?:\/|[A-Za-z]:[\\/]|\\\\[^\\/\0]+[\\/][^\\/\0]+(?:[\\/]|$))[^\0]*$/, { error: () => V.absolutePath().text });
+/** 随 Bot 消息选的本机文件与文件夹。 */
+const localPaths = z.array(absolutePath).max(MAX_LOCAL_PATHS_PER_MESSAGE);
 
 /** 给外部 Agent 装说明书的一处位置：`root` 为 null 是全局；否则是一个文件夹，绝对路径或 `~/` 开头（Runtime 展开、再校验）。 */
 const agentSkillTarget = z
@@ -1031,6 +1033,7 @@ export const methodParamSchemas = {
     suggestionChipId: id.optional(),
     replyToItemId: id.optional(),
     newBotAgents: botAgents.optional(),
+    localPaths: localPaths.optional(),
   }),
   'conversations.steer': z.object({
     conversationId: id,
@@ -1038,6 +1041,7 @@ export const methodParamSchemas = {
     commandId: id,
     attachments: attachmentIds.optional(),
     videoAnnotations: videoAnnotations.optional(),
+    localPaths: localPaths.optional(),
   }),
   'attachments.prepare': z.object({
     fileName: z.string().trim().min(1).max(255),

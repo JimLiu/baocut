@@ -598,7 +598,7 @@ export class BotTools implements ToolSet {
         if (item.status !== 'upNext') throw new ToolError('NOT_STARTABLE', `The task is ${stateName(item)}; only upNext tasks can start. Use thread_relay for running ones.`);
         if (!args.create) this.#newWork(caller, args.citedMessageIds);
         assertMax('brief', args.brief, BOT_LIMITS.brief);
-        const cited = bot.cite(caller.channel.conversationId, args.citedMessageIds);
+        const cited = await bot.cite(caller.channel.conversationId, args.citedMessageIds);
         const started = await bot.startItem(item.id, {
           attended: false,
           brief: args.brief,

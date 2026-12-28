@@ -131,6 +131,10 @@ export const pl: BotMessages = {
     spend: (today: string, month: string) => `Wydano dziś ${today} · w tym miesiącu ${month}`,
     taskSpend: (amount: string) => `Wydano: ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `Wiadomość może zawierać do ${max} plików i folderów; nie dodano: ${skipped}. Dodaj zamiast tego folder, w którym się znajdują.`,
+    webLimit: (max, mb) => `W przeglądarce wiadomość może zawierać do ${max} plików po ${mb} MB. Aplikacja na komputer może używać plików z Twojego komputera bezpośrednio, bez względu na ich rozmiar.`,
+  },
   away: {
     done: (n: number) => `gotowe: ${n}`,
     needsYou: (n: number) => `czeka na Ciebie: ${n}`,

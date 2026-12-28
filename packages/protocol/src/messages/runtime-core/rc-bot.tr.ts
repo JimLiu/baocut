@@ -41,6 +41,7 @@ export const tr: RcBotMessages = {
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} modelinde ${p.effort} akıl yürütme düzeyi yok. Başka birini seçin.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Yalnızca bu görevi başka bir ajana geçirebilir ya da sorunu giderip yeniden deneyebilirsiniz.`,
   agentSwitched: (p: { choice: string }) => `${p.choice} seçildi. Hazır olduğunuzda devam edin.`,
+  filesMissing: (p: { files: string; more: number }) => `Verdiğiniz dosyalardan bazıları eski yerinde değil: ${p.files}${p.more ? ` ve ${p.more} dosya daha` : ''}. Geri koyun ya da sürücüyü yeniden bağlayın, sonra devam edin. Bu göreve onların yerine ne kullanacağını da söyleyebilirsiniz.`,
   needsYouToRun: (p: { agent: string }) => `Bu adım için sizin orada olmanız gerekiyor: ${p.agent} adım adım onay isteyemiyor. Şimdi devam edilsin mi?`,
   approvalWaiting: (p: { summary: string }) => `Onayınızı bekliyor: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Yanıtınız: ${p.text}`,

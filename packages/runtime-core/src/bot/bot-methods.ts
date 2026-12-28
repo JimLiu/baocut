@@ -144,8 +144,8 @@ export function wrapBotSend(
     const bot = getBot();
     const conversation = harness.conversationOf(params.conversationId);
     if (!bot || !conversation || (conversation.role !== 'channel' && conversation.role !== 'thread')) {
-      if (params.via || params.suggestionChipId || params.replyToItemId || params.newBotAgents) {
-        const { via: _v, suggestionChipId: _s, replyToItemId: _r, newBotAgents: _n, ...rest } = params;
+      if (params.via || params.suggestionChipId || params.replyToItemId || params.newBotAgents || params.localPaths) {
+        const { via: _v, suggestionChipId: _s, replyToItemId: _r, newBotAgents: _n, localPaths: _l, ...rest } = params;
         return inner(rest, principal);
       }
       return inner(params, principal);
@@ -173,10 +173,16 @@ export function wrapBotSend(
   };
 }
 
-export function wrapBotSteer(getBot: () => BotService | null, inner: Handler<'conversations.steer'>): Handler<'conversations.steer'> {
+export function wrapBotSteer(
+  getBot: () => BotService | null,
+  harness: Pick<Harness, 'conversationOf'>,
+  inner: Handler<'conversations.steer'>,
+): Handler<'conversations.steer'> {
   return async (params, principal) => {
-    const result = await inner(params, principal);
     const bot = getBot();
+    const role = harness.conversationOf(params.conversationId)?.role;
+    const { localPaths, ...rest } = params;
+    const result = await inner(bot && (role === 'channel' || role === 'thread') && localPaths ? { ...rest, localPaths } : rest, principal);
     if (bot && result.status === 'steered') bot.staleSuggestions(params.conversationId);
     return result;
   };

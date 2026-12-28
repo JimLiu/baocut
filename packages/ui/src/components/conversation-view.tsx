@@ -164,6 +164,7 @@ export function ConversationView({
     skills: SkillSendRef[],
     videoNotes: VideoAnnotation[],
     skipProjectBrand: boolean,
+    localPaths: readonly string[],
   ) => {
     const context = await editor.capture();
     const id = newId('queue');
@@ -177,6 +178,7 @@ export function ConversationView({
         ...(videoNotes.length ? { videoAnnotations: videoNotes } : {}),
         ...(skipProjectBrand ? { skipProjectBrand } : {}),
         ...(reply ? { replyToItemId: reply.itemId } : {}),
+        ...(localPaths.length ? { localPaths: [...localPaths] } : {}),
         queuedAt: nowIso(),
       }),
     );
@@ -233,6 +235,7 @@ export function ConversationView({
       {aboveComposer}
       <Composer
         draftKey={conversationId}
+        role={meta.role}
         driverId={meta.driverId}
         model={meta.model}
         effort={meta.effort}
@@ -300,7 +303,7 @@ export function ConversationView({
             <QueuedMessages conversationId={conversationId} sending={sendingNow} onSendNow={(id) => void sendNow(id)} />
           </>
         }
-        onSend={async (input, attachments, skills, { skipProjectBrand, images }) => {
+        onSend={async (input, attachments, skills, { skipProjectBrand, images, localPaths }) => {
           // 视频标注（产品设计 §3.2.3）：只带标注、没写话时补一句；发出去（或排进队列）后从草稿里摘掉。
           const draftedVideos = noteVideoId ? (useDraftVideoAnnotations.getState().annotations[noteVideoId] ?? []) : [];
           // 视频标注的截图随这条消息作为附件交出（lite-editor §4.1）：每帧一张，先传上去，标注的 `shot.attachment` 指着它；
@@ -333,7 +336,7 @@ export function ConversationView({
           };
           // 前面还有排队的：排到最后，保持先后；会话空着就先发队首那一条。
           if (busy || useShell.getState().queues[conversationId]?.length) {
-            const queued = await enqueue(text, attachments, skills, videoNotes, skipProjectBrand);
+            const queued = await enqueue(text, attachments, skills, videoNotes, skipProjectBrand, localPaths);
             sentNotes();
             reply?.onSent();
             if (questionPending) void sendNow(queued);
@@ -352,7 +355,7 @@ export function ConversationView({
               undefined,
               skills,
               videoNotes,
-              { skipProjectBrand, ...(reply ? { replyToItemId: reply.itemId } : {}) },
+              { skipProjectBrand, localPaths, ...(reply ? { replyToItemId: reply.itemId } : {}) },
             );
             editor.reset();
             sentNotes();
@@ -361,7 +364,7 @@ export function ConversationView({
           } catch (error) {
             // 刚好有任务开跑（别的窗口、别的入口）：这句话排队，不丢。
             if (error instanceof RpcError && error.code === 'busy') {
-              await enqueue(text, attachments, skills, videoNotes, skipProjectBrand);
+              await enqueue(text, attachments, skills, videoNotes, skipProjectBrand, localPaths);
               sentNotes();
               reply?.onSent();
               return true;

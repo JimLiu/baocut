@@ -131,6 +131,10 @@ export const ru: BotMessages = {
     spend: (today: string, month: string) => `Потрачено сегодня ${today} · за месяц ${month}`,
     taskSpend: (amount: string) => `Потрачено: ${amount}`,
   },
+  files: {
+    tooMany: (max, skipped) => `В одном сообщении может быть до ${max} файлов и папок; не добавлено: ${skipped}. Лучше добавьте папку, в которой они лежат.`,
+    webLimit: (max, mb) => `В веб-версии в одном сообщении может быть до ${max} файлов по ${mb} МБ. Настольное приложение может использовать файлы с вашего компьютера напрямую, независимо от размера.`,
+  },
   away: {
     done: (n: number) => `готово: ${n}`,
     needsYou: (n: number) => `ждут вас: ${n}`,

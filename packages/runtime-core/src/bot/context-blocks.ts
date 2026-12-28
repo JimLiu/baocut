@@ -1,7 +1,9 @@
 // i18n-ignore-file: 交给智能体的上下文块（英文标签与字段名）
+import path from 'node:path';
 import { contextBlock, escapeContextTags } from '@baocut/harness';
 import {
   BOT_LIMITS,
+  type CitedFile,
   type CitedMessage,
   type Id,
   type ResourceRef,
@@ -9,6 +11,7 @@ import {
   type WorkItem,
   type WorkItemQuestion,
 } from '@baocut/protocol';
+import { mimeTypeOf } from '../media.ts';
 import { stateName } from './work-item-machine.ts';
 
 /*
@@ -56,14 +59,34 @@ function questionLines(question: WorkItemQuestion | null): string[] {
   ];
 }
 
-/** 用户原话或协调者的话（§8.2）：作者与 `via` 由 Runtime 填，智能体伪造不了。 */
+/**
+ * 用户给的一个文件（docs/design/bots §8.2）：位置、类型与大小都在属性里，路径与名称转义过，伪造不出别的段。
+ * 本机的文件留在原处，大小由任务自己看；文件夹写明是文件夹。
+ */
+export function attachmentLine(file: CitedFile): string {
+  if (file.kind === 'upload') {
+    const { fileName, mimeType, size } = file.attachment;
+    return `<baocut-attachment name="${attr(fileName)}" path="${attr(file.path)}" mime="${attr(mimeType)}" size="${size}"/>`;
+  }
+  const name = path.basename(file.path) || file.path;
+  const type = file.entry === 'folder' ? 'kind="folder"' : `mime="${attr(mimeTypeOf(name))}"`;
+  return `<baocut-attachment name="${attr(name)}" path="${attr(file.path)}" ${type}/>`;
+}
+
+/** 用户原话或协调者的话（§8.2）：作者与 `via` 由 Runtime 填，智能体伪造不了。带的文件一个一行，跟在原话后面。 */
 export function citedBlock(cited: CitedMessage): string {
   const via = cited.via ? ` via="${attr(cited.via)}"` : '';
-  return contextBlock(
+  const block = contextBlock(
     `<baocut-cited author="${cited.author}"${via} id="${attr(cited.messageId)}" at="${attr(cited.at)}"${cited.truncated ? ' truncated="true"' : ''}>`,
     lines(cited.text),
     '</baocut-cited>',
   );
+  return cited.files?.length ? [block, attachmentsBlock(cited.messageId, cited.files)].join('\n') : block;
+}
+
+/** 一条消息带的全部文件；`message` 是哪条消息的，接手的任务里合在一起列时没有。 */
+function attachmentsBlock(message: Id | null, files: readonly CitedFile[]): string {
+  return [`<baocut-attachments${message ? ` message="${attr(message)}"` : ''} count="${files.length}">`, ...files.map(attachmentLine), '</baocut-attachments>'].join('\n');
 }
 
 /** 协调者写的早先结论（§13.4）：和 Runtime 现取的事实分开。 */
@@ -216,9 +239,9 @@ export function handoffBlock(input: { memory: string; items: WorkItem[]; transcr
 }
 
 /** 任务接到另一个 Agent 上：跟在重写的简报后面，说明做到哪里。 */
-export function threadHandoffBlock(input: { item: WorkItem; transcript: string[]; todo: string[] }): string {
+export function threadHandoffBlock(input: { item: WorkItem; transcript: string[]; todo: string[]; files?: readonly CitedFile[] }): string {
   const { item } = input;
-  return contextBlock(
+  const block = contextBlock(
     `<baocut-thread-handoff task="${attr(item.id)}">`,
     [
       'You are continuing this task from an earlier session. Do not start over or introduce yourself again: read your working notes first, check which files and videos already exist, then carry on from there.',
@@ -233,6 +256,8 @@ export function threadHandoffBlock(input: { item: WorkItem; transcript: string[]
     ],
     '</baocut-thread-handoff>',
   );
+  // 开工之后又给的文件：简报里没有，正文里也只有话。
+  return input.files?.length ? [block, attachmentsBlock(null, input.files)].join('\n') : block;
 }
 
 /** 用户给这个 bot 写的长期说明（docs/design/bots §5.2）：只在会话指令里有效，共用指令里写明照它做。 */
