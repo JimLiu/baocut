@@ -4,7 +4,7 @@
  * 读法参考了 paseo 的 packages/server/src/server/agent/providers/claude/agent.ts（`collectRecentClaudeSessions`、
  * `parseClaudeSessionDescriptor`、`isSyntheticUserEntry`、`extractClaudeUserText`），Apache-2.0，
  * Copyright (c) 2025-present Mohamed Boudra；modified：改成按行流式读出 BaoCut 的 `NativeSession` / `NativeSessionHistory`，
- * 标题取第一句话，工具调用只留标题。
+ * 标题取第一句话，工具调用只留标题。会话 id 以文件名为准、后台任务的通知不算用户的话（paseo 1a9383fd3、5b08328b3）。
  */
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -15,6 +15,9 @@ import { DriversCommon } from '@baocut/protocol/messages/agent-drivers';
 
 /** 列表时最多读几个记录文件的开头：按修改时间取最新的，再按需要的条数截。 */
 const SCAN_LIMIT = 400;
+
+/** 记录的文件名就是会话 id。 */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Entry = Record<string, unknown>;
 
@@ -77,6 +80,8 @@ const NOISE =
 /** 用户这一条里的话；工具结果、元信息、合成的消息与噪声为 null。斜杠命令写成 `/命令 参数`。 */
 export function userText(entry: Entry): string | null {
   if (entry.type !== 'user' || entry.isSidechain || entry.isMeta === true || entry.isSynthetic === true || entry.toolUseResult) return null;
+  // 后台任务做完时 CLI 自己写进来的通知，不是用户说的。
+  if (isRecord(entry.origin) && entry.origin.kind === 'task-notification') return null;
   const message = isRecord(entry.message) ? entry.message : null;
   if (!message) return null;
   const parts: string[] = [];
@@ -115,7 +120,9 @@ const timestampOf = (entry: Entry): string | null => (typeof entry.timestamp ===
 export async function listClaudeSessions(configDir: string, limit: number): Promise<NativeSession[]> {
   const sessions: NativeSession[] = [];
   for (const { file, mtime } of await recentFiles(configDir, Math.min(SCAN_LIMIT, limit * 2))) {
-    let sessionId: string | null = null;
+    // 以文件名为准：分叉、续跑出来的记录开头几条可能还带着原来那个会话的 id，按它恢复会接到另一条会话上。
+    const named = path.basename(file, '.jsonl');
+    let sessionId: string | null = SESSION_ID.test(named) ? named : null;
     let cwd: string | null = null;
     let title = '';
     let turns = 0;

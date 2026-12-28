@@ -171,6 +171,38 @@ describe('ClaudeSubagents', () => {
     expect(s.events.some((e) => e.type === 'item.completed' && e.item.kind === 'tool-call' && e.item.id === 'b_bash' && e.item.status === 'interrupted')).toBe(false);
   });
 
+  it('用 SubagentHandback 交回结论的：交回就是收尾，结论取交回的话；交回没成功时接着等', async () => {
+    for (const failed of [false, true]) {
+      const s = setup();
+      s.turn(assistant('m', [{ type: 'tool_use', id: 'b', name: 'Agent', input: { description: 'Shoot G1', prompt: 'p', run_in_background: true } }]));
+      s.subagents.system(task('task_started', { task_id: 'agent_1', tool_use_id: 'b', description: 'Shoot G1', task_type: 'local_agent', is_backgrounded: true, prompt: 'Shoot' }));
+      const handback = (id: string, message: string) => ({
+        type: 'assistant' as const,
+        message: { id: `m_${id}`, stop_reason: 'tool_use', content: [{ type: 'tool_use', id, name: 'SubagentHandback', input: { message } }] },
+      });
+      const answered = (id: string, is_error: boolean) => ({
+        type: 'user' as const,
+        message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'x', is_error }] },
+      });
+      s.transcripts.set('agent_1', [
+        { type: 'user', message: { role: 'user', content: 'Shoot' } },
+        { type: 'assistant', message: { id: 'a1', stop_reason: 'tool_use', content: [{ type: 'text', text: 'Rendering' }] } },
+        handback('h1', 'G1 is ready.'),
+        answered('h1', failed),
+      ]);
+      s.turn(toolResult('b', 'Async agent launched', { isAsync: true, status: 'async_launched', agentId: 'agent_1' }));
+      s.subagents.system(task('task_notification', { task_id: 'agent_1', tool_use_id: 'b', status: 'completed', summary: 'Shoot G1', output_file: '' }));
+      await flush();
+      if (failed) {
+        expect(s.patches().some((p) => p.state === 'completed')).toBe(false);
+        s.transcripts.get('agent_1')!.push(handback('h2', 'G1 is ready.'), answered('h2', false));
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      expect(s.patches().at(-1)).toMatchObject({ state: 'completed', result: 'G1 is ready.' });
+      expect(s.events.some((e) => e.type === 'item.started' && e.item.kind === 'tool-call' && e.item.id.startsWith('h'))).toBe(false);
+    }
+  });
+
   // 消息形状按 CLI 2.1.337 实测（issue 166）：续跑同一个 task_id、新的 run_id，task_* 带这次 SendMessage 的 tool_use_id，记录接着写在同一个文件里。
   it('SendMessage 续跑停下的子智能体：那一步记成后台子智能体，只画这一次运行；原来那一步不动', async () => {
     const s = setup();

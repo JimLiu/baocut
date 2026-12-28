@@ -15,9 +15,11 @@
   /* Placeholders (template-spec §5.5): the draft string marks them as `{{label}}`; the field shows them as S2
      placeholder tokens (click selects, typing replaces, Tab / Shift+Tab move between tokens). Conversion lives in
      BC_PROMPT_SLOTS so parent strings round-trip exactly and never force a rebuild loop.
-     `selectSlot`: bump it to focus the field and select the next placeholder after the caret (wrapping). */
+     `selectSlot`: bump it to focus the field and select the next placeholder after the caret (wrapping).
+     `recall`: called for keys typed in the text with {key, modified, text, caret}; a returned string replaces the text
+     (product-design §3.2.3「找回发过的消息」). The field keeps arrow keys to itself, so they are caught before it. */
   function PromptField({inputRef, inputProps = {}, toolbar, attachments, onSubmit, onStop,
-    busy = false, canSubmit = true, hasAttachments = false, renderCompletions, selectSlot = 0, ...rest}) {
+    busy = false, canSubmit = true, hasAttachments = false, renderCompletions, selectSlot = 0, recall, ...rest}) {
     const A = S.AI;
     const P = window.BC_PROMPT_SLOTS;
     const textValue = text => {
@@ -51,7 +53,21 @@
     const disabled = !!inputProps.disabled;
     const submit = () => { if (!disabled && !busy && canSubmit) onSubmit?.(); };
     const paste = e => { inputProps.onPaste?.(e); if (e.defaultPrevented) e.stopPropagation(); };
-    return <div {...rest} className={cx('bc-ai-prompt', rest.className)} onPasteCapture={paste}>
+    const recallKey = e => {
+      if (e.nativeEvent.isComposing || e.target.getAttribute('role') !== 'textbox' || e.target.getAttribute('aria-expanded') === 'true') return;
+      const {start, end} = state.value.selectedRange;
+      const texts = state.value.segments.map(s => s.text);
+      const here = texts[start.index] || '';
+      const caret = start.index !== end.index || start.offset !== end.offset ? null : {
+        before: texts.slice(0, start.index).join('') + here.slice(0, start.offset),
+        after: here.slice(start.offset) + texts.slice(start.index + 1).join(''),
+      };
+      const text = recall({key: e.key, modified: e.shiftKey || e.altKey || e.metaKey || e.ctrlKey, text: state.text, caret});
+      if (text == null) return;
+      e.preventDefault(); e.stopPropagation();
+      inputProps.onChange?.({target: {value: text}});
+    };
+    return <div {...rest} className={cx('bc-ai-prompt', rest.className)} onPasteCapture={paste} onKeyDownCapture={recall ? recallKey : undefined}>
       <A.PromptField ref={inputRef || nativeRef} value={state.value} onChange={change}
         onSubmit={submit} isGenerating={busy} onStop={onStop} size="S" variant="subtle" aiDisclaimer={<></>}>
         {attachments}

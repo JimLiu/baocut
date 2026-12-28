@@ -6,6 +6,7 @@
 import { refOf, type DriverEffort, type DriverModel, type ModelTier } from '@baocut/protocol';
 import type { EffortLevel, ModelInfo } from '@anthropic-ai/claude-agent-sdk';
 import { DriversClaude } from '@baocut/protocol/messages/agent-drivers';
+import { compareVersions } from '../login-shell.ts';
 
 /**
  * Claude 的模型表：来自 SDK 的 `supportedModels()`（不花钱、不要求登录），拿不到时用内置的精简表。
@@ -80,8 +81,8 @@ function splitDescription(m: ModelInfo): { label: string; description: string | 
 }
 
 /**
- * 拿不到 `supportedModels()` 时的精简表：只列别名，别名总指向当前版本，不会过时。
- * 强度按常见的四档给；不知道哪个是默认，都不标。
+ * 拿不到 `supportedModels()` 时的精简表：只列别名，别名总指向当前版本，不会过时。哪些行、哪些强度要看 CLI 的版本，
+ * 见 `fallbackClaudeModels`。强度按各版本都认的四档给（Opus 4.6 没有 `xhigh`）；不知道哪个是默认，都不标。
  * 别名核对：https://code.claude.com/docs/en/model-config（2026-10-16）；各账号可用性仍以动态目录为准。
  */
 export const FALLBACK_CLAUDE_MODELS: ClaudeModelEntry[] = [
@@ -90,6 +91,17 @@ export const FALLBACK_CLAUDE_MODELS: ClaudeModelEntry[] = [
   { id: 'sonnet', label: 'Sonnet', description: null, tier: 'balanced', isDefault: false, efforts: efforts(['low', 'medium', 'high', 'max']), defaultEffort: null, resolvedModel: null },
   { id: 'haiku', label: 'Haiku', description: null, tier: 'fast', isDefault: false, efforts: [], defaultEffort: null, resolvedModel: null },
 ];
+
+/**
+ * 这一版 CLI 能用的精简表：不给旧 CLI 它不认识的选项。Fable 的别名要 2.1.257；`haiku` 在 2.1.293 起是 Haiku 5.5，
+ * 才分强度（之前是 Haiku 4.5，不分；版本取自 paseo 的 claude/model-manifest.ts，2.1.354 的模型表里它有强度）。
+ */
+export function fallbackClaudeModels(version: string): ClaudeModelEntry[] {
+  const since = (min: string) => compareVersions(version, min) >= 0;
+  return FALLBACK_CLAUDE_MODELS.filter((m) => m.id !== 'fable' || since('2.1.257')).map((m) =>
+    m.id === 'haiku' && since('2.1.293') ? { ...m, efforts: efforts(['low', 'medium', 'high', 'max']) } : m,
+  );
+}
 
 const ENV_KEY_TIER: Record<string, ModelTier | null> = {
   ANTHROPIC_MODEL: null,

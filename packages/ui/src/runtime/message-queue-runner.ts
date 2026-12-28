@@ -27,7 +27,7 @@ function transport(runtime: RuntimeSession, conversationId: Id): QueueTransport 
         ? Promise.resolve(
             useDirectory.getState().conversations.find((c) => c.id === conversationId)?.activeTaskId ? 'unsupported' : 'no-active-turn',
           )
-        : runtime.steer(conversationId, m.text, ids(m), m.videoAnnotations),
+        : runtime.steer(conversationId, m.text, ids(m), m.videoAnnotations, m.id),
     send: async (m) => {
       await runtime.send(
         conversationId,
@@ -37,7 +37,11 @@ function transport(runtime: RuntimeSession, conversationId: Id): QueueTransport 
         undefined,
         m.skills,
         m.videoAnnotations,
-        { ...(m.skipProjectBrand ? { skipProjectBrand: true } : {}), ...(m.replyToItemId ? { replyToItemId: m.replyToItemId } : {}) },
+        {
+          commandId: m.id,
+          ...(m.skipProjectBrand ? { skipProjectBrand: true } : {}),
+          ...(m.replyToItemId ? { replyToItemId: m.replyToItemId } : {}),
+        },
       );
     },
   };

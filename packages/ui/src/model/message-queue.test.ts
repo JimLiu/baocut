@@ -43,6 +43,12 @@ describe('排队的增删改', () => {
     expect(editQueuedMessage(queue, 'c', '').map((m) => m.id)).toEqual(['a', 'b']);
   });
 
+  it('改了字就换 id（原来那条可能已经发出去了）；没改字时 id 不变', () => {
+    const [edited] = editQueuedMessage([msg('a', '原文')], 'a', '改过');
+    expect(edited!.id).not.toBe('a');
+    expect(editQueuedMessage([msg('a', '原文')], 'a', ' 原文 ')[0]!.id).toBe('a');
+  });
+
   it('读回持久化的条目时认形状', () => {
     expect(isQueuedMessage(msg('a'))).toBe(true);
     expect(isQueuedMessage({ id: 'a', text: 'x' })).toBe(false);

@@ -216,6 +216,17 @@ test('按状态分组：要你处理的按急迫度分段，空段不出，其�
   assert.deepEqual([calm.byStatus.groups, calm.byStatus.rest.map((s) => s.id)], [[], ['y', 'x']]);
 });
 
+test('后台命令在跑：没有别的状态时才显示，排在最后，不进通知', () => {
+  const bg = [{id: 'b1', kind: 'shell', command: 'npm run dev', canStop: true}];
+  assert.equal(P.sessionStatus(S('x', {backgroundWork: bg})), 'background');
+  assert.equal(P.sessionStatus(S('x', {backgroundWork: bg, unread: true})), 'unread');
+  assert.equal(P.sessionStatus(S('x', {backgroundWork: bg, status: 'running'})), 'running');
+  assert.equal(P.sessionStatus(S('x', {backgroundWork: null})), null);
+  const view = P.sidebarView(P.tree({dirs, movies, sessions: [...sessions, S('g', {ago: 1, backgroundWork: bg})]}));
+  assert.deepEqual(view.byStatus.groups.at(-1).sessions.map((s) => s.id), ['g']);
+  assert.deepEqual(P.attention([S('g', {backgroundWork: bg})]), []);
+});
+
 test('archived sessions leave sidebar, notifications and automatic movie session selection; undo restores them', () => {
   const archived = sessions.map((s) => ({...s, archived: true}));
   const t = P.tree({dirs, movies, sessions: archived});

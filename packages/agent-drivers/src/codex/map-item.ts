@@ -2,8 +2,14 @@ import { browserToolCallInfo, type ToolCallStatus } from '@baocut/protocol';
 import type { AgentItem } from '@baocut/harness';
 import type { CodexThreadItem } from './codex-protocol.ts';
 
-/** Codex 的 ThreadItem → 驱动无关的 AgentItem。纯函数。 */
-export function mapCodexItem(raw: CodexThreadItem): AgentItem {
+/**
+ * Codex 的 ThreadItem → 驱动无关的 AgentItem。纯函数。`inFlight`：来自 `item/started`，给自己不带状态的条目（搜索、等待）用。
+ *
+ * 搜索结果与等待这两种条目的取法移植自 paseo（Apache-2.0，Copyright (c) 2025-present Mohamed Boudra），modified：
+ * packages/server/src/server/agent/providers/codex/tool-call-mapper.ts 的 webSearch 结果（paseo a0adafb32；BaoCut 写成步骤的输出文字），
+ * packages/server/src/server/agent/providers/codex/sleep-item.ts（paseo 5fb336ec3）。
+ */
+export function mapCodexItem(raw: CodexThreadItem, inFlight = false): AgentItem {
   const item = raw as CodexThreadItem & Record<string, unknown>;
   switch (item.type) {
     case 'agentMessage':
@@ -86,11 +92,23 @@ export function mapCodexItem(raw: CodexThreadItem): AgentItem {
         tool: 'web-search',
         title: String(item.query ?? ''),
         detail: null,
-        output: null,
-        status: 'completed',
+        output: searchResults(item.results),
+        status: inFlight ? 'running' : 'completed',
         exitCode: null,
         durationMs: null,
         ...(item.query ? { info: { type: 'search', pattern: String(item.query) } } : {}),
+      };
+    case 'sleep':
+      return {
+        kind: 'tool-call',
+        id: item.id,
+        tool: 'other',
+        title: ['sleep', sleepDuration(item.durationMs)].filter(Boolean).join(' '),
+        detail: null,
+        output: null,
+        status: inFlight ? 'running' : 'completed',
+        exitCode: null,
+        durationMs: null,
       };
     case 'imageGeneration':
       return { kind: 'generated-image', id: item.id, status: mapStatus(item.status as string), path: (item.savedPath as string | null | undefined) ?? null };
@@ -114,6 +132,31 @@ export function unwrapShell(command: string): string {
   }
   if (/^"[\s\S]*"$/.test(body)) return body.slice(1, -1).replace(/\\(["\\$`])/g, '$1');
   return body;
+}
+
+/** 搜索结果写成输出：每条是标题与网址各一行，去重；没有标题的只写网址，不是网页地址的不要。 */
+function searchResults(results: unknown): string | null {
+  if (!Array.isArray(results)) return null;
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const result of results as Array<{ url?: unknown; title?: unknown } | null>) {
+    const url = typeof result?.url === 'string' ? result.url.trim() : '';
+    if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    seen.add(url);
+    const title = typeof result?.title === 'string' ? result.title.replace(/\s+/g, ' ').trim() : '';
+    lines.push(title && title !== url ? `${title}\n${url}` : url);
+  }
+  return lines.length ? lines.join('\n\n') : null;
+}
+
+/** 等多久，写法同 shell 的 `sleep`：`45s`、`5m 3s`、`2h 10m`。没给时为空。 */
+function sleepDuration(durationMs: unknown): string {
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs <= 0) return '';
+  if (durationMs < 1000) return '<1s';
+  const total = Math.floor(durationMs / 1000);
+  const [h, m, s] = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60];
+  const parts = h ? [[h, 'h'], [m, 'm']] : [[m, 'm'], [s, 's']];
+  return parts.filter(([n]) => n).map(([n, unit]) => `${n}${unit}`).join(' ');
 }
 
 function mapStatus(status: string): ToolCallStatus {

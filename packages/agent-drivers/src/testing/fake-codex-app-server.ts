@@ -62,6 +62,7 @@ const threadId = 'thr_fake';
 let threadCwd = process.cwd();
 let nextServerId = 1000;
 let turnCount = 0;
+let terminals = scenario.terminals;
 const serverRequests = new Map<number | string, (message: Message) => void>();
 let turn: { id: string; done: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
 
@@ -160,6 +161,20 @@ function handleRequest(message: Message): void {
       send({ id, result: {} });
       if (turn && !turn.done) complete('interrupted');
       return;
+    case 'thread/backgroundTerminals/list': {
+      if (!terminals) return unknownVariant(message);
+      const start = typeof params.cursor === 'string' ? Number(params.cursor) : 0;
+      const data = terminals.slice(start, start + 1).map((t) => ({ cwd: threadCwd, osPid: null, cpuPercent: null, rssKb: null, ...t }));
+      send({ id, result: { data, nextCursor: start + 1 < terminals.length ? String(start + 1) : null } });
+      return;
+    }
+    case 'thread/backgroundTerminals/terminate': {
+      if (!terminals) return unknownVariant(message);
+      const found = terminals.some((t) => t.processId === params.processId);
+      if (!scenario.stuck?.includes(String(params.processId))) terminals = terminals.filter((t) => t.processId !== params.processId);
+      send({ id, result: { terminated: found } });
+      return;
+    }
     case 'config/read':
       if (scenario.configDeveloperInstructions === undefined) break;
       send({ id, result: { config: { developer_instructions: scenario.configDeveloperInstructions }, origins: {}, layers: null } });
@@ -169,6 +184,10 @@ function handleRequest(message: Message): void {
       return;
   }
   send({ id, error: { code: -32601, message: `假 codex 不支持 ${message.method}` } });
+}
+
+function unknownVariant(message: Message): void {
+  send({ id: message.id!, error: { code: -32600, message: `Invalid request: unknown variant \`${message.method}\`` } });
 }
 
 async function runTurn(turnId: string): Promise<void> {

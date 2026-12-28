@@ -290,6 +290,12 @@ interface LiveSession {
   executable: string | null;
 }
 
+/** 正在建的原生会话。`abandoned` 之后建成了也不登记，直接关掉（`AgentManager.discard`）。 */
+interface StartingSession {
+  promise: Promise<AgentSession>;
+  abandoned: boolean;
+}
+
 export interface EnsureSessionOptions {
   conversationId: Id;
   driverId: DriverId;
@@ -308,8 +314,9 @@ export class AgentManager {
   readonly #onEvent: (conversationId: Id, session: AgentSession, event: AgentEvent) => void;
   readonly #log: Logger;
   readonly #tools: AgentToolAccess | null;
+  readonly #onClosed: (conversationId: Id) => void;
   readonly #live = new Map<Id, LiveSession>();
-  readonly #starting = new Map<Id, Promise<AgentSession>>();
+  readonly #starting = new Map<Id, StartingSession>();
   #generation = 0;
 
   constructor(
@@ -317,11 +324,13 @@ export class AgentManager {
     onEvent: (conversationId: Id, session: AgentSession, event: AgentEvent) => void,
     log: Logger,
     tools: AgentToolAccess | null = null,
+    onClosed: (conversationId: Id) => void = () => {},
   ) {
     this.#drivers = drivers;
     this.#onEvent = onEvent;
     this.#log = log.child('agents');
     this.#tools = tools;
+    this.#onClosed = onClosed;
   }
 
   get(conversationId: Id): AgentSession | null {
@@ -330,15 +339,20 @@ export class AgentManager {
 
   async ensure(options: EnsureSessionOptions): Promise<AgentSession> {
     const pending = this.#starting.get(options.conversationId);
-    if (pending) return pending;
+    if (pending) return pending.promise;
     const executable = this.#drivers.executable(options.driverId);
     const live = this.#live.get(options.conversationId);
     if (live && live.driverId === options.driverId && live.generation === this.#generation && live.executable === executable) return live.session;
 
+    const starting: StartingSession = { promise: undefined as never, abandoned: false };
+    const assertWanted = () => {
+      if (starting.abandoned) throw new Error('Native session start was abandoned');
+    };
     const start = (async () => {
       let resume = options.resume;
       const generation = this.#generation;
       const instructions = await this.#instructions(options.conversationId);
+      assertWanted();
       // 取指导的途中原生会话可能已经收起（进程退出），按那之后的情况走。
       const current = this.#live.get(options.conversationId);
       if (current && current.driverId === options.driverId) {
@@ -349,7 +363,9 @@ export class AgentManager {
           current.generation = generation;
           return current.session;
         }
-        if (!(await this.canRelease(options.conversationId))) return current.session;
+        const releasable = await this.canRelease(options.conversationId);
+        assertWanted();
+        if (!releasable) return current.session;
         resume = current.session.describePersistence() ?? resume;
         this.#log.info(sameExecutable ? 'Agent instructions changed; reopening native session' : 'Agent executable changed; reopening native session', {
           conversationId: options.conversationId,
@@ -360,6 +376,7 @@ export class AgentManager {
         resume = null;
         await this.release(options.conversationId);
       }
+      assertWanted();
       if (resume && resume.driverId !== options.driverId) resume = null;
       const driver = this.#drivers.get(options.driverId);
       // 工具授权跟着原生会话走：会话关闭（空闲、进程退出）时收回。
@@ -378,16 +395,24 @@ export class AgentManager {
         grant?.revoke();
         throw error;
       }
+      if (starting.abandoned) {
+        grant?.revoke();
+        await session.close().catch((error: unknown) => {
+          this.#log.warn('Failed to close an abandoned native session', { conversationId: options.conversationId, error: String(error) });
+        });
+        assertWanted();
+      }
       const unsubscribe = session.subscribe((event) => this.#onEvent(options.conversationId, session, event));
       this.#live.set(options.conversationId, { session, driverId: options.driverId, grant, unsubscribe, instructions, generation, executable });
       this.#log.info('Native session ready', { conversationId: options.conversationId, driverId: options.driverId });
       return session;
     })();
-    this.#starting.set(options.conversationId, start);
+    starting.promise = start;
+    this.#starting.set(options.conversationId, starting);
     try {
       return await start;
     } finally {
-      this.#starting.delete(options.conversationId);
+      if (this.#starting.get(options.conversationId) === starting) this.#starting.delete(options.conversationId);
     }
   }
 
@@ -418,9 +443,18 @@ export class AgentManager {
   forget(conversationId: Id, session: AgentSession): void {
     const live = this.#live.get(conversationId);
     if (live?.session !== session) return;
+    this.#drop(conversationId, live);
+  }
+
+  /**
+   * 摘掉一个原生会话的记录：不再听它的事件，收回工具授权，告诉 Harness 它没了（`onClosed`：跑在里面的后台子智能体与后台命令随之结束）。
+   * 关闭时先退订，Driver 之后报的收尾事件到不了 Harness，所以清理只靠这一处。
+   */
+  #drop(conversationId: Id, live: LiveSession): void {
+    this.#live.delete(conversationId);
     live.unsubscribe();
     live.grant?.revoke();
-    this.#live.delete(conversationId);
+    this.#onClosed(conversationId);
   }
 
   /** 空闲回收前问原生会话能不能放（`AgentSession.canRelease`）。没有原生会话、Driver 不实现或问出错时可以放。 */
@@ -436,16 +470,27 @@ export class AgentManager {
   async release(conversationId: Id): Promise<void> {
     const live = this.#live.get(conversationId);
     if (!live) return;
-    this.#live.delete(conversationId);
-    live.unsubscribe();
-    live.grant?.revoke();
+    this.#drop(conversationId, live);
     await live.session.close().catch((error) => {
       this.#log.warn('Failed to close native session', { conversationId, error: String(error) });
     });
   }
 
+  /**
+   * 放掉这条会话的原生会话，正在建的也不等了：等它的 `ensure` 以失败结束，建成了就关掉、不登记，下一次 `ensure` 另建一个。
+   * 停止超时用（建会话的请求可能永远没有应答）。
+   */
+  async discard(conversationId: Id): Promise<void> {
+    const starting = this.#starting.get(conversationId);
+    if (starting) {
+      starting.abandoned = true;
+      this.#starting.delete(conversationId);
+    }
+    await this.release(conversationId);
+  }
+
   async releaseAll(): Promise<void> {
-    await Promise.allSettled([...this.#starting.values()]);
+    await Promise.allSettled([...this.#starting.values()].map((starting) => starting.promise));
     await Promise.all([...this.#live.keys()].map((id) => this.release(id)));
   }
 }

@@ -8,6 +8,7 @@ import {
   ProviderFailure,
   audioCppServerBackend,
   buildAsrResult,
+  fullWidthPunctuation,
   guessTranscriptLanguage,
   noAudioResult,
   parseAudioCppVersion,
@@ -42,8 +43,9 @@ import { PipelineStepError } from './pipelines/pipeline.ts';
  *    `no-audio-track`，解不了是 `input-unreadable`；
  * 2. 引擎按 35 秒切块识别，全文写进 `--text-out`，词时间写进 `--words-out`；`--backend` 总是给（引擎对这一族的缺省是 CPU，
  *    按构建的 `--version` 选 GPU 后端，与合成服务相同）；断言了语言时交给 `--language`，否则由模型自动识别；
- * 3. 词与正文合并（`reconcileWords`）：引擎的词是 `provider`，正文里没有词的字按字符长度插值、标 `estimated`；按停顿、句末与
- *    段长分段（与在线 Provider 同一套规则，`buildAsrResult`）；没有说出话时（全文为空）是 `no-speech`。
+ * 3. 中文（断言的，或按文字猜出的）正文里的半角标点先换成全角（`fullWidthPunctuation`）；词与正文合并（`reconcileWords`）：
+ *    引擎的词是 `provider`，正文里没有词的字按字符长度插值、标 `estimated`；按停顿、句末与段长分段（与在线 Provider 同一套
+ *    规则，`buildAsrResult`）；没有说出话时（全文为空）是 `no-speech`。
  *
  * 引擎不报告识别出的语言：没有断言时按文字猜（`guessTranscriptLanguage`，只认文字本身分得清的几种），猜不出是 `unknown`。
  * 引擎不报告进度，识别中只有开始与结束；没有检查点，取消结束进程。不收识别提示（提交时就记 `hint-ignored`），不区分说话人
@@ -273,7 +275,7 @@ export class LocalAudioCppTranscriber implements TranscribeProvider {
       if (exit.cancelled) return { outcome: 'cancelled', workerVersion };
       if (exit.code !== 0) throw audioCppExitFailure(exit);
       // 没说出话时引擎不写词文件，全文为空。
-      const text = (await readOptional(textFile))?.trim() ?? '';
+      const engineText = (await readOptional(textFile))?.trim() ?? '';
       const rawWords = await readOptional(wordsFile);
       let engineWords: AudioCppWord[] = [];
       if (rawWords !== null) {
@@ -291,8 +293,9 @@ export class LocalAudioCppTranscriber implements TranscribeProvider {
       // 3. 合成结果
       sink.progress({ phase: 'transcribing', done: round(decodedSec), total: round(decodedSec), unit: 'seconds' });
       sink.phase('finalizing');
-      const tag = language.mode === 'assert' ? language.tag : guessTranscriptLanguage(text, COHERE_TRANSCRIBE_LANGUAGES);
+      const tag = language.mode === 'assert' ? language.tag : guessTranscriptLanguage(engineText, COHERE_TRANSCRIBE_LANGUAGES);
       if (language.mode !== 'assert' && tag) sink.language(tag, null);
+      const text = tag && primaryLanguage(tag) === 'zh' ? fullWidthPunctuation(engineText) : engineText;
       const words = reconcileWords(text, engineWords, tag, decodedSec);
       const chunks = text ? [{ startSec: 0, endSec: decodedSec, transcript: { text, words, language: language.mode === 'assert' ? null : tag } }] : [];
       const result = buildAsrResult({ chunks, context, decodedSec, warnings });

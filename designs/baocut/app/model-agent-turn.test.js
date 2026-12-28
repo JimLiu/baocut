@@ -121,6 +121,15 @@ test('turns：按用户消息切回合，正文用空行连接、不含工具', 
   assert.deepEqual(marked.map((x) => [x.start, x.end, !!x.user]), [[0, 0, false], [1, 2, true], [3, 3, false], [4, 4, true]]);
 });
 
+test('showFooter：在跑的总出；结束了的要有用户消息，没留下话的也出；还没起回合的不出', () => {
+  const user = {role: 'user', text: '做', startedAt: 1, endedAt: 2};
+  assert.equal(T.showFooter({user, replied: false}, false), true);
+  assert.equal(T.showFooter({user: {role: 'user', text: '做'}, replied: true}, false), true);
+  assert.equal(T.showFooter({user: {role: 'user', text: '做'}, replied: false}, false), false);
+  assert.equal(T.showFooter({user: null, replied: true}, false), false);
+  assert.equal(T.showFooter({user: null, replied: false}, true), true);
+});
+
 test('formatElapsed / clockLabel / footerLabel', () => {
   assert.equal(T.formatElapsed(42000), '0:42');
   assert.equal(T.formatElapsed(63000), '1:03');

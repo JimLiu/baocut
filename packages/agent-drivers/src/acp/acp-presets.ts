@@ -2,10 +2,11 @@
  * 部分机制移植自 paseo（Apache-2.0，Copyright (c) 2025-present Mohamed Boudra），modified：
  * packages/server/src/server/agent/providers/generic-acp-agent.ts、cursor-acp-agent.ts、kimi-acp-agent.ts 的启动命令
  * （`cursor-agent acp`、`kimi acp`）与 provider 目录里的 `grok agent stdio`、探测时的 `NO_BROWSER`；copilot-acp-agent.ts 的
- * `copilot --acp`、URL 形式的模式 id 与经 `allow_all` 配置项实现的「全部放行」。
+ * `copilot --acp`、URL 形式的模式 id、经 `allow_all` 配置项实现的「全部放行」与第一轮前明确设一次模型；
+ * plugins/antigravity-provider/server/{turn-error,tool-calls}.ts 里 agy 的回合错误与 `update_steps` 待办。
  * 改成 BaoCut 的预设表：名称、订阅、安装方式照原型 designs/baocut/app/data.js 的 MORE_HARNESSES。
  */
-import type { DriverId, DriverInstallOption, Localized, ModelTier } from '@baocut/protocol';
+import type { DriverId, DriverInstallOption, Localized, ModelTier, TodoItem } from '@baocut/protocol';
 import { DriversAcp } from '@baocut/protocol/messages/agent-drivers';
 import { officialScript } from '../driver-text.ts';
 import type { ToolSnapshot } from './acp-items.ts';
@@ -78,6 +79,16 @@ export interface AcpPreset {
    */
   turnEndError?: (reply: string) => string | null;
   /**
+   * 智能体用一个工具报它的待办清单（agy 的 `update_steps`）：认得的调用不显示成步骤，完成时换成待办。
+   * `items` 读不出步骤时返回 null，那次调用照常显示。
+   */
+  todoTool?: { matches: (tool: ToolSnapshot) => boolean; items: (tool: ToolSnapshot) => TodoItem[] | null };
+  /**
+   * 第一次提问之前一定要设一次模型，即使智能体报的当前模型就是它：Copilot 没有明确设过时，第一轮可能自己换成别的模型
+   * （paseo 29981bac5）。
+   */
+  selectModelExplicitly?: boolean;
+  /**
    * 访问模式 → ACP 会话模式（`session/set_mode`）的候选，按顺序取智能体有的第一个；都没有就不设并提示一次。
    * 只放不比 BaoCut 的模式更宽的原生模式（架构设计 §3.12：两边取更严的）。
    */
@@ -120,15 +131,39 @@ export const ACP_MODES: AcpPreset['modes'] = {
 
 const LOCAL_BIN = (command: string) => [`~/.local/bin/${command}`, `/opt/homebrew/bin/${command}`, `/usr/local/bin/${command}`];
 
-// agy 把内部的执行器错误写成 "\n⚠ <message>\n" 格式的回复，回合照样以 end_turn 结束（Paseo 在 agy 1.5.17–1.5.19 上见到）。
-// 带前导换行的可以跟在一段回复后面；不带的只在它就是整段回复时才算，引用这句话的回复不受影响。
-const TRAILING_EXECUTOR_ERROR = /\n⚠ ((?:agent executor error|failed to construct executor): [^\r\n]+)\n$/;
-const STANDALONE_EXECUTOR_ERROR = /^(?:⚠\ufe0f?\s*)?((?:agent executor error|failed to construct executor): [^\r\n]+)\n?$/;
+// agy 的回合失败时可能照样以 end_turn 结束，把错误写成 "\n⚠ <message>\n" 格式的回复：执行器错误（Paseo 在 1.5.17–1.5.19 上见到）
+// 与带状态码的服务错误（404、429、500）。跟在一段回复后面的要前后都有换行，引用这句话的回复才不受影响。
+const TRAILING_WARNING = /\r?\n⚠\ufe0f?[ \t]+([^\r\n]+)\r?\n$/;
+const STANDALONE_WARNING = /^(?:\r?\n)?⚠\ufe0f?[ \t]*([^\r\n]+)(?:\r?\n)?$/;
+const STATUS_ERROR = /^[A-Z][A-Z0-9_]+ \(code \d{3}\): [^\r\n]+$/;
+const EXECUTOR_ERROR = /^(?:agent executor error|failed to construct executor): [^\r\n]+$/;
 
-/** Antigravity 回合最后一段回复里的执行器错误（移植自 Paseo antigravity-provider）。 */
-export function antigravityExecutorError(reply: string): string | null {
-  const match = TRAILING_EXECUTOR_ERROR.exec(reply) ?? STANDALONE_EXECUTOR_ERROR.exec(reply);
-  return match?.[1] ?? null;
+/** Antigravity 回合最后一段回复里的错误（移植自 Paseo plugins/antigravity-provider/server/turn-error.ts）；不是错误时返回 null。 */
+export function antigravityTurnError(reply: string): string | null {
+  const trailing = TRAILING_WARNING.exec(reply)?.[1];
+  if (trailing && (STATUS_ERROR.test(trailing) || EXECUTOR_ERROR.test(trailing))) return trailing;
+  const standalone = STANDALONE_WARNING.exec(reply)?.[1];
+  if (standalone && STATUS_ERROR.test(standalone)) return standalone;
+  // 旧的执行器错误可以没有图标，或图标后面跟任意空白；只在它就是整段回复时才算。
+  const bare = reply.replace(/^\s*⚠\ufe0f?\s*/, '').replace(/\r?\n$/, '');
+  return EXECUTOR_ERROR.test(bare) ? bare : null;
+}
+
+/**
+ * agy 的 `update_steps` 是它的待办清单，不是一步操作：完成时把参数里的步骤换成待办（移植自 Paseo
+ * plugins/antigravity-provider/server/tool-calls.ts 的 mapUpdateStepsTodo，modified：跳过的记成完成、失败的记成未完成，
+ * 不在文字后面加英文标注）。
+ */
+export function antigravityTodoItems(tool: ToolSnapshot): TodoItem[] | null {
+  const steps = (tool.rawInput as { steps?: unknown } | null | undefined)?.steps;
+  if (!Array.isArray(steps)) return null;
+  return steps.flatMap((step: unknown): TodoItem[] => {
+    const { title, status } = (step ?? {}) as { title?: unknown; status?: unknown };
+    const text = typeof title === 'string' ? title.trim() : '';
+    if (!text) return [];
+    const done = status === 'done' || status === 'completed' || status === 'skipped';
+    return [{ text, status: done ? 'completed' : status === 'in_progress' ? 'inProgress' : 'pending' }];
+  });
 }
 
 /** Antigravity CLI 的官方安装脚本：Windows 用 PowerShell，其余用 bash。 */
@@ -197,6 +232,7 @@ export const ACP_PRESETS: Record<BuiltinAcpDriverId, AcpPreset> = {
     },
     knownLocations: LOCAL_BIN('copilot'),
     models: 'session',
+    selectModelExplicitly: true,
     // #autopilot 会自己开 allow-all 并一直跑到完成，比 BaoCut 的任何模式都宽，不用；完全访问是 #agent 加 allow_all。
     modes: {
       plan: [COPILOT_MODE('plan'), 'plan'],
@@ -224,8 +260,9 @@ export const ACP_PRESETS: Record<BuiltinAcpDriverId, AcpPreset> = {
     },
     knownLocations: [...LOCAL_BIN('agy'), '%LOCALAPPDATA%/agy/bin/agy.exe'],
     models: 'session',
-    // 推理强度在模型 id 里（`-low` / `-high`）；Flash 档作为推荐，不按 CLI 自己的当前模型推断。
-    modelTier: (id) => (/flash/i.test(id) ? 'balanced' : null),
+    // 推理强度在模型 id 里（`-low` / `-high`）；日常档作为推荐，不按 CLI 自己的当前模型推断。日常档以前叫 Flash，
+    // Gemini 4 起是 Hydrogen（1.5.22 的模型表里已没有 Flash，它自己的当前模型是 `gemini-4-neon-high`）。
+    modelTier: (id) => (/flash|hydrogen/i.test(id) ? 'balanced' : null),
     // 会话模式只有 default / accept-edits / plan（还有按账号出现的 auto）。accept-edits 与 auto 会放过 BaoCut 模式要问的动作，不用；
     // 完全访问也留在 default，由 Harness 的决策表放行，换模式不必重启进程，也不传 `--dangerously-skip-permissions`。
     modes: { plan: ['plan', 'default'], ask: ['default'], fullAccess: ['default'] },
@@ -233,7 +270,8 @@ export const ACP_PRESETS: Record<BuiltinAcpDriverId, AcpPreset> = {
     assumeMcpHttp: true,
     legacySessionId: antigravityLegacySessionId,
     keepsTurnOpen: antigravityKeepsTurnOpen,
-    turnEndError: antigravityExecutorError,
+    turnEndError: antigravityTurnError,
+    todoTool: { matches: (tool) => /(?:^|\s)update_steps$/.test(tool.title), items: antigravityTodoItems },
     tested: false,
   },
   qwen: {

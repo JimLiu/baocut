@@ -21,14 +21,15 @@ import { vi } from './sidebar.vi.ts';
  * 「按状态分组」时有状态的会话按要你处理的先后各成一段排在上面，其余的在最后一段「其他会话」。
  */
 
-export type SessionStatus = 'waiting' | 'failed' | 'running' | 'unread';
+/** `background`：智能体没有在跑，它放在后台的命令还在跑（`Conversation.backgroundWork`）。 */
+export type SessionStatus = 'waiting' | 'failed' | 'running' | 'unread' | 'background';
 export type StatusVariant = 'informative' | 'notice' | 'negative' | 'positive' | 'neutral';
 
 /** 侧栏状态灯与汇总的文案（译文在 `sidebar.<语言>.ts`）。 */
 const en = {
-  status: { answer: 'Waiting for your answer', waiting: 'Waiting for approval', failed: 'Failed', running: 'Running', unread: 'Done, unread' },
+  status: { answer: 'Waiting for your answer', waiting: 'Waiting for approval', failed: 'Failed', running: 'Running', unread: 'Done, unread', background: 'Background command running' },
   stopping: 'Stopping',
-  /** 「按状态分组」的段名：等批准与等回答合成一段；失败、进行中与已完成未读用上面的状态词。 */
+  /** 「按状态分组」的段名：等批准与等回答合成一段；失败、进行中、已完成未读与后台命令在跑用上面的状态词。 */
   group: { waiting: 'Needs you', rest: 'Other sessions' },
   /** 项目行汇总里的一段，例如「1 个进行中」。 */
   count: {
@@ -37,6 +38,7 @@ const en = {
     failed: (n: number) => `${n} failed`,
     running: (n: number) => `${n} running`,
     unread: (n: number) => `${n} done, unread`,
+    background: (n: number) => `${n} with a background command running`,
   },
 };
 export type SidebarMessages = typeof en;
@@ -54,10 +56,11 @@ const STATUS_INFO: Record<SessionStatus, { readonly label: string; variant: Stat
   failed: statusInfo('failed', 'negative'),
   running: statusInfo('running', 'informative'),
   unread: statusInfo('unread', 'positive'),
+  background: statusInfo('background', 'neutral'),
 };
 
-/** 汇总里的先后：要你动手的排前面。 */
-const STATUS_ORDER: SessionStatus[] = ['waiting', 'failed', 'running', 'unread'];
+/** 汇总里的先后：要你动手的排前面；只剩后台命令在跑的不用你做什么，排最后。 */
+const STATUS_ORDER: SessionStatus[] = ['waiting', 'failed', 'running', 'unread', 'background'];
 
 export function sessionStatus(conversation: Conversation): SessionStatus | null {
   switch (conversation.activity) {
@@ -70,7 +73,8 @@ export function sessionStatus(conversation: Conversation): SessionStatus | null 
     case 'failed':
       return 'failed';
     case 'idle':
-      return conversation.unread ? 'unread' : null;
+      // 做完未读先于后台命令：先让你知道有结果可看。
+      return conversation.unread ? 'unread' : conversation.backgroundWork?.length ? 'background' : null;
   }
 }
 

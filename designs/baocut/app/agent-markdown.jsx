@@ -107,8 +107,8 @@
         if (vt) return <VideoTimeLink key={key} vt={vt}>{kids()}</VideoTimeLink>;
         if (href && /^\/settings(?:\/|$)/.test(href)) return <SettingsLink key={key} href={href}>{kids()}</SettingsLink>;
         if (href && !/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(href)) return <FileLink key={key} href={href}>{kids()}</FileLink>;
-        if (href && /^https?:\/\//i.test(href)) return <WebLink key={key} href={href}>{kids()}</WebLink>;
-        return <a key={key} href={href} target="_blank" rel="noreferrer noopener">{kids()}</a>;
+        if (href && /^https?:\/\//i.test(href)) return <WebLink key={key} href={href} title={t.attrGet('title')}>{kids()}</WebLink>;
+        return <a key={key} href={href} title={t.attrGet('title') || href} target="_blank" rel="noreferrer noopener">{kids()}</a>;
       }
       case 'hr': return <hr key={key} />;
       case 'fence': case 'code_block': return <CodeBlock key={key} code={t.content} />;
@@ -162,9 +162,10 @@
     }}>{children}</R.Link>;
   }
 
-  function WebLink({href, children}) {
+  /* 悬停说去处：链接文字和地址可能不一样（paseo 11277e134）。 */
+  function WebLink({href, title, children}) {
     const app = useApp();
-    return <R.Link onPress={() => app.go(window.BC_HOME_WORKSPACE.route(app.route.id, {kind: 'web', id: crypto.randomUUID(), url: href}))}>{children}</R.Link>;
+    return <R.TooltipTrigger delay={400}><R.Link onPress={() => app.go(window.BC_HOME_WORKSPACE.route(app.route.id, {kind: 'web', id: crypto.randomUUID(), url: href}))}>{children}</R.Link><R.Tooltip>{title || href}</R.Tooltip></R.TooltipTrigger>;
   }
 
   /* 视频时间链接（product-design §3.2.2；正式版 packages/ui 的 video-time-link.tsx）：地址由工具结果给，

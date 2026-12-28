@@ -19,6 +19,7 @@ import Close from '@react-spectrum/s2/icons/Close';
 import ImageIcon from '@react-spectrum/s2/icons/Image';
 import Upload from '@react-spectrum/s2/icons/Upload';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { pastesText } from '../../model/composer-draft.ts';
 import { M as IMG } from '../../model/tools-image-copy.ts';
 import {
   addRefs,
@@ -196,8 +197,10 @@ function useImageRefIntake({ draft, option, patch }: Omit<RefsProps, 'source'>) 
     onPasteCapture: (event: ClipboardEvent) => {
       const files = [...event.clipboardData.files];
       if (!supported || !files.length) return;
-      event.preventDefault();
       event.stopPropagation();
+      // 从 Word、Excel 复制的文字带着一张自己的截图：写的是提示词，截图不当参考图。
+      if (pastesText(event.clipboardData)) return;
+      event.preventDefault();
       if (!local) {
         ToastQueue.neutral(IMG.refsWebNote, { timeout: 4000 });
         return;

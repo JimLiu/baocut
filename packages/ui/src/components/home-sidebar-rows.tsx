@@ -57,13 +57,15 @@ const tail = style({
   justifyContent: 'center',
   flexShrink: 0,
   size: 16,
-  color: { tone: { waiting: 'orange-900', failed: 'red-900', unread: 'green-900', running: 'gray-700' } },
+  color: { tone: { waiting: 'orange-900', failed: 'red-900', unread: 'green-900', running: 'gray-700', background: 'gray-700' } },
   '--iconPrimary': { type: 'fill', value: 'currentColor' },
 });
 const unreadDot = style({ size: 8, borderRadius: 'full', backgroundColor: 'green-900' });
+/** 后台命令在跑：一个不动的空心圈，与加载环、未读绿点都分得开。 */
+const backgroundRing = style({ size: 8, boxSizing: 'border-box', borderRadius: 'full', borderWidth: 2, borderStyle: 'solid', borderColor: 'gray-600' });
 const tailIcon = iconStyle({ size: 'S' });
 
-/** 会话行尾的状态：进行中是加载环，等批准与失败各有形状不同的图标，做完未读是一颗绿点（产品设计 §3.1 用户修订）。 */
+/** 会话行尾的状态：进行中是加载环，等批准与失败各有形状不同的图标，做完未读是一颗绿点（产品设计 §3.1 用户修订），只剩后台命令在跑是一个灰色空心圈。 */
 function SessionTail({ conversation }: { conversation: Conversation }) {
   const status = sessionStatus(conversation);
   if (!status) return null;
@@ -75,6 +77,8 @@ function SessionTail({ conversation }: { conversation: Conversation }) {
         <ClockPending styles={tailIcon} />
       ) : status === 'failed' ? (
         <AlertTriangle styles={tailIcon} />
+      ) : status === 'background' ? (
+        <span className={backgroundRing} />
       ) : (
         <span className={unreadDot} />
       )}
@@ -92,7 +96,7 @@ export interface ConversationRowActions {
 /**
  * 会话行（置顶、项目下、最近、单表、状态分段几处同一个）：单行标题 + 行尾状态；完整状态、项目与时间放在悬停说明里。
  * 悬停或聚焦时行尾出现「⋯」：置顶、标为未读（已是未读时换成标为已读）、归档。置顶的会话带一个对话气泡图标。
- * 标为未读只给已读、没有别的状态的会话；正打开着的那条一看就会被标回已读，也不让点。
+ * 标为未读只给已读、没有别的状态的会话（只剩后台命令在跑的也可以）；正打开着的那条一看就会被标回已读，也不让点。
  */
 export function conversationItem(
   conversation: Conversation,
@@ -136,7 +140,7 @@ export function conversationItem(
           aria-label={S.sidebarRows.rowActions(title)}
           isQuiet
           size="S"
-          disabledKeys={tailStatus || open ? ['unread'] : undefined}
+          disabledKeys={(tailStatus && tailStatus !== 'background') || open ? ['unread'] : undefined}
           onAction={(action) => onAction(String(action))}>
           <MenuItem id="pin" textValue={conversation.pinned ? S.common.unpin : S.common.pin}>
             {conversation.pinned ? <PinOff /> : <PinOn />}

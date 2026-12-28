@@ -5,6 +5,7 @@ import type {
   AgentQuestionAnswers,
   ApprovalDecision,
   ApprovalRequest,
+  BackgroundWorkItem,
   DriverId,
   DriverProbe,
   Id,
@@ -240,8 +241,16 @@ export interface AgentSession {
   describePersistence(): AgentPersistenceHandle | null;
   /** 空闲回收前问一声：原生侧还有回合之外的活（Claude 的后台任务）时返回 false，Harness 过一段再问。不实现等于随时可以。 */
   canRelease?(): Promise<boolean>;
+  /**
+   * 停掉一项后台命令（`background.updated` 报过的 `id`），等原生侧确认它结束。`unknown`：请求发了、没有等到确认。
+   * 清单照常由 `background.updated` 更新。不实现等于不能单独停。
+   */
+  stopBackground?(id: string): Promise<'stopped' | 'not-running' | 'unknown'>;
   close(): Promise<void>;
 }
+
+/** 原生侧一项还在跑的后台命令（`background.updated`），各字段的意思见 `BackgroundWorkItem`；`startedAt` 由 Harness 记。 */
+export type AgentBackgroundWork = Omit<BackgroundWorkItem, 'startedAt'>;
 
 /** 驱动无关的条目。 */
 export type AgentItem =
@@ -321,6 +330,11 @@ export type AgentEvent =
   | { type: 'subagent.updated'; turnId: string; itemId: string; patch: SubAgentPatch }
   /** 智能体的待办清单变了：整份清单，后到的覆盖先到的；空表是清空。 */
   | { type: 'todo.updated'; turnId: string | null; items: TodoItem[] }
+  /**
+   * 放在后台的命令变了（架构设计 §3.1「后台命令」）：整份清单，后到的覆盖先到的，空表是都结束了。与回合无关，回合之外照样会到。
+   * 后台子智能体不报在这里（`subagent.updated`）。Driver 只在清单变了时报；会话关闭时 Harness 自己清空，不用再报。
+   */
+  | { type: 'background.updated'; items: AgentBackgroundWork[] }
   | { type: 'session.warning'; message: string; messageRef?: MessageRef }
   | { type: 'session.error'; turnId: string | null; message: string; messageRef?: MessageRef; willRetry: boolean; code?: AgentErrorCode | null }
   /** 智能体进程退出。`error` 为空表示正常关闭。 */

@@ -32,7 +32,7 @@ const conversation = (id: string, patch: Partial<Conversation> = {}): Conversati
 });
 
 describe('会话状态', () => {
-  it('把活动与未读映射成侧栏的四种状态', () => {
+  it('把活动、未读与后台命令映射成侧栏的状态', () => {
     expect(sessionStatus(conversation('a', { activity: 'awaiting-approval' }))).toBe('waiting');
     expect(sessionStatus(conversation('a', { activity: 'awaiting-answer' }))).toBe('waiting');
     expect(sessionStatus(conversation('a', { activity: 'running' }))).toBe('running');
@@ -40,6 +40,17 @@ describe('会话状态', () => {
     expect(sessionStatus(conversation('a', { activity: 'failed' }))).toBe('failed');
     expect(sessionStatus(conversation('a', { unread: true }))).toBe('unread');
     expect(sessionStatus(conversation('a'))).toBeNull();
+  });
+
+  it('智能体没在跑、放在后台的命令还在跑时单独一种状态，让位给其他状态', () => {
+    const backgroundWork = [{ id: 'w', kind: 'shell' as const, description: null, command: 'npm run dev', canStop: true, startedAt: '' }];
+    const status = (patch: Partial<Conversation>) => sessionStatus(conversation('a', { backgroundWork, ...patch }));
+    expect(status({})).toBe('background');
+    expect(status({ unread: true })).toBe('unread');
+    expect(status({ activity: 'running' })).toBe('running');
+    expect(status({ activity: 'failed' })).toBe('failed');
+    expect(conversationStatus(conversation('a', { backgroundWork }))).toEqual({ label: '后台命令在跑', variant: 'neutral' });
+    expect(liveWord(conversation('a', { backgroundWork }))).toBeNull();
   });
 
   it('只等智能体的提问时写「等待回答」，状态词与等待批准分开', () => {

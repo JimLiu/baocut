@@ -313,6 +313,14 @@ describe('OpenCodeSession（假 opencode serve）', () => {
     expect((await completed(second.turnId)).outcome).toBe('completed');
     expect(events.some((e) => e.type === 'session.warning' && e.message.includes('提问被跳过'))).toBe(true);
     expect(fake.log().filter((e) => e.kind === 'request' && e.path?.endsWith('/cancel'))).toHaveLength(1);
+
+    // 跳过提问后这一轮正在结束：插话不接，留给下一轮。
+    const third = await session.startTurn({ text: 'ask once more' }, settings());
+    const last = await approval(3);
+    await session.respondToApproval(last.approvalId, { decision: 'decline', message: 'see my next message' });
+    expect(await session.steer!(third.turnId, { text: 'use green' })).toBe('unavailable');
+    expect((await completed(third.turnId)).outcome).toBe('completed');
+    expect(fake.requests('POST', '/api/session/:id/prompt').filter((r) => (r.body as { delivery?: string }).delivery === 'steer')).toEqual([]);
   });
 
   it('本会话放行：之后同类的请求直接答应，从不回原生的 always', async () => {

@@ -38,6 +38,8 @@ const en = {
   connectionClosed: 'The codex app-server connection is closed',
   requestTimeout: (p: { method: string }) => `codex app-server request timed out: ${p.method}`,
   appServerGone: 'codex app-server has exited',
+  /** 用户自己在 Codex 里配置的 hook 拦下了消息。`reason` 是 hook 给的理由，为空时不带。 */
+  promptRejected: (p: { reason: string }) => `A UserPromptSubmit hook in your Codex configuration blocked this message.${p.reason ? `\n${p.reason}` : ''}`,
 };
 
 export type DriversCodexMessages = typeof en;

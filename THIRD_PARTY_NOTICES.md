@@ -28,24 +28,31 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 
 移植或改写了其中部分机制的 BaoCut 文件（相对原作有修改，修改内容见各文件开头的注释）：
 
-- `packages/agent-drivers/src/antigravity/antigravity-driver.ts`
-- `packages/agent-drivers/src/antigravity/antigravity-items.ts`
-- `packages/agent-drivers/src/antigravity/antigravity-process.ts`
-- `packages/agent-drivers/src/antigravity/antigravity-session.ts`
-- `packages/agent-drivers/src/antigravity/antigravity-wire.ts`
+- `packages/agent-drivers/src/cli-command.ts`
+- `packages/agent-drivers/src/jsonl-lines.ts`
+- `packages/agent-drivers/src/stream-end.ts`
+- `packages/agent-drivers/src/windows-command.test.ts`
+- `packages/agent-drivers/src/windows-command.ts`
 - `packages/agent-drivers/src/acp/acp-connection.ts`
 - `packages/agent-drivers/src/acp/acp-driver.ts`
 - `packages/agent-drivers/src/acp/acp-elicitation.ts`
 - `packages/agent-drivers/src/acp/acp-items.ts`
 - `packages/agent-drivers/src/acp/acp-presets.ts`
 - `packages/agent-drivers/src/acp/acp-session.ts`
-- `packages/agent-drivers/src/cli-command.ts`
+- `packages/agent-drivers/src/claude/claude-background.ts`
 - `packages/agent-drivers/src/claude/claude-binary.ts`
+- `packages/agent-drivers/src/claude/claude-driver.ts`
+- `packages/agent-drivers/src/claude/claude-import.ts`
+- `packages/agent-drivers/src/claude/claude-items.ts`
 - `packages/agent-drivers/src/claude/claude-models.ts`
 - `packages/agent-drivers/src/claude/claude-query.ts`
 - `packages/agent-drivers/src/claude/claude-session.ts`
+- `packages/agent-drivers/src/claude/claude-todo.ts`
+- `packages/agent-drivers/src/codex/codex-background.ts`
+- `packages/agent-drivers/src/codex/codex-import.ts`
 - `packages/agent-drivers/src/codex/codex-models.ts`
 - `packages/agent-drivers/src/codex/codex-session.ts`
+- `packages/agent-drivers/src/codex/map-item.ts`
 - `packages/agent-drivers/src/opencode/opencode-binary.ts`
 - `packages/agent-drivers/src/opencode/opencode-driver.ts`
 - `packages/agent-drivers/src/opencode/opencode-items.ts`
@@ -58,11 +65,15 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 - `packages/agent-drivers/src/pi/pi-models.ts`
 - `packages/agent-drivers/src/pi/pi-rpc-process.ts`
 - `packages/agent-drivers/src/pi/pi-session.ts`
-- `packages/agent-drivers/src/windows-command.ts`
-- `packages/agent-drivers/src/windows-command.test.ts`
+- `packages/harness/src/background-work.ts`
 - `packages/ui/src/model/composer-completions.ts`
+- `packages/ui/src/model/composer-recall.test.ts`
+- `packages/ui/src/model/composer-recall.ts`
 - `packages/ui/src/model/message-queue.ts`
 - `packages/ui/src/runtime/message-queue-runner.ts`
+- `designs/baocut/app/model-composer-recall.js`
+
+另有一些单点的行为修正按 Paseo 的对应提交改写，在代码处以 `paseo <commit>` 标明。
 
 ### Apache License, Version 2.0
 

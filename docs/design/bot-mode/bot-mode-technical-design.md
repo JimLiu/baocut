@@ -848,7 +848,7 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 - 点提示：界面调 `conversations.send({ text: chip.text, via:'suggestion', suggestionChipId })`。Runtime 在写 `user-message` 前核验：提示存在、属于这个会话、状态 `open`；否则 `RpcError('stale')`。通过后条目改 `used`。`action` 为 `resolve` 时，在同一个事务里写 `via:'suggestion'` 的用户消息，并以 actor `user` 对任务发 `resolve`（与用户在任务卡上点「标为完成」等价，`resolution.by='user'`、`confirmedBy` 为这条消息的 id）；任务此时已不在 `needsReview` 就拒绝（`RpcError('stale')`）。之后照常起回合，智能体只需确认一句。`answers` 不为空时改走 `agents.answerQuestion(approvalId, optionIndex)`，同时写一条 `via:'suggestion'` 的用户消息，两者在一个事务里。
 - 起手提示 `fillOnly`：界面只填输入框，不调 RPC。「其他…」只聚焦输入框。
 - 语言：智能体写的提示跟随用户最近一条 typed 消息的语言（指令约束）；Runtime 生成的起手提示与兜底提示用频道最近 20 条用户消息里占多数的语言，没有用户消息时用界面语言。
-- 表情（BOT-EX-10，P1）：`bot.react({ conversationId, itemId, emoji })`。👍 / ✓ 落在「最新一条、只有一个问句、问句是确认类」的 `agent-message` 上时，等同发送 `via:'reaction'` 的「好」；👎 发一条 `via:'reaction'` 的「👎」并让智能体追问；其余表情只存在条目的 `reactions` 上，不起回合。
+- 表情（BOT-EX-10，P1）：`bot.react({ conversationId, itemId, emoji })`。👍 / ✓ 落在「最新一条、只有一个问句、问句是确认类」的 `agent-message` 上时，等同发送 `via:'reaction'` 的「好」；👎 发一条 `via:'reaction'` 的「👎」并让智能体追问；其余表情只存在条目的 `reactions` 上，不起回合。回合进行中点的先插话；插不进去（智能体不支持、回合还没起步）时由 Runtime 留着，回合结束后（完成、失败、停止都算）按顺序发出，Runtime 重启后不补发：界面上一条消息只能回应一次，丢了用户没法重点。
 
 ## 13. 上下文组装与转义
 

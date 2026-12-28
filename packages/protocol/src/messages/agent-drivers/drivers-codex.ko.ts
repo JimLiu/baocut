@@ -16,4 +16,5 @@ export const ko: DriversCodexMessages = {
   connectionClosed: 'codex app-server 연결이 닫혔습니다',
   requestTimeout: (p) => `codex app-server 요청 시간이 초과되었습니다: ${p.method}`,
   appServerGone: 'codex app-server가 종료되었습니다',
+  promptRejected: (p) => `Codex 설정의 UserPromptSubmit 훅이 이 메시지를 차단했습니다.${p.reason ? `\n${p.reason}` : ''}`,
 };

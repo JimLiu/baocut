@@ -80,6 +80,7 @@ export const ptBR: AgentSetupMessages = {
   cliConfig: "Configuração da CLI",
   modelMissing: "Fora da lista atual de modelos; novas sessões usam o modelo recomendado",
   effort: {
+    off: "Desativado",
     minimal: "Mínimo",
     low: "Baixo",
     medium: "Médio",

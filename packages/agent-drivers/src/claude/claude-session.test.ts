@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentMode } from '@baocut/protocol';
 import { silentLogger, type AgentEvent, type AgentItem, type CreateSessionOptions, type Logger, type TurnSettings } from '@baocut/harness';
 import type { PermissionResult, SDKAssistantMessageError, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { createFakeClaude, createFakeClaudeCli, type FakeClaude } from '../testing/fake-claude.ts';
+import { createFakeClaude, createFakeClaudeCli, systemMessage, type FakeClaude } from '../testing/fake-claude.ts';
 import type { ClaudeInstall } from './claude-binary.ts';
 import { ClaudeDriver } from './claude-driver.ts';
 import { ClaudeSession, approvalRequest, claudeAnswers, claudeMcpServers, claudeMcpServersDelivery, claudePermissionMode, claudeQuestions } from './claude-session.ts';
@@ -24,6 +25,9 @@ async function until<T>(read: () => T | undefined | null | false, timeoutMs = 5_
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
+
+/** 恢复句柄里记的指令指纹。 */
+const promptHash = (instructions = '') => createHash('sha256').update(instructions).digest('hex');
 
 const INSTALL: ClaudeInstall = { command: '/fake/bin/claude', version: '2.1.284', env: { PATH: '/usr/bin:/bin' } };
 
@@ -113,7 +117,7 @@ describe('ClaudeSession：回合与条目', () => {
     for (const key of ['model', 'effort', 'resume', 'mcpServers', 'allowedTools', 'sandbox']) expect(query.options).not.toHaveProperty(key);
     expect(query.inputs[0]).toMatchObject({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'text', text: '你好' }] } });
     expect(query.inputs[0]!.priority).toBeUndefined();
-    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'sess-1' } });
+    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'sess-1', promptHash: promptHash('你在 BaoCut 里剪视频。') } });
 
     const second = await s.session.startTurn({ text: '再来' }, settings());
     expect(await s.completed(second.turnId)).toMatchObject({ outcome: 'completed' });
@@ -357,6 +361,76 @@ describe('ClaudeSession：Claude 自己起的一轮', () => {
     expect(await s.completed(own.turnId)).toMatchObject({ outcome: 'interrupted' });
     expect(s.of('approval.resolved').map((e) => e.approvalId)).toEqual([request.approvalId]);
     expect(answers[0]).toMatchObject({ behavior: 'deny' });
+  });
+});
+
+describe('ClaudeSession：后台命令', () => {
+  const changed = (sessionId: string, tasks: Array<Record<string, unknown>>) => systemMessage(sessionId, 'background_tasks_changed', { tasks });
+  const lists = (s: ReturnType<typeof open>) => s.of('background.updated').map((e) => e.items);
+
+  /** 一轮里起一个后台命令（b1）与一个 Monitor（m1），另有后台子智能体与 ambient 的任务。清单先到，`task_started` 后到。 */
+  async function running() {
+    const tasks = [
+      { task_id: 'b1', task_type: 'local_bash', description: 'npm run dev' },
+      { task_id: 'm1', task_type: 'local_bash', description: 'tail -f log' },
+      { task_id: 'agent_1', task_type: 'local_agent', description: 'Shoot G1' },
+      { task_id: 'w1', task_type: 'local_bash', description: 'watcher', ambient: true },
+    ];
+    const fake = createFakeClaude({
+      turn: (t) => {
+        const sid = t.query.sessionId;
+        t.toolUse('Bash', { command: 'npm run dev', description: 'Start the dev server', run_in_background: true }, 'toolu_b');
+        t.emit(changed(sid, tasks.slice(0, 1)));
+        t.emit(systemMessage(sid, 'task_started', { task_id: 'b1', tool_use_id: 'toolu_b', task_type: 'local_bash', description: 'npm run dev' }));
+        t.toolUse('Monitor', { command: 'tail -f log', description: 'errors in the log' }, 'toolu_m');
+        t.emit(systemMessage(sid, 'task_started', { task_id: 'm1', tool_use_id: 'toolu_m', task_type: 'local_bash', description: 'tail -f log' }));
+        t.emit(changed(sid, tasks));
+        t.emit(changed(sid, tasks));
+        t.result();
+      },
+    });
+    const s = track(open(fake));
+    const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+    await s.completed(turnId);
+    return { fake, s, query: fake.last() };
+  }
+
+  const DEV = { id: 'b1', kind: 'shell', description: 'Start the dev server', command: 'npm run dev', canStop: true };
+  const LOG = { id: 'm1', kind: 'monitor', description: 'errors in the log', command: 'tail -f log', canStop: true };
+
+  it('报整份清单，说明与命令取自起它的那次调用；子智能体与 ambient 的不列，一样的不重复报', async () => {
+    const { s } = await running();
+    expect(lists(s)).toEqual([[{ ...DEV, description: 'npm run dev', command: null }], [DEV], [DEV, LOG]]);
+  });
+
+  it('停止：等 CLI 确认结束才算；不在清单里的不发请求；停不下来时返回 unknown', async () => {
+    const { s, query } = await running();
+    expect(await s.session.stopBackground('agent_1')).toBe('not-running');
+    expect(query.callsOf('stopTask')).toEqual([]);
+
+    const real = query.stopTask;
+    query.stopTask = async () => Promise.reject(new Error('No such task'));
+    expect(await s.session.stopBackground('b1')).toBe('unknown');
+    query.stopTask = real;
+
+    expect(await s.session.stopBackground('b1')).toBe('stopped');
+    expect(query.callsOf('stopTask')).toEqual([['b1']]);
+    expect(lists(s).at(-1)).toEqual([]);
+    expect(await s.session.stopBackground('b1')).toBe('not-running');
+  });
+
+  it('停止的时候它自己先结束了：不算停下的', async () => {
+    const { s, query } = await running();
+    query.stopTask = async (id) =>
+      query.emit(systemMessage(query.sessionId, 'task_notification', { task_id: id, status: 'completed', summary: '', output_file: '' }));
+    expect(await s.session.stopBackground('b1')).toBe('not-running');
+  });
+
+  it('进程没了就清空，先于 session.exited 报出来', async () => {
+    const { s, query } = await running();
+    query.end();
+    await until(() => s.of('session.exited')[0]);
+    expect(s.events.slice(-2)).toEqual([{ type: 'background.updated', items: [] }, { type: 'session.exited', error: null }]);
   });
 });
 
@@ -694,6 +768,65 @@ describe('ClaudeSession：中断与插话', () => {
     expect(await s.session.interrupt(turnId)).toEqual({ status: 'not-running' });
   });
 
+  it('进程还在起的时候停止：消息没交出去，回合当场停下；下一轮照常等它起好', async () => {
+    let started!: () => void;
+    const startup = new Promise<void>((resolve) => (started = resolve));
+    const fake = createFakeClaude({ startup: () => startup });
+    const s = track(open(fake));
+    const first = await s.session.startTurn({ text: '停掉的' }, settings());
+    const steer = s.session.steer(first.turnId, { text: '补一句' });
+    expect(await s.session.interrupt(first.turnId)).toEqual({ status: 'requested' });
+    expect(await s.completed(first.turnId)).toMatchObject({ outcome: 'interrupted', error: null, errorCode: null });
+    expect(fake.last().callsOf('interrupt')).toHaveLength(0);
+
+    const second = await s.session.startTurn({ text: '接着来' }, settings());
+    expect(fake.last().inputs).toHaveLength(0);
+    started();
+    expect(await steer).toBe('unavailable');
+    expect(await s.completed(second.turnId)).toMatchObject({ outcome: 'completed' });
+    expect(fake.queries).toHaveLength(1);
+    expect(fake.last().inputs.map((m) => m.message.content)).toEqual([[{ type: 'text', text: '接着来' }]]);
+    expect(s.of('turn.completed')).toHaveLength(2);
+  });
+
+  it('消息交出去了、Claude 还没开始：撤回成功就由这边结束；撤不回来照常中断', async () => {
+    for (const withdrawn of [true, false]) {
+      const fake = createFakeClaude({
+        withdraw: () => withdrawn,
+        turn: async (t) => {
+          await t.interrupted();
+          if (!withdrawn) t.result({ subtype: 'error_during_execution', terminal_reason: 'aborted_streaming' });
+        },
+      });
+      const s = track(open(fake));
+      const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+      await until(() => fake.last().inputs[0]);
+      expect(await s.session.interrupt(turnId)).toEqual({ status: 'requested' });
+      expect(await s.completed(turnId)).toMatchObject({ outcome: 'interrupted', error: null });
+      expect(fake.last().callsOf('cancelAsyncMessage')).toEqual([[fake.last().inputs[0]!.uuid]]);
+      expect(fake.last().callsOf('interrupt')).toHaveLength(withdrawn ? 0 : 1);
+      expect(s.of('turn.completed')).toHaveLength(1);
+    }
+  });
+
+  it('消息撤回了，但 Claude 自己起的一轮正占着这一轮：照样中断它，等它报结果', async () => {
+    const fake = createFakeClaude({
+      withdraw: () => true,
+      turn: async (t) => {
+        t.text('后台的事做完了');
+        await t.interrupted();
+        t.result({ subtype: 'error_during_execution', terminal_reason: 'aborted_streaming' });
+      },
+    });
+    const s = track(open(fake));
+    const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+    await until(() => s.items()[0]);
+    expect(await s.session.interrupt(turnId)).toEqual({ status: 'requested' });
+    expect(fake.last().callsOf('interrupt')).toHaveLength(1);
+    expect(await s.completed(turnId)).toMatchObject({ outcome: 'interrupted' });
+    expect(s.of('turn.completed')).toHaveLength(1);
+  });
+
   it('中断请求失败：回执为 unknown', async () => {
     const fake = createFakeClaude({ turn: () => new Promise(() => {}) });
     const s = track(open(fake));
@@ -885,7 +1018,7 @@ describe('ClaudeSession：访问模式、模型与强度', () => {
     await s.completed(third.turnId);
     expect(fake.queries).toHaveLength(3);
     expect(fake.last().options).not.toHaveProperty('effort');
-    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'sess-e' } });
+    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'sess-e', promptHash: promptHash() } });
   });
   it('强度：后台任务还在跑时不重启 Query（重启会结束它们），跑完之后的第一轮再换', async () => {
     let turns = 0;
@@ -932,10 +1065,29 @@ describe('ClaudeSession：恢复、错误与退出', () => {
     const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
     expect(await s.completed(turnId)).toMatchObject({ outcome: 'completed' });
     expect(fake.last().options.resume).toBe('old-1');
-    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'old-1' } });
+    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'old-1', promptDetached: true } });
 
     const other = track(open(createFakeClaude(), { resume: { driverId: 'codex', data: { threadId: 'thr-1' } } }));
     expect(other.session.describePersistence()).toBeNull();
+  });
+
+  it('系统提示词：指令没变时恢复沿用原生会话里记下的那份；变了、不知道记的是哪份时重新拼，之后一直重新拼', async () => {
+    const resumed = async (data: Record<string, unknown>, developerInstructions: string) => {
+      const fake = createFakeClaude();
+      const s = track(open(fake, { resume: { driverId: 'claude', data }, developerInstructions }));
+      await s.completed((await s.session.startTurn({ text: 'go' }, settings())).turnId);
+      return { prompt: fake.last().options.systemPrompt, data: s.session.describePersistence()!.data as Record<string, unknown> };
+    };
+    const preset = { type: 'preset', preset: 'claude_code' };
+    const same = await resumed({ sessionId: 'a', promptHash: promptHash('v1') }, 'v1');
+    expect(same).toEqual({ prompt: { ...preset, append: 'v1' }, data: { sessionId: 'a', promptHash: promptHash('v1') } });
+
+    const changed = await resumed(same.data, 'v2');
+    expect(changed).toEqual({ prompt: { ...preset, append: 'v2', snapshot: false }, data: { sessionId: 'a', promptDetached: true } });
+    // 改回去也不行：原生会话里留着的那份早就不是上一次用的了。
+    expect(await resumed(changed.data, 'v1')).toEqual({ prompt: { ...preset, append: 'v1', snapshot: false }, data: { sessionId: 'a', promptDetached: true } });
+    // 以前存的句柄、导入的会话：不知道记的是哪一份。
+    expect((await resumed({ sessionId: 'b' }, 'v1')).prompt).toMatchObject({ snapshot: false });
   });
 
   it('原生会话恢复不了：提示，换新会话重发这一轮，句柄换成新的', async () => {
@@ -952,7 +1104,7 @@ describe('ClaudeSession：恢复、错误与退出', () => {
     expect(s.of('session.warning')[0]!.message).toMatch(/无法恢复.*No conversation found with session ID: gone-1/);
     expect(s.of('turn.started')).toHaveLength(1);
     expect(s.of('turn.completed')).toHaveLength(1);
-    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'new-1' } });
+    expect(s.session.describePersistence()).toEqual({ driverId: 'claude', data: { sessionId: 'new-1', promptHash: promptHash() } });
   });
 
   it('clears a recovered main-turn error and preserves a rejected rate limit on failure', async () => {

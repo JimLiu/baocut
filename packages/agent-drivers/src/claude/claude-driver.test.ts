@@ -184,6 +184,12 @@ describe('ClaudeDriver 探测（假 claude）', () => {
     expect((await failing.probe()).models.some((m) => m.id === 'fable')).toBe(false);
     cli.scenario({ version: '2.1.257' });
     expect((await failing.probe()).models.some((m) => m.id === 'fable')).toBe(true);
+    // haiku 从 2.1.293 起指向 Haiku 5.5，才分强度。
+    const haiku = async () => (await failing.probe()).models.find((m) => m.id === 'haiku')?.efforts.map((e) => e.id);
+    cli.scenario({ version: '2.1.292' });
+    expect(await haiku()).toEqual([]);
+    cli.scenario({ version: '2.1.293' });
+    expect(await haiku()).toEqual(['low', 'medium', 'high', 'max']);
   });
 
   it('configModel 读 settings.json 的 model，并标出它在不在模型表里', async () => {

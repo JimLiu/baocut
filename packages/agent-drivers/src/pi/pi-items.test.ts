@@ -45,6 +45,26 @@ describe('pi 工具条目', () => {
     });
   });
 
+  it('脚本里嵌套的调用不单独成行，改文件的留着；codemode 的结果去掉头几行', () => {
+    const mapper = new PiItemMapper('t', '/w', () => 0);
+    const code = 'for (const f of files) {\n  await tools.read({ path: f });\n}';
+    const run = (event: Record<string, unknown>) => mapper.map(event);
+    expect(run({ type: 'tool_execution_start', toolCallId: 'p', toolName: 'codemode', args: { code } })).toMatchObject([
+      { item: { tool: 'other', title: 'codemode for (const f of files) {', detail: code } },
+    ]);
+    const nested = { toolCallId: 'p/1', toolName: 'read', parentToolCallId: 'p' };
+    expect(run({ type: 'tool_execution_start', ...nested, args: { path: 'a.ts' } })).toEqual([]);
+    expect(run({ type: 'tool_execution_update', ...nested, partialResult: { content: [{ type: 'text', text: 'a' }] } })).toEqual([]);
+    expect(run({ type: 'tool_execution_end', ...nested, result: { content: [{ type: 'text', text: 'a' }] }, isError: false })).toEqual([]);
+    const write = { toolCallId: 'p/2', toolName: 'write', parentToolCallId: 'p' };
+    expect(run({ type: 'tool_execution_start', ...write, args: { path: 'b.ts', content: 'x' } })).toMatchObject([{ item: { tool: 'file-change', title: 'b.ts' } }]);
+    expect(run({ type: 'tool_execution_end', ...write, result: {}, isError: false })).toMatchObject([{ item: { status: 'completed' } }]);
+    const text = 'Script completed\nWall time 0.3 seconds\nOutput:\n\n2 files';
+    expect(run({ type: 'tool_execution_end', toolCallId: 'p', toolName: 'codemode', result: { content: [{ type: 'text', text }] }, isError: false })).toMatchObject([
+      { item: { output: '2 files', status: 'completed' } },
+    ]);
+  });
+
   it('回合在工具结束前收尾：工具记成 interrupted，开着的文字按已有内容收掉', () => {
     const mapper = new PiItemMapper('t', null, () => 0);
     mapper.map({ type: 'message_start', message: { role: 'assistant' } });

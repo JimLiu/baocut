@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { silentLogger } from '@baocut/harness';
+import { recommendedDriverModel } from '@baocut/protocol';
 import { createFakeAcp, type FakeAcp } from '../testing/fake-acp.ts';
 import { parseAcpVersion, acpPathVariable } from './acp-binary.ts';
 import { AcpDriver, acpDrivers } from './acp-driver.ts';
@@ -32,6 +33,16 @@ describe('AcpDriver.probe（假 ACP 智能体）', () => {
     expect(fake.log().find((e) => e.kind === 'start')?.args).toEqual(['--acp']);
     fake.scenario({ version: '0.20.2', models: 'none' });
     expect(await driver.probe({ force: true })).toMatchObject({ state: 'ready', models: [] });
+  });
+
+  it('Antigravity CLI：日常档标为 balanced，旧表是 Flash，Gemini 4 的表是 Hydrogen；不落到它自己的当前模型上', () => {
+    const models = (ids: string[]) =>
+      ids.map((id, i) => ({ id, label: id, description: null, tier: ACP_PRESETS.antigravity.modelTier!(id), isDefault: i === 0, efforts: [], defaultEffort: null }));
+    // agy 1.5.22 的模型表（2026-12-27 实测，次序照原样，节选）。
+    const current = models(['gemini-4-neon-high', 'gemini-4-carbon-medium', 'gemini-helium-high', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-low', 'gemini-pro-orchestrator', 'claude-sonnet-5-5-high']);
+    expect(current.filter((m) => m.tier).map((m) => m.id)).toEqual(['gemini-4-hydrogen-high', 'gemini-4-hydrogen-low']);
+    expect(recommendedDriverModel('antigravity', current)?.id).toBe('gemini-4-hydrogen-high');
+    expect(recommendedDriverModel('antigravity', models(['gemini-4-argon-high', 'gemini-3.8-flash-high']))?.id).toBe('gemini-3.8-flash-high');
   });
 
   it('Antigravity CLI：按 agy acp 启动，Flash 档标为推荐，官方脚本安装与 agy update 升级', async () => {

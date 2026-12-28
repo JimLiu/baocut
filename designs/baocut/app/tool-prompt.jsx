@@ -125,7 +125,7 @@
             inputProps={{rows: 5, value: text, disabled, 'aria-label': agent ? '要对 Agent 说的话' : '提示词',
               placeholder: '要做什么、怎么做；@ 引用章节或说话人',
               onChange: (e) => onChange(e.target.value),
-              onPaste: (e) => { const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/')); if (imgs.length) { e.preventDefault(); addFiles(imgs); } },
+              onPaste: (e) => { const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/')); if (imgs.length) { if (!window.BC_ATTACHMENTS.pastesText(e.clipboardData)) e.preventDefault(); addFiles(imgs); } },
             }}
             toolbar={<>
               {/* product-design §3.2.3：附件共用「文件和文件夹」入口，Skill 挂成 token，@ 引用走补全 */}

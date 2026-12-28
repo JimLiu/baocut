@@ -606,6 +606,14 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
   /** 主停止（D04）：先禁止新的调用与自动批准，待处理的审批按取消处理，再请求中断回合。 */
   'tasks.stop': { params: { taskId: Id }; result: { status: TaskStatus } };
   /**
+   * 停掉智能体放在后台的一项（`Conversation.backgroundWork` 里的 `id`），等原生侧确认它结束。`not-running`：已经不在了；
+   * `unsupported`：这一项或这个 Agent 不能单独停；`unknown`：请求发了但没有等到确认，它可能还在跑，列表仍以原生侧报的为准。
+   */
+  'conversations.stopBackgroundWork': {
+    params: { conversationId: Id; workId: string };
+    result: { status: 'stopped' | 'not-running' | 'unsupported' | 'unknown' };
+  };
+  /**
    * 以显式的合同建立任务并开始（与带 `contract` 的 `conversations.send` 是同一个实现，`goal` 是发给智能体的消息）。
    * 会话还有任务在运行时 `busy`。
    */

@@ -76,6 +76,7 @@ export const zhHans: AgentSetupMessages = {
   cliConfig: '按 CLI 配置选择',
   modelMissing: '当前模型列表里没有它，新会话会改用推荐模型',
   effort: {
+    off: '关闭',
     minimal: '最低',
     low: '低',
     medium: '中',

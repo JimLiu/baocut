@@ -241,6 +241,10 @@
     if (isNaN(d.getTime())) return '';
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   }
+  /** 页脚要不要出（产品设计 §3.2.2）：进行中总出；否则要有用户消息，并且有回复，或者这一轮已经结束（做完了却没留下话的也交代跑了多久）。 */
+  function showFooter(turn, live) {
+    return !!(live || (turn.user && (turn.replied || turn.user.endedAt)));
+  }
   /** 页脚文案：进行中「正在工作 · 0:42」（停下来等放行时「等你允许 · 0:42」，等你回答提问时「等你回答」），完成「已工作 1:03」；
       没有开始时间就不显示时长。`waiting` 是 waitingFor 的结果（'allow' / 'answer'），老调用传 true 按放行算。 */
   function footerLabel(o) {
@@ -287,6 +291,6 @@
   window.BC_AGENT_TURN = {
     endTurn,
     TOOL_LABELS, FILE_EXT, toolStep, toolStatus, nextToolStatus, stepMeta, diffLines, looksLikeDiff,
-    parsePathToken, pathTip, parseVideoTime, gapBetween, rowKind, turns, TAIL_TURNS, windowStart, findHits, locateHit, shownFor, formatElapsed, clockLabel, footerLabel, waitingFor, waitingLabel,
+    parsePathToken, pathTip, parseVideoTime, gapBetween, rowKind, turns, TAIL_TURNS, windowStart, findHits, locateHit, shownFor, formatElapsed, clockLabel, showFooter, footerLabel, waitingFor, waitingLabel,
   };
 })();

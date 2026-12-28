@@ -1,6 +1,6 @@
 import { live, localizeText, type AgentSetupRun, type DriverInfo, type DriverInstallOption, type DriverState, type ModelTier } from '@baocut/protocol';
 import { customLoginCommand, MORE_BUILTIN_IDS } from '../../model/agent-catalog.ts';
-import { effectiveDefaultModel, modelTierOf } from '../../model/agent-choice.ts';
+import { effectiveDefaultModel, effortLabel as sharedEffortLabel, modelTierOf } from '../../model/agent-choice.ts';
 import { M } from './agent-setup-copy.ts';
 
 /**
@@ -464,11 +464,11 @@ export function selectedModelKey(driver: Pick<DriverInfo, 'id' | 'models' | 'def
   return effectiveDefaultModel(driver) ?? AGENT_DEFAULT_MODEL_KEY;
 }
 
-/** 推理强度的名字；认不得的 id 用 Driver 给的标签。 */
+/** 推理强度的名字；认不得的 id 与输入区的选择器同一套规则（`agent-choice.ts` 的 `effortLabel`）。 */
 export const EFFORT_LABEL: Record<string, string> = live(() => M.effort);
 
 export function effortLabel(effort: { id: string; label: string }): string {
-  return EFFORT_LABEL[effort.id] ?? effort.label;
+  return EFFORT_LABEL[effort.id] ?? sharedEffortLabel(effort.id, effort.label);
 }
 
 export interface EffortChoice {

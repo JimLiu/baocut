@@ -96,6 +96,7 @@ import {
 import type { AgentChange } from '../model/agent-choice.ts';
 import { skillMenuItems, skillNameById } from '../model/agent-skills.ts';
 import { admitFiles, admitImages, rejectionMessage } from '../model/composer-attachments.ts';
+import { pastesText, restoreDraft } from '../model/composer-draft.ts';
 import {
   COMPLETION_TRIGGER,
   activeCompletion,
@@ -106,6 +107,7 @@ import {
   type MentionCandidate,
   type MentionScope,
 } from '../model/composer-completions.ts';
+import { ComposerRecall } from '../model/composer-recall.ts';
 import { useRuntime } from '../runtime/context.tsx';
 import type { MessageFile } from '../host.ts';
 import { useDraftFileList, useDraftFiles } from '../state/draft-files-store.ts';
@@ -232,6 +234,8 @@ export interface ComposerProps {
    */
   onSend(text: string, attachments: AttachmentRef[], skills: SkillSendRef[], options: ComposerSendOptions): Promise<boolean>;
   onStop?(): void;
+  /** 这条会话里用户发过的话，新的在前：空输入框里按 ↑ 找回（产品设计 §3.2.3「找回发过的消息」）。不传就没有。 */
+  sentMessages?(): readonly string[];
   /** 输入框上方的引用标签（产品设计 §3.2.3）：随这条消息交给智能体的编辑器状态。可以移除。 */
   reference?: { label: string; description: string; onRemove(): void } | null;
   /**
@@ -358,6 +362,7 @@ export function Composer(props: ComposerProps) {
   const [prompt, setPrompt, selectSlot] = usePromptValue(draft, (text) => setDraft(draftKey, text));
   const ref = useRef<ComponentRef<typeof PromptField>>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const recall = useRef<{ key: string; walk: ComposerRecall } | null>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const [previewAttachment, setPreviewAttachment] = useState<DraftImage | null>(null);
   useEffect(() => setPreviewAttachment(null), [draftKey]);
@@ -544,13 +549,14 @@ export function Composer(props: ComposerProps) {
       setOver(false);
       takeFiles([...event.dataTransfer.files]);
     },
-    // 只拦带文件的粘贴；粘贴文字照常进正文。
+    // 只拦带文件的粘贴；粘贴文字照常进正文。文字和图片一起来的两样都收；Agent 不收图片时只要文字，不为那张截图报错。
     onPasteCapture: (event: ClipboardEvent) => {
       const files = [...event.clipboardData.files];
       if (!files.length) return;
-      event.preventDefault();
       event.stopPropagation();
-      takeFiles(files);
+      const text = pastesText(event.clipboardData);
+      if (!text) event.preventDefault();
+      if (!text || imagesOk) takeFiles(files);
     },
   };
 
@@ -599,7 +605,7 @@ export function Composer(props: ComposerProps) {
         useDraftFiles.getState().sent(draftKey, sentFiles);
         // 发出去了：发出去的那几个 skill 跟着摘掉（这期间新挂的留着）。
         for (const id of picked) useDraftSkills.getState().remove(draftKey, id);
-      } else setDraft(draftKey, originalText);
+      } else setDraft(draftKey, restoreDraft(originalText, useShell.getState().drafts[draftKey] ?? ''));
     } finally {
       setSending(false);
       focusPromptEnd(ref.current?.UNSAFE_getDOMNode());
@@ -825,6 +831,25 @@ export function Composer(props: ComposerProps) {
     </MenuTrigger>
   );
 
+  // PromptField 不把方向键交出来，所以在它之前接住；不归找回管的按键照旧交给它。换了会话从头翻。
+  const recallSent = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!props.sentMessages || !inPrompt(event)) return;
+    if (recall.current?.key !== draftKey) recall.current = { key: draftKey, walk: new ComposerRecall() };
+    const text = recall.current.walk.press(
+      {
+        key: event.key,
+        modified: event.shiftKey || event.altKey || event.metaKey || event.ctrlKey,
+        text: draft,
+        caret: caretText(prompt),
+      },
+      props.sentMessages,
+    );
+    if (text === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDraft(draftKey, text);
+  };
+
   return (
     <div ref={wrapRef} className={wrap({ isCompact: compact, isStart: !!start || !!tool })}>
       {queue}
@@ -845,7 +870,7 @@ export function Composer(props: ComposerProps) {
         data-composer-start={start ? '' : undefined}
         className={start || tool ? dropZone({ isOver: over }) : undefined}
         {...dropProps}
-        onKeyDownCapture={tool ? (event) => toolEnter(event, prompt, setPrompt) : undefined}
+        onKeyDownCapture={tool ? (event) => toolEnter(event, prompt, setPrompt) : props.sentMessages ? recallSent : undefined}
       >
         <PromptField
           ref={ref}
@@ -1067,14 +1092,30 @@ export function Composer(props: ComposerProps) {
   );
 }
 
+/** 按键落在正文上，而且归输入框管：补全弹层开着（选候选）、输入法组合中都不算。 */
+function inPrompt(event: KeyboardEvent<HTMLDivElement>): boolean {
+  const target = event.target as HTMLElement;
+  return !event.nativeEvent.isComposing && target.getAttribute('role') === 'textbox' && target.getAttribute('aria-expanded') !== 'true';
+}
+
+/** 光标前后的文字；选中了一段时为 null。 */
+function caretText(value: PromptFieldValue): { before: string; after: string } | null {
+  const { start, end } = value.selectedRange;
+  if (start.index !== end.index || start.offset !== end.offset) return null;
+  const texts = value.segments.map((segment) => segment.text);
+  const here = texts[start.index] ?? '';
+  return {
+    before: texts.slice(0, start.index).join('') + here.slice(0, start.offset),
+    after: here.slice(start.offset) + texts.slice(start.index + 1).join(''),
+  };
+}
+
 /**
  * 提示词框里的 Enter 换行、不发送（主按钮在框下面）。PromptField 总把 Enter 当提交，所以在它之前接住；
  * 补全弹层开着（选候选）、输入法组合中、带修饰键时照旧交给它。
  */
 function toolEnter(event: KeyboardEvent<HTMLDivElement>, value: PromptFieldValue, setValue: (value: PromptFieldValue) => void) {
-  const target = event.target as HTMLElement;
-  if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.nativeEvent.isComposing) return;
-  if (target.getAttribute('role') !== 'textbox' || target.getAttribute('aria-expanded') === 'true') return;
+  if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || !inPrompt(event)) return;
   event.preventDefault();
   event.stopPropagation();
   const { start, end } = value.selectedRange;

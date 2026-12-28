@@ -17,4 +17,5 @@ ${p.stderr}` : ""}`,
   connectionClosed: "Соединение с codex app-server закрыто",
   requestTimeout: (p) => `Время ожидания запроса codex app-server истекло: ${p.method}`,
   appServerGone: "codex app-server завершился",
+  promptRejected: (p) => `Хук UserPromptSubmit в настройках Codex заблокировал это сообщение.${p.reason ? `\n${p.reason}` : ''}`,
 };

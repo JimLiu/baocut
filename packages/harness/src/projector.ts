@@ -11,6 +11,7 @@ import {
   type TimelineItem,
 } from '@baocut/protocol';
 import { HarnessRuns as H } from '@baocut/protocol/messages/harness';
+import { applyBackgroundWork } from './background-work.ts';
 import type { AgentEvent, AgentItem, TurnOutcome } from './driver.ts';
 import type { ConversationState } from './conversation-state.ts';
 
@@ -21,6 +22,8 @@ export interface RunContext {
   turnId: string | null;
   /** 停止屏障已建立：不再批准任何调用（D04）。 */
   stopRequested: boolean;
+  /** 用户自己按的停止（不是 Runtime 关闭之类）：停下时不标未读，结果是用户刚刚要的，不用再提醒看一遍。 */
+  userStopped?: boolean;
   /**
    * 这一轮里 `session.error` 带来的结构化原因，后到的覆盖先到的。回合失败而结束事件没带原因时用它，
    * 原生进程意外退出时也用它；回合成功结束时不用（带 `willRetry` 的错误可能已经重试成功了）。
@@ -127,6 +130,10 @@ export function projectAgentEvent(state: ConversationState, run: RunContext | nu
       return NONE;
     }
 
+    case 'background.updated':
+      applyBackgroundWork(state, event.items);
+      return NONE;
+
     case 'context.compacted': {
       const text = H.contextCompacted();
       state.upsert({
@@ -188,8 +195,9 @@ export function finishTask(
       ...(status === 'failed' && providerErrorCode ? { providerErrorCode } : {}),
     });
   }
-  // 结束的任务等用户看过才算读过；正在看这个会话的界面会立刻标为已读。
-  state.updateConversation({ activity: status === 'failed' ? 'failed' : 'idle', activeTaskId: null, unread: true });
+  // 结束的任务等用户看过才算读过；正在看这个会话的界面会立刻标为已读。用户自己停下的不改：原来未读的还是未读。
+  const unread = status === 'stopped' && run.userStopped ? state.conversation.unread : true;
+  state.updateConversation({ activity: status === 'failed' ? 'failed' : 'idle', activeTaskId: null, unread });
 }
 
 /** 只收起一轮的条目。还有交付要做时不发布任务终态。 */

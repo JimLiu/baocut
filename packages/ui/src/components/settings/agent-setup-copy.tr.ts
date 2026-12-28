@@ -73,6 +73,7 @@ export const tr: AgentSetupMessages = {
   cliConfig: "CLI ayarlarını izler",
   modelMissing: "Geçerli model listesinde yok; yeni oturumlar önerilen modeli kullanır",
   effort: {
+    off: "Kapalı",
     minimal: "En az",
     low: "Düşük",
     medium: "Orta",

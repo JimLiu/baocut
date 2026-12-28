@@ -480,6 +480,7 @@ export function createHandlers({
       }),
       'attachments.prepare': (p) => attachments.prepare(p),
       'tasks.stop': (p) => harness.stopTask(p.taskId),
+      'conversations.stopBackgroundWork': (p) => harness.stopBackgroundWork(p.conversationId, p.workId),
       // 任务合同（架构设计 §3.2）：经 RPC 的一方都是用户（界面、CLI、Web）；智能体经工具读写自己的合同。
       'tasks.create': async (p) => {
         const { taskId } = await harness.send({ ...p, text: p.goal });

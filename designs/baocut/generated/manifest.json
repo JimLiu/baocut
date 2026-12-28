@@ -189,6 +189,8 @@
       "app/model-agent-plan.js",
       "app/model-agent-todo.js",
       "app/model-agent-subagents.js",
+      "app/model-agent-background.js",
+      "app/model-composer-recall.js",
       "app/model-agent-loader.js",
       "app/model-agent-cards.js",
       "app/model-agent-sim.js",
@@ -323,6 +325,7 @@
       "app/agent-plan.jsx",
       "app/agent-todo.jsx",
       "app/agent-subagents.jsx",
+      "app/agent-background.jsx",
       "app/agent-fork.jsx",
       "app/agent-import.jsx",
       "app/agent-schedule.jsx",
@@ -551,6 +554,7 @@
       "app/font-library.css",
       "app/agent-messages.css",
       "app/agent-subagents.css",
+      "app/agent-background.css",
       "app/agent-cards.css",
       "app/agent-sessions.css",
       "app/legacy-import.css",
@@ -559,9 +563,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=687d5a16540a",
-    "css": "generated/app.css?v=371b9e9e4f66",
-    "bytes": 5465539
+    "js": "generated/app.js?v=3e2613cad594",
+    "css": "generated/app.css?v=c922cd47a612",
+    "bytes": 5470595
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -841,9 +845,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=a5d61fe13e47",
+    "js": "generated/web.js?v=230b54c38c5b",
     "css": "generated/web.css?v=34e8076c7045",
-    "bytes": 2959268
+    "bytes": 2960489
   },
   "components": {
     "file": "Components.html",
@@ -868,8 +872,8 @@
       "vendor/react-spectrum-s2/react-spectrum-s2-font.css",
       "app/spectrum.css"
     ],
-    "js": "generated/components.js?v=1f69507f5048",
+    "js": "generated/components.js?v=c153638be0f1",
     "css": "generated/components.css?v=27013938ebc4",
-    "bytes": 114879
+    "bytes": 115625
   }
 }

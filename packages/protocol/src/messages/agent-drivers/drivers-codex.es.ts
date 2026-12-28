@@ -9,4 +9,5 @@ export const es: DriversCodexMessages = {
  appServerExited: (p) => `codex app-server terminó (código ${p.code}, señal ${p.signal})${p.stderr ? `\n${p.stderr}` : ''}`,
  connectionClosed: 'La conexión de codex app-server está cerrada', requestTimeout: (p) => `La solicitud de codex app-server agotó el tiempo: ${p.method}`,
  appServerGone: 'codex app-server ha terminado',
+  promptRejected: (p) => `Un hook UserPromptSubmit de tu configuración de Codex bloqueó este mensaje.${p.reason ? `\n${p.reason}` : ''}`,
 };

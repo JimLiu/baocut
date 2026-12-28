@@ -273,6 +273,15 @@
     };
     const ref = useRef(null);
     const boxRef = useRef(null);
+    /* 空输入框里按 ↑ 找回这条会话里发过的话（product-design §3.2.3） */
+    const recalled = useRef(null);
+    useEffect(() => { recalled.current = null; }, [sess.id]);
+    const recall = (key) => {
+      const next = window.BC_COMPOSER_RECALL.press(recalled.current, key, window.BC_COMPOSER_RECALL.sent(sess.messages));
+      if (!next) return null;
+      recalled.current = next.at;
+      return next.text;
+    };
     const narrow = window.useComposerNarrow(boxRef);
     // 图片批注与比例请求追加到现有草稿，带当前图片；不替换已输入的文字或附件，也不自动发送。
     useEffect(() => {
@@ -338,6 +347,8 @@
         onDrop={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); addFiles(e.dataTransfer.files); } }}>
         {/* 子智能体（issue 149）：有在跑的、或最近这一轮派过的才有，点一行在功能区开它的标签；在待办上面 */}
         {window.AgentSubagentDock ? <window.AgentSubagentDock key={`sub-${sess.id}`} sess={sess} /> : null}
+        {/* 智能体放在后台、还在跑的命令（product-design §3.2.3）：回合结束后也留着，全部结束才没有 */}
+        {window.AgentBackgroundDock ? <window.AgentBackgroundDock key={`bg-${sess.id}`} sess={sess} onChange={onPatch} /> : null}
         {/* 智能体的待办（product-design §3.2.3）：会话在跑、列了清单时才有；key 让换会话时收起 */}
         {window.AgentTodoDock ? <window.AgentTodoDock key={sess.id} sess={sess} /> : null}
         {off ? (
@@ -370,7 +381,7 @@
             <ProjectPicker value={sess.project} locked={lockProject} dir={dirId} onChange={(id) => onPatch({project: id})} />
           </div>
         ) : null}
-        <PromptField inputRef={ref} onSubmit={send} onStop={() => app.stopAgent(sess.id)} busy={busy}
+        <PromptField inputRef={ref} onSubmit={send} onStop={() => app.stopAgent(sess.id)} busy={busy} recall={recall}
           canSubmit={!off && !reading && (!!draft.trim() || !!attachments.length || !!reference || !!notesCount)} hasAttachments={!!attachments.length || !!reference || !!notesCount}
           renderCompletions={completions}
           attachments={<><window.ComposerSkillToken skill={skill} onRemove={() => setSkillId(null)} />
@@ -390,7 +401,7 @@
             : waitFor === 'answer' ? '直接在这里回复，或在上面的卡片里选'
             : sess.project ? '要对这部视频做什么？比如：把口癖剪掉，再翻成英文。/ 调用工具，@ 引用章节或说话人' : '用一句话说你要做什么，或者把视频拖进来',
           onChange: (e) => setDraft(e.target.value),
-          onPaste: (e) => { const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/')); if (images.length) { e.preventDefault(); addFiles(images); } },
+          onPaste: (e) => { const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/')); if (images.length) { if (!window.BC_ATTACHMENTS.pastesText(e.clipboardData)) e.preventDefault(); addFiles(images); } },
         }}
         toolbar={<>
           {/* product-design §3.2.3：附件共用「文件和文件夹」入口，@ 引用仍走补全；工具在后面的分区。 */}
@@ -625,7 +636,7 @@
                 if (i < start) return null;
                 const kind = TURN.rowKind(m);
                 const foot = footerAt.get(i);
-                const showFoot = foot && (foot.live || (foot.turn.replied && foot.turn.user));
+                const showFoot = foot && TURN.showFooter(foot.turn, foot.live);
                 return <React.Fragment key={m.id}>
                   <div className={cx('ath__row', `agap-${TURN.gapBetween(i > start ? TURN.rowKind(rows[i - 1]) : null, kind, i > start && !!cardAt?.get(rows[i - 1].id)?.length)}`)}>
                     <Message m={m} sess={cur} />

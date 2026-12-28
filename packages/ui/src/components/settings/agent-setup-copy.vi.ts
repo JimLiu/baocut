@@ -81,6 +81,7 @@ export const vi: AgentSetupMessages = {
   cliConfig: "Theo cài đặt CLI",
   modelMissing: "Không có trong danh sách mô hình hiện tại; phiên mới dùng mô hình đề xuất",
   effort: {
+    off: "Tắt",
     minimal: "Tối thiểu",
     low: "Thấp",
     medium: "Trung bình",

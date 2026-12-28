@@ -2,7 +2,8 @@
  * 部分机制移植自 paseo（Apache-2.0，Copyright (c) 2025-present Mohamed Boudra），modified：
  * packages/server/src/server/agent/providers/pi/tool-call-mapper.ts（pi 自带工具 bash / read / edit / write / find / grep / ls 的参数形状、
  * edit 的 `edits[{oldText,newText}]` 与旧式 old_string / new_string、结果文字取 content / output / stdout、退出码取 exitCode / code）
- * 与 agent.ts 里按 message_update 的 assistantMessageEvent 拼文字与思考的做法。
+ * 与 agent.ts 里按 message_update 的 assistantMessageEvent 拼文字与思考的做法、带 parentToolCallId 的嵌套调用不单独成行，
+ * extensions/codemode/index.ts 剥掉脚本结果的头几行。
  * 改成 BaoCut 的 AgentItem：改文件的工具输出 unified diff（edit 用 pi 给的 `details.patch`，没有时与 write 一样从参数合成），
  * bash 的输出与退出码取 `result.structuredContent`（1.0.4 实测），工具条目从 tool_execution_start 开始，不从流式的 toolcall_* 开始。
  */
@@ -143,6 +144,9 @@ export class PiItemMapper {
     const id = String(event.toolCallId ?? '');
     if (!id || this.#tools.has(id)) return [];
     const name = String(event.toolName ?? '');
+    // 别的工具替它发起的调用（`codemode` 的脚本）：一个循环就能有上千条，pi 自己也只存脚本那一条，这里不各占一行；
+    // 改文件的留着，时间线要按它们列出这一轮改了什么。
+    if (str(event.parentToolCallId) && piToolKind(name) !== 'file-change') return [];
     const args = record(event.args);
     // 工具调用 id 来自模型服务，有的服务每轮都从 call_0 数起：带上回合 id，免得同一会话里条目 id 撞车。
     const item = piToolItem(`${this.#turnId}:${id}`, name, args, this.#cwd);
@@ -198,6 +202,9 @@ export function piToolKind(name: string): ToolCallKind {
   return 'other';
 }
 
+/** pi 写在 `codemode` 脚本返回值前面的几行（paseo 492313c0c）。 */
+const CODEMODE_HEADER = /^Script (?:completed|failed)\nWall time [\d.]+ seconds\nOutput:\n\n?/;
+
 const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls']);
 
 export function piToolItem(id: string, name: string, args: Record<string, unknown>, cwd: string | null): ToolItem {
@@ -219,6 +226,9 @@ export function piToolItem(id: string, name: string, args: Record<string, unknow
     const target =
       name === 'read' || name === 'ls' ? (file ? displayPath(file, cwd) : '') : [str(args.pattern), file].filter(Boolean).join(' · ');
     title = `${name} ${target}`.trim();
+  } else if (name === 'codemode' && str(args.code)) {
+    title = `${name} ${oneLine(str(args.code)!)}`;
+    detail = str(args.code);
   } else {
     const first = Object.values(args).find((v): v is string => typeof v === 'string' && v.trim() !== '');
     title = first ? `${name} ${oneLine(first)}` : name || String(DriversPi.toolFallback());
@@ -241,6 +251,7 @@ export function toolResult(name: string, result: unknown, isError: boolean): { o
     str(r.stdout, true) ??
     str(r.text, true) ??
     '';
+  if (name === 'codemode') output = output.replace(CODEMODE_HEADER, '');
   let exitCode = num(structured.exit_code) ?? num(r.exitCode) ?? num(r.code);
   if (name === 'bash') {
     const tail = /\n*Command exited with code (\d+)\s*$/.exec(output);

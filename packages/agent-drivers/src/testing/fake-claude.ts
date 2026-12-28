@@ -37,6 +37,10 @@ export interface FakeClaudeOptions {
   resumable?: (sessionId: string) => boolean;
   /** 拒绝的权限模式：`setPermissionMode` 抛错（模拟 CLI 不支持 auto）。 */
   rejectModes?: PermissionMode[];
+  /** 起进程要多久：`initializationResult()` 等它。不给时没有这个方法（消息立即交进去）。 */
+  startup?: () => Promise<unknown>;
+  /** 撤回一条还没处理的消息（`cancelAsyncMessage`）的结果。不给时没有这个方法。 */
+  withdraw?: (uuid: string) => boolean;
   turn?: FakeTurnScript;
 }
 
@@ -153,6 +157,8 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
   readonly calls: Array<{ method: string; args: unknown[] }> = [];
   closed = false;
   inputEnded = false;
+  initializationResult?: () => Promise<unknown>;
+  cancelAsyncMessage?: (uuid: string) => Promise<boolean>;
 
   readonly #config: FakeClaudeOptions;
   readonly #script: () => FakeTurnScript;
@@ -171,6 +177,14 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
     this.#config = config;
     this.#script = script;
     this.sessionId = params.options.resume ?? config.sessionId ?? randomUUID();
+    const { startup, withdraw } = config;
+    if (startup) this.initializationResult = () => startup();
+    if (withdraw) {
+      this.cancelAsyncMessage = async (uuid) => {
+        this.calls.push({ method: 'cancelAsyncMessage', args: [uuid] });
+        return withdraw(uuid);
+      };
+    }
     void this.#consume(params.prompt);
   }
 
@@ -223,6 +237,13 @@ export class FakeClaudeQuery implements ClaudeQuery, AsyncIterator<SDKMessage, v
     this.calls.push({ method: 'supportedModels', args: [] });
     return this.#config.models ?? FAKE_CLAUDE_MODELS;
   }
+
+  /** 像真实 CLI 那样：清单里去掉它，再发 `stopped` 的 `task_notification`。换掉它来模拟停不下来。 */
+  stopTask = async (taskId: string): Promise<void> => {
+    this.calls.push({ method: 'stopTask', args: [taskId] });
+    this.emit(systemMessage(this.sessionId, 'background_tasks_changed', { tasks: [] }));
+    this.emit(systemMessage(this.sessionId, 'task_notification', { task_id: taskId, status: 'stopped', summary: '', output_file: '' }));
+  };
 
   async streamInput(stream: AsyncIterable<SDKUserMessage>): Promise<void> {
     this.calls.push({ method: 'streamInput', args: [] });
@@ -438,6 +459,11 @@ function assistantMessage(sessionId: string, id: string, content: unknown[]): SD
     uuid: randomUUID(),
     session_id: sessionId,
   } as unknown as SDKMessage;
+}
+
+/** 一条 system 消息（`background_tasks_changed`、`task_*` 等）。 */
+export function systemMessage(sessionId: string, subtype: string, fields: Record<string, unknown>): SDKMessage {
+  return { type: 'system', subtype, session_id: sessionId, uuid: randomUUID(), ...fields } as unknown as SDKMessage;
 }
 
 function resultMessage(sessionId: string, patch: Record<string, unknown>): SDKMessage {

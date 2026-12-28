@@ -23,5 +23,10 @@
     const type = kind(item);
     return item.mimeType || ({image: 'image/png', video: 'video/mp4', audio: 'audio/mpeg', pdf: 'application/pdf'}[type] || 'text/plain');
   }
-  window.BC_ATTACHMENTS = {kind, textContent, record, mime};
+  /* 剪贴板里既有文件又有文字时，文字要不要进正文（正式版 packages/ui 的 composer-draft.ts，paseo a3873cfac）：Word、Excel 的
+     文字带着自己的截图；复制文件时的 text/plain 只是文件名，没有 text/html。 */
+  function pastesText(data) {
+    return Array.from(data.types || []).includes('text/html') && data.getData('text/plain').trim() !== '';
+  }
+  window.BC_ATTACHMENTS = {kind, textContent, record, mime, pastesText};
 })();

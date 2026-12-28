@@ -154,13 +154,16 @@ describe('turns', () => {
     expect(turns([])).toEqual([]);
   });
 
-  it('只有用户消息、没有回复的回合不显示页脚；进行中、停止与失败照常显示', () => {
+  it('还没起回合的用户消息不显示页脚；进行中与结束的都显示，跑完没留下话的也算', () => {
     const [done, bare] = turns(buildThread([user('u1', 't1'), agent('a1', 't1', '好'), task('t1'), user('u2', 't2')]));
     expect(showFooter(done!, false)).toBe(true);
     expect(showFooter(bare!, false)).toBe(false);
     expect(showFooter(bare!, true)).toBe(true);
     const [failed] = turns(buildThread([user('u1', 't1'), task('t1', 'failed')]));
     expect(showFooter(failed!, false)).toBe(true);
+    const [silent] = turns(buildThread([user('u1', 't1'), task('t1')]));
+    expect(silent!.replied).toBe(false);
+    expect(showFooter(silent!, false)).toBe(true);
   });
 
   it('导入的记录下面那一条自成一段：前一轮的页脚在它上面，它自己没有页脚', () => {

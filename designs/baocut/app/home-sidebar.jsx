@@ -30,13 +30,14 @@
     const Icon = {waiting: R.Icons.ClockPending, failed: R.Icons.AlertTriangle}[st.k];
     return <span className={cx('hs-sess__status', `hs-sess__status--${st.k}`)} title={st.label} aria-hidden="true">
       {st.k === 'running' ? <R.ProgressCircle size="S" isIndeterminate aria-label="进行中" />
+        : st.k === 'background' ? <span className="hs-sess__ring" />
         : Icon ? <Icon /> : <R.StatusLight size="S" variant={LIGHT[st.tone]} role="img" aria-label={st.label} UNSAFE_className="hs-sess__light" />}
     </span>;
   }
 
   /**
    * 会话行（置顶、项目下、最近、单表与状态分段同一个）：单行标题 + 行尾状态，完整内容与时间由链接说明保留。
-   * 行尾「⋯」：置顶、标为未读（做完且看过、没有别的状态时才能点；正开着的这条不行，看着就算读过）或标为已读、归档。
+   * 行尾「⋯」：置顶、标为未读（做完且看过、没有别的状态时才能点，只剩后台命令在跑的也行；正开着的这条不行，看着就算读过）或标为已读、归档。
    * 标为未读只是给自己留个记号：不发提醒、不进徽标。
    */
   function sessionItem(R, app, s, key, pinned = false) {
@@ -73,7 +74,7 @@
             </R.Text>
           </R.SideNavItemLink>
           <R.ActionMenu aria-label={`会话「${title}」的操作`} data-session-menu="" isQuiet size="S"
-            disabledKeys={st || open ? ['unread'] : []} onAction={onAction}>
+            disabledKeys={(st && st !== 'background') || open ? ['unread'] : []} onAction={onAction}>
             <R.MenuItem id="pin" textValue={s.pinned ? '取消置顶' : '置顶'}><R.Icons.PinOn /><R.Text>{s.pinned ? '取消置顶' : '置顶'}</R.Text></R.MenuItem>
             {st === 'unread'
               ? <R.MenuItem key="read" id="read" textValue="标为已读"><R.Icons.Visibility /><R.Text>标为已读</R.Text></R.MenuItem>

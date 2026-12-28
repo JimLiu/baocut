@@ -16,4 +16,5 @@ export const ja: DriversCodexMessages = {
   connectionClosed: 'codex app-server との接続は閉じられています',
   requestTimeout: (p) => `codex app-server へのリクエストがタイムアウトしました：${p.method}`,
   appServerGone: 'codex app-server は終了しています',
+  promptRejected: (p) => `Codex の設定にある UserPromptSubmit フックがこのメッセージをブロックしました。${p.reason ? `\n${p.reason}` : ''}`,
 };

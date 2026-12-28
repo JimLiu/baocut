@@ -18,6 +18,12 @@ describe('remarkPlugins', () => {
     expect(render('原定周一。~~改到周三。~~后来取消')).toBe('<p>原定周一。<del>改到周三。</del>后来取消</p>');
   });
 
+  it('单个 ~ 是范围，不是删除线', () => {
+    expect(render('大约 1~2 分钟，重试 3~4 次')).toBe('<p>大约 1~2 分钟，重试 3~4 次</p>');
+    expect(render('在 ~/Movies 与 ~/Downloads 里找')).toBe('<p>在 ~/Movies 与 ~/Downloads 里找</p>');
+    expect(render('~a~ 与 ~~b~~')).toBe('<p>~a~ 与 <del>b</del></p>');
+  });
+
   it('保留 GFM', () => {
     expect(render('| a |\n| - |\n| b |')).toContain('<table>');
     expect(render('~~删~~')).toBe('<p><del>删</del></p>');

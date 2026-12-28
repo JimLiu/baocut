@@ -71,7 +71,8 @@
     return rows;
   }
   /** 智能体的推理强度：与会话 composer 同一套键（BC_DATA.agent.efforts），没选过（null）是「中」，就是模型自己的默认。 */
-  const EFFORTS = [{k: 'low', label: '低', sub: '快'}, {k: 'mid', label: '中', sub: '默认'}, {k: 'high', label: '高', sub: '慢，想得更久'}];
+  const EFFORTS = [{k: 'low', label: '低', sub: '快'}, {k: 'mid', label: '中', sub: '默认'}, {k: 'high', label: '高', sub: '慢，想得更久'},
+    {k: 'xhigh', label: '超高'}, {k: 'max', label: '最高'}];
   const effortOf = (k) => EFFORTS.find(e => e.k === k) || EFFORTS[1];
   /** 下拉收起时那一行：API 提供方是「提供方 · 模型」，智能体再接推理强度。 */
   const pickLabel = (m, effort) => (m ? [m.provider, m.name, m.agent ? effortOf(effort).label : null].filter(Boolean).join(' · ') : '');

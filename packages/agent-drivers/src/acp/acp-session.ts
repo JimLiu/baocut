@@ -39,7 +39,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 import { refField, textOf, type DriverText } from '../driver-text.ts';
 import type { AcpInstall } from './acp-binary.ts';
-import { AcpProcess, acpErrorMessage, isAuthRequired, withTimeout } from './acp-connection.ts';
+import { AcpProcess, AcpTimeoutError, acpErrorMessage, isAuthRequired, withTimeout } from './acp-connection.ts';
 import { parseFormElicitation, type FormElicitation } from './acp-elicitation.ts';
 import {
   acpMcpServers,
@@ -82,6 +82,8 @@ interface OpenMessage {
   id: string;
   kind: 'agent-message' | 'reasoning';
   text: string;
+  /** 智能体给的消息号；没给时为 null。 */
+  messageId: string | null;
 }
 
 interface Turn {
@@ -107,6 +109,13 @@ interface DeferredEnd {
 /** 延后结束的回合：续写说完（`usage_update`）后安静这么久就结束；一直没有续写时，最后的工具结束后最多等这么久。 */
 const DEFERRED_SETTLE_MS = 500;
 const DEFERRED_QUIET_LIMIT_MS = 120_000;
+
+/**
+ * 智能体一直不应答时等多久。开会话（新建、恢复）放得宽：它可能要先起完自己的 MCP 服务、读完很长的历史；换模式、模型与配置项
+ * 只是改一个值。到时按失败处理，`start` 随之结束进程：没有上限的话，用户停下之后那个进程会一直留着。
+ */
+const OPEN_TIMEOUT_MS = 180_000;
+const SETTING_TIMEOUT_MS = 60_000;
 
 /** 等用户答复的请求：权限请求（`session/request_permission`），或表单征询（`elicitation/create`）。 */
 type PendingApproval = PendingPermission | PendingForm;
@@ -158,6 +167,8 @@ export class AcpSession implements AgentSession {
   #state: AcpSessionState = {};
   #modeId: string | null = null;
   #modelId: string | null = null;
+  /** 这个会话里已经明确设过一次模型（`AcpPreset.selectModelExplicitly`）。 */
+  #modelConfirmed = false;
   #modeWarned = false;
   /** `session/load` 回放历史期间：这些更新是旧内容，不当成这一轮的输出。 */
   #replaying = false;
@@ -236,7 +247,7 @@ export class AcpSession implements AgentSession {
         if (caps?.loadSession) {
           this.#replaying = true;
           try {
-            const res = await conn.loadSession({ sessionId: resumeId, ...params });
+            const res = await withTimeout(conn.loadSession({ sessionId: resumeId, ...params }), OPEN_TIMEOUT_MS, 'session/load timed out');
             this.#adopt(resumeId, res as AcpSessionState);
           } finally {
             this.#replaying = false;
@@ -244,13 +255,14 @@ export class AcpSession implements AgentSession {
           return;
         }
         if (caps?.sessionCapabilities?.resume) {
-          const res = await conn.resumeSession({ sessionId: resumeId, ...params });
+          const res = await withTimeout(conn.resumeSession({ sessionId: resumeId, ...params }), OPEN_TIMEOUT_MS, 'session/resume timed out');
           this.#adopt(resumeId, res as AcpSessionState);
           return;
         }
         throw new Error(String(DriversAcp.resumeUnsupported({ name: this.#preset.name })));
       } catch (error) {
-        if (isAuthRequired(error)) throw error;
+        // 没有应答不等于恢复不了：这次按失败结束，恢复句柄留着，下一次再试，不另开一个把它盖掉。
+        if (isAuthRequired(error) || error instanceof AcpTimeoutError) throw error;
         // 原生会话恢复不了时如实告知，不假装上下文还在（架构设计 §2.5）。
         this.#log.warn('ACP session resume failed; starting a new one', { error: acpErrorMessage(error) });
         this.#warn(DriversCommon.resumeFailed({ name: this.#preset.name, error: acpErrorMessage(error) }));
@@ -259,11 +271,15 @@ export class AcpSession implements AgentSession {
     const instructions = options.developerInstructions?.trim() || null;
     if (instructions && appendsSystemPrompt(caps)) {
       // Antigravity：指令进系统提示，随原生会话保存，恢复后仍在；恢复时不再传（会与保存的叠成两份，agy 1.5.14 实测）。
-      const res = await conn.newSession({ ...params, _meta: { antigravity: { systemPrompt: { append: instructions } } } });
+      const res = await withTimeout(
+        conn.newSession({ ...params, _meta: { antigravity: { systemPrompt: { append: instructions } } } }),
+        OPEN_TIMEOUT_MS,
+        'session/new timed out',
+      );
       this.#adopt(res.sessionId, res as AcpSessionState);
       return;
     }
-    const res = await conn.newSession(params);
+    const res = await withTimeout(conn.newSession(params), OPEN_TIMEOUT_MS, 'session/new timed out');
     this.#adopt(res.sessionId, res as AcpSessionState);
     this.#instructions = instructions;
   }
@@ -273,6 +289,7 @@ export class AcpSession implements AgentSession {
     this.#state = { modes: state.modes ?? null, models: state.models ?? null, configOptions: state.configOptions ?? null };
     this.#modeId = state.modes?.currentModeId ?? findSelectOption(state.configOptions, 'mode')?.currentValue ?? null;
     this.#modelId = state.models?.currentModelId ?? findSelectOption(state.configOptions, 'model')?.currentValue ?? null;
+    this.#modelConfirmed = false;
     const early = this.#earlyUpdates.splice(0);
     for (const notification of early) if (notification.sessionId === sessionId) this.#onUpdate(notification);
   }
@@ -438,10 +455,10 @@ export class AcpSession implements AgentSession {
       const sessionId = this.#requireSession();
       try {
         if (available.via === 'config' && available.configId) {
-          const res = await this.#proc.connection.setSessionConfigOption({ sessionId, configId: available.configId, value: target });
+          const res = await this.#setConfigOption(sessionId, available.configId, target);
           if (res?.configOptions?.length) this.#state.configOptions = res.configOptions;
         } else {
-          await this.#proc.connection.setSessionMode({ sessionId, modeId: target });
+          await withTimeout(this.#proc.connection.setSessionMode({ sessionId, modeId: target }), SETTING_TIMEOUT_MS, 'session/set_mode timed out');
         }
         this.#modeId = target;
       } catch (error) {
@@ -468,7 +485,7 @@ export class AcpSession implements AgentSession {
     if (option.type === 'select' && option.currentValue === value) return;
     const sessionId = this.#requireSession();
     try {
-      const res = await this.#proc.connection.setSessionConfigOption({ sessionId, configId: spec.configId, value });
+      const res = await this.#setConfigOption(sessionId, spec.configId, value);
       if (res?.configOptions?.length) this.#state.configOptions = res.configOptions;
       else if (option.type === 'select') option.currentValue = value;
     } catch (error) {
@@ -476,6 +493,22 @@ export class AcpSession implements AgentSession {
       if (!on) throw agentError('driver-failed', message, null);
       this.#warn(DriversAcp.stillAskThisTurn({ failure: message }));
     }
+  }
+
+  #setConfigOption(sessionId: string, configId: string, value: string) {
+    return withTimeout(
+      this.#proc.connection.setSessionConfigOption({ sessionId, configId, value }),
+      SETTING_TIMEOUT_MS,
+      'session/set_config_option timed out',
+    );
+  }
+
+  #setLegacyModel(sessionId: string, modelId: string) {
+    return withTimeout(
+      this.#proc.connection.extMethod('session/set_model', { sessionId, modelId }),
+      SETTING_TIMEOUT_MS,
+      'session/set_model timed out',
+    );
   }
 
   /** 访问模式落不到智能体上（没有对应的会话模式或开关）：整个会话只提示一次。 */
@@ -491,26 +524,36 @@ export class AcpSession implements AgentSession {
    */
   async #applyModel(settings: TurnSettings): Promise<void> {
     const model = settings.model;
-    if (!model || model === this.#modelId) return;
+    if (!model) return;
+    // 当前模型已经是它：多数智能体不用再设；`selectModelExplicitly` 的第一轮前也设一次。
+    const reaffirm = model === this.#modelId;
+    if (reaffirm && (this.#modelConfirmed || !this.#preset.selectModelExplicitly)) return;
     const sessionId = this.#requireSession();
     const option = findSelectOption(this.#state.configOptions, 'model');
     const legacy = this.#state.models?.availableModels?.some((m) => m.modelId === model) === true;
     try {
       if (legacy) {
-        await this.#proc.connection.extMethod('session/set_model', { sessionId, modelId: model });
+        await this.#setLegacyModel(sessionId, model);
       } else if (option) {
-        const res = await this.#proc.connection.setSessionConfigOption({ sessionId, configId: option.id, value: model });
+        const res = await this.#setConfigOption(sessionId, option.id, model);
         if (res?.configOptions?.length) this.#state.configOptions = res.configOptions;
       } else if (this.#state.models) {
         // 旧版的模型切换（SDK 0.29 已经不带这个方法的封装）。
-        await this.#proc.connection.extMethod('session/set_model', { sessionId, modelId: model });
+        await this.#setLegacyModel(sessionId, model);
       } else {
         this.#warn(DriversAcp.modelSwitchUnsupported({ name: this.#preset.name }));
         this.#modelId = model;
         return;
       }
       this.#modelId = model;
+      this.#modelConfirmed = true;
     } catch (error) {
+      if (reaffirm) {
+        // 智能体报的当前模型本来就是它，多设这一次没成不耽误这一轮。
+        this.#log.warn('Reselecting the current ACP model failed', { model, error: acpErrorMessage(error) });
+        this.#modelConfirmed = true;
+        return;
+      }
       throw agentError(
         'driver-failed',
         DriversCommon.modelSwitchFailed({ name: this.#preset.name, model, error: acpErrorMessage(error) }),
@@ -625,31 +668,39 @@ export class AcpSession implements AgentSession {
     }
     switch (update.sessionUpdate) {
       case 'agent_message_chunk':
-        this.#append(turn, 'agent-message', contentText(update.content));
+        this.#append(turn, 'agent-message', contentText(update.content), update.messageId);
         if (turn.message?.kind === 'agent-message') turn.reply = turn.message.text;
         this.#scheduleDeferredEnd(turn);
         return;
       case 'agent_thought_chunk':
         turn.reply = null;
-        this.#append(turn, 'reasoning', contentText(update.content));
+        this.#append(turn, 'reasoning', contentText(update.content), update.messageId);
         this.#scheduleDeferredEnd(turn);
         return;
       case 'tool_call':
       case 'tool_call_update': {
-        this.#closeMessage(turn);
-        turn.reply = null;
         const id = update.toolCallId;
         const previous = turn.tools.get(id);
+        // 新的工具调用把前后的话分成两条；已有调用的进展可能在一段话说到一半时到（后台工具、流式输出），不能把那段话切开（paseo 41d882859）。
+        if (!previous || update.sessionUpdate === 'tool_call') this.#closeMessage(turn);
+        turn.reply = null;
         const snapshot = mergeToolSnapshot(id, update, previous);
         turn.tools.set(id, snapshot);
         const terminal = snapshot.status === 'completed' || snapshot.status === 'failed';
-        if (terminal && !turn.finished.has(id)) {
+        const todo = this.#preset.todoTool;
+        const isTodo = todo?.matches(snapshot) === true;
+        const items = isTodo && snapshot.status === 'completed' && !turn.finished.has(id) ? todo!.items(snapshot) : null;
+        if (items) {
+          turn.finished.add(id);
+          this.#settleToolApprovals(id);
+          this.#emit({ type: 'todo.updated', turnId: turn.id, items });
+        } else if (terminal && !turn.finished.has(id)) {
           turn.finished.add(id);
           // 智能体不等答复就结束了这次工具调用（自己取消了审批请求）：收起对应的卡片。
           this.#settleToolApprovals(id);
           const status = turn.declined.has(id) && snapshot.status === 'failed' ? 'declined' : undefined;
           this.#emit({ type: 'item.completed', turnId: turn.id, item: toolItem(snapshot, status, this.#cwd) });
-        } else if (!terminal && (!previous || update.sessionUpdate === 'tool_call')) {
+        } else if (!terminal && !isTodo && (!previous || update.sessionUpdate === 'tool_call')) {
           this.#emit({ type: 'item.started', turnId: turn.id, item: toolItem(snapshot, undefined, this.#cwd) });
         }
         if (turn.deferred) {
@@ -678,10 +729,13 @@ export class AcpSession implements AgentSession {
     }
   }
 
-  #append(turn: Turn, kind: OpenMessage['kind'], text: string): void {
+  /** `messageId` 是智能体自己的消息号（不是每家都给）：换了号就是另一条消息。 */
+  #append(turn: Turn, kind: OpenMessage['kind'], text: string, messageId?: string | null): void {
     if (!text) return;
-    if (turn.message && turn.message.kind !== kind) this.#closeMessage(turn);
-    turn.message ??= { id: newId('item'), kind, text: '' };
+    const open = turn.message;
+    if (open && (open.kind !== kind || (messageId && open.messageId && open.messageId !== messageId))) this.#closeMessage(turn);
+    turn.message ??= { id: newId('item'), kind, text: '', messageId: null };
+    if (messageId) turn.message.messageId = messageId;
     turn.message.text += text;
     this.#emit({
       type: 'item.delta',
@@ -757,6 +811,8 @@ export class AcpSession implements AgentSession {
     for (const [id, snapshot] of turn.tools) {
       if (turn.finished.has(id)) continue;
       turn.finished.add(id);
+      // 没说完的待办更新从没显示过：不补一条中断的步骤，也不拿它替换清单。
+      if (this.#preset.todoTool?.matches(snapshot)) continue;
       this.#emit({
         type: 'item.completed',
         turnId: turn.id,

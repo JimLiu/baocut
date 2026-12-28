@@ -106,9 +106,12 @@ class Session implements AgentSession {
   readonly #listeners = new Set<(event: AgentEvent) => void>();
   readonly options: CreateSessionOptions;
   turnId: string | null = null;
+  /** 恢复句柄：默认原样还回建会话时给的那份。 */
+  persistence: AgentPersistenceHandle | null;
 
   constructor(options: CreateSessionOptions) {
     this.options = options;
+    this.persistence = options.resume;
   }
 
   startTurn(input: { text: string }): Promise<{ turnId: string }> {
@@ -138,7 +141,7 @@ class Session implements AgentSession {
   }
 
   describePersistence() {
-    return this.options.resume;
+    return this.persistence;
   }
 
   async close() {}
@@ -302,6 +305,20 @@ describe('Harness.listImportable', () => {
       ['alias', conversation.id],
       ['plain', conversation.id],
     ]);
+  });
+
+  it('在跑的会话的恢复句柄多带了 Driver 自己的信息，也还认得出是同一条原生会话', async () => {
+    const conversation = await importOf('plain');
+    await harness.send({ conversationId: conversation.id, text: 'Continue', commandId: newId('cmd') });
+    await until(() => !!claude.sessions[0]?.turnId);
+    const data = handleOf('plain').data as Record<string, unknown>;
+    claude.sessions[0]!.persistence = { driverId: 'claude', data: { ...data, promptHash: 'abc' } };
+    claude.sessions[0]!.reply('Sure.');
+    await until(() => harness.getConversation(conversation.id).conversation.activity === 'idle');
+    claude.native.push({ ...native('alias', work.plain, 10), persistence: handleOf('plain') });
+    claude.native.push({ ...native('elsewhere', work.plain, 11), persistence: handleOf('elsewhere') });
+    const { sessions } = await harness.listImportable();
+    expect(sessions.map((s) => [s.nativeId, s.importedAs])).toEqual(expect.arrayContaining([['alias', conversation.id], ['elsewhere', null]]));
   });
 });
 
