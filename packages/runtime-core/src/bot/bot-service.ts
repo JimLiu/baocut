@@ -10,6 +10,9 @@ import {
   MAIN_CHANNEL_ID,
   LOCALES,
   BOT_DEFINITION_FIELDS,
+  batchSource,
+  batchWaitsFor,
+  workItemRefId,
   formatRef,
   getLocale,
   intlLocale,
@@ -108,6 +111,7 @@ import {
   threadHandoffBlock,
   threadReportBlock,
   userMemoryBlock,
+  type BriefInput,
 } from './context-blocks.ts';
 import { digestDue, digestText, type UpcomingRun } from './daily-digest.ts';
 import { coordinatorInstructions, threadInstructions, type BuiltInBot } from './instructions.ts';
@@ -1867,8 +1871,10 @@ export class BotService {
       }
     }
     const rewrite = <T extends ResourceRef | ArtifactRef>(ref: T): T => rewriteFileRef(ref, fromDir, filesDir, carried.renamed);
+    // 多语言批量里的一件搬走就单独做：别的 bot 的视频不从这边复制。
+    const { batch: _batch, ...alone } = item;
     const next: WorkItem = {
-      ...item,
+      ...alone,
       channelId: toChannelId,
       resources: item.resources.map(rewrite),
       outputs: item.outputs.map(rewrite),
@@ -2036,7 +2042,9 @@ export class BotService {
     this.#schedules?.workItemChanged(after);
     if (after.status === 'resolved' && before.status !== 'resolved') await this.#onResolved(after);
     const freed = before.status === 'active' && before.active?.state === 'working' && !(after.status === 'active' && after.active?.state === 'working');
-    if (freed) await this.#pump();
+    // 同一批的别的语言等着它做出视频：它停到哪一步变了就看一眼。
+    const batchMoved = !!after.batch && before.status === 'active' && before.active?.state !== after.active?.state;
+    if (freed || batchMoved) await this.#pump();
   }
 
   /**
@@ -2110,7 +2118,8 @@ export class BotService {
   /** 开工：闸门有空位就开线程投简报，否则回到 upNext 排队（§18.1）。 */
   async #launch(item: WorkItem, options: { attended?: boolean; brief?: string; cited?: CitedMessage[]; fileOwnership?: string | null }): Promise<void> {
     const deps = item.dependsOn.map((d) => this.#items.get(d)).filter((d): d is WorkItem => !!d && d.status !== 'resolved');
-    if (deps.length || !this.#slotFree(item.channelId, item.id) || this.#automationHalted || this.#channels.get(item.channelId)?.archived) {
+    const waits = deps.length > 0 || !!batchWaitsFor(item, this.#items.values());
+    if (waits || !this.#slotFree(item.channelId, item.id) || this.#automationHalted || this.#channels.get(item.channelId)?.archived) {
       const queued: WorkItem = {
         ...item,
         status: 'upNext',
@@ -2233,7 +2242,7 @@ export class BotService {
       const channel = this.#channels.get(item.channelId);
       if (!channel || channel.archived) continue;
       const deps = item.dependsOn.map((d) => this.#items.get(d)).filter((d) => d && d.status !== 'resolved');
-      if (deps.length || !this.#slotFree(item.channelId, item.id)) continue;
+      if (deps.length || batchWaitsFor(item, this.#items.values()) || !this.#slotFree(item.channelId, item.id)) continue;
       const options = await this.#takeQueued(item);
       const current = this.#items.get(item.id)!;
       const unmarked = { ...current, reminded: current.reminded.filter((r) => r !== 'queued') };
@@ -2417,6 +2426,7 @@ export class BotService {
       notesPath: this.#files.notesPath(channel.id, threadId),
       fileOwnership: options.fileOwnership ?? null,
       outputLanguage: this.#outputLanguage(item, channel),
+      batch: this.#batchBrief(withThread),
       asOf: nowIso(),
     });
     const userBlock = userMemoryBlock(userMemory);
@@ -4555,6 +4565,13 @@ export class BotService {
 
   // ---- 小工具 ----
 
+  /** 多语言批量里的一件：从同一批的哪个视频复制（BOT-VE-09）；不在批里时 null。 */
+  #batchBrief(item: WorkItem): BriefInput['batch'] {
+    if (!item.batch) return null;
+    const source = batchSource(item, this.#items.values());
+    return { language: item.batch.language, source: source ? { workItemId: source.item.id, video: source.video } : null };
+  }
+
   /** 产物用什么语言（docs/design/bots §6.3）：任务自己的，其次 bot 的；都没定就是界面语言。 */
   #outputLanguage(item: WorkItem, channel: Channel): string {
     return item.overrides?.outputLanguage ?? channel.outputLanguage ?? getLocale();
@@ -4755,7 +4772,7 @@ export class BotService {
   }
 
   writeWorkItemRef(conversationId: Id, workItemId: Id, ackGroup: Id | null): void {
-    this.#harness.writeItem(conversationId, { kind: 'work-item-ref', id: `ref_${workItemId}`, createdAt: nowIso(), taskId: ackGroup, workItemId, ackGroup });
+    this.#harness.writeItem(conversationId, { kind: 'work-item-ref', id: workItemRefId(workItemId), createdAt: nowIso(), taskId: ackGroup, workItemId, ackGroup });
   }
 }
 

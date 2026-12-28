@@ -47,6 +47,7 @@ export const tr: BotMessages = {
     stop: 'Durdur',
     missing: 'Görev ayrıntıları yüklenmedi',
     reply: 'Yanıtla',
+    batchReady: (ready, total) => `${total} dilden ${ready} tanesi hazır`,
   },
   relay: {
     direction: {

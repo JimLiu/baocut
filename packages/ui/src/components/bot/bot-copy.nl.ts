@@ -47,6 +47,7 @@ export const nl: BotMessages = {
     stop: 'Stoppen',
     missing: 'Taakdetails zijn niet geladen',
     reply: 'Antwoorden',
+    batchReady: (ready, total) => `${ready} van ${total} talen klaar`,
   },
   relay: {
     direction: {

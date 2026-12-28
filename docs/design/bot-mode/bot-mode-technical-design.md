@@ -275,6 +275,7 @@ interface WorkItem {
   resources: ResourceRef[];      // ≤ 5
   outputs: ArtifactRef[];        // 线程做出的产物，同一产物只留最新版本；线程的导出与交出的文件由 Runtime 并进（§5.4）
   dependsOn: Id[];               // BOT-EX-14
+  batch?: { id: Id; index: number; language: string; title: string }; // 多语言批量里的一件（BOT-VE-09，§8.7）
   overrides: { accessMode: AgentMode | null; driverId: DriverId | null; model: string | null; budget: Money | null; outputLanguage: string | null } | null;
   baseVersions: { projectId: Id; videoId: Id; version: number }[];   // 任务第一次动某部视频前的版本，整体撤销用（BOT-EX-19）
   lastProgressAt: string | null; // 最近一次有进展的时刻，卡住检测用（BOT-CV-10）
@@ -601,6 +602,17 @@ Harness.deliver(d: Delivery): Promise<DeliveryResult>;
 3. 有线程但线程会话不存在、或有线程会话但没有任务的，写诊断日志并修复：前者把任务转 `blocked`（「线程丢失」），后者把会话标记为孤儿并归档。
 4. 并发闸门按当前 `working` 数重算，`upNext` 里可以开始的智能体任务按顺序开始。
 
+### 8.7 多语言批量（BOT-VE-09）
+
+用户要同一个视频出几种语言时，协调者调一次 `thread_start { create, languages }`，Runtime 每种语言建一件任务，不加新的任务种类：
+
+- **为什么一种语言一部视频**：同一部视频里的几份译文字幕会一起显示、一起烧进成片，所以每种语言要有自己的视频，成片卡也就各是各的。
+- **建任务**：标题是「标题 · 语言名」，`overrides.outputLanguage` 是这种语言，几件的 `batch.id` 相同、`index` 是给的次序；语言标签先写成规范的样子再去重，少于两种时拒绝。先全部建好再依次开工，每件各写一条 `work-item-ref`。
+- **谁先做**：源视频只下载、转写一次。先开工的那件做出视频之前，其余的留在 `upNext`（`batchWaitsFor`）：同一批里已经有停在「待你审阅」或已完成、并且 `outputs` 里有视频的，就不等；没有别的在做时，下一件自己先做。它不是 `dependsOn`：依赖要等任务完成，这里做出视频、停在「待你审阅」就够了。先做的那件停下、出错或等你回答时其余的继续等，把它放弃或删掉就轮到下一件。
+- **怎么接着做**：简报里多一段 `<baocut-language-batch>`。先做的那件写明别的语言会复制它的视频；其余的写明从哪一件的哪部视频复制，用 `videos_derive` 带 `variant: <语言>` 派生整段副本（不带译文），在副本上译，不重新下载、转写，也不改那部视频；读不到它时从原始来源自己做。
+- **界面**：几条 `work-item-ref` 合成一张进度卡，画在还在的第一件的位置：卡头是标题与做好了几种（待你审阅与已完成），每种语言一行，各有状态、步骤、动作与自己的全部成果。报告行与 CLI 仍按任务各算各的。
+- **移动**：把其中一件移到别的 bot 时去掉 `batch`，它从此是单独的任务。
+
 ## 9. 任务状态机
 
 ### 9.1 唯一的写入口
@@ -729,7 +741,7 @@ type Evidence =
 | `work_items_list` | `channelId?`、`status?`、`query?` | 默认本频道；`query` 在标题、描述、结果里搜 |
 | `work_items_create` | `title`、`description`、`owner`、`priority?`、`dueOn?`、`eventOn?`、`resources?`、`steps?`、`sourceMessageId`、`dependsOn?` | 建任务（`upNext`），返回 `id` 与 `duplicates`（§10.5）；`sourceMessageId` 必须是本频道的用户消息 |
 | `work_items_update` | `id`、可改字段、`event?` | 改描述、步骤、资源、优先级、截止日、追加 `updates`；`event` 走状态机 |
-| `thread_start` | `workItemId`、`brief`、`citedMessageIds`（≤ 8）、`fileOwnership?` | 开线程（§8.2）；返回 `threadId` 或排队位置 |
+| `thread_start` | `workItemId`、`brief`、`citedMessageIds`（≤ 8）、`fileOwnership?`；与 `create` 同给的 `languages?`（BCP 47，2–12 种） | 开线程（§8.2）；返回 `threadId` 或排队位置。给了 `languages` 时每种语言建一件任务（§8.7） |
 | `thread_relay` | `workItemId`、`note`、`citedMessageIds` | 转交（§8.2） |
 | `thread_read` | `workItemId`、`tail?` | 读线程最近的条目（只读，用来回答「做到哪了」） |
 | `suggest_replies` | `forItemId?`、`chips` | §12 |
@@ -1149,6 +1161,7 @@ interface BotNotificationEvent {
 `ThreadRouter.gate`：线程「占名额」的定义是线程会话 `activity ∈ {running, stopping}`（等审批、等回答、等 Job 的不占）。频道上限 `channel.limits.concurrentThreads`（默认 3），全局上限设置 `bot.maxConcurrentThreads`（默认 6）。
 
 - 开线程时名额不够：任务留在 `upNext`，`thread_start` 返回排队位置。
+- 多语言批量里的一件还要等同一批先做的那件做出视频（§8.7）。
 - 名额释放（`ActivityBridge` 看到线程离开 running）：从 `upNext` 里按「优先级 → 截止日 → 创建时间」取第一条 `owner:'agent'` 且依赖已满足的任务开始。
 - 用户在线程里发消息、回答审批、报告投递起的协调者回合、刷新都不受闸门限制（它们是对已有工作的推进，不是新工作）；只有「开始一条任务」受限。所以用户一口气答完几个审批后，同时运行的线程可以暂时超过上限，这是有意的：卡住用户刚答完的事比多占几分钟名额更糟。超出期间不再开始新任务，直到回落到上限以下。
 - 判名额与开始任务在 `ThreadRouter` 的一把异步锁里串行执行（`thread_start`、名额释放后的自动开始、`workItems.transition(start)` 共用），两个并发的 `thread_start` 不会一起通过。

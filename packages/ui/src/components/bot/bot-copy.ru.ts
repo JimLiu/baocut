@@ -50,6 +50,7 @@ export const ru: BotMessages = {
     stop: 'Остановить',
     missing: 'Подробности задачи не загружены',
     reply: 'Ответить',
+    batchReady: (ready, total) => `Готово языков: ${ready} из ${total}`,
   },
   relay: {
     direction: {

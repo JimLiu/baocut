@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   RpcError,
+  batchWaitsFor,
   newId,
   questionAnswerRoute,
   type BotAgents,
@@ -175,13 +176,15 @@ export function nextLine(item: WorkItem): string | null {
   return item.description || null;
 }
 
-/** 同 `nextLine`；还没开始、等着别的任务做完的，写在等哪一件（BOT-EX-14）。 */
+/** 同 `nextLine`；还没开始、等着别的任务做完的，写在等哪一件（BOT-EX-14）；同一批的别的语言等先做的那件（BOT-VE-09）。 */
 export function useNextLine(item: WorkItem | undefined): string | null {
   const waits = item?.status === 'upNext' || (item?.active?.state === 'waitingOnOthers' && !item.active.reason);
   const title = useWorkItems((s) => {
     if (!item || !waits) return null;
     const open = item.dependsOn.map((id) => findWorkItem(s, id)).find((dep) => dep && dep.status !== 'resolved');
-    return open?.title ?? null;
+    if (open) return open.title;
+    const mates = item.status === 'upNext' && item.batch ? s.byChannel[item.channelId]?.items : null;
+    return (mates && batchWaitsFor(item, mates)?.title) ?? null;
   });
   if (!item) return null;
   return title && !item.question ? B.task.waitsFor(title) : nextLine(item);

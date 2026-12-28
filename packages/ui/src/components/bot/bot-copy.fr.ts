@@ -47,6 +47,7 @@ export const fr: BotMessages = {
     stop: 'Arrêter',
     missing: 'Les détails de la tâche ne sont pas chargés',
     reply: 'Répondre',
+    batchReady: (ready, total) => `${ready} langues prêtes sur ${total}`,
   },
   relay: {
     direction: {

@@ -47,6 +47,7 @@ export const ko: BotMessages = {
     stop: '중지',
     missing: '작업 세부 정보를 아직 불러오지 않았습니다',
     reply: '답장',
+    batchReady: (ready, total) => `언어 ${total}개 중 ${ready}개 완성`,
   },
   relay: {
     direction: {

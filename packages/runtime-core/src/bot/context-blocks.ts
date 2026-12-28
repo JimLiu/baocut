@@ -104,7 +104,29 @@ export interface BriefInput {
   notesPath: string;
   fileOwnership: string | null;
   outputLanguage: string | null;
+  /** 多语言批量里的一件：`source` 是同一批已经做出来、要从它复制的视频；null 时这一件先做。 */
+  batch?: { language: string; source: { workItemId: Id; video: ResourceRef } | null } | null;
   asOf: string;
+}
+
+/** 多语言批量（BOT-VE-09）：先做的那件把下载与转写做好，后面的从它的视频复制一份再译。 */
+function languageBatchBlock(batch: NonNullable<BriefInput['batch']>): string {
+  const { language, source } = batch;
+  return contextBlock(
+    `<baocut-language-batch language="${attr(language)}"${source ? ` source-task="${attr(source.workItemId)}"` : ''}>`,
+    [
+      'This task is one of a batch that makes the same video in several languages, one task and one video per language.',
+      `Do only ${language} here. The other languages have their own tasks.`,
+      ...(source
+        ? [
+            `Another task of the batch already downloaded and transcribed the video: ${resourceLine(source.video)}. Do not download or transcribe it again, and do not change that video.`,
+            `First copy it: videos_derive with that video, start 0, end its full length, variant "${language}", translations false, and a name that says the language. Then do the work on the copy, and list the copy in outputs.`,
+            'If that video cannot be read any more, start from the original source instead.',
+          ]
+        : ['This task goes first: the others wait until your video is ready and then copy it with its transcript. Get the transcript right, and list the video in outputs.']),
+    ],
+    '</baocut-language-batch>',
+  );
 }
 
 /** 线程的第一回合（§7.2）。 */
@@ -129,6 +151,7 @@ export function threadBriefBlock(input: BriefInput): string {
   return [
     head,
     ...(contract ? [contract] : []),
+    ...(input.batch ? [languageBatchBlock(input.batch)] : []),
     ...(input.brief.trim() ? [earlierFindingsBlock(input.brief, input.asOf)] : []),
     ...input.cited.map(citedBlock),
   ].join('\n');

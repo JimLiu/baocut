@@ -47,6 +47,7 @@ export const it: BotMessages = {
     stop: 'Ferma',
     missing: 'I dettagli dell’attività non sono caricati',
     reply: 'Rispondi',
+    batchReady: (ready, total) => `${ready} lingue pronte su ${total}`,
   },
   relay: {
     direction: {

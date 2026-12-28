@@ -50,6 +50,7 @@ export const pl: BotMessages = {
     stop: 'Zatrzymaj',
     missing: 'Szczegóły zadania nie są wczytane',
     reply: 'Odpowiedz',
+    batchReady: (ready, total) => `Gotowe języki: ${ready} z ${total}`,
   },
   relay: {
     direction: {

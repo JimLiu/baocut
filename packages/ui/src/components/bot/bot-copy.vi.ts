@@ -47,6 +47,7 @@ export const vi: BotMessages = {
     stop: 'Dừng',
     missing: 'Chưa tải chi tiết việc',
     reply: 'Trả lời',
+    batchReady: (ready, total) => `Đã xong ${ready}/${total} ngôn ngữ`,
   },
   relay: {
     direction: {

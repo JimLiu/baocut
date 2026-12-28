@@ -67,6 +67,7 @@ const en = {
     stop: 'Stop',
     missing: 'Task details aren’t loaded',
     reply: 'Reply',
+    batchReady: (ready: number, total: number) => `${ready} of ${total} languages ready`,
   },
   relay: {
     direction: {

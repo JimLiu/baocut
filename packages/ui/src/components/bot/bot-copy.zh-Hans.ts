@@ -47,6 +47,7 @@ export const zhHans: BotMessages = {
     stop: '停止',
     missing: '任务详情还没载入',
     reply: '回复',
+    batchReady: (ready, total) => `${total} 种语言，做好了 ${ready} 种`,
   },
   relay: {
     direction: {

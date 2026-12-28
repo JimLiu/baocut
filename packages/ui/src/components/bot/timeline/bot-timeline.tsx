@@ -1,5 +1,5 @@
 import { useCallback, type CSSProperties, type ReactNode } from 'react';
-import type { Id } from '@baocut/protocol';
+import { workItemRefId, type Id } from '@baocut/protocol';
 import { BotItemsContext, BotThreadExtrasContext, type BotThreadExtras } from '../../thread/bot-items.ts';
 import type { BotTimelineItem } from '../../../model/thread.ts';
 import { ProposalCard } from './proposal-card.tsx';
@@ -21,7 +21,7 @@ export function BotTimeline({ channelId, extras = null, children }: { channelId:
           <WorkItemRefCard
             workItemId={item.workItemId}
             channelId={channelId}
-            onReply={extras?.reply ? () => extras.reply!(item.id, item.workItemId) : null}
+            onReply={extras?.reply ? (workItemId) => extras.reply!(workItemId === item.workItemId ? item.id : workItemRefId(workItemId), workItemId) : null}
           />
         ) : item.kind === 'relay' ? (
           <RelayRow item={item} channelId={channelId} />

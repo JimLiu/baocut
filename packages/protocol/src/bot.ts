@@ -327,6 +327,8 @@ export interface WorkItem {
   resources: ResourceRef[];
   outputs: ArtifactRef[];
   dependsOn: Id[];
+  /** 多语言批量里的一件（BOT-VE-09）：批号、批里的次序、这一件的语言与这批共同的标题。单独的任务缺省。 */
+  batch?: { id: Id; index: number; language: string; title: string };
   overrides: WorkItemOverrides | null;
   /** 任务会话下一回合之前按 bot 现在的任务设置重新取智能体（清掉了单独的选择，或因智能体用不了停下）；取过就去掉。 */
   refollowAgent?: true;
@@ -692,6 +694,11 @@ export function parseWorkItemsTopic(topic: string): Id | null {
   return topic.startsWith('work-items:') ? topic.slice('work-items:'.length) : null;
 }
 
+/** 对话里一件任务占位（`work-item-ref`）的条目 id：一件任务在一个对话里只有一条。 */
+export function workItemRefId(workItemId: Id): Id {
+  return `ref_${workItemId}`;
+}
+
 // ---- 限制 ----
 
 export const BOT_LIMITS = {
@@ -719,6 +726,8 @@ export const BOT_LIMITS = {
   brief: 8000,
   note: 4000,
   citedMessages: 8,
+  /** 一批最多几种语言。 */
+  batchLanguages: 12,
   citedText: 4000,
   chips: 4,
   chipLabel: 12,

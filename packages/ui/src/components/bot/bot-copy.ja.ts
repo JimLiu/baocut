@@ -47,6 +47,7 @@ export const ja: BotMessages = {
     stop: '停止',
     missing: 'タスクの詳細はまだ読み込まれていません',
     reply: '返信',
+    batchReady: (ready, total) => `${total} 言語中 ${ready} 言語が完成`,
   },
   relay: {
     direction: {

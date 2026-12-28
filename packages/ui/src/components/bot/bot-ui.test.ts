@@ -1449,9 +1449,9 @@ describe('回复线程卡（BOT-EX-09）', () => {
     useTimeline.setState({ byConversationId: { conv_c1: { items: [{ kind: 'work-item-ref', id: 'card1', createdAt: '2026-10-31T09:00:00Z', taskId: null, workItemId: 'wi_run' }], offset: 0 } as never } });
     try {
       const replies: string[] = [];
-      await render(createElement(WorkItemRefCard, { workItemId: 'wi_run', channelId: 'c1', onReply: () => replies.push('card1') }));
+      await render(createElement(WorkItemRefCard, { workItemId: 'wi_run', channelId: 'c1', onReply: (id: string) => replies.push(id) }));
       await press('回复');
-      expect(replies).toEqual(['card1']);
+      expect(replies).toEqual(['wi_run']);
 
       let cancelled = false;
       await render(createElement(ReplyTarget, { workItemId: 'wi_run', onCancel: () => (cancelled = true) }));
@@ -1465,6 +1465,40 @@ describe('回复线程卡（BOT-EX-09）', () => {
     } finally {
       useWorkItems.setState({ byChannel: {} });
       useTimeline.setState({ byConversationId: {} });
+    }
+  });
+
+  it('一个视频要几种语言：几件任务合成一张进度卡，每种语言一行、各自回复，成果都列出（BOT-VE-09）', async () => {
+    const mate = (index: number, language: string, over: Partial<WorkItem>) =>
+      ({ ...task, id: `wi_${language}`, title: `发布会 · ${language}`, batch: { id: 'b1', index, language, title: '发布会' }, dependsOn: [], outputs: [], ...over }) as unknown as WorkItem;
+    const items = [
+      mate(2, 'es', { status: 'upNext', active: null }),
+      mate(0, 'en', { active: { state: 'needsReview' } as never, outputs: [1, 2].map((n) => ({ kind: 'video', projectId: 'p', videoId: `v${n}`, label: `成片 ${n}`, version: null })) as never }),
+      mate(1, 'ja', {}),
+    ];
+    useWorkItems.setState({ byChannel: { c1: { items, resolvedTail: 20, reports: [] } } });
+    try {
+      const replies: string[] = [];
+      const cards = ['wi_en', 'wi_ja', 'wi_es'].map((workItemId) =>
+        createElement(WorkItemRefCard, { key: workItemId, workItemId, channelId: 'c1', onReply: (id: string) => replies.push(id) }),
+      );
+      await render(createElement('div', null, ...cards));
+      expect(container.textContent!.match(/发布会/g)).toHaveLength(1);
+      expect(container.textContent).toContain('3 种语言，做好了 1 种');
+      const rows = [...container.querySelectorAll('[data-work-item]')];
+      expect(rows.map((r) => r.getAttribute('data-work-item'))).toEqual(['wi_en', 'wi_ja', 'wi_es']);
+      expect(rows[0]!.textContent).toContain('成片 1');
+      expect(rows[0]!.textContent).toContain('成片 2');
+      expect(rows[1]!.textContent).toContain('日语');
+      const reply = [...rows[2]!.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === '回复')!;
+      await act(async () => reply.click());
+      expect(replies).toEqual(['wi_es']);
+      // 先做的那件还没做出视频时，排着的写在等哪一件。
+      useWorkItems.setState({ byChannel: { c1: { items: [items[0]!, mate(0, 'en', {})], resolvedTail: 20, reports: [] } } });
+      await render(createElement(WorkItemRefCard, { workItemId: 'wi_en', channelId: 'c1' }));
+      expect(container.querySelector('[data-work-item="wi_es"]')!.textContent).toContain('等「发布会 · en」做完');
+    } finally {
+      useWorkItems.setState({ byChannel: {} });
     }
   });
 

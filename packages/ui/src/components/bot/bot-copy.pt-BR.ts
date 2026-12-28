@@ -47,6 +47,7 @@ export const ptBR: BotMessages = {
     stop: 'Parar',
     missing: 'Os detalhes da tarefa não foram carregados',
     reply: 'Responder',
+    batchReady: (ready, total) => `${ready} de ${total} idiomas prontos`,
   },
   relay: {
     direction: {
