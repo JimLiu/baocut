@@ -42,7 +42,7 @@ test('说明原文与设计稿附录 A 逐字一致', () => {
 
 test('列表：默认 bot 总在第一个，再是固定的、内置的按 order、自己建的按建立时间；归档的与没启用的不列', () => {
   const demo = D.demo(NOW);
-  assert.deepEqual(S.list(demo).map(r => r.name), ['通用助手', '每周讲解', '字幕翻译', '视频剪辑', '长视频切短片']);
+  assert.deepEqual(S.list(demo).map(r => r.name), ['通用助手', '每周讲解', '字幕翻译', '视频剪辑', '长视频切短片', '会议纪要']);
   assert.deepEqual(S.list(D.fresh()).map(r => r.key), ['def:general', 'def:subtitle-translate', 'def:video-edit']);
   assert.deepEqual(S.list({...D.fresh(), enabled: undefined}).map(r => r.id), ['general', 'subtitle-translate', 'video-edit'], '没存过就用默认启用的');
   assert.deepEqual(S.list({...D.fresh(), enabled: []}).map(r => r.id), ['general'], '默认 bot 删不掉');
@@ -59,14 +59,14 @@ test('「添加 bot」的内置目录：不列默认 bot；启用了、归档了
   const archived = {...demo, channels: demo.channels.map(c => (c.id === 'chan_shorts' ? {...c, archived: true} : c))};
   assert.equal(states(archived)['short-clips'], 'archived');
   const on = id => S.isEnabled(S.definition(id), demo);
-  assert.deepEqual(['general', 'short-clips', 'meeting-notes'].map(on), [true, true, false]);
+  assert.deepEqual(['general', 'short-clips', 'screen-recording'].map(on), [true, true, false]);
   assert.ok(S.isEnabled(S.definition('general'), {...D.fresh(), enabled: []}));
   assert.ok(S.isEnabled(S.definition('short-clips'), archived), '归档的恢复后就能用，不算没启用');
 });
 
 test('行尾标记：等你处理 > 进行中 > 有新结果；停下的任务也算等你处理', () => {
   const marks = Object.fromEntries(S.list(D.demo(NOW)).map(r => [r.name, r.mark]));
-  assert.deepEqual(marks, {通用助手: 'waiting', 每周讲解: 'waiting', 字幕翻译: 'working', 视频剪辑: 'waiting', 长视频切短片: 'fresh'});
+  assert.deepEqual(marks, {通用助手: 'waiting', 每周讲解: 'waiting', 字幕翻译: 'working', 视频剪辑: 'waiting', 长视频切短片: 'fresh', 会议纪要: null});
   assert.equal(S.rowMark({needsYou: 1, working: true, fresh: true}), 'waiting');
   Object.keys(S.MARK_LABEL).forEach(k => assert.ok(S.MARK_LABEL[k]));
 });
@@ -129,16 +129,83 @@ test('一份设置解成什么：默认模型不在表里换推荐的，单独�
   assert.equal(S.describeChoice(S.resolveChoice(custom('claude', 'haiku', 'low'), env())), 'Claude Code · Haiku 5.5 · 低');
 });
 
-test('页头的模型标签与开场页那一行', () => {
+test('开场页说用哪个模型的那一行', () => {
   const both = S.resolveAgents(DEFAULTS, env());
-  assert.equal(S.modelTag(both), '默认模型');
-  assert.equal(S.modelLine(both), '协调者和任务都用你的默认模型：Claude Code · Sonnet 5.6 · 中。可以给这个 bot 单独换。');
+  assert.equal(S.modelLine(both), '协调者和任务都用你的默认模型：Claude Code · Sonnet 5.6 · 中。想给这个 bot 单独换，点输入框里的模型。');
   const two = S.resolveAgents({coordinator: custom('claude', 'haiku', 'low'), threads: custom('claude', 'opus', 'high')}, env());
-  assert.equal(S.modelTag(two), 'Haiku 5.5 / Opus 5.6');
   assert.equal(S.modelLine(two), '协调者用 Claude Code · Haiku 5.5 · 低；任务用 Claude Code · Opus 5.6 · 高。');
-  assert.equal(S.modelTag(S.resolveAgents({coordinator: {kind: 'default'}, threads: custom('claude', 'opus', 'high')}, env())), '默认 / Opus 5.6');
-  assert.equal(S.modelTag(S.resolveAgents({coordinator: custom('claude', 'opus', 'low'), threads: custom('claude', 'opus', 'high')}, env())), 'Opus 5.6');
   assert.equal(S.modelLine(S.resolveAgents(DEFAULTS, env({harnesses: []}))), null);
+  const one = S.resolveAgents({coordinator: custom('claude', 'opus', 'high'), threads: custom('claude', 'opus', 'high')}, env());
+  assert.equal(S.modelLine(one), '协调者和任务都用 Claude Code · Opus 5.6 · 高。');
+});
+
+test('在输入框里选模型：主会话只换协调者，「添加 bot」页两份一起定；没碰的那份不动', () => {
+  const BOTH = ['coordinator', 'threads'];
+  const opus = {harness: 'claude', model: 'opus'};
+  assert.deepEqual(S.pickAgents(null, BOTH, opus, env()), {coordinator: custom('claude', 'opus', 'mid'), threads: custom('claude', 'opus', 'mid')});
+  assert.deepEqual(S.pickAgents(null, ['coordinator'], opus, env()), {coordinator: custom('claude', 'opus', 'mid'), threads: {kind: 'default'}});
+  const two = {coordinator: custom('claude', 'haiku', 'low'), threads: custom('claude', 'opus', 'high')};
+  assert.deepEqual(S.pickAgents(two, ['coordinator'], {harness: 'codex', model: 'gpt'}, env()), {coordinator: custom('codex', 'gpt', 'low'), threads: two.threads}, '换 Agent 沿用原来的强度');
+  assert.deepEqual(S.pickAgents(two, ['coordinator'], {effort: 'mid'}, env()), {coordinator: custom('claude', 'haiku', 'mid'), threads: two.threads}, '只改强度，模型不动');
+  assert.deepEqual(S.pickAgents(two, ['coordinator'], null, env()), {coordinator: {kind: 'default'}, threads: two.threads});
+  assert.deepEqual(S.pickAgents(null, BOTH, {effort: 'high'}, env({harnessPref: null, harnesses: []})), DEFAULTS, '一个 Agent 都没有时只改强度不算数');
+  assert.ok(S.followsDefault(null) && S.followsDefault(DEFAULTS) && !S.followsDefault(two));
+  const same = agents => S.sameAgents(S.resolveAgents(agents, env()));
+  assert.deepEqual([same(DEFAULTS), same(two), same({coordinator: {kind: 'default'}, threads: custom('claude', 'sonnet', 'mid')})], [true, false, false], '跟随默认与指定了同一个模型不算一样');
+});
+
+const brief = r => [r.harness && r.harness.id, r.model, r.effort, r.problem && r.problem.kind];
+const task = patch => ({id: 'wi', owner: 'agent', status: 'active', active: {state: 'working'}, ...patch});
+
+test('任务用什么：开工前跟着 bot，开工后定住，单独换过的用自己的', () => {
+  const agents = {coordinator: {kind: 'default'}, threads: custom('claude', 'opus', 'high')};
+  assert.deepEqual(brief(S.resolveTask(task(), agents, env())), ['claude', 'opus', 'high', null]);
+  const started = task({started: {driverId: 'claude', model: 'haiku', effort: 'low'}});
+  assert.deepEqual(brief(S.resolveTask(started, agents, env())), ['claude', 'haiku', 'low', null], 'bot 后来改了，已经开的不变');
+  assert.deepEqual([S.followsBot(task(), agents, env()), S.followsBot(started, agents, env())], [true, false]);
+  // 只覆盖 Agent：不带原来的模型与强度
+  assert.deepEqual(brief(S.resolveTask({...started, overrides: {driverId: 'codex'}}, agents, env())), ['codex', null, 'mid', null]);
+  // 只覆盖强度或模型：其余沿用开工时的；还没开工就沿用 bot 的
+  assert.deepEqual(brief(S.resolveTask({...started, overrides: {effort: 'high'}}, agents, env())), ['claude', 'haiku', 'high', null]);
+  assert.deepEqual(brief(S.resolveTask(task({overrides: {effort: 'low'}}), agents, env())), ['claude', 'opus', 'low', null]);
+  assert.deepEqual(brief(S.resolveTask(task({overrides: {effort: 'low'}}), DEFAULTS, env({harnesses: []}))).slice(0, 1), [null], '一个 Agent 都没有');
+});
+
+test('开工时记下用的是谁：你做的、没开工的、换过的、用不了的都不记', () => {
+  const gone = {coordinator: {kind: 'default'}, threads: custom('codex', 'gpt', 'mid')};
+  const off = env({harnesses: [claude, {...codex, found: false}]});
+  assert.equal(S.needsStart(task(), DEFAULTS, env()), true);
+  assert.equal(S.needsStart(task({status: 'resolved'}), DEFAULTS, env()), true);
+  const no = [task({owner: 'user'}), task({status: 'upNext'}), task({status: 'scheduled'}), task({started: {driverId: 'claude'}}), task({overrides: {effort: 'low'}})];
+  assert.deepEqual(no.map(i => S.needsStart(i, DEFAULTS, env())), no.map(() => false));
+  assert.equal(S.needsStart(task(), gone, off), false);
+});
+
+test('在任务里换：只改这一件；停在「Agent 用不了」上的换好就能接着做，换回去又说用不了', () => {
+  const gone = {coordinator: {kind: 'default'}, threads: custom('codex', null, 'mid')};
+  const off = env({harnesses: [claude, {...codex, found: false}]});
+  const stuck = task({active: {state: 'blocked', reason: 'Codex 没有安装'}, fix: S.AGENT_STOP});
+  const fixed = S.switchTask(stuck, {harness: 'claude', model: 'opus'}, gone, off);
+  assert.deepEqual(fixed.overrides, {driverId: 'claude', model: 'opus', effort: 'mid'});
+  assert.deepEqual([fixed.active.state, fixed.active.reason, fixed.fix.label], ['blocked', '已换成 Claude Code · Opus 5.6 · 中', '接着做']);
+  const back = S.switchTask(fixed, null, gone, off);
+  assert.deepEqual([back.overrides, back.active.reason, back.fix], [null, 'Codex 没有安装', S.AGENT_STOP]);
+  // 只改强度只写强度；再换模型就是一次完整的选择
+  const louder = S.switchTask(task({started: {driverId: 'claude', model: 'sonnet', effort: 'mid'}, usedModel: 'x'}), {effort: 'high'}, DEFAULTS, env());
+  assert.deepEqual([louder.overrides, louder.usedModel, louder.active], [{effort: 'high'}, undefined, {state: 'working'}]);
+  assert.deepEqual(S.switchTask(louder, {harness: 'claude', model: 'haiku'}, DEFAULTS, env()).overrides, {driverId: 'claude', model: 'haiku', effort: 'high'});
+  // 跟随 bot：按 bot 现在的设置重新取，不回到开工时那份
+  const follow = S.switchTask(louder, null, {coordinator: {kind: 'default'}, threads: custom('claude', 'opus', 'high')}, env());
+  assert.deepEqual(brief(S.resolveTask(follow, {threads: custom('claude', 'opus', 'high')}, env())), ['claude', 'opus', 'high', null]);
+});
+
+test('草稿卡上的模型那一行：没选写跟随默认，选了写选的是什么、现在用不用得了', () => {
+  const opus = custom('claude', 'opus', 'high');
+  assert.equal(S.draftModelLine(null, env(), '建好后'), '模型跟随你的默认（Claude Code · Sonnet 5.6 · 中），建好后随时能换。');
+  assert.equal(S.draftModelLine({coordinator: opus, threads: opus}, env(), '建好后'), '按你选的，协调者和任务都用 Claude Code · Opus 5.6 · 高，建好后随时能换。');
+  assert.equal(S.draftModelLine({coordinator: {kind: 'default'}, threads: opus}, env(), '启用后'), '按你选的，协调者用你的默认模型（Claude Code · Sonnet 5.6 · 中）；任务用 Claude Code · Opus 5.6 · 高，启用后随时能换。');
+  const gone = custom('codex', 'gpt', 'mid');
+  assert.match(S.draftModelLine({coordinator: gone, threads: gone}, env({harnesses: [claude, {...codex, found: false}]}), '建好后'), /（Codex 没有安装，现在用不了）/);
 });
 
 test('输出语言：没选过跟随界面语言，选过用选的', () => {
@@ -172,6 +239,16 @@ test('演示数据：状态、产物、线程引用与 Agent 都对得上', () =
   for (const c of d.channels) if (c.definition) assert.deepEqual(S.customizedFields(S.definition(c.definition.id), c), c.definition.customized, c.id);
   assert.ok(d.memories.chan_main && d.memories.user);
   assert.ok(D.isFresh('?bots=new') && !D.isFresh('?bots=newer') && !D.isFresh(''));
+  for (const c of d.channels.filter(c => !c.archived)) assert.ok(d.timelines[c.id].some(t => t.role === 'user') && d.timelines[c.id].some(t => t.role === 'assistant'), `${c.name} 要有示例对话`);
+  for (const [id, list] of Object.entries(d.timelines)) {
+    list.reduce((at, t) => { assert.ok(!t.at || t.at >= at, `${id} 的时间往回走了：${t.text}`); return t.at || at; }, 0);
+    for (const t of list) if (t.kind === 'proposal') assert.ok(ids.has(t.resultId), t.id);
+  }
+});
+
+test('原型开关：切到第一次用只多一个参数，切回来去掉它，都回到默认 bot', () => {
+  assert.equal(D.scenarioUrl('http://x.test/BaoCut.html?t=1#/bots/chan_edit', 'new'), 'http://x.test/BaoCut.html?t=1&bots=new#/bots');
+  assert.equal(D.scenarioUrl('http://x.test/BaoCut.html?bots=new&t=1#/settings', 'demo'), 'http://x.test/BaoCut.html?t=1#/bots');
 });
 
 test('对话头「更多」：不重复设置与打开；默认 bot 不能归档删除；归档的能恢复', () => {

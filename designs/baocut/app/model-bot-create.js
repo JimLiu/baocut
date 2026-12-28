@@ -5,7 +5,8 @@
      {kind: 'proposal', id, status: 'pending'|'accepted'|'declined'|'stale', resultId, proposal}
      proposal 是 {type: 'channel', name, purpose, icon, color, scene, brief}，或内置的已经能做这件事时的 {type: 'definition', definitionId, brief}
    只有用户点卡上的按钮才建；打字说「好」不算。卡还待定时接着说的话是在改草稿：旧卡作废（stale），出一张新的。
-   草稿只有名称、说明、图标与颜色；用哪个模型、访问模式与预算只能由用户在设置里改。 */
+   草稿只有名称、说明、图标与颜色，访问模式与预算只能由用户在设置里改。模型也不归智能体定：用户在「添加 bot」页选了的，
+   记在卡片条目的 `agents` 上（和 proposal 平级），改草稿、另起一份时跟着走；没选是 null，跟随默认。 */
 (function () {
   const root = typeof window !== 'undefined' ? window : globalThis;
   const B = () => root.BC_BOT;
@@ -145,7 +146,11 @@
     }
     return null;
   }
-  const askedForBrief = entries => { const last = entries.filter(t => t.kind === 'message').pop(); return !!(last && last.asksBot); };
+  /** 上一句是在问「它负责什么」：返回那句问话，否则 null。 */
+  const askedForBrief = entries => { const last = entries.filter(t => t.kind === 'message').pop(); return last && last.asksBot ? last : null; };
+
+  /** 用户选的模型跟着新卡走；还在问「它负责什么」时先记在那句问话上。 */
+  const withAgents = (made, agents) => (agents && (made.proposal || made.asksBot) ? {...made, agents} : made);
 
   function propose(brief, state, force) {
     if (!brief) return {say: '它负责什么？说一句就行，比如「每周把播客切成 3 条竖屏短片」。', asksBot: true};
@@ -159,29 +164,33 @@
   }
 
   /** 内置的就能做，但用户还是要自己的一个：照原话起草。 */
-  const another = ({id, proposal}, state) => ({...propose(proposal.brief, state, true), settle: {id, status: 'stale'}});
+  const another = ({id, proposal, agents}, state) => withAgents({...propose(proposal.brief, state, true), settle: {id, status: 'stale'}}, agents);
 
   /**
-   * 这一句归不归「建 bot」管：不归是 null，照平常接活。归它管时是 {say, proposal?, asksBot?, settle?, aside?}；
+   * 这一句归不归「建 bot」管：不归是 null，照平常接活。归它管时是 {say, proposal?, agents?, asksBot?, settle?, aside?}；`agents` 是在「添加 bot」页选的模型；
    * `settle` 是上一张卡怎么收场 {id, status}，`aside` 是没动那张卡、接着还能改。明说要建 bot 的，带着链接也算；接着改草稿的话里有链接或文件，就当成新的活。
    */
-  function turn({text, files, entries, state}) {
+  function turn({text, files, entries, state, agents}) {
     const words = String(text || '').trim();
-    if (wants(words)) return propose(briefOf(words), state);
+    if (wants(words)) return withAgents(propose(briefOf(words), state), agents);
     if (!words || (files || []).length || SIM().linksOf(words).length) return null;
-    if (askedForBrief(entries)) return DROP.test(words) ? {say: '好，先不建。'} : propose(briefOf(words), state);
+    const asked = askedForBrief(entries);
+    if (asked) return DROP.test(words) ? {say: '好，先不建。'} : withAgents(propose(briefOf(words), state), asked.agents);
     const open = openProposal(entries);
     if (!open) return null;
     const p = open.proposal;
-    if (SETTINGS.test(words)) return {say: `模型、权限和预算不由我定，先跟随你的默认。要换的话，${p.type === 'channel' ? '建好后在它的设置里改，或者点「先改再建」' : '在它的设置里改'}。`, aside: true};
+    // 已经有的 bot 用它自己的设置，不提默认
+    const own = p.type === 'definition' && BOTS().catalog(state).find(c => c.def.id === p.definitionId).state !== 'off';
+    const now = own ? '' : open.agents ? '，模型先用你选的那个' : '，先跟随你的默认';
+    if (SETTINGS.test(words)) return {say: `模型、权限和预算不由我定${now}。要换的话，${p.type === 'channel' ? '建好后在它的设置里改，或者点「先改再建」' : '在它的设置里改'}。`, aside: true};
     if (/[?？]$/.test(words)) return null;
     if (DROP.test(words)) return {say: '好，先不建。', settle: {id: open.id, status: 'declined'}};
     if (YES.test(words)) return {say: `点卡片上的${p.type === 'channel' ? '「建立」' : '按钮'}就好，这一下要你自己点。`, aside: true};
     if (kindOf(words) === 'record') return null;
     const settle = {id: open.id, status: 'stale'};
-    if (p.type === 'definition') return /^(还是)?(新建|自己建|另建|另外建|再建)/.test(words) ? another(open, state) : {...propose(`${p.brief}，${words}`, state, true), settle};
+    if (p.type === 'definition') return /^(还是)?(新建|自己建|另建|另外建|再建)/.test(words) ? another(open, state) : withAgents({...propose(`${p.brief}，${words}`, state, true), settle}, open.agents);
     const {proposal, what} = revise(p, words);
-    return {say: `改好了：${what}。合适就点「建立」。`, proposal, settle};
+    return withAgents({say: `改好了：${what}。合适就点「建立」。`, proposal, settle}, open.agents);
   }
 
   root.BC_BOT_CREATE = {wants, ask, briefOf, plainDefinition, draft, revise, openProposal, another, turn};

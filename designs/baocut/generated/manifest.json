@@ -339,6 +339,7 @@
       "app/page-bot.jsx",
       "app/page-bot-channel.jsx",
       "app/page-bot-intro.jsx",
+      "app/page-bot-model.jsx",
       "app/page-bot-proposal.jsx",
       "app/page-bot-tasks.jsx",
       "app/page-bot-dialogs.jsx",
@@ -572,9 +573,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=dc1e019dcf8e",
-    "css": "generated/app.css?v=31fd9383aad4",
-    "bytes": 5555722
+    "js": "generated/app.js?v=c203d4e3291a",
+    "css": "generated/app.css?v=00668f433fc3",
+    "bytes": 5567727
   },
   "web": {
     "file": "BaoCutWeb.html",
@@ -854,9 +855,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/web.js?v=41791c723c15",
-    "css": "generated/web.css?v=34e8076c7045",
-    "bytes": 2960498
+    "js": "generated/web.js?v=58b07256ce18",
+    "css": "generated/web.css?v=8740271d1501",
+    "bytes": 2960574
   },
   "components": {
     "file": "Components.html",
@@ -882,7 +883,7 @@
       "app/spectrum.css"
     ],
     "js": "generated/components.js?v=17d92c234f9f",
-    "css": "generated/components.css?v=27013938ebc4",
+    "css": "generated/components.css?v=cca9f365ea85",
     "bytes": 115649
   }
 }

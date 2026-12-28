@@ -94,7 +94,6 @@
 .bot-head .hhd__title { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
 .bot-head .hhd__title svg { flex: none; width: 16px; height: 16px; }
 .bot-head__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bot-head__model { flex: none; max-width: 200px; color: var(--gray-700); }
 /* 说明的第一行跟在名字后面，占掉剩下的宽（基准 0：窄时它先让，名字后让，按钮不缩）：点开是设置里的「基本」 */
 .bot-head__purpose { flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; text-align: start; cursor: pointer;
   font: inherit; font-size: 12px; line-height: 16px; color: var(--gray-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -210,7 +209,7 @@
 .bot-intro__lang { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--gray-800); }
 .bot-intro__lang-box { display: grid; width: 264px; }
 .bot-intro__quiet { font-size: 12px; line-height: 16px; color: var(--gray-600); }
-.bot-intro__model { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-intro__model { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
 .bot-intro__needs { width: 100%; margin-top: 12px; text-align: start; }
 .bot-intro__needs h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; line-height: 16px; color: var(--gray-700); }
 .bot-intro__needs ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -363,6 +362,8 @@
 .bot-catalog__head p { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--gray-700); }
 .bot-catalog__group { display: flex; flex-direction: column; gap: 8px; }
 .bot-catalog__group h2 { margin: 0; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--gray-800); }
+.bot-catalog__pick { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-catalog__pick > span { flex: none; }
 .bot-catalog__examples { display: flex; flex-wrap: wrap; gap: 8px; }
 .bot-catalog__note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
 .bot-catalog__list { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--gray-200); border-radius: 10px; list-style: none; }

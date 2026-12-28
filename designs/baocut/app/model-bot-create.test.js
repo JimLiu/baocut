@@ -124,6 +124,24 @@ test('模型、权限与预算不写进草稿，只说去哪里改', () => {
   }
 });
 
+test('在「添加 bot」页选的模型跟着草稿走：改草稿、另起一份、问了一句再答都不丢，也不写进草稿本身', () => {
+  const agents = {coordinator: {kind: 'default'}, threads: {kind: 'custom', driverId: 'codex', model: null, effort: 'high'}};
+  const say = (text, entries, patch) => turn(text, entries, patch);
+  const first = say('建一个 bot，把播客切成短片，每条 30 秒', [], {agents});
+  assert.equal(first.agents, agents);
+  assert.ok(!('agents' in first.proposal));
+  const entries = [user('x'), {...card(first.proposal), agents: first.agents}];
+  assert.equal(say('名字改成「小剪刀」', entries).agents, agents);
+  assert.match(say('它会用哪个模型？', entries).say, /模型先用你选的那个/);
+  const asked = say('建个机器人', [], {agents});
+  assert.equal(asked.agents, agents);
+  assert.equal(say('把播客切成短片，每条 30 秒', [user('建个机器人'), bot(asked.say, {asksBot: true, agents: asked.agents})]).agents, agents);
+  const plain = say('建一个翻译字幕的 bot', [], {agents});
+  assert.equal(plain.proposal.type, 'definition');
+  assert.equal(M.another({id: 'p1', proposal: plain.proposal, agents: plain.agents}, fresh()).agents, agents);
+  assert.equal(say('建一个 bot，把播客切成短片，每条 30 秒').agents, undefined, '没选过就不带，跟随默认');
+});
+
 test('卡还在也照样接别的活：带链接、文件、要录屏、在提问，或者中间说过别的', () => {
   const p = card(turn('建一个 bot，把播客切成短片，每条 30 秒').proposal);
   const entries = [user('x'), p];

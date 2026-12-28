@@ -124,22 +124,22 @@
   }
 
   const SECTIONS = [{k: 'basic', label: '基本'}, {k: 'agents', label: '智能体'}, {k: 'output', label: '输出'}, {k: 'limits', label: '权限与用量'}];
-  const formOf = (channel, draft) => {
+  const formOf = (channel, draft, agents) => {
     const look = draft || (channel ? B.channelLook(channel) : {icon: B.DEFAULT_CHANNEL_ICON, color: 'blue'});
     const {name = '', purpose = ''} = draft || channel || {};
     return {from: null, name, purpose: purpose || '', icon: look.icon, color: look.color,
-      agents: (channel && channel.agents) || BOTS.DEFAULT_AGENTS, projectId: (channel && channel.projectId) || null, folder: null, settings: B.channelSettings(channel)};
+      agents: agents || (channel && channel.agents) || BOTS.DEFAULT_AGENTS, projectId: (channel && channel.projectId) || null, folder: null, settings: B.channelSettings(channel)};
   };
 
   /**
-   * `channel` 不给就是新建，`proposal` 是从对话里的草稿卡点「先改再建」来的，先填好草稿，存下来那张卡就算建立了；`channel.id` 是空的说明这个内置 bot 还没用过，保存时才建出来。
+   * `channel` 不给就是新建，`proposal` 是从对话里的草稿卡点「先改再建」来的，先填好草稿，存下来那张卡就算建立了；`agents` 是新建前在「添加 bot」页选过的模型；`channel.id` 是空的说明这个内置 bot 还没用过，保存时才建出来。
    * `enabling` 是「先改再启用」：不改也能启用，存下来就建出记录（§6.3）。`section` 是点进来时要看的那一节：展开并滚到那里。
    */
-  function BotEditorDialog({channel, def, section, enabling, proposal, onClose}) {
+  function BotEditorDialog({channel, def, section, enabling, proposal, agents, onClose}) {
     const app = useApp();
     const R = window.RSP;
     const creating = !channel;
-    const [initial] = useState(() => formOf(channel, proposal && proposal.card.proposal));
+    const [initial] = useState(() => formOf(channel, proposal && proposal.card.proposal, agents));
     const [d, setD] = useState(initial);
     const [open, setOpen] = useState(() => new Set(['basic', 'agents', section].filter(Boolean)));
     const [asking, setAsking] = useState(false);

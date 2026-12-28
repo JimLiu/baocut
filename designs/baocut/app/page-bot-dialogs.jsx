@@ -136,12 +136,12 @@
     </R.DialogContainer>;
   }
 
-  /** 对话框宿主：new 新建，带 proposal（{channelId, card}）时先填好对话里那张草稿；enable 是先改再启用一个内置 bot（definitionId）；settings / rename / schedule / archive / delete 作用于 channelId，settings 也能给没用过的内置 bot。 */
+  /** 对话框宿主：new 新建，带 proposal（{channelId, card}）时先填好对话里那张草稿，带 agents 时先填好选过的模型；enable 是先改再启用一个内置 bot（definitionId）；settings / rename / schedule / archive / delete 作用于 channelId，settings 也能给没用过的内置 bot。 */
   function BotDialogs() {
     const spec = useSyncExternalStore(subscribe, () => current);
     const bot = window.useBot();
     if (!spec) return null;
-    if (spec.kind === 'new') return <window.BotEditorDialog proposal={spec.proposal} onClose={closeBotDialog} />;
+    if (spec.kind === 'new') return <window.BotEditorDialog proposal={spec.proposal} agents={spec.agents} onClose={closeBotDialog} />;
     const route = spec.channelId ? {id: spec.channelId} : {def: spec.definitionId};
     const {channel, def} = BOTS.resolveRoute(route, bot);
     if ((spec.kind === 'settings' && (channel || def)) || (spec.kind === 'enable' && def)) {

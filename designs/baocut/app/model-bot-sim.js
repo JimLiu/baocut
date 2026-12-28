@@ -227,7 +227,7 @@
    */
   function advance(item, env, now) {
     if (!item.sim || item.status !== 'active' || (item.active && item.active.state !== 'working')) return item;
-    if (env.problem) return stop(item, now, env.problem, {id: 'bot-settings', label: '打开 bot 设置'});
+    if (env.problem) return stop(item, now, env.problem, root.BC_BOTS.AGENT_STOP);
     const at = item.steps.findIndex(s => s.state === 'active');
     const step = item.steps[at];
     const need = step && step.need;
@@ -258,8 +258,8 @@
     if (after.status === 'resolved' && before.status !== 'resolved') return {text: reportOf(after.sim)};
     const state = after.active && after.active.state;
     if (state === (before.active && before.active.state)) return null;
-    // 缺准备项的弄好后自己接着做；换 Agent 的要点「重试」；用户叫停、取消录制的点「接着做」
-    const then = !after.fix ? '想继续就点「接着做」。' : after.fix.need ? '处理好以后它会接着做。' : '处理好以后点「重试」。';
+    // 缺准备项的弄好后自己接着做；Agent 用不了的在任务里换一个，或弄好它再点「重试」；用户叫停、取消录制的点「接着做」
+    const then = !after.fix ? '想继续就点「接着做」。' : after.fix.need ? '处理好以后它会接着做。' : '打开这个任务可以给它换一个 Agent；弄好原来的就点「重试」。';
     if (state === 'blocked') return {text: `「${after.title}」停下了：${after.active.reason}。${then}`};
     if (state === 'needsInput' && after.recording) return {text: `录制启动器填好了：${describeRecording(after.recording)}，不录键盘。核对一下，准备好了按「开始录制」；录完按停止，我接着剪。`};
     if (state === 'needsInput') return {text: after.question.text, chips: after.question.options.map((o, n) => ({label: o.label, recommended: n === 0})), workItemId: after.id};
@@ -316,5 +316,5 @@
     return done.sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
   }
 
-  root.BC_BOT_SIM = {linksOf, shortLink, askedLanguage, kindOf, intake, startWork, advance, announce, answer, resume, recordingDone, followUp, fillsProject, STOP_LABEL};
+  root.BC_BOT_SIM = {RECIPES, linksOf, shortLink, askedLanguage, kindOf, intake, startWork, advance, announce, answer, resume, recordingDone, followUp, fillsProject, STOP_LABEL};
 })();

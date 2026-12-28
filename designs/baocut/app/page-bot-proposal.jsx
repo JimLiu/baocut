@@ -26,7 +26,7 @@
     </section>;
   }
 
-  /** 一份草稿：说明是全文，长了在框里滚；模型写明跟随默认，在哪里改。 */
+  /** 一份草稿：说明是全文，长了在框里滚；模型写明是跟随默认还是用户选的，在哪里改。 */
   function BotDraftCard({card, channelId, locked}) {
     const app = useApp();
     const R = window.RSP;
@@ -39,7 +39,6 @@
         : card.status === 'declined' ? `没有建「${p.name}」` : `「${p.name}」的这份草稿作废了，看后面的`;
       return <BotProposalDone look={made ? B.channelLook(made) : p} text={text} route={made ? {r: 'bot', id: made.id} : null} />;
     }
-    const {threads} = BOTS.resolveAgents(BOTS.DEFAULT_AGENTS, env);
     const create = () => {
       const made = window.BOT_ACTIONS.acceptProposal(channelId, card.id);
       app.go({r: 'bot', id: made.id});
@@ -47,11 +46,11 @@
     };
     return <BotProposalFrame kicker="新 bot 的草稿" look={p} name={p.name} actions={locked ? null : <>
       <R.Button size="S" variant="accent" onPress={create}>建立</R.Button>
-      <R.Button size="S" variant="secondary" onPress={() => window.openBotDialog({kind: 'new', proposal: {channelId, card}})}>先改再建</R.Button>
+      <R.Button size="S" variant="secondary" onPress={() => window.openBotDialog({kind: 'new', proposal: {channelId, card}, agents: card.agents})}>先改再建</R.Button>
       <R.Button size="S" variant="secondary" fillStyle="outline" onPress={() => window.BOT_ACTIONS.declineProposal(channelId, card.id)}>不用了</R.Button>
     </>}>
       <div className="bot-proposal__purpose bc-scroll" role="region" aria-label="说明全文" tabIndex={0}>{p.purpose}</div>
-      <p className="bot-proposal__note">{`模型跟随你的默认${threads.problem ? '' : `（${BOTS.describeChoice(threads)}）`}，建好后在 bot 设置里随时能换。`}</p>
+      <p className="bot-proposal__note">{BOTS.draftModelLine(card.agents, env, '建好后')}</p>
     </BotProposalFrame>;
   }
 
@@ -60,11 +59,12 @@
     on: {kicker: '你已经有的 bot', action: '打开'},
     archived: {kicker: '你归档过的 bot', action: '恢复'},
   };
-  /** 内置的就能做：没启用的启用，在用的打开，归档的恢复；旁边留「还是新建一个」。 */
+  /** 内置的就能做：没启用的启用，在用的打开，归档的恢复；旁边留「还是新建一个」。选过的模型只给还没启用的用，已经有的不替用户改，卡上写明。 */
   function BotDefinitionCard({card, channelId, locked}) {
     const app = useApp();
     const R = window.RSP;
     const bot = window.useBot();
+    const env = window.useBotEnv();
     const {def, channel, state} = BOTS.catalog(bot).find(c => c.def.id === card.proposal.definitionId);
     const look = channel ? B.channelLook(channel) : def;
     const name = channel ? channel.name : def.name;
@@ -75,16 +75,19 @@
     }
     const use = () => {
       window.BOT_ACTIONS.acceptProposal(channelId, card.id, {resultId: def.id});
-      if (state === 'off') { window.enableBot(app, def); return; }
+      if (state === 'off') { window.enableBot(app, def, card.agents); return; }
       if (state === 'archived') { window.BOT_ACTIONS.setArchived(channel.id, false); app.toast(`已恢复「${name}」`); }
       app.go(route);
     };
     const {kicker, action} = DEFINITION[state];
+    const note = state === 'off' ? BOTS.draftModelLine(card.agents, env, '启用后')
+      : card.agents ? `你选的模型不会改动它，它现在${BOTS.describeAgents(BOTS.resolveAgents(channel && channel.agents, env))}。` : null;
     return <BotProposalFrame kicker={kicker} look={look} name={name} actions={locked ? null : <>
       <R.Button size="S" variant="accent" onPress={use}>{action}</R.Button>
       <R.Button size="S" variant="secondary" onPress={() => window.BOT_ACTIONS.draftAnother(channelId, card)}>还是新建一个</R.Button>
     </>}>
       <p className="bot-proposal__summary">{def.summary}</p>
+      {note ? <p className="bot-proposal__note">{note}</p> : null}
     </BotProposalFrame>;
   }
 

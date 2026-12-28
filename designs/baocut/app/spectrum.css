@@ -26,6 +26,10 @@
 .bc-ai-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-width: 0; }
 .bc-ai-toolbar > .bc-picker:last-of-type { margin-inline-start: auto; }
 .bc-ai-toolbar .bc-picker { min-width: 0; max-width: 260px; }
+/* 模型菜单最上面的一句说明与「现在用不了」（agent-picker.jsx） */
+.bc-pick-note { padding: 6px 12px 4px; }
+.bc-pick-note p { margin: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bc-pick-note p.is-warning { color: var(--orange-900); }
 .bc-ai-toolbar .bc-picker > button { min-width: 0; max-width: 100%; }
 .bc-ai-attachments { min-width: 0; margin-bottom: 16px; }
 .bc-ai-suggestions { margin-top: 16px; }

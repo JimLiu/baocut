@@ -194,6 +194,7 @@
             {stopped ? <section className="bot-detail__waiting" aria-label="停下了">
               <h3 className="bot-detail__block-title">停下了</h3>
               <p className="bot-detail__text">{line}</p>
+              {item.fix && item.fix.id === 'bot-settings' ? <p className="bot-detail__note">在下面的输入框里可以只给这个任务换一个</p> : null}
               <div className="bot-detail__options"><window.BotFixActions item={item} /></div>
             </section> : null}
             {recording ? <section className="bot-detail__waiting" aria-label="等你">
@@ -233,6 +234,7 @@
         </div>
       </div>
       {agent ? <window.BotComposer placeholder={placeholder} onSend={t => window.BOT_ACTIONS.reply(item.id, t)}
+        model={compact => <window.BotTaskPick item={item} compact={compact} />}
         above={<window.BotChips chips={thread.length && thread[thread.length - 1].role === 'assistant' ? thread[thread.length - 1].chips : null}
           onPick={t => window.BOT_ACTIONS.reply(item.id, t)} />} /> : null}
     </section>;

@@ -1,5 +1,5 @@
 /* 「添加 bot」页（docs/design/bots/bots-design.md §11.4，地址 #/bots/new）—— 只在 App 入口加载，由侧栏「Bots」段的最后一行与段头的加号打开。
-   最上面说一句想要什么样的，默认 bot 在对话里起草，看过再点「建立」（page-bot-proposal.jsx）；想自己写的点「自己填」。
+   最上面说一句想要什么样的，选好它用的 Agent 和模型（不选就跟随默认），默认 bot 在对话里起草，看过再点「建立」（page-bot-proposal.jsx）；想自己写的点「自己填」。
    下面是内置的场景 bot（默认 bot 总在，不列）：没启用的可以直接启用，或者先改再启用；用着的能打开，归档的能恢复。
    名字是链接，没启用的点进去先看它做什么、接受什么。清单与状态在 model-bots.js 的 catalog。 */
 (function () {
@@ -49,13 +49,17 @@
     const env = window.useBotEnv();
     const input = useRef(null);
     const [text, setText] = useState('');
+    // 新 bot 用的 Agent 和模型，不是起草的那个；没碰过是 null，跟随默认，不写死
+    const [agents, setAgents] = useState(null);
+    const box = useRef(null);
+    const narrow = window.useComposerNarrow(box);
     const def = BOTS.definition('general');
     const {channel} = BOTS.resolveRoute({def: def.id}, bot);
     const problem = BOTS.problemText(BOTS.resolveAgents(channel ? channel.agents : BOTS.DEFAULT_AGENTS, env).coordinator.problem);
     const name = channel ? channel.name : def.name;
     const send = () => {
       const {id} = window.BOT_ACTIONS.ensure(def);
-      window.BOT_ACTIONS.send(id, {text: window.BC_BOT_CREATE.ask(text)});
+      window.BOT_ACTIONS.send(id, {text: window.BC_BOT_CREATE.ask(text), agents});
       app.go({r: 'bot', id});
     };
     const fill = example => { setText(example); setTimeout(() => input.current && input.current.focus(), 0); };
@@ -66,15 +70,19 @@
         <span className="bot-notice__text">{`替你起草的 Agent 现在用不了：${problem}。可以先自己填，或启用内置的`}</span>
         <span className="bot-notice__actions"><R.Button size="S" variant="secondary" onPress={() => window.openBotDialog({kind: 'settings', ...(channel ? {channelId: channel.id} : {definitionId: def.id}), section: 'agents'})}>打开 bot 设置</R.Button></span>
       </div> : null}
-      <div className="bc-ai-home">
+      <div ref={box} className="bc-ai-home">
         <PromptField inputRef={input} onSubmit={send} canSubmit={!!text.trim()}
-          inputProps={{value: text, disabled: !!problem, placeholder: '它负责什么、有什么要求，说一句就行', 'aria-label': label, onChange: e => setText(e.target.value)}} />
+          inputProps={{value: text, disabled: !!problem, placeholder: '它负责什么、有什么要求，说一句就行', 'aria-label': label, onChange: e => setText(e.target.value)}}
+          toolbar={problem ? null : <><span className="spacer" /><div className="bot-catalog__pick" role="group" aria-label="新 bot 用的 Agent 和模型">
+            <span>新 bot 用</span>
+            <window.BotNewPick agents={agents} compact={narrow} onChange={setAgents} />
+          </div></>} />
       </div>
       <div className="bot-catalog__examples" role="group" aria-label="例子">
         {EXAMPLES.map(x => <R.Button key={x} size="S" variant="secondary" fillStyle="outline" isDisabled={!!problem} onPress={() => fill(x)}>{x}</R.Button>)}
       </div>
       <p className="bot-catalog__note">{`「${name}」会起草名称和说明给你看，你点「建立」才会建。`}
-        <R.ActionButton isQuiet size="S" onPress={() => window.openBotDialog({kind: 'new'})}><R.Icons.Edit /><R.Text>自己填</R.Text></R.ActionButton></p>
+        <R.ActionButton isQuiet size="S" onPress={() => window.openBotDialog({kind: 'new', agents})}><R.Icons.Edit /><R.Text>自己填</R.Text></R.ActionButton></p>
     </section>;
   }
 
@@ -85,7 +93,7 @@
     return <div className="bot-catalog bc-scroll"><div className="bot-catalog__inner">
       <header className="bot-catalog__head">
         <h1>添加 bot</h1>
-        <p>{`每个 bot 有自己的说明、对话和任务。都先用你的默认模型${model}，之后在 bot 设置里随时能换。`}</p>
+        <p>{`每个 bot 有自己的说明、对话和任务。不另选就用你的默认模型${model}，之后在 bot 设置里随时能换。`}</p>
       </header>
       <BotAskForm />
       <section className="bot-catalog__group" aria-labelledby="bot-catalog-builtin">

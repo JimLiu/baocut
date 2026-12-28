@@ -7,7 +7,7 @@
      {id, channelId, title, status: 'suggested'|'upNext'|'scheduled'|'active'|'resolved', owner: 'user'|'agent',
       active?: {state, reason?}, resolution?: {kind: 'done'|'dismissed'|'merged', at}, priority, dueOn?, startAt?, recurring?（周期任务）, updatedAt,
       description?, outcome?, question?: {text, options: [{label, description?}], pick?}, fix?: {id, label, need?}（停下时能点的那个按钮）,
-      usedModel?（按默认规则换过模型时，实际用的那个）, steps: [{text, state}],
+      usedModel?（按默认规则换过模型时，实际用的那个）, started?（开工时用的 {driverId, model, effort}）, overrides?（只给这一件换的，可以只有几项）, steps: [{text, state}],
       finishedSteps: [{text, result?, at}], outputs: [{kind, label, at?, project?, body?, images?, cues?}], updates: [{text, by, at}], suggestion?: {reason, kind?}, thread?}
    产物可以在右栏推开看（需求 §11.6 修订）：视频带 project（原型里的视频 id，开嵌入的编辑器），文档带 body（几行 Markdown），
    图片带 images（每张的说明），字幕带 cues（[{t, src, dst}]），下载好的文件带 path（不在右栏打开，在文件夹中显示）。任务线程里智能体的消息可以带 outputs（产物下标），画成产物卡。

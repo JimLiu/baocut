@@ -1,6 +1,6 @@
 /* bot 页中间那栏的对话（docs/design/bots/bots-design.md §4.5、§11.3）—— 只在 App 入口加载。
-   头部是图标、名称、说明首行、模型标签、设置与更多；对话里是普通消息，加上任务卡（开工显示步骤，做完显示产物）、新 bot 的草稿卡（page-bot-proposal.jsx）与运行记录行；
-   输入框同普通会话，少了模型与项目选择器。对话还是空的时候画开场页（page-bot-intro.jsx）。任务详情（page-bot-tasks.jsx）用同一套消息与输入框。 */
+   头部是图标、名称、说明首行、设置与更多；对话里是普通消息，加上任务卡（开工显示步骤，做完显示产物）、新 bot 的草稿卡（page-bot-proposal.jsx）与运行记录行；
+   输入框同普通会话，也在里面选 Agent 和模型（page-bot-model.jsx，换的是协调者；回复某件任务时换那一件的），少了项目选择器。对话还是空的时候画开场页（page-bot-intro.jsx）。任务详情（page-bot-tasks.jsx）用同一套消息与输入框。 */
 (function () {
   const {useEffect, useRef, useState} = React;
   const B = window.BC_BOT;
@@ -32,6 +32,7 @@
     if (item.status !== 'active' || !item.active || item.active.state !== 'blocked') return null;
     const retry = label => <R.Button size="S" variant="secondary" onPress={() => window.BOT_ACTIONS.retry(item.id)}>{label}</R.Button>;
     if (!item.fix) return item.sim ? retry('接着做') : null;
+    if (item.fix.id === 'agent-ready') return <R.Button size="S" variant="accent" onPress={() => window.BOT_ACTIONS.retry(item.id)}>{item.fix.label}</R.Button>;
     if (item.fix.id === 'setup') return <R.Button size="S" variant="accent" onPress={() => window.fixBotNeed(app, item.fix.need, NEED_ACTION[item.fix.need])}>{item.fix.label}</R.Button>;
     return <>
       <R.Button size="S" variant="accent" onPress={() => window.openBotDialog({kind: 'settings', channelId: item.channelId, section: 'agents'})}>{item.fix.label}</R.Button>
@@ -149,10 +150,12 @@
     return {...draft, set};
   }
 
-  /** 输入框：同普通会话的 PromptField，能拖放、粘贴与选文件；`above` 放提示条、回复目标与建议的回复。`draft` 不给就自己记着。 */
-  function BotComposer({placeholder, onSend, above, draft, inputRef}) {
+  /** 输入框：同普通会话的 PromptField，能拖放、粘贴与选文件；`above` 放提示条、回复目标与建议的回复，`model`（窄不窄 → 节点）放右边的模型选择。`draft` 不给就自己记着。 */
+  function BotComposer({placeholder, onSend, above, model, draft, inputRef}) {
     const app = useApp();
     const own = useBotDraft(null);
+    const box = useRef(null);
+    const narrow = window.useComposerNarrow(box);
     const [over, setOver] = useState(false);
     const {text, files, set} = draft || own;
     const can = !!text.trim() || files.length > 0;
@@ -171,12 +174,12 @@
     };
     return <div className="bot-composer">
       {above}
-      <div className={cx('bc-ai-home', over && 'is-over')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+      <div ref={box} className={cx('bc-ai-home', over && 'is-over')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); add(Array.from(e.dataTransfer.files)); }}>
         <PromptField inputRef={inputRef} onSubmit={send} canSubmit={can} hasAttachments={files.length > 0}
           attachments={files.length ? <ComposerAttachments items={files} onRemove={i => set({files: files.filter((_, n) => n !== i)})} /> : null}
           inputProps={{value: text, placeholder, 'aria-label': placeholder, onChange: e => set({text: e.target.value}), onPaste: paste}}
-          toolbar={<window.ComposerInsertMenu onFiles={add} onSkill={id => set(d => ({text: `${d.text}${d.text ? ' ' : ''}用「${(app.agentSkills.find(s => s.id === id) || {name: id}).name}」：`}))} />} />
+          toolbar={<><window.ComposerInsertMenu onFiles={add} onSkill={id => set(d => ({text: `${d.text}${d.text ? ' ' : ''}用「${(app.agentSkills.find(s => s.id === id) || {name: id}).name}」：`}))} />{model ? <><span className="spacer" />{model(narrow)}</> : null}</>} />
       </div>
     </div>;
   }
@@ -197,28 +200,19 @@
 
   /**
    * 对话头：放在标题栏里、中间栏的上方（BotPage 放进去），窄时放在中间栏顶上。
-   * 还没启用的内置 bot 这几处打开的都是「启用」对话框。名称后面是说明的第一行（按下改说明）；模型标签悬停看两份完整设置，按下去改；然后是设置、更多，最后是右栏的开关（有等你处理的带个点）。
+   * 还没启用的内置 bot 这几处打开的都是「启用」对话框。名称后面是说明的第一行（按下改说明）；然后是设置、更多，最后是右栏的开关（有等你处理的带个点）。
    */
   function BotChannelHead({channel, def, tasksToggle}) {
     const R = window.RSP;
-    const env = window.useBotEnv();
-    const agents = BOTS.resolveAgents(channel.agents, env);
     const target = channel.id ? {channelId: channel.id} : {definitionId: def.id};
     const bot = window.useBot();
     const enabled = !def || BOTS.isEnabled(def, bot);
     const settings = section => window.openBotDialog({kind: enabled ? 'settings' : 'enable', ...target, section});
     const first = BOTS.firstLine(channel.purpose);
-    const problem = agents.coordinator.problem || agents.threads.problem;
     return <div className="hhd bot-head">
       <h1 className="hhd__title"><window.BotChannelGlyph channel={channel} /><span className="bot-head__name" title={channel.name}>{channel.name}</span></h1>
       <button type="button" className={cx('bot-head__purpose', !first && 'is-empty')} title={first || undefined}
         aria-label={first ? `说明：${first}` : '写说明'} onClick={() => settings('basic')}>{first || '没有写说明，什么都能做'}</button>
-      <R.TooltipTrigger>
-        <R.ActionButton isQuiet size="S" UNSAFE_className="bot-head__model" aria-label={`模型：${BOTS.modelTag(agents)}`} onPress={() => settings('agents')}>
-          {problem ? <R.Icons.AlertTriangle /> : null}<R.Text>{BOTS.modelTag(agents)}</R.Text>
-        </R.ActionButton>
-        <R.Tooltip>{`协调者：${BOTS.describeChoice(agents.coordinator)}。任务：${BOTS.describeChoice(agents.threads)}`}</R.Tooltip>
-      </R.TooltipTrigger>
       <R.TooltipTrigger>
         <R.ActionButton isQuiet size="S" aria-label="bot 设置" onPress={() => settings()}><R.Icons.Settings /></R.ActionButton>
         <R.Tooltip>bot 设置</R.Tooltip>
@@ -285,7 +279,9 @@
           <R.Button size="S" variant="secondary" onPress={() => window.openBotDialog({kind: 'enable', definitionId: def.id})}>先改再启用</R.Button>
           <R.Button size="S" variant="accent" onPress={() => window.enableBot(app, def)}>启用</R.Button>
         </>}>这个内置 bot 还没启用</BotNotice></div>
-        : <BotComposer inputRef={input} draft={draft} placeholder="说说你要做什么" onSend={send} above={<>
+        : <BotComposer inputRef={input} draft={draft} placeholder="说说你要做什么" onSend={send}
+          model={compact => (replyItem ? <window.BotTaskPick item={replyItem} compact={compact} />
+            : <window.BotMainPick channel={channel} def={def} started={entries.length > 0} compact={compact} />)} above={<>
           {problem ? <BotNotice problem actions={<>
             <R.Button size="S" variant="secondary" onPress={() => window.openBotDialog({kind: 'settings', ...target, section: 'agents'})}>打开 bot 设置</R.Button>
             <R.Button size="S" variant="secondary" fillStyle="outline" onPress={retry}>重试</R.Button>

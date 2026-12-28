@@ -3,6 +3,7 @@ const assert = require('node:assert');
 global.window = {};
 require('./model-home-workspace.js');
 require('./model-bot.js');
+require('./model-bots.js');
 require('./model-bot-sim.js');
 const M = global.window.BC_BOT_SIM;
 

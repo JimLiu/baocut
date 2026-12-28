@@ -39,7 +39,6 @@
     const live = !channel.archived && (!def || BOTS.isEnabled(def, bot));
     const line = live ? BOTS.modelLine(agents) : null;
     const needs = live ? BOTS.unready(BOTS.readiness(def, {agents, setup: bot.setup})) : [];
-    const target = channel.id ? {channelId: channel.id} : {definitionId: def.id};
     const summary = def ? def.summary : BOTS.firstLine(channel.purpose) || '没有写说明，什么都能做。';
     const {color} = window.BC_BOT.channelLook(channel);
     return <div className="bot-intro bc-scroll"><div className="bot-intro__inner">
@@ -51,10 +50,7 @@
         {def.starters.map(text => <R.Button key={text} size="S" variant="secondary" fillStyle="outline" onPress={() => onFill(text)}>{text}</R.Button>)}
       </div> : null}
       {live && def && def.asksOutputLanguage ? <BotLanguageRow channel={channel} def={def} /> : null}
-      {line ? <div className="bot-intro__model">
-        <span>{line}</span>
-        <R.ActionButton size="S" onPress={() => window.openBotDialog({kind: 'settings', ...target, section: 'agents'})}>更改模型</R.ActionButton>
-      </div> : null}
+      {line ? <p className="bot-intro__model">{line}</p> : null}
       {needs.length ? <section className="bot-intro__needs" aria-label="还差这些">
         <h3>{needs.some(n => n.state === 'missing') ? '还差这些，用到时再弄也行' : '用之前知道一下'}</h3>
         <ul>{needs.map(n => <BotNeedRow key={n.kind} item={n} />)}</ul>

@@ -335,24 +335,84 @@
     return {coordinator: resolveChoice(a.coordinator, env), threads: resolveChoice(a.threads, env)};
   }
 
+  /** 两份都跟随默认。 */
+  const followsDefault = agents => !agents || ['coordinator', 'threads'].every(r => !agents[r] || agents[r].kind !== 'custom');
+  /** 解出来的两份是不是同一个选择（跟随默认与单独指定算不同，哪怕现在恰好是同一个模型）。 */
+  const sameAgents = ({coordinator: a, threads: b}) => a.kind === b.kind && sameChoice(a, b);
+  /**
+   * 在输入框里选了一个（§4.6），写成一份自定义。`patch` 是 {harness, model}、{effort} 或 {harness, model, effort}；`now` 是解析出来的现在这份。
+   * 换 Agent 或模型时强度沿用原来的；原来跟随默认的，只改强度也会变成单独指定。一个 Agent 都没有时只改强度不算数。
+   */
+  function customOf(patch, now) {
+    if (patch.harness) return {kind: 'custom', driverId: patch.harness, model: patch.model || null, effort: patch.effort || now.effort};
+    return now.harness ? {kind: 'custom', driverId: now.harness.id, model: now.model, effort: patch.effort} : {kind: 'default'};
+  }
+  /** 换 `roles` 里的那几份，别的不动；patch 是 null 就回到跟随默认。 */
+  function pickAgents(agents, roles, patch, env) {
+    const now = resolveAgents(agents, env);
+    return {...DEFAULT_AGENTS, ...agents, ...Object.fromEntries(roles.map(r => [r, patch ? customOf(patch, now[r]) : {kind: 'default'}]))};
+  }
+
+  // ---- 任务自己的那份（§4.4） ----
+
+  const partsOf = r => ({driverId: r.harness.id, model: r.model, effort: r.effort});
+  const sameChoice = (a, b) => (a.harness && a.harness.id) === (b.harness && b.harness.id) && a.model === b.model && a.effort === b.effort;
+
+  /**
+   * 一件任务用什么。没单独换过：开工前跟着 bot 的任务设置，开工后是开工时定下的那份（`started`），bot 或默认再改也不变。
+   * 单独换过（`overrides`，{driverId, model, effort} 可以只有几项）：给了 Agent 就是一次完整的选择，没给的用那个 Agent 自己的默认；只给模型或强度，其余沿用原来的。
+   */
+  function resolveTask(item, agents, env) {
+    const base = resolveAgents(agents, env).threads;
+    const {overrides: o, started} = item;
+    if (!o && !started) return base;
+    const from = started || (base.harness ? partsOf(base) : {});
+    const own = !o ? from : o.driverId ? o : {...from, ...o};
+    return own.driverId ? {...resolveChoice({kind: 'custom', ...own}, env), kind: 'task'} : base;
+  }
+  /** 现在用的就是 bot 给新任务的那份，而且没单独换过。 */
+  const followsBot = (item, agents, env) => !item.overrides && sameChoice(resolveTask(item, agents, env), resolveAgents(agents, env).threads);
+  /** 开工了、还没记下用什么的任务。智能体用不了的不记，修好后按那时的设置来。 */
+  const needsStart = (item, agents, env) => item.owner === 'agent' && !item.started && !item.overrides && ['active', 'resolved'].includes(item.status) && !resolveAgents(agents, env).threads.problem;
+
+  /** 停下时能点的按钮：Agent 用不了的去 bot 设置，在任务里换好了的接着做。 */
+  const AGENT_STOP = {id: 'bot-settings', label: '打开 bot 设置'};
+  const AGENT_READY = {id: 'agent-ready', label: '接着做'};
+  /**
+   * 在任务的回复框里换了一个；patch 是 null 就回到 bot 现在的任务设置。原来停在「Agent 用不了」上的，换成能用的就等用户点「接着做」。
+   */
+  function switchTask(item, patch, agents, env) {
+    const now = resolveTask(item, agents, env);
+    const picked = patch && patch.harness ? {driverId: patch.harness, model: patch.model || null, effort: patch.effort || now.effort} : patch ? {...item.overrides, effort: patch.effort} : null;
+    const next = {...item, overrides: picked, started: picked ? item.started : null, usedModel: undefined};
+    if (!item.fix || ![AGENT_STOP.id, AGENT_READY.id].includes(item.fix.id)) return next;
+    const r = resolveTask(next, agents, env);
+    return r.problem ? {...next, active: {state: 'blocked', reason: problemText(r.problem)}, fix: AGENT_STOP} : {...next, active: {state: 'blocked', reason: `已换成 ${describeChoice(r)}`}, fix: AGENT_READY};
+  }
+
   /** 完整写法：「Agent · 模型 · 强度」。 */
   const describeChoice = r => (r.harness ? `${r.harness.name} · ${r.modelName} · ${r.effortLabel}` : problemText(r.problem));
-  /** 页头的模型标签：都跟随默认写「默认模型」；两份一样写一个名字；不一样写「协调者 / 任务」，跟随默认的那份写「默认」；没指定模型的写 Agent 的名字。 */
-  function modelTag({coordinator, threads}) {
-    if (coordinator.kind === 'default' && threads.kind === 'default') return '默认模型';
-    const same = (coordinator.harness && coordinator.harness.id) === (threads.harness && threads.harness.id) && coordinator.model === threads.model;
-    const own = r => (r.model || !r.harness ? r.modelName : r.harness.name);
-    if (same) return own(threads);
-    const name = r => (r.kind === 'default' ? '默认' : own(r));
-    return `${name(coordinator)} / ${name(threads)}`;
-  }
-  /** 开场页那一行（§11.2）。 */
-  function modelLine({coordinator, threads}) {
-    if (coordinator.kind === 'default' && threads.kind === 'default') {
-      return coordinator.harness && !coordinator.problem ? `协调者和任务都用你的默认模型：${describeChoice(coordinator)}。可以给这个 bot 单独换。` : null;
-    }
+  /** 菜单里「现在是谁」的那半句，用不了的带上原因。 */
+  const nowText = r => (r.harness ? `现在是 ${describeChoice(r)}${r.problem ? `（${problemText(r.problem)}）` : ''}` : problemText(r.problem));
+  /** 两份各是什么，不带句号。 */
+  function describeAgents({coordinator, threads}) {
     const part = r => (r.kind === 'default' ? `你的默认模型（${describeChoice(r)}）` : ` ${describeChoice(r)}`);
-    return `协调者用${part(coordinator)}；任务用${part(threads)}。`;
+    return sameAgents({coordinator, threads}) ? `协调者和任务都用${part(threads)}` : `协调者用${part(coordinator)}；任务用${part(threads)}`;
+  }
+  /** 开场页那一行（§4.6）。 */
+  function modelLine(agents) {
+    const {coordinator, threads} = agents;
+    if (coordinator.kind !== 'default' || threads.kind !== 'default') return `${describeAgents(agents)}。`;
+    return coordinator.harness && !coordinator.problem ? `协调者和任务都用你的默认模型：${describeChoice(coordinator)}。想给这个 bot 单独换，点输入框里的模型。` : null;
+  }
+
+  /** 草稿卡上说用哪个模型的那一行（§4.6）：`agents` 是用户在「添加 bot」页选的，没选是 null；`after` 是「建好后」或「启用后」。 */
+  function draftModelLine(agents, env, after) {
+    const now = resolveAgents(agents, env);
+    const change = `${after}随时能换。`;
+    if (followsDefault(agents)) return `模型跟随你的默认${now.threads.problem ? '' : `（${describeChoice(now.threads)}）`}，${change}`;
+    const problem = problemText(now.threads.problem || now.coordinator.problem);
+    return `按你选的，${describeAgents(now)}${problem ? `（${problem}，现在用不了）` : ''}，${change}`;
   }
 
   // ---- 输出语言 ----
@@ -401,5 +461,5 @@
 
   root.BC_BOTS = {DEFINITIONS, DEFAULT_DEFINITION, MAIN_CHANNEL, definition, DEFAULT_ENABLED, catalog, isEnabled, SKILL_LABEL, acceptsHint, INSTRUCTIONS_MAX, firstLine, isBlankMain, rowMark, MARK_LABEL,
     list, menuFor, rowOf, headMenuFor, resolveRoute, hiddenProjectIds, DEFINITION_FIELDS, FIELD_LABEL, DEFAULT_AGENTS, customizedFields, channelFromDefinition, restoreField,
-    cannotWorkAlone, problemText, defaultHarness, resolveChoice, resolveAgents, describeChoice, modelTag, modelLine, outputLanguage, readiness, unready};
+    cannotWorkAlone, problemText, defaultHarness, resolveChoice, resolveAgents, followsDefault, sameAgents, pickAgents, partsOf, resolveTask, followsBot, needsStart, switchTask, AGENT_STOP, describeChoice, nowText, describeAgents, modelLine, draftModelLine, outputLanguage, readiness, unready};
 })();

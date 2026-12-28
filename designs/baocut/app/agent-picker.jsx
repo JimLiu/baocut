@@ -80,8 +80,12 @@
   /* composer 与首页复合框的那枚 chip（`sel` = {harness, model, effort}）：两级之上再挂推理强度——
      推理强度是「这个模型怎么想」，跟模型住同一级，底栏因此少一枚下拉。
      chip 前面是 Agent 的图标；`compact`（输入区窄，`useComposerNarrow`）时 Agent 名字不写、模型只留级别名（`harnessShort`），
-     完整的「Agent · 模型」留在无障碍标签里。 */
-  function ProviderModelPicker({sel, onChange, compact}) {
+     完整的「Agent · 模型」留在无障碍标签里。
+     其余几项给 bot 的输入框用（page-bot-model.jsx），普通会话不传：`follow`（{on, onPick, h, label, sub, tag}）在第一级最上面多一行「跟随…」，
+     `on` 时各家与模型都不打勾，`tag` 时 chip 上写「默认（…）」，`sel` 给解析出来的那个；`note` 是最上面的一句说明，`warning` 是用不了的原因（chip 换成告警图标，窄时写 Agent 名）；
+     `more`（{icon, label, sub, onPick}）是「设置 › Agent」前面的一行；`withEffort` 时 chip 上带强度；`popDir`：输入框在页面上方时向下弹。
+     `onChange` 的第二个参数是正在看哪一家的模型。 */
+  function ProviderModelPicker({sel, onChange, compact, follow, note, warning, more, withEffort, popDir = 'up'}) {
     const app = useApp();
     const lv = usePickerLevels();
     const h = app.harnessList.find((x) => x.id === sel.harness) || app.harness;
@@ -90,28 +94,44 @@
     const goSettings = () => { lv.close(); app.go({r: 'settings', sec: 'agent'}); };
     const eff = D.agent.efforts;
     const curEff = eff.find((e) => e.k === (sel.effort || 'mid')) || eff[1];
+    const following = !!(follow && follow.on);
+    const marked = following ? {} : sel;
+    const label = AG.harnessLabel(h, sel.model, sel.activeModel);
+    const shown = !compact ? label : warning && h ? h.name : AG.harnessShort(h, sel.model, sel.activeModel);
+    const said = (x) => {
+      const full = withEffort && h ? `${x} · ${curEff.label}` : x;
+      return following && follow.tag ? `默认（${full}）` : full;
+    };
+    const icon = warning ? <window.RSP.Icons.AlertTriangle /> : h ? <window.AgentIcon h={h} UNSAFE_className="ic--16" /> : null;
     return (
-      <Picker size="s" icon={h ? <window.AgentIcon h={h} UNSAFE_className="ic--16" /> : null}
-        label={AG.harnessLabel(h, sel.model, sel.activeModel)}
-        value={compact ? AG.harnessShort(h, sel.model, sel.activeModel) : AG.harnessLabel(h, sel.model, sel.activeModel)}
-        open={lv.pop} popWidth={320} popDir="up" popAlign="right"
+      <Picker size="s" icon={icon} label={warning ? `${said(label)}，${warning}` : said(label)} value={said(shown)}
+        open={lv.pop} popWidth={320} popDir={popDir} popAlign="right"
         onClick={lv.toggle} onClose={lv.close}>
         {!cur ? (
           <>
-            <ProviderLevel list={app.harnessList} sel={sel} onEnter={lv.setLevel} onSettings={goSettings}>
+            {note || warning ? <div className="bc-pick-note">
+              {note ? <p>{note}</p> : null}
+              {warning ? <p className="is-warning">{`${warning}，现在用不了；不会自动换成别的`}</p> : null}
+            </div> : null}
+            {follow ? <Menu>
+              <MenuItem icon={follow.h ? <window.AgentIcon h={follow.h} /> : 'settings'} label={follow.label} sub={follow.sub} on={following} onClick={() => { follow.onPick(); lv.close(); }} />
               <MenuRule />
+            </Menu> : null}
+            <ProviderLevel list={app.harnessList} sel={marked} onEnter={lv.setLevel} onSettings={goSettings}>
+              <MenuRule />
+              {more ? <MenuItem icon={more.icon} label={more.label} sub={more.sub} onClick={() => { lv.close(); more.onPick(); }} /> : null}
               <MenuItem icon="settings" label="设置 › Agent…" sub="编码 Agent · 订阅 · 允许策略" onClick={goSettings} />
             </ProviderLevel>
           </>
         ) : (
-          <ModelLevel h={cur} sel={sel} onBack={locked ? null : () => lv.setLevel(null)}
+          <ModelLevel h={cur} sel={marked} onBack={locked ? null : () => lv.setLevel(null)}
             onPick={(id) => { onChange({harness: cur.id, model: id}); lv.close(); }}>
             <MenuRule />
             <Menu>
               <MenuHead>推理强度 · {curEff.label}</MenuHead>
               {eff.map((e) => (
-                <MenuItem key={e.k} label={e.label} sub={e.sub} on={e.k === curEff.k}
-                  onClick={() => { onChange({effort: e.k}); lv.close(); }} />
+                <MenuItem key={e.k} label={e.label} sub={e.sub} on={!following && e.k === curEff.k}
+                  onClick={() => { onChange({effort: e.k}, cur.id); lv.close(); }} />
               ))}
             </Menu>
           </ModelLevel>
