@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHarness, type HarnessOptions } from '@openartifactsai/harness-kit';
 import { WAKE_SOURCE_KIND, type WakeSource } from '@openartifactsai/protocol';
 import { startFakeDaemon, type FakeDaemon } from '@openartifactsai/harness-kit/testing';
-import { SKILL_META_FILE, type ArtifactsEvent } from '@baocut/protocol';
+import { SKILL_META_FILE, setLocale, type ArtifactsEvent, type Locale } from '@baocut/protocol';
 import { silentLogger, type Delivery } from '@baocut/harness';
 import { ARTIFACT_HOST } from './artifact-texts.ts';
 import { ARTIFACTS_SKILL_ID, ArtifactsService, isArtifactsCommand, sharedArtifactHomes, type ArtifactsServiceOptions } from './open-artifact.ts';
@@ -168,6 +168,64 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       expect(text.match(/## BaoCut's rules/g)).toHaveLength(1);
       expect(text).not.toMatch(/`motion`/);
     });
+  });
+
+  it('作品页的语言：第一次连接前写进自己的 home，界面换语言时跟着改；共用的 home 不碰', async () => {
+    // 测试进程把语言钉在简体中文，换的时候连环境变量一起换。
+    const speak = (locale: Locale) => {
+      vi.stubEnv('BAOCUT_LOCALE', locale);
+      setLocale(locale);
+    };
+    const language = async (home: string) => (JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8')) as { language?: string }).language;
+    const unused = makeService({ home: path.join(dir, 'unused') });
+    const shared = await startFakeDaemon();
+    await fs.mkdir(path.join(shared.home, 'artifacts'), { recursive: true });
+    await fs.writeFile(path.join(shared.home, 'artifacts', 'old1.json'), '{}');
+    shared.setArtifact({ id: 'old1', title: 'Old', type: 'slides' } as never);
+    const both = makeService({ sharedHomes: [shared.home] });
+    try {
+      await both.call('Artifact', { action: 'list' }, 'conv_1');
+      await both.open('open-artifacts://artifact/old1', 'conv_1');
+      expect(await language(fake.home)).toBe('zh-CN');
+      speak('ko');
+      expect(await language(fake.home)).toBe('ko');
+      speak('fr');
+      expect(await language(fake.home)).toBe('en');
+      await expect(fs.access(path.join(shared.home, 'settings.json'))).rejects.toThrow();
+      await expect(fs.access(path.join(dir, 'unused'))).rejects.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+      setLocale('zh-Hans');
+      await unused.close();
+      await both.close();
+      await shared.close();
+    }
+  });
+
+  it('连上之后清理自己 home 里的旧运行时副本；没有随应用带的运行时时不清理', async () => {
+    const runtimeAt = async (folder: string, version: string) => {
+      await fs.mkdir(path.join(folder, 'scripts'), { recursive: true });
+      await fs.writeFile(path.join(folder, 'scripts', 'open-artifacts.mjs'), '');
+      await fs.writeFile(path.join(folder, 'package.json'), JSON.stringify({ version }));
+    };
+    const own = await startFakeDaemon({ version: '0.40.1', host: { harness: 'baocut', ...ARTIFACT_HOST } });
+    const copies = path.join(own.home, 'runtime');
+    await runtimeAt(path.join(dir, 'bundled'), '0.40.1');
+    await runtimeAt(path.join(copies, '0.39.0'), '0.39.0');
+    await runtimeAt(path.join(copies, '0.40.1'), '0.40.1');
+    const without = makeService({ home: own.home });
+    const withRuntime = makeService({ home: own.home, runtimeDir: path.join(dir, 'bundled') });
+    try {
+      await without.call('Artifact', { action: 'list' }, 'conv_1');
+      await without.close();
+      expect((await fs.readdir(copies)).sort()).toEqual(['0.39.0', '0.40.1']);
+      await withRuntime.call('Artifact', { action: 'list' }, 'conv_1');
+      await vi.waitFor(async () => expect(await fs.readdir(copies)).toEqual(['0.40.1']));
+    } finally {
+      await without.close();
+      await withRuntime.close();
+      await own.close();
+    }
   });
 
   it('界面点开：拿到带票据的视图；旧 daemon 不会给视图时退回普通页面地址；作品不在了说找不到', async () => {

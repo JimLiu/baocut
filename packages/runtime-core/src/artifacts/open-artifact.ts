@@ -33,6 +33,7 @@ import { RC_ARTIFACTS_BY_LOCALE, RcArtifacts } from '@baocut/protocol/messages/r
 import { TopicLog, type Delivery, type DeliveryOutcome, type Harness, type Logger, type RunEvent, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import type { ArtifactsBackend } from '../agent-tools/artifact-tools.ts';
+import { removeOldRuntimes, writePageLanguage } from './artifact-home.ts';
 import { ArtifactLink, type ArtifactCaller } from './artifact-link.ts';
 import { ARTIFACT_HOST, ARTIFACT_RULES, BUNDLED_TOOLS, adaptSkill, offeredTools } from './artifact-texts.ts';
 
@@ -45,6 +46,7 @@ import { ARTIFACT_HOST, ARTIFACT_RULES, BUNDLED_TOOLS, adaptSkill, offeredTools 
  *   就经第二条连接打开和修改；不搬、不改共用的作品库。
  * - 连接：第一次用到时（工具调用、打开作品）才连，daemon 没在跑就用随应用带的运行时（`@openartifactsai/cli`）起一个；
  *   Runtime 启动时已有 daemon 在跑就在后台连上（`connectIfRunning`）。daemon 没有连接 30 分钟后自己退出。
+ * - 自己的 home 由 BaoCut 打理（`artifact-home.ts`）：作品页的语言跟界面语言走，连上后删掉旧版本的运行时副本。
  * - 会话：Open Artifacts 的 session 就是 BaoCut 的会话 id，workspace 是会话的工作目录。第一次以某个会话调用时 attach，
  *   回合起止报 `running` / `idle`。
  * - 唤醒（§4）：作品页面上发给智能体的评论与请求经 `wake` 回来。所有者本人发的按 `relay` 交给拥有作品的会话（Harness.deliver）；
@@ -140,6 +142,8 @@ export class ArtifactsService implements ArtifactsBackend {
   #skillEtag: string | null = null;
   /** 写 skill 一次一份，关闭时等它写完。 */
   #writing: Promise<void> = Promise.resolve();
+  /** 清理旧的运行时副本，一次一轮，关闭时等它做完。 */
+  #tidying: Promise<void> = Promise.resolve();
 
   constructor(options: ArtifactsServiceOptions) {
     this.#options = options;
@@ -153,7 +157,13 @@ export class ArtifactsService implements ArtifactsBackend {
       },
     });
     this.#stops.push(options.harness.onRun((event) => this.#onRun(event)));
-    this.#stops.push(onLocaleChange(() => void this.#writeSkill()));
+    this.#stops.push(
+      onLocaleChange(() => {
+        // 界面换语言时会重新打开作品标签：先改好作品页的语言，再去重写 skill。还没用过作品时没有这个 home，第一次连接前再写。
+        if (fs.existsSync(options.home)) this.#writePageLanguage();
+        void this.#writeSkill();
+      }),
+    );
   }
 
   /** 先写一份 kit 自带的 skill（不用连 daemon），之后连上时换成 daemon 渲染的。 */
@@ -222,7 +232,7 @@ export class ArtifactsService implements ArtifactsBackend {
 
   async close(): Promise<void> {
     this.#closed = true;
-    await Promise.all([this.#own.close(), this.#shared?.close(), this.#writing]);
+    await Promise.all([this.#own.close(), this.#shared?.close(), this.#writing, this.#tidying]);
     for (const stop of this.#stops.splice(0)) stop();
   }
 
@@ -274,6 +284,7 @@ export class ArtifactsService implements ArtifactsBackend {
 
   async #createOwn(): Promise<OaHarness> {
     const runtime = this.#runtime();
+    this.#writePageLanguage();
     const oa = await this.#createHarness({
       ...this.#baseOptions(() => this.#own),
       ...(runtime ? { runtime } : {}),
@@ -288,14 +299,38 @@ export class ArtifactsService implements ArtifactsBackend {
     this.#stops.push(
       oa.on('state', (state) => {
         this.#setState(state === 'connected', state === 'connected' ? null : this.#error);
-        if (state === 'connected') void this.#refresh(oa);
+        if (state !== 'connected') return;
+        void this.#refresh(oa);
+        this.#removeOldRuntimes(runtime?.version);
       }),
     );
     if (oa.connected) {
       this.#setState(true, null);
       void this.#refresh(oa);
+      this.#removeOldRuntimes(runtime?.version);
     }
     return oa;
+  }
+
+  /** 作品页的语言跟着界面语言。写不了只影响页面上按钮的语言，记一行日志。 */
+  #writePageLanguage(): void {
+    try {
+      writePageLanguage(this.#options.home, getLocale());
+    } catch (error) {
+      this.#log.warn('Could not set the language of the artifact pages', { error: errorText(error) });
+    }
+  }
+
+  /** 连上之后在后台清理；没有随应用带的运行时时不知道哪些算旧，不清理。 */
+  #removeOldRuntimes(bundled: string | undefined): void {
+    if (!bundled) return;
+    this.#tidying = this.#tidying
+      .then(async () => {
+        if (this.#closed) return;
+        const removed = await removeOldRuntimes(this.#options.home, bundled);
+        if (removed.length) this.#log.info('Removed old Open Artifacts runtimes', { versions: removed });
+      })
+      .catch((error: unknown) => this.#log.warn('Could not remove old Open Artifacts runtimes', { error: errorText(error) }));
   }
 
   /**

@@ -30,6 +30,7 @@
 - **什么时候连**：Runtime 启动后，BaoCut 自己的 daemon 已经在跑就在后台连上，页面上的评论能马上回到会话；没有在跑时等第一次用到（工具调用、打开作品）才连，用随应用带的运行时起一个。
 - **什么时候停**：没有连接 30 分钟后 daemon 自己退出。Windows 上 daemon 跑在 BaoCut 的可执行文件里，留着它应用就更新不了，所以应用退出时一起停。
 - **随应用带的运行时**：`@openartifactsai/cli` 的包目录（`scripts/open-artifacts.mjs` 与 `vendor/`），不需要别的 npm 依赖。依次找 `BAOCUT_OPEN_ARTIFACT_DIR`（桌面端主进程传入，打包后是 `<resources>/open-artifact`）、Electron 的资源目录、`node_modules/@openartifactsai/cli`；都没有时由 harness-kit 找本机登记过的运行时。应用更新会原地替换这个目录，所以 daemon 从 `<home>/runtime/<版本>/` 的副本起，版本跟着应用走，不自己联网更新（`runtime.update: 'bundled'`）。
+- **旧副本由 BaoCut 清理**：一份副本约 150 MB，Open Artifacts 只在它自己换到更新的运行时后清理，`bundled` 走不到。每次连上后，BaoCut 在后台删掉自己 home 里比随应用带的更旧、daemon 也没在用的版本；更新的留着（daemon 从最新的一份起），用户给运行时定了版本（`runtime.pin`）时不清理。先改名再删，删到一半退出也不会留下一份看着完整的副本；改不了名（Windows 上还有进程在用）就留到下次。共用的 home 归用户的其他应用，不清理。
 - **不发使用统计**：daemon 以 `OPEN_ARTIFACTS_STATISTICS=off` 启动。
 - **连接状态**走 `artifacts` 主题：快照 `{ available, error }`，变化时 `artifacts.state`。`error` 是 Open Artifacts 给的英文短句。
 - 连上或重连后，Runtime 取一次 daemon 的工具定义（§3），按 daemon 重新渲染 skill（§6）。
@@ -66,6 +67,7 @@
   - 「新会话」：页面上写的话放进新会话的输入框，由用户自己发。
   - 外部链接：桌面端交给系统浏览器（只收 http/https），浏览器里开新窗口。
 - **页面来自本机回环地址的另一个端口**，端口由 daemon 定、会变，所以桌面渲染进程与 Web 页面的 CSP 都在 `frame-src` 里放行回环地址的任意端口。
+- **作品页的语言**跟着 Runtime 的界面语言（`ui.language`，跟随系统时是解析出来的那种）。Open Artifacts 没有设置语言的接口，每次给出页面时现读 home 里 `settings.json` 的 `language`，所以 Runtime 在起 daemon 之前和界面换语言时写这一个键，别的键不动，文件读不懂时不写。页面只有英语、简体中文、巴西葡萄牙语、韩语：繁体中文用简体，其余用英语（`PAGE_LANGUAGE`）。界面换语言时作品标签会重新打开，页面随之换过来；共用 home 里的旧作品用那边自己的设置。
 - daemon 重新连上而标签之前打开失败时自动重试一次；Runtime 重启或 daemon 换了端口后点「重试」重新打开。
 
 ## 6. skill 与 `/artifacts` 命令
@@ -85,4 +87,5 @@
 ## 8. 已知限制
 
 - Shell 页面的地址是 daemon 在本机回环地址上的端口。远程的 Web 客户端（别的设备上的浏览器）打不开作品标签，只能在运行 BaoCut 的那台电脑上看。
+- 作品页的语言一个 daemon 只有一种，跟 Runtime 走。只在 Web 界面里换的语言存在那个浏览器里，Runtime 不知道，作品页不跟着变。
 - 作品不随便携包导出。会话分叉后，作品的所有者仍是原会话，页面上发给智能体的评论回到原会话。
