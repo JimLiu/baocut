@@ -1,0 +1,7 @@
+{
+  "name": "Ondertitelvertaler",
+  "summary": "Geef hem een videolink. Hij downloadt de video, zet de spraak om naar tekst en voegt tweetalige ondertitels toe.",
+  "starters": [
+    "Voeg tweetalige ondertitels toe aan deze video:"
+  ]
+}

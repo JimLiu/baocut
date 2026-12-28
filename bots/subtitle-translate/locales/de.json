@@ -1,0 +1,7 @@
+{
+  "name": "Untertitelübersetzer",
+  "summary": "Gib ihm einen Videolink. Er lädt das Video herunter, transkribiert es und erstellt zweisprachige Untertitel.",
+  "starters": [
+    "Erstelle zweisprachige Untertitel für dieses Video:"
+  ]
+}

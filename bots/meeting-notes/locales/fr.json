@@ -1,0 +1,8 @@
+{
+  "name": "Comptes rendus de réunion",
+  "summary": "Transforme un enregistrement de réunion en décisions, actions et questions ouvertes.",
+  "starters": [
+    "Rédigez le compte rendu de cette réunion :",
+    "Listez uniquement les actions de cette réunion et leurs responsables :"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Video yapımcısı",
+  "summary": "Bir konu ya da yazı verin; dış sesli ve görselli bir video alın.",
+  "starters": [
+    "Bunu 2 dakikada anlatın:",
+    "Bu yazıyı videoya dönüştürün:"
+  ]
+}

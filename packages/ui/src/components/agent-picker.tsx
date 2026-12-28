@@ -1,5 +1,6 @@
 import type { DriverId, DriverInfo } from '@baocut/protocol';
 import { ActionButton, Header, Heading, Menu, MenuItem, MenuSection, MenuTrigger, SubmenuTrigger, Text } from '@react-spectrum/s2';
+import AIMark from '@react-spectrum/s2/icons/AIMark';
 import AlertTriangle from '@react-spectrum/s2/icons/AlertTriangle';
 import Checkmark from '@react-spectrum/s2/icons/Checkmark';
 import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
@@ -50,25 +51,49 @@ export interface AgentPickerProps {
   lockImported?: boolean;
   /** 窄的时候 Agent 只剩图标，模型只留级别名（`compactHarnessLabel`）。 */
   compact?: boolean;
+  /** 只有 bot 的会话给（docs/design/bots §4.6），普通会话不传。 */
+  bot?: AgentPickerBot;
   onChange(change: AgentChange): void;
+}
+
+/** bot 的选择器多出来的几样：顶上一句话说明换的是谁，一行「跟随…」，底部通往另一份设置的一行；按钮上带着推理强度。 */
+export interface AgentPickerBot {
+  note: string;
+  /** 现在这份用不了的原因：按钮换成告警图标；菜单顶上的 `note` 由调用方一并写明。 */
+  warning: string | null;
+  /** `on` 时各家与模型都不打勾；`tag` 给了就用它包住按钮上的字（「默认（…）」）。 */
+  follow: { on: boolean; driver: DriverInfo | null; label: string; sub: string; tag?: (text: string) => string; onPick(): void };
+  more?: { label: string; sub: string; warning: boolean; onPick(): void };
+  /** 输入框在页面上方时向下弹。 */
+  direction?: 'top' | 'bottom';
 }
 
 /**
  * 编码 Agent · 模型 · 推理强度（原型 agent-picker.jsx、model-agent.js `providerRows` / `modelRows`）。
  * 第一级每个 Agent 一行：能用的展开第二级选模型与推理强度；用不了的写原因，点了去设置 › Agent。
  */
-export function AgentPicker({ drivers, driverId, model, effort, lockedTo, lockImported, compact, onChange }: AgentPickerProps) {
+export function AgentPicker({ drivers, driverId, model, effort, lockedTo, lockImported, compact, bot, onChange }: AgentPickerProps) {
   const go = useShell((s) => s.go);
   const list = drivers ?? [];
   const current = list.find((d) => d.id === driverId) ?? null;
   const rows = providerRows(list, driverId, model, lockedTo, lockImported);
   const goSettings = () => go({ tab: 'settings', section: 'agent' });
-  const text = compact ? compactHarnessLabel(current, model) : harnessLabel(current, model);
+  const following = !!bot?.follow.on;
+  const say = (base: string) => {
+    if (!bot || !current) return base;
+    const active = effectiveModel(current, model);
+    const id = currentEffort(active, effort);
+    const full = id ? `${base} · ${effortLabel(id, active?.efforts.find((e) => e.id === id)?.label)}` : base;
+    return following && bot.follow.tag ? bot.follow.tag(full) : full;
+  };
+  const whole = say(harnessLabel(current, model));
+  // 用不了的，窄时写 Agent 的名字：这时要紧的是哪家出了问题
+  const text = compact ? (bot?.warning && current ? current.name : say(compactHarnessLabel(current, model))) : whole;
 
   return (
-    <MenuTrigger align="end" direction="top">
-      <ActionButton isQuiet size="S" aria-label={S.agentPicker.current(harnessLabel(current, model))}>
-        {current ? <AgentProviderIcon driver={current} /> : null}
+    <MenuTrigger align="end" direction={bot?.direction ?? 'top'}>
+      <ActionButton isQuiet size="S" aria-label={[S.agentPicker.current(whole), bot?.warning].filter(Boolean).join(' · ')}>
+        {bot?.warning ? <AlertTriangle /> : current ? <AgentProviderIcon driver={current} /> : null}
         <Text>
           <span className={label}>
             <span className={labelText({ isCompact: !!compact })}>{text}</span>
@@ -83,7 +108,28 @@ export function AgentPicker({ drivers, driverId, model, effort, lockedTo, lockIm
         disabledKeys={rows.filter((r) => r.locked).map((r) => `driver:${r.id}`)}
         onAction={(key) => {
           if (key === 'settings' || String(key).startsWith('setup:')) goSettings();
+          else if (key === 'follow') bot?.follow.onPick();
+          else if (key === 'more') bot?.more?.onPick();
         }}>
+        {bot ? (
+          <MenuSection aria-label={bot.note}>
+            <Header>
+              <Text slot="description">{bot.note}</Text>
+            </Header>
+            <MenuItem id="follow" textValue={bot.follow.label}>
+              {bot.follow.driver ? <AgentProviderIcon driver={bot.follow.driver} /> : <Settings />}
+              <Text slot="label">{bot.follow.label}</Text>
+              {following ? (
+                <Text slot="value">
+                  <span className={rowCheck}>
+                    <Checkmark />
+                  </span>
+                </Text>
+              ) : null}
+              <Text slot="description">{bot.follow.sub}</Text>
+            </MenuItem>
+          </MenuSection>
+        ) : null}
         <MenuSection>
           <Header>
             <Heading>{AGENT_PICKER.group}</Heading>
@@ -95,7 +141,7 @@ export function AgentPicker({ drivers, driverId, model, effort, lockedTo, lockIm
               <MenuItem key={id} id={id} textValue={row.name}>
                 <AgentProviderIcon driver={driver} />
                 <Text slot="label">{row.name}</Text>
-                {row.selected && row.ready && !row.locked ? (
+                {row.selected && row.ready && !row.locked && !following ? (
                   <Text slot="value">
                     <span className={rowCheck}>
                       <Checkmark />
@@ -119,12 +165,19 @@ export function AgentPicker({ drivers, driverId, model, effort, lockedTo, lockIm
             return (
               <SubmenuTrigger key={row.id}>
                 {item(`driver:${row.id}`)}
-                <ModelMenu driver={driver} selected={row.selected} model={own.model} effort={own.effort} onChange={onChange} />
+                <ModelMenu driver={driver} selected={row.selected && !following} model={own.model} effort={own.effort} onChange={onChange} />
               </SubmenuTrigger>
             );
           })}
         </MenuSection>
         <MenuSection>
+          {bot?.more ? (
+            <MenuItem key="more" id="more" textValue={bot.more.label}>
+              {bot.more.warning ? <AlertTriangle /> : <AIMark />}
+              <Text slot="label">{bot.more.label}</Text>
+              <Text slot="description">{bot.more.sub}</Text>
+            </MenuItem>
+          ) : null}
           <MenuItem id="settings" textValue={AGENT_PICKER.settings}>
             <Settings />
             <Text slot="label">{AGENT_PICKER.settings}</Text>

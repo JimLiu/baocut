@@ -15,9 +15,12 @@ import {
 import {
   ATTACHMENT_MIME_TYPES,
   MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_ATTACHMENT_BYTES,
+  MAX_LOCAL_PATHS_PER_MESSAGE,
   localizeText,
   type AgentMode,
   type AttachmentRef,
+  type Conversation,
   type DriverId,
   type SkillSendRef,
   type SpaceReadScope,
@@ -118,7 +121,8 @@ import { useShell } from '../state/shell-store.ts';
 import { useSpace } from '../state/space-store.ts';
 import { AccessPicker } from './access-picker.tsx';
 import { AgentPicker } from './agent-picker.tsx';
-import { ComposerToken, composerTokenList } from './composer-token.tsx';
+import { ComposerToken, composerTokenList, composerTokenScroll } from './composer-token.tsx';
+import { BOT_COPY } from './bot/bot-copy.ts';
 import { AnnotationsToken, type AnnotationTokenItem } from './annotations-token.tsx';
 import { DraftWebNoteTokens } from './web-note-tokens.tsx';
 import type { DraftWebNote } from '../model/web-notes.ts';
@@ -206,6 +210,8 @@ export interface ComposerAnnotations {
 export interface ComposerProps {
   /** 草稿的键：会话 ID，或新会话用的草稿键。 */
   draftKey: string;
+  /** 会话的角色：Bot 的会话（`channel` / `thread`）能带更多本机文件，发送时另外交出路径。 */
+  role?: Conversation['role'];
   /** 这条消息交给哪个 Agent：会话上的，或新会话草稿上的选择，再不然默认的那个。 */
   driverId: DriverId | null;
   /** null = Agent 默认模型。 */
@@ -217,6 +223,8 @@ export interface ComposerProps {
   /** 导入的会话（Agent 固定是来源那一家）。 */
   lockImported?: boolean;
   onAgentChange(change: AgentChange): void;
+  /** Bot 的会话：用什么由 bot 的设置定，见 `ComposerBotAgent`。 */
+  botAgent?: ComposerBotAgent | null;
   /** 访问模式（架构设计 §3.12）：建好的会话取会话上的，新会话取草稿上的选择。随时可以切，下一轮生效。 */
   accessMode: AgentMode;
   onAccessModeChange(mode: AgentMode): void;
@@ -323,14 +331,33 @@ export interface ComposerStart {
  * Enter 发送，Shift+Enter 换行；输入法组合中的 Enter 只上屏不发送（TokenField 只在 insertParagraph 时提交）。
  */
 /** 发送时的附加选项。`skipProjectBrand`：用户点掉了「品牌：BRAND.md」，这一条不带项目的 `BRAND.md`（`conversations.send` 同名参数）。 */
+/**
+ * Bot 会话的智能体（docs/design/bots §4.6）：`driverId` 等是会话上次实际用的，不一定是下一句要用的，所以选择器与能不能发都看这里。
+ * 选择器由调用方画，窄不窄由输入框告诉它。
+ */
+export interface ComposerBotAgent {
+  /** 下一句会交给哪个 Agent；一个能用的都没有时是 null。 */
+  driverId: DriverId | null;
+  /** 下一句用不了的原因；null 是能用，或还在检测。 */
+  issue: string | null;
+  picker(compact: boolean): ReactNode;
+  /** 访问模式留在 bot 设置里，工具栏不放。 */
+  hideAccess?: boolean;
+  /** `issue` 在输入框上方已经说明过了，脚注不再说一遍。 */
+  explained?: boolean;
+}
+
 export interface ComposerSendOptions {
   skipProjectBrand: boolean;
   /** 这条消息能不能带图片（选中的 Agent 收图片、宿主能传图片）：不能时网页标注只带文字，不传元素截图。 */
   images: boolean;
+  /** Bot 的会话：随消息选的本机文件与文件夹（正文里也写着）；别的会话是空的。 */
+  localPaths: readonly string[];
 }
 
 export function Composer(props: ComposerProps) {
-  const { draftKey, driverId, model, effort, lockedTo, lockImported, onAgentChange, accessMode, onAccessModeChange } = props;
+  const { draftKey, model, effort, lockedTo, lockImported, onAgentChange, accessMode, onAccessModeChange } = props;
+  const driverId = props.botAgent ? props.botAgent.driverId : props.driverId;
   const { busy, queueWhileBusy, stopping, placeholder, autoFocus, mentionScope, onSend, onStop, reference, queue, start, tool } = props;
   const spaceReferences = props.spaceReferences?.items.length ? props.spaceReferences : null;
   const readScope = props.readScope?.scope === 'unfiled' ? props.readScope : null;
@@ -385,11 +412,16 @@ export function Composer(props: ComposerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slotTick]);
 
-  const imagesOk = (driver?.capabilities.images ?? false) && runtime.host.supportsImageAttachments !== false;
+  // Bot 的会话：选的文件整份交给任务，数量放宽。协调者自己不看图片，只转交，不看它的 Agent 收不收。
+  const bot = props.role === 'channel' || props.role === 'thread';
+  const maxFiles = bot ? MAX_LOCAL_PATHS_PER_MESSAGE : MAX_ATTACHMENTS_PER_MESSAGE;
+  const imagesOk = (props.role === 'channel' || (driver?.capabilities.images ?? false)) && runtime.host.supportsImageAttachments !== false;
   const driverReady = driver?.state === 'ready';
   const blocked = !connected
     ? S.composer.disconnected
-    : driver && !driverReady
+    : props.botAgent?.issue
+      ? props.botAgent.issue
+    : driver && !driverReady && !props.botAgent
       ? S.composer.driverUnavailable(
           driver.name,
           localizeText(driver.detail, driver.detailRef) ?? DRIVER_STATE_REASON[driver.state as Exclude<typeof driver.state, 'ready'>],
@@ -417,21 +449,27 @@ export function Composer(props: ComposerProps) {
     // 「+」菜单关上时焦点先回到按钮（弹层动画约 400ms，同 InsertMenuButton），再把光标放回正文末尾。
     window.setTimeout(() => focusPromptEnd(ref.current?.UNSAFE_getDOMNode()), 400);
 
-  const admit = (incoming: Pick<DraftImage, 'id' | 'file' | 'url'>[]) => {
-    if (!incoming.length) return;
+  const admit = (batch: (Pick<DraftImage, 'id' | 'file' | 'url'> & { path?: string })[]) => {
+    if (!batch.length) return;
     const count = useDraftImages.getState().images[draftKey]?.length ?? 0;
     const { accepted, rejected } = (runtime.host.supportsFileAttachments ? admitFiles : admitImages)(
       count,
-      incoming.map((entry) => ({ entry, type: entry.file.type, size: entry.file.size })),
+      batch.map((entry) => ({ entry, type: entry.file.type, size: entry.file.size })),
     );
     const kept = new Set(accepted.map((a) => a.entry.id));
-    for (const entry of incoming) if (!kept.has(entry.id)) URL.revokeObjectURL(entry.url);
-    if (rejected)
+    const left = batch.filter((entry) => !kept.has(entry.id));
+    for (const entry of left) URL.revokeObjectURL(entry.url);
+    // Bot 的会话：放不下的图片改按本机文件给，任务照样拿得到。
+    const byPath = bot && runtime.host.pickMessageFiles ? left.flatMap((entry) => (entry.path ? [entry.path] : [])) : [];
+    if (byPath.length) addLocalFiles(byPath.map((path) => ({ path, kind: 'file' })));
+    if (rejected && byPath.length < left.length)
       ToastQueue.negative(
         runtime.host.supportsFileAttachments
-          ? rejected === 'size'
+          ? bot
+            ? BOT_COPY.files.webLimit(MAX_ATTACHMENTS_PER_MESSAGE, MAX_ATTACHMENT_BYTES / 1024 / 1024)
+            : rejected === 'size'
             ? PLAYER_COPY.tooLarge
-            : HOME_COPY.materialsFull(MAX_ATTACHMENTS_PER_MESSAGE, incoming.length - accepted.length)
+            : HOME_COPY.materialsFull(MAX_ATTACHMENTS_PER_MESSAGE, left.length)
           : rejectionMessage(rejected),
         { timeout: 5000 },
       );
@@ -454,14 +492,14 @@ export function Composer(props: ComposerProps) {
   const addLocalFiles = (incoming: readonly MessageFile[]) => {
     if (start) start.onPaths(incoming.map((file) => file.path));
     else {
-      const rejected = useDraftFiles.getState().add(draftKey, incoming);
-      if (rejected) ToastQueue.neutral(HOME_COPY.materialsFull(MAX_ATTACHMENTS_PER_MESSAGE, rejected), { timeout: 5000 });
+      const rejected = useDraftFiles.getState().add(draftKey, incoming, maxFiles);
+      if (rejected) ToastQueue.neutral(bot ? BOT_COPY.files.tooMany(maxFiles, rejected) : HOME_COPY.materialsFull(maxFiles, rejected), { timeout: 5000 });
     }
   };
   const takeFiles = (incoming: File[]) => {
     if (!incoming.length) return;
     const asImage = (file: File) => imagesOk && IMAGE_TYPES.includes(file.type as (typeof IMAGE_TYPES)[number]);
-    admit(incoming.filter(asImage).map(imageEntry));
+    admit(incoming.filter(asImage).map((file) => ({ ...imageEntry(file), path: runtime.host.pathForFile(file) })));
     const rest = incoming.filter((file) => !asImage(file));
     if (!rest.length) return;
     if (runtime.host.supportsFileAttachments) {
@@ -502,11 +540,14 @@ export function Composer(props: ComposerProps) {
         selected.flatMap((entry) =>
           entry.image
             ? [
-                imageEntry(
-                  new File([new Uint8Array(entry.image.bytes)], entry.path.split(/[\\/]/).pop() || entry.path, {
-                    type: entry.image.mimeType,
-                  }),
-                ),
+                {
+                  ...imageEntry(
+                    new File([new Uint8Array(entry.image.bytes)], entry.path.split(/[\\/]/).pop() || entry.path, {
+                      type: entry.image.mimeType,
+                    }),
+                  ),
+                  path: entry.path,
+                },
               ]
             : [],
         ),
@@ -596,7 +637,7 @@ export function Composer(props: ComposerProps) {
     const picked = skillIds;
     const skipProjectBrand = brandSkipFor(draftKey, mentionScope.projectId);
     try {
-      const ok = await onSend(text, attachments, picked.map((id) => ({ id })), { skipProjectBrand, images: imagesOk });
+      const ok = await onSend(text, attachments, picked.map((id) => ({ id })), { skipProjectBrand, images: imagesOk, localPaths: bot ? sentFiles : [] });
       if (ok) {
         // 「这条不用 BRAND.md」只管这一条；发出去后重取一次品牌（Agent 可能在会话里改了项目或全局的 BRAND.md）。
         useDraftBrand.getState().set(draftKey, false);
@@ -689,7 +730,7 @@ export function Composer(props: ComposerProps) {
   const attachments: PromptFieldAttachment[] = images.map((image) => ({ id: image.id, file: image.file, image: image.url }));
   const byId = new Map(images.map((image) => [image.id, image]));
   const footText =
-    blocked ??
+    (props.botAgent?.issue && props.botAgent.explained ? null : blocked) ??
     uploadError ??
     (driver ? composerFoot(driver.name, localizeText(driver.account, driver.accountRef) ?? null, accessMode) : AGENT_PICKER.detecting);
   // 窄的时候省掉说明性的脚注（原型 compact），挡住发送的原因照样显示。
@@ -889,7 +930,7 @@ export function Composer(props: ComposerProps) {
           {start?.tokens}
           {tool?.tokens}
           {!!files.length && (
-            <div className={composerTokenList}>
+            <div className={files.length > MAX_ATTACHMENTS_PER_MESSAGE ? `${composerTokenScroll} bc-scroll` : composerTokenList}>
               {files.map((file) => (
                 <ComposerToken
                   key={file.path}
@@ -1041,12 +1082,14 @@ export function Composer(props: ComposerProps) {
           <PromptFieldToolbar>
             <div className={toolbar({ isCompact: compact })}>
               {insert}
-              {start || tool?.picker ? null : accessPicker}
+              {start || tool?.picker || props.botAgent?.hideAccess ? null : accessPicker}
               <span className={spacer} />
               {/* 起始页按设计稿把访问模式放在右边，和 Agent 选择挨着；没有一个 Agent 能用时两个都藏起来。 */}
               {start && showPickers ? accessPicker : null}
               {tool?.picker ? tool.picker : null}
-              {showPickers && !tool?.picker ? (
+              {props.botAgent ? (
+                props.botAgent.picker(compact)
+              ) : showPickers && !tool?.picker ? (
                 <AgentPicker
                   drivers={drivers}
                   driverId={driverId}

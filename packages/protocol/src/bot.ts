@@ -1,5 +1,6 @@
 import type { AgentMode } from './access.ts';
-import type { ConversationActivity, DriverId, Id, TaskStatus } from './domain.ts';
+import type { BotDefinitionSummary } from './bot-definitions.ts';
+import type { AttachmentRef, ConversationActivity, DriverId, Id, TaskStatus, TimelineItem } from './domain.ts';
 import type { Money } from './grants.ts';
 import type { MessageRef } from './message-ref.ts';
 import type { ScheduleCadence } from './schedule.ts';
@@ -65,32 +66,75 @@ export interface ChannelGroup {
   updatedAt: string;
 }
 
+/** 一个角色用哪个智能体（docs/design/bots §3.1）。自定义时三项一起定，免得换了 Agent 还带着上一家的模型名。 */
+export type BotAgentChoice =
+  /** 跟随设置里的默认 Agent、模型与强度；用的时候现取（`bot-agents.ts`）。 */
+  | { kind: 'default' }
+  | { kind: 'custom'; driverId: DriverId; model: string | null; effort: string | null };
+
+/** 一个 bot 的两份：接用户的话、分派任务的协调者，与真正做活的任务。 */
+export interface BotAgents {
+  coordinator: BotAgentChoice;
+  threads: BotAgentChoice;
+}
+
+/** 建 bot 时能一起定的设置：新建对话框、「先改再建」交的就是这些（docs/design/bots §13）。 */
+export interface BotSetup {
+  name?: string;
+  purpose?: string;
+  icon?: ChannelIcon | null;
+  color?: ChannelColor | null;
+  agents?: BotAgents;
+  outputLanguage?: string | null;
+  defaultAccessMode?: AgentMode | null;
+  maxAccessMode?: AgentMode | null;
+  concurrentThreads?: number;
+  dailyBudget?: Money | null;
+  monthlyBudget?: Money | null;
+  /** 作品项目用哪个已登记的项目；null（默认）= 第一次做出视频或文档时自动新建。 */
+  projectId?: Id | null;
+}
+
+/** 内置 bot 里用户改过就不再跟随升级的字段。 */
+export const BOT_DEFINITION_FIELDS = ['name', 'purpose', 'icon', 'color'] as const;
+export type BotDefinitionField = (typeof BOT_DEFINITION_FIELDS)[number];
+
 export interface Channel {
   id: Id;
   kind: ChannelKind;
   name: string;
   purpose: string;
-  /** null = 界面按默认取（对话气泡）。主频道总是 null。 */
+  /** null = 界面按默认取：默认 bot 是 Layers，其余是对话气泡。 */
   icon: ChannelIcon | null;
-  /** null = 界面按 id 取一个颜色。主频道总是 null。 */
+  /** null = 界面按默认取：默认 bot 不着色，其余按 id 取一个颜色。 */
   color: ChannelColor | null;
   /** 所在的分组；null = 没分组。主频道总是 null。 */
   groupId: Id | null;
   /** 频道对话（`role: 'channel'`）。 */
   conversationId: Id;
+  /** 用户的选择，协调者与任务分开。 */
+  agents: BotAgents;
+  /** 协调者会话此刻实际用的 Agent、模型与强度：Runtime 写，客户端改 `agents`。 */
   driverId: DriverId;
   model: string | null;
   effort: string | null;
+  /** 作品项目（docs/design/bots §9）；null = 还没有，第一次做出视频或文档时再建。 */
+  projectId: Id | null;
+  /** 作品项目是 Runtime 替这个 bot 建的：「项目」段不再列一次，从 bot 菜单打开。用户自己选的项目两处都在。 */
+  projectOwned: boolean;
+  /** 这个 bot 是内置 bot 的本体时有值；从内置 bot 复制出来的是普通 bot，为 null。 */
+  definition: { id: string; version: string; customized: BotDefinitionField[] } | null;
   /** null = 跟随全局默认。 */
   defaultAccessMode: AgentMode | null;
   /** 线程与任务级覆盖的上限（BOT-SF-01）；null = 不设上限。 */
   maxAccessMode: AgentMode | null;
+  /** 从哪个内置 bot 来的：本体与复制出来的都记。 */
   templateId: string | null;
   pinned: boolean;
   archived: boolean;
   archivedAt: string | null;
   limits: ChannelLimits;
-  /** 产物语言（BCP 47）；null = 跟随对话语言（BOT-BH-10）。 */
+  /** 产物语言（BCP 47）；null = 跟随界面语言，开任务时解析成具体语言写进简报（docs/design/bots §6.3）。 */
   outputLanguage: string | null;
   /** 不被其他频道读取（BOT-CH-12）。 */
   private: boolean;
@@ -102,8 +146,6 @@ export interface Channel {
   lastSeen: { at: string; itemId: Id | null } | null;
   /** MEMORY.md 的版本号，写入时校验。 */
   memoryVersion: number;
-  /** 种子回合没写出东西时留下的工作区事实，下一个有人在场的回合带上（技术方案 §13.5）。 */
-  seedPending: string | null;
   /** 不想要的建议与提示的类别（BOT-MK-10）：kindTag 列表。 */
   unwantedKinds: string[];
   createdAt: string;
@@ -174,6 +216,8 @@ export interface WorkItemQuestion {
   approvalId: Id | null;
   /** 由提问卡推出时那一问的 id（`agents.answerQuestion` 按它作答）；没打开线程也能在收件箱里直接回答。 */
   questionId?: Id | null;
+  /** 在等用户录屏（docs/design/bots §10.4）：任务上放这次录制的录制卡，录完任务自己接着做。 */
+  recordingId?: Id | null;
 }
 
 export type ResourceRef =
@@ -230,13 +274,18 @@ export interface WorkItemResolution {
 
 export interface WorkItemOverrides {
   accessMode: AgentMode | null;
+  /** 只给这一件换的智能体，三项按组解析（`resolveTaskAgent`）。 */
   driverId: DriverId | null;
   model: string | null;
+  effort: string | null;
   budget: Money | null;
   outputLanguage: string | null;
 }
 
 export type WorkItemSourceKind = 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import';
+
+/** 任务停下时，界面要给出专门入口的几种原因。 */
+export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING' | 'BOT_PROJECT_MISSING' | 'BOT_RECORDING_ENDED' | 'BOT_INTERRUPTED';
 
 export interface WorkItem {
   id: Id;
@@ -247,7 +296,13 @@ export interface WorkItem {
   description: string;
   owner: WorkItemOwner;
   status: WorkItemStatus;
-  active: { state: ActiveState; reason: string | null; since: string } | null;
+  /**
+   * `code`：停下的原因要让界面给出专门的入口时才有。`BOT_AGENT_UNAVAILABLE` 是智能体用不了（打开 bot 设置、重试、只给这件换一个），
+   * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」；`BOT_FILES_MISSING` 是开工前发现用户给的文件不在了，
+   * `BOT_PROJECT_MISSING` 是要新建视频或交付文档时作品项目的目录不在（外置盘没接上）；`BOT_RECORDING_ENDED` 是等着的录屏没录成（关掉了
+   * 启动器、丢弃了、失败了），点「继续」时再填一次；`BOT_INTERRUPTED` 是上次退出时被打断，有两件以上时可以一次全部继续。
+   */
+  active: { state: ActiveState; reason: string | null; since: string; code?: WorkItemStopCode } | null;
   resolution: WorkItemResolution | null;
   priority: WorkItemPriority;
   /** 截止日（YYYY-MM-DD，用户时区）：过了不等于不用做。 */
@@ -271,6 +326,8 @@ export interface WorkItem {
   outputs: ArtifactRef[];
   dependsOn: Id[];
   overrides: WorkItemOverrides | null;
+  /** 任务会话下一回合之前按 bot 现在的任务设置重新取智能体（清掉了单独的选择，或因智能体用不了停下）；取过就去掉。 */
+  refollowAgent?: true;
   /** 任务第一次动某部视频前的版本，整体撤销用（BOT-EX-19）。 */
   baseVersions: { projectId: Id; videoId: Id; version: number }[];
   lastProgressAt: string | null;
@@ -371,6 +428,31 @@ export interface CitedMessage {
   text: string;
   truncated: boolean;
   at: string;
+  /**
+   * 用户随这条消息给的全部文件（docs/design/bots §8）：不受 `text` 截断影响，任务靠它拿到素材。旧记录没有，
+   * 读的时候用 `citedFiles`。
+   */
+  files?: CitedFile[];
+}
+
+/** 用户随消息给的一个文件。 */
+export type CitedFile =
+  /** 传上来、已经存进 Runtime 的附件；`path` 是它在这台电脑上的位置。 */
+  | { kind: 'upload'; attachment: AttachmentRef; path: string }
+  /** 用户电脑上的原文件或文件夹，不复制。 */
+  | { kind: 'local'; path: string; entry: 'file' | 'folder' };
+
+export function citedFiles(cited: readonly CitedMessage[]): CitedFile[] {
+  return cited.flatMap((c) => c.files ?? []);
+}
+
+/** 会话里引用的附件：用户消息带的，与任务的简报、转交里引用的。 */
+export function attachmentsIn(items: readonly TimelineItem[]): AttachmentRef[] {
+  return items.flatMap((item) => {
+    if (item.kind === 'user-message') return item.attachments ?? [];
+    if (item.kind === 'relay') return citedFiles(item.cited).flatMap((f) => (f.kind === 'upload' ? [f.attachment] : []));
+    return [];
+  });
 }
 
 export type UserMessageVia = 'typed' | 'suggestion' | 'reaction' | 'notification';
@@ -384,17 +466,31 @@ export interface RelayBody {
   from: { role: 'coordinator' | 'thread' | 'system'; conversationId: Id | null };
   text: string;
   cited: CitedMessage[];
+  /** 简报里约定的文件归属：任务换到新的原生会话时要重写简报，留着它。 */
+  fileOwnership?: string;
 }
 
 export type ProposalBody =
-  | { type: 'channel'; name: string; purpose: string; templateId: string | null }
+  /** 新 bot 的草稿；`templateId` 是起草时作底的内置 bot。 */
+  | { type: 'channel'; name: string; purpose: string; icon: ChannelIcon | null; color: ChannelColor | null; templateId: string | null }
+  /** 提议用现成的内置 bot：接受就是启用（或恢复、打开）它。 */
+  | { type: 'definition'; definitionId: string }
   | { type: 'schedule'; name: string; cadence: ScheduleCadence; template: WorkItemTemplate; accessMode: AgentMode | null }
   | { type: 'suggestions'; workItemIds: Id[] };
 
 export interface ProposalState {
   proposal: ProposalBody;
+  /** 用户在「添加 bot」页给新 bot 选的两份；没选过、或不是新 bot 的提议时是 null。智能体给不了。 */
+  agents: BotAgents | null;
   status: 'pending' | 'accepted' | 'declined' | 'stale';
   resultId: Id | null;
+}
+
+/** 说明的第一行，截到 `max` 个字：给别的 bot、对话头部与提示看，不当指令用。 */
+export function purposeHeadline(purpose: string, max: number = BOT_LIMITS.purposeHeadline): string {
+  const line = purpose.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const chars = [...line];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : line;
 }
 
 export type SuggestionChipKind = 'answer' | 'confirm' | 'decline' | 'other' | 'next-step' | 'starter' | 'disambiguate';
@@ -444,11 +540,11 @@ export const DEFAULT_BOT_SETTINGS: BotSettings = {
   quietHours: { start: '22:00', end: '08:00', enabled: true },
   stallMinutes: 20,
   maxConcurrentThreads: 6,
-  background: true,
+  background: false,
   trayIcon: false,
   openAtLogin: false,
   automationPaused: false,
-  makeAutoTrigger: true,
+  makeAutoTrigger: false,
   supplementHints: true,
 };
 
@@ -521,6 +617,8 @@ export interface ChannelsSnapshot {
   channels: ChannelSummary[];
   /** 按建立的先后。 */
   groups: ChannelGroup[];
+  /** 全部内置 bot，含没启用的（docs/design/bots §6）：按清单的顺序，默认 bot 第一。 */
+  definitions: BotDefinitionSummary[];
   settings: BotSettings;
 }
 
@@ -533,6 +631,8 @@ export type ChannelsEvent =
   | { type: 'channel.removed'; id: Id }
   | { type: 'channel-group.upsert'; group: ChannelGroup }
   | { type: 'channel-group.removed'; id: Id }
+  /** 启用、关掉、建出本体或换界面语言之后，整份替换。 */
+  | { type: 'bot.definitions'; definitions: BotDefinitionSummary[] }
   | { type: 'bot.settings'; settings: BotSettings }
   | BotNotificationEvent;
 
@@ -562,7 +662,11 @@ export function parseWorkItemsTopic(topic: string): Id | null {
 export const BOT_LIMITS = {
   channelName: 40,
   groupName: 40,
-  channelPurpose: 2000,
+  channelPurpose: 8000,
+  /** 说明给别的 bot、对话头部与提示看的那一行。 */
+  purposeHeadline: 200,
+  /** 说明进建议生成器的部分。 */
+  purposeForMake: 2000,
   title: 140,
   description: 280,
   steps: 6,
@@ -573,6 +677,8 @@ export const BOT_LIMITS = {
   questionOptions: 4,
   optionLabel: 40,
   resources: 5,
+  /** 一件任务留着的产物：主会话要逐个显示（长视频切短片会有很多条），这个数只防失控。 */
+  outputs: 200,
   headline: 120,
   reportText: 8000,
   brief: 8000,

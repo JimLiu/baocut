@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "subtitle-translate",
+  "version": "1.0.0",
+  "language": "zh-CN",
+  "order": 10,
+  "enabledByDefault": true,
+  "name": "字幕翻译",
+  "summary": "给一个视频链接，下载、转写并做成双语字幕。",
+  "icon": "Translate",
+  "color": "blue",
+  "accepts": ["url", "media"],
+  "starters": ["把这个视频做成双语字幕："],
+  "skills": ["subtitle-workflow", "polish-transcript", "translate-subtitles"],
+  "needs": ["link-download", "transcription"],
+  "asksOutputLanguage": true
+}

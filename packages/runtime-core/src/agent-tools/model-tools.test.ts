@@ -214,11 +214,11 @@ describe('模型工具：能力视图与提交时的拒绝（不需要 ffprobe�
     const image = after.body.capabilities[0];
     expect(image).toMatchObject({
       capability: 'generateImage',
-      default: { providerId: 'openai', modelId: 'gpt-image-2' },
-      effective: { providerId: 'openai', modelId: 'gpt-image-2', source: 'user-default' },
+      default: { providerId: 'openai', modelId: 'gpt-image-2.6-sunburst' },
+      effective: { providerId: 'openai', modelId: 'gpt-image-2.6-sunburst', source: 'user-default' },
       usableProviders: ['openai'],
     });
-    const model = image.providers.find((p: Loose) => p.providerId === 'openai').models.find((m: Loose) => m.modelId === 'gpt-image-2');
+    const model = image.providers.find((p: Loose) => p.providerId === 'openai').models.find((m: Loose) => m.modelId === 'gpt-image-2.6-sunburst');
     expect(model).toMatchObject({ maxCount: expect.any(Number), maxPromptChars: expect.any(Number), sizes: expect.any(Array) });
     // 智能体 Provider 也列出，带着如实的限制（这里的假 Driver 版本是 0，所以版本太旧）。
     const agent = image.providers.find((p: Loose) => p.providerId === 'agent:codex');

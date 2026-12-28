@@ -5,6 +5,7 @@ import {
   type BotActor,
   type Evidence,
   type Id,
+  type ResourceRef,
   type TaskOrigin,
   type ThreadReport,
   type ThreadStop,
@@ -61,7 +62,7 @@ export type MachineEffect =
   | { kind: 'unschedule' }
   | { kind: 'ignore-subject'; subjectKey: string }
   | { kind: 'reminder' }
-  | { kind: 'continue'; reason: 'stalled' | 'stopped' | 'needs-you' | 'other' }
+  | { kind: 'continue'; reason: 'stalled' | 'stopped' | 'needs-you' | 'recording' | 'other' }
   | { kind: 'merge'; into: Id }
   | { kind: 'maybe-start' }
   | { kind: 'release-session' };
@@ -341,6 +342,7 @@ export function applyEvent(current: WorkItem, event: WorkItemEvent, ctx: Machine
       const runtimeQuestion = state === 'needsInput' && current.question?.askedBy === 'system' && !current.question.approvalId;
       if (state !== 'blocked' && state !== 'waitingOnOthers' && !(runtimeQuestion && actor === 'user')) deny('not-blocked');
       const wasStopped = current.active?.reason === RcBot.stoppedByYou().text;
+      const recordingEnded = current.active?.code === 'BOT_RECORDING_ENDED';
       // 用户叫停的、Runtime 自己停下来问「继续还是停」的（预算、卡住）：只有用户能放行，线程不能自己接着干。
       if (actor === 'thread' && heldForUser(current)) deny('needs-user');
       toWorking();
@@ -348,7 +350,7 @@ export function applyEvent(current: WorkItem, event: WorkItemEvent, ctx: Machine
       if (actor === 'user') {
         effects.push({
           kind: 'continue',
-          reason: runtimeQuestion ? 'needs-you' : wasStopped ? 'stopped' : current.question?.askedBy === 'system' ? 'stalled' : 'other',
+          reason: runtimeQuestion ? 'needs-you' : wasStopped ? 'stopped' : recordingEnded ? 'recording' : current.question?.askedBy === 'system' ? 'stalled' : 'other',
         });
       }
       transitions[transitions.length - 1]!.cause = `unblocked:${event.cause}`;
@@ -512,23 +514,46 @@ function citesThisTurn(ctx: MachineContext): boolean {
 
 function mergeOutputs(item: WorkItem, report: ThreadReport): void {
   if (report.outputs.length === 0) return;
-  const key = (o: object) => JSON.stringify(o);
+  // 已经在产物里的不再列一份：名字与版本由交报告的工具按频道目录并过（`mergeArtifacts`）。
+  const key = ({ label: _label, version: _version, ...ref }: ArtifactRef) => JSON.stringify(ref);
   const seen = new Set(item.outputs.map(key));
   item.outputs = [...item.outputs, ...report.outputs.filter((o) => !seen.has(key(o)))];
 }
 
+/** 引用本身的键：文件按频道文件目录 `filesDir` 解析成绝对路径，相对路径与绝对路径写的同一个文件算一个。 */
+function refKey(ref: ResourceRef, filesDir: string): string {
+  return JSON.stringify(ref.kind === 'file' ? { kind: 'file', path: path.resolve(filesDir, ref.path) } : ref);
+}
+
+/** 自动记进任务的资源最多留这么多：做短片的任务可能新建很多个视频。 */
+const RESOURCES_KEPT = 20;
+
+/** 任务的资源加上新的（已经有的不重复，满了不再加，不挤掉用户给的）；没有新的时返回原来那个数组。 */
+export function addResources(old: ResourceRef[], add: readonly ResourceRef[], filesDir: string): ResourceRef[] {
+  const seen = new Set(old.map((r) => refKey(r, filesDir)));
+  const fresh: ResourceRef[] = [];
+  for (const ref of add) {
+    const key = refKey(ref, filesDir);
+    if (seen.has(key) || old.length + fresh.length >= RESOURCES_KEPT) continue;
+    seen.add(key);
+    fresh.push(ref);
+  }
+  return fresh.length ? [...old, ...fresh] : old;
+}
+
 /**
- * 任务的产物并进新的（技术方案 §5 `outputs`：同一产物只留最新版本）：按引用本身认同一个产物，名字与版本取新的；只留最近 20 个。
- * 文件按频道文件目录 `filesDir` 解析成绝对路径再比，相对路径与绝对路径写的同一个文件算一个。
+ * 任务的产物并进新的（技术方案 §5 `outputs`：同一产物只留最新版本）：按引用本身认同一个产物，名字取新的，版本新的没写时留着
+ * 原来的（交付的文档按它认自己上次写的那份）。每一份都要在主会话里看得到（docs/design/bots §7.2），只在超过 `BOT_LIMITS.outputs`
+ * 时丢最早的。
  */
 export function mergeArtifacts(old: readonly ArtifactRef[], add: readonly ArtifactRef[], filesDir: string): ArtifactRef[] {
   const key = (a: ArtifactRef) => {
     const { label: _l, version: _v, ...ref } = a;
-    return JSON.stringify(ref.kind === 'file' ? { kind: 'file', path: path.resolve(filesDir, ref.path) } : ref);
+    return refKey(ref as ResourceRef, filesDir);
   };
   const map = new Map(old.map((a) => [key(a), a]));
-  for (const a of add) map.set(key(a), a);
-  return [...map.values()].slice(-20);
+  for (const a of add) map.set(key(a), { ...a, version: a.version ?? map.get(key(a))?.version ?? null });
+  return [...map.values()].slice(-BOT_LIMITS.outputs);
 }
 
 function isDeepSame(a: unknown, b: unknown): boolean {

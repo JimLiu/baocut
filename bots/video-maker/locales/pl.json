@@ -1,0 +1,8 @@
+{
+  "name": "Twórca wideo",
+  "summary": "Daj mu temat albo artykuł i odbierz film z narracją i oprawą wizualną.",
+  "starters": [
+    "Wyjaśnij to w 2 minuty:",
+    "Zrób z tego artykułu film:"
+  ]
+}

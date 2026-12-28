@@ -26,6 +26,7 @@ import { streamEnded } from '../stream-end.ts';
 /** ACP 的「需要登录」（`RequestError.authRequired`）。 */
 export const ACP_AUTH_REQUIRED = -32000;
 const METHOD_NOT_FOUND = -32601;
+const ACP_RESOURCE_NOT_FOUND = -32002;
 
 const STDERR_TAIL_BYTES = 4096;
 
@@ -71,6 +72,18 @@ export function isMethodNotFound(error: unknown): boolean {
   return isAcpError(error) && error.code === METHOD_NOT_FOUND;
 }
 
+/**
+ * 要恢复的原生会话已经不在了。ACP 的 `RequestError.resourceNotFound` 是 -32002（agy 1.6.4、copilot 1.0.109 实测），别家没有统一的码，
+ * 按错误原文认：Cursor 是 invalidParams 加 `Session "…" not found`，Gemini CLI 是 `Invalid session identifier "…"`（两家读的是安装包里的代码）。
+ */
+export function isSessionGone(error: unknown): boolean {
+  if (!isAcpError(error)) return false;
+  return error.code === ACP_RESOURCE_NOT_FOUND || SESSION_GONE.test(acpErrorMessage(error));
+}
+
+// `session` 与 `not found` 之间不跨冒号、分号：`Session load failed: model X not found` 说的是别的东西不见了。
+const SESSION_GONE = /\bsession\b[^:;]{0,120}\b(?:not found|does(?: not|n't) exist)|\b(?:no such|unknown) session\b|\binvalid session identifier\b/i;
+
 /** 错误原文：JSON-RPC 错误带上 `data` 里的说明（`details`、`message` 之类），别的取 message。 */
 export function acpErrorMessage(error: unknown): string {
   if (isAcpError(error)) {
@@ -92,14 +105,11 @@ function dataMessage(data: unknown): string | null {
   return dataMessage(record.error);
 }
 
-/** `withTimeout` 到时的失败：对方没有应答，和它回了一个错误分得开。 */
-export class AcpTimeoutError extends Error {}
-
 /** 超时就以 `message` 失败。 */
 export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new AcpTimeoutError(message)), ms);
+    timer = setTimeout(() => reject(new Error(message)), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

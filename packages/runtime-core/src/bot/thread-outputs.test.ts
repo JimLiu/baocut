@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaoCutClient } from '@baocut/client';
 import { silentLogger } from '@baocut/harness';
 import { LINK_IMPORT_PIPELINE } from '@baocut/jobs';
-import { newId, type GeneratedOutput, type JobRecord, type JobSubmitter } from '@baocut/protocol';
+import { BOT_LIMITS, newId, type ArtifactRef, type GeneratedOutput, type JobRecord, type JobSubmitter } from '@baocut/protocol';
 import { resolveRuntimeHome } from '@baocut/runtime-storage';
 import { ToolDriver, tool, until } from '../agent-tools/testing/fake-agent.ts';
 import { startRuntime, type RunningRuntime } from '../runtime.ts';
 import { resolveEngineHostCommand } from '../videos/engine-host.ts';
 import { BotKit } from './testing/bot-kit.ts';
-import { attachThreadJobOutputs, publishedFiles } from './thread-outputs.ts';
-import { mergeArtifacts } from './work-item-machine.ts';
+import { attachThreadJobOutputs, createdVideo, downloadedSources, publishedFiles } from './thread-outputs.ts';
+import { addResources, mergeArtifacts } from './work-item-machine.ts';
 
 /** 线程的导出与交出的文件挂到任务产物上（BOT-VE-03、技术方案 §5.4）。 */
 
@@ -63,6 +63,55 @@ describe('mergeArtifacts', () => {
     const merged = mergeArtifacts([auto, video], [{ kind: 'file', path: 'exports/cut.mp4', label: 'Final cut', version: 'v2' }], dir);
     expect(merged).toEqual([{ kind: 'file', path: 'exports/cut.mp4', label: 'Final cut', version: 'v2' }, video]);
   });
+
+  it('keeps the version of a delivered document when a report names it without one', () => {
+    const delivered = { kind: 'file' as const, path: '/work/minutes.md', label: 'minutes.md', version: 'sha256:abc' };
+    expect(mergeArtifacts([delivered], [{ ...delivered, label: 'Minutes', version: null }], '/files')).toEqual([{ ...delivered, label: 'Minutes' }]);
+  });
+
+  it('keeps every clip cut out of a long video, and only drops the oldest past the limit', () => {
+    const clips = (count: number) => Array.from({ length: count }, (_, i) => ({ kind: 'video' as const, projectId: 'p1', videoId: `clip_${i}`, label: `Clip ${i}`, version: null }));
+    const kept = (count: number) => clips(count).reduce<ArtifactRef[]>((all, clip) => mergeArtifacts(all, [clip], '/files'), []);
+    expect(kept(40)).toEqual(clips(40));
+    expect(kept(BOT_LIMITS.outputs + 1)).toEqual(clips(BOT_LIMITS.outputs + 1).slice(1));
+  });
+});
+
+describe('addResources', () => {
+  it('adds each reference once, returns the same array when nothing is new, and never pushes out what the user gave', () => {
+    const given = [{ kind: 'video' as const, projectId: 'p1', videoId: 'v1' }];
+    expect(addResources(given, [{ kind: 'video', projectId: 'p1', videoId: 'v1' }], '/files')).toBe(given);
+    const file = { kind: 'file' as const, path: 'a.mp4' };
+    expect(addResources(given, [file, { kind: 'file', path: '/files/a.mp4' }], '/files')).toEqual([...given, file]);
+    const many = Array.from({ length: 30 }, (_, i) => ({ kind: 'video' as const, projectId: 'p1', videoId: `new_${i}` }));
+    const full = addResources(given, many, '/files');
+    expect(full).toHaveLength(20);
+    expect(full[0]).toEqual(given[0]);
+  });
+});
+
+const steps = (list: { name: string; status?: string; output?: unknown }[], name = LINK_IMPORT_PIPELINE) =>
+  ({ name, steps: list.map((s) => ({ status: 'completed', output: null, ...s })) }) as unknown as NonNullable<JobRecord['pipeline']>;
+const madeStep = { name: 'create', output: { videoId: 'vid_1', place: { root: '/work', file: 'Talk', scope: { projectId: 'proj_work' } } } };
+
+describe('what a pipeline brought in', () => {
+  it('a new video counts as soon as its step is done, even when a later step fails; one being made does not', () => {
+    const made = { videoId: 'vid_1', projectId: 'proj_work', name: 'Talk' };
+    expect(createdVideo(job({ kind: 'pipeline', state: 'running', pipeline: steps([madeStep]) }))).toEqual(made);
+    expect(createdVideo(job({ kind: 'pipeline', state: 'failed', pipeline: steps([madeStep]) }))).toEqual(made);
+    expect(createdVideo(job({ kind: 'pipeline', state: 'running', pipeline: steps([{ ...madeStep, status: 'running' }]) }))).toBeNull();
+    expect(createdVideo(job({ parentJobId: 'job_parent', pipeline: steps([madeStep]) }))).toBeNull();
+    expect(createdVideo(job({ recording: { recordingId: 'rec', result: { videoId: 'vid_r' } } as never }))).toMatchObject({ videoId: 'vid_r' });
+    expect(createdVideo(job({}))).toBeNull();
+  });
+
+  it('the media a link download saved are sources; its captions and other pipelines are not', () => {
+    const publish = { name: 'publish', output: { media: '/save/talk.mp4', subtitles: ['/save/talk.srt'], sections: [{ media: '/save/talk.mp4' }, { media: '/save/talk-2.mp4' }] } };
+    expect(downloadedSources(job({ kind: 'pipeline', pipeline: steps([publish]) }))).toEqual(['/save/talk.mp4', '/save/talk-2.mp4']);
+    expect(downloadedSources(job({ kind: 'pipeline', state: 'running', pipeline: steps([publish]) }))).toEqual([]);
+    expect(downloadedSources(job({ kind: 'pipeline', pipeline: steps([{ ...publish, status: 'failed' }]) }))).toEqual([]);
+    expect(downloadedSources(job({ kind: 'pipeline', pipeline: steps([publish], 'transcribe') }))).toEqual([]);
+  });
 });
 
 describe('attachThreadJobOutputs', () => {
@@ -71,7 +120,8 @@ describe('attachThreadJobOutputs', () => {
     const calls: { submitter: JobSubmitter; files: readonly string[] }[] = [];
     attachThreadJobOutputs(
       { onChange: (fn) => ((emit = fn), () => {}) },
-      { recordThreadOutputs: async (submitter, files) => void calls.push({ submitter, files }) },
+      { recordThreadOutputs: async (submitter, files) => void calls.push({ submitter, files }), recordThreadVideo: async () => {}, recordThreadSources: async () => {} },
+      () => null,
       silentLogger,
     );
     emit(job({ state: 'running', result: null }));
@@ -84,6 +134,32 @@ describe('attachThreadJobOutputs', () => {
       ['/exports/cut.mp4', '/exports/cut.srt'],
     ]);
     expect(calls[0]!.submitter).toEqual({ kind: 'agent', id: 'conv_thread', taskId: 'task_1' });
+  });
+
+  it('hands a new video over once, by the name and place it has now, and the downloaded media as sources', async () => {
+    let emit: (record: JobRecord) => void = () => {};
+    const videos: unknown[] = [];
+    const sources: unknown[] = [];
+    attachThreadJobOutputs(
+      { onChange: (fn) => ((emit = fn), () => {}) },
+      {
+        recordThreadOutputs: async () => {},
+        recordThreadVideo: async (conversationId, video) => void videos.push({ conversationId, ...video }),
+        recordThreadSources: async (_submitter, files) => void sources.push(files),
+      },
+      (videoId) => (videoId === 'vid_1' ? ({ source: { projectId: 'proj_now' }, name: 'Renamed' } as never) : null),
+      silentLogger,
+    );
+    const publish = { name: 'publish', output: { media: '/save/talk.mp4', subtitles: [] } };
+    emit(job({ kind: 'pipeline', state: 'running', pipeline: steps([madeStep]) }));
+    emit(job({ kind: 'pipeline', state: 'running', pipeline: steps([madeStep, publish]) }));
+    emit(job({ kind: 'pipeline', state: 'completed', pipeline: steps([madeStep, publish]) }));
+    emit(job({ jobId: 'job_2', kind: 'pipeline', pipeline: steps([{ ...madeStep, output: { ...madeStep.output, videoId: 'vid_closed' } }], 'transcribe') }));
+    expect(videos).toEqual([
+      { conversationId: 'conv_thread', videoId: 'vid_1', projectId: 'proj_now', name: 'Renamed' },
+      { conversationId: 'conv_thread', videoId: 'vid_closed', projectId: 'proj_work', name: 'Talk' },
+    ]);
+    expect(sources).toEqual([['/save/talk.mp4']]);
   });
 });
 

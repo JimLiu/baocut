@@ -58,6 +58,7 @@ export const fr: MainMessages = {
   quitStop: 'Arrêter et quitter',
   relaunchBusyDetail: 'Redémarrer maintenant les interrompt, mais c’est nécessaire pour que la nouvelle autorisation prenne effet.', relaunchStop: 'Arrêter et redémarrer',
   cancel: 'Annuler',
+  botTasksHeading: 'Tâches des bots en cours :',
   remoteHeading: 'Ces appels ont déjà été envoyés. Les arrêter ne les annule pas chez le fournisseur, et ils peuvent encore être facturés :',
   remoteMore: (count: number) => pluralForm('fr', count, { one: `et ${count} autre`, other: `et ${count} autres` }),
   callKind: { agent: 'Tâche de l’Agent', task: 'Tâche', transcribe: 'Transcrire', synthesizeSpeech: 'Générer la parole', generateImage: 'Générer une image', generateMusic: 'Générer de la musique', generateText: 'Générer du texte', modelTest: 'Vérifier le modèle', voiceClone: 'Cloner la voix', agentTranslate: 'Traduire' },

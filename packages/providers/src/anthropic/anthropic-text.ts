@@ -1,22 +1,23 @@
-// Anthropic 的文本模型（`generateText`，架构设计 §6.4）：Messages 原生适配器。2026-11-19 核对模型目录：
+// Anthropic 的文本模型（`generateText`，架构设计 §6.4）：Messages 原生适配器。2026-12-27 核对模型目录：
 //   https://platform.claude.com/docs/en/api/messages
 //   https://platform.claude.com/docs/en/models/overview
 //   https://platform.claude.com/docs/en/about-claude/pricing
 // 文档确认的：`POST {base}/v1/messages`（JSON；`x-api-key` 与 `anthropic-version: 2023-06-01` 请求头）；系统消息放顶层
 // `system`；`max_tokens` 必须给出；结构化输出是 `output_config.format: { type: 'json_schema', schema }`，推理强度是
 // `output_config.effort`（low / medium / high）；响应的 `content[]` 里 `text` 块是正文、`thinking` 块跳过；`stop_reason`
-// 为 end_turn / stop_sequence / max_tokens / refusal；`usage.input_tokens` 不含缓存命中，另有 `cache_read_input_tokens`；
+// 为 end_turn / stop_sequence / max_tokens / refusal / schema_enforcement_failed；`usage.input_tokens` 不含缓存命中，另有 `cache_read_input_tokens`；
 // 错误体 `{ error: { type, message } }`；`GET {base}/v1/models` 返回 `data[].id`。
-// 模型：claude-opus-5-5 与 claude-sonnet-5-5 上下文 1M、单次输出至多 128K，不接受采样参数（temperature 等），推理强度默认
-// 分别是 medium 与 high；claude-haiku-5-5 与 claude-fable-5-2 同为 1M / 128K，默认强度分别为 medium / high，
-// 均不接受采样参数。没有 `seed`。
+// 模型：都是上下文 1M、单次输出至多 128K，不接受采样参数（temperature 等），没有 `seed`。推理强度的默认：5.6 两个、
+// claude-opus-5-5 与 claude-haiku-5-5 是 medium，其余 high。claude-opus-5-6 要求组织保留数据 30 天，没开的账号会被拒绝。
+// 5.6 的结构化输出可能以 `schema_enforcement_failed` 结束（HTTP 200，内容不可用）：按输出不合 schema 处理，由调用方重试。
 // 取舍：请求不用流式，单次输出按 64K 声明（更长的输出不流式容易超过请求的期限）；不开 extended thinking。默认模型选均衡的
-// claude-sonnet-5-5。模型 ID 不带日期后缀。
+// claude-sonnet-5-6。模型 ID 不带日期后缀。
 import { ProviderFailure, type TextReply } from '@baocut/models';
 import type { TextFinishReason, TextModelInfo } from '@baocut/protocol';
 import { textTimeoutMs, type AdapterConfig, type AdapterHttp, type ModelLister, type ProviderListing, type TextAdapter, type TextRequest } from '../adapter.ts';
 import { providerFetch, type RejectionCode } from '../http/provider-fetch.ts';
 import { httpOptions } from '../openai/openai-transcription.ts';
+import { ModelsTextGeneration as M } from '@baocut/protocol/messages/models/text-generation.ts';
 import { ProvidersHttp as PH } from '@baocut/protocol/messages/providers';
 
 export const ANTHROPIC_DEFAULT_BASE_URL = 'https://api.anthropic.com';
@@ -40,10 +41,12 @@ function model(modelId: string, label: string, extra: Partial<TextModelInfo>): T
 }
 
 const MODELS: TextModelInfo[] = [
-  model('claude-sonnet-5-5', 'Claude Sonnet 5.5', { default: true }),
-  model('claude-opus-5-5', 'Claude Opus 5.5', { defaultEffort: 'medium' }),
+  model('claude-sonnet-5-6', 'Claude Sonnet 5.6', { default: true, defaultEffort: 'medium' }),
+  model('claude-opus-5-6', 'Claude Opus 5.6', { defaultEffort: 'medium' }),
   model('claude-haiku-5-5', 'Claude Haiku 5.5', { defaultEffort: 'medium' }),
   model('claude-fable-5-2', 'Claude Fable 5.2', {}),
+  model('claude-sonnet-5-5', 'Claude Sonnet 5.5', {}),
+  model('claude-opus-5-5', 'Claude Opus 5.5', { defaultEffort: 'medium' }),
   model('claude-fable-5-1', 'Claude Fable 5.1', {}),
 ];
 
@@ -150,6 +153,9 @@ function finishOf(value: unknown): TextFinishReason {
   if (value === 'end_turn' || value === 'stop_sequence' || value === null || value === undefined) return 'stop';
   if (value === 'max_tokens' || value === 'model_context_window_exceeded') return 'length';
   if (value === 'refusal') return 'content-filter';
+  if (value === 'schema_enforcement_failed') {
+    throw new ProviderFailure('protocol', M.schemaMismatch({ provider: LABEL }), { reason: 'schema', problems: [`stop_reason: ${value}`] });
+  }
   throw new ProviderFailure('protocol', PH.unexpectedFinish({ label: LABEL, reason: String(value).slice(0, 40) }).text);
 }
 

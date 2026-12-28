@@ -128,9 +128,9 @@ export function BotSideTabs({ side, home }: { side: BotSide; home: BotHomeTab | 
         }
       : {
           name: C.make.title,
-          aria: C.make.toggle(side.suggestions),
+          aria: C.make.title,
           icon: <MagicWand UNSAFE_style={T.icon} />,
-          extra: side.suggestions ? <span className={dot} aria-hidden="true" /> : null,
+          extra: null,
         };
 
   return (

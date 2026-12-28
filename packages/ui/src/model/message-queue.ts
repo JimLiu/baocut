@@ -5,7 +5,7 @@
  * packages/app/src/composer/actions.ts（`sendQueuedComposerMessageNow`、`editQueuedComposerMessage`），modified：
  * 立即发送先走 `conversations.steer`，按它的结果决定移出、留在队列还是改走 `conversations.send`；队列按会话存在 shell-store。
  */
-import { newId, sendSkillRefs, type AttachmentRef, type EditorContext, type Id, type SkillSendRef, type VideoAnnotation } from '@baocut/protocol';
+import { newId, sendSkillRefs, type AttachmentRef, type BotAgents, type EditorContext, type Id, type SkillSendRef, type VideoAnnotation } from '@baocut/protocol';
 
 export interface QueuedMessage {
   /** 也是发送用的命令号：发出去了、应答却没回来（连接断了）时它回到队列，再发一次由 Runtime 认出来，不重复交给智能体。 */
@@ -21,8 +21,12 @@ export interface QueuedMessage {
   videoAnnotations?: VideoAnnotation[];
   /** 用户点掉了「品牌：BRAND.md」：走 `conversations.send` 时不带项目的 `BRAND.md`（`steer` 不收，带它的不插话）。 */
   skipProjectBrand?: boolean;
+  /** Bot：随消息选的本机文件与文件夹（正文里也写着）；`send` 与 `steer` 都带上。 */
+  localPaths?: string[];
   /** Bot 频道：这条是回复哪张线程卡的（BOT-EX-09）。走 `conversations.send` 时带上；`steer` 不收，带它的不插话。 */
   replyToItemId?: Id;
+  /** Bot：这句话要新建一个 bot，这是给它选的智能体。走 `conversations.send` 时带上；`steer` 不收，带它的不插话。 */
+  newBotAgents?: BotAgents;
   queuedAt: string;
 }
 
@@ -91,7 +95,9 @@ export function isQueuedMessage(value: unknown): value is QueuedMessage {
     (m.skill === undefined || isSkillRef(m.skill)) &&
     (m.skills === undefined || (Array.isArray(m.skills) && m.skills.every(isSkillRef))) &&
     (m.videoAnnotations === undefined || (Array.isArray(m.videoAnnotations) && m.videoAnnotations.every(isVideoAnnotation))) &&
-    (m.replyToItemId === undefined || typeof m.replyToItemId === 'string')
+    (m.localPaths === undefined || (Array.isArray(m.localPaths) && m.localPaths.every((p) => typeof p === 'string'))) &&
+    (m.replyToItemId === undefined || typeof m.replyToItemId === 'string') &&
+    (m.newBotAgents === undefined || (!!m.newBotAgents && typeof m.newBotAgents === 'object'))
   );
 }
 

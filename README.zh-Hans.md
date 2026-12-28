@@ -274,6 +274,7 @@ BaoCut 正在积极开发，macOS Apple Silicon 与 Windows x64 安装包见上�
 | [designs/baocut/](designs/baocut/README.md) | 可交互的界面原型，UI 变化先在这里确认。 |
 | [skills/](skills/README.md) | BaoCut skill：指导 Agent 通过 CLI 或 MCP 使用 BaoCut 的入口；内置创作 skill（字幕、翻译、口播剪辑、旁白、动态图形等）在它下面的 [`skills/baocut/built-in-skills/`](skills/baocut/built-in-skills/README.md)。 |
 | [templates/](templates/README.md) | 内置创作模板。 |
+| [bots/](bots/README.md) | 内置 bot。 |
 | [AGENTS.md](AGENTS.md) | 在本仓库工作的编码代理规则。 |
 
 <a id="environment-variables"></a>
@@ -299,6 +300,7 @@ BaoCut 正在积极开发，macOS Apple Silicon 与 Windows x64 安装包见上�
 | `BAOCUT_MODELS_DIR` | 本地模型目录，默认 `<BAOCUT_HOME>/models`。 |
 | `BAOCUT_MODELS_ENDPOINT` | 本地模型的下载来源（基址），优先于“模型下载来源”设置。默认 `https://huggingface.co`；`https://www.modelscope.cn` 改从 ModelScope 下载。 |
 | `BAOCUT_TEMPLATES_DIR` | 内置创作模板目录，见[模板包规范 §6](docs/spec/template-spec.md#6-目录来源与加载)。否则查找打包资源中的 `templates/`，再查仓库模板。用户模板放在 `<BAOCUT_HOME>/templates`；ID 冲突时内置模板优先。 |
+| `BAOCUT_BOTS_DIR` | 内置 bot 目录，见 [Bots 设计 §6](docs/design/bots/bots-design.md#6-内置-bot)。否则查找打包资源中的 `bots/`，再查仓库目录。 |
 | `BAOCUT_SKILLS_DIR` | 内置 Agent skill 目录，见[架构设计 §3.8](docs/architecture/architecture-design.md#38-分层渐进加载的创作指导)。否则查找打包资源中的 `skills/baocut/built-in-skills/`，再查仓库中的同一目录。用户 skill 放在 `<BAOCUT_HOME>/skills`；ID 冲突时内置优先。 |
 | `BAOCUT_AGENT_SKILLS_DIR` | 外部 Agent 使用的 BaoCut skill 源目录，由 Runtime 渲染，见 [Agent 面设计 §8](docs/design/agent-surface/agent-surface-design.md)。否则依次查找打包的 `skills/` 与仓库目录。 |
 | `BAOCUT_AGENT_SKILL_DIR` | `baocut skill install` 软链接指向的那份渲染好的 BaoCut skill；桌面应用设为包内的 `agent-skill/baocut`。没有时（开发）Runtime 渲染进 `<BAOCUT_HOME>/agent-skills/baocut`。 |
@@ -350,6 +352,7 @@ bindings/
 skills/             BaoCut skill（Agent 使用的入口）
   baocut/built-in-skills/  内置创作 skill，README 是索引
 templates/          内置创作模板
+bots/               内置 bot
 tools/              构建与检查脚本
 ```
 

@@ -29,6 +29,9 @@ const en = {
   /** `error` 为空时不带括号里的原因。 */
   resumeFailed: (p: { name: string; error: string }) =>
     `Couldn't resume the ${p.name} native session${p.error ? ` (${p.error})` : ''}. Started a new session; the Agent can't see the earlier conversation.`,
+  /** 这次没恢复成，但原生会话不一定没了：恢复句柄留着，没有另开。`error` 为空时不带括号里的原因。 */
+  resumeInterrupted: (p: { name: string; error: string }) =>
+    `Couldn't resume the ${p.name} native session this time${p.error ? ` (${p.error})` : ''}. No new session was started, so the earlier context isn't lost. Send your message again to retry, or start a new conversation.`,
   sessionClosed: (p: { name: string }) => `The ${p.name} session is closed`,
   sessionNotReady: (p: { name: string }) => `The ${p.name} session isn't ready yet`,
   turnInProgress: "The previous turn hasn't finished yet",

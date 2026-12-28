@@ -65,9 +65,11 @@ import { ConversationTools } from './agent-tools/conversation-tools.ts';
 import { openCredentialStore, openLinkedCredentialStore, type CredentialStoreOptions } from './credentials.ts';
 import { retitleFromLinkImports } from './conversation-titles.ts';
 import { JobInbox } from './job-inbox.ts';
+import { BotDefinitions, builtinBotDefinitions } from './bot/bot-definitions.ts';
 import { BotService } from './bot/bot-service.ts';
 import { BotTools } from './bot/bot-tools.ts';
 import { textMakeGenerator } from './bot/make-generator.ts';
+import { attachThreadRecordings, taskRecordings } from './bot/task-recordings.ts';
 import { attachThreadJobOutputs } from './bot/thread-outputs.ts';
 import { runtimeWorkspace } from './bot/workspace.ts';
 import { ScheduleService } from './schedules/schedule-service.ts';
@@ -592,6 +594,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       return aiToolRefs;
     };
     let harnessRef: Harness | null = null;
+    let botRef: BotService | null = null;
     // 流程的 `{ entryId }` 目标按 Space 目录解析（§7.9）：Space 在后面才建，解析时再取。
     let spaceRef: SpaceCatalog | null = null;
     // 本机语义检索（Space 目录之后才建好）：工具调用时再取。
@@ -623,6 +626,13 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       return { root: conversation.cwd, scope: { conversationId: conversation.folderOf ?? conversation.id } };
     };
     const conversationRoot = (conversationId: Id) => conversationSource(conversationId).root;
+    // 在会话里新建视频的位置：bot 的会话是它的作品项目（docs/design/bots §9.2，没有时现在建），别的同会话的来源。
+    const newVideoSource = async (conversationId: Id): Promise<{ root: string; scope: { projectId: Id } | { conversationId: Id } }> => {
+      const own = botRef?.videoScopeOf(requireHarness().getConversation(conversationId).conversation);
+      if (!own) return conversationSource(conversationId);
+      const project = await own.ensureProject();
+      return { root: project.path, scope: { projectId: project.id } };
+    };
     const models = await openModelJobs({
       home,
       credentials,
@@ -682,7 +692,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
         },
         projectRoot,
         // 流程按会话新建视频（`create: { conversationId }`）：建在会话的来源里，不属于项目时是它的工作目录（§3.10）。
-        conversationSource,
+        conversationSource: newVideoSource,
       },
       // 任务下的 Job 与流程应用结果时带上任务合同的保护范围（§3.2）。任务已经不在了（会话删掉了）时没有保护。
       taskProtections: async (taskId, videoId) => {
@@ -837,6 +847,11 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       exportWorker: () => resolveExportWorkerCommand(options.engineHost !== undefined ? options.engineHost : resolveEngineHostCommand()),
       // 不属于项目的会话里的视频：交付写到保存位置（默认下载文件夹），不留在会话的工作目录（架构设计 §3.10）。
       sessionDeliverableDir: () => resolveSaveDirectory({ settings: settingsStore?.get('downloads.directory') ?? null }),
+      // bot 的任务导出它作品项目里的视频：同样写到保存位置，用户在编辑器里导出的仍在项目的 `exports/`（docs/design/bots §9.3）。
+      submitterDeliverableDir: (submitter, ref) =>
+        submitter.kind === 'agent' && ref.source.projectId && botRef?.threadOwnsProject(submitter.id, ref.source.projectId)
+          ? resolveSaveDirectory({ settings: settingsStore?.get('downloads.directory') ?? null })
+          : null,
       log: log.child('exports'),
     });
     // 屏幕录制（屏幕录制设计 §7）：会话目录在 Runtime Home 的 `recordings/`；只录这台电脑，开着桌面端时才能开始。
@@ -847,7 +862,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
         return entryPlace(spaceRef, entryId);
       },
       projectRoot,
-      conversationSource,
+      conversationSource: newVideoSource,
     });
     const recordings = new RecordingService({
       root: path.join(home.root, 'recordings'),
@@ -1056,6 +1071,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       workItems: workItemStore,
       files: new ChannelFiles(home.channelsDir),
       log,
+      attachmentPath: (attachment) => attachments.pathOf(attachment),
       workspace: runtimeWorkspace({
         projects: () => harness.listProjects(),
         videos: () => space.videos(),
@@ -1076,8 +1092,20 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           return result.version;
         },
       }),
+      definitions: new BotDefinitions(builtinBotDefinitions(), log.child('bots')),
+      readiness: {
+        directories: () => ({ save: resolveSaveDirectory({ settings: settings.store.get('downloads.directory') }), projects: home.projectsDir }),
+        linkTool: () => externalTools.status(YT_DLP),
+        capability: async (capability) => {
+          const { effective, providers } = (await models.services.refresh())[capability];
+          const provider = effective && providers.find((p) => p.providerId === effective.providerId);
+          return provider ? { kind: provider.kind, label: provider.label } : null;
+        },
+        recording: () => recordings.sources(),
+      },
+      recordings: taskRecordings(recordings),
       make: textMakeGenerator(() => models.services.textGenerator()),
-      defaults: () => ({ driverId: null, accessMode: null }),
+      defaults: () => ({ accessMode: null }),
       enabled: () => settings.store.get('features.bot'),
       schedules: {
         // 提议同意的访问模式已经放进了模板（`template.accessMode`），每次建出的任务按它开工。
@@ -1110,6 +1138,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       },
     });
     const botService = bot;
+    botRef = bot;
     // 升级前留在会话工作目录里的视频搬进项目，没有会话的工作目录收拾掉（§3.10）。在 Space 首次扫描与客户端连上之前。
     await harness.migrateScratch().catch((error: unknown) => log.warn('Failed to tidy session folders', { error: String(error) }));
     // 默认 Agent 存在偏好设置里（`agent.defaultDriver`，§3.11）：设置页、CLI、`agents.setDefault` 改了它都推送新的 Agent 视图。
@@ -1123,8 +1152,10 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
     skills.onChange(() => harness.instructionsChanged());
     // 会话里的智能体从链接下载、解析出平台给的标题时，按第一句话起的会话标题换成它（产品设计 §3.1）。
     retitleFromLinkImports(models.jobs, harness);
-    // 线程的 Job 发布的文件（导出、文件转码……）挂到它的任务产物上（Bot 技术方案 §5.4）。
-    attachThreadJobOutputs(models.jobs, botService, log);
+    // 线程的 Job 发布的文件（导出、文件转码……）与新建的视频挂到它的任务产物上（Bot 技术方案 §5.4）。
+    attachThreadJobOutputs(models.jobs, botService, (videoId) => videos.ref(videoId), log);
+    // 任务要的屏幕录制没录成时，任务停下写明原因（docs/design/bots §10.4）。
+    attachThreadRecordings(models.jobs, botService, log);
     harnessRef = harness;
     harnessOpened(harness);
     // 应用内运行的安装、升级命令：停 Harness 之前结束它们（结束后的重新探测要用 Harness）。
@@ -1238,7 +1269,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           scope: toolScope,
           run: (conversationId) => {
             const run = harness.runInfo(conversationId);
-            return run ? { attended: run.attended, role: harness.conversationOf(conversationId)?.role ?? 'chat' } : null;
+            return run ? { attended: run.attended, userCited: run.userCitations.size > 0, role: harness.conversationOf(conversationId)?.role ?? 'chat' } : null;
           },
         }),
         // Space 目录在后面才建好：工具调用时再取。
@@ -1263,6 +1294,8 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
               .catch((error: unknown) => log.warn('Attaching a handed-over download to its task failed', { error: String(error) }));
             return space.recordHandover(handover).catch((error: unknown) => log.warn('Registering a handed-over download failed', { error: String(error) }));
           },
+          // bot 的任务交付的文档放进它的作品项目（`thread_deliver`，docs/design/bots §9.1）。
+          delivery: (conversationId) => botService.deliveryOf(conversationId),
           citations: {
             registry: citationRegistry,
             publish: async (file) => (await models.jobs.artifacts.put(Buffer.from(JSON.stringify(file)), 'json')).artifactId,
@@ -1327,8 +1360,8 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       videos,
       jobs: models.jobs,
       sessionsDirs: [home.scratchDir, ...home.legacyScratchDirs],
-      // Bot 线程按任务资源打开项目里的视频（技术方案 §7.1）。
-      videoProjects: (conversation) => botService.videoProjectsOf(conversation),
+      // bot 的会话能用的视频：作品项目与任务资源所在的项目（docs/design/bots §9.2）。
+      bots: (conversation) => botService.videoScopeOf(conversation),
     });
     const scope = new ScopeRouter({
       agent: agentScope,
@@ -1526,6 +1559,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
     const token = crypto.randomBytes(32).toString('base64url');
     const handlerDeps = {
       harness,
+      conversationVideoRoot: newVideoSource,
       mediaTools: { ffmpeg: async () => ({ command: process.env.BAOCUT_FFMPEG || 'ffmpeg', env: await toolEnv() }), ffprobe },
       semantic,
       setup,

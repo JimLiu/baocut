@@ -19,9 +19,6 @@ const icon = style({
 });
 const glyph = style({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', size: 16 });
 const pill = style({
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 4,
   flexShrink: 0,
   font: 'ui-xs',
   color: { tone: { neutral: 'gray-700', attention: 'notice-900', negative: 'negative-900', positive: 'positive-900' } },
@@ -41,13 +38,8 @@ export function StatusIcon({ statusKey: key, chip = false }: { statusKey: WorkIt
   );
 }
 
-/** 图标加文字的状态标签。 */
+/** 状态的文字标签；图标由所在的行画。 */
 export function StatusLabel({ statusKey: key }: { statusKey: WorkItemStatusKey }) {
   const row = WORK_ITEM_STATUS[key];
-  return (
-    <span className={pill({ tone: row.tone })}>
-      <StatusIcon statusKey={key} />
-      <span>{statusLabel(key)}</span>
-    </span>
-  );
+  return <span className={pill({ tone: row.tone })}>{statusLabel(key)}</span>;
 }

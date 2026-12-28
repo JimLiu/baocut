@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "video-maker",
+  "version": "1.0.0",
+  "language": "zh-CN",
+  "order": 40,
+  "name": "视频制作",
+  "summary": "给一个主题或一篇文章，做成带旁白和画面的视频。",
+  "icon": "Lightbulb",
+  "color": "purple",
+  "accepts": ["text", "url", "media"],
+  "starters": ["用 2 分钟讲清楚：", "把这篇文章做成视频："],
+  "skills": ["video-production", "explainer-video", "narration"],
+  "needs": ["speech", "image-generation"],
+  "asksOutputLanguage": true
+}

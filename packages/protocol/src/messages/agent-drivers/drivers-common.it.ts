@@ -12,6 +12,7 @@ export const it: DriversCommonMessages = {
   openSessionFailed: (p) => `${p.name} non è riuscito ad aprire una sessione: ${p.error}`,
   confinedUnsupported: (p) => `${p.name} non supporta chiamate singole con restrizioni`,
   resumeFailed: (p) => `Impossibile riprendere la sessione nativa di ${p.name}${p.error ? ` (${p.error})` : ""}. È stata avviata una nuova sessione; l’agente non può vedere la conversazione precedente.`,
+  resumeInterrupted: (p) => `Questa volta non è stato possibile riprendere la sessione nativa di ${p.name}${p.error ? ` (${p.error})` : ''}. Non è stata avviata una nuova sessione, quindi il contesto precedente non è andato perso. Invia di nuovo il messaggio per riprovare o inizia una nuova conversazione.`,
   sessionClosed: (p) => `${p.name} ha la sessione chiusa`,
   sessionNotReady: (p) => `${p.name} non ha ancora una sessione pronta`,
   turnInProgress: "Il turno precedente non è ancora terminato",

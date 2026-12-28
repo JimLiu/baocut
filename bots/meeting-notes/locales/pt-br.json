@@ -1,0 +1,8 @@
+{
+  "name": "Atas de reunião",
+  "summary": "Transforma a gravação de uma reunião em decisões, pendências e questões em aberto.",
+  "starters": [
+    "Redija a ata desta reunião:",
+    "Liste apenas as pendências desta reunião e os responsáveis:"
+  ]
+}

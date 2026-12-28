@@ -1,0 +1,7 @@
+{
+  "name": "Uzun videodan kısa video",
+  "summary": "Uzun bir videodan tek başına yayımlanabilecek birkaç kısa video keser.",
+  "starters": [
+    "Bu videodan 3 dikey kısa video kesin:"
+  ]
+}

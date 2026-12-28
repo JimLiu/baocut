@@ -14,6 +14,7 @@
     'openai/gpt-6.1-sol': {currency: 'USD', inputPerMTok: 2.5, outputPerMTok: 10},
     'openai/gpt-6.1-terra': {currency: 'USD', inputPerMTok: 1, outputPerMTok: 5},
     'openai/gpt-6-luna': {currency: 'USD', inputPerMTok: 0.4, outputPerMTok: 1.6},
+    'openai/gpt-transcribe': {currency: 'USD', audioPerMinute: 0.0045},
     'openai/gpt-4o-transcribe': {currency: 'USD', audioPerMinute: 0.006},
     'openai/gpt-4o-mini-transcribe': {currency: 'USD', audioPerMinute: 0.003},
     'openai/gpt-4o-mini-tts': {currency: 'USD', perKChars: 0.015},

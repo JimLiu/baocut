@@ -321,12 +321,12 @@ describe('Google 文本（generateContent）', () => {
       ['gemini-4-hydrogen', 65_536],
       ['gemini-4-neon', 65_536],
       ['gemini-4-carbon', 32_768],
-      ['gemini-4-argon', 32_768],
     ] as const) {
       expect(catalog.find((m) => m.modelId === modelId)).toMatchObject({
         maxOutputTokens, efforts: ['low', 'medium', 'high'], acceptsTemperature: false, acceptsSeed: false,
       });
     }
+    expect(catalog.find((m) => m.modelId === 'gemini-helium')).toMatchObject({ maxOutputTokens: 65_536, defaultEffort: 'minimal', acceptsTemperature: false });
     await call(new GoogleTextAdapter(), cfg, 'gemini-4-carbon', params());
     const levels = server.requests.map(
       (r) => (r.json as { generationConfig: { thinkingConfig?: unknown } }).generationConfig.thinkingConfig,

@@ -248,7 +248,7 @@
         onChange(code === '__any' ? null : code);
         if (code !== '__any') { const next = clean([code, ...recent]); setRecent(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch {} }
       }}>
-      {items.map(l => <S.ComboBoxItem key={l.code} id={l.code} textValue={`${l.name} ${l.native || ''} ${l.code}`}>
+      {items.map(l => <S.ComboBoxItem key={l.code} id={l.code} textValue={l.code === '__any' ? l.name : `${l.name} ${l.native || ''} ${l.code}`}>
         <S.Text slot="label">{l.code === '__any' ? l.name : L.label(l)}</S.Text>
         {marks?.[l.code] && <S.Text slot="description">{marks[l.code]}</S.Text>}
       </S.ComboBoxItem>)}

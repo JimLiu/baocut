@@ -19,8 +19,8 @@ import { confirmSummary, type ToolAccess, type ToolPrincipal, type ToolScope } f
 export interface RecordingToolsDeps {
   recordings: () => RecordingService | null;
   scope: ToolScope;
-  /** 会话此刻的回合：有没有人在场、会话的角色。没有回合时 null。 */
-  run: (conversationId: Id) => { attended: boolean; role: ConversationRole } | null;
+  /** 会话此刻的回合：有没有人在场、有没有带着用户亲手发的消息（协调者转来的简报与回复）、会话的角色。没有回合时 null。 */
+  run: (conversationId: Id) => { attended: boolean; userCited: boolean; role: ConversationRole } | null;
 }
 
 const recordingId = z.string().min(1).max(80);
@@ -81,7 +81,8 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
       'In a conversation the recording does not start by itself: it waits, and the BaoCut desktop app shows a prefilled recording panel. The user checks it and presses Start; that press is the approval. Closing the panel cancels the job. After calling record, tell the user to press Stop when done and end your turn; do not poll. The finished job comes back to the conversation.',
       'In the terminal it checks permissions and disk space, counts down and starts capturing; the job ends when the recording is in the video. The result has videoId, recordingId, manifestDocumentId, screenViewDocumentId, groupId (the link group of all recorded items), itemIds and duration (seconds). Automatic zooms from the clicks are already in the screen view; regenerateAutoZooms in edits_apply makes them again.',
       'A display or area recording leaves out the BaoCut desktop app\'s own windows unless includeSelf is set.',
-      'Refused with RECORDING_UNATTENDED in scheduled, bot or other unattended runs, and with RECORDING_UNAVAILABLE when the desktop app is not open on this computer, on remote connections, or when this system cannot record. Missing system permissions fail with RECORDING_PERMISSION_DENIED; details.systemAccess lists them with their place in System Settings. Tell the user; never try to change those settings. Only one recording at a time (RECORDING_BUSY).',
+      'In a task of a bot the panel does not open by itself: the task shows a card with a button that opens it, so end the turn with a needs-input report. Calling record again before the user presses Start replaces the waiting one.',
+      'Refused with RECORDING_UNATTENDED in scheduled or other unattended runs and in the main conversation of a bot, and with RECORDING_UNAVAILABLE when the desktop app is not open on this computer, on remote connections, or when this system cannot record. Missing system permissions fail with RECORDING_PERMISSION_DENIED; details.systemAccess lists them with their place in System Settings. Tell the user; never try to change those settings. Only one recording at a time (RECORDING_BUSY).',
     ].join('\n'),
     effect: 'job',
     examples: [
@@ -222,7 +223,7 @@ export class RecordingTools implements ToolSet {
   async #record(args: Args<'record'>, principal: ToolPrincipal) {
     const service = this.#service(principal, !args.dryRun);
     const access = this.#deps.scope.authorize(principal, !args.dryRun);
-    if (principal.kind === 'agent') this.#attended(principal.conversationId);
+    const role = principal.kind === 'agent' ? this.#attended(principal.conversationId) : null;
     const options = optionsOf(args);
     if (args.dryRun) {
       const checked = await service.precheck(options);
@@ -237,12 +238,22 @@ export class RecordingTools implements ToolSet {
     }
     const target = await this.#target(args, access);
     if (principal.kind === 'agent') {
-      const summary = await service.request({ options, target, submitter: access.submitter, requestedBy: { conversationId: principal.conversationId } });
+      const task = role === 'thread';
+      const summary = await service.request({
+        options,
+        target,
+        submitter: access.submitter,
+        requestedBy: { conversationId: principal.conversationId },
+        // 任务里用户改了主意：重新填一遍，旧的录制卡作废（docs/design/bots §10.4）。
+        replaceWaiting: task,
+      });
       return {
         jobId: summary.jobId,
         recordingId: summary.recordingId,
         state: summary.state,
-        next: 'The BaoCut desktop app now shows the recording panel. Tell the user to check it, press Start, and press Stop when done; then end your turn. Do not poll: the finished job comes back to this conversation.',
+        next: task
+          ? 'The recorder is filled in and its card is on this task; it does not open by itself. Now call thread_report with stop "needs-input": say what will be recorded and ask the user to open the recorder from the task, press Start, and press Stop when done. Do not poll. When the recording is in the video, its finished job comes back to this task and you continue. If the user wants something different before starting, call record again: it replaces this one.'
+          : 'The BaoCut desktop app now shows the recording panel. Tell the user to check it, press Start, and press Stop when done; then end your turn. Do not poll: the finished job comes back to this conversation.',
       };
     }
     const summary = await service.request({ options, target, submitter: access.submitter });
@@ -254,14 +265,22 @@ export class RecordingTools implements ToolSet {
     };
   }
 
-  /** 会话里没人在场的运行不录（§13）：定时任务、Bot 的频道与线程、Job 叫醒的回合。 */
-  #attended(conversationId: Id): void {
+  /**
+   * 会话里没人在场的运行不录（§13）：定时任务、刷新、Job 叫醒的回合，bot 与用户的对话也不录（录屏是一件任务）。bot 的任务里，
+   * 用户直接在任务里说的，或协调者带着用户原话转来的，算有人在场（docs/design/bots §10.4）。返回会话的角色。
+   */
+  #attended(conversationId: Id): ConversationRole {
     const run = this.#deps.run(conversationId);
-    if (!run || !run.attended || run.role !== 'chat') {
+    const present = run?.role === 'thread' ? run.attended || run.userCited : run?.role === 'chat' && run.attended;
+    if (!run || !present) {
       throw new ToolError('RECORDING_UNATTENDED', RcRecordings.unattended().text, {
-        next: 'Do not retry. Tell the user to start the recording from the BaoCut desktop app, or to ask you again while at the computer.',
+        next:
+          run?.role === 'channel'
+            ? 'Do not retry here: recording is a task. Create a task with work_items_create and cite the user message that asked for it.'
+            : 'Do not retry. Tell the user to start the recording from the BaoCut desktop app, or to ask you again while at the computer.',
       });
     }
+    return run.role;
   }
 
   async #target(args: Args<'record'>, access: ToolAccess): Promise<RecordingTarget> {

@@ -38,8 +38,10 @@ const link = style({
   minWidth: 0,
   boxSizing: 'border-box',
   paddingX: 8,
-  paddingY: 4,
-  borderWidth: 0,
+  paddingY: { default: 4, isCard: 8 },
+  borderWidth: { default: 0, isCard: 1 },
+  borderStyle: 'solid',
+  borderColor: 'gray-200',
   borderRadius: 'default',
   backgroundColor: { default: 'transparent', ':hover': 'gray-100' },
   font: 'ui-sm',
@@ -58,38 +60,63 @@ const still = style({
   gap: 8,
   minWidth: 0,
   paddingX: 8,
-  paddingY: 4,
+  paddingY: { default: 4, isCard: 8 },
+  borderWidth: { default: 0, isCard: 1 },
+  borderStyle: 'solid',
+  borderColor: 'gray-200',
+  borderRadius: 'default',
   font: 'ui-sm',
   color: 'gray-800',
 });
-const name = style({ flexGrow: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+/** 卡片里的种类图标：放在 32px 的底块里。 */
+const mark = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexShrink: 0,
+  size: { default: 16, isCard: 32 },
+  borderRadius: 'default',
+  backgroundColor: { default: 'transparent', isCard: 'gray-100' },
+});
+const texts = style({ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 });
+const meta = style({ font: 'ui-xs', color: 'gray-600' });
+const name = style({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
 
 /**
  * 任务详情「产物」里的一行（原型 page-bot-side.jsx `BotOutputLink`）：种类图标、名字、右箭头，按下在右栏推开它的产物页签。
- * 没有 `onOpen`（开不了页签的产物）时只画图标与名字。
+ * 没有 `onOpen`（开不了页签的产物）时只画图标与名字。`card` 是任务卡里的样子：带边框，名字下面写种类。
  */
-export function BotOutputLink({ output, onOpen }: { output: ArtifactRef; onOpen?: () => void }) {
+export function BotOutputLink({ output, onOpen, card = false }: { output: ArtifactRef; onOpen?: () => void; card?: boolean }) {
   const kind = outputKind(output) ?? 'doc';
   const Icon = OUTPUT_ICON[kind];
   const label = outputLabel(output);
+  const content = (
+    <>
+      <span className={mark({ isCard: card })}>
+        <Icon styles={iconStyle({ color: 'gray', size: 'S' })} />
+      </span>
+      <span className={texts}>
+        <span className={name}>{label}</span>
+        {card && label !== C.make.outputKind[kind] ? <span className={meta}>{C.make.outputKind[kind]}</span> : null}
+      </span>
+    </>
+  );
   if (!onOpen) {
     return (
-      <span className={still} title={label}>
-        <Icon styles={iconStyle({ color: 'gray', size: 'S' })} />
-        <span className={name}>{label}</span>
+      <span className={still({ isCard: card })} title={label}>
+        {content}
       </span>
     );
   }
   return (
     <button
       type="button"
-      className={link}
+      className={link({ isCard: card })}
       onClick={onOpen}
       aria-label={C.output.open(label, C.make.outputKind[kind])}
       title={output.kind === 'file' ? output.path : label}
     >
-      <Icon styles={iconStyle({ color: 'gray', size: 'S' })} />
-      <span className={name}>{label}</span>
+      {content}
       <ChevronRight styles={iconStyle({ color: 'gray', size: 'S' })} />
     </button>
   );

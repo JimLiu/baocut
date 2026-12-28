@@ -7,7 +7,7 @@ import { BOT_COPY as C } from './bot-copy.ts';
 
 /**
  * 应用在跟前时的 Bot 提醒（需求 §11.10、BOT-NF-*）：收到 `bot.notification` 弹一条提示，点「打开」进那条任务。
- * 静音频道不弹；正看着那个频道时不弹（线程卡与任务面板已经在眼前）；窗口不在前台时不弹，系统通知由桌面端负责。
+ * 静音的 bot 不弹；正看着那个 bot 时不弹（任务卡与任务面板已经在眼前）；窗口不在前台时不弹，系统通知由桌面端负责。
  */
 export function BotNotificationHost() {
   const notification = useChannels((s) => s.notification);
@@ -18,7 +18,8 @@ export function BotNotificationHost() {
     const { event } = notification;
     if (event.muted || !document.hasFocus()) return;
     const route = useShell.getState().route;
-    const viewing = route.tab === 'bot' && (route.channelId ?? MAIN_CHANNEL_ID) === event.channelId;
+    const viewing =
+      route.tab === 'bot' && route.view !== 'add' && !route.definitionId && (route.channelId ?? MAIN_CHANNEL_ID) === event.channelId;
     if (viewing) return;
     const channel = channelById(event.channelId);
     const text = C.notify.toast(channel?.name ?? C.notify.reason[event.reason], event.headline || C.notify.reason[event.reason]);

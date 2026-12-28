@@ -1,5 +1,5 @@
 /* App rail（2026-10-01，product-design §2.1–§2.2）—— 只在 App 入口加载。
-   上组 Home / Bot / Space / 工具，分隔线下方服务 / 后台任务，底部设置（按用户截图调整 §2.1）。
+   上组 Home / Space / 工具（Bots 在 Home 的侧栏里），分隔线下方服务 / 后台任务，底部设置（按用户截图调整 §2.1）。
    宽 56，**只有图标**：名字放进 tooltip（hover 或键盘聚焦时出现），读屏走按钮的 aria-label。
    选中 = 图标左侧一根短指示竖条 + 图标变深（gray-800），没有底色块；hover 才有一块浅圆角底。
 
@@ -11,7 +11,7 @@
 
   function RailBtn({tab, on, onPress, badge, label}) {
     const app = useApp();
-    /* S2 没有的图标（Bot 的机器人）走 icons.jsx 的自绘描边图标 */
+    /* S2 没有的图标走 icons.jsx 的自绘描边图标 */
     const Icon = window.RSP.Icons[tab.icon];
     /* 侧栏隐藏时悬停入口浮出该页侧栏（home-shell-chrome.jsx 的 useShellPeek；设置没有侧栏，在那边跳过） */
     return (
@@ -38,7 +38,6 @@
        每项服务各自的灯在服务页里（总览标题旁与每一行） */
     const svc = window.BC_SERVICES.summary(app.svcStates);
     const svcErr = !!svc && svc.tone === 'error';
-    /* Bot 不带角标（不显示数也不显示点）：等你的任务只在频道侧栏的行尾与频道头的「任务」开关上带点 */
     const extra = {
       tasks: {
         label: running ? `后台任务，${running} 个在跑或排队` : '后台任务',

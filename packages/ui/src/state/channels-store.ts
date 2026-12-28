@@ -27,15 +27,17 @@ export const useChannels = create<ChannelsStore>()((set) => ({
   ready: false,
   channels: [],
   groups: [],
+  definitions: [],
   settings: DEFAULT_BOT_SETTINGS,
   notification: null,
-  // 旧版 Runtime 的快照没有分组：按没有分组算。
-  replace: (snapshot) => set({ ready: true, channels: snapshot.channels, groups: snapshot.groups ?? [], settings: snapshot.settings }),
+  // 旧版 Runtime 的快照没有分组与内置 bot：按没有算。
+  replace: (snapshot) =>
+    set({ ready: true, channels: snapshot.channels, groups: snapshot.groups ?? [], definitions: snapshot.definitions ?? [], settings: snapshot.settings }),
   apply: (event) =>
     set((s) => {
       if (event.type === 'bot.notification') return { notification: { seq: (s.notification?.seq ?? 0) + 1, event } };
-      const next = applyChannelsEvent({ channels: s.channels, groups: s.groups, settings: s.settings }, event);
-      return { channels: next.channels, groups: next.groups, settings: next.settings };
+      const next = applyChannelsEvent({ channels: s.channels, groups: s.groups, definitions: s.definitions, settings: s.settings }, event);
+      return { channels: next.channels, groups: next.groups, definitions: next.definitions, settings: next.settings };
     }),
 }));
 

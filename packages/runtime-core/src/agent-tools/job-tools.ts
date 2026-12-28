@@ -17,6 +17,7 @@ import {
 } from '@baocut/jobs';
 import { ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
 import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
+import { isPaidProvider } from './paid-calls.ts';
 import { approvalField, confirmSummary, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 
 /**
@@ -41,10 +42,17 @@ export interface JobToolsDeps {
 /** 只用本机工具、从不调用在线 Provider 的流程：重跑它们不花钱。 */
 const LOCAL_PIPELINES: ReadonlySet<string> = new Set([TRANSCODE_PIPELINE, SPEAKERS_PIPELINE, SEPARATE_AUDIO_PIPELINE, ...Object.values(FOOTAGE_PIPELINE_NAMES)]);
 
-/** 重跑这个流程会不会调用在线 Provider：只下载不转写的、只用本机工具的不会，别的按可能花钱处理。 */
+/**
+ * 重跑这个流程会不会调用在线 Provider：只用本机工具的、只下载不转写的、转写已经选定本机或节点模型的（重跑沿用冻结的那个）不会，
+ * 别的按可能花钱处理。
+ */
 function retryMayPay(pipeline: { name: string; params: Record<string, unknown> }): boolean {
   if (LOCAL_PIPELINES.has(pipeline.name)) return false;
-  if (pipeline.name === LINK_IMPORT_PIPELINE) return pipeline.params.transcribe === true;
+  if (pipeline.name === LINK_IMPORT_PIPELINE) {
+    if (pipeline.params.transcribe !== true) return false;
+    const frozen = (pipeline.params.transcription as { providerId?: unknown } | undefined)?.providerId;
+    return typeof frozen !== 'string' || isPaidProvider(frozen);
+  }
   return true;
 }
 

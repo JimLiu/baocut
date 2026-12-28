@@ -215,7 +215,9 @@ async function handleRequest(message: Message): Promise<void> {
       return reply({ sessionId: `sess-${process.pid}-${sessionCount}`, ...sessionState() });
     case 'session/load': {
       if (!scenario.loggedIn) return fail(AUTH_REQUIRED);
-      if (scenario.loadFails) return fail({ code: -32603, message: 'session not found' });
+      if (scenario.loadFails === 'gone') return fail({ code: -32002, message: `Resource not found: ${String(params.sessionId)}` });
+      if (scenario.loadFails === 'gone-text') return fail({ code: -32602, message: 'Invalid params', data: { message: `Session "${String(params.sessionId)}" not found` } });
+      if (scenario.loadFails === 'busy') return fail({ code: -32603, message: `Failed to read session ${String(params.sessionId)}; retry` });
       // 回放历史：BaoCut 不应把它当成新内容。
       update(String(params.sessionId), { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'OLD HISTORY' } });
       return reply(sessionState());

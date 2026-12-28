@@ -18,7 +18,7 @@ import {
 } from '@baocut/protocol';
 import { engineProtections, type Harness, type WorkProgress } from '@baocut/harness';
 import { canonicalJson, isTerminal, locateArtifact, sha256Hex, type HostedJob, type JobManager } from '@baocut/jobs';
-import type { EngineProtection, VideoService } from '../videos/video-service.ts';
+import { hasVideoDb, needsRebuild, type EngineProtection, type VideoService } from '../videos/video-service.ts';
 import { scanDirectory } from '../space-catalog.ts';
 import { inside, nearestReal } from './artifact-save.ts';
 import type { AgentPrincipal } from './grants.ts';
@@ -46,6 +46,21 @@ export interface AgentAccess extends ToolAccess {
   readonly taskId: Id;
 }
 
+/** 视频所在的一处来源：目录，与打开、新建时记下的范围。 */
+type VideoSource = Pick<VideoRoot, 'root' | 'scope'>;
+
+/** 一条 bot 会话（协调者或任务）能用的视频范围（docs/design/bots §9.2），由 `BotService` 给；普通会话没有。 */
+export interface BotVideoScope {
+  /** bot 的作品项目；还没建时 null，目录此刻不在的带 `missing`。 */
+  project: Project | null;
+  /** 任务资源里的视频所在的项目。 */
+  projects: readonly Id[];
+  /** 要往作品项目里放东西了：没有时现在建。目录不在时抛 `PROJECT_DIR_MISSING`（任务会话的任务随之停下）。 */
+  ensureProject(): Promise<Project>;
+  /** 会话在项目里新建了一个视频。 */
+  created(video: { projectId: Id; videoId: Id; name: string }): void;
+}
+
 /**
  * 智能体工具的权限与范围（架构设计 §3.5、§4.2），视频工具与模型工具共用：
  *
@@ -54,6 +69,8 @@ export interface AgentAccess extends ToolAccess {
  *   （没有时限），用户拒绝、停止或打断时返回明确的错误；
  * - 智能体只能使用会话来源目录（所属项目的目录，或会话自己的工作目录）里的视频；不属于项目的会话新建视频时给了别处的 `project`，
  *   用户确认之后会话放进那个项目（§3.10），来源目录随之换成它；
+ * - bot 的会话不属于项目，新视频建在 bot 的作品项目里；能用的还有它自己的文件夹与任务资源里的视频所在的项目（`BotVideoScope`），
+ *   不能放进别的项目或文件夹；
  * - 智能体只能看到本会话提交的任务与来源目录里已打开视频上的任务，产物也只能用这些任务的。
  */
 export class AgentScope implements ToolScope<AgentAccess> {
@@ -77,21 +94,21 @@ export class AgentScope implements ToolScope<AgentAccess> {
   /** 订阅了任务中心（任务结束时收尾进度记录）。第一次登记进度记录时才订阅。 */
   #watchingTasks = false;
 
-  /** 会话另外可以打开视频的项目（Bot 线程：任务资源里的视频所在的项目，技术方案 §7.1）。 */
-  readonly #videoProjects: (conversation: Conversation) => readonly Id[];
+  /** bot 会话的视频范围；普通会话 null。 */
+  readonly #bots: (conversation: Conversation) => BotVideoScope | null;
 
   constructor(deps: {
     harness: Harness;
     videos: VideoService;
     jobs: JobManager;
     sessionsDirs?: readonly string[];
-    videoProjects?: (conversation: Conversation) => readonly Id[];
+    bots?: (conversation: Conversation) => BotVideoScope | null;
   }) {
     this.#harness = deps.harness;
     this.#videos = deps.videos;
     this.#jobs = deps.jobs;
     this.#sessionsDirs = deps.sessionsDirs ?? [];
-    this.#videoProjects = deps.videoProjects ?? (() => []);
+    this.#bots = deps.bots ?? (() => null);
   }
 
   /** 工具只在任务里可用；停止屏障之后一律拒绝（D04）；规划模式只读。 */
@@ -163,22 +180,27 @@ export class AgentScope implements ToolScope<AgentAccess> {
     }
   }
 
-  /** 来源目录里的视频，以及其中已经打开的视频的 videoId 和名字。 */
+  /**
+   * 来源目录里的视频，以及其中已经打开的视频的 videoId 和名字。路径相对 `workspace`；bot 会话的来源不止一处，别处的给绝对路径。
+   */
   async listVideos(access: AgentAccess): Promise<Record<string, unknown>> {
-    const { root } = this.source(access.conversation);
-    const rootReal = await fs.realpath(root).catch(() => root);
-    const scan = await scanDirectory(rootReal);
     const open = new Map(this.#videos.openRefs().map((ref) => [ref.path, ref]));
-    return {
-      workspace: rootReal,
-      videos: scan.files
-        .filter((file) => file.kind === 'video')
-        .map((file) => {
-          const ref = open.get(path.join(rootReal, file.relPath));
-          return { path: file.relPath, ...(ref ? { videoId: ref.videoId, name: ref.name, open: true } : { open: false }) };
-        }),
-      ...(scan.issue ? { issue: scan.issue.detail } : {}),
-    };
+    const scanned = await Promise.all(
+      this.#sources(access.conversation).map(async ({ root }, index) => {
+        const rootReal = await fs.realpath(root).catch(() => root);
+        const scan = await scanDirectory(rootReal);
+        const videos = scan.files
+          .filter((file) => file.kind === 'video')
+          .map((file) => {
+            const full = path.join(rootReal, file.relPath);
+            const ref = open.get(full);
+            return { path: index === 0 ? file.relPath : full, ...(ref ? { videoId: ref.videoId, name: ref.name, open: true } : { open: false }) };
+          });
+        return { root: rootReal, videos, issue: scan.issue?.detail };
+      }),
+    );
+    const issue = scanned.find((source) => source.issue)?.issue;
+    return { workspace: scanned[0]!.root, videos: scanned.flatMap((source) => source.videos), ...(issue ? { issue } : {}) };
   }
 
   /**
@@ -187,8 +209,11 @@ export class AgentScope implements ToolScope<AgentAccess> {
    * - 属于项目的会话给了 `project` 时只能是它所属的项目（按 id 或目录），别的与不存在的一样回答。
    * - 不属于项目的会话给了 `project`（已登记项目的 id，或任意目录）：`locate` 时只解析、检查落点，结果带上 `binding`（`root`、`scope`
    *   仍是此刻的来源），确认卡据此写明落点（`bindingConfirmation`）；确认之后的调用把会话放进那个项目（`bindSession`），视频建在那里。
+   * - bot 的会话建在 bot 的作品项目里（`#botRoot`）。
    */
   async createRoot(access: AgentAccess, project?: string, options: { locate?: boolean } = {}): Promise<VideoRoot> {
+    const bot = this.#bots(access.conversation);
+    if (bot) return this.#botRoot(access, bot, project, options.locate === true);
     const source = this.source(access.conversation);
     if (project === undefined) return source;
     if ('projectId' in source.scope) {
@@ -210,12 +235,60 @@ export class AgentScope implements ToolScope<AgentAccess> {
   }
 
   /**
+   * bot 会话新建视频的位置（docs/design/bots §9.2）：作品项目，没有时现在建。给了 `project` 只能是作品项目或任务资源里的视频所在的
+   * 项目，别的在弹确认卡之前就拒绝。`locate` 只查询、不建：还没有作品项目（或它的目录此刻不在）时给会话自己的文件夹。
+   */
+  async #botRoot(access: AgentAccess, bot: BotVideoScope, project: string | undefined, locate: boolean): Promise<VideoRoot> {
+    const { conversation } = access;
+    if (project !== undefined) {
+      const usable = this.#botProjects(bot);
+      const dir = resolveUserPath(project, conversation.cwd);
+      const wanted = usable.find((p) => p.id === project || path.resolve(p.path) === dir);
+      if (!wanted) throw outOfBotScope(`项目「${project}」不在这个 bot 能用的范围里`, usable);
+      if (wanted.id !== bot.project?.id) {
+        if (!wanted.missing) return projectSource(wanted);
+        throw new ToolError('BOT_PROJECT_MISSING', `项目「${wanted.name}」的文件夹不在：${wanted.path}`, {
+          next: '不给 project 就建在 bot 的作品项目里；一定要放在这个项目里时，请用户先把它的文件夹放回来（外置盘上的先接上那块盘）。',
+        });
+      }
+    }
+    if (locate) return bot.project && !bot.project.missing ? projectSource(bot.project) : this.source(conversation);
+    return projectSource(await this.#botProject(bot));
+  }
+
+  /** bot 的作品项目，没有时现在建。 */
+  async #botProject(bot: BotVideoScope): Promise<Project> {
+    try {
+      return await bot.ensureProject();
+    } catch (error) {
+      if (error instanceof RpcError && (error.details as { code?: unknown } | undefined)?.code === 'PROJECT_DIR_MISSING') {
+        throw projectFolderMissing(bot.project);
+      }
+      throw error;
+    }
+  }
+
+  /** bot 会话能用的项目：作品项目在前，然后是任务资源里的视频所在的；从 BaoCut 移除了的不算。 */
+  #botProjects(bot: BotVideoScope): Project[] {
+    const registered = this.#harness.listProjects();
+    const ids = new Set([...(bot.project ? [bot.project.id] : []), ...bot.projects]);
+    return [...ids].flatMap((id) => registered.find((p) => p.id === id) ?? []);
+  }
+
+  /** bot 的会话不放进项目：它不属于哪个项目，作品项目只记在 bot 上。 */
+  #refuseBinding(conversation: Conversation): void {
+    const bot = this.#bots(conversation);
+    if (bot) throw outOfBotScope('bot 的会话不能放进项目', this.#botProjects(bot));
+  }
+
+  /**
    * 不属于项目的会话要放进的项目（§3.10）：`project` 是已登记项目的 id，或一个目录（绝对路径、`~/`，相对路径按工作目录）。
    * 只解析与检查，不动任何东西：目录可以还不存在（确认之后建出来、登记），但要建得出来（最近的一层已有目录可写；外置盘没接上时
    * 在这里就拒绝）。已经存在但不是目录、在会话的工作目录或会话目录里面或包含它们（搬工作目录会搬到自己身上）、在视频目录里面的
    * 都拒绝；已登记的项目同样检查，它的目录不在时拒绝。已经登记的目录带上项目。
    */
   async locateBinding(access: AgentAccess, project: string): Promise<ProjectBinding> {
+    this.#refuseBinding(access.conversation);
     const projects = this.#harness.listProjects();
     const byId = projects.find((p) => p.id === project);
     const target = byId ? byId.path : resolveUserPath(project, access.conversation.cwd);
@@ -258,6 +331,7 @@ export class AgentScope implements ToolScope<AgentAccess> {
    */
   async bindSession(access: AgentAccess, options: { binding?: ProjectBinding; name?: string } = {}): Promise<Project> {
     const { conversation, principal } = access;
+    this.#refuseBinding(conversation);
     const cwd = await fs.realpath(conversation.cwd).catch(() => conversation.cwd);
     for (const ref of this.#videos.openRefs()) {
       if (inside(ref.path, cwd)) await this.#videos.close(ref.videoId, principal).catch(() => {});
@@ -322,6 +396,9 @@ export class AgentScope implements ToolScope<AgentAccess> {
         ? { ...created.target, conversationId: access.conversation.folderOf ?? access.conversation.id }
         : created.target;
     this.#harness.recordVideoCreated(access.conversation.id, access.taskId, { ...created, target });
+    if ('projectId' in target && target.projectId) {
+      this.#bots(access.conversation)?.created({ projectId: target.projectId, videoId: created.videoId, name: created.videoName });
+    }
   }
 
   /**
@@ -455,9 +532,14 @@ export class AgentScope implements ToolScope<AgentAccess> {
     return access.conversation.cwd;
   }
 
-  /** 导出的目录相对会话的来源目录；不给时由导出服务放到视频来源目录的 `exports/`。 */
-  exportBase(access: AgentAccess): { base: string; within: string; ownDefault: boolean } {
-    const { root } = this.source(access.conversation);
+  /**
+   * 导出的目录相对会话的来源目录（bot 会话的来源不止一处：视频所在的那一处）；不给时由导出服务放到视频来源目录的 `exports/`，
+   * 或保存位置（`ExportService`）。
+   */
+  exportBase(access: AgentAccess, opened: VideoOpenResult): { base: string; within: string; ownDefault: boolean } {
+    const { projectId } = opened.ref.source;
+    const sources = this.#sources(access.conversation);
+    const { root } = sources.find(({ scope }) => 'projectId' in scope && scope.projectId === projectId) ?? this.source(access.conversation);
     return { base: root, within: root, ownDefault: false };
   }
 
@@ -474,28 +556,35 @@ export class AgentScope implements ToolScope<AgentAccess> {
   }
 
   /**
+   * 会话能用的视频在哪几处：普通会话只有它的来源目录；bot 会话是作品项目、它自己的文件夹（作品项目出现之前建的视频在那里）与任务资源里的
+   * 视频所在的项目，新视频落在哪里哪个在前。目录此刻不在的项目不算。
+   */
+  #sources(conversation: Conversation): VideoSource[] {
+    const own = this.source(conversation);
+    const bot = this.#bots(conversation);
+    if (!bot) return [own];
+    const projects = this.#botProjects(bot).filter((p) => !p.missing);
+    const work = projects.filter((p) => p.id === bot.project?.id);
+    return [...work.map(projectSource), own, ...projects.filter((p) => !work.includes(p)).map(projectSource)];
+  }
+
+  /** 会话能用的视频所在的来源（`videos_delete` 按它找）。 */
+  videoSources(access: AgentAccess): VideoRoot[] {
+    return this.#sources(access.conversation);
+  }
+
+  /**
    * 打开（或接上已经打开的）视频，并把这个会话记为它的打开者。`video` 是相对来源目录的路径或 videoId；视频必须在来源目录里。
    * videoId 不限于开着的视频：关掉了的（流程新建、放下租约之后）按来源目录里的视频目录找（只读地看身份，不取写入锁）；
    * 来源目录之外的与不存在的一样回答 `VIDEO_NOT_FOUND`。
    */
   async open(video: string, access: AgentAccess): Promise<VideoOpenResult> {
     const { conversation, principal } = access;
-    let { root, scope } = this.source(conversation);
-    let known = this.#videos.ref(video) ?? (VIDEO_ID.test(video) ? await this.#locate(video, root) : null);
-    // 工作目录里没有、但在会话另外能用的项目里（Bot 线程的任务资源）：按那个项目打开，范围记成项目。
-    if (VIDEO_ID.test(video) && !(known && (await within(known.path, root)))) {
-      for (const project of this.#grantedProjects(conversation)) {
-        const ref = this.#videos.ref(video);
-        const hit = ref && (await within(ref.path, project.path)) ? { path: ref.path } : await this.#locate(video, project.path);
-        if (!hit) continue;
-        known = hit;
-        root = project.path;
-        scope = { projectId: project.id };
-        break;
-      }
-    }
+    const sources = this.#sources(conversation);
+    const found = await this.#find(video, sources);
+    const { root, scope } = found?.source ?? sources[0]!;
     try {
-      return await this.#videos.open({ root, file: known ? known.path : video, scope }, principal);
+      return await this.#videos.open({ root, file: found?.path ?? this.#videos.ref(video)?.path ?? video, scope }, principal);
     } catch (error) {
       if (error instanceof RpcError && error.code === 'not-found') {
         throw new ToolError('VIDEO_NOT_FOUND', `找不到视频「${video}」：用 videos_list 给出的 path，或这个会话工作目录里的视频的 videoId`);
@@ -505,6 +594,24 @@ export class AgentScope implements ToolScope<AgentAccess> {
       }
       throw error;
     }
+  }
+
+  /** `video`（videoId 或路径）在哪一处来源里；哪里都没有时 null。 */
+  async #find(video: string, sources: readonly VideoSource[]): Promise<{ source: VideoSource; path: string } | null> {
+    const known = this.#videos.ref(video);
+    for (const source of sources) {
+      if (known) {
+        if (await within(known.path, source.root)) return { source, path: known.path };
+      } else if (VIDEO_ID.test(video)) {
+        const hit = await this.#locate(video, source.root);
+        if (hit) return { source, path: hit.path };
+      } else if (sources.length > 1) {
+        // 相对路径按每一处来源解析，绝对路径看它在哪一处里：真的是视频目录才算。
+        const dir = await fs.realpath(resolveUserPath(video, source.root)).catch(() => null);
+        if (dir && (await within(dir, source.root)) && ((await hasVideoDb(dir)) || (await needsRebuild(dir)))) return { source, path: dir };
+      }
+    }
+    return null;
   }
 
   /**
@@ -538,25 +645,11 @@ export class AgentScope implements ToolScope<AgentAccess> {
     return null;
   }
 
-  /** 会话另外能打开视频的项目（来源目录本身是项目时不重复）。 */
-  #grantedProjects(conversation: Conversation): { id: Id; path: string }[] {
-    let ids: readonly Id[];
-    try {
-      ids = this.#videoProjects(conversation);
-    } catch {
-      return [];
-    }
-    if (!ids.length) return [];
-    const projects = this.#harness.listProjects();
-    return ids.filter((id) => id !== conversation.projectId).flatMap((id) => projects.filter((p) => p.id === id).map((p) => ({ id: p.id, path: p.path })));
-  }
-
-  /** 一个已经打开的视频是否在会话的来源目录（或另外能用的项目）里。没有打开时无从判断，为 false。 */
+  /** 一个已经打开的视频是否在会话的来源目录里。没有打开时无从判断，为 false。 */
   async contains(videoId: Id, conversation: Conversation): Promise<boolean> {
     const ref = this.#videos.ref(videoId);
     if (!ref) return false;
-    if (await within(ref.path, this.source(conversation).root)) return true;
-    for (const project of this.#grantedProjects(conversation)) if (await within(ref.path, project.path)) return true;
+    for (const { root } of this.#sources(conversation)) if (await within(ref.path, root)) return true;
     return false;
   }
 
@@ -575,26 +668,27 @@ export class AgentScope implements ToolScope<AgentAccess> {
 
   /** `jobs_list`：本会话提交的与来源目录里已打开视频上的任务（与 `visibleJob` 相同），新的在前。 */
   async visibleJobs(access: AgentAccess): Promise<JobRecord[]> {
-    const { root } = this.source(access.conversation);
-    const rootReal = await fs.realpath(root).catch(() => null);
-    const prefix = rootReal && (rootReal.endsWith(path.sep) ? rootReal : rootReal + path.sep);
+    const roots = await Promise.all(this.#sources(access.conversation).map(({ root }) => fs.realpath(root).catch(() => null)));
     const inSource = (videoId: Id): boolean => {
-      const ref = prefix ? this.#videos.ref(videoId) : undefined;
-      return !!ref && (ref.path === rootReal || ref.path.startsWith(prefix!));
+      const ref = this.#videos.ref(videoId);
+      return !!ref && roots.some((root) => root !== null && insideReal(ref.path, root));
     };
     return this.#jobs
       .list()
       .filter((record) => ownedBy(record, access.conversation) || (record.videoId !== null && inSource(record.videoId)));
   }
 
-  /** `projects_list`：只有会话所属的项目；不属于项目的会话（工作目录不是项目）没有。 */
+  /** `projects_list`：会话所属的项目，bot 会话是它能用的那几个；不属于项目的普通会话（工作目录不是项目）没有。 */
   async listProjects(access: AgentAccess): Promise<ScopedProject[]> {
-    const { root, scope } = this.source(access.conversation);
-    if (!('projectId' in scope)) return [];
-    const project = this.#harness.listProjects().find((p) => p.id === scope.projectId);
-    if (!project) return [];
-    const scan = await scanDirectory(await fs.realpath(root).catch(() => root)).catch(() => null);
-    return [scopedProject(project, { videoCount: scan && !scan.issue ? scan.files.filter((f) => f.kind === 'video').length : undefined })];
+    const { conversation } = access;
+    const bot = this.#bots(conversation);
+    const projects = bot ? this.#botProjects(bot) : this.#harness.listProjects().filter((p) => p.id === conversation.projectId);
+    return Promise.all(
+      projects.map(async (project) => {
+        const scan = await scanDirectory(await fs.realpath(project.path).catch(() => project.path)).catch(() => null);
+        return scopedProject(project, { videoCount: scan && !scan.issue ? scan.files.filter((f) => f.kind === 'video').length : undefined });
+      }),
+    );
   }
 
   /**
@@ -689,7 +783,31 @@ function jobNotFound(jobId: Id): ToolError {
 /** `file` 是 `root`（按真实路径）本身或在它里面。 */
 async function within(file: string, root: string): Promise<boolean> {
   const rootReal = await fs.realpath(root).catch(() => null);
-  if (!rootReal) return false;
-  const prefix = rootReal.endsWith(path.sep) ? rootReal : rootReal + path.sep;
-  return file === rootReal || file.startsWith(prefix);
+  return rootReal !== null && insideReal(file, rootReal);
+}
+
+/** 两边都已经是真实路径时：`file` 是 `root` 本身或在它里面。 */
+function insideReal(file: string, root: string): boolean {
+  return file === root || file.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+}
+
+function projectSource(project: Project): { root: string; scope: { projectId: Id } } {
+  return { root: project.path, scope: { projectId: project.id } };
+}
+
+/** bot 会话要用范围之外的项目或文件夹（`BOT_PROJECT_OUT_OF_SCOPE`）：说明能用哪些。 */
+function outOfBotScope(reason: string, usable: readonly Project[]): ToolError {
+  return new ToolError('BOT_PROJECT_OUT_OF_SCOPE', reason, {
+    projects: usable.map((p) => ({ projectId: p.id, name: p.name, path: p.path })),
+    next:
+      '新视频不给 project，会自动建在 bot 的作品项目里。只能用 projects 里列的（bot 的作品项目，与任务资源里的视频所在的项目）。' +
+      '用户要放到别的位置时，请用户在 bot 设置里换作品项目的位置；不要自己改用别的文件夹。',
+  });
+}
+
+/** bot 要用的项目此刻不在（`BOT_PROJECT_MISSING`）：不另建一个。 */
+function projectFolderMissing(project: Project | null): ToolError {
+  return new ToolError('BOT_PROJECT_MISSING', `项目「${project?.name ?? ''}」的文件夹不在：${project?.path ?? ''}`, {
+    next: '不要换位置，也不要另建文件夹。新视频与交付文档要等它接回来：BaoCut 会把缺哪个文件夹告诉用户，用户放回来之后继续。现在就结束这个回合。',
+  });
 }

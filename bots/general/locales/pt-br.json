@@ -1,0 +1,9 @@
+{
+  "name": "Assistente geral",
+  "summary": "Envie um link, um material ou uma frase. Ele topa qualquer trabalho.",
+  "starters": [
+    "Adicione legendas bilíngues a este vídeo:",
+    "Monte este material em um só vídeo:",
+    "Escreva um título e uma descrição para este vídeo:"
+  ]
+}

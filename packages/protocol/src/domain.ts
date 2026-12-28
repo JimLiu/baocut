@@ -4,7 +4,7 @@ import type { TemplateMessageRef } from './template.ts';
 import type { MessageBrandRef, SkillMessageRef } from './skill.ts';
 import type { MessageRef } from './message-ref.ts';
 import type { VideoAnnotation } from './video.ts';
-import type { ConversationRole, ProposalState, RelayBody, SuggestionsBody, UserMessageVia } from './bot.ts';
+import type { BotAgents, ConversationRole, ProposalState, RelayBody, SuggestionsBody, UserMessageVia } from './bot.ts';
 import type { BrowserToolCallInfo } from './browser.ts';
 
 /**
@@ -56,7 +56,8 @@ export interface Conversation {
   /**
    * 不属于项目、与另一条会话共用工作目录的会话（`conversations.create` 的 `folderOf`，架构设计 §3.10）：那条会话的 id。
    * 它的视频与文件都在那条会话的工作目录里，Space 按那条会话列出，视频的位置也写那条会话；那条会话放进项目时它跟着进去，
-   * 之后省略。自己有工作目录的会话省略。
+   * 之后省略。自己有工作目录的会话省略。bot 的任务会话记的是这个 bot 的对话：两边都在 bot 的文件夹里干活，Space 只列一次；
+   * 它们不放进项目，删除各走 bot 自己的收尾。
    */
   folderOf?: Id;
   /**
@@ -403,6 +404,8 @@ export type TimelineItem =
       context?: EditorContext;
       references?: SpaceEntryReference[];
       attachments?: AttachmentRef[];
+      /** Bot 模式：随这条消息选的本机文件与文件夹（绝对路径），文件留在原处。开任务、转交时按它带上，不从正文里反解析。 */
+      localPaths?: string[];
       /** 发送时挂上的场景模板（模板包规范 §5.2）：只是标记，提示词正文与简报引导只交给智能体，不在 `text` 里。 */
       template?: TemplateMessageRef;
       /** 发送时点选的 skill（架构设计 §3.8），按挂上的顺序：只是标记，`SKILL.md` 正文只交给智能体，不在 `text` 里。 */
@@ -419,6 +422,8 @@ export type TimelineItem =
       suggestionChipId?: Id;
       /** 回复的是哪张线程卡（BOT-EX-09）。 */
       replyToItemId?: Id;
+      /** 用户给想要的新 bot 选的两份（「添加 bot」页）：由它引出的提议卡带上。 */
+      newBotAgents?: BotAgents;
       /** 用户改过这条消息（`conversations.editMessage`）：之前的原文，旧的在前。 */
       history?: { text: string; editedAt: string }[];
       /** 改过几次（转交重投的幂等键）。 */

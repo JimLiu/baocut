@@ -55,6 +55,31 @@ describe('CodexSession（假 codex）', () => {
 
   const lastParams = (method: string) => fake.requests(method).at(-1)!.params;
 
+  it('恢复：按 id 接回线程；线程不在了才另开并提示，别的失败按失败结束、不另开，再试一次就接上', async () => {
+    const resume = { driverId: 'codex' as const, data: { threadId: 'thr_old' } };
+    const again = async (scenario: Partial<FakeCodexScenario>) => {
+      fake.scenario(scenario);
+      const session = await driver.createSession({ cwd, accessMode: 'ask', model: null, effort: null, resume });
+      open.push(session);
+      const events: AgentEvent[] = [];
+      session.subscribe((event) => events.push(event));
+      return { session, events };
+    };
+    expect((await again({})).session.describePersistence()).toEqual(resume);
+    expect(lastParams('thread/resume')).toMatchObject({ threadId: 'thr_old', cwd });
+
+    for (const outcome of ['archived', 'exit'] as const) {
+      await expect(again({ resume: outcome }), outcome).rejects.toThrow(/没有另开新会话/);
+    }
+    expect(fake.requests('thread/start')).toHaveLength(0);
+    expect((await again({ resume: 'accept' })).session.describePersistence()).toEqual(resume);
+
+    const fresh = await again({ resume: 'gone' });
+    expect(fake.requests('thread/start')).toHaveLength(1);
+    expect(fresh.session.describePersistence()).not.toEqual(resume);
+    await until(() => fresh.events.find((e) => e.type === 'session.warning' && e.message.includes('no rollout found')));
+  });
+
   it('访问模式 → thread/start 与 turn/start 的 approvalPolicy、审批人（一律 user）与沙箱', async () => {
     const expected: Array<[AgentMode, string, string]> = [
       ['plan', 'untrusted', 'read-only'],

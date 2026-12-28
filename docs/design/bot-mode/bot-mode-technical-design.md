@@ -141,7 +141,7 @@ interface ChannelSummary {       // channels 主题快照里每个频道一行
 }
 ```
 
-频道没有 `projectId`（D4）。频道的文件目录与记忆位置由 id 推出，不存路径（§5）。
+频道的 `projectId` 是它的**作品项目**（[Bots 设计 §9](../bots/bots-design.md#9-产物放在哪里)）：新视频与交付的文档放在那里，第一次用到时才建；`projectOwned` 记它是不是 Runtime 替这个 bot 建的。会话本身仍不属于项目（D4）。频道的文件目录与记忆位置由 id 推出，不存路径（§5）。
 
 ### 4.2 会话的新字段
 
@@ -164,7 +164,7 @@ interface Conversation {
   | --- | --- | --- | --- |
   | `conversations.fork` | 拒绝 | 拒绝 | 频道对话只有一条（BOT-CV-01）；线程与任务一一对应 |
   | `conversations.delete` | 拒绝 | 拒绝 | 只能随频道或任务删 |
-  | `conversations.update` 改 `archived`、`projectId`、`driverId`、`accessMode` | 拒绝 | 拒绝 | 分别走频道设置、任务设置（§16.1） |
+  | `conversations.update` 改 `archived`、`projectId`、`driverId`、`model`、`effort`、`accessMode` | 拒绝 | 拒绝 | 分别走频道设置、任务设置（§16.1）；模型只在一处换，见 [Bots 设计 §4](../bots/bots-design.md#4-智能体与模型) |
   | `schedules.create` / `schedules.update`，`target:'conversation'` 指向它们 | 拒绝 | 拒绝 | 定时只能走 `work-item` 目标，否则会绕开 WorkItem 与状态机 |
   | `conversations.forkVideos`、导入到会话 | 拒绝 | 拒绝 | 同上 |
   | `conversations.send` / `steer` / `markRead` / `markUnread` | 允许 | 允许 | 正常对话 |
@@ -202,6 +202,7 @@ interface CitedMessage {
   text: string;                  // 原文，超过 4000 字截断并标 truncated
   truncated: boolean;
   at: string;
+  files?: CitedFile[];           // 用户随这条消息给的全部文件，不受截断影响（Bots 设计 §8.2）
 }
 
 interface ProposalItem {         // 智能体提出、等用户点的卡片
@@ -409,7 +410,7 @@ interface WorkItemTransition {
 - 两份记忆的写入都过同一个**敏感内容校验**，命中就整次拒绝（`ToolError('invalid', '不要把密钥、密码、证件号、卡号写进记忆')`）：11 位以上连续数字（§10.4）、常见密钥前缀（`sk-`、`AKIA`、`ghp_`、`xox`）、`-----BEGIN … PRIVATE KEY-----`、「密码」「password」「口令」后面紧跟的非空字段。用户在记忆页手动写入时同样校验，界面给出原因。
 - **规则带编号**：记忆里由纠正产生的规则（BOT-EX-11）写成一行 `- [r12 · 2026-10-31] 字幕不用繁体`，编号由写入工具分配、日期是用户说这句话的日期。线程报告可以带 `appliedRules: string[]`，`thread_report` 校验每个编号在当前记忆里存在、不存在的丢掉；转述卡片上画成「按你 10 月 31 日说的」，点了打开记忆页并定位到那一行。新指令和已有规则冲突时由协调者问「只这次，还是以后都这样」（指令约束）：选「只这次」写进任务的 `overrides` 说明、不动记忆；选「以后都这样」改写那一行并保留编号。
 - **文件归属记录**：同频道的线程共用 `cwd`（§7.1），目录本身不说明文件属于谁。所以线程会话里的写文件类工具（`Write`、`Edit`、导出到频道目录的工具）成功后，`ActivityBridge` 把写到频道目录内的相对路径追加进该任务的 `WorkItem.files`（去重）；`outputs` 里的文件同样计入。删除任务记录（`workItems.deleteRecord`）只认这份清单，不按目录或文件名猜。Driver 自己在原生侧写的文件（不经 Runtime 工具）记不到，删除时不会被删，界面在 dryRun 结果下说明「只删 Bot 记录到的文件」。
-- **产物自动挂上**（BOT-VE-03）：线程提交的顶层 Job 结束时（完成，或部分发布后失败），它发布到磁盘上的文件（`result.outputs[].path`：导出、文件转码、改图……）由 Runtime 并进该任务的 `outputs`；线程用 `downloads_save` 交给用户的文件同样并进。每个文件记成 `{ kind: 'file', path: 绝对路径, label: 文件名, version: null }`，按路径去重：线程在报告里已经列过（起过名字）的不动，之后报告里再列同一路径时以报告的名字为准。链接下载拿回来的是原料，不算产物；协调者与用户提交的 Job 不挂。挂上算一次进展（§9.3 卡住检测）。
+- **产物自动挂上**（BOT-VE-03）：线程提交的顶层 Job 结束时（完成，或部分发布后失败），它发布到磁盘上的文件（`result.outputs[].path`：导出、文件转码、改图……）由 Runtime 并进该任务的 `outputs`；线程用 `downloads_save` 交给用户的文件同样并进。每个文件记成 `{ kind: 'file', path: 绝对路径, label: 文件名, version: null }`，按路径去重：线程在报告里已经列过（起过名字）的不动，之后报告里再列同一路径时以报告的名字为准。线程新建的视频（直接建、流程的 `create` 步、录制）一建好就记进任务的 `resources` 与 `outputs`，后面的步骤失败也留着；`thread_deliver` 交付的文档同样进 `outputs`，`version` 是当时内容的摘要。链接下载拿回来的原视频是原料，只记进 `resources`，不算产物；用户给的视频不会因为被改过而变成产物。协调者与用户提交的 Job 不挂。挂上算一次进展（§9.3 卡住检测）。
 - 工作笔记由线程自己用文件工具读写（它在线程的 `cwd` 外面，所以单独给线程开一个可写路径，§7.1）。Runtime 不解析内容。
 - 两份都是数据：注入上下文时包在标签块里并转义（§13）。
 
@@ -427,11 +428,11 @@ interface WorkItemTransition {
 
 `AgentToolAccess.sessionInstructions(conversationId)`（`harness/src/driver.ts:173`）已经能按会话给开发者指令。`BotService` 实现一个 `RoleInstructions`，按 `role` 返回：
 
-- **协调者**：角色说明（分辨消息、开线程、转述、何时只回表情、写任务的规则、不亲自做长活）、频道名与用途（包在 `<baocut-channel-purpose>` 里，转义）、可用的 Bot 工具清单的一句话用法。频道记忆不放进指令（会变），放进每回合的状态块（§13.2）。
+- **协调者**：角色说明（分辨消息、开线程、转述、何时只回表情、写任务的规则、不亲自做长活、起草新 bot）、bot 名与说明（包在 `<baocut-bot-instructions>` 里，转义；是用户写给这个 bot 的长期指令，照它做，见 [Bots 设计 §5.2](../bots/bots-design.md#52-注入方式)）、可用的 Bot 工具清单的一句话用法。频道记忆不放进指令（会变），放进每回合的状态块（§13.2）。
 - **线程**：角色说明（只做这一条任务、开场白、进度写清单不发消息、何时写报告、报告三部分、不开新活）、任务标题与描述。
 - **chat**：不变。
 
-指令变化（改了频道用途、换了 Driver）调用 `AgentManager.instructionsChanged()`，下一次 `ensure` 时生效。
+指令变化（改了 bot 的名称或说明、换了 Driver）调用 `AgentManager.instructionsChanged()`，下一次 `ensure` 时生效。
 
 ### 6.3 接力（BOT-CV-07）
 
@@ -447,6 +448,8 @@ interface WorkItemTransition {
   2. `handoffGeneration += 1`，在会话里写一条 `notice`（`level: 'info'`，界面显示为分隔线；同 Driver 时文字为空、不显示，换 Driver 时显示「已换用 X 继续」）。
   3. 下一回合的输入前置一段 `<baocut-channel-handoff>`：频道记忆全文、未解决任务的紧凑列表、最近的对话原文（复用 `forkHistory(items, end, …)`，上限 40 000 字，从最旧的回合开始裁）、上一代最后一次 `todo`。只带一次，同 `forkHistoryBlock` 的规则：第一次没跑起来下一条再带。
 - 接力对用户不可见：协调者在下一回合不重新打招呼（指令里写明）。
+- 协调者正在答时换 Agent 或模型：设置先存下，这一回合照常答完，之后再换。
+- **任务会话**换 Agent 走同样的做法，前置的一段是 `<baocut-thread-handoff task="…">`：任务简报、最近的对话原文、最后一次 `todo`。正在跑的回合不打断；换的途中到达的投递先留着，换好后只交一次。
 
 ### 6.4 协调者被叫醒的来源
 
@@ -469,6 +472,7 @@ interface WorkItemTransition {
 - `createConversation({ role:'thread', channelId, workItemId, title: workItem.title, driverId: overrides.driverId ?? channel.driverId, model…, accessMode: min(overrides.accessMode ?? channel.defaultAccessMode, channel.maxAccessMode), cwd: <频道文件目录> })`。
 - 同频道的线程共用 `cwd`（BOT-EX-15 的文件归属靠简报约束，不靠目录隔离）。线程的工作笔记路径 `files/.threads/<threadId>/working-notes.md` 写进线程指令；它放在 `cwd` 里面，各家智能体的原生沙箱（如 Codex 的 workspace-write）不用额外放行就能写，无人值守时也不会为写笔记停下来要审批。
 - 资源里的视频不改变 `cwd`：线程通过现有的视频工具按 `projectId` + `videoId` 打开（BOT-VE-02），视频锁与版本校验照旧（架构设计 D05）。
+- 线程能用的视频来源由 `BotService.videoScopeOf` 给出：作品项目、任务资源里的视频所在的项目、频道文件目录里的旧视频。`AgentScope` 据此解析新视频的落点与 `project` 参数，给了别的项目时在确认卡之前以 `BOT_PROJECT_OUT_OF_SCOPE` 拒绝；作品项目的目录不在时任务停在 `blocked`（`BOT_PROJECT_MISSING`），不另建。
 
 ### 7.2 第一回合
 
@@ -742,6 +746,7 @@ type Evidence =
 | `work_items_update` | 同上，只能改自己的任务 | 步骤、更新、资源、产物；`event` 只接受表里 actor 为 thread 的 |
 | `work_items_revert` | `to: 'before-thread' \| version` | 把任务资源里的视频回到线程动手前或指定的版本（BOT-EX-19、§13.4） |
 | `thread_report` | `stop`、`headline`、`text?`、`question?`、`outputs?`、`userTodos?`、`followUps?`、`waitingFor?` | 写报告（§7.4）；`text` 缺省取本回合最后一条 `agent-message` |
+| `thread_deliver` | `path`、`name?`、`label?` | 把工作目录里写好的文档交付到作品项目并记成产物（§5.4）；不弹确认 |
 | `suggest_replies` | 同上 | 挂在线程会话里 |
 
 线程没有 `thread_start`、`channel_*` 写工具、`schedule_propose`、`make_suggest`：线程想开新活只能在报告的 `followUps` 里写，由 Make 去重后做成建议。
@@ -860,16 +865,17 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 | --- | --- | --- |
 | `<baocut-thread-brief>` | 线程 | 任务、简报、引用、资源、文件归属、频道规则 |
 | `<baocut-relay>` | 线程 | 协调者的备注；`<baocut-cited author="user" via="typed" at="…">` 原文 |
+| `<baocut-attachments>` | 线程 | 接在它所属的 `<baocut-cited>` 后面：用户随那条消息给的全部文件，每个一行 `<baocut-attachment name path mime size/>`（[Bots 设计 §8](../bots/bots-design.md#8-素材怎么到任务手里)） |
 | `<baocut-thread-report>` | 协调者 | 一份报告（可以一回合多个） |
 | `<baocut-channel-state>` | 协调者 | 每回合前置：未解决任务的紧凑列表（id、标题、状态、问题）、本频道记忆的版本号与「规则」一节 |
 | `<baocut-channel-handoff>` | 协调者 | 接力种子（§6.3） |
-| `<baocut-channel-purpose>` | 协调者、线程 | 频道用途（指令里） |
+| `<baocut-bot-instructions>` | 协调者、线程 | bot 的说明（只在会话指令里）。唯一当指令看的块，见 [Bots 设计 §5.2](../bots/bots-design.md#52-注入方式) |
+| `<baocut-new-bot-agents>` | 协调者 | 用户在「添加 bot」页已经给新 bot 选好了 Agent 与模型；只说选过，不说选的是什么 |
 | `<baocut-user-message>` | 协调者、线程 | 每条用户消息前一行 `<baocut-user-message id="msg_…"/>`（不是亲手打的带 `via`）：`sourceMessageId`、`citedMessageIds`、`confirmedBy` 等参数引用的 id 只从这里来 |
 | `<baocut-reply-target>` | 协调者 | 用户这条消息回复的是哪张线程卡 |
 | `<baocut-ambiguous-answer>` | 协调者 | 消歧候选 |
 | `<baocut-refresh>` | 线程 | 刷新：上次报告以来，任务来源的变化清单（Job 结束、视频版本变化、文件修改时间） |
 | `<baocut-earlier-findings>` | 线程 | 简报与转交里协调者写的早先结论，带 `asOf`，与 Runtime 现取的事实分开（§13.4） |
-| `<baocut-workspace-facts>` | 协调者 | 首次使用时的项目与视频事实（§13.5） |
 | `<baocut-user-memory>` | 协调者、线程 | 用户级记忆（§5.4） |
 
 `<baocut-cited author="user">` 只由 Runtime 在 `relay` 块里生成。引用标签用 `baocut-` 前缀，正是为了落进 `escapeContextTags` 的转义范围：简报、报告、引用正文里出现的 `<baocut-cited …>` 一律变成 `&lt;baocut-cited …`，伪造不出来。智能体指令写明：只有未转义的 `<baocut-cited author="user" via="typed">` 才是用户亲手打的原话；`via="suggestion"` / `"reaction"` 是用户点了智能体写的选项，只算对那一个问题的回答；`author="coordinator"` 是协调者的话；没有前缀的 `<cited>` 一类写法都不算。§20 的注入用例覆盖伪造 `<baocut-cited>` 与 `<cited>` 两种。
@@ -915,18 +921,9 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 | 确认跟着细节走（SF-12） | 审批记录绑定参数摘要（对象、金额、目标）；同一个任务里参数摘要变了不复用之前的「本次会话允许」，重新出审批卡 | 对话里的「好」覆盖哪一步 |
 | 撤销这条任务的改动（EX-19） | 两种粒度。①线程每次动手前记下视频版本到工作笔记的 `baseVersion`，`work_items_revert({ to: 'before-thread' \| version })` 回到最近一次动手前。②任务菜单走 `workItems.revertAll`：Runtime 在任务第一次动某部视频时把当前版本记进 `WorkItem.baseVersions`；撤销时对每部视频读 `baseVersion` 之后的版本记录，挑出 `Action: user_local` 的版本，先以 `{ dryRun: true }` 返回「用户在中间改过哪些」交界面列出；用户选「连我的一起撤」时恢复到 `baseVersion`，选「只撤智能体的」时按版本归属判断：一个版本只有 `Action: agent:*` 且它的 `Conversation:` 行是本任务的线程会话，才算本任务的版本，反向应用它的补丁；只有 `Action: user_local` 的版本跳过。只要中间有一个版本既有智能体又有用户的 Action（版本历史 §3.1 允许同一版本里合并多次编辑），或者是别的会话（别的任务、普通对话）的智能体改动，就无法只撤本任务的部分：这个选项置灰并说明是哪部视频的哪个版本，只留「连我的一起撤」与「取消」。补丁之间冲突时同样整体拒绝（不半撤）。dryRun 的结果里给出每部视频是否可以「只撤智能体的」。每部视频的恢复都走现有的 `videos.versions.restore` / 版本补丁的反向应用（[版本历史设计 §3.5](../version-history/version-history-design.md)），各自是一笔可撤销的事务 | 判断用户说的是撤哪一次 |
 
-### 13.5 首次使用的种子回合
+### 13.5 首次使用
 
-`channels.ensureMain` 第一次建出主频道后，`BotService` 用 `Harness.deliver(..., { origin: 'seed', wake: 'new-task' })` 起协调者的第一个回合，输入是 `<baocut-workspace-facts>`：已登记项目的名称与视频数、各视频有无转录 / 字幕 / 导出、最近编辑时间，最多 20 部视频，只有事实、没有内容（BOT-SF-03）。这个回合 `attended = false`，不能写记忆、不能建任务，只写第一条消息和起手提示（`suggest_replies`，`starter` 类，`fillOnly`）。没有项目时不起回合，界面直接显示静态的第一条消息与通用起手提示。
-
-种子回合起不来或没写出东西时，同样落到这份静态兜底，新用户不会看到空频道：
-
-- `Harness.deliver` 返回 `dropped`（频道的 Driver 不支持逐次审批，原因 `unattended-needs-approvals`，§14.2；或 Driver 不可用）；
-- 回合 `failed`，或 60 秒内没有写出 `agent-message`（超时后中断回合）。
-
-这时 Runtime 写静态的第一条消息与通用起手提示，并把这份 `<baocut-workspace-facts>` 存在频道上（`seedPending`）。用户第一次在频道发消息时，`BotService` 把它并进那个有人在场的回合的输入（排在 `<baocut-channel-state>` 后），协调者照 §11.9 的意思在回答里顺带说出它看到的项目情况，然后清掉 `seedPending`。
-
-`origin:'seed'` 只用于这一回合，授权上和其他 `attended = false` 的回合一样处理（§14.2）；单独一个来源是为了诊断与测试能和报告、简报、转交分开。
+`channels.ensureMain` 建出默认 bot（原来的主频道），对话空着：不写第一条消息，也不起协调者的回合（[Bots 设计 §5.4](../bots/bots-design.md#54-说明变长以后)）。用户看到的是界面画的开场页，起手提示来自内置定义。`origin: 'seed'` 只为读旧记录保留，不再产生新的。
 
 ## 14. 安全与授权的落点
 
@@ -1003,14 +1000,14 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 
 ### 15.2 方案：Electron 主进程常驻（推荐）
 
-- **常驻条件**：设置 `BotSettings.background`（默认开）为真，**且**有活要等：存在未暂停的 `work-item` 定时任务、`working` / `waitingOnOthers` 的任务、`owner:'agent'` 的 `upNext` 任务，或者设了开始时刻的任务。主频道永远在，所以「有频道」不能当条件。主进程用 `bot.status` 方法查（`resident`，没有单独的状态事件）：拿到 `channels` 快照时、频道变化后（1.5 秒去抖）、Bot 设置变化时与每分钟各取一次；条件不再成立时回到现在的空闲退出。满足时：
+- **常驻条件**：设置 `BotSettings.background`（默认关，[Bots 设计 §12](../bots/bots-design.md#12-不必一直在线)）为真，**且**有活要等：存在未暂停的 `work-item` 定时任务、`working` / `waitingOnOthers` 的任务、`owner:'agent'` 的 `upNext` 任务，或者设了开始时刻的任务。主频道永远在，所以「有频道」不能当条件。主进程用 `bot.status` 方法查（`resident`，没有单独的状态事件）：拿到 `channels` 快照时、频道变化后（1.5 秒去抖）、Bot 设置变化时与每分钟各取一次；条件不再成立时回到现在的空闲退出。满足时：
   - `window-all-closed` 不退出（所有平台）；
   - `before-quit` 的弹框文字改为「Bot 会在后台继续工作」，选项「保持后台」「彻底退出」「取消」；
   - Runtime 不进入空闲退出：Electron 主进程通过 IPC `{type:'resident', on:true}` 告诉 Runtime（`apps/runtime/src/main.ts` 新增消息），Runtime 在常驻时忽略 `idleExitMinutes`。
 - **托盘 / 菜单栏**：`apps/desktop/src/main/bot/tray.ts`。用 Electron `Tray` + `Menu`：「打开 BaoCut」「正在工作的任务（n）」子菜单、「暂停全部自动运行」「退出后台服务」。（用户修订 2026-11-01）图标不带数字或角标，悬停只说「后台服务」或「已暂停」。默认不显示：设置 `BotSettings.trayIcon`（新，默认 `false`）打开后，且 `background` 开着时才建托盘（`BotMonitor.syncTray`）；Windows / Linux 上窗口全部关掉时不看这个设置也显示，那时托盘是回到应用的唯一入口（macOS 有 Dock 图标）。macOS 用单色模板图（`apps/desktop/build/tray-mac.png` 与 `@2x`，`tools/app-icon` 从应用图标的字形生成，黑形透明底，`setTemplateImage(true)` 后由系统按菜单栏深浅染色）；`?asset` 打包后文件名带哈希，认不出 `Template` 后缀与 `@2x`，所以两张各读进来再 `addRepresentation` 合成一张。Windows / Linux 照平台惯例用彩色的应用图标。
 - **主进程订阅**：窗口全关时渲染端不在，主进程需要自己连 Runtime。复用 `packages/client` 的 `BaoCutClient`（Node 侧可用），连接名是 `BaoCut background service`。订阅本身不会去连，`BotMonitor.start` 自己调 `connect()`；Runtime 没起好与断线由客户端重试，协议不兼容时写日志、不再等。订两个主题：`settings` 看功能开关 `features.bot`；开关开着才订 `channels`（摘要里有计数，快照里有 `BotSettings`），驱动托盘菜单与通知。开关关着时不订、不轮询、不挂托盘、不常驻，也不碰登录项。
 - **通知**：主进程用 Electron `Notification`。来源只有 `channels` 主题里的 `bot.notification` 事件（§16.3，带任务 id、headline、问题与选项）；任务进待你审阅、需要你输入或停下要你处理时 Runtime 就会发它，`needsYou` 计数增加不另发，免得同一件事弹两次。点通知：打开窗口并路由到任务详情。合并与免打扰都在第一期，在主进程里做：5 分钟窗口按频道合并；免打扰读 `BotSettings.quietHours`（默认 `{ start:'22:00', end:'08:00', enabled:true }`，按 `BotSettings.timeZone`），时段内通知攒着，时段结束时合并成一条「夜里有 n 件等你」；`Channel.muted` 的频道永远不弹通知，侧栏的圆点照常。人在应用窗口前（窗口与界面有焦点，三分钟内动过键盘或鼠标）时界面自己弹提示，主进程不再发系统通知，也不攒进合并；焦点在内置浏览器的网页里时界面不弹，照常发系统通知。多条合并成的汇总通知：只有一件时点开是那件任务，都在同一个频道时是那个频道，跨频道时是主频道。
-- **开机自启**：`app.setLoginItemSettings({ openAtLogin })`，由 `BotSettings.openAtLogin` 驱动（默认关，需求 §11.8）；以隐藏方式启动时只起 Runtime 与托盘，不开窗口，没有活要等就退出。隐藏启动的判断：macOS 看 `getLoginItemSettings().wasOpenedAtLogin`（Electron 44 没有 `openAsHidden`），它也包括用户自己在系统设置里加的登录项，所以没开 `openAtLogin` 或功能关着时照普通启动开窗口；Windows 用同一 API（注册表 Run 键），登记时带 `--background`，启动时看这个参数。运行中关掉 `features.bot` 时撤下登录项；启动时就关着的不撤（应用没开时用 CLI 关掉的，登记过的那一项会留下）。Linux 第一期不支持（只做 macOS 与 Windows 桌面）。
+- **开机自启**：`app.setLoginItemSettings({ openAtLogin })`，由 `BotSettings.openAtLogin` 驱动（默认关，需求 §11.8），只在 `background` 开着时登记；从没开过的，启动时不碰系统登录项，里面的 BaoCut 可能是用户自己加的；以隐藏方式启动时只起 Runtime 与托盘，不开窗口，没有活要等就退出。隐藏启动的判断：macOS 看 `getLoginItemSettings().wasOpenedAtLogin`（Electron 44 没有 `openAsHidden`），它也包括用户自己在系统设置里加的登录项，所以没开 `openAtLogin` 或功能关着时照普通启动开窗口；Windows 用同一 API（注册表 Run 键），登记时带 `--background`，启动时看这个参数。运行中关掉 `features.bot` 时撤下登录项；启动时就关着的不撤（应用没开时用 CLI 关掉的，登记过的那一项会留下）。Linux 第一期不支持（只做 macOS 与 Windows 桌面）。
 - **暂停全部自动运行**：Runtime 新方法 `bot.pauseAutomation({ paused })`，暂停时 `ScheduleService` 不 fire（记 `missed`）、Make 自动触发与刷新巡检不跑；进行中的线程不停。
 - **退出后台服务**：先调 `bot.status` 拿到进行中的线程与即将到点的周期任务，弹框列出，确认后走 `app.quit()`、不再问：`before-quit` 里停下 Runtime 再退出。
 
@@ -1036,7 +1033,8 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 | `channels.create` | `name, purpose?, templateId?, driverId?, model?, effort?, defaultAccessMode?, outputLanguage?` | `Channel` | 用户 |
 | `channels.update` | `id, patch` | `Channel` | 用户 |
 | `channels.archive` / `channels.unarchive` | `id` | `Channel` | 用户 |
-| `channels.delete` | `id, confirm: { threads: n, schedules: n }` | `{}` | 用户；`confirm` 与实时计数不符时拒绝 |
+| `channels.delete` | `id, confirm: { threads: n, schedules: n }, videos?: 'move' \| 'discard'` | `{}` | 用户；`confirm` 与实时计数不符时拒绝；文件目录里有旧视频又没给 `videos` 时返回 `BOT_FILES_HAVE_VIDEOS` 与数量 |
+| `channels.moveVideos` | `id` | `{ moved }` | 用户；把文件目录里的旧视频移到作品项目 |
 | `channels.readMemory` | `id` | `{ content, version }` | 用户 |
 | `channels.writeMemory` | `id, content, ifVersion` | `{ version }` | 用户 |
 | `bot.readUserMemory` / `bot.writeUserMemory` | `content?, ifVersion?` | `{ content, version }` | 用户 |

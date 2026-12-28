@@ -22,12 +22,53 @@ export interface ModelUnitPrice {
   perImage?: string;
 }
 
+function usd(inputPerMTok: string, outputPerMTok: string, cachedPerMTok?: string): ModelUnitPrice {
+  return { currency: 'USD', inputPerMTok, outputPerMTok, ...(cachedPerMTok ? { cachedPerMTok } : {}) };
+}
+
+function cny(inputPerMTok: string, outputPerMTok: string, cachedPerMTok: string): ModelUnitPrice {
+  return { currency: 'CNY', inputPerMTok, outputPerMTok, cachedPerMTok };
+}
+
+/**
+ * 以下都查阅于 2026-12-27。有意不填的几类：
+ * - 按单次请求的提示长度分档的（OpenAI GPT-6.x、claude-haiku-5-5、grok-4.7）：一条用量会合并多次请求，分不清落在哪一档；
+ * - 两个地区价格不同或没核实到的（GLM、MiniMax、Qwen；Kimi），以及按时段或限期打折的（DeepSeek、gemini-3.8-flash、gemini-3.6-flash）。
+ */
 export const MODEL_PRICES: Readonly<Record<string, ModelUnitPrice>> = {
-  // Anthropic：https://platform.claude.com/docs/en/about-claude/pricing（查阅于 2026-09-25）。
-  'anthropic/claude-opus-5-5': { currency: 'USD', inputPerMTok: '4', outputPerMTok: '20', cachedPerMTok: '0.2' },
-  'anthropic/claude-sonnet-5-5': { currency: 'USD', inputPerMTok: '2', outputPerMTok: '10', cachedPerMTok: '0.2' },
-  // 缓存读取的单价这次没有查到，不填（缓存命中的部分按输入单价算，偏高）。
-  'anthropic/claude-haiku-4-5': { currency: 'USD', inputPerMTok: '1', outputPerMTok: '5' },
+  // https://platform.claude.com/docs/en/about-claude/pricing
+  'anthropic/claude-sonnet-5-6': usd('2', '10', '0.1'),
+  'anthropic/claude-opus-5-6': usd('4', '20', '0.2'),
+  'anthropic/claude-fable-5-2': usd('8', '40', '0.2'),
+  'anthropic/claude-sonnet-5-5': usd('2', '10', '0.1'),
+  'anthropic/claude-opus-5-5': usd('4', '20', '0.2'),
+  'anthropic/claude-fable-5-1': usd('10', '50', '0.25'),
+  'anthropic/claude-haiku-4-5': usd('1', '5', '0.1'),
+  // https://developers.openai.com/api/docs/pricing
+  'openai/whisper-1': { currency: 'USD', audioPerMinute: '0.006' },
+  'openai/gpt-transcribe': { currency: 'USD', audioPerMinute: '0.0045' },
+  'openai/gpt-4o-transcribe': { currency: 'USD', audioPerMinute: '0.006' },
+  'openai/gpt-4o-mini-transcribe': { currency: 'USD', audioPerMinute: '0.003' },
+  'openai/tts-1': { currency: 'USD', per1kChars: '0.015' },
+  'openai/tts-1-hd': { currency: 'USD', per1kChars: '0.03' },
+  // https://aistudio.google.com/docs/pricing（标准档，文本输入）
+  'google/gemini-4-carbon': usd('4', '20', '0.2'),
+  'google/gemini-4-neon': usd('3', '15', '0.15'),
+  'google/gemini-4-hydrogen': usd('1.5', '7.5', '0.075'),
+  'google/gemini-helium': usd('1.5', '7.5', '0.075'),
+  'google/gemini-3.5-flash-lite': usd('0.3', '2.5', '0.03'),
+  'google/gemini-3.1-flash-lite': usd('0.25', '1.5', '0.025'),
+  // https://mistral.ai/pricing
+  'mistral/mistral-large-latest': usd('0.7', '2.1', '0.07'),
+  'mistral/mistral-5-flash': usd('0.21', '0.6', '0.025'),
+  'mistral/mistral-small-latest': usd('0.15', '0.6'),
+  // https://console.groq.com/docs/models
+  'groq/openai/gpt-oss-120b': usd('0.33', '0.71'),
+  'groq/openai/gpt-oss-20b': usd('0.17', '0.36'),
+  // https://docs.volcengine.com/docs/ark/model-pricing?lang=zh（在线推理常规档，非音频输入；只有中国区）
+  'volcengine/doubao-seed-2-2-turbo-261215': cny('3', '15', '0.15'),
+  'volcengine/doubao-seed-2-1-pro-260915': cny('6', '30', '1.2'),
+  'volcengine/doubao-seed-2-1-lite-260915': cny('0.8', '2.7', '0.16'),
 };
 
 export function modelPrice(providerId: string, modelId: string): ModelUnitPrice | null {

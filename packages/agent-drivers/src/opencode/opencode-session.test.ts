@@ -398,7 +398,7 @@ describe('OpenCodeSession（假 opencode serve）', () => {
     await completed(turnId);
   });
 
-  it('恢复：按 id 接回原生会话（换了 serve 进程也行），恢复不了时新建并提示', async () => {
+  it('恢复：按 id 接回原生会话（换了 serve 进程也行），会话不在了时新建并提示，这次读不出来时按失败结束', async () => {
     const first = await start();
     const handle = first.session.describePersistence();
     await first.session.close();
@@ -409,6 +409,12 @@ describe('OpenCodeSession（假 opencode serve）', () => {
     const fresh = await start({}, { resume: { driverId: 'opencode' as never, data: { sessionId: 'ses_gone' } } });
     expect(fresh.session.describePersistence()).not.toEqual(handle);
     await until(() => fresh.events.find((e) => e.type === 'session.warning' && e.message.includes('无法恢复')));
+
+    const created = fake.requests('POST', '/api/session').length;
+    await expect(start({ sessionReadFails: true }, { resume: handle })).rejects.toThrow(/没有另开新会话/);
+    expect(fake.requests('POST', '/api/session')).toHaveLength(created);
+    const again = await start({ sessionReadFails: false }, { resume: handle });
+    expect(again.session.describePersistence()).toEqual(handle);
   });
 
   it('MCP 服务登记到 serve（执行超时 24 小时），连不上时提示', async () => {

@@ -1,4 +1,4 @@
-// i18n-ignore-file: facts and evidence reasons for the model (English)
+// i18n-ignore-file: evidence reasons for the model (English)
 import path from 'node:path';
 import { moneyToMicros, type Evidence, type Id, type JobRecord, type Money, type Project, type ResourceRef, type RevertPlan, type TaskBudgetPolicy, type UsageRecord, type VideoVersionList, type WorkItem } from '@baocut/protocol';
 import { sumMoney } from './bot-budget.ts';
@@ -103,18 +103,6 @@ export function runtimeWorkspace(deps: RuntimeWorkspaceDeps): BotWorkspace {
   const plan = async (item: WorkItem): Promise<RevertPlan> => (await inspect(item)).plan;
   const revertTools = deps.openVideo && deps.restoreVersion ? { openVideo: deps.openVideo, restoreVersion: deps.restoreVersion } : null;
   return {
-    async facts() {
-      const projects = deps.projects();
-      if (!projects.length) return [];
-      const videos = safe(deps.videos);
-      const lines: string[] = [];
-      for (const project of projects.slice(0, 20)) {
-        const own = videos.filter((v) => v.projectId === project.id).sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
-        lines.push(`project "${project.name}" (${own.length} videos)`);
-        for (const video of own.slice(0, 5)) lines.push(`  video "${path.basename(video.dir)}" last changed ${video.lastActivityAt.slice(0, 10)}`);
-      }
-      return lines;
-    },
     async verifyEvidence(evidence: Evidence, item: WorkItem, since: string) {
       // 证据要属于这条任务（§7.5）：Job 是任务的线程提交的，或者落在任务资源里的视频上；版本同理。
       const itemVideos = new Set(item.resources.flatMap((r) => (r.kind === 'video' || r.kind === 'video-range' ? [r.videoId] : [])));

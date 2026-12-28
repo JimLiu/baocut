@@ -22,9 +22,9 @@ export const EMPTY_SIDE_TABS: SideTabs = { tabs: [], active: null };
 /** 主区窄于这个宽度时只剩一栏（原型 page-bot.jsx `NARROW`）。 */
 export const BOT_NARROW = 880;
 
-/** 页签簿的键：频道 id（没有就是默认频道）。 */
-export function sideTabBook(route: { channelId: Id | null }): string {
-  return route.channelId ?? MAIN_CHANNEL_ID;
+/** 页签簿的键：频道 id；内置 bot 还没建出来时按它的定义记。 */
+export function sideTabBook({ channel, definition }: { channel: { id: Id } | null; definition: { id: string } | null }): string {
+  return channel?.id ?? (definition ? `def:${definition.id}` : MAIN_CHANNEL_ID);
 }
 
 /** 路由里的页签：带产物是那个任务的这个产物，只带任务是任务，没有是 null（固定页签）。 */
@@ -57,8 +57,8 @@ export function reconcileSideTabs(state: SideTabs | undefined, tab: BotSideTab |
   return s.active === null ? s : { ...s, active: null };
 }
 
-/** 频道里排在最前的两个页签。它们也能关，频道头的开关按这个顺序插回去。 */
-export const FIXED_SIDE_TABS: readonly FixedSideTab[] = ['tasks', 'make'];
+/** 排在最前的固定页签。它也能关，头部的开关把它插回去。Make 的入口已经收起（docs/design/bots §15），面板的代码还在。 */
+export const FIXED_SIDE_TABS: readonly FixedSideTab[] = ['tasks'];
 
 /** 打开（插回）一个固定页签，保持「任务」「Make」的顺序。 */
 export function openFixedTab(open: readonly FixedSideTab[], kind: FixedSideTab): FixedSideTab[] {

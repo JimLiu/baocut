@@ -1,0 +1,9 @@
+{
+  "name": "Allgemeiner Assistent",
+  "summary": "Gib ihm einen Link, Material oder einen Satz. Er übernimmt jede Aufgabe.",
+  "starters": [
+    "Erstelle zweisprachige Untertitel für dieses Video:",
+    "Schneide dieses Material zu einem Video zusammen:",
+    "Schreibe Titel und Beschreibung für dieses Video:"
+  ]
+}

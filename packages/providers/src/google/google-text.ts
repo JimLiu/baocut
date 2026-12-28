@@ -1,8 +1,9 @@
-// Google Gemini text models (architecture §6.4).
+// Google Gemini text models (architecture §6.4), checked 2026-12-27 against
+// https://aistudio.google.com/docs/pricing and https://aistudio.google.com/docs/deprecations.
 // https://ai.google.dev/api/generate-content
 // https://aistudio.google.com/docs/thinking
-// Gemini 4 uses a shared 1,048,576-token window. Direct non-streaming REST caps Carbon and Argon
-// at 32,768 output tokens. Hydrogen and Neon support 65,536 without long decode.
+// Gemini 4 uses a shared 1,048,576-token window. Direct non-streaming REST caps Carbon at
+// 32,768 output tokens. Hydrogen, Neon, and Helium support 65,536 without long decode.
 // https://aistudio.google.com/docs/long-decode?generate-content=true#default-output-limits
 import { ProviderFailure, type TextReply } from '@baocut/models';
 import type { TextEffort, TextFinishReason, TextModelInfo } from '@baocut/protocol';
@@ -46,15 +47,14 @@ function model(
   };
 }
 
+// Left out because Google already routes them elsewhere: Gemini 4 Argon to Carbon, 3.7 Flash to 3.8, 3.5 Flash to 3.6.
 const MODELS: TextModelInfo[] = [
   model('gemini-4-hydrogen', 'Gemini 4 Hydrogen', GEMINI_4_EFFORTS, 'low', { ...NO_SAMPLING, default: true }),
   model('gemini-4-neon', 'Gemini 4 Neon', GEMINI_4_EFFORTS, 'low', NO_SAMPLING),
   model('gemini-4-carbon', 'Gemini 4 Carbon', GEMINI_4_EFFORTS, 'low', { ...NO_SAMPLING, maxOutputTokens: 32_768 }),
-  model('gemini-4-argon', 'Gemini 4 Argon', GEMINI_4_EFFORTS, 'low', { ...NO_SAMPLING, maxOutputTokens: 32_768 }),
+  model('gemini-helium', 'Gemini Helium', ALL, 'minimal', NO_SAMPLING),
   model('gemini-3.8-flash', 'Gemini 3.8 Flash', ['low', 'medium', 'high'], 'low'),
-  model('gemini-3.7-flash', 'Gemini 3.7 Flash', ['low', 'medium', 'high'], 'low'),
   model('gemini-3.6-flash', 'Gemini 3.6 Flash', ALL, 'minimal'),
-  model('gemini-3.5-flash', 'Gemini 3.5 Flash', ALL, 'minimal'),
   model('gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', ALL, 'minimal'),
   model('gemini-3.1-flash-lite', 'Gemini 3.1 Flash-Lite', ALL, 'minimal'),
 ];

@@ -1,0 +1,8 @@
+{
+  "name": "Biên bản họp",
+  "summary": "Chép lời bản ghi cuộc họp rồi tổng hợp quyết định, việc cần làm và vấn đề còn ngỏ.",
+  "starters": [
+    "Viết biên bản cho cuộc họp này:",
+    "Chỉ liệt kê việc cần làm và người phụ trách của cuộc họp này:"
+  ]
+}

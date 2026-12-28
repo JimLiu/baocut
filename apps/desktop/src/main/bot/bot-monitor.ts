@@ -10,6 +10,7 @@ import {
 } from '@baocut/protocol';
 import { B } from './bot-copy.ts';
 import { channelRoute, taskRoute, type BotRoute } from './bot-route.ts';
+import { opensAtLogin } from './login-item.ts';
 import { NotificationPolicy, type NotificationDecision, type PolicyContext } from './notification-policy.ts';
 import type { TrayController } from './tray.ts';
 
@@ -23,7 +24,7 @@ import type { TrayController } from './tray.ts';
  *   弹提示，这件事不再发系统通知（`userPresent`）。
  * - 常驻 = `settings.background` 且 `bot.status().resident`。`bot.status` 在拿到快照、频道变化（去抖）、设置变化与每分钟
  *   轮询时重取；协议里没有单独的状态事件。变化时调 `onResidency`（告诉 Runtime 与窗口生命周期）。
- * - `settings.openAtLogin` 变化时同步系统登录项。
+ * - 开机启动（`opensAtLogin`）变化时同步系统登录项。
  * - 功能开关 `features.bot` 关着时以上都不做：不订 `channels`、不轮询、不挂托盘、不常驻，也不碰登录项。运行中关掉它时撤下
  *   登录项；一上来就关着的不撤，系统里的那一项可能是用户自己加的。
  *
@@ -283,7 +284,9 @@ export class BotMonitor {
     const settings = this.#snapshot?.settings;
     if (!settings) return;
     this.syncTray();
-    if (!previous || previous.openAtLogin !== settings.openAtLogin) this.#syncLoginItem(settings.openAtLogin);
+    const wanted = opensAtLogin(settings);
+    // 刚启动时，从没开过「登录时启动」的不碰系统登录项：里面的 BaoCut 可能是用户自己在系统设置里加的，系统不说是谁登记的。
+    if (previous ? opensAtLogin(previous) !== wanted : settings.openAtLogin) this.#syncLoginItem(wanted);
   }
 
   #syncLoginItem(openAtLogin: boolean): void {

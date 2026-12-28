@@ -110,6 +110,20 @@ describe('BOT-S17..S31', () => {
     expect(summary.firstUnreadItemId).toBeTruthy();
   });
 
+  it('the away summary of a task that stopped to ask shows its question, not the report headline', async () => {
+    await kit.bot.markSeen(kit.main.id, null);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    kit.thread = byTitle('Pick', (ctx) =>
+      ctx.call('thread_report', {
+        stop: 'needs-input',
+        headline: 'Three thumbnails are ready.',
+        question: { text: 'Which thumbnail do you want?', options: [{ label: 'First' }, { label: 'Second' }] },
+      }),
+    );
+    const asked = await kit.startTask('Pick a thumbnail for episode 5');
+    expect(kit.bot.awaySummary(kit.main.id).needsYou).toMatchObject([{ id: asked.id, headline: 'Which thumbnail do you want?' }]);
+  });
+
   it('BOT-S20 something cannot be found: the agent says where it looked and offers close candidates to tap', async () => {
     expect(coordinatorInstructions(kit.main)).toContain('When you cannot find something, say where and how you looked. If the user insists it exists, search again with different words.');
     const out = await kit.coordinatorTurn("Add captions to last week's episode", async (ctx) => {

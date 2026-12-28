@@ -131,6 +131,11 @@ export interface ExportServiceOptions {
    * 下载文件夹，§7.9）。会话的工作目录不是用户挑的地方，成片不留在那里。不给时（单测）照旧写来源目录下的 `exports/`。
    */
   sessionDeliverableDir?: () => string;
+  /**
+   * 发起导出的一方另有规定的去处（docs/design/bots §9.3：bot 的任务导出它作品项目里的视频，写到保存位置）；没有时 null，按视频的
+   * 来源决定。
+   */
+  submitterDeliverableDir?: (submitter: JobSubmitter, ref: VideoRef) => string | null;
   log: Logger;
 }
 
@@ -337,7 +342,7 @@ export class ExportService {
     const frozen = await this.#planText(request.videoId, settings, ranges, video);
     const { plan, suffix } = frozen;
     const extension = settings.format;
-    const { dir, outputs } = await this.#destination(request, plan.videoName, suffix, extension, ranges, plan.parts.length, (i) => {
+    const { dir, outputs } = await this.#destination(request, submitter, plan.videoName, suffix, extension, ranges, plan.parts.length, (i) => {
       const range = plan.parts[i]!.plans[0]!.range;
       return { start: range.startSeconds, end: range.endSeconds };
     });
@@ -454,7 +459,7 @@ export class ExportService {
       if (absolute.storage === 'linked') linked.push(await verifyLinked(absolute));
     }
     const suffix = 'audio';
-    const { dir, outputs } = await this.#destination(request, plan.videoName, suffix, settings.format, ranges, plan.parts.length, (i) => {
+    const { dir, outputs } = await this.#destination(request, submitter, plan.videoName, suffix, settings.format, ranges, plan.parts.length, (i) => {
       const range = plan.parts[i]!.audio.range;
       return { start: range.startSeconds, end: range.endSeconds };
     });
@@ -714,7 +719,7 @@ export class ExportService {
     // 画面里烧着字幕时，默认文件名带上这些字幕的语言（「视频名.zh-Hans.mp4」），与字幕导出的后缀同一个写法。
     const sequence = video.sequences[settings.sequenceId ?? video.rootSequenceId];
     const suffix = burnCaptions && sequence ? burnedCaptionLanguages(sequence, video.documents).join('-') : '';
-    const { dir, outputs } = await this.#destination(request, plan.videoName, suffix, settings.format, ranges, plan.parts.length, (i) => {
+    const { dir, outputs } = await this.#destination(request, submitter, plan.videoName, suffix, settings.format, ranges, plan.parts.length, (i) => {
       const range = plan.parts[i]!.video.range;
       return { start: range.startSeconds, end: range.endSeconds };
     });
@@ -1021,7 +1026,7 @@ export class ExportService {
     const roots = await localRoots(freeze, [sourceRoot(ref)]);
     const plan = await planPortable(freeze, roots, settings.missingAssets ?? 'fail');
     const video = freeze.snapshot;
-    const { dir, outputs } = await this.#destination(request, video.name, '', PACKAGE_EXTENSION, [], 1, () => ({ start: 0, end: 0 }));
+    const { dir, outputs } = await this.#destination(request, submitter, video.name, '', PACKAGE_EXTENSION, [], 1, () => ({ start: 0, end: 0 }));
     await checkSpace(dir, plan.bytes);
     const output = outputs[0]!;
     const snapshot: ExportSnapshot = {
@@ -1152,7 +1157,7 @@ export class ExportService {
         omitted: rendered.omitted.length,
       });
     }
-    const { dir, outputs } = await this.#destination(request, video.name, 'xmeml', 'xml', [], 1, () => ({
+    const { dir, outputs } = await this.#destination(request, submitter, video.name, 'xmeml', 'xml', [], 1, () => ({
       start: 0,
       end: rendered.durationSec,
     }));
@@ -1304,11 +1309,12 @@ export class ExportService {
 
   /**
    * 目标目录与每个输出的文件名；预检目录可写、给定的文件名不存在（除非覆盖）。不给目录时是来源目录下的 `exports/`
-   * （不属于项目的会话里的视频是保存位置，`sessionDeliverableDir`），内部检查用的（`purpose: 'preview'`）是
+   * （不属于项目的会话里的视频、bot 的任务导出它作品项目里的视频是保存位置，`sessionDeliverableDir`、`submitterDeliverableDir`），内部检查用的（`purpose: 'preview'`）是
    * `.baocut-out/exports/`：Space 不扫点开头的目录，检查文件不混进交付物。
    */
   async #destination(
     request: ExportCreateRequest,
+    submitter: JobSubmitter,
     videoName: string,
     suffix: string,
     extension: string,
@@ -1319,7 +1325,7 @@ export class ExportService {
     const destination = request.destination ?? {};
     const ref = this.#videos.ref(request.videoId)!;
     try {
-      const dir = await prepareDirectory(destination.dir ?? this.#defaultDir(request, ref), destination.dir === undefined);
+      const dir = await prepareDirectory(destination.dir ?? this.#defaultDir(request, ref, submitter), destination.dir === undefined);
       const outputs = Array.from({ length: parts }, (_, i) => ({
         range: rangeOf(i),
         fileName:
@@ -1335,8 +1341,10 @@ export class ExportService {
     }
   }
 
-  #defaultDir(request: ExportCreateRequest, ref: VideoRef): string {
+  #defaultDir(request: ExportCreateRequest, ref: VideoRef, submitter: JobSubmitter): string {
     if (request.settings.purpose === 'preview') return path.join(sourceRoot(ref), '.baocut-out', 'exports');
+    const own = this.#options.submitterDeliverableDir?.(submitter, ref);
+    if (own) return own;
     const session = ref.source.projectId === null && ref.source.conversationId !== null;
     if (session && this.#options.sessionDeliverableDir) return this.#options.sessionDeliverableDir();
     return path.join(sourceRoot(ref), 'exports');

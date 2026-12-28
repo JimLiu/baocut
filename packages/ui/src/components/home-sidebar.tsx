@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Conversation, Project } from '@baocut/protocol';
+import { MAIN_CHANNEL_ID, type Conversation, type Project } from '@baocut/protocol';
 import {
   ActionButton,
   AlertDialog,
@@ -38,13 +38,18 @@ import {
   type SessionStatus,
   type SidebarGrouping,
 } from '../model/sidebar.ts';
+import { botProjectIds } from '../model/bots.ts';
 import { useRuntime } from '../runtime/context.tsx';
+import { useChannels } from '../state/channels-store.ts';
 import { useConnection } from '../state/connection-store.ts';
 import { useDirectory } from '../state/directory-store.ts';
 import { useProjectSettings } from '../state/project-settings-store.ts';
-import { HOME, hrefFor, useShell } from '../state/shell-store.ts';
+import { useBotEnabled } from '../state/settings-store.ts';
+import { BOT_ADD, botRoute, definitionRoute, HOME, hrefFor, useShell, type Route } from '../state/shell-store.ts';
 import { conversationItem, ProjectItem, type ConversationRowActions } from './home-sidebar-rows.tsx';
 import { NameDialog } from './name-dialog.tsx';
+import { BotSectionActions, useBotNavItems } from './bot/bot-rows.tsx';
+import { BOTS_COPY } from './bot/bots-copy.ts';
 import { CreateProjectDialog } from './start/project-picker.tsx';
 import { PageSidebar, SidebarTitle, sidebarBody, useSidebarGo, useSidebarRoute } from './page-sidebar.tsx';
 import { useNow } from './use-now.ts';
@@ -62,13 +67,21 @@ type DialogState =
   | { kind: 'remove-project'; project: Project }
   | { kind: 'import'; project: Project | null }
   | null;
-type SectionKey = 'pinned' | 'projects' | 'recent' | `st:${SessionStatus}`;
+type SectionKey = 'pinned' | 'bots' | 'projects' | 'recent' | `st:${SessionStatus}`;
 
 /** 存下来的整理方式不认识时（例如更新的版本写的）按项目分组。 */
 const groupingOf = (value: SidebarGrouping): SidebarGrouping => (value === 'flat' || value === 'status' ? value : 'project');
 
+/** 侧栏上当前位置那一行的链接：打开着视频、任务时仍指向那条会话、那个 bot。 */
+function selectedHref(route: Route): string | undefined {
+  if (route.tab === 'home') return hrefFor({ tab: 'home', conversationId: route.conversationId, projectId: route.projectId });
+  if (route.tab !== 'bot') return undefined;
+  if (route.view === 'add') return hrefFor(BOT_ADD);
+  return hrefFor(route.definitionId ? definitionRoute(route.definitionId) : botRoute(route.channelId ?? MAIN_CHANNEL_ID));
+}
+
 /**
- * Home 的页面侧栏（产品设计 §3.1，用户修订）：区域标题、新建会话；置顶、项目、最近三段，段头可折叠。
+ * Home 的页面侧栏（产品设计 §3.1，用户修订）：区域标题、新建会话；置顶、Bots、项目、最近几段，段头可折叠。
  * 搜索与通知按用户反馈暂时移除。项目段头的「⋯」整理侧栏（按项目分组 / 在一个列表中 / 按状态分组）与会话排序，
  * 「+」新建项目或打开已有目录。按状态分组时，要你处理的会话按急迫度各成一段排在置顶下面，其余的在「其他会话」。
  */
@@ -84,17 +97,25 @@ export function HomeSidebar() {
   const projectsDir = useConnection((s) => (s.state.status === 'connected' ? s.state.runtime.projectsDir : null));
   const projects = useDirectory((s) => s.projects);
   const conversations = useDirectory((s) => s.conversations);
+  const channels = useChannels((s) => s.channels);
+  const botsReady = useChannels((s) => s.ready);
+  const botsOn = useBotEnabled();
   const ready = useDirectory((s) => s.ready);
   const [dialog, setDialog] = useState<DialogState>(null);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<SectionKey>>(new Set());
+  const collapsedSections = useShell((s) => s.collapsedSections);
+  const collapsed = useMemo<ReadonlySet<string>>(() => new Set(collapsedSections), [collapsedSections]);
+  const setCollapsed = (change: (old: string[]) => string[]) => useShell.getState().setCollapsedSections(change(useShell.getState().collapsedSections));
   const now = useNow(60_000);
   // 导入本机的 Claude Code / Codex 会话（产品设计 §3.1）：Runtime 不对浏览器开放，浏览器里不出入口。
   const canImport = runtime.host.platform !== 'web';
 
   const tree = useMemo(() => buildSidebar(projects, conversations, sort), [projects, conversations, sort]);
-  // 打开着视频时侧栏仍指向那条会话：选中位置不带视频参数。
-  const selectedRoute =
-    route.tab === 'home' ? hrefFor({ tab: 'home', conversationId: route.conversationId, projectId: route.projectId }) : undefined;
+  // bot 自己建的作品项目不再列一遍，从 bot 的菜单打开（docs/design/bots §9.2）；里面有用户自己开的会话时照常列，不然会话没有入口。
+  const projectRows = useMemo(() => {
+    const own = botsOn ? botProjectIds(channels) : null;
+    return own?.size ? tree.projects.filter((row) => row.conversations.length > 0 || !own.has(row.project.id)) : tree.projects;
+  }, [tree, channels, botsOn]);
+  const botItems = useBotNavItems(go);
 
   // 当前会话所在的项目展开着，新会话在侧栏里才看得见。
   const currentProject =
@@ -105,16 +126,10 @@ export function HomeSidebar() {
   }, [currentProject, setExpanded]);
   const expandedKeys = new Set(expanded);
 
-  const toggleSection = (key: SectionKey) =>
-    setCollapsed((old) => {
-      const next = new Set(old);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const toggleSection = (key: SectionKey) => setCollapsed((old) => (old.includes(key) ? old.filter((k) => k !== key) : [...old, key]));
 
   const added = (project: Project) => {
-    setCollapsed((old) => new Set([...old].filter((key) => key !== 'projects')));
+    setCollapsed((old) => old.filter((key) => key !== 'projects'));
     setExpanded([...new Set([...expanded, `proj:${project.id}`])]);
     go({ tab: 'home', conversationId: null, projectId: project.id });
   };
@@ -198,7 +213,7 @@ export function HomeSidebar() {
   );
 
   const byProject = grouping === 'project';
-  const listEmpty = byProject ? !tree.projects.length : !tree.flat.length;
+  const listEmpty = byProject ? !projectRows.length : !tree.flat.length;
   const listLabel = byProject
     ? S.sidebar.projects
     : grouping === 'status' && tree.byStatus.groups.length
@@ -209,7 +224,7 @@ export function HomeSidebar() {
       ? tree.flat.map((conversation) => conversationRow(conversation, `flat:${conversation.id}`))
       : grouping === 'status'
         ? tree.byStatus.rest.map((conversation) => conversationRow(conversation, `st:${conversation.id}`))
-        : tree.projects.map((row) => projectItem(row, `proj:${row.project.id}`));
+        : projectRows.map((row) => projectItem(row, `proj:${row.project.id}`));
 
   return (
     <PageSidebar label={S.sidebar.sessions}>
@@ -229,7 +244,7 @@ export function HomeSidebar() {
         <SideNav
           styles={nav}
           aria-label={S.sidebar.projectsAndSessions}
-          selectedRoute={selectedRoute}
+          selectedRoute={selectedHref(route)}
           expandedKeys={expandedKeys}
           onExpandedChange={(keys) => setExpanded([...keys].map(String))}>
           {tree.pinned.length ? (
@@ -262,6 +277,16 @@ export function HomeSidebar() {
                 );
               })
             : null}
+          {botsOn && botsReady ? (
+            <SideNavSection id="bots">
+              <SideNavHeader>
+                <SectionHead label={BOTS_COPY.nav.title} collapsed={collapsed.has('bots')} onToggle={() => toggleSection('bots')}>
+                  <BotSectionActions go={go} />
+                </SectionHead>
+              </SideNavHeader>
+              {collapsed.has('bots') ? [] : botItems}
+            </SideNavSection>
+          ) : null}
           <SideNavSection id="projects">
             <SideNavHeader>
               <SectionHead label={listLabel} collapsed={collapsed.has('projects')} onToggle={() => toggleSection('projects')}>

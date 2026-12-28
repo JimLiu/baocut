@@ -1,14 +1,18 @@
-import type { Id } from '@baocut/protocol';
-import { ActionButton, Text } from '@react-spectrum/s2';
+import type { Id, WorkItem } from '@baocut/protocol';
+import { ActionButton, Text, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
 import Comment from '@react-spectrum/s2/icons/Comment';
 import OpenIn from '@react-spectrum/s2/icons/OpenIn';
 import StopProcessing from '@react-spectrum/s2/icons/StopProcessing';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { opensAsTab, outputKey } from '../../../model/bot.ts';
 import { useShell } from '../../../state/shell-store.ts';
-import { useWorkItem } from '../../../state/work-items-store.ts';
+import { useWorkItem, useWorkItemsLoaded } from '../../../state/work-items-store.ts';
 import { nextLine, useBotCall } from '../bot-actions.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
+import { BotOutputLink } from '../bot-output-link.tsx';
+import { BOTS_COPY as B } from '../bots-copy.ts';
 import { StatusIcon, StatusLabel } from '../status-badge.tsx';
+import { TaskFix, TaskModelNote, TaskRecording, TaskSteps } from '../task-parts.tsx';
 import { workItemStatus } from '../work-item-status.ts';
 
 /** Bot 的消息流里智能体消息不画头像（需求 §11.4），卡片与气泡左边对齐。 */
@@ -26,7 +30,8 @@ export const card = style({
   minWidth: 0,
 });
 const body = style({ display: 'flex', flexDirection: 'column', gap: 2, flexGrow: 1, minWidth: 0 });
-const titleRow = style({ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 });
+const head = style({ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 });
+const titleRow = style({ display: 'flex', alignItems: 'center', gap: 8, flexGrow: 1, minWidth: 0 });
 const title = style({
   font: 'ui',
   fontWeight: 'medium',
@@ -37,65 +42,108 @@ const title = style({
   minWidth: 0,
   textDecoration: { default: 'none', isStruck: 'line-through' },
 });
-const next = style({ font: 'ui-sm', color: 'gray-700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+const next = style({
+  font: 'ui-sm',
+  color: { default: 'gray-700', isStopped: 'orange-900' },
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: { default: 'nowrap', isStopped: 'normal' },
+});
+const extra = style({ display: { default: 'flex', ':empty': 'none' }, flexDirection: 'column', gap: 8, marginTop: 8, minWidth: 0 });
+const outputs = style({ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 420 });
+/** 卡片窄时只留图标，名字在 aria-label 与悬停提示里。 */
+const cardBox = style({ containerType: 'inline-size' });
+const label = style({ display: { default: 'none', '@container (min-width: 480px)': 'inline' } });
 const actions = style({ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 });
 const muted = style({ font: 'ui-sm', color: 'gray-600' });
 
+/** 卡片里显示的做完的步骤：更早的收成一行，全部的在任务详情里。 */
+const CARD_STEPS_DONE = 4;
+
 /**
- * 线程卡（BOT-CV-03、需求 §11.4）：频道对话里一条任务的占位，标题、状态与「下一步」从任务镜像实时读。
- * 「打开」在右侧打开任务详情；进行中的智能体任务可以「停止」。读屏读出「任务名，状态，下一步」（需求 §11.10）。
+ * 任务卡（§11.3）：对话里一件任务的占位，标题、状态与下面的内容实时读任务。没做完显示步骤，停下时写原因并给能点的按钮，
+ * 等用户录屏时画录制卡；「打开」在右栏打开任务详情，「回复」把下一句话带给这件任务。读屏读出「任务名，状态，下一步」。
  */
 export function WorkItemRefCard({ workItemId, channelId, onReply = null }: { workItemId: Id; channelId: Id | null; onReply?: (() => void) | null }) {
   const item = useWorkItem(workItemId);
+  const loaded = useWorkItemsLoaded(channelId);
   const go = useShell((s) => s.go);
   const call = useBotCall();
-  const open = () => go({ tab: 'bot', channelId: item?.channelId ?? channelId, workItemId, view: 'channel' });
+  const open = (output?: string) =>
+    go({ tab: 'bot', channelId: item?.channelId ?? channelId, workItemId, view: 'channel', ...(output === undefined ? {} : { output }) });
   if (!item) {
+    const missing = loaded ? B.task.gone : C.card.missing;
     return (
-      <div className={card} role="group" aria-label={C.card.missing}>
+      <div className={card} role="group" aria-label={missing}>
         <div className={body}>
-          <span className={muted}>{C.card.missing}</span>
-        </div>
-        <div className={actions}>
-          <ActionButton isQuiet size="S" onPress={open}>
-            <OpenIn />
-            <Text>{C.card.open}</Text>
-          </ActionButton>
+          <span className={muted}>{missing}</span>
         </div>
       </div>
     );
   }
   const status = workItemStatus(item);
   const line = nextLine(item);
-  const stoppable = item.owner === 'agent' && item.status === 'active' && item.active?.state !== 'blocked';
+  const active = item.status === 'active' && item.owner === 'agent';
+  const stopped = active && item.active?.state === 'blocked';
+  // 「停止」只在它正做着时给：待你审阅、等你回答时没有在跑的可停。
+  const working = active && item.active?.state === 'working';
+  const steps = active && item.finishedSteps.length + item.steps.length > 1;
+  // 有步骤时正在做的那一步已经看得见，不再写一遍。
+  const note = !steps || stopped || item.question ? line : null;
   return (
-    <div className={card} role="group" aria-label={C.card.label(item.title, status.label, line)} data-work-item={item.id}>
-      <StatusIcon statusKey={status.key} />
-      <div className={body}>
-        <div className={titleRow}>
-          <span className={title({ isStruck: status.strike })}>{item.title}</span>
-          <StatusLabel statusKey={status.key} />
+    <div className={cardBox}>
+      <div className={card} role="group" aria-label={C.card.label(item.title, status.label, line)} data-work-item={item.id}>
+        <StatusIcon statusKey={status.key} />
+        <div className={body}>
+          <div className={head}>
+            <div className={titleRow}>
+              <span className={title({ isStruck: status.strike })} title={item.title}>
+                {item.title}
+              </span>
+              <StatusLabel statusKey={status.key} />
+            </div>
+            <div className={actions}>
+              {working ? <CardAction icon={StopProcessing} name={C.card.stop} onPress={() => void call('workItems.stop', { id: item.id })} /> : null}
+              {onReply ? <CardAction icon={Comment} name={C.card.reply} onPress={onReply} /> : null}
+              <CardAction icon={OpenIn} name={C.card.open} onPress={() => open()} />
+            </div>
+          </div>
+          {note ? <span className={next({ isStopped: stopped })}>{note}</span> : null}
+          <CardExtras item={item} steps={steps} onOpenOutput={open} />
         </div>
-        {line ? <span className={next}>{line}</span> : null}
       </div>
-      <div className={actions}>
-        {stoppable ? (
-          <ActionButton isQuiet size="S" onPress={() => void call('workItems.stop', { id: item.id })}>
-            <StopProcessing />
-            <Text>{C.card.stop}</Text>
-          </ActionButton>
-        ) : null}
-        {onReply ? (
-          <ActionButton isQuiet size="S" onPress={onReply}>
-            <Comment />
-            <Text>{C.card.reply}</Text>
-          </ActionButton>
-        ) : null}
-        <ActionButton isQuiet size="S" onPress={open}>
-          <OpenIn />
-          <Text>{C.card.open}</Text>
-        </ActionButton>
-      </div>
+    </div>
+  );
+}
+
+function CardAction({ icon: Icon, name, onPress }: { icon: typeof OpenIn; name: string; onPress: () => void }) {
+  return (
+    <TooltipTrigger>
+      <ActionButton isQuiet size="S" aria-label={name} onPress={onPress}>
+        <Icon />
+        <Text>
+          <span className={label}>{name}</span>
+        </Text>
+      </ActionButton>
+      <Tooltip>{name}</Tooltip>
+    </TooltipTrigger>
+  );
+}
+
+function CardExtras({ item, steps, onOpenOutput }: { item: WorkItem; steps: boolean; onOpenOutput: (output: string) => void }) {
+  return (
+    <div className={extra}>
+      {steps ? <TaskSteps item={item} last={CARD_STEPS_DONE} /> : null}
+      <TaskRecording item={item} />
+      {item.outputs.length ? (
+        <div className={outputs}>
+          {item.outputs.map((ref, index) => (
+            <BotOutputLink key={`${outputKey(ref)}:${index}`} card output={ref} onOpen={opensAsTab(ref) ? () => onOpenOutput(outputKey(ref)) : undefined} />
+          ))}
+        </div>
+      ) : null}
+      <TaskModelNote item={item} />
+      <TaskFix item={item} />
     </div>
   );
 }

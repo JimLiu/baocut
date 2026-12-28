@@ -25,7 +25,7 @@ import { ConnectionBanner } from './connection-banner.tsx';
 import { HelpCenter } from './help/help-center.tsx';
 import { HomePage } from './home-page.tsx';
 import { BotNotificationHost } from './bot/bot-notification-host.tsx';
-import { BotDialogs } from './bot/channel-dialogs.tsx';
+import { BotDialogs } from './bot/bot-dialogs.tsx';
 import { BotPage } from './bot/bot-page.tsx';
 import { Rail } from './rail.tsx';
 import { ServicesPage } from './services-page.tsx';
@@ -185,8 +185,7 @@ export function AppShell({ platform }: { platform: string }) {
             ) : route.tab === 'models' ? (
               <SettingsPage model={route} platform={platform} />
             ) : route.tab === 'bot' ? (
-              // 开关关着时不挂：Bot 页一挂上就会建主频道。
-              botEnabled ? <BotPage channelId={route.channelId} workItemId={route.workItemId} view={route.view} output={route.output ?? null} /> : null
+              botEnabled ? <BotPage channelId={route.channelId} definitionId={route.definitionId ?? null} workItemId={route.workItemId} view={route.view} output={route.output ?? null} /> : null
             ) : (
               <ToolsPage tool={route.tool} />
             )}
@@ -199,9 +198,9 @@ export function AppShell({ platform }: { platform: string }) {
         <AppUpdateHost />
         {/* 提醒：会话等你、任务做完或失败时按你在不在跟前提示或发系统通知，徽标是在等你的会话条数（产品设计 §3.1）。 */}
         <AttentionHost />
-        {/* Bot 的提醒：在跟前时弹一条提示，静音频道与正在看的频道不弹。 */}
+        {/* Bot 的提醒：在跟前时弹一条提示，静音的与正在看的 bot 不弹。 */}
         {botEnabled ? <BotNotificationHost /> : null}
-        {/* Bot 的频道菜单、侧栏「＋」与分组行开的对话框：侧栏浮出时开的也不跟着侧栏卸下。 */}
+        {/* bot 的菜单、侧栏「＋」与设置入口开的对话框：侧栏浮出时开的也不跟着侧栏卸下。 */}
         {botEnabled ? <BotDialogs /> : null}
         {/* 启动时的旧版项目导入询问：Runtime 发现还没导入的旧版项目、又没有记下决定时问一次（Web 不问）。 */}
         <LegacyImportHost />

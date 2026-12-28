@@ -263,7 +263,7 @@ function recordingCheck({ runtime }: DoctorInputs): DoctorCheck {
 }
 
 /** 少了就做不了事的组件：缺了或起不来算 fail；其余（本地语音、Electron 宿主、凭据助手等）算 warn。 */
-const CORE_COMPONENTS = new Set(['engine-host', 'export-worker', 'model-worker', 'speech-worker', 'web', 'editor.wasm', 'templates', 'skills', 'agentSkills']);
+const CORE_COMPONENTS = new Set(['engine-host', 'export-worker', 'model-worker', 'speech-worker', 'web', 'editor.wasm', 'templates', 'bots', 'skills', 'agentSkills']);
 
 /** 自检的一条问题（`<组件>: <说明>`）由哪条命令补上。 */
 export function selfCheckRemedy(problem: string): string {

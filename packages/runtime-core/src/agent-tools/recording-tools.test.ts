@@ -30,7 +30,13 @@ function summary(patch: Partial<RecordingSummary> = {}): RecordingSummary {
   };
 }
 
-function setup(run: { attended: boolean; role: 'chat' | 'channel' | 'thread' } | null = { attended: true, role: 'chat' }) {
+interface Run {
+  attended: boolean;
+  userCited: boolean;
+  role: 'chat' | 'channel' | 'thread';
+}
+
+function setup(run: Run | null = { attended: true, userCited: false, role: 'chat' }) {
   const requests: RecordingRequest[] = [];
   const confirms: string[] = [];
   const calls: string[] = [];
@@ -84,12 +90,40 @@ describe('屏幕录制的工具（屏幕录制设计 §12、§13）', () => {
     expect(confirms).toEqual([]);
   });
 
-  it('没人在场的回合、Bot 的频道与线程、没有回合：RECORDING_UNATTENDED，不开录制', async () => {
-    for (const run of [{ attended: false, role: 'chat' as const }, { attended: true, role: 'channel' as const }, { attended: true, role: 'thread' as const }, null]) {
+  it('没人在场的回合、bot 与用户的对话、没有回合：RECORDING_UNATTENDED，不开录制（BOTS-26）', async () => {
+    const refused: (Run | null)[] = [
+      { attended: false, userCited: false, role: 'chat' },
+      // 普通会话里带着引用的无人回合也不算在场。
+      { attended: false, userCited: true, role: 'chat' },
+      // 协调者：用户就在对话里也不录，录屏是一件任务。
+      { attended: true, userCited: true, role: 'channel' },
+      // 定时任务、刷新、Job 叫醒的任务回合。
+      { attended: false, userCited: false, role: 'thread' },
+      null,
+    ];
+    for (const run of refused) {
       const { tools, requests } = setup(run);
       await expect(tools.dispatch('record', {}, agent)).rejects.toMatchObject({ code: 'RECORDING_UNATTENDED' });
       expect(requests).toEqual([]);
     }
+    const coordinator = await setup({ attended: true, userCited: true, role: 'channel' }).tools.dispatch('record', {}, agent).catch((e: unknown) => e);
+    expect(String((coordinator as ToolError).extra?.next)).toContain('work_items_create');
+  });
+
+  it('bot 的任务里，用户在任务里说的、或带着用户原话转来的可以录；重新填一遍作废旧的，提示停在「等你处理」（BOTS-25）', async () => {
+    for (const run of [
+      { attended: true, userCited: false, role: 'thread' as const },
+      { attended: false, userCited: true, role: 'thread' as const },
+    ]) {
+      const { tools, requests } = setup(run);
+      const result = (await tools.dispatch('record', {}, agent)) as Record<string, unknown>;
+      expect(requests[0]).toMatchObject({ requestedBy: { conversationId: 'conv_1' }, replaceWaiting: true });
+      expect(String(result.next)).toContain('needs-input');
+    }
+    // 普通会话里不作废：还在等开始的那次照旧报 RECORDING_BUSY。
+    const { tools, requests } = setup();
+    await tools.dispatch('record', {}, agent);
+    expect(requests[0]!.replaceWaiting).toBeFalsy();
   });
 
   it('终端里的 record 直接开始：没有 requestedBy，名字与落点进 target，给了 video 录进那个视频', async () => {
@@ -122,7 +156,7 @@ describe('屏幕录制的工具（屏幕录制设计 §12、§13）', () => {
           },
         }) as unknown as RecordingService,
       scope: { authorize: (principal: ToolPrincipal) => ({ principal, submitter: { kind: 'connection', id: 'c' } }), createRoot: async () => ({ root: '/', scope: { projectId: 'p' } }) } as unknown as ToolScope,
-      run: () => ({ attended: true, role: 'chat' }),
+      run: () => ({ attended: true, userCited: false, role: 'chat' }),
     });
     const error = await busy.dispatch('record', {}, local).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ToolError);

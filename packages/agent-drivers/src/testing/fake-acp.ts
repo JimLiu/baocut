@@ -69,8 +69,8 @@ export interface FakeAcpScenario {
   loadSession: boolean;
   /** `sessionCapabilities.resume`。 */
   resume: boolean;
-  /** `session/load` 回错误。 */
-  loadFails: boolean;
+  /** `session/load` 回错误：`gone` 会话不在了（-32002，同 agy、copilot），`gone-text` 只在原文里说（同 Cursor），`busy` 会话还在、这次读不出来。 */
+  loadFails: false | 'gone' | 'gone-text' | 'busy';
   /** `mcpCapabilities.http`；`undeclared`：不给 `mcpCapabilities`（agy 1.5.x 那样）。 */
   mcpHttp: boolean | 'undeclared';
   /** `initialize` 的 `agentCapabilities._meta` 声明能往系统提示追加（`antigravity.systemPrompt.append`）。 */

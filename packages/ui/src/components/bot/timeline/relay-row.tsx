@@ -10,6 +10,7 @@ import { useWorkItem } from '../../../state/work-items-store.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
 import { StatusIcon } from '../status-badge.tsx';
 import { workItemStatus } from '../work-item-status.ts';
+import { ReportOutputs } from './report-outputs.tsx';
 
 type Relay = Extract<TimelineItem, { kind: 'relay' }>;
 
@@ -79,7 +80,7 @@ function firstLine(value: string): string {
 /**
  * 报告、简报、转交、刷新、定时与提醒这类 Runtime 搬进会话的条目（技术方案 §4.3，需求 §11.4「运行记录行」）：
  * 挂在任务上时，上面一行是任务头：一根弯线、任务的状态图标与标题，点标题打开任务；任务还没载入时退回行尾的「打开任务」。
- * 下面默认收成一行灰字，点开看全文与原文引用。不是用户打的字，不画成用户消息。
+ * 下面默认收成一行灰字，点开看全文与原文引用。任务的报告下面直接放它交出的产物卡。不是用户打的字，不画成用户消息。
  */
 export function RelayRow({ item, channelId }: { item: Relay; channelId: string | null }) {
   const [open, setOpen] = useState(false);
@@ -132,6 +133,7 @@ export function RelayRow({ item, channelId }: { item: Relay; channelId: string |
           ) : null}
         </div>
       ) : null}
+      {task && item.direction === 'report' && item.reportId ? <ReportOutputs item={task} reportId={item.reportId} /> : null}
     </div>
   );
 }

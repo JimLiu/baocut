@@ -10,6 +10,7 @@ import {
   type AgentQuestionAnswers,
   type ApprovalDecision,
   type AttachmentRef,
+  type BotAgents,
   type Conversation,
   type ConversationSearch,
   type DriverId,
@@ -343,6 +344,8 @@ export class RuntimeSession {
    * `skills`：输入框「+ › 使用 Skill」点选的 skill（产品设计 §6.9），按挂上的顺序；Runtime 把每个的 `SKILL.md` 正文附给智能体，
    * 消息上另带标记。空的不传。
    * `videoAnnotations`：编辑器预览画面上加进对话的视频标注（产品设计 §3.2.3「视频标注」），Runtime 按视频拼成给智能体的段落。空的不传。
+   * `newBotAgents`：在「添加 bot」页给新 bot 选的智能体，建出来就用它们。
+   * `localPaths`：随消息选的本机文件与文件夹。只有 Bot 的会话用得上：任务据此拿到全部文件，不靠正文。
    */
   async send(
     conversationId: Id,
@@ -352,7 +355,7 @@ export class RuntimeSession {
     template?: TemplateSendRef,
     skills?: readonly SkillSendRef[],
     videoAnnotations?: readonly VideoAnnotation[],
-    options: { skipProjectBrand?: boolean; replyToItemId?: Id; commandId?: Id } = {},
+    options: { skipProjectBrand?: boolean; replyToItemId?: Id; commandId?: Id; localPaths?: readonly string[]; newBotAgents?: BotAgents } = {},
   ): Promise<Id> {
     const { taskId } = await this.client.request('conversations.send', {
       conversationId,
@@ -365,6 +368,8 @@ export class RuntimeSession {
       ...(videoAnnotations?.length ? { videoAnnotations: [...videoAnnotations] } : {}),
       ...(options.skipProjectBrand ? { skipProjectBrand: true } : {}),
       ...(options.replyToItemId ? { replyToItemId: options.replyToItemId } : {}),
+      ...(options.localPaths?.length ? { localPaths: [...options.localPaths] } : {}),
+      ...(options.newBotAgents ? { newBotAgents: options.newBotAgents } : {}),
     });
     return taskId;
   }
@@ -379,6 +384,7 @@ export class RuntimeSession {
     attachments?: Id[],
     videoAnnotations?: readonly VideoAnnotation[],
     commandId: Id = newId('cmd'),
+    localPaths?: readonly string[],
   ): Promise<'steered' | 'unsupported' | 'no-active-turn'> {
     const { status } = await this.client.request('conversations.steer', {
       conversationId,
@@ -386,6 +392,7 @@ export class RuntimeSession {
       commandId,
       ...(attachments?.length ? { attachments } : {}),
       ...(videoAnnotations?.length ? { videoAnnotations: [...videoAnnotations] } : {}),
+      ...(localPaths?.length ? { localPaths: [...localPaths] } : {}),
     });
     return status;
   }

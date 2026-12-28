@@ -39,7 +39,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 import { refField, textOf, type DriverText } from '../driver-text.ts';
 import type { AcpInstall } from './acp-binary.ts';
-import { AcpProcess, AcpTimeoutError, acpErrorMessage, isAuthRequired, withTimeout } from './acp-connection.ts';
+import { AcpProcess, acpErrorMessage, isAuthRequired, isMethodNotFound, isSessionGone, withTimeout } from './acp-connection.ts';
 import { parseFormElicitation, type FormElicitation } from './acp-elicitation.ts';
 import {
   acpMcpServers,
@@ -243,6 +243,7 @@ export class AcpSession implements AgentSession {
 
     const resumeId = readSessionId(options.resume, this.#preset);
     if (resumeId) {
+      const canResume = Boolean(caps?.loadSession || caps?.sessionCapabilities?.resume);
       try {
         if (caps?.loadSession) {
           this.#replaying = true;
@@ -261,9 +262,12 @@ export class AcpSession implements AgentSession {
         }
         throw new Error(String(DriversAcp.resumeUnsupported({ name: this.#preset.name })));
       } catch (error) {
-        // 没有应答不等于恢复不了：这次按失败结束，恢复句柄留着，下一次再试，不另开一个把它盖掉。
-        if (isAuthRequired(error) || error instanceof AcpTimeoutError) throw error;
-        // 原生会话恢复不了时如实告知，不假装上下文还在（架构设计 §2.5）。
+        if (isAuthRequired(error)) throw error;
+        // 只有原生会话确实不在了、或者这个智能体没有恢复这回事，才另开一个并如实告知；别的失败（没应答、进程没了、读会话出错）
+        // 按失败结束，恢复句柄留着，下一次再试，不另开一个把它盖掉（架构设计 §2.5）。
+        if (canResume && !isSessionGone(error) && !isMethodNotFound(error)) {
+          throw agentError('driver-failed', DriversCommon.resumeInterrupted({ name: this.#preset.name, error: acpErrorMessage(error) }), null);
+        }
         this.#log.warn('ACP session resume failed; starting a new one', { error: acpErrorMessage(error) });
         this.#warn(DriversCommon.resumeFailed({ name: this.#preset.name, error: acpErrorMessage(error) }));
       }

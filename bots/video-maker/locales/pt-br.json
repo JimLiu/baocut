@@ -1,0 +1,8 @@
+{
+  "name": "Criador de vídeos",
+  "summary": "Dê um tema ou um artigo e receba um vídeo com narração e imagens.",
+  "starters": [
+    "Explique isto em 2 minutos:",
+    "Transforme este artigo em um vídeo:"
+  ]
+}

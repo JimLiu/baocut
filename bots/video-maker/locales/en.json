@@ -1,0 +1,8 @@
+{
+  "name": "Video maker",
+  "summary": "Give it a topic or an article and get a video with narration and visuals.",
+  "starters": [
+    "Explain this in 2 minutes:",
+    "Turn this article into a video:"
+  ]
+}

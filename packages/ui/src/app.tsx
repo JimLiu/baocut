@@ -24,9 +24,11 @@ const rootStyle = style({ height: 'screen', overflow: 'hidden' });
  * `review` 是 Web 的审片页（`/review/<videoId>`，架构设计 §12.8）：会话只订阅设置，界面只有这一部视频的编辑器。
  */
 export function App({ host, initialHref, review }: { host: HostBridge; initialHref?: string; review?: { videoId: string } }) {
-  // 只在第一次渲染时去一次；路由不持久化，之后的去向由界面自己决定。
+  // 只在第一次渲染时去一次；路由不持久化（只记上次是不是停在 bot 页面，回到那里），之后的去向由界面自己决定。
   useState(() => {
-    if (initialHref) useShell.getState().navigate(initialHref);
+    const { resumeBot, navigate } = useShell.getState();
+    const href = initialHref ?? resumeBot;
+    if (href) navigate(href);
   });
   const [session, setSession] = useState<RuntimeSession | null>(null);
   const navigate = useShell((s) => s.navigate);

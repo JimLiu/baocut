@@ -11,10 +11,10 @@
      `agent` 的 art 是右侧正在查看的 Open Artifact 作品（作品链接 open-artifact://artifact/<id> 里的 id，docs/design/artifacts §5）。
      `agent` 的 sub 是右侧正在查看的子智能体（交出它的那一步工具调用的 id，issue 149）。
      `agent` 没有 id、带 dir = 在这个项目（目录）里起一条还没说话的新会话（App，2026-10-01）
-     `bot` 的 id 是频道（没有就是主频道），task / out 是右栏当前的页签：只有 task 是那个任务，再带 out 是它的产物（任务 outputs 的下标）；
-     view 是 'memory'（频道记忆页）；旧链接的 'task' 打开后右栏占满（两栏）、去掉 view；
-     旧链接的 'inbox'（「等你处理」，已移除）落到同一频道，没带频道就是主频道
-     （docs/design/bot-mode/bot-mode-requirements.md §11.1）
+     `bot`（地址是 #/bots，docs/design/bots/bots-design.md §4.2）的 id 是 bot（没有就是默认 bot）；def 是还没用过的内置 bot 的定义 id
+     （#/bots/new/<def>，用过后换成 id）；task / out 是右栏当前的页签：只有 task 是那个任务，再带 out 是它的产物（任务 outputs 的下标）；
+     view 是 'memory'（记忆页）或 'add'（「添加 bot」页，地址是 #/bots/new）；旧链接的 'task' 打开后右栏占满（两栏）、去掉 view；旧地址 #/bot/… 照收，写出来都是 #/bots/…；
+     旧链接的 'inbox'（「等你处理」，已移除）落到同一个 bot，没带 id 就是默认 bot
      `tools` 的 id 是工具（'tts' / 'compress' / 'merge'），没有 id 是目录；`services` 的 id 是 'mcp' / 'remote' / 'web'；
      `remote` 与 {r:'tools', id:'remote'} 是旧链接，落到 {r:'services', id:'remote'}（BC_SERVICES.resolve）
      （`skill` 指向 `settings/skills`（2026-09-17 前叫 `integrations`），`sessions` 退役）
@@ -29,7 +29,7 @@
     && (a.from || null) === (b.from || null) && (a.via || null) === (b.via || null)
     && (a.file || null) === (b.file || null) && (a.web || null) === (b.web || null) && (a.url || null) === (b.url || null)
     && (a.art || null) === (b.art || null) && (a.sub || null) === (b.sub || null)
-    && (a.view || null) === (b.view || null) && (a.task || null) === (b.task || null)
+    && (a.view || null) === (b.view || null) && (a.task || null) === (b.task || null) && (a.def || null) === (b.def || null)
     && (a.out || null) === (b.out || null) && (a.group || null) === (b.group || null)
     && (a.movie || null) === (b.movie || null) && (a.dir || null) === (b.dir || null) && (a.t ?? null) === (b.t ?? null);
 
@@ -74,7 +74,7 @@
   const current = (nav) => nav.stack[nav.pos];
 
   // Hash URLs work on a plain static server, including direct links and refresh.
-  const names = {projects: 'space', editor: 'movie', task: 'task'};
+  const names = {projects: 'space', editor: 'movie', task: 'task', bot: 'bots'};
   const routes = new Set(['home', 'agent', 'projects', 'tasks', 'task', 'schedule', 'tools', 'services', 'models', 'settings', 'skills', 'editor', 'archived', 'bot', 'none']);
   // product-design §7.6：模型配置归入设置；旧模型链接保留能力与子页。
   // 2026-10-16：Skills 从设置搬到 rail（Space 下面一格）；旧的 设置 › Skills 与 `skill` 链接落到 Skills 页，
@@ -94,6 +94,8 @@
     const name = names[r.r] || (routes.has(r.r) ? r.r : 'home');
     const q = new URLSearchParams();
     let url = '#/' + name;
+    if (r.r === 'bot' && r.def) return url + '/new/' + encodeURIComponent(r.def);
+    if (r.r === 'bot' && r.view === 'add') return url + '/new';
     if (r.id && r.r !== 'projects') url += '/' + encodeURIComponent(r.id);
     if (r.r === 'projects' && r.id) q.set('dir', r.id);
     for (const key of ['sec', 'tab', 'from', 'via', 'dir', 'movie', 'file', 'web', 'url', 'art', 'sub', 'view', 'task', 'out', 'group']) {
@@ -109,12 +111,14 @@
       const path = at < 0 ? text : text.slice(0, at);
       const q = new URLSearchParams(at < 0 ? '' : text.slice(at + 1));
       const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
-      if (parts.length > 2) return {...HOME};
       const head = parts[0] || 'home';
+      if (head === 'bots' && parts[1] === 'new' && parts[2] && parts.length === 3) return {r: 'bot', def: parts[2]};
+      if (head === 'bots' && parts[1] === 'new' && parts.length === 2) return {r: 'bot', view: 'add'};
+      if (parts.length > 2) return {...HOME};
       if (head === 'remote' || head === 'tools' && parts[1] === 'remote') return {r:'services', id:'remote'};
       if (head === 'skill') return {r:'skills'};
       if (head === 'sessions') return {r:'projects'};
-      const name = head === 'space' ? 'projects' : head === 'movie' ? 'editor' : head;
+      const name = head === 'space' ? 'projects' : head === 'movie' ? 'editor' : head === 'bots' ? 'bot' : head;
       if (!routes.has(name)) return {...HOME};
       const r = {r:name};
       if (parts[1]) r.id = parts[1];

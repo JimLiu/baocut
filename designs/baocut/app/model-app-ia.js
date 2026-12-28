@@ -1,15 +1,13 @@
 /* BaoCut 原型 — App 的信息架构：rail、页面侧栏、链接（2026-10-01，product-design §2）
    window.BC_APP_IA。纯函数，无 React、无 DOM；只在 App 入口加载（Web 没有 rail）。
 
-   rail 按用户参考重排：Home / Bot / Space / Skills / 工具 → 分隔线 → 服务 / 后台任务；设置固定在底部。
+   rail 按用户参考重排：Home / Space / Skills / 工具 → 分隔线 → 服务 / 后台任务；设置固定在底部。
+   Bots 没有自己的一格：列在 Home 侧栏「项目」段上面，路由归 Home（docs/design/bots/bots-design.md §4.2、§11.1）。
    每条路由归到一格（亮哪一格），并决定页面侧栏放哪一张（Home 的会话树 / Space 的分类，或者没有）。
    打开的视频（{r:'editor', via}）保留入口侧栏，编辑器有自己的视频栏；Space 使用浮动快捷聊天；提交后成为 Home 会话，并在右侧显示同一个编辑器。 */
 (function () {
   const TABS = [
     {k: 'home',  label: 'Home',  icon: 'Home',       root: {r: 'home'}},
-    /* Bot 模式（docs/design/bot-mode 需求 §11.1）：排在 Home 之后、Space 之前；名字同 Home、Space 不翻译。
-       2026-11-01：图标从 Chat 换成机器人（icons.jsx 的 agent，S2 没有机器人图标） */
-    {k: 'bot',   label: 'Bot',   icon: 'agent',      root: {r: 'bot'}},
     {k: 'space', label: 'Space', icon: 'Asset', root: {r: 'projects'}},
     /* 2026-10-16：Skills 从设置搬出来，排在 Space 下面——skill 和素材一样是用户自己攒的东西，常用、常改 */
     {k: 'skills', label: 'Skills', icon: 'Lightbulb', root: {r: 'skills'}},
@@ -31,22 +29,20 @@
     const r = route && route.r;
     if (r === 'editor') return route.via === 'space' ? 'space' : 'home';
     if (r === 'projects' || r === 'sessions') return 'space';
-    if (r === 'bot') return 'bot';
     if (r === 'services' || r === 'remote' || (r === 'tools' && route.id === 'remote')) return 'services';
     if (r === 'models') return 'settings';
     if (r === 'tools') return 'tools';
     if (r === 'tasks' || r === 'task' || r === 'schedule') return 'tasks';   // 定时任务的详情页挂在后台任务下
     if (r === 'skills' || r === 'skill' || (r === 'settings' && (route.sec === 'skills' || route.sec === 'integrations'))) return 'skills';
     if (r === 'settings') return 'settings';
-    return 'home';   // home / agent / 未知
+    return 'home';   // home / agent / bot / 未知
   }
 
   /** 每个主入口有自己的侧栏；视频继承入口，设置内置导航。 */
   function sideOf(route) {
     const r = route && route.r;
-    if (r === 'home' || r === 'agent' || r === 'archived') return 'home';   // 已归档会话页挂在 Home 下（§3.1）
+    if (r === 'home' || r === 'agent' || r === 'archived' || r === 'bot') return 'home';   // 已归档会话页挂在 Home 下（§3.1），Bots 也在这张侧栏里
     if (r === 'projects' || r === 'sessions') return 'space';
-    if (r === 'bot') return 'bot';   // 频道侧栏（需求 §11.2）
     if (r === 'editor') return tabOf(route);
     if (r === 'settings' || r === 'models' || r === 'skill' || r === 'skills') return null;   // Skills 页单栏，没有页面侧栏
     const tab = tabOf(route);
@@ -128,13 +124,21 @@
     return null;
   }
 
+  /** 这部视频是不是从 bot 页打开的：往回跳过同一条会话开着视频的记录（换页签也会留记录），紧前那条是 bot 就是它。 */
+  function botBefore(route, nav) {
+    const stack = (nav && nav.stack) || [];
+    let i = nav && typeof nav.pos === 'number' ? nav.pos : stack.length - 1;
+    while (i >= 0 && stack[i] && stack[i].r === 'agent' && stack[i].id === route.id && stack[i].movie) i--;
+    return i >= 0 && stack[i] && stack[i].r === 'bot' ? stack[i] : null;
+  }
+
   /**
    * 「关闭视频」回哪儿（§3.3：功能区可以关闭，回到只有会话的状态）：
-   * 从 Home 打开的 → 左侧那条会话独占主区（没有会话就回 Home 起始页）；
+   * 从 Home 打开的 → 左侧那条会话独占主区（没有会话就回 Home 起始页）；从 bot 页打开的 → 回那个 bot；
    * 从 Space 打开的 → 回到 Space 上次停留的列表。
    */
   function closeMovieTarget(route, dock, nav) {
-    if (route && route.r === 'agent') return {r: 'agent', id: route.id};
+    if (route && route.r === 'agent') return botBefore(route, nav) || {r: 'agent', id: route.id};
     if (route && route.via === 'space') return lastOf(nav, 'space') || {r: 'projects'};
     if (dock && dock.sid) return {r: 'agent', id: dock.sid};
     return {r: 'home'};

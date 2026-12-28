@@ -292,6 +292,8 @@ export function applyChannelsEvent(state: ChannelsSnapshot, event: ChannelsEvent
     }
     case 'channel-group.removed':
       return { ...state, groups: (state.groups ?? []).filter((group) => group.id !== event.id) };
+    case 'bot.definitions':
+      return { ...state, definitions: event.definitions };
     case 'bot.settings':
       return { ...state, settings: event.settings };
     case 'bot.notification':

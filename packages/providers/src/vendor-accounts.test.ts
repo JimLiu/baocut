@@ -92,17 +92,19 @@ function anthropicReply(request: RecordedRequest, text: string, extra: Record<st
 }
 
 describe('Anthropic 文本（Messages）', () => {
-  it('defaults to Sonnet 5.5 and exposes Haiku 5.5 and both Fable versions with reasoning effort', () => {
+  it('defaults to Sonnet 5.6 and keeps the earlier versions with their own default effort', () => {
     const models = new AnthropicTextAdapter().models(config('x', null));
-    expect(models.find((m) => m.default)?.modelId).toBe('claude-sonnet-5-5');
-    expect(models.find((m) => m.modelId === 'claude-opus-5-5')).toMatchObject({ defaultEffort: 'medium', acceptsTemperature: false });
+    expect(models.find((m) => m.default)?.modelId).toBe('claude-sonnet-5-6');
+    for (const modelId of ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-opus-5-5']) {
+      expect(models.find((m) => m.modelId === modelId)).toMatchObject({ defaultEffort: 'medium', acceptsTemperature: false });
+    }
     expect(models.find((m) => m.modelId === 'claude-haiku-5-5')).toMatchObject({
       efforts: ['low', 'medium', 'high'],
       defaultEffort: 'medium',
       acceptsTemperature: false,
       contextTokens: 1_000_000,
     });
-    for (const modelId of ['claude-fable-5-2', 'claude-fable-5-1']) {
+    for (const modelId of ['claude-sonnet-5-5', 'claude-fable-5-2', 'claude-fable-5-1']) {
       expect(models.find((m) => m.modelId === modelId)).toMatchObject({ defaultEffort: 'high', acceptsTemperature: false });
     }
   });
@@ -147,6 +149,16 @@ describe('Anthropic 文本（Messages）', () => {
     expect((server.requests[0]!.json as Record<string, unknown>).temperature).toBeUndefined();
     stop = 'refusal';
     expect((await call(adapter, config(server.origin, KEY_A), 'claude-haiku-5-5', params())).finishReason).toBe('content-filter');
+  });
+
+  it('schema_enforcement_failed 是 HTTP 200 但内容不可用：按输出不合 schema 失败，不当作正常结束', async () => {
+    server = await startFakeProviderServer((request) => anthropicReply(request, '{"title":', { stop_reason: 'schema_enforcement_failed' }));
+    const format = { type: 'json' as const, schema: SCHEMA, name: 'outline' };
+    const error = await call(new AnthropicTextAdapter(), config(server.origin, KEY_A), 'claude-sonnet-5-6', params({ responseFormat: format })).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(ProviderFailure);
+    expect(error).toMatchObject({ kind: 'protocol', details: { reason: 'schema', problems: ['stop_reason: schema_enforcement_failed'] } });
   });
 
   it('错误分类：认证、余额不足、提示过长、模型不存在、限速；回显的密钥被去掉', async () => {
@@ -201,7 +213,7 @@ describe('Anthropic 文本（Messages）', () => {
 });
 
 describe('OpenAI 兼容服务商（目录）', () => {
-  it.each(['glm-5.3', 'glm-5.3-flash'])('%s maps product effort to the official GLM levels', async (modelId) => {
+  it.each(['glm-5.4', 'glm-5.3', 'glm-5.3-flash'])('%s maps product effort to the official GLM levels', async (modelId) => {
     const vendor = COMPAT_VENDORS.zhipu;
     const adapter = new VendorTextAdapter(vendor);
     const model = adapter.models(config('x', null)).find((m) => m.modelId === modelId)!;
@@ -267,6 +279,54 @@ describe('OpenAI 兼容服务商（目录）', () => {
         .map((m) => m.content)
         .join('\n'),
     ).toContain(JSON.stringify(SCHEMA));
+  });
+
+  it('没指定推理强度：缺省就用高档思考的几家下发最低一档；指定了按指定的；没声明档位的与用户自己声明的模型不加字段', async () => {
+    server = await startFakeProviderServer((request) => chatCompletionReply(request, 'ok'));
+    const sent = async (vendorId: keyof typeof COMPAT_VENDORS, modelId: string, effort: TextParameters['effort'] = null) => {
+      const cfg: AdapterConfig = {
+        ...config(`${server!.origin}/v1`, VENDOR_KEY),
+        declared: [{ modelId: 'my-model', capability: 'generateText', efforts: ['low', 'high'] }],
+      };
+      await call(new VendorTextAdapter(COMPAT_VENDORS[vendorId]), cfg, modelId, params({ effort }));
+      return (server!.requests.at(-1)!.json as Record<string, unknown>).reasoning_effort;
+    };
+    expect(await sent('moonshot', 'kimi-k3.1-pro')).toBe('low');
+    expect(await sent('moonshot', 'kimi-k3', 'high')).toBe('max');
+    expect(await sent('qwen', 'qwen4-max')).toBe('low');
+    expect(await sent('minimax', 'MiniMax-M4')).toBe('low');
+    expect(await sent('mistral', 'mistral-large-latest')).toBe('low');
+    expect(await sent('volcengine', 'doubao-seed-2-2-turbo-261215')).toBe('minimal');
+    expect(await sent('volcengine', 'doubao-seed-2-2-turbo-261215', 'high')).toBe('high');
+    for (const [vendorId, modelId] of [
+      ['qwen', 'qwen3.8-max'],
+      ['minimax', 'MiniMax-M3'],
+      ['mistral', 'mistral-small-latest'],
+      ['volcengine', 'doubao-seed-2-1-pro-260915'],
+      ['xai', 'grok-4.7'],
+      ['qwen', 'my-model'],
+    ] as const) {
+      expect(await sent(vendorId, modelId), modelId).toBeUndefined();
+    }
+  });
+
+  it('回复正文是分块的列表（Mistral 的推理回复）：只拼正文，跳过思考', async () => {
+    server = await startFakeProviderServer((request) => {
+      const reply = chatCompletionReply(request, '') as { status: number; json: { choices: Array<{ message: Record<string, unknown> }> } };
+      reply.json.choices[0]!.message.content = [
+        { type: 'thinking', thinking: [{ type: 'text', text: 'let me think' }] },
+        { type: 'text', text: 'Bon' },
+        { type: 'text', text: 'jour' },
+      ];
+      return reply;
+    });
+    const reply = await call(
+      new VendorTextAdapter(COMPAT_VENDORS.mistral),
+      config(`${server.origin}/v1`, VENDOR_KEY),
+      'mistral-large-latest',
+      params(),
+    );
+    expect(reply).toMatchObject({ text: 'Bonjour', finishReason: 'stop' });
   });
 
   it('支持 JSON Schema 的：json_schema，不加系统消息', async () => {
@@ -401,6 +461,7 @@ describe('账号：地区、基址、调用结果与用量', () => {
     { providerId: 'deepseek', modelId: 'deepseek-flash' },
     { providerId: 'volcengine', modelId: 'doubao-seed-2-1-pro-260915' },
     { providerId: 'volcengine', modelId: 'doubao-seed-2-1-lite-260915' },
+    { providerId: 'zhipu', modelId: 'glm-5.4' },
     { providerId: 'zhipu', modelId: 'glm-5.3' },
     { providerId: 'zhipu', modelId: 'glm-5.3-flash' },
   ])('discovered $providerId model $modelId stays available and uses its API id', async ({ providerId, modelId }) => {

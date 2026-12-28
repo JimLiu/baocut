@@ -26,11 +26,11 @@ const suggestions = (conversationId: Id) =>
     .filter((i): i is Extract<TimelineItem, { kind: 'suggestions' }> => i.kind === 'suggestions' && !i.chips.some((c) => c.kind === 'starter'));
 
 describe('设置里的 Make 自动触发与补充提示（需求 §11.8）', () => {
-  it('两个开关默认开着，存下来再读回', async () => {
-    expect(kit.bot.settings()).toMatchObject({ makeAutoTrigger: true, supplementHints: true });
-    await kit.bot.updateSettings({ makeAutoTrigger: false, supplementHints: false });
+  it('自动触发默认关、补充提示默认开，存下来再读回', async () => {
+    expect(kit.bot.settings()).toMatchObject({ makeAutoTrigger: false, supplementHints: true });
+    await kit.bot.updateSettings({ makeAutoTrigger: true, supplementHints: false });
     await kit.restart();
-    expect(kit.bot.settings()).toMatchObject({ makeAutoTrigger: false, supplementHints: false });
+    expect(kit.bot.settings()).toMatchObject({ makeAutoTrigger: true, supplementHints: false });
   });
 
   it('关掉自动触发后自动的 Make 不跑，手动的照跑', async () => {

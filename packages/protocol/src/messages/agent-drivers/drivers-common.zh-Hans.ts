@@ -12,6 +12,7 @@ export const zhHans: DriversCommonMessages = {
   openSessionFailed: (p) => `${p.name} 开会话失败：${p.error}`,
   confinedUnsupported: (p) => `${p.name} 不支持受限的一次性调用`,
   resumeFailed: (p) => `无法恢复 ${p.name} 原生会话${p.error ? `（${p.error}）` : ''}，已新建会话：之前的对话内容智能体看不到。`,
+  resumeInterrupted: (p) => `这次没能恢复 ${p.name} 原生会话${p.error ? `（${p.error}）` : ''}。没有另开新会话，之前的上下文没有丢：重新发送消息再试，或新建会话。`,
   sessionClosed: (p) => `${p.name} 会话已关闭`,
   sessionNotReady: (p) => `${p.name} 会话尚未就绪`,
   turnInProgress: '上一轮还没有结束',

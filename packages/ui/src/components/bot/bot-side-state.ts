@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { MAIN_CHANNEL_ID, type Channel, type Id } from '@baocut/protocol';
+import type { BotDefinitionSummary, Channel, Id } from '@baocut/protocol';
 import {
   BOT_NARROW,
   afterFixedClose,
@@ -14,12 +14,16 @@ import {
   type SideMode,
   type SideTabs,
 } from '../../model/bot-side.ts';
+import { resolveBotRoute } from '../../model/bots.ts';
 import { fixedTabs, useBotLayout } from '../../state/bot-layout-store.ts';
-import { useChannelSummary } from '../../state/channels-store.ts';
+import { useChannels, useChannelSummary } from '../../state/channels-store.ts';
 import { useShell, type BotView } from '../../state/shell-store.ts';
+import { useChannelWorkItems } from '../../state/work-items-store.ts';
 
 export interface BotRouteView {
   channelId: Id | null;
+  /** 还没建出来的内置 bot。 */
+  definitionId?: string;
   workItemId: Id | null;
   view: BotView;
   output?: string;
@@ -30,6 +34,8 @@ const NO_FIXED: readonly FixedSideTab[] = [];
 export interface BotSide {
   bookKey: string;
   channel: Channel | null;
+  /** 它的内置定义；自己建的 bot 没有。只有它而没有 `channel` 时，这个内置 bot 还没用过。 */
+  definition: BotDefinitionSummary | null;
   /** 路由对齐后的页签簿：BotPage 把它写回 store（`tabs !== stored` 时）。 */
   tabs: SideTabs;
   stored: SideTabs | undefined;
@@ -43,9 +49,8 @@ export interface BotSide {
   shown: boolean;
   full: boolean;
   mode: SideMode;
-  /** 这个频道里等你的任务数、没处理的建议数（页签与频道头的开关带点）。 */
+  /** 这个频道里等你的任务数（页签与头部的开关带点）。 */
   waiting: number;
-  suggestions: number;
   selectFixed(kind: FixedSideTab): void;
   hide(): void;
   selectTab(tab: BotSideTab): void;
@@ -57,12 +62,13 @@ export interface BotSide {
 /**
  * Bot 页右栏的状态与动作（原型 page-bot.jsx `BotPage` 的前半段）：BotPage 画右栏，BotTitleBar 画中间栏的标题与页签条，
  * 两边按同一个路由各调一次，读同一份 store（bot-layout-store），所以算出来的一样。动作直接改 store 与路由。
- * 右栏的开合：宽时默认开着，窄时默认收起；路由里有任务时总是开着。
+ * 右栏的开合：宽时没动过就看有没有任务，窄时默认收起；路由里有任务时总是开着。
  */
-export function useBotSide({ channelId: routeChannelId, workItemId, view, output }: BotRouteView): BotSide {
-  const bookKey = sideTabBook({ channelId: routeChannelId });
-  const summary = useChannelSummary(routeChannelId ?? MAIN_CHANNEL_ID);
-  const channel = summary?.channel ?? null;
+export function useBotSide({ channelId: routeChannelId, definitionId, workItemId, view, output }: BotRouteView): BotSide {
+  const { channel, definition } = useBotOfRoute({ channelId: routeChannelId, definitionId });
+  const bookKey = sideTabBook({ channel, definition });
+  const summary = useChannelSummary(channel?.id ?? null);
+  const hasTasks = useChannelWorkItems(channel?.id ?? null).length > 0 || (summary?.counts.open ?? 0) > 0;
   const stored = useBotLayout((s) => s.books[bookKey]);
   const tabs = useMemo(() => reconcileSideTabs(stored, sideTabFromRoute(workItemId, output)), [stored, workItemId, output]);
   const active = tabs.tabs.find((t) => t.key === tabs.active) ?? null;
@@ -75,8 +81,8 @@ export function useBotSide({ channelId: routeChannelId, workItemId, view, output
 
   const sideKind = fixedOpen.includes(side) ? side : (fixedOpen[0] ?? null);
   const narrow = mainWidth > 0 && mainWidth < BOT_NARROW;
-  const panelShown = narrow ? narrowShown : !wideHidden;
-  const hasSide = !!channel && view !== 'memory';
+  const panelShown = narrow ? narrowShown : wideHidden === null ? hasTasks : !wideHidden;
+  const hasSide = !!channel && view !== 'memory' && view !== 'add';
   const single = narrow && hasSide;
   const shown = hasSide && (!!workItemId || (panelShown && !!sideKind));
   const full = !narrow && fullStored;
@@ -85,7 +91,7 @@ export function useBotSide({ channelId: routeChannelId, workItemId, view, output
   // 页签回到路由：任务只带 workItemId，产物再带 output；null（固定页签）两个都清掉。
   const at = (next: BotSideTab | null) => ({
     tab: 'bot' as const,
-    channelId: routeChannelId,
+    channelId: channel?.id ?? routeChannelId,
     workItemId: next?.workItemId ?? null,
     view: 'channel' as const,
     ...(next?.kind === 'output' ? { output: next.output } : {}),
@@ -101,6 +107,7 @@ export function useBotSide({ channelId: routeChannelId, workItemId, view, output
   return {
     bookKey,
     channel,
+    definition,
     tabs,
     stored,
     active,
@@ -112,7 +119,6 @@ export function useBotSide({ channelId: routeChannelId, workItemId, view, output
     full,
     mode: sideMode(active, sideKind ?? 'tasks'),
     waiting: summary?.counts.needsYou ?? 0,
-    suggestions: summary?.counts.suggested ?? 0,
     selectFixed: (kind) => {
       layout().setFixed(bookKey, openFixedTab(fixedOpen, kind));
       layout().setSide(kind);
@@ -149,8 +155,15 @@ export function useBotSide({ channelId: routeChannelId, workItemId, view, output
   };
 }
 
-/** 打开的频道有没有放进标题栏的标题（TitleBar 据此不放中间的「BaoCut」与帮助）；不在 Bot 页传 null。 */
-export function useBotHasHead(route: Pick<BotRouteView, 'channelId'> | null): boolean {
-  const summary = useChannelSummary(route ? (route.channelId ?? MAIN_CHANNEL_ID) : null);
-  return !!route && !!summary;
+/** 路由指着哪个 bot：建出来的给频道，内置的带上定义。 */
+export function useBotOfRoute({ channelId, definitionId }: Pick<BotRouteView, 'channelId' | 'definitionId'>): ReturnType<typeof resolveBotRoute> {
+  const channels = useChannels((s) => s.channels);
+  const definitions = useChannels((s) => s.definitions);
+  return useMemo(() => resolveBotRoute({ channelId, definitionId }, { channels, definitions }), [channelId, definitionId, channels, definitions]);
+}
+
+/** 打开的这一页有没有放进标题栏的标题（TitleBar 据此不放中间的「BaoCut」与帮助）；不在 bot 页传 null。 */
+export function useBotHasHead(route: Pick<BotRouteView, 'channelId' | 'definitionId' | 'view'> | null): boolean {
+  const { channel, definition } = useBotOfRoute(route ?? { channelId: null });
+  return !!route && (route.view === 'add' || !!channel || !!definition);
 }

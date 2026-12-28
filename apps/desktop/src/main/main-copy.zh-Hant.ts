@@ -56,6 +56,7 @@ export const zhHant: MainMessages = {
   quitStop: '停止並結束',
   relaunchBusyDetail: '現在重新啟動會中斷它們，新的權限才能生效。', relaunchStop: '停止並重新啟動',
   cancel: '取消',
+  botTasksHeading: '正在做的 bot 任務：',
   remoteHeading: '以下呼叫已經送出，停止不會在對方那邊取消，仍可能計費：',
   remoteMore: (count: number) => `還有 ${count} 項`,
   callKind: { agent: 'Agent 任務', task: '任務', transcribe: '轉錄', synthesizeSpeech: '生成語音', generateImage: '生成圖片', generateMusic: '生成音樂', generateText: '生成文字', modelTest: '檢查模型', voiceClone: '克隆音色', agentTranslate: '翻譯' },

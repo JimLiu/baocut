@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MAX_ATTACHMENTS_PER_MESSAGE } from '@baocut/protocol';
+import { MAX_ATTACHMENTS_PER_MESSAGE, MAX_LOCAL_PATHS_PER_MESSAGE } from '@baocut/protocol';
 import { COMPOSER_MENU } from '../copy.ts';
 import { useDraftFiles } from './draft-files-store.ts';
 
@@ -27,6 +27,13 @@ describe('会话文件引用草稿', () => {
     store.add('a', [file('/added-later')]);
     store.sent('a', ['/sent']);
     expect(useDraftFiles.getState().files.a).toEqual([file('/added-later')]);
+  });
+
+  it('Bot 的会话一条最多 200 个，多出来的如实报数', () => {
+    const store = useDraftFiles.getState();
+    const many = Array.from({ length: MAX_LOCAL_PATHS_PER_MESSAGE + 5 }, (_, i) => file(`/clip${i}`));
+    expect(store.add('bot', many, MAX_LOCAL_PATHS_PER_MESSAGE)).toBe(5);
+    expect(useDraftFiles.getState().files.bot).toHaveLength(MAX_LOCAL_PATHS_PER_MESSAGE);
   });
 
   it('传给 Agent 的路径逐行加引号，保留空格与反斜杠，文件名换行不会变成额外的指令行', () => {

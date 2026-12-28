@@ -9,7 +9,7 @@ const snapshot = (items: WorkItem[]): WorkItemsSnapshot => ({ items, resolvedTai
 afterEach(() => {
   syncWorkItemSubscriptions({ subscribeWorkItems: () => () => {} }, []);
   useWorkItems.setState({ byChannel: {}, transitions: {} });
-  useChannels.setState({ ready: false, channels: [], groups: [], settings: DEFAULT_BOT_SETTINGS, notification: null });
+  useChannels.setState({ ready: false, channels: [], groups: [], definitions: [], settings: DEFAULT_BOT_SETTINGS, notification: null });
 });
 
 describe('work items store', () => {
@@ -52,7 +52,7 @@ describe('channels store', () => {
     const summary = (id: string, needsYou: number) =>
       ({ channel: { id, kind: 'topic', pinned: false }, counts: { needsYou, working: 0, upNext: 0, suggested: 0, scheduled: 0, open: 0 }, lastActivityAt: '', unread: false, spend: null }) as unknown as ChannelSummary;
     const store = useChannels.getState();
-    store.replace({ channels: [summary('a', 1)], groups: [], settings: DEFAULT_BOT_SETTINGS });
+    store.replace({ channels: [summary('a', 1)], groups: [], definitions: [], settings: DEFAULT_BOT_SETTINGS });
     store.apply({ type: 'channel.upsert', summary: summary('b', 2) });
     store.apply({ type: 'bot.settings', settings: { ...DEFAULT_BOT_SETTINGS, stallMinutes: 30 } });
     store.apply({ type: 'bot.notification', channelId: 'a', workItemId: 'w', reason: 'needs-input', headline: 'h', question: null, at: '', muted: false });
@@ -67,7 +67,7 @@ describe('channels store', () => {
   it('keeps channel groups from the snapshot and the group events, in creation order', () => {
     const group = (id: string, name = id) => ({ id, name, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z' });
     const store = useChannels.getState();
-    store.replace({ channels: [], groups: [group('grp_a')], settings: DEFAULT_BOT_SETTINGS });
+    store.replace({ channels: [], groups: [group('grp_a')], definitions: [], settings: DEFAULT_BOT_SETTINGS });
     store.apply({ type: 'channel-group.upsert', group: group('grp_b') });
     store.apply({ type: 'channel-group.upsert', group: group('grp_a', 'Renamed') });
     expect(useChannels.getState().groups.map((g) => [g.id, g.name])).toEqual([

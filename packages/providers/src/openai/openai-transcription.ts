@@ -4,7 +4,8 @@
 // 文档确认的：`POST {base}/audio/transcriptions`，multipart 字段 `file`、`model`、`response_format`、`language`（ISO-639-1）、
 // `prompt`、`timestamp_granularities[]`（只配 `verbose_json`）；`verbose_json` 的 `language`（语言名，如 "english"）、
 // `segments[].start/end/text`、`words[].word/start/end`、`usage`；`json` 的 `text` 与 `usage`；鉴权 `Authorization: Bearer`；
-// 文件上限 25 MB。没能确认的：verbose_json 的 `language` 是否总是英文语言名（这里也接受 ISO 代码）。
+// 文件上限 25 MB。gpt-transcribe（2026-12-27 读）换了一套字段：`languages[]` 代替 `language`（两个不能同发），只返回文字与
+// `languages: [{ code }]`，没有时间；指南的例子都不带 `response_format`，这里也不发。没能确认的：verbose_json 的 `language` 是否总是英文语言名（这里也接受 ISO 代码）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { ProviderFailure } from '@baocut/models';
@@ -24,6 +25,8 @@ export interface OpenAiRequestStyle {
   label: string;
   /** 请求 `verbose_json` 与词、段的时间。 */
   verbose: boolean;
+  /** gpt-transcribe 的字段：语言发 `languages[]`，不发 `response_format`。 */
+  languageList?: boolean;
 }
 
 export async function openAiTranscribeChunk(request: ChunkRequest, style: OpenAiRequestStyle): Promise<ChunkTranscript> {
@@ -39,10 +42,12 @@ export async function openAiTranscribeChunk(request: ChunkRequest, style: OpenAi
       form.append('response_format', 'verbose_json');
       form.append('timestamp_granularities[]', 'word');
       form.append('timestamp_granularities[]', 'segment');
-    } else {
+    } else if (!style.languageList) {
       form.append('response_format', 'json');
     }
-    if (request.language.mode === 'assert') form.append('language', primaryLanguage(request.language.tag));
+    if (request.language.mode === 'assert') {
+      form.append(style.languageList ? 'languages[]' : 'language', primaryLanguage(request.language.tag));
+    }
     if (request.hint && model.acceptsHint) form.append('prompt', request.hint);
     return form;
   };
@@ -80,6 +85,11 @@ export function parseOpenAiTranscription(value: unknown, label: string): ChunkTr
       );
   }
   if (typeof value.language === 'string') transcript.language = languageTagOf(value.language);
+  else if (Array.isArray(value.languages)) {
+    // 只有一种语言时才算这一段的语言；混说或认不准（空数组）时不填。
+    const [only, ...others] = value.languages.filter(isObject);
+    if (only && others.length === 0 && typeof only.code === 'string') transcript.language = languageTagOf(only.code);
+  }
   if (value.usage !== undefined) transcript.usage = value.usage;
   return transcript;
 }

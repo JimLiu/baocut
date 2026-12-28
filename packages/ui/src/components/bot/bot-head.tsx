@@ -1,16 +1,19 @@
 import type { ReactNode } from 'react';
-import type { Channel } from '@baocut/protocol';
+import type { BotDefinitionSummary, Channel } from '@baocut/protocol';
 import { ActionButton, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
 import ChevronLeft from '@react-spectrum/s2/icons/ChevronLeft';
-import MagicWand from '@react-spectrum/s2/icons/MagicWand';
+import Settings from '@react-spectrum/s2/icons/Settings';
 import ViewList from '@react-spectrum/s2/icons/ListBulleted';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import type { FixedSideTab } from '../../model/bot-side.ts';
+import { channelRow, definitionRow, headActions, type BotRow } from '../../model/bots.ts';
 import { useBotLayout } from '../../state/bot-layout-store.ts';
-import { useShell } from '../../state/shell-store.ts';
+import { useChannels, useChannelSummary } from '../../state/channels-store.ts';
+import { botRoute, useShell } from '../../state/shell-store.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
+import { BotMenu } from './bot-menu.tsx';
+import { BOTS_COPY as B } from './bots-copy.ts';
 import type { BotRouteView, BotSide } from './bot-side-state.ts';
-import { ChannelTitleMenu } from './channel-menu.tsx';
+import { BotGlyph } from './channel-glyph.tsx';
 import { ChannelSpend } from './channel-view.tsx';
 
 /**
@@ -38,9 +41,8 @@ const title = style({
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
 });
-/** 频道名是菜单入口（ChannelTitleMenu）：抵掉安静按钮的一点左内边距，让图标靠近栏的左缘。 */
-const titleMenu = style({ display: 'flex', flexShrink: 1, minWidth: 0, margin: 0, marginStart: -8 });
-/** 说明的第一行跟在频道名后面，占掉剩下的宽（基准 0：窄时它先让，频道名后让，按钮不缩）；点开编辑说明（需求 §11.3）。 */
+const glyph = style({ display: 'flex', flexShrink: 0, marginEnd: 4 });
+/** 说明的第一行跟在名称后面，占掉剩下的宽（基准 0：窄时它先让，名称后让，按钮不缩）；点开 bot 设置。 */
 const purpose = style({
   flexGrow: 1,
   flexShrink: 1,
@@ -66,14 +68,19 @@ const purpose = style({
 const grow = style({ flexGrow: 1 });
 /** 开关显示右栏时的底色（app.css `.bc-panel-toggle[aria-expanded='true']` 读这个变量；S2 的安静按钮没有选中态）。 */
 const toggleOnFill = style({ '--bc-panel-toggle-on': { type: 'backgroundColor', value: 'gray-100' } });
-/** 开关右上角的点：「任务」有等你的事、「Make」有建议；数目在读屏名称里。 */
+/** 开关右上角的点：有等你的事；数目在读屏名称里。 */
 const toggleDot = style({ position: 'absolute', top: 2, insetEnd: 2, size: 8, borderRadius: 'full', backgroundColor: 'blue-900' });
 
-/** 当前这一页的标题：频道头或记忆页的标题；频道还没载入或不在了时没有。 */
+/** 当前这一页的标题：bot 的头、记忆页或「添加 bot」页的标题；还没载入或不在了时没有。 */
 export function BotHead({ route, side }: { route: BotRouteView; side: BotSide }) {
-  if (!side.channel) return null;
-  if (route.view === 'memory') return <BotMemoryHead channel={side.channel} />;
-  return <BotChannelHead channel={side.channel} side={side} />;
+  if (route.view === 'add')
+    return (
+      <div className={row}>
+        <h1 className={title}>{B.add.title}</h1>
+      </div>
+    );
+  if (side.channel) return route.view === 'memory' ? <BotMemoryHead channel={side.channel} /> : <ChannelHead channel={side.channel} side={side} />;
+  return side.definition ? <DefinitionHead definition={side.definition} /> : null;
 }
 
 function IconButton({ label, onPress, children }: { label: string; onPress: () => void; children: ReactNode }) {
@@ -88,61 +95,99 @@ function IconButton({ label, onPress, children }: { label: string; onPress: () =
 }
 
 /**
- * 频道头（需求 §11.3 修订，原型 page-bot-channel.jsx `BotChannelHead`）：「图标 频道名 ⌄」是频道菜单（设置、记忆、周期任务都收在里面），
- * 说明的第一行点开编辑说明，本月花费（BOT-NF-04），最后是右栏的「任务」「Make」两个开关——只有图标，有等你的事或建议时右上角带点。
- * 开关打开（关掉过的插回原位）并选中那个固定页签，再按一次收起。
+ * bot 的头（docs/design/bots §11.3，原型 page-bot-channel.jsx `BotChannelHead`）：图标、名称、说明的第一行（点了改）、本月花费、
+ * 设置、更多，最后是右栏「任务」的开关——有等你的事时右上角带点。用的是哪个模型写在输入框里，这里不重复。
  */
-function BotChannelHead({ channel, side }: { channel: Channel; side: BotSide }) {
+function BotHeadRow({
+  row: bot,
+  purpose: text,
+  onSettings,
+  onPurpose,
+  spend,
+  toggle,
+}: {
+  row: BotRow;
+  purpose: string;
+  onSettings: (() => void) | null;
+  onPurpose: () => void;
+  spend?: ReactNode;
+  toggle?: ReactNode;
+}) {
   const go = useShell((s) => s.go);
-  const fixedOn = (kind: FixedSideTab) => side.shown && !side.active && side.sideKind === kind;
-  const toggle = (kind: FixedSideTab) => (fixedOn(kind) ? side.hide() : side.selectFixed(kind));
-  const toggleButton = (kind: FixedSideTab) => {
-    const label = kind === 'tasks' ? C.channel.tasks(side.waiting) : C.make.toggle(side.suggestions);
-    const marked = kind === 'tasks' ? side.waiting > 0 : side.suggestions > 0;
-    return (
-      <TooltipTrigger>
-        <ActionButton
-          isQuiet
-          size="S"
-          aria-label={label}
-          aria-expanded={fixedOn(kind)}
-          onPress={() => toggle(kind)}
-          UNSAFE_className={`bc-panel-toggle ${toggleOnFill}`}
-        >
-          {kind === 'tasks' ? <ViewList /> : <MagicWand />}
-          {marked ? <span className={toggleDot} aria-hidden="true" /> : null}
-        </ActionButton>
-        <Tooltip>{kind === 'tasks' ? C.panel.title : C.make.title}</Tooltip>
-      </TooltipTrigger>
-    );
-  };
   return (
     <div className={row}>
-      <h1 className={titleMenu}>
-        <ChannelTitleMenu channel={channel} go={go} />
-      </h1>
-      <button
-        type="button"
-        className={purpose({ isEmpty: !channel.purpose })}
-        title={channel.purpose || undefined}
-        aria-label={channel.purpose ? C.channel.instructions(channel.purpose) : C.channel.writeInstructions}
-        onClick={() => useBotLayout.getState().setDialog({ kind: 'instructions', channelId: channel.id })}
-      >
-        {channel.purpose ? channel.purpose.split('\n')[0] : C.channel.noPurpose}
+      <span className={glyph} aria-hidden="true">
+        <BotGlyph icon={bot.icon} color={bot.color} />
+      </span>
+      <h1 className={title}>{bot.name}</h1>
+      <button type="button" className={purpose({ isEmpty: !text })} title={text || undefined} aria-label={text ? B.page.purpose(text) : B.page.writePurpose} onClick={onPurpose}>
+        {text ? text.trim().split('\n')[0] : B.page.noPurpose}
       </button>
-      <ChannelSpend channelId={channel.id} />
-      {toggleButton('tasks')}
-      {toggleButton('make')}
+      {spend}
+      {onSettings ? (
+        <IconButton label={B.page.settings} onPress={onSettings}>
+          <Settings />
+        </IconButton>
+      ) : null}
+      <BotMenu row={bot} sections={headActions(bot)} go={go} />
+      {toggle}
     </div>
   );
 }
 
-/** 记忆页的标题（原型 page-bot-memory.jsx `BotMemoryHead`）：「‹ 记忆 · 频道名」。 */
+function ChannelHead({ channel, side }: { channel: Channel; side: BotSide }) {
+  const summary = useChannelSummary(channel.id);
+  const definitions = useChannels((s) => s.definitions);
+  const open = (section?: 'basic') => useBotLayout.getState().setDialog({ kind: 'settings', channelId: channel.id, ...(section ? { section } : {}) });
+  const on = side.shown && !side.active && side.sideKind === 'tasks';
+  if (!summary) return null;
+  return (
+    <BotHeadRow
+      row={channelRow(summary, definitions)}
+      purpose={channel.purpose}
+      onSettings={() => open()}
+      onPurpose={() => open('basic')}
+      spend={<ChannelSpend channelId={channel.id} />}
+      toggle={
+        <TooltipTrigger>
+          <ActionButton
+            isQuiet
+            size="S"
+            aria-label={C.channel.tasks(side.waiting)}
+            aria-expanded={on}
+            onPress={() => (on ? side.hide() : side.selectFixed('tasks'))}
+            UNSAFE_className={`bc-panel-toggle ${toggleOnFill}`}
+          >
+            <ViewList />
+            {side.waiting > 0 ? <span className={toggleDot} aria-hidden="true" /> : null}
+          </ActionButton>
+          <Tooltip>{C.panel.title}</Tooltip>
+        </TooltipTrigger>
+      }
+    />
+  );
+}
+
+/** 还没用过的内置 bot：改设置就建出来；没启用的先启用。 */
+function DefinitionHead({ definition }: { definition: BotDefinitionSummary }) {
+  const enabled = definition.isDefault || definition.enabled;
+  const { setDialog } = useBotLayout.getState();
+  return (
+    <BotHeadRow
+      row={definitionRow(definition)}
+      purpose={definition.purpose}
+      onSettings={enabled ? () => setDialog({ kind: 'settings', definitionId: definition.id }) : null}
+      onPurpose={() => setDialog(enabled ? { kind: 'settings', definitionId: definition.id, section: 'basic' } : { kind: 'enable', definitionId: definition.id })}
+    />
+  );
+}
+
+/** 记忆页的标题（原型 page-bot-memory.jsx `BotMemoryHead`）：「‹ 记忆 · bot 名」。 */
 function BotMemoryHead({ channel }: { channel: Channel }) {
   const go = useShell((s) => s.go);
   return (
     <div className={row}>
-      <IconButton label={C.detail.back} onPress={() => go({ tab: 'bot', channelId: channel.id, workItemId: null, view: 'channel' })}>
+      <IconButton label={C.detail.back} onPress={() => go(botRoute(channel.id))}>
         <ChevronLeft />
       </IconButton>
       <h1 className={title}>{`${C.memory.title} · ${channel.name}`}</h1>

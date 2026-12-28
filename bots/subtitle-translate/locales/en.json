@@ -1,0 +1,7 @@
+{
+  "name": "Subtitle translator",
+  "summary": "Give it a video link. It downloads, transcribes and adds bilingual subtitles.",
+  "starters": [
+    "Add bilingual subtitles to this video:"
+  ]
+}

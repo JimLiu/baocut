@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import {
   RpcError,
   newId,
+  type BotAgents,
   type Id,
   type RpcMethod,
   type RpcParams,
@@ -13,6 +14,8 @@ import {
   type WorkItemQuestion,
 } from '@baocut/protocol';
 import { ToastQueue } from '@react-spectrum/s2';
+import { sendFailureMessage } from '../../model/agent-skills.ts';
+import { enqueueMessage } from '../../model/message-queue.ts';
 import { chipAction, questionAnswerRoute } from '../../model/bot.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import type { RuntimeSession } from '../../runtime/session.ts';
@@ -83,6 +86,24 @@ export async function pressChip(runtime: RuntimeSession, conversationId: Id, chi
   }
 }
 
+/**
+ * 替用户在 bot 的对话里说一句（「添加 bot」页、内置提议的「还是新建一个」）：正忙就排在后面，等这一轮结束再发，不丢。
+ * 没发成弹一句、返回 false。
+ */
+export async function sayInBot(runtime: RuntimeSession, conversationId: Id, text: string, options: { newBotAgents?: BotAgents } = {}): Promise<boolean> {
+  try {
+    await runtime.send(conversationId, text, undefined, undefined, undefined, undefined, undefined, options);
+  } catch (error) {
+    if (!(error instanceof RpcError && error.code === 'busy')) {
+      ToastQueue.negative(sendFailureMessage(error), { timeout: 5000 });
+      return false;
+    }
+    const message = { id: newId('queue'), text, attachments: [], ...options, queuedAt: new Date().toISOString() };
+    useShell.getState().setQueue(conversationId, (queue) => enqueueMessage(queue, message));
+  }
+  return true;
+}
+
 type ApprovalItem = Extract<TimelineItem, { kind: 'approval' }>;
 
 /** 线程会话里这次审批或提问的条目（线程的时间线订着时才有）。 */
@@ -131,10 +152,15 @@ export async function answerWorkItemQuestion(
   }
 }
 
-/** 授权审批：允许或拒绝（`approvals.respond`），每件单独确认，没有批量。 */
-export async function respondApproval(runtime: RuntimeSession, approvalId: Id, allow: boolean): Promise<void> {
+/** 任务等的是一次授权审批（不是提问）：Runtime 提的、指向一张审批卡、没有选项。 */
+export function isApprovalQuestion(question: WorkItemQuestion): question is WorkItemQuestion & { approvalId: Id } {
+  return question.askedBy === 'system' && !!question.approvalId && !question.options.length;
+}
+
+/** 授权审批：允许或拒绝（与线程里那张审批卡一样），每件单独确认，没有批量。 */
+export async function respondApproval(runtime: RuntimeSession, conversationId: Id, approvalId: Id, allow: boolean): Promise<void> {
   try {
-    await runtime.client.request('approvals.respond', { approvalId, decision: allow ? 'allow' : 'deny' });
+    await runtime.respondToApproval(conversationId, approvalId, allow ? 'accept' : 'decline');
   } catch (error) {
     ToastQueue.negative(C.common.failed(errorText(error)), { timeout: 5000 });
   }
@@ -142,7 +168,8 @@ export async function respondApproval(runtime: RuntimeSession, approvalId: Id, a
 
 /** 一条任务的「下一步」一行（列表行、线程卡）：等你的问题、停下的原因、当前步骤。 */
 export function nextLine(item: WorkItem): string | null {
-  if (item.question) return item.question.text;
+  // Runtime 停下来问「继续还是停止」时，要紧的是为什么停。
+  if (item.question && !(item.question.askedBy === 'system' && item.active?.reason)) return item.question.text;
   if (item.status === 'active' && item.active?.reason) return item.active.reason;
   const step = item.steps.find((s) => s.state === 'active') ?? item.steps[0];
   if (step) return step.text;

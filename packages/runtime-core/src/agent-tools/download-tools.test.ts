@@ -4,9 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentPrincipal } from './grants.ts';
-import type { CitationsFile } from '@baocut/protocol';
+import { RpcError, type CitationsFile } from '@baocut/protocol';
 import { MemoryCitationRegistry } from '../ai-tools/citation-registry.ts';
-import { DownloadTools, downloadFileName, prepareDownloadSave, type DownloadHandover } from './download-tools.ts';
+import { DownloadTools, downloadFileName, prepareDownloadSave, type DocumentDelivery, type DownloadHandover } from './download-tools.ts';
 import { ToolError } from './tool-catalog.ts';
 import { TOOL_RISK, toolRisk, type ToolConfirmation, type ToolScope } from './tool-scope.ts';
 
@@ -210,5 +210,82 @@ describe('downloads_save', () => {
     const long = downloadFileName('长'.repeat(300), '.srt');
     expect([...long]).toHaveLength(120);
     expect(long.endsWith('.srt')).toBe(true);
+  });
+});
+
+describe('thread_deliver', () => {
+  /** 作品项目在 `tmp/Work`；`record` 记下的版本就是下次问到的。 */
+  function delivering(directory?: () => Promise<string>) {
+    const work = path.join(tmp, 'Work');
+    const records: { path: string; label: string | null; version: string }[] = [];
+    const delivery: DocumentDelivery = {
+      directory: directory ?? (async () => (await fs.mkdir(work, { recursive: true }), work)),
+      delivered: (file) => records.findLast((r) => r.path === file)?.version ?? null,
+      record: async (output) => void records.push(output),
+    };
+    const handovers: DownloadHandover[] = [];
+    const { scope, confirmed } = fakeScope();
+    const tools = new DownloadTools({ scope, downloadsDirectory: () => downloads, register: async (h) => void handovers.push(h), delivery: () => delivery });
+    const deliver = (args: Record<string, unknown>) => tools.dispatch('thread_deliver', args, principal) as Promise<Record<string, unknown>>;
+    return { work, records, handovers, confirmed, deliver };
+  }
+
+  it('puts the document in the project of the bot without asking, and records it with what was written', async () => {
+    await fs.writeFile(path.join(root, 'minutes.md'), '# Minutes\n');
+    const { work, records, handovers, confirmed, deliver } = delivering();
+    const target = path.join(work, 'Weekly sync.md');
+    expect(await deliver({ path: 'minutes.md', name: 'Weekly sync', label: 'Minutes' })).toMatchObject({ path: target, updated: false });
+    expect(await fs.readFile(target, 'utf8')).toBe('# Minutes\n');
+    expect(confirmed).toEqual([]);
+    expect(records).toEqual([{ path: target, label: 'Minutes', version: expect.stringMatching(/^sha256:/) }]);
+    expect(records[0]!.version.length).toBeLessThanOrEqual(40);
+    expect(handovers).toMatchObject([{ path: target, submitter: { kind: 'agent', id: 'conv_1' } }]);
+  });
+
+  it('delivering the same name again updates its own copy; one the user edited, or never came from it, stays', async () => {
+    const { work, deliver } = delivering();
+    const target = path.join(work, 'minutes.md');
+    await fs.writeFile(path.join(root, 'minutes.md'), 'one');
+    await deliver({ path: 'minutes.md' });
+    await fs.writeFile(path.join(root, 'minutes.md'), 'two');
+    expect(await deliver({ path: 'minutes.md' })).toMatchObject({ path: target, updated: true });
+    expect(await fs.readFile(target, 'utf8')).toBe('two');
+
+    await fs.writeFile(target, 'edited by the user');
+    await fs.writeFile(path.join(root, 'minutes.md'), 'three');
+    expect(await deliver({ path: 'minutes.md' })).toMatchObject({ path: path.join(work, 'minutes-2.md'), updated: false });
+    expect(await fs.readFile(target, 'utf8')).toBe('edited by the user');
+    // 之后接着更新的是自己那一份。
+    await fs.writeFile(path.join(root, 'minutes.md'), 'four');
+    expect(await deliver({ path: 'minutes.md' })).toMatchObject({ path: path.join(work, 'minutes-2.md'), updated: true });
+
+    await fs.writeFile(path.join(work, 'notes.md'), 'someone else');
+    await fs.writeFile(path.join(root, 'notes.md'), 'mine');
+    expect(await deliver({ path: 'notes.md' })).toMatchObject({ path: path.join(work, 'notes-2.md') });
+    expect((await fs.readdir(work)).sort()).toEqual(['minutes-2.md', 'minutes.md', 'notes-2.md', 'notes.md']);
+  });
+
+  it('checks the document before making the project, and names the two ways the project can be unusable', async () => {
+    let asked = 0;
+    const bad = delivering(async () => (asked++, downloads));
+    expect(await rejected(bad.deliver({ path: '../secret.txt' }))).toBe('PATH_OUTSIDE_WORKSPACE');
+    expect(await rejected(bad.deliver({ path: 'missing.md' }))).toBe('FILE_NOT_FOUND');
+    expect(asked).toBe(0);
+
+    await fs.writeFile(path.join(root, 'minutes.md'), 'one');
+    const gone = delivering(() => Promise.reject(new RpcError('not-found', 'folder missing', { code: 'PROJECT_DIR_MISSING' })));
+    expect(await rejected(gone.deliver({ path: 'minutes.md' }))).toBe('BOT_PROJECT_MISSING');
+    const blocked = path.join(tmp, 'file');
+    await fs.writeFile(blocked, 'not a folder');
+    const unwritable = delivering(async () => path.join(blocked, 'Work'));
+    expect(await rejected(unwritable.deliver({ path: 'minutes.md' }))).toBe('BOT_PROJECT_NOT_WRITABLE');
+    expect(gone.records).toEqual([]);
+  });
+
+  it('is only for the thread of a bot task', async () => {
+    await fs.writeFile(path.join(root, 'minutes.md'), 'one');
+    const tools = new DownloadTools({ scope: fakeScope().scope, downloadsDirectory: () => downloads, delivery: () => null });
+    expect(await rejected(tools.dispatch('thread_deliver', { path: 'minutes.md' }, principal))).toBe('UNKNOWN_TOOL');
+    expect(tools.definitions.thread_deliver).toMatchObject({ roles: ['thread'], surfaces: ['agent'] });
   });
 });

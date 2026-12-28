@@ -66,7 +66,7 @@ const max = style({ width: 96 });
 const note = style({ margin: 0, font: 'ui-xs', color: 'gray-600' });
 const hint = style({ margin: 0, display: 'flex', alignItems: 'start', gap: 'text-to-visual', font: 'ui-xs', color: 'gray-700' });
 const hintIcon = style({ display: 'flex', flexShrink: 0, color: 'blue-900' });
-const channelPicker = style({ marginStart: 32, maxWidth: 320 });
+const channelPicker = style({ marginStart: { default: 0, isIndented: 32 }, maxWidth: 320 });
 
 const CADENCES: readonly ScheduleCadenceType[] = ['hourly', 'daily', 'weekly', 'cron'];
 const CADENCE_LABEL = (type: ScheduleCadenceType) =>
@@ -116,6 +116,8 @@ export function ScheduleDialog({
   const channel = channels.find((c) => c.id === (channelId ?? channels[0]?.id)) ?? null;
   // 编辑时目标是频道任务的固定不变（改不成别的，别的也改不成它：Runtime 不收新的模板）。
   const workItemFixed = schedule?.target === 'work-item';
+  // 从 bot 打开的没有「原来那条会话」可选，只问在哪个 bot 里建任务。
+  const fromBot = !schedule && !!initialChannel;
   const workItemChannel = useChannels((s) => (workItemFixed ? s.channels.find((c) => c.channel.id === schedule.workItem?.channelId)?.channel : undefined));
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<ScheduleDraft>) => setD((x) => ({ ...x, ...patch }));
@@ -257,7 +259,7 @@ export function ScheduleDialog({
                   <span className={label}>{C.target}</span>
                   <span>{C.targetWorkItem(workItemChannel?.name ?? untitled())}</span>
                 </div>
-              ) : (
+              ) : fromBot ? null : (
                 <RadioGroup
                   label={C.target}
                   value={d.target}
@@ -277,7 +279,11 @@ export function ScheduleDialog({
                 </RadioGroup>
               )}
               {d.target === 'work-item' && !schedule && channels.length ? (
-                <Picker label={C.channel} selectedKey={channel?.id ?? null} onSelectionChange={(key) => setChannelId(String(key))} styles={channelPicker}>
+                <Picker
+                  label={fromBot ? C.targetWorkItemPick : C.channel}
+                  selectedKey={channel?.id ?? null}
+                  onSelectionChange={(key) => setChannelId(String(key))}
+                  styles={channelPicker({ isIndented: !fromBot })}>
                   {channels.map((c) => (
                     <PickerItem key={c.id} id={c.id}>
                       {c.name}

@@ -1,0 +1,7 @@
+{
+  "name": "Tradutor de legendas",
+  "summary": "Envie o link de um vídeo. Ele baixa, transcreve e adiciona legendas bilíngues.",
+  "starters": [
+    "Adicione legendas bilíngues a este vídeo:"
+  ]
+}

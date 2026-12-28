@@ -13,6 +13,7 @@ export const ja: DriversCommonMessages = {
   confinedUnsupported: (p) => `${p.name} は制限付きの単発呼び出しに対応していません`,
   resumeFailed: (p) =>
     `${p.name} のネイティブセッションを再開できませんでした${p.error ? `（${p.error}）` : ''}。新しいセッションを開始しました。Agent はこれまでの会話を参照できません。`,
+  resumeInterrupted: (p) => `今回は ${p.name} のネイティブセッションを再開できませんでした${p.error ? `（${p.error}）` : ''}。新しいセッションは開始していないため、これまでの文脈は失われていません。メッセージをもう一度送信するか、新しい会話を始めてください。`,
   sessionClosed: (p) => `${p.name} のセッションは閉じられています`,
   sessionNotReady: (p) => `${p.name} のセッションはまだ準備ができていません`,
   turnInProgress: '前のターンがまだ終わっていません',

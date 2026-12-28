@@ -1,10 +1,11 @@
 /* Home 的页面侧栏（2026-10-01，product-design §3.1）—— 只在 App 入口加载，控件全用 react-spectrum S2。
 
-   从上到下：新建会话；然后三段（按用户反馈暂时移除 §3.1 的搜索与通知入口）——
+   从上到下：新建会话；然后四段（按用户反馈暂时移除 §3.1 的搜索与通知入口）——
      置顶：你钉住的项目与会话；
+     Bots：home-sidebar-bots.jsx，以后主要从这里交活，所以排在项目上面；
      项目：一个项目 = 一个目录（Agent 的工作目录），展开是挂在它下面的会话，按最近活动排；
            项目行保持单行，状态汇总与路径在悬停提示里；
-           段头的加号菜单：新建项目、打开已有目录；
+           段头的加号菜单：新建项目、打开已有目录；bot 自己建的作品项目不列（从那个 bot 的菜单里打开）；
      最近：不属于任何项目的会话。
    三处的会话行是同一个行组件（sessionItem）：单行标题省略，末尾显示状态图标；完整状态与时间放在悬停说明里。
    会话行尾悬停出「⋯」菜单（2026-10-30）：置顶、标为未读 / 已读、归档，与项目行的「⋯」同一种控件。
@@ -254,12 +255,15 @@
     const R = window.RSP;
     const {sidebar} = app;
     const route = IA.sidebarRoute(app.route, app.nav);
+    const bot = window.useBot();
     const [collapsed, setCollapsed] = useState(new Set());
     const toggleSection = (key) => setCollapsed((prev) => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
     const grouping = ['flat', 'status'].includes(app.prefs.sidebarGrouping) ? app.prefs.sidebarGrouping : 'project';
     const sort = app.prefs.sidebarSort === 'name' ? 'name' : 'recent';
-    const full = useMemo(() => AP.tree({dirs: app.dirs, movies: app.activeProjects, sessions: app.sessions}),
-      [app.dirs, app.activeProjects, app.sessions]);
+    const full = useMemo(() => {
+      const hidden = window.BC_BOTS.hiddenProjectIds(app.dirs);
+      return AP.tree({dirs: app.dirs.filter((d) => !hidden.has(d.id)), movies: app.activeProjects, sessions: app.sessions});
+    }, [app.dirs, app.activeProjects, app.sessions]);
     const tree = useMemo(() => AP.sidebarView(full, {sort}), [full, sort]);
     const curSess = route.r === 'agent' && route.id ? app.sessionById(route.id) : null;
     const curDir = route.r === 'agent' ? (curSess ? AP.dirOf(curSess, app.projects) : route.dir || null) : null;
@@ -273,7 +277,7 @@
       app.go({r: 'agent', dir: id});
     };
     const expanded = exp;
-    const sel = route.r === 'agent' ? IA.hrefFor(route) : null;
+    const sel = route.r === 'agent' ? IA.hrefFor(route) : route.r === 'bot' ? window.botRowHref(route, bot) : null;
     return (
       <div className="hside hside--home" style={{width: sidebar.width || sidebar.last}}>
         <h2 className="app-section-title">BaoCut</h2>
@@ -284,7 +288,7 @@
           </R.ActionButton>
         </div>
         <div className="hside__nav bc-scroll">
-          <R.SideNav aria-label="项目与会话" selectedRoute={sel} expandedKeys={expanded}
+          <R.SideNav aria-label="Bots、项目与会话" selectedRoute={sel} expandedKeys={expanded}
             onExpandedChange={(k) => setExp(new Set(k))}>
             {tree.pinned.length ? (
               <R.SideNavSection id="pin">
@@ -294,6 +298,7 @@
                   : sessionItem(R, app, x.sess, 'pin:' + x.id, true)))}
               </R.SideNavSection>
             ) : null}
+            {window.homeBotSection(R, app, bot)}
             {/* 按状态分组：要你处理的各成一段排在上面，段头可折叠；整理菜单仍在最后一段「其他会话」的段头上。 */}
             {grouping === 'status' ? tree.byStatus.groups.map((g) => (
               <R.SideNavSection key={'st:' + g.k} id={'st:' + g.k}>
@@ -320,5 +325,5 @@
     );
   }
 
-  Object.assign(window, {HomeSidebar, SessionTail, SESSION_LIGHT: LIGHT});
+  Object.assign(window, {HomeSidebar, HomeSectionToggle: SectionToggle, SessionTail, SESSION_LIGHT: LIGHT});
 })();

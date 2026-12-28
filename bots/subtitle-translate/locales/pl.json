@@ -1,0 +1,7 @@
+{
+  "name": "Tłumacz napisów",
+  "summary": "Daj mu link do filmu. Pobierze go, przepisze i doda dwujęzyczne napisy.",
+  "starters": [
+    "Dodaj dwujęzyczne napisy do tego filmu:"
+  ]
+}

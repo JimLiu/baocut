@@ -14,6 +14,8 @@ export const SNAPSHOT_OUTPUT_LIMIT = 2_000;
 /** 消息附件（产品设计 §3.2.4）：单张图片的上限、每条消息最多几张、接受的格式。客户端先拦，Runtime 再验。 */
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 8;
+/** 一条消息最多引用多少个本机文件或文件夹（一个文件夹算一个）：文件留在原处、不上传，所以比附件宽。 */
+export const MAX_LOCAL_PATHS_PER_MESSAGE = 200;
 export const ATTACHMENT_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 export type AttachmentMimeType = (typeof ATTACHMENT_MIME_TYPES)[number];
 

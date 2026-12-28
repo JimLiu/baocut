@@ -1,0 +1,111 @@
+import type { BotReadiness, WorkItem } from '@baocut/protocol';
+import { Button, ProgressCircle } from '@react-spectrum/s2';
+import Checkmark from '@react-spectrum/s2/icons/Checkmark';
+import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { stopActions, substitutedParts, taskSteps } from '../../model/bots.ts';
+import { useConversationMeta } from '../../state/directory-store.ts';
+import { useChannel } from '../../state/channels-store.ts';
+import { RecordingCard } from '../recording/recording-card.tsx';
+import { describeParts, useBotAgentEnv } from './bot-agents.ts';
+import { transitionWorkItem, useBotCall } from './bot-actions.ts';
+import { BOT_COPY as C } from './bot-copy.ts';
+import { openBotSettings } from './bot-editor.tsx';
+import { useFixNeed } from './bot-needs.tsx';
+import { useBotReadiness } from './bot-readiness.ts';
+import { BOTS_COPY as B } from './bots-copy.ts';
+
+// 任务卡与任务详情共用的几块（docs/design/bots §11.3）：步骤、停下时能点的、录制卡、换过模型时实际用的那个。
+
+const list = style({ display: 'flex', flexDirection: 'column', gap: 4, margin: 0, padding: 0, listStyleType: 'none', font: 'ui-sm' });
+const row = style({
+  display: 'flex',
+  alignItems: 'start',
+  gap: 8,
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+  color: { default: 'gray-800', isActive: 'gray-900', isPending: 'gray-600' },
+  fontWeight: { default: 'normal', isActive: 'medium' },
+});
+const mark = style({ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, size: 16 });
+const dot = style({ size: 8, boxSizing: 'border-box', borderWidth: 1, borderStyle: 'solid', borderColor: { default: 'gray-400', isActive: 'gray-800' }, borderRadius: 'full' });
+const result = style({ marginStart: 8, color: 'gray-600', fontWeight: 'normal' });
+const buttons = style({ display: 'flex', flexWrap: 'wrap', gap: 8 });
+const note = style({ font: 'ui-sm', color: 'gray-700' });
+const doneIcon = iconStyle({ size: 'XS', color: 'positive' });
+
+/** 步骤：做完的打勾并写结果，正在做的转圈，没做的空心点。做完的只留最近 `last` 条，更早的收成一行。 */
+export function TaskSteps({ item, last }: { item: WorkItem; last?: number }) {
+  const { rows, hidden } = taskSteps(item, last);
+  const working = item.status === 'active' && item.active?.state === 'working';
+  return (
+    <ol className={list} aria-label={C.detail.steps}>
+      {hidden ? <li className={row({ isPending: true })}>{B.task.earlierSteps(hidden)}</li> : null}
+      {rows.map((step, index) => (
+        <li key={`${index}:${step.text}`} className={row({ isActive: step.state === 'active', isPending: step.state === 'pending' })}>
+          <span className={mark}>
+            {step.state === 'done' ? (
+              <Checkmark aria-label={C.status.done} styles={doneIcon} />
+            ) : step.state === 'active' && working ? (
+              <ProgressCircle size="S" isIndeterminate aria-label={C.status.working} />
+            ) : (
+              <span className={dot({ isActive: step.state === 'active' })} />
+            )}
+          </span>
+          <span>
+            {step.text}
+            {step.result ? <span className={result}>{step.result}</span> : null}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * 停下的任务能点的事（§4.5、§10.3、§10.4）：智能体用不了就去改 bot 设置或重试；换好了、用户叫停的、录屏没录成的接着做；
+ * 等着用户时这个 bot 还缺的准备项各一个按钮。都没有时不占位置。
+ */
+export function TaskFix({ item }: { item: WorkItem }) {
+  const call = useBotCall();
+  const fix = useFixNeed();
+  const acts = stopActions(item);
+  const { readiness } = useBotReadiness(acts.needs ? { channelId: item.channelId } : null, item.updatedAt);
+  const missing: BotReadiness['items'] = acts.needs ? (readiness?.items ?? []).filter((need) => need.state === 'missing' && need.action) : [];
+  if (!acts.settings && !acts.resume && !missing.length) return null;
+  const resume = () => void transitionWorkItem(call, item.id, { type: 'unblocked', cause: 'user' });
+  return (
+    <div className={buttons}>
+      {missing.map((need) => (
+        <Button key={need.kind} size="S" variant="accent" onPress={() => fix(need)}>
+          {B.need.fix[need.action!]}
+        </Button>
+      ))}
+      {acts.settings ? (
+        <Button size="S" variant="accent" onPress={() => openBotSettings(item.channelId, acts.settings!)}>
+          {B.action.openSettings}
+        </Button>
+      ) : null}
+      {acts.resume ? (
+        <Button size="S" variant={acts.resume === 'ready' ? 'accent' : 'secondary'} onPress={resume}>
+          {acts.resume === 'retry' ? B.action.retry : B.task.continue}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** 等用户录屏时的录制卡（§10.4）：与普通会话里的是同一张。录完、丢弃后问题没了，卡也跟着没了。 */
+export function TaskRecording({ item }: { item: WorkItem }) {
+  const recordingId = item.question?.recordingId;
+  if (!recordingId || !item.threadId) return null;
+  return <RecordingCard recordingId={recordingId} conversationId={item.threadId} />;
+}
+
+/** 默认的模型用不了、改用推荐的时，写明这件实际用的（§4.5）。 */
+export function TaskModelNote({ item }: { item: WorkItem }) {
+  const env = useBotAgentEnv();
+  const channel = useChannel(item.channelId);
+  const thread = useConversationMeta(item.threadId);
+  const parts = env && channel ? substitutedParts(item, thread, channel.agents?.threads, env) : null;
+  return parts ? <span className={note}>{B.task.substituted(describeParts(env!, parts))}</span> : null;
+}

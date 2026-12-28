@@ -1,24 +1,32 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { AwaySummary, AwaySummaryRow, Channel, Id } from '@baocut/protocol';
-import { ActionButton, Button } from '@react-spectrum/s2';
+import type { AwaySummary, AwaySummaryRow, BotDefinitionSummary, Channel, Id, TimelineItem } from '@baocut/protocol';
+import { ActionButton, Button, ToastQueue } from '@react-spectrum/s2';
 import Close from '@react-spectrum/s2/icons/Close';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useRuntime } from '../../runtime/context.tsx';
+import { loadResolvedWorkItems, mayHaveOlderResolved } from '../../model/bot.ts';
+import { missingTasks } from '../../model/bots.ts';
 import { formatMoneyOne } from '../../model/usage-format.ts';
 import { useChannels } from '../../state/channels-store.ts';
-import { useConnection } from '../../state/connection-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useTimeline, useTimelineItems } from '../../state/timeline-store.ts';
-import { useWorkItem } from '../../state/work-items-store.ts';
+import { useChannelWorkItems, useWorkItem, useWorkItems } from '../../state/work-items-store.ts';
 import { ConversationView } from '../conversation-view.tsx';
-import { focusComposer, useBotCall, useScopedState } from './bot-actions.ts';
+import { focusComposer, useScopedState } from './bot-actions.ts';
+import { ArchivedBar, CoordinatorBar } from './bot-bars.tsx';
+import { BotIntro } from './bot-intro.tsx';
 import { jumpTo } from './bot-jump.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
+import { useCoordinatorPick, useTaskPick } from './bot-pick.tsx';
+import { PENDING_AGENT } from './bot-start.tsx';
+import { BOTS_COPY as B } from './bots-copy.ts';
 import { BotTimeline } from './timeline/bot-timeline.tsx';
 import { useBotMessageExtras } from './timeline/message-extras.tsx';
 import { SuggestionChips } from './timeline/suggestion-chips.tsx';
 
 const column = style({ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0 });
+/** 开场页在时间线里也撑满中间栏，和没用过的 bot（bot-start.tsx）一样上下居中。 */
+const introFill = style({ display: 'flex', flexDirection: 'column', minHeight: 'full' });
 const replyRow = style({ display: 'flex', alignItems: 'center', gap: 4, paddingX: 4, font: 'ui-sm', color: 'gray-700', minWidth: 0 });
 const replyText = style({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 });
 const spendLine = style({ font: 'ui-xs', color: 'gray-600', whiteSpace: 'nowrap' });
@@ -34,7 +42,7 @@ const banner = style({
   paddingY: 8,
   borderRadius: 'lg',
   font: 'ui-sm',
-  backgroundColor: { tone: { info: 'informative-subtle', attention: 'notice-subtle', neutral: 'gray-50' } },
+  backgroundColor: 'informative-subtle',
   color: 'gray-900',
 });
 const bannerText = style({ flexGrow: 1, flexBasis: 200, minWidth: 0 });
@@ -61,7 +69,6 @@ const awayKind = style({ flexShrink: 0, color: 'gray-700' });
 const awayLine = style({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
 const unreadLine = style({ display: 'flex', alignItems: 'center', gap: 8, font: 'ui-xs', color: 'accent-900' });
 const unreadRule = style({ flexGrow: 1, height: 1, backgroundColor: 'accent-subtle' });
-const emptyNote = style({ maxWidth: 420, margin: 'auto', padding: 24, textAlign: 'center', font: 'body-sm', color: 'gray-600' });
 
 /** 频道对话里最后一条（「看到哪里」的位置）。 */
 function lastItemId(conversationId: Id): Id | null {
@@ -163,22 +170,14 @@ export function AwayBanner({ summary, onOpen }: { summary: AwaySummary; onOpen: 
   );
 }
 
-/** 频道的 Agent 用不了（没装、没登录、被关掉）：对话只读，给一个去设置的入口（需求 §11.3 边界）。 */
-function useDriverUnavailable(channel: Channel): boolean {
-  const drivers = useConnection((s) => s.drivers);
-  if (!drivers) return false;
-  const driver = drivers.find((d) => d.id === channel.driverId);
-  return !driver || !driver.enabled || driver.state !== 'ready';
-}
-
 /** 输入框上方「回复：任务名 ✕」（BOT-EX-09）。 */
 export function ReplyTarget({ workItemId, onCancel }: { workItemId: Id; onCancel: () => void }) {
   const task = useWorkItem(workItemId);
-  const text = task ? C.message.replyTo(task.title) : C.message.replyToCard;
+  const text = task ? B.task.replyTo(task.title) : C.message.replyToCard;
   return (
     <div className={replyRow} role="status">
       <span className={replyText}>{text}</span>
-      <ActionButton isQuiet size="XS" aria-label={C.message.cancelReply} onPress={onCancel}>
+      <ActionButton isQuiet size="XS" aria-label={B.task.stopReplying} onPress={onCancel}>
         <Close />
       </ActionButton>
     </div>
@@ -200,17 +199,39 @@ export function ChannelSpend({ channelId }: { channelId: Id }) {
 }
 
 /**
- * 频道对话（BOT-CV-01…05、需求 §11.3）：频道头在标题栏里（bot-head.tsx，窄时 BotPage 放回顶上），这里是横幅与时间线。
- * 时间线就是普通会话的时间线，Bot 条目（线程卡、报告行、提议卡）由 `BotTimeline` 画；输入框上方是提示芯片。换 Agent 改的是频道（`channels.update`），不是这一条会话。
+ * 对话里提到、快照里没有的任务（快照只带最近做完的那些）补取回来：往回翻时任务卡与成果卡照样看得到（§7.2）。
+ * 重连换了快照会再取一次；已经删掉的取不回来，不再重试。
  */
-export function ChannelView({ channel }: { channel: Channel }) {
+function useOlderTasks(channelId: Id, timeline: readonly TimelineItem[]) {
+  const { client } = useRuntime();
+  const items = useChannelWorkItems(channelId);
+  const tail = useWorkItems((s) => s.byChannel[channelId]?.resolvedTail);
+  const missing = useMemo(() => (mayHaveOlderResolved(items, tail) ? missingTasks(timeline, items).join(' ') : ''), [timeline, items, tail]);
+  useEffect(() => {
+    if (!missing) return;
+    loadResolvedWorkItems(client, channelId)
+      .then((older) => useWorkItems.getState().merge(channelId, older))
+      .catch(() => {});
+  }, [client, channelId, missing]);
+}
+
+/**
+ * bot 的对话（docs/design/bots §11.3）：头在标题栏里（bot-head.tsx，窄时 BotPage 放回顶上），这里是横幅与时间线。
+ * 时间线就是普通会话的时间线，任务卡、报告行、提议卡由 `BotTimeline` 画，还空着时是开场页；输入框上方是协调者用不了的说明、
+ * 在回复哪个任务、提示芯片。换 Agent 改的是 bot 的设置（回复任务时是那件任务的），不是这一条会话。归档的没有输入框。
+ */
+export function ChannelView({ channel, definition }: { channel: Channel; definition: BotDefinitionSummary | null }) {
   const go = useShell((s) => s.go);
-  const call = useBotCall();
   const items = useTimelineItems(channel.conversationId);
   const away = useAwayAndSeen(channel);
-  const unavailable = useDriverUnavailable(channel);
+  useOlderTasks(channel.id, items);
   // 回复一张线程卡（BOT-EX-09）：下一条消息带上卡片的 id，协调者把原文转给那条任务的线程。
   const [replyTo, setReplyTo] = useScopedState<{ itemId: Id; workItemId: Id } | null>(channel.id, null);
+  // 回复一件任务时，输入框里选的是那件任务用哪个；话还是经协调者转过去，能不能发看协调者。
+  const replyItem = useWorkItem(replyTo?.workItemId ?? null) ?? null;
+  const taskPick = useTaskPick(replyItem, channel);
+  const coordinator = useCoordinatorPick({ channel, definition, started: items.length > 0 }) ?? PENDING_AGENT;
+  const botAgent = replyTo && taskPick ? { ...coordinator, picker: taskPick.picker } : coordinator;
   const firstUnread = away.summary?.firstUnreadItemId ?? null;
   const messageExtras = useBotMessageExtras();
   const extras = useMemo(
@@ -237,27 +258,9 @@ export function ChannelView({ channel }: { channel: Channel }) {
   );
   const banners: ReactNode[] = [];
 
-  if (channel.archived)
-    banners.push(
-      <div key="archived" className={banner({ tone: 'neutral' })} role="status">
-        <span className={bannerText}>{C.channel.archivedNote}</span>
-        <Button size="S" variant="secondary" onPress={() => void call('channels.unarchive', { id: channel.id })}>
-          {C.dialog.unarchive}
-        </Button>
-      </div>,
-    );
-  if (unavailable)
-    banners.push(
-      <div key="driver" className={banner({ tone: 'attention' })} role="status">
-        <span className={bannerText}>{C.channel.readOnly}</span>
-        <Button size="S" variant="secondary" onPress={() => go({ tab: 'settings', section: 'agent' })}>
-          {C.channel.openAgentSettings}
-        </Button>
-      </div>,
-    );
   if (away.summary)
     banners.push(
-      <div key="away" className={banner({ tone: 'info' })} role="status">
+      <div key="away" className={banner} role="status">
         <AwayBanner summary={away.summary} onOpen={(row) => go({ tab: 'bot', channelId: channel.id, workItemId: row.id, view: 'channel' })} />
         {firstUnread ? (
           <Button size="S" variant="secondary" onPress={() => away.jump(firstUnread)}>
@@ -276,18 +279,34 @@ export function ChannelView({ channel }: { channel: Channel }) {
       <BotTimeline channelId={channel.id} extras={extras}>
         <ConversationView
           conversationId={channel.conversationId}
-          placeholder={C.channel.placeholder}
-          empty={<p className={emptyNote}>{C.channel.empty}</p>}
-          onAgentChange={(change) =>
-            void call('channels.update', { id: channel.id, patch: { driverId: change.driverId, model: change.model ?? null, effort: change.effort ?? null } })
+          placeholder={B.composer.placeholder}
+          empty={
+            <div className={introFill}>
+              <BotIntro channel={channel} definition={definition} draftKey={channel.conversationId} />
+            </div>
           }
+          botAgent={botAgent}
+          {...(channel.archived ? { composer: <ArchivedBar channel={channel} /> } : {})}
           aboveComposer={
-            <>
-              {replyTo ? <ReplyTarget workItemId={replyTo.workItemId} onCancel={() => setReplyTo(null)} /> : null}
-              <SuggestionChips conversationId={channel.conversationId} items={items} disabled={channel.archived || unavailable} />
-            </>
+            channel.archived ? null : (
+              <>
+                {coordinator.issue ? <CoordinatorBar issue={coordinator.issue} target={{ channelId: channel.id }} agents={channel.agents} /> : null}
+                {replyTo ? <ReplyTarget workItemId={replyTo.workItemId} onCancel={() => setReplyTo(null)} /> : null}
+                <SuggestionChips conversationId={channel.conversationId} items={items} disabled={!!coordinator.issue} />
+              </>
+            )
           }
-          reply={replyTo ? { itemId: replyTo.itemId, onSent: () => setReplyTo(null) } : null}
+          reply={
+            replyTo
+              ? {
+                  itemId: replyTo.itemId,
+                  onSent: () => {
+                    setReplyTo(null);
+                    ToastQueue.neutral(B.task.passedOn, { timeout: 3000 });
+                  },
+                }
+              : null
+          }
         />
       </BotTimeline>
     </section>

@@ -10,7 +10,7 @@ import { BotKit } from './testing/bot-kit.ts';
 const usd = (amount: string) => ({ amount, currency: 'USD' });
 const channel = (daily: string | null, monthly: string | null) =>
   ({ limits: { concurrentThreads: 3, dailyBudget: daily ? usd(daily) : null, monthlyBudget: monthly ? usd(monthly) : null } }) as Channel;
-const item = (budget: string | null) => ({ overrides: budget ? { accessMode: null, driverId: null, model: null, budget: usd(budget), outputLanguage: null } : null }) as WorkItem;
+const item = (budget: string | null) => ({ overrides: budget ? { accessMode: null, driverId: null, model: null, effort: null, budget: usd(budget), outputLanguage: null } : null }) as WorkItem;
 
 describe('Make and the channel budget (BOT-NF-04)', () => {
   it('the allowance counts as spent only when a set daily or monthly limit has nothing left', () => {
@@ -80,7 +80,7 @@ describe('budgets on thread tasks', () => {
     // 协调者自己的回合不受频道预算限制。
     for (const taskId of startedTasks(kit.main.conversationId)) expect(kit.budgets.limits.get(taskId)?.cap ?? null).toBeNull();
 
-    await kit.bot.updateItem(created.id, { overrides: { accessMode: null, driverId: null, model: null, budget: usd('1.00'), outputLanguage: null } });
+    await kit.bot.updateItem(created.id, { overrides: { accessMode: null, driverId: null, model: null, effort: null, budget: usd('1.00'), outputLanguage: null } });
     await kit.send(threadId, 'Also make a square version.');
     await kit.settle();
     const second = startedTasks(threadId).at(-1)!;

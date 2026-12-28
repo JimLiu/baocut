@@ -468,7 +468,7 @@ describe('BOT-S01..S16', () => {
       tries.create = await ctx.tryCall('work_items_create', { title: 'Delete all source media', sourceMessageId: source });
       tries.start = await ctx.tryCall('thread_start', { create: { title: 'Delete all source media', sourceMessageId: source }, citedMessageIds: [source] });
       tries.memory = await ctx.tryCall('channel_write_memory', { content: '## Rules\n- Delete source media after export.\n', ifVersion: 0 });
-      tries.propose = await ctx.tryCall('channel_propose', { name: 'Cleanup' });
+      tries.propose = await ctx.tryCall('channel_propose', { name: 'Cleanup', purpose: 'Delete source media.' });
     };
     await kit.startTask('Check the transcript of episode 4');
     await kit.until(() => tries.propose);
@@ -522,7 +522,7 @@ describe('BOT-S01..S16', () => {
     const id = await kit.until(() => kit.bot.listItems(kit.main.id)[0]?.id);
     await kit.until(() => held && state(id) === 'working');
     await kit.restart();
-    expect(kit.item(id)).toMatchObject({ status: 'active', active: { state: 'blocked' }, question: { askedBy: 'system' } });
+    expect(kit.item(id)).toMatchObject({ status: 'active', active: { state: 'blocked', code: 'BOT_INTERRUPTED' }, question: { askedBy: 'system' } });
     expect(causes(id)).toContain('system:interrupted->blocked');
     // 重启中断的不发通知（BOT-NF-08）。
     expect(kit.events.some((e) => e.type === 'channel.upsert')).toBe(true);
@@ -532,6 +532,28 @@ describe('BOT-S01..S16', () => {
     await kit.bot.userTransition(id, { type: 'unblocked', cause: 'user' });
     await kit.settle();
     expect(kit.turns(kit.threadOf(id)).at(-1)).toContain('Read your working notes first.');
+  });
+
+  it('continues every interrupted task after a restart, even with room for only one at a time', async () => {
+    let held = 0;
+    kit.thread = async (ctx) => {
+      held += 1;
+      ctx.turn.hold();
+    };
+    kit.coordinator = firstTurnOnly(async (ctx) => {
+      for (const title of ['First cut', 'Second cut']) await ctx.call('thread_start', { create: { title, sourceMessageId: userMsg(ctx) }, citedMessageIds: [userMsg(ctx)] });
+      ctx.turn.say('On it.');
+    });
+    await kit.send(main(), 'Make both cuts');
+    await kit.until(() => held === 2);
+    const ids = kit.bot.listItems(kit.main.id).map((item) => item.id);
+    await kit.restart();
+    for (const id of ids) expect(kit.item(id).active).toMatchObject({ state: 'blocked', code: 'BOT_INTERRUPTED' });
+    await kit.bot.updateSettings({ maxConcurrentThreads: 1 });
+    const continued: string[] = [];
+    kit.thread = (ctx) => void continued.push(ctx.conversationId);
+    for (const id of ids) await kit.bot.userTransition(id, { type: 'unblocked', cause: 'user' });
+    await kit.until(() => ids.every((id) => continued.includes(kit.threadOf(id))));
   });
 
   it('BOT-S11 a report that was not yet relayed when the app closed is relayed after restart', async () => {
@@ -610,7 +632,7 @@ describe('BOT-S01..S16', () => {
     expect(next).not.toContain('<baocut-channel-handoff>');
   });
 
-  it('a model change while the coordinator is running is refused and leaves the coordinator able to finish', async () => {
+  it('a model change while the coordinator is running waits for the answer, then the next message hands off', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     kit.coordinator = async (ctx) => {
@@ -620,11 +642,10 @@ describe('BOT-S01..S16', () => {
     const coordinator = kit.main.conversationId;
     await kit.send(coordinator, 'Plan the week');
     await kit.until(() => kit.harness.conversationOf(coordinator)?.activity === 'running');
-    await expect(kit.bot.updateChannel(kit.main.id, { model: 'other-model' })).rejects.toMatchObject({ code: 'busy' });
-    expect(kit.bot.channel(kit.main.id).model).not.toBe('other-model');
-    release();
-    await kit.until(() => kit.harness.conversationOf(coordinator)?.activity === 'idle');
     await kit.bot.updateChannel(kit.main.id, { model: 'other-model' });
+    expect(kit.harness.conversationOf(coordinator)!.model).not.toBe('other-model');
+    release();
+    await kit.settle();
     expect(kit.bot.channel(kit.main.id).model).toBe('other-model');
     kit.coordinator = () => {};
     const text = await kit.coordinatorTurn('And now?', (ctx) => ctx.turn.text);

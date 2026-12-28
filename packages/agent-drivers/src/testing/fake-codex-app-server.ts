@@ -93,6 +93,20 @@ function handleRequest(message: Message): void {
       threadCwd = typeof params.cwd === 'string' ? params.cwd : threadCwd;
       send({ id, result: { thread: { id: threadId }, model: 'fake-model' } });
       return;
+    case 'thread/resume': {
+      const resumed = String(params.threadId);
+      if (scenario.resume === 'exit') process.exit(1);
+      if (scenario.resume === 'gone') {
+        send({ id, error: { code: -32600, message: `no rollout found for thread id ${resumed}` } });
+        return;
+      }
+      if (scenario.resume === 'archived') {
+        send({ id, error: { code: -32600, message: `session ${resumed} is archived. Run \`codex unarchive ${resumed}\` to unarchive it first.` } });
+        return;
+      }
+      send({ id, result: { thread: { id: resumed }, model: 'fake-model' } });
+      return;
+    }
     case 'account/read':
       send({ id, result: { account: null, requiresOpenaiAuth: scenario.requiresOpenaiAuth ?? true } });
       return;

@@ -1,0 +1,9 @@
+{
+  "name": "Genel asistan",
+  "summary": "Bir bağlantı, birkaç malzeme ya da tek bir cümle verin. Her işi üstlenir.",
+  "starters": [
+    "Bu videoya iki dilli altyazı ekleyin:",
+    "Bu malzemeleri kurgulayıp tek bir video yapın:",
+    "Bu video için başlık ve açıklama yazın:"
+  ]
+}

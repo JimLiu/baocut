@@ -172,7 +172,7 @@ describe('BotTools with a live channel', () => {
     expect(tapped).toMatchObject({ ok: false, error: { code: 'NEEDS_USER_WORDS' } });
     // 报告投递起的回合（无人在场）不能提议。
     const item = await kit.bot.createItem({ channelId: kit.main.id, title: 'Recap', owner: 'agent' });
-    const { script, result } = kit.once((ctx) => ctx.tryCall('channel_propose', { name: 'Podcast' }));
+    const { script, result } = kit.once((ctx) => ctx.tryCall('channel_propose', { name: 'Podcast', purpose: 'Weekly podcast episodes.' }));
     kit.coordinator = script;
     kit.thread = () => {};
     await kit.bot.startItem(item.id, { attended: false });

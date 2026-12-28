@@ -8,9 +8,10 @@ import type { AwaySummary, TimelineItem } from '@baocut/protocol';
 import { BotThreadExtrasContext } from '../thread/bot-items.ts';
 import { Thread } from '../thread/thread.tsx';
 import { AwayBanner, ChannelSpend, ReplyTarget, useAwayAndSeen } from './channel-view.tsx';
+import { RelayRow } from './timeline/relay-row.tsx';
 import { WorkItemRefCard } from './timeline/work-item-ref-card.tsx';
-import { ChannelSettingsDialog } from './channel-dialog.tsx';
-import { BotDialogs } from './channel-dialogs.tsx';
+import { BotDialogs } from './bot-dialogs.tsx';
+import { BotSectionActions, useBotNavItems } from './bot-rows.tsx';
 import { useBotLayout, type BotDialog } from '../../state/bot-layout-store.ts';
 import { drainQueue, sendQueuedMessageNow } from '../../runtime/message-queue-runner.ts';
 import { TaskPanel } from './task-panel.tsx';
@@ -24,26 +25,26 @@ import { useJobs } from '../../state/jobs-store.ts';
 import { TaskEditDialog } from './task-edit-dialog.tsx';
 import { Reactions, UserMessageExtras } from './timeline/message-extras.tsx';
 import { ScheduleDialog } from '../agent-schedule/schedule-dialog.tsx';
-import { DialogContainer, ToastQueue } from '@react-spectrum/s2';
+import { DialogContainer, SideNav, SideNavSection, ToastQueue } from '@react-spectrum/s2';
 import { useTimeline } from '../../state/timeline-store.ts';
 import { BotSettings } from '../settings/bot-settings.tsx';
 import { useChannels } from '../../state/channels-store.ts';
 import { useTasks } from '../../state/tasks-store.ts';
-import { DEFAULT_BOT_SETTINGS, type JobRecord, type SpaceEntry, type WorkItem } from '@baocut/protocol';
+import { methodParamSchemas } from '@baocut/protocol/schemas';
+import { DEFAULT_BOT_AGENTS, DEFAULT_BOT_SETTINGS, RpcError, type JobRecord, type SpaceEntry, type ThreadReport, type WorkItem } from '@baocut/protocol';
 import { ProposalCard, SuggestionButtons } from './timeline/proposal-card.tsx';
-import { useBotCall, useScopedState } from './bot-actions.ts';
+import { isApprovalQuestion, respondApproval, useBotCall, useScopedState } from './bot-actions.ts';
 import { ChannelMemoryPage } from './channel-memory-page.tsx';
-import { ChannelSidebar } from './channel-sidebar.tsx';
 import { MakePanel } from './make-panel.tsx';
 import { BotOutputLink } from './bot-output-link.tsx';
 import { BotOutputView } from './bot-output-view.tsx';
 import { OutputCard } from '../thread/output-card.tsx';
 import { outputKey } from '../../model/bot.ts';
-import { useShell } from '../../state/shell-store.ts';
+import { BOT_ADD, useShell, type Route } from '../../state/shell-store.ts';
 import { useSpace } from '../../state/space-store.ts';
 
 /*
- * Bot 页组件的行为测试（docs/design/bot-mode 需求 §11）：假的 Runtime 只记下发了哪些 RPC，按方法给出结果。
+ * Bot 页组件的行为测试（docs/design/bot-mode 需求 §11）：假的 Runtime 按协议校验参数、记下发了哪些 RPC，按方法给出结果。
  */
 
 type Handler = (params: Record<string, unknown>) => unknown;
@@ -54,6 +55,8 @@ let handlers: Record<string, Handler>;
 const request = vi.fn(async (method: string, params: Record<string, unknown>) => {
   const handler = handlers[method];
   if (!handler) throw new Error(`unexpected ${method}`);
+  // 与真的 Runtime 一样先按协议校验：参数不合法的调用在这里就要失败，不能只在实际运行里才发现。
+  methodParamSchemas[method as keyof typeof methodParamSchemas].parse(params);
   return handler(params);
 });
 const host = { platform: 'darwin' };
@@ -104,105 +107,62 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('频道侧栏（BOT-CH-02、需求 §11.2）', () => {
+describe('侧栏的 Bots 段（docs/design/bots §11.1）', () => {
   const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
-    channel: {
-      id,
-      name,
-      kind: id === 'chan_main' ? 'main' : 'custom',
-      purpose: '',
-      pinned: false,
-      muted: false,
-      private: false,
-      archived: false,
-      icon: null,
-      color: null,
-      groupId: null,
-      ...extra,
-    },
+    channel: { id, name, kind: 'topic', purpose: '', pinned: false, muted: false, private: false, archived: false, icon: null, color: null, groupId: null, definition: null, ...extra },
     unread: false,
-    counts: { needsYou: 0 },
+    counts: { needsYou: 0, working: 0, upNext: 0, suggested: 0, scheduled: 0, open: 0 },
     lastActivityAt: '2026-10-31T00:00:00.000Z',
     spend: null,
   });
-  const group = { id: 'grp_shows', name: '节目', createdAt: '2026-10-30T00:00:00.000Z', updatedAt: '2026-10-30T00:00:00.000Z' };
+  const definition = (id: string, name: string, enabled: boolean, order: number) => ({ id, name, version: 1, order, isDefault: id === 'general', enabled, channelId: null, icon: 'Chat', color: null });
+  const Nav = ({ go }: { go: (route: Route) => void }) =>
+    createElement(
+      'div',
+      null,
+      createElement(BotSectionActions, { go }),
+      createElement(SideNav, { 'aria-label': 'nav', selectedRoute: '' } as never, createElement(SideNavSection, { id: 'bots' } as never, useBotNavItems(go))),
+    );
+  afterEach(() => useChannels.setState({ channels: [], definitions: [] }));
 
-  it('行尾只有点不写数：等你的是一颗点、只有未读的是另一颗，数目留在读屏的行名里；侧栏没有「等你处理」', async () => {
+  it('行尾只有一颗点不写数：数目留在读屏的行名里；没用过的内置 bot 也有一行，没启用的不列', async () => {
     useChannels.setState({
       ready: true,
-      groups: [],
+      definitions: [definition('general', '通用助手', true, 0), definition('subtitle', '字幕翻译', true, 1), definition('minutes', '会议纪要', false, 5)] as never,
       channels: [
-        { ...row('chan_main', 'Main'), counts: { needsYou: 3 } },
+        { ...row('chan_main', '通用助手', { kind: 'main', definition: { id: 'general', version: 1, customized: [] } }), counts: { needsYou: 3, working: 0 } },
         { ...row('chan_notes', 'Notes'), unread: true },
-        row('chan_pod', 'Podcast'),
-      ] as never,
-    });
-    try {
-      await render(createElement(ChannelSidebar));
-      const tail = (key: string) => document.querySelector(`[data-key="${key}"] span[title] > span[aria-hidden="true"]`)!;
-      expect(document.querySelector('[data-key="chan_main"] a')!.getAttribute('aria-label')).toBe('Main, 3 个任务等你');
-      expect(tail('chan_main').textContent).toBe('');
-      expect(tail('chan_main').children).toHaveLength(1);
-      expect(tail('chan_notes').children).toHaveLength(1);
-      expect(tail('chan_main').firstElementChild!.className).not.toBe(tail('chan_notes').firstElementChild!.className);
-      expect(tail('chan_pod').children).toHaveLength(0);
-      expect(document.body.textContent).not.toContain('等你处理');
-    } finally {
-      useChannels.setState({ channels: [], groups: [] });
-    }
-  });
-
-  // 分组与条目共用一个键时，集合的前后链接成环，找第一项时死循环，整页卡死；分组的键都带 `group:`。
-  it('主频道下挂没分组的频道，分组另起一段；归档的默认不列，主频道行尾是筛选与「＋」', async () => {
-    useChannels.setState({
-      ready: true,
-      groups: [group],
-      channels: [
-        row('chan_main', 'Main'),
-        row('chan_notes', 'Notes'),
-        row('chan_pod', 'Podcast', { groupId: 'grp_shows', icon: 'Microphone', color: 'orange' }),
         row('chan_old', 'Old', { archived: true }),
       ] as never,
     });
-    try {
-      await render(createElement(ChannelSidebar));
-      const keys = () => [...document.querySelectorAll('[data-bc-row]')].map((e) => e.getAttribute('data-key'));
-      expect(keys()).toEqual(['chan_main', 'chan_notes', 'chan_pod']);
-      expect(new Set([...document.querySelectorAll('[data-key]')].map((e) => e.getAttribute('data-key'))).size).toBe(document.querySelectorAll('[data-key]').length);
-      expect([...document.querySelectorAll('[data-bc-child]')].map((e) => e.getAttribute('data-key'))).toEqual(['chan_notes', 'chan_pod']);
-      // 原来底部的「已归档」折叠组由主频道行尾的筛选代替。
-      expect(button('筛选频道：进行中')).toBeDefined();
-      expect(button('新建')).toBeDefined();
-      expect(document.querySelector('[aria-label="已归档的频道"]')).toBeNull();
-      const create = button('新建频道')!;
-      expect(document.querySelector('[data-key="chan_pod"]')!.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // 分组行可以折叠；行尾有分组的「⋯」与「＋」。
-      const toggle = [...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent?.includes('节目'))!;
-      expect(toggle.getAttribute('aria-expanded')).toBe('true');
-      expect(button('在「节目」里新建频道')).toBeDefined();
-      await act(async () => (toggle as HTMLButtonElement).click());
-      expect(keys()).toEqual(['chan_main', 'chan_notes']);
-      // 「新建频道」开 App 外壳里的对话框。
-      await press('新建频道');
-      expect(useBotLayout.getState().dialog).toEqual({ kind: 'newChannel' });
-    } finally {
-      useChannels.setState({ channels: [], groups: [] });
-      useBotLayout.setState({ dialog: null });
-    }
+    await render(createElement(Nav, { go: () => {} }));
+    const names = [...document.querySelectorAll('[data-bc-row] a')].map((a) => a.getAttribute('aria-label'));
+    expect(names).toEqual(['通用助手 · 3 个任务等你', '字幕翻译', 'Notes · 有新结果']);
+    expect(document.querySelector('[data-bc-row]')!.textContent).not.toContain('3');
+  });
+
+  it('段头的「＋」开「添加 bot」页；有归档的 bot 时多一枚菜单', async () => {
+    const go = vi.fn();
+    useChannels.setState({ ready: true, definitions: [], channels: [row('c1', '剪辑')] as never });
+    await render(createElement(Nav, { go }));
+    expect(button('已归档的 bot')).toBeUndefined();
+    await press('添加 bot');
+    expect(go).toHaveBeenCalledWith(BOT_ADD);
+    await act(() => useChannels.setState({ channels: [row('c1', '剪辑'), row('chan_old', 'Old', { archived: true })] as never }));
+    expect(button('已归档的 bot')).toBeDefined();
   });
 });
 
-describe('频道的对话框（需求 §11.2、§2.3）', () => {
+describe('bot 的对话框（docs/design/bots §9.4、§11.5）', () => {
   const summary = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
-    channel: { id, name, kind: 'custom', purpose: '', archived: false, pinned: false, muted: false, private: false, icon: null, color: null, groupId: null, ...extra },
+    channel: { id, name, kind: 'custom', purpose: '', archived: false, pinned: false, muted: false, private: false, icon: null, color: null, groupId: null, conversationId: 'conv_c1', projectId: null, projectOwned: true, definition: null, agents: DEFAULT_BOT_AGENTS, outputLanguage: null, defaultAccessMode: null, maxAccessMode: null, stallMinutes: null, limits: { concurrentThreads: 3, dailyBudget: null, monthlyBudget: null }, ...extra },
     unread: false,
     counts: { needsYou: 0, working: 0, open: 2, scheduled: 1 },
     lastActivityAt: '2026-10-31T00:00:00.000Z',
     spend: null,
   });
-  const group = { id: 'grp_shows', name: '节目', createdAt: '2026-10-30T00:00:00.000Z', updatedAt: '2026-10-30T00:00:00.000Z' };
   const open = async (dialog: BotDialog) => {
-    useChannels.setState({ ready: true, groups: [group], channels: [summary('c1', '剪辑')] as never });
+    useChannels.setState({ ready: true, channels: [summary('c1', '剪辑')] as never });
     useBotLayout.setState({ dialog });
     await render(createElement(BotDialogs));
   };
@@ -222,26 +182,10 @@ describe('频道的对话框（需求 §11.2、§2.3）', () => {
     expect(useBotLayout.getState().dialog).toBeNull();
   });
 
-  it('从分组行新建频道：只问名字，建在那个分组里', async () => {
-    handlers['channels.create'] = () => ({ channel: { id: 'c9' } });
-    await open({ kind: 'newChannel', groupId: 'grp_shows' });
-    expect(container.ownerDocument.body.textContent).toContain('节目');
-    await typeInto(field(), '访谈');
-    await press('建立');
-    expect(calls('channels.create')).toEqual([{ name: '访谈', groupId: 'grp_shows' }]);
-  });
-
-  it('名字是空的不能建', async () => {
-    await open({ kind: 'newChannel' });
-    expect(button('建立')?.disabled || button('建立')?.getAttribute('aria-disabled') === 'true').toBe(true);
-  });
-
-  it('频道菜单「移到分组 › 新建分组…」：建分组时把这个频道一起移进去', async () => {
-    handlers['channelGroups.create'] = () => ({ group: { id: 'grp_new' } });
-    await open({ kind: 'newGroup', moveChannelId: 'c1' });
-    await typeInto(field(), '素材');
-    await press('新建分组');
-    expect(calls('channelGroups.create')).toEqual([{ name: '素材', channelIds: ['c1'] }]);
+  it('名字是空的不能存', async () => {
+    await open({ kind: 'rename', channelId: 'c1' });
+    await typeInto(field(), '  ');
+    expect(button('保存')?.disabled || button('保存')?.getAttribute('aria-disabled') === 'true').toBe(true);
   });
 
   it('归档确认写明没解决的任务、定时任务与周期任务怎么办，确认后交 channels.archive', async () => {
@@ -253,7 +197,7 @@ describe('频道的对话框（需求 §11.2、§2.3）', () => {
     try {
       await open({ kind: 'archive', channelId: 'c1' });
       const text = document.body.textContent ?? '';
-      expect(text).toContain('2 个没解决的任务照样留着，正在做的会停下，恢复后可以继续');
+      expect(text).toContain('2 个没做完的任务照样留着，正在做的会停下，恢复后可以继续');
       expect(text).toContain('1 个定时任务在归档期间不会开始，恢复后照常开始');
       // 只数这个频道里还在跑的：已经暂停的与别的频道的不算。
       expect(text).toContain('2 个周期任务会暂停，恢复后要你手动继续');
@@ -264,28 +208,57 @@ describe('频道的对话框（需求 §11.2、§2.3）', () => {
     }
   });
 
-  it('频道里没有周期任务时，归档确认不提周期任务', async () => {
+  it('没有周期任务时，归档确认不提周期任务', async () => {
     await open({ kind: 'archive', channelId: 'c1' });
     expect(document.body.textContent).not.toContain('周期任务');
   });
 
   it('删除确认里可以改为归档', async () => {
     handlers['channels.delete'] = () => {
-      throw new Error('confirm mismatch');
+      throw new RpcError('conflict', 'counts changed', { threads: 4, schedules: 1 });
     };
     handlers['channels.archive'] = () => ({ channel: {} });
     await open({ kind: 'delete', channelId: 'c1' });
+    // 开着时只问数（不会真的删），框里写的是 Runtime 给的实时数。
+    expect(calls('channels.delete')).toEqual([{ id: 'c1', confirm: { threads: Number.MAX_SAFE_INTEGER, schedules: Number.MAX_SAFE_INTEGER } }]);
+    expect(document.body.textContent).toContain('4 个任务');
     await press('改为归档');
     expect(calls('channels.archive')).toEqual([{ id: 'c1' }]);
-    expect(calls('channels.delete').every((p) => (p.confirm as { threads: number }).threads === -1)).toBe(true);
+    expect(calls('channels.delete')).toHaveLength(1);
   });
 
-  it('改说明：交 purpose', async () => {
+  it('新建：名字必填，说明与两份智能体一起交，建好打开它', async () => {
+    handlers['channels.create'] = () => ({ channel: { id: 'c9', name: '访谈' } });
+    await open({ kind: 'new' });
+    await press('建立');
+    expect(calls('channels.create')).toEqual([]);
+    await typeInto(field(), '访谈');
+    await typeInto(document.querySelector('textarea')!, '只做访谈剪辑');
+    await press('建立');
+    expect(calls('channels.create')).toEqual([expect.objectContaining({ name: '访谈', purpose: '只做访谈剪辑' })]);
+    expect(useShell.getState().route).toMatchObject({ tab: 'bot', channelId: 'c9' });
+  });
+
+  it('设置里改说明：只交改过的字段', async () => {
     handlers['channels.update'] = () => ({ channel: {} });
-    await open({ kind: 'instructions', channelId: 'c1' });
+    await open({ kind: 'settings', channelId: 'c1' });
     await typeInto(document.querySelector('textarea')!, '只做播客剪辑');
     await press('保存');
     expect(calls('channels.update')).toEqual([{ id: 'c1', patch: { purpose: '只做播客剪辑' } }]);
+  });
+
+  it('设置的「权限与预算」里「导出对话与任务…」：选文件夹后交 channels.export', async () => {
+    const pickDirectory = vi.fn(async () => '/Users/me/Exports');
+    Object.assign(runtime, { host: { platform: 'darwin', pickDirectory, revealPath: vi.fn(async () => {}) } });
+    handlers['channels.export'] = () => ({ path: '/Users/me/Exports/剪辑-c1' });
+    try {
+      await open({ kind: 'settings', channelId: 'c1', section: 'access' });
+      await press('导出对话与任务…');
+    } finally {
+      Object.assign(runtime, { host });
+    }
+    expect(pickDirectory).toHaveBeenCalledTimes(1);
+    expect(calls('channels.export')).toEqual([{ id: 'c1', dir: '/Users/me/Exports' }]);
   });
 });
 
@@ -297,9 +270,9 @@ describe('新建任务（需求 §4.4）', () => {
     handlers['workItems.create'] = (p) => ({ item: { ...resolvedItem(9), id: 'wi_new', title: p.title, owner: p.owner, status: 'upNext', resolution: null } });
     try {
       await render(createElement(TaskPanel, { channelId: 'c1', selectedId: null }));
-      // 空频道停在「进行中」，写的是任务从哪儿来。
+      // 空的 bot 停在「进行中」，写的是任务从哪儿来。
       expect(selectedTab()).toBe('进行中');
-      expect(container.textContent).toContain('你在频道里提到的活会出现在这里。');
+      expect(container.textContent).toContain('你在对话里提到的活会出现在这里。');
       expect(container.querySelector('form')).toBeNull();
       await press('新任务');
       expect(button('谁来做：我来做')).toBeDefined();
@@ -308,6 +281,25 @@ describe('新建任务（需求 §4.4）', () => {
       expect(calls('workItems.create')).toEqual([expect.objectContaining({ channelId: 'c1', title: '录第 12 期口播', owner: 'user', start: false })]);
       expect(selectedTab()).toBe('接下来');
       expect(container.querySelector<HTMLInputElement>('form input')?.value).toBe('');
+    } finally {
+      useWorkItems.setState({ byChannel: {} });
+    }
+  });
+
+  it('上次退出时被打断的有两件以上才给「全部继续」，点了一件件接着做（Bots 设计 §12）', async () => {
+    const at = '2026-12-27T09:00:00Z';
+    const stopped = (id: string, code?: string) =>
+      ({ ...resolvedItem(1), id, title: id, status: 'active', resolution: null, active: { state: 'blocked', since: at, reason: null, ...(code ? { code } : {}) }, updatedAt: at }) as unknown as WorkItem;
+    const show = (items: WorkItem[]) => act(async () => useWorkItems.setState({ byChannel: { c1: { items, resolvedTail: 20, reports: [] } } }));
+    handlers['workItems.transition'] = () => ({});
+    try {
+      await show([stopped('w1', 'BOT_INTERRUPTED'), stopped('w2')]);
+      await render(createElement(TaskPanel, { channelId: 'c1', selectedId: null }));
+      expect(container.textContent).not.toContain('全部继续');
+      await show([stopped('w1', 'BOT_INTERRUPTED'), stopped('w2'), stopped('w3', 'BOT_INTERRUPTED')]);
+      expect(container.textContent).toContain('上次退出时有 2 件被打断');
+      await press('全部继续');
+      expect(calls('workItems.transition')).toEqual(['w1', 'w3'].map((id) => expect.objectContaining({ id, event: { type: 'unblocked', cause: 'user' } })));
     } finally {
       useWorkItems.setState({ byChannel: {} });
     }
@@ -403,6 +395,8 @@ describe('设置里的 Bot 一节（需求 §11.8）', () => {
     handlers['bot.settings'] = (p) => ({ settings: { ...DEFAULT_BOT_SETTINGS, ...(p.patch as object) } });
     await render(createElement(BotSettings));
     const toggle = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    expect(document.querySelector('input[aria-label="Make 自动触发"]')).toBeNull();
+    await act(async () => useChannels.setState({ settings: { ...DEFAULT_BOT_SETTINGS, makeAutoTrigger: true } }));
     expect(toggle('Make 自动触发').checked).toBe(true);
     expect(toggle('补充提示').checked).toBe(true);
     await act(async () => toggle('Make 自动触发').click());
@@ -411,7 +405,7 @@ describe('设置里的 Bot 一节（需求 §11.8）', () => {
     expect(useChannels.getState().settings.supplementHints).toBe(false);
   });
 
-  it('菜单栏图标默认关，要在这里打开；后台运行关着时开关变灰，Windows 叫通知区域，网页版没有这一项', async () => {
+  it('后台运行默认关，图标与开机启动随它一起出现；图标默认关，要在这里打开，Windows 叫通知区域，网页版没有这一项', async () => {
     handlers['bot.settings'] = (p) => ({ settings: { ...DEFAULT_BOT_SETTINGS, ...(p.patch as object) } });
     const toggle = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
     try {
@@ -423,7 +417,9 @@ describe('设置里的 Bot 一节（需求 §11.8）', () => {
       expect(useChannels.getState().settings.trayIcon).toBe(true);
 
       await act(async () => useChannels.setState({ settings: { ...DEFAULT_BOT_SETTINGS, background: false } }));
-      expect(toggle('在菜单栏显示图标')!.disabled).toBe(true);
+      expect(toggle('在菜单栏显示图标')).toBeNull();
+      expect(toggle('登录时启动')).toBeNull();
+      await act(async () => useChannels.setState({ settings: { ...DEFAULT_BOT_SETTINGS, background: true } }));
 
       host.platform = 'win32';
       await render(createElement('div', null, createElement(BotSettings)));
@@ -550,25 +546,38 @@ describe('建议卡（BOT-MK-04）', () => {
   });
 });
 
-describe('建立频道卡的「修改」（需求 §11.4）', () => {
-  it('改名字后再建立：改过的字段随 edits 交给 Runtime', async () => {
+describe('新 bot 的草稿卡（docs/design/bots §5.3、§11.4）', () => {
+  const item = {
+    kind: 'proposal',
+    id: 'pr1',
+    createdAt: '2026-10-31T09:00:00Z',
+    taskId: null,
+    proposal: { type: 'channel', name: '剪辑', purpose: '剪第 12 期', icon: null, color: null, templateId: null },
+    agents: null,
+    status: 'pending',
+    resultId: null,
+  } as unknown as Extract<TimelineItem, { kind: 'proposal' }>;
+  afterEach(() => useBotLayout.setState({ dialog: null }));
+
+  it('说明写全文；点「建立」回这张卡并打开新 bot', async () => {
     handlers['bot.proposals.respond'] = () => ({ resultId: 'c2' });
-    const item = {
-      kind: 'proposal',
-      id: 'pr1',
-      createdAt: '2026-10-31T09:00:00Z',
-      taskId: null,
-      proposal: { type: 'channel', name: '剪辑', purpose: '剪第 12 期', templateId: null },
-      status: 'pending',
-      resultId: null,
-    } as unknown as Extract<TimelineItem, { kind: 'proposal' }>;
     await render(createElement(ProposalCard, { item, conversationId: 'conv_main', channelId: null }));
-    await press('修改');
-    const name = container.querySelector<HTMLInputElement>('input')!;
+    expect(container.textContent).toContain('剪第 12 期');
+    await press('建立');
+    expect(calls('bot.proposals.respond')).toEqual([{ conversationId: 'conv_main', itemId: 'pr1', accept: true }]);
+    expect(useShell.getState().route).toMatchObject({ tab: 'bot', channelId: 'c2' });
+  });
+
+  it('「先改再建」开新建对话框：名字与说明填好，存的时候随 edits 交给这张卡', async () => {
+    handlers['bot.proposals.respond'] = () => ({ resultId: 'c2' });
+    await render(createElement('div', null, createElement(ProposalCard, { item, conversationId: 'conv_main', channelId: null }), createElement(BotDialogs)));
+    await press('先改再建');
+    const name = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
     expect(name.value).toBe('剪辑');
     await typeInto(name, '第 12 期剪辑');
-    await press('建立');
-    expect(calls('bot.proposals.respond')).toEqual([{ conversationId: 'conv_main', itemId: 'pr1', accept: true, edits: { name: '第 12 期剪辑' } }]);
+    const create = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.trim() === '建立')!;
+    await act(async () => create.click());
+    expect(calls('bot.proposals.respond')).toEqual([{ conversationId: 'conv_main', itemId: 'pr1', accept: true, edits: expect.objectContaining({ name: '第 12 期剪辑' }) }]);
   });
 });
 
@@ -591,7 +600,7 @@ describe('撤销与删除记录（BOT-EX-19、BOT-EX-20）', () => {
     expect(menuActions({ ...RUNNING, status: 'upNext', active: null } as unknown as WorkItem)).toContain('deleteRecord');
     handlers['workItems.deleteRecord'] = () => ({ files: ['notes/a.txt'], keptShared: [], deleted: false });
     await render(createElement(DeleteRecordDialog, { item: RUNNING, onClose: () => {}, onDeleted: () => {} }));
-    expect(document.body.textContent).toContain('这条任务还在进行，会先停下它的线程。');
+    expect(document.body.textContent).toContain('这个任务还在进行，会先停下来。');
     expect(document.body.textContent).toContain('notes/a.txt');
   });
 
@@ -786,6 +795,40 @@ describe('任务的产物与资源卡（BOT-VE-03、需求 §11.6）', () => {
       useJobs.setState({ jobs: [] });
     }
   });
+
+  it('主会话的报告行下面直接放视频卡，只跟着最后一份提到它的报告；「打开编辑器」在右栏开产物页签', async () => {
+    const shell = useShell.getState();
+    const go = vi.fn();
+    const openVideo = vi.fn();
+    useShell.setState({ go, openVideo });
+    useSpace.setState({ entries: [VIDEO], ready: true, scanning: false, issues: [] });
+    Object.assign(runtime, {
+      spaceThumbnails: { retain: () => () => {}, subscribe: () => () => {}, version: () => 0, peek: () => ({ kind: 'image', url: 'blob:poster', width: 640, height: 360 }) },
+      videos: { media: { subscribe: () => () => {}, version: () => 0, thumbnail: () => null } },
+    });
+    const report = (id: string, createdAt: string) => ({ id, workItemId: 'wi_run', outputs: RUNNING.outputs, createdAt, delivery: 'delivered' }) as unknown as ThreadReport;
+    const row = (reportId: string) => ({ id: `it_${reportId}`, type: 'relay', direction: 'report', workItemId: 'wi_run', reportId, from: 'thread', text: '做好了', cited: [] }) as never;
+    try {
+      useWorkItems.setState({ byChannel: { c1: { items: [RUNNING], resolvedTail: 20, reports: [report('rp1', '2026-10-31T09:00:00Z')] } } });
+      await render(createElement(RelayRow, { item: row('rp1'), channelId: 'c1' }));
+      expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:poster');
+      await press('打开编辑器');
+      expect(go).toHaveBeenCalledWith({ tab: 'bot', channelId: 'c1', workItemId: 'wi_run', view: 'channel', output: 'video:v12' });
+      expect(openVideo).not.toHaveBeenCalled();
+
+      useWorkItems.setState({
+        byChannel: { c1: { items: [RUNNING], resolvedTail: 20, reports: [report('rp1', '2026-10-31T09:00:00Z'), report('rp2', '2026-10-31T10:00:00Z')] } },
+      });
+      await render(createElement(RelayRow, { item: row('rp1'), channelId: 'c1' }));
+      expect(button('打开编辑器')).toBeUndefined();
+      await render(createElement(RelayRow, { item: row('rp2'), channelId: 'c1' }));
+      expect(button('打开编辑器')).toBeDefined();
+    } finally {
+      useShell.setState({ go: shell.go, openVideo: shell.openVideo });
+      useSpace.setState({ entries: [], ready: false, scanning: true, issues: [] });
+      useWorkItems.setState({ byChannel: {} });
+    }
+  });
 });
 
 function resolvedItem(n: number): WorkItem {
@@ -911,8 +954,9 @@ describe('周期任务建到频道里（Bot 技术方案 §14.1）', () => {
     Object.assign(runtime, { createSchedule });
     try {
       await render(createElement(DialogContainer, { onDismiss: () => {}, children: createElement(ScheduleDialog, { channelId: 'c1', onClose: () => {} }) }));
-      const radio = document.querySelector<HTMLInputElement>('input[type="radio"][value="work-item"]')!;
-      expect(radio.checked).toBe(true);
+      // 从 bot 打开没有别的去处可选：只问在哪个 bot 里建，不列停用的「原来那条会话」。
+      expect(document.querySelector('input[type="radio"][value="work-item"]')).toBeNull();
+      expect(document.querySelector('[role=dialog]')?.textContent ?? document.body.textContent).toContain('每次在一个 bot 里建一个任务');
       const prompt = document.querySelector<HTMLTextAreaElement>('textarea')!;
       await typeInto(prompt, '每周一整理评论\n挑出要回复的');
       await press('建立');
@@ -947,7 +991,7 @@ describe('周期任务建到频道里（Bot 技术方案 §14.1）', () => {
     try {
       await render(createElement(DialogContainer, { onDismiss: () => {}, children: createElement(ScheduleDialog, { schedule: schedule as never, onClose: () => {} }) }));
       expect(document.querySelector('input[type="radio"]')).toBeNull();
-      expect(document.body.textContent).toContain('每次在频道「剪辑」里建一条任务');
+      expect(document.body.textContent).toContain('每次在「剪辑」里建一个任务');
       await press('保存');
       expect(updateSchedule).toHaveBeenCalledTimes(1);
       expect(updateSchedule.mock.calls[0]![0]).not.toHaveProperty('target');
@@ -963,7 +1007,7 @@ describe('周期任务建到频道里（Bot 技术方案 §14.1）', () => {
     const initial = { name: '每日素材整理', prompt: '整理关注的文件夹里新进的文件，按视频归好。', cadence: { type: 'daily' as const, time: '08:00' } };
     try {
       await render(createElement(DialogContainer, { onDismiss: () => {}, children: createElement(ScheduleDialog, { channelId: 'c1', initial, onClose: () => {} }) }));
-      expect(document.querySelector<HTMLInputElement>('input[type="radio"][value="work-item"]')!.checked).toBe(true);
+      expect(document.querySelector('input[type="radio"][value="work-item"]')).toBeNull();
       expect(document.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe(initial.prompt);
       expect(createSchedule).not.toHaveBeenCalled();
       await press('建立');
@@ -1240,7 +1284,7 @@ describe('改已发的消息与表情回应（BOT-EX-06、BOT-EX-10）', () => {
 });
 
 describe('回复线程卡（BOT-EX-09）', () => {
-  const task = { ...RUNNING, title: '第 12 期字幕', steps: [], question: null } as unknown as WorkItem;
+  const task = { ...RUNNING, title: '第 12 期字幕', steps: [], finishedSteps: [], question: null } as unknown as WorkItem;
 
   it('频道里的线程卡有「回复」；输入框上方写明回复哪条，可取消；发出的消息标「回复：任务名」', async () => {
     useWorkItems.setState({ byChannel: { c1: { items: [task], resolvedTail: 20, reports: [] } } });
@@ -1254,7 +1298,7 @@ describe('回复线程卡（BOT-EX-09）', () => {
       let cancelled = false;
       await render(createElement(ReplyTarget, { workItemId: 'wi_run', onCancel: () => (cancelled = true) }));
       expect(container.textContent).toContain('回复「第 12 期字幕」');
-      await press('不回复这条任务');
+      await press('不回复这个任务');
       expect(cancelled).toBe(true);
 
       const sent = { kind: 'user-message', id: 'msg9', createdAt: '2026-10-31T09:05:00Z', taskId: null, text: '加上英文', replyToItemId: 'card1' } as Extract<TimelineItem, { kind: 'user-message' }>;
@@ -1291,38 +1335,70 @@ describe('回复线程卡（BOT-EX-09）', () => {
   });
 });
 
-describe('导出频道（BOT-CH-13）', () => {
-  it('频道设置里「导出…」：选文件夹后交 channels.export', async () => {
-    const channel = {
-      id: 'c1',
-      kind: 'custom',
-      name: '剪辑',
-      purpose: '',
-      conversationId: 'conv_c1',
-      archived: false,
-      driverId: null,
-      model: null,
-      effort: null,
-      defaultAccessMode: null,
-      maxAccessMode: null,
-      outputLanguage: null,
-      muted: false,
-      private: false,
-      stallMinutes: null,
-      limits: { concurrentThreads: 3, dailyBudget: null, monthlyBudget: null },
-    };
-    useChannels.setState({ channels: [{ channel, unread: false, counts: {}, lastActivityAt: '2026-10-31T09:00:00Z', spend: null }] as never });
-    const pickDirectory = vi.fn(async () => '/Users/me/Exports');
-    Object.assign(runtime, { host: { pickDirectory, revealPath: vi.fn(async () => {}) } });
-    handlers['channels.export'] = () => ({ path: '/Users/me/Exports/剪辑-c1' });
-    try {
-      await render(createElement(ChannelSettingsDialog, { channelId: 'c1', onClose: () => {} }));
-      await press('导出…');
-      expect(pickDirectory).toHaveBeenCalledTimes(1);
-      expect(calls('channels.export')).toEqual([{ id: 'c1', dir: '/Users/me/Exports' }]);
-    } finally {
-      useChannels.setState({ channels: [] });
-    }
+describe('任务卡（docs/design/bots §11.3、§4.5、§10.3）', () => {
+  const steps = {
+    finishedSteps: [{ text: '下载视频', result: null, at: '2026-10-31T09:00:00Z' }],
+    steps: [
+      { text: '转写并校对', state: 'active' },
+      { text: '翻译', state: 'pending' },
+    ],
+  };
+  const base = { ...RUNNING, ...steps, outputs: [], question: null, description: '', updatedAt: '2026-10-31T09:00:00Z' };
+  const card = async (patch: object) => {
+    useWorkItems.setState({ byChannel: { c1: { items: [{ ...base, ...patch } as unknown as WorkItem], resolvedTail: 20, reports: [] } } });
+    await render(createElement(WorkItemRefCard, { workItemId: 'wi_run', channelId: 'c1' }));
+    return container.textContent ?? '';
+  };
+  afterEach(() => useWorkItems.setState({ byChannel: {} }));
+
+  it('正做着：列出步骤，能停；步骤已经看得见时不再写一遍当前这一步', async () => {
+    handlers['workItems.stop'] = () => ({ item: {} });
+    const text = await card({});
+    expect([...container.querySelectorAll('ol li')].map((li) => li.textContent)).toEqual(['下载视频', '转写并校对', '翻译']);
+    expect(text.split('转写并校对')).toHaveLength(2);
+    await press('停止');
+    expect(calls('workItems.stop')).toEqual([{ id: 'wi_run' }]);
+  });
+
+  it('你叫停之后：写停下的原因，给「接着做」不给「停止」', async () => {
+    handlers['workItems.transition'] = () => ({ item: {} });
+    const text = await card({
+      active: { state: 'blocked', reason: '你停下了它' },
+      question: { askedBy: 'system', text: '继续还是停止？', options: [{ label: '继续' }, { label: '停止' }] },
+    });
+    expect(text).toContain('你停下了它');
+    expect(text).not.toContain('继续还是停止？');
+    expect(button('停止')).toBeUndefined();
+    await press('接着做');
+    expect(calls('workItems.transition')).toEqual([{ id: 'wi_run', event: { type: 'unblocked', cause: 'user' } }]);
+  });
+
+  it('模型用不了：去 bot 设置的智能体一段，或者重试', async () => {
+    await card({ active: { state: 'blocked', reason: '没登录', code: 'BOT_AGENT_UNAVAILABLE' } });
+    expect(button('重试')).toBeDefined();
+    await press('打开 bot 设置');
+    expect(useBotLayout.getState().dialog).toMatchObject({ kind: 'settings', channelId: 'c1', section: 'agents' });
+    useBotLayout.setState({ dialog: null });
+  });
+
+  it('缺准备项停下：给补上它的按钮；待你审阅时没有在跑的可停', async () => {
+    handlers['channels.readiness'] = () => ({
+      ownVideos: 0,
+      items: [
+        { kind: 'transcription', state: 'missing', detail: null, action: 'download-model' },
+        { kind: 'downloads', state: 'ready', detail: null, action: null },
+      ],
+    });
+    await card({ active: { state: 'blocked', reason: '没有转写模型' } });
+    expect(calls('channels.readiness')).toEqual([{ channelId: 'c1' }]);
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent).filter((t) => t && t !== '打开')).toHaveLength(1);
+    await card({ active: { state: 'needsReview' } });
+    expect(button('停止')).toBeUndefined();
+  });
+
+  it('产物是一张卡：写名字与种类', async () => {
+    const text = await card({ active: { state: 'needsReview' }, outputs: [{ kind: 'file', path: '/Users/me/a.md', label: '标题与简介', version: null }] });
+    expect(text).toContain('标题与简介');
   });
 });
 
@@ -1340,5 +1416,27 @@ describe('频道记忆页', () => {
     expect(calls('channels.writeMemory')).toEqual([{ id: 'c1', content: '## Rules\n- 字幕用白色\n', ifVersion: 1 }]);
     expect(document.querySelector('textarea')!.value).toBe('## Rules\n- 字幕用白色\n- 片头 5 秒\n');
     expect(button('放弃修改')!.disabled || button('放弃修改')!.getAttribute('aria-disabled') === 'true').toBe(false);
+  });
+});
+
+describe('任务停在工具审批（docs/design/bots §10.1）', () => {
+  const question = (patch: object) => ({ text: '下载视频', kind: 'approval', options: [], askedBy: 'system', approvalId: 'ap1', ...patch }) as never;
+
+  it('只有等着批准的才给「允许 / 拒绝」：带选项的提问、智能体自己问的不算', () => {
+    expect(isApprovalQuestion(question({}))).toBe(true);
+    expect(isApprovalQuestion(question({ options: [{ label: '重做' }] }))).toBe(false);
+    expect(isApprovalQuestion(question({ approvalId: null }))).toBe(false);
+    expect(isApprovalQuestion(question({ askedBy: 'thread' }))).toBe(false);
+  });
+
+  it('按任务会话与审批号答复，允许是 accept，拒绝是 decline', async () => {
+    const respondToApproval = vi.fn(async () => {});
+    const session = { respondToApproval } as unknown as RuntimeSession;
+    await respondApproval(session, 'conv_thread', 'ap1', true);
+    await respondApproval(session, 'conv_thread', 'ap1', false);
+    expect(respondToApproval.mock.calls).toEqual([
+      ['conv_thread', 'ap1', 'accept'],
+      ['conv_thread', 'ap1', 'decline'],
+    ]);
   });
 });

@@ -57,6 +57,7 @@ export const ru: MainMessages = {
   quitStop: 'Остановить и выйти',
   relaunchBusyDetail: 'Перезапуск сейчас прервёт их, но он нужен, чтобы новое разрешение вступило в силу.', relaunchStop: 'Остановить и перезапустить',
   cancel: 'Отмена',
+  botTasksHeading: 'Выполняемые задачи ботов:',
   remoteHeading: 'Эти вызовы уже отправлены. Остановка не отменит их у поставщика, и за них всё ещё может взиматься плата:',
   remoteMore: (count: number) => `и ещё ${count}`,
   callKind: { agent: 'Задача агента', task: 'Задача', transcribe: 'Расшифровать', synthesizeSpeech: 'Синтезировать речь', generateImage: 'Создать изображение', generateMusic: 'Создать музыку', generateText: 'Сгенерировать текст', modelTest: 'Проверить модель', voiceClone: 'Клонировать голос', agentTranslate: 'Перевести' },

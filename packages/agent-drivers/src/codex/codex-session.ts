@@ -11,6 +11,7 @@
 import { spawn } from 'node:child_process';
 import {
   RUNTIME_VERSION,
+  RpcError,
   newId,
   normalizeAgentMode,
   type AgentErrorCode,
@@ -203,6 +204,8 @@ export class CodexSession implements AgentSession {
   readonly #conn: CodexRpcConnection;
   readonly #log: Logger;
   readonly #listeners = new Set<(event: AgentEvent) => void>();
+  /** 建会话期间的事件（恢复失败的提示）发出时 Harness 还没订阅：先存着，订阅时补发。 */
+  #early: AgentEvent[] | null = [];
   readonly #approvals = new Map<Id, PendingApproval>();
   readonly #approvalByRpc = new Map<string, Id>();
   readonly #fileChanges = new Map<string, string[]>();
@@ -374,10 +377,14 @@ export class CodexSession implements AgentSession {
         this.#threadId = res.thread.id;
         return;
       } catch (error) {
-        // 原生会话恢复不了时如实告知，不假装上下文还在（架构设计 §2.5）。
+        // 只有线程确实不在了才另开一个并如实告知；别的失败（没应答、进程没了、线程被归档）按失败结束，恢复句柄留着，
+        // 下一次再试，不另开一个把它盖掉（架构设计 §2.5）。
+        if (!isThreadGone(error)) {
+          throw new RpcError('driver-failed', DriversCommon.resumeInterrupted({ name: 'Codex', error: errorMessage(error) }));
+        }
         this.#log.warn('Codex session resume failed; starting a new one', { error: String(error) });
         const warning = DriversCommon.resumeFailed({ name: 'Codex', error: errorMessage(error) });
-        queueMicrotask(() => this.#emit({ type: 'session.warning', message: String(warning), ...refField('messageRef', warning) }));
+        this.#emit({ type: 'session.warning', message: String(warning), ...refField('messageRef', warning) });
       }
     }
     const res = await conn.request<ThreadStartResponse>('thread/start', base);
@@ -460,6 +467,12 @@ export class CodexSession implements AgentSession {
 
   subscribe(listener: (event: AgentEvent) => void): () => void {
     this.#listeners.add(listener);
+    const early = this.#early;
+    if (early) {
+      this.#early = null;
+      // 订阅方可能还没登记好这个会话（AgentManager 订阅之后才记下它）：下一个微任务再补发。
+      queueMicrotask(() => early.forEach((event) => this.#emit(event)));
+    }
     return () => this.#listeners.delete(listener);
   }
 
@@ -480,6 +493,10 @@ export class CodexSession implements AgentSession {
   }
 
   #emit(event: AgentEvent): void {
+    if (this.#early) {
+      this.#early.push(event);
+      return;
+    }
     for (const listener of this.#listeners) {
       try {
         listener(event);
@@ -760,6 +777,14 @@ function readThreadId(handle: AgentPersistenceHandle | null): string | null {
   if (!handle || handle.driverId !== 'codex') return null;
   const data = handle.data as { threadId?: unknown } | null;
   return typeof data?.threadId === 'string' ? data.threadId : null;
+}
+
+/**
+ * `thread/resume` 的线程已经不在了。app-server 没有专门的错误码（都是 -32600），按错误原文认：0.159.0 实测会话文件没了是
+ * `no rollout found for thread id …`，id 不合格式是 `invalid session id: …`。
+ */
+function isThreadGone(error: unknown): boolean {
+  return error instanceof CodexRpcError && /\bno rollout found\b|\bthread not found\b|\binvalid (?:session|thread) id\b/i.test(error.message);
 }
 
 function errorMessage(error: unknown): string {

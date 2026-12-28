@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   AGENT_MODES,
   BOT_LIMITS,
+  CHANNEL_COLORS,
+  CHANNEL_ICONS,
   RpcError,
   type ArtifactRef,
   type Channel,
@@ -14,6 +16,7 @@ import {
   type WorkItem,
   type WorkItemEvent,
   type WorkItemQuestion,
+  purposeHeadline,
 } from '@baocut/protocol';
 import { evidenceSchema, resourceRefSchema, scheduleCadence, workItemTemplateSchema } from '@baocut/protocol/schemas';
 import type { Harness } from '@baocut/harness';
@@ -85,9 +88,18 @@ const schemas = {
   channel_list: z.strictObject({}),
   channel_peek: z.strictObject({ channelId: id.describe('The channel to look at (from channel_list).') }),
   channel_propose: z.strictObject({
-    name: z.string().trim().min(1).max(BOT_LIMITS.channelName).describe('Short channel name.'),
-    purpose: z.string().trim().max(BOT_LIMITS.channelPurpose).default('').describe('What the channel is for, in one or two sentences.'),
-    templateId: z.string().trim().max(80).nullish().describe('A channel template id, if one fits.'),
+    definitionId: z.string().min(1).optional().describe('Propose this built-in bot as it is (an id from <baocut-built-in-bots>). Give nothing else with it.'),
+    name: z.string().trim().min(1).max(BOT_LIMITS.channelName).optional().describe('Short bot name. Required for a new bot.'),
+    purpose: z
+      .string()
+      .trim()
+      .min(1)
+      .max(BOT_LIMITS.channelPurpose)
+      .optional()
+      .describe('Required for a new bot. The complete standing instructions for the new bot, in the language of the user: what it is responsible for, each requirement the user gave, sensible defaults, and when to stop and ask. The user reads all of it on the card.'),
+    icon: z.enum(CHANNEL_ICONS).nullish().describe(`The icon that fits the work best: ${CHANNEL_ICONS.join(', ')}.`),
+    color: z.enum(CHANNEL_COLORS).nullish().describe(`Icon color: ${CHANNEL_COLORS.join(', ')}.`),
+    templateId: z.string().min(1).nullish().describe('The built-in bot this draft starts from, when it does (an id from <baocut-built-in-bots>).'),
   }),
   work_items_list: z.strictObject({
     channelId: id.optional().describe('Another channel to list. Defaults to this one.'),
@@ -114,7 +126,7 @@ const schemas = {
       .describe('Steps you finished, each with what came of it.'),
     update: z.string().trim().min(1).optional().describe(`One short line about what changed, at most ${BOT_LIMITS.updateText} characters.`),
     resources: z.array(resourceRefSchema).max(BOT_LIMITS.resources).optional().describe('The full list of things the task works on, replacing the old list.'),
-    outputs: z.array(artifact).max(10).optional().describe('Things the task produced (videos, files, docs).'),
+    outputs: z.array(artifact).max(BOT_LIMITS.outputs).optional().describe('Things the task produced (videos, files, docs).'),
     event: z
       .discriminatedUnion('type', [
         z.strictObject({
@@ -189,9 +201,9 @@ const schemas = {
     question: question.nullish().describe('What you need from the user (required for needs-input).'),
     outputs: z
       .array(artifact)
-      .max(10)
+      .max(BOT_LIMITS.outputs)
       .default([])
-      .describe('Things you produced. Files your exports publish and files you save with downloads_save are added for you; list one only to give it a clearer label.'),
+      .describe('Things you produced. Videos you create, files your exports publish and files you hand over with thread_deliver or downloads_save are added for you; list one only to give it a clearer label.'),
     userTodos: z.array(z.string().trim().min(1).max(BOT_LIMITS.title)).max(5).default([]).describe('Things only the user can do; each becomes a task of theirs.'),
     followUps: z.array(z.string().trim().min(1).max(BOT_LIMITS.title)).max(5).default([]).describe('Natural next work; may be offered as suggestions.'),
     waitingFor: z
@@ -258,10 +270,22 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
   ),
   channel_propose: def(
     COORD,
-    'Propose a channel',
-    'Show a card suggesting a new channel. Nothing is created until the user accepts it.',
+    'Draft a new bot',
+    'Show a card with a draft of a new bot, or with a built-in bot to turn on (definitionId). Nothing changes until the user clicks the button on it. Call again with the whole changed draft to revise it; the earlier card closes by itself.',
     'mutation',
-    [{ title: 'Propose', args: { name: 'Podcast', purpose: 'Weekly podcast episodes.' } }],
+    [
+      {
+        title: 'Draft',
+        args: {
+          name: 'Podcast clips',
+          purpose:
+            'You turn podcast episodes into short clips.\n- Pick three moments per episode, each under 60 seconds.\n- Add captions in the language of the episode.\n- Do not export unless asked; what the user says in the moment wins.\n- Stop and ask when an episode has no clear topic.',
+          icon: 'Filmstrip',
+          color: 'purple',
+        },
+      },
+      { title: 'Built-in bot', args: { definitionId: 'subtitle-translate' } },
+    ],
   ),
   work_items_list: def(
     COORD,
@@ -514,7 +538,7 @@ export class BotTools implements ToolSet {
           channels: bot.listChannels().map((s) => ({
             id: s.channel.id,
             name: s.channel.name,
-            ...(s.channel.private && s.channel.id !== caller.channel.id ? {} : { purpose: s.channel.purpose }),
+            ...(s.channel.private && s.channel.id !== caller.channel.id ? {} : { purpose: purposeHeadline(s.channel.purpose) }),
             archived: s.channel.archived,
             counts: s.counts,
             current: s.channel.id === caller.channel.id,
@@ -527,7 +551,7 @@ export class BotTools implements ToolSet {
         const memory = (await bot.readMemory(channel.id)).content;
         return {
           name: channel.name,
-          purpose: channel.purpose,
+          purpose: purposeHeadline(channel.purpose),
           tasks: bot.listItems(channel.id).filter((i) => i.status !== 'resolved').map(row),
           memory: Buffer.from(memory).subarray(0, 2048).toString('utf8'),
         };
@@ -535,12 +559,34 @@ export class BotTools implements ToolSet {
       case 'channel_propose': {
         const args = raw as Args<'channel_propose'>;
         this.#attended(caller);
-        assertPlainText(args.name, args.purpose);
-        if (bot.listChannels().some((s) => s.channel.name.toLowerCase() === args.name.toLowerCase() && !s.channel.archived)) {
-          throw new ToolError('CHANNEL_EXISTS', `A channel named "${args.name}" already exists.`);
+        const builtIns = bot.listDefinitions();
+        const builtIn = (id: string) => {
+          const found = builtIns.find((d) => d.id === id && !d.isDefault);
+          if (!found) throw new ToolError('NOT_FOUND', `No built-in bot ${id}. The ids are in <baocut-built-in-bots>.`);
+          return found;
+        };
+        if (args.definitionId !== undefined) {
+          if (Object.keys(args).length > 1) throw new ToolError('INVALID_ARGUMENTS', 'Give definitionId alone, or draft a new bot with name and purpose.');
+          const proposed = builtIn(args.definitionId);
+          const proposalId = bot.writeProposal(caller.conversation.id, { type: 'definition', definitionId: proposed.id }, caller.run.taskId);
+          return { proposalId, note: 'The user sees the built-in bot on a card and decides whether to turn it on, open it or restore it. Nothing changed yet.' };
         }
-        const proposalId = bot.writeProposal(caller.conversation.id, { type: 'channel', name: args.name, purpose: args.purpose, templateId: args.templateId ?? null }, caller.run.taskId);
-        return { proposalId, note: 'The user sees a card and decides. Do not say the channel exists yet.' };
+        const { name, purpose } = args;
+        if (!name || !purpose) throw new ToolError('INVALID_ARGUMENTS', 'Give the name and the purpose of the new bot, or definitionId for a built-in one.');
+        // 说明里本来就会写网址之类的要求，不按任务文字那样查；卡上只按纯文本显示。
+        assertPlainText(name);
+        // 没启用的内置 bot 也占着名称：以后启用了，侧栏里不会有两个同名的。
+        const taken = [...bot.listChannels().flatMap((s) => (s.channel.archived ? [] : [s.channel.name])), ...builtIns.map((d) => d.name)];
+        if (taken.some((other) => other.toLowerCase() === name.toLowerCase())) {
+          throw new ToolError('CHANNEL_EXISTS', `A bot named "${name}" already exists. Pick another name and propose again.`);
+        }
+        const templateId = args.templateId ? builtIn(args.templateId).id : null;
+        const proposalId = bot.writeProposal(
+          caller.conversation.id,
+          { type: 'channel', name, purpose, icon: args.icon ?? null, color: args.color ?? null, templateId },
+          caller.run.taskId,
+        );
+        return { proposalId, note: 'The user sees the whole draft on a card and decides. The bot does not exist yet: say only that the draft is ready.' };
       }
       case 'work_items_list': {
         const args = raw as Args<'work_items_list'>;
@@ -573,7 +619,7 @@ export class BotTools implements ToolSet {
         if (item.status !== 'upNext') throw new ToolError('NOT_STARTABLE', `The task is ${stateName(item)}; only upNext tasks can start. Use thread_relay for running ones.`);
         if (!args.create) this.#newWork(caller, args.citedMessageIds);
         assertMax('brief', args.brief, BOT_LIMITS.brief);
-        const cited = bot.cite(caller.channel.conversationId, args.citedMessageIds);
+        const cited = await bot.cite(caller.channel.conversationId, args.citedMessageIds);
         const started = await bot.startItem(item.id, {
           attended: false,
           brief: args.brief,
@@ -758,11 +804,12 @@ export class BotTools implements ToolSet {
   }
 
   /**
-   * 线程能打开哪些项目里的视频，由任务资源里的视频决定（`BotService.videoProjectsOf`）。所以资源里新加别的项目的视频就是放宽了
-   * 线程的权限：线程自己不能这样做；协调者只在用户起的、没插进过报告或转交的回合里能（用户刚说要用那个视频）。
+   * 线程能打开哪些项目里的视频，由 bot 的作品项目与任务资源里的视频决定（`BotService.videoScopeOf`）。所以资源里新加别的项目的
+   * 视频就是放宽了线程的权限：线程自己不能这样做；协调者只在用户起的、没插进过报告或转交的回合里能（用户刚说要用那个视频）。
    */
   #checkResourceScope(caller: Caller, item: WorkItem, resources: readonly ResourceRef[]): void {
     const projects = new Set(item.resources.flatMap((r) => (r.kind === 'video' || r.kind === 'video-range' ? [r.projectId] : [])));
+    if (caller.channel.projectId) projects.add(caller.channel.projectId);
     const widened = resources.some((r) => (r.kind === 'video' || r.kind === 'video-range') && !projects.has(r.projectId));
     if (!widened) return;
     if (caller.role === 'thread') {

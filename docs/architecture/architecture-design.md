@@ -218,6 +218,14 @@ Runtime 失联时，Engine Host 停止接受新的修改并进入受限关闭。
 
 空闲的智能体会话可以在安全时释放，以控制资源占用。能否释放取决于 Driver 是否存在待批请求、后台工具或不能恢复的原生工作。恢复只承诺已持久化的上下文，不承诺原执行栈续跑。这一策略须明确到每个 Driver 的能力：原生会话在最后一个回合结束 10 分钟后收起，收起前先问 Driver（`AgentSession.canRelease`）；Claude 还有回合结束后接着跑的后台任务（后台命令、后台子智能体，按 `background_tasks_changed` 计，不算 ambient 的）、Codex 还有后台终端（到时现问一次，问不到不放）时不放，过 10 分钟再问（§3.1「后台命令」）；别的 Driver 没有回合之外的原生工作，不实现这一问，到时即放。绑定项目、移除项目、删除会话这类用户操作照常直接释放。停止任务仍是停下这一轮起的一切：Claude 不声明 `perTaskStopAffordance`，中断时它的后台任务都随之结束；Codex 的打断只结束回合，由 Driver 停掉这一轮起的命令，更早的回合留在后台的不动（产品设计 §3.2.6）。
 
+恢复原生会话失败时，只有两种情况另开一个新的原生会话，并在时间线上如实提示上下文接不上了：原来的会话确实不在了，或智能体不支持恢复。别的失败（没有应答、进程中途退出、会话被归档、这次读不出来）不另开：这一轮按失败结束，说明原因，恢复句柄保留，下一条消息还按它恢复。另开会换掉句柄，原来的上下文就再也接不回来，所以认不准时按「还在」处理。各 Driver 怎么认「不在了」：
+
+- Codex：`thread/resume` 的错误原文是找不到会话文件或 id 不合格式（没有专门的错误码）。
+- Claude Code：CLI 说 `No conversation found with session ID`（stderr 或 `result.errors`）。
+- OpenCode：取会话回 404。
+- ACP：`session/load`、`session/resume` 回 `-32002`，或错误原文说会话找不到、id 不合格式。
+- Pi：会话文件不在。
+
 ### 2.6 应用更新
 
 桌面应用的更新由 Electron Main 负责：检查更新源、后台下载、校验签名与摘要。Runtime 不参与下载，也不自己替换二进制。v3 的应用身份为 `com.baocut.app`；更新清单为仓库 `apps/desktop/releases/appcast-<target>[-<variant>].json` 的已发布版本钉，经 `raw.githubusercontent.com/jimliu/baocut/main/` 读取，归档地址指向 GitHub Releases 的不可变版本/build 文件：已安装的旧版（3.20 之前）只下清单里的这个地址，清单写最稳的来源；官网上的镜像（`https://baocut.com/releases/download/<tag>/<文件>`，路径与 GitHub 相同）只是应用自己的备用地址。发布时先验证公开归档，再提交与推送清单。历史 skill 的 GitHub Latest 保持原状，新 App release 使用 `--latest=false`；不把旧 `com.jimliu.baocut` 的官网更新源指向新身份。
@@ -668,7 +676,7 @@ interface DriverStatus {
 }
 ```
 
-Claude 的兜底模型表只保留 `opus`、`fable`、`sonnet`、`haiku` 别名。BaoCut 从 Claude Code 2.1.257 起在兜底表中列出 `fable`，该别名从 2.1.321 起通常指向 Fable 5.2，具体映射由 CLI 和账号决定。成功读取动态模型表时沿用 CLI 的型号、强度与默认标记。参见 [Claude Code 模型配置](https://code.claude.com/docs/en/model-config#version-history)。
+Claude 的兜底模型表只保留 `opus`、`fable`、`sonnet`、`haiku` 别名。BaoCut 从 Claude Code 2.1.257 起在兜底表中列出 `fable`，该别名从 2.1.321 起通常指向 Fable 5.2，具体映射由 CLI 和账号决定；`haiku` 从 2.1.293 起指向 Haiku 5.5，兜底表从这一版起给它推理强度，更早的版本不给。成功读取动态模型表时沿用 CLI 的型号、强度与默认标记。参见 [Claude Code 模型配置](https://code.claude.com/docs/en/model-config#version-history)。
 
 - **探测只读**。探测执行 Driver 自带的版本与状态命令，读取它的机器协议，不读取它的凭据文件，不解析终端屏幕。ACP 的 Driver 起一个临时进程做 `initialize` 与 `session/new`（不连工具、不调模型），从应答里读模型表；`session/new` 回「需要登录」（-32000）时记为 `signed-out`。Claude Code 的模型表要起一个不发消息的 Query 问 `supportedModels()`，比版本与登录状态两个短命令重得多；问完只结束输入、等它自己退出（最多 60 秒才关掉），不当场结束：它可能还在刷新 OAuth 令牌，这时结束会留下作废的令牌、把用户登出。Driver 按可执行文件、版本与 `settings.json` 的修改时间在内存里记住它，不设时效，同一个 claude 在一个 Runtime 里只问一次，升级或改了设置后的下一次探测才重问；问不到时退回内置的精简表，失败不记。Codex 的登录状态看 `codex login status` 的退出码：0 是已登录，1 是未登录，别的（用法错误、包装脚本里找不到命令、超时）说明不了登录状态，记为 `error` 并带上它报的第一行。未登录时再起一个临时 app-server 问 `account/read`（`login status` 只看存下的凭据）：`requiresOpenaiAuth` 明确为 false，即配置选了自带密钥的自定义提供方时，记为 `ready`，账号写「自定义模型提供方」；问不出来仍按未登录。
 - **结果按 Driver 缓存，没有时效**。每个 Driver 最近一次探测的本机事实（状态、版本、可执行文件与真实位置、账号、模型表、配置里的模型、最新版本、问题描述、探测时间，以及探测时用的用户指定可执行文件）存在 Runtime Home 的 `store/agent-probes.json`；名字、命令、最低版本、安装方式、`verified`、`tested`、能力这些 Driver 这一版的常量不存，读回来时由 Driver 补上（ACP 的能力来自 `initialize` 应答，读回来时先是保守值，后台探测完换成真实的）。Runtime 启动时先用上次的结果，同时在后台把每个 Driver 重新探测一遍。每个 Driver 独立探测、各自完成各自生效：完成一个就写进缓存、落盘，并在 `agents` 主题上推送新视图，慢的（ACP 智能体的冷启动可达十几秒）不拖累快的；探测失败记为这个 Driver 的 `error`，不影响别的；刷新期间旧结果照常显示。文件损坏、Driver 没有注册、条目的可执行文件与当前设置不一致时，那部分缓存作废。
@@ -1404,7 +1412,7 @@ library/
 | `diagnostics.enabled` | 布尔 | `false` | 匿名使用统计与性能摘要（§12.6） |
 | `offline.strict` | 布尔 | `false` | 严格离线（目前拒绝本地模型的下载（§6.3）、受管外部工具的下载（§12.9）、字体的下载（§9.1）与从链接导入（§7.9）；尚未拦截在线调用；产品设计 §12） |
 | `browser.agentAccess` | 布尔 | `true` | 允许智能体使用内置浏览器（还没有界面入口，用 `baocut settings set browser.agentAccess false` 关）。关着时 `browser_*` 一律回 `BROWSER_DISABLED`、不问宿主；用户自己在网页标签里浏览不受影响（[内置浏览器设计 §8](../design/browser/browser-design.md#8-权限与安全)） |
-| `features.bot` | 布尔 | `false` | [Bot 模式](../design/bot-mode/README.md)的功能开关。关着时界面隐藏 Bot 入口、页面与设置（旧链接落到 Home 或设置的通用页），桌面端不挂托盘、不发通知、不常驻，运行中关掉时撤下开机启动（启动时就关着的不碰登录项），Runtime 按暂停全部自动运行处理；频道与任务的数据留着，打开后接着用。没有界面入口，用 `baocut settings set features.bot true` 打开 |
+| `features.bot` | 布尔 | `true` | Home 里 [Bots](../design/bots/README.md) 的功能开关。关着时界面隐藏 Bots 段、页面与设置（旧链接落到 Home 或设置的通用页），桌面端不挂托盘、不发通知、不常驻，运行中关掉时撤下开机启动（启动时就关着的不碰登录项），Runtime 按暂停全部自动运行处理；bot 与任务的数据留着，打开后接着用。没有界面入口，用 `baocut settings set features.bot false` 关掉。Web 目前总不显示 Bots |
 
 CLI 的 `baocut settings`（列出键、当前值、是否默认）、`settings get <键>`、`settings set <键> <值>`（值按 JSON 解析，解析不了按字符串）与 `settings reset <键>` 用的是同一组方法。
 
@@ -1675,7 +1683,7 @@ Node 管理模型目录、版本、下载计划、校验与资源准入；Rust W
 
 | Provider | 端点 | 模型 | 词时间 |
 | --- | --- | --- | --- |
-| `openai` | `POST {base}/audio/transcriptions`（multipart，Bearer） | `whisper-1`（默认）、`gpt-4o-transcribe`、`gpt-4o-mini-transcribe` | `whisper-1` 取 `verbose_json` 的段与词时间（`provider`）；另两个只返回文本，按 120 秒切块，词时间插值（`estimated`） |
+| `openai` | `POST {base}/audio/transcriptions`（multipart，Bearer） | `whisper-1`（默认）、`gpt-transcribe`、`gpt-4o-transcribe`、`gpt-4o-mini-transcribe` | `whisper-1` 取 `verbose_json` 的段与词时间（`provider`）；另外三个只返回文本，按 120 秒切块，词时间插值（`estimated`）。`gpt-transcribe` 的语言发 `languages[]`（不能与 `language` 同发），不发 `response_format`，返回的语言是 `languages[].code`，只有一种时才采用。除 `gpt-transcribe` 外都在 [2027-02-26 停用](https://developers.openai.com/api/docs/deprecations)；默认仍是 `whisper-1`，因为只有它给出词时间 |
 | `google` | Gemini Interactions API：`POST {base}/interactions`（`x-goog-api-key` 请求头，从不放在 URL 里） | `gemini-3.5-transcribe`（默认，词级时间标注）、`gemini-3.8-flash`（通用模型，按 JSON Schema 返回段） | 前者 `provider`，后者 `estimated` |
 | `cohere` | `POST {base}/audio/transcriptions`（multipart，Bearer）：`language` 必填，断言的语言发主语言子标签，偏好与不指定都发 `auto`；`response_format: verbose_json`、`timestamp_granularities[]: word`；不发术语提示（没有这个通道）；单个文件 ≤ 25 MB。验证与刷新只读 `GET {origin}/v1/models`，它的列表管不到转写模型，刷新不给模型列表；498（含被屏蔽的 token）按默认归为 `PROVIDER_REJECTED` | `cohere-transcribe-2.0`（默认）、`cohere-transcribe-2.0-nano`，都是 14 种语言 | 取 `words[].word/start/end`（`provider`）；没有 `words` 时按文本插值（`estimated`）。断言或按文字猜出是中文时，正文与词里的半角标点换成全角（规则同本地转写，Model Worker 协议规范 §4.4）。响应的 `language` 是请求的回显，不当作识别结果；`duration` 是音频时长，不记为用量（费用 `unknown`） |
 | `qwen`（Qwen3） | `POST {base}/chat/completions`（JSON，Bearer）：`messages` 中 `input_audio.data` 是音频 Data URL；术语提示放在 system 消息，断言语言放在 `asr_options.language`，`enable_itn: false` | `qwen3-asr-flash` | 取 `choices[0].message.content`，只接受完整的 `stop` 响应；无词时间，插值并标 `estimated` |
@@ -1695,7 +1703,7 @@ Node 管理模型目录、版本、下载计划、校验与资源准入；Rust W
 | Provider | 能力与端点 | 模型 | 要点 |
 | --- | --- | --- | --- |
 | `openai` | `synthesizeSpeech`：`POST {base}/audio/speech`（JSON，Bearer），响应体是音频 | `gpt-4o-mini-tts`（默认，13 个音色，默认 `marin`，接受 `instructions` 与账号音色 `{ id }`）、`tts-1-hd`、`tts-1`（9 个音色，默认 `alloy`） | 4096 字符；mp3、wav、flac；语速 0.25–4；没有 seed |
-| `openai` | `generateImage`：`POST {base}/images/generations`，取 `data[].b64_json` | `gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2`（保留默认；以上均另有 16:9、9:16 与 2K 尺寸）、`gpt-image-1.5`、`gpt-image-1-mini`；已退役的 `gpt-image-1` 保留 ID 并标为不可用 | 尺寸 1024x1024、1536x1024、1024x1536，不给时由供应商决定；一次 1–10 张；png、jpeg、webp；提示词 32000 字符；没有 seed |
+| `openai` | `generateImage`：`POST {base}/images/generations`，取 `data[].b64_json` | `gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`、`gpt-image-2`（以上均另有 16:9、9:16 与 2K 尺寸；默认是 `gpt-image-2.6-sunburst`，因为 `gpt-image-2` 在 2027-02-10 停用）；已停用的 `gpt-image-1.5`、`gpt-image-1`、`gpt-image-1-mini` 保留 ID 并标为不可用 | 尺寸 1024x1024、1536x1024、1024x1536，不给时由供应商决定；一次 1–10 张；png、jpeg、webp；提示词 32000 字符；没有 seed |
 | `elevenlabs` | `synthesizeSpeech`：`POST {base}/text-to-speech/{voice_id}?output_format=…`（`xi-api-key` 请求头） | `eleven_multilingual_v2`（默认）、`eleven_v4`、`eleven_v3`、`eleven_flash_v2_5` | 音色属于账号，没有预置音色与默认音色，必须给出；字符上限按模型（10000、10000、5000、40000）；mp3（`mp3_44100_128`）、wav（`wav_24000`）；`language_code` 只发给接受它的模型；接受 seed |
 | `google` | `synthesizeSpeech`：Gemini Interactions API `POST {base}/interactions`，`response_format: { type: 'audio', mime_type: 'audio/wav' }`，`store: false` | `gemini-3.8-flash-tts`（默认）、`gemini-3.8-flash-lite-tts` | 30 个预置音色，默认 `Kore`，也接受复刻音色的 ID（`voice_…`，见下文音色克隆的请求）；文本逐字念，`instructions` 放进 `speech_metadata.style`；语言自动识别；2000 字符（输出上限 16,384 token，约 655 秒）；只出 wav（返回的就是带头的 WAV，不自己补头）；没有语速与 seed |
 | `volcengine-speech` | `synthesizeSpeech`，按模型走两套接口，同一把 `X-Api-Key`。2.0：`POST {base}/tts/unidirectional`（`X-Api-Resource-Id: seed-tts-2.0`），响应是一串 JSON 包，音频片段 base64。3.0：`POST {base3}/text-to-speech/{音色 ID}/streaming`（不要资源 ID，请求体带 `model_id`），响应是 JSONL 事件（`audio` 片段按序拼，收到 `final` 才算完），错误是 `{ event: 'error', error: { code } }`；`base3` 在账号用默认基址时是 `https://voice.cn-beijing.volces.com/api/v3`，改写过端点时照用改写的 | `seed-tts-2.0`（豆包语音合成 2.0，默认）、`doubao-seed-tts-3.0`（3.0，不设默认：只开通了 2.0 的账号调不了它） | 2.0：13 个 2.0 音色，默认 `zh_female_vv_uranus_bigtts`，也接受别的音色 ID；`instructions` 放进 `additions.context_texts`；非中英文时开自动识别语言；1000 字符；语速换成 `speech_rate`。3.0：19 个 3.0 音色（2.0 的音色它不收），默认 `multi_female_tuanzi_v3_uranus_bigtts`，也接受别的 3.0 音色 ID；`instructions` 与语速放进 `voice_settings`；断言的语言换成 `language_code`（`en-GB`、`es-MX`、`pt-BR` 原样，其余取主语言，`or` → `ory`、`nb` / `nn` → `no`，不发时服务端自动识别）；语种列表的 100 多种语言；5000 字符（文档写 10 000 字符、汉字计 2 个）；`model_access_denied`、`voice_access_denied` 是 `PROVIDER_REJECTED`，不当成密钥不对。两只都是 mp3，wav 取 24 kHz PCM 后补头；语速 0.5–2；没有 seed。这种密钥没有只读接口：验证与刷新发一个空文本的合成请求（先 2.0，它说认证失败时再问 3.0），两边都认证失败才算密钥不对；刷新不给模型列表 |
@@ -1718,15 +1726,19 @@ Gemini 拒绝克隆时，`createVoiceClone` 用自己的分类（`classifyGoogle
 
 | Provider | 端点 | 模型 | 要点 |
 | --- | --- | --- | --- |
-| `openai` | Chat Completions：`POST {base}/chat/completions`（JSON，Bearer） | `gpt-6.2-sol`（默认）、`gpt-6.1-terra`、`gpt-6.2-astra`、`gpt-6-luna`、`gpt-6.1-sol`、`gpt-6-astra` | 输出上限用 `max_completion_tokens`，推理强度是 `reasoning_effort`；结构化输出发 `json_schema` 且 `strict: false`（严格模式只接受 schema 的子集，校验由 Runtime 做）；不接受 `temperature` 与 `seed` |
-| `google` | `POST {base}/models/{model}:generateContent`（`x-goog-api-key` 请求头） | `gemini-4-hydrogen`（默认）、`gemini-4-neon`、`gemini-4-carbon`、`gemini-4-argon`、`gemini-3.8-flash`、`gemini-3.7-flash`、`gemini-3.6-flash`、`gemini-3.5-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-flash-lite` | 系统消息进 `systemInstruction`；结构化输出用 `responseMimeType: 'application/json'` 与 `responseJsonSchema`；推理强度是 `thinkingConfig.thinkingLevel`；不取 `thought` 的部分；3.x 接受 `temperature` 与 `seed`，4.x 不声明采样参数。Gemini 4 统一上下文窗口 1,048,576 token，非流式 REST 输出上限为 Carbon 与 Argon 的 32,768 token、Hydrogen 与 Neon 的 65,536 token，不启用 long decode。参见 [Gemini API 输出限制](https://aistudio.google.com/docs/long-decode?generate-content=true#default-output-limits) |
-| `anthropic` | Messages：`POST {base}/v1/messages`（`x-api-key` 与 `anthropic-version` 请求头） | `claude-sonnet-5-5`（默认）、`claude-opus-5-5`、`claude-haiku-5-5`、`claude-fable-5-2`、`claude-fable-5-1` | 系统消息放进顶层的 `system`；输出上限 `max_tokens` 必须给出（不给时取模型的上限）；均为 1M 上下文，非流式请求保守声明 64K 输出；均不接受采样参数；低／中／高推理强度原样发送，Opus 与 Haiku 默认中，其余默认高 |
+| `openai` | Chat Completions：`POST {base}/chat/completions`（JSON，Bearer） | `gpt-6.2-sol`（默认）、`gpt-6.1-terra`、`gpt-6.3-astra`、`gpt-6-luna`、`gpt-6.2-astra`、`gpt-6.1-sol`、`gpt-6-astra` | 输出上限用 `max_completion_tokens`，推理强度是 `reasoning_effort`；结构化输出发 `json_schema` 且 `strict: false`（严格模式只接受 schema 的子集，校验由 Runtime 做）；不接受 `temperature` 与 `seed` |
+| `google` | `POST {base}/models/{model}:generateContent`（`x-goog-api-key` 请求头） | `gemini-4-hydrogen`（默认）、`gemini-4-neon`、`gemini-4-carbon`、`gemini-helium`、`gemini-3.8-flash`、`gemini-3.6-flash`、`gemini-3.5-flash-lite`、`gemini-3.1-flash-lite`；已被 Google 转到别的模型的别名（`gemini-4-argon`、`gemini-3.7-flash`、`gemini-3.5-flash`）不列 | 系统消息进 `systemInstruction`；结构化输出用 `responseMimeType: 'application/json'` 与 `responseJsonSchema`；推理强度是 `thinkingConfig.thinkingLevel`；不取 `thought` 的部分；3.x 接受 `temperature` 与 `seed`，4.x 与 Helium 不声明采样参数。Gemini 4 与 Helium 的上下文窗口统一为 1,048,576 token，非流式 REST 输出上限为 Carbon 的 32,768 token、Hydrogen、Neon 与 Helium 的 65,536 token，不启用 long decode。参见 [Gemini API 输出限制](https://aistudio.google.com/docs/long-decode?generate-content=true#default-output-limits) |
+| `anthropic` | Messages：`POST {base}/v1/messages`（`x-api-key` 与 `anthropic-version` 请求头） | `claude-sonnet-5-6`（默认）、`claude-opus-5-6`、`claude-haiku-5-5`、`claude-fable-5-2`、`claude-sonnet-5-5`、`claude-opus-5-5`、`claude-fable-5-1` | 系统消息放进顶层的 `system`；输出上限 `max_tokens` 必须给出（不给时取模型的上限）；均为 1M 上下文，非流式请求保守声明 64K 输出；均不接受采样参数；低／中／高推理强度原样发送，5.6 两个、Opus 5.5 与 Haiku 默认中，其余默认高；结束原因 `schema_enforcement_failed`（HTTP 200，内容不可用）按输出不合 schema 失败，由调用方重试 |
 | 兼容的文本提供方（`deepseek`、`moonshot`、`qwen`、`zhipu`、`minimax`、`volcengine`、`xai`、`mistral`、`groq`、`openrouter`、`siliconflow`、`trustedrouter`） | 与 `custom:<名字>` 相同的端点，基址取目录 | 目录的内置模型表 | 限制按内置模型表；结构化输出、`temperature`、`seed` 与推理强度只在模型描述声明支持时发出 |
 | `custom:<名字>` | 与 `openai` 相同的端点，输出上限用 `max_tokens` | 用户声明 `capability` 为 `generateText` 的模型 | 限制按声明，没声明的取保守值：上下文 32768、单次输出 4096 token |
 
-智谱的 `glm-5.3` 与 `glm-5.3-flash` 按[官方模型说明](https://docs.z.ai/guides/llm/glm-5.3)和 [Flash 说明](https://docs.z.ai/guides/vlm/glm-5.3-flash)声明 1M 上下文、128K（131072 token）单次输出；二者强制思考，不能发送 `thinking.type: disabled`。产品的低／中／高三档分别发送 `reasoning_effort: low`／`high`／`max`，最低档按最近档位换成低；自动仍省略参数，使用供应商的默认 `max`。翻译也使用模型页设置的推理强度；需要减少思考消耗时选低。输出上限包含思考占用，不能把保守的 8192 token 当成这两个模型的能力上限。
+智谱的 `glm-5.4`（默认）、`glm-5.3` 与 `glm-5.3-flash` 按官方说明（[5.4](https://docs.z.ai/guides/llm/glm-5.4)、[5.3](https://docs.z.ai/guides/llm/glm-5.3)、[5.3 Flash](https://docs.z.ai/guides/vlm/glm-5.3-flash)）声明 1M 上下文、128K（131072 token）单次输出；三者强制思考，不能发送 `thinking.type: disabled`。产品的低／中／高三档分别发送 `reasoning_effort: low`／`high`／`max`，最低档按最近档位换成低；自动仍省略参数，使用供应商的默认 `max`。翻译也使用模型页设置的推理强度；需要减少思考消耗时选低。输出上限包含思考占用，不能把保守的 8192 token 当成这些模型的能力上限。
 
-DeepSeek 的 `deepseek-v4-pro` 与 `deepseek-flash` 缺省开启思考，`max_tokens` 同时计算思考与正文；翻译、对齐这类整页回写可能先被思考吃完上限，得到 HTTP 200 加空正文（结束原因 `length`）。模型表不声明推理强度，请求一律带 `thinking: { type: 'disabled' }`（与 v2 文件任务的自动档相同，见 [AI 管线 §10.2](../design/subtitle/bcut-ai-pipeline-design/10.md)）。Google Gemini 同理：`maxOutputTokens` 也算上思考，不下发 `thinkingConfig` 时按模型默认档思考，实测 Gemini 3.8 Flash 的翻译页把 16,384 的上限几乎全用在思考上、正文截断；所以没指定推理强度时下发模型最低的一档（4.x、3.8 与 3.7 是 `low`，其余 `minimal`），明确指定时照用。
+DeepSeek 的 `deepseek-v4-pro` 与 `deepseek-flash` 缺省开启思考，`max_tokens` 同时计算思考与正文；翻译、对齐这类整页回写可能先被思考吃完上限，得到 HTTP 200 加空正文（结束原因 `length`）。模型表不声明推理强度，请求一律带 `thinking: { type: 'disabled' }`（与 v2 文件任务的自动档相同，见 [AI 管线 §10.2](../design/subtitle/bcut-ai-pipeline-design/10.md)）。Google Gemini 同理：`maxOutputTokens` 也算上思考，不下发 `thinkingConfig` 时按模型默认档思考，实测 Gemini 3.8 Flash 的翻译页把 16,384 的上限几乎全用在思考上、正文截断；所以没指定推理强度时下发模型最低的一档（4.x 与 3.8 是 `low`，其余 `minimal`），明确指定时照用。
+
+下面几家的模型也一样：缺省用高档或最高档思考，思考计入 `max_tokens`，整页回写还可能超过一次尝试的 10 分钟期限。目录里标 `sendDefaultEffort`，没指定推理强度时下发模型声明的最低一档：Kimi K3 系列、`qwen4-max`、MiniMax M4 与 M3.1 Flash、`mistral-large-latest` 是 `low`，`doubao-seed-2-2-turbo-261215` 是 `minimal`（关闭思考）。同一家里没声明推理强度的模型（包括用户自己声明的）不加这个字段。产品档位只列厂商真正区分的：`qwen4-max` 只有低、高，豆包 2.2 Turbo 只有 `minimal`、低、高；Kimi 的低／中／高分别发 `low`／`high`／`max`。
+
+Mistral 的推理回复里，`message.content` 不是字符串而是分块的列表；解析时只拼 `type: 'text'` 的块，跳过 `thinking`。
 
 **文本的输出合同**。执行者把全文写进 staging（`output-1.txt` 或 `output-1.json`），声明长度与 sha256；结束原因归一为 `stop`、`length`、`content-filter`。内容过滤是 `PROVIDER_REJECTED`（`content-filter`），不发布。`length` 不是完整的成功：文本仍然发布，带 `output-truncated` 警告；结构化输出到了上限一律失败。结构化输出在发布之前按 schema 校验：不是 JSON 或不符合 schema 是 `MODEL_OUTPUT_INVALID`（`details.reason` 为 `schema`、`length` 或 `empty`，`details.problems` 列出前几处），不重试。发布前 JobManager 再核对摘要与长度、按 UTF-8 严格解码，结构化输出再校验一次 schema。产物是 `.txt`（`text/plain`）或 `.json`（`application/json`）；结果里另有前 2000 个码点的预览、用量、模型与版本、结束原因与 `notes`。
 
@@ -2100,7 +2112,7 @@ interface ApplicationRecord {
 1. 把当前 Run 标为 `stopping` 并提升 `runGeneration`，新的工具准入和自动应用立即被拒绝；
 2. 向 Agent Turn 与子 Job 发出取消。子 Job 是这个会话里智能体提交、还在排队或运行的 Job（`submitter` 为这个会话，不限于本次 Task 提交的，§7.9），走与 `jobs.cancel` 相同的路径；已经结束的 Job 保留结果，别的会话与用户提交的 Job 不受影响。请求取消了几个记在会话的一条提示里。
 
-原生回合 10 秒内没有结束（从要求停止算起，中断请求没有应答也算）时，Runtime 关掉这个会话的原生进程、按停止收尾，下次发送时恢复。原生会话还没建好、回合还没开始时也是这 10 秒：不再等那个会话，它之后建成了就关掉、不登记，下一条消息另建一个。ACP 智能体的 `session/new`、`session/load`、`session/resume` 3 分钟没有应答时按失败处理并结束进程，恢复句柄保留、不另开新会话；换模式、模型与配置项的请求是 1 分钟。用户自己停下的任务不把会话标成未读：原来已读的还是已读，原来未读的还是未读。
+原生回合 10 秒内没有结束（从要求停止算起，中断请求没有应答也算）时，Runtime 关掉这个会话的原生进程、按停止收尾，下次发送时恢复。原生会话还没建好、回合还没开始时也是这 10 秒：不再等那个会话，它之后建成了就关掉、不登记，下一条消息另建一个。ACP 智能体的 `session/new`、`session/load`、`session/resume` 3 分钟没有应答时按失败处理并结束进程，恢复句柄保留、不另开新会话（§2.5）；换模式、模型与配置项的请求是 1 分钟。用户自己停下的任务不把会话标成未读：原来已读的还是已读，原来未读的还是未读。
 
 所有待应用的命令必须校验 `runGeneration`。已经进入不可分割提交段的事务先线性化完成并给出回执；停止确认同时列出这些已经完成的修改。
 

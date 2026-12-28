@@ -238,6 +238,16 @@ export class AttachmentStore implements HarnessAttachments {
     return { root: path.join(this.#dir, ref.id), file: `image.${ext}` };
   }
 
+  /** 附件在这台电脑上的完整位置；不是我们发的号时 null。 */
+  pathOf(ref: AttachmentRef): string | null {
+    try {
+      const { root, file } = this.fileOf(ref);
+      return path.join(root, file);
+    } catch {
+      return null;
+    }
+  }
+
   markSent(ids: Id[]): void {
     for (const id of ids) {
       const entry = this.#byId.get(id);

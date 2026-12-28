@@ -16,7 +16,6 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { S } from './shell-copy.ts';
 import { AGENT_PICKER, QUEUE_COPY } from '../copy.ts';
 import { draftVideoTokenItems } from './annotations-token.tsx';
-import type { AgentChange } from '../model/agent-choice.ts';
 import { sendFailureMessage } from '../model/agent-skills.ts';
 import { sentMessages } from '../model/composer-recall.ts';
 import { enqueueMessage } from '../model/message-queue.ts';
@@ -39,7 +38,7 @@ import { closeConversationFind, openConversationFind, useConversationFind } from
 import { useTimelineItems, useTimelineLoaded } from '../state/timeline-store.ts';
 import { useSetting } from '../state/settings-store.ts';
 import { useShell } from '../state/shell-store.ts';
-import { Composer } from './composer.tsx';
+import { Composer, type ComposerBotAgent } from './composer.tsx';
 import { QueuedMessages } from './queued-messages.tsx';
 import { BackgroundDock } from './thread/background-dock.tsx';
 import { SubagentDock } from './thread/subagent-dock.tsx';
@@ -66,14 +65,15 @@ const headerScroll = style({ display: 'flex', flexDirection: 'column', flexGrow:
 /**
  * `autoFocus`：挂上时把光标放进输入框；编辑器右下角默认展开的悬浮会话不抢焦点。
  * Bot 页（docs/design/bot-mode 技术方案 §17.2）复用这个视图画频道对话与任务线程：`aboveComposer` 放提示芯片，
- * `placeholder` 换输入框的占位文字，`onAgentChange` 把换 Agent 交给频道设置，`empty` 换空会话的样子。
+ * `placeholder` 换输入框的占位文字，`composer` 整个换掉输入框（bot 归档了，只留「恢复」），`botAgent` 把选择器换成 bot 自己的（换的是 bot 的设置或这件任务），`empty` 换空会话的样子。
  */
 export function ConversationView({
   conversationId,
   autoFocus = true,
   aboveComposer,
   placeholder,
-  onAgentChange,
+  botAgent,
+  composer,
   empty,
   reply,
   header,
@@ -82,7 +82,8 @@ export function ConversationView({
   autoFocus?: boolean;
   aboveComposer?: ReactNode;
   placeholder?: string;
-  onAgentChange?: (change: AgentChange) => void;
+  botAgent?: ComposerBotAgent;
+  composer?: ReactNode;
   empty?: ReactNode;
   /** Bot 频道：下一条消息回复哪张线程卡（BOT-EX-09）；发出或排进队列后调 `onSent`。 */
   reply?: { itemId: Id; onSent: () => void } | null;
@@ -164,6 +165,7 @@ export function ConversationView({
     skills: SkillSendRef[],
     videoNotes: VideoAnnotation[],
     skipProjectBrand: boolean,
+    localPaths: readonly string[],
   ) => {
     const context = await editor.capture();
     const id = newId('queue');
@@ -177,6 +179,7 @@ export function ConversationView({
         ...(videoNotes.length ? { videoAnnotations: videoNotes } : {}),
         ...(skipProjectBrand ? { skipProjectBrand } : {}),
         ...(reply ? { replyToItemId: reply.itemId } : {}),
+        ...(localPaths.length ? { localPaths: [...localPaths] } : {}),
         queuedAt: nowIso(),
       }),
     );
@@ -231,19 +234,22 @@ export function ConversationView({
         </div>
       )}
       {aboveComposer}
+      {composer ?? (
       <Composer
         draftKey={conversationId}
+        role={meta.role}
         driverId={meta.driverId}
         model={meta.model}
         effort={meta.effort}
         lockedTo={lockedTo}
         lockImported={!!meta.importedFrom}
         onAgentChange={(change) =>
-          onAgentChange ? onAgentChange(change) : void runtime.updateConversation(conversationId, change).catch((error: Error) => {
+          void runtime.updateConversation(conversationId, change).catch((error: Error) => {
             const message = error instanceof RpcError && error.code === 'conflict' ? AGENT_PICKER.locked : S.conversationView.switchFailed(error.message);
             ToastQueue.negative(message, { timeout: 5000 });
           })
         }
+        botAgent={botAgent ?? null}
         accessMode={meta.accessMode ?? defaultMode}
         onAccessModeChange={(accessMode) =>
           void runtime
@@ -300,7 +306,7 @@ export function ConversationView({
             <QueuedMessages conversationId={conversationId} sending={sendingNow} onSendNow={(id) => void sendNow(id)} />
           </>
         }
-        onSend={async (input, attachments, skills, { skipProjectBrand, images }) => {
+        onSend={async (input, attachments, skills, { skipProjectBrand, images, localPaths }) => {
           // 视频标注（产品设计 §3.2.3）：只带标注、没写话时补一句；发出去（或排进队列）后从草稿里摘掉。
           const draftedVideos = noteVideoId ? (useDraftVideoAnnotations.getState().annotations[noteVideoId] ?? []) : [];
           // 视频标注的截图随这条消息作为附件交出（lite-editor §4.1）：每帧一张，先传上去，标注的 `shot.attachment` 指着它；
@@ -333,7 +339,7 @@ export function ConversationView({
           };
           // 前面还有排队的：排到最后，保持先后；会话空着就先发队首那一条。
           if (busy || useShell.getState().queues[conversationId]?.length) {
-            const queued = await enqueue(text, attachments, skills, videoNotes, skipProjectBrand);
+            const queued = await enqueue(text, attachments, skills, videoNotes, skipProjectBrand, localPaths);
             sentNotes();
             reply?.onSent();
             if (questionPending) void sendNow(queued);
@@ -352,7 +358,7 @@ export function ConversationView({
               undefined,
               skills,
               videoNotes,
-              { skipProjectBrand, ...(reply ? { replyToItemId: reply.itemId } : {}) },
+              { skipProjectBrand, localPaths, ...(reply ? { replyToItemId: reply.itemId } : {}) },
             );
             editor.reset();
             sentNotes();
@@ -361,7 +367,7 @@ export function ConversationView({
           } catch (error) {
             // 刚好有任务开跑（别的窗口、别的入口）：这句话排队，不丢。
             if (error instanceof RpcError && error.code === 'busy') {
-              await enqueue(text, attachments, skills, videoNotes, skipProjectBrand);
+              await enqueue(text, attachments, skills, videoNotes, skipProjectBrand, localPaths);
               sentNotes();
               reply?.onSent();
               return true;
@@ -375,6 +381,7 @@ export function ConversationView({
           runtime.stop(meta.activeTaskId).catch((error: Error) => ToastQueue.negative(S.conversationView.stopFailed(error.message), { timeout: 5000 }));
         }}
       />
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ export const ptBR: MainMessages = {
   quitStop: 'Parar e sair',
   relaunchBusyDetail: 'Reiniciar agora as interrompe, mas é necessário para que a nova permissão entre em vigor.', relaunchStop: 'Parar e reiniciar',
   cancel: 'Cancelar',
+  botTasksHeading: 'Tarefas de bots em andamento:',
   remoteHeading: 'Estas chamadas já foram enviadas. Parar não as cancela no provedor, e elas ainda podem ser cobradas:',
   remoteMore: (count: number) => `e mais ${count}`,
   callKind: { agent: 'Tarefa do agente', task: 'Tarefa', transcribe: 'Transcrever', synthesizeSpeech: 'Gerar fala', generateImage: 'Gerar imagem', generateMusic: 'Gerar música', generateText: 'Gerar texto', modelTest: 'Verificar modelo', voiceClone: 'Clonar voz', agentTranslate: 'Traduzir' },

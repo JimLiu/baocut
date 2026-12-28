@@ -30,7 +30,11 @@
     const {route, nav, go, projects, sessions, sessionById, patchSession, deleteSessions, deleteProject, dock, setDock, archiveProject, tasks, projPct} = base;
 
     /* ---- 项目（目录） ---- */
-    const [dirs, setDirs] = useState(() => (D.agentProjects || []).map((d) => ({...d})));
+    const [dirs, setDirs] = useState(() => {
+      // bot 建的作品项目也是登记过的项目，只是 Home 侧栏不在「项目」段里列（bots-design §9.2）
+      const DEMO = window.BC_BOT_DEMO;
+      return (D.agentProjects || []).concat(DEMO.isFresh(location.search) ? [] : DEMO.dirs).map((d) => ({...d}));
+    });
     const dirById = useCallback((id) => dirs.find((d) => d.id === id) || null, [dirs]);
     const toggleDirPin = useCallback((id) => setDirs((ds) => ds.map((d) => (d.id === id ? {...d, pinned: !d.pinned} : d))), []);
     const toggleSessionPin = useCallback((sid) => patchSession(sid, (s) => ({pinned: !s.pinned})), [patchSession]);
@@ -40,8 +44,8 @@
        都排到最前，返回那个目录；已经接过的同一路径不再加，返回 {dir, added: false}。 */
     const dirSeq = React.useRef(0);
     const nextDirId = () => 'dn' + (++dirSeq.current) + '-' + Date.now().toString(36);
-    const createDir = useCallback((name, parent) => {
-      const nd = AP.newDir(dirs, nextDirId(), name, parent);
+    const createDir = useCallback((name, parent, extra) => {
+      const nd = {...AP.newDir(dirs, nextDirId(), name, parent), ...extra};
       setDirs((ds) => [nd].concat(ds));
       return nd;
     }, [dirs]);

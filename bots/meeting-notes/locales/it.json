@@ -1,0 +1,8 @@
+{
+  "name": "Note delle riunioni",
+  "summary": "Trasforma la registrazione di una riunione in decisioni, cose da fare e punti aperti.",
+  "starters": [
+    "Scrivi le note di questa riunione:",
+    "Elenca solo le cose da fare di questa riunione e chi se ne occupa:"
+  ]
+}

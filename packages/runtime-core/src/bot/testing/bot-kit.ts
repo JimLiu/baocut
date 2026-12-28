@@ -1,13 +1,16 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { newId, type AgentMode, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate } from '@baocut/protocol';
-import { DriverRegistry, Harness, silentLogger, type RunEvent, type TaskBudgetPort } from '@baocut/harness';
+import { defaultSettingsSnapshot, newId, type AgentMode, type DriverModel, type SettingKey, type SettingValues, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate, type AttachmentRef, type BotAgents, type ExternalToolStatus, type ModelServiceCapability, type ProviderKind, type RecordingSources } from '@baocut/protocol';
+import { DriverRegistry, Harness, silentLogger, type HarnessAttachments, type RunEvent, type TaskBudgetPort } from '@baocut/harness';
 import { ScriptedDriver, testToolAccess, type ScriptedTurn } from '@baocut/harness/testing';
 import { ChannelFiles, ChannelStore, ConversationStore, ProjectStore, WorkItemStore, resolveRuntimeHome } from '@baocut/runtime-storage';
 import { ToolCatalog, type ToolErrorBody } from '../../agent-tools/tool-catalog.ts';
 import type { AgentPrincipal } from '../../agent-tools/grants.ts';
 import { wrapBotSend } from '../bot-methods.ts';
+import { BotDefinitions, builtinBotDefinitions, loadBotDefinitions } from '../bot-definitions.ts';
+import type { BotReadinessProbe } from '../bot-readiness.ts';
+import type { TaskRecordings } from '../task-recordings.ts';
 import { BotService, type BotClock, type BotSchedules, type BotWorkspace, type MakeCandidate, type MakeGenerator, type MakeInput } from '../bot-service.ts';
 import { BotTools } from '../bot-tools.ts';
 
@@ -39,8 +42,40 @@ export class FakeClock implements BotClock {
   };
 }
 
+/** 仓库里真的内置 bot；一个测试进程只读一次。 */
+let builtIn: ReturnType<typeof loadBotDefinitions> | null = null;
+const BUILT_IN = () => (builtIn ??= builtinBotDefinitions()());
+
+export class FakeReadiness implements BotReadinessProbe {
+  save = os.tmpdir();
+  projects = os.tmpdir();
+  tool: Partial<ExternalToolStatus> = { state: 'installed', label: 'yt-dlp' };
+  /** 每种能力会用的 Provider；没有的当成没配好。 */
+  providers: Partial<Record<ModelServiceCapability, { kind: ProviderKind; label: string }>> = {
+    transcribe: { kind: 'local', label: 'Local' },
+    synthesizeSpeech: { kind: 'local', label: 'Local' },
+    generateImage: { kind: 'local', label: 'Local' },
+  };
+  sources: Partial<RecordingSources> = { platform: 'darwin', available: true, reason: null, permissions: { screen: 'granted' } as RecordingSources['permissions'] };
+  directories = () => ({ save: this.save, projects: this.projects });
+  linkTool = async () => this.tool as ExternalToolStatus;
+  capability = async (capability: ModelServiceCapability) => this.providers[capability] ?? null;
+  recording = async () => this.sources as RecordingSources;
+}
+
+/** 屏幕录制：同时只有一次；`live` 是那一次，测试里直接设。 */
+export class FakeRecordings implements TaskRecordings {
+  live: { recordingId: Id; conversationId: Id; state: 'waiting' | 'recording' } | null = null;
+  readonly dropped: Id[] = [];
+  current = (conversationId: Id) => (this.live?.conversationId === conversationId ? this.live.recordingId : null);
+  dropWaiting = async (recordingId: Id) => {
+    if (this.live?.recordingId !== recordingId || this.live.state !== 'waiting') return;
+    this.dropped.push(recordingId);
+    this.live = null;
+  };
+}
+
 export class FakeWorkspace implements BotWorkspace {
-  factLines: string[] = [];
   evidenceProblems = new Map<string, string>();
   verified: { evidence: Evidence; since: string }[] = [];
   done = new Set<string>();
@@ -50,7 +85,6 @@ export class FakeWorkspace implements BotWorkspace {
   hung: string | null = null;
   budget: number | null = null;
 
-  facts = async () => this.factLines;
   verifyEvidence = async (evidence: Evidence, _item: WorkItem, since: string) => {
     this.verified.push({ evidence, since });
     return this.evidenceProblems.get(evidence.kind) ?? null;
@@ -81,6 +115,26 @@ export class FakeWorkspace implements BotWorkspace {
     this.spendAsks.push([...ids]);
     return structuredClone(this.spend);
   };
+}
+
+/** 附件仓库：`add` 直接在临时目录里放一个传完的文件。 */
+export class FakeAttachments implements HarnessAttachments {
+  readonly refs = new Map<Id, AttachmentRef>();
+  readonly discarded: Id[] = [];
+  readonly #dir: string;
+  constructor(dir: string) {
+    this.#dir = dir;
+  }
+  add(fileName: string, mimeType: string, size = 1234): AttachmentRef {
+    const ref: AttachmentRef = { id: newId('att'), kind: mimeType.startsWith('image/') ? 'image' : 'file', fileName, mimeType, size };
+    this.refs.set(ref.id, ref);
+    return ref;
+  }
+  pathOf = (ref: AttachmentRef) => path.join(this.#dir, ref.id, ref.kind === 'image' ? 'image.png' : 'file.bin');
+  kindOf = (id: Id) => this.refs.get(id)?.kind;
+  resolve = async (ids: Id[]) => ids.map((id) => ({ ref: this.refs.get(id)!, path: this.pathOf(this.refs.get(id)!) }));
+  markSent = () => {};
+  discard = async (ids: Id[]) => void this.discarded.push(...ids);
 }
 
 /** 任务预算账本：只记上限。 */
@@ -158,6 +212,19 @@ export function escalate(ctx: TurnContext, command: string): Id {
   return approvalId;
 }
 
+export interface BotKitOptions {
+  approvals?: boolean;
+  steer?: boolean;
+  /** 第二个 Agent（id `other`）。 */
+  otherDriver?: boolean;
+  /** 第一个 Agent 收不收图片，缺省不收。 */
+  images?: boolean;
+  followPreferences?: boolean;
+  /** 两个 Agent 的模型表；缺省是空的。 */
+  models?: DriverModel[];
+  otherModels?: DriverModel[];
+}
+
 export class BotKit {
   dir!: string;
   harness!: Harness;
@@ -169,11 +236,17 @@ export class BotKit {
   clock = new FakeClock();
   workspace = new FakeWorkspace();
   budgets = new FakeBudgets();
+  attachments!: FakeAttachments;
   make = new FakeMake();
   schedules = new FakeSchedules();
   events: ChannelsEvent[] = [];
   runs: RunEvent[] = [];
   main!: Channel;
+  /** 「开始前看缺什么」的各项；缺省什么都备好了。 */
+  readiness = new FakeReadiness();
+  recordings = new FakeRecordings();
+  /** 偏好设置里改过的值（`agent.defaultDriver` 等）；测试里随时可以改。 */
+  settings: Partial<SettingValues> = {};
   /** 功能开关 `features.bot` 的取值。 */
   botEnabled = true;
   /** 协调者与线程的默认脚本；`scripts` 按会话覆盖。 */
@@ -182,23 +255,24 @@ export class BotKit {
   readonly scripts = new Map<Id, BotScript>();
   #home!: ReturnType<typeof resolveRuntimeHome>;
 
-  static async open(options: { approvals?: boolean; steer?: boolean; facts?: string[]; seedTimeoutMs?: number; otherDriver?: boolean; followPreferences?: boolean } = {}): Promise<BotKit> {
+  static async open(options: BotKitOptions & { settings?: Partial<SettingValues> } = {}): Promise<BotKit> {
     const kit = new BotKit();
     kit.dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-bot-')));
     kit.#home = resolveRuntimeHome({ BAOCUT_HOME: path.join(kit.dir, 'home') });
-    kit.workspace.factLines = options.facts ?? [];
+    kit.attachments = new FakeAttachments(path.join(kit.dir, 'attachments'));
+    kit.settings = { ...options.settings };
     await kit.#boot(options);
     return kit;
   }
 
-  async #boot(options: { approvals?: boolean; steer?: boolean; seedTimeoutMs?: number; otherDriver?: boolean; followPreferences?: boolean }): Promise<void> {
+  async #boot(options: BotKitOptions): Promise<void> {
     const home = this.#home;
-    this.driver = new ScriptedDriver({ ...(options.approvals !== undefined ? { approvals: options.approvals } : {}), ...(options.steer !== undefined ? { steer: options.steer } : {}) });
+    this.driver = new ScriptedDriver({ ...(options.approvals !== undefined ? { approvals: options.approvals } : {}), ...(options.steer !== undefined ? { steer: options.steer } : {}), images: options.images ?? false, models: options.models ?? [] });
     const drivers = new DriverRegistry();
     drivers.register(this.driver);
     // 第二个 Agent（id `other`）：测换 Driver 用，脚本和第一个一样。
     if (options.otherDriver) {
-      this.otherDriver = new ScriptedDriver({ id: 'other', name: 'Other' });
+      this.otherDriver = new ScriptedDriver({ id: 'other', name: 'Other', models: options.otherModels ?? [] });
       drivers.register(this.otherDriver);
     }
     this.harness = await Harness.open({
@@ -209,7 +283,17 @@ export class BotKit {
       log: silentLogger,
       tools: testToolAccess(),
       budgets: this.budgets,
+      attachments: this.attachments,
+      settings: {
+        snapshot: <K extends SettingKey>(keys: readonly K[]) => {
+          const frozen = defaultSettingsSnapshot(keys);
+          for (const key of keys) if (key in this.settings) (frozen.values as Record<string, unknown>)[key] = this.settings[key];
+          return frozen;
+        },
+      },
     });
+    // 真的 Runtime 启动时就探测一遍；这里等它落进缓存，免得头几个回合看到的是空的模型表。
+    await this.harness.agents();
     this.harness.onRun((event) => this.runs.push(event));
     this.bot = new BotService({
       harness: this.harness,
@@ -220,10 +304,13 @@ export class BotKit {
       workspace: this.workspace,
       make: this.make,
       schedules: this.schedules,
-      defaults: () => ({ driverId: null, accessMode: options.followPreferences ? null : 'fullAccess' }),
+      defaults: () => ({ accessMode: options.followPreferences ? null : 'fullAccess' }),
       enabled: () => this.botEnabled,
       clock: this.clock,
-      seedTimeoutMs: options.seedTimeoutMs ?? 60_000,
+      attachmentPath: this.attachments.pathOf,
+      definitions: new BotDefinitions(BUILT_IN, silentLogger),
+      readiness: this.readiness,
+      recordings: this.recordings,
     });
     this.tools = new BotTools({ bot: this.bot, harness: this.harness });
     this.catalog = new ToolCatalog([this.tools], silentLogger);
@@ -247,7 +334,7 @@ export class BotKit {
   }
 
   /** 模拟进程重启：Harness 与 BotService 关掉再从同一个目录打开。`whileDown` 在两者之间跑（模拟停机期间的文件变化）。 */
-  async restart(options: { approvals?: boolean; whileDown?: () => Promise<void> } = {}): Promise<void> {
+  async restart(options: BotKitOptions & { whileDown?: () => Promise<void> } = {}): Promise<void> {
     await this.bot.stop();
     await this.harness.shutdown();
     await options.whileDown?.();
@@ -286,12 +373,12 @@ export class BotKit {
   async send(
     conversationId: Id,
     text: string,
-    extra: { via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode } = {},
+    extra: { via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode; newBotAgents?: BotAgents; localPaths?: string[]; attachments?: Id[] } = {},
   ): Promise<{ taskId: Id }> {
     const handler = wrapBotSend(
       () => this.bot,
       this.harness,
-      (async (p: { conversationId: Id; text: string; commandId: Id; via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode }) =>
+      (async (p: { conversationId: Id; text: string; commandId: Id; via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode; newBotAgents?: BotAgents; localPaths?: string[]; attachments?: Id[] }) =>
         this.harness.send({
           conversationId: p.conversationId,
           text: p.text,
@@ -300,6 +387,9 @@ export class BotKit {
           ...(p.via ? { via: p.via } : {}),
           ...(p.suggestionChipId ? { suggestionChipId: p.suggestionChipId } : {}),
           ...(p.replyToItemId ? { replyToItemId: p.replyToItemId } : {}),
+          ...(p.newBotAgents ? { newBotAgents: p.newBotAgents } : {}),
+          ...(p.localPaths ? { localPaths: p.localPaths } : {}),
+          ...(p.attachments ? { attachments: p.attachments } : {}),
         })) as never,
     );
     const result = await handler({ conversationId, text, commandId: newId('cmd'), ...extra } as never, { kind: 'desktop', connectionId: 'ui', name: 'desktop' });
@@ -310,9 +400,9 @@ export class BotKit {
     return this.harness.getConversation(conversationId).items;
   }
 
-  /** 交给智能体的每个回合的文字（按会话）。 */
-  turns(conversationId: Id): string[] {
-    return this.driver.sessions.filter((s) => s.conversationId === conversationId).flatMap((s) => s.turns);
+  /** 交给智能体的每个回合的文字（按会话）；`driver` 缺省是第一个 Agent。 */
+  turns(conversationId: Id, driver: ScriptedDriver = this.driver): string[] {
+    return driver.sessions.filter((s) => s.conversationId === conversationId).flatMap((s) => s.turns);
   }
 
   item(id: Id): WorkItem {
@@ -364,7 +454,7 @@ export class BotKit {
   }
 
   /** 协调者在一个用户回合里建任务并开线程（常用的前置）。返回任务。 */
-  async startTask(text: string, create: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Promise<WorkItem> {
+  async startTask(text: string, create: Record<string, unknown> = {}, extra: Record<string, unknown> = {}, files: { localPaths?: string[]; attachments?: Id[] } = {}): Promise<WorkItem> {
     let id: Id | null = null;
     const previous = this.coordinator;
     this.coordinator = async (ctx) => {
@@ -381,7 +471,7 @@ export class BotKit {
       ctx.turn.say('On it.');
     };
     try {
-      await this.send(this.main.conversationId, text);
+      await this.send(this.main.conversationId, text, files);
       await this.until(() => id);
       await this.settle();
     } finally {
@@ -412,7 +502,7 @@ export class BotKit {
   }
 
   /** 用户在频道里说一句，协调者这一回合跑 `fn`。 */
-  async coordinatorTurn<T>(text: string, fn: (ctx: TurnContext) => Promise<T> | T, extra: { via?: 'typed' | 'suggestion' | 'reaction'; replyToItemId?: Id } = {}): Promise<T> {
+  async coordinatorTurn<T>(text: string, fn: (ctx: TurnContext) => Promise<T> | T, extra: { via?: 'typed' | 'suggestion' | 'reaction'; replyToItemId?: Id; localPaths?: string[]; attachments?: Id[] } = {}): Promise<T> {
     const { script, result } = this.once(fn);
     const previous = this.coordinator;
     this.coordinator = script;

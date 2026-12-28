@@ -55,6 +55,17 @@ it('lists calls already sent to a provider by step, task kind, or as an Agent ta
   ]);
 });
 
+it('names the bot tasks that are being worked on, at most five', () => {
+  english();
+  const titles = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
+  const work = { jobs: 0, tasks: 7, remote: [{ kind: null, provider: 'Claude' }] };
+  const parts = quitPrompt(work, titles)!.detail!.split('\n\n');
+  expect(parts[1]!.split('\n')).toEqual(['Bot tasks in progress:', '• One', '• Two', '• Three', '• Four', '• Five', 'and 2 more']);
+  expect(parts[2]).toContain('• Agent task · Claude');
+  expect(relaunchPrompt({ ...work, remote: [] }, ['One'])!.detail).toContain('Bot tasks in progress:\n• One');
+  expect(quitPrompt({ jobs: 1, tasks: 0, remote: [] }, [])!.detail).not.toContain('Bot tasks');
+});
+
 it('restarting for a new permission offers only stop-and-restart or cancel, and never asks with nothing running', () => {
   english();
   expect(relaunchPrompt(null)).toBeNull();

@@ -1,0 +1,8 @@
+{
+  "name": "Meeting notes",
+  "summary": "Turns a meeting recording into decisions, action items and open questions.",
+  "starters": [
+    "Write up the notes for this meeting:",
+    "List only the action items and owners from this meeting:"
+  ]
+}

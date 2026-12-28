@@ -1,0 +1,7 @@
+{
+  "name": "Shorts de vídeos largos",
+  "summary": "Saca de un vídeo largo varios shorts que se entienden por sí solos.",
+  "starters": [
+    "Corta 3 shorts verticales de este vídeo:"
+  ]
+}

@@ -38,7 +38,7 @@ export const pl: SettingDescriptionMessages = {
   'runtime.idleExitMinutes':
     "Minuty bezczynności Runtime uruchomionego przez CLI do samoczynnego wyjścia (1–1440): brak połączeń, zadań i usług zewnętrznych. Runtime pozostawiony w tle przy zamykaniu aplikacji komputerowej też kończy pracę po tym czasie od zakończenia zadań. Pozostałe bez zmian",
   'browser.agentAccess': "Pozwól agentowi używać wbudowanej przeglądarki: czytać strony (także te, na których jesteś zalogowany) i otwierać karty w aplikacji. Gdy wyłączone, narzędzia browser_* odpowiadają BROWSER_DISABLED",
-  'features.bot': "Włącz tryb Bot (wersja zapoznawcza): pokazuje stronę i ustawienia Bota oraz pozwala kanałom pracować w tle. Gdy jest wyłączony, Bot pozostaje ukryty, a jego automatyczna praca jest wstrzymana",
+  'features.bot': "Boty: na stronie głównej przekazujesz zadania botom, które pracują samodzielnie. Gdy opcja jest wyłączona, boty są ukryte, a ich automatyczna praca jest wstrzymana",
   'updates.autoCheck': "Sprawdzaj aktualizacje aplikacji automatycznie",
   'updates.autoDownload': "Pobieraj nowe wersje w tle (bez automatycznej instalacji)",
   'diagnostics.enabled': "Wysyłaj anonimowe statystyki użycia i podsumowania wydajności (bez multimediów, tekstu i ścieżek)",

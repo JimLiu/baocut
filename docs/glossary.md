@@ -9,6 +9,9 @@
 | Home | 一级入口之一。以会话为中心的三栏界面：项目与会话列表、当前会话、功能区。见产品设计 §3 |
 | Space | 一级入口之一。跨所有项目的派生视图：视频、素材与其他产物，也是二次编辑的入口。见产品设计 §4 |
 | 工具 | Rail 一级入口，位于 Space 下方。不经过会话，直接调用模型或固定流程完成确定的任务，不启动 Agent loop。见产品设计 §2.7 |
+| Bot | Home 侧栏「项目」上方的入口：带着自己的说明、智能体设置与作品项目的长期会话，说一件事就开一个任务去做，做完汇总回来。默认有一个通用 bot，其余内置的可以停用、改了再启用（[设计](design/bots/bots-design.md)） |
+| 任务（bot 里的） | bot 交出去做的一件事，有自己的会话、步骤与产物；与「后台任务」（转写、导出这类 Job）不是一回事 |
+| 协调者 | bot 主会话里分派任务、汇总结果的那个智能体，只在选它用哪个模型时出现这个词 |
 | 后台任务 | Rail 二级入口，位于服务下方。查看跨会话、跨项目的任务状态与结果；不是任务发起的主入口 |
 | 设置 | Rail 底部的全局入口，管理偏好、默认值、模型与 Agent 等能力配置。入口归属原则见产品设计 §2.1 |
 | 功能区 | Home 的第三栏，在会话右侧，按需打开。打开的对象各占一个标签页；打开视频时显示完整编辑器，也用来查看候选、产物与任务详情。视图分会话、分屏与完整视图，见产品设计 §3.3 |
@@ -34,6 +37,10 @@
 | 会话 / 新会话 | Session / New session | |
 | 分叉 / 在新会话中接着做 | Fork / Continue in a new session | 从会话的某一轮分出一条新会话；不写 Branch、Clone、Duplicate |
 | 子智能体 / 在后台运行 | Subagent / Running in background | 主智能体交出去的一步；不写 Sub-agent、Child agent、Worker |
+| Bot / 添加 bot | Bot / Add bot | 句中小写 bot；各语言不译（西里尔字母写 Бот）。不写 Assistant、Agent、Channel |
+| 任务（bot 里的） | Task | 界面不出现 Thread、Work item |
+| 说明（bot 的） | Instructions | 不写 Prompt、Purpose |
+| 协调者 | Coordinator | 只在选模型处出现 |
 | 后台命令 | Background commands | 智能体放在后台、回合结束后还在跑的命令与监视；「后台任务」（Background tasks）专指 BaoCut 自己的任务，不混用 |
 | 导入（外部会话） | Import | 把 Claude Code / Codex 在终端里的本机会话接到 BaoCut 里继续；不写 Migrate、Sync |
 | 定时任务 / 定时运行 | Scheduled task / Run on a schedule | 按频率把同一段话发给会话；后台任务侧栏的段头是「定时」/ Scheduled。不写 Cron job、Routine、Automation |

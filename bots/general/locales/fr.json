@@ -1,0 +1,9 @@
+{
+  "name": "Assistant général",
+  "summary": "Un lien, des rushes ou une phrase : il prend en charge tous les travaux.",
+  "starters": [
+    "Ajoutez des sous-titres bilingues à cette vidéo :",
+    "Montez ces rushes en une seule vidéo :",
+    "Rédigez un titre et une description pour cette vidéo :"
+  ]
+}
