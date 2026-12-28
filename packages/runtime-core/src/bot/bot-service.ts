@@ -2061,6 +2061,13 @@ export class BotService {
     return { files, keptShared, deleted: true };
   }
 
+  /** 记一条状态变化：历史、文件与事件。 */
+  async #record(channelId: Id, transition: WorkItemTransition): Promise<void> {
+    this.#transitions.set(channelId, [...(this.#transitions.get(channelId) ?? []), transition].slice(-2000));
+    await this.#store.appendTransition(channelId, transition);
+    this.#topicOf(channelId).publish({ type: 'work-item.transition', transition });
+  }
+
   /** 写进任务、发事件、做副作用。所有改动任务的路径都经这里。 */
   async #commit(
     before: WorkItem,
@@ -2074,13 +2081,7 @@ export class BotService {
     await this.#store.putItem(next.channelId, next, { sync: statusChanged });
     const topic = this.#topicOf(next.channelId);
     topic.publish({ type: 'work-item.upsert', item: next });
-    const log = this.#transitions.get(next.channelId) ?? [];
-    for (const t of transitions) {
-      log.push(t);
-      await this.#store.appendTransition(next.channelId, t);
-      topic.publish({ type: 'work-item.transition', transition: t });
-    }
-    this.#transitions.set(next.channelId, log.slice(-2000));
+    for (const t of transitions) await this.#record(next.channelId, t);
     const channel = this.#channels.get(next.channelId);
     if (channel) this.#publishChannel(channel);
     await this.#dropStaleHeld(before, next, transitions);
@@ -2187,6 +2188,10 @@ export class BotService {
       await this.#store.putItem(item.channelId, queued, { sync: true });
       this.#topicOf(item.channelId).publish({ type: 'work-item.upsert', item: queued });
       if (options.brief || options.cited?.length || options.fileOwnership) await this.#queueLaunch(item, options);
+      // 状态机已经记了「开始」：退回来排队也记一条，历史里不会只剩一半。
+      if (item.status === 'active') {
+        await this.#record(item.channelId, { workItemId: item.id, from: stateName(item), to: 'upNext', actor: 'system', cause: 'system:queued', note: null, at: nowIso() });
+      }
       return;
     }
     await this.#openThread(item, options);
