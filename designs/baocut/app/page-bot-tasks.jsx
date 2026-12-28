@@ -252,5 +252,5 @@
     </section>;
   }
 
-  Object.assign(window, {BotTaskPanel, BotTaskRow, BotTaskDetail});
+  Object.assign(window, {BotTaskPanel, BotTaskRow, BotTaskDetail, BotInterrupted});
 })();

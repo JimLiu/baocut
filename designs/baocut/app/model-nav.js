@@ -13,7 +13,7 @@
      `agent` 没有 id、带 dir = 在这个项目（目录）里起一条还没说话的新会话（App，2026-10-01）
      `bot`（地址是 #/bots，docs/design/bots/bots-design.md §4.2）的 id 是 bot（没有就是默认 bot）；def 是还没用过的内置 bot 的定义 id
      （#/bots/new/<def>，用过后换成 id）；task / out 是右栏当前的页签：只有 task 是那个任务，再带 out 是它的产物（任务 outputs 的下标）；
-     view 是 'memory'（记忆页）或 'add'（「添加 bot」页，地址是 #/bots/new）；旧链接的 'task' 打开后右栏占满（两栏）、去掉 view；旧地址 #/bot/… 照收，写出来都是 #/bots/…；
+     view 是 'memory'（记忆页）、'add'（「添加 bot」页，地址是 #/bots/new）或 'all'（总览页，地址是 #/bots/all）；旧链接的 'task' 打开后右栏占满（两栏）、去掉 view；旧地址 #/bot/… 照收，写出来都是 #/bots/…；
      旧链接的 'inbox'（「等你处理」，已移除）落到同一个 bot，没带 id 就是默认 bot
      `tools` 的 id 是工具（'tts' / 'compress' / 'merge'），没有 id 是目录；`services` 的 id 是 'mcp' / 'remote' / 'web'；
      `remote` 与 {r:'tools', id:'remote'} 是旧链接，落到 {r:'services', id:'remote'}（BC_SERVICES.resolve）
@@ -96,6 +96,7 @@
     let url = '#/' + name;
     if (r.r === 'bot' && r.def) return url + '/new/' + encodeURIComponent(r.def);
     if (r.r === 'bot' && r.view === 'add') return url + '/new';
+    if (r.r === 'bot' && r.view === 'all') return url + '/all';
     if (r.id && r.r !== 'projects') url += '/' + encodeURIComponent(r.id);
     if (r.r === 'projects' && r.id) q.set('dir', r.id);
     for (const key of ['sec', 'tab', 'from', 'via', 'dir', 'movie', 'file', 'web', 'url', 'art', 'sub', 'view', 'task', 'out', 'group']) {
@@ -114,6 +115,7 @@
       const head = parts[0] || 'home';
       if (head === 'bots' && parts[1] === 'new' && parts[2] && parts.length === 3) return {r: 'bot', def: parts[2]};
       if (head === 'bots' && parts[1] === 'new' && parts.length === 2) return {r: 'bot', view: 'add'};
+      if (head === 'bots' && parts[1] === 'all' && parts.length === 2) return {r: 'bot', view: 'all'};
       if (parts.length > 2) return {...HOME};
       if (head === 'remote' || head === 'tools' && parts[1] === 'remote') return {r:'services', id:'remote'};
       if (head === 'skill') return {r:'skills'};

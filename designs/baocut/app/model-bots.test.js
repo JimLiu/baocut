@@ -273,3 +273,30 @@ test('产物卡跟着说一件任务做好了的最后一条，报告行也算',
   assert.deepEqual([...S.reportCards(entries)].sort(), [[2, 'w2'], [3, 'w1']]);
   assert.equal(S.reportCards([]).size, 0);
 });
+
+test('侧栏展开的任务与行尾标记是同一批：等你处理与停下的在前，正在做的在后', () => {
+  const task = (id, over) => ({id, channelId: 'c1', owner: 'agent', title: id, status: 'active', priority: 'medium', updatedAt: 1, ...over});
+  const items = [
+    task('w', {active: {state: 'working'}}), task('q', {active: {state: 'needsInput'}, updatedAt: 5}), task('b', {active: {state: 'blocked'}, updatedAt: 3}),
+    task('done', {status: 'resolved', active: undefined, resolution: {kind: 'done', at: 9}}), task('next', {status: 'upNext', active: undefined}),
+    task('other', {channelId: 'c2', active: {state: 'working'}}),
+  ];
+  assert.deepEqual(S.rowTasks('c1', items).map(i => i.id), ['b', 'q', 'w']);
+  assert.deepEqual(S.rowTasks('c3', items), []);
+});
+
+test('总览页跨 bot 分四组：归档的不算，忽略的与太早的不进最近完成，空的组不列', () => {
+  const now = 100 * 86400000;
+  const channels = [{id: 'c1', name: '甲'}, {id: 'c2', name: '乙'}, {id: 'old', name: '丙', archived: true}];
+  const task = (id, channelId, over) => ({id, channelId, owner: 'agent', title: id, status: 'active', priority: 'medium', updatedAt: now, ...over});
+  const done = (id, days, kind = 'done') => task(id, 'c2', {status: 'resolved', active: undefined, resolution: {kind, at: now - days * 86400000}});
+  const groups = S.overview({channels, now, items: [
+    task('low', 'c1', {active: {state: 'needsReview'}, priority: 'low'}), task('high', 'c2', {active: {state: 'needsInput'}, priority: 'high'}),
+    task('run', 'c1', {active: {state: 'working'}}), task('wait', 'c2', {active: {state: 'waitingOnOthers'}, updatedAt: now - 1}),
+    task('gone', 'old', {active: {state: 'needsInput'}}), done('d2', 2), done('d1', 1), done('d9', 9), done('no', 1, 'dismissed'),
+  ]});
+  assert.deepEqual(groups.map(g => [g.key, g.rows.map(r => `${r.channel.name}/${r.item.id}`)]), [
+    ['waiting', ['乙/high', '甲/low']], ['working', ['甲/run', '乙/wait']], ['done', ['乙/d1', '乙/d2']],
+  ]);
+  assert.deepEqual(S.overview({channels, now, items: []}), []);
+});

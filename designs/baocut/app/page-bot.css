@@ -278,6 +278,35 @@
 .bot-detail__update { display: flex; flex-direction: column; margin-inline-start: -20px; list-style: none; }
 .bot-detail__muted { font-size: 11px; color: var(--gray-600); }
 
+/* ---------- 总览页（page-bot-overview.jsx） ---------- */
+.bot-overview { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; }
+.bot-overview__inner { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 720px; margin-inline: auto; padding: 24px 24px 48px; box-sizing: border-box; }
+.bot-overview__head h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 28px; color: var(--gray-900); }
+.bot-overview__head p { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--gray-700); }
+/* 提示条与下面的列表左右对齐 */
+.bot-overview .bot-panel__interrupted { padding: 0; }
+.bot-overview__group { display: flex; flex-direction: column; gap: 8px; }
+.bot-overview__group h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; line-height: 20px; color: var(--gray-800); }
+.bot-overview__list { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--gray-200); border-radius: 10px; list-style: none; overflow: hidden; }
+.bot-overview__row + .bot-overview__row { border-top: 1px solid var(--gray-200); }
+.bot-overview__main { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; padding: 10px 16px; box-sizing: border-box; border: 0;
+  background: transparent; font: inherit; color: var(--gray-900); text-align: start; cursor: default; }
+.bot-overview__main:hover { background: var(--gray-75); }
+.bot-overview__main:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: 10px; }
+.bot-overview__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.bot-overview__title { font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-overview__sub { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--gray-700); }
+.bot-overview__bot { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 50%; }
+.bot-overview__bot svg { width: 14px; height: 14px; }
+.bot-overview__next { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-overview__time { flex: none; font-size: 12px; line-height: 16px; color: var(--gray-600); }
+.bot-overview__outputs { display: flex; flex-direction: column; padding: 0 8px 8px 44px; }
+.bot-overview__more { align-self: start; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 12px; line-height: 16px; color: var(--gray-700); cursor: default; }
+.bot-overview__more:hover { background: var(--gray-100); color: var(--gray-900); }
+.bot-overview__more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.bot-overview__empty { display: flex; flex-direction: column; align-items: start; gap: 12px; }
+.bot-overview__empty p { margin: 0; font-size: 14px; line-height: 20px; color: var(--gray-700); }
+
 /* ---------- 产物卡与推开的产物页（page-bot-side.jsx） ---------- */
 .bot-output-link { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 4px 8px; box-sizing: border-box; border: 0; border-radius: 8px;
   background: transparent; font: inherit; font-size: 14px; line-height: 20px; color: var(--gray-900); text-align: start; cursor: default; }

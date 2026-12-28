@@ -298,7 +298,7 @@
                   : sessionItem(R, app, x.sess, 'pin:' + x.id, true)))}
               </R.SideNavSection>
             ) : null}
-            {window.homeBotSection(R, app, bot)}
+            {window.homeBotSection(R, app, bot, expanded)}
             {/* 按状态分组：要你处理的各成一段排在上面，段头可折叠；整理菜单仍在最后一段「其他会话」的段头上。 */}
             {grouping === 'status' ? tree.byStatus.groups.map((g) => (
               <R.SideNavSection key={'st:' + g.k} id={'st:' + g.k}>

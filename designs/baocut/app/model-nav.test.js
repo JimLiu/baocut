@@ -186,6 +186,8 @@ test('没用过的内置 bot：#/bots/new/<定义> 往返，#/bots/new 是「添
   assert.deepEqual(N.routeFromHref('#/bots/x/video-edit'), {r: 'home'});
   assert.deepEqual(N.routeFromHref('#/bots/new'), {r: 'bot', view: 'add'});
   assert.equal(N.hrefFor({r: 'bot', view: 'add'}), '#/bots/new');
+  assert.deepEqual(N.routeFromHref('#/bots/all'), {r: 'bot', view: 'all'});
+  assert.equal(N.hrefFor({r: 'bot', view: 'all'}), '#/bots/all');
   assert.ok(!N.isSame({r: 'bot', view: 'add'}, {r: 'bot'}));
   assert.ok(!N.isSame({r: 'bot', def: 'video-edit'}, {r: 'bot', def: 'short-clips'}));
   assert.ok(!N.isSame({r: 'bot', def: 'video-edit'}, {r: 'bot'}));

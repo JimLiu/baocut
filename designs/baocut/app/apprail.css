@@ -89,6 +89,8 @@
 .hside--home [data-session-row] { margin-top: var(--spacing-50); }
 /* 会话没有子项；移除 S2 隐藏展开按钮占的空位，给标题和状态使用。 */
 .hside--home [data-session-row] > [role="gridcell"] > [slot="chevron"] { display: none; }
+/* 有任务可展开的 bot：箭头平时不占位，行尾标记才与别的行对齐；移上去、聚焦时与「⋯」一起出来 */
+.hside--home [data-session-row][data-bot-parent]:is(:hover, :focus-within) > [role="gridcell"] > [slot="chevron"] { display: flex; }
 .hside--home [data-session-row] > [role="gridcell"] > div:has(> a) { padding-right: 12px; }
 /* Screenshot refinement of §3.1: section controls appear for pointer and keyboard.
    Opacity keeps controls reachable with Tab; focus-within reveals them. */
@@ -116,6 +118,7 @@
 @media (hover: none) {
   .hs-head__actions, .hs-head__chevron, [data-project-menu], [data-session-menu] { opacity: 1; pointer-events: auto; max-width: none; overflow: visible; }
   .hside--home [data-project-row] > [role="gridcell"] > [slot="chevron"] { opacity: 1; }
+  .hside--home [data-session-row][data-bot-parent] > [role="gridcell"] > [slot="chevron"] { display: flex; }
 }
 
 /* product-design §2.5 用户修订：窗体标题栏延续侧栏、会话与编辑器的分界。 */

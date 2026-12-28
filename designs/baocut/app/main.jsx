@@ -30,6 +30,7 @@
       : r.r === 'archived' ? <window.ArchivedSessionsPage key={r.id || 'all'} focus={r.id} />
       /* Bots（docs/design/bots/bots-design.md §11）：侧栏是 Home 那一张，这里是对话与右栏 */
       : r.r === 'bot' && r.view === 'add' ? <window.BotAddPage />
+      : r.r === 'bot' && r.view === 'all' ? <window.BotOverviewPage />
       : r.r === 'bot' ? <window.BotPage id={r.id} def={r.def} task={r.task} view={r.view} out={r.out} />
       /* 2026-09-17：远端算力从「工具」搬到「服务」（§17.6）；`remote` 与 `tools/remote` 两种旧链接都落到服务页 */
       : window.BC_SERVICES.resolve(r) ? <window.ServicesPage key={window.BC_SERVICES.resolve(r)} id={window.BC_SERVICES.resolve(r)} tab={r.tab} />
