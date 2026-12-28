@@ -57,11 +57,33 @@
    * 「打开」在右栏打开任务详情；「回复」把下一句话带给这件任务。
    */
   function BotRefCard({workItemId, onReply}) {
-    const app = useApp();
-    const R = window.RSP;
     const {items} = window.useBot();
     const item = items.find(i => i.id === workItemId);
     if (!item) return <div className="bot-card" role="group" aria-label="这个任务已经不在了"><span className="bot-card__next">这个任务已经不在了</span></div>;
+    const batch = B.batchOf(item, items);
+    if (batch.length > 1) return batch[0].id === item.id ? <BotBatchCard items={batch} onReply={onReply} /> : null;
+    return <div className="bot-card" role="group" aria-label={cardLabel(item, items)}><BotCardRow item={item} name={item.title} onReply={() => onReply(item.id)} /></div>;
+  }
+  const cardLabel = (item, items) => [item.title, B.statusOf(item).label, B.nextLine(item, items)].filter(Boolean).join('，');
+
+  /** 一个视频要几种语言：几件任务合成一张进度卡，卡头写做好了几种，每种语言一行，各有自己的状态、动作与成果（全部列出，不折叠）。 */
+  function BotBatchCard({items, onReply}) {
+    const all = window.useBot().items;
+    const {title} = items[0].batch;
+    const ready = `${items.length} 种语言，做好了 ${B.batchReady(items)} 种`;
+    return <div className="bot-card bot-card--batch" role="group" aria-label={`${title}，${ready}`}>
+      <div className="bot-card__batch-head"><span className="bot-card__title" title={title}>{title}</span><span className="bot-card__count">{ready}</span></div>
+      {items.map(item => <div key={item.id} className="bot-card__batch-row" role="group" aria-label={cardLabel(item, all)}>
+        <BotCardRow item={item} name={item.batch.language} onReply={() => onReply(item.id)} />
+      </div>)}
+    </div>;
+  }
+
+  /** 卡片里的一件任务：状态、名字、动作与下一步，下面是步骤、录制、产物与能点的按钮。 */
+  function BotCardRow({item, name, onReply}) {
+    const app = useApp();
+    const R = window.RSP;
+    const {items} = window.useBot();
     const status = B.statusOf(item);
     const line = B.nextLine(item, items);
     const open = out => app.go({r: 'bot', id: item.channelId, task: item.id, ...(out == null ? {} : {out: String(out)})});
@@ -73,17 +95,17 @@
       const Icon = R.Icons[icon];
       return <span className="bot-card__btn" title={label}><R.ActionButton isQuiet size="S" aria-label={label} onPress={run}><Icon /><R.Text><span className="bot-card__act">{label}</span></R.Text></R.ActionButton></span>;
     };
-    return <div className="bot-card" role="group" aria-label={line ? `${item.title}，${status.label}，${line}` : `${item.title}，${status.label}`}>
+    return <>
       <window.BotStatusIcon statusKey={status.key} />
       <div className="bot-card__body">
         <div className="bot-card__head">
           <div className="bot-card__title-row">
-            <span className={cx('bot-card__title', status.strike && 'is-struck')} title={item.title}>{item.title}</span>
+            <span className={cx('bot-card__title', status.strike && 'is-struck')} title={item.title}>{name}</span>
             <window.BotStatusLabel statusKey={status.key} />
           </div>
           <div className="bot-card__actions">
             {status.key === 'working' ? act('StopProcessing', '停止', () => window.BOT_ACTIONS.act(item.id, 'stop')) : null}
-            {onReply && item.owner === 'agent' ? act('Comment', '回复', onReply) : null}
+            {item.owner === 'agent' ? act('Comment', '回复', onReply) : null}
             {act('OpenIn', '打开', () => open())}
           </div>
         </div>
@@ -95,7 +117,7 @@
         {item.usedModel ? <span className="bot-card__next">{`默认的用不了，这件用的是 ${item.usedModel}`}</span> : null}
         {stopped ? <div className="bot-card__fix"><BotFixActions item={item} /></div> : null}
       </div>
-    </div>;
+    </>;
   }
 
   /** 运行记录行：Runtime 写进对话的报告、简报、定时与提醒。挂在任务上时上面一行是任务名，点它打开任务；下面默认收成一行灰字，点开看全文。 */
@@ -225,7 +247,7 @@
     useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [entries.length]);
     return <div className="bot-timeline bc-scroll" ref={box}><div className="bot-timeline__list">
       {entries.map((t, i) => t.kind === 'message' ? <BotMessage key={i} m={t} onResend={() => onResend(t)}>{outputs(i)}</BotMessage>
-        : t.kind === 'work-item-ref' ? <BotRefCard key={i} workItemId={t.workItemId} onReply={() => onReply(t.workItemId)} />
+        : t.kind === 'work-item-ref' ? <BotRefCard key={i} workItemId={t.workItemId} onReply={onReply} />
         : t.kind === 'proposal' ? <window.BotProposalCard key={t.id} card={t} channelId={channelId} />
         : t.kind === 'relay' ? <React.Fragment key={i}><BotRelayRow item={t} channelId={channelId} />{outputs(i)}</React.Fragment> : null)}
     </div></div>;

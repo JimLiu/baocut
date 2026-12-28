@@ -247,3 +247,15 @@ test('输入框的 # 列任务、@ 列做出来的东西；带空白的加引号
   assert.deepEqual(B.composerRefs('#剪', items).map(r => r.id), ['a']);
   assert.deepEqual(B.composerRefs('@', items).map(r => r.insert), ['@"EP1 成片"']);
 });
+
+test('一个视频要几种语言：先做的那件做出视频之前其余的等着，做好的计数含待你审阅', () => {
+  const mate = (id, index, extra) => item(id, {title: id, batch: {id: 'b', index, language: id, title: '发布会'}, outputs: [], ...extra});
+  const en = mate('en', 0, {status: 'active', active: {state: 'working'}});
+  const ja = mate('ja', 1, {status: 'upNext'});
+  assert.deepEqual(B.batchOf(ja, [ja, en]).map(i => i.id), ['en', 'ja']);
+  assert.equal(B.nextLine(ja, [ja, en]), '等「en」做完');
+  const ready = {...en, active: {state: 'needsReview'}, outputs: [{kind: 'video'}]};
+  assert.equal(B.waitsFor(ja, [ja, ready]), null);
+  assert.equal(B.batchReady([ready, ja]), 1);
+  assert.deepEqual(B.batchOf(item('x', {}), [en]).map(i => i.id), ['x']);
+});

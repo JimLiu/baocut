@@ -60,8 +60,17 @@
 
   /** 接下来的任务排在哪一件后面：依赖里第一件还没解决的；都解决了就是 null。 */
   function waitsFor(item, items) {
-    return (item.dependsOn || []).map(id => items.find(i => i.id === id)).find(i => i && i.status !== 'resolved') || null;
+    const dep = (item.dependsOn || []).map(id => items.find(i => i.id === id)).find(i => i && i.status !== 'resolved');
+    if (dep || !item.batch) return dep || null;
+    // 同一个视频要几种语言：先做的那件做出视频之前，其余的等着它，做出来再各自复制一份
+    const mates = batchOf(item, items).filter(i => i.id !== item.id);
+    const ready = mates.some(i => (i.status === 'resolved' || statusKey(i) === 'needsReview') && i.outputs.some(o => o.kind === 'video'));
+    return ready ? null : mates.find(i => i.status === 'active') || null;
   }
+  /** 同一批的几件（一个视频要几种语言，每种一件），按给的次序；单独的任务只有它自己。 */
+  const batchOf = (item, items) => (item.batch ? items.filter(i => i.batch && i.batch.id === item.batch.id).sort((a, b) => a.batch.index - b.batch.index) : [item]);
+  /** 批里做好了几件：待你审阅或已经完成。 */
+  const batchReady = items => items.filter(i => ['needsReview', 'done'].includes(statusKey(i))).length;
 
   // ---- 频道 ----
 
@@ -391,7 +400,7 @@
   }
 
   const root = typeof window !== 'undefined' ? window : globalThis;
-  root.BC_BOT = {composerRefs, STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, channelSummaries,
+  root.BC_BOT = {composerRefs, STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, batchOf, batchReady, channelSummaries,
     CHANNEL_ICONS, CHANNEL_ICON_LABEL, CHANNEL_COLORS, CHANNEL_COLOR_LABEL, DEFAULT_CHANNEL_ICON,
     defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
     OUTPUT_KIND, taskFromTemplate, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,

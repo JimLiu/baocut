@@ -123,7 +123,12 @@
 
 .bot-card { container: bot-card / inline-size; display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 8px 12px;
   border: 1px solid var(--gray-200); border-radius: 10px; background: var(--gray-25); }
-.bot-card > .bot-status { margin-top: 4px; }
+.bot-card > .bot-status, .bot-card__batch-row > .bot-status { margin-top: 4px; }
+.bot-card--batch { flex-direction: column; gap: 0; }
+.bot-card__batch-head { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding-bottom: 8px; }
+.bot-card__count { flex: none; font-size: 12px; color: var(--gray-700); }
+.bot-card__batch-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-width: 0; padding: 8px 0; border-top: 1px solid var(--gray-200); }
+.bot-card__batch-row:last-child { padding-bottom: 0; }
 .bot-card__body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .bot-card__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .bot-card__title-row { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }

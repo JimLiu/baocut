@@ -118,6 +118,18 @@
         steps: [step('翻译成简体中文', 'active'), step('把双语字幕放到画面上', 'pending')],
         finishedSteps: [{text: '下载视频', result: '1080p，48 分 10 秒', at: m(19)}, {text: '转写', result: '英语，2 位说话人', at: m(9)}, {text: '润色转写', result: '统一了 11 处人名和术语', at: m(3)}],
         thread: [{role: 'user', text: 'https://codeandwander.example/43', at: m(26)}]},
+      // 一个视频要几种语言：每种一件任务，合成一张进度卡；先做的那件下载、转写，其余的复制它的视频
+      {...blank, id: 'wi_lang_en', channelId: 'chan_subtitle', title: '新版发布会 · 英语', batch: {id: 'batch_launch', index: 0, language: '英语', title: '新版发布会'}, status: 'resolved', owner: 'agent', resolution: {kind: 'done', at: m(40)}, priority: 'medium', updatedAt: m(40),
+        outcome: '英语字幕已放到画面上',
+        finishedSteps: [{text: '下载视频', result: '1080p，6 分 12 秒', at: m(66)}, {text: '转写', result: '中文，1 位说话人', at: m(55)}, {text: '翻译成英语', result: '96 条', at: m(40)}],
+        outputs: [{kind: 'video', label: '新版发布会 · 英语', at: m(40), project: 'p7'}, {kind: 'file', label: '新版发布会.en.srt', at: m(40), path: '~/Downloads/launch.en.srt'}],
+        thread: [{role: 'user', text: '出成英语、日语和西班牙语三个版本', at: m(70)}]},
+      {...blank, id: 'wi_lang_ja', channelId: 'chan_subtitle', title: '新版发布会 · 日语', batch: {id: 'batch_launch', index: 1, language: '日语', title: '新版发布会'}, status: 'active', owner: 'agent', active: {state: 'working'}, priority: 'medium', updatedAt: m(1),
+        steps: [step('翻译成日语', 'active'), step('把日语字幕放到画面上', 'pending')],
+        finishedSteps: [{text: '复制英语版的视频和转写', at: m(38)}],
+        thread: [{role: 'user', text: '出成英语、日语和西班牙语三个版本', at: m(70)}]},
+      {...blank, id: 'wi_lang_es', channelId: 'chan_subtitle', title: '新版发布会 · 西班牙语', batch: {id: 'batch_launch', index: 2, language: '西班牙语', title: '新版发布会'}, status: 'upNext', owner: 'agent', priority: 'medium', updatedAt: m(1), description: '同时做的任务满了，前面的做完就开始',
+        thread: [{role: 'user', text: '出成英语、日语和西班牙语三个版本', at: m(70)}]},
 
       // ---- 视频剪辑：等你看粗剪 ----
       {...blank, id: 'wi_vlog', channelId: 'chan_edit', title: '剪辑：周末露营 等 14 个素材', status: 'active', owner: 'agent', active: {state: 'needsReview'}, priority: 'medium', updatedAt: m(9),
@@ -170,6 +182,10 @@
         reply('粗剪好了，等你看一眼；封面也挑好了三张。字幕还在翻第 2 章。', m(5), [{label: '先选封面', recommended: true}, {label: '字幕好了再叫我'}]),
       ],
       chan_subtitle: [
+        user('https://example.com/launch 出成英语、日语和西班牙语三个版本', m(70)),
+        reply('开始了，三种语言各出一部。', m(70)),
+        card('wi_lang_en'), card('wi_lang_ja'), card('wi_lang_es'),
+        done('wi_lang_en', '英语版做好了，96 条字幕，已经放到画面上。', m(40)),
         user('https://codeandwander.example/42\nhttps://codeandwander.example/43', m(26)),
         reply('2 个分开做，每个一件任务，做好一个告诉你一个。', m(26)),
         card('wi_tr_done'), card('wi_tr_work'),
