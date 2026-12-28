@@ -1122,7 +1122,7 @@ interface BotNotificationEvent {
 | `channel-memory-page.tsx` | 记忆编辑（P1） | 现有 Markdown 编辑组件 |
 | `channel-dialog.tsx` | 新建与设置 | — |
 
-状态：`state/channels-store.ts`、`state/work-items-store.ts`（Zustand，按频道懒订阅：只订阅当前打开的频道；Make 面板看「全部频道」时订阅所有没归档的频道，见 `wantedWorkItemChannels`）。
+状态：`state/channels-store.ts`、`state/work-items-store.ts`（Zustand，按频道懒订阅：界面上每处用 `useWorkItemChannels` 登记自己要看的频道，订的是各处的并集，最后一处不看了才退订。打开的 bot 页要它自己的，侧栏要展开着的，总览页要所有没归档的）。
 
 ### 17.3 状态表达
 
