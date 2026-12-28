@@ -355,6 +355,8 @@ export const pl: BotMessages = {
     systemZone: (zone: string) => `Systemowa (${zone})`,
     quietHours: 'Godziny ciszy',
     quietHoursDesc: 'Powiadomienia czekają i przychodzą razem po zakończeniu godzin ciszy.',
+    dailyDigest: 'Codzienne podsumowanie',
+    dailyDigestDesc: 'Każdego ranka po 8:00 jedna wiadomość w domyślnym bocie: co na Ciebie czeka, co ukończono wczoraj i co startuje dziś. Nigdy w godzinach ciszy.',
     from: 'Od',
     to: 'Do',
     timeInvalid: 'Użyj formatu GG:MM',

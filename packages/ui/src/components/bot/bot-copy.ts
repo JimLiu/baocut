@@ -374,6 +374,8 @@ const en = {
     systemZone: (zone: string) => `System (${zone})`,
     quietHours: 'Quiet hours',
     quietHoursDesc: 'Notifications wait and arrive together when quiet hours end.',
+    dailyDigest: 'Daily summary',
+    dailyDigestDesc: 'Each morning after 8:00, one message in the default bot: what waits for you, what was finished yesterday and what starts today. Never during quiet hours.',
     from: 'From',
     to: 'To',
     timeInvalid: 'Use HH:MM',

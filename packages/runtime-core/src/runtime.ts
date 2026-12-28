@@ -1137,6 +1137,10 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
             .sort((a, b) => a.nextAt!.localeCompare(b.nextAt!))
             .slice(0, 5)
             .map((s) => ({ scheduleId: s.id, name: s.name, nextAt: s.nextAt! })),
+        upcoming: () =>
+          schedules
+            .list()
+            .flatMap((s) => (s.status === 'active' && s.nextAt && s.workItem ? [{ channelId: s.workItem.channelId, name: s.name, nextAt: s.nextAt }] : [])),
         channelChanged: (channelId) => schedules.channelChanged(channelId),
         workItemChanged: (item) => schedules.workItemChanged(item.id),
       },

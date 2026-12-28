@@ -351,6 +351,8 @@ export const tr: BotMessages = {
     systemZone: (zone: string) => `Sistem (${zone})`,
     quietHours: 'Sessiz saatler',
     quietHoursDesc: 'Bildirimler bekler ve sessiz saatler bitince birlikte gelir.',
+    dailyDigest: 'Günlük özet',
+    dailyDigestDesc: 'Her sabah 8:00\'den sonra varsayılan bot\'ta tek bir mesaj: seni bekleyenler, dün bitenler ve bugün başlayacaklar. Sessiz saatlerde gönderilmez.',
     from: 'Başlangıç',
     to: 'Bitiş',
     timeInvalid: 'SS:DD biçimini kullanın',

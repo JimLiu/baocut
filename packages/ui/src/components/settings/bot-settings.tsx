@@ -190,6 +190,9 @@ export function BotSettings() {
           <Switch aria-label={C.makeAuto} size="S" isSelected={settings.makeAutoTrigger} isDisabled={disabled} onChange={(makeAutoTrigger) => void save({ makeAutoTrigger })} />
         </Row>
       ) : null}
+      <Row label={C.dailyDigest} desc={C.dailyDigestDesc}>
+        <Switch aria-label={C.dailyDigest} size="S" isSelected={settings.dailyDigest} isDisabled={disabled} onChange={(dailyDigest) => void save({ dailyDigest })} />
+      </Row>
       <Row label={C.supplementHints} desc={C.supplementHintsDesc}>
         <Switch
           aria-label={C.supplementHints}

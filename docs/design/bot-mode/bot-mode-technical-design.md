@@ -818,6 +818,15 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 
 `BotService` 每小时一次轻量扫描（无模型调用）：owner=user 的任务截止前一天未完成、`needsReview` 超过 3 天未看。命中的在频道对话写一条 `relay{direction:'make'}`（不起协调者回合，直接是界面上的一行系统消息），同一任务同一原因只提一次（记在 WorkItem 的 `updates` 里作为标记）。
 
+### 11.5 每日汇总（BOT-MK-08）
+
+`BotSettings.dailyDigest`（默认关）打开后，`BotService` 每分钟的定时器顺带看一次：本地时间过了 8:00、不在免打扰时段、今天还没写过，就在默认 bot 的主会话里写一条 `agent-message{fallback:true}`。由 Runtime 拼（`daily-digest.ts`），不起回合、不调模型、不发系统通知。
+
+- 三段：等你处理的、昨天做完的（按用户时区的昨天）、今天会自己开始的（安排在今天的任务与周期任务的下一次）。每段最多 10 条，多的写「还有 n 件」；归档的 bot 不列；三段都空就不写。
+- 不含建议：主动建议不放开（Bots 设计 §1.2）。
+- 条目 id 是 `digest_<本地日期>`，重新启动后靠它认出今天写过。应用早上没开着时，当天下次打开后补写；隔天不补。
+- 免打扰的判断（`inQuietHours`）放在 `packages/protocol`，与系统通知共用。
+
 ## 12. 智能提示
 
 ### 12.1 来源
@@ -1007,6 +1016,7 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 - **托盘 / 菜单栏**：`apps/desktop/src/main/bot/tray.ts`。用 Electron `Tray` + `Menu`：「打开 BaoCut」「正在工作的任务（n）」子菜单、「暂停全部自动运行」「退出后台服务」。（用户修订 2026-11-01）图标不带数字或角标，悬停只说「后台服务」或「已暂停」。默认不显示：设置 `BotSettings.trayIcon`（新，默认 `false`）打开后，且 `background` 开着时才建托盘（`BotMonitor.syncTray`）；Windows / Linux 上窗口全部关掉时不看这个设置也显示，那时托盘是回到应用的唯一入口（macOS 有 Dock 图标）。macOS 用单色模板图（`apps/desktop/build/tray-mac.png` 与 `@2x`，`tools/app-icon` 从应用图标的字形生成，黑形透明底，`setTemplateImage(true)` 后由系统按菜单栏深浅染色）；`?asset` 打包后文件名带哈希，认不出 `Template` 后缀与 `@2x`，所以两张各读进来再 `addRepresentation` 合成一张。Windows / Linux 照平台惯例用彩色的应用图标。
 - **主进程订阅**：窗口全关时渲染端不在，主进程需要自己连 Runtime。复用 `packages/client` 的 `BaoCutClient`（Node 侧可用），连接名是 `BaoCut background service`。订阅本身不会去连，`BotMonitor.start` 自己调 `connect()`；Runtime 没起好与断线由客户端重试，协议不兼容时写日志、不再等。订两个主题：`settings` 看功能开关 `features.bot`；开关开着才订 `channels`（摘要里有计数，快照里有 `BotSettings`），驱动托盘菜单与通知。开关关着时不订、不轮询、不挂托盘、不常驻，也不碰登录项。
 - **通知**：主进程用 Electron `Notification`。来源只有 `channels` 主题里的 `bot.notification` 事件（§16.3，带任务 id、headline、问题与选项）；任务进待你审阅、需要你输入或停下要你处理时 Runtime 就会发它，`needsYou` 计数增加不另发，免得同一件事弹两次。点通知：打开窗口并路由到任务详情。合并与免打扰都在第一期，在主进程里做：5 分钟窗口按频道合并；免打扰读 `BotSettings.quietHours`（默认 `{ start:'22:00', end:'08:00', enabled:true }`，按 `BotSettings.timeZone`），时段内通知攒着，时段结束时合并成一条「夜里有 n 件等你」；`Channel.muted` 的频道永远不弹通知，侧栏的圆点照常。人在应用窗口前（窗口与界面有焦点，三分钟内动过键盘或鼠标）时界面自己弹提示，主进程不再发系统通知，也不攒进合并；焦点在内置浏览器的网页里时界面不弹，照常发系统通知。多条合并成的汇总通知：只有一件时点开是那件任务，都在同一个频道时是那个频道，跨频道时是主频道。
+- **通知里直接答（BOT-EX-18）**：只有一件事、问题带 1–3 个选项时，通知带选项按钮，正文是「报告首句 + 问题」。点按钮先重取任务，问题没变才按任务卡同样的路子答（继续、停止、回答审批或发一句话）；变了、已答过或没答成时打开任务详情。有风险的选项、录屏请求、授权访问的审批和合并的通知不带按钮。系统不显示按钮时，点通知照常打开任务。
 - **开机自启**：`app.setLoginItemSettings({ openAtLogin })`，由 `BotSettings.openAtLogin` 驱动（默认关，需求 §11.8），只在 `background` 开着时登记；从没开过的，启动时不碰系统登录项，里面的 BaoCut 可能是用户自己加的；以隐藏方式启动时只起 Runtime 与托盘，不开窗口，没有活要等就退出。隐藏启动的判断：macOS 看 `getLoginItemSettings().wasOpenedAtLogin`（Electron 44 没有 `openAsHidden`），它也包括用户自己在系统设置里加的登录项，所以没开 `openAtLogin` 或功能关着时照普通启动开窗口；Windows 用同一 API（注册表 Run 键），登记时带 `--background`，启动时看这个参数。运行中关掉 `features.bot` 时撤下登录项；启动时就关着的不撤（应用没开时用 CLI 关掉的，登记过的那一项会留下）。Linux 第一期不支持（只做 macOS 与 Windows 桌面）。
 - **暂停全部自动运行**：Runtime 新方法 `bot.pauseAutomation({ paused })`，暂停时 `ScheduleService` 不 fire（记 `missed`）、Make 自动触发与刷新巡检不跑；进行中的线程不停。
 - **退出后台服务**：先调 `bot.status` 拿到进行中的线程与即将到点的周期任务，弹框列出，确认后走 `app.quit()`、不再问：`before-quit` 里停下 Runtime 再退出。
@@ -1016,7 +1026,6 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 用 launchd agent / Windows 计划任务直接拉起 Runtime（无 Electron），另做一个极小的托盘进程。好处是内存更省（不留 Electron 主进程）；坏处是多一个可执行、多一套签名与升级路径，通知与托盘仍需原生代码。第一期不做，记在待评审事项里。
 
 ### 15.4 关机、休眠与恢复
-- **通知里直接答（BOT-EX-18）**：只有一件事、问题带 1–3 个选项时，通知带选项按钮，正文是「报告首句 + 问题」。点按钮先重取任务，问题没变才按任务卡同样的路子答（继续、停止、回答审批或发一句话）；变了、已答过或没答成时打开任务详情。有风险的选项、录屏请求、授权访问的审批和合并的通知不带按钮。系统不显示按钮时，点通知照常打开任务。
 
 - 休眠：Runtime 进程被挂起，定时器在唤醒后按 `#due` 的迟到规则处理（宽限期内补一次，其余记 `missed`）。进行中的线程回合可能因网络中断失败，按普通失败处理（任务转 `blocked`，可继续）。
 - 关机或进程被杀：重启后走 §8.6 对账。

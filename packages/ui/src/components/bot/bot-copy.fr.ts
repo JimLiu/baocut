@@ -359,6 +359,8 @@ export const fr: BotMessages = {
     systemZone: (zone: string) => `Système (${zone})`,
     quietHours: 'Heures calmes',
     quietHoursDesc: 'Les notifications attendent et arrivent ensemble à la fin des heures calmes.',
+    dailyDigest: 'Résumé quotidien',
+    dailyDigestDesc: 'Chaque matin après 8 h, un message dans le bot par défaut : ce qui vous attend, ce qui a été terminé hier et ce qui démarre aujourd’hui. Jamais pendant les heures calmes.',
     from: 'De',
     to: 'À',
     timeInvalid: 'Utilisez HH:MM',

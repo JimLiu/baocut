@@ -350,6 +350,8 @@ export const vi: BotMessages = {
     systemZone: (zone: string) => `Hệ thống (${zone})`,
     quietHours: 'Giờ yên lặng',
     quietHoursDesc: 'Thông báo sẽ chờ và đến cùng lúc khi hết giờ yên lặng.',
+    dailyDigest: 'Tóm tắt hằng ngày',
+    dailyDigestDesc: 'Mỗi sáng sau 8:00, một tin nhắn trong bot mặc định: việc đang chờ bạn, việc đã xong hôm qua và việc bắt đầu hôm nay. Không gửi trong giờ yên lặng.',
     from: 'Từ',
     to: 'Đến',
     timeInvalid: 'Dùng định dạng HH:MM',

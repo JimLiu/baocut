@@ -109,6 +109,7 @@ import {
   threadReportBlock,
   userMemoryBlock,
 } from './context-blocks.ts';
+import { digestDue, digestText, type UpcomingRun } from './daily-digest.ts';
 import { coordinatorInstructions, threadInstructions, type BuiltInBot } from './instructions.ts';
 import { carryTaskFiles, changedFiles, realInside, relativeInside, rewriteFileRef, snapshotFiles, taskFilePaths } from './move-files.ts';
 import { channelBudgetSpent, spendWindow, sumMoney, threadTaskBudget, type ChannelSpend } from './bot-budget.ts';
@@ -214,6 +215,8 @@ export interface BotSchedules {
   /** 删除频道时一并删掉它的定时任务（删除确认里数过的那些）。 */
   deleteForChannel(channelId: Id): Promise<void>;
   nextForStatus(): { scheduleId: Id; name: string; nextAt: string }[];
+  /** 开着的、挂在 bot 上的周期任务各自的下一次（每日汇总）。 */
+  upcoming(): UpcomingRun[];
   channelChanged(channelId: Id): void;
   workItemChanged(item: WorkItem): void;
 }
@@ -3490,11 +3493,16 @@ export class BotService {
     }
   }
 
-  /** 每分钟的看门狗（§9.3）与每小时的提醒（§11.4）、建议过期。 */
+  /** 每分钟的看门狗（§9.3）与每日汇总（BOT-MK-08），每小时的提醒（§11.4）、建议过期。 */
   #armWatchdog(): void {
     const tick = () => {
       if (this.#stopped) return;
       void this.#track(this.watchdog().catch((error: unknown) => this.#log.warn('Watchdog failed', { error: String(error) })));
+      try {
+        this.dailyDigest();
+      } catch (error) {
+        this.#log.warn('Writing the daily summary failed', { error: String(error) });
+      }
       this.#cancelWatchdog = this.#clock.setTimer(tick, MINUTE);
     };
     this.#cancelWatchdog = this.#clock.setTimer(tick, MINUTE);
@@ -3578,6 +3586,35 @@ export class BotService {
       }
     }
     return `${count}/${last}/${todo}`;
+  }
+
+  /** 今天的汇总写过（或看过、没有可写的）的日子；重新启动后靠条目 id 认出写过的。 */
+  #digestDay = '';
+
+  /** 每日汇总（BOT-MK-08）：由 Runtime 拼，不起回合、不发通知；一天一条，写在默认 bot 的主会话里。 */
+  dailyDigest(): void {
+    const now = this.#clock.now();
+    if (!digestDue(now, this.settings())) return;
+    const timeZone = this.#timeZone();
+    const day = localDay(new Date(now), timeZone);
+    if (this.#digestDay === day) return;
+    const main = this.#channels.get(MAIN_CHANNEL_ID);
+    if (!main || !this.#harness.conversationOf(main.conversationId)) return;
+    this.#digestDay = day;
+    const id = `digest_${day}`;
+    if (this.#harness.getConversation(main.conversationId).items.some((i) => i.id === id)) return;
+    const text = digestText({
+      now,
+      timeZone,
+      items: this.#items.values(),
+      runs: this.#schedules?.upcoming() ?? [],
+      channelName: (channelId) => {
+        const channel = this.#channels.get(channelId);
+        return channel && !channel.archived ? channel.name : null;
+      },
+    });
+    if (!text) return;
+    this.#harness.writeItem(main.conversationId, { kind: 'agent-message', id, createdAt: nowIso(), taskId: null, text, streaming: false, fallback: true });
   }
 
   /** 提醒（§11.4）：用户的任务截止前一天、待你审阅超过 3 天；建议过期。 */

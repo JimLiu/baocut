@@ -351,6 +351,8 @@ export const ja: BotMessages = {
     systemZone: (zone: string) => `システム（${zone}）`,
     quietHours: 'おやすみ時間',
     quietHoursDesc: 'この間の通知は、終わったときにまとめて届きます。',
+    dailyDigest: '毎日のまとめ',
+    dailyDigestDesc: '毎朝 8 時以降に、対応待ち・昨日終わったもの・今日自動で始まるものを既定の bot に 1 通で届けます。おやすみ時間中は送りません。',
     from: '開始',
     to: '終了',
     timeInvalid: 'HH:MM で入力してください',

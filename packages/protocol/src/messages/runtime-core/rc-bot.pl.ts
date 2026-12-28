@@ -87,6 +87,11 @@ export const pl: RcBotMessages = {
   reminderOverdue: (p: { title: string; date: string }) => `Termin „${p.title}” minął ${p.date}. Zadanie jest nadal otwarte.`,
   reminderStale: (p: { title: string; days: number }) =>
     `„${p.title}” czeka na Ciebie od ${p.days} ${pluralForm('pl', p.days, { one: 'dnia', few: 'dni', many: 'dni', other: 'dnia' })}.`,
+  digestWaiting: 'Czekają na Ciebie',
+  digestDone: 'Ukończone wczoraj',
+  digestUpcoming: 'Dziś wystartują same',
+  digestItem: (p: { title: string; channel: string }) => `${p.title} (${p.channel})`,
+  digestMore: (p: { count: number }) => `jeszcze ${p.count}`,
   markDone: 'Oznacz jako gotowe',
   runPatrol: 'Sprawdzono ponownie, bo zmieniło się coś, czego używa to zadanie.',
   runNothingNew: 'Sprawdzono ponownie. Nic nowego.',

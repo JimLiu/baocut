@@ -565,6 +565,8 @@ export interface BotSettings {
   makeAutoTrigger: boolean;
   /** 补充提示（技术方案 §12.1 的 `system` 来源）：智能体没给提示时，Runtime 在「要我……吗」下面补「好」「不」。 */
   supplementHints: boolean;
+  /** 每日汇总（需求 BOT-MK-08）：早上过了免打扰时段，在默认 bot 的主会话里写一条，不调模型。默认关。 */
+  dailyDigest: boolean;
 }
 
 export const DEFAULT_BOT_SETTINGS: BotSettings = {
@@ -578,6 +580,7 @@ export const DEFAULT_BOT_SETTINGS: BotSettings = {
   automationPaused: false,
   makeAutoTrigger: false,
   supplementHints: true,
+  dailyDigest: false,
 };
 
 export type BotNotificationReason = 'needs-review' | 'needs-input' | 'reminder' | 'unattended-approval' | 'stalled';

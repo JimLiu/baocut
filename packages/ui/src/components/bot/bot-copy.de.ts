@@ -362,6 +362,8 @@ export const de: BotMessages = {
     systemZone: (zone: string) => `System (${zone})`,
     quietHours: 'Ruhezeiten',
     quietHoursDesc: 'Benachrichtigungen warten und kommen gesammelt, wenn die Ruhezeit endet.',
+    dailyDigest: 'Tägliche Übersicht',
+    dailyDigestDesc: 'Jeden Morgen nach 8:00 Uhr eine Nachricht im Standard-Bot: was auf dich wartet, was gestern fertig wurde und was heute startet. Nie während der Ruhezeiten.',
     from: 'Von',
     to: 'Bis',
     timeInvalid: 'Format HH:MM verwenden',

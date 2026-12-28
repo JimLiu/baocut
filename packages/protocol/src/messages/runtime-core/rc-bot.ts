@@ -100,6 +100,12 @@ const en = {
   reminder: (p: { title: string }) => `Reminder: ${p.title}`,
   reminderOverdue: (p: { title: string; date: string }) => `${p.title} was due on ${p.date}. It's still open.`,
   reminderStale: (p: { title: string; days: number }) => `${p.title} has been waiting on you for ${p.days} days.`,
+  /** Headings and rows of the daily summary (BOT-MK-08). */
+  digestWaiting: 'Waiting for you',
+  digestDone: 'Finished yesterday',
+  digestUpcoming: 'Starting by itself today',
+  digestItem: (p: { title: string; channel: string }) => `${p.title} (${p.channel})`,
+  digestMore: (p: { count: number }) => `${p.count} more`,
   markDone: 'Mark done',
   /** One line in the bot conversation for a run nobody asked for in words: why it ran and what came of it. */
   runPatrol: 'Looked again because something this task uses has changed.',

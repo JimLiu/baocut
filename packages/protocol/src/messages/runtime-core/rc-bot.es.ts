@@ -87,6 +87,11 @@ export const es: RcBotMessages = {
   reminderOverdue: (p: { title: string; date: string }) => `${p.title} vencía el ${p.date}. Sigue abierta.`,
   reminderStale: (p: { title: string; days: number }) =>
     `${p.title} lleva ${p.days} ${pluralForm('es', p.days, { one: 'día', other: 'días' })} esperándote.`,
+  digestWaiting: 'Esperan tu respuesta',
+  digestDone: 'Terminadas ayer',
+  digestUpcoming: 'Empiezan solas hoy',
+  digestItem: (p: { title: string; channel: string }) => `${p.title} (${p.channel})`,
+  digestMore: (p: { count: number }) => `${p.count} más`,
   markDone: 'Marcar como terminada',
   runPatrol: 'Se volvió a revisar porque cambió algo que usa esta tarea.',
   runNothingNew: 'Se volvió a revisar. No hay novedades.',

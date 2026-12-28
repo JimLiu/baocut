@@ -156,6 +156,7 @@ const settingsPatch = z
     automationPaused: z.boolean().optional(),
     makeAutoTrigger: z.boolean().optional(),
     supplementHints: z.boolean().optional(),
+    dailyDigest: z.boolean().optional(),
   })
   .strict();
 

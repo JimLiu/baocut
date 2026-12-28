@@ -87,6 +87,11 @@ export const nl: RcBotMessages = {
   reminderOverdue: (p: { title: string; date: string }) => `${p.title} moest op ${p.date} af zijn en staat nog open.`,
   reminderStale: (p: { title: string; days: number }) =>
     `${p.title} wacht al ${p.days} ${pluralForm('nl', p.days, { one: 'dag', other: 'dagen' })} op je.`,
+  digestWaiting: 'Wacht op jou',
+  digestDone: 'Gisteren afgerond',
+  digestUpcoming: 'Start vandaag vanzelf',
+  digestItem: (p: { title: string; channel: string }) => `${p.title} (${p.channel})`,
+  digestMore: (p: { count: number }) => `nog ${p.count}`,
   markDone: 'Markeren als klaar',
   runPatrol: 'Opnieuw bekeken, omdat iets wat deze taak gebruikt is gewijzigd.',
   runNothingNew: 'Opnieuw bekeken. Niets nieuws.',

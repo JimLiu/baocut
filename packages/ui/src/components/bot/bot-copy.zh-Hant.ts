@@ -350,6 +350,8 @@ export const zhHant: BotMessages = {
     systemZone: (zone: string) => `跟隨系統（${zone}）`,
     quietHours: '勿擾時段',
     quietHoursDesc: '這段時間裡的通知會等到結束時一起送達。',
+    dailyDigest: '每日彙總',
+    dailyDigestDesc: '每天早上 8 點後在預設 bot 裡發一則：等你處理的、昨天完成的、今天會自己開始的。勿擾時段內不發。',
     from: '從',
     to: '到',
     timeInvalid: '請用 HH:MM',

@@ -351,6 +351,8 @@ export const ko: BotMessages = {
     systemZone: (zone: string) => `시스템(${zone})`,
     quietHours: '방해 금지 시간',
     quietHoursDesc: '이 시간 동안의 알림은 끝날 때 한꺼번에 도착합니다.',
+    dailyDigest: '일일 요약',
+    dailyDigestDesc: '매일 아침 8시 이후 기본 bot에 메시지 하나로 알려 드립니다. 확인을 기다리는 작업, 어제 끝난 작업, 오늘 자동으로 시작되는 작업이 담깁니다. 방해 금지 시간에는 보내지 않습니다.',
     from: '시작',
     to: '종료',
     timeInvalid: 'HH:MM 형식으로 입력하세요',

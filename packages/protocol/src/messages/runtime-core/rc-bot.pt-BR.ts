@@ -87,6 +87,11 @@ export const ptBR: RcBotMessages = {
   reminderOverdue: (p: { title: string; date: string }) => `O prazo de ${p.title} era ${p.date}. Ainda está em aberto.`,
   reminderStale: (p: { title: string; days: number }) =>
     `${p.title} está esperando por você há ${p.days} ${pluralForm('pt-BR', p.days, { one: 'dia', other: 'dias' })}.`,
+  digestWaiting: 'Esperando por você',
+  digestDone: 'Concluídas ontem',
+  digestUpcoming: 'Começam sozinhas hoje',
+  digestItem: (p: { title: string; channel: string }) => `${p.title} (${p.channel})`,
+  digestMore: (p: { count: number }) => `mais ${p.count}`,
   markDone: 'Marcar como concluída',
   runPatrol: 'Verificado de novo porque algo usado por esta tarefa mudou.',
   runNothingNew: 'Verificado de novo. Nenhuma novidade.',

@@ -12,6 +12,7 @@ import { BotDefinitions, builtinBotDefinitions, loadBotDefinitions } from '../bo
 import type { BotReadinessProbe } from '../bot-readiness.ts';
 import type { TaskRecordings } from '../task-recordings.ts';
 import { BotService, type BotClock, type BotSchedules, type BotWorkspace, type MakeCandidate, type MakeGenerator, type MakeInput } from '../bot-service.ts';
+import type { UpcomingRun } from '../daily-digest.ts';
 import { BotTools } from '../bot-tools.ts';
 
 /*
@@ -185,6 +186,9 @@ export class FakeSchedules implements BotSchedules {
     this.perChannel.delete(channelId);
   };
   nextForStatus = () => [];
+  /** 周期任务各自的下一次（每日汇总）。 */
+  runs: UpcomingRun[] = [];
+  upcoming = () => this.runs;
   channelChanged = (channelId: Id) => void this.channelChanges.push(channelId);
   workItemChanged = (item: WorkItem) => void this.changed.push({ id: item.id, status: item.status, state: item.active?.state ?? null });
 }

@@ -362,6 +362,8 @@ export const nl: BotMessages = {
     systemZone: (zone: string) => `Systeem (${zone})`,
     quietHours: 'Stille uren',
     quietHoursDesc: 'Meldingen wachten en komen samen binnen als de stille uren voorbij zijn.',
+    dailyDigest: 'Dagelijks overzicht',
+    dailyDigestDesc: 'Elke ochtend na 8.00 uur één bericht in de standaardbot: wat op je wacht, wat gisteren is afgerond en wat vandaag start. Nooit tijdens stille uren.',
     from: 'Van',
     to: 'Tot',
     timeInvalid: 'Gebruik UU:MM',

@@ -87,6 +87,11 @@ export const fr: RcBotMessages = {
   reminderOverdue: (p: { title: string; date: string }) => `${p.title} était à faire pour le ${p.date}. Elle est toujours ouverte.`,
   reminderStale: (p: { title: string; days: number }) =>
     `${p.title} vous attend depuis ${p.days} ${pluralForm('fr', p.days, { one: 'jour', other: 'jours' })}.`,
+  digestWaiting: 'En attente de votre part',
+  digestDone: 'Terminées hier',
+  digestUpcoming: 'Démarrent seules aujourd’hui',
+  digestItem: (p: { title: string; channel: string }) => `${p.title} (${p.channel})`,
+  digestMore: (p: { count: number }) => `${p.count} de plus`,
   markDone: 'Marquer comme terminée',
   runPatrol: 'Nouvelle vérification, car un élément utilisé par cette tâche a changé.',
   runNothingNew: 'Nouvelle vérification. Rien de nouveau.',
