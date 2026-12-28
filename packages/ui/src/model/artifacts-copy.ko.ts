@@ -18,9 +18,6 @@ export const ko: ArtifactsMessages = {
     task: (p: { title: string }) => `“${p.title}” 업데이트`,
     page: '아티팩트에 대한 댓글',
   },
-  templates: {
-    podcastDigest: '팟캐스트 핵심 요약',
-  },
   types: {
     slides: '슬라이드',
     docs: '문서',

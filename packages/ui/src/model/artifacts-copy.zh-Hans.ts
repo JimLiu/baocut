@@ -18,9 +18,6 @@ export const zhHans: ArtifactsMessages = {
     task: (p: { title: string }) => `「${p.title}」有新进展`,
     page: '作品上的评论',
   },
-  templates: {
-    podcastDigest: '播客精华',
-  },
   types: {
     slides: '幻灯片',
     docs: '文档',

@@ -11,6 +11,7 @@ import {
   renderSkill,
   runtimeInfo,
   type Harness as OaHarness,
+  type HarnessArtifact,
   type HarnessOptions,
   type OpenRequest,
   type WakeAnswer,
@@ -27,6 +28,7 @@ import {
   type ArtifactOpenResult,
   type ArtifactsEvent,
   type ArtifactsSnapshot,
+  type ArtifactTemplate,
   type ArtifactWakeReason,
   type Id,
   type RelayBody,
@@ -35,9 +37,9 @@ import { RC_ARTIFACTS_BY_LOCALE, RcArtifacts } from '@baocut/protocol/messages/r
 import { TopicLog, type Delivery, type DeliveryOutcome, type Harness, type Logger, type RunEvent, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import type { ArtifactsBackend } from '../agent-tools/artifact-tools.ts';
-import { artifactRecord, holdsArtifact, removeOldRuntimes, writePageLanguage } from './artifact-home.ts';
+import { artifactRecord, holdsArtifact } from './artifact-home.ts';
 import { ArtifactLink, type ArtifactCaller } from './artifact-link.ts';
-import { ARTIFACT_HOST, ARTIFACT_RULES, BUNDLED_TOOLS, adaptSkill, offeredTools } from './artifact-texts.ts';
+import { ARTIFACT_HOST, ARTIFACT_RULES, BUNDLED_TOOLS, OFFERED_TYPES, adaptSkill } from './artifact-texts.ts';
 
 /**
  * Open Artifacts 的接入（docs/design/artifacts §2）：Runtime 是 Open Artifacts daemon 的一个适配器，harness 名 `baocut`。
@@ -48,14 +50,13 @@ import { ARTIFACT_HOST, ARTIFACT_RULES, BUNDLED_TOOLS, adaptSkill, offeredTools 
  *   就经第二条连接打开和修改；不搬、不改共用的作品库。
  * - 连接：第一次用到时（工具调用、打开作品）才连，daemon 没在跑就用随应用带的运行时（`@openartifactsai/cli`）起一个；
  *   Runtime 启动时已有 daemon 在跑就在后台连上（`connectIfRunning`）。daemon 没有连接 30 分钟后自己退出。
- * - 自己的 home 由 BaoCut 打理（`artifact-home.ts`）：作品页的语言跟界面语言走，连上后删掉旧版本的运行时副本。
  * - 会话：Open Artifacts 的 session 就是 BaoCut 的会话 id，workspace 是会话的工作目录。第一次以某个会话调用时 attach，
  *   回合起止报 `running` / `idle`。
  * - 唤醒（§4）：作品页面上发给智能体的评论与请求经 `wake` 回来。所有者本人发的按 `relay` 交给拥有作品的会话（Harness.deliver）；
  *   协作者的不起回合，留在收件箱（`failed`），智能体下次用 `ArtifactComments` 读到。
  * - 打开（§5）：daemon 要给人看一份作品时调 `open`，界面在作品标签里载入 Shell 的一次性地址；界面自己点开的经 `artifacts.open`。
  * - skill（§6）：`/artifacts` 的 SKILL.md 由 Open Artifacts 按这个 harness 渲染（连上时用 daemon 的，没连上时用 kit 自带的），
- *   去掉动画后写进 skill 的集成目录。
+ *   放好 BaoCut 的规则后写进 skill 的集成目录。
  */
 
 /** `wake` 的回答里没有 `queued`：held 等回合结束一起带进去，对 daemon 来说就是交到了。 */
@@ -142,8 +143,6 @@ export class ArtifactsService implements ArtifactsBackend {
   #skillEtag: string | null = null;
   /** 写 skill 一次一份，关闭时等它写完。 */
   #writing: Promise<void> = Promise.resolve();
-  /** 清理旧的运行时副本，一次一轮，关闭时等它做完。 */
-  #tidying: Promise<void> = Promise.resolve();
 
   constructor(options: ArtifactsServiceOptions) {
     this.#options = options;
@@ -152,12 +151,10 @@ export class ArtifactsService implements ArtifactsBackend {
     this.#own = new ArtifactLink({
       home: options.home,
       create: () => this.#createOwn(),
-      listen: (oa) => this.#listen(oa, options.home),
+      listen: (oa) => this.#listen(oa),
       changed: (oa, connected) => {
         this.#setState(connected, connected ? null : this.#error, true);
-        if (!connected) return;
-        void this.#refresh(oa);
-        this.#removeOldRuntimes(this.#runtime()?.version);
+        if (connected) void this.#refresh(oa);
       },
       failed: (error) => {
         this.#setState(false, errorText(error));
@@ -165,13 +162,7 @@ export class ArtifactsService implements ArtifactsBackend {
       },
     });
     this.#stops.push(options.harness.onRun((event) => this.#onRun(event)));
-    this.#stops.push(
-      onLocaleChange(() => {
-        // 界面换语言时会重新打开作品标签：先改好作品页的语言，再去重写 skill。还没用过作品时没有这个 home，第一次连接前再写。
-        if (fs.existsSync(options.home)) this.#writePageLanguage();
-        void this.#writeSkill();
-      }),
-    );
+    this.#stops.push(onLocaleChange(() => void this.#writeSkill()));
   }
 
   /** 先写一份 kit 自带的 skill（不用连 daemon），之后连上时换成 daemon 渲染的。 */
@@ -237,7 +228,7 @@ export class ArtifactsService implements ArtifactsBackend {
 
   async close(): Promise<void> {
     this.#closed = true;
-    await Promise.all([this.#own.close(), this.#shared?.close(), this.#writing, this.#tidying]);
+    await Promise.all([this.#own.close(), this.#shared?.close(), this.#writing]);
     for (const stop of this.#stops.splice(0)) stop();
   }
 
@@ -250,7 +241,7 @@ export class ArtifactsService implements ArtifactsBackend {
     this.#shared ??= new ArtifactLink({
       home,
       create: () => this.#createShared(home),
-      listen: (oa) => this.#listen(oa, home),
+      listen: (oa) => this.#listen(oa),
       changed: () => this.#setState(this.#available, this.#error, true),
       failed: (error) => this.#log.warn('The shared Open Artifacts library is not available', { error: errorText(error) }),
     });
@@ -307,7 +298,6 @@ export class ArtifactsService implements ArtifactsBackend {
 
   async #createOwn(): Promise<OaHarness> {
     const runtime = this.#runtime();
-    this.#writePageLanguage();
     return this.#createHarness({
       ...this.#baseOptions(() => this.#own),
       ...(runtime ? { runtime } : {}),
@@ -321,36 +311,13 @@ export class ArtifactsService implements ArtifactsBackend {
     });
   }
 
-  /** 作品页的语言跟着界面语言。写不了只影响页面上按钮的语言，记一行日志。 */
-  #writePageLanguage(): void {
-    try {
-      writePageLanguage(this.#options.home, getLocale());
-    } catch (error) {
-      this.#log.warn('Could not set the language of the artifact pages', { error: errorText(error) });
-    }
-  }
-
-  /** 连上之后在后台清理；没有随应用带的运行时时不知道哪些算旧，不清理。 */
-  #removeOldRuntimes(bundled: string | undefined): void {
-    if (!bundled) return;
-    this.#tidying = this.#tidying
-      .then(async () => {
-        if (this.#closed) return;
-        const removed = await removeOldRuntimes(this.#options.home, bundled);
-        if (removed.length) this.#log.info('Removed old Open Artifacts runtimes', { versions: removed });
-      })
-      .catch((error: unknown) => this.#log.warn('Could not remove old Open Artifacts runtimes', { error: errorText(error) }));
-  }
-
   /**
-   * 共用 home 的连接：那里的 daemon 归用户的其他应用用，正在跑就原样用它（不带运行时，免得把它换成我们这一版）；没在跑才用随应用带的起一个。
+   * 共用 home 的连接：用那里正在跑的 daemon，没在跑就从那里已有的运行时起（BaoCut 3.25 及更早做旧作品时留下的，或用户的其他应用装的）。
+   * 不给随应用带的那份：它只装了 BaoCut 提供的类型，kit 不让它进共用的 home。
    */
-  async #createShared(home: string): Promise<OaHarness> {
-    const running = await readDaemon(home).catch(() => null);
-    const runtime = running ? undefined : this.#runtime();
+  #createShared(home: string): Promise<OaHarness> {
     return this.#createHarness({
       ...this.#baseOptions(() => this.#shared),
-      ...(runtime ? { runtime } : {}),
       home,
       daemon: { endWithApp: process.platform === 'win32' },
     });
@@ -360,20 +327,15 @@ export class ArtifactsService implements ArtifactsBackend {
     return (this.#options.create ?? createHarness)(options);
   }
 
-  /** 一条连接上要听的：页面说的话与作品的改动。`home` 是它那边的作品库。 */
-  #listen(oa: OaHarness, home: string): (() => void)[] {
+  /** 一条连接上要听的：页面说的话（断开过的视图，kit 接回来后也从这里说 `view_ended`）与作品的改动。 */
+  #listen(oa: OaHarness): (() => void)[] {
     return [
       oa.on('shell', (event: ShellEventParams) => this.topic.publish({ type: 'artifacts.shell', view: event.view, message: event.event })),
       oa.on('artifact', (report) => {
         if (report.change === 'removed' || !report.session || !this.#options.harness.conversationOf(report.session)) return;
         const taskId = this.#options.harness.runInfo(report.session)?.taskId ?? null;
-        const { template } = artifactRecord(home, report.artifact.id);
-        this.#options.harness.recordArtifactCreated(report.session, taskId, {
-          url: report.artifact.url,
-          title: report.artifact.title,
-          type: report.artifact.type,
-          ...(template ? { template } : {}),
-        });
+        const { url, title, type, template } = report.artifact;
+        this.#options.harness.recordArtifactCreated(report.session, taskId, { url, title, type, ...(template ? { template: templateOf(template) } : {}) });
       }),
     ];
   }
@@ -381,7 +343,7 @@ export class ArtifactsService implements ArtifactsBackend {
   /** 连上（或重连）之后：取 daemon 的工具定义，按 daemon 重新渲染 skill。 */
   async #refresh(oa: OaHarness): Promise<void> {
     try {
-      this.#definitions = offeredTools(await oa.tools());
+      this.#definitions = await oa.tools();
     } catch (error) {
       this.#log.debug('Could not read the Open Artifacts tool definitions', { error: String(error) });
     }
@@ -403,6 +365,8 @@ export class ArtifactsService implements ArtifactsBackend {
         tools: 'native',
         opens: 'host',
         locale: intlLocale(getLocale()),
+        builtins: OFFERED_TYPES,
+        cards: true,
       });
       if (this.#closed) return;
       const skill = adaptSkill(rendered.skill);
@@ -452,8 +416,8 @@ export class ArtifactsService implements ArtifactsBackend {
       workItemId: null,
       reportId: null,
       from: { role: 'system', conversationId: null },
-      // 会话里显示用户自己写的话；Open Artifacts 的摘要是截短的英文，只在实在没有别的可写时用。
-      text: words || (reason === 'task' ? '' : params.source.summary || params.text),
+      // 会话里显示用户自己写的话；没有人写的话（后台动作结束）时只有来由一行。
+      text: words,
       cited: [],
       artifact: { url, title, reason },
     };
@@ -464,8 +428,8 @@ export class ArtifactsService implements ArtifactsBackend {
       agentText: params.text,
       wake: 'new-task',
       origin: 'relay',
-      // 任务名取用户写的第一行；没有人写的话（后台动作结束）时用作品的标题。
-      goal: goalOf(item.text) || title || RcArtifacts.skillName().text,
+      // 任务名由 Harness 取用户写的第一行；没有人写的话时用作品的标题。
+      ...(words ? {} : { goal: title || RcArtifacts.skillName().text }),
       unattended: params.source.from.kind !== 'owner',
     };
     try {
@@ -553,14 +517,9 @@ function reasonOf(source: WakeSource): ArtifactWakeReason {
   return source.reason === 'request' && !(requests.length && requests.every((request) => typeof request.n === 'number')) ? 'request' : 'comment';
 }
 
-/** 任务名：第一行有字的，太长时截断。 */
-function goalOf(text: string): string {
-  const line =
-    text
-      .split('\n')
-      .map((part) => part.trim())
-      .find(Boolean) ?? '';
-  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+/** 回执里记的模板：id 与各种语言的名字。模板已经卸掉时没有名字。 */
+function templateOf({ slug, name, names }: NonNullable<HarnessArtifact['template']>): ArtifactTemplate {
+  return { slug, ...(name ? { name } : {}), ...(names ? { names } : {}) };
 }
 
 async function writeIfChanged(file: string, text: string): Promise<void> {

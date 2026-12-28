@@ -198,11 +198,11 @@ describe('conversationOutputs', () => {
       // 旧回执里是改名前的链接写法，仍是同一份。
       receipt('a1', 'open-artifact://artifact/deck1', '季度回顾（草稿）', 'slides', 't1', '2026-10-02T01:00:00.000Z'),
       receipt('a2', doc, '', 'docs', 't2', '2026-10-02T02:00:00.000Z'),
-      { ...receipt('a3', deck, '季度回顾', 'slides', 't3', '2026-10-02T03:00:00.000Z'), template: 'podcast-digest' } as TimelineItem,
+      { ...receipt('a3', deck, '季度回顾', 'slides', 't3', '2026-10-02T03:00:00.000Z'), template: { slug: 'podcast-digest', name: 'Podcast digest' } } as TimelineItem,
     ];
     const outputs = conversationOutputs({ id: 'c1', projectId: null }, items, []);
     expect(outputs.map((o) => [o.id, o.kind, o.name, o.taskId, o.artifact])).toEqual([
-      [deck, 'artifact', '季度回顾', 't3', { url: deck, title: '季度回顾', type: 'slides', template: 'podcast-digest' }],
+      [deck, 'artifact', '季度回顾', 't3', { url: deck, title: '季度回顾', type: 'slides', template: { slug: 'podcast-digest', name: 'Podcast digest' } }],
       [doc, 'artifact', 'docs', 't2', { url: doc, title: '', type: 'docs' }],
     ]);
     expect(outputs.every((o) => o.video === null && o.entry === null)).toBe(true);

@@ -32,7 +32,7 @@ export const RESOURCE_DIRS = {
   /** Web 客户端的构建产物（`apps/web/dist`）。 */
   web: 'web',
   /**
-   * Open Artifacts 的运行时（`@openartifactsai/cli` 的包目录：`scripts/open-artifacts.mjs` 与 `vendor/`，docs/design/artifacts §2）：
+   * Open Artifacts 的运行时（从 `@openartifactsai/cli` 裁出、只含 BaoCut 提供的类型：`scripts/open-artifacts.mjs` 与 `vendor/`，docs/design/artifacts §2）：
    * Runtime 用它起 BaoCut 自己的 daemon。
    */
   openArtifact: 'open-artifact',

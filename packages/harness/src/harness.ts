@@ -3347,16 +3347,18 @@ export class Harness {
   /**
    * 智能体经 Open Artifacts 新建了一份作品（docs/design/artifacts §4）：会话里记一条，线程里出现作品卡片。同一份作品只有一条：
    * 之后再见到它时更新标题、类型与模板、所属任务换成这次的（卡片跟着挂到那一轮的回复下面），条目的 id 与位置不变。
+   * 模板卸掉之后报来的没有名字：留着以前记下的。
    */
   recordArtifactCreated(conversationId: Id, taskId: Id | null, created: ArtifactCreated): void {
     const state = this.#states.get(conversationId);
     if (!state) return;
     const existing = state.items().find((item): item is Extract<TimelineItem, { kind: 'artifact' }> => item.kind === 'artifact' && artifactKey(item.url) === artifactKey(created.url));
-    const template = created.template ?? existing?.template;
-    if (existing && existing.title === created.title && existing.type === created.type && existing.template === template && (taskId ?? existing.taskId) === existing.taskId) return;
+    const known = existing?.template;
+    const template = created.template && (created.template.name || created.template.slug !== known?.slug) ? created.template : known;
+    if (existing && existing.title === created.title && existing.type === created.type && isDeepStrictEqual(known, template) && (taskId ?? existing.taskId) === existing.taskId) return;
     state.upsert(
       existing
-        ? { ...existing, ...created, taskId: taskId ?? existing.taskId }
+        ? { ...existing, ...created, ...(template ? { template } : {}), taskId: taskId ?? existing.taskId }
         : { kind: 'artifact', id: newId('artifact'), createdAt: nowIso(), taskId, ...created },
     );
   }

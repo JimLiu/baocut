@@ -78,7 +78,8 @@ export class ArtifactLink {
   #state(oa: OaHarness, connected: boolean): void {
     this.#connection = connected ? randomUUID() : null;
     this.#views.clear();
-    this.#options.changed?.(oa, connected);
+    // kit 接着在同一拍里说哪些视图断了（`view_ended`）：让它先到，界面换页面时已经知道页面上有没有没存的。
+    queueMicrotask(() => this.#options.changed?.(oa, connected));
   }
 
   #end(stops: (() => void)[]): void {

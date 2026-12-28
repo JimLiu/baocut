@@ -820,11 +820,19 @@ describe('作品回执', () => {
     harness.recordArtifactCreated(conversation.id, null, { url: 'open-artifact://artifact/a1', title: '定稿 3', type: 'slides' });
     expect(artifacts()).toHaveLength(2);
     expect(artifacts()[0]).toMatchObject({ id: first!.id, title: '定稿 3' });
-    // 模板后来才知道也补上；没说时留着原来的。
-    harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 3', type: 'slides', template: 'podcast-digest' });
-    expect(artifacts()[0]).toMatchObject({ id: first!.id, template: 'podcast-digest' });
+    // 模板后来才知道也补上；没说时、模板卸掉之后报来的没有名字时，留着原来的。
+    const template = { slug: 'podcast-digest', name: 'Podcast digest', names: { 'zh-CN': '播客精华' } };
+    harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 3', type: 'slides', template });
+    expect(artifacts()[0]).toMatchObject({ id: first!.id, template });
     harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 4', type: 'slides' });
-    expect(artifacts()[0]).toMatchObject({ title: '定稿 4', template: 'podcast-digest' });
+    expect(artifacts()[0]).toMatchObject({ title: '定稿 4', template });
+    harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 5', type: 'slides', template: { slug: 'podcast-digest' } });
+    expect(artifacts()[0]).toMatchObject({ title: '定稿 5', template });
+    // 名字改了、换了模板时跟着换。
+    harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 5', type: 'slides', template: { ...template, name: 'Podcast notes' } });
+    expect(artifacts()[0]).toMatchObject({ template: { name: 'Podcast notes' } });
+    harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 5', type: 'slides', template: { slug: 'my-notes' } });
+    expect(artifacts()[0]).toMatchObject({ template: { slug: 'my-notes' } });
   });
 
   it('会话里添一行只给用户看的提示：同一个 id 只写一次，空闲的会话标为未读，不起回合', async () => {

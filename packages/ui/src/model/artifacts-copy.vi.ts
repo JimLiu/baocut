@@ -18,9 +18,6 @@ export const vi: ArtifactsMessages = {
     task: (p: { title: string }) => `“${p.title}” có cập nhật`,
     page: 'Bình luận về một tác phẩm',
   },
-  templates: {
-    podcastDigest: 'Tóm lược podcast',
-  },
   types: {
     slides: 'Trang chiếu',
     docs: 'Tài liệu',

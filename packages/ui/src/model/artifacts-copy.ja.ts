@@ -18,9 +18,6 @@ export const ja: ArtifactsMessages = {
     task: (p: { title: string }) => `「${p.title}」の更新`,
     page: 'アーティファクトへのコメント',
   },
-  templates: {
-    podcastDigest: 'ポッドキャストの要点',
-  },
   types: {
     slides: 'スライド',
     docs: 'ドキュメント',

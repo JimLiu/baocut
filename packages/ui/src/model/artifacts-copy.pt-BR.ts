@@ -18,9 +18,6 @@ export const ptBR: ArtifactsMessages = {
     task: (p: { title: string }) => `Novidade em “${p.title}”`,
     page: 'Comentário sobre um artefato',
   },
-  templates: {
-    podcastDigest: 'Resumo de podcast',
-  },
   types: {
     slides: 'Slides',
     docs: 'Documento',

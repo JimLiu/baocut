@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ToolCallResult, ToolDefinition } from '@openartifactsai/protocol';
 import type { Id, RiskLevel } from '@baocut/protocol';
 import { RcArtifacts } from '@baocut/protocol/messages/runtime-core';
-import { BUNDLED_TOOLS, adaptOpenResult } from '../artifacts/artifact-texts.ts';
+import { BUNDLED_TOOLS } from '../artifacts/artifact-texts.ts';
 import { ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
 import { approvalField, confirmSummary, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 
@@ -12,7 +12,7 @@ import { approvalField, confirmSummary, type ToolPrincipal, type ToolScope } fro
  *
  * 实现都在 Open Artifacts 的 daemon 里：这里只按 BaoCut 的访问模式把关（动作的种类来自工具定义的 `actions`），再以会话的身份
  * 交给 daemon（`ArtifactsBackend.call`，会话 id 是 Open Artifacts 的 session，会话的工作目录是 workspace）。参数的细查也在 daemon，
- * 所以 `schemas` 只要求是个对象，给智能体看的 JSON Schema 用 Open Artifacts 的（`inputSchemas`），只去掉 BaoCut 不提供的动画类型（`artifact-texts.ts`）。
+ * 所以 `schemas` 只要求是个对象，给智能体看的 JSON Schema 用 Open Artifacts 的（`inputSchemas`），其中只列 BaoCut 提供的类型（`artifact-texts.ts`）。
  */
 
 /** 工具组交给 daemon 的那一步：由 `ArtifactsService` 实现；daemon 连不上时抛 `ToolError('ARTIFACTS_UNAVAILABLE')`。 */
@@ -100,6 +100,6 @@ export class ArtifactTools implements ToolSet {
       const { code, message, fix } = result.error;
       throw new ToolError(code, message, { ...(fix ? { fix } : {}), ...(result.next ? { next: result.next } : {}), ...(result.messages?.length ? { messages: result.messages } : {}) });
     }
-    return { ...(name === 'Artifact' && params.action === 'open' ? adaptOpenResult(result) : result), ...approvalField(note) };
+    return { ...result, ...approvalField(note) };
   }
 }

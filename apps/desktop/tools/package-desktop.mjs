@@ -3,7 +3,7 @@
 // Mac 选项：--platform mac、--notary-profile、--sign-keychain、--metallib；Windows 专属选项与流程如下。
 //
 // 先要有：`npm run build`（out/）与 `npm run build:web`（apps/web/dist）；根的 package:win 脚本会先跑它们。
-// Open Artifacts 的运行时（`@openartifactsai/cli`，docs/design/artifacts §2）由 npm install 装好，原样拷进资源目录。
+// Open Artifacts 的运行时（`@openartifactsai/cli`，docs/design/artifacts §2）由 npm install 装好，裁掉不提供的类型后放进资源目录。
 // 步骤：
 // 1. 编 Worker：`cargo build --release --locked --target <三元组>`，Model Worker 按变体选后端（标准版 candle CPU 与 whisper.cpp 的
 //    Whisper，CUDA 版的 candle 与 Whisper 都走 CUDA，Vulkan 版的 Whisper 改用 Vulkan）；
@@ -66,6 +66,7 @@ import { macPackagePlan } from './macos-package-plan.mjs';
 import { LOCALES } from '../../../packages/protocol/src/i18n.ts';
 import { readReleaseNotes } from './release-notes.mjs';
 import { stageDesktopCli } from './desktop-cli.mjs';
+import { missingOpenArtifactsFiles, openArtifactsProblems, packOpenArtifacts } from './open-artifacts-runtime.mjs';
 import { addStandaloneToFeed, buildStandaloneCli } from './standalone-cli.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -260,10 +261,7 @@ for (const required of [
 if (!existsSync(path.join(ROOT, 'apps/web/dist/index.html'))) fail('没有 apps/web/dist/index.html：先运行 npm run build:web');
 // Open Artifacts 的运行时（docs/design/artifacts §2）：`@openartifactsai/cli` 的包目录，没有 npm 依赖，Runtime 用它起 daemon。
 const OPEN_ARTIFACT_DIR = path.join(ROOT, 'node_modules/@openartifactsai/cli');
-const OPEN_ARTIFACT_FILES = ['package.json', 'scripts/open-artifacts.mjs', 'vendor/open-artifacts.mjs', 'LICENSE', 'NOTICE'];
-for (const file of OPEN_ARTIFACT_FILES) {
-  if (!existsSync(path.join(OPEN_ARTIFACT_DIR, file))) fail(`Missing node_modules/@openartifactsai/cli/${file}: run npm install first`);
-}
+for (const file of missingOpenArtifactsFiles(OPEN_ARTIFACT_DIR)) fail(`Missing node_modules/@openartifactsai/cli/${file}: run npm install first`);
 
 // 1. Worker。
 let binSource;
@@ -401,7 +399,8 @@ try {
   run(process.execPath, ['--experimental-strip-types', path.join(ROOT, 'tools/render-agent-skill.ts'), '--out', path.join(resDir, RESOURCE_DIRS.agentSkill, 'baocut')]);
   cpSync(path.join(ROOT, 'packages/models/assets'), path.join(resDir, RESOURCE_DIRS.modelAssets), { recursive: true });
   cpSync(path.join(ROOT, 'apps/web/dist'), path.join(resDir, RESOURCE_DIRS.web), { recursive: true });
-  cpSync(OPEN_ARTIFACT_DIR, path.join(resDir, RESOURCE_DIRS.openArtifact), { recursive: true, dereference: true });
+  const openArtifacts = packOpenArtifacts(OPEN_ARTIFACT_DIR, path.join(resDir, RESOURCE_DIRS.openArtifact));
+  console.log(`Packed Open Artifacts ${openArtifacts.version} without ${openArtifacts.left.join(', ')}: ${(openArtifacts.bytes / 2 ** 20).toFixed(1)} of ${(openArtifacts.sourceBytes / 2 ** 20).toFixed(1)} MiB`);
   const sharedWeb = path.join(resDir, RESOURCE_DIRS.web);
   const fonts = shareFonts({ appDir, webDir: sharedWeb,
     fontSource: path.join(ROOT, 'crates/render-raster/assets/fonts'), exportWorker: path.join(bin, exe('export-worker')) });
@@ -691,9 +690,7 @@ function verifyUnpacked(dir, variantName) {
     if (!existsSync(path.join(resources, RESOURCE_DIRS.web, 'assets', name))) problems.push(`Missing shared resource manifest: ${name}`);
   }
   if (!existsSync(path.join(resources, RESOURCE_DIRS.agentSkill, 'baocut', 'SKILL.md'))) problems.push(`没有 resources/${RESOURCE_DIRS.agentSkill}/baocut/SKILL.md`);
-  for (const file of OPEN_ARTIFACT_FILES) {
-    if (!existsSync(path.join(resources, RESOURCE_DIRS.openArtifact, file))) problems.push(`Missing resources/${RESOURCE_DIRS.openArtifact}/${file}`);
-  }
+  for (const problem of openArtifactsProblems(path.join(resources, RESOURCE_DIRS.openArtifact))) problems.push(`resources/${RESOURCE_DIRS.openArtifact}: ${problem}`);
   const asar = path.join(resources, 'app.asar');
   if (!existsSync(asar)) problems.push('没有 resources/app.asar');
   else {

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { RpcError, type ArtifactOpenResult, type Id } from '@baocut/protocol';
-import { embedArtifact, type EmbeddedArtifact, type HostToShell } from '@openartifactsai/harness-kit/embed';
+import { embedArtifact, withLanguage, type EmbeddedArtifact, type EmbedViewEnded, type HostToShell } from '@openartifactsai/harness-kit/embed';
 import { ActionButton, Button, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { untitled } from '../../copy.ts';
-import { canSwap, isStale, sameOrigin, type PageSaved } from '../../model/artifact-view.ts';
+import { canSwap, isStale, placeResumer, sameOrigin } from '../../model/artifact-view.ts';
 import { ARTIFACTS } from '../../model/artifacts-copy.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { onShellMessage, takePreopened, useArtifacts } from '../../state/artifacts-store.ts';
 import { useConversationMeta } from '../../state/directory-store.ts';
+import { useLocale } from '../../state/locale.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { startDraftKey } from '../start/open-home.ts';
 
@@ -59,7 +60,8 @@ const REMOTE_NOTICE_MS = 8000;
 const SANDBOX =
   'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation';
 
-type State = { status: 'opening' } | { status: 'open'; open: ArtifactOpenResult } | { status: 'failed'; message: string; viewUrl: string | null };
+/** `src`：页面地址，带上打开那一刻的界面语言；之后换语言由 `setLanguage` 告诉页面，地址不变。 */
+type State = { status: 'opening' } | { status: 'open'; open: ArtifactOpenResult; src: string } | { status: 'failed'; message: string; viewUrl: string | null };
 
 /** 界面当前的明暗：跟着设置里的外观，「跟随系统」时看系统。 */
 function useScheme(): 'light' | 'dark' {
@@ -78,15 +80,16 @@ function useScheme(): 'light' | 'dark' {
 /**
  * 功能区的作品标签（docs/design/artifacts §5）：`artifacts.open` 拿到 Shell 页面带一次性视图票据的地址，放进 iframe。
  * 页面与宿主之间的消息走 Runtime（Open Artifacts 的 view 模式）：发给页面的用 `artifacts.shellCommand`，页面说的从 `artifacts`
- * 主题的 `artifacts.shell` 事件回来；握手、主题与「新会话」「打开会话」交给 `@openartifactsai/harness-kit/embed`。
+ * 主题的 `artifacts.shell` 事件回来；握手、主题、语言与「新会话」「打开会话」交给 `@openartifactsai/harness-kit/embed`。
  * 智能体刚打开的作品（`artifacts.show`）已经带着票据，先用那一份。
  *
- * daemon 或 Runtime 重启过，页面不会自己接回来：看得出没有东西可丢时换一份新的、回到原来的位置；否则留着旧页面，上方说一声，
+ * daemon 或 Runtime 重启过，这个视图就断了：看得出没有东西可丢时换一份新的、回到原来的位置（`canSwap`）；否则留着旧页面，上方说一声，
  * 由用户点「重新载入」。没在显示的标签等到切过来再换。
  */
 export function ArtifactPane({ url, conversationId, active }: { url: string; conversationId: Id | null; active: boolean }) {
   const runtime = useRuntime();
   const scheme = useScheme();
+  const locale = useLocale();
   const artifacts = useArtifacts();
   const { available, connections } = artifacts;
   const [state, setState] = useState<State>({ status: 'opening' });
@@ -95,9 +98,11 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
   const embedRef = useRef<EmbeddedArtifact | null>(null);
   const schemeRef = useRef(scheme);
   schemeRef.current = scheme;
-  /** 页面最近一次报来的保存状态与位置；`resume` 是换过来的新页面要回到的位置。 */
-  const savedRef = useRef<PageSaved | null>(null);
-  const placeRef = useRef('');
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
+  /** kit 说这个视图断了（daemon 重启过，已经又连上），与那时有没有没存的。 */
+  const endedRef = useRef<EmbedViewEnded | null>(null);
+  /** 换过来的新页面要回到的位置。 */
   const resumeRef = useRef('');
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState<'stale' | 'remote' | null>(null);
@@ -109,14 +114,14 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
     let cancelled = false;
     const ready = attempt === 0 ? takePreopened(url) : null;
     if (ready) {
-      setState({ status: 'open', open: ready });
+      setState(opened(ready, localeRef.current));
       return;
     }
     setState({ status: 'opening' });
     runtime.client
       .request('artifacts.open', { url, ...(conversationId ? { conversationId } : {}) })
       .then(
-        (open) => !cancelled && setState({ status: 'open', open }),
+        (open) => !cancelled && setState(opened(open, localeRef.current)),
         (error: unknown) => {
           if (cancelled) return;
           const message = error instanceof RpcError || error instanceof Error ? error.message : String(error);
@@ -159,21 +164,23 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
     };
   }, [stale, active]);
 
+  const swappable = () => canSwap(embedRef.current?.saved ?? null, touchedRef.current, endedRef.current);
   /** 换一份新页面。`asked`：用户点的「重新载入」，否则换之前再看一眼有没有东西会丢。 */
   const reload = async (asked: boolean) => {
     const old = state.status === 'open' ? state.open : null;
     if (!old) return;
     const open = await runtime.client.request('artifacts.open', { url, ...(conversationId ? { conversationId } : {}) });
-    if (!asked && (!canSwap(savedRef.current, touchedRef.current) || !sameOrigin(old.embedUrl, open.embedUrl))) {
+    if (!asked && (!swappable() || !(endedRef.current || sameOrigin(old.embedUrl, open.embedUrl)))) {
       setNotice('stale');
       return;
     }
-    resumeRef.current = placeRef.current;
-    setState((now) => (now.status === 'open' && now.open === old ? { status: 'open', open } : now));
+    // 新页面还没报过位置又断了的（`null`），仍回到上一份的位置；空字符串是说它就在开头。
+    resumeRef.current = embedRef.current?.place ?? resumeRef.current;
+    setState((now) => (now.status === 'open' && now.open === old ? opened(open, localeRef.current) : now));
   };
   useEffect(() => {
     if (!stale || !active || !connected) return;
-    if (!canSwap(savedRef.current, touchedRef.current)) {
+    if (!swappable()) {
       setNotice('stale');
       return;
     }
@@ -188,10 +195,10 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
   const embedUrl = state.status === 'open' ? state.open.embedUrl : null;
   useEffect(() => {
     if (!view || !embedUrl) return;
-    savedRef.current = null;
+    endedRef.current = null;
     setReady(false);
-    const resume = resumeRef.current;
-    resumeRef.current = '';
+    // 每份页面只管一次；之后页面自己重新载入（换了语言）时位置由它自己管。
+    const resumer = placeResumer(resumeRef.current, (place) => embedRef.current?.goto(place));
     const embedded = embedArtifact(
       {
         send: (command: HostToShell) =>
@@ -203,12 +210,15 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
         agentName: 'BaoCut',
         harness: 'baocut',
         theme: { scheme: schemeRef.current },
+        language: localeRef.current,
         onReady: () => {
           setReady(true);
-          if (resume) embedRef.current?.goto(resume);
+          resumer.onReady();
         },
-        onSaved: (saved) => void (savedRef.current = saved),
-        onPlace: ({ hash }) => void (placeRef.current = hash),
+        onPlace: ({ hash }) => resumer.onPlace(hash),
+        onSaved: ({ state }) => resumer.onSaved(state),
+        // Runtime 先转来这一条，再说又连上了：下面换页面时已经知道有没有没存的。
+        onViewEnded: (ended) => void (endedRef.current = ended),
         onOpenSession: ({ session }) => {
           if (session) useShell.getState().go({ tab: 'home', conversationId: session, projectId: null });
         },
@@ -232,6 +242,10 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
   useEffect(() => {
     embedRef.current?.setTheme({ scheme });
   }, [scheme]);
+  // 页面等没有没存的东西时，在原来的位置用新语言重新载入。
+  useEffect(() => {
+    embedRef.current?.setLanguage(locale);
+  }, [locale]);
 
   const web = runtime.host.platform === 'web';
   useEffect(() => {
@@ -294,7 +308,7 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
         key={state.open.embedUrl}
         ref={iframeRef}
         className={frame}
-        src={state.open.embedUrl}
+        src={state.src}
         title={state.open.title || ARTIFACTS.kind}
         // 隐藏的标签不抢焦点；页面自己的快捷键只在显示时有用。
         tabIndex={active ? 0 : -1}
@@ -303,6 +317,10 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
       />
     </>
   );
+}
+
+function opened(open: ArtifactOpenResult, language: string): State {
+  return { status: 'open', open, src: withLanguage(open.embedUrl, language) };
 }
 
 /** 交给系统浏览器：桌面端走宿主（只收 http/https），浏览器里直接开新窗口。 */

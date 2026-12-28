@@ -18,7 +18,7 @@ BaoCut 的部分代码与资源移植、改写或复制自下列开源项目。�
 - Copyright 2026 openartifactsai
 - 许可：Apache License, Version 2.0（全文见下文「Paseo」一节）
 
-作品（幻灯片、文档、设计稿等，[作品设计](docs/design/artifacts/artifacts-design.md)）由 Open Artifacts 提供。桌面安装包在 `resources/open-artifact/` 原样附带 `@openartifactsai/cli` 的运行时（`scripts/`、`vendor/`）及其 `LICENSE` 与 `NOTICE`，那份运行时里打进的第三方组件的声明随它分发；Runtime 与界面打进了 `@openartifactsai/harness-kit` 与 `@openartifactsai/protocol`，没有修改。
+作品（幻灯片、文档、设计稿等，[作品设计](docs/design/artifacts/artifacts-design.md)）由 Open Artifacts 提供。桌面安装包在 `resources/open-artifact/` 附带 `@openartifactsai/cli` 的运行时（`scripts/`、`vendor/`，用它自己的 `runtime pack` 只取 BaoCut 提供的作品类型，代码没有修改）及其 `LICENSE` 与 `NOTICE`，那份运行时里打进的第三方组件的声明随它分发；Runtime 与界面打进了 `@openartifactsai/harness-kit` 与 `@openartifactsai/protocol`，没有修改。
 
 ## Paseo
 

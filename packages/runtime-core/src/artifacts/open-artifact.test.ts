@@ -2,13 +2,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createHarness, type HarnessOptions } from '@openartifactsai/harness-kit';
+import { createHarness, renderSkill, type HarnessOptions } from '@openartifactsai/harness-kit';
 import { WAKE_SOURCE_KIND, type WakeSource } from '@openartifactsai/protocol';
 import { startFakeDaemon, type FakeDaemon } from '@openartifactsai/harness-kit/testing';
-import { SKILL_META_FILE, setLocale, type ArtifactsEvent, type Locale } from '@baocut/protocol';
+import { SKILL_META_FILE, type ArtifactsEvent } from '@baocut/protocol';
 import { RcArtifacts } from '@baocut/protocol/messages/runtime-core';
 import { silentLogger, type Delivery } from '@baocut/harness';
-import { ARTIFACT_HOST } from './artifact-texts.ts';
+import { ARTIFACT_HOST, BUNDLED_TOOLS, OFFERED_TYPES } from './artifact-texts.ts';
 import { ARTIFACTS_SKILL_ID, ArtifactsService, isArtifactsCommand, sharedArtifactHomes, type ArtifactsServiceOptions } from './open-artifact.ts';
 
 describe('isArtifactsCommand', () => {
@@ -67,7 +67,9 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
   const skillsChanged = vi.fn();
 
   beforeEach(async () => {
-    fake = await startFakeDaemon({ host: { harness: 'baocut', ...ARTIFACT_HOST } });
+    // 真的 daemon 按声明过的类型给工具定义与 skill，假的要自己带上。
+    const { skill } = await renderSkill(null, { command: 'artifacts', agentName: 'BaoCut', tools: 'native', opens: 'host', builtins: OFFERED_TYPES, cards: true });
+    fake = await startFakeDaemon({ host: { harness: 'baocut', ...ARTIFACT_HOST }, tools: [...BUNDLED_TOOLS], onSkill: () => skill });
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-artifacts-'));
     deliver.mockClear();
     recordArtifactCreated.mockClear();
@@ -103,7 +105,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     });
   }
 
-  /** 作品记录（`<home>/artifacts/<id>.json`）：判断作品在哪个 home、用的什么模板、归哪条会话。 */
+  /** 作品记录（`<home>/artifacts/<id>.json`）：判断作品在哪个 home、是什么类型、归哪条会话。 */
   async function writeRecord(home: string, id: string, record: object = {}): Promise<void> {
     await fs.mkdir(path.join(home, 'artifacts'), { recursive: true });
     await fs.writeFile(path.join(home, 'artifacts', `${id}.json`), JSON.stringify(record));
@@ -145,7 +147,6 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       agentText: 'Make the title shorter',
       origin: 'relay',
       unattended: false,
-      goal: 'Comment on Deck',
       item: { direction: 'artifact', text: 'Comment on Deck', artifact: { url: 'open-artifacts://artifact/a1', title: 'Deck', reason: 'comment' } },
     });
     const collaborator = await fake.wake({
@@ -245,7 +246,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     expect(await messageOf(failing('no_daemon', { sharedHomes: [home] }), 'open-artifacts://artifact/old1')).toBe(String(RcArtifacts.sharedUnavailable()));
   });
 
-  it('评论的原文进会话，任务名取第一行；后台动作结束的没有人写的话，任务名用作品标题', async () => {
+  it('评论的原文进会话，任务名由 Harness 取第一行；没有人写的话时任务名用作品标题', async () => {
     await service.call('Artifact', { action: 'list' }, 'conv_1');
     await fake.wake({
       session: 'conv_1',
@@ -253,7 +254,8 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       text: '<open_artifacts_comments>…</open_artifacts_comments>',
       source: { ...source({ kind: 'owner' }, '标题太长\n改短一点'), summary: 'Comment: 标题太长…' },
     });
-    expect(deliver.mock.calls[0]![0]).toMatchObject({ goal: '标题太长', item: { text: '标题太长\n改短一点' } });
+    expect(deliver.mock.calls[0]![0]).toMatchObject({ item: { text: '标题太长\n改短一点' } });
+    expect(deliver.mock.calls[0]![0]).not.toHaveProperty('goal');
     await fake.wake({
       session: 'conv_1',
       artifactId: 'a1',
@@ -298,63 +300,6 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       expect(text.match(/## BaoCut's rules/g)).toHaveLength(1);
       expect(text).not.toMatch(/`motion`/);
     });
-  });
-
-  it('作品页的语言：第一次连接前写进自己的 home，界面换语言时跟着改；共用的 home 不碰', async () => {
-    // 测试进程把语言钉在简体中文，换的时候连环境变量一起换。
-    const speak = (locale: Locale) => {
-      vi.stubEnv('BAOCUT_LOCALE', locale);
-      setLocale(locale);
-    };
-    const language = async (home: string) => (JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8')) as { language?: string }).language;
-    const unused = makeService({ home: path.join(dir, 'unused') });
-    const shared = await startFakeDaemon();
-    await writeRecord(shared.home, 'old1');
-    shared.setArtifact({ id: 'old1', title: 'Old', type: 'slides' } as never);
-    const both = makeService({ sharedHomes: [shared.home] });
-    try {
-      await both.call('Artifact', { action: 'list' }, 'conv_1');
-      await both.open('open-artifacts://artifact/old1', 'conv_1');
-      expect(await language(fake.home)).toBe('zh-CN');
-      speak('ko');
-      expect(await language(fake.home)).toBe('ko');
-      speak('fr');
-      expect(await language(fake.home)).toBe('en');
-      await expect(fs.access(path.join(shared.home, 'settings.json'))).rejects.toThrow();
-      await expect(fs.access(path.join(dir, 'unused'))).rejects.toThrow();
-    } finally {
-      vi.unstubAllEnvs();
-      setLocale('zh-Hans');
-      await unused.close();
-      await both.close();
-      await shared.close();
-    }
-  });
-
-  it('连上之后清理自己 home 里的旧运行时副本；没有随应用带的运行时时不清理', async () => {
-    const runtimeAt = async (folder: string, version: string) => {
-      await fs.mkdir(path.join(folder, 'scripts'), { recursive: true });
-      await fs.writeFile(path.join(folder, 'scripts', 'open-artifacts.mjs'), '');
-      await fs.writeFile(path.join(folder, 'package.json'), JSON.stringify({ version }));
-    };
-    const own = await startFakeDaemon({ version: '0.40.1', host: { harness: 'baocut', ...ARTIFACT_HOST } });
-    const copies = path.join(own.home, 'runtime');
-    await runtimeAt(path.join(dir, 'bundled'), '0.40.1');
-    await runtimeAt(path.join(copies, '0.39.0'), '0.39.0');
-    await runtimeAt(path.join(copies, '0.40.1'), '0.40.1');
-    const without = makeService({ home: own.home });
-    const withRuntime = makeService({ home: own.home, runtimeDir: path.join(dir, 'bundled') });
-    try {
-      await without.call('Artifact', { action: 'list' }, 'conv_1');
-      await without.close();
-      expect((await fs.readdir(copies)).sort()).toEqual(['0.39.0', '0.40.1']);
-      await withRuntime.call('Artifact', { action: 'list' }, 'conv_1');
-      await vi.waitFor(async () => expect(await fs.readdir(copies)).toEqual(['0.40.1']));
-    } finally {
-      await without.close();
-      await withRuntime.close();
-      await own.close();
-    }
   });
 
   it('界面点开：拿到带票据的视图；旧 daemon 不会给视图时退回普通页面地址；作品不在了说找不到', async () => {
@@ -418,13 +363,17 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     await service.call('Artifact', { action: 'list' }, 'conv_1');
     await fake.waitFor('subscribe');
     const owner = (session: string) => ({ harness: 'baocut', session, workspace: path.join(dir, 'work') });
-    await writeRecord(fake.home, 'a1', { template: { slug: 'podcast-digest', source: 'open-artifacts' } });
-    fake.setArtifact({ id: 'a1', title: 'Deck', type: 'slides', owner: owner('conv_1') } as never);
+    const template = { slug: 'podcast-digest', uid: 'podcast-digest@open-artifacts', name: 'Podcast digest', names: { 'zh-CN': '播客精华' } };
+    fake.setArtifact({ id: 'a1', title: 'Deck', type: 'slides', owner: owner('conv_1'), template } as never);
     fake.setArtifact({ id: 'a2', title: 'Other', type: 'docs', owner: owner('conv_gone') } as never);
     fake.emit({ type: 'artifacts/changed', id: 'a2' } as never);
     fake.emit({ type: 'artifacts/changed', id: 'a1' } as never);
     fake.emit({ type: 'artifacts/changed', id: 'a3', removed: true } as never);
     await vi.waitFor(() => expect(recordArtifactCreated).toHaveBeenCalledTimes(1));
-    expect(recordArtifactCreated.mock.calls[0]).toEqual(['conv_1', null, { url: 'open-artifacts://artifact/a1', title: 'Deck', type: 'slides', template: 'podcast-digest' }]);
+    expect(recordArtifactCreated.mock.calls[0]).toEqual([
+      'conv_1',
+      null,
+      { url: 'open-artifacts://artifact/a1', title: 'Deck', type: 'slides', template: { slug: 'podcast-digest', name: 'Podcast digest', names: { 'zh-CN': '播客精华' } } },
+    ]);
   });
 });

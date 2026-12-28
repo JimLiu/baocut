@@ -1,4 +1,5 @@
-import { defineMessages, type ArtifactRelaySource } from '@baocut/protocol';
+import { templateNameIn } from '@openartifactsai/protocol';
+import { defineMessages, getLocale, type ArtifactRelaySource, type ArtifactTemplate } from '@baocut/protocol';
 import { zhHans } from './artifacts-copy.zh-Hans.ts';
 import { zhHant } from './artifacts-copy.zh-Hant.ts';
 import { ja } from './artifacts-copy.ja.ts';
@@ -13,9 +14,6 @@ import { ru } from './artifacts-copy.ru.ts';
 import { pl } from './artifacts-copy.pl.ts';
 import { tr } from './artifacts-copy.tr.ts';
 import { vi } from './artifacts-copy.vi.ts';
-
-/** 播客精华模板的 id（docs/design/artifacts §6）。 */
-const PODCAST_DIGEST_SLUG = 'podcast-digest';
 
 /**
  * Open Artifacts 作品在界面上的文案（docs/design/artifacts §5）：作品标签、产物卡片上的种类，与打不开时的说明。
@@ -43,10 +41,6 @@ const en = {
     task: (p: { title: string }) => `Update from “${p.title}”`,
     page: 'Comment on an artifact',
   },
-  // 按模板做的作品：卡片上写模板的名字。
-  templates: {
-    podcastDigest: 'Podcast digest',
-  },
   types: {
     slides: 'Slides',
     docs: 'Doc',
@@ -63,9 +57,11 @@ const en = {
 export type ArtifactsMessages = typeof en;
 export const ARTIFACTS = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });
 
-/** 卡片上的种类：按 BaoCut 指定的模板做的写模板的名字（播客精华），其余写作品类型。 */
-export function artifactKindLabel(artifact: { type: string; template?: string }): string {
-  return artifact.template === PODCAST_DIGEST_SLUG ? ARTIFACTS.templates.podcastDigest : artifactTypeLabel(artifact.type);
+/** 卡片上的种类：用模板做的写模板的名字（播客精华与文稿），由模板自己带着各种语言的；没用模板、模板没有名字的写作品类型。 */
+export function artifactKindLabel(artifact: { type: string; template?: ArtifactTemplate }): string {
+  // 没有名字时 `templateNameIn` 退回 id：那是给程序看的，不显示。
+  const name = artifact.template && templateNameIn({ ...artifact.template, slug: '' }, getLocale());
+  return name || artifactTypeLabel(artifact.type);
 }
 
 /** 会话里由作品页面引起的一轮的来由。旧条目没记是哪份作品，或那份作品还没有标题时，用笼统的说法。 */
