@@ -60,7 +60,7 @@
 - 作品在功能区的**作品标签**里打开：标签里是一个 iframe，载入 Shell 页面带一次性视图票据的地址（`embedUrl`）。标签按作品 id 区分，地址会随 daemon 的端口变，所以不存。
 - **作品链接**是 `open-artifacts://artifact/<id>`。改名前的 `open-artifact://artifact/<id>` 仍然认：回执、标签与产物卡都按 id 比较（`artifactKey`），同一份作品两种写法算一份。
 - **用户点开**（产物卡、标签恢复）：界面调 `artifacts.open { url, conversationId? }`。Runtime 请 daemon 开一个视图，等它回调 `open`（最多 10 秒）；等不到时退回普通页面地址，页面照样能看，只是没有宿主桥。
-- **智能体打开**（`Artifact` 的 `open`，或新建后 daemon 要打开）：daemon 回调 `open`，Runtime 发 `artifacts.show`，正在看那条会话的界面在作品标签里打开；没有界面在看时回答没打开，daemon 按自己的设置处理。
+- **智能体打开**（`Artifact` 的 `open`，或新建后 daemon 要打开）：daemon 回调 `open`，Runtime 发 `artifacts.show`，正在看那条会话的界面在作品标签里打开；没有界面在看时回答没打开，daemon 按自己的设置处理。没打开的回执原文是把本机地址交给用户；交给智能体之前去掉地址，改成「不算失败，用户从会话的作品卡片打开」（`adaptOpenResult`），否则智能体会把它当成没做完，任务记成失败。
 - **宿主桥**：页面与宿主之间的消息经 Runtime 转发（Open Artifacts 的 view 模式），不靠 iframe 的来源。界面发的（`host_hello`、`goto`）用 `artifacts.shellCommand { view, command }`，页面说的经 `artifacts.shell` 事件回来。消息的标记键是 `openArtifacts`，改名前的 `openArtifact` 也收。界面用 `@openartifactsai/harness-kit/embed` 完成握手、明暗主题，以及：
   - 「打开会话」：切到那条会话。
   - 「新会话」：页面上写的话放进新会话的输入框，由用户自己发。

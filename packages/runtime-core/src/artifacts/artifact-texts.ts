@@ -72,6 +72,19 @@ export function adaptSkill(skill: SkillResult): SkillResult {
   return { ...skill, description, body, etag };
 }
 
+/**
+ * `open` 没有窗口可以显示时的回执。原文让智能体把本机地址交给用户；BaoCut 里用户从会话的作品卡片打开，地址换端口就失效，
+ * 智能体还会把 `opened: false` 当成没做完，把任务记成失败。所以去掉地址，换成 BaoCut 的说法。
+ */
+export function adaptOpenResult<T extends object>(result: T): T {
+  if ((result as { opened?: unknown }).opened !== false) return result;
+  const { view_url: _address, ...rest } = result as T & { view_url?: unknown };
+  return { ...rest, next: NOT_SHOWN } as unknown as T;
+}
+
+const NOT_SHOWN =
+  'No BaoCut window could show the page just now. This is not a failure and nothing is left to do: the artifact is ready, and the person opens it from its card in the conversation, where its page has Share and Export. Tell them so, and do not try to open it another way.';
+
 /** 给智能体看的工具定义：可选的类型里没有 `motion`。 */
 export function offeredTools(definitions: readonly ToolDefinition[]): readonly ToolDefinition[] {
   return definitions.map((def) => mapStrings(def, (text) => text.replace(/\bmotion, (?=page\b)/g, '')));

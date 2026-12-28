@@ -51,6 +51,16 @@ describe('ArtifactTools.dispatch', () => {
     expect(call).toHaveBeenLastCalledWith('Artifact', { action: 'delete', url: 'open-artifacts://artifact/a1' }, 'conv_1');
   });
 
+  it('没有窗口显示作品时，open 的回执不给本机地址，说明这不是失败；打开了的照原样', async () => {
+    const view_url = 'http://127.0.0.1:4802/a/art_1?panel=share';
+    const closed = setup({ opened: false, view_url, next: 'Give the person this link to open it in a browser.' } as never);
+    const result = await closed.tools.dispatch('Artifact', { action: 'open', url: 'open-artifacts://artifact/art_1' }, agent);
+    expect(result).toMatchObject({ opened: false, next: expect.stringContaining('This is not a failure') });
+    expect(JSON.stringify(result)).not.toContain('127.0.0.1');
+    const shown = setup({ opened: true, view_url } as never);
+    expect(await shown.tools.dispatch('Artifact', { action: 'open', url: 'open-artifacts://artifact/art_1' }, agent)).toEqual({ opened: true, view_url });
+  });
+
   it('daemon 答错误时抛 ToolError，带上 fix 与 next；只给会话里的智能体，不认识的工具拒绝', async () => {
     const { tools } = setup({ error: { code: 'not_found', message: 'No such artifact', fix: 'List artifacts first' }, next: 'Artifact list' } as never);
     await expect(tools.dispatch('Artifact', { action: 'list' }, agent)).rejects.toMatchObject({ code: 'not_found', message: 'No such artifact' });

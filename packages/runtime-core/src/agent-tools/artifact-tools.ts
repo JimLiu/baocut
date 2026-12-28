@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { ToolCallResult, ToolDefinition } from '@openartifactsai/protocol';
 import type { Id, RiskLevel } from '@baocut/protocol';
 import { RcArtifacts } from '@baocut/protocol/messages/runtime-core';
-import { BUNDLED_TOOLS } from '../artifacts/artifact-texts.ts';
+import { BUNDLED_TOOLS, adaptOpenResult } from '../artifacts/artifact-texts.ts';
 import { ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
 import { approvalField, confirmSummary, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 
@@ -100,6 +100,6 @@ export class ArtifactTools implements ToolSet {
       const { code, message, fix } = result.error;
       throw new ToolError(code, message, { ...(fix ? { fix } : {}), ...(result.next ? { next: result.next } : {}), ...(result.messages?.length ? { messages: result.messages } : {}) });
     }
-    return { ...result, ...approvalField(note) };
+    return { ...(name === 'Artifact' && params.action === 'open' ? adaptOpenResult(result) : result), ...approvalField(note) };
   }
 }
