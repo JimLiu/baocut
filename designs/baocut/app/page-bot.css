@@ -253,6 +253,9 @@
 .bot-row__main > .bot-status { margin-top: 0; }
 .bot-row__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .bot-row__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-title { display: flex; min-width: 0; }
+.bot-title__head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-title__tail { flex-shrink: 0; white-space: pre; }
 .bot-row__title.is-struck { text-decoration: line-through; color: var(--gray-600); }
 .bot-row__sub { font-size: 11px; line-height: 16px; color: var(--gray-600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-row__end { display: flex; align-items: center; flex: none; padding: 2px 4px 0 0; }

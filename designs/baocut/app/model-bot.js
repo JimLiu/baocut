@@ -324,6 +324,11 @@
     return TASK_TABS.find(k => (k === 'resolved' ? sections.done.length > 0 || sections.moreDone > 0 : counts[k] > 0)) || 'active';
   }
 
+  /** 批里一件任务的标题拆成前半与语言名：同一批的前半都一样，地方窄时只截前半（BOT-VE-09）。 */
+  function splitBatchTitle(item) {
+    const at = item.batch ? item.title.lastIndexOf(' · ') : -1;
+    return at > 0 ? {head: item.title.slice(0, at), tail: item.title.slice(at)} : {head: item.title, tail: ''};
+  }
   /** 任务行「⋯」里的快捷操作（需求 §11.5）。 */
   function quickActions(item) {
     if (item.recurring) return [item.paused ? 'resume' : 'pause'];
@@ -419,7 +424,7 @@
   const root = typeof window !== 'undefined' ? window : globalThis;
   root.BC_BOT = {composerRefs, STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, batchOf, batchReady, channelSummaries,
     CHANNEL_ICONS, CHANNEL_ICON_LABEL, CHANNEL_COLORS, CHANNEL_COLOR_LABEL, DEFAULT_CHANNEL_ICON,
-    defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
+    defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, splitBatchTitle, quickActions, applyAction, newTask, openChips,
     OUTPUT_KIND, taskFromTemplate, taskFromSession, importedTask, canImportSession, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,
     MEMORY_LIMIT, memoryUsage, SIDE_MIN, CENTER_MIN, sideDefault, sideWidth, sideTabBook, sideTabFromRoute, sideTabRoute, reconcileSideTabs, closeSideTab,
     FIXED_SIDE_TABS, openFixedTab, afterFixedClose,

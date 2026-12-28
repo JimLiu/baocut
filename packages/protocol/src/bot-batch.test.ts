@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchLanguage, batchReady, batchSource, batchTitle, batchWaitsFor } from './bot-batch.ts';
+import { batchLanguage, batchReady, batchSource, batchTitle, batchWaitsFor, splitBatchTitle } from './bot-batch.ts';
 import { BOT_LIMITS, type WorkItem } from './bot.ts';
 
 type Item = Pick<WorkItem, 'id' | 'batch' | 'status' | 'active' | 'outputs' | 'resolution'>;
@@ -48,5 +48,13 @@ describe('one video in several languages (BOT-VE-09)', () => {
     expect([...title]).toHaveLength(BOT_LIMITS.title);
     expect(title.endsWith(` · ${batchLanguage('ja')}`)).toBe(true);
     expect(batchLanguage('not a tag')).toBe('not a tag');
+  });
+
+  it('splits the language off a batch title, and leaves other titles whole', () => {
+    const { batch } = task(0, 'working');
+    const title = batchTitle('Launch · talk', 'ja');
+    expect(splitBatchTitle({ title, batch })).toEqual({ head: 'Launch · talk', tail: ` · ${batchLanguage('ja')}` });
+    expect(splitBatchTitle({ title: 'Renamed', batch })).toEqual({ head: 'Renamed', tail: '' });
+    expect(splitBatchTitle({ title: 'Cut · part 2' })).toEqual({ head: 'Cut · part 2', tail: '' });
   });
 });

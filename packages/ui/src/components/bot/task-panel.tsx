@@ -51,6 +51,7 @@ import { BOTS_COPY as B } from './bots-copy.ts';
 import { pauseSchedule } from './task-parts.tsx';
 import { useTaskSpend } from './task-spend.ts';
 import { StatusIcon } from './status-badge.tsx';
+import { TaskTitle } from './task-title.tsx';
 import { workItemStatus } from './work-item-status.ts';
 
 /** 右栏面板的外框与头部；Make 面板（make-panel.tsx）共用。 */
@@ -168,7 +169,9 @@ function TaskRow({ item, today, timeZone, selected, onOpen }: { item: WorkItem; 
       <button type="button" className={rowMain} aria-current={selected || undefined} onClick={onOpen} aria-label={C.card.label(item.title, status.label, sub)}>
         <StatusIcon statusKey={status.key} chip />
         <span className={rowText}>
-          <span className={rowTitle({ isStruck: status.strike })}>{item.title}</span>
+          <span className={rowTitle({ isStruck: status.strike })}>
+            <TaskTitle item={item} />
+          </span>
           {late ? <span className={overdue}>{`${C.panel.overdue} · ${C.panel.due(formatDay(item.dueOn!))}`}</span> : sub ? <span className={rowSub}>{sub}</span> : null}
           {spent ? <span className={rowSub}>{spent}</span> : null}
         </span>

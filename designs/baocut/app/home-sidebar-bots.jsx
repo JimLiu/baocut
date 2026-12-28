@@ -68,7 +68,7 @@
       <R.SideNavItem key={item.id} id={`${row.key}/${item.id}`} textValue={item.title} href={href} data-session-row="">
         <R.SideNavItemContent>
           <R.SideNavItemLink href={href} aria-label={`${item.title} · ${label}`}>
-            <R.Text><span className="hs-sess" title={`${item.title} · ${label}`}><span className="hs-sess__t">{item.title}</span>
+            <R.Text><span className="hs-sess" title={`${item.title} · ${label}`}><span className="hs-sess__t"><window.BotTaskTitle item={item} /></span>
               <span className={cx('hs-sess__status', kind === 'working' && 'hs-sess__status--running')} aria-hidden="true">{MARKS[kind](R)}</span></span></R.Text>
           </R.SideNavItemLink>
         </R.SideNavItemContent>

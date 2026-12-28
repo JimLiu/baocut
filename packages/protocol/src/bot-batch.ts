@@ -23,6 +23,12 @@ export function batchTitle(title: string, language: string): string {
   return `${[...title].slice(0, BOT_LIMITS.title - [...tail].length).join('').trimEnd()}${tail}`;
 }
 
+/** 批里一件任务的标题拆成前半与语言名：同一批的前半都一样，地方窄时只截前半。不是批里的、用户改过名的不拆。 */
+export function splitBatchTitle(item: Pick<WorkItem, 'title' | 'batch'>): { head: string; tail: string } {
+  const at = item.batch ? item.title.lastIndexOf(' · ') : -1;
+  return at > 0 ? { head: item.title.slice(0, at), tail: item.title.slice(at) } : { head: item.title, tail: '' };
+}
+
 /** 与这件任务同一批的其他任务，按批里的次序排。 */
 export function batchMates<T extends BatchItem>(item: BatchItem, items: Iterable<T>): T[] {
   if (!item.batch) return [];

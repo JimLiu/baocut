@@ -5,6 +5,12 @@
   const {useState} = React;
   const B = window.BC_BOT;
 
+  /** 一行里的任务标题：同一批的几件只有结尾的语言名不同，地方不够时截前半，语言名一直看得到。 */
+  function BotTaskTitle({item}) {
+    const {head, tail} = B.splitBatchTitle(item);
+    return tail ? <span className="bot-title"><span className="bot-title__head">{head}</span><span className="bot-title__tail">{tail}</span></span> : head;
+  }
+
   /** 任务面板里的一行：状态图标、标题（解决了划掉）、下一步或截止日；行尾「⋯」是快捷操作（需求 §11.5）。 */
   function BotTaskRow({item, selected, onOpen}) {
     const R = window.RSP;
@@ -20,7 +26,7 @@
         aria-label={sub ? `${item.title}，${status.label}，${sub}` : `${item.title}，${status.label}`}>
         <window.BotStatusIcon statusKey={status.key} chip />
         <span className="bot-row__text">
-          <span className={cx('bot-row__title', status.strike && 'is-struck')}>{item.title}</span>
+          <span className={cx('bot-row__title', status.strike && 'is-struck')}><BotTaskTitle item={item} /></span>
           {sub ? <span className="bot-row__sub">{sub}</span> : null}
         </span>
       </button>
@@ -265,5 +271,5 @@
     </section>;
   }
 
-  Object.assign(window, {BotTaskPanel, BotTaskRow, BotTaskDetail, BotInterrupted});
+  Object.assign(window, {BotTaskPanel, BotTaskRow, BotTaskTitle, BotTaskDetail, BotInterrupted});
 })();

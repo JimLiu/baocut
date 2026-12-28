@@ -16,6 +16,7 @@ import { BOTS_COPY as B } from './bots-copy.ts';
 import { BotGlyph } from './channel-glyph.tsx';
 import { StatusIcon } from './status-badge.tsx';
 import { InterruptedBar } from './task-panel.tsx';
+import { TaskTitle } from './task-title.tsx';
 import { statusLabel, workItemStatus } from './work-item-status.ts';
 
 const page = style({ flexGrow: 1, minWidth: 0, minHeight: 0, overflowY: 'auto' });
@@ -79,7 +80,9 @@ function OverviewRow({ item, channel, kind, isFirst, now }: { item: WorkItem; ch
       <button type="button" className={main} onClick={() => go(route)} aria-label={C.card.label(item.title, status.label, [channel.name, next].filter(Boolean).join(' · '))}>
         <StatusIcon statusKey={status.key} chip />
         <span className={texts}>
-          <span className={title}>{item.title}</span>
+          <span className={title}>
+            <TaskTitle item={item} />
+          </span>
           <span className={sub}>
             <span className={bot}>
               <BotGlyph {...channelLook(channel)} />

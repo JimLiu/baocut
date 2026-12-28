@@ -26,6 +26,7 @@ import { useWorkItemChannels, useWorkItems } from '../../state/work-items-store.
 import { BotMenu, rowRoute } from './bot-menu.tsx';
 import { BOTS_COPY as B } from './bots-copy.ts';
 import { BotGlyph, ChannelGlyph } from './channel-glyph.tsx';
+import { TaskTitle } from './task-title.tsx';
 
 /** SideNav 把文字放在 auto 宽的网格列里：允许它收窄，名字才会省略而不是溢出到行尾按钮下面。 */
 const fit = style({ minWidth: 0 });
@@ -55,7 +56,9 @@ function TaskNavItem({ id, item }: { id: string; item: WorkItem }) {
         <SideNavItemLink aria-label={label}>
           <Text styles={fit}>
             <span className={line} title={label}>
-              <span className={lineName}>{item.title}</span>
+              <span className={lineName}>
+                <TaskTitle item={item} />
+              </span>
               <Mark mark={mark} />
             </span>
           </Text>

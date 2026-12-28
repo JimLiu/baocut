@@ -24,7 +24,7 @@
         aria-label={[item.title, status.label, channel.name, next].filter(Boolean).join('，')}>
         <window.BotStatusIcon statusKey={status.key} chip />
         <span className="bot-overview__text">
-          <span className="bot-overview__title">{item.title}</span>
+          <span className="bot-overview__title"><window.BotTaskTitle item={item} /></span>
           <span className="bot-overview__sub">
             <span className="bot-overview__bot"><window.BotGlyph icon={icon} color={color} />{channel.name}</span>
             {next ? <span className="bot-overview__next">{next}</span> : null}

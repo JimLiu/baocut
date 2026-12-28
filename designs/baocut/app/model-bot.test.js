@@ -146,6 +146,13 @@ test('周期任务：交给智能体，到点自己开工；产物的种类都�
   Object.keys(B.OUTPUT_KIND).forEach(k => assert.ok(B.OUTPUT_KIND[k].icon && B.OUTPUT_KIND[k].label, k));
 });
 
+test('同一批任务的标题：语言名单独拆出来，别的标题不拆', () => {
+  const batch = {id: 'b', index: 0, language: '日语', title: '发布会'};
+  assert.deepEqual(B.splitBatchTitle({title: '发布会 · 上半场 · 日语', batch}), {head: '发布会 · 上半场', tail: ' · 日语'});
+  assert.deepEqual(B.splitBatchTitle({title: '改了名', batch}), {head: '改了名', tail: ''});
+  assert.deepEqual(B.splitBatchTitle({title: '剪辑 · 第二版'}), {head: '剪辑 · 第二版', tail: ''});
+});
+
 test('收进 bot 的会话是一件待你审阅的任务，做完之前不再收第二次', () => {
   const session = {id: 's1', title: '发布会剪辑', messages: [{role: 'user', text: '剪成一分钟'}, {role: 'assistant', text: '好了'}]};
   const task = B.taskFromSession({id: 'x', channelId: 'c', session, marker: {kind: 'fork'}}, NOW);
