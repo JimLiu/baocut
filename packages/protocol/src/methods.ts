@@ -1,6 +1,6 @@
 import type { BotRpcMethods } from './bot-methods.ts';
 import type { BrowserRpcMethods } from './browser.ts';
-import type { UserMessageVia, WorkItemTemplate } from './bot.ts';
+import type { BotAgents, UserMessageVia, WorkItemTemplate } from './bot.ts';
 import type { AccessMode, AgentMode, PendingApproval, PendingApprovalDecision } from './access.ts';
 import type { MessageRef } from './message-ref.ts';
 import type { Schedule, ScheduleCadence, ScheduleFireOutcome, ScheduleTarget } from './schedule.ts';
@@ -575,6 +575,8 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
       suggestionChipId?: Id;
       /** 回复的线程卡（`work-item-ref` 条目）。 */
       replyToItemId?: Id;
+      /** 用户在「添加 bot」页给想要的新 bot 选的 Agent、模型与强度：记在这条消息引出的提议卡上（docs/design/bots §11.4）。 */
+      newBotAgents?: BotAgents;
     };
     result: { taskId: Id };
   };

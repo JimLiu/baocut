@@ -79,12 +79,28 @@ const agentChoice = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('default') }).strict(),
   z.object({ kind: z.literal('custom'), driverId, model, effort }).strict(),
 ]);
-const botAgents = z.object({ coordinator: agentChoice, threads: agentChoice }).strict();
+export const botAgents = z.object({ coordinator: agentChoice, threads: agentChoice }).strict();
 
 /** 旧的三项等于两份都设成这一个自定义值；和 `agents` 一起给时说不清要哪个，拒绝。 */
 const notBothAgentForms = (v: { agents?: unknown; driverId?: unknown; model?: unknown; effort?: unknown }): boolean =>
   v.agents === undefined || (v.driverId === undefined && v.model === undefined && v.effort === undefined);
 const BOTH_AGENT_FORMS = 'agents cannot be combined with driverId, model or effort';
+
+/** `BotSetup` 里除名称以外的字段；名称在新建时必填、在「先改再建」里可省。 */
+const setupFields = {
+  purpose: z.string().max(BOT_LIMITS.channelPurpose).optional(),
+  icon: channelIcon.nullable().optional(),
+  color: channelColor.nullable().optional(),
+  agents: botAgents.optional(),
+  outputLanguage: lang.nullable().optional(),
+  defaultAccessMode: agentMode.nullable().optional(),
+  maxAccessMode: agentMode.nullable().optional(),
+  concurrentThreads: z.number().int().min(1).max(BOT_LIMITS.maxConcurrentThreads).optional(),
+  dailyBudget: money.nullable().optional(),
+  monthlyBudget: money.nullable().optional(),
+};
+const botName = z.string().trim().min(1).max(BOT_LIMITS.channelName);
+const botSetup = z.object({ name: botName.optional(), ...setupFields }).strict();
 
 const overrides = z
   .object({
@@ -100,7 +116,7 @@ const overrides = z
 
 const channelPatch = z
   .object({
-    name: z.string().trim().min(1).max(BOT_LIMITS.channelName).optional(),
+    name: botName.optional(),
     purpose: z.string().max(BOT_LIMITS.channelPurpose).optional(),
     icon: channelIcon.nullable().optional(),
     color: channelColor.nullable().optional(),
@@ -144,17 +160,12 @@ export const BOT_PARAM_SCHEMAS = {
   'channels.ensureMain': empty,
   'channels.create': z
     .object({
-      name: z.string().trim().min(1).max(BOT_LIMITS.channelName),
-      purpose: z.string().max(BOT_LIMITS.channelPurpose).optional(),
+      ...setupFields,
+      name: botName,
       templateId: z.string().max(200).nullable().optional(),
-      agents: botAgents.optional(),
       driverId: driverId.optional(),
       model: z.string().max(200).nullable().optional(),
       effort: z.string().max(100).nullable().optional(),
-      defaultAccessMode: agentMode.nullable().optional(),
-      outputLanguage: lang.nullable().optional(),
-      icon: channelIcon.nullable().optional(),
-      color: channelColor.nullable().optional(),
       groupId: id.nullable().optional(),
       commandId: id.optional(),
     })
@@ -230,10 +241,7 @@ export const BOT_PARAM_SCHEMAS = {
       conversationId: id,
       itemId: id,
       accept: z.boolean(),
-      edits: z
-        .object({ name: z.string().trim().min(1).max(BOT_LIMITS.channelName).optional(), purpose: z.string().max(BOT_LIMITS.channelPurpose).optional() })
-        .strict()
-        .optional(),
+      edits: botSetup.optional(),
     })
     .strict(),
   'bot.make.run': z.object({ channelId: id }).strict(),

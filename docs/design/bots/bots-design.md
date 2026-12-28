@@ -619,7 +619,7 @@ Rail 上归在 Home。旧地址 `#/bot/…` 自动转到新地址，通知与历
 | 方法 | 变化 |
 | --- | --- |
 | `channels.list` 与 `channels` 主题 | 结果加 `definitions: BotDefinitionSummary[]`：全部内置 bot，每个带 `enabled` 与 `channelId`（没建过是 `null`，归档的也给），文字已按界面语言取好 |
-| `channels.create` | 加 `agents?`、`projectId?`、`fromDefinition?`；旧的 `driverId / model / effort` 仍接受，等于两份都设成这一个自定义值，与 `agents` 同时给时拒绝 |
+| `channels.create` | 加 `agents?`、`projectId?`、`fromDefinition?`，以及访问模式上限、同时任务数与预算，对话框里选的一次就能建好；旧的 `driverId / model / effort` 仍接受，等于两份都设成这一个自定义值，与 `agents` 同时给时拒绝 |
 | `channels.update` | 加 `agents?`（可只给一份）、`projectId?`；旧三项同上。协调者正忙时改 Agent 或模型不再返回 `busy`：先存进 `agents`，等它答完、投递下一句之前再换（§4.2） |
 | `channels.startDefinition { definitionId, overrides?, outputLanguage?, commandId }` | 新增。把内置 bot 建成 `Channel` 并启用；已建过则返回已有的，不改它的设置。`overrides` 是「先改再启用」改过的名称、说明、图标、颜色、`agents`、`projectId` 与设置，与内置不同的字段记进 `customized`。`outputLanguage` 没给就是跟随界面语言（§6.3） |
 | `channels.setDefinitionEnabled { definitionId, enabled }` | 新增。启用，或去掉一个还没用过的；默认 bot 拒绝关掉。已有 `Channel` 时关掉返回 `BOT_IN_USE`，客户端走 `channels.delete` |
@@ -731,7 +731,7 @@ type ProposalBody =
 
 1. **原型**：Home 侧栏「Bots」段、开场页、bot 页面、「添加 bot」页、用对话新建、新建与设置对话框。**已确认**（2026-12-27）。
 2. **两份智能体设置**：类型、存储迁移、解析规则、任务覆盖按组解析、任务会话换 Agent 的接力（§3、§4）。**服务端已实现**，界面在第 7 步。
-3. **说明成为指令**：注入、上限、用到说明的各处（§5）；提议卡显示全文、带图标与颜色、旧卡作废、`edits` 扩展（§13）。
+3. **说明成为指令**：注入、上限、用到说明的各处（§5）；提议卡显示全文、带图标与颜色、旧卡作废、`edits` 扩展（§13）。**服务端已实现**，草稿卡的完整界面在第 7 步，提议内置 bot 在第 6 步。
 4. **素材到任务**：`localPaths`、`CitedFile`、附件清理、图片输入（§8）。
 5. **作品项目与产物**：落点解析、导出目录、自动登记、删除保护、Space 去重（§7.3、§9）。
 6. **内置 bot**：`bots/` 格式与加载、默认 bot 与六个场景的定义和译文、主频道转成默认 bot、启用与删除、`startDefinition`、准备情况检查（§6、§10.3）；提议内置 bot 与起草规则（§11.4）；录屏的在场规则，连同屏幕录制设计 §13（§10.4）。

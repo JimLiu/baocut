@@ -3,6 +3,7 @@ import type {
   AwaySummary,
   BotAgentChoice,
   BotAgents,
+  BotSetup,
   BotSettings,
   BotStatus,
   Channel,
@@ -76,20 +77,13 @@ export interface BotRpcMethods {
   /** 主频道不存在时建出来（BOT-CH-01）；第一次建出时起协调者的种子回合。 */
   'channels.ensureMain': { params: Record<string, never>; result: { channel: Channel } };
   'channels.create': {
-    params: {
+    params: BotSetup & {
       name: string;
-      purpose?: string;
       templateId?: string | null;
-      /** 没给的都是 `{ kind: 'default' }`。 */
-      agents?: BotAgents;
       /** 旧写法：等于两份都设成这一个自定义值；不能和 `agents` 一起给。 */
       driverId?: DriverId;
       model?: string | null;
       effort?: string | null;
-      defaultAccessMode?: AgentMode | null;
-      outputLanguage?: string | null;
-      icon?: ChannelIcon | null;
-      color?: ChannelColor | null;
       /** 直接建在这个分组里；分组不存在时 `not-found`。 */
       groupId?: Id | null;
       commandId?: Id;
@@ -154,8 +148,12 @@ export interface BotRpcMethods {
     result: { files: string[]; keptShared: string[]; deleted: boolean };
   };
 
+  /**
+   * 点提议卡的按钮。接受新 bot 的草稿就是建 bot：`edits` 是「先改再建」改过的，没给的用卡上的；智能体依次取
+   * `edits.agents`、卡上的 `agents`、跟随默认。卡已经处理过或作废时 `conflict`。
+   */
   'bot.proposals.respond': {
-    params: { conversationId: Id; itemId: Id; accept: boolean; edits?: { name?: string; purpose?: string } };
+    params: { conversationId: Id; itemId: Id; accept: boolean; edits?: BotSetup };
     result: { resultId: Id | null };
   };
   'bot.make.run': { params: { channelId: Id }; result: { runId: Id; shown: number } };

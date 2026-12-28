@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { defaultSettingsSnapshot, newId, type AgentMode, type DriverModel, type SettingKey, type SettingValues, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate } from '@baocut/protocol';
+import { defaultSettingsSnapshot, newId, type AgentMode, type DriverModel, type SettingKey, type SettingValues, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate, type BotAgents } from '@baocut/protocol';
 import { DriverRegistry, Harness, silentLogger, type RunEvent, type TaskBudgetPort } from '@baocut/harness';
 import { ScriptedDriver, testToolAccess, type ScriptedTurn } from '@baocut/harness/testing';
 import { ChannelFiles, ChannelStore, ConversationStore, ProjectStore, WorkItemStore, resolveRuntimeHome } from '@baocut/runtime-storage';
@@ -310,12 +310,12 @@ export class BotKit {
   async send(
     conversationId: Id,
     text: string,
-    extra: { via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode } = {},
+    extra: { via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode; newBotAgents?: BotAgents } = {},
   ): Promise<{ taskId: Id }> {
     const handler = wrapBotSend(
       () => this.bot,
       this.harness,
-      (async (p: { conversationId: Id; text: string; commandId: Id; via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode }) =>
+      (async (p: { conversationId: Id; text: string; commandId: Id; via?: 'typed' | 'suggestion' | 'reaction'; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: AgentMode; newBotAgents?: BotAgents }) =>
         this.harness.send({
           conversationId: p.conversationId,
           text: p.text,
@@ -324,6 +324,7 @@ export class BotKit {
           ...(p.via ? { via: p.via } : {}),
           ...(p.suggestionChipId ? { suggestionChipId: p.suggestionChipId } : {}),
           ...(p.replyToItemId ? { replyToItemId: p.replyToItemId } : {}),
+          ...(p.newBotAgents ? { newBotAgents: p.newBotAgents } : {}),
         })) as never,
     );
     const result = await handler({ conversationId, text, commandId: newId('cmd'), ...extra } as never, { kind: 'desktop', connectionId: 'ui', name: 'desktop' });

@@ -30,6 +30,7 @@ import {
   type AgentsSnapshot,
   type AgentsView,
   type BotAgentEnv,
+  type BotAgents,
   type ApprovalAction,
   type ApprovalDetails,
   type ApprovalGrantChoice,
@@ -1799,6 +1800,8 @@ export class Harness {
     via?: UserMessageVia;
     suggestionChipId?: Id;
     replyToItemId?: Id;
+    /** Bot：用户给想要的新 bot 选的两份，只记在消息上。 */
+    newBotAgents?: BotAgents;
     /** Bot：只交给智能体、放在用户消息前面的段落（`<baocut-reply-target>`、种子事实等）。 */
     prelude?: string;
   }): Promise<{ taskId: Id; messageId: Id }> {
@@ -1868,6 +1871,7 @@ export class Harness {
       ...(params.via && params.via !== 'typed' ? { via: params.via } : {}),
       ...(params.suggestionChipId ? { suggestionChipId: params.suggestionChipId } : {}),
       ...(params.replyToItemId ? { replyToItemId: params.replyToItemId } : {}),
+      ...(params.newBotAgents ? { newBotAgents: params.newBotAgents } : {}),
       ...(params.context ? { context: params.context } : {}),
       ...(references.length > 0 ? { references } : {}),
       ...(attached.length ? { attachments: attached.map((a) => a.ref) } : {}),

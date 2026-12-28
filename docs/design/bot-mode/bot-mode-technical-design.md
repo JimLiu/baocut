@@ -427,11 +427,11 @@ interface WorkItemTransition {
 
 `AgentToolAccess.sessionInstructions(conversationId)`（`harness/src/driver.ts:173`）已经能按会话给开发者指令。`BotService` 实现一个 `RoleInstructions`，按 `role` 返回：
 
-- **协调者**：角色说明（分辨消息、开线程、转述、何时只回表情、写任务的规则、不亲自做长活）、频道名与用途（包在 `<baocut-channel-purpose>` 里，转义）、可用的 Bot 工具清单的一句话用法。频道记忆不放进指令（会变），放进每回合的状态块（§13.2）。
+- **协调者**：角色说明（分辨消息、开线程、转述、何时只回表情、写任务的规则、不亲自做长活、起草新 bot）、bot 名与说明（包在 `<baocut-bot-instructions>` 里，转义；是用户写给这个 bot 的长期指令，照它做，见 [Bots 设计 §5.2](../bots/bots-design.md#52-注入方式)）、可用的 Bot 工具清单的一句话用法。频道记忆不放进指令（会变），放进每回合的状态块（§13.2）。
 - **线程**：角色说明（只做这一条任务、开场白、进度写清单不发消息、何时写报告、报告三部分、不开新活）、任务标题与描述。
 - **chat**：不变。
 
-指令变化（改了频道用途、换了 Driver）调用 `AgentManager.instructionsChanged()`，下一次 `ensure` 时生效。
+指令变化（改了 bot 的名称或说明、换了 Driver）调用 `AgentManager.instructionsChanged()`，下一次 `ensure` 时生效。
 
 ### 6.3 接力（BOT-CV-07）
 
@@ -865,7 +865,8 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 | `<baocut-thread-report>` | 协调者 | 一份报告（可以一回合多个） |
 | `<baocut-channel-state>` | 协调者 | 每回合前置：未解决任务的紧凑列表（id、标题、状态、问题）、本频道记忆的版本号与「规则」一节 |
 | `<baocut-channel-handoff>` | 协调者 | 接力种子（§6.3） |
-| `<baocut-channel-purpose>` | 协调者、线程 | 频道用途（指令里） |
+| `<baocut-bot-instructions>` | 协调者、线程 | bot 的说明（只在会话指令里）。唯一当指令看的块，见 [Bots 设计 §5.2](../bots/bots-design.md#52-注入方式) |
+| `<baocut-new-bot-agents>` | 协调者 | 用户在「添加 bot」页已经给新 bot 选好了 Agent 与模型；只说选过，不说选的是什么 |
 | `<baocut-user-message>` | 协调者、线程 | 每条用户消息前一行 `<baocut-user-message id="msg_…"/>`（不是亲手打的带 `via`）：`sourceMessageId`、`citedMessageIds`、`confirmedBy` 等参数引用的 id 只从这里来 |
 | `<baocut-reply-target>` | 协调者 | 用户这条消息回复的是哪张线程卡 |
 | `<baocut-ambiguous-answer>` | 协调者 | 消歧候选 |

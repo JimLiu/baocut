@@ -27,13 +27,12 @@ import {
   type BotAgentIssue,
   type BotAgentParts,
   type BotAgents,
+  type BotSetup,
   type BotNotificationReason,
   type BotSettings,
   type BotStatus,
   type Channel,
-  type ChannelColor,
   type ChannelGroup,
-  type ChannelIcon,
   type ChannelPatch,
   type ChannelSummary,
   type ChannelsEvent,
@@ -76,6 +75,7 @@ import { BOT_INTERNAL, TopicLog, type Delivery, type Harness, type Logger, type 
 import type { ChannelFiles, ChannelStore, WorkItemStore } from '@baocut/runtime-storage';
 import {
   ambiguousAnswerBlock,
+  newBotAgentsBlock,
   channelStateBlock,
   handoffBlock,
   localDay,
@@ -145,6 +145,18 @@ export interface MakeCandidate {
   evidence: number[];
 }
 
+/** 建频道时能给的：`BotSetup`，加上旧写法与分组。 */
+interface NewChannel extends Omit<BotSetup, 'agents'> {
+  /** 两份智能体；只给一份时另一份跟随默认。 */
+  agents?: Partial<BotAgents>;
+  /** 旧写法：三项一起设给两份，没给的用那个 Agent 自己的默认。与 `agents` 只能给一种。 */
+  driverId?: DriverId;
+  model?: string | null;
+  effort?: string | null;
+  templateId?: string | null;
+  groupId?: Id | null;
+}
+
 export interface MakeInput {
   /** 频道对话的 id：这次调用的用量记在它名下，算进频道的花费与预算。 */
   conversationId: Id;
@@ -209,6 +221,8 @@ const systemClock: BotClock = {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** 起草新 bot 时往回找用户选过的智能体，最多看这么多条用户消息：够「先问一句再起草」，不会翻出很久以前那次。 */
+const DRAFT_LOOKBACK_MESSAGES = 5;
 const ONE_SHOT_GRACE_MS = 5 * MINUTE;
 /** `stop` 最多等后台处理这么久。 */
 const STOP_DRAIN_MS = 5000;
@@ -747,50 +761,21 @@ export class BotService {
     });
   }
 
-  async createChannel(params: {
-    name: string;
-    purpose?: string;
-    templateId?: string | null;
-    /** 两份智能体；只给一份时另一份跟随默认。 */
-    agents?: Partial<BotAgents>;
-    /** 旧写法：三项一起设给两份，没给的用那个 Agent 自己的默认。与 `agents` 只能给一种。 */
-    driverId?: DriverId;
-    model?: string | null;
-    effort?: string | null;
-    defaultAccessMode?: AgentMode | null;
-    outputLanguage?: string | null;
-    icon?: ChannelIcon | null;
-    color?: ChannelColor | null;
-    groupId?: Id | null;
-  }): Promise<Channel> {
+  /** 建一个 bot。不写第一条消息、不调用模型：对话空着，由界面显示开场页（docs/design/bots §5.4）。 */
+  async createChannel(params: NewChannel & { name: string }): Promise<Channel> {
     if (params.groupId) this.#group(params.groupId);
-    const channel = await this.#createChannel({ id: newId('chan'), kind: 'topic', ...params, purpose: params.purpose ?? '' });
-    this.#writeChannelIntro(channel);
-    void this.#track(this.runMake(channel.id, 'channel-created').catch(() => {}));
-    return channel;
+    return this.#createChannel({ id: newId('chan'), kind: 'topic', ...params, purpose: params.purpose ?? '' });
   }
 
-  async #createChannel(params: {
-    id: Id;
-    kind: Channel['kind'];
-    name: string;
-    purpose: string;
-    templateId?: string | null;
-    agents?: Partial<BotAgents>;
-    driverId?: DriverId;
-    model?: string | null;
-    effort?: string | null;
-    defaultAccessMode?: AgentMode | null;
-    outputLanguage?: string | null;
-    icon?: ChannelIcon | null;
-    color?: ChannelColor | null;
-    groupId?: Id | null;
-  }): Promise<Channel> {
+  async #createChannel(params: NewChannel & { id: Id; kind: Channel['kind']; name: string; purpose: string }): Promise<Channel> {
     const agents = await this.#nextAgents(null, params.agents, params);
     // 主频道固定用 Layers、不着色、不进分组。
     const main = params.kind === 'main';
     const { filesDir } = await this.#files.ensure(params.id);
-    const accessMode = params.defaultAccessMode ?? this.#defaults().accessMode;
+    // 没设默认模式时跟随偏好设置；高于上限的压到上限。
+    const maxAccessMode = params.maxAccessMode ?? null;
+    const wantedMode = params.defaultAccessMode ?? this.#defaults().accessMode;
+    const accessMode = wantedMode ? (minMode(wantedMode, maxAccessMode) ?? wantedMode) : null;
     const conversation = await this.#harness.createConversation(
       {
         title: params.name,
@@ -819,12 +804,16 @@ export class BotService {
       projectId: null,
       definition: null,
       defaultAccessMode: params.defaultAccessMode ?? null,
-      maxAccessMode: null,
+      maxAccessMode,
       templateId: params.templateId ?? null,
       pinned: params.kind === 'main',
       archived: false,
       archivedAt: null,
-      limits: { concurrentThreads: BOT_LIMITS.concurrentThreads, dailyBudget: null, monthlyBudget: null },
+      limits: {
+        concurrentThreads: params.concurrentThreads ?? BOT_LIMITS.concurrentThreads,
+        dailyBudget: params.dailyBudget ?? null,
+        monthlyBudget: params.monthlyBudget ?? null,
+      },
       outputLanguage: params.outputLanguage ?? null,
       private: false,
       muted: false,
@@ -890,23 +879,6 @@ export class BotService {
     const current = this.#channels.get(channel.id) ?? channel;
     await this.#putChannel({ ...current, seedPending: facts });
     await this.#writeWelcome(current, true);
-  }
-
-  /** 新频道（不是主频道）的第一条消息（需求 §2.3）：复述这个频道是做什么的，再给不超过三条照着用途写的开头提示。 */
-  #writeChannelIntro(channel: Channel): void {
-    const id = `welcome_${channel.id}`;
-    if (this.#findItem(channel.conversationId, id)) return;
-    const purpose = channel.purpose.trim();
-    // 介绍句自己带句号：用途结尾的句末标点（含全角的）先去掉，免得出现两个句号。
-    const stated = purpose.replace(/[\s.!?\u2026\u3002\uFF0E\uFF61\uFF01\uFF1F]+$/u, '');
-    const text = stated ? RcBot.channelIntro({ name: channel.name, purpose: stated }).text : RcBot.channelIntroNoPurpose({ name: channel.name }).text;
-    this.#harness.writeItem(channel.conversationId, { kind: 'agent-message', id, createdAt: nowIso(), taskId: null, text, streaming: false, fallback: true });
-    const subject = stated || channel.name;
-    this.#writeSuggestions(channel.conversationId, id, 'system', [
-      starterChip(RcBot.starterChannelPlan().text, RcBot.starterChannelPlanText({ subject }).text),
-      starterChip(RcBot.starterChannelLatest().text, RcBot.starterChannelLatestText({ subject }).text),
-      starterChip(RcBot.starterChannelGoal().text, RcBot.starterChannelGoalText().text),
-    ]);
   }
 
   async #writeWelcome(channel: Channel, withFacts: boolean): Promise<void> {
@@ -3273,7 +3245,7 @@ export class BotService {
   readonly #memoryCache = new Map<Id, string>();
 
   /** 发送前（handlers 的 `conversations.send` 包装）：核验提示、算前置、刷新缓存。 */
-  async beforeSend(params: { conversationId: Id; text: string; via?: UserMessageVia; suggestionChipId?: Id; replyToItemId?: Id; accessMode?: Parameters<typeof normalizeAgentMode>[0] }): Promise<{
+  async beforeSend(params: { conversationId: Id; text: string; via?: UserMessageVia; suggestionChipId?: Id; replyToItemId?: Id; newBotAgents?: BotAgents; accessMode?: Parameters<typeof normalizeAgentMode>[0] }): Promise<{
     chip: SuggestionChip | null;
     suggestionsItemId: Id | null;
     /** 这次发送要用的模式：压到频道上限以内后与原来不同（或调用方指定了）时给出，否则 null。 */
@@ -3282,6 +3254,8 @@ export class BotService {
     const conversation = this.#harness.conversationOf(params.conversationId);
     if (!conversation || (conversation.role !== 'channel' && conversation.role !== 'thread')) return { chip: null, suggestionsItemId: null, accessMode: null };
     const threadItem = conversation.role === 'thread' ? this.itemOfThread(conversation.id) : undefined;
+    // 给新 bot 选的不能用就现在说，免得等到建的时候才发现（校验同 bots-design §4.3）。
+    if (params.newBotAgents) await this.#nextAgents(null, params.newBotAgents, {});
     if (threadItem) await this.#refreshSpend(threadItem.channelId);
     // 频道上限（§14.4）对直接发给线程或频道的消息同样生效：用户指定的或会话自己的模式都压在上限以内。
     const channelId = threadItem?.channelId ?? conversation.channelId ?? null;
@@ -3315,6 +3289,7 @@ export class BotService {
       if (target) prelude.push(replyTargetBlock(target));
       const waiting = this.#channelItems(channelId).filter(needsUser);
       if (!target && waiting.length >= 2 && isBareAnswer(params.text)) prelude.push(ambiguousAnswerBlock(waiting));
+      if (params.newBotAgents) prelude.push(newBotAgentsBlock());
       if (prelude.length) this.#prelude.set(conversation.id, prelude);
     }
     return { chip, suggestionsItemId, accessMode };
@@ -3524,21 +3499,69 @@ export class BotService {
 
   // ---- 提议（§10.2） ----
 
+  /** 写一张提议卡。新 bot 的草稿只有最新一张能点：同一对话里还没处理的旧草稿作废，不靠模型自己收拾。 */
   writeProposal(conversationId: Id, proposal: ProposalBody, taskId: Id | null): Id {
     const id = newId('prop');
-    this.#harness.writeItem(conversationId, { kind: 'proposal', id, createdAt: nowIso(), taskId, proposal, status: 'pending', resultId: null });
+    const agents = proposal.type === 'channel' ? this.#agentsForDraft(conversationId) : null;
+    if (proposal.type === 'channel') {
+      for (const it of this.#harness.getConversation(conversationId).items) {
+        if (it.kind === 'proposal' && it.proposal.type === 'channel' && it.status === 'pending') {
+          this.#harness.patchItem(conversationId, it.id, (x) => (x.kind === 'proposal' ? { ...x, status: 'stale' } : x));
+        }
+      }
+    }
+    this.#harness.writeItem(conversationId, { kind: 'proposal', id, createdAt: nowIso(), taskId, proposal, agents, status: 'pending', resultId: null });
     return id;
   }
 
-  async respondProposal(conversationId: Id, itemId: Id, accept: boolean, edits?: { name?: string; purpose?: string }): Promise<{ resultId: Id | null }> {
+  /**
+   * 用户给要起草的这个 bot 选过的两份智能体（docs/design/bots §13）：在引出它的那条消息上，或者在被它换掉的草稿上。
+   * 先问一句再起草时往回找得到那条消息；上一个 bot 已经建了或不要了，就是另一回事，不再沿用。
+   */
+  #agentsForDraft(conversationId: Id): BotAgents | null {
+    const items = this.#harness.getConversation(conversationId).items;
+    let messages = 0;
+    for (let i = items.length - 1; i >= 0 && messages < DRAFT_LOOKBACK_MESSAGES; i--) {
+      const it = items[i]!;
+      if (it.kind === 'proposal' && it.proposal.type === 'channel') return it.status === 'pending' || it.status === 'stale' ? (it.agents ?? null) : null;
+      if (it.kind !== 'user-message') continue;
+      if (it.newBotAgents) return it.newBotAgents;
+      messages += 1;
+    }
+    return null;
+  }
+
+  /** 正在处理的提议卡：两次点击挨得很近时只算第一次。 */
+  readonly #responding = new Set<Id>();
+
+  async respondProposal(conversationId: Id, itemId: Id, accept: boolean, edits?: BotSetup): Promise<{ resultId: Id | null }> {
     const item = this.#findItem(conversationId, itemId);
     if (item?.kind !== 'proposal') throw new RpcError('not-found', RcBot.proposalNotFound());
-    if (item.status !== 'pending') throw new RpcError('conflict', RcBot.proposalHandled());
+    if (item.status !== 'pending' || this.#responding.has(itemId)) throw new RpcError('conflict', RcBot.proposalHandled());
+    this.#responding.add(itemId);
+    try {
+      return await this.#respondProposal(conversationId, item, accept, edits);
+    } finally {
+      this.#responding.delete(itemId);
+    }
+  }
+
+  async #respondProposal(conversationId: Id, item: Extract<TimelineItem, { kind: 'proposal' }>, accept: boolean, edits?: BotSetup): Promise<{ resultId: Id | null }> {
+    const itemId = item.id;
     let resultId: Id | null = null;
     if (accept) {
       const proposal = item.proposal;
       if (proposal.type === 'channel') {
-        const channel = await this.createChannel({ name: edits?.name ?? proposal.name, purpose: edits?.purpose ?? proposal.purpose, templateId: proposal.templateId });
+        const agents = edits?.agents ?? item.agents ?? undefined;
+        const channel = await this.createChannel({
+          icon: proposal.icon ?? null,
+          color: proposal.color ?? null,
+          purpose: proposal.purpose,
+          ...edits,
+          name: edits?.name ?? proposal.name,
+          templateId: proposal.templateId,
+          ...(agents ? { agents } : {}),
+        });
         resultId = channel.id;
       } else if (proposal.type === 'schedule') {
         const channel = this.channelOfConversation(conversationId);
@@ -3716,7 +3739,7 @@ export class BotService {
       candidates = await this.#make.suggest({
         conversationId: channel.conversationId,
         channelName: channel.name,
-        purpose: channel.purpose,
+        purpose: [...channel.purpose].slice(0, BOT_LIMITS.purposeForMake).join(''),
         memory,
         openTasks: items.filter((i) => i.status !== 'resolved').map((i) => i.title),
         recentlyResolved: items.filter((i) => i.status === 'resolved' && i.resolution && Date.parse(i.resolution.at) >= recent).map((i) => `${i.title}${i.outcome ? `: ${i.outcome}` : ''}`),

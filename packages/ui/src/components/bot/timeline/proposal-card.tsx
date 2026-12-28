@@ -19,6 +19,8 @@ const box = style({ display: 'flex', flexDirection: 'column', gap: 8, flexGrow: 
 const heading = style({ font: 'ui', fontWeight: 'bold', color: 'gray-900' });
 const fact = style({ margin: 0, font: 'ui-sm', color: 'gray-800', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
 const factMuted = style({ margin: 0, font: 'ui-sm', color: 'gray-600' });
+// 说明全文都给用户看（docs/design/bots §5.2）：长的在卡里滚动，不只显示首行。
+const instructions = style({ margin: 0, font: 'ui-sm', color: 'gray-800', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 240, overflowY: 'auto' });
 const settled = style({ display: 'flex', alignItems: 'center', gap: 8, font: 'ui-sm', color: 'gray-700' });
 const suggestionRow = style({
   display: 'flex',
@@ -110,7 +112,11 @@ function DecisionCard({ item, conversationId }: { item: Proposal; conversationId
           <p className={fact}>{proposal.name}</p>
         )}
         {proposal.type === 'channel' ? (
-          proposal.purpose && !edits ? <p className={factMuted}>{proposal.purpose}</p> : null
+          proposal.purpose && !edits ? (
+            <p className={instructions} tabIndex={0}>
+              {proposal.purpose}
+            </p>
+          ) : null
         ) : (
           <>
             <p className={factMuted}>{describeCadence(proposal.cadence)}</p>

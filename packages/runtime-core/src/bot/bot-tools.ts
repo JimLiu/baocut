@@ -3,6 +3,8 @@ import { z } from 'zod';
 import {
   AGENT_MODES,
   BOT_LIMITS,
+  CHANNEL_COLORS,
+  CHANNEL_ICONS,
   RpcError,
   type ArtifactRef,
   type Channel,
@@ -14,6 +16,7 @@ import {
   type WorkItem,
   type WorkItemEvent,
   type WorkItemQuestion,
+  purposeHeadline,
 } from '@baocut/protocol';
 import { evidenceSchema, resourceRefSchema, scheduleCadence, workItemTemplateSchema } from '@baocut/protocol/schemas';
 import type { Harness } from '@baocut/harness';
@@ -85,9 +88,15 @@ const schemas = {
   channel_list: z.strictObject({}),
   channel_peek: z.strictObject({ channelId: id.describe('The channel to look at (from channel_list).') }),
   channel_propose: z.strictObject({
-    name: z.string().trim().min(1).max(BOT_LIMITS.channelName).describe('Short channel name.'),
-    purpose: z.string().trim().max(BOT_LIMITS.channelPurpose).default('').describe('What the channel is for, in one or two sentences.'),
-    templateId: z.string().trim().max(80).nullish().describe('A channel template id, if one fits.'),
+    name: z.string().trim().min(1).max(BOT_LIMITS.channelName).describe('Short bot name.'),
+    purpose: z
+      .string()
+      .trim()
+      .min(1)
+      .max(BOT_LIMITS.channelPurpose)
+      .describe('The complete standing instructions for the new bot, in the language of the user: what it is responsible for, each requirement the user gave, sensible defaults, and when to stop and ask. The user reads all of it on the card.'),
+    icon: z.enum(CHANNEL_ICONS).nullish().describe('The icon that fits the work best.'),
+    color: z.enum(CHANNEL_COLORS).nullish().describe('Icon color.'),
   }),
   work_items_list: z.strictObject({
     channelId: id.optional().describe('Another channel to list. Defaults to this one.'),
@@ -258,10 +267,21 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
   ),
   channel_propose: def(
     COORD,
-    'Propose a channel',
-    'Show a card suggesting a new channel. Nothing is created until the user accepts it.',
+    'Draft a new bot',
+    'Show a card with a draft of a new bot. Nothing is created until the user clicks the button on it. Call again with the whole changed draft to revise it; the earlier card closes by itself.',
     'mutation',
-    [{ title: 'Propose', args: { name: 'Podcast', purpose: 'Weekly podcast episodes.' } }],
+    [
+      {
+        title: 'Draft',
+        args: {
+          name: 'Podcast clips',
+          purpose:
+            'You turn podcast episodes into short clips.\n- Pick three moments per episode, each under 60 seconds.\n- Add captions in the language of the episode.\n- Do not export unless asked; what the user says in the moment wins.\n- Stop and ask when an episode has no clear topic.',
+          icon: 'Filmstrip',
+          color: 'purple',
+        },
+      },
+    ],
   ),
   work_items_list: def(
     COORD,
@@ -514,7 +534,7 @@ export class BotTools implements ToolSet {
           channels: bot.listChannels().map((s) => ({
             id: s.channel.id,
             name: s.channel.name,
-            ...(s.channel.private && s.channel.id !== caller.channel.id ? {} : { purpose: s.channel.purpose }),
+            ...(s.channel.private && s.channel.id !== caller.channel.id ? {} : { purpose: purposeHeadline(s.channel.purpose) }),
             archived: s.channel.archived,
             counts: s.counts,
             current: s.channel.id === caller.channel.id,
@@ -527,7 +547,7 @@ export class BotTools implements ToolSet {
         const memory = (await bot.readMemory(channel.id)).content;
         return {
           name: channel.name,
-          purpose: channel.purpose,
+          purpose: purposeHeadline(channel.purpose),
           tasks: bot.listItems(channel.id).filter((i) => i.status !== 'resolved').map(row),
           memory: Buffer.from(memory).subarray(0, 2048).toString('utf8'),
         };
@@ -535,12 +555,17 @@ export class BotTools implements ToolSet {
       case 'channel_propose': {
         const args = raw as Args<'channel_propose'>;
         this.#attended(caller);
-        assertPlainText(args.name, args.purpose);
+        // 说明里本来就会写网址之类的要求，不按任务文字那样查；卡上只按纯文本显示。
+        assertPlainText(args.name);
         if (bot.listChannels().some((s) => s.channel.name.toLowerCase() === args.name.toLowerCase() && !s.channel.archived)) {
-          throw new ToolError('CHANNEL_EXISTS', `A channel named "${args.name}" already exists.`);
+          throw new ToolError('CHANNEL_EXISTS', `A bot named "${args.name}" already exists. Pick another name and propose again.`);
         }
-        const proposalId = bot.writeProposal(caller.conversation.id, { type: 'channel', name: args.name, purpose: args.purpose, templateId: args.templateId ?? null }, caller.run.taskId);
-        return { proposalId, note: 'The user sees a card and decides. Do not say the channel exists yet.' };
+        const proposalId = bot.writeProposal(
+          caller.conversation.id,
+          { type: 'channel', name: args.name, purpose: args.purpose, icon: args.icon ?? null, color: args.color ?? null, templateId: null },
+          caller.run.taskId,
+        );
+        return { proposalId, note: 'The user sees the whole draft on a card and decides. The bot does not exist yet: say only that the draft is ready.' };
       }
       case 'work_items_list': {
         const args = raw as Args<'work_items_list'>;

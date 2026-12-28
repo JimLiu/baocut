@@ -32,7 +32,7 @@ import {
   PANEL_GAP_MAX,
 } from './video.ts';
 import { SPACE_PARAM_SCHEMAS } from './space-schemas.ts';
-import { BOT_PARAM_SCHEMAS, workItemTemplateSchema } from './bot-schemas.ts';
+import { BOT_PARAM_SCHEMAS, botAgents, workItemTemplateSchema } from './bot-schemas.ts';
 import { EXTERNAL_TOOL_PARAM_SCHEMAS } from './external-tools-schemas.ts';
 import { PROJECT_GIT_PARAM_SCHEMAS } from './project-git-schemas.ts';
 import { TEMPLATE_PARAM_SCHEMAS, templateSendRefSchema } from './template-schemas.ts';
@@ -1030,6 +1030,7 @@ export const methodParamSchemas = {
     via: userMessageVia.optional(),
     suggestionChipId: id.optional(),
     replyToItemId: id.optional(),
+    newBotAgents: botAgents.optional(),
   }),
   'conversations.steer': z.object({
     conversationId: id,

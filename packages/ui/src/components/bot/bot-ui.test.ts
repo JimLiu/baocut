@@ -558,7 +558,8 @@ describe('建立频道卡的「修改」（需求 §11.4）', () => {
       id: 'pr1',
       createdAt: '2026-10-31T09:00:00Z',
       taskId: null,
-      proposal: { type: 'channel', name: '剪辑', purpose: '剪第 12 期', templateId: null },
+      proposal: { type: 'channel', name: '剪辑', purpose: '剪第 12 期', icon: null, color: null, templateId: null },
+      agents: null,
       status: 'pending',
       resultId: null,
     } as unknown as Extract<TimelineItem, { kind: 'proposal' }>;

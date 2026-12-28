@@ -144,8 +144,8 @@ export function wrapBotSend(
     const bot = getBot();
     const conversation = harness.conversationOf(params.conversationId);
     if (!bot || !conversation || (conversation.role !== 'channel' && conversation.role !== 'thread')) {
-      if (params.via || params.suggestionChipId || params.replyToItemId) {
-        const { via: _v, suggestionChipId: _s, replyToItemId: _r, ...rest } = params;
+      if (params.via || params.suggestionChipId || params.replyToItemId || params.newBotAgents) {
+        const { via: _v, suggestionChipId: _s, replyToItemId: _r, newBotAgents: _n, ...rest } = params;
         return inner(rest, principal);
       }
       return inner(params, principal);
@@ -157,6 +157,7 @@ export function wrapBotSend(
       ...(params.via ? { via: params.via } : {}),
       ...(params.suggestionChipId ? { suggestionChipId: params.suggestionChipId } : {}),
       ...(params.replyToItemId ? { replyToItemId: params.replyToItemId } : {}),
+      ...(params.newBotAgents ? { newBotAgents: params.newBotAgents } : {}),
     });
     if (chip?.answers && suggestionsItemId) {
       await bot.answerWithChip(params.conversationId, chip, suggestionsItemId);

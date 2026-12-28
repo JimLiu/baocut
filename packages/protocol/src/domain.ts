@@ -4,7 +4,7 @@ import type { TemplateMessageRef } from './template.ts';
 import type { MessageBrandRef, SkillMessageRef } from './skill.ts';
 import type { MessageRef } from './message-ref.ts';
 import type { VideoAnnotation } from './video.ts';
-import type { ConversationRole, ProposalState, RelayBody, SuggestionsBody, UserMessageVia } from './bot.ts';
+import type { BotAgents, ConversationRole, ProposalState, RelayBody, SuggestionsBody, UserMessageVia } from './bot.ts';
 import type { BrowserToolCallInfo } from './browser.ts';
 
 /**
@@ -419,6 +419,8 @@ export type TimelineItem =
       suggestionChipId?: Id;
       /** 回复的是哪张线程卡（BOT-EX-09）。 */
       replyToItemId?: Id;
+      /** 用户给想要的新 bot 选的两份（「添加 bot」页）：由它引出的提议卡带上。 */
+      newBotAgents?: BotAgents;
       /** 用户改过这条消息（`conversations.editMessage`）：之前的原文，旧的在前。 */
       history?: { text: string; editedAt: string }[];
       /** 改过几次（转交重投的幂等键）。 */

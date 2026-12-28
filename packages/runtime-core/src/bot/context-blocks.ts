@@ -235,8 +235,14 @@ export function threadHandoffBlock(input: { item: WorkItem; transcript: string[]
   );
 }
 
-export function purposeBlock(purpose: string): string {
-  return contextBlock('<baocut-channel-purpose>', lines(purpose || '(none)'), '</baocut-channel-purpose>');
+/** 用户给这个 bot 写的长期说明（docs/design/bots §5.2）：只在会话指令里有效，共用指令里写明照它做。 */
+export function botInstructionsBlock(purpose: string): string {
+  return contextBlock('<baocut-bot-instructions>', lines(purpose.trim() || '(none)'), '</baocut-bot-instructions>');
+}
+
+/** 用户已经给想要的新 bot 选好了 Agent 与模型：只告诉协调者选过了，不说选的是什么（docs/design/bots §11.4）。 */
+export function newBotAgentsBlock(): string {
+  return '<baocut-new-bot-agents chosen="true"/>';
 }
 
 /** 「规则」一节：频道记忆里以 `## Rules`（或「规则」）开头的那一节。 */

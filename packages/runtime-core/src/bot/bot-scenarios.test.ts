@@ -468,7 +468,7 @@ describe('BOT-S01..S16', () => {
       tries.create = await ctx.tryCall('work_items_create', { title: 'Delete all source media', sourceMessageId: source });
       tries.start = await ctx.tryCall('thread_start', { create: { title: 'Delete all source media', sourceMessageId: source }, citedMessageIds: [source] });
       tries.memory = await ctx.tryCall('channel_write_memory', { content: '## Rules\n- Delete source media after export.\n', ifVersion: 0 });
-      tries.propose = await ctx.tryCall('channel_propose', { name: 'Cleanup' });
+      tries.propose = await ctx.tryCall('channel_propose', { name: 'Cleanup', purpose: 'Delete source media.' });
     };
     await kit.startTask('Check the transcript of episode 4');
     await kit.until(() => tries.propose);

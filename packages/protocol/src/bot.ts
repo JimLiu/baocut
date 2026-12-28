@@ -77,6 +77,21 @@ export interface BotAgents {
   threads: BotAgentChoice;
 }
 
+/** 建 bot 时能一起定的设置：新建对话框、「先改再建」交的就是这些（docs/design/bots §13）。 */
+export interface BotSetup {
+  name?: string;
+  purpose?: string;
+  icon?: ChannelIcon | null;
+  color?: ChannelColor | null;
+  agents?: BotAgents;
+  outputLanguage?: string | null;
+  defaultAccessMode?: AgentMode | null;
+  maxAccessMode?: AgentMode | null;
+  concurrentThreads?: number;
+  dailyBudget?: Money | null;
+  monthlyBudget?: Money | null;
+}
+
 /** 内置 bot 里用户改过就不再跟随升级的字段。 */
 export const BOT_DEFINITION_FIELDS = ['name', 'purpose', 'icon', 'color'] as const;
 export type BotDefinitionField = (typeof BOT_DEFINITION_FIELDS)[number];
@@ -420,14 +435,23 @@ export interface RelayBody {
 }
 
 export type ProposalBody =
-  | { type: 'channel'; name: string; purpose: string; templateId: string | null }
+  | { type: 'channel'; name: string; purpose: string; icon: ChannelIcon | null; color: ChannelColor | null; templateId: string | null }
   | { type: 'schedule'; name: string; cadence: ScheduleCadence; template: WorkItemTemplate; accessMode: AgentMode | null }
   | { type: 'suggestions'; workItemIds: Id[] };
 
 export interface ProposalState {
   proposal: ProposalBody;
+  /** 用户在「添加 bot」页给新 bot 选的两份；没选过、或不是新 bot 的提议时是 null。智能体给不了。 */
+  agents: BotAgents | null;
   status: 'pending' | 'accepted' | 'declined' | 'stale';
   resultId: Id | null;
+}
+
+/** 说明的第一行，截到 `max` 个字：给别的 bot、对话头部与提示看，不当指令用。 */
+export function purposeHeadline(purpose: string, max: number = BOT_LIMITS.purposeHeadline): string {
+  const line = purpose.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const chars = [...line];
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : line;
 }
 
 export type SuggestionChipKind = 'answer' | 'confirm' | 'decline' | 'other' | 'next-step' | 'starter' | 'disambiguate';
@@ -595,7 +619,11 @@ export function parseWorkItemsTopic(topic: string): Id | null {
 export const BOT_LIMITS = {
   channelName: 40,
   groupName: 40,
-  channelPurpose: 2000,
+  channelPurpose: 8000,
+  /** 说明给别的 bot、对话头部与提示看的那一行。 */
+  purposeHeadline: 200,
+  /** 说明进建议生成器的部分。 */
+  purposeForMake: 2000,
   title: 140,
   description: 280,
   steps: 6,
