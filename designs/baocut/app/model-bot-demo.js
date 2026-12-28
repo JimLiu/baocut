@@ -102,7 +102,7 @@
         thread: [{role: 'assistant', text: '在翻第 2 章，术语按你的词表来。', at: m(3)}]},
       {...blank, id: 'wi_review', channelId: G, title: '等同事确认第 11 期的数据', status: 'active', owner: 'user', active: {state: 'waitingOnOthers', reason: '同事周五回复'}, priority: 'medium', updatedAt: h(5)},
       {...blank, id: 'wi_script', channelId: G, title: '写第 13 期的提纲', status: 'upNext', owner: 'user', priority: 'high', updatedAt: h(4)},
-      {...blank, id: 'wi_weekly', channelId: G, title: '每周汇总观看数据', status: 'scheduled', recurring: true, owner: 'agent', priority: 'medium', updatedAt: d(1), startAt: now + 2 * 86400000},
+      {...blank, id: 'wi_weekly', channelId: G, title: '每周汇总观看数据', status: 'scheduled', recurring: true, every: '每周一 09:00', owner: 'agent', priority: 'medium', updatedAt: d(1), startAt: now + 2 * 86400000},
       {...blank, id: 'wi_intro', channelId: G, title: '剪第 11 期的片头', status: 'resolved', owner: 'agent', resolution: {kind: 'done', at: d(1)}, priority: 'medium', updatedAt: d(1),
         outcome: '片头 8 秒，已放进时间线', outputs: [{kind: 'video', label: '第 11 期 · 片头', at: d(1), project: 'p14'}]},
       {...blank, id: 'wi_logo', channelId: G, title: '换掉片尾的旧标志', status: 'resolved', owner: 'user', resolution: {kind: 'dismissed', at: d(3)}, priority: 'low', updatedAt: d(3)},
@@ -166,7 +166,7 @@
         user('把第 12 期粗剪一下，控制在 12 分钟内；顺便配上双语字幕，再挑几张封面给我选。', m(50)),
         reply('好，分成三件事做：粗剪、双语字幕、封面候选。做完或者要你决定的时候，会在这里告诉你。', m(49)),
         card('wi_cut'), card('wi_sub'), card('wi_cover'),
-        {kind: 'relay', direction: 'report', workItemId: 'wi_cut', text: '粗剪好了，11 分 40 秒，删了 61 处口误和停顿。\n第二段演示里有一处画面跳切。', cited: [{author: 'user', text: '控制在 12 分钟内'}]},
+        {kind: 'relay', direction: 'report', workItemId: 'wi_cut', text: '粗剪好了，11 分 40 秒，删了 61 处口误和停顿。\n第二段演示里有一处画面跳切。', rules: ['口误和超过 1 秒的停顿都剪掉'], cited: [{author: 'user', text: '控制在 12 分钟内'}]},
         reply('粗剪好了，等你看一眼；封面也挑好了三张。字幕还在翻第 2 章。', m(5), [{label: '先选封面', recommended: true}, {label: '字幕好了再叫我'}]),
       ],
       chan_subtitle: [

@@ -125,6 +125,9 @@ test('快捷操作与下一步一行', () => {
   assert.equal(B.applyAction(item('a', {status: 'upNext'}), 'markDone', NOW).resolution.kind, 'done');
   assert.equal(B.nextLine(item('a', {status: 'active', question: {text: '用哪张？', options: []}})), '用哪张？');
   assert.equal(B.nextLine(item('a', {status: 'resolved', outcome: '好了'})), '好了');
+  const next = item('b', {status: 'upNext', dependsOn: ['a'], description: '烧录字幕'});
+  assert.equal(B.nextLine(next, [item('a', {status: 'active', title: '翻译'})]), '等「翻译」做完');
+  assert.equal(B.nextLine(next, [item('a', {status: 'resolved', title: '翻译'})]), '烧录字幕');
 });
 
 test('提示芯片只跟最后一条消息走：之后用户说了话就收起', () => {

@@ -218,6 +218,7 @@
         </Row>
         <Btn variant="secondary" size="s" icon="folder" style={{marginTop: 12}}
           onClick={() => app.toast('已打开日志目录')}>打开日志目录</Btn>
+        {window.BotTraceSection ? <window.BotTraceSection /> : null}
       </>
     );
   }

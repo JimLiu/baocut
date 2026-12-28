@@ -59,10 +59,11 @@
   function BotRefCard({workItemId, onReply}) {
     const app = useApp();
     const R = window.RSP;
-    const item = window.useBot().items.find(i => i.id === workItemId);
+    const {items} = window.useBot();
+    const item = items.find(i => i.id === workItemId);
     if (!item) return <div className="bot-card" role="group" aria-label="这个任务已经不在了"><span className="bot-card__next">这个任务已经不在了</span></div>;
     const status = B.statusOf(item);
-    const line = B.nextLine(item);
+    const line = B.nextLine(item, items);
     const open = out => app.go({r: 'bot', id: item.channelId, task: item.id, ...(out == null ? {} : {out: String(out)})});
     const steps = item.status === 'active' && item.owner === 'agent' && item.finishedSteps.length + item.steps.length > 1;
     const stopped = item.status === 'active' && item.active && item.active.state === 'blocked';
@@ -121,6 +122,8 @@
         </R.ActionButton>
         <span className="bot-relay__summary">{line ? `${label} · ${line}` : label}</span>
       </div>
+      {(item.rules || []).map(rule => <R.ActionButton key={rule} isQuiet size="XS" UNSAFE_className="bot-relay__rule"
+        onPress={() => app.go({r: 'bot', id: channelId, view: 'memory'})}>{`按你说的：${rule}`}</R.ActionButton>)}
       {open ? <div className="bot-relay__details">
         {item.text ? <p className="bot-relay__text">{item.text}</p> : null}
         {item.cited && item.cited.length ? <div className="bot-relay__cited" role="group" aria-label="引用的消息">

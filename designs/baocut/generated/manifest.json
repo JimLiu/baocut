@@ -347,6 +347,7 @@
       "app/page-bot-add.jsx",
       "app/page-bot-overview.jsx",
       "app/page-bot-schedule.jsx",
+      "app/settings-bot-trace.jsx",
       "app/page-bot-memory.jsx",
       "app/page-bot-side.jsx",
       "app/apprail.jsx",
@@ -574,9 +575,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=fcb2f75b3163",
-    "css": "generated/app.css?v=4a334e163083",
-    "bytes": 5577331
+    "js": "generated/app.js?v=e61846d50046",
+    "css": "generated/app.css?v=2ba2a64a9c95",
+    "bytes": 5583983
   },
   "web": {
     "file": "BaoCutWeb.html",

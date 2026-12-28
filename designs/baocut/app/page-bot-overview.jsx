@@ -10,12 +10,13 @@
 
   function OverviewRow({item, channel, group}) {
     const app = useApp();
+    const {items} = window.useBot();
     const status = B.statusOf(item);
     const route = {r: 'bot', id: channel.id, task: item.id};
     const {icon, color} = B.channelLook(channel);
     const at = (item.resolution && item.resolution.at) || item.updatedAt;
     const time = at ? window.BC_AGENT.agoLabel((Date.now() - at) / 60000) : null;
-    const next = group === 'done' ? null : B.nextLine(item);
+    const next = group === 'done' ? null : B.nextLine(item, items);
     const outputs = group === 'waiting' || group === 'done' ? (item.outputs || []).map((output, n) => ({output, n})) : [];
     const more = outputs.length - OUTPUTS_SHOWN;
     return <li className="bot-overview__row">

@@ -30,6 +30,9 @@
   };
 
   /** 运行记录行的种类（技术方案 §4.3）。 */
+  /** 访问模式（同会话），从最谨慎到最放手。 */
+  const ACCESS_LABEL = {plan: '先给方案', ask: '监督', autoAcceptEdits: '自动接受修改', auto: '自动', fullAccess: '完全访问'};
+
   const RELAY = {report: '报告', brief: '简报', relay: '转交', refresh: '刷新', schedule: '定时运行', make: '建议', moved: '已移动'};
 
   /** 界面上的状态键：进行中按子状态，已解决按结局。 */
@@ -43,14 +46,21 @@
   const needsUser = item => item.status === 'active' && !!item.active && (item.active.state === 'needsReview' || item.active.state === 'needsInput');
 
   /** 任务的「下一步」一行：问题 → 进行中的原因 → 当前步骤 → 结论 → 描述。 */
-  function nextLine(item) {
+  function nextLine(item, items) {
     if (item.question) return item.question.text;
+    const waits = item.status === 'upNext' && waitsFor(item, items || []);
+    if (waits) return `等「${waits.title}」做完`;
     if (item.status === 'active' && item.active && item.active.reason) return item.active.reason;
     const steps = item.steps || [];
     const step = steps.find(s => s.state === 'active') || steps[0];
     if (step) return step.text;
     if (item.status === 'resolved' && item.outcome) return item.outcome;
     return item.description || null;
+  }
+
+  /** 接下来的任务排在哪一件后面：依赖里第一件还没解决的；都解决了就是 null。 */
+  function waitsFor(item, items) {
+    return (item.dependsOn || []).map(id => items.find(i => i.id === id)).find(i => i && i.status !== 'resolved') || null;
   }
 
   // ---- 频道 ----
@@ -351,7 +361,7 @@
   /** 建一条周期任务：交给智能体，到点自己开工。`template` 是 {title, text, every, next(now)}。 */
   function taskFromTemplate({id, channelId, template}, now) {
     return {...newTask({id, channelId, title: template.title, owner: 'agent', start: false}, now),
-      status: 'scheduled', recurring: true, startAt: template.next(now), description: `${template.every}：${template.text}`};
+      status: 'scheduled', recurring: true, every: template.every, startAt: template.next(now), description: `${template.every}：${template.text}`};
   }
 
   /** 最后一条智能体消息带的提示芯片；之后用户又说了话就不再显示（BOT-SG-01）。 */
@@ -365,7 +375,7 @@
   }
 
   const root = typeof window !== 'undefined' ? window : globalThis;
-  root.BC_BOT = {STATUS, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, channelSummaries,
+  root.BC_BOT = {STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, channelSummaries,
     CHANNEL_ICONS, CHANNEL_ICON_LABEL, CHANNEL_COLORS, CHANNEL_COLOR_LABEL, DEFAULT_CHANNEL_ICON,
     defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
     OUTPUT_KIND, taskFromTemplate, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,

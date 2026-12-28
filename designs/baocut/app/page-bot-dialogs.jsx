@@ -136,6 +136,44 @@
     </R.DialogContainer>;
   }
 
+  /** 编辑任务（BOT-TK-06、BOT-EX-16）：智能体的任务还能只给这一件设访问模式与花费上限，留空就跟随 bot。 */
+  function EditTaskDialog({item}) {
+    const R = window.RSP;
+    const B = window.BC_BOT;
+    const [d, setD] = useState({title: item.title, priority: item.priority || 'medium', dueOn: item.dueOn || '', accessMode: item.accessMode || '', budget: item.budget || ''});
+    const set = patch => setD(x => ({...x, ...patch}));
+    const badBudget = !!d.budget && !(/^\d+(\.\d+)?$/.test(d.budget) && Number(d.budget) > 0);
+    const badDate = !!d.dueOn && !/^\d{4}-\d{2}-\d{2}$/.test(d.dueOn);
+    const save = close => { window.BOT_ACTIONS.edit(item.id, {...d, title: d.title.trim()}); close(); };
+    return <R.DialogContainer onDismiss={closeBotDialog}>
+      <R.Dialog size="M">
+        {({close}) => <>
+          <R.Heading slot="title">编辑任务</R.Heading>
+          <R.Content>
+            <div className="asch-form">
+              <R.TextField label="标题" value={d.title} onChange={title => set({title})} isRequired autoFocus />
+              <R.Picker label="优先级" selectedKey={d.priority} onSelectionChange={k => set({priority: String(k)})}>
+                {[['high', '高'], ['medium', '中'], ['low', '低']].map(([k, label]) => <R.PickerItem key={k} id={k}>{label}</R.PickerItem>)}
+              </R.Picker>
+              <R.TextField label="截止日期" value={d.dueOn} onChange={dueOn => set({dueOn})} description="年-月-日，可以不填" isInvalid={badDate} errorMessage="写成 2026-12-31 这样" />
+              {item.owner === 'agent' ? <>
+                <R.Picker label="访问模式" selectedKey={d.accessMode || 'bot'} onSelectionChange={k => set({accessMode: k === 'bot' ? '' : String(k)})}>
+                  <R.PickerItem id="bot">和 bot 一样</R.PickerItem>
+                  {['plan', 'ask', 'autoAcceptEdits', 'auto'].map(k => <R.PickerItem key={k} id={k}>{B.ACCESS_LABEL[k]}</R.PickerItem>)}
+                </R.Picker>
+                <R.TextField label="花费上限（US$）" value={d.budget} onChange={budget => set({budget})} description="到了就停下来问你；不填就跟随 bot" isInvalid={badBudget} errorMessage="写一个大于 0 的数" />
+              </> : null}
+            </div>
+          </R.Content>
+          <R.ButtonGroup>
+            <R.Button variant="secondary" onPress={close}>取消</R.Button>
+            <R.Button variant="accent" isDisabled={!d.title.trim() || badBudget || badDate} onPress={() => save(close)}>保存</R.Button>
+          </R.ButtonGroup>
+        </>}
+      </R.Dialog>
+    </R.DialogContainer>;
+  }
+
   /** 对话框宿主：new 新建，带 proposal（{channelId, card}）时先填好对话里那张草稿，带 agents 时先填好选过的模型；enable 是先改再启用一个内置 bot（definitionId）；settings / rename / schedule / archive / delete 作用于 channelId，settings 也能给没用过的内置 bot。 */
   function BotDialogs() {
     const spec = useSyncExternalStore(subscribe, () => current);
@@ -151,6 +189,10 @@
     if (!channel) return null;
     switch (spec.kind) {
       case 'schedule': return <window.BotScheduleDialog channel={channel} onClose={closeBotDialog} />;
+      case 'editTask': {
+        const item = bot.items.find(i => i.id === spec.workItemId);
+        return item ? <EditTaskDialog key={item.id} item={item} /> : null;
+      }
       case 'rename': return <RenameDialog channel={channel} />;
       case 'archive': return <ArchiveDialog channel={channel} items={bot.items} />;
       case 'delete': return <DeleteDialog channel={channel} items={bot.items} />;

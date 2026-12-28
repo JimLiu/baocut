@@ -163,6 +163,7 @@
 .bot-relay__task-title.is-struck { text-decoration: line-through; color: var(--gray-600); }
 .bot-relay__head { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--gray-600); }
 .bot-relay__summary { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-relay__rule { align-self: flex-start; margin-inline-start: 28px; }
 .bot-relay__details { display: flex; flex-direction: column; gap: 8px; margin-inline-start: 28px; padding-inline-start: 12px; border-inline-start: 2px solid var(--gray-200); }
 .bot-relay__text { margin: 0; font-size: 12px; line-height: 18px; color: var(--gray-800); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bot-relay__cited { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--gray-700); }
@@ -411,3 +412,10 @@ a.bot-catalog__name:focus-visible { outline: 2px solid var(--focus-ring); outlin
 .bot-catalog__actions { display: flex; align-items: center; flex: none; gap: 8px; margin-inline-start: auto; }
 .bot-catalog__state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--gray-700); }
 .bot-catalog__state svg { width: 14px; height: 14px; color: var(--green-900); }
+
+/* 设置 › 诊断里的 Bot 一节（settings-bot-trace.jsx） */
+.bot-trace { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+.bot-trace__pickers { display: flex; flex-wrap: wrap; gap: 12px; }
+.bot-trace__block { display: flex; flex-direction: column; gap: 4px; }
+.bot-trace__list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.bot-trace__list li { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }

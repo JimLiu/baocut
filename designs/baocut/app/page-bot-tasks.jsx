@@ -8,9 +8,10 @@
   /** 任务面板里的一行：状态图标、标题（解决了划掉）、下一步或截止日；行尾「⋯」是快捷操作（需求 §11.5）。 */
   function BotTaskRow({item, selected, onOpen}) {
     const R = window.RSP;
+    const {items} = window.useBot();
     const status = B.statusOf(item);
     const sub = item.status === 'scheduled' && item.startAt ? `${new Date(item.startAt).toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric', weekday: 'short'})} 开始`
-      : B.nextLine(item) || (item.dueOn ? `${item.dueOn.slice(5).replace('-', '/')} 截止` : null);
+      : B.nextLine(item, items) || (item.dueOn ? `${item.dueOn.slice(5).replace('-', '/')} 截止` : null);
     const actions = B.quickActions(item);
     return <li className={cx('bot-row', selected && 'is-selected')}>
       <button type="button" className="bot-row__main" aria-current={selected || undefined} onClick={onOpen}
@@ -171,9 +172,10 @@
     if (!item) return <div className="bot-missing"><span>这个任务已经不在了。</span></div>;
     const status = B.statusOf(item);
     const actions = ['edit', ...B.quickActions(item), ...(item.owner === 'agent' && item.status === 'active' ? ['redirect'] : []), 'revertAll', 'deleteRecord'];
-    const line = B.nextLine(item);
+    const line = B.nextLine(item, bot.items);
     const subline = [status.label, line, item.updates.length ? `${item.updates.length} 条进展` : null].filter(Boolean).join(' · ');
-    const run = key => (B.QUICK_LABEL[key] ? window.BOT_ACTIONS.act(item.id, key) : app.toast(`原型里没有画「${MENU_LABEL[key].replace('…', '')}」对话框`));
+    const run = key => (B.QUICK_LABEL[key] ? window.BOT_ACTIONS.act(item.id, key)
+      : key === 'edit' ? window.openBotDialog({kind: 'editTask', channelId: item.channelId, workItemId: item.id}) : app.toast(`原型里没有画「${MENU_LABEL[key].replace('…', '')}」对话框`));
     const toggle = () => { infoOpen[id] = !open; setOpen(!open); };
     const q = item.question;
     const thread = item.thread || [];
@@ -226,7 +228,13 @@
                 {item.dueOn ? <span>{`截止：${item.dueOn}`}</span> : null}
                 <span>{agent ? '智能体' : '我'}</span>
                 {item.usedModel ? <span>{`用的模型：${item.usedModel}`}</span> : null}
+                {item.accessMode ? <span>{`访问模式：${B.ACCESS_LABEL[item.accessMode]}`}</span> : null}
+                {item.budget ? <span>{`花费上限：US$${item.budget}`}</span> : null}
               </div>
+              {item.every ? <div className="bot-detail__facts">
+                <span>{`重复：${item.every}`}</span>{item.paused ? <span>已暂停</span> : null}
+                <R.Button size="S" variant="secondary" onPress={() => window.BOT_ACTIONS.edit(item.id, {paused: !item.paused})}>{item.paused ? '恢复这个定时' : '暂停这个定时'}</R.Button>
+              </div> : null}
               {item.description ? <p className="bot-detail__text">{item.description}</p> : null}
               {!agent ? <p className="bot-detail__note">这件事由你来做，智能体只负责提醒。</p> : null}
               {item.steps.length ? <BotBlock label="步骤"><ol className="bot-detail__items">{item.steps.map((s, n) => <li key={n} className={cx(s.state === 'active' && 'is-active')}>{s.text}</li>)}</ol></BotBlock> : null}
