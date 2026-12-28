@@ -176,6 +176,16 @@ export function webHandlers(base: RpcHandlers, deps: WebHandlerDeps): RpcHandler
     };
   }
 
+  // 随消息带的本机文件与文件夹（docs/design/bots §8.4）：任务照着路径去读，所以同样只能是已登记项目目录里的。
+  for (const name of ['conversations.send', 'conversations.steer'] as const) {
+    const submit = base.methods[name] as (params: unknown, principal: TrustedPrincipal) => unknown;
+    methods[name] = async (params, principal) => {
+      const { localPaths } = params as { localPaths?: string[] };
+      if (!localPaths?.length) return submit(params, principal);
+      return submit({ ...(params as object), localPaths: await Promise.all(localPaths.map((p) => confineFile(deps.harness, p))) }, principal);
+    };
+  }
+
   const importPackage = base.methods['videos.importPackage'];
   methods['videos.importPackage'] = async (params, principal) => {
     const p = params as RpcParams<'videos.importPackage'>;
@@ -289,14 +299,19 @@ async function confineImagePaths(harness: Harness, params: unknown): Promise<unk
       confined.push(input);
       continue;
     }
-    const real = path.isAbsolute(input) ? await fs.realpath(input).catch(() => null) : null;
-    if (!real) throw new RpcError('not-found', RcWeb.fileMissing());
-    if (!(await insideRegisteredProject(harness, real))) {
-      throw new RpcError('forbidden', RcWeb.importOutsideProject(), { code: 'PATH_OUTSIDE_PROJECT' });
-    }
-    confined.push(real);
+    confined.push(await confineFile(harness, input));
   }
   return { ...(params as object), images: confined };
+}
+
+/** 一个绝对路径：按真实路径必须在某个已登记的项目目录里，返回真实路径，检查与使用之间不再经过符号链接。 */
+async function confineFile(harness: Harness, file: string): Promise<string> {
+  const real = path.isAbsolute(file) ? await fs.realpath(file).catch(() => null) : null;
+  if (!real) throw new RpcError('not-found', RcWeb.fileMissing());
+  if (!(await insideRegisteredProject(harness, real))) {
+    throw new RpcError('forbidden', RcWeb.importOutsideProject(), { code: 'PATH_OUTSIDE_PROJECT' });
+  }
+  return real;
 }
 
 /** 已登记的项目（按真实路径比较）。 */

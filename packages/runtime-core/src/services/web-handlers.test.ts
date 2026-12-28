@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { ModelBundleStatus, ModelsEvent, ModelsSnapshot, SequencedEvent } from '@baocut/protocol';
 import type { TrustedPrincipal } from '../gateway.ts';
 import type { RpcHandlers } from '../handlers.ts';
@@ -93,5 +96,46 @@ describe('Web 服务里的订阅', () => {
     web.subscribe('conversation:conv_1', undefined, () => {}, 30);
     web.subscribe('settings', undefined, () => {});
     expect(tails).toEqual([30, undefined]);
+  });
+});
+
+describe('Web 服务里随消息带的本机文件', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'baocut-web-paths-')));
+  const project = path.join(root, 'project');
+  const secret = path.join(root, 'secret.txt');
+  fs.mkdirSync(project);
+  fs.writeFileSync(path.join(project, 'clip.mp4'), 'x');
+  fs.writeFileSync(secret, 'x');
+  fs.symlinkSync(secret, path.join(project, 'link.txt'));
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const web = (seen: unknown[]) => {
+    const call = async (params: unknown) => {
+      seen.push(params);
+      return { taskId: 'task_1' };
+    };
+    const base = { methods: { 'conversations.send': call, 'conversations.steer': call }, subscribe: () => ({}) } as unknown as RpcHandlers;
+    const harness = { listProjects: () => [{ id: 'proj_1', path: project }] };
+    return webHandlers(base, { harness, record: () => {} } as unknown as WebHandlerDeps);
+  };
+
+  it.each(['conversations.send', 'conversations.steer'] as const)('%s：只收已登记项目目录里的，换成真实路径', async (method) => {
+    const seen: unknown[] = [];
+    const { methods } = web(seen);
+    const call = (localPaths?: string[]) =>
+      (methods[method] as (params: unknown, principal: TrustedPrincipal) => Promise<unknown>)(
+        { conversationId: 'conv_1', text: 'hi', commandId: 'cmd_1', ...(localPaths ? { localPaths } : {}) },
+        principal,
+      );
+    await call([path.join(project, '..', 'project', 'clip.mp4')]);
+    expect(seen).toEqual([expect.objectContaining({ localPaths: [path.join(project, 'clip.mp4')] })]);
+    await call();
+    expect(seen).toHaveLength(2);
+    // 项目之外的、经符号链接指出去的都不收，整条消息不发。
+    for (const file of [secret, path.join(project, 'link.txt')]) {
+      await expect(call([path.join(project, 'clip.mp4'), file])).rejects.toMatchObject({ code: 'forbidden', details: { code: 'PATH_OUTSIDE_PROJECT' } });
+    }
+    await expect(call([path.join(project, 'gone.mp4')])).rejects.toMatchObject({ code: 'not-found' });
+    expect(seen).toHaveLength(2);
   });
 });
