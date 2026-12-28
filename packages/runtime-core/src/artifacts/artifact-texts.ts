@@ -20,6 +20,13 @@ export const PODCAST_DIGEST_TEMPLATE = 'podcast-digest@open-artifacts';
 /** BaoCut 自己的 home 的声明（写进 `<home>/open-artifacts/host.json`）；共用的 home 不接受它。 */
 export const ARTIFACT_HOST: HostOptions = { title: 'BaoCut', types: { builtins: OFFERED_TYPES }, preinstall: [PODCAST_DIGEST_TEMPLATE] };
 
+/**
+ * Open Artifacts 给 Claude Code、Codex 等装的插件（后一个是 0.23 改名前的）。用户给自己的智能体装了它时，BaoCut 的会话里会有两套同样的
+ * 作品工具，另一套连的是共用的作品库：那里没有预装的模板，做出来的作品会话里没有卡片，也不受 `ARTIFACT_HOST` 限制。
+ * 只写规则挡不住，所以在 BaoCut 的会话里关掉它们（`ToolGrant.disabledPlugins`）。
+ */
+export const OPEN_ARTIFACTS_PLUGINS = ['open-artifacts@open-artifacts', 'open-artifact@open-artifact'];
+
 /** BaoCut 自己的规则（`rules`）：Open Artifacts 把它放在 skill 的最前面，与后文不一致时以它为准。 */
 export const ARTIFACT_RULES = [
   '- Videos, animations, motion graphics, title sequences and GIFs are not artifacts here. BaoCut makes them itself, with its own video tools and skills.',

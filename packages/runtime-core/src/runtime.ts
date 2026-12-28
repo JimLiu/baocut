@@ -88,6 +88,7 @@ import { createFileLogger } from './logger.ts';
 import { StorageGc } from './storage-gc.ts';
 import { AttachmentStore } from './attachments.ts';
 import { MediaRegistry } from './media.ts';
+import { OPEN_ARTIFACTS_PLUGINS } from './artifacts/artifact-texts.ts';
 import { ArtifactsService } from './artifacts/open-artifact.ts';
 import { ArtifactTools } from './agent-tools/artifact-tools.ts';
 import { BrowserTools } from './agent-tools/browser-tools.ts';
@@ -999,6 +1000,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
             log: log.child('artifacts'),
           });
     if (openArtifacts) {
+      grants.setDisabledPlugins(OPEN_ARTIFACTS_PLUGINS);
       stops.add('artifacts', () => openArtifacts.close(), 'Stopping the Open Artifacts connection failed');
       await openArtifacts.init();
       if (options.artifacts?.connectAtStart) openArtifacts.connectIfRunning();

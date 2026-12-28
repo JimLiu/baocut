@@ -360,6 +360,9 @@ export class CodexSession implements AgentSession {
     this.#escalationOnly = policy.approvalPolicy === 'on-request';
     const config: NonNullable<ThreadStartParams['config']> = {
       ...(options.mcpServers ? { mcp_servers: codexMcpServers(options.mcpServers) } : {}),
+      ...(options.disabledPlugins?.length && !confined
+        ? { plugins: Object.fromEntries(options.disabledPlugins.map((plugin) => [plugin, { enabled: false }])) }
+        : {}),
       ...(confined ? { sandbox_workspace_write: CONFINED_WORKSPACE_WRITE } : {}),
     };
     const base: ThreadStartParams = {

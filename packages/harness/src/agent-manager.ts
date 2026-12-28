@@ -390,6 +390,7 @@ export class AgentManager {
           resume,
           ...(instructions !== undefined ? { developerInstructions: instructions } : {}),
           ...(grant ? { mcpServers: grant.mcpServers } : {}),
+          ...(grant?.disabledPlugins?.length ? { disabledPlugins: grant.disabledPlugins } : {}),
         });
       } catch (error) {
         grant?.revoke();

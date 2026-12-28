@@ -45,6 +45,7 @@
   - 装了远程类型时，daemon 的工具定义标 `annotations.openWorldHint`，这时 `remoteActions` 里的动作会把数据发出本机，也算高风险；没装时 `remoteActions` 不算数。
   - 定义里没有的动作按编辑处理，daemon 再拒绝不认识的。
 - daemon 报的错误原样成为工具错误（`code`、`message`、`fix`、`next`）。连不上时是 `ARTIFACTS_UNAVAILABLE`。
+- **用户自己装的 Open Artifacts 插件**：用户给 Claude Code、Codex 装了官方插件时，会话里会多出一套同样的工具，连的是共用的作品库：没有预装的播客模板，仍有动画类型，做出来的作品会话里没有卡片、评论也回不来。只写规则挡不住智能体去用它（2026-12-28 用 Codex 实测），所以 BaoCut 的会话里关掉它：工具授权带上插件名（`ToolGrant.disabledPlugins`），Claude Code 经 flag 层设置的 `enabledPlugins`、Codex 经 `thread/start` 的 `config.plugins` 关，只对这个会话生效，不改用户的配置，别的插件照旧。其余 Driver 还没有做，手工配成 MCP 服务的 Open Artifacts 也不在此列，这两种只靠 §6 的规则。
 
 ## 4. 回执与唤醒
 

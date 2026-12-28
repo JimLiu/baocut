@@ -779,6 +779,8 @@ BaoCut 工具经 Codex 的 MCP 调用会等审批，Codex 默认 60 秒就放弃
 
 工具通道的请求头带会话令牌。Claude Code 2.1.326 起（读不出版本的包装命令也算）经 stdin 的 `initialize` 请求收到 MCP 服务，令牌不出现在命令行；更早的版本仍用 `--mcp-config`，本机别的账号能从进程列表读到令牌，Driver 记一条警告，不拦会话。智能体进程的环境把 `127.0.0.1`、`localhost`、`::1` 加进 `NO_PROXY`（有 `no_proxy` 时也加，保留用户已有的项）：用户设了 HTTP 代理时，智能体仍直连工具通道，不经代理（代理会回 502 或握手失败）。
 
+会话会加载用户自己给智能体装的插件与 MCP 服务，其中有的与 BaoCut 给的工具做同一件事，智能体可能选错。工具授权因此可以带 `disabledPlugins`（`<插件>@<市场>`），Driver 只在这个会话里关掉它们：Claude Code 写在 flag 层设置的 `enabledPlugins`，Codex 写在 `thread/start` 与 `thread/resume` 的 `config.plugins`；不改用户的配置，没装的写上没有作用，受限的一次性调用不带，其余 Driver 忽略。目前只有 Open Artifacts 的插件（[作品设计 §3](../design/artifacts/artifacts-design.md#3-工具与审批)）。
+
 等审批、等回答（`conversations_ask`）的 MCP 调用可能挂很久，一直不发数据的连接会被客户端当成断了：Claude Code 2.1.274 之前，它的 Bun fetch 约 4–5 分钟收不到数据就以「The operation timed out.」放弃，不看单服务器的 `timeout`；它的工具空闲看门狗没有回答或进度满 5 分钟也放弃。所以 MCP 端点（工具桥与 MCP 服务共用）的一次调用过了 25 秒还没结果、客户端又接受 `text/event-stream` 时，这次回答改用 SSE：每 25 秒发一次保活（请求带 `progressToken` 时是递增的 `notifications/progress`，否则是 SSE 注释行），结果作为最后一个事件。25 秒内有结果的照旧回 `application/json`；只接受 JSON 的客户端照旧等到结果再回 JSON。
 
 **提问**。智能体可以停下来问用户一道或几道选择题（原生工具：Claude Code 的 `AskUserQuestion`、Codex 的 `item/tool/requestUserInput`、OpenCode 的表单、Pi 扩展的 `select` / `confirm` / `input` / `editor`、ACP 智能体的选择请求与表单征询，如 Antigravity 的 `ask_question`）。Driver 把它报成一条审批，`request` 是 `{ kind: 'question', questions: AgentQuestion[] }`：每题有题号、短标题、题目、选项（名称与说明）、是否多选、是否允许「其他」（用户自己写）。提问不是权限审批：

@@ -9,7 +9,7 @@ import type { PermissionResult, SDKAssistantMessageError, SDKMessage } from '@an
 import { createFakeClaude, createFakeClaudeCli, systemMessage, type FakeClaude } from '../testing/fake-claude.ts';
 import type { ClaudeInstall } from './claude-binary.ts';
 import { ClaudeDriver } from './claude-driver.ts';
-import { ClaudeSession, approvalRequest, claudeAnswers, claudeMcpServers, claudeMcpServersDelivery, claudePermissionMode, claudeQuestions } from './claude-session.ts';
+import { ClaudeSession, approvalRequest, claudeAnswers, claudeMcpServers, claudeMcpServersDelivery, claudePermissionMode, claudeQuestions, claudeSettingsOptions } from './claude-session.ts';
 
 /**
  * Claude 会话对着假 Query（`testing/fake-claude.ts`）：不起 claude 进程、不联网、不花额度。
@@ -731,6 +731,18 @@ describe('ClaudeSession：审批', () => {
     await s.session.close();
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join('\n')).not.toContain('secret-token');
+  });
+});
+
+describe('claudeSettingsOptions', () => {
+  it('只在这个会话里关掉与 BaoCut 的工具重复的插件：写在 flag 层，不改用户的设置；没有要关的就不写', async () => {
+    const fake = createFakeClaude({ turn: (t) => t.result() });
+    const s = track(open(fake, { disabledPlugins: ['open-artifacts@open-artifacts'] }));
+    const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
+    await s.completed(turnId);
+    expect(fake.last().options.settings).toEqual({ disableAllHooks: true, enabledPlugins: { 'open-artifacts@open-artifacts': false } });
+    expect(fake.last().options.settingSources).toEqual(['user']);
+    expect(claudeSettingsOptions().settings).toEqual({ disableAllHooks: true });
   });
 });
 
