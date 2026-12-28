@@ -10,8 +10,9 @@ import {
   type ChannelsSnapshot,
   type SettingsEvent,
   type SettingsSnapshot,
+  type WorkItem,
 } from '@baocut/protocol';
-import type { BotClient, MonitorTimers, NotificationContent, NotificationHost } from '../bot-monitor.ts';
+import type { BotClient, MonitorTimers, NotificationButton, NotificationContent, NotificationHost } from '../bot-monitor.ts';
 import type { TrayHost, TrayMenuItem } from '../tray.ts';
 
 /** Test doubles for the Electron and Runtime pieces the Bot background service is built on. */
@@ -38,9 +39,9 @@ export class FakeTrayHost implements TrayHost {
 
 /** Stands in for Electron's Notification: keeps what was shown and lets a test click it. */
 export class FakeNotifier implements NotificationHost {
-  shown: { content: NotificationContent; click: () => void }[] = [];
-  show(content: NotificationContent, onClick: () => void) {
-    this.shown.push({ content, click: onClick });
+  shown: { content: NotificationContent; click: () => void; buttons: readonly NotificationButton[] }[] = [];
+  show(content: NotificationContent, onClick: () => void, buttons: readonly NotificationButton[] = []) {
+    this.shown.push({ content, click: onClick, buttons });
   }
 }
 
@@ -59,6 +60,9 @@ export class FakeClient {
   requests: { method: string; params: unknown }[] = [];
   status: BotStatus = botStatus();
   statusError: Error | null = null;
+  /** What `workItems.get` returns; null makes it fail the way a deleted task does. */
+  item: Partial<WorkItem> | null = null;
+  answerStatus: 'answered' | 'already-resolved' = 'answered';
   closed = false;
   unsubscribed = false;
 
@@ -95,6 +99,9 @@ export class FakeClient {
           this.status = { ...this.status, paused };
           return { paused };
         }
+        if (method === 'workItems.get' && this.item) return { item: structuredClone(this.item), transitions: [], reports: [] };
+        if (method === 'agents.answerQuestion') return { status: this.answerStatus };
+        if (['workItems.transition', 'workItems.stop', 'conversations.send'].includes(method)) return {};
         throw new Error(`unexpected ${method}`);
       }) as BotClient['request'],
       close: () => {

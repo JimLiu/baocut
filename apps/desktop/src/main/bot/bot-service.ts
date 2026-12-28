@@ -154,17 +154,22 @@ function logError(message: string, detail?: unknown): void {
 function electronNotificationHost(): NotificationHost {
   const shown = new Set<Notification>();
   return {
-    show(content, onClick) {
+    show(content, onClick, buttons = []) {
       if (!Notification.isSupported()) return;
       const notification = new Notification({
         title: content.title,
         body: content.body,
         ...(content.subtitle ? { subtitle: content.subtitle } : {}),
+        ...(buttons.length ? { actions: buttons.map((button) => ({ type: 'button' as const, text: button.label })) } : {}),
       });
       shown.add(notification);
       notification.on('click', () => {
         shown.delete(notification);
         onClick();
+      });
+      notification.on('action', (details) => {
+        shown.delete(notification);
+        buttons[details.actionIndex]?.press();
       });
       notification.on('close', () => shown.delete(notification));
       notification.show();

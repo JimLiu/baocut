@@ -1,12 +1,16 @@
 import { applyChannelsEvent, type BaoCutClient } from '@baocut/client';
 import {
   MAIN_CHANNEL_ID,
+  isApprovalQuestion,
+  newId,
+  questionAnswerRoute,
   type BotSettings,
   type BotStatus,
   type ChannelSummary,
   type ChannelsEvent,
   type ChannelsSnapshot,
   type Id,
+  type WorkItemQuestion,
 } from '@baocut/protocol';
 import { B } from './bot-copy.ts';
 import { channelRoute, taskRoute, type BotRoute } from './bot-route.ts';
@@ -40,8 +44,14 @@ export interface NotificationContent {
   body: string;
 }
 
+/** 通知上的一个按钮；系统不支持的平台忽略它，点通知本身照样打开任务。 */
+export interface NotificationButton {
+  label: string;
+  press(): void;
+}
+
 export interface NotificationHost {
-  show(content: NotificationContent, onClick: () => void): void;
+  show(content: NotificationContent, onClick: () => void, buttons?: readonly NotificationButton[]): void;
 }
 
 export interface MonitorTimers {
@@ -358,10 +368,46 @@ export class BotMonitor {
     for (const decision of decisions) {
       const { content, route } = this.#describe(decision);
       try {
-        this.#options.notifier.show(content, () => this.#options.openRoute(route));
+        this.#options.notifier.show(content, () => this.#options.openRoute(route), this.#answerButtons(decision, route));
       } catch (error) {
         this.#options.log?.('notification failed', error);
       }
+    }
+  }
+
+  /** 单件、有选项的问题：每个选项一个按钮，点了等于在任务卡上答（BOT-EX-18）。 */
+  #answerButtons(decision: NotificationDecision, route: BotRoute): NotificationButton[] {
+    if (decision.kind !== 'single' || !decision.question || !answerableInNotification(decision.question)) return [];
+    const { workItemId, question } = decision;
+    return question.options.map((option, index) => ({ label: option.label, press: () => void this.#answer(workItemId, question, index, route) }));
+  }
+
+  /** 通知可能放了很久：先核对任务还在问同一件事，变了、答不上或失败都打开任务让用户自己看。 */
+  async #answer(workItemId: Id, question: WorkItemQuestion, index: number, route: BotRoute): Promise<void> {
+    const { client } = this.#options;
+    try {
+      const { item } = await client.request('workItems.get', { id: workItemId });
+      const label = question.options[index]!.label;
+      if (!item.threadId || !item.question || !sameQuestion(item.question, question)) return this.#options.openRoute(route);
+      switch (questionAnswerRoute(question, index)) {
+        case 'continue':
+          await client.request('workItems.transition', { id: workItemId, event: { type: 'unblocked', cause: 'user' } });
+          return;
+        case 'stop':
+          await client.request('workItems.stop', { id: workItemId });
+          return;
+        case 'card': {
+          const answers = { [question.questionId!]: [label] };
+          const { status } = await client.request('agents.answerQuestion', { conversationId: item.threadId, approvalId: question.approvalId!, answers });
+          if (status === 'already-resolved') this.#options.openRoute(route);
+          return;
+        }
+        case 'message':
+          await client.request('conversations.send', { conversationId: item.threadId, text: label, commandId: newId('cmd'), via: 'notification' });
+      }
+    } catch (error) {
+      this.#options.log?.('answering from a notification failed', error);
+      this.#options.openRoute(route);
     }
   }
 
@@ -369,7 +415,11 @@ export class BotMonitor {
     switch (decision.kind) {
       case 'single': {
         const reason = B.notifyReason[decision.reason];
-        const body = decision.headline.trim() || decision.question?.text.trim() || reason;
+        const asked = decision.question?.text.trim() ?? '';
+        const headline = decision.headline.trim();
+        // 带按钮时把问题也写上，不然不知道按钮答的是什么。
+        const withAsked = decision.question && answerableInNotification(decision.question) && headline && asked && !headline.includes(asked);
+        const body = withAsked ? `${headline}\n${asked}` : headline || asked || reason;
         return {
           content: clamp({ title: this.#channelName(decision.channelId) || APP_NAME, subtitle: reason, body }),
           route: taskRoute(decision.channelId, decision.workItemId),
@@ -402,6 +452,27 @@ export class BotMonitor {
   #channelName(channelId: Id): string {
     return this.#channel(channelId)?.channel.name.trim() ?? '';
   }
+}
+
+/** 系统通知上放得下的按钮数。 */
+const MAX_BUTTONS = 3;
+
+/** 能在通知上直接答的问题：有选项、不花钱不外发、不是授权审批，也不是等你去录屏。 */
+function answerableInNotification(question: WorkItemQuestion): boolean {
+  const { options, risky, recordingId, approvalId, questionId } = question;
+  if (!options.length || options.length > MAX_BUTTONS || risky || recordingId || isApprovalQuestion(question)) return false;
+  return !approvalId || !!questionId;
+}
+
+function sameQuestion(a: WorkItemQuestion, b: WorkItemQuestion): boolean {
+  return (
+    a.text === b.text &&
+    a.askedBy === b.askedBy &&
+    a.approvalId === b.approvalId &&
+    (a.questionId ?? null) === (b.questionId ?? null) &&
+    a.risky === b.risky &&
+    a.options.map((option) => option.label).join('\n') === b.options.map((option) => option.label).join('\n')
+  );
 }
 
 function clamp(content: NotificationContent): NotificationContent {
