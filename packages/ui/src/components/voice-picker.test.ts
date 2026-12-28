@@ -6,6 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LibraryEntrySummary } from '@baocut/protocol';
 import { speechModel } from '../model/models-test-fixtures.ts';
 import type { SpeechOption } from '../model/tools-tts.ts';
+import { CLONE_NEW, LINK_NEW } from '../model/voice-picker.ts';
+import { RuntimeContext } from '../runtime/context.tsx';
+import type { RuntimeSession } from '../runtime/session.ts';
 import { VoiceFixLine } from './voice-clone-fix.tsx';
 import { VoicePicker } from './voice-picker.tsx';
 
@@ -55,10 +58,18 @@ async function render(node: ReturnType<typeof createElement>) {
 }
 
 /** happy-dom 没有布局，弹出的列表只画得出一项；走 React Aria 同时画的隐藏原生 select（同一个 onSelectionChange）。 */
+async function showPicker(platform: string): Promise<HTMLSelectElement> {
+  const session = { host: { platform } } as unknown as RuntimeSession;
+  const picker = createElement(VoicePicker, { label: '音色', draft: { voice: 'default' }, option: eleven, voices: [cloned, fresh], onChange, onFix });
+  await render(createElement(RuntimeContext.Provider, { value: session, children: picker }));
+  return container.querySelector('select')!;
+}
+
+const keysOf = (select: HTMLSelectElement) => [...select.options].map((o) => o.value);
+
 async function pick(key: string) {
-  await render(createElement(VoicePicker, { label: '音色', draft: { voice: 'default' }, option: eleven, voices: [cloned, fresh], onChange, onFix }));
-  const select = container.querySelector('select')!;
-  expect([...select.options].map((o) => o.value)).toContain(key);
+  const select = await showPicker('darwin');
+  expect(keysOf(select)).toContain(key);
   await act(async () => {
     select.value = key;
     select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -90,6 +101,12 @@ it('已建好的只选上，不补', async () => {
   await pick('library:a');
   expect(onChange).toHaveBeenCalledExactlyOnceWith('library:a');
   expect(onFix).not.toHaveBeenCalled();
+});
+
+it('浏览器里没有我的声音，这家的音色照旧', async () => {
+  const keys = keysOf(await showPicker('web'));
+  expect(keys).toContain('preset:JBFqnCBsd6');
+  expect(keys.filter((key) => key.startsWith('library:') || key === CLONE_NEW || key === LINK_NEW)).toEqual([]);
 });
 
 it('控件下那一句：补得上时带按钮，在传时转圈没有按钮，没得补时只有一句', async () => {
