@@ -3733,6 +3733,16 @@ export class BotService {
     return null;
   }
 
+  /**
+   * 用户的话插进了正在跑的回合：提示作废。插进线程时就是对任务的答复——它报告完「需要你」或「待审阅」、回合还没收尾时，用户已经答了，
+   * 不先回到工作中，这一回合接着做完的报告就收不下，任务会一直停在那个问题上。
+   */
+  async afterSteer(conversationId: Id): Promise<void> {
+    this.staleSuggestions(conversationId);
+    const item = this.itemOfThread(conversationId);
+    if (item) await this.#userReplied(item.id);
+  }
+
   /** 会话里 open 的提示全部作废（§12.3），`except` 除外。 */
   staleSuggestions(conversationId: Id, except: Id | null = null): void {
     for (const it of this.#harness.getConversation(conversationId).items) {

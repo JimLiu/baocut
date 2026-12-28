@@ -193,7 +193,7 @@ export function wrapBotSteer(
     const role = harness.conversationOf(params.conversationId)?.role;
     const { localPaths, ...rest } = params;
     const result = await inner(bot && (role === 'channel' || role === 'thread') && localPaths ? { ...rest, localPaths } : rest, principal);
-    if (bot && result.status === 'steered') bot.staleSuggestions(params.conversationId);
+    if (bot && result.status === 'steered') await bot.afterSteer(params.conversationId);
     return result;
   };
 }

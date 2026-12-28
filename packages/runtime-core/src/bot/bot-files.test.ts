@@ -228,7 +228,7 @@ describe('localPaths only exist in bot conversations', () => {
     const { seen, handler } = inner();
     const params = { conversationId: 'c' as Id, text: 'hi', commandId: 'x', localPaths: ['/a.mp4'] } as never;
     await wrapBotSend(() => kit.bot, plain, handler)(params, desktop);
-    await wrapBotSteer(() => ({ staleSuggestions: () => {} }) as never, plain, handler)(params, desktop);
+    await wrapBotSteer(() => ({ afterSteer: () => {} }) as never, plain, handler)(params, desktop);
     expect(seen).toEqual([
       { conversationId: 'c', text: 'hi', commandId: 'x' },
       { conversationId: 'c', text: 'hi', commandId: 'x' },
@@ -249,3 +249,26 @@ describe('localPaths only exist in bot conversations', () => {
   });
 });
 
+describe('answering a task while its turn is still running', () => {
+  it('an answer steered into the thread puts the task back to work, so the same turn can still report done', async () => {
+    kit = await BotKit.open();
+    let answered = (): void => {};
+    const waiting = new Promise<void>((resolve) => (answered = resolve));
+    const states: (string | undefined)[] = [];
+    const item = await kit.startTask('Pick a color');
+    kit.thread = async (ctx) => {
+      await ctx.call('thread_report', { stop: 'needs-input', headline: 'Pick a color.', question: { kind: 'input', text: 'Which color?', options: [{ label: 'Red' }, { label: 'Blue' }] } });
+      await waiting;
+      states.push(kit.items(ctx.conversationId).length ? kit.bot.itemOfThread(ctx.conversationId)?.active?.state : undefined);
+      await ctx.call('thread_report', { stop: 'done', headline: 'Wrote Blue.' });
+    };
+    await kit.send(kit.threadOf(item.id), 'Ask me first');
+    await kit.until(() => kit.item(item.id).active?.state === 'needsInput');
+    const steer = wrapBotSteer(() => kit.bot, kit.harness, ((p: never) => kit.harness.steer(p)) as never);
+    expect(await steer({ conversationId: kit.threadOf(item.id), text: 'Blue', commandId: 'cmd_answer' } as never, desktop)).toMatchObject({ status: 'steered' });
+    answered();
+    await kit.until(() => kit.item(item.id).active?.state === 'needsReview');
+    expect(states).toEqual(['working']);
+    expect(kit.item(item.id).question).toBeNull();
+  });
+});
