@@ -9,8 +9,9 @@
 // 不带 `X-DashScope-SSE` 就是非流式。`rate` 取 0.5–2；`language_hints` 只认第一个元素；`instruction` 至多 100 字符（汉字按 2 计），
 // 超出的部分由供应商截断，这里原样发送。成功响应 `{ output: { audio: { url, … }, finish_reason }, usage, request_id }`，地址 24 小时内
 // 有效；错误是顶层的 `{ code, message, request_id }`。北京与新加坡都有这只模型，系统音色相同；180 RPM。
-// 没有用真密钥核对、列在架构设计 §14：文档的示例用业务空间专属域名 `{WorkspaceId}.cn-beijing.maas.aliyuncs.com`，这里沿用账号的
-// 基址（文档只写了「现有域名仍可正常使用」）；HTTP 单次文本的上限（没有写，下面取保守值）；长文本的耗时；错误码的实际状态码。
+// 文档的示例用业务空间专属域名，这里沿用账号的基址：北京地域的默认域名 `dashscope.aliyuncs.com` 已由 issue 169 的提出者用真密钥
+// 实测可用（2026-12-28）。没有用真密钥核对、列在架构设计 §14：新加坡地域的默认域名；HTTP 单次文本的上限（没有写，下面取保守值）；
+// 长文本的耗时；错误码的实际状态码。
 // 没有接的：音色复刻与设计（建好的音色可以填 ID 使用）、SSML、热修复读音、流式输出、字级时间戳，以及 flash 与 3.0 的模型。
 import { ProviderFailure } from '@baocut/models';
 import type { SpeechModelInfo } from '@baocut/protocol';
