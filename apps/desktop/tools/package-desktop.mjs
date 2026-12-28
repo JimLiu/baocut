@@ -3,7 +3,7 @@
 // Mac 选项：--platform mac、--notary-profile、--sign-keychain、--metallib；Windows 专属选项与流程如下。
 //
 // 先要有：`npm run build`（out/）与 `npm run build:web`（apps/web/dist）；根的 package:win 脚本会先跑它们。
-// Open Artifact 的运行时（`@open-artifact/cli`，docs/design/artifacts §2）由 npm install 装好，原样拷进资源目录。
+// Open Artifacts 的运行时（`@openartifactsai/cli`，docs/design/artifacts §2）由 npm install 装好，原样拷进资源目录。
 // 步骤：
 // 1. 编 Worker：`cargo build --release --locked --target <三元组>`，Model Worker 按变体选后端（标准版 candle CPU 与 whisper.cpp 的
 //    Whisper，CUDA 版的 candle 与 Whisper 都走 CUDA，Vulkan 版的 Whisper 改用 Vulkan）；
@@ -258,11 +258,11 @@ for (const required of [
   if (!existsSync(path.join(DESKTOP, required))) fail(`没有 apps/desktop/${required}：先运行 npm run build`);
 }
 if (!existsSync(path.join(ROOT, 'apps/web/dist/index.html'))) fail('没有 apps/web/dist/index.html：先运行 npm run build:web');
-// Open Artifact 的运行时（docs/design/artifacts §2）：`@open-artifact/cli` 的包目录，没有 npm 依赖，Runtime 用它起 daemon。
-const OPEN_ARTIFACT_DIR = path.join(ROOT, 'node_modules/@open-artifact/cli');
-const OPEN_ARTIFACT_FILES = ['package.json', 'scripts/open-artifact.mjs', 'LICENSE', 'NOTICE'];
+// Open Artifacts 的运行时（docs/design/artifacts §2）：`@openartifactsai/cli` 的包目录，没有 npm 依赖，Runtime 用它起 daemon。
+const OPEN_ARTIFACT_DIR = path.join(ROOT, 'node_modules/@openartifactsai/cli');
+const OPEN_ARTIFACT_FILES = ['package.json', 'scripts/open-artifacts.mjs', 'vendor/open-artifacts.mjs', 'LICENSE', 'NOTICE'];
 for (const file of OPEN_ARTIFACT_FILES) {
-  if (!existsSync(path.join(OPEN_ARTIFACT_DIR, file))) fail(`Missing node_modules/@open-artifact/cli/${file}: run npm install first`);
+  if (!existsSync(path.join(OPEN_ARTIFACT_DIR, file))) fail(`Missing node_modules/@openartifactsai/cli/${file}: run npm install first`);
 }
 
 // 1. Worker。

@@ -190,12 +190,13 @@ describe('标签名与条目', () => {
     expect(workspaceTitle(video)).toBe('第一部');
     expect(workspaceTitle({ kind: 'video', target: { entryId: 'e1' } })).toBe('视频不可用');
     expect(workspaceTitle({ kind: 'file', target: { entryId: 'e1' } })).toBe('文件不可用');
-    // Open Artifact 作品：键按作品链接；名字依次取标签上的、作品标题，都没有时「未命名作品」。
-    const artifact = { kind: 'artifact' as const, url: 'open-artifact://artifact/deck1', title: '季度回顾', type: 'slides', conversationId: 'c1' };
-    expect(itemKey(artifact)).toBe('artifact:open-artifact://artifact/deck1');
+    // Open Artifacts 作品：键按作品 id，新旧两种链接是同一个标签；名字依次取标签上的、作品标题，都没有时「未命名作品」。
+    const artifact = { kind: 'artifact' as const, url: 'open-artifacts://artifact/deck1', title: '季度回顾', type: 'slides', conversationId: 'c1' };
+    expect(itemKey(artifact)).toBe('artifact:deck1');
+    expect(itemKey({ kind: 'artifact', url: 'open-artifact://artifact/deck1' })).toBe('artifact:deck1');
     expect(workspaceTitle(artifact)).toBe('季度回顾');
     expect(workspaceTitle(artifact, '改过的名字')).toBe('改过的名字');
-    expect(workspaceTitle({ kind: 'artifact', url: 'open-artifact://artifact/x' })).toBe('未命名作品');
+    expect(workspaceTitle({ kind: 'artifact', url: 'open-artifacts://artifact/x' })).toBe('未命名作品');
     // 子智能体：键按那一步的 id；名字是交给它的事，没有时「子智能体」。
     const subagent = { kind: 'subagent' as const, itemId: 'toolu_1', conversationId: 'c1', title: '构建 G1 打样镜头' };
     expect(itemKey(subagent)).toBe('subagent:toolu_1');

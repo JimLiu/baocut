@@ -8,7 +8,7 @@
      `editor` 的 via 是从哪个 App Tab 打开的视频（'home' | 'space'，2026-10-01）：两处打开是同一套布局，
      只差 rail 上亮哪一格、「后退」回哪儿，所以它进 isSame——从 Home 与从 Space 打开同一部视频是两条历史
      `agent` 的 movie 是右侧正在查看的视频；id 始终是会话 id。
-     `agent` 的 art 是右侧正在查看的 Open Artifact 作品（作品链接 open-artifact://artifact/<id> 里的 id，docs/design/artifacts §5）。
+     `agent` 的 art 是右侧正在查看的 Open Artifacts 作品（作品链接 open-artifacts://artifact/<id> 里的 id，docs/design/artifacts §5）。
      `agent` 的 sub 是右侧正在查看的子智能体（交出它的那一步工具调用的 id，issue 149）。
      `agent` 没有 id、带 dir = 在这个项目（目录）里起一条还没说话的新会话（App，2026-10-01）
      `bot`（地址是 #/bots，docs/design/bots/bots-design.md §4.2）的 id 是 bot（没有就是默认 bot）；def 是还没用过的内置 bot 的定义 id

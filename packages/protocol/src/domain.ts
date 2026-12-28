@@ -858,16 +858,16 @@ export interface VideoSpeakerShotsResult {
 export type VideoShotsResult = VideoPictureShotsResult | VideoSpeakerShotsResult;
 
 /**
- * 智能体在这条会话里做了或改了一份 Open Artifact 作品（幻灯片、设计稿、文档、表格……，docs/design/artifacts）：线程里出现作品卡片，
+ * 智能体在这条会话里做了或改了一份 Open Artifacts 作品（幻灯片、设计稿、文档、表格……，docs/design/artifacts）：线程里出现作品卡片，
  * 点开在功能区的作品标签里看、改、评论。同一份作品（同一个 `url`）只有一条，之后再有改动时更新标题与 `taskId`（条目 id 与位置不变）。
  * 旧记录里的 `slides-created`、`design-created`、`design-system-created`、`docs-created` 不再读。
  */
 export interface ArtifactCreated {
-  /** 作品的链接 `open-artifact://artifact/<id>`：打开时原样交给 `artifacts.open`。页面地址会随 daemon 的端口变，不存。 */
+  /** 作品的链接 `open-artifacts://artifact/<id>`（旧回执里是 `open-artifact://`）：打开时原样交给 `artifacts.open`。页面地址会随 daemon 的端口变，不存。 */
   url: string;
   /** 作品的标题（可能为空）。 */
   title: string;
-  /** 作品类型：`slides`、`design`、`docs`、`sheets`…… 由 Open Artifact 定，界面不认识的按通用作品显示。 */
+  /** 作品类型：`slides`、`design`、`docs`、`sheets`…… 由 Open Artifacts 定，界面不认识的按通用作品显示。 */
   type: string;
 }
 
@@ -1311,7 +1311,7 @@ export interface TaskSummary {
   /** 任务合同的当前修订号；没有合同的旧任务没有。 */
   contractRevision?: number;
   /**
-   * 这个任务在会话之外留下过作用：新建或改过视频、新建过作品（Open Artifact），改过文件，或请求过审批（产品设计 §6.1）。
+   * 这个任务在会话之外留下过作用：新建或改过视频、新建过作品（Open Artifacts），改过文件，或请求过审批（产品设计 §6.1）。
    * 只检索、问答的任务为 false，不进后台任务表；它提交的 Job 由界面按 `submitter.taskId` 另外认。没有这个字段的按 true 对待。
    */
   sideEffects?: boolean;

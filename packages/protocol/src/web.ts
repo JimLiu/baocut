@@ -75,8 +75,8 @@ export const WEB_DEFAULT_METHODS: readonly string[] = [
   // 预览要的本机字体（架构设计 §9.1）只解析：处理函数对浏览器不下载，句柄只发给挑中的那一个字体文件。
   // 下载、删除、样张、清点与选字列表（`fonts.*` 的其余方法）改的是这台机器的字体缓存或要联网，不开放。
   'fonts.resolve',
-  // Open Artifact 作品（docs/design/artifacts §5）：打开拿到 Shell 页面的一次性地址，页面与宿主之间的消息经 Runtime 转发。
-  // 作品的读写由 Open Artifact 的 daemon 管，不经 Runtime；只读配置下照样能打开。
+  // Open Artifacts 作品（docs/design/artifacts §5）：打开拿到 Shell 页面的一次性地址，页面与宿主之间的消息经 Runtime 转发。
+  // 作品的读写由 Open Artifacts 的 daemon 管，不经 Runtime；只读配置下照样能打开。
   'artifacts.open',
   'artifacts.shellCommand',
   'videos.*',

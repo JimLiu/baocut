@@ -13,8 +13,8 @@
     if (keyFor(r) === null) return null;
     if (r.movie) return {key: 'movie:' + r.movie, kind: 'movie', id: r.movie, ...(r.tab ? {tab: r.tab} : {}), ...(r.t != null ? {t: r.t} : {})};
     if (r.file) return {key: 'file:' + r.file, kind: 'file', id: r.file};
-    // docs/design/artifacts §5: an Open Artifact artifact opens in an artifact tab, keyed by its link
-    // (`open-artifact://artifact/<id>`); the route carries the id. Title and type come from the session's receipts.
+    // docs/design/artifacts §5: an Open Artifacts artifact opens in an artifact tab, keyed by its link
+    // (`open-artifacts://artifact/<id>`); the route carries the id. Title and type come from the session's receipts.
     if (r.art) return {key: 'artifact:' + r.art, kind: 'artifact', id: r.art};
     // issue 149: a subagent opens read-only in its own tab, keyed by the tool call that started it.
     if (r.sub) return {key: 'subagent:' + r.sub, kind: 'subagent', id: r.sub};

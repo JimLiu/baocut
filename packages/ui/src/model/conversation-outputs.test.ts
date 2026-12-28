@@ -192,10 +192,11 @@ describe('conversationOutputs', () => {
       title,
       type,
     });
-    const deck = 'open-artifact://artifact/deck1';
-    const doc = 'open-artifact://artifact/doc1';
+    const deck = 'open-artifacts://artifact/deck1';
+    const doc = 'open-artifacts://artifact/doc1';
     const items = [
-      receipt('a1', deck, '季度回顾（草稿）', 'slides', 't1', '2026-10-02T01:00:00.000Z'),
+      // 旧回执里是改名前的链接写法，仍是同一份。
+      receipt('a1', 'open-artifact://artifact/deck1', '季度回顾（草稿）', 'slides', 't1', '2026-10-02T01:00:00.000Z'),
       receipt('a2', doc, '', 'docs', 't2', '2026-10-02T02:00:00.000Z'),
       receipt('a3', deck, '季度回顾', 'slides', 't3', '2026-10-02T03:00:00.000Z'),
     ];

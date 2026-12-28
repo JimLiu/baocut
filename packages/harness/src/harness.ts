@@ -97,6 +97,7 @@ import {
   type TimelineItem,
   type Localized,
   type Topic,
+  artifactKey,
 } from '@baocut/protocol';
 import {
   AgentPrefsStore,
@@ -3308,13 +3309,13 @@ export class Harness {
   }
 
   /**
-   * 智能体经 Open Artifact 新建了一份作品（docs/design/artifacts §4）：会话里记一条，线程里出现作品卡片。同一份作品只有一条：
+   * 智能体经 Open Artifacts 新建了一份作品（docs/design/artifacts §4）：会话里记一条，线程里出现作品卡片。同一份作品只有一条：
    * 之后再见到它时更新标题与类型、所属任务换成这次的（卡片跟着挂到那一轮的回复下面），条目的 id 与位置不变。
    */
   recordArtifactCreated(conversationId: Id, taskId: Id | null, created: ArtifactCreated): void {
     const state = this.#states.get(conversationId);
     if (!state) return;
-    const existing = state.items().find((item): item is Extract<TimelineItem, { kind: 'artifact' }> => item.kind === 'artifact' && item.url === created.url);
+    const existing = state.items().find((item): item is Extract<TimelineItem, { kind: 'artifact' }> => item.kind === 'artifact' && artifactKey(item.url) === artifactKey(created.url));
     if (existing && existing.title === created.title && existing.type === created.type && (taskId ?? existing.taskId) === existing.taskId) return;
     state.upsert(
       existing

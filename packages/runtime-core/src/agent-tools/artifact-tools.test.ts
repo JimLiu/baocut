@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TOOL_DEFINITIONS, type ToolDefinition } from '@open-artifact/protocol';
+import { TOOL_DEFINITIONS, type ToolDefinition } from '@openartifactsai/protocol';
 import { ArtifactTools, artifactRisk, type ArtifactsBackend } from './artifact-tools.ts';
 import type { ToolPrincipal, ToolScope } from './tool-scope.ts';
 
@@ -45,10 +45,10 @@ describe('ArtifactTools.dispatch', () => {
     await tools.dispatch('Artifact', { action: 'list' }, agent);
     expect(authorize).toHaveBeenLastCalledWith(agent, false);
     expect(confirm).not.toHaveBeenCalled();
-    await tools.dispatch('Artifact', { action: 'delete', url: 'open-artifact://artifact/a1' }, agent);
+    await tools.dispatch('Artifact', { action: 'delete', url: 'open-artifacts://artifact/a1' }, agent);
     expect(authorize).toHaveBeenLastCalledWith(agent, true);
     expect(confirm).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tool: 'Artifact', risk: 'high' }));
-    expect(call).toHaveBeenLastCalledWith('Artifact', { action: 'delete', url: 'open-artifact://artifact/a1' }, 'conv_1');
+    expect(call).toHaveBeenLastCalledWith('Artifact', { action: 'delete', url: 'open-artifacts://artifact/a1' }, 'conv_1');
   });
 
   it('daemon 答错误时抛 ToolError，带上 fix 与 next；只给会话里的智能体，不认识的工具拒绝', async () => {

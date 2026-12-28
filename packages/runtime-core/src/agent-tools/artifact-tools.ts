@@ -1,17 +1,18 @@
-// i18n-ignore-file: 给模型的工具说明与错误（说明来自 Open Artifact，英文）
+// i18n-ignore-file: 给模型的工具说明与错误（说明来自 Open Artifacts，英文）
 import { z } from 'zod';
-import { TOOL_DEFINITIONS, type ToolCallResult, type ToolDefinition } from '@open-artifact/protocol';
+import type { ToolCallResult, ToolDefinition } from '@openartifactsai/protocol';
 import type { Id, RiskLevel } from '@baocut/protocol';
 import { RcArtifacts } from '@baocut/protocol/messages/runtime-core';
+import { BUNDLED_TOOLS } from '../artifacts/artifact-texts.ts';
 import { ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
 import { approvalField, confirmSummary, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 
 /**
- * Open Artifact 的三个工具（docs/design/artifacts §3）：`Artifact`、`ArtifactData`、`ArtifactComments`。
+ * Open Artifacts 的三个工具（docs/design/artifacts §3）：`Artifact`、`ArtifactData`、`ArtifactComments`。
  *
- * 实现都在 Open Artifact 的 daemon 里：这里只按 BaoCut 的访问模式把关（动作的种类来自工具定义的 `actions`），再以会话的身份
- * 交给 daemon（`ArtifactsBackend.call`，会话 id 是 Open Artifact 的 session，会话的工作目录是 workspace）。参数的细查也在 daemon，
- * 所以 `schemas` 只要求是个对象，给智能体看的 JSON Schema 原样用 Open Artifact 的（`inputSchemas`）。
+ * 实现都在 Open Artifacts 的 daemon 里：这里只按 BaoCut 的访问模式把关（动作的种类来自工具定义的 `actions`），再以会话的身份
+ * 交给 daemon（`ArtifactsBackend.call`，会话 id 是 Open Artifacts 的 session，会话的工作目录是 workspace）。参数的细查也在 daemon，
+ * 所以 `schemas` 只要求是个对象，给智能体看的 JSON Schema 用 Open Artifacts 的（`inputSchemas`），只去掉 BaoCut 不提供的动画类型（`artifact-texts.ts`）。
  */
 
 /** 工具组交给 daemon 的那一步：由 `ArtifactsService` 实现；daemon 连不上时抛 `ToolError('ARTIFACTS_UNAVAILABLE')`。 */
@@ -36,8 +37,8 @@ const EXAMPLES: Record<ArtifactToolName, ToolInfo['examples']> = {
     { title: 'Start an artifact of a type', args: { action: 'quickstart', intent: 'slides' } },
     { title: 'List artifacts in this workspace', args: { action: 'list' } },
   ],
-  ArtifactData: [{ title: 'List documents in a collection', args: { action: 'list', url: 'open-artifact://artifact/abc123', collection: 'items' } }],
-  ArtifactComments: [{ title: 'Read open comment threads', args: { action: 'read', url: 'open-artifact://artifact/abc123' } }],
+  ArtifactData: [{ title: 'List documents in a collection', args: { action: 'list', url: 'open-artifacts://artifact/abc123', collection: 'items' } }],
+  ArtifactComments: [{ title: 'Read open comment threads', args: { action: 'read', url: 'open-artifacts://artifact/abc123' } }],
 };
 
 function infoOf(def: ToolDefinition): ToolInfo {
@@ -52,7 +53,7 @@ function infoOf(def: ToolDefinition): ToolInfo {
     },
     effect: readOnly ? 'query' : 'mutation',
     examples: EXAMPLES[name] ?? [],
-    // 只给会话里的智能体：作品属于会话（Open Artifact 的 session），终端与对外服务用 Open Artifact 自己的 CLI 与 MCP。
+    // 只给会话里的智能体：作品属于会话（Open Artifacts 的 session），终端与对外服务用 Open Artifacts 自己的 CLI 与 MCP。
     surfaces: ['agent'],
   };
 }
@@ -79,7 +80,7 @@ export class ArtifactTools implements ToolSet {
   constructor(deps: ArtifactToolsDeps) {
     this.#deps = deps;
     // 目录项按随包带的定义建：工具名与参数形状在同一个协议版本里不变；daemon 更新后的说明在调用时生效。
-    const defs = TOOL_DEFINITIONS;
+    const defs = BUNDLED_TOOLS;
     this.schemas = Object.fromEntries(defs.map((def) => [def.name, loose]));
     this.definitions = Object.fromEntries(defs.map((def) => [def.name, infoOf(def)]));
     this.inputSchemas = Object.fromEntries(defs.map((def) => [def.name, def.inputSchema as unknown as Record<string, unknown>]));
@@ -90,7 +91,7 @@ export class ArtifactTools implements ToolSet {
     if (principal.kind !== 'agent') throw new ToolError('FORBIDDEN', 'Artifact tools are only available to an agent in a BaoCut conversation');
     const { scope, backend } = this.#deps;
     const params = args as Record<string, unknown> & { action: string };
-    const def = backend.definitions().find((d) => d.name === name) ?? TOOL_DEFINITIONS.find((d) => d.name === name);
+    const def = backend.definitions().find((d) => d.name === name) ?? BUNDLED_TOOLS.find((d) => d.name === name);
     const risk = artifactRisk(def, params.action);
     const access = scope.authorize(principal, risk !== 'read');
     const note = risk === 'read' ? undefined : await scope.confirm(access, { tool: name, risk, ...confirmSummary(RcArtifacts.confirmAction({ tool: name, action: params.action })) });

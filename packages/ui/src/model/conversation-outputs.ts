@@ -1,4 +1,5 @@
 import {
+  artifactKey,
   type ArtifactCreated,
   type Conversation,
   type FileTarget,
@@ -15,7 +16,7 @@ import { conversationJobVideos, isVideoAt, openingVideo, videoOutput } from './v
 import { isPreviewExport } from './export-job.ts';
 
 /**
- * 会话头「产物」里的一项（产品设计 §3.2 用户修订）：这条会话新建、改过或在上面做过活的视频、它做的 Open Artifact 作品
+ * 会话头「产物」里的一项（产品设计 §3.2 用户修订）：这条会话新建、改过或在上面做过活的视频、它做的 Open Artifacts 作品
  * （docs/design/artifacts §4），或它工作目录里的文件。
  */
 export interface ConversationOutput {
@@ -65,7 +66,7 @@ function fileTasks(items: readonly TimelineItem[], cwd: string | undefined): Map
 /**
  * 这条会话的产物，最近的在前：智能体新建（`video-created`）或经视频引擎改过（变更卡）的视频，智能体在上面做过活的视频
  * （转录、导出、从链接导入新建的……，`jobs` 里这条会话提交的），随第一句话带进来的视频（`openingVideo`），这条会话做的
- * Open Artifact 作品（`artifact` 回执），加上不属于项目的会话自己工作目录里的文件。
+ * Open Artifacts 作品（`artifact` 回执），加上不属于项目的会话自己工作目录里的文件。
  * 项目会话的其它文件没有记录是哪条会话产生的，不列；进了回收站的不列。`cwd` 用来把文件对回改它的任务。
  * 会话头只列最近 30 项；按回复分组时不截断（`limit: Infinity`）。
  */
@@ -99,12 +100,13 @@ export function conversationOutputs(
   // 随第一句话带进来的视频：线程里有它的卡，会话摘要里也列（同一张卡，产品设计 §3.2.2）。
   const opening = openingVideo(items);
   if (opening && !videos.has(opening.videoId)) videos.set(opening.videoId, videoOutput(opening.videoId, items, entries, jobs));
-  // 这条会话做的作品（`artifact` 回执，docs/design/artifacts §4）：一份一项（按链接），标题与类型取最近一次的。
+  // 这条会话做的作品（`artifact` 回执，docs/design/artifacts §4）：一份一项（按链接里的 id），标题与类型取最近一次的。
   const artifacts = new Map<string, ConversationOutput>();
   for (const item of items) {
     if (item.kind !== 'artifact') continue;
-    artifacts.delete(item.url);
-    artifacts.set(item.url, {
+    const key = artifactKey(item.url);
+    artifacts.delete(key);
+    artifacts.set(key, {
       id: item.url,
       kind: 'artifact',
       name: item.title || item.type || item.url,

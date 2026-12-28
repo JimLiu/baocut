@@ -15,6 +15,7 @@ export const zhHans: ArtifactsMessages = {
     sheets: '表格',
     data: '数据看板',
     whiteboard: '白板',
+    page: '网页',
     motion: '动画',
   },
 };

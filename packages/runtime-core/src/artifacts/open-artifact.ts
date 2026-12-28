@@ -3,19 +3,21 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import {
   createHarness,
-  installSkill,
   readDaemon,
+  renderSkill,
   runtimeInfo,
   type Harness as OaHarness,
   type HarnessOptions,
   type OpenRequest,
   type WakeAnswer,
-} from '@open-artifact/harness-kit';
-import { TOOL_DEFINITIONS, type ShellEventParams, type ToolCallResult, type ToolDefinition, type WakeDeliverParams } from '@open-artifact/protocol';
+} from '@openartifactsai/harness-kit';
+import { artifactIdOf, renderedSkillFile, type ShellEventParams, type ToolCallResult, type ToolDefinition, type WakeDeliverParams } from '@openartifactsai/protocol';
 import {
+  ARTIFACT_URL_PATTERN,
   RpcError,
   SKILL_META_FILE,
   getLocale,
@@ -31,19 +33,25 @@ import { RC_ARTIFACTS_BY_LOCALE, RcArtifacts } from '@baocut/protocol/messages/r
 import { TopicLog, type Delivery, type DeliveryOutcome, type Harness, type Logger, type RunEvent, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import type { ArtifactsBackend } from '../agent-tools/artifact-tools.ts';
+import { ArtifactLink, type ArtifactCaller } from './artifact-link.ts';
+import { ARTIFACT_HOST, ARTIFACT_RULES, BUNDLED_TOOLS, adaptSkill, offeredTools } from './artifact-texts.ts';
 
 /**
- * Open Artifact 的接入（docs/design/artifacts §2）：Runtime 是 Open Artifact daemon 的一个适配器，harness 名 `baocut`。
+ * Open Artifacts 的接入（docs/design/artifacts §2）：Runtime 是 Open Artifacts daemon 的一个适配器，harness 名 `baocut`。
  *
- * - 连接：第一次用到时（工具调用、打开作品）才连，daemon 没在跑就用随应用带的运行时（`@open-artifact/cli`）起一个；
- *   `connectAtStart` 时 Runtime 启动后就在后台连。连上后 daemon 在本机一直跑，别的应用也用它。
- * - 会话：Open Artifact 的 session 就是 BaoCut 的会话 id，workspace 是会话的工作目录。第一次以某个会话调用时 attach，
+ * - home：BaoCut 有自己的一份（`<home>/open-artifacts`），daemon 与作品库都和别的应用分开。只有这样才能声明 `host`：哪些类型提供
+ *   （没有动画，`artifact-texts.ts`）、哪些模板一开始就装好。共用的 home 不接受 `host`，也不该由一个应用替别的应用关掉类型。
+ * - 旧作品：3.25 及更早做的作品在共用的 home（`~/.agents/open-artifacts`）里。按链接找作品时自己的 home 里没有、共用的那边有，
+ *   就经第二条连接打开和修改；不搬、不改共用的作品库。
+ * - 连接：第一次用到时（工具调用、打开作品）才连，daemon 没在跑就用随应用带的运行时（`@openartifactsai/cli`）起一个；
+ *   Runtime 启动时已有 daemon 在跑就在后台连上（`connectIfRunning`）。daemon 没有连接 30 分钟后自己退出。
+ * - 会话：Open Artifacts 的 session 就是 BaoCut 的会话 id，workspace 是会话的工作目录。第一次以某个会话调用时 attach，
  *   回合起止报 `running` / `idle`。
  * - 唤醒（§4）：作品页面上发给智能体的评论与请求经 `wake` 回来。所有者本人发的按 `relay` 交给拥有作品的会话（Harness.deliver）；
  *   协作者的不起回合，留在收件箱（`failed`），智能体下次用 `ArtifactComments` 读到。
  * - 打开（§5）：daemon 要给人看一份作品时调 `open`，界面在作品标签里载入 Shell 的一次性地址；界面自己点开的经 `artifacts.open`。
- * - skill（§6）：`/artifacts` 的 SKILL.md 由 Open Artifact 按这个 harness 渲染（连上时用 daemon 的，没连上时用 kit 自带的），
- *   写进 skill 的集成目录。
+ * - skill（§6）：`/artifacts` 的 SKILL.md 由 Open Artifacts 按这个 harness 渲染（连上时用 daemon 的，没连上时用 kit 自带的），
+ *   去掉动画后写进 skill 的集成目录。
  */
 
 /** `wake` 的回答里没有 `queued`：held 等回合结束一起带进去，对 daemon 来说就是交到了。 */
@@ -55,13 +63,10 @@ const WAKE_STATUS: Record<DeliveryOutcome['result'], WakeAnswer> = {
   dropped: 'failed',
 };
 
-/** 界面点开时等 daemon 回调 `open` 的时间。 */
-const OPEN_WAIT_MS = 10_000;
-
 export const ARTIFACTS_SKILL_ID = 'artifacts';
 
 /**
- * `/artifacts` 命令（docs/design/artifacts §6）：消息以 `/artifacts` 开头时这一条点选 Open Artifact 的 skill，和在输入框里点选它一样。
+ * `/artifacts` 命令（docs/design/artifacts §6）：消息以 `/artifacts` 开头时这一条点选 Open Artifacts 的 skill，和在输入框里点选它一样。
  * 界面、CLI 与 Bot 发来的都认；正文原样留着，智能体看得到命令后面写的要求。
  */
 export function isArtifactsCommand(text: string): boolean {
@@ -78,15 +83,27 @@ export interface ArtifactsServiceOptions {
   hasViewer?: () => boolean;
   /** 随应用带的运行时目录；不给时按 `resolveOpenArtifactRuntime` 找。 */
   runtimeDir?: string | null;
-  /** Open Artifact 的 home；不给时是 kit 的默认（`OPEN_ARTIFACT_HOME` 或 `~/.agents/open-artifact`）。测试用。 */
-  home?: string;
+  /** BaoCut 自己的 Open Artifacts home（`<home>/open-artifacts`）。 */
+  home: string;
+  /** 找旧作品的共用 home；不给时按 `sharedArtifactHomes`。只读着找，找到了才连。 */
+  sharedHomes?: readonly string[];
   /** 测试替身：建连接的函数。 */
   create?: (options: HarnessOptions) => Promise<OaHarness>;
   log: Logger;
 }
 
 /**
- * 随应用带的 Open Artifact 运行时（`@open-artifact/cli` 的包目录）：`BAOCUT_OPEN_ARTIFACT_DIR`（桌面端主进程传入）、打包的资源目录
+ * 共用的 Open Artifacts home：环境变量点名的那个，否则 `~/.agents/open-artifacts` 与 0.23 改名前的 `~/.agents/open-artifact`。
+ * 这里只列路径，不问 kit：kit 找 home 时会把旧目录搬到新位置，那要等真的有旧作品要打开时才做。
+ */
+export function sharedArtifactHomes(env: NodeJS.ProcessEnv = process.env, userHome: string = os.homedir()): string[] {
+  const named = env.OPEN_ARTIFACTS_HOME || env.OPEN_ARTIFACT_HOME;
+  if (named) return [path.resolve(named.replace(/^~(?=$|[/\\])/, userHome))];
+  return ['open-artifacts', 'open-artifact'].map((name) => path.join(userHome, '.agents', name));
+}
+
+/**
+ * 随应用带的 Open Artifacts 运行时（`@openartifactsai/cli` 的包目录）：`BAOCUT_OPEN_ARTIFACT_DIR`（桌面端主进程传入）、打包的资源目录
  * `<resources>/open-artifact`，最后是装在 node_modules 里的那一份。都没有时 null（kit 再找本机登记过的运行时）。
  */
 export function resolveOpenArtifactRuntime(env: NodeJS.ProcessEnv = process.env): { dir: string; version: string } | null {
@@ -95,7 +112,7 @@ export function resolveOpenArtifactRuntime(env: NodeJS.ProcessEnv = process.env)
   const resources = (process as { resourcesPath?: string }).resourcesPath;
   if (resources) candidates.push(path.join(resources, 'open-artifact'));
   try {
-    candidates.push(path.dirname(createRequire(import.meta.url).resolve('@open-artifact/cli/package.json')));
+    candidates.push(path.dirname(createRequire(import.meta.url).resolve('@openartifactsai/cli/package.json')));
   } catch {
     // 没装：跳过。
   }
@@ -110,21 +127,31 @@ export class ArtifactsService implements ArtifactsBackend {
   readonly topic: TopicLog<ArtifactsSnapshot, ArtifactsEvent>;
   readonly #options: ArtifactsServiceOptions;
   readonly #log: Logger;
-  #oa: Promise<OaHarness> | null = null;
+  readonly #own: ArtifactLink;
+  /** 共用 home 的连接：第一次要打开旧作品时才有。 */
+  #shared: ArtifactLink | null = null;
+  /** 从共用 home 打开的视图：发给页面的消息要回到那条连接。 */
+  readonly #sharedViews = new Set<string>();
   #available = false;
   #error: string | null = null;
-  #definitions: readonly ToolDefinition[] = TOOL_DEFINITIONS;
-  readonly #attached = new Map<Id, Promise<void>>();
-  /** 界面点开（`artifacts.open`）等 daemon 回调 `open` 的那几个，按作品链接。 */
-  readonly #pendingOpens = new Map<string, (open: ArtifactOpenResult) => void>();
+  #definitions: readonly ToolDefinition[] = BUNDLED_TOOLS;
   readonly #stops: (() => void)[] = [];
   #closed = false;
   #skillEtag: string | null = null;
+  /** 写 skill 一次一份，关闭时等它写完。 */
+  #writing: Promise<void> = Promise.resolve();
 
   constructor(options: ArtifactsServiceOptions) {
     this.#options = options;
     this.#log = options.log;
     this.topic = new TopicLog(() => ({ available: this.#available, error: this.#error }), '0');
+    this.#own = new ArtifactLink({
+      create: () => this.#createOwn(),
+      failed: (error) => {
+        this.#setState(false, errorText(error));
+        this.#log.warn('Open Artifacts is not available', { error: errorText(error) });
+      },
+    });
     this.#stops.push(options.harness.onRun((event) => this.#onRun(event)));
     this.#stops.push(onLocaleChange(() => void this.#writeSkill()));
   }
@@ -134,11 +161,11 @@ export class ArtifactsService implements ArtifactsBackend {
     await this.#writeSkill();
   }
 
-  /** Runtime 启动后在后台连：只在本机已经有 daemon 在跑时连，免得每次启动都拉起一个。 */
+  /** Runtime 启动后在后台连：只在 BaoCut 的 daemon 已经在跑时连，免得每次启动都拉起一个。 */
   connectIfRunning(): void {
     void readDaemon(this.#options.home)
       .then((found) => {
-        if (found && !this.#closed) void this.#connect().catch(() => undefined);
+        if (found && !this.#closed) void this.#own.ready().catch(() => undefined);
       })
       .catch(() => undefined);
   }
@@ -152,43 +179,38 @@ export class ArtifactsService implements ArtifactsBackend {
   }
 
   async call(name: string, args: Record<string, unknown>, conversationId: Id): Promise<ToolCallResult> {
-    const oa = await this.#ready();
-    const caller = await this.#attach(oa, conversationId);
+    const link = this.#linkOf(args.url);
+    const oa = await this.#ready(link);
+    const caller = await this.#attach(link, oa, conversationId);
     return oa.call(name, args, caller);
   }
 
-  /** 界面点开一份作品（`artifacts.open`）：让 daemon 发一张视图票据过来，等它的 `open` 回调。 */
+  /** 界面点开一份作品（`artifacts.open`）：向 daemon 要一个带视图票据的页面地址。 */
   async open(url: string, conversationId: Id | null): Promise<ArtifactOpenResult> {
-    const oa = await this.#ready().catch((error: unknown) => {
+    const link = this.#linkOf(url);
+    const oa = await this.#ready(link).catch((error: unknown) => {
       throw unavailable(error);
     });
-    const caller = conversationId ? await this.#attach(oa, conversationId) : undefined;
-    const viewUrl = await oa.viewUrl(url).catch(() => null);
-    if (!viewUrl) throw new RpcError('not-found', RcArtifacts.notFound(), { code: 'ARTIFACT_NOT_FOUND', url });
-    const viaCallback = new Promise<ArtifactOpenResult | null>((resolve) => {
-      const timer = setTimeout(() => {
-        this.#pendingOpens.delete(url);
-        resolve(null);
-      }, OPEN_WAIT_MS);
-      timer.unref?.();
-      this.#pendingOpens.set(url, (open) => {
-        clearTimeout(timer);
-        this.#pendingOpens.delete(url);
-        resolve(open);
-      });
-    });
-    const answer = await oa.open(url, caller).catch((error: unknown) => {
-      this.#log.warn('Open Artifact could not open an artifact', { url, error: String(error) });
-      return { opened: false };
-    });
-    if (!answer.opened) this.#pendingOpens.get(url)?.({ url, title: '', type: '', viewUrl, embedUrl: viewUrl, view: '' });
-    const open = await viaCallback;
-    // 没等到回调（旧 daemon、超时）：退回普通页面地址，Shell 照样能看，只是没有宿主桥。
-    return open ?? { url, title: '', type: '', viewUrl, embedUrl: viewUrl, view: '' };
+    // 页面上的评论要回到做它的会话，会话得先接上；接不上不影响看。
+    if (conversationId) {
+      await this.#attach(link, oa, conversationId).catch((error: unknown) =>
+        this.#log.debug('Could not attach the conversation that opened an artifact', { conversationId, error: errorText(error) }),
+      );
+    }
+    try {
+      const request = await oa.view(url);
+      return this.#opened(link, request, url);
+    } catch (error) {
+      // 旧的 daemon 没有 `view.open`：退回普通页面地址，Shell 照样能看，只是没有宿主桥。作品不在了时没有页面地址。
+      const viewUrl = await oa.viewUrl(url).catch(() => null);
+      if (!viewUrl) throw new RpcError('not-found', RcArtifacts.notFound(), { code: 'ARTIFACT_NOT_FOUND', url });
+      this.#log.warn('Open Artifacts gave no view of an artifact', { url, error: errorText(error) });
+      return { url, title: '', type: '', viewUrl, embedUrl: viewUrl, view: '' };
+    }
   }
 
   async shellCommand(view: string, command: Record<string, unknown>): Promise<void> {
-    const oa = await this.#ready().catch((error: unknown) => {
+    const oa = await this.#ready(this.#sharedViews.has(view) && this.#shared ? this.#shared : this.#own).catch((error: unknown) => {
       throw unavailable(error);
     });
     try {
@@ -200,69 +222,99 @@ export class ArtifactsService implements ArtifactsBackend {
 
   async close(): Promise<void> {
     this.#closed = true;
+    await Promise.all([this.#own.close(), this.#shared?.close(), this.#writing]);
     for (const stop of this.#stops.splice(0)) stop();
-    const oa = this.#oa;
-    this.#oa = null;
-    if (oa) (await oa.catch(() => null))?.close();
   }
 
-  #ready(): Promise<OaHarness> {
-    return this.#connect();
-  }
-
-  #connect(): Promise<OaHarness> {
-    if (this.#closed) return Promise.reject(new ToolError('ARTIFACTS_UNAVAILABLE', 'BaoCut is shutting down'));
-    if (!this.#oa) {
-      this.#oa = this.#create().then(
-        async (oa) => {
-          // createHarness 第一次连失败时照样返回，在后台重连：这里要的是真连上。
-          try {
-            await oa.ready();
-          } catch (error) {
-            this.#oa = null;
-            oa.close();
-            throw error;
-          }
-          return oa;
-        },
-        (error: unknown) => {
-          this.#oa = null;
-          throw error;
-        },
-      );
-      this.#oa.catch((error: unknown) => {
-        this.#setState(false, errorText(error));
-        this.#log.warn('Open Artifact is not available', { error: errorText(error) });
-      });
-    }
-    return this.#oa.catch((error: unknown) => {
-      throw new ToolError('ARTIFACTS_UNAVAILABLE', `Open Artifact is not available: ${errorText(error)}`, {
-        fix: 'Run `open-artifact doctor` in a terminal, or restart BaoCut.',
-      });
+  /** 一份作品在哪条连接上：自己的 home 里没有、共用的 home 里有时用共用的那条，其余（包括没有链接的调用）都用自己的。 */
+  #linkOf(ref: unknown): ArtifactLink {
+    const id = typeof ref === 'string' ? (ARTIFACT_URL_PATTERN.exec(ref)?.[1] ?? artifactIdOf(ref)) : null;
+    if (!id || holdsArtifact(this.#options.home, id)) return this.#own;
+    const home = (this.#options.sharedHomes ?? sharedArtifactHomes()).find((dir) => holdsArtifact(dir, id));
+    if (!home) return this.#own;
+    this.#shared ??= new ArtifactLink({
+      create: () => this.#createShared(home),
+      failed: (error) => this.#log.warn('The shared Open Artifacts library is not available', { error: errorText(error) }),
     });
+    return this.#shared;
   }
 
-  async #create(): Promise<OaHarness> {
-    const runtime = this.#options.runtimeDir === undefined ? resolveOpenArtifactRuntime() : this.#options.runtimeDir ? runtimeOf(this.#options.runtimeDir) : null;
-    const options: HarnessOptions = {
+  async #ready(link: ArtifactLink): Promise<OaHarness> {
+    if (this.#closed) throw new ToolError('ARTIFACTS_UNAVAILABLE', 'BaoCut is shutting down');
+    try {
+      return await link.ready();
+    } catch (error) {
+      throw new ToolError('ARTIFACTS_UNAVAILABLE', `Open Artifacts is not available: ${errorText(error)}`, { fix: 'Restart BaoCut, then try again.' });
+    }
+  }
+
+  /** 两条连接都一样的部分：会话、唤醒、打开页面与规则。 */
+  #baseOptions(link: () => ArtifactLink | null): HarnessOptions {
+    return {
       harness: 'baocut',
       agentName: 'BaoCut',
       commands: [ARTIFACTS_SKILL_ID],
       caps: { wake: { resume: true }, tools: 'native', library: 'cards' },
-      ...(runtime ? { runtime } : {}),
-      ...(this.#options.home ? { home: this.#options.home } : {}),
+      // 新作品放在会话的工作目录里：有的智能体（Codex）只能写工作目录，放到别处它写不进去。
+      policy: { artifacts: 'workspace' },
+      rules: ARTIFACT_RULES,
       // 页面放在界面的作品标签里，按顶层视图（view 票据）载入：Shell 与界面的消息经 Runtime 转发，不靠 iframe 的来源。
       embed: { origins: [], mode: 'view', remote: 'deny' },
       wake: (params) => this.#wake(params),
-      open: (request) => this.#open(request),
+      open: (request) => this.#open(link(), request),
       log: (line) => this.#log.debug(line),
     };
-    const oa = await (this.#options.create ?? createHarness)(options);
+  }
+
+  /** 随应用带的运行时。应用更新时原地替换这个目录，所以 daemon 从 `<home>/runtime/<version>/` 的副本起（`bundled`），也不自己联网更新。 */
+  #runtime(): HarnessOptions['runtime'] {
+    const runtime = this.#options.runtimeDir === undefined ? resolveOpenArtifactRuntime() : this.#options.runtimeDir ? runtimeOf(this.#options.runtimeDir) : null;
+    return runtime ? { ...runtime, update: 'bundled' } : undefined;
+  }
+
+  async #createOwn(): Promise<OaHarness> {
+    const runtime = this.#runtime();
+    const oa = await this.#createHarness({
+      ...this.#baseOptions(() => this.#own),
+      ...(runtime ? { runtime } : {}),
+      home: this.#options.home,
+      host: ARTIFACT_HOST,
+      daemon: {
+        env: { ...process.env, OPEN_ARTIFACTS_STATISTICS: 'off' },
+        // Windows 上 daemon 跑在 BaoCut 的可执行文件里，留着它应用就更新不了。
+        endWithApp: process.platform === 'win32',
+      },
+    });
     this.#stops.push(
       oa.on('state', (state) => {
         this.#setState(state === 'connected', state === 'connected' ? null : this.#error);
         if (state === 'connected') void this.#refresh(oa);
       }),
+    );
+    if (oa.connected) {
+      this.#setState(true, null);
+      void this.#refresh(oa);
+    }
+    return oa;
+  }
+
+  /**
+   * 共用 home 的连接：那里的 daemon 归用户的其他应用用，正在跑就原样用它（不带运行时，免得把它换成我们这一版）；没在跑才用随应用带的起一个。
+   */
+  async #createShared(home: string): Promise<OaHarness> {
+    const running = await readDaemon(home).catch(() => null);
+    const runtime = running ? undefined : this.#runtime();
+    return this.#createHarness({
+      ...this.#baseOptions(() => this.#shared),
+      ...(runtime ? { runtime } : {}),
+      home,
+      daemon: { endWithApp: process.platform === 'win32' },
+    });
+  }
+
+  async #createHarness(options: HarnessOptions): Promise<OaHarness> {
+    const oa = await (this.#options.create ?? createHarness)(options);
+    this.#stops.push(
       oa.on('shell', (event: ShellEventParams) => this.topic.publish({ type: 'artifacts.shell', view: event.view, message: event.event })),
       oa.on('artifact', (report) => {
         if (report.change === 'removed' || !report.session || !this.#options.harness.conversationOf(report.session)) return;
@@ -274,40 +326,43 @@ export class ArtifactsService implements ArtifactsBackend {
         });
       }),
     );
-    if (oa.connected) {
-      this.#setState(true, null);
-      void this.#refresh(oa);
-    }
     return oa;
   }
 
   /** 连上（或重连）之后：取 daemon 的工具定义，按 daemon 重新渲染 skill。 */
   async #refresh(oa: OaHarness): Promise<void> {
     try {
-      this.#definitions = await oa.tools();
+      this.#definitions = offeredTools(await oa.tools());
     } catch (error) {
-      this.#log.debug('Could not read the Open Artifact tool definitions', { error: String(error) });
+      this.#log.debug('Could not read the Open Artifacts tool definitions', { error: String(error) });
     }
     await this.#writeSkill(oa);
   }
 
-  async #writeSkill(oa?: OaHarness): Promise<void> {
+  #writeSkill(oa?: OaHarness): Promise<void> {
+    return (this.#writing = this.#writing.then(() => this.#renderAndWrite(oa)));
+  }
+
+  async #renderAndWrite(oa?: OaHarness): Promise<void> {
     const dir = this.#options.skillsDir;
     if (!dir || this.#closed) return;
-    const client = oa ?? (this.#oa ? await this.#oa.catch(() => null) : null);
+    const client = oa ?? (await this.#own.current());
     try {
-      const result = await installSkill(client?.connected ? client.client : null, {
-        dir,
+      const rendered = await renderSkill(client?.connected ? client.client : null, {
         command: ARTIFACTS_SKILL_ID,
         agentName: 'BaoCut',
         tools: 'native',
         opens: 'host',
         locale: intlLocale(getLocale()),
-        force: true,
       });
-      await writeSkillLabels(path.join(dir, ARTIFACTS_SKILL_ID));
-      if (result.etag !== this.#skillEtag) {
-        this.#skillEtag = result.etag;
+      if (this.#closed) return;
+      const skill = adaptSkill(rendered.skill);
+      const folder = path.join(dir, ARTIFACTS_SKILL_ID);
+      await fsp.mkdir(folder, { recursive: true });
+      await writeIfChanged(path.join(folder, 'SKILL.md'), renderedSkillFile(skill));
+      await writeSkillLabels(folder);
+      if (skill.etag !== this.#skillEtag) {
+        this.#skillEtag = skill.etag;
         this.#options.skillsChanged?.();
       }
     } catch (error) {
@@ -315,32 +370,20 @@ export class ArtifactsService implements ArtifactsBackend {
     }
   }
 
-  #attach(oa: OaHarness, conversationId: Id): Promise<{ session: string; workspace: string }> {
+  async #attach(link: ArtifactLink, oa: OaHarness, conversationId: Id): Promise<ArtifactCaller> {
     const conversation = this.#options.harness.conversationOf(conversationId);
-    if (!conversation) return Promise.reject(new ToolError('NOT_FOUND', `No such conversation: ${conversationId}`));
+    if (!conversation) throw new ToolError('NOT_FOUND', `No such conversation: ${conversationId}`);
     const caller = { session: conversationId, workspace: conversation.cwd };
-    let attached = this.#attached.get(conversationId);
-    if (!attached) {
-      const running = this.#options.harness.runInfo(conversationId) !== null;
-      attached = oa
-        .attach({ ...caller, title: conversation.title, status: running ? 'running' : 'idle' })
-        .then(() => undefined)
-        .catch((error: unknown) => {
-          this.#attached.delete(conversationId);
-          throw error;
-        });
-      this.#attached.set(conversationId, attached);
-    }
-    return attached.then(() => caller);
+    const running = this.#options.harness.runInfo(conversationId) !== null;
+    await link.attach(oa, caller, { title: conversation.title, status: running ? 'running' : 'idle' });
+    return caller;
   }
 
   #onRun(event: RunEvent): void {
-    // 没连的不去连：状态只给已经接上的会话报。
-    if (!this.#attached.has(event.conversationId) || !this.#oa) return;
     const status = event.type === 'started' ? 'running' : 'idle';
-    void this.#oa
-      .then((oa) => oa.status({ session: event.conversationId }, status))
-      .catch((error: unknown) => this.#log.debug('Could not report the session status to Open Artifact', { error: String(error) }));
+    for (const link of [this.#own, this.#shared]) {
+      link?.report(event.conversationId, status).catch((error: unknown) => this.#log.debug('Could not report the session status to Open Artifacts', { error: String(error) }));
+    }
   }
 
   async #wake(params: WakeDeliverParams): Promise<WakeAnswer> {
@@ -375,23 +418,17 @@ export class ArtifactsService implements ArtifactsBackend {
     }
   }
 
-  #open(request: OpenRequest): boolean {
-    const open: ArtifactOpenResult = {
-      url: request.url,
-      title: request.title ?? '',
-      type: '',
-      viewUrl: request.viewUrl,
-      embedUrl: request.embedUrl,
-      view: request.view ?? '',
-    };
-    const pending = this.#pendingOpens.get(request.url);
-    if (pending) {
-      pending(open);
-      return true;
-    }
+  #open(link: ArtifactLink | null, request: OpenRequest): boolean {
     if (this.#options.hasViewer && !this.#options.hasViewer()) return false;
-    this.topic.publish({ type: 'artifacts.show', conversationId: request.session && this.#options.harness.conversationOf(request.session) ? request.session : null, open });
+    const conversationId = request.session && this.#options.harness.conversationOf(request.session) ? request.session : null;
+    this.topic.publish({ type: 'artifacts.show', conversationId, open: this.#opened(link, request, request.url) });
     return true;
+  }
+
+  /** 一个打开了的视图；从共用 home 来的记下来，发给它的消息要走那条连接。 */
+  #opened(link: ArtifactLink | null, request: OpenRequest, url: string): ArtifactOpenResult {
+    if (request.view && link && link === this.#shared) this.#sharedViews.add(request.view);
+    return { url, title: request.title ?? '', type: '', viewUrl: request.viewUrl, embedUrl: request.embedUrl, view: request.view ?? '' };
   }
 
   #setState(available: boolean, error: string | null): void {
@@ -405,6 +442,14 @@ export class ArtifactsService implements ArtifactsBackend {
 function runtimeOf(dir: string): { dir: string; version: string } | null {
   const version = runtimeInfo(dir)?.version;
   return version ? { dir, version } : null;
+}
+
+function holdsArtifact(home: string, id: string): boolean {
+  return fs.existsSync(path.join(home, 'artifacts', `${id}.json`));
+}
+
+async function writeIfChanged(file: string, text: string): Promise<void> {
+  if ((await fsp.readFile(file, 'utf8').catch(() => null)) !== text) await fsp.writeFile(file, text);
 }
 
 function errorText(error: unknown): string {
@@ -423,8 +468,5 @@ async function writeSkillLabels(dir: string): Promise<void> {
     name[locale] = messages.skillName;
     summary[locale] = messages.skillSummary;
   }
-  const text = `${JSON.stringify({ name, summary }, null, 2)}\n`;
-  const file = path.join(dir, SKILL_META_FILE);
-  if ((await fsp.readFile(file, 'utf8').catch(() => null)) === text) return;
-  await fsp.writeFile(file, text);
+  await writeIfChanged(path.join(dir, SKILL_META_FILE), `${JSON.stringify({ name, summary }, null, 2)}\n`);
 }

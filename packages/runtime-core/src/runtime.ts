@@ -297,13 +297,14 @@ export interface StartRuntimeOptions {
    */
   agentSkillsDir?: string | null;
   /**
-   * Open Artifact 作品（docs/design/artifacts §2）。`connectAtStart`：本机已有 daemon 在跑时，启动后就在后台连上（Runtime 入口开）；
-   * 不开时第一次用到才连。`runtimeDir`、`home`、`create` 给测试替换运行时、home 与连接。null 表示不接入。
+   * Open Artifacts 作品（docs/design/artifacts §2）。`connectAtStart`：BaoCut 的 daemon 已经在跑时，启动后就在后台连上（Runtime 入口开）；
+   * 不开时第一次用到才连。`runtimeDir`、`home`、`sharedHomes`、`create` 给测试替换运行时、home、找旧作品的地方与连接。null 表示不接入。
    */
   artifacts?: {
     connectAtStart?: boolean;
     runtimeDir?: string | null;
     home?: string;
+    sharedHomes?: readonly string[];
     create?: ConstructorParameters<typeof ArtifactsService>[0]['create'];
   } | null;
   /** 从 GitHub 导入 skill（§12.9）。测试注入假的 fetch，不访问真实网络。 */
@@ -911,7 +912,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
     // Agent 的 skill（§3.8）：开关只存差量；目录每次重读。开着的 skill 的索引在每个原生会话开始时附在指导后面。
     const skillPrefs = new SkillPrefsStore(home.skillPrefsFile, { log: log.child('skill-prefs') });
     await skillPrefs.load();
-    // 集成目录（docs/design/artifacts §6）：Open Artifact 的 `/artifacts` 由 Runtime 按这个 harness 渲染后写在这里，按内置 skill 算。
+    // 集成目录（docs/design/artifacts §6）：Open Artifacts 的 `/artifacts` 由 Runtime 按这个 harness 渲染后写在这里，按内置 skill 算。
     const providedSkillsDir = path.join(home.root, 'integrations', 'skills');
     const skills = new SkillCatalog({
       builtinDir: options.skillsDir === undefined ? resolveBuiltinSkillsDir() : options.skillsDir,
@@ -982,7 +983,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       log,
     });
     stops.add('harness', () => harness.shutdown(), 'Stopping the Harness failed');
-    // Open Artifact 作品（docs/design/artifacts §2）：Runtime 是本机 daemon 的一个适配器；先写一份 kit 自带的 `/artifacts` skill。
+    // Open Artifacts 作品（docs/design/artifacts §2）：Runtime 是 BaoCut 自己那个 daemon 的适配器；先写一份 kit 自带的 `/artifacts` skill。
     const openArtifacts =
       options.artifacts === null
         ? null
@@ -992,12 +993,13 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
             skillsChanged: () => skills.changed(),
             hasViewer: () => present.size > 0,
             ...(options.artifacts?.runtimeDir !== undefined ? { runtimeDir: options.artifacts.runtimeDir } : {}),
-            ...(options.artifacts?.home ? { home: options.artifacts.home } : {}),
+            home: options.artifacts?.home ?? path.join(home.root, 'open-artifacts'),
+            ...(options.artifacts?.sharedHomes ? { sharedHomes: options.artifacts.sharedHomes } : {}),
             ...(options.artifacts?.create ? { create: options.artifacts.create } : {}),
             log: log.child('artifacts'),
           });
     if (openArtifacts) {
-      stops.add('artifacts', () => openArtifacts.close(), 'Stopping the Open Artifact connection failed');
+      stops.add('artifacts', () => openArtifacts.close(), 'Stopping the Open Artifacts connection failed');
       await openArtifacts.init();
       if (options.artifacts?.connectAtStart) openArtifacts.connectIfRunning();
     }
@@ -1345,7 +1347,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           separationModel: async (model) => models.services.selectSeparate(model ? { provider: 'local', model } : {}),
           scope: toolScope,
         }),
-        // Open Artifact 作品（docs/design/artifacts §3）：幻灯片、文档、设计稿、表格……都在 Open Artifact 的 daemon 里。
+        // Open Artifacts 作品（docs/design/artifacts §3）：幻灯片、文档、设计稿、表格……都在 Open Artifacts 的 daemon 里。
         ...(openArtifacts ? [new ArtifactTools({ scope: toolScope, backend: openArtifacts })] : []),
         // 内置浏览器（docs/design/browser §5）：标签在桌面主进程里（浏览器宿主），没连上时工具回 BROWSER_NO_HOST。
         new BrowserTools({ browser: () => browser, scope: toolScope }),

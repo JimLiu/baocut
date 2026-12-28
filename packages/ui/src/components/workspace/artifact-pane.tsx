@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RpcError, type ArtifactOpenResult, type Id } from '@baocut/protocol';
-import { embedArtifact, type EmbeddedArtifact, type HostToShell } from '@open-artifact/harness-kit/embed';
+import { embedArtifact, type EmbeddedArtifact, type HostToShell } from '@openartifactsai/harness-kit/embed';
 import { Button, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { ARTIFACTS } from '../../model/artifacts-copy.ts';
@@ -43,8 +43,8 @@ function useScheme(): 'light' | 'dark' {
 
 /**
  * 功能区的作品标签（docs/design/artifacts §5）：`artifacts.open` 拿到 Shell 页面带一次性视图票据的地址，放进 iframe。
- * 页面与宿主之间的消息走 Runtime（Open Artifact 的 view 模式）：发给页面的用 `artifacts.shellCommand`，页面说的从 `artifacts`
- * 主题的 `artifacts.shell` 事件回来；握手、主题与「新会话」「打开会话」交给 `@open-artifact/harness-kit/embed`。
+ * 页面与宿主之间的消息走 Runtime（Open Artifacts 的 view 模式）：发给页面的用 `artifacts.shellCommand`，页面说的从 `artifacts`
+ * 主题的 `artifacts.shell` 事件回来；握手、主题与「新会话」「打开会话」交给 `@openartifactsai/harness-kit/embed`。
  * 智能体刚打开的作品（`artifacts.show`）已经带着票据，先用那一份。Runtime 重启或 daemon 换了端口后点「重试」重新打开。
  */
 export function ArtifactPane({ url, conversationId, active }: { url: string; conversationId: Id | null; active: boolean }) {
@@ -114,7 +114,8 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
           useShell.getState().go({ tab: 'home', conversationId: null, projectId: null });
         },
         onOpenExternal: (link) => openOutside(runtime.host.openExternal, link),
-        onError: () => {},
+        // 发给页面的消息没送到（多半是 daemon 重启过，这个视图已经没了）：页面照样能看，留一行日志。
+        onError: (error) => console.warn('Open Artifacts page message failed', error),
       },
     );
     embedRef.current = embedded;

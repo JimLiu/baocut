@@ -16,7 +16,7 @@ type TemplateMethod = 'templates.list' | 'templates.get' | 'templates.openHandle
 /**
  * `templates.*` 与带模板的 `conversations.send`（模板包规范 §5.2、§6），由 `handlers.ts` 并进方法表。目录只读；
  * 句柄只发给清单登记的随附文件，媒体通道再按真实路径确认它在模板目录里。
- * 点选的 skill（架构设计 §3.8，一个或几个；`/artifacts` 开头的消息另点 Open Artifact 的 skill，docs/design/artifacts §6）与视频标注（产品设计 §3.2.3）也在这一个发送入口里解析：
+ * 点选的 skill（架构设计 §3.8，一个或几个；`/artifacts` 开头的消息另点 Open Artifacts 的 skill，docs/design/artifacts §6）与视频标注（产品设计 §3.2.3）也在这一个发送入口里解析：
  * 项目根目录的与全局的 `BRAND.md`（§3.8「项目品牌与全局品牌」）每条都读，`skipProjectBrand` 只让这一条两层都不带。
  * 模板、品牌、skill 与标注各自解析好，一起交给 Harness。上一条消息之后用户在同一部视频上亲手做的修改
  * （架构设计 §3.4 `<baocut-user-edits>`）也在这里按修改记录写好。
@@ -69,7 +69,7 @@ export function templateMethods(deps: {
     },
   };
 
-  /** `/artifacts` 开头的消息点选 Open Artifact 的 skill；skill 还没写好（集成目录不可写）时不点，消息照发。 */
+  /** `/artifacts` 开头的消息点选 Open Artifacts 的 skill；skill 还没写好（集成目录不可写）时不点，消息照发。 */
   async function artifactsCommand(text: string): Promise<SkillSendRef[]> {
     if (!isArtifactsCommand(text)) return [];
     const found = (await skills.scan()).skills.some((s) => s.id === ARTIFACTS_SKILL_ID);

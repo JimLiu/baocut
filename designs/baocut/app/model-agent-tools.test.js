@@ -57,7 +57,7 @@ test('describe：edits_apply 按操作分类别', () => {
   assert.equal(T.describe('edits_undo', {label: '删停顿'}).label, '撤销修改');
 });
 
-test('describe：Open Artifact 的三个作品工具，Artifact 按动作分制作、查看与管理', () => {
+test('describe：Open Artifacts 的三个作品工具，Artifact 按动作分制作、查看与管理', () => {
   assert.deepEqual(T.describe('Artifact', {action: 'publish', title: '确定性渲染 · 第 1 讲'}),
     {kind: 'open-artifact', label: '制作作品', summary: '确定性渲染 · 第 1 讲', icon: 'template'});
   assert.equal(T.describe('Artifact', {}).label, '制作作品');

@@ -574,7 +574,7 @@ export class WebService implements ManagedService {
   }
 
   #sendApp(pathname: string, request: IncomingMessage, response: ServerResponse): void {
-    void sendStatic(this.#dist!, pathname, this.#port!, request, response, this.#bundlePort).catch(() => {
+    void sendStatic(this.#dist!, pathname, this.#port!, request, response).catch(() => {
       if (!response.headersSent) response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end(RcWeb.readFailed().text);
       else response.destroy();
     });

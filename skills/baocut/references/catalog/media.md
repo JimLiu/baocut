@@ -259,9 +259,11 @@ BaoCut 自带一组原创卡通角色包（`.bcpuppet`，半身动漫与 Q 版�
 
 ### 作品：幻灯片、文档、设计稿、表格等
 
-幻灯片、文档、设计稿、表格、看板这类给人看、可以评论与协作的成品，交给 Open Artifact 做成「作品」，不在工作目录里自己拼格式。用户用 `/artifacts` 起头、或明说要这类成品时，照 `artifacts` 这份 skill 做：它说明先用 `Artifact` 工具的 `quickstart` 选类型，再按类型的说明发布与填内容。
+幻灯片、文档、设计稿、表格、看板这类给人看、可以评论与协作的成品，交给 Open Artifacts 做成「作品」，不在工作目录里自己拼格式。用户用 `/artifacts` 起头、或明说要这类成品时，照 `artifacts` 这份 skill 做：它说明先用 `Artifact` 工具的 `quickstart` 选类型，再按类型的说明发布与填内容。
 
-- 工具：`Artifact`（选类型、发布、读、打开、列出）、`ArtifactData`（作品自带的数据）、`ArtifactComments`（评论与回复）。这几个工具只在本机的 Open Artifact 服务可用时出现；没有时告诉用户作品服务没有启动，不改用别的格式凑。
+- 工具：`Artifact`（选类型、发布、读、打开、列出）、`ArtifactData`（作品自带的数据）、`ArtifactComments`（评论与回复）。这几个工具只在本机的 Open Artifacts 服务可用时出现；没有时告诉用户作品服务没有启动，不改用别的格式凑。
+- 动画、视频、动态图形与 GIF 不做成作品：用 BaoCut 自己的做法（{{skill:video-production}}、{{skill:motion-graphics}}）。
+- 播客、访谈、讲座的精华与文稿用官方模板 `podcast-digest@open-artifacts`，做法见 {{skill:video-summary}}。
 - 作品做好后在功能区的标签里打开，用户在上面评论时会唤醒这条会话；照评论改完回复那条评论。
 - 要插图时用 {{tool:image}} 生成（不带 {{arg:video}}），{{tool:artifacts_save}} 存进工作目录，再按作品类型的说明上传。
 
@@ -329,7 +331,7 @@ BaoCut 自带一组原创卡通角色包（`.bcpuppet`，半身动漫与 Q 版�
 | `TOOL_UNAVAILABLE`、`TOOL_MANIFEST_INCOMPLETE` | 放大要的工具（Real-ESRGAN、waifu2x、Upscayl 权重）用不了，或这个平台下载不到：照 `remedy` 转告用户 |
 | `UPSCALE_MODEL_UNSUPPORTED`、`UPSCALE_MODEL_TOO_SMALL` | `generative` 选的生图模型不收参考图、不列尺寸，或出图比源图还小：换一个收参考图的模型（{{tool:models_capabilities}} 的 `generateImage`），或改用本机的模型 |
 <!-- surface: agent -->
-| `ARTIFACTS_UNAVAILABLE` | 本机的 Open Artifact 服务连不上：告诉用户作品服务没有启动，稍后再试；不改用别的格式凑 |
+| `ARTIFACTS_UNAVAILABLE` | 本机的 Open Artifacts 服务连不上：告诉用户作品服务没有启动，稍后再试；不改用别的格式凑 |
 <!-- /surface -->
 
 <!-- surface: cli -->

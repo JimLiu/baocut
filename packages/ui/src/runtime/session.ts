@@ -164,7 +164,7 @@ export class RuntimeSession {
         snapshot: (snapshot) => useGrants.getState().replace(snapshot),
         event: (event) => useGrants.getState().apply(event),
       }),
-      // Open Artifact 的作品（docs/design/artifacts §5）：daemon 状态、作品页面的消息，以及智能体要给用户看的作品。
+      // Open Artifacts 的作品（docs/design/artifacts §5）：daemon 状态、作品页面的消息，以及智能体要给用户看的作品。
       this.client.subscribe<import('@baocut/protocol').ArtifactsSnapshot, import('@baocut/protocol').ArtifactsEvent>('artifacts', artifactsFeed),
       onArtifactShow((conversationId, open) => this.showArtifact(conversationId, open)),
     );

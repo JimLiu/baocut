@@ -55,7 +55,7 @@ export type { ScannedFile } from './space/space-derive.ts';
  * 与 `space.import` 的登记存在 Runtime Store 里。条目的来源与派生规则见 `space/space-derive.ts`：
  *
  * - 来源目录：登记的项目目录，和不属于项目的会话的工作目录。只收认得出类型的媒体与文档文件，跳过隐藏目录与依赖目录；
- *   含 `video.db` 的目录是一个视频（视频格式规范 §1），整个目录算一个条目，不再往里走。幻灯片、文档、设计稿等作品在 Open Artifact
+ *   含 `video.db` 的目录是一个视频（视频格式规范 §1），整个目录算一个条目，不再往里走。幻灯片、文档、设计稿等作品在 Open Artifacts
  *   里（docs/design/artifacts），不进 Space。
  *   设计里「只索引登记过的文件、不扫描整个项目目录」（§5.7）还没有做到：界面与会话里的文件列表依赖扫描，见 §14。
  * - Job Ledger（`jobs`）：生成与导出的产物、进行中与失败的占位。Job 事件到来时增量重算。产出产物的任务另记一份派生用事实

@@ -15,6 +15,7 @@ export const ptBR: ArtifactsMessages = {
     sheets: 'Planilha',
     data: 'Dados',
     whiteboard: 'Quadro branco',
+    page: 'Página da web',
     motion: 'Animação',
   },
 };

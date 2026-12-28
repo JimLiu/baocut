@@ -231,9 +231,9 @@ describe('Web 服务', () => {
     expect((await send(`${own.origin}/home`)).status).toBe(404);
     expect((await send(`${own.origin}/media/x`)).status).toBe(404);
     expect((await send(handle.url + handle.entry, { headers: { Host: `localhost:${own.port}` } })).status).toBe(403);
-    // Web 页面的 CSP 允许嵌这个端口
+    // Web 页面的 CSP 允许嵌本机回环地址的页面：代码包端口，以及端口会变的作品页面（docs/design/artifacts §5）；不许嵌别处的
     const app = await send(origin + '/', { headers: { Cookie: await login(origin) } });
-    expect(app.headers['content-security-policy']).toContain(`frame-src 'self' blob: ${origin} http://localhost:${new URL(origin).port} ${own.origin}`);
+    expect(app.headers['content-security-policy']).toContain("frame-src 'self' blob: http://127.0.0.1:* http://localhost:*;");
     await desktop.request('services.stop', { serviceId: 'web' });
     await expect(send(handle.url + handle.entry)).rejects.toBeTruthy();
   });

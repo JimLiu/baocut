@@ -166,7 +166,7 @@ test('二次编辑的路子（§4.6）', () => {
   assert.equal(SP.editRoute({kind: 'final'}), 'new-movie');
   assert.equal(SP.editRoute(by.o2), 'text');
   assert.equal(SP.editRoute(by.o3), 'version');
-  // Open Artifact 的作品不是 Space 条目（docs/design/artifacts §1）：原来的幻灯片、设计稿、设计系统与协作文档几类都没了
+  // Open Artifacts 的作品不是 Space 条目（docs/design/artifacts §1）：原来的幻灯片、设计稿、设计系统与协作文档几类都没了
   for (const k of ['slides', 'design', 'design-system', 'docs']) { assert.equal(SP.KINDS[k], undefined, k); assert.ok(!SP.isCat(k), k); }
 });
 

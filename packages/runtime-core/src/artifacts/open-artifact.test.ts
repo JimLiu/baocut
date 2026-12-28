@@ -2,12 +2,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createHarness } from '@open-artifact/harness-kit';
-import { WAKE_SOURCE_KIND, type WakeSource } from '@open-artifact/protocol';
-import { startFakeDaemon, type FakeDaemon } from '@open-artifact/harness-kit/testing';
+import { createHarness, type HarnessOptions } from '@openartifactsai/harness-kit';
+import { WAKE_SOURCE_KIND, type WakeSource } from '@openartifactsai/protocol';
+import { startFakeDaemon, type FakeDaemon } from '@openartifactsai/harness-kit/testing';
 import { SKILL_META_FILE, type ArtifactsEvent } from '@baocut/protocol';
 import { silentLogger, type Delivery } from '@baocut/harness';
-import { ARTIFACTS_SKILL_ID, ArtifactsService, isArtifactsCommand } from './open-artifact.ts';
+import { ARTIFACT_HOST } from './artifact-texts.ts';
+import { ARTIFACTS_SKILL_ID, ArtifactsService, isArtifactsCommand, sharedArtifactHomes, type ArtifactsServiceOptions } from './open-artifact.ts';
 
 describe('isArtifactsCommand', () => {
   it('认开头的 /artifacts（后面是空白或结束），不认别的命令或句中出现', () => {
@@ -20,12 +21,12 @@ describe('isArtifactsCommand', () => {
   });
 });
 
-/** 一次评论唤醒的来源（Open Artifact 的 `WakeSource`）。 */
+/** 一次评论唤醒的来源（Open Artifacts 的 `WakeSource`）。 */
 function source(from: WakeSource['from'], summary: string): WakeSource {
   return {
     kind: WAKE_SOURCE_KIND,
     artifactId: 'a1',
-    url: 'open-artifact://artifact/a1',
+    url: 'open-artifacts://artifact/a1',
     title: 'Deck',
     root: '/w/deck',
     viewUrl: 'http://127.0.0.1:1/a/a1',
@@ -37,23 +38,38 @@ function source(from: WakeSource['from'], summary: string): WakeSource {
   };
 }
 
+describe('sharedArtifactHomes', () => {
+  it('环境变量点名的优先（新旧两种名字），否则是默认位置与改名前的位置', () => {
+    expect(sharedArtifactHomes({ OPEN_ARTIFACTS_HOME: '/x/new', OPEN_ARTIFACT_HOME: '/x/old' }, '/u')).toEqual([path.resolve('/x/new')]);
+    expect(sharedArtifactHomes({ OPEN_ARTIFACT_HOME: '~/old' }, '/u')).toEqual([path.resolve('/u/old')]);
+    expect(sharedArtifactHomes({}, '/u')).toEqual([path.join('/u', '.agents', 'open-artifacts'), path.join('/u', '.agents', 'open-artifact')]);
+  });
+});
+
 describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
   let fake: FakeDaemon;
   let dir: string;
   let service: ArtifactsService;
   let events: ArtifactsEvent[];
+  let created: HarnessOptions[];
   const deliver = vi.fn(async (_delivery: Delivery) => ({ result: 'woke' as const }));
   const recordArtifactCreated = vi.fn();
   const skillsChanged = vi.fn();
 
   beforeEach(async () => {
-    fake = await startFakeDaemon();
+    fake = await startFakeDaemon({ host: { harness: 'baocut', ...ARTIFACT_HOST } });
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-artifacts-'));
     deliver.mockClear();
     recordArtifactCreated.mockClear();
     skillsChanged.mockClear();
     events = [];
-    service = new ArtifactsService({
+    created = [];
+    service = makeService();
+    service.topic.subscribe(undefined, (e) => events.push(e.event));
+  });
+
+  function makeService(options: Partial<ArtifactsServiceOptions> = {}): ArtifactsService {
+    return new ArtifactsService({
       harness: {
         conversationOf: ((id: string) => (id === 'conv_1' ? { id, cwd: path.join(dir, 'work'), title: 'Q3', projectId: null } : undefined)) as never,
         deliver: deliver as never,
@@ -65,11 +81,15 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       skillsChanged,
       runtimeDir: null,
       home: fake.home,
-      create: (options) => createHarness({ ...options, autoStart: false }),
+      sharedHomes: [],
+      create: (harnessOptions) => {
+        created.push(harnessOptions);
+        return createHarness({ ...harnessOptions, autoStart: false });
+      },
       log: silentLogger,
+      ...options,
     });
-    service.topic.subscribe(undefined, (e) => events.push(e.event));
-  });
+  }
 
   afterEach(async () => {
     await service.close();
@@ -122,13 +142,87 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
 
   it('daemon 要给人看作品（host.open）：发 artifacts.show，带上会话与一次性视图', async () => {
     await service.call('Artifact', { action: 'list' }, 'conv_1');
-    const answer = await fake.open({ url: 'open-artifact://artifact/a1', session: 'conv_1', title: 'Deck', view: 'v1', view_url: `${fake.url}/a/a1`, embed_url: `${fake.url}/a/a1?oa_view=v1` });
+    const answer = await fake.open({ url: 'open-artifacts://artifact/a1', session: 'conv_1', title: 'Deck', view: 'v1', view_url: `${fake.url}/a/a1`, embed_url: `${fake.url}/a/a1?oa_view=v1` });
     expect(answer.opened).toBe(true);
     expect(events).toContainEqual({
       type: 'artifacts.show',
       conversationId: 'conv_1',
-      open: { url: 'open-artifact://artifact/a1', title: 'Deck', type: '', viewUrl: `${fake.url}/a/a1`, embedUrl: `${fake.url}/a/a1?oa_view=v1`, view: 'v1' },
+      open: { url: 'open-artifacts://artifact/a1', title: 'Deck', type: '', viewUrl: `${fake.url}/a/a1`, embedUrl: `${fake.url}/a/a1?oa_view=v1`, view: 'v1' },
     });
+  });
+
+  it('连接的声明：自己的 home，不提供 motion，播客模板预装，新作品放在工作目录，daemon 不发统计', async () => {
+    await service.call('Artifact', { action: 'list' }, 'conv_1');
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      harness: 'baocut',
+      home: fake.home,
+      policy: { artifacts: 'workspace' },
+      host: { title: 'BaoCut', preinstall: ['podcast-digest@open-artifacts'] },
+      daemon: { env: { OPEN_ARTIFACTS_STATISTICS: 'off' } },
+    });
+    expect(created[0]!.host!.types!.builtins).not.toContain('motion');
+    expect(JSON.stringify(service.definitions())).not.toMatch(/\bmotion\b/);
+    await vi.waitFor(async () => {
+      const text = await fs.readFile(path.join(dir, 'skills', ARTIFACTS_SKILL_ID, 'SKILL.md'), 'utf8');
+      expect(text.match(/## BaoCut's rules/g)).toHaveLength(1);
+      expect(text).not.toMatch(/`motion`/);
+    });
+  });
+
+  it('界面点开：拿到带票据的视图；旧 daemon 不会给视图时退回普通页面地址；作品不在了说找不到', async () => {
+    const deck = { id: 'art_0123456789abc', title: 'Deck', type: 'slides' } as never;
+    const url = 'open-artifacts://artifact/art_0123456789abc';
+    fake.setArtifact(deck);
+    const open = await service.open(url, 'conv_1');
+    expect(open).toMatchObject({ url, title: 'Deck' });
+    expect(open.view).not.toBe('');
+    expect(open.embedUrl).toContain(open.view);
+    // 会话已经不在了：照样能看。
+    await expect(service.open(url, 'conv_missing')).resolves.toMatchObject({ viewUrl: open.viewUrl });
+    await expect(service.open('open-artifacts://artifact/art_gone000000000', null)).rejects.toMatchObject({ code: 'not-found', details: { code: 'ARTIFACT_NOT_FOUND' } });
+
+    const old = await startFakeDaemon({ features: [], host: { harness: 'baocut', ...ARTIFACT_HOST } });
+    const onOld = makeService({ home: old.home });
+    try {
+      old.setArtifact(deck);
+      const plain = await onOld.open(url, null);
+      expect(plain).toMatchObject({ view: '', embedUrl: plain.viewUrl });
+    } finally {
+      await onOld.close();
+      await old.close();
+    }
+  });
+
+  it('旧作品在共用的 home 里：第一次用到才连那边，打开、改、发消息都走那条；新作品不受影响', async () => {
+    const shared = await startFakeDaemon();
+    await fs.mkdir(path.join(shared.home, 'artifacts'), { recursive: true });
+    await fs.writeFile(path.join(shared.home, 'artifacts', 'old1.json'), '{}');
+    shared.setArtifact({ id: 'old1', title: 'Old', type: 'motion' } as never);
+    const both = makeService({ sharedHomes: [path.join(dir, 'none'), shared.home] });
+    try {
+      await both.call('Artifact', { action: 'list' }, 'conv_1');
+      expect(shared.connected).toBe(false);
+      const open = await both.open('open-artifacts://artifact/old1', 'conv_1');
+      expect(open.viewUrl.startsWith(shared.url)).toBe(true);
+      const options = created.at(-1)!;
+      expect(options.home).toBe(shared.home);
+      expect(options.host).toBeUndefined();
+      expect(options.runtime).toBeUndefined();
+      expect(shared.sessions.has('baocut:conv_1')).toBe(true);
+      await both.shellCommand(open.view, { openArtifacts: 'host_theme' });
+      expect(shared.calls.some((c) => c.method === 'shell.command')).toBe(true);
+      expect(fake.calls.some((c) => c.method === 'shell.command')).toBe(false);
+      // 旧回执里的链接是改名前的写法，一样找得到，原样交过去。
+      await both.call('Artifact', { action: 'read', url: 'open-artifact://artifact/old1' }, 'conv_1');
+      expect(shared.calls.filter((c) => c.method === 'tools.call')).toHaveLength(1);
+      // 不在任何一边的：交给自己的 daemon 去说找不到。
+      await both.call('Artifact', { action: 'read', url: 'open-artifacts://artifact/nowhere' }, 'conv_1');
+      expect(shared.calls.filter((c) => c.method === 'tools.call')).toHaveLength(1);
+    } finally {
+      await both.close();
+      await shared.close();
+    }
   });
 
   it('会话做的作品（artifacts/changed）记成会话里的作品回执；删掉的与别的会话的不记', async () => {
@@ -141,6 +235,6 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     fake.emit({ type: 'artifacts/changed', id: 'a1' } as never);
     fake.emit({ type: 'artifacts/changed', id: 'a3', removed: true } as never);
     await vi.waitFor(() => expect(recordArtifactCreated).toHaveBeenCalledTimes(1));
-    expect(recordArtifactCreated.mock.calls[0]).toEqual(['conv_1', null, { url: 'open-artifact://artifact/a1', title: 'Deck', type: 'slides' }]);
+    expect(recordArtifactCreated.mock.calls[0]).toEqual(['conv_1', null, { url: 'open-artifacts://artifact/a1', title: 'Deck', type: 'slides' }]);
   });
 });

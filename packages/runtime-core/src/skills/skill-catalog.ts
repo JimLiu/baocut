@@ -31,7 +31,7 @@ import { currentRevision, loadSnapshot, readVersionIndex } from './skill-version
 import { RcSkills } from '@baocut/protocol/messages/runtime-core';
 
 /**
- * Agent 的 skill 目录（架构设计 §3.8）：内置目录（随应用发布）、集成目录（Runtime 按接入的服务写的，例如 Open Artifact 的
+ * Agent 的 skill 目录（架构设计 §3.8）：内置目录（随应用发布）、集成目录（Runtime 按接入的服务写的，例如 Open Artifacts 的
  * `/artifacts`，docs/design/artifacts §6）与 `<Runtime Home>/skills/`（用户添加、导入或自己放的）。集成目录里的按内置 skill 算。
  *
  * - 每个子目录是一个 skill，id 由目录名规范化（`normalizeSkillId`）；坏目录跳过并记一条诊断，不影响其余的。

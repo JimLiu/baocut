@@ -15,17 +15,17 @@ import { tr } from './rc-artifacts.tr.ts';
 import { vi } from './rc-artifacts.vi.ts';
 
 /**
- * Open Artifact 作品（docs/design/artifacts）里 Runtime 写给人看的文字：daemon 连不上、作品或视图不在了，`/artifacts` skill 的界面名称。
- * 智能体看的工具说明来自 Open Artifact 本身（英文）。
+ * Open Artifacts 作品（docs/design/artifacts）里 Runtime 写给人看的文字：daemon 连不上、作品或视图不在了，`/artifacts` skill 的界面名称。
+ * 智能体看的工具说明来自 Open Artifacts 本身（英文）。
  */
 const en = {
-  unavailable: "Artifacts aren't available: Open Artifact could not start.",
+  unavailable: "Artifacts aren't available: Open Artifacts could not start.",
   unavailableBecause: (p: { reason: string }) => `Artifacts aren't available: ${p.reason}`,
   notFound: "This artifact was not found. It may have been deleted.",
   viewGone: "This artifact view has closed. Open the artifact again.",
   confirmAction: (p: { tool: string; action: string }) => `Run “${p.action}” on an artifact (${p.tool})`,
   skillName: "Artifacts",
-  skillSummary: "Make slides, docs, designs, sheets and more as live pages with Open Artifact",
+  skillSummary: "Make slides, docs, designs, sheets and more as live pages with Open Artifacts",
 };
 
 export type RcArtifactsMessages = typeof en;

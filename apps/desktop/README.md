@@ -129,7 +129,7 @@ Windows 同样启用上述字体与 WASM 共享：Export Worker 用 `external-fo
 | `skills/` | 仓库根的 `skills/`：说明书 `baocut/` 与它下面的内置 skill `baocut/built-in-skills/` | `BAOCUT_AGENT_SKILLS_DIR`（`skills/`）、`BAOCUT_SKILLS_DIR`（`skills/baocut/built-in-skills/`） |
 | `model-assets/` | `packages/models/assets` | `BAOCUT_MODEL_ASSETS_DIR` |
 | `web/` | `apps/web/dist` | `BAOCUT_WEB_DIST` |
-| `open-artifact/` | `node_modules/@open-artifact/cli`（`package.json`、`scripts/open-artifact.mjs`、`vendor/`、`LICENSE`、`NOTICE`）：本机没有 Open Artifact daemon 时 Runtime 用它起一个（[作品设计 §2](../../docs/design/artifacts/artifacts-design.md#2-运行时)） | `BAOCUT_OPEN_ARTIFACT_DIR` |
+| `open-artifact/` | `node_modules/@openartifactsai/cli`（`package.json`、`scripts/open-artifacts.mjs`、`vendor/`、`LICENSE`、`NOTICE`，约 130 MB）：Runtime 用它起 BaoCut 自己的 Open Artifacts daemon（[作品设计 §2](../../docs/design/artifacts/artifacts-design.md#2-运行时)） | `BAOCUT_OPEN_ARTIFACT_DIR` |
 
 [BaoCut 许可](../../LICENSE)、第三方代码的来源、修改声明与原始许可由 `tools/third-party-notices.ts` 的清单随桌面与 Web 构建分发。安装包在 asar 内附带 `LICENSE`，另在 `resources/LICENSE`、`resources/THIRD_PARTY_NOTICES.md` 与 `resources/crates/model-runtime/licenses/speech-swift.txt` 保留原文副本；打包结构检查与安装后的自检核对这些文件的内容。
 

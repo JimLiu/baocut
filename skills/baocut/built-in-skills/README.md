@@ -14,7 +14,7 @@ BaoCut 随应用分发的内置 Agent skill，也叫 craft（做法）：一件�
 | [`polish-transcript`](polish-transcript/SKILL.md) | 润色转写 | 改错字与误听、统一术语与标点，写回同一份转写，词的时间不变 |
 | [`speaker-labeling`](speaker-labeling/SKILL.md) | 说话人标注 | 按声纹区分说话人，凭文稿与来源里的证据起真名，写回转写的说话人 |
 | [`translate-subtitles`](translate-subtitles/SKILL.md) | 翻译字幕 | 自己逐句翻译成视频里的译文，建译文或双语字幕层；也用来更新过期的译文 |
-| [`video-summary`](video-summary/SKILL.md) | 视频内容总结 | 挑出最值得带走的两三件事讲透，另附一组带视频时间的要点 |
+| [`video-summary`](video-summary/SKILL.md) | 视频内容总结 | 挑出最值得带走的两三件事讲透，另附一组带视频时间的要点；播客与访谈默认做成播客精华作品 |
 | [`video-blog`](video-blog/SKILL.md) | 写成博客文章 | 把视频写成不看视频也能读明白的完整文章，分作者视角与观众视角 |
 | [`titles-and-description`](titles-and-description/SKILL.md) | 起标题与写简介 | 标题候选与视频简介（说明、章节、标签），每句都由视频兑现 |
 | [`cover-and-title`](cover-and-title/SKILL.md) | 封面与标题 | 标题与封面文案候选，用户挑定后按画幅生成封面图，放进候选素材 |
@@ -33,7 +33,7 @@ BaoCut 随应用分发的内置 Agent skill，也叫 craft（做法）：一件�
 | [`production-scripts`](production-scripts/SKILL.md) | 制作脚本 | 有命令行环境时按段配旁白、对齐、打包代码画面、摆上时间线、建字幕、叠实拍、量画面占比的现成脚本，附代码场景的绘图起点（`scene-kit/`）；它是一条省事的路，不规定片子的形态 |
 | [`motion-graphics`](motion-graphics/SKILL.md) | 动效图形 | 用 HTML 制作背景、标题、下横栏和品牌贴片，保存动效模板，跨视频复用或按歌单批量放歌曲卡片 |
 
-幻灯片、文档、设计稿这类作品不在这里：由 Open Artifact 的 `artifacts` skill 负责，Runtime 把它写进 skill 的集成目录，见[作品设计](../../../docs/design/artifacts/artifacts-design.md#6-skill-与-artifacts-命令)。
+幻灯片、文档、设计稿这类作品不在这里：由 Open Artifacts 的 `artifacts` skill 负责，Runtime 把它写进 skill 的集成目录，见[作品设计](../../../docs/design/artifacts/artifacts-design.md#6-skill-与-artifacts-命令)。
 
 ## 新增或修改一个 skill
 

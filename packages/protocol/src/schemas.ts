@@ -1261,7 +1261,8 @@ export const methodParamSchemas = {
       view: z.string().min(1).max(ARTIFACT_LIMITS.view),
       command: z
         .record(z.string(), z.unknown())
-        .refine((c) => typeof c.openArtifact === 'string' && JSON.stringify(c).length <= ARTIFACT_LIMITS.commandBytes),
+        // 信封的键：`openArtifacts`；`openArtifact` 是改名前的写法，界面的 kit 两个都写。
+        .refine((c) => (typeof c.openArtifacts === 'string' || typeof c.openArtifact === 'string') && JSON.stringify(c).length <= ARTIFACT_LIMITS.commandBytes),
     })
     .strict(),
   'videos.open': fileTarget,

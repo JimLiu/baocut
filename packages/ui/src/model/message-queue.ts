@@ -101,7 +101,7 @@ export function isQueuedMessage(value: unknown): value is QueuedMessage {
   );
 }
 
-/** 不再发的旧标注（幻灯片、设计稿、设计系统、协作文档；这些编辑器已换成 Open Artifact，docs/design/artifacts）。 */
+/** 不再发的旧标注（幻灯片、设计稿、设计系统、协作文档；这些编辑器已换成 Open Artifacts，docs/design/artifacts）。 */
 const RETIRED_ANNOTATIONS = ['slideAnnotations', 'designAnnotations', 'designSystemAnnotations', 'docsAnnotations'] as const;
 
 /** 读回持久化的一条，旧的单个 `skill` 换成 `skills`，不再发的旧标注丢掉；形状不对时为 null。 */

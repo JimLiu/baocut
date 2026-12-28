@@ -58,7 +58,7 @@
       if (workspace.active === key) app.replace(W.route(sid, next.tabs.find(t => t.key === next.active)));
     };
     const openWorkspaceFile = (id, sessionId = sid) => { show(sessionId); app.go(W.route(sessionId, {kind: 'file', id})); };
-    // docs/design/artifacts §5: an Open Artifact artifact opens in an artifact tab (product card, tab restore).
+    // docs/design/artifacts §5: an Open Artifacts artifact opens in an artifact tab (product card, tab restore).
     const openWorkspaceArtifact = (id, sessionId = sid) => { show(sessionId); app.go(W.route(sessionId, {kind: 'artifact', id})); };
     // issue 149: a subagent's own record opens read-only in a 功能区 tab, keyed by the step that started it.
     const openWorkspaceSubagent = (id, sessionId = sid) => { show(sessionId); app.go(W.route(sessionId, {kind: 'subagent', id})); };
