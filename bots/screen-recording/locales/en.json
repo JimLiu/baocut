@@ -1,0 +1,8 @@
+{
+  "name": "Screen recorder",
+  "summary": "Records your screen, cuts mistakes and dead time, and adds zooms and subtitles.",
+  "starters": [
+    "Record my screen while I explain:",
+    "Record a window, with my camera on, to demo:"
+  ]
+}

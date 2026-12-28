@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "screen-recording",
+  "version": "1.0.0",
+  "language": "zh-CN",
+  "order": 60,
+  "name": "录屏",
+  "summary": "录下你的屏幕，剪掉口误和空档，配好放大和字幕。",
+  "icon": "Camera",
+  "color": "red",
+  "accepts": ["text", "media"],
+  "starters": ["录一段屏幕，讲一下：", "录一个窗口，加上摄像头，演示："],
+  "skills": ["talking-head-cut", "subtitle-workflow"],
+  "needs": ["screen-recording", "transcription"],
+  "asksOutputLanguage": false
+}

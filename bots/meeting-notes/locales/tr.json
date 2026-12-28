@@ -1,0 +1,8 @@
+{
+  "name": "Toplantı notları",
+  "summary": "Toplantı kaydını yazıya döküp kararlar, yapılacaklar ve açık konular olarak düzenler.",
+  "starters": [
+    "Bu toplantının notlarını çıkarın:",
+    "Bu toplantıdan yalnızca yapılacak işleri ve sorumlularını listeleyin:"
+  ]
+}

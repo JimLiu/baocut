@@ -1,0 +1,8 @@
+{
+  "name": "Gravador de tela",
+  "summary": "Grava sua tela, corta erros e tempo morto e adiciona zooms e legendas.",
+  "starters": [
+    "Grave minha tela enquanto eu explico:",
+    "Grave uma janela, com minha câmera ligada, para demonstrar:"
+  ]
+}

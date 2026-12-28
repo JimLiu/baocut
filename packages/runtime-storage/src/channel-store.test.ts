@@ -47,7 +47,6 @@ function channel(id: string, patch: Partial<Channel> = {}): Channel {
     stallMinutes: null,
     lastSeen: null,
     memoryVersion: 3,
-    seedPending: null,
     unwantedKinds: ['tidy'],
     createdAt: '2026-10-01T00:00:00.000Z',
     updatedAt: '2026-10-02T00:00:00.000Z',
@@ -117,7 +116,6 @@ describe('ChannelStore', () => {
       muted: false,
       pinned: false,
       memoryVersion: 0,
-      seedPending: null,
       lastSeen: null,
       stallMinutes: null,
       outputLanguage: null,
@@ -169,7 +167,7 @@ describe('ChannelStore', () => {
     expect(third.get('chan_a')?.icon).toBe('Video');
   });
 
-  it('旧文件没有图标、颜色与分组：读成 null 与空列表；认不出的图标与颜色、指向不存在分组的频道、主频道的这三样都按没有算', async () => {
+  it('旧文件没有图标、颜色与分组：读成 null 与空列表；认不出的图标与颜色、指向不存在分组的频道、默认 bot 的分组都按没有算', async () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
     const legacy = { id: 'chan_old', conversationId: 'conv_old', driverId: 'claude', name: 'Old' };
     await fs.writeFile(
@@ -196,7 +194,7 @@ describe('ChannelStore', () => {
     expect(look('chan_old')).toEqual({ icon: null, color: null, groupId: null });
     expect(look('chan_bad')).toEqual({ icon: null, color: null, groupId: null });
     expect(look('chan_ok')).toEqual({ icon: 'Microphone', color: 'blue', groupId: 'grp_ok' });
-    expect(look('chan_main')).toEqual({ icon: null, color: null, groupId: null });
+    expect(look('chan_main')).toEqual({ icon: 'Video', color: 'red', groupId: null });
     const groups = store.groups();
     expect(groups.map((g) => [g.id, g.name])).toEqual([['grp_ok', 'Kept']]);
     expect(Number.isNaN(Date.parse(groups[0]!.createdAt))).toBe(false);
@@ -207,6 +205,41 @@ describe('ChannelStore', () => {
     await plain.load();
     expect(plain.groups()).toEqual([]);
     expect(plain.get('chan_old')).toMatchObject({ icon: null, color: null, groupId: null });
+  });
+
+  it('启用了的内置 bot：旧文件没有这一项时是 null；写入去重后读回一样；存本体时一起启用，删本体时一起去掉', async () => {
+    const store = new ChannelStore(file);
+    await store.load();
+    expect(store.enabledDefinitions()).toBeNull();
+    await store.put(channel('chan_main', { kind: 'main', definition: null }));
+    const plain = new ChannelStore(file);
+    await plain.load();
+    expect(plain.enabledDefinitions()).toBeNull();
+
+    await store.setEnabledDefinitions(['video-edit', 'video-edit', 'gone-later']);
+    expect(store.enabledDefinitions()).toEqual(['video-edit', 'gone-later']);
+    await store.putEnabled(channel('chan_notes', { definition: { id: 'meeting-notes', version: '1.0.0', customized: [] } }), 'meeting-notes');
+    const again = new ChannelStore(file);
+    await again.load();
+    expect(again.enabledDefinitions()).toEqual(['video-edit', 'gone-later', 'meeting-notes']);
+    expect(again.get('chan_notes')?.definition?.id).toBe('meeting-notes');
+
+    await again.markDeleted('chan_notes', 'meeting-notes');
+    const third = new ChannelStore(file);
+    await third.load();
+    expect(third.enabledDefinitions()).toEqual(['video-edit', 'gone-later']);
+    expect(third.get('chan_notes')).toBeUndefined();
+    expect(third.tombstones()).toEqual(['chan_notes']);
+
+    // 手改坏的：不是列表按没有算，认不出的项丢掉。
+    await fs.writeFile(file, JSON.stringify({ schemaVersion: 1, channels: [], enabledDefinitions: 'all' }));
+    const broken = new ChannelStore(file);
+    await broken.load();
+    expect(broken.enabledDefinitions()).toBeNull();
+    await fs.writeFile(file, JSON.stringify({ schemaVersion: 1, channels: [], enabledDefinitions: ['a', 1, '', null, 'a'] }));
+    const messy = new ChannelStore(file);
+    await messy.load();
+    expect(messy.enabledDefinitions()).toEqual(['a']);
   });
 
   it('不是 JSON 的文件改名保留，从空开始', async () => {

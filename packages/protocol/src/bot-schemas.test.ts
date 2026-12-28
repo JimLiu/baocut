@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attachmentsIn, CHANNEL_COLORS, CHANNEL_ICONS, citedFiles } from './bot.ts';
 import { MAX_LOCAL_PATHS_PER_MESSAGE } from './limits.ts';
-import { methodParamSchemas } from './schemas.ts';
+import { methodParamSchemas, parseBotDefinitionManifest, parseBotDefinitionTranslation } from './schemas.ts';
 
 /** 频道的图标、颜色、分组与分组方法的入站校验：只认两张固定的表，名字必填、最多 40 字，多出的字段拒绝。 */
 
@@ -129,5 +129,77 @@ describe('files that come with a bot message', () => {
     ] as never;
     expect(attachmentsIn(items).map((a) => a.id)).toEqual(['att_0', 'att_1']);
     expect(citedFiles([cited])).toEqual([]);
+  });
+});
+
+describe('built-in bot params', () => {
+  const ok = (method: 'channels.startDefinition' | 'channels.setDefinitionEnabled' | 'channels.resetToDefinition' | 'channels.readiness' | 'channels.create', params: unknown) =>
+    methodParamSchemas[method].safeParse(params).success;
+
+  it('channels.startDefinition takes the edits of the user, checked like the settings of any bot', () => {
+    expect(ok('channels.startDefinition', { definitionId: 'subtitle-translate' })).toBe(true);
+    expect(ok('channels.startDefinition', { definitionId: 'subtitle-translate', overrides: { name: 'Subtitles', icon: 'Video' }, outputLanguage: 'ja', commandId: 'c' })).toBe(true);
+    expect(ok('channels.startDefinition', { definitionId: 'subtitle-translate', overrides: { name: '' } })).toBe(false);
+    expect(ok('channels.startDefinition', { definitionId: 'subtitle-translate', overrides: { groupId: 'grp_1' } })).toBe(false);
+    expect(ok('channels.startDefinition', {})).toBe(false);
+  });
+
+  it('a definition id is a directory name, never a path', () => {
+    for (const definitionId of ['', '../x', 'a/b', 'A', 'x'.repeat(61)]) {
+      expect(ok('channels.setDefinitionEnabled', { definitionId, enabled: true }), definitionId).toBe(false);
+      expect(ok('channels.create', { name: 'Weekly', fromDefinition: definitionId }), definitionId).toBe(false);
+    }
+    expect(ok('channels.setDefinitionEnabled', { definitionId: 'short-clips', enabled: false })).toBe(true);
+    expect(ok('channels.create', { name: 'Weekly', fromDefinition: 'short-clips' })).toBe(true);
+  });
+
+  it('channels.resetToDefinition names the fields to restore, channels.readiness one bot or one definition', () => {
+    expect(ok('channels.resetToDefinition', { channelId: 'chan_1', fields: ['name', 'purpose', 'icon', 'color'] })).toBe(true);
+    expect(ok('channels.resetToDefinition', { channelId: 'chan_1', fields: [] })).toBe(false);
+    expect(ok('channels.resetToDefinition', { channelId: 'chan_1', fields: ['agents'] })).toBe(false);
+    expect(ok('channels.readiness', { channelId: 'chan_1' })).toBe(true);
+    expect(ok('channels.readiness', { definitionId: 'general' })).toBe(true);
+    expect(ok('channels.readiness', { channelId: 'chan_1', definitionId: 'general' })).toBe(false);
+    expect(ok('channels.readiness', {})).toBe(false);
+  });
+});
+
+describe('built-in bot files', () => {
+  const manifest = {
+    schema: 1,
+    id: 'short-clips',
+    version: '1.0.0',
+    language: 'en',
+    order: 30,
+    name: 'Short clips',
+    summary: 'Cuts a long video into shorts.',
+    icon: 'Filmstrip',
+    color: 'orange',
+    accepts: ['url', 'media'],
+    starters: ['Cut this into three shorts:'],
+    skills: ['shorts-segments'],
+    needs: ['transcription'],
+    asksOutputLanguage: false,
+  };
+  const message = (value: unknown) => {
+    const result = parseBotDefinitionManifest(value);
+    return result.ok ? null : result.message;
+  };
+
+  it('a manifest has no agent, model or effort, and the default bot is not switched on separately', () => {
+    expect(message(manifest)).toBeNull();
+    for (const field of ['agent', 'agents', 'driverId', 'model', 'effort']) expect(message({ ...manifest, [field]: 'x' }), field).toContain(field);
+    expect(message({ ...manifest, default: true })).toBeNull();
+    expect(message({ ...manifest, default: true, enabledByDefault: true })).toContain('enabledByDefault');
+    expect(message({ ...manifest, starters: ['a', 'b', 'c', 'd'] })).toContain('starters');
+    expect(message({ ...manifest, needs: ['camera'] })).toContain('needs');
+    expect(message({ ...manifest, icon: 'Layers' })).toContain('icon');
+  });
+
+  it('a translation has as many starters as the original', () => {
+    const translation = { name: 'Clips', summary: 'x', starters: ['a'] };
+    expect(parseBotDefinitionTranslation(translation, 1).ok).toBe(true);
+    expect(parseBotDefinitionTranslation(translation, 2)).toEqual({ ok: false, message: 'starters: expected 2 entries' });
+    expect(parseBotDefinitionTranslation({ ...translation, icon: 'Video' }, 1).ok).toBe(false);
   });
 });

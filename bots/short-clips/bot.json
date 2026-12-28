@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "short-clips",
+  "version": "1.0.0",
+  "language": "zh-CN",
+  "order": 30,
+  "name": "长视频切短片",
+  "summary": "从一个长视频里切出几支能单独发布的短视频。",
+  "icon": "MovieCamera",
+  "color": "magenta",
+  "accepts": ["url", "media"],
+  "starters": ["从这个视频里切 3 支竖屏短视频："],
+  "skills": ["shorts-segments"],
+  "needs": ["link-download", "transcription"],
+  "asksOutputLanguage": false
+}

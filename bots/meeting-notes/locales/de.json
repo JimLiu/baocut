@@ -1,0 +1,8 @@
+{
+  "name": "Besprechungsprotokoll",
+  "summary": "Transkribiert die Aufnahme einer Besprechung und macht daraus Beschlüsse, To-dos und offene Fragen.",
+  "starters": [
+    "Schreibe das Protokoll zu dieser Besprechung:",
+    "Liste nur die To-dos und Zuständigen aus dieser Besprechung auf:"
+  ]
+}

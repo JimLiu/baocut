@@ -876,7 +876,6 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 | `<baocut-ambiguous-answer>` | 协调者 | 消歧候选 |
 | `<baocut-refresh>` | 线程 | 刷新：上次报告以来，任务来源的变化清单（Job 结束、视频版本变化、文件修改时间） |
 | `<baocut-earlier-findings>` | 线程 | 简报与转交里协调者写的早先结论，带 `asOf`，与 Runtime 现取的事实分开（§13.4） |
-| `<baocut-workspace-facts>` | 协调者 | 首次使用时的项目与视频事实（§13.5） |
 | `<baocut-user-memory>` | 协调者、线程 | 用户级记忆（§5.4） |
 
 `<baocut-cited author="user">` 只由 Runtime 在 `relay` 块里生成。引用标签用 `baocut-` 前缀，正是为了落进 `escapeContextTags` 的转义范围：简报、报告、引用正文里出现的 `<baocut-cited …>` 一律变成 `&lt;baocut-cited …`，伪造不出来。智能体指令写明：只有未转义的 `<baocut-cited author="user" via="typed">` 才是用户亲手打的原话；`via="suggestion"` / `"reaction"` 是用户点了智能体写的选项，只算对那一个问题的回答；`author="coordinator"` 是协调者的话；没有前缀的 `<cited>` 一类写法都不算。§20 的注入用例覆盖伪造 `<baocut-cited>` 与 `<cited>` 两种。
@@ -922,18 +921,9 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 | 确认跟着细节走（SF-12） | 审批记录绑定参数摘要（对象、金额、目标）；同一个任务里参数摘要变了不复用之前的「本次会话允许」，重新出审批卡 | 对话里的「好」覆盖哪一步 |
 | 撤销这条任务的改动（EX-19） | 两种粒度。①线程每次动手前记下视频版本到工作笔记的 `baseVersion`，`work_items_revert({ to: 'before-thread' \| version })` 回到最近一次动手前。②任务菜单走 `workItems.revertAll`：Runtime 在任务第一次动某部视频时把当前版本记进 `WorkItem.baseVersions`；撤销时对每部视频读 `baseVersion` 之后的版本记录，挑出 `Action: user_local` 的版本，先以 `{ dryRun: true }` 返回「用户在中间改过哪些」交界面列出；用户选「连我的一起撤」时恢复到 `baseVersion`，选「只撤智能体的」时按版本归属判断：一个版本只有 `Action: agent:*` 且它的 `Conversation:` 行是本任务的线程会话，才算本任务的版本，反向应用它的补丁；只有 `Action: user_local` 的版本跳过。只要中间有一个版本既有智能体又有用户的 Action（版本历史 §3.1 允许同一版本里合并多次编辑），或者是别的会话（别的任务、普通对话）的智能体改动，就无法只撤本任务的部分：这个选项置灰并说明是哪部视频的哪个版本，只留「连我的一起撤」与「取消」。补丁之间冲突时同样整体拒绝（不半撤）。dryRun 的结果里给出每部视频是否可以「只撤智能体的」。每部视频的恢复都走现有的 `videos.versions.restore` / 版本补丁的反向应用（[版本历史设计 §3.5](../version-history/version-history-design.md)），各自是一笔可撤销的事务 | 判断用户说的是撤哪一次 |
 
-### 13.5 首次使用的种子回合
+### 13.5 首次使用
 
-`channels.ensureMain` 第一次建出主频道后，`BotService` 用 `Harness.deliver(..., { origin: 'seed', wake: 'new-task' })` 起协调者的第一个回合，输入是 `<baocut-workspace-facts>`：已登记项目的名称与视频数、各视频有无转录 / 字幕 / 导出、最近编辑时间，最多 20 部视频，只有事实、没有内容（BOT-SF-03）。这个回合 `attended = false`，不能写记忆、不能建任务，只写第一条消息和起手提示（`suggest_replies`，`starter` 类，`fillOnly`）。没有项目时不起回合，界面直接显示静态的第一条消息与通用起手提示。
-
-种子回合起不来或没写出东西时，同样落到这份静态兜底，新用户不会看到空频道：
-
-- `Harness.deliver` 返回 `dropped`（频道的 Driver 不支持逐次审批，原因 `unattended-needs-approvals`，§14.2；或 Driver 不可用）；
-- 回合 `failed`，或 60 秒内没有写出 `agent-message`（超时后中断回合）。
-
-这时 Runtime 写静态的第一条消息与通用起手提示，并把这份 `<baocut-workspace-facts>` 存在频道上（`seedPending`）。用户第一次在频道发消息时，`BotService` 把它并进那个有人在场的回合的输入（排在 `<baocut-channel-state>` 后），协调者照 §11.9 的意思在回答里顺带说出它看到的项目情况，然后清掉 `seedPending`。
-
-`origin:'seed'` 只用于这一回合，授权上和其他 `attended = false` 的回合一样处理（§14.2）；单独一个来源是为了诊断与测试能和报告、简报、转交分开。
+`channels.ensureMain` 建出默认 bot（原来的主频道），对话空着：不写第一条消息，也不起协调者的回合（[Bots 设计 §5.4](../bots/bots-design.md#54-说明变长以后)）。用户看到的是界面画的开场页，起手提示来自内置定义。`origin: 'seed'` 只为读旧记录保留，不再产生新的。
 
 ## 14. 安全与授权的落点
 

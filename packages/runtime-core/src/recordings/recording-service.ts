@@ -182,6 +182,8 @@ export interface RecordingRequest {
   submitter: JobSubmitter;
   /** 智能体在会话里发起：停在等待开始，界面按开始才采集。 */
   requestedBy?: { conversationId: Id } | null;
+  /** 同一个会话里还有一次在等开始的：作废它，换成这一次（bot 的任务重新填一遍，docs/design/bots §10.4）。 */
+  replaceWaiting?: boolean;
 }
 
 export class RecordingService {
@@ -329,8 +331,11 @@ export class RecordingService {
    */
   async request(request: RecordingRequest): Promise<RecordingSummary> {
     if (this.#closing) throw new RpcError('busy', RcRecordings.busy(), { code: 'RECORDING_BUSY' });
+    const busyWith = (session: Session) => new RpcError('conflict', RcRecordings.busy(), { code: 'RECORDING_BUSY', recordingId: session.summary.recordingId });
     const busy = this.#current();
-    if (busy) throw new RpcError('conflict', RcRecordings.busy(), { code: 'RECORDING_BUSY', recordingId: busy.summary.recordingId });
+    const replaceable = (session: Session) =>
+      !!request.replaceWaiting && session.summary.state === 'waiting' && !!request.requestedBy && session.summary.requestedBy?.conversationId === request.requestedBy.conversationId;
+    if (busy && !replaceable(busy)) throw busyWith(busy);
     const target = request.target ?? null;
     if (!target) throw new RpcError('invalid-request', RcRecordings.targetNeeded(), { code: 'RECORDING_TARGET_NEEDED' });
     if ('videoId' in target && !this.#o.placeOf(target.videoId)) {
@@ -344,6 +349,12 @@ export class RecordingService {
     // 等待开始的只核对能不能录（缺权限在面板上显示，用户按开始时再查）；直接开始的走完整的预检。
     if (waiting) await this.#reachable();
     else options = (await this.precheck(options)).options;
+    // 新的这次站得住了才作废旧的；等的这会儿用户按了开始就不换。
+    const waitingHere = this.#current();
+    if (waitingHere) {
+      if (!replaceable(waitingHere)) throw busyWith(waitingHere);
+      await this.#dropBeforeCapture(waitingHere, 'cancelled', this.#jobError('RECORDING_REPLACED', RcRecordings.closedBeforeStart()));
+    }
     const recordingId = newId('rec');
     const dir = path.join(this.#o.root, recordingId);
     await fs.mkdir(path.join(dir, 'capture'), { recursive: true });

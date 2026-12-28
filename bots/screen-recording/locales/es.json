@@ -1,0 +1,8 @@
+{
+  "name": "Grabador de pantalla",
+  "summary": "Graba tu pantalla, corta errores y tiempos muertos, y añade zooms y subtítulos.",
+  "starters": [
+    "Graba mi pantalla mientras explico:",
+    "Graba una ventana, con mi cámara encendida, para mostrar:"
+  ]
+}

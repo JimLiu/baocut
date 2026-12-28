@@ -88,15 +88,18 @@ const schemas = {
   channel_list: z.strictObject({}),
   channel_peek: z.strictObject({ channelId: id.describe('The channel to look at (from channel_list).') }),
   channel_propose: z.strictObject({
-    name: z.string().trim().min(1).max(BOT_LIMITS.channelName).describe('Short bot name.'),
+    definitionId: z.string().min(1).optional().describe('Propose this built-in bot as it is (an id from <baocut-built-in-bots>). Give nothing else with it.'),
+    name: z.string().trim().min(1).max(BOT_LIMITS.channelName).optional().describe('Short bot name. Required for a new bot.'),
     purpose: z
       .string()
       .trim()
       .min(1)
       .max(BOT_LIMITS.channelPurpose)
-      .describe('The complete standing instructions for the new bot, in the language of the user: what it is responsible for, each requirement the user gave, sensible defaults, and when to stop and ask. The user reads all of it on the card.'),
+      .optional()
+      .describe('Required for a new bot. The complete standing instructions for the new bot, in the language of the user: what it is responsible for, each requirement the user gave, sensible defaults, and when to stop and ask. The user reads all of it on the card.'),
     icon: z.enum(CHANNEL_ICONS).nullish().describe(`The icon that fits the work best: ${CHANNEL_ICONS.join(', ')}.`),
     color: z.enum(CHANNEL_COLORS).nullish().describe(`Icon color: ${CHANNEL_COLORS.join(', ')}.`),
+    templateId: z.string().min(1).nullish().describe('The built-in bot this draft starts from, when it does (an id from <baocut-built-in-bots>).'),
   }),
   work_items_list: z.strictObject({
     channelId: id.optional().describe('Another channel to list. Defaults to this one.'),
@@ -268,7 +271,7 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
   channel_propose: def(
     COORD,
     'Draft a new bot',
-    'Show a card with a draft of a new bot. Nothing is created until the user clicks the button on it. Call again with the whole changed draft to revise it; the earlier card closes by itself.',
+    'Show a card with a draft of a new bot, or with a built-in bot to turn on (definitionId). Nothing changes until the user clicks the button on it. Call again with the whole changed draft to revise it; the earlier card closes by itself.',
     'mutation',
     [
       {
@@ -281,6 +284,7 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
           color: 'purple',
         },
       },
+      { title: 'Built-in bot', args: { definitionId: 'subtitle-translate' } },
     ],
   ),
   work_items_list: def(
@@ -555,14 +559,31 @@ export class BotTools implements ToolSet {
       case 'channel_propose': {
         const args = raw as Args<'channel_propose'>;
         this.#attended(caller);
-        // 说明里本来就会写网址之类的要求，不按任务文字那样查；卡上只按纯文本显示。
-        assertPlainText(args.name);
-        if (bot.listChannels().some((s) => s.channel.name.toLowerCase() === args.name.toLowerCase() && !s.channel.archived)) {
-          throw new ToolError('CHANNEL_EXISTS', `A bot named "${args.name}" already exists. Pick another name and propose again.`);
+        const builtIns = bot.listDefinitions();
+        const builtIn = (id: string) => {
+          const found = builtIns.find((d) => d.id === id && !d.isDefault);
+          if (!found) throw new ToolError('NOT_FOUND', `No built-in bot ${id}. The ids are in <baocut-built-in-bots>.`);
+          return found;
+        };
+        if (args.definitionId !== undefined) {
+          if (Object.keys(args).length > 1) throw new ToolError('INVALID_ARGUMENTS', 'Give definitionId alone, or draft a new bot with name and purpose.');
+          const proposed = builtIn(args.definitionId);
+          const proposalId = bot.writeProposal(caller.conversation.id, { type: 'definition', definitionId: proposed.id }, caller.run.taskId);
+          return { proposalId, note: 'The user sees the built-in bot on a card and decides whether to turn it on, open it or restore it. Nothing changed yet.' };
         }
+        const { name, purpose } = args;
+        if (!name || !purpose) throw new ToolError('INVALID_ARGUMENTS', 'Give the name and the purpose of the new bot, or definitionId for a built-in one.');
+        // 说明里本来就会写网址之类的要求，不按任务文字那样查；卡上只按纯文本显示。
+        assertPlainText(name);
+        // 没启用的内置 bot 也占着名称：以后启用了，侧栏里不会有两个同名的。
+        const taken = [...bot.listChannels().flatMap((s) => (s.channel.archived ? [] : [s.channel.name])), ...builtIns.map((d) => d.name)];
+        if (taken.some((other) => other.toLowerCase() === name.toLowerCase())) {
+          throw new ToolError('CHANNEL_EXISTS', `A bot named "${name}" already exists. Pick another name and propose again.`);
+        }
+        const templateId = args.templateId ? builtIn(args.templateId).id : null;
         const proposalId = bot.writeProposal(
           caller.conversation.id,
-          { type: 'channel', name: args.name, purpose: args.purpose, icon: args.icon ?? null, color: args.color ?? null, templateId: null },
+          { type: 'channel', name, purpose, icon: args.icon ?? null, color: args.color ?? null, templateId },
           caller.run.taskId,
         );
         return { proposalId, note: 'The user sees the whole draft on a card and decides. The bot does not exist yet: say only that the draft is ready.' };

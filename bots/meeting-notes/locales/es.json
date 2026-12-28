@@ -1,0 +1,8 @@
+{
+  "name": "Notas de reunión",
+  "summary": "Convierte la grabación de una reunión en decisiones, pendientes y dudas sin resolver.",
+  "starters": [
+    "Redacta las notas de esta reunión:",
+    "Lista solo los pendientes de esta reunión y sus responsables:"
+  ]
+}

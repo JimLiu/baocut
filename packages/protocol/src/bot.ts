@@ -1,4 +1,5 @@
 import type { AgentMode } from './access.ts';
+import type { BotDefinitionSummary } from './bot-definitions.ts';
 import type { AttachmentRef, ConversationActivity, DriverId, Id, TaskStatus, TimelineItem } from './domain.ts';
 import type { Money } from './grants.ts';
 import type { MessageRef } from './message-ref.ts';
@@ -103,9 +104,9 @@ export interface Channel {
   kind: ChannelKind;
   name: string;
   purpose: string;
-  /** null = 界面按默认取（对话气泡）。主频道总是 null。 */
+  /** null = 界面按默认取：默认 bot 是 Layers，其余是对话气泡。 */
   icon: ChannelIcon | null;
-  /** null = 界面按 id 取一个颜色。主频道总是 null。 */
+  /** null = 界面按默认取：默认 bot 不着色，其余按 id 取一个颜色。 */
   color: ChannelColor | null;
   /** 所在的分组；null = 没分组。主频道总是 null。 */
   groupId: Id | null;
@@ -127,12 +128,13 @@ export interface Channel {
   defaultAccessMode: AgentMode | null;
   /** 线程与任务级覆盖的上限（BOT-SF-01）；null = 不设上限。 */
   maxAccessMode: AgentMode | null;
+  /** 从哪个内置 bot 来的：本体与复制出来的都记。 */
   templateId: string | null;
   pinned: boolean;
   archived: boolean;
   archivedAt: string | null;
   limits: ChannelLimits;
-  /** 产物语言（BCP 47）；null = 跟随对话语言（BOT-BH-10）。 */
+  /** 产物语言（BCP 47）；null = 跟随界面语言，开任务时解析成具体语言写进简报（docs/design/bots §6.3）。 */
   outputLanguage: string | null;
   /** 不被其他频道读取（BOT-CH-12）。 */
   private: boolean;
@@ -144,8 +146,6 @@ export interface Channel {
   lastSeen: { at: string; itemId: Id | null } | null;
   /** MEMORY.md 的版本号，写入时校验。 */
   memoryVersion: number;
-  /** 种子回合没写出东西时留下的工作区事实，下一个有人在场的回合带上（技术方案 §13.5）。 */
-  seedPending: string | null;
   /** 不想要的建议与提示的类别（BOT-MK-10）：kindTag 列表。 */
   unwantedKinds: string[];
   createdAt: string;
@@ -216,6 +216,8 @@ export interface WorkItemQuestion {
   approvalId: Id | null;
   /** 由提问卡推出时那一问的 id（`agents.answerQuestion` 按它作答）；没打开线程也能在收件箱里直接回答。 */
   questionId?: Id | null;
+  /** 在等用户录屏（docs/design/bots §10.4）：任务上放这次录制的录制卡，录完任务自己接着做。 */
+  recordingId?: Id | null;
 }
 
 export type ResourceRef =
@@ -283,7 +285,7 @@ export interface WorkItemOverrides {
 export type WorkItemSourceKind = 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import';
 
 /** 任务停下时，界面要给出专门入口的几种原因。 */
-export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING' | 'BOT_PROJECT_MISSING';
+export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING' | 'BOT_PROJECT_MISSING' | 'BOT_RECORDING_ENDED';
 
 export interface WorkItem {
   id: Id;
@@ -297,7 +299,8 @@ export interface WorkItem {
   /**
    * `code`：停下的原因要让界面给出专门的入口时才有。`BOT_AGENT_UNAVAILABLE` 是智能体用不了（打开 bot 设置、重试、只给这件换一个），
    * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」；`BOT_FILES_MISSING` 是开工前发现用户给的文件不在了，
-   * `BOT_PROJECT_MISSING` 是要新建视频或交付文档时作品项目的目录不在（外置盘没接上）。
+   * `BOT_PROJECT_MISSING` 是要新建视频或交付文档时作品项目的目录不在（外置盘没接上）；`BOT_RECORDING_ENDED` 是等着的录屏没录成（关掉了
+   * 启动器、丢弃了、失败了），点「继续」时再填一次。
    */
   active: { state: ActiveState; reason: string | null; since: string; code?: WorkItemStopCode } | null;
   resolution: WorkItemResolution | null;
@@ -468,7 +471,10 @@ export interface RelayBody {
 }
 
 export type ProposalBody =
+  /** 新 bot 的草稿；`templateId` 是起草时作底的内置 bot。 */
   | { type: 'channel'; name: string; purpose: string; icon: ChannelIcon | null; color: ChannelColor | null; templateId: string | null }
+  /** 提议用现成的内置 bot：接受就是启用（或恢复、打开）它。 */
+  | { type: 'definition'; definitionId: string }
   | { type: 'schedule'; name: string; cadence: ScheduleCadence; template: WorkItemTemplate; accessMode: AgentMode | null }
   | { type: 'suggestions'; workItemIds: Id[] };
 
@@ -611,6 +617,8 @@ export interface ChannelsSnapshot {
   channels: ChannelSummary[];
   /** 按建立的先后。 */
   groups: ChannelGroup[];
+  /** 全部内置 bot，含没启用的（docs/design/bots §6）：按清单的顺序，默认 bot 第一。 */
+  definitions: BotDefinitionSummary[];
   settings: BotSettings;
 }
 
@@ -623,6 +631,8 @@ export type ChannelsEvent =
   | { type: 'channel.removed'; id: Id }
   | { type: 'channel-group.upsert'; group: ChannelGroup }
   | { type: 'channel-group.removed'; id: Id }
+  /** 启用、关掉、建出本体或换界面语言之后，整份替换。 */
+  | { type: 'bot.definitions'; definitions: BotDefinitionSummary[] }
   | { type: 'bot.settings'; settings: BotSettings }
   | BotNotificationEvent;
 

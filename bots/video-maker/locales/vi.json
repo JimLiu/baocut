@@ -1,0 +1,8 @@
+{
+  "name": "Làm video",
+  "summary": "Đưa một chủ đề hay bài viết, nhận video có lời dẫn và hình ảnh.",
+  "starters": [
+    "Giải thích điều này trong 2 phút:",
+    "Chuyển bài viết này thành video:"
+  ]
+}

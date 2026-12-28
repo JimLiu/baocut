@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "meeting-notes",
+  "version": "1.0.0",
+  "language": "zh-CN",
+  "order": 50,
+  "name": "会议纪要",
+  "summary": "给会议的录音或录像，转写后整理成决定、待办和没定的事。",
+  "icon": "UserGroup",
+  "color": "green",
+  "accepts": ["url", "media"],
+  "starters": ["把这场会整理成纪要：", "只列出这场会的待办和负责人："],
+  "skills": ["video-summary", "speaker-labeling", "polish-transcript"],
+  "needs": ["transcription", "link-download"],
+  "asksOutputLanguage": true
+}

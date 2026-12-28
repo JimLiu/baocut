@@ -65,9 +65,11 @@ import { ConversationTools } from './agent-tools/conversation-tools.ts';
 import { openCredentialStore, openLinkedCredentialStore, type CredentialStoreOptions } from './credentials.ts';
 import { retitleFromLinkImports } from './conversation-titles.ts';
 import { JobInbox } from './job-inbox.ts';
+import { BotDefinitions, builtinBotDefinitions } from './bot/bot-definitions.ts';
 import { BotService } from './bot/bot-service.ts';
 import { BotTools } from './bot/bot-tools.ts';
 import { textMakeGenerator } from './bot/make-generator.ts';
+import { attachThreadRecordings, taskRecordings } from './bot/task-recordings.ts';
 import { attachThreadJobOutputs } from './bot/thread-outputs.ts';
 import { runtimeWorkspace } from './bot/workspace.ts';
 import { ScheduleService } from './schedules/schedule-service.ts';
@@ -1090,6 +1092,18 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           return result.version;
         },
       }),
+      definitions: new BotDefinitions(builtinBotDefinitions(), log.child('bots')),
+      readiness: {
+        directories: () => ({ save: resolveSaveDirectory({ settings: settings.store.get('downloads.directory') }), projects: home.projectsDir }),
+        linkTool: () => externalTools.status(YT_DLP),
+        capability: async (capability) => {
+          const { effective, providers } = (await models.services.refresh())[capability];
+          const provider = effective && providers.find((p) => p.providerId === effective.providerId);
+          return provider ? { kind: provider.kind, label: provider.label } : null;
+        },
+        recording: () => recordings.sources(),
+      },
+      recordings: taskRecordings(recordings),
       make: textMakeGenerator(() => models.services.textGenerator()),
       defaults: () => ({ accessMode: null }),
       enabled: () => settings.store.get('features.bot'),
@@ -1140,6 +1154,8 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
     retitleFromLinkImports(models.jobs, harness);
     // 线程的 Job 发布的文件（导出、文件转码……）与新建的视频挂到它的任务产物上（Bot 技术方案 §5.4）。
     attachThreadJobOutputs(models.jobs, botService, (videoId) => videos.ref(videoId), log);
+    // 任务要的屏幕录制没录成时，任务停下写明原因（docs/design/bots §10.4）。
+    attachThreadRecordings(models.jobs, botService, log);
     harnessRef = harness;
     harnessOpened(harness);
     // 应用内运行的安装、升级命令：停 Harness 之前结束它们（结束后的重新探测要用 Harness）。
@@ -1253,7 +1269,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           scope: toolScope,
           run: (conversationId) => {
             const run = harness.runInfo(conversationId);
-            return run ? { attended: run.attended, role: harness.conversationOf(conversationId)?.role ?? 'chat' } : null;
+            return run ? { attended: run.attended, userCited: run.userCitations.size > 0, role: harness.conversationOf(conversationId)?.role ?? 'chat' } : null;
           },
         }),
         // Space 目录在后面才建好：工具调用时再取。

@@ -47,14 +47,14 @@ describe('channel look', () => {
     expect(kit.bot.channel(styled.id).icon).toBe('Video');
   });
 
-  it('the main channel keeps no icon, color or group; the other fields in the same patch still apply', async () => {
+  it('the default bot takes an icon and a color like any other, but no group', async () => {
     const group = await kit.bot.createGroup('Tutorials');
     const main = await kit.bot.updateChannel(kit.main.id, { name: 'Everything else', icon: 'Video', color: 'red', groupId: group.id });
     expect(main.name).toBe('Everything else');
-    expect({ icon: main.icon, color: main.color, groupId: main.groupId }).toEqual({ icon: null, color: null, groupId: null });
-    expect(kit.bot.channel(kit.main.id)).toMatchObject({ name: 'Everything else', icon: null, color: null, groupId: null });
+    expect({ icon: main.icon, color: main.color, groupId: main.groupId }).toEqual({ icon: 'Video', color: 'red', groupId: null });
+    expect(kit.bot.channel(kit.main.id)).toMatchObject({ name: 'Everything else', icon: 'Video', color: 'red', groupId: null });
 
-    // 建分组时把主频道也点进来：跳过主频道，其余照常移进去。
+    // 建分组时把默认 bot 也点进来：跳过它，其余照常移进去。
     const other = await kit.bot.createChannel({ name: 'Dub' });
     const grouped = await kit.bot.createGroup('Audio', [kit.main.id, other.id]);
     expect(kit.bot.channel(kit.main.id).groupId).toBeNull();

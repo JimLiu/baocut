@@ -1,0 +1,9 @@
+{
+  "name": "Asystent ogólny",
+  "summary": "Daj mu link, materiał albo jedno zdanie. Podejmie się każdego zadania.",
+  "starters": [
+    "Dodaj dwujęzyczne napisy do tego filmu:",
+    "Zmontuj z tego materiału jeden film:",
+    "Napisz tytuł i opis tego filmu:"
+  ]
+}

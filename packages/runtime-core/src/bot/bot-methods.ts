@@ -15,6 +15,10 @@ type BotMethod =
   | 'channels.list'
   | 'channels.ensureMain'
   | 'channels.create'
+  | 'channels.startDefinition'
+  | 'channels.setDefinitionEnabled'
+  | 'channels.resetToDefinition'
+  | 'channels.readiness'
   | 'channels.update'
   | 'channelGroups.create'
   | 'channelGroups.update'
@@ -60,10 +64,14 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
   return {
     'channels.list': (_p, pr) => {
       const bot = need(pr);
-      return { channels: bot.listChannels(), groups: bot.listGroups() };
+      return { channels: bot.listChannels(), groups: bot.listGroups(), definitions: bot.listDefinitions() };
     },
     'channels.ensureMain': async (_p, pr) => ({ channel: await need(pr).ensureMain() }),
     'channels.create': async ({ commandId: _c, ...p }, pr) => ({ channel: await need(pr).createChannel(p) }),
+    'channels.startDefinition': async (p, pr) => ({ channel: await need(pr).startDefinition(p.definitionId, p.overrides, p.outputLanguage) }),
+    'channels.setDefinitionEnabled': async (p, pr) => ({ definition: await need(pr).setDefinitionEnabled(p.definitionId, p.enabled) }),
+    'channels.resetToDefinition': async (p, pr) => ({ channel: await need(pr).resetToDefinition(p.channelId, p.fields) }),
+    'channels.readiness': (p, pr) => need(pr).readiness(p),
     'channels.update': async (p, pr) => ({ channel: await need(pr).updateChannel(p.id, p.patch) }),
     'channelGroups.create': async (p, pr) => ({ group: await need(pr).createGroup(p.name, p.channelIds) }),
     'channelGroups.update': async (p, pr) => ({ group: await need(pr).updateGroup(p.id, p.patch) }),

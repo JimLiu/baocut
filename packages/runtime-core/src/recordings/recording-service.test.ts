@@ -474,6 +474,32 @@ describe.skipIf(!engine || !ffmpeg)('屏幕录制（假 Worker + 真实引擎）
     expect(done.result!.itemIds).toHaveLength(1);
   }, 60_000);
 
+  it('任务里重新填一遍（replaceWaiting）：只作废同一个会话里还在等开始的那次，别的照旧 RECORDING_BUSY', async () => {
+    await boot();
+    ({ project } = await client.request('projects.create', { name: 'Refill' }));
+    const ask = (conversationId: string, options: Record<string, unknown> = {}, replaceWaiting = true) =>
+      runtime.recordings.request({
+        options: { countdown: 0, ...options },
+        target: { create: { projectId: project.id } },
+        submitter: { kind: 'system', id: 'test' },
+        requestedBy: { conversationId },
+        replaceWaiting,
+      });
+    const first = await ask('conv_task');
+    expect(await rejection(ask('conv_task', {}, false))).toMatchObject({ code: 'conflict', details: { code: 'RECORDING_BUSY' } });
+    expect(await rejection(ask('conv_other'))).toMatchObject({ details: { code: 'RECORDING_BUSY', recordingId: first.recordingId } });
+    const second = await ask('conv_task', { microphone: null });
+    expect(second.state).toBe('waiting');
+    expect(second.recordingId).not.toBe(first.recordingId);
+    const dropped = await client.request('jobs.inspect', { jobId: first.jobId! });
+    expect(dropped).toMatchObject({ state: 'cancelled', error: { code: 'RECORDING_REPLACED' } });
+    // 开始录了就不能再换。
+    await client.request('recordings.start', { recordingId: second.recordingId });
+    await until(second.recordingId, (r) => r.state === 'recording');
+    expect(await rejection(ask('conv_task'))).toMatchObject({ details: { code: 'RECORDING_BUSY', recordingId: second.recordingId } });
+    await client.request('recordings.discard', { recordingId: second.recordingId });
+  }, 60_000);
+
   it('终端的 record（catalog.call）：直接开始，recordings_stop 停止并保留，任务完成；第二次 record 是 RECORDING_BUSY', async () => {
     await boot();
     const cwd = path.join(dir, 'work');

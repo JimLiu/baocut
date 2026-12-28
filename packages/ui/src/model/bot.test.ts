@@ -71,7 +71,6 @@ function channel(id: string, patch: Partial<Channel> = {}, counts: Partial<Chann
       stallMinutes: null,
       lastSeen: null,
       memoryVersion: 0,
-      seedPending: null,
       unwantedKinds: [],
       createdAt: '2026-10-01T00:00:00Z',
       updatedAt: '2026-10-01T00:00:00Z',

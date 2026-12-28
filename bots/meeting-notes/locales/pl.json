@@ -1,0 +1,8 @@
+{
+  "name": "Notatki ze spotkań",
+  "summary": "Przepisuje nagranie ze spotkania i zbiera z niego decyzje, zadania do wykonania i otwarte kwestie.",
+  "starters": [
+    "Sporządź notatki z tego spotkania:",
+    "Wypisz tylko zadania do wykonania i osoby odpowiedzialne z tego spotkania:"
+  ]
+}

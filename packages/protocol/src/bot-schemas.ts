@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { AGENT_MODES } from './access.ts';
-import { BOT_LIMITS, CHANNEL_COLORS, CHANNEL_ICONS } from './bot.ts';
+import { BOT_DEFINITION_FIELDS, BOT_LIMITS, CHANNEL_COLORS, CHANNEL_ICONS } from './bot.ts';
+import { BOT_DEFINITION_ID_PATTERN } from './bot-definitions.ts';
 import { DRIVER_ID_PATTERN } from './domain.ts';
 
 /** Bot 方法（docs/design/bot-mode 技术方案 §16.1）的入站校验，由 `schemas.ts` 并进方法表。 */
 
 const id = z.string().min(1).max(200);
+const definitionId = z.string().min(1).max(60).regex(BOT_DEFINITION_ID_PATTERN);
 const empty = z.object({}).strict();
 const driverId = z.string().regex(DRIVER_ID_PATTERN);
 const agentMode = z.enum(AGENT_MODES);
@@ -165,6 +167,7 @@ export const BOT_PARAM_SCHEMAS = {
       ...setupFields,
       name: botName,
       templateId: z.string().max(200).nullable().optional(),
+      fromDefinition: definitionId.optional(),
       driverId: driverId.optional(),
       model: z.string().max(200).nullable().optional(),
       effort: z.string().max(100).nullable().optional(),
@@ -173,6 +176,12 @@ export const BOT_PARAM_SCHEMAS = {
     })
     .strict()
     .refine(notBothAgentForms, BOTH_AGENT_FORMS),
+  'channels.startDefinition': z
+    .object({ definitionId, overrides: botSetup.optional(), outputLanguage: lang.nullable().optional(), commandId: id.optional() })
+    .strict(),
+  'channels.setDefinitionEnabled': z.object({ definitionId, enabled: z.boolean() }).strict(),
+  'channels.resetToDefinition': z.object({ channelId: id, fields: z.array(z.enum(BOT_DEFINITION_FIELDS)).min(1).max(BOT_DEFINITION_FIELDS.length) }).strict(),
+  'channels.readiness': z.union([z.object({ channelId: id }).strict(), z.object({ definitionId }).strict()]),
   'channels.update': z.object({ id, patch: channelPatch }).strict(),
   'channelGroups.create': z.object({ name: groupName, channelIds: z.array(id).max(500).optional() }).strict(),
   'channelGroups.update': z.object({ id, patch: z.object({ name: groupName.optional() }).strict() }).strict(),

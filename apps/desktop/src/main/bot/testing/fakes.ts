@@ -201,5 +201,5 @@ export function channelSummary(id: string, overrides: { name?: string; muted?: b
 }
 
 export function channelsSnapshot(channels: ChannelSummary[], settings: Partial<BotSettings> = {}): ChannelsSnapshot {
-  return { channels, groups: [], settings: { ...DEFAULT_BOT_SETTINGS, timeZone: 'UTC', ...settings } };
+  return { channels, groups: [], definitions: [], settings: { ...DEFAULT_BOT_SETTINGS, timeZone: 'UTC', ...settings } };
 }

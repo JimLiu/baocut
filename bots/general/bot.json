@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "general",
+  "version": "1.0.0",
+  "language": "zh-CN",
+  "order": 0,
+  "default": true,
+  "name": "通用助手",
+  "summary": "链接、素材、一句话，什么活都能交给它。",
+  "accepts": ["url", "media", "text"],
+  "starters": ["把这个视频做成双语字幕：", "把这几段素材剪成一条片子：", "给这个视频写标题和简介："],
+  "skills": [],
+  "needs": ["link-download", "transcription"],
+  "asksOutputLanguage": true
+}

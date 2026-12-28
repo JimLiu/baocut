@@ -179,7 +179,7 @@ describe('BOTS-28 revising the draft', () => {
 
 describe('BOTS-29 who can draft and what a draft can hold', () => {
   it('model, permission, budget and project fields are refused', async () => {
-    for (const extra of [{ model: 'x' }, { agents: PICKED }, { maxAccessMode: 'fullAccess' }, { dailyBudget: null }, { projectId: 'p1' }, { templateId: 't' }]) {
+    for (const extra of [{ model: 'x' }, { agents: PICKED }, { maxAccessMode: 'fullAccess' }, { dailyBudget: null }, { projectId: 'p1' }]) {
       const out = await kit.coordinatorTurn('make me a bot', (ctx) => ctx.tryCall('channel_propose', { ...DRAFT, ...extra }));
       expect(out, JSON.stringify(extra)).toMatchObject({ ok: false });
     }
@@ -209,5 +209,96 @@ describe('BOTS-29 who can draft and what a draft can hold', () => {
     const handler = botMethods(() => kit.bot)['bot.proposals.respond'];
     const call = async () => handler({ conversationId: main(), itemId: proposals()[0]!.id, accept: true } as never, kit.principal(main()) as never);
     await expect(call()).rejects.toMatchObject({ code: 'forbidden' });
+  });
+});
+
+describe('built-in bots in the conversation', () => {
+  const offer = (definitionId: string, extra: Parameters<BotKit['coordinatorTurn']>[2] = {}) => propose('I need a bot for this', { definitionId }, extra);
+
+  it('the coordinator sees which ones there are and which are in use, without the default bot', async () => {
+    const used = await kit.bot.startDefinition('video-edit');
+    await kit.bot.archiveChannel(used.id, true);
+    const text = await kit.bot.instructionsFor(main());
+    const block = /<baocut-built-in-bots>\n([\s\S]*?)\n<\/baocut-built-in-bots>/.exec(text)![1]!.split('\n');
+    expect(block.map((line) => /^- (\S+) \[(\w+)\]/.exec(line)!.slice(1))).toEqual([
+      ['subtitle-translate', 'enabled'],
+      ['video-edit', 'archived'],
+      ['short-clips', 'off'],
+      ['video-maker', 'off'],
+      ['meeting-notes', 'off'],
+      ['screen-recording', 'off'],
+    ]);
+  });
+
+  it('accepting one that is off enables it and builds it, on the agents the user picked', async () => {
+    await kit.send(main(), 'I want a new bot', { newBotAgents: PICKED });
+    await kit.settle();
+    await offer('meeting-notes');
+    expect(proposals()).toMatchObject([{ status: 'pending', proposal: { type: 'definition', definitionId: 'meeting-notes' }, agents: PICKED }]);
+    expect(kit.bot.definitionSummary('meeting-notes').enabled).toBe(false);
+    const { resultId } = (await respond(proposals()[0]!.id, true)) as { resultId: Id };
+    expect(kit.bot.channel(resultId)).toMatchObject({ definition: { id: 'meeting-notes', customized: [] }, agents: PICKED });
+    expect(kit.bot.definitionSummary('meeting-notes')).toMatchObject({ enabled: true, channelId: resultId });
+    expect(kit.turns(kit.bot.channel(resultId).conversationId)).toEqual([]);
+  });
+
+  it('accepting one that is in use opens it as it is; an archived one is restored', async () => {
+    const used = await kit.bot.startDefinition('video-edit', { name: 'My cuts' });
+    await kit.send(main(), 'I want a new bot', { newBotAgents: PICKED });
+    await kit.settle();
+    await offer('video-edit');
+    expect(await respond(proposals()[0]!.id, true)).toEqual({ resultId: used.id });
+    expect(kit.bot.channel(used.id)).toMatchObject({ name: 'My cuts', agents: used.agents });
+    await kit.bot.archiveChannel(used.id, true);
+    await offer('video-edit');
+    expect(await respond(proposals()[1]!.id, true)).toEqual({ resultId: used.id });
+    expect(kit.bot.channel(used.id).archived).toBe(false);
+  });
+
+  it('a draft that replaces the offer closes it, and the other way round', async () => {
+    await offer('meeting-notes');
+    await propose('no, make a new one from it', { ...DRAFT, templateId: 'meeting-notes' });
+    expect(proposals().map((p) => [p.proposal.type, p.status])).toEqual([
+      ['definition', 'stale'],
+      ['channel', 'pending'],
+    ]);
+    const { resultId } = (await respond(proposals()[1]!.id, true)) as { resultId: Id };
+    // 以内置 bot 为底建的是普通 bot：记下从哪来的，不跟随，也不算启用了那个内置的。
+    expect(kit.bot.channel(resultId)).toMatchObject({ definition: null, templateId: 'meeting-notes', purpose: DRAFT.purpose });
+    expect(kit.bot.definitionSummary('meeting-notes').enabled).toBe(false);
+    await propose('another', { ...DRAFT, name: 'Another' });
+    await offer('meeting-notes');
+    expect(proposals().slice(-2).map((p) => p.status)).toEqual(['stale', 'pending']);
+  });
+
+  it('refuses ones that do not exist, the default bot, mixed fields, and the names of built-in bots', async () => {
+    const out = await kit.coordinatorTurn('make me a bot', async (ctx) => ({
+      unknown: await ctx.tryCall('channel_propose', { definitionId: 'nope' }),
+      fallback: await ctx.tryCall('channel_propose', { definitionId: 'general' }),
+      mixed: await ctx.tryCall('channel_propose', { definitionId: 'meeting-notes', name: 'Weekly' }),
+      base: await ctx.tryCall('channel_propose', { ...DRAFT, templateId: 'nope' }),
+      taken: await ctx.tryCall('channel_propose', { ...DRAFT, name: kit.bot.definitionSummary('screen-recording').name }),
+    }));
+    expect(out).toMatchObject({
+      unknown: { ok: false, error: { code: 'NOT_FOUND' } },
+      fallback: { ok: false, error: { code: 'NOT_FOUND' } },
+      mixed: { ok: false, error: { code: 'INVALID_ARGUMENTS' } },
+      base: { ok: false, error: { code: 'NOT_FOUND' } },
+      taken: { ok: false, error: { code: 'CHANNEL_EXISTS' } },
+    });
+    expect(proposals()).toEqual([]);
+  });
+
+  it('the tasks of a built-in bot are told which skills its instructions build on; a copy is not', async () => {
+    const channel = await kit.bot.startDefinition('subtitle-translate');
+    const copy = await kit.bot.createChannel({ name: 'Copy', fromDefinition: 'subtitle-translate' });
+    const instructions = async (channelId: Id) => {
+      const item = await kit.bot.createItem({ channelId, title: 'One', owner: 'agent' });
+      await kit.bot.startItem(item.id, { attended: true });
+      await kit.until(() => kit.item(item.id).threadId);
+      return kit.bot.instructionsFor(kit.threadOf(item.id));
+    };
+    expect(await instructions(channel.id)).toContain('translate-subtitles');
+    expect(await instructions(copy.id)).not.toContain('polish-transcript');
   });
 });

@@ -1,0 +1,7 @@
+{
+  "name": "Krótkie filmy z długich nagrań",
+  "summary": "Wycina z jednego długiego filmu kilka krótkich, z których każdy broni się sam.",
+  "starters": [
+    "Wytnij z tego filmu 3 krótkie pionowe filmy:"
+  ]
+}

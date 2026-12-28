@@ -1,0 +1,7 @@
+{
+  "name": "Shorts from long videos",
+  "summary": "Cuts one long video into a few shorts that each stand on their own.",
+  "starters": [
+    "Cut 3 vertical shorts from this video:"
+  ]
+}

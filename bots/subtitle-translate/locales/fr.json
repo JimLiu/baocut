@@ -1,0 +1,7 @@
+{
+  "name": "Traducteur de sous-titres",
+  "summary": "Donnez-lui un lien vidéo : il télécharge, transcrit et ajoute des sous-titres bilingues.",
+  "starters": [
+    "Ajoutez des sous-titres bilingues à cette vidéo :"
+  ]
+}

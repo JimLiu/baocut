@@ -1,0 +1,7 @@
+{
+  "name": "Kurzvideos aus langen Videos",
+  "summary": "Schneidet aus einem langen Video mehrere Kurzvideos, die jeweils für sich stehen.",
+  "starters": [
+    "Schneide 3 Kurzvideos im Hochformat aus diesem Video:"
+  ]
+}

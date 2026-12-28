@@ -276,6 +276,7 @@ BaoCut is under active development, with macOS Apple Silicon and Windows x64 pac
 | [designs/baocut/](designs/baocut/README.md) | Interactive UI prototype; UI changes land here first. |
 | [skills/](skills/README.md) | The BaoCut skill: the entry that teaches agents how to use BaoCut over CLI or MCP, with the built-in craft skills (subtitles, translation, talking-head cut, narration, motion graphics…) under [`skills/baocut/built-in-skills/`](skills/baocut/built-in-skills/README.md). |
 | [templates/](templates/README.md) | Built-in creation templates. |
+| [bots/](bots/README.md) | Built-in bots. |
 | [AGENTS.md](AGENTS.md) | Rules for coding agents working in this repository. |
 
 <a id="environment-variables"></a>
@@ -301,6 +302,7 @@ BaoCut is under active development, with macOS Apple Silicon and Windows x64 pac
 | `BAOCUT_MODELS_DIR` | Local model files. Default `<BAOCUT_HOME>/models` |
 | `BAOCUT_MODELS_ENDPOINT` | Download source (base URL) for local models; overrides the Model download source setting. Default `https://huggingface.co`; `https://www.modelscope.cn` downloads from ModelScope |
 | `BAOCUT_TEMPLATES_DIR` | Built-in creation templates ([template spec §6](docs/spec/template-spec.md#6-目录来源与加载)). Otherwise the packaged `templates/`, then the repo's. User templates live in `<BAOCUT_HOME>/templates`; built-in wins on id clash |
+| `BAOCUT_BOTS_DIR` | Built-in bots ([bots design §6](docs/design/bots/bots-design.md#6-内置-bot)). Otherwise the packaged `bots/`, then the repo's |
 | `BAOCUT_SKILLS_DIR` | Built-in agent skills ([architecture §3.8](docs/architecture/architecture-design.md)). Otherwise the packaged `skills/baocut/built-in-skills/`, then the repo's. User skills live in `<BAOCUT_HOME>/skills`; built-in wins on id clash |
 | `BAOCUT_AGENT_SKILLS_DIR` | Source of the BaoCut skill for external agents ([Agent surface §8](docs/design/agent-surface/agent-surface-design.md)), rendered by the Runtime. Otherwise the packaged `skills/`, then the repo's |
 | `BAOCUT_AGENT_SKILL_DIR` | The rendered BaoCut skill that `baocut skill install` links to; the desktop app sets it to its `agent-skill/baocut`. Without it (development) the Runtime renders into `<BAOCUT_HOME>/agent-skills/baocut` |
@@ -353,6 +355,7 @@ bindings/
 skills/             The BaoCut skill (entry) for agents
   baocut/built-in-skills/  Built-in craft skills, indexed in its README
 templates/          Built-in creation templates
+bots/               Built-in bots
 tools/              Build scripts
 ```
 

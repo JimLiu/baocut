@@ -71,6 +71,7 @@ function DecisionCard({ item, conversationId }: { item: Proposal; conversationId
   const [edits, setEdits] = useState<{ name: string; purpose: string } | null>(null);
   const { proposal } = item;
   if (proposal.type === 'suggestions') return null;
+  if (proposal.type === 'definition') return null;
   const heading_ = proposal.type === 'channel' ? C.proposal.channelTitle : C.proposal.scheduleTitle;
   const respond = async (accept: boolean) => {
     setPending(accept ? 'accept' : 'decline');

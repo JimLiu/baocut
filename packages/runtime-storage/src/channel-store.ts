@@ -27,6 +27,8 @@ interface ChannelsFile {
   channels: Channel[];
   /** 频道侧栏的分组，按建立的先后；旧文件没有这一项。 */
   groups?: ChannelGroup[];
+  /** 启用了的内置 bot（docs/design/bots §3.2）；不含默认 bot，它总在。旧文件没有这一项。 */
+  enabledDefinitions?: string[];
   settings: BotSettings;
   /** `channels/USER.md` 的版本号，写入时校验。 */
   userMemoryVersion: number;
@@ -48,6 +50,7 @@ export class ChannelStore {
   readonly #file: JsonStoreFile;
   readonly #channels = new Map<Id, Channel>();
   readonly #groups = new Map<Id, ChannelGroup>();
+  #enabledDefinitions: string[] | null = null;
   #settings: BotSettings = structuredClone(DEFAULT_BOT_SETTINGS);
   #userMemoryVersion = 0;
   readonly #tombstones = new Set<Id>();
@@ -79,6 +82,7 @@ export class ChannelStore {
       } else if (!channel) dropped++;
     }
     this.#degraded = (read.status !== 'ok' && read.status !== 'missing') || this.#file.readOnly || dropped > 0;
+    this.#enabledDefinitions = Array.isArray(value?.enabledDefinitions) ? [...new Set(value.enabledDefinitions.filter((id): id is string => str(id) && id !== ''))] : null;
     this.#settings = normalizeSettings(value?.settings);
     this.#userMemoryVersion = nonNegativeInt(value?.userMemoryVersion) ?? 0;
     this.#tombstones.clear();
@@ -104,6 +108,16 @@ export class ChannelStore {
     return group ? structuredClone(group) : undefined;
   }
 
+  /** 启用了的内置 bot 的定义 id；null = 文件里还没有这一项，要由调用方按定义里默认启用的写进来。 */
+  enabledDefinitions(): string[] | null {
+    return this.#enabledDefinitions ? [...this.#enabledDefinitions] : null;
+  }
+
+  setEnabledDefinitions(ids: readonly string[]): Promise<void> {
+    this.#enabledDefinitions = [...new Set(ids)];
+    return this.#save();
+  }
+
   settings(): BotSettings {
     return structuredClone(this.#settings);
   }
@@ -122,6 +136,13 @@ export class ChannelStore {
 
   put(channel: Channel): Promise<void> {
     this.#channels.set(channel.id, structuredClone(channel));
+    return this.#save();
+  }
+
+  /** 存内置 bot 的本体，同时启用它（一次写入）。 */
+  putEnabled(channel: Channel, definitionId: string): Promise<void> {
+    this.#channels.set(channel.id, structuredClone(channel));
+    this.#enabledDefinitions = [...new Set([...(this.#enabledDefinitions ?? []), definitionId])];
     return this.#save();
   }
 
@@ -153,10 +174,11 @@ export class ChannelStore {
 
   /**
    * 删除频道的第一步：频道从列表里拿掉，同时记下它的 id（一次写入）。之后清会话、文件、定时任务；中途崩溃的，启动时照
-   * `tombstones()` 接着清，清完 `clearTombstone`。
+   * `tombstones()` 接着清，清完 `clearTombstone`。删的是内置 bot 的本体时，同一次写入里把它从启用的列表去掉。
    */
-  markDeleted(id: Id): Promise<void> {
+  markDeleted(id: Id, definitionId: string | null = null): Promise<void> {
     this.#channels.delete(id);
+    if (definitionId && this.#enabledDefinitions) this.#enabledDefinitions = this.#enabledDefinitions.filter((d) => d !== definitionId);
     this.#tombstones.add(id);
     return this.#save();
   }
@@ -201,6 +223,7 @@ export class ChannelStore {
       schemaVersion: 1,
       channels: structuredClone([...this.#channels.values()]),
       groups: structuredClone([...this.#groups.values()]),
+      ...(this.#enabledDefinitions ? { enabledDefinitions: [...this.#enabledDefinitions] } : {}),
       settings: structuredClone(this.#settings),
       userMemoryVersion: this.#userMemoryVersion,
       ...(this.#tombstones.size ? { deletedChannels: [...this.#tombstones] } : {}),
@@ -289,16 +312,15 @@ function normalizeChannel(raw: unknown): Channel | null {
   const createdAt = time(c.createdAt) ? c.createdAt : now;
   const archived = bool(c.archived, false);
   const kind = KINDS.includes(c.kind as ChannelKind) ? (c.kind as ChannelKind) : 'topic';
-  // 主频道固定用 Layers、不着色、不进分组：手改进去的也不认。
-  const main = kind === 'main';
+  // 默认 bot 不进分组：手改进去的也不认。
   return {
     id: c.id,
     kind,
     name: str(c.name) ? c.name : '',
     purpose: str(c.purpose) ? c.purpose : '',
-    icon: main ? null : channelIcon(c.icon),
-    color: main ? null : channelColor(c.color),
-    groupId: main ? null : strOrNull(c.groupId),
+    icon: channelIcon(c.icon),
+    color: channelColor(c.color),
+    groupId: kind === 'main' ? null : strOrNull(c.groupId),
     conversationId: c.conversationId,
     agents: normalizeAgents(c.agents, { kind: 'custom', driverId: c.driverId, model: strOrNull(c.model), effort: strOrNull(c.effort) }),
     driverId: c.driverId,
@@ -320,7 +342,6 @@ function normalizeChannel(raw: unknown): Channel | null {
     stallMinutes: positiveInt(c.stallMinutes),
     lastSeen: normalizeLastSeen(c.lastSeen),
     memoryVersion: nonNegativeInt(c.memoryVersion) ?? 0,
-    seedPending: strOrNull(c.seedPending),
     unwantedKinds: Array.isArray(c.unwantedKinds) ? c.unwantedKinds.filter((k): k is string => str(k) && k !== '') : [],
     createdAt,
     updatedAt: time(c.updatedAt) ? c.updatedAt : createdAt,

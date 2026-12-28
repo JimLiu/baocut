@@ -62,7 +62,7 @@ export type MachineEffect =
   | { kind: 'unschedule' }
   | { kind: 'ignore-subject'; subjectKey: string }
   | { kind: 'reminder' }
-  | { kind: 'continue'; reason: 'stalled' | 'stopped' | 'needs-you' | 'other' }
+  | { kind: 'continue'; reason: 'stalled' | 'stopped' | 'needs-you' | 'recording' | 'other' }
   | { kind: 'merge'; into: Id }
   | { kind: 'maybe-start' }
   | { kind: 'release-session' };
@@ -342,6 +342,7 @@ export function applyEvent(current: WorkItem, event: WorkItemEvent, ctx: Machine
       const runtimeQuestion = state === 'needsInput' && current.question?.askedBy === 'system' && !current.question.approvalId;
       if (state !== 'blocked' && state !== 'waitingOnOthers' && !(runtimeQuestion && actor === 'user')) deny('not-blocked');
       const wasStopped = current.active?.reason === RcBot.stoppedByYou().text;
+      const recordingEnded = current.active?.code === 'BOT_RECORDING_ENDED';
       // 用户叫停的、Runtime 自己停下来问「继续还是停」的（预算、卡住）：只有用户能放行，线程不能自己接着干。
       if (actor === 'thread' && heldForUser(current)) deny('needs-user');
       toWorking();
@@ -349,7 +350,7 @@ export function applyEvent(current: WorkItem, event: WorkItemEvent, ctx: Machine
       if (actor === 'user') {
         effects.push({
           kind: 'continue',
-          reason: runtimeQuestion ? 'needs-you' : wasStopped ? 'stopped' : current.question?.askedBy === 'system' ? 'stalled' : 'other',
+          reason: runtimeQuestion ? 'needs-you' : wasStopped ? 'stopped' : recordingEnded ? 'recording' : current.question?.askedBy === 'system' ? 'stalled' : 'other',
         });
       }
       transitions[transitions.length - 1]!.cause = `unblocked:${event.cause}`;

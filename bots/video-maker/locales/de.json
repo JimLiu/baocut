@@ -1,0 +1,8 @@
+{
+  "name": "Videoproduzent",
+  "summary": "Gib ihm ein Thema oder einen Artikel und bekomme ein Video mit Sprechertext und Bildern.",
+  "starters": [
+    "Erkläre das in 2 Minuten:",
+    "Mach aus diesem Artikel ein Video:"
+  ]
+}

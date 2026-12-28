@@ -50,6 +50,7 @@ export * from './document-changes.ts';
 export * from './schedule.ts';
 export * from './bot.ts';
 export * from './bot-agents.ts';
+export * from './bot-definitions.ts';
 export * from './bot-methods.ts';
 export * from './recordings.ts';
 export * from './artifacts.ts';

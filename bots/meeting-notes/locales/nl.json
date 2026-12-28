@@ -1,0 +1,8 @@
+{
+  "name": "Vergadernotulen",
+  "summary": "Zet de opname van een vergadering om naar tekst en haalt er besluiten, actiepunten en open vragen uit.",
+  "starters": [
+    "Werk de notulen van deze vergadering uit:",
+    "Zet alleen de actiepunten en verantwoordelijken van deze vergadering op een rij:"
+  ]
+}

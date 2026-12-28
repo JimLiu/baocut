@@ -213,10 +213,6 @@ export function refreshBlock(reason: string, changes: string[]): string {
   return contextBlock(`<baocut-refresh reason="${attr(reason)}">`, changes.length ? changes : ['No recorded changes since the last report.'], '</baocut-refresh>');
 }
 
-export function workspaceFactsBlock(facts: string[]): string {
-  return contextBlock('<baocut-workspace-facts>', facts.length ? facts : ['No projects yet.'], '</baocut-workspace-facts>');
-}
-
 export function userMemoryBlock(content: string): string | null {
   return content.trim() ? contextBlock('<baocut-user-memory>', lines(content), '</baocut-user-memory>') : null;
 }

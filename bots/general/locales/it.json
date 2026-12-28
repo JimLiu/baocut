@@ -1,0 +1,9 @@
+{
+  "name": "Assistente generale",
+  "summary": "Dagli un link, del girato o una frase. Accetta qualsiasi lavoro.",
+  "starters": [
+    "Aggiungi i sottotitoli bilingui a questo video:",
+    "Monta questo girato in un unico video:",
+    "Scrivi un titolo e una descrizione per questo video:"
+  ]
+}

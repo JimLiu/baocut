@@ -1,0 +1,8 @@
+{
+  "name": "Registratore schermo",
+  "summary": "Registra lo schermo, taglia errori e tempi morti, aggiunge zoom e sottotitoli.",
+  "starters": [
+    "Registra il mio schermo mentre spiego:",
+    "Registra una finestra, con la mia videocamera accesa, per mostrare:"
+  ]
+}

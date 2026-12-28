@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "id": "video-edit",
+  "version": "1.0.0",
+  "language": "zh-CN",
+  "order": 20,
+  "enabledByDefault": true,
+  "name": "视频剪辑",
+  "summary": "把素材交给它，剪成一条能看的视频。",
+  "icon": "Filmstrip",
+  "color": "orange",
+  "accepts": ["media"],
+  "starters": ["去掉口癖、停顿和重录，留下重点。", "把这些片段剪成一支 1 分钟的 vlog。"],
+  "skills": ["talking-head-cut", "vlog-from-clips", "clip-montage"],
+  "needs": ["transcription"],
+  "asksOutputLanguage": false
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Short da video lunghi",
+  "summary": "Ricava da un video lungo alcuni short che stanno in piedi da soli.",
+  "starters": [
+    "Taglia 3 short verticali da questo video:"
+  ]
+}

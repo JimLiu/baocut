@@ -1,13 +1,16 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { defaultSettingsSnapshot, newId, type AgentMode, type DriverModel, type SettingKey, type SettingValues, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate, type AttachmentRef, type BotAgents } from '@baocut/protocol';
+import { defaultSettingsSnapshot, newId, type AgentMode, type DriverModel, type SettingKey, type SettingValues, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate, type AttachmentRef, type BotAgents, type ExternalToolStatus, type ModelServiceCapability, type ProviderKind, type RecordingSources } from '@baocut/protocol';
 import { DriverRegistry, Harness, silentLogger, type HarnessAttachments, type RunEvent, type TaskBudgetPort } from '@baocut/harness';
 import { ScriptedDriver, testToolAccess, type ScriptedTurn } from '@baocut/harness/testing';
 import { ChannelFiles, ChannelStore, ConversationStore, ProjectStore, WorkItemStore, resolveRuntimeHome } from '@baocut/runtime-storage';
 import { ToolCatalog, type ToolErrorBody } from '../../agent-tools/tool-catalog.ts';
 import type { AgentPrincipal } from '../../agent-tools/grants.ts';
 import { wrapBotSend } from '../bot-methods.ts';
+import { BotDefinitions, builtinBotDefinitions, loadBotDefinitions } from '../bot-definitions.ts';
+import type { BotReadinessProbe } from '../bot-readiness.ts';
+import type { TaskRecordings } from '../task-recordings.ts';
 import { BotService, type BotClock, type BotSchedules, type BotWorkspace, type MakeCandidate, type MakeGenerator, type MakeInput } from '../bot-service.ts';
 import { BotTools } from '../bot-tools.ts';
 
@@ -39,8 +42,40 @@ export class FakeClock implements BotClock {
   };
 }
 
+/** 仓库里真的内置 bot；一个测试进程只读一次。 */
+let builtIn: ReturnType<typeof loadBotDefinitions> | null = null;
+const BUILT_IN = () => (builtIn ??= builtinBotDefinitions()());
+
+export class FakeReadiness implements BotReadinessProbe {
+  save = os.tmpdir();
+  projects = os.tmpdir();
+  tool: Partial<ExternalToolStatus> = { state: 'installed', label: 'yt-dlp' };
+  /** 每种能力会用的 Provider；没有的当成没配好。 */
+  providers: Partial<Record<ModelServiceCapability, { kind: ProviderKind; label: string }>> = {
+    transcribe: { kind: 'local', label: 'Local' },
+    synthesizeSpeech: { kind: 'local', label: 'Local' },
+    generateImage: { kind: 'local', label: 'Local' },
+  };
+  sources: Partial<RecordingSources> = { platform: 'darwin', available: true, reason: null, permissions: { screen: 'granted' } as RecordingSources['permissions'] };
+  directories = () => ({ save: this.save, projects: this.projects });
+  linkTool = async () => this.tool as ExternalToolStatus;
+  capability = async (capability: ModelServiceCapability) => this.providers[capability] ?? null;
+  recording = async () => this.sources as RecordingSources;
+}
+
+/** 屏幕录制：同时只有一次；`live` 是那一次，测试里直接设。 */
+export class FakeRecordings implements TaskRecordings {
+  live: { recordingId: Id; conversationId: Id; state: 'waiting' | 'recording' } | null = null;
+  readonly dropped: Id[] = [];
+  current = (conversationId: Id) => (this.live?.conversationId === conversationId ? this.live.recordingId : null);
+  dropWaiting = async (recordingId: Id) => {
+    if (this.live?.recordingId !== recordingId || this.live.state !== 'waiting') return;
+    this.dropped.push(recordingId);
+    this.live = null;
+  };
+}
+
 export class FakeWorkspace implements BotWorkspace {
-  factLines: string[] = [];
   evidenceProblems = new Map<string, string>();
   verified: { evidence: Evidence; since: string }[] = [];
   done = new Set<string>();
@@ -50,7 +85,6 @@ export class FakeWorkspace implements BotWorkspace {
   hung: string | null = null;
   budget: number | null = null;
 
-  facts = async () => this.factLines;
   verifyEvidence = async (evidence: Evidence, _item: WorkItem, since: string) => {
     this.verified.push({ evidence, since });
     return this.evidenceProblems.get(evidence.kind) ?? null;
@@ -181,7 +215,6 @@ export function escalate(ctx: TurnContext, command: string): Id {
 export interface BotKitOptions {
   approvals?: boolean;
   steer?: boolean;
-  seedTimeoutMs?: number;
   /** 第二个 Agent（id `other`）。 */
   otherDriver?: boolean;
   /** 第一个 Agent 收不收图片，缺省不收。 */
@@ -209,6 +242,9 @@ export class BotKit {
   events: ChannelsEvent[] = [];
   runs: RunEvent[] = [];
   main!: Channel;
+  /** 「开始前看缺什么」的各项；缺省什么都备好了。 */
+  readiness = new FakeReadiness();
+  recordings = new FakeRecordings();
   /** 偏好设置里改过的值（`agent.defaultDriver` 等）；测试里随时可以改。 */
   settings: Partial<SettingValues> = {};
   /** 功能开关 `features.bot` 的取值。 */
@@ -219,11 +255,10 @@ export class BotKit {
   readonly scripts = new Map<Id, BotScript>();
   #home!: ReturnType<typeof resolveRuntimeHome>;
 
-  static async open(options: BotKitOptions & { facts?: string[]; settings?: Partial<SettingValues> } = {}): Promise<BotKit> {
+  static async open(options: BotKitOptions & { settings?: Partial<SettingValues> } = {}): Promise<BotKit> {
     const kit = new BotKit();
     kit.dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-bot-')));
     kit.#home = resolveRuntimeHome({ BAOCUT_HOME: path.join(kit.dir, 'home') });
-    kit.workspace.factLines = options.facts ?? [];
     kit.attachments = new FakeAttachments(path.join(kit.dir, 'attachments'));
     kit.settings = { ...options.settings };
     await kit.#boot(options);
@@ -273,7 +308,9 @@ export class BotKit {
       enabled: () => this.botEnabled,
       clock: this.clock,
       attachmentPath: this.attachments.pathOf,
-      seedTimeoutMs: options.seedTimeoutMs ?? 60_000,
+      definitions: new BotDefinitions(BUILT_IN, silentLogger),
+      readiness: this.readiness,
+      recordings: this.recordings,
     });
     this.tools = new BotTools({ bot: this.bot, harness: this.harness });
     this.catalog = new ToolCatalog([this.tools], silentLogger);

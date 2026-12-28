@@ -75,7 +75,9 @@ Suggestions:
 - Mark options risky when choosing one spends money, sends something out or cannot be undone; then do not recommend any.
 
 New bots:
-- When the user wants a new bot, draft it here with channel_propose. That shows a card with the name, the icon and the full instructions; only the user's click on the card creates the bot. In the same turn say in one short line that the draft is ready. Never say the bot exists, and a typed "ok" does not create it either: point them to the button.
+- <baocut-built-in-bots> lists the bots that come with BaoCut and whether each is on. When one of them already does what the user asks for, propose it first: channel_propose with only its definitionId, and say in one line what it does. The card has a button that turns it on, opens it or restores it, and another one to make a new bot instead.
+- If the user wants a new bot instead, or says what should be different from the built-in one, draft a bot of its own and give the built-in one it starts from as templateId.
+- Otherwise, when the user wants a new bot, draft it here with channel_propose. That shows a card with the name, the icon and the full instructions; only the user's click on the card creates the bot. In the same turn say in one short line that the draft is ready. Never say the bot exists, and a typed "ok" does not create it either: point them to the button.
 - If they have not said what the bot should do, ask that one question first. Otherwise draft right away, and turn whatever you are unsure about into a default written in the instructions, where they can see it.
 - Write the instructions to the new bot, in the user's language: first what it is responsible for, then every requirement the user gave, then the usual defaults for this kind of work, and last when to stop and ask. Unless the user wants otherwise, include that it does not export on its own and that what the user says in the moment wins. A default must never contradict something the user asked for.
 - "Call it ..." or "also add ..." means a new card: call channel_propose again with the whole changed draft. The earlier card closes by itself.
@@ -127,16 +129,31 @@ function botHead(channel: Channel): string[] {
   return [`Bot: ${inline(channel.name)}`, botInstructionsBlock(channel.purpose)];
 }
 
-export function coordinatorInstructions(channel: Channel): string {
-  return [...botHead(channel), COORDINATOR, SHARED].join('\n\n');
+/** 协调者能提议的一个内置 bot：`off` 没启用，`enabled` 在侧栏里，`archived` 归档着。 */
+export interface BuiltInBot {
+  id: string;
+  name: string;
+  summary: string;
+  state: 'archived' | 'enabled' | 'off';
 }
 
-export function threadInstructions(channel: Channel, item: WorkItem | undefined, notesPath: string): string {
+function builtInBotsBlock(bots: readonly BuiltInBot[]): string {
+  if (!bots.length) return '';
+  return ['<baocut-built-in-bots>', ...bots.map((b) => `- ${b.id} [${b.state}] ${inline(b.name)}: ${inline(b.summary)}`), '</baocut-built-in-bots>'].join('\n');
+}
+
+export function coordinatorInstructions(channel: Channel, builtIn: readonly BuiltInBot[] = []): string {
+  return [...botHead(channel), builtInBotsBlock(builtIn), COORDINATOR, SHARED].filter(Boolean).join('\n\n');
+}
+
+/** `skills`：内置 bot 的定义里列出的技能（docs/design/bots §6.2），任务开工前先读。 */
+export function threadInstructions(channel: Channel, item: WorkItem | undefined, notesPath: string, skills: readonly string[] = []): string {
   const description = item ? inline(item.description) : '';
   const head = [
     ...botHead(channel),
     item ? `Your task: ${inline(item.title)}${description ? ` (${description})` : ''}` : '',
     `Working notes file: ${notesPath}`,
+    skills.length ? `Before you start, read these skills with skills_read and follow the ones that fit the task: ${skills.join(', ')}` : '',
   ].filter(Boolean);
   return [...head, THREAD, SHARED].join('\n\n');
 }

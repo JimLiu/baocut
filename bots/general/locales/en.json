@@ -1,0 +1,9 @@
+{
+  "name": "General assistant",
+  "summary": "Give it a link, some footage or a sentence. It takes any job.",
+  "starters": [
+    "Add bilingual subtitles to this video:",
+    "Cut this footage into one video:",
+    "Write a title and description for this video:"
+  ]
+}

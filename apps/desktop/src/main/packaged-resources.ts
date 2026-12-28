@@ -14,6 +14,8 @@ export const RESOURCE_DIRS = {
   bin: 'bin',
   /** 内置创作模板（仓库根的 `templates/`）。 */
   templates: 'templates',
+  /** 内置 bot 的定义（仓库根的 `bots/`）。 */
+  bots: 'bots',
   /** 随包贴纸（仓库根的 `stickers/`）：元素面板的贴纸包。 */
   stickers: 'stickers',
   /**
@@ -56,6 +58,7 @@ export interface PackagedResources {
   resourcesDir: string;
   binDir: string;
   templatesDir: string;
+  botsDir: string;
   stickersDir: string;
   skillsDir: string;
   agentSkillsDir: string;
@@ -72,6 +75,7 @@ export function packagedResources(resourcesPath: string, pathApi: path.PlatformP
     resourcesDir: resourcesPath,
     binDir: pathApi.join(resourcesPath, RESOURCE_DIRS.bin),
     templatesDir: pathApi.join(resourcesPath, RESOURCE_DIRS.templates),
+    botsDir: pathApi.join(resourcesPath, RESOURCE_DIRS.bots),
     stickersDir: pathApi.join(resourcesPath, RESOURCE_DIRS.stickers),
     skillsDir: pathApi.join(resourcesPath, RESOURCE_DIRS.skills, 'baocut', 'built-in-skills'),
     agentSkillsDir: pathApi.join(resourcesPath, RESOURCE_DIRS.skills),
@@ -98,6 +102,7 @@ export function packagedResourceEnv(resources: PackagedResources, platform: Node
   return {
     BAOCUT_BIN_DIR: resources.binDir,
     BAOCUT_TEMPLATES_DIR: resources.templatesDir,
+    BAOCUT_BOTS_DIR: resources.botsDir,
     BAOCUT_STICKERS_DIR: resources.stickersDir,
     BAOCUT_SKILLS_DIR: resources.skillsDir,
     BAOCUT_AGENT_SKILLS_DIR: resources.agentSkillsDir,

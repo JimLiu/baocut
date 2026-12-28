@@ -1784,4 +1784,5 @@ export {
 export { skillSendListSchema, skillSendRefSchema } from './skill-schemas.ts';
 export { aiToolParamsSchema } from './ai-tool-schemas.ts';
 export { resourceRefSchema, evidenceSchema, workItemTemplateSchema } from './bot-schemas.ts';
+export { botDefinitionManifestSchema, parseBotDefinitionManifest, parseBotDefinitionTranslation, type BotDefinitionParseResult } from './bot-definition-schemas.ts';
 export { BROWSER_HOST_RESULT_SCHEMAS, browserTabStateSchema } from './browser-schemas.ts';

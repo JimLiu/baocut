@@ -1,0 +1,8 @@
+{
+  "name": "Nagrywanie ekranu",
+  "summary": "Nagrywa Twój ekran, wycina pomyłki i przestoje, dodaje zbliżenia i napisy.",
+  "starters": [
+    "Nagraj mój ekran, kiedy będę objaśniać:",
+    "Nagraj okno i włącz kamerę, żeby pokazać:"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Traductor de subtítulos",
+  "summary": "Dale un enlace a un vídeo. Lo descarga, transcribe y le añade subtítulos bilingües.",
+  "starters": [
+    "Añade subtítulos bilingües a este vídeo:"
+  ]
+}

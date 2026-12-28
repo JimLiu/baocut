@@ -1,0 +1,8 @@
+{
+  "name": "Enregistreur d’écran",
+  "summary": "Enregistre votre écran, coupe erreurs et temps morts, ajoute zooms et sous-titres.",
+  "starters": [
+    "Enregistrez mon écran pendant que j’explique :",
+    "Enregistrez une fenêtre, avec ma caméra activée, pour montrer :"
+  ]
+}

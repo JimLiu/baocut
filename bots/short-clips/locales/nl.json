@@ -1,0 +1,7 @@
+{
+  "name": "Korte video’s uit lange video’s",
+  "summary": "Knipt uit één lange video een paar korte video’s die elk op zichzelf staan.",
+  "starters": [
+    "Knip 3 verticale korte video’s uit deze video:"
+  ]
+}

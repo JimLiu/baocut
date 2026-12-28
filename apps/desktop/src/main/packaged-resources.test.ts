@@ -9,6 +9,7 @@ describe('packagedResources', () => {
       resourcesDir: 'C:\\Users\\a\\AppData\\Local\\Programs\\BaoCut\\resources',
       binDir: 'C:\\Users\\a\\AppData\\Local\\Programs\\BaoCut\\resources\\bin',
       templatesDir: 'C:\\Users\\a\\AppData\\Local\\Programs\\BaoCut\\resources\\templates',
+      botsDir: 'C:\\Users\\a\\AppData\\Local\\Programs\\BaoCut\\resources\\bots',
       stickersDir: 'C:\\Users\\a\\AppData\\Local\\Programs\\BaoCut\\resources\\stickers',
       skillsDir: 'C:\\Users\\a\\AppData\\Local\\Programs\\BaoCut\\resources\\skills\\baocut\\built-in-skills',
       agentSkillsDir: 'C:\\Users\\a\\AppData\\Local\\Programs\\BaoCut\\resources\\skills',
@@ -24,6 +25,7 @@ describe('packagedResources', () => {
     expect(env).toEqual({
       BAOCUT_BIN_DIR: '/r/bin',
       BAOCUT_TEMPLATES_DIR: '/r/templates',
+      BAOCUT_BOTS_DIR: '/r/bots',
       BAOCUT_STICKERS_DIR: '/r/stickers',
       BAOCUT_SKILLS_DIR: '/r/skills/baocut/built-in-skills',
       BAOCUT_AGENT_SKILLS_DIR: '/r/skills',

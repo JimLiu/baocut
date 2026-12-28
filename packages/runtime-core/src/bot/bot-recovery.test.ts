@@ -424,19 +424,9 @@ describe('first messages', () => {
     expect(again.id).toBe(kit.main.id);
     expect(kit.bot.listChannels().filter((c) => c.channel.kind === 'main')).toHaveLength(1);
     // 测试跑在简体中文界面下（vitest 的 BAOCUT_LOCALE）。
-    expect(kit.main.name).toBe('综合');
-  });
-
-  it('I18: the first-run seed turn asks for no greeting and names the interface language before the user has written', async () => {
-    await kit.close();
-    kit = await BotKit.open({ facts: ['project Trailer (3 videos)', '  video teaser.mp4 2:10'] });
-    await kit.settle();
-    const seed = kit.turns(kit.main.conversationId)[0]!;
-    expect(seed).toContain('project Trailer');
-    expect(seed).not.toMatch(/\bgreet them\b/);
-    expect(seed).toMatch(/greeting/);
-    // 测试跑在简体中文界面下（vitest 的 BAOCUT_LOCALE）。
-    expect(seed).toContain('zh-CN');
+    expect(kit.main.name).toBe('通用助手');
+    expect(kit.items(kit.main.conversationId)).toEqual([]);
+    expect(kit.turns(kit.main.conversationId)).toEqual([]);
   });
 
   it('I18: a new bot starts with an empty conversation and calls no model (docs/design/bots §5.4)', async () => {
