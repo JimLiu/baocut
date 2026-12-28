@@ -1156,7 +1156,7 @@ interface BotNotificationEvent {
 ## 19. 可观测与诊断
 
 - 结构化日志（现有 `log`）：`bot.channel.*`、`bot.workitem.transition`、`bot.thread.started`、`bot.report.delivered`、`bot.deliver`（带结果）、`bot.handoff`、`bot.make.run`、`bot.suggestions.rejected`（带原因）。
-- 诊断页（P1，BOT-NF-09）新增「Bot」分区：按任务查转换记录、报告的投递状态、线程会话 id、最近的投递结果；按频道查 Make 运行与接力记录。
+- 诊断页（BOT-NF-09）的「Bot」分区只读：选一个 bot、一件任务，看转换记录（含原因与备注）、报告与投递状态、线程会话 id；这个 bot 的 Make 运行与接力记录由 `bot.trace { channelId }` 给出，Make 运行最多 50 条，都是新的在前。
 - 计数指标：投递结果分布、报告从写入到转述的延迟、线程卡出现延迟（BOT-NF-01 的 2 秒）、接力次数、每日 Make 展示与采纳率。
 
 ## 20. 测试
@@ -1198,7 +1198,7 @@ interface BotNotificationEvent {
 13. **回来与等你的事**：`Channel.lastSeen`、`channels.markSeen`、`bot.awaySummary`、`bot.inbox`（收件箱视图后来去掉了）、卡住检测看门狗。
 14. **对话与产出语言**：`Channel.outputLanguage`（含新建频道表单）、`WorkItem.overrides.outputLanguage`、任务合同里的 `outputLanguage`、Runtime 文字按对话语言输出。
 
-**第二期（P1）**：频道记忆工具与记忆页、工作笔记路径、刷新与巡检、Make 与建议卡、周期任务提议卡、一次性定时、提醒、表情、消歧与下一步与起手提示、任务依赖与文件归属、任务级设置、模板与品牌规范、诊断页、规则编号与冲突提问、整体撤销、改已转交消息的重投、私人频道、删除任务记录、导出频道；Web 端与 CLI `bot` 命令组。
+**第二期（P1）**：频道记忆工具与记忆页、工作笔记路径、刷新与巡检、Make 与建议卡、周期任务提议卡、一次性定时、提醒、表情、消歧与下一步与起手提示、任务依赖与文件归属、任务级设置、模板与品牌规范、诊断页、规则编号与冲突提问、整体撤销、改已转交消息的重投、私人频道、删除任务记录、导出频道；Web 端与 CLI `bots` 命令组。逐条的完成情况见[需求 §14.4](bot-mode-requirements.md#144-第二三期的完成情况)。
 
 **第三期（P2）**：跨频道移动任务、从普通会话导入、日报、外部来源、偏好学习、引用补全、通知里直接答、Space 分享、多语言批量任务。
 
