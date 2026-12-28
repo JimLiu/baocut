@@ -15,6 +15,22 @@ test('类型名与图标：提供的类型各有一个，认不出的退回「�
   assert.equal(A.cardDetail({type: 'docs'}), '文档');
 });
 
+test('按播客模板做的写「播客精华」，别的模板写类型名', () => {
+  assert.equal(A.cardDetail({type: 'docs', template: 'podcast-digest'}), '播客精华');
+  assert.equal(A.cardDetail({type: 'docs', template: 'weekly-report'}), '文档');
+  assert.equal(A.cardDetail({type: 'docs', template: 'toString'}), '文档');
+});
+
+test('作品页面引起的一轮：写清是评论、请求还是进展；不知道是哪份作品时笼统说', () => {
+  const from = (reason) => A.sourceLabel({url: A.urlOf('art-1'), title: '课件', reason});
+  assert.equal(from('comment'), '对「课件」的评论');
+  assert.equal(from('request'), '来自「课件」的请求');
+  assert.equal(from('task'), '「课件」有新进展');
+  assert.equal(from('page'), '作品上的评论');
+  assert.equal(A.sourceLabel({title: '', reason: 'comment'}), '作品上的评论');
+  assert.equal(A.sourceLabel(undefined), '作品上的评论');
+});
+
 test('作品链接与 id 互换，改名前的写法也认，别的链接不认', () => {
   assert.equal(A.urlOf('art-1'), 'open-artifacts://artifact/art-1');
   assert.equal(A.idOf('open-artifacts://artifact/art-1'), 'art-1');

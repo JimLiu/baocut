@@ -339,7 +339,7 @@
     });
     /* 作品卡挂在那一轮的回复下面（那一轮最后一条不是回执的消息） */
     receipts.forEach(({turn: at, receipt: r}, url) => {
-      found.set('artifact:' + url, {id: url, kind: 'artifact', name: r.title || url, url, title: r.title || '', type: r.type || '',
+      found.set('artifact:' + url, {id: url, kind: 'artifact', name: r.title || url, url, title: r.title || '', type: r.type || '', ...(r.template ? {template: r.template} : {}),
         taskId: r.taskId || null, messageId: turnLast[at] || null});
     });
     for (const item of items) {

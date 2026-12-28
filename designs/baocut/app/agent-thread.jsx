@@ -46,6 +46,21 @@
     </A.UserMessage><div className="awork__actions"><CopyMsg text={m.text} /></div></div>;
   }
 
+  /* 由作品页面引起的一轮的开头（docs/design/artifacts §4）：上面一行写来自哪份作品，点它在右侧打开；下面是你在页面上写的话，
+     和自己打的消息一样靠右。页面上的后台动作做完也会叫醒智能体，那时没有人写的话，只有来由一行。 */
+  function ArtifactComment({m, sess}) {
+    const app = useApp();
+    const R = window.RSP;
+    const ART = window.BC_HOME_ARTIFACTS;
+    const id = m.artifact ? ART.idOf(m.artifact.url) : null;
+    const line = ART.sourceLabel(m.artifact);
+    return <div className="amsg amsg--user" data-role="user" data-find-id={m.id}>
+      <div className="amsg__from"><R.Icons.Comment />
+        <span>{id ? <R.Link variant="secondary" isQuiet onPress={() => app.openWorkspaceArtifact(id, sess.id)}>{line}</R.Link> : line}</span></div>
+      {m.text ? <A.UserMessage><div className="bc-ai-message-text" data-find-body onDoubleClick={selectTextBlock}>{m.text}</div></A.UserMessage> : null}
+    </div>;
+  }
+
   /* 这一轮真的停下来了：失败详情一行红字挂在正文下面，可选可复制。
      详情读起来是账号问题时（登录过期、401、没 API key）再多一块恢复区——
      用户在这里就能把登录做完，不必自己去设置页找入口（2026-09-20）。 */
@@ -160,6 +175,7 @@
   }
 
   function Message({m, sess}) {
+    if (m.role === 'user' && m.direction === 'artifact' && window.BC_HOME_ARTIFACTS) return <ArtifactComment m={m} sess={sess} />;
     if (m.role === 'user') return <UserMsg m={m} />;
     if (m.role === 'work') return <WorkMsg m={m} live={sess.status === 'running'} className="awork--row" />;
     if (m.role === 'assistant') return <AssistantMsg m={m} live={sess.status === 'running'} sess={sess} />;

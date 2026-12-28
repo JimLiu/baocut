@@ -2879,6 +2879,10 @@ div.blkw { display: inline; }
 ::highlight(bc-find) { background-color: light-dark(var(--yellow-200), var(--yellow-1000)); color: light-dark(var(--gray-900), var(--gray-25)); }
 ::highlight(bc-find-current) { background-color: light-dark(var(--orange-300), var(--orange-900)); color: light-dark(var(--gray-900), var(--gray-25)); }
 .ath .amsg--user { flex-direction: column; align-items: flex-end; gap: 4px; }
+/* 由作品页面引起的一轮：气泡上面一行来由（agent-thread.jsx ArtifactComment） */
+.amsg__from { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 78%; font-size: 12px; color: var(--gray-600); }
+.amsg__from > svg { flex: none; width: 16px; height: 16px; --iconPrimary: currentColor; }
+.amsg__from > span { min-width: 0; overflow-wrap: anywhere; }
 .awork { font-size: 12px; color: var(--gray-600); }
 .awork__actions button:hover { background: var(--gray-100); }
 .awork__section { border: 1px solid var(--gray-200); border-radius: 8px; background: var(--gray-50); overflow: hidden; margin: 4px 0; }

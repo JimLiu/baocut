@@ -382,7 +382,7 @@
           className="home-workspace__pane movie-workspace__editor" hidden={active !== item.key} tabIndex={0}>
           {item.kind === 'movie' ? <WorkspaceMovie item={item} active={visible && active === item.key} />
             : item.kind === 'web' ? <window.WorkspaceBrowser item={item} active={visible && active === item.key} />
-            : item.kind === 'artifact' ? <window.WorkspaceArtifact item={item} active={visible && active === item.key} />
+            : item.kind === 'artifact' ? <window.WorkspaceArtifact item={item} sid={sid} active={visible && active === item.key} />
             : item.kind === 'subagent' ? <window.WorkspaceSubagent item={item} sess={app.sessionById(sid)} active={visible && active === item.key} />
             : <WorkspaceFiles item={item} active={visible && active === item.key} />}
         </div>)}

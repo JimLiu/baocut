@@ -1,6 +1,8 @@
 /* 作品标签（docs/design/artifacts §5，home-artifact.jsx）。示意页代替 Open Artifacts 的 Shell 页面（iframe），只用 token，跟随明暗主题。
    正在打开、打不开两种状态借用网页标签的 .home-browser__loading / .home-browser__start。 */
 .hart { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.hart__notice { display: flex; align-items: center; gap: 12px; flex: none; padding: 8px 12px; border-bottom: 1px solid var(--gray-200); background: var(--gray-75); font-size: 14px; color: var(--gray-800); }
+.hart__notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .hart__page { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--gray-25); }
 .hart__shellbar { gap: 8px; }
 .hart__icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: var(--gray-100); color: var(--gray-800); flex: none; }

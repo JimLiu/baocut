@@ -12,6 +12,18 @@
     unavailable: '作品暂时不可用。',
     openFailed: '打不开这份作品。',
     retry: '重试',
+    stale: '这个页面与 Open Artifacts 断开过，之后的改动可能没有保存。重新载入前，请先复制要保留的内容。',
+    reload: '重新载入',
+    remote: '页面迟迟没有打开。作品只能在运行 BaoCut 的那台电脑上打开。',
+    commentsGoTo: (title) => `在这个页面上发送的评论会回到「${title}」。`,
+    openSession: '打开会话',
+    // 会话里由作品页面引起的一轮的来由：评论、页面上发来的请求、后台动作做完；不知道是哪份作品时用 page
+    from: {
+      comment: (title) => `对「${title}」的评论`,
+      request: (title) => `来自「${title}」的请求`,
+      task: (title) => `「${title}」有新进展`,
+      page: '作品上的评论',
+    },
   };
 
   /* Open Artifacts 自带、BaoCut 提供的八种类型：名字与图标（packages/ui artifact-icon.tsx）；别的类型（自装的）名字退回「作品」、图标用设计稿那一个 */
@@ -27,6 +39,8 @@
     // 动画与 BaoCut 自己的视频功能冲突，不再提供（docs/design/artifacts §1）；以前做的仍要认得出
     motion: {label: '动画', icon: 'Animation'},
   };
+  /* BaoCut 指定的模板有自己的名字：播客、访谈的精华（docs/design/artifacts §6「播客精华」），卡片上写它而不是「文档」 */
+  const TEMPLATES = {'podcast-digest': '播客精华'};
   const has = (type) => typeof type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, type);
   const typeLabel = (type) => (has(type) ? TYPES[type].label : COPY.kind);
   const iconName = (type) => (has(type) ? TYPES[type].icon : 'Shapes');
@@ -50,8 +64,11 @@
   /** 标签上的名字：作品标题，没有标题时「未命名作品」。 */
   const tabTitle = (info) => (info && info.title) || COPY.untitled;
 
-  /** 产物卡上的一行字：类型名（认不出的类型是「作品」）。 */
-  const cardDetail = (item) => typeLabel(item && item.type);
+  /** 产物卡上的一行字：按指定模板做的写模板的名字，其余写类型名（认不出的类型是「作品」）。 */
+  const cardDetail = (item) => (item && Object.prototype.hasOwnProperty.call(TEMPLATES, item.template || '') ? TEMPLATES[item.template] : typeLabel(item && item.type));
+
+  /** 由作品页面引起的一轮的来由（`artifact: {url, title, reason}`）；没记是哪份作品或作品还没有标题时用笼统的说法。 */
+  const sourceLabel = (source) => (source && source.title && typeof COPY.from[source.reason] === 'function' ? COPY.from[source.reason](source.title) : COPY.from.page);
 
   /* `/artifacts` 命令（docs/design/artifacts §6）：开头的 `/artifacts`，后面是空白或结束，不分大小写 */
   const COMMAND = '/artifacts';
@@ -99,5 +116,5 @@
   }
 
   const root = typeof window !== 'undefined' ? window : globalThis;
-  root.BC_HOME_ARTIFACTS = {COPY, TYPES, typeLabel, iconName, PREFIX, urlOf, idOf, find, tabTitle, cardDetail, COMMAND, isCommand, request, guessType, replyPlan};
+  root.BC_HOME_ARTIFACTS = {COPY, TYPES, typeLabel, iconName, PREFIX, urlOf, idOf, find, tabTitle, cardDetail, sourceLabel, COMMAND, isCommand, request, guessType, replyPlan};
 })();

@@ -2,11 +2,14 @@
    正式版标签里是一个 iframe，载入 Shell 页面带一次性视图票据的地址；原型没有 daemon，用一张按作品类型画的示意页代替那个 iframe，
    只演示宿主这一侧：正在打开、打不开 + 重试、页面经宿主桥要求的「打开会话」「新会话」，以及跟随明暗主题（示意页只用 token）。
    标签的名字与图标来自会话里的作品回执（BC_HOME_ARTIFACTS.find），见 home-workspace.jsx。
-   演示：BC_DATA.artifactDemo.failOnce 里的作品第一次打开失败，点「重试」后打开（模拟 daemon 换了端口）。 */
+   页面上面最多一条说明，先后是：与 Open Artifacts 断开过、换新页面可能丢掉没保存的改动（「重新载入」）；网页端迟迟打不开（正式版里
+   在别的电脑上看时）；这份作品属于另一条会话，评论会回到那里（从分叉的会话里打开时）。
+   演示：BC_DATA.artifactDemo.failOnce 里的作品第一次打开失败，点「重试」后打开（模拟 daemon 换了端口）；stale 里的打开后带「断开过」的说明。 */
 (function () {
   const {useState, useEffect} = React;
   const ART = window.BC_HOME_ARTIFACTS;
   const failedOnce = new Set();
+  const reloaded = new Set();
 
   /* 示意页内容：只为让几种类型看得出区别，不是 Open Artifacts 的编辑器 */
   function ArtifactMock({info}) {
@@ -38,7 +41,7 @@
     </div>;
   }
 
-  function WorkspaceArtifact({item, active}) {
+  function WorkspaceArtifact({item, sid, active}) {
     const app = useApp();
     const R = window.RSP;
     const info = ART.find(app.sessions, item.id);
@@ -70,12 +73,19 @@
     /* 宿主桥上页面能要的两件事：切到拥有作品的会话；把页面上写的话放进新会话的输入框，由用户自己发 */
     const openSession = () => app.go({r: 'agent', id: info.session});
     const newSession = () => app.newProject({entry: 'agent', prompt: `关于作品「${title}」：`});
+    const stale = (window.BC_DATA.artifactDemo?.stale || []).includes(item.id) && !reloaded.has(item.id);
+    const owner = sid && info.session !== sid ? app.sessionById(info.session) : null;
+    const reload = () => { reloaded.add(item.id); setAttempt(n => n + 1); };
     return <div className="hart" aria-hidden={active ? undefined : true}>
+      {stale ? <div className="hart__notice" role="status"><span>{ART.COPY.stale}</span>
+        <R.Button size="S" variant="secondary" onPress={reload}>{ART.COPY.reload}</R.Button></div>
+        : owner ? <div className="hart__notice" role="note"><span>{ART.COPY.commentsGoTo(owner.title || '新会话')}</span>
+          <R.ActionButton size="S" isQuiet onPress={openSession}><R.Text>{ART.COPY.openSession}</R.Text></R.ActionButton></div> : null}
       <div className="hart__page" role="document" aria-label={`作品「${title}」`}>
         <header className="home-resource__bar hart__shellbar">
           <span className="hart__icon"><Icon /></span>
           <span className="hart__title"><strong title={title}>{title}</strong><span>{ART.typeLabel(info.type)}</span></span>
-          <R.ActionButton isQuiet onPress={openSession}><R.Text>打开会话</R.Text></R.ActionButton>
+          <R.ActionButton isQuiet onPress={openSession}><R.Text>{ART.COPY.openSession}</R.Text></R.ActionButton>
           <R.ActionButton isQuiet onPress={newSession}><R.Icons.Add /><R.Text>新会话</R.Text></R.ActionButton>
         </header>
         <div className="hart__body bc-scroll"><ArtifactMock info={info} /></div>

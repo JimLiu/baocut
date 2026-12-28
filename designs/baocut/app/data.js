@@ -236,8 +236,9 @@
      一次 1 分 36 秒的录制：屏幕（另画光标）、摄像头、麦克风、系统音频四路，同一个联动组；屏幕带一份取景文档
      （五段按点击生成的自动缩放，其中一段改过，加一段手动的「固定看一点」）。录屏的画面是示意的渐变，
      时刻都在录制时钟上（秒），点击的坐标是画面的 0–1。 */
-  /* 作品标签的演示（docs/design/artifacts §5，home-artifact.jsx）：这些作品第一次打开失败，点「重试」后打开 */
-  const artifactDemo = {failOnce: ['art-plan1']};
+  /* 作品标签的演示（docs/design/artifacts §5，home-artifact.jsx）。failOnce：第一次打开失败，点「重试」后打开；
+     stale：打开后与 Open Artifacts 断开过、页面上又可能有没保存的改动，顶上一条说明，点「重新载入」换新页面 */
+  const artifactDemo = {failOnce: ['art-plan1'], stale: ['art-landing1']};
 
   const recordingDemo = {
     id: 'rec-1115-1012', view: 'sv-1115-1012', link: 'lg-1115-1012', duration: 96, date: '今天 10:12',
@@ -2416,6 +2417,11 @@
          {id: 'm2', role: 'assistant', text: '我把这期音频下载下来，存到 ~/Downloads。只下载，不建视频；下完可以直接在卡上播放。'},
          {id: 'm3', role: 'tool', tool: 'downloads_fetch', args: {site: 'boke.example', name: 'founders-talk-ep42.m4a'}, status: 'done', took: '6s', taskId: 'ag30d'},
          {id: 'm4', role: 'assistant', text: '下载好了：「创业者对谈 · 第 42 期」，38 MB，存在 ~/Downloads/founders-talk-ep42.m4a。在下载卡上可以直接播放或在文件夹中显示。'},
+         /* 播客、访谈的总结默认做成一份「播客精华」作品（docs/design/artifacts §6）：卡片写模板的名字，不写「文档」 */
+         {id: 'm5', role: 'user', text: '再总结一下这一期，我想先看要点。', ...turnDone(2, 52)},
+         {id: 'm6', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'docs', title: '创业者对谈 · 第 42 期'}, status: 'done', took: '1.4s', out: 'open-artifacts://artifact/art-podcast1'},
+         {id: 'm7', role: 'artifact', url: 'open-artifacts://artifact/art-podcast1', title: '创业者对谈 · 第 42 期', type: 'docs', template: 'podcast-digest', taskId: null},
+         {id: 'm8', role: 'assistant', text: '做好了：前面是这一期的精华，后面是按章节整理的文稿，都带时间。可以直接在上面改和评论。'},
        ]},
       /* 智能体请用户录一段（屏幕录制设计 §13）：`record` 不直接开始采集，线程里挂一张录制卡，卡上打开预先填好的录制启动器，
          用户在覆盖层的录制卡上按「开始录制」才开始；录完放进一部新视频，卡上换成「打开视频」。 */
@@ -2510,7 +2516,8 @@
          {id: 'm4', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'slides', title: '确定性渲染 · 第 1 讲'}, status: 'done', took: '1.2s', out: 'open-artifacts://artifact/art-deck1'},
          {id: 'm5', role: 'artifact', url: 'open-artifacts://artifact/art-deck1', title: '确定性渲染 · 第 1 讲', type: 'slides', taskId: null},
          {id: 'm6', role: 'assistant', text: '课件做好了，一共 8 页：封面、三个问题、不确定的来源、一帧的流程、验收标准、实测数据、小结和下一讲预告。\n\n点下面的卡片在右侧打开。哪里要改，直接在页面上评论，评论会回到这条会话。'},
-         {id: 'm7', role: 'user', text: '第 3 页的列表太长；第 6 页的标题拆成两行。', direction: 'artifact', ...turnDone(2, 41)},
+         {id: 'm7', role: 'user', text: '第 3 页的列表太长；第 6 页的标题拆成两行。', direction: 'artifact',
+          artifact: {url: 'open-artifacts://artifact/art-deck1', title: '确定性渲染 · 第 1 讲', reason: 'comment'}, ...turnDone(2, 41)},
          {id: 'm8', role: 'tool', tool: 'ArtifactComments', args: {action: 'list', url: 'open-artifacts://artifact/art-deck1'}, status: 'done', took: '0.1s', out: '2 条评论'},
          {id: 'm9', role: 'tool', tool: 'Artifact', args: {action: 'publish', url: 'open-artifacts://artifact/art-deck1'}, status: 'done', took: '0.8s'},
          {id: 'm10', role: 'artifact', url: 'open-artifacts://artifact/art-deck1', title: '确定性渲染 · 第 1 讲（修订）', type: 'slides', taskId: null},
