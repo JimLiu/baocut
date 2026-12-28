@@ -84,6 +84,7 @@ const en = {
   relaunchStop: 'Stop and Restart',
   cancel: 'Cancel',
   // 已经交给 Provider 的调用：停下 Runtime 也不会在那边取消（退出对话框里列出）。
+  botTasksHeading: 'Bot tasks in progress:',
   remoteHeading: 'Already sent out. Stopping won’t cancel these at the provider, and they may still be billed:',
   remoteMore: (count: number) => `and ${count} more`,
   /** 调用出自哪种任务（同界面任务列表的叫法）；没有任务记录的是 Agent 任务，别的种类叫「任务」。 */

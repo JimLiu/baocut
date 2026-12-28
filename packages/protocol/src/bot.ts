@@ -285,7 +285,7 @@ export interface WorkItemOverrides {
 export type WorkItemSourceKind = 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import';
 
 /** 任务停下时，界面要给出专门入口的几种原因。 */
-export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING' | 'BOT_PROJECT_MISSING' | 'BOT_RECORDING_ENDED';
+export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING' | 'BOT_PROJECT_MISSING' | 'BOT_RECORDING_ENDED' | 'BOT_INTERRUPTED';
 
 export interface WorkItem {
   id: Id;
@@ -300,7 +300,7 @@ export interface WorkItem {
    * `code`：停下的原因要让界面给出专门的入口时才有。`BOT_AGENT_UNAVAILABLE` 是智能体用不了（打开 bot 设置、重试、只给这件换一个），
    * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」；`BOT_FILES_MISSING` 是开工前发现用户给的文件不在了，
    * `BOT_PROJECT_MISSING` 是要新建视频或交付文档时作品项目的目录不在（外置盘没接上）；`BOT_RECORDING_ENDED` 是等着的录屏没录成（关掉了
-   * 启动器、丢弃了、失败了），点「继续」时再填一次。
+   * 启动器、丢弃了、失败了），点「继续」时再填一次；`BOT_INTERRUPTED` 是上次退出时被打断，有两件以上时可以一次全部继续。
    */
   active: { state: ActiveState; reason: string | null; since: string; code?: WorkItemStopCode } | null;
   resolution: WorkItemResolution | null;
@@ -540,11 +540,11 @@ export const DEFAULT_BOT_SETTINGS: BotSettings = {
   quietHours: { start: '22:00', end: '08:00', enabled: true },
   stallMinutes: 20,
   maxConcurrentThreads: 6,
-  background: true,
+  background: false,
   trayIcon: false,
   openAtLogin: false,
   automationPaused: false,
-  makeAutoTrigger: true,
+  makeAutoTrigger: false,
   supplementHints: true,
 };
 

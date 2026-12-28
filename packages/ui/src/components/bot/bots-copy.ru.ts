@@ -321,6 +321,8 @@ export const ru: BotsMessages = {
   },
   task: {
     continue: 'Продолжить',
+    interrupted: (count) => `Прервано при последнем закрытии BaoCut: ${count}`,
+    continueAll: 'Продолжить все',
     gone: 'Этой задачи больше нет',
     substituted: (choice) => `Настройка по умолчанию недоступна, поэтому задача использует ${choice}`,
     earlierSteps: (count) => plural(count, `Ещё ${count} шаг ранее`, `Ещё ${count} шага ранее`, `Ещё ${count} шагов ранее`),

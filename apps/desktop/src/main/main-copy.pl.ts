@@ -57,6 +57,7 @@ export const pl: MainMessages = {
   quitStop: 'Zatrzymaj i zakończ',
   relaunchBusyDetail: 'Ponowne uruchomienie teraz je przerwie, ale jest potrzebne, aby nowe uprawnienie zaczęło działać.', relaunchStop: 'Zatrzymaj i uruchom ponownie',
   cancel: 'Anuluj',
+  botTasksHeading: 'Zadania botów w toku:',
   remoteHeading: 'Te wywołania zostały już wysłane. Zatrzymanie nie anuluje ich u dostawcy i nadal mogą zostać naliczone opłaty:',
   remoteMore: (count: number) => `i ${count} więcej`,
   callKind: { agent: 'Zadanie agenta', task: 'Zadanie', transcribe: 'Transkrybuj', synthesizeSpeech: 'Wygeneruj mowę', generateImage: 'Wygeneruj obraz', generateMusic: 'Wygeneruj muzykę', generateText: 'Generuj tekst', modelTest: 'Sprawdź model', voiceClone: 'Sklonuj głos', agentTranslate: 'Przetłumacz' },

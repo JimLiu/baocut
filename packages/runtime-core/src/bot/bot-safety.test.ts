@@ -122,6 +122,7 @@ describe('a launch held for the user survives a restart', () => {
 
 describe('BOT-SF-03 what agents read is data', () => {
   it('BOT-SF-03 follow-ups in a report become suggestions to accept, not tasks; user todos become the user own reminders', async () => {
+    await kit.bot.updateSettings({ makeAutoTrigger: true });
     let reported = false;
     kit.thread = (ctx) => {
       if (reported) return;

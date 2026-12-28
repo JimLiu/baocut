@@ -56,6 +56,7 @@ export const ko: MainMessages = {
   quitStop: '중지하고 종료',
   relaunchBusyDetail: '지금 다시 시작하면 작업이 중단되지만, 새 권한을 적용하려면 필요합니다.', relaunchStop: '중지하고 다시 시작',
   cancel: '취소',
+  botTasksHeading: '진행 중인 bot 작업:',
   remoteHeading: '다음 호출은 이미 전송되었습니다. 중지해도 상대 쪽에서 취소되지 않으며 요금이 계속 부과될 수 있습니다:',
   remoteMore: (count: number) => `외 ${count}개`,
   callKind: { agent: 'Agent 작업', task: '작업', transcribe: '전사', synthesizeSpeech: '음성 생성', generateImage: '이미지 생성', generateMusic: '음악 생성', generateText: '텍스트 생성', modelTest: '모델 확인', voiceClone: '목소리 복제', agentTranslate: '번역' },

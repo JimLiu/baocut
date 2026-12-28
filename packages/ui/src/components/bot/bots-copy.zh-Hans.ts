@@ -293,6 +293,8 @@ export const zhHans: BotsMessages = {
   },
   task: {
     continue: '接着做',
+    interrupted: (count) => `上次退出时有 ${count} 件被打断`,
+    continueAll: '全部继续',
     gone: '这个任务已经不在了',
     substituted: (choice) => `默认的用不了，这件用的是 ${choice}`,
     earlierSteps: (count) => `更早的 ${count} 步`,

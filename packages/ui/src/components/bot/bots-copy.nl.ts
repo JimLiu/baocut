@@ -319,6 +319,8 @@ export const nl: BotsMessages = {
   },
   task: {
     continue: 'Doorgaan',
+    interrupted: (count) => `Onderbroken toen BaoCut werd afgesloten: ${count}`,
+    continueAll: 'Alles doorgaan',
     gone: 'Deze taak bestaat niet meer',
     substituted: (choice) => `De standaard is niet beschikbaar, dus deze taak gebruikt ${choice}`,
     earlierSteps: (count) => (count === 1 ? '1 eerdere stap' : `${count} eerdere stappen`),

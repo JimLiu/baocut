@@ -300,6 +300,8 @@ export const ja: BotsMessages = {
   },
   task: {
     continue: '続ける',
+    interrupted: (count) => `前回 BaoCut を終了したときに中断：${count} 件`,
+    continueAll: 'すべて続ける',
     gone: 'このタスクはもうありません',
     substituted: (choice) => `デフォルトが使えないため、このタスクは ${choice} を使います`,
     earlierSteps: (count) => `以前の ${count} ステップ`,

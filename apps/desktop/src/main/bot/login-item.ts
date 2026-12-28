@@ -52,6 +52,11 @@ export class LoginItem {
   }
 }
 
+/** 要不要登记成登录项：开了「登录时启动」，并且还在后台运行（Bots 设计 §12：关掉后台运行，这一项跟着收起，也不再生效）。 */
+export function opensAtLogin(settings: { openAtLogin: boolean; background: boolean }): boolean {
+  return settings.openAtLogin && settings.background;
+}
+
 /** 这次启动是不是开机自动启动、应该先不开窗口。 */
 export function launchedHidden(platform: NodeJS.Platform, argv: readonly string[], api: LoginItemApi): boolean {
   if (argv.includes(BACKGROUND_ARG)) return true;

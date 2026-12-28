@@ -283,15 +283,27 @@ describe('BotMonitor', () => {
     expect(hosts[0]!.menu[3]!.label).toBe('Pause All Automation');
   });
 
-  it('syncs the login item from settings.openAtLogin when it changes', async () => {
+  it('syncs the login item when it changes, and leaves one the user added alone at launch', async () => {
     const { monitor, fake, loginSync } = setup();
-    fake.snapshot(channelsSnapshot([], { openAtLogin: false }));
+    fake.snapshot(channelsSnapshot([], { background: true, openAtLogin: false }));
     await monitor.ready;
-    expect(loginSync).toHaveBeenCalledWith(false);
     fake.event({ type: 'bot.settings', settings: { ...monitor.settings!, maxConcurrentThreads: 4 } });
-    expect(loginSync).toHaveBeenCalledTimes(1);
+    expect(loginSync).not.toHaveBeenCalled();
     fake.event({ type: 'bot.settings', settings: { ...monitor.settings!, openAtLogin: true } });
     expect(loginSync).toHaveBeenLastCalledWith(true);
+    fake.event({ type: 'bot.settings', settings: { ...monitor.settings!, openAtLogin: false } });
+    expect(loginSync).toHaveBeenLastCalledWith(false);
+  });
+
+  it('opens at login only while running in the background is on', async () => {
+    const { monitor, fake, loginSync } = setup();
+    fake.snapshot(channelsSnapshot([], { background: false, openAtLogin: true }));
+    await monitor.ready;
+    expect(loginSync.mock.calls).toEqual([[false]]);
+    fake.event({ type: 'bot.settings', settings: { ...monitor.settings!, background: true } });
+    expect(loginSync).toHaveBeenLastCalledWith(true);
+    fake.event({ type: 'bot.settings', settings: { ...monitor.settings!, background: false } });
+    expect(loginSync).toHaveBeenLastCalledWith(false);
   });
 
   it('notifies with the channel name and report headline; clicking routes to the task', async () => {

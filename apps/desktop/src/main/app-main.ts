@@ -29,7 +29,7 @@ import { captureRect } from './capture-frame.ts';
 import { writeRecording } from './recording-file.ts';
 import { desktopRuntimeHeaders, desktopRuntimeResponseHeaders, isDesktopRuntimeRequest } from './runtime-origin.ts';
 import { installBotService, type BotService } from './bot/bot-service.ts';
-import { afterHiddenLaunch, launchedHidden } from './bot/login-item.ts';
+import { afterHiddenLaunch, launchedHidden, opensAtLogin } from './bot/login-item.ts';
 import { installRecordingService, type RecordingService } from './recording/recording-service.ts';
 
 /**
@@ -316,7 +316,7 @@ export function startDesktopApp(): void {
     return relaunchForAccess({
       platform: process.platform,
       confirm: async () => {
-        const options = relaunchPrompt(await supervisor.activeWork().catch(() => null));
+        const options = relaunchPrompt(await supervisor.activeWork().catch(() => null), workingBotTasks());
         if (!options) return true;
         const parent = BrowserWindow.fromWebContents(event.sender) ?? undefined;
         const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
@@ -450,7 +450,7 @@ export function startDesktopApp(): void {
     if (!hasSessionLink() && launchedHidden(process.platform, process.argv, app)) {
       void bot.monitor.ready.then(() => {
         if (!bot || BrowserWindow.getAllWindows().length > 0 || quitState !== 'idle') return;
-        const next = afterHiddenLaunch(process.argv, bot.monitor.settings?.openAtLogin, bot.monitor.resident);
+        const next = afterHiddenLaunch(process.argv, bot.monitor.settings ? opensAtLogin(bot.monitor.settings) : undefined, bot.monitor.resident);
         if (next === 'window') createWindow();
         else if (next === 'quit') app.quit();
       });
@@ -546,6 +546,11 @@ export function startDesktopApp(): void {
     })();
   });
 
+  /** 正在做的 bot 任务的标题；功能开关关着、还没取到时是空的。 */
+  function workingBotTasks(): string[] {
+    return bot?.monitor.status?.workingThreads.map((task) => task.title) ?? [];
+  }
+
   /**
    * 自己起的 Runtime 手上还有活时问用户（架构设计 §2.2、产品设计 §7.8）：在后台继续、停止并退出，或取消。没有活、问不到或
    * 连的是别人的 Runtime 时不问，照常停。
@@ -556,7 +561,7 @@ export function startDesktopApp(): void {
       const choice = await bot.confirmResidentQuit(BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null);
       return choice === 'quit' ? 'stop' : choice;
     }
-    const options = quitPrompt(await supervisor.activeWork());
+    const options = quitPrompt(await supervisor.activeWork(), workingBotTasks());
     if (!options) return 'stop';
     const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
     if (parent?.isMinimized()) parent.restore();

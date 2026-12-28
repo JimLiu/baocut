@@ -522,7 +522,7 @@ describe('BOT-S01..S16', () => {
     const id = await kit.until(() => kit.bot.listItems(kit.main.id)[0]?.id);
     await kit.until(() => held && state(id) === 'working');
     await kit.restart();
-    expect(kit.item(id)).toMatchObject({ status: 'active', active: { state: 'blocked' }, question: { askedBy: 'system' } });
+    expect(kit.item(id)).toMatchObject({ status: 'active', active: { state: 'blocked', code: 'BOT_INTERRUPTED' }, question: { askedBy: 'system' } });
     expect(causes(id)).toContain('system:interrupted->blocked');
     // 重启中断的不发通知（BOT-NF-08）。
     expect(kit.events.some((e) => e.type === 'channel.upsert')).toBe(true);
@@ -532,6 +532,28 @@ describe('BOT-S01..S16', () => {
     await kit.bot.userTransition(id, { type: 'unblocked', cause: 'user' });
     await kit.settle();
     expect(kit.turns(kit.threadOf(id)).at(-1)).toContain('Read your working notes first.');
+  });
+
+  it('continues every interrupted task after a restart, even with room for only one at a time', async () => {
+    let held = 0;
+    kit.thread = async (ctx) => {
+      held += 1;
+      ctx.turn.hold();
+    };
+    kit.coordinator = firstTurnOnly(async (ctx) => {
+      for (const title of ['First cut', 'Second cut']) await ctx.call('thread_start', { create: { title, sourceMessageId: userMsg(ctx) }, citedMessageIds: [userMsg(ctx)] });
+      ctx.turn.say('On it.');
+    });
+    await kit.send(main(), 'Make both cuts');
+    await kit.until(() => held === 2);
+    const ids = kit.bot.listItems(kit.main.id).map((item) => item.id);
+    await kit.restart();
+    for (const id of ids) expect(kit.item(id).active).toMatchObject({ state: 'blocked', code: 'BOT_INTERRUPTED' });
+    await kit.bot.updateSettings({ maxConcurrentThreads: 1 });
+    const continued: string[] = [];
+    kit.thread = (ctx) => void continued.push(ctx.conversationId);
+    for (const id of ids) await kit.bot.userTransition(id, { type: 'unblocked', cause: 'user' });
+    await kit.until(() => ids.every((id) => continued.includes(kit.threadOf(id))));
   });
 
   it('BOT-S11 a report that was not yet relayed when the app closed is relayed after restart', async () => {

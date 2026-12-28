@@ -15,6 +15,7 @@ export const it: MainMessages = {
   quitStop: 'Interrompi ed esci',
   relaunchBusyDetail: 'Riavviare ora le interrompe, ma serve perché la nuova autorizzazione abbia effetto.', relaunchStop: 'Interrompi e riavvia',
   cancel: 'Annulla',
+  botTasksHeading: 'Attività dei bot in corso:',
   remoteHeading: 'Queste chiamate sono già state inviate. Interromperle non le annulla presso il fornitore e potrebbero comunque essere addebitate:',
   remoteMore: (count: number) => pluralForm('it', count, { one: `e un’altra`, other: `e altre ${count}` }),
   callKind: { agent: 'Attività dell’agente', task: 'Attività', transcribe: 'Trascrivi', synthesizeSpeech: 'Genera voce', generateImage: 'Genera immagine', generateMusic: 'Genera musica', generateText: 'Genera testo', modelTest: 'Verifica modello', voiceClone: 'Clona voce', agentTranslate: 'Traduci' },

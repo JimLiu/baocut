@@ -135,20 +135,23 @@ export function BotSettings() {
       <Row label={C.background} desc={C.backgroundDesc}>
         <Switch aria-label={C.background} size="S" isSelected={settings.background} isDisabled={disabled} onChange={(background) => void save({ background })} />
       </Row>
-      {platform === 'web' ? null : (
+      {/* 不在后台运行就没有图标可挂、也不用开机起来：两行随它一起出现。 */}
+      {platform === 'web' || !settings.background ? null : (
         <Row label={trayLabel} desc={platform === 'darwin' ? C.trayIconDesc : C.trayIconDescOther}>
           <Switch
             aria-label={trayLabel}
             size="S"
             isSelected={settings.trayIcon}
-            isDisabled={disabled || !settings.background}
+            isDisabled={disabled}
             onChange={(trayIcon) => void save({ trayIcon })}
           />
         </Row>
       )}
-      <Row label={C.openAtLogin} desc={C.openAtLoginDesc}>
-        <Switch aria-label={C.openAtLogin} size="S" isSelected={settings.openAtLogin} isDisabled={disabled} onChange={(openAtLogin) => void save({ openAtLogin })} />
-      </Row>
+      {settings.background ? (
+        <Row label={C.openAtLogin} desc={C.openAtLoginDesc}>
+          <Switch aria-label={C.openAtLogin} size="S" isSelected={settings.openAtLogin} isDisabled={disabled} onChange={(openAtLogin) => void save({ openAtLogin })} />
+        </Row>
+      ) : null}
       <Row label={C.stall} desc={C.stallDesc}>
         <NumberField
           aria-label={`${C.stall} (${C.minutes})`}

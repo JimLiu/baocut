@@ -286,6 +286,25 @@ describe('新建任务（需求 §4.4）', () => {
     }
   });
 
+  it('上次退出时被打断的有两件以上才给「全部继续」，点了一件件接着做（Bots 设计 §12）', async () => {
+    const at = '2026-12-27T09:00:00Z';
+    const stopped = (id: string, code?: string) =>
+      ({ ...resolvedItem(1), id, title: id, status: 'active', resolution: null, active: { state: 'blocked', since: at, reason: null, ...(code ? { code } : {}) }, updatedAt: at }) as unknown as WorkItem;
+    const show = (items: WorkItem[]) => act(async () => useWorkItems.setState({ byChannel: { c1: { items, resolvedTail: 20, reports: [] } } }));
+    handlers['workItems.transition'] = () => ({});
+    try {
+      await show([stopped('w1', 'BOT_INTERRUPTED'), stopped('w2')]);
+      await render(createElement(TaskPanel, { channelId: 'c1', selectedId: null }));
+      expect(container.textContent).not.toContain('全部继续');
+      await show([stopped('w1', 'BOT_INTERRUPTED'), stopped('w2'), stopped('w3', 'BOT_INTERRUPTED')]);
+      expect(container.textContent).toContain('上次退出时有 2 件被打断');
+      await press('全部继续');
+      expect(calls('workItems.transition')).toEqual(['w1', 'w3'].map((id) => expect.objectContaining({ id, event: { type: 'unblocked', cause: 'user' } })));
+    } finally {
+      useWorkItems.setState({ byChannel: {} });
+    }
+  });
+
   it('没选过页签时停在第一个有任务的页签，页签上带条数；进行中按子状态分组', async () => {
     const at = '2026-10-30T09:00:00Z';
     const active = (id: string, state: string) =>
@@ -376,6 +395,8 @@ describe('设置里的 Bot 一节（需求 §11.8）', () => {
     handlers['bot.settings'] = (p) => ({ settings: { ...DEFAULT_BOT_SETTINGS, ...(p.patch as object) } });
     await render(createElement(BotSettings));
     const toggle = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    expect(document.querySelector('input[aria-label="Make 自动触发"]')).toBeNull();
+    await act(async () => useChannels.setState({ settings: { ...DEFAULT_BOT_SETTINGS, makeAutoTrigger: true } }));
     expect(toggle('Make 自动触发').checked).toBe(true);
     expect(toggle('补充提示').checked).toBe(true);
     await act(async () => toggle('Make 自动触发').click());
@@ -384,7 +405,7 @@ describe('设置里的 Bot 一节（需求 §11.8）', () => {
     expect(useChannels.getState().settings.supplementHints).toBe(false);
   });
 
-  it('菜单栏图标默认关，要在这里打开；后台运行关着时开关变灰，Windows 叫通知区域，网页版没有这一项', async () => {
+  it('后台运行默认关，图标与开机启动随它一起出现；图标默认关，要在这里打开，Windows 叫通知区域，网页版没有这一项', async () => {
     handlers['bot.settings'] = (p) => ({ settings: { ...DEFAULT_BOT_SETTINGS, ...(p.patch as object) } });
     const toggle = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
     try {
@@ -396,7 +417,9 @@ describe('设置里的 Bot 一节（需求 §11.8）', () => {
       expect(useChannels.getState().settings.trayIcon).toBe(true);
 
       await act(async () => useChannels.setState({ settings: { ...DEFAULT_BOT_SETTINGS, background: false } }));
-      expect(toggle('在菜单栏显示图标')!.disabled).toBe(true);
+      expect(toggle('在菜单栏显示图标')).toBeNull();
+      expect(toggle('登录时启动')).toBeNull();
+      await act(async () => useChannels.setState({ settings: { ...DEFAULT_BOT_SETTINGS, background: true } }));
 
       host.platform = 'win32';
       await render(createElement('div', null, createElement(BotSettings)));

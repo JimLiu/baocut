@@ -356,6 +356,8 @@ export const pl: BotsMessages = {
   },
   task: {
     continue: 'Kontynuuj',
+    interrupted: (count) => `Przerwane przy ostatnim zamknięciu BaoCut: ${count}`,
+    continueAll: 'Kontynuuj wszystkie',
     gone: 'Tego zadania już nie ma',
     substituted: (choice) => `Domyślny jest niedostępny, więc to zadanie używa ${choice}`,
     earlierSteps: (count) =>

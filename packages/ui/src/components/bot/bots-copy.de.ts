@@ -319,6 +319,8 @@ export const de: BotsMessages = {
   },
   task: {
     continue: 'Fortsetzen',
+    interrupted: (count) => `Beim letzten Beenden von BaoCut unterbrochen: ${count}`,
+    continueAll: 'Alle fortsetzen',
     gone: 'Diese Aufgabe gibt es nicht mehr',
     substituted: (choice) => `Der Standard ist nicht verfügbar, daher nutzt diese Aufgabe ${choice}`,
     earlierSteps: (count) => (count === 1 ? '1 früherer Schritt' : `${count} frühere Schritte`),

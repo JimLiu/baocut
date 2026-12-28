@@ -303,6 +303,8 @@ export const vi: BotsMessages = {
   },
   task: {
     continue: 'Tiếp tục',
+    interrupted: (count) => `Bị gián đoạn khi BaoCut thoát lần trước: ${count}`,
+    continueAll: 'Tiếp tục tất cả',
     gone: 'Việc này không còn nữa',
     substituted: (choice) => `Lựa chọn mặc định không dùng được nên việc này dùng ${choice}`,
     earlierSteps: (count) => `${count} bước trước đó`,

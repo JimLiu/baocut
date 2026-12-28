@@ -332,6 +332,8 @@ const en = {
   },
   task: {
     continue: 'Continue',
+    interrupted: (count: number) => `Interrupted when BaoCut last quit: ${count}`,
+    continueAll: 'Continue all',
     gone: 'This task no longer exists',
     substituted: (choice: string) => `The default isn’t available, so this task uses ${choice}`,
     earlierSteps: (count: number) => `${count} earlier ${count === 1 ? 'step' : 'steps'}`,

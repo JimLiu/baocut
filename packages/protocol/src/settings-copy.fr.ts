@@ -42,7 +42,7 @@ export const fr: SettingDescriptionMessages = {
   'runtime.idleExitMinutes':
     "Minutes d’inactivité avant arrêt automatique d’un Runtime démarré par CLI (1–1440) : aucune connexion, tâche ni service externe ouvert. Un Runtime laissé en arrière-plan à la fermeture de l’application de bureau s’arrête aussi ce délai après la fin de ses tâches. Autres Runtimes non concernés",
   'browser.agentAccess': "Autoriser l’agent à utiliser le navigateur intégré : lire des pages (y compris celles où vous êtes connecté) et ouvrir des onglets dans l’app. Désactivé, les outils browser_* répondent BROWSER_DISABLED",
-  'features.bot': "Activer le mode Bot (aperçu) : affiche la page et les réglages de Bot et permet aux canaux de travailler en arrière-plan. Tant qu’il est désactivé, Bot reste masqué et son travail automatique est en pause",
+  'features.bot': "Bots : depuis l’accueil, confiez des tâches à des bots qui travaillent seuls. Tant que c’est désactivé, les bots restent masqués et leur travail automatique est en pause",
   'updates.autoCheck': "Rechercher automatiquement les mises à jour",
   'updates.autoDownload': "Télécharger les nouvelles versions en arrière-plan (sans installation automatique)",
   'diagnostics.enabled': "Envoyer des statistiques anonymes et résumés de performance (sans média, texte ni chemin)",

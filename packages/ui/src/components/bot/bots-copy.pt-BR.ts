@@ -319,6 +319,8 @@ export const ptBR: BotsMessages = {
   },
   task: {
     continue: 'Continuar',
+    interrupted: (count) => `Interrompidas ao fechar o BaoCut: ${count}`,
+    continueAll: 'Continuar todas',
     gone: 'Esta tarefa não existe mais',
     substituted: (choice) => `O padrão não está disponível, então esta tarefa usa ${choice}`,
     earlierSteps: (count) => (count === 1 ? '1 etapa anterior' : `${count} etapas anteriores`),

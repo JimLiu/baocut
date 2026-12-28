@@ -34,6 +34,7 @@ import {
   type TaskFilter,
   type TaskTab,
 } from '../../model/bot.ts';
+import { interruptedTasks } from '../../model/bots.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useChannels } from '../../state/channels-store.ts';
 import { useShell } from '../../state/shell-store.ts';
@@ -41,8 +42,10 @@ import { useChannelWorkItems, useWorkItems, useWorkItemsLoaded } from '../../sta
 import { AgentIcon } from '../agent-icon.tsx';
 import { useNow } from '../use-now.ts';
 import { errorText, nextLine, transitionWorkItem, useBotCall, useScopedState } from './bot-actions.ts';
+import { BotBar } from './bot-bars.tsx';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { formatDay, formatWhen } from './bot-format.ts';
+import { BOTS_COPY as B } from './bots-copy.ts';
 import { useTaskSpend } from './task-spend.ts';
 import { StatusIcon } from './status-badge.tsx';
 import { workItemStatus } from './work-item-status.ts';
@@ -51,6 +54,7 @@ import { workItemStatus } from './work-item-status.ts';
 export const panel = style({ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, flexGrow: 1 });
 /** 面板顶上只有工具，靠右（原型 page-bot.css `.bot-panel__head--tools`）：名字在页签上。 */
 const head = style({ display: 'flex', alignItems: 'center', justifyContent: 'end', gap: 4, flexShrink: 0, paddingStart: 16, paddingEnd: 12, paddingTop: 8, paddingBottom: 4 });
+const interruptedBox = style({ flexShrink: 0, paddingX: 16, paddingBottom: 8 });
 const addForm = style({
   display: 'flex',
   flexDirection: 'column',
@@ -280,6 +284,32 @@ const FILTER_LABEL: Record<TaskFilter, () => string> = { all: () => C.panel.all,
  * 收起与关闭在页签条上；新任务在头部下面直接输入；建议在 Make 面板（make-panel.tsx）。四个页签：进行中（按子状态分组，组头带条数）、
  * 接下来、定时、已解决（最近 20 条、30 天内）。没选过页签时显示第一个有任务的。
  */
+/** 上次退出时被打断的有两件以上：一次全部接着做（§12）。一件时它自己的卡上有「接着做」。 */
+function InterruptedBar({ items }: { items: readonly WorkItem[] }) {
+  const call = useBotCall();
+  const [busy, setBusy] = useState(false);
+  const left = interruptedTasks(items);
+  if (left.length < 2 && !busy) return null;
+  const resume = async () => {
+    setBusy(true);
+    try {
+      // 一件件来：同时能做几件由 Runtime 排，做不了的留在这里，原因由它自己说。
+      for (const item of left) await transitionWorkItem(call, item.id, { type: 'unblocked', cause: 'user' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={interruptedBox}>
+      <BotBar text={B.task.interrupted(left.length)}>
+        <Button size="S" variant="accent" isPending={busy} onPress={() => void resume()}>
+          {B.task.continueAll}
+        </Button>
+      </BotBar>
+    </div>
+  );
+}
+
 export function TaskPanel({ channelId, selectedId }: { channelId: Id; selectedId: Id | null }) {
   const items = useChannelWorkItems(channelId);
   const loaded = useWorkItemsLoaded(channelId);
@@ -383,6 +413,7 @@ export function TaskPanel({ channelId, selectedId }: { channelId: Id; selectedId
           onClose={() => setAdding(false)}
         />
       ) : null}
+      <InterruptedBar items={items} />
       {!loaded ? (
         <div className={loading}>
           <ProgressCircle size="S" isIndeterminate aria-label={C.common.loading} />

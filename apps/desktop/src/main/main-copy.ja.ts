@@ -56,6 +56,7 @@ export const ja: MainMessages = {
   quitStop: '停止して終了',
   relaunchBusyDetail: '今すぐ再起動すると中断されますが、新しい権限を有効にするために必要です。', relaunchStop: '停止して再起動',
   cancel: 'キャンセル',
+  botTasksHeading: '作業中の bot タスク：',
   remoteHeading: '次の呼び出しは送信済みです。停止しても送信先では取り消されず、料金が発生する場合があります：',
   remoteMore: (count: number) => `ほか ${count} 件`,
   callKind: { agent: 'Agent タスク', task: 'タスク', transcribe: '文字起こし', synthesizeSpeech: '音声を生成', generateImage: '画像を生成', generateMusic: '音楽を生成', generateText: 'テキストを生成', modelTest: 'モデルを確認', voiceClone: '声をクローン', agentTranslate: '翻訳' },

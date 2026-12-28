@@ -42,7 +42,7 @@ export const de: SettingDescriptionMessages = {
   'runtime.idleExitMinutes':
     "Minuten, die eine von der CLI gestartete Runtime untätig bleibt, bevor sie sich beendet (1–1440): keine Verbindungen, Aufgaben oder offenen externen Dienste. Eine beim Beenden der Desktop-App im Hintergrund weiterlaufende Runtime beendet sich ebenfalls so lange nach Abschluss ihrer Aufgaben. Andere Runtimes sind nicht betroffen",
   'browser.agentAccess': "Dem Agenten den integrierten Browser erlauben: Seiten lesen (auch solche, bei denen Sie angemeldet sind) und Tabs in der App öffnen. Wenn aus, antworten die browser_*-Werkzeuge mit BROWSER_DISABLED",
-  'features.bot': "Bot-Modus aktivieren (Vorschau): zeigt die Bot-Seite und -Einstellungen und lässt Kanäle im Hintergrund arbeiten. Solange er aus ist, ist Bot ausgeblendet und seine automatische Arbeit pausiert",
+  'features.bot': "Bots: Auf der Startseite Aufgaben an Bots übergeben, die selbstständig arbeiten. Solange dies aus ist, sind Bots ausgeblendet und ihre automatische Arbeit pausiert",
   'updates.autoCheck': "Automatisch nach App-Updates suchen",
   'updates.autoDownload': "Neue Versionen im Hintergrund herunterladen (ohne automatische Installation)",
   'diagnostics.enabled': "Anonyme Nutzungsstatistiken und Leistungszusammenfassungen senden (keine Medien, Texte oder Pfade)",

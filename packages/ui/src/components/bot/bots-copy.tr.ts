@@ -303,6 +303,8 @@ export const tr: BotsMessages = {
   },
   task: {
     continue: 'Devam et',
+    interrupted: (count) => `BaoCut son kapandığında yarıda kalan: ${count}`,
+    continueAll: 'Tümüne devam et',
     gone: 'Bu görev artık yok',
     substituted: (choice) => `Varsayılan kullanılamadığı için bu görev ${choice} kullanıyor`,
     earlierSteps: (count) => `Önceki ${count} adım`,

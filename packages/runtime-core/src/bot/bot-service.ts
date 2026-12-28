@@ -598,7 +598,7 @@ export class BotService {
       if (item.status !== 'active' || item.active?.state !== 'working') continue;
       // 工作中却没有线程（开线程前崩溃，或开线程失败）或线程没在跑：都是被打断了，等用户点「继续」。
       if (!thread || (thread.activity !== 'running' && thread.activity !== 'stopping')) {
-        await this.#force(item, { state: 'blocked', reason: RcBot.interruptedOnExit().text, question: continueQuestion() }, 'system:interrupted', now);
+        await this.#force(item, { state: 'blocked', reason: RcBot.interruptedOnExit().text, question: continueQuestion(), code: 'BOT_INTERRUPTED' }, 'system:interrupted', now);
       }
     }
     // 有线程会话但没有任务的：归档成孤儿。只在频道列表与这个频道的任务日志都完整读进来时才算孤儿：文件认不出、

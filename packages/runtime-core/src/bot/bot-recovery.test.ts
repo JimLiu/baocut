@@ -622,6 +622,8 @@ describe('a delivery held for "continue" goes stale', () => {
 });
 
 describe('follow-ups in a report go through Make', () => {
+  // 自动触发默认关（Bots 设计 §12）：这里测的是开着时的行为。
+  beforeEach(() => kit.bot.updateSettings({ makeAutoTrigger: true }));
   const suggested = () => kit.bot.listItems(kit.main.id).filter((i) => i.status === 'suggested');
   const reportWith = (followUps: string[], before?: () => Promise<unknown>) => {
     let done = false;
@@ -658,6 +660,8 @@ describe('follow-ups in a report go through Make', () => {
 });
 
 describe('Make filters and limits', () => {
+  // 自动触发默认关（Bots 设计 §12）：这里测的是开着时的行为。
+  beforeEach(() => kit.bot.updateSettings({ makeAutoTrigger: true }));
   const suggested = () => kit.bot.listItems(kit.main.id).filter((i) => i.status === 'suggested');
   const candidate = (title: string, kindTag: string) => ({ title, reason: 'Seen in the channel.', kindTag, evidence: [] });
 

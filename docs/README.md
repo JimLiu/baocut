@@ -38,8 +38,8 @@ BaoCut 是一个源码可用（source-available）的、给 Agent 用的视频�
 | [`design/custom-elements/`](design/custom-elements/README.md) | **自定义元素**。智能体制作动效模板，在本机按名称保存和跨项目复用。以演唱会歌曲卡片为例，说明每首歌如何换文字与封面、烘焙成独立的透明代码包、原地修改指定片段 |
 | [`design/screen-recording/`](design/screen-recording/README.md) | **屏幕录制与可编辑的录制素材（方案稿；格式已定）**：屏幕、摄像头、麦克风、系统音频作为普通片段进时间线；录制清单与录制时间、指针轨、键盘轨、屏幕取景（鼠标跟随的缩放与另画的光标）、联动组；入口与录制过程（启动器、选取覆盖层、控制条、摄像头预览、提词窗）、`record` 与 `recordings` 命令、智能体怎样唤起、录完怎样编辑；自己实现的 Recording Worker 的职责、与 Cap 数据的对照、分期与已定的裁决 |
 | [`design/teleprompter/`](design/teleprompter/README.md) | **录制提词器（第一期已在桌面端实现，真机录制的几项验收还没做）**：录制时悬浮、不进画面的提词窗：入口、稿子来源、匀速 / 有声才滚 / 跟随语音三种滚动；语音跟随的实测、声音通路、在稿子里找位置的规则与兜底；按窗口排除、键盘、隐私、分期与验收 |
-| [`design/bot-mode/`](design/bot-mode/README.md) | **Bot 模式（方案稿）**：按主题建频道、每个频道一条持续对话；协调者分派、后台线程做活并回报；任务的产生、状态与流转、Make（建议任务与周期任务）、对话里的智能提示、后台常驻服务；需求与交互设计、技术方案各一份 |
-| [`design/bots/`](design/bots/README.md) | **Bots（方案稿）**：Home 侧栏里与项目平级的 bot；每个 bot 的说明、协调者与任务两套智能体设置；内置的场景 bot；素材、产物与作品项目；建在 Bot 模式的引擎上，只写变化的部分 |
+| [`design/bot-mode/`](design/bot-mode/README.md) | **Bot 模式（Bots 的引擎）**：按主题建频道、每个频道一条持续对话；协调者分派、后台线程做活并回报；任务的产生、状态与流转、Make（建议任务与周期任务）、对话里的智能提示、后台常驻服务；需求与交互设计、技术方案各一份 |
+| [`design/bots/`](design/bots/README.md) | **Bots（已实现；Web 是第二期）**：Home 侧栏里与项目平级的 bot；每个 bot 的说明、协调者与任务两套智能体设置；内置的场景 bot；素材、产物与作品项目；建在 Bot 模式的引擎上，只写变化的部分 |
 | [`design/browser/`](design/browser/README.md) | **内置浏览器（设计稿，未实现）**：智能体读网页与操作网页：沿用功能区的网页标签，主进程经调试器驱动页面，Runtime 经浏览器宿主通道派发；`browser_*` 工具、正文与元素快照、标签归属与「交给智能体」、操作的风险分级与审批、登录与不可信内容、标签上的标记、接管与网页标注；实测门、分期与已定的裁决 |
 | [`glossary.md`](glossary.md) | **术语表**：同一概念只用一个词 |
 | [`repo-conventions.md`](repo-conventions.md) | **仓库约定**：顶层目录、代码放置与文件命名 |

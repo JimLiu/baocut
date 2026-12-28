@@ -284,6 +284,11 @@ export function stopActions(item: Pick<WorkItem, 'status' | 'owner' | 'active' |
   }
 }
 
+/** 上次退出时被打断、还没接着做的任务（§12）。 */
+export function interruptedTasks<T extends Pick<WorkItem, 'status' | 'active'>>(items: readonly T[]): T[] {
+  return items.filter((item) => item.status === 'active' && item.active?.state === 'blocked' && item.active.code === 'BOT_INTERRUPTED');
+}
+
 /**
  * 默认的模型用不了、改用推荐的（§4.5）：返回这件没做完的任务实际用的那一份，没换过是 null。
  * 单独换过智能体的、bot 自己选定的都不算。

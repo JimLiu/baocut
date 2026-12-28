@@ -294,6 +294,8 @@ export const zhHant: BotsMessages = {
   },
   task: {
     continue: '接著做',
+    interrupted: (count) => `上次結束時有 ${count} 件被打斷`,
+    continueAll: '全部繼續',
     gone: '這個任務已經不在了',
     substituted: (choice) => `預設的無法使用，這件用的是 ${choice}`,
     earlierSteps: (count) => `更早的 ${count} 步`,

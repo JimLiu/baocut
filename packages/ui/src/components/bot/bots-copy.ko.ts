@@ -302,6 +302,8 @@ export const ko: BotsMessages = {
   },
   task: {
     continue: '계속하기',
+    interrupted: (count) => `지난번 BaoCut 종료 시 중단됨: ${count}개`,
+    continueAll: '모두 계속하기',
     gone: '이 작업은 더 이상 없습니다',
     substituted: (choice) => `기본값을 사용할 수 없어 이 작업은 ${choice} 사용`,
     earlierSteps: (count) => `이전 단계 ${count}개`,
