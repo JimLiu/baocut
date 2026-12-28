@@ -265,3 +265,10 @@ test('对话头「更多」：不重复设置与打开；默认 bot 不能归档
   assert.deepEqual(keys(S.rowOf({channel: null, def: S.definition('video-edit')})), ['pin', 'delete']);
   assert.deepEqual(keys(S.rowOf({channel: null, def: S.definition(S.DEFAULT_DEFINITION)})), []);
 });
+
+test('产物卡跟着说一件任务做好了的最后一条，报告行也算', () => {
+  const said = report => ({kind: 'message', role: 'assistant', text: 'x', ...(report ? {report} : {})});
+  const entries = [said('w1'), said(), {kind: 'relay', direction: 'report', workItemId: 'w2', text: 'x'}, said('w1'), {kind: 'relay', direction: 'brief', workItemId: 'w3', text: 'x'}];
+  assert.deepEqual([...S.reportCards(entries)].sort(), [[2, 'w2'], [3, 'w1']]);
+  assert.equal(S.reportCards([]).size, 0);
+});

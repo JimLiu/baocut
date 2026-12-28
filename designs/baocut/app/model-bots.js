@@ -427,7 +427,7 @@
   // ---- 准备情况（§10.3） ----
 
   const NEED = {
-    'link-download': {title: '链接下载', missing: '下载视频链接要用的组件还没装', action: {id: 'install-component', label: '安装'}},
+    'link-download': {title: '链接下载', missing: '下载视频链接要用的组件还没装', action: {id: 'install-component', label: '去设置'}},
     transcription: {title: '语音转文字', missing: '还没有可用的转写模型', action: {id: 'download-model', label: '下载'}},
     speech: {title: '配音', missing: '还没有可用的配音模型', paid: '用付费服务，每次花钱前都会先问你', action: {id: 'download-model', label: '下载本地模型'}},
     'screen-recording': {title: '屏幕录制', missing: '还没有允许 BaoCut 录制屏幕', action: {id: 'open-screen-permission', label: '去允许'}},
@@ -459,7 +459,17 @@
   }
   const unready = items => items.filter(i => i.state !== 'ready');
 
-  root.BC_BOTS = {DEFINITIONS, DEFAULT_DEFINITION, MAIN_CHANNEL, definition, DEFAULT_ENABLED, catalog, isEnabled, SKILL_LABEL, acceptsHint, INSTRUCTIONS_MAX, firstLine, isBlankMain, rowMark, MARK_LABEL,
+  /** 对话里哪几条下面放产物卡（§7.2）：说一件任务做好了的那条，或它的报告行；同一件任务只跟着最后一条，改了几版也不堆同样的卡。返回 位置 → 任务 id。 */
+  function reportCards(entries) {
+    const last = new Map();
+    entries.forEach((t, i) => {
+      const id = t.report || (t.kind === 'relay' && t.direction === 'report' ? t.workItemId : null);
+      if (id) last.set(id, i);
+    });
+    return new Map([...last].map(([id, i]) => [i, id]));
+  }
+
+  root.BC_BOTS = {reportCards, DEFINITIONS, DEFAULT_DEFINITION, MAIN_CHANNEL, definition, DEFAULT_ENABLED, catalog, isEnabled, SKILL_LABEL, acceptsHint, INSTRUCTIONS_MAX, firstLine, isBlankMain, rowMark, MARK_LABEL,
     list, menuFor, rowOf, headMenuFor, resolveRoute, hiddenProjectIds, DEFINITION_FIELDS, FIELD_LABEL, DEFAULT_AGENTS, customizedFields, channelFromDefinition, restoreField,
     cannotWorkAlone, problemText, defaultHarness, resolveChoice, resolveAgents, followsDefault, sameAgents, pickAgents, partsOf, resolveTask, followsBot, needsStart, switchTask, AGENT_STOP, describeChoice, nowText, describeAgents, modelLine, draftModelLine, outputLanguage, readiness, unready};
 })();

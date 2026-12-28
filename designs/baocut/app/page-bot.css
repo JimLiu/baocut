@@ -114,7 +114,10 @@
 .bot-msg__files span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bot-msg__files svg { flex: none; width: 14px; height: 14px; }
 .bot-msg__unsent { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--red-900); }
-.bot-msg__outputs { display: flex; flex-direction: column; gap: 4px; width: 85%; max-width: 360px; }
+.bot-msg__outputs { display: flex; flex-direction: column; gap: 8px; width: 85%; max-width: 360px; }
+/* 一次交出好几份：放得下两列就两列，全部列出来；视频与文件各排各的，同一行里不留空档。 */
+.bot-msg__outputs.is-many { width: 100%; max-width: 728px; }
+.bot-msg__output-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items: start; gap: 8px; }
 .bot-msg__bubble { max-width: 85%; margin: 0; padding: 8px 16px; border-radius: 10px; background: var(--gray-100);
   font-size: 14px; line-height: 20px; color: var(--gray-900); white-space: pre-wrap; overflow-wrap: anywhere; }
 

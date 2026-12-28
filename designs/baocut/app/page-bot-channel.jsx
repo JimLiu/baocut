@@ -131,6 +131,23 @@
     </div>;
   }
 
+  /** 一次汇报交出的产物（§7.2），每一份都画，不折叠也不限数：视频是普通会话里那张带画面的卡，能原地播放；「打开编辑器」与别的产物一样在右栏开产物页。 */
+  function BotReportOutputs({workItemId}) {
+    const app = useApp();
+    const item = window.useBot().items.find(i => i.id === workItemId);
+    if (!item || !item.outputs.length) return null;
+    const open = n => app.go({r: 'bot', id: item.channelId, task: item.id, out: String(n)});
+    const card = ({o, n}) => {
+      const movie = o.kind === 'video' && app.projById(o.project);
+      return movie ? <window.SessionArtifactCard key={n} item={{kind: 'movie', id: movie.id, name: o.label}} sess={null} openInstead={() => open(n)} />
+        : <window.BotOutputLink key={n} card output={o} onOpen={() => open(n)} />;
+    };
+    const all = item.outputs.map((o, n) => ({o, n}));
+    if (all.length === 1) return <div className="bot-msg__outputs">{card(all[0])}</div>;
+    const groups = [all.filter(e => e.o.kind === 'video'), all.filter(e => e.o.kind !== 'video')].filter(g => g.length);
+    return <div className="bot-msg__outputs is-many">{groups.map(g => <div key={g[0].n} className="bot-msg__output-grid">{g.map(card)}</div>)}</div>;
+  }
+
   /* ---------- 输入框 ---------- */
 
   /** 建议的回复：S2 小按钮，推荐的那个用强调色；按下就当作你说了这句。 */
@@ -189,12 +206,14 @@
   /** 消息、任务卡、草稿卡、运行记录行按顺序排下来；有新的一条就滚到底。 */
   function BotTimeline({entries, channelId, onReply, onResend}) {
     const box = useRef(null);
+    const reports = BOTS.reportCards(entries);
+    const outputs = i => (reports.has(i) ? <BotReportOutputs workItemId={reports.get(i)} /> : null);
     useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [entries.length]);
     return <div className="bot-timeline bc-scroll" ref={box}><div className="bot-timeline__list">
-      {entries.map((t, i) => t.kind === 'message' ? <BotMessage key={i} m={t} onResend={() => onResend(t)} />
+      {entries.map((t, i) => t.kind === 'message' ? <BotMessage key={i} m={t} onResend={() => onResend(t)}>{outputs(i)}</BotMessage>
         : t.kind === 'work-item-ref' ? <BotRefCard key={i} workItemId={t.workItemId} onReply={() => onReply(t.workItemId)} />
         : t.kind === 'proposal' ? <window.BotProposalCard key={t.id} card={t} channelId={channelId} />
-        : t.kind === 'relay' ? <BotRelayRow key={i} item={t} channelId={channelId} /> : null)}
+        : t.kind === 'relay' ? <React.Fragment key={i}><BotRelayRow item={t} channelId={channelId} />{outputs(i)}</React.Fragment> : null)}
     </div></div>;
   }
 

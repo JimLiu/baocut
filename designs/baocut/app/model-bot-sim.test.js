@@ -102,6 +102,7 @@ test('在对话里说一声：停下、要问、做完各一句，没变化不�
   assert.equal(M.announce(work, M.advance(work, {setup: READY}, NOW)), null);
   const done = run(work, {setup: READY});
   assert.match(M.announce(work, done).text, /双语字幕做好了/);
+  assert.equal(M.announce(work, done).report, work.id);
 });
 
 test('接着说：交过东西的任务能直接在对话里提意见；新素材、导出和不相干的话不算', () => {

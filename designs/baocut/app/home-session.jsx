@@ -36,11 +36,12 @@
     </span>;
   }
 
-  function SessionArtifactCard({item, sess, onOpen}) {
-    return <ArtifactCard item={item} sess={sess} onOpen={onOpen} />;
+  /** `openInstead` 换掉打开的去处（bot 的主会话在右栏开产物页，不去功能区），这时卡下面也不列活。 */
+  function SessionArtifactCard({item, sess, onOpen, openInstead}) {
+    return <ArtifactCard item={item} sess={sess} onOpen={onOpen} openInstead={openInstead} />;
   }
 
-  function ArtifactCard({item, sess, onOpen}) {
+  function ArtifactCard({item, sess, onOpen, openInstead}) {
     const app = useApp();
     const R = window.RSP;
     const kind = window.BC_SPACE.KINDS[item.kind];
@@ -52,11 +53,11 @@
     const project = movie ? app.projects.find(p => p.id === item.id) : null;
     /* 线程里的卡与「会话摘要」弹层里的同一张卡都列整条会话在这部视频上的活 */
     const card = movie ? window.BC_AGENT_CARDS.movieCard(project, sess, app.tasks) : null;
-    const open = () => {
+    const open = openInstead || (() => {
       if (movie) { onOpen?.(); app.openMovie(item.id, {sid: sess.id, via: 'home'}); }
       else if (artifact) { onOpen?.(); app.openWorkspaceArtifact(artifact.id, sess.id); }
       else { onOpen?.(); app.openWorkspaceFile(item.id, sess.id); }
-    };
+    });
     const dur = project ? project.duration : item.dur;
     /* 卡里原地播：开合只是这张卡自己的事（局部 useState）。播放器在 App 入口里晚于本文件加载，渲染时再取。 */
     const [playing, setPlaying] = useState(false);
@@ -77,7 +78,7 @@
             <span>视频{dur ? ` · ${window.BC_TIME.duration(dur)}` : ''}</span></span></div>
           <div className="chat-movie__actions"><R.ActionButton size="S" onPress={open}><R.Text>打开编辑器</R.Text></R.ActionButton></div>
         </div>
-        {window.MovieJobRows ? <window.MovieJobRows shown={card.shown} earlier={card.earlier} pending={card.pending} /> : null}
+        {window.MovieJobRows && !openInstead ? <window.MovieJobRows shown={card.shown} earlier={card.earlier} pending={card.pending} /> : null}
       </div> : artifact ? <BCAction className="chat-output" aria-label={`打开作品「${artifact.name}」`} onClick={open}>
         <span className="chat-output__icon"><Icon /></span>
         <span className="chat-output__body"><strong title={artifact.name}>{artifact.name}</strong><span>{artifact.detail}</span></span>

@@ -255,7 +255,7 @@
   /** 任务停下、要问或做完时，在对话里告诉用户的那句；没有变化是 null。 */
   function announce(before, after) {
     if (before === after || !after.sim) return null;
-    if (after.status === 'resolved' && before.status !== 'resolved') return {text: reportOf(after.sim)};
+    if (after.status === 'resolved' && before.status !== 'resolved') return {text: reportOf(after.sim), report: after.id};
     const state = after.active && after.active.state;
     if (state === (before.active && before.active.state)) return null;
     // 缺准备项的弄好后自己接着做；Agent 用不了的在任务里换一个，或弄好它再点「重试」；用户叫停、取消录制的点「接着做」

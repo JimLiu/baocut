@@ -54,6 +54,8 @@
     const step = (text, state) => ({text, state});
     const user = (text, at, files) => ({kind: 'message', role: 'user', text, at, ...(files ? {files} : {})});
     const reply = (text, at, chips) => ({kind: 'message', role: 'assistant', text, at, ...(chips ? {chips} : {})});
+    /** 说一件任务做好了的那句：下面放它的产物卡。 */
+    const done = (id, text, at, chips) => ({...reply(text, at, chips), report: id});
     const card = workItemId => ({kind: 'work-item-ref', workItemId});
     const builtin = (defId, patch) => ({...S().channelFromDefinition(S().definition(defId), {id: patch.id, now: patch.createdAt}), ...patch});
     const custom = (driverId, model, effort) => ({kind: 'custom', driverId, model, effort});
@@ -151,7 +153,7 @@
         user('第 11 期的片头太长了，重新剪一个 10 秒以内的', d(1)),
         reply('好，开始做了，做好在这里告诉你。', d(1)),
         card('wi_intro'),
-        reply('片头剪好了，8 秒，已经放进第 11 期的时间线。', d(1)),
+        done('wi_intro', '片头剪好了，8 秒，已经放进第 11 期的时间线。', d(1)),
         user('以后每周一汇总一下上周的观看数据', d(1)),
         reply('好，定在每周一早上，汇总好发在这里。要改时间，在右边的「定时」里改。', d(1)),
         card('wi_weekly'),
@@ -165,28 +167,28 @@
         user('https://codeandwander.example/42\nhttps://codeandwander.example/43', m(26)),
         reply('2 个分开做，每个一件任务，做好一个告诉你一个。', m(26)),
         card('wi_tr_done'), card('wi_tr_work'),
-        reply('第 42 期的双语字幕做好了，译成简体中文，共 62 条。可以直接打开视频看、改字幕；要字幕文件或成片，跟我说一声。', m(4)),
+        done('wi_tr_done', '第 42 期的双语字幕做好了，译成简体中文，共 62 条。可以直接打开视频看、改字幕；要字幕文件或成片，跟我说一声。', m(4)),
       ],
       chan_edit: [
         user('这个文件夹是周末露营拍的，剪成一条 vlog', m(55), ['周末露营']),
         reply('收到，先看一遍素材，剪好粗剪叫你。', m(55)),
         card('wi_vlog'),
-        reply('粗剪好了，竖屏，58 秒。时长和配乐你没说，我定了一分钟以内、轻快一点的节奏。', m(24)),
+        done('wi_vlog', '粗剪好了，竖屏，58 秒。时长和配乐你没说，我定了一分钟以内、轻快一点的节奏。', m(24)),
         user('开头慢了点，日出那段留 3 秒就行', m(18)),
         reply('好，在「剪辑：周末露营 等 14 个素材」上改，改好告诉你。', m(18)),
-        reply('改好了：日出那段留了 3 秒，全片 54 秒。', m(9), [{label: '看起来不错', recommended: true}, {label: '节奏再快一点'}]),
+        done('wi_vlog', '改好了：日出那段留了 3 秒，全片 54 秒。', m(9), [{label: '看起来不错', recommended: true}, {label: '节奏再快一点'}]),
       ],
       chan_shorts: [
         user('从科浪访谈第 42 期里切 3 支竖屏短视频', h(5)),
         reply('好，开始做了，做好在这里告诉你。', h(5)),
         card('wi_short'),
-        reply('切好了 3 支：第 1 支讲为什么放在本机做（原片 04:12），第 2 支是嘉宾最意外的一次（18:30），第 3 支一句话讲清渲染（41:05）。', h(3)),
+        done('wi_short', '切好了 3 支：第 1 支讲为什么放在本机做（原片 04:12），第 2 支是嘉宾最意外的一次（18:30），第 3 支一句话讲清渲染（41:05）。', h(3)),
       ],
       chan_notes: [
         user('把这场会整理成纪要，待办写清楚谁负责', h(23), ['新版试用讨论.m4a']),
         reply('好，开始做了，做好在这里告诉你。', h(23)),
         card('wi_notes'),
-        reply(NOTES.report(), h(21)),
+        done('wi_notes', NOTES.report(), h(21)),
         user('没定的那个问题是什么？', h(20)),
         reply('试用期间收到的意见由谁汇总，42:00 提到的，当时没有人接。要不要我把它加进下次会的议题？', h(20)),
       ],
