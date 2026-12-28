@@ -227,6 +227,7 @@
 .bot-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .bot-panel__head { display: flex; align-items: center; gap: 4px; flex: none; padding: 12px 12px 4px 16px; }
 .bot-panel__head--tools { justify-content: flex-end; padding-top: 8px; }
+.bot-panel__interrupted { flex: none; padding: 0 16px 8px; }
 .bot-tabs { flex: 1 1 auto; min-height: 0; padding-inline: 16px 8px; }
 .bot-tabs__panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-inline-start: -8px; }
 .bot-panel__scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 0 16px; }

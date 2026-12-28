@@ -256,6 +256,9 @@
 
   /** 任务面板的四个页签（需求 §11.5）；建议不在页签里，另放在页签上方。 */
   const TASK_TABS = ['active', 'upNext', 'scheduled', 'resolved'];
+  /** 上次退出 BaoCut 时被打断、还没接着做的任务：有两件以上时任务面板顶上给「全部继续」。 */
+  const interrupted = items => items.filter(i => i.status === 'active' && i.active && i.active.state === 'blocked' && i.active.code === 'interrupted');
+
   const TAB_LABEL = {active: '进行中', upNext: '接下来', scheduled: '定时', resolved: '已解决'};
   /** 一条任务落在哪个页签；建议不落在任何页签。 */
   const tabOf = item => (item.status === 'suggested' ? null : item.status);
@@ -364,7 +367,7 @@
   const root = typeof window !== 'undefined' ? window : globalThis;
   root.BC_BOT = {STATUS, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, channelSummaries,
     CHANNEL_ICONS, CHANNEL_ICON_LABEL, CHANNEL_COLORS, CHANNEL_COLOR_LABEL, DEFAULT_CHANNEL_ICON,
-    defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
+    defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
     OUTPUT_KIND, taskFromTemplate, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,
     MEMORY_LIMIT, memoryUsage, SIDE_MIN, CENTER_MIN, sideDefault, sideWidth, sideTabBook, sideTabFromRoute, sideTabRoute, reconcileSideTabs, closeSideTab,
     FIXED_SIDE_TABS, openFixedTab, afterFixedClose,

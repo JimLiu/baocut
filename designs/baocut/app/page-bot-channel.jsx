@@ -314,5 +314,5 @@
     </section>;
   }
 
-  Object.assign(window, {BotChannelHead, BotChannelView, BotMessage, BotChips, BotComposer, BotFixActions, BotSteps});
+  Object.assign(window, {BotNotice, BotChannelHead, BotChannelView, BotMessage, BotChips, BotComposer, BotFixActions, BotSteps});
 })();

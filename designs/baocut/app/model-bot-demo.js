@@ -71,7 +71,7 @@
       builtin('video-edit', {id: 'chan_edit', lastActivityAt: m(9), createdAt: d(15), projectId: 'd6', purpose: `${EDIT.instructions}\n\n我的视频发在竖屏平台，默认剪成 9:16，不超过 90 秒。`,
         definition: {id: 'video-edit', version: EDIT.version, customized: ['purpose']}, agents: {coordinator: custom('claude', 'haiku', 'low'), threads: custom('claude', 'opus', 'high')}}),
       builtin('short-clips', {id: 'chan_shorts', lastActivityAt: h(3), createdAt: d(9), unread: true}),
-      builtin('meeting-notes', {id: 'chan_notes', lastActivityAt: h(20), createdAt: d(6)}),
+      builtin('meeting-notes', {id: 'chan_notes', lastActivityAt: h(10), createdAt: d(6)}),
       /* 在通用助手的对话里建的：任务智能体没装，任务停在开工那一步 */
       {id: 'chan_weekly', kind: 'custom', ...WEEKLY, pinned: true, lastActivityAt: m(30), createdAt: d(30), unread: false,
         definition: null, agents: {coordinator: def, threads: custom('codex', null, 'mid')}, projectId: null},
@@ -133,6 +133,12 @@
         outputs: NOTES.outputs().map(o => ({...o, at: h(21)})),
         thread: [{role: 'user', text: '把这场会整理成纪要，待办写清楚谁负责', at: h(23)}, {role: 'assistant', text: NOTES.report(), at: h(21), outputs: [0, 1]}]},
 
+      // ---- 会议纪要：两件在做的时候退出了 BaoCut，等用户接着做 ----
+      ...[['wi_notes_plan', '第四季度规划'], ['wi_notes_retro', '发布复盘']].map(([id, source]) => ({...blank, id, channelId: 'chan_notes', title: `会议纪要：${source}`, status: 'active', owner: 'agent',
+        active: {state: 'blocked', code: 'interrupted', reason: '上次退出 BaoCut 时被打断'}, priority: 'medium', updatedAt: h(10),
+        finishedSteps: [{text: '转写', result: '52 分钟', at: h(11)}], steps: ['分清谁在说话', '用简体中文写纪要', '列出待办'].map((text, n) => step(text, n ? 'pending' : 'active')),
+        sim: {kind: 'notes', source, link: null, lang: '简体中文', saveDir: '~/Downloads', paidOk: [], approved: true}})),
+
       // ---- 长视频切短片：做完了还没看；原来选的模型不在了，按默认规则换过 ----
       {...blank, id: 'wi_short', channelId: 'chan_shorts', title: '切短片：科浪访谈 第 42 期', status: 'resolved', owner: 'agent', resolution: {kind: 'done', at: h(3)}, priority: 'medium', updatedAt: h(3),
         usedModel: 'Claude Code · Sonnet 5.6', outcome: '切了 3 支，都是竖屏、带字幕',
@@ -191,6 +197,10 @@
         done('wi_notes', NOTES.report(), h(21)),
         user('没定的那个问题是什么？', h(20)),
         reply('试用期间收到的意见由谁汇总，42:00 提到的，当时没有人接。要不要我把它加进下次会的议题？', h(20)),
+        user('这两场也各整理一份', h(11), ['第四季度规划.m4a', '发布复盘.m4a']),
+        reply('好，两份一起做，做好在这里告诉你。', h(11)),
+        card('wi_notes_plan'),
+        card('wi_notes_retro'),
       ],
       chan_weekly: [
         user('这周的预告也剪一下，30 秒以内', m(31)),

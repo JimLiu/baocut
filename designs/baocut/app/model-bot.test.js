@@ -227,3 +227,9 @@ test('占满：左边是当前页签的上一层，右边是当前页签；左�
   assert.equal(B.fullSplit('tasks', 9999, 1400).width, 1400 - B.FULL_RIGHT_MIN);
   assert.equal(B.fullSplit('tasks', 10, 1400).width, B.SIDE_MIN);
 });
+
+test('上次退出时被打断的：只数停在这个原因上、还没接着做的', () => {
+  const item = (id, active, status = 'active') => ({id, status, active});
+  const items = [item('a', {state: 'blocked', code: 'interrupted'}), item('b', {state: 'blocked'}), item('c', {state: 'working'}), item('d', {state: 'blocked', code: 'interrupted'}, 'resolved')];
+  assert.deepEqual(B.interrupted(items).map(i => i.id), ['a']);
+});

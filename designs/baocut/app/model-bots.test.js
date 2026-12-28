@@ -66,7 +66,8 @@ test('「添加 bot」的内置目录：不列默认 bot；启用了、归档了
 
 test('行尾标记：等你处理 > 进行中 > 有新结果；停下的任务也算等你处理', () => {
   const marks = Object.fromEntries(S.list(D.demo(NOW)).map(r => [r.name, r.mark]));
-  assert.deepEqual(marks, {通用助手: 'waiting', 每周讲解: 'waiting', 字幕翻译: 'working', 视频剪辑: 'waiting', 长视频切短片: 'fresh', 会议纪要: null});
+  assert.deepEqual(marks, {通用助手: 'waiting', 每周讲解: 'waiting', 字幕翻译: 'working', 视频剪辑: 'waiting', 长视频切短片: 'fresh', 会议纪要: 'waiting'});
+  assert.equal(S.rowMark({needsYou: 0, working: false, fresh: false}), null);
   assert.equal(S.rowMark({needsYou: 1, working: true, fresh: true}), 'waiting');
   Object.keys(S.MARK_LABEL).forEach(k => assert.ok(S.MARK_LABEL[k]));
 });

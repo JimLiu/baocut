@@ -85,6 +85,17 @@
    * 没用过的内置 bot（`channelId` 是空的）没有任务，也不能在这里加：先在对话里说一句。
    * `selectedId` 是正打开的任务（占满时左栏的列表高亮它）。
    */
+  /** 上次退出时被打断的有两件以上：一次全部接着做。一件时它自己的卡上有「接着做」。 */
+  function BotInterrupted({items}) {
+    const R = window.RSP;
+    const left = B.interrupted(items);
+    if (left.length < 2) return null;
+    const resume = () => left.forEach(i => window.BOT_ACTIONS.retry(i.id));
+    return <div className="bot-panel__interrupted">
+      <window.BotNotice actions={<R.Button size="S" variant="accent" onPress={resume}>全部继续</R.Button>}>{`上次退出时有 ${left.length} 件被打断`}</window.BotNotice>
+    </div>;
+  }
+
   function BotTaskPanel({channelId, selectedId}) {
     const app = useApp();
     const R = window.RSP;
@@ -122,6 +133,7 @@
         {channelId ? <R.ActionButton isQuiet size="S" aria-label="新任务" aria-expanded={adding} onPress={() => setAdding(!adding)}><R.Icons.Add /></R.ActionButton> : null}
       </div>
       {adding ? <BotAddTask channelId={channelId} onAdded={added} onClose={() => setAdding(false)} /> : null}
+      <BotInterrupted items={items} />
       <R.Tabs aria-label="任务" density="compact" selectedKey={tab} onSelectionChange={k => setTab(String(k))} UNSAFE_className="bot-tabs">
         <R.TabList aria-label="任务">{B.TASK_TABS.map(k => <R.Tab key={k} id={k}>{counts[k] ? `${B.TAB_LABEL[k]} ${counts[k]}` : B.TAB_LABEL[k]}</R.Tab>)}</R.TabList>
         {B.TASK_TABS.map(k => <R.TabPanel key={k} id={k} UNSAFE_className="bot-tabs__panel">
