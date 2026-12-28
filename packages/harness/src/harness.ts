@@ -3346,18 +3346,29 @@ export class Harness {
 
   /**
    * 智能体经 Open Artifacts 新建了一份作品（docs/design/artifacts §4）：会话里记一条，线程里出现作品卡片。同一份作品只有一条：
-   * 之后再见到它时更新标题与类型、所属任务换成这次的（卡片跟着挂到那一轮的回复下面），条目的 id 与位置不变。
+   * 之后再见到它时更新标题、类型与模板、所属任务换成这次的（卡片跟着挂到那一轮的回复下面），条目的 id 与位置不变。
    */
   recordArtifactCreated(conversationId: Id, taskId: Id | null, created: ArtifactCreated): void {
     const state = this.#states.get(conversationId);
     if (!state) return;
     const existing = state.items().find((item): item is Extract<TimelineItem, { kind: 'artifact' }> => item.kind === 'artifact' && artifactKey(item.url) === artifactKey(created.url));
-    if (existing && existing.title === created.title && existing.type === created.type && (taskId ?? existing.taskId) === existing.taskId) return;
+    const template = created.template ?? existing?.template;
+    if (existing && existing.title === created.title && existing.type === created.type && existing.template === template && (taskId ?? existing.taskId) === existing.taskId) return;
     state.upsert(
       existing
         ? { ...existing, ...created, taskId: taskId ?? existing.taskId }
         : { kind: 'artifact', id: newId('artifact'), createdAt: nowIso(), taskId, ...created },
     );
+  }
+
+  /**
+   * 会话里添一行只给用户看的提示，空闲的会话标为未读：不起回合，也不交给智能体。`id` 相同的只写一次。
+   */
+  addNote(conversationId: Id, id: Id, text: Localized): void {
+    const state = this.#states.get(conversationId);
+    if (!state || state.item(id)) return;
+    state.upsert({ kind: 'notice', id, createdAt: nowIso(), taskId: null, level: 'info', text: String(text), textRef: refOf(text) });
+    if (state.conversation.activity === 'idle' && !state.conversation.unread) state.updateConversation({ unread: true }, { touch: false });
   }
 
   /**

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RpcError, type DirectoryEvent } from '@baocut/protocol';
+import { RcArtifacts } from '@baocut/protocol/messages/runtime-core';
 import { HarnessProjects as HP } from '@baocut/protocol/messages/harness';
 import {
   ConversationStore,
@@ -819,6 +820,22 @@ describe('作品回执', () => {
     harness.recordArtifactCreated(conversation.id, null, { url: 'open-artifact://artifact/a1', title: '定稿 3', type: 'slides' });
     expect(artifacts()).toHaveLength(2);
     expect(artifacts()[0]).toMatchObject({ id: first!.id, title: '定稿 3' });
+    // 模板后来才知道也补上；没说时留着原来的。
+    harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 3', type: 'slides', template: 'podcast-digest' });
+    expect(artifacts()[0]).toMatchObject({ id: first!.id, template: 'podcast-digest' });
+    harness.recordArtifactCreated(conversation.id, null, { url, title: '定稿 4', type: 'slides' });
+    expect(artifacts()[0]).toMatchObject({ title: '定稿 4', template: 'podcast-digest' });
+  });
+
+  it('会话里添一行只给用户看的提示：同一个 id 只写一次，空闲的会话标为未读，不起回合', async () => {
+    const conversation = await harness.createConversation({ title: '做幻灯片' });
+    const text = RcArtifacts.collaboratorComment({ title: 'Deck' });
+    harness.addNote(conversation.id, 'oa-1', text);
+    harness.addNote(conversation.id, 'oa-1', text);
+    harness.addNote('conv_gone', 'oa-1', text);
+    const { conversation: after, items } = harness.getConversation(conversation.id);
+    expect(items.filter((item) => item.kind === 'notice')).toMatchObject([{ id: 'oa-1', level: 'info', text: String(text), textRef: { params: { title: 'Deck' } } }]);
+    expect(after).toMatchObject({ unread: true, activity: 'idle' });
   });
 });
 

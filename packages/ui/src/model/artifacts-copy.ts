@@ -1,4 +1,4 @@
-import { defineMessages } from '@baocut/protocol';
+import { defineMessages, type ArtifactRelaySource } from '@baocut/protocol';
 import { zhHans } from './artifacts-copy.zh-Hans.ts';
 import { zhHant } from './artifacts-copy.zh-Hant.ts';
 import { ja } from './artifacts-copy.ja.ts';
@@ -14,6 +14,9 @@ import { pl } from './artifacts-copy.pl.ts';
 import { tr } from './artifacts-copy.tr.ts';
 import { vi } from './artifacts-copy.vi.ts';
 
+/** 播客精华模板的 id（docs/design/artifacts §6）。 */
+const PODCAST_DIGEST_SLUG = 'podcast-digest';
+
 /**
  * Open Artifacts 作品在界面上的文案（docs/design/artifacts §5）：作品标签、产物卡片上的种类，与打不开时的说明。
  * 「作品」是 Open Artifacts 的 artifact，与 Job 的产物不同（术语表「作品」）。英文写在这里，译文在 `artifacts-copy.zh-Hans.ts` 等。
@@ -25,6 +28,25 @@ const en = {
   openFailed: 'Couldn’t open this artifact.',
   retry: 'Try again',
   openInBrowser: 'Open in browser',
+  // 页面和 daemon 的连接断过（页面自己不会接回来）；不能替用户换页面时说一声，给「重新载入」。
+  stale: 'This page lost its connection to Open Artifacts. Changes you made since then may not be saved.',
+  reload: 'Reload',
+  // 网页端：别的电脑上打开的 BaoCut，作品页面的地址是 BaoCut 那台电脑的本机地址，打不开。
+  remote: 'This page is taking a while. Artifacts only open on the computer that runs BaoCut.',
+  // 从分叉出来的会话里打开：评论回到做它的那条会话。
+  commentsGoTo: (p: { title: string }) => `Comments you send from this page go to “${p.title}”.`,
+  openSession: 'Open session',
+  // 会话里由作品页面引起的那几轮，头上一行说明来由。
+  from: {
+    comment: (p: { title: string }) => `Comment on “${p.title}”`,
+    request: (p: { title: string }) => `Request from “${p.title}”`,
+    task: (p: { title: string }) => `Update from “${p.title}”`,
+    page: 'Comment on an artifact',
+  },
+  // 按模板做的作品：卡片上写模板的名字。
+  templates: {
+    podcastDigest: 'Podcast digest',
+  },
   types: {
     slides: 'Slides',
     docs: 'Doc',
@@ -40,6 +62,16 @@ const en = {
 };
 export type ArtifactsMessages = typeof en;
 export const ARTIFACTS = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });
+
+/** 卡片上的种类：按 BaoCut 指定的模板做的写模板的名字（播客精华），其余写作品类型。 */
+export function artifactKindLabel(artifact: { type: string; template?: string }): string {
+  return artifact.template === PODCAST_DIGEST_SLUG ? ARTIFACTS.templates.podcastDigest : artifactTypeLabel(artifact.type);
+}
+
+/** 会话里由作品页面引起的一轮的来由。旧条目没记是哪份作品，或那份作品还没有标题时，用笼统的说法。 */
+export function artifactSourceLabel(source: ArtifactRelaySource | undefined): string {
+  return source?.title ? ARTIFACTS.from[source.reason]({ title: source.title }) : ARTIFACTS.from.page;
+}
 
 /** 作品类型的名字：Open Artifacts 自带的那几种有译名，别的（自装的类型）没有，退回「作品」。 */
 export function artifactTypeLabel(type: string): string {

@@ -113,7 +113,7 @@ export function conversationOutputs(
       video: null,
       entry: null,
       durationSeconds: null,
-      artifact: { url: item.url, title: item.title, type: item.type },
+      artifact: { url: item.url, title: item.title, type: item.type, ...(item.template ? { template: item.template } : {}) },
       at: item.createdAt,
       taskId: item.taskId,
     });

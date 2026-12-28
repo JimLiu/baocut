@@ -522,6 +522,8 @@ describe('Web 服务', () => {
     const sessionId = sessions[0]!.sessionId;
     expect(cookie).toContain(`=${sessionId}.`);
     await until(async () => (await desktop.request('services.web.listSessions', {})).sessions[0]?.connections === 1);
+    // 在看界面的页面数（智能体打开作品时要知道有没有人在看）：只算完整会话。
+    expect(runtime!.services.web.viewers()).toBe(1);
     const listed = (await desktop.request('services.list', {})).services.find((s) => s.serviceId === 'web')!;
     expect(listed.clients).toEqual([expect.objectContaining({ clientId: sessionId, name: '浏览器会话' })]);
 

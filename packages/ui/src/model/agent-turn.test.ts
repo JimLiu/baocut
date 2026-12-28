@@ -17,7 +17,7 @@ import {
   turns,
   type RowKind,
 } from './agent-turn.ts';
-import { buildThread } from './thread.ts';
+import { buildThread, isArtifactComment } from './thread.ts';
 
 const at = '2026-10-02T00:00:00.000Z';
 const user = (id: string, taskId: string, text = '你好'): TimelineItem => ({ kind: 'user-message', id, createdAt: at, taskId, text });
@@ -124,6 +124,29 @@ describe('turns', () => {
       [3, 4, true, true],
     ]);
     expect(t[1]!.task?.id).toBe('t1');
+  });
+
+  it('作品页面上的评论在普通会话里也显示，起一轮；Bot 的转交在普通会话里不占一行', () => {
+    const relay = (id: string, taskId: string, artifact: boolean) =>
+      ({
+        kind: 'relay',
+        id,
+        createdAt: at,
+        taskId,
+        direction: artifact ? 'artifact' : 'brief',
+        workItemId: null,
+        reportId: null,
+        from: { role: 'system', conversationId: null },
+        text: '标题太长',
+        cited: [],
+      }) as TimelineItem;
+    const blocks = buildThread([user('u1', 't1'), agent('a1', 't1', '好'), task('t1'), relay('r1', 't2', true), agent('a2', 't2', '改了'), task('t2'), relay('r2', 't3', false)]);
+    const shown = blocks.filter((block) => block.type !== 'bot' || isArtifactComment(block.item));
+    expect(shown.map((b) => b.id)).toEqual(['u1', 'a1', expect.any(String), 'r1', 'a2', expect.any(String)]);
+    expect(turns(shown).map((t) => [t.start, t.end, t.hasUser, t.task?.id])).toEqual([
+      [0, 1, true, 't1'],
+      [3, 4, true, 't2'],
+    ]);
   });
 
   it('按用户消息切回合，正文用空行连接、不含工具；任务状态行只记成这一轮的任务', () => {

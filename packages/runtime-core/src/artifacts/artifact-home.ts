@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { compareVersions, parseVersion, readDaemon, readRuntimePin, sharedRuntimesOf } from '@openartifactsai/harness-kit';
-import type { UiLanguage } from '@openartifactsai/protocol';
+import type { ArtifactRecord, UiLanguage } from '@openartifactsai/protocol';
 import type { Locale } from '@baocut/protocol';
 
 /**
- * BaoCut 自己那份 Open Artifacts home 里由 BaoCut 打理的两样东西（docs/design/artifacts §2、§5）：作品页的语言与旧版本的运行时副本。
- * 只用于自己的 home；共用的 home 归用户的其他应用，这里的函数不对它用。
+ * 直接读写 Open Artifacts home 的几处（docs/design/artifacts §2、§5）。写的只有两样，都只在 BaoCut 自己的 home 里：作品页的语言与
+ * 旧版本的运行时副本。共用的 home 归用户的其他应用，对它只读：里面有没有这份作品（`holdsArtifact`）、作品的记录（`artifactRecord`）。
  */
 
 /** 作品页的语言只有这几种；没有对应的用英语。繁体中文用简体，和页面自己按浏览器语言选时一样。 */
@@ -59,6 +59,30 @@ export function writePageLanguage(home: string, locale: Locale): boolean {
     throw error;
   }
   return true;
+}
+
+/** 这个 home 的作品库里有没有这份作品。 */
+export function holdsArtifact(home: string, id: string): boolean {
+  return fs.existsSync(recordFile(home, id));
+}
+
+/** 作品记录里 BaoCut 用得到的：类型、做它时用的模板（id），与页面上的评论交给哪条 BaoCut 会话。读不到、没有时类型是空串，别的是 null。 */
+export function artifactRecord(home: string, id: string): { type: string; template: string | null; owner: string | null } {
+  try {
+    const record = JSON.parse(fs.readFileSync(recordFile(home, id), 'utf8')) as Partial<Pick<ArtifactRecord, 'type' | 'template' | 'owner'>>;
+    const { type, template, owner } = record;
+    return {
+      type: typeof type === 'string' ? type : '',
+      template: typeof template?.slug === 'string' && template.slug ? template.slug : null,
+      owner: owner?.harness === 'baocut' && typeof owner.session === 'string' ? owner.session : null,
+    };
+  } catch {
+    return { type: '', template: null, owner: null };
+  }
+}
+
+function recordFile(home: string, id: string): string {
+  return path.join(home, 'artifacts', `${id}.json`);
 }
 
 /** 正在删的副本改成这个开头的名字：找运行时的一方跳过点开头的目录。 */

@@ -5,6 +5,7 @@ import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
 import ChevronRight from '@react-spectrum/s2/icons/ChevronRight';
 import OpenIn from '@react-spectrum/s2/icons/OpenIn';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { artifactSourceLabel } from '../../../model/artifacts-copy.ts';
 import { useShell } from '../../../state/shell-store.ts';
 import { useChannelReports, useWorkItem } from '../../../state/work-items-store.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
@@ -108,7 +109,7 @@ export function RelayRow({ item, channelId }: { item: Relay; channelId: string |
   const panel = useId();
   const task = useWorkItem(item.workItemId ?? null);
   const status = task ? workItemStatus(task) : null;
-  const label = C.relay.direction[item.direction];
+  const label = item.artifact ? artifactSourceLabel(item.artifact) : C.relay.direction[item.direction];
   const line = firstLine(item.text);
   const openTask = () => go({ tab: 'bot', channelId, workItemId: item.workItemId, view: 'channel' });
   return (

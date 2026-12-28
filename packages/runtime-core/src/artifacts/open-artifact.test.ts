@@ -6,6 +6,7 @@ import { createHarness, type HarnessOptions } from '@openartifactsai/harness-kit
 import { WAKE_SOURCE_KIND, type WakeSource } from '@openartifactsai/protocol';
 import { startFakeDaemon, type FakeDaemon } from '@openartifactsai/harness-kit/testing';
 import { SKILL_META_FILE, setLocale, type ArtifactsEvent, type Locale } from '@baocut/protocol';
+import { RcArtifacts } from '@baocut/protocol/messages/runtime-core';
 import { silentLogger, type Delivery } from '@baocut/harness';
 import { ARTIFACT_HOST } from './artifact-texts.ts';
 import { ARTIFACTS_SKILL_ID, ArtifactsService, isArtifactsCommand, sharedArtifactHomes, type ArtifactsServiceOptions } from './open-artifact.ts';
@@ -46,6 +47,14 @@ describe('sharedArtifactHomes', () => {
   });
 });
 
+/** 界面此刻订阅会拿到的连接 id。 */
+function connectionsOf(service: ArtifactsService): string[] {
+  const { result, unsubscribe } = service.topic.subscribe(undefined, () => {});
+  unsubscribe();
+  if (!('snapshot' in result)) throw new Error('expected a snapshot');
+  return (result.snapshot as { connections: string[] }).connections;
+}
+
 describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
   let fake: FakeDaemon;
   let dir: string;
@@ -54,6 +63,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
   let created: HarnessOptions[];
   const deliver = vi.fn(async (_delivery: Delivery) => ({ result: 'woke' as const }));
   const recordArtifactCreated = vi.fn();
+  const addNote = vi.fn();
   const skillsChanged = vi.fn();
 
   beforeEach(async () => {
@@ -61,6 +71,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-artifacts-'));
     deliver.mockClear();
     recordArtifactCreated.mockClear();
+    addNote.mockClear();
     skillsChanged.mockClear();
     events = [];
     created = [];
@@ -76,6 +87,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
         onRun: () => () => {},
         runInfo: () => null,
         recordArtifactCreated,
+        addNote,
       },
       skillsDir: path.join(dir, 'skills'),
       skillsChanged,
@@ -89,6 +101,12 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       log: silentLogger,
       ...options,
     });
+  }
+
+  /** 作品记录（`<home>/artifacts/<id>.json`）：判断作品在哪个 home、用的什么模板、归哪条会话。 */
+  async function writeRecord(home: string, id: string, record: object = {}): Promise<void> {
+    await fs.mkdir(path.join(home, 'artifacts'), { recursive: true });
+    await fs.writeFile(path.join(home, 'artifacts', `${id}.json`), JSON.stringify(record));
   }
 
   afterEach(async () => {
@@ -113,7 +131,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     expect((result as { content?: unknown[] }).content?.[0]).toMatchObject({ type: 'text', text: 'ok' });
     expect(fake.sessions.get('baocut:conv_1')).toMatchObject({ session: 'conv_1', workspace: path.join(dir, 'work'), title: 'Q3' });
     expect(fake.calls.find((c) => c.method === 'tools.call')?.params).toMatchObject({ name: 'Artifact', arguments: { action: 'list' } });
-    expect(events).toContainEqual({ type: 'artifacts.state', available: true, error: null });
+    expect(events).toContainEqual({ type: 'artifacts.state', available: true, error: null, connections: [expect.any(String)] });
     await expect(service.call('Artifact', { action: 'list' }, 'conv_missing')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
@@ -127,7 +145,8 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       agentText: 'Make the title shorter',
       origin: 'relay',
       unattended: false,
-      item: { direction: 'artifact', text: 'Comment on Deck' },
+      goal: 'Comment on Deck',
+      item: { direction: 'artifact', text: 'Comment on Deck', artifact: { url: 'open-artifacts://artifact/a1', title: 'Deck', reason: 'comment' } },
     });
     const collaborator = await fake.wake({
       session: 'conv_1',
@@ -137,18 +156,111 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     });
     expect(collaborator.status).toBe('failed');
     expect(deliver).toHaveBeenCalledTimes(1);
+    // 会话里给用户留一行提示；同一条再来一次时 id 不变，Harness 只写一次。
+    expect(addNote).toHaveBeenCalledTimes(1);
+    const [conversationId, id, text] = addNote.mock.calls[0]!;
+    expect([conversationId, String(text)]).toEqual(['conv_1', String(RcArtifacts.collaboratorComment({ title: 'Deck' }))]);
+    expect(id).toMatch(/^oa-/);
     expect((await fake.wake({ session: 'conv_other', text: 'x' })).status).toBe('failed');
   });
 
   it('daemon 要给人看作品（host.open）：发 artifacts.show，带上会话与一次性视图', async () => {
     await service.call('Artifact', { action: 'list' }, 'conv_1');
+    await writeRecord(fake.home, 'a1', { type: 'slides', owner: { harness: 'baocut', session: 'conv_1' } });
     const answer = await fake.open({ url: 'open-artifacts://artifact/a1', session: 'conv_1', title: 'Deck', view: 'v1', view_url: `${fake.url}/a/a1`, embed_url: `${fake.url}/a/a1?oa_view=v1` });
     expect(answer.opened).toBe(true);
     expect(events).toContainEqual({
       type: 'artifacts.show',
       conversationId: 'conv_1',
-      open: { url: 'open-artifacts://artifact/a1', title: 'Deck', type: '', viewUrl: `${fake.url}/a/a1`, embedUrl: `${fake.url}/a/a1?oa_view=v1`, view: 'v1' },
+      url: 'open-artifacts://artifact/a1',
+      title: 'Deck',
+      artifactType: 'slides',
+      open: {
+        url: 'open-artifacts://artifact/a1',
+        title: 'Deck',
+        type: 'slides',
+        viewUrl: `${fake.url}/a/a1`,
+        embedUrl: `${fake.url}/a/a1?oa_view=v1`,
+        view: 'v1',
+        connection: connectionsOf(service)[0],
+        owner: 'conv_1',
+      },
     });
+  });
+
+  it('没有界面在看时回答没打开；有几个在看时不发票据，各自去要', async () => {
+    const request = { url: 'open-artifacts://artifact/a1', session: 'conv_1', title: 'Deck', view: 'v1', view_url: `${fake.url}/a/a1`, embed_url: `${fake.url}/a/a1?oa_view=v1` };
+    let viewers = 0;
+    const watched = makeService({ viewers: () => viewers });
+    const shown: ArtifactsEvent[] = [];
+    watched.topic.subscribe(undefined, (e) => shown.push(e.event));
+    try {
+      await watched.call('Artifact', { action: 'list' }, 'conv_1');
+      expect((await fake.open(request)).opened).toBe(false);
+      viewers = 2;
+      expect((await fake.open(request)).opened).toBe(true);
+      expect(shown.filter((e) => e.type === 'artifacts.show')).toEqual([
+        { type: 'artifacts.show', conversationId: 'conv_1', url: request.url, title: 'Deck', artifactType: '', open: null },
+      ]);
+    } finally {
+      await watched.close();
+    }
+  });
+
+  it('daemon 断开又连上：换一个 connection，旧视图认不出来；之后要的视图用新的', async () => {
+    const connections = () => connectionsOf(service);
+    fake.setArtifact({ id: 'a1', title: 'Deck', type: 'slides' } as never);
+    expect(connections()).toEqual([]);
+    const before = await service.open('open-artifacts://artifact/a1', 'conv_1');
+    expect(connections()).toEqual([before.connection]);
+    fake.drop();
+    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: 'artifacts.state', available: false, connections: [] })));
+    await vi.waitFor(() => expect(connections()).toHaveLength(1), { timeout: 5000 });
+    expect(connections()).not.toEqual([before.connection]);
+    const after = await service.open('open-artifacts://artifact/a1', 'conv_1');
+    expect([after.connection]).toEqual(connections());
+    expect(after.view).not.toBe(before.view);
+  });
+
+  it('连不上时说清楚是哪一种：没有运行时、没启动、版本不合；共用的作品库另有说法', async () => {
+    const failing = (code: string, options: Partial<ArtifactsServiceOptions> = {}) =>
+      makeService({
+        create: async () => {
+          throw Object.assign(new Error('boom'), { code });
+        },
+        ...options,
+      });
+    const messageOf = async (from: ArtifactsService, url = 'open-artifacts://artifact/a1') => {
+      const error = await from.open(url, null).then(() => null, (e: unknown) => e as { message: string; code: string; details: unknown });
+      await from.close();
+      expect(error).toMatchObject({ code: 'unsupported', details: { code: 'ARTIFACTS_UNAVAILABLE' } });
+      return error!.message;
+    };
+    expect(await messageOf(failing('no_daemon'))).toBe(String(RcArtifacts.runtimeMissing()));
+    expect(await messageOf(failing('daemon_failed'))).toBe(String(RcArtifacts.startFailed()));
+    expect(await messageOf(failing('invalid_host'))).toBe(String(RcArtifacts.wrongVersion()));
+    expect(await messageOf(failing('disconnected'))).toBe(String(RcArtifacts.disconnected()));
+    const home = path.join(dir, 'shared');
+    await writeRecord(home, 'old1');
+    expect(await messageOf(failing('no_daemon', { sharedHomes: [home] }), 'open-artifacts://artifact/old1')).toBe(String(RcArtifacts.sharedUnavailable()));
+  });
+
+  it('评论的原文进会话，任务名取第一行；后台动作结束的没有人写的话，任务名用作品标题', async () => {
+    await service.call('Artifact', { action: 'list' }, 'conv_1');
+    await fake.wake({
+      session: 'conv_1',
+      artifactId: 'a1',
+      text: '<open_artifacts_comments>…</open_artifacts_comments>',
+      source: { ...source({ kind: 'owner' }, '标题太长\n改短一点'), summary: 'Comment: 标题太长…' },
+    });
+    expect(deliver.mock.calls[0]![0]).toMatchObject({ goal: '标题太长', item: { text: '标题太长\n改短一点' } });
+    await fake.wake({
+      session: 'conv_1',
+      artifactId: 'a1',
+      text: 'The export finished',
+      source: { ...source({ kind: 'system' } as never, 'Task finished'), threads: [], reason: 'task', task: { id: 'k1', action: 'export', ok: true } } as never,
+    });
+    expect(deliver.mock.calls[1]![0]).toMatchObject({ goal: 'Deck', unattended: true, item: { text: '', artifact: { reason: 'task', title: 'Deck' } } });
   });
 
   it('连接的声明：自己的 home，不提供 motion，播客模板预装，新作品放在工作目录，daemon 不发统计', async () => {
@@ -179,8 +291,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     const language = async (home: string) => (JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8')) as { language?: string }).language;
     const unused = makeService({ home: path.join(dir, 'unused') });
     const shared = await startFakeDaemon();
-    await fs.mkdir(path.join(shared.home, 'artifacts'), { recursive: true });
-    await fs.writeFile(path.join(shared.home, 'artifacts', 'old1.json'), '{}');
+    await writeRecord(shared.home, 'old1');
     shared.setArtifact({ id: 'old1', title: 'Old', type: 'slides' } as never);
     const both = makeService({ sharedHomes: [shared.home] });
     try {
@@ -254,8 +365,7 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
 
   it('旧作品在共用的 home 里：第一次用到才连那边，打开、改、发消息都走那条；新作品不受影响', async () => {
     const shared = await startFakeDaemon();
-    await fs.mkdir(path.join(shared.home, 'artifacts'), { recursive: true });
-    await fs.writeFile(path.join(shared.home, 'artifacts', 'old1.json'), '{}');
+    await writeRecord(shared.home, 'old1');
     shared.setArtifact({ id: 'old1', title: 'Old', type: 'motion' } as never);
     const both = makeService({ sharedHomes: [path.join(dir, 'none'), shared.home] });
     try {
@@ -263,6 +373,9 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
       expect(shared.connected).toBe(false);
       const open = await both.open('open-artifacts://artifact/old1', 'conv_1');
       expect(open.viewUrl.startsWith(shared.url)).toBe(true);
+      // 两条连接各有各的 id，共用那条断开时只有它的视图认不出来。
+      expect(connectionsOf(both)).toHaveLength(2);
+      expect(connectionsOf(both)).toContain(open.connection);
       const options = created.at(-1)!;
       expect(options.home).toBe(shared.home);
       expect(options.host).toBeUndefined();
@@ -287,12 +400,13 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     await service.call('Artifact', { action: 'list' }, 'conv_1');
     await fake.waitFor('subscribe');
     const owner = (session: string) => ({ harness: 'baocut', session, workspace: path.join(dir, 'work') });
+    await writeRecord(fake.home, 'a1', { template: { slug: 'podcast-digest', source: 'open-artifacts' } });
     fake.setArtifact({ id: 'a1', title: 'Deck', type: 'slides', owner: owner('conv_1') } as never);
     fake.setArtifact({ id: 'a2', title: 'Other', type: 'docs', owner: owner('conv_gone') } as never);
     fake.emit({ type: 'artifacts/changed', id: 'a2' } as never);
     fake.emit({ type: 'artifacts/changed', id: 'a1' } as never);
     fake.emit({ type: 'artifacts/changed', id: 'a3', removed: true } as never);
     await vi.waitFor(() => expect(recordArtifactCreated).toHaveBeenCalledTimes(1));
-    expect(recordArtifactCreated.mock.calls[0]).toEqual(['conv_1', null, { url: 'open-artifacts://artifact/a1', title: 'Deck', type: 'slides' }]);
+    expect(recordArtifactCreated.mock.calls[0]).toEqual(['conv_1', null, { url: 'open-artifacts://artifact/a1', title: 'Deck', type: 'slides', template: 'podcast-digest' }]);
   });
 });

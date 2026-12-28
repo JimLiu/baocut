@@ -15,8 +15,9 @@ import {
   type OpenRequest,
   type WakeAnswer,
 } from '@openartifactsai/harness-kit';
-import { artifactIdOf, renderedSkillFile, type ShellEventParams, type ToolCallResult, type ToolDefinition, type WakeDeliverParams } from '@openartifactsai/protocol';
+import { artifactIdOf, renderedSkillFile, type ShellEventParams, type ToolCallResult, type ToolDefinition, type WakeDeliverParams, type WakeSource } from '@openartifactsai/protocol';
 import {
+  ARTIFACT_LIMITS,
   ARTIFACT_URL_PATTERN,
   RpcError,
   SKILL_META_FILE,
@@ -26,6 +27,7 @@ import {
   type ArtifactOpenResult,
   type ArtifactsEvent,
   type ArtifactsSnapshot,
+  type ArtifactWakeReason,
   type Id,
   type RelayBody,
 } from '@baocut/protocol';
@@ -33,7 +35,7 @@ import { RC_ARTIFACTS_BY_LOCALE, RcArtifacts } from '@baocut/protocol/messages/r
 import { TopicLog, type Delivery, type DeliveryOutcome, type Harness, type Logger, type RunEvent, type TopicSubscription } from '@baocut/harness';
 import { ToolError } from '../agent-tools/tool-catalog.ts';
 import type { ArtifactsBackend } from '../agent-tools/artifact-tools.ts';
-import { removeOldRuntimes, writePageLanguage } from './artifact-home.ts';
+import { artifactRecord, holdsArtifact, removeOldRuntimes, writePageLanguage } from './artifact-home.ts';
 import { ArtifactLink, type ArtifactCaller } from './artifact-link.ts';
 import { ARTIFACT_HOST, ARTIFACT_RULES, BUNDLED_TOOLS, adaptSkill, offeredTools } from './artifact-texts.ts';
 
@@ -76,13 +78,13 @@ export function isArtifactsCommand(text: string): boolean {
 }
 
 export interface ArtifactsServiceOptions {
-  harness: Pick<Harness, 'conversationOf' | 'deliver' | 'onRun' | 'runInfo' | 'recordArtifactCreated'>;
+  harness: Pick<Harness, 'conversationOf' | 'deliver' | 'onRun' | 'runInfo' | 'recordArtifactCreated' | 'addNote'>;
   /** skill 的集成目录（`SkillCatalogOptions.providedDir`）：`/artifacts` 写在 `<dir>/artifacts/`。null 时不写。 */
   skillsDir: string | null;
   /** 写好 skill 之后：会话的 skill 索引要重建。 */
   skillsChanged?: () => void;
-  /** 有没有界面在看（桌面端窗口）：没有时 `open` 回答没打开，daemon 自己按设置处理。 */
-  hasViewer?: () => boolean;
+  /** 有几个界面在看（桌面端窗口与完整登录的 Web 页面）：没有时 `open` 回答没打开，daemon 自己按设置处理。不给时当作有一个。 */
+  viewers?: () => number;
   /** 随应用带的运行时目录；不给时按 `resolveOpenArtifactRuntime` 找。 */
   runtimeDir?: string | null;
   /** BaoCut 自己的 Open Artifacts home（`<home>/open-artifacts`）。 */
@@ -132,8 +134,6 @@ export class ArtifactsService implements ArtifactsBackend {
   readonly #own: ArtifactLink;
   /** 共用 home 的连接：第一次要打开旧作品时才有。 */
   #shared: ArtifactLink | null = null;
-  /** 从共用 home 打开的视图：发给页面的消息要回到那条连接。 */
-  readonly #sharedViews = new Set<string>();
   #available = false;
   #error: string | null = null;
   #definitions: readonly ToolDefinition[] = BUNDLED_TOOLS;
@@ -148,9 +148,17 @@ export class ArtifactsService implements ArtifactsBackend {
   constructor(options: ArtifactsServiceOptions) {
     this.#options = options;
     this.#log = options.log;
-    this.topic = new TopicLog(() => ({ available: this.#available, error: this.#error }), '0');
+    this.topic = new TopicLog(() => this.#snapshot(), '0');
     this.#own = new ArtifactLink({
+      home: options.home,
       create: () => this.#createOwn(),
+      listen: (oa) => this.#listen(oa, options.home),
+      changed: (oa, connected) => {
+        this.#setState(connected, connected ? null : this.#error, true);
+        if (!connected) return;
+        void this.#refresh(oa);
+        this.#removeOldRuntimes(this.#runtime()?.version);
+      },
       failed: (error) => {
         this.#setState(false, errorText(error));
         this.#log.warn('Open Artifacts is not available', { error: errorText(error) });
@@ -198,9 +206,7 @@ export class ArtifactsService implements ArtifactsBackend {
   /** 界面点开一份作品（`artifacts.open`）：向 daemon 要一个带视图票据的页面地址。 */
   async open(url: string, conversationId: Id | null): Promise<ArtifactOpenResult> {
     const link = this.#linkOf(url);
-    const oa = await this.#ready(link).catch((error: unknown) => {
-      throw unavailable(error);
-    });
+    const oa = await this.#connected(link);
     // 页面上的评论要回到做它的会话，会话得先接上；接不上不影响看。
     if (conversationId) {
       await this.#attach(link, oa, conversationId).catch((error: unknown) =>
@@ -208,21 +214,20 @@ export class ArtifactsService implements ArtifactsBackend {
       );
     }
     try {
-      const request = await oa.view(url);
-      return this.#opened(link, request, url);
+      return this.#opened(link, await oa.view(url), url);
     } catch (error) {
       // 旧的 daemon 没有 `view.open`：退回普通页面地址，Shell 照样能看，只是没有宿主桥。作品不在了时没有页面地址。
       const viewUrl = await oa.viewUrl(url).catch(() => null);
+      // 断了、一时连不回去：不是作品不在了。
+      if (!viewUrl && !oa.connected) throw this.#unavailable(link, error);
       if (!viewUrl) throw new RpcError('not-found', RcArtifacts.notFound(), { code: 'ARTIFACT_NOT_FOUND', url });
       this.#log.warn('Open Artifacts gave no view of an artifact', { url, error: errorText(error) });
-      return { url, title: '', type: '', viewUrl, embedUrl: viewUrl, view: '' };
+      return { url, title: '', type: this.#record(link, url).type, viewUrl, embedUrl: viewUrl, view: '', connection: link.connection ?? '', owner: this.#ownerOf(link, url) };
     }
   }
 
   async shellCommand(view: string, command: Record<string, unknown>): Promise<void> {
-    const oa = await this.#ready(this.#sharedViews.has(view) && this.#shared ? this.#shared : this.#own).catch((error: unknown) => {
-      throw unavailable(error);
-    });
+    const oa = await this.#connected(this.#shared?.holds(view) ? this.#shared : this.#own);
     try {
       await oa.shellCommand(view, command as never);
     } catch (error) {
@@ -238,12 +243,15 @@ export class ArtifactsService implements ArtifactsBackend {
 
   /** 一份作品在哪条连接上：自己的 home 里没有、共用的 home 里有时用共用的那条，其余（包括没有链接的调用）都用自己的。 */
   #linkOf(ref: unknown): ArtifactLink {
-    const id = typeof ref === 'string' ? (ARTIFACT_URL_PATTERN.exec(ref)?.[1] ?? artifactIdOf(ref)) : null;
+    const id = idOf(ref);
     if (!id || holdsArtifact(this.#options.home, id)) return this.#own;
     const home = (this.#options.sharedHomes ?? sharedArtifactHomes()).find((dir) => holdsArtifact(dir, id));
     if (!home) return this.#own;
     this.#shared ??= new ArtifactLink({
+      home,
       create: () => this.#createShared(home),
+      listen: (oa) => this.#listen(oa, home),
+      changed: () => this.#setState(this.#available, this.#error, true),
       failed: (error) => this.#log.warn('The shared Open Artifacts library is not available', { error: errorText(error) }),
     });
     return this.#shared;
@@ -256,6 +264,21 @@ export class ArtifactsService implements ArtifactsBackend {
     } catch (error) {
       throw new ToolError('ARTIFACTS_UNAVAILABLE', `Open Artifacts is not available: ${errorText(error)}`, { fix: 'Restart BaoCut, then try again.' });
     }
+  }
+
+  /** 界面要用时去连；连不上时说清楚是哪一种（`unavailableText`）。 */
+  async #connected(link: ArtifactLink): Promise<OaHarness> {
+    if (this.#closed) throw this.#unavailable(link, new Error('BaoCut is shutting down'));
+    return link.ready().catch((error: unknown) => {
+      throw this.#unavailable(link, error);
+    });
+  }
+
+  #unavailable(link: ArtifactLink, error: unknown): RpcError {
+    return new RpcError('unsupported', link === this.#shared ? RcArtifacts.sharedUnavailable() : unavailableText(error), {
+      code: 'ARTIFACTS_UNAVAILABLE',
+      reason: errorText(error),
+    });
   }
 
   /** 两条连接都一样的部分：会话、唤醒、打开页面与规则。 */
@@ -285,7 +308,7 @@ export class ArtifactsService implements ArtifactsBackend {
   async #createOwn(): Promise<OaHarness> {
     const runtime = this.#runtime();
     this.#writePageLanguage();
-    const oa = await this.#createHarness({
+    return this.#createHarness({
       ...this.#baseOptions(() => this.#own),
       ...(runtime ? { runtime } : {}),
       home: this.#options.home,
@@ -296,20 +319,6 @@ export class ArtifactsService implements ArtifactsBackend {
         endWithApp: process.platform === 'win32',
       },
     });
-    this.#stops.push(
-      oa.on('state', (state) => {
-        this.#setState(state === 'connected', state === 'connected' ? null : this.#error);
-        if (state !== 'connected') return;
-        void this.#refresh(oa);
-        this.#removeOldRuntimes(runtime?.version);
-      }),
-    );
-    if (oa.connected) {
-      this.#setState(true, null);
-      void this.#refresh(oa);
-      this.#removeOldRuntimes(runtime?.version);
-    }
-    return oa;
   }
 
   /** 作品页的语言跟着界面语言。写不了只影响页面上按钮的语言，记一行日志。 */
@@ -347,21 +356,26 @@ export class ArtifactsService implements ArtifactsBackend {
     });
   }
 
-  async #createHarness(options: HarnessOptions): Promise<OaHarness> {
-    const oa = await (this.#options.create ?? createHarness)(options);
-    this.#stops.push(
+  #createHarness(options: HarnessOptions): Promise<OaHarness> {
+    return (this.#options.create ?? createHarness)(options);
+  }
+
+  /** 一条连接上要听的：页面说的话与作品的改动。`home` 是它那边的作品库。 */
+  #listen(oa: OaHarness, home: string): (() => void)[] {
+    return [
       oa.on('shell', (event: ShellEventParams) => this.topic.publish({ type: 'artifacts.shell', view: event.view, message: event.event })),
       oa.on('artifact', (report) => {
         if (report.change === 'removed' || !report.session || !this.#options.harness.conversationOf(report.session)) return;
         const taskId = this.#options.harness.runInfo(report.session)?.taskId ?? null;
+        const { template } = artifactRecord(home, report.artifact.id);
         this.#options.harness.recordArtifactCreated(report.session, taskId, {
           url: report.artifact.url,
           title: report.artifact.title,
           type: report.artifact.type,
+          ...(template ? { template } : {}),
         });
       }),
-    );
-    return oa;
+    ];
   }
 
   /** 连上（或重连）之后：取 daemon 的工具定义，按 daemon 重新渲染 skill。 */
@@ -424,24 +438,34 @@ export class ArtifactsService implements ArtifactsBackend {
   async #wake(params: WakeDeliverParams): Promise<WakeAnswer> {
     const conversationId = params.session;
     if (!conversationId || !this.#options.harness.conversationOf(conversationId)) return 'failed';
-    // 只有所有者本人与系统（后台动作结束）的起回合；协作者发的留在收件箱，智能体用 ArtifactComments 读。
-    if (params.source.from.kind === 'collaborator') return 'failed';
+    const { url, title } = params.source;
+    const id = `oa-${createHash('sha256').update(`${conversationId}\n${params.artifactId}\n${params.text}`).digest('hex').slice(0, 24)}`;
+    // 只有所有者本人与系统（后台动作结束）的起回合；协作者发的留在收件箱，智能体用 ArtifactComments 读，会话里只给用户留一行提示。
+    if (params.source.from.kind === 'collaborator') {
+      this.#options.harness.addNote(conversationId, id, RcArtifacts.collaboratorComment({ title: title || RcArtifacts.skillName().text }));
+      return 'failed';
+    }
+    const reason = reasonOf(params.source);
+    const words = wordsOf(params.source);
     const item: RelayBody = {
       direction: 'artifact',
       workItemId: null,
       reportId: null,
       from: { role: 'system', conversationId: null },
-      text: params.source.summary || params.text,
+      // 会话里显示用户自己写的话；Open Artifacts 的摘要是截短的英文，只在实在没有别的可写时用。
+      text: words || (reason === 'task' ? '' : params.source.summary || params.text),
       cited: [],
+      artifact: { url, title, reason },
     };
     const delivery: Delivery = {
-      id: `oa-${createHash('sha256').update(`${conversationId}\n${params.artifactId}\n${params.text}`).digest('hex').slice(0, 24)}`,
+      id,
       conversationId,
       item,
       agentText: params.text,
       wake: 'new-task',
       origin: 'relay',
-      goal: params.source.summary || undefined,
+      // 任务名取用户写的第一行；没有人写的话（后台动作结束）时用作品的标题。
+      goal: goalOf(item.text) || title || RcArtifacts.skillName().text,
       unattended: params.source.from.kind !== 'owner',
     };
     try {
@@ -454,24 +478,57 @@ export class ArtifactsService implements ArtifactsBackend {
   }
 
   #open(link: ArtifactLink | null, request: OpenRequest): boolean {
-    if (this.#options.hasViewer && !this.#options.hasViewer()) return false;
+    const viewers = this.#options.viewers?.() ?? 1;
+    if (!viewers) return false;
     const conversationId = request.session && this.#options.harness.conversationOf(request.session) ? request.session : null;
-    this.topic.publish({ type: 'artifacts.show', conversationId, open: this.#opened(link, request, request.url) });
+    // 票据只认一次：有几个界面在看时不发给谁，各自用 `artifacts.open` 要一个。
+    const open = viewers === 1 ? this.#opened(link, request, request.url) : null;
+    this.topic.publish({ type: 'artifacts.show', conversationId, url: request.url, title: request.title ?? '', artifactType: this.#record(link, request.url).type, open });
     return true;
   }
 
-  /** 一个打开了的视图；从共用 home 来的记下来，发给它的消息要走那条连接。 */
+  /** 一个打开了的视图；记在它那条连接上，发给它的消息要走那条。 */
   #opened(link: ArtifactLink | null, request: OpenRequest, url: string): ArtifactOpenResult {
-    if (request.view && link && link === this.#shared) this.#sharedViews.add(request.view);
-    return { url, title: request.title ?? '', type: '', viewUrl: request.viewUrl, embedUrl: request.embedUrl, view: request.view ?? '' };
+    if (request.view) link?.opened(request.view);
+    return {
+      url,
+      title: request.title ?? '',
+      type: this.#record(link, url).type,
+      viewUrl: request.viewUrl,
+      embedUrl: request.embedUrl,
+      view: request.view ?? '',
+      connection: link?.connection ?? '',
+      owner: this.#ownerOf(link, url),
+    };
   }
 
-  #setState(available: boolean, error: string | null): void {
-    if (available === this.#available && error === this.#error) return;
+  /** 页面上的评论回到哪条会话；那条会话已经不在了时没有。 */
+  #ownerOf(link: ArtifactLink | null, url: string): Id | null {
+    const { owner } = this.#record(link, url);
+    return owner && this.#options.harness.conversationOf(owner) ? owner : null;
+  }
+
+  #record(link: ArtifactLink | null, url: string): ReturnType<typeof artifactRecord> {
+    return artifactRecord(link?.home ?? this.#options.home, idOf(url) ?? '');
+  }
+
+  #snapshot(): ArtifactsSnapshot {
+    const connections = [this.#own.connection, this.#shared?.connection].filter((id): id is string => typeof id === 'string');
+    return { available: this.#available, error: this.#error, connections };
+  }
+
+  /** `reconnected`：两条连接里有一条连上或断开了，别的没变也要说。 */
+  #setState(available: boolean, error: string | null, reconnected = false): void {
+    if (!reconnected && available === this.#available && error === this.#error) return;
     this.#available = available;
     this.#error = error;
-    this.topic.publish({ type: 'artifacts.state', available, error });
+    this.topic.publish({ type: 'artifacts.state', ...this.#snapshot() });
   }
+}
+
+/** 作品链接（新旧写法）或单独的 id → id；都不是时 null。 */
+function idOf(ref: unknown): string | null {
+  return typeof ref === 'string' ? (ARTIFACT_URL_PATTERN.exec(ref)?.[1] ?? artifactIdOf(ref)) : null;
 }
 
 function runtimeOf(dir: string): { dir: string; version: string } | null {
@@ -479,8 +536,28 @@ function runtimeOf(dir: string): { dir: string; version: string } | null {
   return version ? { dir, version } : null;
 }
 
-function holdsArtifact(home: string, id: string): boolean {
-  return fs.existsSync(path.join(home, 'artifacts', `${id}.json`));
+/** 用户自己写的话：评论取每条里最新的一句，页面上的请求取用户打的字，没打字时是按钮上的名字。 */
+function wordsOf(source: WakeSource): string {
+  const words = [...(source.threads ?? []).map((thread) => thread.text), ...(source.requests ?? []).map((request) => request.userText || request.label)];
+  const text = words
+    .map((line) => line?.trim())
+    .filter(Boolean)
+    .join('\n');
+  return text.length > ARTIFACT_LIMITS.relayText ? `${text.slice(0, ARTIFACT_LIMITS.relayText - 1)}…` : text;
+}
+
+function reasonOf(source: WakeSource): ArtifactWakeReason {
+  return source.reason === 'task' || source.reason === 'request' ? source.reason : 'comment';
+}
+
+/** 任务名：第一行有字的，太长时截断。 */
+function goalOf(text: string): string {
+  const line =
+    text
+      .split('\n')
+      .map((part) => part.trim())
+      .find(Boolean) ?? '';
+  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
 }
 
 async function writeIfChanged(file: string, text: string): Promise<void> {
@@ -491,8 +568,22 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function unavailable(error: unknown): RpcError {
-  return new RpcError('unsupported', RcArtifacts.unavailableBecause({ reason: errorText(error) }), { code: 'ARTIFACTS_UNAVAILABLE' });
+/** 连不上的原因按 Open Artifacts 的错误码分成几类，各有一句能照着做的说明；别的错误照原文给出。 */
+function unavailableText(error: unknown) {
+  switch ((error as { code?: unknown } | null)?.code) {
+    case 'no_daemon':
+      return RcArtifacts.runtimeMissing();
+    case 'daemon_failed':
+      return RcArtifacts.startFailed();
+    case 'unsupported':
+    case 'invalid_host':
+      return RcArtifacts.wrongVersion();
+    case 'connect_failed':
+    case 'disconnected':
+      return RcArtifacts.disconnected();
+    default:
+      return RcArtifacts.unavailableBecause({ reason: errorText(error) });
+  }
 }
 
 /** `/artifacts` 的界面名称与介绍（`SKILL_META_FILE`），每种出货语言一份。 */

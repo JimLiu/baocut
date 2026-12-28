@@ -876,6 +876,8 @@ export interface ArtifactCreated {
   title: string;
   /** 作品类型：`slides`、`design`、`docs`、`sheets`…… 由 Open Artifacts 定，界面不认识的按通用作品显示。 */
   type: string;
+  /** 做它时用的模板（Open Artifacts 的模板 id，如 `podcast-digest`）；没用模板或查不到时没有。界面认得的显示模板名，不认得的按类型显示。 */
+  template?: string;
 }
 
 /**

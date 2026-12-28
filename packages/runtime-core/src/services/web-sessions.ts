@@ -96,6 +96,13 @@ export class WebSessions {
     return session ? session.videos : new Set();
   }
 
+  /** 完整会话此刻连着的页面数；审片会话不算。 */
+  fullConnections(): number {
+    let count = 0;
+    for (const session of this.#sessions.values()) if (session.videos === null) count += session.connections;
+    return count;
+  }
+
   /** 审片会话起了一条任务（导出或烘焙）：记下来，之后 `exports.get`、`jobs.cancel` 与下载只认这些。完整会话或会话不在时什么也不做。 */
   addJob(sessionId: string, jobId: string): void {
     const session = this.#sessions.get(sessionId);

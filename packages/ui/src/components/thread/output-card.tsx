@@ -9,7 +9,7 @@ import { Button as RACButton } from 'react-aria-components';
 import { OUTPUT_COPY, VIDEO_CARD_COPY } from '../../copy.ts';
 import { outputSourceMissing, posterFrame, type ConversationOutput } from '../../model/conversation-outputs.ts';
 import { formatClock } from '../../model/format.ts';
-import { artifactTypeLabel } from '../../model/artifacts-copy.ts';
+import { artifactKindLabel } from '../../model/artifacts-copy.ts';
 import { formatBytes, isPlayable, KIND_LABEL } from '../../model/space.ts';
 import { videoStatus } from '../../model/video-cards.ts';
 import { useRuntime } from '../../runtime/context.tsx';
@@ -217,7 +217,7 @@ export function OutputCard({
     isVideo
       ? [KIND_LABEL.video, output.durationSeconds ? formatClock(output.durationSeconds) : null]
       : artifact
-        ? [artifactTypeLabel(artifact.type)]
+        ? [artifactKindLabel(artifact)]
         : output.kind === 'artifact'
           ? []
           : [KIND_LABEL[output.kind], output.entry ? formatBytes(output.entry.size) : null, playable ? OUTPUT_COPY.playHere : output.entry ? OUTPUT_COPY.previewHere : null]

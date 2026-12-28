@@ -67,6 +67,24 @@ describe('forkHistory', () => {
     });
   });
 
+  it('作品页面上的评论是用户说的话，一起带上；Bot 的转交不带', () => {
+    const relay = (id: string, taskId: string, text: string, artifact?: boolean): TimelineItem => ({
+      kind: 'relay',
+      id,
+      createdAt: at(0),
+      taskId,
+      direction: artifact ? 'artifact' : 'brief',
+      workItemId: null,
+      reportId: null,
+      from: { role: 'system', conversationId: null },
+      text,
+      cited: [],
+      ...(artifact ? { artifact: { url: 'open-artifacts://artifact/a1', title: 'Deck', reason: 'comment' as const } } : {}),
+    });
+    const items = [relay('r1', 't1', 'Shorter title', true), agent('a1', 't1', 'done'), relay('r2', 't2', 'internal brief'), agent('a2', 't2', 'ok')];
+    expect(forkHistory(items, items.length, source).history.split('\n').slice(3)).toEqual(['User: Shorter title', 'Assistant: done', 'Assistant: ok']);
+  });
+
   it('超长时从最早的整轮开始略去并写明，留下最近一轮；最近一轮自己超长时截掉中间', () => {
     const items = [user('u1', 't1', 'x'.repeat(50)), agent('a1', 't1', 'y'.repeat(50)), user('u2', 't2', 'short'), agent('a2', 't2', 'ok')];
     const out = forkHistory(items, items.length, { ...source, folder: null }, 140);

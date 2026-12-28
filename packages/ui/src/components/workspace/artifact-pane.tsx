@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { RpcError, type ArtifactOpenResult, type Id } from '@baocut/protocol';
 import { embedArtifact, type EmbeddedArtifact, type HostToShell } from '@openartifactsai/harness-kit/embed';
-import { Button, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
+import { ActionButton, Button, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
+import { untitled } from '../../copy.ts';
+import { canSwap, isStale, sameOrigin, type PageSaved } from '../../model/artifact-view.ts';
 import { ARTIFACTS } from '../../model/artifacts-copy.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { onShellMessage, takePreopened, useArtifacts } from '../../state/artifacts-store.ts';
+import { useConversationMeta } from '../../state/directory-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { startDraftKey } from '../start/open-home.ts';
 
@@ -24,6 +27,30 @@ const centered = style({
 });
 const detail = style({ font: 'ui-sm', color: 'gray-600', maxWidth: 480, overflowWrap: 'anywhere' });
 const actions = style({ display: 'flex', gap: 8 });
+/** 页面上方的一条说明：断过连接、别的电脑打不开、评论去了哪条会话。 */
+const bar = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  flexShrink: 0,
+  paddingX: 12,
+  paddingY: 8,
+  font: 'ui',
+  color: 'gray-800',
+  backgroundColor: 'gray-75',
+  borderBottomWidth: 1,
+  borderTopWidth: 0,
+  borderStartWidth: 0,
+  borderEndWidth: 0,
+  borderStyle: 'solid',
+  borderColor: 'gray-200',
+});
+const barText = style({ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' });
+
+/** 断开后先等自己接上，过了这么久还没接上才说（daemon 自己重启通常两秒）。 */
+const STALE_NOTICE_MS = 4000;
+/** 网页端：页面过了这么久还没打招呼，多半是在别的电脑上看。 */
+const REMOTE_NOTICE_MS = 8000;
 
 type State = { status: 'opening' } | { status: 'open'; open: ArtifactOpenResult } | { status: 'failed'; message: string; viewUrl: string | null };
 
@@ -45,18 +72,30 @@ function useScheme(): 'light' | 'dark' {
  * 功能区的作品标签（docs/design/artifacts §5）：`artifacts.open` 拿到 Shell 页面带一次性视图票据的地址，放进 iframe。
  * 页面与宿主之间的消息走 Runtime（Open Artifacts 的 view 模式）：发给页面的用 `artifacts.shellCommand`，页面说的从 `artifacts`
  * 主题的 `artifacts.shell` 事件回来；握手、主题与「新会话」「打开会话」交给 `@openartifactsai/harness-kit/embed`。
- * 智能体刚打开的作品（`artifacts.show`）已经带着票据，先用那一份。Runtime 重启或 daemon 换了端口后点「重试」重新打开。
+ * 智能体刚打开的作品（`artifacts.show`）已经带着票据，先用那一份。
+ *
+ * daemon 或 Runtime 重启过，页面不会自己接回来：看得出没有东西可丢时换一份新的、回到原来的位置；否则留着旧页面，上方说一声，
+ * 由用户点「重新载入」。没在显示的标签等到切过来再换。
  */
 export function ArtifactPane({ url, conversationId, active }: { url: string; conversationId: Id | null; active: boolean }) {
   const runtime = useRuntime();
   const scheme = useScheme();
-  const available = useArtifacts((s) => s.available);
+  const artifacts = useArtifacts();
+  const { available, connections } = artifacts;
   const [state, setState] = useState<State>({ status: 'opening' });
   const [attempt, setAttempt] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const embedRef = useRef<EmbeddedArtifact | null>(null);
   const schemeRef = useRef(scheme);
   schemeRef.current = scheme;
+  /** 页面最近一次报来的保存状态与位置；`resume` 是换过来的新页面要回到的位置。 */
+  const savedRef = useRef<PageSaved | null>(null);
+  const placeRef = useRef('');
+  const resumeRef = useRef('');
+  const [ready, setReady] = useState(false);
+  const [notice, setNotice] = useState<'stale' | 'remote' | null>(null);
+  const [reloading, setReloading] = useState(false);
+  const conversation = useConversationMeta(state.status === 'open' && state.open.owner !== conversationId ? state.open.owner : null);
 
   // 打开：先用智能体刚给的那一份，否则问 Runtime 要一个新视图。
   useEffect(() => {
@@ -82,18 +121,66 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
     };
   }, [runtime, url, conversationId, attempt]);
 
-  // daemon 重新连上了而这个标签打开失败过：自动再试一次。
+  // 又连上了（自己的 home 或共用的那条）而这个标签打开失败过：自动再试一次。
+  const connected = connections.join();
   useEffect(() => {
-    if (available && state.status === 'failed') setAttempt((n) => n + 1);
+    if (connected && state.status === 'failed') setAttempt((n) => n + 1);
     // 只在连上的那一刻。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [available]);
+  }, [connected]);
+
+  const stale = state.status === 'open' && isStale(state.open, artifacts);
+  // 断开之后用户碰过页面没有：焦点进了 iframe，外面的窗口会失焦。
+  const touchedRef = useRef(false);
+  useEffect(() => {
+    if (!stale) return;
+    const look = () => {
+      if (iframeRef.current && document.activeElement === iframeRef.current) touchedRef.current = true;
+    };
+    touchedRef.current = false;
+    look();
+    window.addEventListener('blur', look);
+    const timer = setTimeout(() => setNotice('stale'), STALE_NOTICE_MS);
+    return () => {
+      window.removeEventListener('blur', look);
+      clearTimeout(timer);
+      setNotice(null);
+    };
+  }, [stale]);
+
+  /** 换一份新页面。`asked`：用户点的「重新载入」，否则换之前再看一眼有没有东西会丢。 */
+  const reload = async (asked: boolean) => {
+    const old = state.status === 'open' ? state.open : null;
+    if (!old) return;
+    const open = await runtime.client.request('artifacts.open', { url, ...(conversationId ? { conversationId } : {}) });
+    if (!asked && (!canSwap(savedRef.current, touchedRef.current) || !sameOrigin(old.embedUrl, open.embedUrl))) {
+      setNotice('stale');
+      return;
+    }
+    resumeRef.current = placeRef.current;
+    setState((now) => (now.status === 'open' && now.open === old ? { status: 'open', open } : now));
+  };
+  useEffect(() => {
+    if (!stale || !active || !connected) return;
+    if (!canSwap(savedRef.current, touchedRef.current)) {
+      setNotice('stale');
+      return;
+    }
+    // 这一次没换成就等下一次连上；这期间上方的说明会出来。
+    void reload(false).catch((error: unknown) => console.warn('Could not reopen an artifact page', error));
+    // 只在断开、切过来或又连上的那一刻。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale, active, connected]);
 
   // 和页面握手：view 模式，消息经 Runtime 往来。
   const view = state.status === 'open' ? state.open.view : null;
   const embedUrl = state.status === 'open' ? state.open.embedUrl : null;
   useEffect(() => {
     if (!view || !embedUrl) return;
+    savedRef.current = null;
+    setReady(false);
+    const resume = resumeRef.current;
+    resumeRef.current = '';
     const embedded = embedArtifact(
       {
         send: (command: HostToShell) =>
@@ -105,6 +192,12 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
         agentName: 'BaoCut',
         harness: 'baocut',
         theme: { scheme: schemeRef.current },
+        onReady: () => {
+          setReady(true);
+          if (resume) embedRef.current?.goto(resume);
+        },
+        onSaved: (saved) => void (savedRef.current = saved),
+        onPlace: ({ hash }) => void (placeRef.current = hash),
         onOpenSession: ({ session }) => {
           if (session) useShell.getState().go({ tab: 'home', conversationId: session, projectId: null });
         },
@@ -129,6 +222,16 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
     embedRef.current?.setTheme({ scheme });
   }, [scheme]);
 
+  const web = runtime.host.platform === 'web';
+  useEffect(() => {
+    if (!web || !view || ready || stale) return;
+    const timer = setTimeout(() => setNotice('remote'), REMOTE_NOTICE_MS);
+    return () => {
+      clearTimeout(timer);
+      setNotice(null);
+    };
+  }, [web, view, ready, stale]);
+
   if (state.status === 'opening')
     return (
       <div className={centered}>
@@ -148,16 +251,45 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
         </div>
       </div>
     );
+  const askReload = () => {
+    setReloading(true);
+    void reload(true)
+      .catch((error: Error) => ToastQueue.negative(error.message, { timeout: 5000 }))
+      .finally(() => setReloading(false));
+  };
   return (
-    <iframe
-      ref={iframeRef}
-      className={frame}
-      src={state.open.embedUrl}
-      title={state.open.title || ARTIFACTS.kind}
-      // 隐藏的标签不抢焦点；页面自己的快捷键只在显示时有用。
-      tabIndex={active ? 0 : -1}
-      allow="clipboard-read; clipboard-write; fullscreen"
-    />
+    <>
+      {notice === 'stale' ? (
+        <div className={bar} role="status">
+          <span className={barText}>{ARTIFACTS.stale}</span>
+          <Button size="S" variant="secondary" isPending={reloading} onPress={askReload}>
+            {ARTIFACTS.reload}
+          </Button>
+        </div>
+      ) : notice === 'remote' ? (
+        <div className={bar} role="status">
+          <span className={barText}>{ARTIFACTS.remote}</span>
+        </div>
+      ) : conversation && conversationId ? (
+        <div className={bar} role="note">
+          <span className={barText}>{ARTIFACTS.commentsGoTo({ title: conversation.title || untitled() })}</span>
+          <ActionButton size="S" isQuiet onPress={() => useShell.getState().go({ tab: 'home', conversationId: conversation.id, projectId: null })}>
+            {ARTIFACTS.openSession}
+          </ActionButton>
+        </div>
+      ) : null}
+      <iframe
+        // 换了页面就换一个 iframe：旧页面整个卸下，不在原来的框里跳转。
+        key={state.open.embedUrl}
+        ref={iframeRef}
+        className={frame}
+        src={state.open.embedUrl}
+        title={state.open.title || ARTIFACTS.kind}
+        // 隐藏的标签不抢焦点；页面自己的快捷键只在显示时有用。
+        tabIndex={active ? 0 : -1}
+        allow="clipboard-read; clipboard-write; fullscreen"
+      />
+    </>
   );
 }
 

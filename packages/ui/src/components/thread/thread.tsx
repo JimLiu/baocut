@@ -5,7 +5,7 @@ import { lightDark, style } from '@react-spectrum/s2/style' with { type: 'macro'
 import { OUTPUT_COPY, THREAD_HISTORY_COPY } from '../../copy.ts';
 import { conversationOutputs, outputsByMessage, type ConversationOutput } from '../../model/conversation-outputs.ts';
 import { gapBetween, rowKind, showFooter, turns, type RowKind, type Turn } from '../../model/agent-turn.ts';
-import { buildThread, type ThreadBlock } from '../../model/thread.ts';
+import { buildThread, isArtifactComment, type ThreadBlock } from '../../model/thread.ts';
 import { freshVideoCards, openingVideo, threadCards, videoCardKeys, type ThreadCard } from '../../model/video-cards.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useConversationMeta } from '../../state/directory-store.ts';
@@ -15,6 +15,7 @@ import { useShell } from '../../state/shell-store.ts';
 import { useSpace } from '../../state/space-store.ts';
 import { useTimelineHasEarlier } from '../../state/timeline-store.ts';
 import { ApprovalCard } from './approval-card.tsx';
+import { ArtifactComment } from './artifact-comment.tsx';
 import { useBotItemRenderer, useBotThreadExtras, type BotItemRenderer } from './bot-items.ts';
 import { PlanCard } from './plan-card.tsx';
 import { QuestionCard } from './question-card.tsx';
@@ -124,10 +125,10 @@ export function Thread({
 }) {
   const botRenderer = useBotItemRenderer();
   const unread = useBotThreadExtras()?.unread ?? null;
-  // 没有 Bot 渲染器（普通会话）时 Bot 条目不占一行。
+  // 没有 Bot 渲染器（普通会话）时 Bot 条目不占一行；作品页面上的评论例外，它是用户说的话，要看得到。
   const blocks = useMemo(() => {
     const all = buildThread(items);
-    return botRenderer ? all : all.filter((block) => block.type !== 'bot');
+    return botRenderer ? all : all.filter((block) => block.type !== 'bot' || isArtifactComment(block.item));
   }, [items, botRenderer]);
   const meta = useConversationMeta(conversationId);
   const defaultMode = useSetting('agent.defaultAccessMode') ?? DEFAULT_AGENT_MODE;
@@ -571,6 +572,7 @@ function Block({
       if (block.item.fork) return <ForkMarker note={block.item.fork} />;
       return block.item.imported ? <ImportedMarker note={block.item.imported} /> : <NoticeLine item={block.item} />;
     case 'bot':
-      return bot ? bot(block.item, conversationId) : null;
+      if (bot) return bot(block.item, conversationId);
+      return isArtifactComment(block.item) ? <ArtifactComment item={block.item} conversationId={conversationId} /> : null;
   }
 }

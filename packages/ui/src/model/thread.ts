@@ -36,6 +36,11 @@ export interface StepsBlock {
 
 export type BotTimelineItem = Item<'work-item-ref'> | Item<'relay'> | Item<'proposal'>;
 
+/** 作品页面上的评论与请求（docs/design/artifacts §4）：和 Bot 的转交同一种条目，但在普通会话里也显示。 */
+export function isArtifactComment(item: BotTimelineItem): item is Item<'relay'> {
+  return item.kind === 'relay' && item.direction === 'artifact';
+}
+
 export type ThreadBlock =
   | { type: 'user'; id: Id; item: Item<'user-message'> }
   | { type: 'agent'; id: Id; item: Item<'agent-message'> }

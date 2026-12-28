@@ -1,4 +1,5 @@
 import type { AgentMode } from './access.ts';
+import type { ArtifactRelaySource } from './artifacts.ts';
 import type { BotDefinitionSummary } from './bot-definitions.ts';
 import type { AttachmentRef, ConversationActivity, DriverId, Id, TaskStatus, TimelineItem } from './domain.ts';
 import type { Money } from './grants.ts';
@@ -503,6 +504,11 @@ export interface RelayBody {
   cited: CitedMessage[];
   /** 简报里约定的文件归属：任务换到新的原生会话时要重写简报，留着它。 */
   fileOwnership?: string;
+  /**
+   * `direction: 'artifact'` 时是哪份作品交来的；这时 `text` 是用户自己写的话，后台动作结束交来的没有人写的话，是空串。
+   * 3.26 之前的记录没有这个字段，`text` 是 Open Artifacts 的英文摘要。
+   */
+  artifact?: ArtifactRelaySource;
 }
 
 export type ProposalBody =

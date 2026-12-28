@@ -7,6 +7,20 @@ export const zhHans: ArtifactsMessages = {
   openFailed: '打不开这份作品。',
   retry: '重试',
   openInBrowser: '在浏览器中打开',
+  stale: '这个页面与 Open Artifacts 断开过，之后的改动可能没有保存。',
+  reload: '重新载入',
+  remote: '页面迟迟没有打开。作品只能在运行 BaoCut 的那台电脑上打开。',
+  commentsGoTo: (p: { title: string }) => `在这个页面上发送的评论会回到「${p.title}」。`,
+  openSession: '打开会话',
+  from: {
+    comment: (p: { title: string }) => `对「${p.title}」的评论`,
+    request: (p: { title: string }) => `来自「${p.title}」的请求`,
+    task: (p: { title: string }) => `「${p.title}」有新进展`,
+    page: '作品上的评论',
+  },
+  templates: {
+    podcastDigest: '播客精华',
+  },
   types: {
     slides: '幻灯片',
     docs: '文档',

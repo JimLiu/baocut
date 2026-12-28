@@ -21,6 +21,12 @@ import { vi } from './rc-artifacts.vi.ts';
 const en = {
   unavailable: "Artifacts aren't available: Open Artifacts could not start.",
   unavailableBecause: (p: { reason: string }) => `Artifacts aren't available: ${p.reason}`,
+  runtimeMissing: "Artifacts aren't available: BaoCut's Open Artifacts files are missing. Reinstall BaoCut, then try again.",
+  startFailed: "Artifacts aren't available: Open Artifacts didn't start. Try again, or restart BaoCut.",
+  wrongVersion: "Artifacts aren't available: the Open Artifacts that is running doesn't match this version of BaoCut. Restart BaoCut, then try again.",
+  disconnected: "BaoCut lost its connection to Open Artifacts. Try again in a moment.",
+  sharedUnavailable: "This artifact is in the library that your other apps use, and BaoCut can't open that library right now. Try again in a moment.",
+  collaboratorComment: (p: { title: string }) => `Someone you shared “${p.title}” with left a comment. The agent will read it the next time it works on this artifact.`,
   notFound: "This artifact was not found. It may have been deleted.",
   viewGone: "This artifact view has closed. Open the artifact again.",
   confirmAction: (p: { tool: string; action: string }) => `Run “${p.action}” on an artifact (${p.tool})`,

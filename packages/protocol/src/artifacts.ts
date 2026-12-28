@@ -23,6 +23,8 @@ export function artifactKey(url: string): string {
 export const ARTIFACT_LIMITS = {
   url: 200,
   view: 200,
+  /** 评论原文放进会话条目的上限（字符）：完整的请求在交给智能体的文字里。 */
+  relayText: 2000,
   /** 一条 Shell 命令序列化后的上限（字节）：`host_hello`、`goto` 都很小。 */
   commandBytes: 16 * 1024,
 } as const;
@@ -39,18 +41,45 @@ export interface ArtifactOpenResult {
   embedUrl: string;
   /** 视图票据：`artifacts.shellCommand` 与 `artifacts.shell` 事件按它对应到这一个视图。 */
   view: string;
+  /**
+   * 视图所在的那一次连接（`ArtifactsSnapshot.connections` 里的一个）。Open Artifacts 的视图跟着 Runtime 到 daemon 的连接走：
+   * 连接断了视图就没了，重新连上也不会回来，要再开一个。
+   */
+  connection: string;
+  /** 页面上发给智能体的评论回到哪条会话（做它的那条）；没有会话认领它、那条会话已经删了时为 null。 */
+  owner: Id | null;
 }
 
 /** `artifacts` 主题的快照：daemon 连上没有，没连上时为什么。 */
 export interface ArtifactsSnapshot {
+  /** BaoCut 自己的 daemon 连上没有（共用 home 的那条不算）。 */
   available: boolean;
   /** 连不上的原因（给人看的英文短句，来自 Open Artifacts）；连上了或还在连时为 null。 */
   error: string | null;
+  /**
+   * 此刻连着的那几次连接（自己的 home 与共用 home 各至多一个），断开时去掉，重新连上时换一个新的 id；Runtime 重启后也不会重复。
+   * 开着的视图的 `connection` 不在里面，就是断了：界面据此重新打开。
+   */
+  connections: string[];
+}
+
+/** 作品页面为什么把一件事交给会话：有人评论、有人按了页面上的请求、后台动作（导出、生成……）结束了。 */
+export type ArtifactWakeReason = 'comment' | 'request' | 'task';
+
+/** 一条 `relay` 是哪份作品的页面交来的（docs/design/artifacts §4）。界面按 `reason` 写「评论了…」这一行，点开作品。 */
+export interface ArtifactRelaySource {
+  url: string;
+  /** 交来那一刻的标题（可能为空）。 */
+  title: string;
+  reason: ArtifactWakeReason;
 }
 
 export type ArtifactsEvent =
-  | { type: 'artifacts.state'; available: boolean; error: string | null }
-  /** 智能体要给用户看一份作品（`Artifact` 的 `open`，或新建后 daemon 要打开它）：界面在作品标签里打开。 */
-  | { type: 'artifacts.show'; conversationId: Id | null; open: ArtifactOpenResult }
+  | ({ type: 'artifacts.state' } & ArtifactsSnapshot)
+  /**
+   * 智能体要给用户看一份作品（`Artifact` 的 `open`，或新建后 daemon 要打开它）：界面在作品标签里打开。只有一个界面在看时 `open` 带着
+   * 已经开好的视图；有几个时是 null（视图票据只认一次），各自用 `artifacts.open` 要。
+   */
+  | { type: 'artifacts.show'; conversationId: Id | null; url: string; title: string; artifactType: string; open: ArtifactOpenResult | null }
   /** Shell 发给宿主的一条消息（`shell_ready`、`new_session`、`open_session`、`place`、`close`……），原样转来。 */
   | { type: 'artifacts.shell'; view: string; message: unknown };

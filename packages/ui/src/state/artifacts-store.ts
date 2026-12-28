@@ -8,14 +8,15 @@ import { artifactKey, type ArtifactOpenResult, type ArtifactsEvent, type Artifac
  */
 
 type ShellListener = (message: unknown) => void;
-type ShowListener = (conversationId: Id | null, open: ArtifactOpenResult) => void;
+type ShowEvent = Extract<ArtifactsEvent, { type: 'artifacts.show' }>;
+type ShowListener = (event: ShowEvent) => void;
 
 interface ArtifactsState extends ArtifactsSnapshot {
   /** 连上过没有：还没拿到快照时不说「不可用」。 */
   known: boolean;
 }
 
-export const useArtifacts = create<ArtifactsState>()(() => ({ available: false, error: null, known: false }));
+export const useArtifacts = create<ArtifactsState>()(() => ({ available: false, error: null, connections: [], known: false }));
 
 const shellListeners = new Map<string, Set<ShellListener>>();
 const showListeners = new Set<ShowListener>();
@@ -57,19 +58,19 @@ export function rememberPreopened(open: ArtifactOpenResult): void {
 /** 交给 `client.subscribe('artifacts', artifactsFeed)`。 */
 export const artifactsFeed = {
   snapshot(snapshot: ArtifactsSnapshot): void {
-    useArtifacts.setState({ available: snapshot.available, error: snapshot.error, known: true });
+    useArtifacts.setState({ available: snapshot.available, error: snapshot.error, connections: snapshot.connections, known: true });
   },
   event(event: ArtifactsEvent): void {
     switch (event.type) {
       case 'artifacts.state':
-        useArtifacts.setState({ available: event.available, error: event.error, known: true });
+        useArtifacts.setState({ available: event.available, error: event.error, connections: event.connections, known: true });
         return;
       case 'artifacts.shell':
         for (const listener of shellListeners.get(event.view) ?? []) listener(event.message);
         return;
       case 'artifacts.show':
         // 由听的一方决定打不打开；打开时才 `rememberPreopened`，不打开的票据不留着（过期了再用会白开一次）。
-        for (const listener of showListeners) listener(event.conversationId, event.open);
+        for (const listener of showListeners) listener(event);
         return;
     }
   },

@@ -3891,7 +3891,7 @@ export class BotService {
     for (const it of [...items].reverse()) {
       // 正要发的这一条另外带着，简报上面已经有了。
       if ((it.taskId && it.taskId === conversation.activeTaskId) || it === brief) continue;
-      const text = it.kind === 'user-message' ? `user [${it.id}]: ${it.text}` : it.kind === 'agent-message' ? `you: ${it.text}` : it.kind === 'relay' && it.direction === 'relay' ? `coordinator: ${it.text}` : null;
+      const text = it.kind === 'user-message' ? `user [${it.id}]: ${it.text}` : it.kind === 'agent-message' ? `you: ${it.text}` : it.kind === 'relay' && it.direction === 'relay' ? `coordinator: ${it.text}` : it.kind === 'relay' && it.artifact && it.text ? `user (on an artifact page): ${it.text}` : null;
       if (!text) continue;
       if (size + text.length > BOT_LIMITS.handoffChars) break;
       size += text.length;

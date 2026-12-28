@@ -992,7 +992,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
             harness,
             skillsDir: providedSkillsDir,
             skillsChanged: () => skills.changed(),
-            hasViewer: () => present.size > 0,
+            viewers: () => present.size + services.web.viewers(),
             ...(options.artifacts?.runtimeDir !== undefined ? { runtimeDir: options.artifacts.runtimeDir } : {}),
             home: options.artifacts?.home ?? path.join(home.root, 'open-artifacts'),
             ...(options.artifacts?.sharedHomes ? { sharedHomes: options.artifacts.sharedHomes } : {}),

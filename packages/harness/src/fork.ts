@@ -42,11 +42,12 @@ export function forkHistory(
   limit = FORK_HISTORY_LIMIT,
 ): Pick<ForkNote, 'history' | 'turns' | 'omitted'> {
   const join = (lines: readonly string[]) => lines.join('\n');
-  // 按回合分组：一轮是同一个任务里的用户消息与回复，按记录先后。
+  // 按回合分组：一轮是同一个任务里的用户消息与回复，按记录先后。作品页面上的评论也是用户写的话。
   const turns: string[][] = [];
   const index = new Map<Id, number>();
   for (const item of items.slice(0, end)) {
-    if (item.kind !== 'user-message' && item.kind !== 'agent-message') continue;
+    const user = item.kind === 'user-message' || (item.kind === 'relay' && item.artifact !== undefined);
+    if (!user && item.kind !== 'agent-message') continue;
     const text = item.text.trim();
     if (!text) continue;
     const key = item.taskId ?? '';
@@ -56,7 +57,7 @@ export function forkHistory(
       index.set(key, at);
       turns.push([]);
     }
-    turns[at]!.push(`${item.kind === 'user-message' ? 'User' : 'Assistant'}: ${text}`);
+    turns[at]!.push(`${user ? 'User' : 'Assistant'}: ${text}`);
   }
   const head = [HEADER, `Source session: ${source.title || 'Untitled'}`, ...(source.folder ? [`Source folder: ${source.folder}`] : [])];
   let carried = source.carried;

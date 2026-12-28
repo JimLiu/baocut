@@ -20,7 +20,6 @@ import {
   type FileTarget,
   type ForkVideoOption,
   type ImportableSession,
-  type ArtifactOpenResult,
   type Id,
   type JobReconcileDecision,
   type JobRecord,
@@ -166,7 +165,7 @@ export class RuntimeSession {
       }),
       // Open Artifacts 的作品（docs/design/artifacts §5）：daemon 状态、作品页面的消息，以及智能体要给用户看的作品。
       this.client.subscribe<import('@baocut/protocol').ArtifactsSnapshot, import('@baocut/protocol').ArtifactsEvent>('artifacts', artifactsFeed),
-      onArtifactShow((conversationId, open) => this.showArtifact(conversationId, open)),
+      onArtifactShow((event) => this.showArtifact(event)),
     );
     // 内置浏览器的标签（docs/design/browser §4、§9）：只有内嵌网页的桌面订阅，Web 服务不给这个主题。
     if (this.host.web) {
@@ -196,15 +195,16 @@ export class RuntimeSession {
 
   /**
    * 智能体用 Artifact 工具建好或要用户看一份作品（`artifacts.show`）：用户正在 Home 看着这条会话（或这次没有会话、只是停在 Home）时，
-   * 在功能区开一个作品标签；不在的不打断，会话里的作品卡随时能点开。
+   * 在功能区开一个作品标签；不在的不打断，会话里的作品卡随时能点开。只有一个界面在看时页面已经开好（`open`）；
+   * 有几个时票据不够分，标签自己再要一份。
    */
-  showArtifact(conversationId: Id | null, open: ArtifactOpenResult): void {
+  showArtifact({ conversationId, url, title, artifactType, open }: Extract<import('@baocut/protocol').ArtifactsEvent, { type: 'artifacts.show' }>): void {
     const { route, openPane } = useShell.getState();
     if (route.tab !== 'home') return;
     if (conversationId && route.conversationId !== conversationId) return;
-    rememberPreopened(open);
+    if (open) rememberPreopened(open);
     openPane(
-      { kind: 'artifact', url: open.url, title: open.title, type: open.type, conversationId },
+      { kind: 'artifact', url, title, type: artifactType, conversationId },
       { conversationId: route.conversationId, projectId: route.projectId },
     );
   }

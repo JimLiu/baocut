@@ -146,6 +146,11 @@ export class WebService implements ManagedService {
     };
   }
 
+  /** 有几个完整登录的页面开着：智能体要给用户看作品时，和桌面端窗口一样算在看（docs/design/artifacts §5）。 */
+  viewers(): number {
+    return this.#sessions.fullConnections();
+  }
+
   async start(): Promise<void> {
     if (this.#server) return;
     if (!this.#binding) throw new Error(RcWeb.runtimeNotReady().text);
