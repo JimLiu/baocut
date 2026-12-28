@@ -10,7 +10,9 @@
     const R = window.RSP;
     const {items} = window.useBot();
     const status = B.statusOf(item);
-    const sub = item.status === 'scheduled' && item.startAt ? `${new Date(item.startAt).toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric', weekday: 'short'})} 开始`
+    const day = item.startAt ? new Date(item.startAt).toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric', weekday: 'short'}) : null;
+    const sub = item.recurring ? [item.every, item.paused ? '已暂停' : day && `下次 ${day}`].filter(Boolean).join(' · ')
+      : item.status === 'scheduled' && day ? `${day} 开始`
       : B.nextLine(item, items) || (item.dueOn ? `${item.dueOn.slice(5).replace('-', '/')} 截止` : null);
     const actions = B.quickActions(item);
     return <li className={cx('bot-row', selected && 'is-selected')}>

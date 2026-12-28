@@ -207,6 +207,9 @@ describe('bot model', () => {
     expect(tabOf(item('a', { status: 'scheduled' }))).toBe('scheduled');
     expect(tabOf(item('a', { status: 'suggested' }))).toBeNull();
     expect(defaultTab(taskSections([item('next')], 'all', NOW))).toBe('upNext');
+    // 只有周期任务时停在「定时」，条数也算上它。
+    expect(defaultTab(taskSections([], 'all', NOW), 1)).toBe('scheduled');
+    expect(tabCounts(taskSections([], 'all', NOW), 2).scheduled).toBe(2);
     expect(defaultTab(taskSections([item('d', { status: 'resolved', updatedAt: '2026-10-30T00:00:00Z' })], 'all', NOW))).toBe('resolved');
     expect(defaultTab(taskSections([item('next'), active('w', 'working')], 'all', NOW))).toBe('active');
     expect(defaultTab(taskSections([item('s', { status: 'suggested' })], 'all', NOW))).toBe('active');

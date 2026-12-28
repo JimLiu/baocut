@@ -9,6 +9,7 @@ import {
   nextAtOf,
   outcomeToast,
   problemText,
+  repeatingTasks,
   resumable,
   runStatus,
   scheduleStatus,
@@ -191,5 +192,26 @@ describe('schedulesOf / outcomeToast / draftOf', () => {
     const draft = draftOf(existing);
     expect(draft).toMatchObject({ name: 'Morning digest', limit: true, maxRuns: 7, runNow: false });
     expect(draft.cadence).not.toBe(existing.cadence);
+  });
+});
+
+describe('任务面板「定时」里的周期任务', () => {
+  const repeat = (id: string, patch: Partial<Schedule> = {}, channelId = 'chan_a', owner: 'user' | 'agent' = 'agent') =>
+    schedule({ id, name: id, target: 'work-item', workItem: { channelId, template: { title: id, description: '', owner, prompt: '', resources: [] } }, ...patch });
+  const all = [
+    repeat('paused', { status: 'paused', nextAt: null }),
+    repeat('later', { nextAt: '2026-11-03T01:00:00.000Z' }),
+    repeat('sooner', { nextAt: '2026-11-02T01:00:00.000Z' }),
+    repeat('mine', { nextAt: '2026-11-04T01:00:00.000Z' }, 'chan_a', 'user'),
+    repeat('finished', { status: 'completed' }),
+    repeat('other-bot', {}, 'chan_b'),
+    schedule({ id: 'plain' }),
+  ];
+  it('只列这个 bot 的，下一次早的在前，暂停的在后，跑满的不列', () => {
+    expect(repeatingTasks(all, 'chan_a').map((s) => s.id)).toEqual(['sooner', 'later', 'mine', 'paused']);
+  });
+  it('跟着「显示哪些任务」筛', () => {
+    expect(repeatingTasks(all, 'chan_a', 'user').map((s) => s.id)).toEqual(['mine']);
+    expect(repeatingTasks(all, 'chan_a', 'agent').map((s) => s.id)).toEqual(['sooner', 'later', 'paused']);
   });
 });

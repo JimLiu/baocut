@@ -155,18 +155,19 @@ export function taskSections(items: readonly WorkItem[], filter: TaskFilter, now
 }
 
 /** 页签上的条数；已解决只列最近一段，不计数。 */
-export function tabCounts(sections: TaskSections): Record<TaskTab, number> {
+/** `repeating`：「定时」里另外列着几条周期任务。 */
+export function tabCounts(sections: TaskSections, repeating = 0): Record<TaskTab, number> {
   return {
     active: sections.active.reduce((n, group) => n + group.items.length, 0),
     upNext: sections.upNext.length,
-    scheduled: sections.scheduled.length,
+    scheduled: sections.scheduled.length + repeating,
     resolved: 0,
   };
 }
 
 /** 用户还没点过页签时停在哪个：第一个有任务的，都没有时是进行中。 */
-export function defaultTab(sections: TaskSections): TaskTab {
-  const counts = tabCounts(sections);
+export function defaultTab(sections: TaskSections, repeating = 0): TaskTab {
+  const counts = tabCounts(sections, repeating);
   return TASK_TABS.find((tab) => (tab === 'resolved' ? sections.done.length > 0 || sections.moreDone > 0 : counts[tab] > 0)) ?? 'active';
 }
 

@@ -1,4 +1,4 @@
-import type { BotReadiness, WorkItem } from '@baocut/protocol';
+import type { BotReadiness, Id, WorkItem } from '@baocut/protocol';
 import { ActionButton, Button, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import Checkmark from '@react-spectrum/s2/icons/Checkmark';
 import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro' };
@@ -122,6 +122,10 @@ export function TaskModelNote({ item }: { item: WorkItem }) {
   return parts ? <span className={note}>{B.task.substituted(describeParts(env!, parts))}</span> : null;
 }
 
+/** 暂停或恢复一条周期任务；不成时提示原因。 */
+export const pauseSchedule = (runtime: ReturnType<typeof useRuntime>, scheduleId: Id, paused: boolean): Promise<unknown> =>
+  runtime.updateSchedule({ scheduleId, paused }).catch((error: unknown) => ToastQueue.negative(C.common.failed(errorText(error)), { timeout: 5000 }));
+
 /** 定时建的任务：多久重复一次、下一次什么时候，就地暂停或恢复那条定时（docs/design/bots §16 迁移）。 */
 export function TaskSchedule({ item }: { item: WorkItem }) {
   const runtime = useRuntime();
@@ -131,15 +135,11 @@ export function TaskSchedule({ item }: { item: WorkItem }) {
   if (!schedule) return null;
   const active = schedule.status === 'active';
   const canResume = resumable(schedule, undefined, true);
-  const toggle = () =>
-    runtime
-      .updateSchedule({ scheduleId: schedule.id, paused: active })
-      .catch((error: unknown) => ToastQueue.negative(C.common.failed(errorText(error)), { timeout: 5000 }));
   return (
     <div className={scheduleRow}>
       <span className={note}>{`${B.task.repeats(describeCadence(schedule.cadence))} · ${scheduleStatus(schedule, now).label}`}</span>
       {active || canResume ? (
-        <ActionButton size="S" onPress={() => void toggle()}>
+        <ActionButton size="S" onPress={() => void pauseSchedule(runtime, schedule.id, active)}>
           {active ? B.task.pauseRepeats : B.task.resumeRepeats}
         </ActionButton>
       ) : null}

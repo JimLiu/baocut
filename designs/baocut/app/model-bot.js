@@ -326,6 +326,7 @@
 
   /** 任务行「⋯」里的快捷操作（需求 §11.5）。 */
   function quickActions(item) {
+    if (item.recurring) return [item.paused ? 'resume' : 'pause'];
     if (item.status === 'upNext' || item.status === 'scheduled') return item.owner === 'agent' ? ['start', 'markDone', 'dismiss'] : ['markDone', 'dismiss'];
     if (item.status === 'active') {
       if (item.owner === 'user') return ['markDone', 'dismiss'];
@@ -350,10 +351,11 @@
     return items.flatMap(i => (i.outputs || []).map((o, n) => ({id: `${i.id}/${n}`, label: o.label, sub: i.title, insert: refText('@', o.label)})))
       .filter(r => r.label && hit(r.label) && !seen.has(r.label) && seen.add(r.label)).slice(0, 20);
   }
-  const QUICK_LABEL = {start: '开始', markDone: '标为完成', dismiss: '放弃', stop: '停止', refresh: '刷新', reopen: '重新打开'};
+  const QUICK_LABEL = {start: '开始', markDone: '标为完成', dismiss: '放弃', stop: '停止', refresh: '刷新', reopen: '重新打开', pause: '暂停这个定时', resume: '恢复这个定时'};
 
   /** 快捷操作落到任务上（演示：只改状态，不跑智能体）。 */
   function applyAction(item, action, now) {
+    if (action === 'pause' || action === 'resume') return {...item, paused: action === 'pause'};
     const base = {...item, updatedAt: now};
     if (action === 'start') return {...base, status: 'active', active: {state: 'working'}};
     if (action === 'markDone') return {...base, status: 'resolved', active: undefined, question: undefined, resolution: {kind: 'done', at: now}};

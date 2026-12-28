@@ -139,6 +139,10 @@ test('提示芯片只跟最后一条消息走：之后用户说了话就收起',
 test('周期任务：交给智能体，到点自己开工；产物的种类都有图标与文字', () => {
   const task = B.taskFromTemplate({id: 'x', channelId: 'c', template: {title: '每周转录', text: '转录新素材', every: '每周一 09:00', next: now => now + 1000}}, NOW);
   assert.deepEqual([task.status, task.owner, task.startAt, B.tabOf(task)], ['scheduled', 'agent', NOW + 1000, 'scheduled']);
+  // 面板行上只有暂停与恢复：它是一条定时，不能「开始」或「标为完成」。
+  assert.deepEqual(B.quickActions(task), ['pause']);
+  const paused = B.applyAction(task, 'pause', NOW);
+  assert.deepEqual([paused.paused, B.quickActions(paused), B.applyAction(paused, 'resume', NOW).paused], [true, ['resume'], false]);
   Object.keys(B.OUTPUT_KIND).forEach(k => assert.ok(B.OUTPUT_KIND[k].icon && B.OUTPUT_KIND[k].label, k));
 });
 
