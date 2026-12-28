@@ -171,14 +171,19 @@ test('任务用什么：开工前跟着 bot，开工后定住，单独换过的�
   assert.deepEqual(brief(S.resolveTask(task({overrides: {effort: 'low'}}), DEFAULTS, env({harnesses: []}))).slice(0, 1), [null], '一个 Agent 都没有');
 });
 
-test('开工时记下用的是谁：你做的、没开工的、换过的、用不了的都不记', () => {
+test('开工时记下用的是谁：你做的、没开工的、换过 Agent 的、用不了的都不记', () => {
   const gone = {coordinator: {kind: 'default'}, threads: custom('codex', 'gpt', 'mid')};
   const off = env({harnesses: [claude, {...codex, found: false}]});
   assert.equal(S.needsStart(task(), DEFAULTS, env()), true);
   assert.equal(S.needsStart(task({status: 'resolved'}), DEFAULTS, env()), true);
-  const no = [task({owner: 'user'}), task({status: 'upNext'}), task({status: 'scheduled'}), task({started: {driverId: 'claude'}}), task({overrides: {effort: 'low'}})];
+  const no = [task({owner: 'user'}), task({status: 'upNext'}), task({status: 'scheduled'}), task({started: {driverId: 'claude'}}), task({overrides: {driverId: 'claude', model: 'opus', effort: 'low'}})];
   assert.deepEqual(no.map(i => S.needsStart(i, DEFAULTS, env())), no.map(() => false));
   assert.equal(S.needsStart(task(), gone, off), false);
+  // 开工前只改了强度：开工时照样记下，bot 后来换了模型也只剩强度是自己的
+  const quiet = task({overrides: {effort: 'low'}});
+  assert.equal(S.needsStart(quiet, DEFAULTS, env()), true);
+  const begun = {...quiet, started: S.partsOf(S.resolveAgents(DEFAULTS, env()).threads)};
+  assert.deepEqual(brief(S.resolveTask(begun, {threads: custom('claude', 'opus', 'high')}, env())), ['claude', 'sonnet', 'low', null]);
 });
 
 test('在任务里换：只改这一件；停在「Agent 用不了」上的换好就能接着做，换回去又说用不了', () => {

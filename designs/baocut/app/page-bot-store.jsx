@@ -239,7 +239,7 @@
       write(s => ({...s, items: s.items.map(i => {
         if (!BOTS.needsStart(i, agentsOf(i), env)) return i;
         const own = BOTS.resolveAgents(agentsOf(i), env).threads;
-        const used = substitute(own, env);
+        const used = i.overrides ? null : substitute(own, env);
         return {...i, started: BOTS.partsOf(own), ...(used ? {usedModel: used} : {})};
       })}));
     }, [bot.items, bot.channels, env]);

@@ -372,8 +372,8 @@
   }
   /** 现在用的就是 bot 给新任务的那份，而且没单独换过。 */
   const followsBot = (item, agents, env) => !item.overrides && sameChoice(resolveTask(item, agents, env), resolveAgents(agents, env).threads);
-  /** 开工了、还没记下用什么的任务。智能体用不了的不记，修好后按那时的设置来。 */
-  const needsStart = (item, agents, env) => item.owner === 'agent' && !item.started && !item.overrides && ['active', 'resolved'].includes(item.status) && !resolveAgents(agents, env).threads.problem;
+  /** 开工了、还没记下用什么的任务。单独换过 Agent 的不用记；只换了强度或模型的照记，其余几项才不会跟着 bot 变。智能体用不了的不记，修好后按那时的设置来。 */
+  const needsStart = (item, agents, env) => item.owner === 'agent' && !item.started && !(item.overrides && item.overrides.driverId) && ['active', 'resolved'].includes(item.status) && !resolveAgents(agents, env).threads.problem;
 
   /** 停下时能点的按钮：Agent 用不了的去 bot 设置，在任务里换好了的接着做。 */
   const AGENT_STOP = {id: 'bot-settings', label: '打开 bot 设置'};
