@@ -48,7 +48,7 @@
     const items = groups.flatMap(g => g.rows.map(r => r.item));
     return <div className="bot-overview bc-scroll"><div className="bot-overview__inner">
       <header className="bot-overview__head">
-        <h1>全部任务</h1>
+        <h1>全部 bot 的任务</h1>
         <p>所有 bot 正在做的和刚做完的。</p>
       </header>
       <window.BotInterrupted items={items} />

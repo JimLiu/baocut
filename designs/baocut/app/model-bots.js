@@ -172,10 +172,10 @@
   const byStart = (a, b) => since(b) - since(a);
   const isActive = (item, ...states) => item.status === 'active' && !!item.active && states.includes(item.active.state);
 
-  /** 侧栏里一个 bot 展开后列的任务（§11.1）：等你处理的在前，接着是正在做的；与行尾标记算的是同一批。 */
+  /** 侧栏里一个 bot 展开后列的任务（§11.1）：等你处理的在前，接着是正在做的；与行尾标记算的是同一批，停下的不算（总览页里有）。 */
   function rowTasks(channelId, items) {
     const mine = (items || []).filter(i => i.channelId === channelId);
-    return [...mine.filter(i => bot().needsUser(i) || stopped(i)).sort(byWait), ...mine.filter(isWorking).sort(byStart)];
+    return [...mine.filter(i => bot().needsUser(i)).sort(byWait), ...mine.filter(isWorking).sort(byStart)];
   }
 
   const OVERVIEW_DONE = 20;
@@ -206,7 +206,7 @@
   function channelRow(channel, items) {
     const mine = (items || []).filter(i => i.channelId === channel.id);
     const look = bot().channelLook(channel);
-    const needsYou = mine.filter(i => bot().needsUser(i) || stopped(i)).length;
+    const needsYou = mine.filter(i => bot().needsUser(i)).length;
     return {key: `bot:${channel.id}`, kind: 'bot', id: channel.id, definitionId: channel.definition ? channel.definition.id : null, name: channel.name,
       icon: look.icon, color: look.color, isDefault: channel.kind === 'main', pinned: !!channel.pinned, channel, needsYou,
       mark: rowMark({needsYou, working: mine.some(isWorking), fresh: !!channel.unread})};

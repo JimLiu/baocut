@@ -62,14 +62,14 @@
   /** 展开后的一件任务：标题与行尾标记，点了打开那个 bot、右栏是这件任务。 */
   function taskItem(R, app, row, item) {
     const href = IA.hrefFor({r: 'bot', id: row.id, task: item.id});
-    const kind = B.needsUser(item) ? 'waiting' : B.statusOf(item).key === 'blocked' ? 'stopped' : 'working';
-    const label = kind === 'stopped' ? '已停下' : BOTS.MARK_LABEL[kind];
+    const kind = B.needsUser(item) ? 'waiting' : 'working';
+    const label = BOTS.MARK_LABEL[kind];
     return (
       <R.SideNavItem key={item.id} id={`${row.key}/${item.id}`} textValue={item.title} href={href} data-session-row="">
         <R.SideNavItemContent>
           <R.SideNavItemLink href={href} aria-label={`${item.title} · ${label}`}>
             <R.Text><span className="hs-sess" title={`${item.title} · ${label}`}><span className="hs-sess__t">{item.title}</span>
-              <span className={cx('hs-sess__status', kind === 'working' && 'hs-sess__status--running')} aria-hidden="true">{MARKS[kind === 'working' ? 'working' : 'waiting'](R)}</span></span></R.Text>
+              <span className={cx('hs-sess__status', kind === 'working' && 'hs-sess__status--running')} aria-hidden="true">{MARKS[kind](R)}</span></span></R.Text>
           </R.SideNavItemLink>
         </R.SideNavItemContent>
       </R.SideNavItem>
