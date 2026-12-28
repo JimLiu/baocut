@@ -3600,9 +3600,11 @@ export class BotService {
     if (this.#digestDay === day) return;
     const main = this.#channels.get(MAIN_CHANNEL_ID);
     if (!main || !this.#harness.conversationOf(main.conversationId)) return;
-    this.#digestDay = day;
     const id = `digest_${day}`;
-    if (this.#harness.getConversation(main.conversationId).items.some((i) => i.id === id)) return;
+    if (this.#harness.getConversation(main.conversationId).items.some((i) => i.id === id)) {
+      this.#digestDay = day;
+      return;
+    }
     const text = digestText({
       now,
       timeZone,
@@ -3613,8 +3615,9 @@ export class BotService {
         return channel && !channel.archived ? channel.name : null;
       },
     });
-    if (!text) return;
-    this.#harness.writeItem(main.conversationId, { kind: 'agent-message', id, createdAt: nowIso(), taskId: null, text, streaming: false, fallback: true });
+    if (text) this.#harness.writeItem(main.conversationId, { kind: 'agent-message', id, createdAt: nowIso(), taskId: null, text, streaming: false, fallback: true });
+    // 写成了（或确实没有可写的）才算看过：中途出错的下一分钟再试。
+    this.#digestDay = day;
   }
 
   /** 提醒（§11.4）：用户的任务截止前一天、待你审阅超过 3 天；建议过期。 */
