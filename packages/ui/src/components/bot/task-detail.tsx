@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { localizeText, type Id, type RevertPlan, type WorkItem, type WorkItemStateName, type WorkItemTransition } from '@baocut/protocol';
+import { isApprovalQuestion, localizeText, type Id, type RevertPlan, type WorkItem, type WorkItemStateName, type WorkItemTransition } from '@baocut/protocol';
 import {
   ActionButton,
   ActionMenu,
@@ -33,7 +33,7 @@ import { useTransitionTick, useWorkItem } from '../../state/work-items-store.ts'
 import { ConversationView } from '../conversation-view.tsx';
 import { useNow } from '../use-now.ts';
 import { APPROVAL_COPY } from '../../copy.ts';
-import { answerWorkItemQuestion, errorText, isApprovalQuestion, nextLine, respondApproval, transitionWorkItem, useBotCall } from './bot-actions.ts';
+import { answerWorkItemQuestion, errorText, nextLine, respondApproval, transitionWorkItem, useBotCall } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { useTaskPick } from './bot-pick.tsx';
 import { PENDING_AGENT } from './bot-start.tsx';

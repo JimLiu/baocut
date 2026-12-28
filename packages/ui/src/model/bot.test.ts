@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Channel, ChannelSummary, ResourceRef, SpaceEntry, SuggestionChip, TimelineItem, WorkItem } from '@baocut/protocol';
+import { questionAnswerRoute, type Channel, type ChannelSummary, type ResourceRef, type SpaceEntry, type SuggestionChip, type TimelineItem, type WorkItem } from '@baocut/protocol';
 import {
   channelLook,
   defaultChannelColor,
@@ -7,7 +7,6 @@ import {
   chipAction,
   chipAllowed,
   canRevertItem,
-  questionAnswerRoute,
   isOverdue,
   localDate,
   makeGallery,

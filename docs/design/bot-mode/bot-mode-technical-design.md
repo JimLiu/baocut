@@ -714,7 +714,7 @@ type Evidence =
 3. `AgentScope.authorize` 再按 `roles` 校验一次（防止 token 被别的通道复用）。
 4. `allToolSets()`（`all-tool-sets.ts`）同步加上 `BotTools`，现有的一致性测试会覆盖。
 
-`BotTools` 的定义都是 `surfaces: ['agent']`，不进 CLI 与对外 MCP（第二期做 CLI 时另开 `bot` 命令组，走 RPC）。
+`BotTools` 的定义都是 `surfaces: ['agent']`，不进 CLI 与对外 MCP（CLI 的 `bots` 命令组走公共 RPC，见 [Bots 设计 §8.5](../bots/bots-design.md#85-cli)）。
 
 ### 10.2 协调者的工具
 

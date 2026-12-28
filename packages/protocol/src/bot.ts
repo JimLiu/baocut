@@ -707,3 +707,17 @@ export const BOT_LIMITS = {
 export function needsUser(item: Pick<WorkItem, 'status' | 'active' | 'owner'>): boolean {
   return item.status === 'active' && (item.active?.state === 'needsReview' || item.active?.state === 'needsInput');
 }
+
+/**
+ * 一个问题选项怎么送达：Runtime 自己问的（卡住时「继续还是停止」、要你在场才能跑）没有提问卡，第一个选项是继续（`unblocked`），
+ * 第二个是停止（`workItems.stop`）；提问卡推出的按卡作答；线程报告里的问题把选项原话发给线程。
+ */
+export function questionAnswerRoute(question: Pick<WorkItemQuestion, 'askedBy' | 'approvalId' | 'options'>, index: number): 'continue' | 'stop' | 'card' | 'message' {
+  if (question.askedBy === 'system' && !question.approvalId) return index === 0 ? 'continue' : 'stop';
+  return question.approvalId ? 'card' : 'message';
+}
+
+/** 任务等的是一次授权审批（不是提问）：Runtime 提的、指向一张审批卡、没有选项。 */
+export function isApprovalQuestion(question: WorkItemQuestion): question is WorkItemQuestion & { approvalId: Id } {
+  return question.askedBy === 'system' && !!question.approvalId && !question.options.length;
+}

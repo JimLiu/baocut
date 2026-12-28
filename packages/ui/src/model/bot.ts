@@ -16,7 +16,6 @@ import {
   type TimelineItem,
   type WorkItem,
   type WorkItemPriority,
-  type WorkItemQuestion,
 } from '@baocut/protocol';
 import type { BaoCutClient } from '@baocut/client';
 import type { ConversationOutput } from './conversation-outputs.ts';
@@ -393,15 +392,6 @@ export const MAKE_TEMPLATES: readonly { id: MakeTemplateId; cadence: ScheduleCad
 export function canRevertItem(item: Pick<WorkItem, 'threadId' | 'resources' | 'baseVersions'>): boolean {
   if (item.baseVersions.length) return true;
   return !!item.threadId && item.resources.some((ref) => ref.kind === 'video' || ref.kind === 'video-range');
-}
-
-/**
- * 一个问题选项怎么送达：Runtime 自己问的（卡住时「继续还是停止」、要你在场才能跑）没有提问卡，第一个选项是继续（`unblocked`），
- * 第二个是停止（`workItems.stop`）；提问卡推出的按卡作答；线程报告里的问题把选项原话发给线程。
- */
-export function questionAnswerRoute(question: Pick<WorkItemQuestion, 'askedBy' | 'approvalId' | 'options'>, index: number): 'continue' | 'stop' | 'card' | 'message' {
-  if (question.askedBy === 'system' && !question.approvalId) return index === 0 ? 'continue' : 'stop';
-  return question.approvalId ? 'card' : 'message';
 }
 
 // ---- 提示芯片 ----

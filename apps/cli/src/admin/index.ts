@@ -4,6 +4,7 @@ import { RpcError } from '@baocut/protocol';
 import { CliError, EXIT, type ExitCode } from '../envelope.ts';
 import { ensureRuntime, openClient } from '../runtime/connection.ts';
 import { approvals } from './approvals.ts';
+import { bots } from './bots.ts';
 import { chat } from './chat.ts';
 import { cliEntry } from './cli-entry.ts';
 import { AdminRun, COMMON_OPTIONS, type AdminNoun } from './context.ts';
@@ -54,6 +55,7 @@ const NOUNS: readonly AdminNoun<ParseArgsOptionsConfig>[] = [
   templates,
   tasks,
   chat,
+  bots,
   text,
   web,
 ] as readonly unknown[] as readonly AdminNoun<ParseArgsOptionsConfig>[];

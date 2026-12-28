@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import {
   RpcError,
   newId,
+  questionAnswerRoute,
   type BotAgents,
   type Id,
   type RpcMethod,
@@ -16,7 +17,7 @@ import {
 import { ToastQueue } from '@react-spectrum/s2';
 import { sendFailureMessage } from '../../model/agent-skills.ts';
 import { enqueueMessage } from '../../model/message-queue.ts';
-import { chipAction, questionAnswerRoute } from '../../model/bot.ts';
+import { chipAction } from '../../model/bot.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import type { RuntimeSession } from '../../runtime/session.ts';
 import { useShell } from '../../state/shell-store.ts';
@@ -150,11 +151,6 @@ export async function answerWorkItemQuestion(
     ToastQueue.negative(C.common.failed(errorText(error)), { timeout: 5000 });
     return false;
   }
-}
-
-/** 任务等的是一次授权审批（不是提问）：Runtime 提的、指向一张审批卡、没有选项。 */
-export function isApprovalQuestion(question: WorkItemQuestion): question is WorkItemQuestion & { approvalId: Id } {
-  return question.askedBy === 'system' && !!question.approvalId && !question.options.length;
 }
 
 /** 授权审批：允许或拒绝（与线程里那张审批卡一样），每件单独确认，没有批量。 */

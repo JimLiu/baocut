@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentQuestion, PendingApproval } from '@baocut/protocol';
 import { describeApprovalRequest, formatApprovals, formatMode, parseApprovalsArgs, parseModeOption } from './approvals-output.ts';
-import { parseQuestionReply } from './chat.ts';
+import { parseQuestionReply } from './follow.ts';
 
 describe('--mode', () => {
   it('连字符写法对应协议里的值，不给时为 undefined', () => {
