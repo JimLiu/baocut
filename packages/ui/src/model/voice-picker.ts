@@ -217,9 +217,15 @@ export const declareCopy = {
 
 /**
  * 选择器的分组。`voices` 为 null（还没读到我的声音）时那一组只留末尾那一两项动作并写「正在读取」。我的声音里还用不了、
- * 但补得上的照样能选（说明后面写选它会怎样），只有补不上的置灰。
+ * 但补得上的照样能选（说明后面写选它会怎样），只有补不上的置灰。`library: false`（浏览器里读不到用户库，也没有「我的声音」页）
+ * 时没有我的声音这一组：读不出内容，那两项动作也走不通。
  */
-export function voicePickerGroups(option: SpeechOption, voices: MyVoices, activity: CloneActivity = IDLE): VoicePickerGroup[] {
+export function voicePickerGroups(
+  option: SpeechOption,
+  voices: MyVoices,
+  activity: CloneActivity = IDLE,
+  { library = true }: { library?: boolean } = {},
+): VoicePickerGroup[] {
   const info = option.info;
   const groups: VoicePickerGroup[] = [];
   if (info.defaultVoice) {
@@ -243,7 +249,7 @@ export function voicePickerGroups(option: SpeechOption, voices: MyVoices, activi
   const takesId = acceptsVoiceId(info);
   if (info.local || speechCanClone(option) || !takesId) mine.push({ key: CLONE_NEW, label: M.cloneNew, description: M.cloneNewHint, disabled: false });
   if (takesId) mine.push({ key: LINK_NEW, label: L.menuItem, description: L.pickerHint(option.provider), disabled: false });
-  groups.push({ id: 'mine', title: M.myVoices, items: mine });
+  if (library) groups.push({ id: 'mine', title: M.myVoices, items: mine });
   if (info.voices.length) {
     groups.push({
       id: 'presets',

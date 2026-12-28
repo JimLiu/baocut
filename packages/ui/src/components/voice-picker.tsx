@@ -7,6 +7,7 @@ import type { LibraryEntrySummary } from '@baocut/protocol';
 import { libraryIdOf, type MyVoices, type SpeechOption, type TtsDraft, type VoiceKey } from '../model/tools-tts.ts';
 import { CLONE_NEW, LINK_NEW, pickerSelection, voicePickerGroups, type CloneFix, type VoicePickerItem } from '../model/voice-picker.ts';
 import { useCloneActivity } from './voice-clone-fix.tsx';
+import { useRuntime } from '../runtime/context.tsx';
 import { useShell } from '../state/shell-store.ts';
 import { S } from './shell-copy.ts';
 
@@ -14,7 +15,7 @@ import { S } from './shell-copy.ts';
  * 共享音色选择器（设计稿 voice-picker.jsx `VoicePicker`）：工具页「生成语音」与编辑器「音频 › 生成语音 / 克隆声音」共用。
  * 分组与置灰原因在 model/voice-picker.ts；这里只画。「克隆新音色…」去 模型 › 语音合成 › 我的声音（克隆在那里建，
  * 这一版没有回程认领：建好回来再选）；「填已有的 Voice ID…」经 `onLinkNew` 带着回程去填，存好回来就选上。我的声音里还没在这家建好、但补得上的照样能选：先选上，再交给 `onFix` 去补那一步
- * （voice-clone-fix.tsx，在传的只选上）。手填音色 ID 的输入框与控件下面那一句（`VoiceFixLine`）由调用方按自己的版式放。
+ * （voice-clone-fix.tsx，在传的只选上）。浏览器里没有「我的声音」这一组。手填音色 ID 的输入框与控件下面那一句（`VoiceFixLine`）由调用方按自己的版式放。
  */
 export function VoicePicker({
   label,
@@ -40,7 +41,8 @@ export function VoicePicker({
 }) {
   const go = useShell((s) => s.go);
   const activity = useCloneActivity();
-  const groups = voicePickerGroups(option, voices, activity);
+  const library = useRuntime().host.platform !== 'web';
+  const groups = voicePickerGroups(option, voices, activity, { library });
   const disabled = groups.flatMap((g) => g.items.filter((i) => i.disabled).map((i) => i.key));
   return (
     <Picker

@@ -111,6 +111,13 @@ describe('分组', () => {
     ]);
   });
 
+  it('浏览器里读不到用户库：没有我的声音这一组，默认、这家的音色与手填照旧', () => {
+    const groups = voicePickerGroups(eleven, null, undefined, { library: false });
+    expect(groups.map((g) => g.id)).toEqual(voicePickerGroups(eleven, null).map((g) => g.id).filter((id) => id !== 'mine'));
+    expect(groups.flatMap((g) => g.items.map((i) => i.key))).not.toContain(LINK_NEW);
+    expect(groups.find((g) => g.id === 'other')!.items.map((i) => i.key)).toContain('custom');
+  });
+
   it('只收预置音色、没有默认音色的模型：没有默认组，也没有手填', () => {
     const presetOnly = option(speechModel('tts-1', ['nova'], { voiceModes: ['preset'], defaultVoice: null }), 'openai', 'OpenAI');
     expect(voicePickerGroups(presetOnly, []).map((g) => g.id)).toEqual(['mine', 'presets']);
