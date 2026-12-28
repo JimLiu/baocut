@@ -30,7 +30,7 @@ export function SessionToBotDialog({ conversation, onClose }: { conversation: Co
       onPick={async (channel, name) => {
         const added = await call('workItems.import', { channelId: channel.id, conversationId: conversation.id });
         if (!added) return false;
-        go({ tab: 'bot', channelId: channel.id, workItemId: added.item.id, view: 'task' });
+        go({ tab: 'bot', channelId: channel.id, workItemId: added.item.id, view: 'channel' });
         if (added.existing) ToastQueue.neutral(C.detail.alreadyIn(name), { timeout: 5000 });
         else ToastQueue.positive(C.detail.addedTo(name), { timeout: 5000 });
         return true;

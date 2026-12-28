@@ -3670,7 +3670,8 @@ export class BotService {
     const day = localDay(new Date(now), timeZone);
     if (this.#digestDay === day) return;
     const main = this.#channels.get(MAIN_CHANNEL_ID);
-    if (!main || !this.#harness.conversationOf(main.conversationId)) return;
+    // 协调者正在回答时不插进去，下一分钟再看。
+    if (!main || !this.#harness.conversationOf(main.conversationId) || this.#harness.runInfo(main.conversationId)) return;
     const id = `digest_${day}`;
     if (this.#harness.getConversation(main.conversationId).items.some((i) => i.id === id)) {
       this.#digestDay = day;
@@ -3686,7 +3687,7 @@ export class BotService {
         return channel && !channel.archived ? channel.name : null;
       },
     });
-    if (text) this.#harness.writeItem(main.conversationId, { kind: 'agent-message', id, createdAt: nowIso(), taskId: null, text, streaming: false, fallback: true });
+    if (text) this.#harness.writeItem(main.conversationId, { kind: 'agent-message', id, createdAt: nowIso(), taskId: null, text, streaming: false, fallback: true, standalone: true });
     // 写成了（或确实没有可写的）才算看过：中途出错的下一分钟再试。
     this.#digestDay = day;
   }

@@ -844,7 +844,7 @@ trigger ──► collect(channel) ──► generate ──► filter ──►
 
 ### 11.5 每日汇总（BOT-MK-08）
 
-`BotSettings.dailyDigest`（默认关）打开后，`BotService` 每分钟的定时器顺带看一次：本地时间过了 8:00、不在免打扰时段、今天还没写过，就在默认 bot 的主会话里写一条 `agent-message{fallback:true}`。由 Runtime 拼（`daily-digest.ts`），不起回合、不调模型、不发系统通知。
+`BotSettings.dailyDigest`（默认关）打开后，`BotService` 每分钟的定时器顺带看一次：本地时间过了 8:00、不在免打扰时段、今天还没写过，就在默认 bot 的主会话里写一条 `agent-message{fallback:true, standalone:true}`。协调者正在回答时不插进去，下一分钟再写；`standalone` 让它在页面上自成一段，前一轮的时长与「复制」不算上它。由 Runtime 拼（`daily-digest.ts`），不起回合、不调模型、不发系统通知。
 
 - 三段：等你处理的、昨天做完的（按用户时区的昨天）、今天会自己开始的（安排在今天的任务与周期任务的下一次）。每段最多 10 条，多的写「还有 n 件」；归档的 bot 不列；三段都空就不写。
 - 不含建议：主动建议不放开（Bots 设计 §1.2）。

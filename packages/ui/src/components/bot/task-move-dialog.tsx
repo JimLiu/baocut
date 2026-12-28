@@ -34,7 +34,7 @@ export function TaskMoveDialog({ item, onClose }: { item: WorkItem; onClose: () 
       onClose={onClose}
       onPick={async (channel, name) => {
         if (!(await call('workItems.move', { id: item.id, toChannelId: channel.id }))) return false;
-        go({ tab: 'bot', channelId: channel.id, workItemId: item.id, view: 'task' });
+        go({ tab: 'bot', channelId: channel.id, workItemId: item.id, view: 'channel' });
         ToastQueue.positive(C.detail.movedTo(name), { timeout: 5000 });
         return true;
       }}

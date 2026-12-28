@@ -91,4 +91,25 @@ describe('adding a session to a bot (BOT-TK-10)', () => {
     await kit.settle();
     expect(kit.bot.listItems(kit.main.id)).toEqual([]);
   });
+
+  it('refuses an archived bot', async () => {
+    const from = await session();
+    const bot = await kit.bot.createChannel({ name: 'Captions' });
+    await kit.bot.archiveChannel(bot.id, true);
+    await expect(kit.bot.importConversation(bot.id, from)).rejects.toMatchObject({ code: 'invalid-request' });
+    expect(kit.bot.listItems(bot.id)).toEqual([]);
+  });
+
+  it('still carries the conversation when the task is switched to another agent before the first reply', async () => {
+    await kit.close();
+    kit = await BotKit.open({ otherDriver: true });
+    const { item } = await kit.bot.importConversation(kit.main.id, await session());
+    const none = { accessMode: null, model: null, effort: null, budget: null, outputLanguage: null, retryLimit: null };
+    await kit.bot.updateItem(item.id, { overrides: { ...none, driverId: 'other' } });
+    await kit.send(kit.threadOf(item.id), 'Add captions');
+    await kit.settle();
+    const [turn] = kit.turns(kit.threadOf(item.id), kit.otherDriver!);
+    expect(turn).toContain('Assistant: The rough cut runs 58 seconds.');
+    expect(turn!.split('The rough cut runs 58 seconds.')).toHaveLength(2);
+  });
 });

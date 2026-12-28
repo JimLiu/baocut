@@ -437,6 +437,8 @@ export type TimelineItem =
       reactions?: string[];
       /** Runtime 代写的兜底消息（转述兜底、静态的第一条）：不是智能体说的。 */
       fallback?: true;
+      /** 不属于任何一轮（每日汇总）：自成一段，前一轮的页脚留在它上面。 */
+      standalone?: true;
     })
   | (TimelineBase & { kind: 'reasoning'; text: string; streaming: boolean })
   /**
