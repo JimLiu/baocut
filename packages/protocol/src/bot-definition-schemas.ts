@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BOT_ACCEPTS, BOT_DEFINITION_ID_PATTERN, BOT_DEFINITION_STARTERS, BOT_NEEDS, type BotDefinitionManifest, type BotDefinitionTranslation } from './bot-definitions.ts';
+import { BOT_ACCEPTS, BOT_DEFINITION_ID_PATTERN, BOT_DEFINITION_STARTERS, BOT_NEEDS, STARTER_MAX, type BotDefinitionManifest, type BotDefinitionTranslation } from './bot-definitions.ts';
 import { BOT_LIMITS, CHANNEL_COLORS, CHANNEL_ICONS } from './bot.ts';
 
 /** 内置 bot 的清单与译文（docs/design/bots §6.2）的校验。未知字段一律拒绝，所以清单里写不进 Agent、模型或强度。 */
@@ -12,7 +12,6 @@ const text = (max: number) =>
     .refine((s) => s === s.trim(), { error: 'has leading or trailing space' });
 
 const SUMMARY_MAX = 200;
-const STARTER_MAX = 200;
 const starters = z.array(text(STARTER_MAX)).max(BOT_DEFINITION_STARTERS);
 const unique = (values: readonly string[]): boolean => new Set(values).size === values.length;
 

@@ -130,6 +130,8 @@ export interface Channel {
   maxAccessMode: AgentMode | null;
   /** 从哪个内置 bot 来的：本体与复制出来的都记。 */
   templateId: string | null;
+  /** 开场页的起手提示（BOT-SG-04）：起草它的智能体写的，或从内置 bot 带来的。没有时不显示。 */
+  starters?: string[];
   pinned: boolean;
   archived: boolean;
   archivedAt: string | null;
@@ -331,6 +333,8 @@ export interface WorkItem {
   /** 任务第一次动某部视频前的版本，整体撤销用（BOT-EX-19）。 */
   baseVersions: { projectId: Id; videoId: Id; version: number }[];
   lastProgressAt: string | null;
+  /** 定时巡检上一次让线程看来源变化的时刻（BOT-EX-08）：之后再变才再看。 */
+  patrolledAt?: string;
   budgetWarnedAt: string | null;
   /** 线程写过的频道目录内文件（相对路径），删除任务记录用（BOT-EX-20）。 */
   files: string[];
@@ -472,7 +476,7 @@ export interface RelayBody {
 
 export type ProposalBody =
   /** 新 bot 的草稿；`templateId` 是起草时作底的内置 bot。 */
-  | { type: 'channel'; name: string; purpose: string; icon: ChannelIcon | null; color: ChannelColor | null; templateId: string | null }
+  | { type: 'channel'; name: string; purpose: string; icon: ChannelIcon | null; color: ChannelColor | null; templateId: string | null; starters?: string[] }
   /** 提议用现成的内置 bot：接受就是启用（或恢复、打开）它。 */
   | { type: 'definition'; definitionId: string }
   | { type: 'schedule'; name: string; cadence: ScheduleCadence; template: WorkItemTemplate; accessMode: AgentMode | null }

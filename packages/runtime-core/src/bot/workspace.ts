@@ -1,4 +1,5 @@
 // i18n-ignore-file: evidence reasons for the model (English)
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { moneyToMicros, type Evidence, type Id, type JobRecord, type Money, type Project, type ResourceRef, type RevertPlan, type TaskBudgetPolicy, type UsageRecord, type VideoVersionList, type WorkItem } from '@baocut/protocol';
 import { sumMoney } from './bot-budget.ts';
@@ -243,6 +244,23 @@ export function runtimeWorkspace(deps: RuntimeWorkspaceDeps): BotWorkspace {
         const state = job(id)?.state;
         return state === undefined || state === 'completed' || state === 'failed' || state === 'cancelled';
       });
+    },
+    async changedSince(item: WorkItem, since: string) {
+      const after = Date.parse(since);
+      for (const ref of item.resources) {
+        if (ref.kind === 'file') {
+          const stat = await fs.stat(ref.path).catch(() => null);
+          if (stat && stat.mtimeMs > after) return true;
+        } else if (ref.kind === 'video' || ref.kind === 'video-range') {
+          // 先看目录里记的活动时间，变了才读版本；线程自己改的（归在它名下的版本）不算。
+          const entry = deps.videos().find((v) => v.videoId === ref.videoId);
+          if (!entry || Date.parse(entry.lastActivityAt) <= after) continue;
+          const list = await deps.versions(ref.videoId).catch(() => null);
+          const byOthers = list?.versions.some((v) => Date.parse(v.updatedAt) > after && !v.conversations.some((c) => c.id === item.threadId));
+          if (byOthers) return true;
+        }
+      }
+      return false;
     },
     async hungJob(jobIds: readonly Id[]) {
       for (const id of jobIds) {

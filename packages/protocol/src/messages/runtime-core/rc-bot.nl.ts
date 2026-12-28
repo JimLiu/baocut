@@ -88,6 +88,11 @@ export const nl: RcBotMessages = {
   reminderStale: (p: { title: string; days: number }) =>
     `${p.title} wacht al ${p.days} ${pluralForm('nl', p.days, { one: 'dag', other: 'dagen' })} op je.`,
   markDone: 'Markeren als klaar',
+  runPatrol: 'Opnieuw bekeken, omdat iets wat deze taak gebruikt is gewijzigd.',
+  runNothingNew: 'Opnieuw bekeken. Niets nieuws.',
+  runCheckFailed: 'Opnieuw bekeken, maar de controle is niet afgerond.',
+  runScheduled: (p: { title: string }) => `Volgens planning gemaakt: ${p.title}`,
+  runSuggestions: (p: { count: number }) => `Nieuwe suggesties: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `We gaan verder met ${p.agent}.`,
   editedMessage: 'Je hebt dit bericht bewerkt.',
   reactionYes: 'Ja',

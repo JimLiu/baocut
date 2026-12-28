@@ -88,6 +88,11 @@ export const ru: RcBotMessages = {
   reminderStale: (p: { title: string; days: number }) =>
     `«${p.title}» ждёт вас уже ${p.days} ${pluralForm('ru', p.days, { one: 'день', few: 'дня', many: 'дней', other: 'дня' })}.`,
   markDone: 'Отметить готовой',
+  runPatrol: 'Проверено ещё раз: изменилось то, что использует эта задача.',
+  runNothingNew: 'Проверено ещё раз. Ничего нового.',
+  runCheckFailed: 'Проверено ещё раз, но проверка не завершилась.',
+  runScheduled: (p: { title: string }) => `Создано по расписанию: ${p.title}`,
+  runSuggestions: (p: { count: number }) => `Новые предложения: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `Продолжаем с ${p.agent}.`,
   editedMessage: 'Вы изменили это сообщение.',
   reactionYes: 'Да',

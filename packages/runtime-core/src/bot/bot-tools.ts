@@ -2,7 +2,9 @@
 import { z } from 'zod';
 import {
   AGENT_MODES,
+  BOT_DEFINITION_STARTERS,
   BOT_LIMITS,
+  STARTER_MAX,
   CHANNEL_COLORS,
   CHANNEL_ICONS,
   RpcError,
@@ -100,6 +102,11 @@ const schemas = {
     icon: z.enum(CHANNEL_ICONS).nullish().describe(`The icon that fits the work best: ${CHANNEL_ICONS.join(', ')}.`),
     color: z.enum(CHANNEL_COLORS).nullish().describe(`Icon color: ${CHANNEL_COLORS.join(', ')}.`),
     templateId: z.string().min(1).nullish().describe('The built-in bot this draft starts from, when it does (an id from <baocut-built-in-bots>).'),
+    starters: z
+      .array(z.string().trim().min(1).max(STARTER_MAX))
+      .max(BOT_DEFINITION_STARTERS)
+      .optional()
+      .describe('Two or three short example messages the user could send this bot first, in their language. They appear on its empty page.'),
   }),
   work_items_list: z.strictObject({
     channelId: id.optional().describe('Another channel to list. Defaults to this one.'),
@@ -583,7 +590,7 @@ export class BotTools implements ToolSet {
         const templateId = args.templateId ? builtIn(args.templateId).id : null;
         const proposalId = bot.writeProposal(
           caller.conversation.id,
-          { type: 'channel', name, purpose, icon: args.icon ?? null, color: args.color ?? null, templateId },
+          { type: 'channel', name, purpose, icon: args.icon ?? null, color: args.color ?? null, templateId, ...(args.starters?.length ? { starters: args.starters } : {}) },
           caller.run.taskId,
         );
         return { proposalId, note: 'The user sees the whole draft on a card and decides. The bot does not exist yet: say only that the draft is ready.' };
@@ -602,7 +609,7 @@ export class BotTools implements ToolSet {
       case 'work_items_create': {
         const args = raw as Args<'work_items_create'>;
         const { item, duplicates } = await this.#create(caller, args);
-        return { id: item.id, status: item.status, duplicates };
+        return { id: item.id, status: item.status, duplicates, ...this.#sharing(item) };
       }
       case 'work_items_update':
         return this.#update(caller, raw as Args<'work_items_update'>);
@@ -633,6 +640,7 @@ export class BotTools implements ToolSet {
           queued: started.queued,
           ...(started.queued ? { position: started.position } : {}),
           duplicates,
+          ...(args.fileOwnership ? {} : this.#sharing(item)),
           note: 'Now tell the user in one short line that you are on it. Do not restate the request.',
         };
       }
@@ -701,6 +709,18 @@ export class BotTools implements ToolSet {
       case 'thread_report':
         return this.#report(caller, raw as Args<'thread_report'>);
     }
+  }
+
+  /** 还有别的没结束的任务在用同一部视频或同一个文件：点名给协调者，提醒写明归属或排先后（BOT-EX-15）。 */
+  #sharing(item: WorkItem): { sameMaterial?: ReturnType<typeof row>[]; sameMaterialNote?: string } {
+    if (item.owner !== 'agent') return {};
+    const others = this.#deps.bot.sharingOf(item.channelId, item.resources, item.id);
+    if (!others.length) return {};
+    return {
+      sameMaterial: others.map(row),
+      sameMaterialNote:
+        'These unfinished tasks use the same video or file. If both would change it, make one wait with dependsOn, or give one of them the ownership in fileOwnership and let the other only produce new files or candidates.',
+    };
   }
 
   async #create(caller: Caller, args: Args<'work_items_create'>): Promise<{ item: WorkItem; duplicates: ReturnType<typeof row>[] }> {

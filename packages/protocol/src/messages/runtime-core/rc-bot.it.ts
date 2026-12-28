@@ -88,6 +88,11 @@ export const it: RcBotMessages = {
   reminderStale: (p: { title: string; days: number }) =>
     `${p.title} ti aspetta da ${p.days} ${pluralForm('it', p.days, { one: 'giorno', other: 'giorni' })}.`,
   markDone: 'Segna come completata',
+  runPatrol: 'Nuovo controllo perché qualcosa usato da questa attività è cambiato.',
+  runNothingNew: 'Nuovo controllo. Nessuna novità.',
+  runCheckFailed: 'Nuovo controllo, ma non è stato completato.',
+  runScheduled: (p: { title: string }) => `Creata come programmato: ${p.title}`,
+  runSuggestions: (p: { count: number }) => `Nuovi suggerimenti: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `Si continua con ${p.agent}.`,
   editedMessage: 'Hai modificato questo messaggio.',
   reactionYes: 'Sì',

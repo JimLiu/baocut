@@ -1667,6 +1667,11 @@ export class Harness {
     return this.#runs.get(conversationId)?.mode ?? this.#resolveMode(state).mode;
   }
 
+  /** 偏好设置里的默认访问模式：没有自己指定模式的会话都用它。 */
+  defaultMode(): AgentMode {
+    return normalizeAgentMode(this.#settings.snapshot(['agent.defaultAccessMode']).values['agent.defaultAccessMode']);
+  }
+
   /** 发送时的模式：会话切换过的，否则偏好设置（用户设的，或内置默认）。 */
   #resolveMode(state: ConversationState): { mode: AgentMode; source: AutonomySource } {
     if (state.conversation.accessMode) return { mode: state.conversation.accessMode, source: 'conversation' };

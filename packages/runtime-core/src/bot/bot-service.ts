@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import {
   AGENT_MODES,
   BOT_LIMITS,
+  BOT_DEFINITION_STARTERS,
   DEFAULT_BOT_AGENTS,
   DEFAULT_BOT_SETTINGS,
   MAIN_CHANNEL_ID,
@@ -28,6 +29,7 @@ import {
   sameAgentParts,
   citedFiles,
   workItemsTopic,
+  conversationTopic,
   type AgentMode,
   type AttachmentRef,
   type AwaySummary,
@@ -52,6 +54,8 @@ import {
   type CitedFile,
   type CitedMessage,
   type Conversation,
+  type ConversationEvent,
+  type TodoItem,
   type TaskBudgetLimits,
   type DeliveryResult,
   type DirectoryEvent,
@@ -108,6 +112,7 @@ import { carryTaskFiles, changedFiles, realInside, relativeInside, rewriteFileRe
 import { channelBudgetSpent, spendWindow, sumMoney, threadTaskBudget, type ChannelSpend } from './bot-budget.ts';
 import { confirmChips, questionChips, questionCount } from './suggestions.ts';
 import { datesSetBy } from './dates-set-by.ts';
+import { stepsFromTodo } from './steps-from-todo.ts';
 import { byteLength, firstSentence, guessLanguage, sensitiveMemory, trigramJaccard } from './text-rules.ts';
 import { agentChoiceLabel, agentIssueMessage, sameAgentOverrides } from './agent-issues.ts';
 import { BotProjects } from './bot-project.ts';
@@ -150,6 +155,8 @@ export interface BotWorkspace {
   hungJob?(jobIds: readonly Id[]): Promise<string | null>;
   /** 线程等的 Job 是不是都结束了（完成、失败或取消；挂住的不算）。叫醒丢了时（重启、闸门、Driver 不可用）据此补叫醒。 */
   jobsFinished?(jobIds: readonly Id[]): Promise<boolean>;
+  /** 任务的资源（文件、视频）在 `since` 之后变过没有（定时巡检，BOT-EX-08）：只看本机，不调模型；任务自己的线程改的不算。 */
+  changedSince?(item: WorkItem, since: string): Promise<boolean>;
   /** 任务合同的用量占预算的比例（0–1），没有预算时 null。 */
   budgetUsed?(conversationId: Id, taskId: Id | null): number | null;
   /** 一组会话（频道对话与它的线程）从 `since.day` / `since.month` 起花掉的钱（§14.5）。 */
@@ -173,6 +180,8 @@ interface NewChannel extends Omit<BotSetup, 'agents'> {
   model?: string | null;
   effort?: string | null;
   templateId?: string | null;
+  /** 开场页的起手提示（BOT-SG-04）。 */
+  starters?: string[];
   groupId?: Id | null;
   /** 从这个内置 bot 复制：没给的字段用它的。 */
   fromDefinition?: string;
@@ -503,6 +512,7 @@ export class BotService {
   async stop(): Promise<void> {
     this.#stopped = true;
     for (const off of this.#unsubscribe.splice(0)) off();
+    for (const id of [...this.#todoWatch.keys()]) this.#unwatchTodo(id);
     this.#harness.setTurnContext(null);
     this.#harness.setTaskBudgetResolver(null);
     this.#harness.setAccessCeiling(null);
@@ -1024,6 +1034,7 @@ export class BotService {
       icon: given.icon !== undefined ? given.icon : source?.icon,
       color: given.color !== undefined ? given.color : source?.color,
       templateId: source?.id ?? given.templateId ?? null,
+      starters: given.starters?.length ? given.starters : (source ?? (given.templateId ? this.#definitions.get(given.templateId) : null))?.starters,
       definition: null,
     });
   }
@@ -1070,6 +1081,7 @@ export class BotService {
       defaultAccessMode: params.defaultAccessMode ?? null,
       maxAccessMode,
       templateId: params.templateId ?? null,
+      ...(params.starters?.length ? { starters: params.starters.slice(0, BOT_DEFINITION_STARTERS) } : {}),
       pinned: params.kind === 'main',
       archived: false,
       archivedAt: null,
@@ -1536,6 +1548,15 @@ export class BotService {
     );
   }
 
+  /** 本频道还没结束、与这些资源里的视频或文件重合的智能体任务（BOT-EX-15）：协调者据此写明归属或排先后。 */
+  sharingOf(channelId: Id, resources: readonly ResourceRef[], exclude: Id): WorkItem[] {
+    const keys = new Set(resources.flatMap(sharedKey));
+    if (!keys.size) return [];
+    return this.#channelItems(channelId).filter(
+      (i) => i.id !== exclude && i.owner === 'agent' && (i.status === 'active' || i.status === 'upNext' || i.status === 'scheduled') && [...i.resources, ...i.outputs].flatMap(sharedKey).some((k) => keys.has(k)),
+    );
+  }
+
   // ---- 任务：写 ----
 
   async createItem(
@@ -1717,15 +1738,67 @@ export class BotService {
     const changes: string[] = [];
     if (item.question?.approvalId) changes.push('The earlier question may no longer apply; check whether its approval is still pending.');
     const minute = Math.floor(this.#clock.now() / MINUTE);
+    if (reason === 'patrol') changes.push('A file or video this task uses has changed since the task stopped.');
     const outcome = await this.#deliverToThread(item, {
       id: `refresh_${item.id}_${minute}`,
       direction: 'refresh',
       text: refreshBlock(reason, changes),
       origin: 'refresh',
       unattended: true,
+      quiet: reason === 'patrol',
       note: '',
     });
+    if (outcome.result !== 'dropped' && reason === 'patrol') this.#recordRun(item.channelId, 'refresh', RcBot.runPatrol().text, item.id);
     return outcome.result;
+  }
+
+  /**
+   * 自动运行在 bot 主会话里留的一行记录（BOT-SF-11）：何时、为何跑、做了什么。不起回合、不发通知。
+   */
+  #recordRun(channelId: Id, direction: 'refresh' | 'schedule' | 'make', text: string, workItemId: Id | null): void {
+    const channel = this.#channels.get(channelId);
+    if (!channel || !this.#harness.conversationOf(channel.conversationId)) return;
+    this.#harness.writeItem(channel.conversationId, {
+      kind: 'relay',
+      id: newId('run'),
+      createdAt: nowIso(),
+      taskId: null,
+      direction,
+      workItemId,
+      reportId: null,
+      from: { role: 'system', conversationId: null },
+      text,
+      cited: [],
+    });
+  }
+
+  /**
+   * 定时巡检（BOT-EX-08）：停在「卡住」「在等」上的任务，资源里的文件或视频在停下之后变了，就让线程看一眼。变没变由 Runtime
+   * 在本机比，没变不调模型；用户自己停下的、有专门入口的停法（智能体用不了、文件不在……）不碰。没空位、超额度、暂停了自动运行时
+   * 不跑，也不记成看过，下次再看。
+   */
+  async #patrol(): Promise<void> {
+    if (!this.#workspace.changedSince) return;
+    for (const candidate of [...this.#items.values()]) {
+      if (this.#stopped || this.#automationHalted) return;
+      if (!patrollable(candidate)) continue;
+      const channel = this.#channels.get(candidate.channelId);
+      const thread = candidate.threadId ? this.#harness.conversationOf(candidate.threadId) : undefined;
+      if (!channel || channel.archived || !thread || thread.activeTaskId || this.#harness.runInfo(thread.id)) continue;
+      const stopped = candidate.active!.since;
+      const since = candidate.patrolledAt && candidate.patrolledAt > stopped ? candidate.patrolledAt : stopped;
+      const checkedAt = new Date(this.#clock.now()).toISOString();
+      if (!(await this.#workspace.changedSince(candidate, since).catch(() => false))) continue;
+      if (channel.limits.dailyBudget || channel.limits.monthlyBudget) await this.#refreshSpend(channel.id);
+      if (channelBudgetSpent(channel, this.#spend.get(channel.id)) || !this.#slotFree(channel.id, candidate.id)) continue;
+      const item = this.#items.get(candidate.id);
+      if (!item || !patrollable(item) || item.active!.since !== stopped) continue;
+      const outcome = await this.refreshItem(item.id, 'patrol').catch((error: unknown) => {
+        this.#log.warn('Patrol refresh failed', { workItemId: item.id, error: String(error) });
+        return 'dropped' as const;
+      });
+      if (outcome !== 'dropped') await this.patchItemContent(item.id, (i) => ({ ...i, patrolledAt: checkedAt }), false).catch(() => {});
+    }
   }
 
   async moveItem(id: Id, toChannelId: Id): Promise<WorkItem> {
@@ -2006,7 +2079,9 @@ export class BotService {
         }
         return;
       case 'ignore-subject':
+        return;
       case 'release-session':
+        await this.#releaseMode(item);
         return;
     }
   }
@@ -2317,7 +2392,7 @@ export class BotService {
       brief: options.brief ?? '',
       cited,
       channelName: channel.name,
-      rules: rulesSection(memory),
+      memory,
       notesPath: this.#files.notesPath(channel.id, threadId),
       fileOwnership: options.fileOwnership ?? null,
       outputLanguage: this.#outputLanguage(item, channel),
@@ -2343,7 +2418,7 @@ export class BotService {
   /** 向线程投递一段文字（简报、转交、刷新、继续）。 */
   async #deliverToThread(
     item: WorkItem,
-    d: { id: Id; direction: RelayBody['direction']; text: string; origin: Delivery['origin']; unattended: boolean; note: string; cited?: CitedMessage[]; fileOwnership?: string; wake?: Delivery['wake']; reopenTaskId?: Id },
+    d: { id: Id; direction: RelayBody['direction']; text: string; origin: Delivery['origin']; unattended: boolean; note: string; quiet?: boolean; cited?: CitedMessage[]; fileOwnership?: string; wake?: Delivery['wake']; reopenTaskId?: Id },
   ): Promise<{ result: DeliveryResult; reason: string | null }> {
     if (!item.threadId) return { result: 'dropped', reason: 'no-thread' };
     const citations = (d.cited ?? []).filter((c) => c.author === 'user' && (c.via === 'typed' || c.via === null)).map((c) => c.messageId);
@@ -2374,6 +2449,8 @@ export class BotService {
     delivery.accessModeAt = () => this.#deliveryMode(this.itemOrNull(item.id) ?? item);
     // 投之前先把智能体对上（要换的换掉）；用不了就停下说明，这一份留着。回合还在跑时不动，等它结束再换。
     const { issue } = await this.#syncThread(item.id, { release: false });
+    // 巡检是 Runtime 自己起的：跑不了就算了，不把任务改成「需要你」、也不留着等下次。
+    if (issue && d.quiet) return { result: 'dropped', reason: 'unavailable' };
     if (issue) {
       // 转交带着用户的新要求：任务停在「待审阅」「需要你」上也照样停下说明，不能悄悄丢掉。
       await this.#cannotRun(item, delivery, issue, { force: d.direction !== 'refresh' });
@@ -2384,7 +2461,7 @@ export class BotService {
       const held = await this.#takeHeld(item);
       if (held) delivery = mergeDeliveries(held, delivery);
     }
-    if (await this.#stopForMissingFiles(item, delivery)) return { result: 'dropped', reason: 'files-missing' };
+    if (!d.quiet && (await this.#stopForMissingFiles(item, delivery))) return { result: 'dropped', reason: 'files-missing' };
     await this.#refreshSpend(item.channelId);
     this.#expecting.add(item.threadId);
     let outcome;
@@ -2393,6 +2470,7 @@ export class BotService {
     } finally {
       this.#expecting.delete(item.threadId);
     }
+    if (d.quiet) return { result: outcome.result, reason: outcome.reason };
     if (outcome.result === 'dropped' && outcome.reason === 'unattended-needs-approvals') {
       await this.#hold(item, delivery);
       await this.#needsYouToRun(item);
@@ -2415,6 +2493,29 @@ export class BotService {
   }
 
   /** 线程此刻的访问模式（会话设的，否则偏好设置）；读不到时为 null。 */
+  /**
+   * 任务解决了（BOT-SF-10）：只为这件任务放宽的访问模式收回到 bot 的默认，之后直接在任务会话里说话、重开都从默认开始。
+   * 比默认更严的（用户只给这件收紧）不动；会话里逐次点的「本会话允许」随回合结束就没了，不用管。
+   */
+  async #releaseMode(item: WorkItem): Promise<void> {
+    const channel = this.#channels.get(item.channelId);
+    if (!channel) return;
+    const own = minMode(channel.defaultAccessMode, channel.maxAccessMode);
+    const base = own ?? minMode(this.#harness.defaultMode(), channel.maxAccessMode);
+    if (!base) return;
+    const override = item.overrides?.accessMode;
+    if (item.overrides && override && rank(override) > rank(base)) {
+      const next: WorkItem = { ...item, overrides: { ...item.overrides, accessMode: null } };
+      this.#items.set(item.id, next);
+      await this.#store.putItem(item.channelId, next, { sync: false });
+      this.#topicOf(item.channelId).publish({ type: 'work-item.upsert', item: next });
+    }
+    if (!item.threadId || !this.#harness.conversationOf(item.threadId)) return;
+    const mode = this.#threadMode(item.threadId);
+    if (!mode || rank(mode) <= rank(base)) return;
+    await this.#harness.updateConversation({ conversationId: item.threadId, accessMode: own ?? (base === this.#harness.defaultMode() ? null : base) }, { internal: BOT_INTERNAL });
+  }
+
   #threadMode(threadId: Id): AgentMode | null {
     try {
       return this.#harness.conversationMode(threadId);
@@ -2902,7 +3003,50 @@ export class BotService {
 
   // ---- 活动桥（§9.3） ----
 
+  /** 正在跑的线程回合：会话 → 退订它的会话主题。 */
+  readonly #todoWatch = new Map<Id, () => void>();
+
+  /**
+   * 线程的待办清单就是任务的步骤（BOT-TK-07）：回合进行中清单一变就同步过去，不用线程再抄一遍。只在回合里订阅。
+   */
+  #watchTodo(conversationId: Id): void {
+    this.#unwatchTodo(conversationId);
+    let last = '';
+    const topic = this.#harness.subscribe(
+      conversationTopic(conversationId),
+      undefined,
+      (event) => {
+        const change = event.event as ConversationEvent;
+        if (change.type !== 'item.upsert' || change.item.kind !== 'task' || !change.item.todo) return;
+        const mark = JSON.stringify(change.item.todo.items);
+        if (mark === last) return;
+        last = mark;
+        void this.#track(this.#syncSteps(conversationId, change.item.todo.items));
+      },
+      1,
+    );
+    this.#todoWatch.set(conversationId, () => topic.unsubscribe?.());
+  }
+
+  #unwatchTodo(conversationId: Id): void {
+    this.#todoWatch.get(conversationId)?.();
+    this.#todoWatch.delete(conversationId);
+  }
+
+  async #syncSteps(conversationId: Id, todo: readonly TodoItem[]): Promise<void> {
+    const item = this.itemOfThread(conversationId);
+    if (!item || item.status !== 'active' || this.#stopped) return;
+    const next = stepsFromTodo(todo, item.finishedSteps, nowIso());
+    if (JSON.stringify([next.steps, next.finishedSteps]) === JSON.stringify([item.steps, item.finishedSteps])) return;
+    await this.patchItemContent(item.id, (i) => ({ ...i, ...next }), true);
+  }
+
   #onRun(event: RunEvent): void {
+    // 订阅要在任何 await 之前：回合一开始写的清单也收得到。
+    if (this.itemOfThread(event.conversationId)) {
+      if (event.type === 'started') this.#watchTodo(event.conversationId);
+      else if (event.type === 'finished') this.#unwatchTodo(event.conversationId);
+    }
     const handled = this.#handleRun(event).catch((error: unknown) => this.#log.warn('Run handling failed', { error: String(error) }));
     void this.#track(event.type === 'finished' ? handled.then(() => Promise.all([this.#sendWaitingReactions(event.conversationId), this.#afterTurn(event.conversationId)])) : handled);
   }
@@ -2974,6 +3118,10 @@ export class BotService {
         return;
       }
       // 开始时已解决的任务：回合里没重开就不动（下面的 status 检查）；重开了又没报告的，照常兜底，不留在「工作中」。
+      if (info?.origin === 'refresh' && !info.reported && !info.resolvedInRefresh && event.status !== 'stopped') {
+        const text = event.status === 'completed' ? RcBot.runNothingNew().text : RcBot.runCheckFailed().text;
+        this.#recordRun(item.channelId, 'refresh', text, item.id);
+      }
       if (!info || info.reported || info.origin === 'refresh') return;
       const current = this.#items.get(item.id);
       if (!current || current.status !== 'active' || current.active?.state !== 'working') return;
@@ -3439,6 +3587,7 @@ export class BotService {
         this.#remind(item, RcBot.reminderStale({ title: item.title, days }).text, `stale:${item.active.since}`);
       }
     }
+    await this.#patrol();
   }
 
   /** 频道里写一行提醒（不起回合），同一任务同一原因只提一次。 */
@@ -3598,7 +3747,7 @@ export class BotService {
         brief: brief?.text ?? '',
         cited: brief?.cited ?? [],
         channelName: channel.name,
-        rules: this.#rulesCache.get(channel.id) ?? null,
+        memory: this.#memoryCache.get(channel.id) ?? '',
         notesPath: this.#files.notesPath(channel.id, conversation.id),
         fileOwnership: brief?.fileOwnership ?? null,
         outputLanguage: this.#outputLanguage(item, channel),
@@ -3959,6 +4108,7 @@ export class BotService {
           ...edits,
           name: edits?.name ?? proposal.name,
           templateId: proposal.templateId,
+          ...(proposal.starters?.length ? { starters: proposal.starters } : {}),
           ...(agents ? { agents } : {}),
         });
         resultId = channel.id;
@@ -4176,6 +4326,8 @@ export class BotService {
       { manual },
     );
     await this.#files.appendMakeRun(channelId, { id: runId, trigger, at: nowIso(), candidates: candidates.length, shown }).catch(() => {});
+    // 自动触发而且真给出了建议才写进会话；一条都没有的只留在运行记录文件里，免得每完成一件任务都多一行。
+    if (!manual && shown > 0) this.#recordRun(channelId, 'make', RcBot.runSuggestions({ count: shown }).text, null);
     return { runId, shown };
   }
 
@@ -4198,6 +4350,7 @@ export class BotService {
       },
       { start: template.owner === 'agent', attended: false, brief: template.prompt },
     );
+    this.#recordRun(channelId, 'schedule', RcBot.runScheduled({ title: item.title }).text, item.id);
     return { workItemId: item.id };
   }
 
@@ -4558,6 +4711,19 @@ function partsOf(conversation: Conversation): BotAgentParts {
 function lastTodo(items: readonly TimelineItem[]): string[] {
   const task = items.findLast((i): i is Extract<TimelineItem, { kind: 'task' }> => i.kind === 'task' && !!i.todo);
   return task?.todo ? task.todo.items.map((t) => `[${t.status}] ${t.text}`) : [];
+}
+
+/** 同一部视频、同一个文件的键：两条任务的资源里有一样的就是在动同一个东西。 */
+function sharedKey(ref: ResourceRef): string[] {
+  if (ref.kind === 'video' || ref.kind === 'video-range') return [`video:${ref.videoId}`];
+  return ref.kind === 'file' ? [`file:${ref.path}`] : [];
+}
+
+/** 巡检会看的任务：智能体的、开过线程、停在「卡住」或「在等」上，而且不是用户停下的、也没有专门的入口。 */
+function patrollable(item: WorkItem): boolean {
+  if (item.status !== 'active' || item.owner !== 'agent' || !item.threadId || !item.active || item.active.code) return false;
+  if (item.active.state !== 'blocked' && item.active.state !== 'waitingOnOthers') return false;
+  return item.active.reason !== RcBot.stoppedByYou().text;
 }
 
 function rank(mode: AgentMode): number {

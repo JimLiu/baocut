@@ -104,6 +104,13 @@ export class FakeWorkspace implements BotWorkspace {
   baselineFinds: { projectId: Id; videoId: Id; version: number }[] = [];
   baselines = async (item: WorkItem) => this.baselineFinds.filter((b) => !(item.baseVersions ?? []).some((x) => x.videoId === b.videoId));
   hungJob = async () => this.hung;
+  /** 巡检：来源在停下之后变过的任务；`changeAsks` 记下每次被问到的任务与起点。 */
+  changedItems = new Set<Id>();
+  changeAsks: { item: Id; since: string }[] = [];
+  changedSince = async (item: WorkItem, since: string) => {
+    this.changeAsks.push({ item: item.id, since });
+    return this.changedItems.has(item.id);
+  };
   /** 已经结束的 Job（`jobsFinished` 只认这里有的）。 */
   finishedJobs = new Set<Id>();
   jobsFinished = async (jobIds: readonly Id[]) => jobIds.every((id) => this.finishedJobs.has(id));

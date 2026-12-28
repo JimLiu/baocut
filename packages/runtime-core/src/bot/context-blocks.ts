@@ -99,7 +99,8 @@ export interface BriefInput {
   brief: string;
   cited: CitedMessage[];
   channelName: string;
-  rules: string | null;
+  /** bot 记忆全文（BOT-CH-05）：规则、品牌规范（「## Brand」）与背景都给到任务。 */
+  memory: string;
   notesPath: string;
   fileOwnership: string | null;
   outputLanguage: string | null;
@@ -120,7 +121,7 @@ export function threadBriefBlock(input: BriefInput): string {
       ...item.resources.map((r) => `resource: ${resourceLine(r)}`),
       `working notes: ${input.notesPath}`,
       ...(input.fileOwnership ? [`file ownership: ${input.fileOwnership}`] : []),
-      ...(input.rules ? ['channel rules:', ...lines(input.rules)] : []),
+      ...(input.memory.trim() ? ['bot memory (rules, brand and background from the user):', ...lines(input.memory.trim())] : []),
     ],
     '</baocut-thread-brief>',
   );

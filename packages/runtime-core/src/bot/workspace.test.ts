@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { JobRecord, UsageRecord, VideoVersionList, WorkItem } from '@baocut/protocol';
 import { budgetFraction, runtimeWorkspace } from './workspace.ts';
@@ -254,5 +255,32 @@ describe('task budget usage (the 80% warning)', () => {
     expect(ws.budgetUsed?.('conv_thread', 'task_1')).toBe(0.8);
     expect(ws.budgetUsed?.('conv_thread', 'task_2')).toBeNull();
     expect(ws.budgetUsed?.('conv_thread', null)).toBeNull();
+  });
+});
+
+describe('has a source of the task changed (BOT-EX-08)', () => {
+  const later = '2026-10-03T00:00:00.000Z';
+  const ws = (versions: () => Promise<VideoVersionList>, lastActivityAt = later) =>
+    runtimeWorkspace({ projects: () => [], videos: () => [{ entryId: 'e1', dir: '/p/v1', projectId: 'p1', videoId: 'v1', lastActivityAt }], job: () => undefined, versions });
+
+  it('counts a video version made by someone else after that time, not one the thread made itself', async () => {
+    expect(await ws(async () => list(8, 'r50', later)).changedSince!(item, since)).toBe(true);
+    expect(await ws(async () => list(8, 'r50', later, 'conv_thread')).changedSince!(item, since)).toBe(false);
+    expect(await ws(async () => list(8, 'r50', '2026-09-01T00:00:00.000Z')).changedSince!(item, since)).toBe(false);
+  });
+
+  it('does not read the versions of a video nobody touched', async () => {
+    let read = 0;
+    const quiet = ws(async () => (read++, list(8, 'r50', later)), since);
+    expect(await quiet.changedSince!(item, since)).toBe(false);
+    expect(read).toBe(0);
+  });
+
+  it('compares the time of a file, and ignores one that is gone', async () => {
+    const file = { ...item, resources: [{ kind: 'file', path: fileURLToPath(import.meta.url) }] } as unknown as WorkItem;
+    const none = ws(async () => list(1, 'r1', since));
+    expect(await none.changedSince!(file, '2001-01-01T00:00:00.000Z')).toBe(true);
+    expect(await none.changedSince!(file, '2999-01-01T00:00:00.000Z')).toBe(false);
+    expect(await none.changedSince!({ ...file, resources: [{ kind: 'file', path: '/nowhere/at/all' }] } as unknown as WorkItem, since)).toBe(false);
   });
 });
