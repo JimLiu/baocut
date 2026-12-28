@@ -255,7 +255,7 @@
           </window.BotMessage>) : null}
         </div>
       </div>
-      {agent ? <window.BotComposer placeholder={placeholder} onSend={t => window.BOT_ACTIONS.reply(item.id, t)}
+      {agent ? <window.BotComposer channelId={item.channelId} placeholder={placeholder} onSend={t => window.BOT_ACTIONS.reply(item.id, t)}
         model={compact => <window.BotTaskPick item={item} compact={compact} />}
         above={<window.BotChips chips={thread.length && thread[thread.length - 1].role === 'assistant' ? thread[thread.length - 1].chips : null}
           onPick={t => window.BOT_ACTIONS.reply(item.id, t)} />} /> : null}

@@ -171,8 +171,9 @@
   }
 
   /** 输入框：同普通会话的 PromptField，能拖放、粘贴与选文件；`above` 放提示条、回复目标与建议的回复，`model`（窄不窄 → 节点）放右边的模型选择。`draft` 不给就自己记着。 */
-  function BotComposer({placeholder, onSend, above, model, draft, inputRef}) {
+  function BotComposer({channelId, placeholder, onSend, above, model, draft, inputRef}) {
     const app = useApp();
+    const bot = window.useBot();
     const own = useBotDraft(null);
     const box = useRef(null);
     const narrow = window.useComposerNarrow(box);
@@ -192,11 +193,21 @@
       if (!window.BC_ATTACHMENTS.pastesText(e.clipboardData)) e.preventDefault();
       add(list);
     };
+    // @ 列这个 bot 做过的视频与文件，# 列它的任务（BOT-SG-06）。
+    const completions = filter => {
+      const A = window.RSP.AI;
+      const tasks = bot.items.filter(i => i.channelId === channelId);
+      const refs = window.BC_BOT.composerRefs(filter, tasks);
+      return refs.map(r => <A.InsertTextMenuItem key={r.id} id={r.id} text={r.insert} textValue={r.label}>
+        <window.RSP.Text slot="label">{r.label}</window.RSP.Text>
+        <window.RSP.Text slot="description">{r.sub}</window.RSP.Text>
+      </A.InsertTextMenuItem>);
+    };
     return <div className="bot-composer">
       {above}
       <div ref={box} className={cx('bc-ai-home', over && 'is-over')} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); add(Array.from(e.dataTransfer.files)); }}>
-        <PromptField inputRef={inputRef} onSubmit={send} canSubmit={can} hasAttachments={files.length > 0}
+        <PromptField renderCompletions={channelId ? completions : undefined} completionTrigger={/(?<=^|\s)[@#]/} inputRef={inputRef} onSubmit={send} canSubmit={can} hasAttachments={files.length > 0}
           attachments={files.length ? <ComposerAttachments items={files} onRemove={i => set({files: files.filter((_, n) => n !== i)})} /> : null}
           inputProps={{value: text, placeholder, 'aria-label': placeholder, onChange: e => set({text: e.target.value}), onPaste: paste}}
           toolbar={<><window.ComposerInsertMenu onFiles={add} onSkill={id => set(d => ({text: `${d.text}${d.text ? ' ' : ''}用「${(app.agentSkills.find(s => s.id === id) || {name: id}).name}」：`}))} />{model ? <><span className="spacer" />{model(narrow)}</> : null}</>} />
@@ -301,7 +312,7 @@
           <R.Button size="S" variant="secondary" onPress={() => window.openBotDialog({kind: 'enable', definitionId: def.id})}>先改再启用</R.Button>
           <R.Button size="S" variant="accent" onPress={() => window.enableBot(app, def)}>启用</R.Button>
         </>}>这个内置 bot 还没启用</BotNotice></div>
-        : <BotComposer inputRef={input} draft={draft} placeholder="说说你要做什么" onSend={send}
+        : <BotComposer channelId={channel.id} inputRef={input} draft={draft} placeholder="说说你要做什么" onSend={send}
           model={compact => (replyItem ? <window.BotTaskPick item={replyItem} compact={compact} />
             : <window.BotMainPick channel={channel} def={def} started={entries.length > 0} compact={compact} />)} above={<>
           {problem ? <BotNotice problem actions={<>

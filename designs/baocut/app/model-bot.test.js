@@ -236,3 +236,14 @@ test('上次退出时被打断的：只数停在这个原因上、还没接着�
   const items = [item('a', {state: 'blocked', code: 'interrupted'}), item('b', {state: 'blocked'}), item('c', {state: 'working'}), item('d', {state: 'blocked', code: 'interrupted'}, 'resolved')];
   assert.deepEqual(B.interrupted(items).map(i => i.id), ['a']);
 });
+
+test('输入框的 # 列任务、@ 列做出来的东西；带空白的加引号', () => {
+  const items = [
+    {id: 'a', title: '剪第一集', status: 'resolved', resolution: {kind: 'done'}, updatedAt: 9, outputs: [{kind: 'video', label: 'EP1 成片'}]},
+    {id: 'b', title: 'Cut episode 2', status: 'active', active: {state: 'working'}, updatedAt: 1, outputs: []},
+    {id: 'c', title: '并掉的', status: 'resolved', resolution: {kind: 'merged'}, updatedAt: 5, outputs: []},
+  ];
+  assert.deepEqual(B.composerRefs('#', items).map(r => r.insert), ['#"Cut episode 2"', '#剪第一集']);
+  assert.deepEqual(B.composerRefs('#剪', items).map(r => r.id), ['a']);
+  assert.deepEqual(B.composerRefs('@', items).map(r => r.insert), ['@"EP1 成片"']);
+});

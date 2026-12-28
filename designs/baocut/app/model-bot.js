@@ -325,6 +325,22 @@
     if (item.status === 'resolved') return ['reopen'];
     return [];
   }
+  const refText = (sign, text) => sign + (/[\s"']/.test(text) ? `"${text.replace(/"/g, '\\"')}"` : text);
+  /** 输入框里 @ 与 # 的候选（BOT-SG-06）：@ 是这个 bot 的任务做出来的视频与文件，# 是它的任务，没做完的在前。 */
+  function composerRefs(filter, items) {
+    const sign = String(filter || '')[0];
+    const q = String(filter || '').slice(1).toLowerCase();
+    const hit = label => !q || label.toLowerCase().includes(q);
+    if (sign === '#') {
+      const closed = i => Number(i.status === 'resolved');
+      return items.filter(i => hit(i.title) && !(i.resolution && i.resolution.kind === 'merged'))
+        .sort((a, b) => closed(a) - closed(b) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 20)
+        .map(i => ({id: i.id, label: i.title, sub: statusOf(i).label, insert: refText('#', i.title)}));
+    }
+    const seen = new Set();
+    return items.flatMap(i => (i.outputs || []).map((o, n) => ({id: `${i.id}/${n}`, label: o.label, sub: i.title, insert: refText('@', o.label)})))
+      .filter(r => r.label && hit(r.label) && !seen.has(r.label) && seen.add(r.label)).slice(0, 20);
+  }
   const QUICK_LABEL = {start: '开始', markDone: '标为完成', dismiss: '放弃', stop: '停止', refresh: '刷新', reopen: '重新打开'};
 
   /** 快捷操作落到任务上（演示：只改状态，不跑智能体）。 */
@@ -375,7 +391,7 @@
   }
 
   const root = typeof window !== 'undefined' ? window : globalThis;
-  root.BC_BOT = {STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, channelSummaries,
+  root.BC_BOT = {composerRefs, STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, channelSummaries,
     CHANNEL_ICONS, CHANNEL_ICON_LABEL, CHANNEL_COLORS, CHANNEL_COLOR_LABEL, DEFAULT_CHANNEL_ICON,
     defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
     OUTPUT_KIND, taskFromTemplate, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,

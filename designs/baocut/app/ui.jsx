@@ -19,7 +19,7 @@
      `recall`: called for keys typed in the text with {key, modified, text, caret}; a returned string replaces the text
      (product-design §3.2.3「找回发过的消息」). The field keeps arrow keys to itself, so they are caught before it. */
   function PromptField({inputRef, inputProps = {}, toolbar, attachments, onSubmit, onStop,
-    busy = false, canSubmit = true, hasAttachments = false, renderCompletions, selectSlot = 0, recall, ...rest}) {
+    busy = false, canSubmit = true, hasAttachments = false, renderCompletions, completionTrigger = /(?<=^|\s)@|^\//, selectSlot = 0, recall, ...rest}) {
     const A = S.AI;
     const P = window.BC_PROMPT_SLOTS;
     const textValue = text => {
@@ -82,7 +82,7 @@
               e.preventDefault(); submit();
             }
           }}
-            completionTrigger={renderCompletions ? /(?<=^|\s)@|^\// : undefined}
+            completionTrigger={renderCompletions ? completionTrigger : undefined}
             renderCompletions={renderCompletions} />
         </div>
         <A.PromptFieldToolbar><div className="bc-ai-toolbar">
