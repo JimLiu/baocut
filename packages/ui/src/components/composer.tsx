@@ -106,6 +106,8 @@ import {
   applySlash,
   mentionCandidates,
   slashMatches,
+  taskCandidates,
+  taskMentionText,
   videoMentionCandidates,
   type MentionCandidate,
   type MentionScope,
@@ -119,6 +121,8 @@ import { useDraftSkillIds, useDraftSkills } from '../state/draft-skills-store.ts
 import { imageEntry, uploadDraftImages, useDraftImageList, useDraftImages, type DraftImage } from '../state/draft-images-store.ts';
 import { useShell } from '../state/shell-store.ts';
 import { useSpace } from '../state/space-store.ts';
+import { useChannelWorkItems } from '../state/work-items-store.ts';
+import { workItemStatus } from './bot/work-item-status.ts';
 import { AccessPicker } from './access-picker.tsx';
 import { AgentPicker } from './agent-picker.tsx';
 import { ComposerToken, composerTokenList, composerTokenScroll } from './composer-token.tsx';
@@ -377,6 +381,7 @@ export function Composer(props: ComposerProps) {
   const driver = drivers?.find((d) => d.id === driverId) ?? null;
   const entries = useSpace((s) => s.entries);
   const videoMentions = useVideoMentions(mentionScope);
+  const botTasks = useChannelWorkItems(mentionScope.bot?.channelId ?? null);
   const images = useDraftImageList(draftKey);
   const files = useDraftFileList(draftKey);
   const [picking, setPicking] = useState(false);
@@ -671,6 +676,17 @@ export function Composer(props: ComposerProps) {
       if (tool) return null;
       const matches = slashMatches(active.query);
       return matches.length ? matches.map((command) => <SlashItem key={command.cmd} command={command} insert />) : null;
+    }
+    if (active.kind === 'task') {
+      const matches = taskCandidates(botTasks, active.query);
+      return matches.length
+        ? matches.map((task) => (
+            <InsertTextMenuItem key={task.id} id={task.id} text={taskMentionText(task.title)} textValue={task.title}>
+              <Text slot="label">{task.title}</Text>
+              <Text slot="description">{workItemStatus(task).label}</Text>
+            </InsertTextMenuItem>
+          ))
+        : null;
     }
     const candidates = mentionCandidates(entries, mentionScope, active.query);
     // 打开的视频里的章节与说话人排在前面一组（设计稿 model-agent.js `mentionItems`：先本视频，再别的）。

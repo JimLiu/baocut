@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SpaceEntry, SpaceEntryKind } from '@baocut/protocol';
+import type { SpaceEntry, SpaceEntryKind, WorkItem } from '@baocut/protocol';
 import {
   activeCompletion,
   appendMentionAnchor,
@@ -8,6 +8,8 @@ import {
   mentionCandidates,
   mentionText,
   slashMatches,
+  taskCandidates,
+  taskMentionText,
   videoMentionCandidates,
 } from './composer-completions.ts';
 
@@ -112,6 +114,37 @@ describe('@ 提及', () => {
     const entries = [entry('a', 'x.md', { source: { projectId: null, conversationId: 'c1' } }), entry('b', 'y.md')];
     expect(mentionCandidates(entries, { projectId: null, conversationId: 'c1' }, '').map((c) => c.id)).toEqual(['a']);
     expect(mentionCandidates(entries, { projectId: null, conversationId: null }, '')).toEqual([]);
+  });
+});
+
+describe('bot 会话里的引用（BOT-SG-06）', () => {
+  it('@ 列出 bot 的文件夹与它作品项目里的，任务会话也用主会话那个文件夹', () => {
+    const entries = [
+      entry('note', 'notes/plan.md', { source: { projectId: null, conversationId: 'main' } }),
+      entry('film', 'trip.bcut', { kind: 'video', source: { projectId: 'work', conversationId: null } }),
+      entry('other', 'x.md', { source: { projectId: 'p2', conversationId: null } }),
+      entry('mine', 'y.md', { source: { projectId: null, conversationId: 'thread' } }),
+    ];
+    const bot = { projectId: 'work', channelId: 'ch', folderConversationId: 'main' };
+    expect(mentionCandidates(entries, { projectId: null, conversationId: 'thread', bot }, '').map((c) => c.id)).toEqual(['film', 'note']);
+    expect(mentionCandidates(entries, { projectId: null, conversationId: 'main', bot: { ...bot, projectId: null } }, '').map((c) => c.id)).toEqual(['note']);
+  });
+
+  it('# 列出任务：没做完的在前，合并掉的不列；标题带空白才加引号', () => {
+    expect(activeCompletion('接着做 #剪')).toEqual({ kind: 'task', query: '剪', raw: '#剪' });
+    expect(activeCompletion('# 标题')).toBeNull();
+    expect(activeCompletion('a#b')).toBeNull();
+    const task = (id: string, title: string, over: object) => ({ id, title, status: 'active', resolution: null, updatedAt: '2026-12-01', ...over }) as unknown as WorkItem;
+    const items = [
+      task('done', '剪第一集', { status: 'resolved', resolution: { kind: 'done' }, updatedAt: '2026-12-09' }),
+      task('old', '剪第二集', {}),
+      task('new', '翻译字幕', { updatedAt: '2026-12-05' }),
+      task('gone', '剪第三集', { status: 'resolved', resolution: { kind: 'merged' } }),
+    ];
+    expect(taskCandidates(items, '').map((i) => i.id)).toEqual(['new', 'old', 'done']);
+    expect(taskCandidates(items, '剪').map((i) => i.id)).toEqual(['old', 'done']);
+    expect(taskMentionText('剪第二集')).toBe('#剪第二集');
+    expect(taskMentionText('Cut episode 2')).toBe('#"Cut episode 2"');
   });
 });
 

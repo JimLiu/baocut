@@ -5,7 +5,7 @@
  * packages/app/src/utils/file-mention-autocomplete.ts（`findActiveFileMention`、`formatQuotedFileMentionPath`），modified：
  * 查询改用原型的规则（@ 前面必须是开头或空白，查询里不能有空白与引号）；插入时保留 @ 前缀，只在路径带空白或引号时才加引号。
  */
-import { defineMessages, type Id, type SpaceEntry } from '@baocut/protocol';
+import { defineMessages, type Id, type SpaceEntry, type WorkItem } from '@baocut/protocol';
 import { SLASH_COMMANDS, type SlashCommand } from '../copy.ts';
 import type { ChapterSpan } from './chapters.ts';
 import { zhHans } from './composer-completions.zh-Hans.ts';
@@ -39,29 +39,31 @@ const en = {
 export type ComposerCompletionsMessages = typeof en;
 const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });
 
-/** 光标前正在输入的那个补全：`raw` 是要被替换掉的原文（含 @ 或 /），`query` 是用来筛选的部分。 */
+/** 光标前正在输入的那个补全：`raw` 是要被替换掉的原文（含 @、# 或 /），`query` 是用来筛选的部分。 */
 export interface ActiveCompletion {
-  kind: 'slash' | 'mention';
+  kind: 'slash' | 'mention' | 'task';
   query: string;
   raw: string;
 }
 
 /**
- * 交给 PromptTokenField 的 `completionTrigger`：开头或空白后面的 @ 或 /。它从光标往回找最后一个匹配，
+ * 交给 PromptTokenField 的 `completionTrigger`：开头或空白后面的 @、# 或 /。它从光标往回找最后一个匹配，
  * 那个位置到光标的文字就是 `filterValue`；真正算不算补全由 `activeCompletion` 决定。
  */
-export const COMPLETION_TRIGGER = /(?<=^|\s)[@/]/;
+export const COMPLETION_TRIGGER = /(?<=^|\s)[@#/]/;
 
 /**
  * 光标前的正文里有没有正在输入的补全。
  * 斜杠命令只认正文**开头**、后面还没敲空格的 /token：它是整句的动词，放中间就成了路径。
- * @ 可以出现在任何位置，但前面得是开头或空白（`a@b.com` 不是提及）。
+ * @ 可以出现在任何位置，但前面得是开头或空白（`a@b.com` 不是提及）。# 同理，只有 bot 的会话有候选（BOT-SG-06）。
  */
 export function activeCompletion(beforeCaret: string): ActiveCompletion | null {
   const slash = /^\/([^\s/]*)$/.exec(beforeCaret);
   if (slash) return { kind: 'slash', query: slash[1]!, raw: beforeCaret };
   const mention = /(?:^|\s)(@([^\s@"']*))$/.exec(beforeCaret);
   if (mention) return { kind: 'mention', query: mention[2]!, raw: mention[1]! };
+  const task = /(?:^|\s)(#([^\s#"']*))$/.exec(beforeCaret);
+  if (task) return { kind: 'task', query: task[2]!, raw: task[1]! };
   return null;
 }
 
@@ -82,7 +84,16 @@ export function appendMentionAnchor(text: string): string {
 
 /** 引用插进正文的样子：`@相对路径`；路径带空白或引号时整体加引号，里面的 `"` 转义。 */
 export function mentionText(path: string): string {
-  return /[\s"']/.test(path) ? `@"${path.replace(/"/g, '\\"')}"` : `@${path}`;
+  return `@${quoted(path)}`;
+}
+
+/** 引用一个任务插进正文的样子：`#标题`，引号规则同上。智能体按标题找到它（bot 的会话说明里写明）。 */
+export function taskMentionText(title: string): string {
+  return `#${quoted(title)}`;
+}
+
+function quoted(text: string): string {
+  return /[\s"']/.test(text) ? `"${text.replace(/"/g, '\\"')}"` : text;
 }
 
 export interface MentionCandidate {
@@ -96,10 +107,18 @@ export interface MentionCandidate {
 export interface MentionScope {
   projectId: Id | null;
   conversationId: Id | null;
+  /** bot 的会话：它的作品项目（还没有时 null），与共用的那个文件夹（主会话的工作目录，任务会话也在里面）。 */
+  bot?: { projectId: Id | null; channelId: Id; folderConversationId: Id };
+}
+
+function inScope(source: SpaceEntry['source'], scope: MentionScope): boolean {
+  if (scope.projectId) return source.projectId === scope.projectId;
+  if (!scope.bot) return source.conversationId === scope.conversationId;
+  return source.conversationId === scope.bot.folderConversationId || (!!scope.bot.projectId && source.projectId === scope.bot.projectId);
 }
 
 /**
- * @ 的候选：Space 目录快照里这个项目（或会话工作目录）下的视频与文件，回收站里的不算。
+ * @ 的候选：Space 目录快照里这个项目（或会话工作目录；bot 的会话是它的文件夹加作品项目）下的视频与文件，回收站里的不算。
  * 只引入只读参考，写入目标仍是会话绑定的目录。视频在前，其余按最近活动。眼前打开的视频的章节与说话人见 `videoMentionCandidates`。
  */
 export function mentionCandidates(entries: readonly SpaceEntry[], scope: MentionScope, query: string, limit = 20): MentionCandidate[] {
@@ -107,11 +126,22 @@ export function mentionCandidates(entries: readonly SpaceEntry[], scope: Mention
   const q = query.toLowerCase();
   return entries
     .filter((e) => e.user.trashedAt === null)
-    .filter((e) => (scope.projectId ? e.source.projectId === scope.projectId : e.source.conversationId === scope.conversationId))
+    .filter((e) => inScope(e.source, scope))
     .filter((e) => !q || e.name.toLowerCase().includes(q) || e.relPath.toLowerCase().includes(q))
     .sort((a, b) => Number(b.kind === 'video') - Number(a.kind === 'video') || b.lastActivityAt.localeCompare(a.lastActivityAt))
     .slice(0, limit)
     .map((e) => ({ id: e.id, label: e.name, description: `${KIND_LABEL[e.kind]} · ${e.relPath}`, insert: mentionText(e.relPath) }));
+}
+
+/** # 的候选（BOT-SG-06）：这个 bot 的任务，没做完的在前，各按最近更新；合并掉的不算（它已经是另一个任务）。 */
+export function taskCandidates(items: readonly WorkItem[], query: string, limit = 20): WorkItem[] {
+  const q = query.toLowerCase();
+  const closed = (item: WorkItem) => Number(item.status === 'resolved');
+  return items
+    .filter((item) => item.resolution?.kind !== 'merged')
+    .filter((item) => !q || item.title.toLowerCase().includes(q))
+    .sort((a, b) => closed(a) - closed(b) || b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, limit);
 }
 
 /** 眼前打开的视频里可以 @ 的东西：章节（按起点排）与说话人（转写里出现过的，名字去重）。 */
