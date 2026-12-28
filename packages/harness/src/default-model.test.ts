@@ -7,6 +7,7 @@ import {
   defaultSettingsSnapshot,
   driverAvailability,
   nowIso,
+  resolveBotAgent,
   type DriverId,
   type DriverModel,
   type DriverProbe,
@@ -259,6 +260,34 @@ describe('新会话的默认模型', () => {
     const conversation = await h.createConversation({ driverId: 'claude' });
     expect(conversation.model).toBe('sonnet');
     expect((await h.updateConversation({ conversationId: conversation.id, driverId: 'codex' })).model).toBe('gpt-6-terra');
+  });
+
+  it('bot 的「默认」解析出来的三项，与同一时刻新建普通会话取的一致', async () => {
+    const efforts = [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }] as DriverModel['efforts'];
+    const agree = async (h: Harness, note: string) => {
+      const resolved = resolveBotAgent({ kind: 'default' }, h.botAgentEnv());
+      const { driverId, model, effort } = await h.createConversation({});
+      expect(resolved.parts, note).toEqual({ driverId, model, effort });
+      return resolved;
+    };
+    const claudeDriver = claude();
+    const codexDriver = new ModelsDriver('codex', CODEX_MODELS.map((m) => ({ ...m, efforts })));
+    const h = await open([claudeDriver, codexDriver]);
+    await agree(h, 'nothing set');
+    settings['agent.defaultEffort'] = 'high';
+    expect((await agree(h, 'global effort')).parts?.effort).toBe('high');
+    settings['agent.defaultModel'] = 'gpt-5.6-sol';
+    await agree(h, 'global model');
+    settings['agent.defaultDriver'] = 'claude';
+    expect((await agree(h, 'chosen agent')).parts?.driverId).toBe('claude');
+    settings['agent.defaultDriver'] = 'codex';
+    await h.configureAgent({ driverId: 'codex', defaultModel: 'gpt-6-astra', defaultEffort: 'low' });
+    expect((await agree(h, "the agent's own default wins")).parts).toEqual({ driverId: 'codex', model: 'gpt-6-astra', effort: 'low' });
+    codexDriver.models = codexDriver.models.filter((m) => m.id !== 'gpt-6-astra');
+    await h.agents({ fresh: true, driverId: 'codex' });
+    expect((await agree(h, 'the default left the list')).substituted).toBe('gpt-6-astra');
+    await h.configureAgent({ driverId: 'codex', enabled: false });
+    expect((await agree(h, 'the chosen agent is turned off')).parts?.driverId).toBe('claude');
   });
 
   it('建会话时给的只读检索范围记在会话上，更新成 null 去掉；不给时没有', async () => {

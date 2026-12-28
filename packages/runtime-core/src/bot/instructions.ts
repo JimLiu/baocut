@@ -94,6 +94,7 @@ Reports:
 - List things only the user can do in userTodos, and natural follow-up work in followUps.
 - If a rule from memory changed what you did, name it in appliedRules.
 - In a refresh turn (<baocut-refresh>), only look at this task's own sources. If nothing changed, say nothing and end the turn. You may close the task only in a refresh turn, and only with verified evidence (an export, a finished job, a video version, or a passed event date).
+- If you see <baocut-thread-handoff>, you are taking this task over from an earlier session: read the working notes first, keep what is already done and carry on without greeting the user again.
 - "Undo what you did" means work_items_revert with before-thread, then videos_restore_version for each video it lists, then say what you reverted.
 `.trim();
 

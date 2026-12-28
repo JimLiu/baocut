@@ -184,6 +184,18 @@ describe('WorkItemStore', () => {
     expect(again.transitions).toEqual([transition('w1', 1)]);
   });
 
+  it('旧的任务覆盖没有强度：逐行与快照读回时都补成 null', async () => {
+    const { effort: _effort, ...old } = { accessMode: null, driverId: 'codex' as const, model: 'm', effort: null, budget: null, outputLanguage: null };
+    const legacy = item('w1', { overrides: old as unknown as WorkItem['overrides'] });
+    const store = new WorkItemStore(dir);
+    await store.putItem(CH, legacy, { sync: true });
+    expect((await new WorkItemStore(dir).load(CH)).items[0]?.overrides).toEqual({ ...old, effort: null });
+    const file = path.join(dir, `${CH}.jsonl`);
+    const header = (await fs.readFile(file, 'utf8')).split('\n')[0];
+    await fs.writeFile(file, `${header}\n${JSON.stringify({ op: 'snapshot', items: [legacy], reports: [], transitions: [] })}\n`);
+    expect((await new WorkItemStore(dir).load(CH)).items[0]?.overrides).toEqual({ ...old, effort: null });
+  });
+
   it('更新版本写下的日志：不读、不改写，并标为没读全', async () => {
     const file = path.join(dir, `${CH}.jsonl`);
     const text = [JSON.stringify({ op: 'header', formatVersion: 99 }), JSON.stringify({ op: 'item', item: item('w1') })].join('\n') + '\n';

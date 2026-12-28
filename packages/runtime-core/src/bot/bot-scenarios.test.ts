@@ -610,7 +610,7 @@ describe('BOT-S01..S16', () => {
     expect(next).not.toContain('<baocut-channel-handoff>');
   });
 
-  it('a model change while the coordinator is running is refused and leaves the coordinator able to finish', async () => {
+  it('a model change while the coordinator is running waits for the answer, then the next message hands off', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     kit.coordinator = async (ctx) => {
@@ -620,11 +620,10 @@ describe('BOT-S01..S16', () => {
     const coordinator = kit.main.conversationId;
     await kit.send(coordinator, 'Plan the week');
     await kit.until(() => kit.harness.conversationOf(coordinator)?.activity === 'running');
-    await expect(kit.bot.updateChannel(kit.main.id, { model: 'other-model' })).rejects.toMatchObject({ code: 'busy' });
-    expect(kit.bot.channel(kit.main.id).model).not.toBe('other-model');
-    release();
-    await kit.until(() => kit.harness.conversationOf(coordinator)?.activity === 'idle');
     await kit.bot.updateChannel(kit.main.id, { model: 'other-model' });
+    expect(kit.harness.conversationOf(coordinator)!.model).not.toBe('other-model');
+    release();
+    await kit.settle();
     expect(kit.bot.channel(kit.main.id).model).toBe('other-model');
     kit.coordinator = () => {};
     const text = await kit.coordinatorTurn('And now?', (ctx) => ctx.turn.text);

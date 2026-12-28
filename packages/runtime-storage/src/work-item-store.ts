@@ -367,6 +367,12 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const hasId = (v: unknown): v is { id: string } => isObject(v) && typeof v.id === 'string';
 const isTransition = (v: unknown): v is WorkItemTransition => isObject(v) && typeof v.workItemId === 'string';
 
+/** 后来才有的字段：旧文件里的覆盖没有强度，补成没有单独指定。 */
+function upgradeItem(item: WorkItem): WorkItem {
+  if (item.overrides && item.overrides.effort === undefined) item.overrides.effort = null;
+  return item;
+}
+
 /** 把一行重放到镜像上；认不出的行（未知的 op、缺字段）跳过。 */
 function applyLine(state: ChannelState, raw: unknown): void {
   if (!isObject(raw)) return;
@@ -374,7 +380,7 @@ function applyLine(state: ChannelState, raw: unknown): void {
     case 'snapshot': {
       state.items = new Map();
       state.reports = new Map();
-      for (const item of Array.isArray(raw.items) ? raw.items : []) if (hasId(item)) state.items.set(item.id, item as WorkItem);
+      for (const item of Array.isArray(raw.items) ? raw.items : []) if (hasId(item)) state.items.set(item.id, upgradeItem(item as WorkItem));
       for (const report of Array.isArray(raw.reports) ? raw.reports : []) if (hasId(report)) state.reports.set(report.id, report as ThreadReport);
       state.transitions = (Array.isArray(raw.transitions) ? raw.transitions : []).filter(isTransition);
       recount(state);
@@ -382,7 +388,7 @@ function applyLine(state: ChannelState, raw: unknown): void {
     }
     case 'item':
       if (!hasId(raw.item)) return;
-      state.items.set(raw.item.id, raw.item as WorkItem);
+      state.items.set(raw.item.id, upgradeItem(raw.item as WorkItem));
       state.itemBytes.set(raw.item.id, sizeOf(raw.item));
       return;
     case 'report':

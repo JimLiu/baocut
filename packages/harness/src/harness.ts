@@ -29,6 +29,7 @@ import {
   type AgentsEvent,
   type AgentsSnapshot,
   type AgentsView,
+  type BotAgentEnv,
   type ApprovalAction,
   type ApprovalDetails,
   type ApprovalGrantChoice,
@@ -458,6 +459,8 @@ export class Harness {
    */
   readonly #gatedJobs = new Map<Id, Map<Id, JobFinished>>();
   #jobWakeGate: ((conversationId: Id) => boolean) | null = null;
+  /** 回合结束时交出等着的投递之前要过的闸门（`setDeliveryGate`）。 */
+  #deliveryGate: ((conversationId: Id) => boolean) | null = null;
   /** 进行中的「无项目会话绑定项目」：同一个会话同时只跑一趟。 */
   readonly #binding = new Map<Id, Promise<Project>>();
   /** 正在导入的原生会话（`driverId:nativeId`）：同时来的同一条只导入一次。 */
@@ -1537,7 +1540,9 @@ export class Harness {
   }, options: BotInternal = {}): Promise<Conversation> {
     const state = this.#require(params.conversationId);
     const conv = state.conversation;
-    if (options.internal !== BOT_INTERNAL && (params.archived !== undefined || params.driverId !== undefined || params.accessMode !== undefined)) {
+    // Bot 会话用哪个智能体由 bot 与任务的设置定（bots-design §4），直接改会话的会在下一回合被改回去。
+    const agentGiven = params.driverId !== undefined || params.model !== undefined || params.effort !== undefined;
+    if (options.internal !== BOT_INTERNAL && (params.archived !== undefined || agentGiven || params.accessMode !== undefined)) {
       this.assertNotBotRole(conv.id);
     }
     const patch: Partial<Conversation> = {};
@@ -1551,8 +1556,8 @@ export class Harness {
     if (params.spaceReadScope === null && state.conversation.spaceReadScope) patch.spaceReadScope = undefined;
     if (params.driverId !== undefined && params.driverId !== conv.driverId) {
       // 原生会话不能跨 Agent 续：有过任务的会话不能换。
-      // Bot 的频道会话例外（§6.3）：空闲时由 Bot 换 Driver，丢掉原生会话，接下来由接力从新的原生会话开始。
-      const botSwitch = options.internal === BOT_INTERNAL && conv.role === 'channel';
+      // Bot 的频道对话与任务会话例外（§6.3）：空闲时由 Bot 换 Driver，丢掉原生会话，接下来由接力从新的原生会话开始。
+      const botSwitch = options.internal === BOT_INTERNAL && isBotRole(conv);
       if (botSwitch) {
         if (conv.activeTaskId || this.#runs.has(conv.id)) throw new RpcError('busy', HA.sessionBusy());
       } else if (state.tasks().length > 0 || conv.activeTaskId) {
@@ -2413,6 +2418,28 @@ export class Harness {
    */
   setJobWakeGate(gate: ((conversationId: Id) => boolean) | null): void {
     this.#jobWakeGate = gate;
+  }
+
+  /**
+   * 回合结束后把等着的投递交出去之前要过的闸门：返回 false 时先留着，等 `releaseDeliveries` 再交。
+   * 给「会话要先换 Agent 才能接着跑」用：不挡的话，等着的投递会同步地在旧 Agent 上起新回合，永远换不了。
+   */
+  setDeliveryGate(gate: ((conversationId: Id) => boolean) | null): void {
+    this.#deliveryGate = gate;
+  }
+
+  /** 交出一个空闲会话等着的投递；还在回合里时不动，回合结束时照常交。 */
+  releaseDeliveries(conversationId: Id): void {
+    const state = this.#states.get(conversationId);
+    const held = this.#heldDeliveries.get(conversationId);
+    if (!state || !held?.length || this.#closing || this.#runs.has(conversationId)) return;
+    this.#heldDeliveries.delete(conversationId);
+    this.#deliverHeld(state, held);
+  }
+
+  /** 有没有等着交的投递（在等回合结束，或被 `setDeliveryGate` 的闸门留下）。 */
+  hasHeldDeliveries(conversationId: Id): boolean {
+    return !!this.#heldDeliveries.get(conversationId)?.length;
   }
 
   /** 被闸门挡下的会话（按挡下的先后）。 */
@@ -3514,6 +3541,17 @@ export class Harness {
     };
   }
 
+  /** Bot 解析「跟随默认」与自定义智能体要用的数据（`resolveBotAgent`）：与新建普通会话读的是同一份探测结果、偏好和设置。 */
+  botAgentEnv(): BotAgentEnv {
+    const { values } = this.#settings.snapshot(['agent.defaultDriver', 'agent.defaultModel', 'agent.defaultEffort']);
+    return {
+      ...this.agentsSnapshot(),
+      defaultDriver: values['agent.defaultDriver'] as DriverId | null,
+      defaultModel: values['agent.defaultModel'],
+      defaultEffort: values['agent.defaultEffort'],
+    };
+  }
+
   /**
    * `AgentsView` 变了：在 `agents` 主题上推送整份新视图。探测完成、Agent 偏好的每一次修改都经这里；
    * 偏好设置里的默认 Agent（`agent.defaultDriver`）由 Runtime 在设置变化时调用。
@@ -3706,6 +3744,12 @@ export class Harness {
       p.rules = p.rules.filter((r) => r !== rule);
     });
     return this.agents();
+  }
+
+  /** 存下一个自定义智能体（Bot 的两份设置、任务的覆盖）之前：Agent 要注册过，模型与强度要在它的模型表里；没登录、没装好的可以先存。 */
+  async checkAgentChoice(parts: { driverId: DriverId; model: string | null; effort: string | null }): Promise<void> {
+    this.#drivers.get(parts.driverId);
+    await this.#checkModel(parts.driverId, { model: parts.model, effort: parts.effort, givenModel: true, givenEffort: true });
   }
 
   /**
@@ -4297,7 +4341,7 @@ export class Harness {
     }
     // 等回合结束的 Bot 投递（报告、转交）现在合成一次交（Bot 技术方案 §8.3「合并」）。先于 Job：两者都有时 Job 落到这个新回合里插话或等它。
     const heldDeliveries = this.#heldDeliveries.get(state.id);
-    if (heldDeliveries?.length && !this.#closing) {
+    if (heldDeliveries?.length && !this.#closing && this.#deliveryGate?.(state.id) !== false) {
       this.#heldDeliveries.delete(state.id);
       this.#deliverHeld(state, heldDeliveries);
     }

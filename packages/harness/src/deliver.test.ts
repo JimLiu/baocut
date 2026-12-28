@@ -17,10 +17,11 @@ let driver: ScriptedDriver;
 let harness: Harness;
 let runs: RunEvent[];
 
-async function open(options: { steer?: boolean; approvals?: boolean } = {}): Promise<void> {
+async function open({ other, ...options }: { steer?: boolean; approvals?: boolean; other?: boolean } = {}): Promise<void> {
   driver = new ScriptedDriver(options);
   const drivers = new DriverRegistry();
   drivers.register(driver);
+  if (other) drivers.register(new ScriptedDriver({ id: 'other', name: 'Other' }));
   harness = await Harness.open({
     home,
     conversations: new ConversationStore(home.conversationsDir),
@@ -162,6 +163,38 @@ describe('Harness.deliver', () => {
     expect(driver.sessionOf(id)!.turns).toHaveLength(1);
   });
 
+  it('keeps held deliveries behind the gate after the turn until they are released', async () => {
+    await harness.shutdown();
+    await open({ steer: false });
+    const id = await channel();
+    let open_ = false;
+    const asked: Id[] = [];
+    harness.setDeliveryGate((conversationId) => {
+      asked.push(conversationId);
+      return open_;
+    });
+    driver.script = (turn) => turn.hold();
+    await harness.send({ conversationId: id, text: 'hello', commandId: newId('cmd') });
+    await until(() => driver.sessionOf(id)?.turnId);
+    let delivered = 0;
+    expect((await harness.deliver(delivery(id, { agentText: 'A', onDelivered: () => delivered++ }))).result).toBe('held');
+    // 回合还没结束时放行不起作用。
+    harness.releaseDeliveries(id);
+    expect(delivered).toBe(0);
+    driver.script = () => {};
+    driver.lastTurn!.complete();
+    await until(() => !harness.runInfo(id));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(asked).toEqual([id]);
+    expect([tasks(id).length, delivered]).toEqual([1, 0]);
+    open_ = true;
+    harness.releaseDeliveries(id);
+    await until(() => tasks(id).length === 2 && tasks(id)[1]!.status === 'completed');
+    expect(delivered).toBe(1);
+    harness.releaseDeliveries(id);
+    expect(tasks(id)).toHaveLength(2);
+  });
+
   it('a held delivery works out its access mode when the turn actually starts', async () => {
     await harness.shutdown();
     await open({ steer: false });
@@ -295,6 +328,31 @@ describe('role lock', () => {
     // Bot 自己的调用绕过。
     await harness.deleteConversation(id, { internal: BOT_INTERNAL });
     expect(harness.conversationOf(id)).toBeUndefined();
+  });
+
+  it('the bot can move an idle task conversation to another agent, nobody else can', async () => {
+    await harness.shutdown();
+    await open({ other: true });
+    const { id } = await harness.createConversation({ title: 'Task' }, undefined, {
+      role: 'thread',
+      channelId: 'chan_main',
+      workItemId: 'wi_1',
+      cwd: path.join(dir, 'channel-files'),
+    });
+    driver.script = (turn) => turn.hold();
+    await harness.send({ conversationId: id, text: 'hi', commandId: newId('cmd') });
+    await until(() => driver.sessionOf(id)?.turnId);
+    const change = (options?: { internal: typeof BOT_INTERNAL }) =>
+      harness.updateConversation({ conversationId: id, driverId: 'other' }, options).then(
+        (c) => c.driverId as string,
+        (e: unknown) => ((e as RpcError).details as { code?: string } | undefined)?.code ?? (e as RpcError).code,
+      );
+    expect(await change()).toBe('BOT_ROLE_LOCKED');
+    expect(await change({ internal: BOT_INTERNAL })).toBe('busy');
+    driver.lastTurn!.complete();
+    await until(() => tasks(id)[0]?.status === 'completed');
+    expect(await change()).toBe('BOT_ROLE_LOCKED');
+    expect(await change({ internal: BOT_INTERNAL })).toBe('other');
   });
 
   it('job wake-ups in bot conversations are unattended', async () => {

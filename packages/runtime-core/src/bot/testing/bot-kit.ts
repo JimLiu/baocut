@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { newId, type AgentMode, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate } from '@baocut/protocol';
+import { defaultSettingsSnapshot, newId, type AgentMode, type DriverModel, type SettingKey, type SettingValues, type BotNotificationEvent, type Money, type TaskBudgetLimits, type TaskBudgetPolicy, type Channel, type ChannelsEvent, type Evidence, type Id, type ResourceRef, type RevertPlan, type TimelineItem, type WorkItem, type WorkItemTemplate } from '@baocut/protocol';
 import { DriverRegistry, Harness, silentLogger, type RunEvent, type TaskBudgetPort } from '@baocut/harness';
 import { ScriptedDriver, testToolAccess, type ScriptedTurn } from '@baocut/harness/testing';
 import { ChannelFiles, ChannelStore, ConversationStore, ProjectStore, WorkItemStore, resolveRuntimeHome } from '@baocut/runtime-storage';
@@ -158,6 +158,18 @@ export function escalate(ctx: TurnContext, command: string): Id {
   return approvalId;
 }
 
+export interface BotKitOptions {
+  approvals?: boolean;
+  steer?: boolean;
+  seedTimeoutMs?: number;
+  /** 第二个 Agent（id `other`）。 */
+  otherDriver?: boolean;
+  followPreferences?: boolean;
+  /** 两个 Agent 的模型表；缺省是空的。 */
+  models?: DriverModel[];
+  otherModels?: DriverModel[];
+}
+
 export class BotKit {
   dir!: string;
   harness!: Harness;
@@ -174,6 +186,8 @@ export class BotKit {
   events: ChannelsEvent[] = [];
   runs: RunEvent[] = [];
   main!: Channel;
+  /** 偏好设置里改过的值（`agent.defaultDriver` 等）；测试里随时可以改。 */
+  settings: Partial<SettingValues> = {};
   /** 功能开关 `features.bot` 的取值。 */
   botEnabled = true;
   /** 协调者与线程的默认脚本；`scripts` 按会话覆盖。 */
@@ -182,23 +196,24 @@ export class BotKit {
   readonly scripts = new Map<Id, BotScript>();
   #home!: ReturnType<typeof resolveRuntimeHome>;
 
-  static async open(options: { approvals?: boolean; steer?: boolean; facts?: string[]; seedTimeoutMs?: number; otherDriver?: boolean; followPreferences?: boolean } = {}): Promise<BotKit> {
+  static async open(options: BotKitOptions & { facts?: string[]; settings?: Partial<SettingValues> } = {}): Promise<BotKit> {
     const kit = new BotKit();
     kit.dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-bot-')));
     kit.#home = resolveRuntimeHome({ BAOCUT_HOME: path.join(kit.dir, 'home') });
     kit.workspace.factLines = options.facts ?? [];
+    kit.settings = { ...options.settings };
     await kit.#boot(options);
     return kit;
   }
 
-  async #boot(options: { approvals?: boolean; steer?: boolean; seedTimeoutMs?: number; otherDriver?: boolean; followPreferences?: boolean }): Promise<void> {
+  async #boot(options: BotKitOptions): Promise<void> {
     const home = this.#home;
-    this.driver = new ScriptedDriver({ ...(options.approvals !== undefined ? { approvals: options.approvals } : {}), ...(options.steer !== undefined ? { steer: options.steer } : {}) });
+    this.driver = new ScriptedDriver({ ...(options.approvals !== undefined ? { approvals: options.approvals } : {}), ...(options.steer !== undefined ? { steer: options.steer } : {}), models: options.models ?? [] });
     const drivers = new DriverRegistry();
     drivers.register(this.driver);
     // 第二个 Agent（id `other`）：测换 Driver 用，脚本和第一个一样。
     if (options.otherDriver) {
-      this.otherDriver = new ScriptedDriver({ id: 'other', name: 'Other' });
+      this.otherDriver = new ScriptedDriver({ id: 'other', name: 'Other', models: options.otherModels ?? [] });
       drivers.register(this.otherDriver);
     }
     this.harness = await Harness.open({
@@ -209,7 +224,16 @@ export class BotKit {
       log: silentLogger,
       tools: testToolAccess(),
       budgets: this.budgets,
+      settings: {
+        snapshot: <K extends SettingKey>(keys: readonly K[]) => {
+          const frozen = defaultSettingsSnapshot(keys);
+          for (const key of keys) if (key in this.settings) (frozen.values as Record<string, unknown>)[key] = this.settings[key];
+          return frozen;
+        },
+      },
     });
+    // 真的 Runtime 启动时就探测一遍；这里等它落进缓存，免得头几个回合看到的是空的模型表。
+    await this.harness.agents();
     this.harness.onRun((event) => this.runs.push(event));
     this.bot = new BotService({
       harness: this.harness,
@@ -220,7 +244,7 @@ export class BotKit {
       workspace: this.workspace,
       make: this.make,
       schedules: this.schedules,
-      defaults: () => ({ driverId: null, accessMode: options.followPreferences ? null : 'fullAccess' }),
+      defaults: () => ({ accessMode: options.followPreferences ? null : 'fullAccess' }),
       enabled: () => this.botEnabled,
       clock: this.clock,
       seedTimeoutMs: options.seedTimeoutMs ?? 60_000,
@@ -247,7 +271,7 @@ export class BotKit {
   }
 
   /** 模拟进程重启：Harness 与 BotService 关掉再从同一个目录打开。`whileDown` 在两者之间跑（模拟停机期间的文件变化）。 */
-  async restart(options: { approvals?: boolean; whileDown?: () => Promise<void> } = {}): Promise<void> {
+  async restart(options: BotKitOptions & { whileDown?: () => Promise<void> } = {}): Promise<void> {
     await this.bot.stop();
     await this.harness.shutdown();
     await options.whileDown?.();
@@ -310,9 +334,9 @@ export class BotKit {
     return this.harness.getConversation(conversationId).items;
   }
 
-  /** 交给智能体的每个回合的文字（按会话）。 */
-  turns(conversationId: Id): string[] {
-    return this.driver.sessions.filter((s) => s.conversationId === conversationId).flatMap((s) => s.turns);
+  /** 交给智能体的每个回合的文字（按会话）；`driver` 缺省是第一个 Agent。 */
+  turns(conversationId: Id, driver: ScriptedDriver = this.driver): string[] {
+    return driver.sessions.filter((s) => s.conversationId === conversationId).flatMap((s) => s.turns);
   }
 
   item(id: Id): WorkItem {

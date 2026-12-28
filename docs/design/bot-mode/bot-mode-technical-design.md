@@ -164,7 +164,7 @@ interface Conversation {
   | --- | --- | --- | --- |
   | `conversations.fork` | 拒绝 | 拒绝 | 频道对话只有一条（BOT-CV-01）；线程与任务一一对应 |
   | `conversations.delete` | 拒绝 | 拒绝 | 只能随频道或任务删 |
-  | `conversations.update` 改 `archived`、`projectId`、`driverId`、`accessMode` | 拒绝 | 拒绝 | 分别走频道设置、任务设置（§16.1） |
+  | `conversations.update` 改 `archived`、`projectId`、`driverId`、`model`、`effort`、`accessMode` | 拒绝 | 拒绝 | 分别走频道设置、任务设置（§16.1）；模型只在一处换，见 [Bots 设计 §4](../bots/bots-design.md#4-智能体与模型) |
   | `schedules.create` / `schedules.update`，`target:'conversation'` 指向它们 | 拒绝 | 拒绝 | 定时只能走 `work-item` 目标，否则会绕开 WorkItem 与状态机 |
   | `conversations.forkVideos`、导入到会话 | 拒绝 | 拒绝 | 同上 |
   | `conversations.send` / `steer` / `markRead` / `markUnread` | 允许 | 允许 | 正常对话 |
@@ -447,6 +447,8 @@ interface WorkItemTransition {
   2. `handoffGeneration += 1`，在会话里写一条 `notice`（`level: 'info'`，界面显示为分隔线；同 Driver 时文字为空、不显示，换 Driver 时显示「已换用 X 继续」）。
   3. 下一回合的输入前置一段 `<baocut-channel-handoff>`：频道记忆全文、未解决任务的紧凑列表、最近的对话原文（复用 `forkHistory(items, end, …)`，上限 40 000 字，从最旧的回合开始裁）、上一代最后一次 `todo`。只带一次，同 `forkHistoryBlock` 的规则：第一次没跑起来下一条再带。
 - 接力对用户不可见：协调者在下一回合不重新打招呼（指令里写明）。
+- 协调者正在答时换 Agent 或模型：设置先存下，这一回合照常答完，之后再换。
+- **任务会话**换 Agent 走同样的做法，前置的一段是 `<baocut-thread-handoff task="…">`：任务简报、最近的对话原文、最后一次 `todo`。正在跑的回合不打断；换的途中到达的投递先留着，换好后只交一次。
 
 ### 6.4 协调者被叫醒的来源
 

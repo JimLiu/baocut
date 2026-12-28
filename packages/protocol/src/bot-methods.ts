@@ -1,6 +1,8 @@
 import type { AgentMode } from './access.ts';
 import type {
   AwaySummary,
+  BotAgentChoice,
+  BotAgents,
   BotSettings,
   BotStatus,
   Channel,
@@ -34,6 +36,9 @@ export interface ChannelPatch {
   color?: ChannelColor | null;
   /** 移进分组（分组不存在时 `not-found`），null = 移出分组。 */
   groupId?: Id | null;
+  /** 协调者与任务各用哪个智能体；可以只给一份。协调者从用户的下一句起用，任务那份只影响之后开的任务。 */
+  agents?: { coordinator?: BotAgentChoice; threads?: BotAgentChoice };
+  /** 旧写法：等于两份都设成这一个自定义值（没给的沿用协调者现在的）；不能和 `agents` 一起给。 */
   driverId?: DriverId;
   model?: string | null;
   effort?: string | null;
@@ -75,6 +80,9 @@ export interface BotRpcMethods {
       name: string;
       purpose?: string;
       templateId?: string | null;
+      /** 没给的都是 `{ kind: 'default' }`。 */
+      agents?: BotAgents;
+      /** 旧写法：等于两份都设成这一个自定义值；不能和 `agents` 一起给。 */
       driverId?: DriverId;
       model?: string | null;
       effort?: string | null;

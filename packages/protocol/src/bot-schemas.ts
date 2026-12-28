@@ -71,11 +71,28 @@ const userEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('unblocked'), cause: z.string().min(1).max(40) }).strict(),
 ]);
 
+const model = z.string().min(1).max(200).nullable();
+const effort = z.string().min(1).max(100).nullable();
+
+/** 一份智能体设置：跟随默认，或三项一起指定。 */
+const agentChoice = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('default') }).strict(),
+  z.object({ kind: z.literal('custom'), driverId, model, effort }).strict(),
+]);
+const botAgents = z.object({ coordinator: agentChoice, threads: agentChoice }).strict();
+
+/** 旧的三项等于两份都设成这一个自定义值；和 `agents` 一起给时说不清要哪个，拒绝。 */
+const notBothAgentForms = (v: { agents?: unknown; driverId?: unknown; model?: unknown; effort?: unknown }): boolean =>
+  v.agents === undefined || (v.driverId === undefined && v.model === undefined && v.effort === undefined);
+const BOTH_AGENT_FORMS = 'agents cannot be combined with driverId, model or effort';
+
 const overrides = z
   .object({
     accessMode: agentMode.nullable(),
     driverId: driverId.nullable(),
     model: z.string().max(200).nullable(),
+    // 旧客户端不带这一项。
+    effort: effort.default(null),
     budget: money.nullable(),
     outputLanguage: lang.nullable(),
   })
@@ -88,6 +105,7 @@ const channelPatch = z
     icon: channelIcon.nullable().optional(),
     color: channelColor.nullable().optional(),
     groupId: id.nullable().optional(),
+    agents: botAgents.partial().strict().optional(),
     driverId: driverId.optional(),
     model: z.string().max(200).nullable().optional(),
     effort: z.string().max(100).nullable().optional(),
@@ -103,7 +121,8 @@ const channelPatch = z
     monthlyBudget: money.nullable().optional(),
     unwantedKinds: z.array(z.string().min(1).max(60)).max(50).optional(),
   })
-  .strict();
+  .strict()
+  .refine(notBothAgentForms, BOTH_AGENT_FORMS);
 
 const settingsPatch = z
   .object({
@@ -128,6 +147,7 @@ export const BOT_PARAM_SCHEMAS = {
       name: z.string().trim().min(1).max(BOT_LIMITS.channelName),
       purpose: z.string().max(BOT_LIMITS.channelPurpose).optional(),
       templateId: z.string().max(200).nullable().optional(),
+      agents: botAgents.optional(),
       driverId: driverId.optional(),
       model: z.string().max(200).nullable().optional(),
       effort: z.string().max(100).nullable().optional(),
@@ -138,7 +158,8 @@ export const BOT_PARAM_SCHEMAS = {
       groupId: id.nullable().optional(),
       commandId: id.optional(),
     })
-    .strict(),
+    .strict()
+    .refine(notBothAgentForms, BOTH_AGENT_FORMS),
   'channels.update': z.object({ id, patch: channelPatch }).strict(),
   'channelGroups.create': z.object({ name: groupName, channelIds: z.array(id).max(500).optional() }).strict(),
   'channelGroups.update': z.object({ id, patch: z.object({ name: groupName.optional() }).strict() }).strict(),

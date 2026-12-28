@@ -27,9 +27,12 @@ function channel(id: string, patch: Partial<Channel> = {}): Channel {
     color: null,
     groupId: null,
     conversationId: `conv_${id}`,
+    agents: { coordinator: { kind: 'default' }, threads: { kind: 'custom', driverId: 'codex', model: 'm', effort: 'high' } },
     driverId: 'claude',
     model: null,
     effort: null,
+    projectId: 'dir_1',
+    definition: { id: 'video-edit', version: '1', customized: ['name'] },
     defaultAccessMode: null,
     maxAccessMode: 'auto',
     templateId: null,
@@ -267,5 +270,29 @@ describe('ChannelStore', () => {
     await third.load();
     expect(third.tombstones()).toEqual([]);
     expect(third.degraded).toBe(false);
+  });
+
+  it('旧文件只有一份智能体设置：读成两份一样的自定义设置，用的模型不变；认不出的那一份也按它补（BOTS-17）', async () => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const legacy = { id: 'chan_old', conversationId: 'conv_old', driverId: 'claude', model: 'opus', effort: 'high', name: 'Old' };
+    const own = { kind: 'custom', driverId: 'claude', model: 'opus', effort: 'high' };
+    await fs.writeFile(
+      file,
+      JSON.stringify({
+        schemaVersion: 1,
+        channels: [
+          legacy,
+          { ...legacy, id: 'chan_bare', model: undefined, effort: undefined },
+          { ...legacy, id: 'chan_half', agents: { coordinator: { kind: 'default' }, threads: { kind: 'custom', model: 'x' } } },
+          { ...legacy, id: 'chan_def', projectId: 7, definition: { id: 'video-edit', customized: ['purpose', 'model', 'name'] } },
+        ],
+      }),
+    );
+    const store = new ChannelStore(file);
+    await store.load();
+    expect(store.get('chan_old')).toMatchObject({ agents: { coordinator: own, threads: own }, driverId: 'claude', model: 'opus', effort: 'high', projectId: null, definition: null });
+    expect(store.get('chan_bare')?.agents.threads).toEqual({ kind: 'custom', driverId: 'claude', model: null, effort: null });
+    expect(store.get('chan_half')?.agents).toEqual({ coordinator: { kind: 'default' }, threads: own });
+    expect(store.get('chan_def')).toMatchObject({ projectId: null, definition: { id: 'video-edit', version: '', customized: ['name', 'purpose'] } });
   });
 });

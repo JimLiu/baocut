@@ -65,6 +65,22 @@ export interface ChannelGroup {
   updatedAt: string;
 }
 
+/** 一个角色用哪个智能体（docs/design/bots §3.1）。自定义时三项一起定，免得换了 Agent 还带着上一家的模型名。 */
+export type BotAgentChoice =
+  /** 跟随设置里的默认 Agent、模型与强度；用的时候现取（`bot-agents.ts`）。 */
+  | { kind: 'default' }
+  | { kind: 'custom'; driverId: DriverId; model: string | null; effort: string | null };
+
+/** 一个 bot 的两份：接用户的话、分派任务的协调者，与真正做活的任务。 */
+export interface BotAgents {
+  coordinator: BotAgentChoice;
+  threads: BotAgentChoice;
+}
+
+/** 内置 bot 里用户改过就不再跟随升级的字段。 */
+export const BOT_DEFINITION_FIELDS = ['name', 'purpose', 'icon', 'color'] as const;
+export type BotDefinitionField = (typeof BOT_DEFINITION_FIELDS)[number];
+
 export interface Channel {
   id: Id;
   kind: ChannelKind;
@@ -78,9 +94,16 @@ export interface Channel {
   groupId: Id | null;
   /** 频道对话（`role: 'channel'`）。 */
   conversationId: Id;
+  /** 用户的选择，协调者与任务分开。 */
+  agents: BotAgents;
+  /** 协调者会话此刻实际用的 Agent、模型与强度：Runtime 写，客户端改 `agents`。 */
   driverId: DriverId;
   model: string | null;
   effort: string | null;
+  /** 作品项目（docs/design/bots §9）；null = 还没有，第一次做出视频或文档时再建。 */
+  projectId: Id | null;
+  /** 这个 bot 是内置 bot 的本体时有值；从内置 bot 复制出来的是普通 bot，为 null。 */
+  definition: { id: string; version: string; customized: BotDefinitionField[] } | null;
   /** null = 跟随全局默认。 */
   defaultAccessMode: AgentMode | null;
   /** 线程与任务级覆盖的上限（BOT-SF-01）；null = 不设上限。 */
@@ -230,8 +253,10 @@ export interface WorkItemResolution {
 
 export interface WorkItemOverrides {
   accessMode: AgentMode | null;
+  /** 只给这一件换的智能体，三项按组解析（`resolveTaskAgent`）。 */
   driverId: DriverId | null;
   model: string | null;
+  effort: string | null;
   budget: Money | null;
   outputLanguage: string | null;
 }
@@ -247,7 +272,11 @@ export interface WorkItem {
   description: string;
   owner: WorkItemOwner;
   status: WorkItemStatus;
-  active: { state: ActiveState; reason: string | null; since: string } | null;
+  /**
+   * `code`：停下的原因要让界面给出专门的入口时才有。`BOT_AGENT_UNAVAILABLE` 是智能体用不了（打开 bot 设置、重试、只给这件换一个），
+   * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」。
+   */
+  active: { state: ActiveState; reason: string | null; since: string; code?: 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' } | null;
   resolution: WorkItemResolution | null;
   priority: WorkItemPriority;
   /** 截止日（YYYY-MM-DD，用户时区）：过了不等于不用做。 */
@@ -271,6 +300,8 @@ export interface WorkItem {
   outputs: ArtifactRef[];
   dependsOn: Id[];
   overrides: WorkItemOverrides | null;
+  /** 任务会话下一回合之前按 bot 现在的任务设置重新取智能体（清掉了单独的选择，或因智能体用不了停下）；取过就去掉。 */
+  refollowAgent?: true;
   /** 任务第一次动某部视频前的版本，整体撤销用（BOT-EX-19）。 */
   baseVersions: { projectId: Id; videoId: Id; version: number }[];
   lastProgressAt: string | null;
@@ -384,6 +415,8 @@ export interface RelayBody {
   from: { role: 'coordinator' | 'thread' | 'system'; conversationId: Id | null };
   text: string;
   cited: CitedMessage[];
+  /** 简报里约定的文件归属：任务换到新的原生会话时要重写简报，留着它。 */
+  fileOwnership?: string;
 }
 
 export type ProposalBody =

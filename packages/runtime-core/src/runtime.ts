@@ -1077,7 +1077,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
         },
       }),
       make: textMakeGenerator(() => models.services.textGenerator()),
-      defaults: () => ({ driverId: null, accessMode: null }),
+      defaults: () => ({ accessMode: null }),
       enabled: () => settings.store.get('features.bot'),
       schedules: {
         // 提议同意的访问模式已经放进了模板（`template.accessMode`），每次建出的任务按它开工。

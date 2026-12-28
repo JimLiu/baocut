@@ -215,6 +215,26 @@ export function handoffBlock(input: { memory: string; items: WorkItem[]; transcr
   );
 }
 
+/** 任务接到另一个 Agent 上：跟在重写的简报后面，说明做到哪里。 */
+export function threadHandoffBlock(input: { item: WorkItem; transcript: string[]; todo: string[] }): string {
+  const { item } = input;
+  return contextBlock(
+    `<baocut-thread-handoff task="${attr(item.id)}">`,
+    [
+      'You are continuing this task from an earlier session. Do not start over or introduce yourself again: read your working notes first, check which files and videos already exist, then carry on from there.',
+      `state: ${stateName(item)}`,
+      ...item.steps.map((s) => `step [${s.state}]: ${s.text}`),
+      ...item.finishedSteps.map((s) => `finished step: ${s.text}${s.result ? ` (${s.result})` : ''}`),
+      ...item.outputs.map((o) => `output: ${o.label} (${resourceLine(o)})`),
+      ...questionLines(item.question),
+      ...(input.todo.length ? ['last plan:', ...input.todo] : []),
+      'recent conversation:',
+      ...(input.transcript.length ? input.transcript.flatMap(lines) : ['(none)']),
+    ],
+    '</baocut-thread-handoff>',
+  );
+}
+
 export function purposeBlock(purpose: string): string {
   return contextBlock('<baocut-channel-purpose>', lines(purpose || '(none)'), '</baocut-channel-purpose>');
 }

@@ -52,3 +52,38 @@ describe('channel look and group params', () => {
     expect(methodParamSchemas['channelGroups.delete'].safeParse({ id: 'grp_1', moveTo: null }).success).toBe(false);
   });
 });
+
+/** 协调者与任务各用哪个智能体（docs/design/bots §3、§13）：两份各自跟随默认或三项一起指定，旧的三项仍接受但不能混着给。 */
+describe('bot agent params', () => {
+  const create = methodParamSchemas['channels.create'];
+  const update = methodParamSchemas['channels.update'];
+  const own = { kind: 'custom', driverId: 'claude', model: 'opus', effort: null };
+
+  it('takes both agents on create and either one on update', () => {
+    expect(create.safeParse({ name: 'A', agents: { coordinator: { kind: 'default' }, threads: own } }).success).toBe(true);
+    expect(create.safeParse({ name: 'A', agents: { threads: own } }).success).toBe(false);
+    expect(update.safeParse({ id: 'c', patch: { agents: { threads: own } } }).success).toBe(true);
+    expect(update.safeParse({ id: 'c', patch: { agents: { workers: own } } }).success).toBe(false);
+  });
+
+  it('a custom choice names all three parts, a default one names none', () => {
+    const patch = (threads: unknown) => update.safeParse({ id: 'c', patch: { agents: { threads } } }).success;
+    expect(patch({ kind: 'custom', driverId: 'claude' })).toBe(false);
+    expect(patch({ kind: 'custom', driverId: 'claude', model: '', effort: null })).toBe(false);
+    expect(patch({ kind: 'default', model: 'opus' })).toBe(false);
+  });
+
+  it('still takes the single driver, model and effort, but not together with agents', () => {
+    expect(create.safeParse({ name: 'A', driverId: 'codex', model: null }).success).toBe(true);
+    expect(create.safeParse({ name: 'A', driverId: 'codex', agents: { coordinator: own, threads: own } }).success).toBe(false);
+    expect(update.safeParse({ id: 'c', patch: { model: null, agents: { threads: own } } }).success).toBe(false);
+  });
+
+  it('fills in a missing effort in task overrides from older clients', () => {
+    const parsed = methodParamSchemas['workItems.update'].parse({
+      id: 'wi',
+      patch: { overrides: { accessMode: null, driverId: 'claude', model: null, budget: null, outputLanguage: null } },
+    }) as { patch: { overrides: unknown } };
+    expect(parsed.patch.overrides).toEqual({ accessMode: null, driverId: 'claude', model: null, effort: null, budget: null, outputLanguage: null });
+  });
+});

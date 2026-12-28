@@ -1,11 +1,14 @@
 import {
   AGENT_MODES,
+  BOT_DEFINITION_FIELDS,
   BOT_LIMITS,
   CHANNEL_COLORS,
   CHANNEL_ICONS,
   DEFAULT_BOT_SETTINGS,
   isDriverId,
   type AgentMode,
+  type BotAgentChoice,
+  type BotAgents,
   type BotSettings,
   type Channel,
   type ChannelColor,
@@ -254,6 +257,29 @@ function normalizeLastSeen(v: unknown): Channel['lastSeen'] {
   return { at: v.at, itemId: strOrNull(v.itemId) };
 }
 
+/** 认不出时 null。 */
+function agentChoice(v: unknown): BotAgentChoice | null {
+  if (!isPlainObject(v)) return null;
+  if (v.kind === 'default') return { kind: 'default' };
+  if (v.kind !== 'custom' || !isDriverId(v.driverId)) return null;
+  return { kind: 'custom', driverId: v.driverId, model: strOrNull(v.model), effort: strOrNull(v.effort) };
+}
+
+/**
+ * 协调者与任务各用哪个智能体。以前只有一份（`driverId`、`model`、`effort`），两边都用它：读成两份一样的自定义设置，
+ * 升级前后用的模型不变（BOTS-17）；更旧的应用改写过这个文件、丢了 `agents` 时也一样。
+ */
+function normalizeAgents(v: unknown, legacy: BotAgentChoice): BotAgents {
+  const raw = isPlainObject(v) ? v : {};
+  return { coordinator: agentChoice(raw.coordinator) ?? { ...legacy }, threads: agentChoice(raw.threads) ?? { ...legacy } };
+}
+
+function normalizeDefinition(v: unknown): Channel['definition'] {
+  if (!isPlainObject(v) || !str(v.id) || !v.id) return null;
+  const customized = Array.isArray(v.customized) ? v.customized : [];
+  return { id: v.id, version: str(v.version) ? v.version : '', customized: BOT_DEFINITION_FIELDS.filter((f) => customized.includes(f)) };
+}
+
 /** 认不出（没有 id、频道对话或 Driver）时 null；其余字段缺了或坏了按默认值补。 */
 function normalizeChannel(raw: unknown): Channel | null {
   if (!isPlainObject(raw)) return null;
@@ -274,9 +300,12 @@ function normalizeChannel(raw: unknown): Channel | null {
     color: main ? null : channelColor(c.color),
     groupId: main ? null : strOrNull(c.groupId),
     conversationId: c.conversationId,
+    agents: normalizeAgents(c.agents, { kind: 'custom', driverId: c.driverId, model: strOrNull(c.model), effort: strOrNull(c.effort) }),
     driverId: c.driverId,
     model: strOrNull(c.model),
     effort: strOrNull(c.effort),
+    projectId: strOrNull(c.projectId),
+    definition: normalizeDefinition(c.definition),
     defaultAccessMode: agentMode(c.defaultAccessMode),
     maxAccessMode: agentMode(c.maxAccessMode),
     templateId: strOrNull(c.templateId),

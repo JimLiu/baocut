@@ -1,4 +1,4 @@
-import { newId, type DriverId, type DriverProbe, type Id } from '@baocut/protocol';
+import { driverAvailability, newId, type DriverId, type DriverModel, type DriverProbe, type Id } from '@baocut/protocol';
 import type { AgentDriver, AgentEvent, AgentSession, CreateSessionOptions, TurnSettings } from './driver.ts';
 import type { AgentToolAccess } from './driver.ts';
 
@@ -39,6 +39,8 @@ export interface ScriptedDriverOptions {
   name?: string;
   steer?: boolean;
   approvals?: boolean;
+  /** 模型表；缺省是空的（Agent 不给模型表）。 */
+  models?: DriverModel[];
 }
 
 export class ScriptedSession implements AgentSession {
@@ -145,11 +147,15 @@ export class ScriptedDriver implements AgentDriver {
   readonly sessions: ScriptedSession[] = [];
   lastTurn: ScriptedTurn | null = null;
   script: TurnScript = () => {};
+  /** 探测的结论与模型表：测试里可以改，下一次探测生效。 */
+  state: DriverProbe['state'] = 'ready';
+  models: DriverModel[];
   readonly #options: Required<ScriptedDriverOptions>;
 
   constructor(options: ScriptedDriverOptions = {}) {
-    this.#options = { id: 'codex', name: 'Scripted', steer: true, approvals: true, ...options };
+    this.#options = { id: 'codex', name: 'Scripted', steer: true, approvals: true, models: [], ...options };
     this.id = this.#options.id;
+    this.models = this.#options.models;
   }
 
   /** 某条会话最近的原生会话。 */
@@ -162,12 +168,11 @@ export class ScriptedDriver implements AgentDriver {
       id: this.id,
       name: this.#options.name,
       command: 'scripted',
-      state: 'ready',
-      status: 'available',
+      state: this.state,
+      ...driverAvailability(this.state),
       version: '0',
       minVersion: '0',
       latestVersion: null,
-      unavailableReason: null,
       detail: null,
       executable: null,
       realExecutable: null,
@@ -175,7 +180,7 @@ export class ScriptedDriver implements AgentDriver {
       plan: '',
       loginCommand: null,
       install: [],
-      models: [],
+      models: this.models,
       configModel: null,
       configModelKnown: null,
       checkedAt: new Date().toISOString(),
