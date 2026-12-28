@@ -9,7 +9,7 @@ import { useChannels } from '../../state/channels-store.ts';
 import { BOT_HOME, useShell, type Route } from '../../state/shell-store.ts';
 import { useWorkItemChannels, useWorkItems } from '../../state/work-items-store.ts';
 import { useNow } from '../use-now.ts';
-import { nextLine } from './bot-actions.ts';
+import { useNextLine } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { BotOutputLink } from './bot-output-link.tsx';
 import { BOTS_COPY as B } from './bots-copy.ts';
@@ -69,7 +69,8 @@ const GROUP_LABEL: Record<OverviewKey, () => string> = {
 function OverviewRow({ item, channel, kind, isFirst, now }: { item: WorkItem; channel: Channel; kind: OverviewKey; isFirst: boolean; now: number }) {
   const go = useShell((s) => s.go);
   const status = workItemStatus(item);
-  const next = kind === 'done' ? null : nextLine(item);
+  const line = useNextLine(item);
+  const next = kind === 'done' ? null : line;
   const route: Route = { tab: 'bot', channelId: channel.id, workItemId: item.id, view: 'channel' };
   // 待审阅的和做完的带上产物，直接打开；还在做的没有做完，不列。
   const made = kind === 'waiting' || kind === 'done' ? item.outputs : [];

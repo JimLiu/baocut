@@ -41,7 +41,7 @@ import { useShell } from '../../state/shell-store.ts';
 import { useChannelWorkItems, useWorkItems, useWorkItemsLoaded } from '../../state/work-items-store.ts';
 import { AgentIcon } from '../agent-icon.tsx';
 import { useNow } from '../use-now.ts';
-import { errorText, nextLine, transitionWorkItem, useBotCall, useScopedState } from './bot-actions.ts';
+import { errorText, useNextLine, transitionWorkItem, useBotCall, useScopedState } from './bot-actions.ts';
 import { BotBar } from './bot-bars.tsx';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { formatDay, formatWhen } from './bot-format.ts';
@@ -147,8 +147,9 @@ function TaskRow({ item, today, timeZone, selected, onOpen }: { item: WorkItem; 
   const call = useBotCall();
   const status = workItemStatus(item);
   const late = isOverdue(item, today);
+  const line = useNextLine(item);
   const sub =
-    item.status === 'scheduled' && item.startAt ? C.panel.starts(formatWhen(item.startAt, timeZone)) : (nextLine(item) ?? (item.dueOn ? C.panel.due(formatDay(item.dueOn)) : null));
+    item.status === 'scheduled' && item.startAt ? C.panel.starts(formatWhen(item.startAt, timeZone)) : (line ?? (item.dueOn ? C.panel.due(formatDay(item.dueOn)) : null));
   const actions = quickActions(item);
   const spent = useTaskSpend(item.channelId, item.id);
   const run = (action: QuickAction) => {

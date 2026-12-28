@@ -117,6 +117,7 @@ const en = {
     reactions: 'React',
     thumbsUp: 'Thumbs up (on “Shall I…?” it means yes)',
     thumbsDown: 'Thumbs down (the agent asks what to change)',
+    agree: 'Go ahead (on “Shall I…?” it means yes)',
   },
   chips: {
     label: 'Suggested replies',

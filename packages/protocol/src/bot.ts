@@ -370,7 +370,7 @@ export interface ThreadReport {
   userTodos: string[];
   followUps: string[];
   waitingFor: { jobIds: Id[]; workItemIds: Id[]; note: string | null } | null;
-  /** 报告里按哪几条规则做的（记忆里规则的编号，BOT-EX-11）。 */
+  /** 这一次照着哪几条记忆规则做的：规则的原文，截短（BOT-EX-11）。 */
   appliedRules: string[];
   /** 线程没有写、由 Runtime 兜底写的。 */
   fallback: boolean;
@@ -392,6 +392,34 @@ export interface WorkItemTransition {
   /** 关任务时核验过的证据、替用户关时用户的那条消息。 */
   evidence?: Evidence[];
   citedMessageId?: Id;
+}
+
+/** 一次「建议任务」的运行记录：何时、为何跑、写出几条、留下几条；没跑成的写原因。 */
+export interface BotMakeRun {
+  id: Id;
+  trigger: SuggestionTrigger;
+  at: string;
+  candidates: number;
+  shown: number;
+  /** 自动触发被挡下的原因：'budget'、'global-cap'、'channel-cap'。 */
+  reason?: string;
+  error?: string;
+}
+
+/** 一次换上下文：主会话（`workItemId` 为 null）或任务会话换了新的智能体会话。 */
+export interface BotHandoff {
+  conversationId: Id;
+  workItemId: Id | null;
+  generation: number;
+  at: string;
+  text: string;
+}
+
+/** 诊断页「Bot」一节要的、别处拿不到的记录（BOT-NF-09）；任务的状态流转与报告走 `workItems.get`。新的在前。 */
+export interface BotTrace {
+  conversationId: Id;
+  handoffs: BotHandoff[];
+  makeRuns: BotMakeRun[];
 }
 
 /** 状态机的事件（技术方案 §9.1）。 */

@@ -73,6 +73,7 @@ import { FontSettings } from './settings/font-settings.tsx';
 import { GeneralSettings } from './settings/general-settings.tsx';
 import { GlossarySettings } from './settings/glossary-settings.tsx';
 import { ResourceCapacity } from './settings/resource-capacity.tsx';
+import { BotTracePanel } from './settings/bot-trace.tsx';
 
 /*
  * 窄窗口（设计稿 settings-local.css）：整页宽 ≤760 时左栏收起、正文顶上换成「设置 + 分节下拉」；正文那一栏 ≤560 时边距收小。
@@ -489,6 +490,7 @@ function Diagnostics() {
         <PathRow label={S.settingsPage.logsDir} path={info?.logsDir ?? null} />
       </Group>
       <ResourceCapacity />
+      <BotTracePanel />
     </>
   );
 }

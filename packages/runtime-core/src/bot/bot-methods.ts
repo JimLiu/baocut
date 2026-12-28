@@ -51,6 +51,7 @@ type BotMethod =
   | 'bot.status'
   | 'bot.awaySummary'
   | 'bot.inbox'
+  | 'bot.trace'
   | 'bot.pauseAutomation'
   | 'conversations.editMessage';
 
@@ -136,6 +137,7 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
     'bot.status': (_p, pr) => need(pr).status(),
     'bot.awaySummary': (p, pr) => need(pr).awaySummary(p.channelId),
     'bot.inbox': (_p, pr) => ({ rows: need(pr).inbox() }),
+    'bot.trace': (p, pr) => need(pr).trace(p.channelId),
     'bot.pauseAutomation': async (p, pr) => ({ paused: await need(pr).pauseAutomation(p.paused) }),
     'conversations.editMessage': async (p, pr) => ({ item: await need(pr).editMessage(p.conversationId, p.itemId, p.text) }),
   };

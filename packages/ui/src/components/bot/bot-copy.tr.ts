@@ -97,6 +97,7 @@ export const tr: BotMessages = {
     reactions: 'Tepki ver',
     thumbsUp: 'Beğen (“…yapayım mı?” sorusunda evet demek)',
     thumbsDown: 'Beğenme (ajan neyin değişeceğini sorar)',
+    agree: 'Devam et (“…yapayım mı?” sorusunda evet demek)',
   },
   chips: {
     label: 'Önerilen yanıtlar',

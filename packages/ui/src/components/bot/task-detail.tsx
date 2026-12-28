@@ -33,7 +33,7 @@ import { useTransitionTick, useWorkItem } from '../../state/work-items-store.ts'
 import { ConversationView } from '../conversation-view.tsx';
 import { useNow } from '../use-now.ts';
 import { APPROVAL_COPY } from '../../copy.ts';
-import { answerWorkItemQuestion, errorText, nextLine, respondApproval, transitionWorkItem, useBotCall } from './bot-actions.ts';
+import { answerWorkItemQuestion, errorText, respondApproval, transitionWorkItem, useBotCall, useNextLine } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
 import { useTaskPick } from './bot-pick.tsx';
 import { PENDING_AGENT } from './bot-start.tsx';
@@ -43,7 +43,7 @@ import { StatusIcon } from './status-badge.tsx';
 import { TaskEditDialog } from './task-edit-dialog.tsx';
 import { BotOutputLink } from './bot-output-link.tsx';
 import { BOTS_COPY as B } from './bots-copy.ts';
-import { TaskFix, TaskModelNote, TaskRecording } from './task-parts.tsx';
+import { TaskFix, TaskModelNote, TaskRecording, TaskSchedule } from './task-parts.tsx';
 import { TaskRefs, useRefResolver } from './task-refs.tsx';
 import { BotTimeline } from './timeline/bot-timeline.tsx';
 import { useBotMessageExtras } from './timeline/message-extras.tsx';
@@ -176,7 +176,7 @@ const MENU_LABEL: Record<MenuAction, () => string> = {
 };
 
 /** 转换记录里的状态名：子状态与解决方式用状态表的字，`active`、`resolved` 两个总状态用「工作中」「已完成」。 */
-function stateName(name: WorkItemStateName): string {
+export function stateName(name: WorkItemStateName): string {
   if (name === 'active') return C.status.working;
   if (name === 'resolved') return C.status.done;
   return statusLabel(name as WorkItemStatusKey);
@@ -269,6 +269,7 @@ export function TaskDetail({
   const channel = useChannel(item?.channelId ?? channelId);
   const pick = useTaskPick(item ?? null, channel ?? null);
   const spent = useTaskSpend(item?.channelId ?? channelId, workItemId);
+  const line = useNextLine(item ?? undefined);
 
   const [open, setOpen] = useState(() => infoOpen.get(workItemId) !== false);
   const toggleInfo = () => {
@@ -286,7 +287,6 @@ export function TaskDetail({
 
   const status = workItemStatus(item);
   const actions: MenuAction[] = ['edit', ...menuActions(item)];
-  const line = nextLine(item);
   const sub = [status.label, line, item.updates.length ? C.detail.updateCount(item.updates.length) : null].filter(Boolean).join(' · ');
   const stopped = item.status === 'active' && item.owner === 'agent' && item.active?.state === 'blocked';
   // 停下时的「继续还是停止」由「停下了」那一块给按钮；等录屏的给录制卡。
@@ -425,6 +425,7 @@ export function TaskDetail({
               {spent ? <span>{spent}</span> : null}
               <TaskModelNote item={item} />
             </div>
+            <TaskSchedule item={item} />
             {item.description ? <p className={description}>{item.description}</p> : null}
             {item.owner === 'user' ? <p className={optionNote}>{C.detail.userTask}</p> : null}
             {item.steps.length ? (
@@ -489,7 +490,10 @@ export function TaskDetail({
                 <ul className={items}>
                   {[...record.transitions].reverse().map((transition, index) => (
                     <li key={`${transition.at}:${index}`} className={itemRow}>
-                      <span>{C.detail.transition(stateName(transition.from), stateName(transition.to), C.detail.actor[transition.actor])}</span>
+                      <span>
+                        {C.detail.transition(stateName(transition.from), stateName(transition.to), C.detail.actor[transition.actor])}
+                        {transition.note ? <span className={optionNote}>{` — ${transition.note}`}</span> : null}
+                      </span>
                       <span className={muted}>{agoLabel(transition.at, now)}</span>
                     </li>
                   ))}

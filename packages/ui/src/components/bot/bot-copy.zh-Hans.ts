@@ -97,6 +97,7 @@ export const zhHans: BotMessages = {
     reactions: '表情回应',
     thumbsUp: '赞（在「要我……吗」上等于「好」）',
     thumbsDown: '踩（智能体会问哪里要改）',
+    agree: '好（在「要我……吗」上等于同意）',
   },
   chips: {
     label: '建议的回复',

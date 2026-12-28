@@ -344,6 +344,7 @@ export const WEB_READ_METHODS: readonly RpcMethod[] = [
   'bot.status',
   'bot.awaySummary',
   'bot.inbox',
+  'bot.trace',
 ];
 
 /** 订阅这些主题要求白名单里有对应的读取方法；其余主题（目录、会话、任务、Space、视频）随会话开放。 */

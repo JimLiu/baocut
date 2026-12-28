@@ -100,6 +100,7 @@ export const pl: BotMessages = {
     reactions: 'Zareaguj',
     thumbsUp: 'Kciuk w górę (przy „Czy mam…?” oznacza tak)',
     thumbsDown: 'Kciuk w dół (agent zapyta, co zmienić)',
+    agree: 'Działaj (przy „Czy mam…?” oznacza tak)',
   },
   chips: {
     label: 'Proponowane odpowiedzi',

@@ -97,6 +97,7 @@ export const ja: BotMessages = {
     reactions: 'リアクション',
     thumbsUp: 'いいね（「〜しましょうか？」では「はい」）',
     thumbsDown: 'よくない（エージェントがどこを直すか尋ねます）',
+    agree: '進めて（「〜しましょうか？」では「はい」）',
   },
   chips: {
     label: '返信の候補',

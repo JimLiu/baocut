@@ -193,6 +193,28 @@ describe('one task on its own agent (§4.4)', () => {
     expect(kit.turns(kit.threadOf(item.id)).at(-1)).not.toContain('<baocut-thread-handoff');
   });
 
+  it('BOT-NF-09 traces the automatic runs and context restarts of one bot, newest first', async () => {
+    await open();
+    kit.thread = async (ctx) => {
+      await ctx.call('thread_report', { stop: 'needs-review', headline: 'Cut.' });
+    };
+    const other = await kit.bot.createChannel({ name: 'Shorts' });
+    const item = await kit.bot.createItem({ channelId: kit.main.id, title: 'Cut the intro', owner: 'agent' });
+    await kit.bot.startItem(item.id, { attended: true });
+    await kit.settle();
+    await kit.bot.runMake(kit.main.id, 'manual');
+    const notice = RcBot.stalledBudget();
+    await kit.harness.handoff(kit.threadOf(item.id), notice);
+    const trace = await kit.bot.trace(kit.main.id);
+    expect(trace.conversationId).toBe(kit.main.conversationId);
+    expect(trace.makeRuns[0]).toMatchObject({ trigger: 'manual', shown: 0 });
+    expect(trace.handoffs).toEqual([
+      expect.objectContaining({ conversationId: kit.threadOf(item.id), workItemId: item.id, generation: 1, text: notice.text }),
+    ]);
+    expect(await kit.bot.trace(other.id)).toMatchObject({ handoffs: [], makeRuns: [] });
+    await expect(kit.bot.trace('chan_missing')).rejects.toMatchObject({ code: 'not-found' });
+  });
+
   it('BOTS-31 switches one task to another agent mid-run without interrupting it, and hands the work over', async () => {
     await open();
     const door = gate();

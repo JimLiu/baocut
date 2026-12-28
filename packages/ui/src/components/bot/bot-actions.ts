@@ -22,8 +22,10 @@ import { useRuntime } from '../../runtime/context.tsx';
 import type { RuntimeSession } from '../../runtime/session.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { useTimeline } from '../../state/timeline-store.ts';
+import { findWorkItem, useWorkItems } from '../../state/work-items-store.ts';
 import { focusPromptEnd } from '../focus-prompt.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
+import { BOTS_COPY as B } from './bots-copy.ts';
 
 /**
  * Bot 页的命令（docs/design/bot-mode 技术方案 §16.1）：都是公共 RPC，界面不做乐观修改，结果经 `channels` 与
@@ -171,6 +173,18 @@ export function nextLine(item: WorkItem): string | null {
   if (step) return step.text;
   if (item.status === 'resolved' && item.outcome) return item.outcome;
   return item.description || null;
+}
+
+/** 同 `nextLine`；还没开始、等着别的任务做完的，写在等哪一件（BOT-EX-14）。 */
+export function useNextLine(item: WorkItem | undefined): string | null {
+  const waits = item?.status === 'upNext' || (item?.active?.state === 'waitingOnOthers' && !item.active.reason);
+  const title = useWorkItems((s) => {
+    if (!item || !waits) return null;
+    const open = item.dependsOn.map((id) => findWorkItem(s, id)).find((dep) => dep && dep.status !== 'resolved');
+    return open?.title ?? null;
+  });
+  if (!item) return null;
+  return title && !item.question ? B.task.waitsFor(title) : nextLine(item);
 }
 
 /**

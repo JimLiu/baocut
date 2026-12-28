@@ -7,7 +7,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { opensAsTab, outputKey } from '../../../model/bot.ts';
 import { useShell } from '../../../state/shell-store.ts';
 import { useWorkItem, useWorkItemsLoaded } from '../../../state/work-items-store.ts';
-import { nextLine, useBotCall } from '../bot-actions.ts';
+import { useBotCall, useNextLine } from '../bot-actions.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
 import { BotOutputLink } from '../bot-output-link.tsx';
 import { BOTS_COPY as B } from '../bots-copy.ts';
@@ -67,6 +67,7 @@ const CARD_STEPS_DONE = 4;
 export function WorkItemRefCard({ workItemId, channelId, onReply = null }: { workItemId: Id; channelId: Id | null; onReply?: (() => void) | null }) {
   const item = useWorkItem(workItemId);
   const loaded = useWorkItemsLoaded(channelId);
+  const line = useNextLine(item);
   const go = useShell((s) => s.go);
   const call = useBotCall();
   const open = (output?: string) =>
@@ -82,7 +83,6 @@ export function WorkItemRefCard({ workItemId, channelId, onReply = null }: { wor
     );
   }
   const status = workItemStatus(item);
-  const line = nextLine(item);
   const active = item.status === 'active' && item.owner === 'agent';
   const stopped = active && item.active?.state === 'blocked';
   // 「停止」只在它正做着时给：待你审阅、等你回答时没有在跑的可停。

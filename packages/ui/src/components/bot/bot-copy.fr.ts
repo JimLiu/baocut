@@ -97,6 +97,7 @@ export const fr: BotMessages = {
     reactions: 'Réagir',
     thumbsUp: 'J’aime (sur « Je le fais… ? » cela veut dire oui)',
     thumbsDown: 'Je n’aime pas (l’agent demande quoi changer)',
+    agree: 'Allez-y (sur « Je le fais… ? » cela veut dire oui)',
   },
   chips: {
     label: 'Réponses suggérées',

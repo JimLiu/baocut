@@ -177,7 +177,7 @@ describe('Web 服务里的 Bots', () => {
       expect(webMethodAccess(method, full), method).toBe('allowed');
       expect(webMethodAccess(method, readOnly), method).toBe('read-only');
     }
-    for (const method of ['channels.list', 'channels.readMemory', 'workItems.list', 'workItems.get', 'bot.inbox', 'bot.awaySummary']) {
+    for (const method of ['channels.list', 'channels.readMemory', 'workItems.list', 'workItems.get', 'bot.inbox', 'bot.awaySummary', 'bot.trace']) {
       expect(webMethodAccess(method, readOnly), method).toBe('allowed');
     }
     expect(webMethodAccess('channels.export', full)).toBe('not-allowed');

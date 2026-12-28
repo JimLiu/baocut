@@ -44,7 +44,9 @@ import {
   type BotSetup,
   type BotNotificationReason,
   type BotSettings,
+  type BotMakeRun,
   type BotStatus,
+  type BotTrace,
   type Channel,
   type ChannelGroup,
   type ChannelPatch,
@@ -1453,6 +1455,22 @@ export class BotService {
       transitions: (this.#transitions.get(item.channelId) ?? []).filter((t) => t.workItemId === id),
       reports: [...this.#reports.values()].filter((r) => r.workItemId === id),
     };
+  }
+
+  /** 诊断页「Bot」一节（BOT-NF-09）：这个 bot 的建议运行，以及主会话与任务会话换上下文的记录。 */
+  async trace(channelId: Id): Promise<BotTrace> {
+    const channel = this.channel(channelId);
+    const handoffs = [{ id: channel.conversationId, workItemId: null as Id | null }, ...this.#channelItems(channelId).flatMap((i) => (i.threadId ? [{ id: i.threadId, workItemId: i.id }] : []))].flatMap(
+      ({ id, workItemId }) =>
+        this.#harness.conversationOf(id)?.handoffGeneration
+          ? this.#harness
+              .getConversation(id)
+              .items.flatMap((i) => (i.kind === 'notice' && i.handoff ? [{ conversationId: id, workItemId, generation: i.handoff, at: i.createdAt, text: i.text }] : []))
+          : [],
+    );
+    const makeRuns = (await this.#files.readMakeRuns(channelId)).filter(isMakeRun);
+    const newest = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
+    return { conversationId: channel.conversationId, handoffs: handoffs.sort(newest), makeRuns: makeRuns.sort(newest) };
   }
 
   /**
@@ -4717,6 +4735,12 @@ function lastTodo(items: readonly TimelineItem[]): string[] {
 function sharedKey(ref: ResourceRef): string[] {
   if (ref.kind === 'video' || ref.kind === 'video-range') return [`video:${ref.videoId}`];
   return ref.kind === 'file' ? [`file:${ref.path}`] : [];
+}
+
+/** 运行记录文件里认得的一行；旧的、写坏的跳过。 */
+function isMakeRun(row: unknown): row is BotMakeRun {
+  const r = row as BotMakeRun | null;
+  return !!r && typeof r === 'object' && typeof r.id === 'string' && typeof r.at === 'string' && typeof r.trigger === 'string' && typeof r.shown === 'number';
 }
 
 /** 巡检会看的任务：智能体的、开过线程、停在「卡住」或「在等」上，而且不是用户停下的、也没有专门的入口。 */

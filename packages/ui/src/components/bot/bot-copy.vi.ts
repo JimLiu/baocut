@@ -97,6 +97,7 @@ export const vi: BotMessages = {
     reactions: 'Bày tỏ cảm xúc',
     thumbsUp: 'Thích (với câu “Tôi làm… nhé?” nghĩa là có)',
     thumbsDown: 'Không thích (tác tử sẽ hỏi cần sửa gì)',
+    agree: 'Làm đi (với câu “Tôi làm… nhé?” nghĩa là có)',
   },
   chips: {
     label: 'Câu trả lời gợi ý',

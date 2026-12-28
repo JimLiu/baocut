@@ -97,6 +97,7 @@ export const de: BotMessages = {
     reactions: 'Reagieren',
     thumbsUp: 'Daumen hoch (bei „Soll ich …?“ heißt das ja)',
     thumbsDown: 'Daumen runter (der Agent fragt, was zu ändern ist)',
+    agree: 'Mach das (bei „Soll ich …?“ heißt das ja)',
   },
   chips: {
     label: 'Vorgeschlagene Antworten',

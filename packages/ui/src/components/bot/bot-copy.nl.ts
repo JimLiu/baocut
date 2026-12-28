@@ -97,6 +97,7 @@ export const nl: BotMessages = {
     reactions: 'Reageren',
     thumbsUp: 'Duim omhoog (bij „Zal ik…?” betekent dit ja)',
     thumbsDown: 'Duim omlaag (de agent vraagt wat er anders moet)',
+    agree: 'Ga je gang (bij „Zal ik…?” betekent dit ja)',
   },
   chips: {
     label: 'Voorgestelde antwoorden',

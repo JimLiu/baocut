@@ -97,6 +97,7 @@ export const ptBR: BotMessages = {
     reactions: 'Reagir',
     thumbsUp: 'Curtir (em “Posso…?” significa sim)',
     thumbsDown: 'Não curtir (o agente pergunta o que mudar)',
+    agree: 'Pode seguir (em “Posso…?” significa sim)',
   },
   chips: {
     label: 'Respostas sugeridas',

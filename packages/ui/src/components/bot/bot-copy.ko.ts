@@ -97,6 +97,7 @@ export const ko: BotMessages = {
     reactions: '반응',
     thumbsUp: '좋아요(“~할까요?”에서는 예)',
     thumbsDown: '싫어요(에이전트가 무엇을 고칠지 묻습니다)',
+    agree: '진행(“~할까요?”에서는 예)',
   },
   chips: {
     label: '추천 답장',

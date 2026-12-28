@@ -265,6 +265,7 @@ export const BOT_PARAM_SCHEMAS = {
   'bot.status': empty,
   'bot.awaySummary': z.object({ channelId: id }).strict(),
   'bot.inbox': empty,
+  'bot.trace': z.object({ channelId: id }).strict(),
   'bot.pauseAutomation': z.object({ paused: z.boolean() }).strict(),
   'conversations.editMessage': z.object({ conversationId: id, itemId: id, text: z.string().min(1).max(100_000) }).strict(),
 };

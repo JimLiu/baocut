@@ -6,8 +6,9 @@ import ChevronRight from '@react-spectrum/s2/icons/ChevronRight';
 import OpenIn from '@react-spectrum/s2/icons/OpenIn';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { useShell } from '../../../state/shell-store.ts';
-import { useWorkItem } from '../../../state/work-items-store.ts';
+import { useChannelReports, useWorkItem } from '../../../state/work-items-store.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
+import { BOTS_COPY as B } from '../bots-copy.ts';
 import { StatusIcon } from '../status-badge.tsx';
 import { workItemStatus } from '../work-item-status.ts';
 import { ReportOutputs } from './report-outputs.tsx';
@@ -54,6 +55,25 @@ const taskTitle = style({
   borderRadius: 'sm',
 });
 const head = style({ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, font: 'ui-sm', color: 'gray-600' });
+const rule = style({
+  alignSelf: 'start',
+  maxWidth: 'full',
+  marginStart: 28,
+  padding: 0,
+  borderWidth: 0,
+  backgroundColor: 'transparent',
+  font: 'ui-sm',
+  color: 'gray-600',
+  textAlign: 'start',
+  textDecoration: { default: 'none', ':hover': 'underline' },
+  overflowWrap: 'anywhere',
+  cursor: 'default',
+  outlineStyle: { default: 'none', ':focus-visible': 'solid' },
+  outlineColor: 'focus-ring',
+  outlineWidth: 2,
+  outlineOffset: 2,
+  borderRadius: 'sm',
+});
 const summary = style({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flexShrink: 1 });
 const details = style({
   display: 'flex',
@@ -133,7 +153,19 @@ export function RelayRow({ item, channelId }: { item: Relay; channelId: string |
           ) : null}
         </div>
       ) : null}
+      {item.direction === 'report' && item.reportId ? <AppliedRules channelId={channelId} reportId={item.reportId} /> : null}
       {task && item.direction === 'report' && item.reportId ? <ReportOutputs item={task} reportId={item.reportId} /> : null}
     </div>
   );
+}
+
+/** 这一次照着哪几条记忆规则做的（BOT-EX-11）：每条一行，点开是 bot 的记忆，在那里改或删。 */
+function AppliedRules({ channelId, reportId }: { channelId: string | null; reportId: string }) {
+  const report = useChannelReports(channelId).find((r) => r.id === reportId);
+  const go = useShell((s) => s.go);
+  return report?.appliedRules.map((text) => (
+    <button key={text} type="button" className={rule} onClick={() => go({ tab: 'bot', channelId, workItemId: null, view: 'memory' })}>
+      {B.task.asYouAsked(text)}
+    </button>
+  ));
 }

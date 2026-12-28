@@ -6,6 +6,7 @@ import type {
   BotSetup,
   BotSettings,
   BotStatus,
+  BotTrace,
   Channel,
   ChannelColor,
   ChannelGroup,
@@ -191,6 +192,7 @@ export interface BotRpcMethods {
   'bot.status': { params: Record<string, never>; result: BotStatus };
   'bot.awaySummary': { params: { channelId: Id }; result: AwaySummary };
   'bot.inbox': { params: Record<string, never>; result: { rows: InboxRow[] } };
+  'bot.trace': { params: { channelId: Id }; result: BotTrace };
   'bot.pauseAutomation': { params: { paused: boolean }; result: { paused: boolean } };
   /** 用户改自己亲手打的消息（BOT-EX-06）：原文留在 `history`，转交过的线程收到新旧两版。 */
   'conversations.editMessage': { params: { conversationId: Id; itemId: Id; text: string }; result: { item: TimelineItem } };
