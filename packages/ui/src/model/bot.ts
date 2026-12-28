@@ -70,17 +70,6 @@ export function nameProblem(name: string, max: number): 'required' | 'tooLong' |
   return value.length > max ? 'tooLong' : null;
 }
 
-/**
- * 要订阅任务主题的频道（技术方案 §17.2）：当前打开的频道；Make 面板看「全部频道」时（`everyChannel`）再加上所有没归档的频道。
- * 按 id 排序，调用方好比较前后两次是不是一样。
- */
-export function wantedWorkItemChannels(channels: readonly ChannelSummary[], openChannelId: Id | null, everyChannel = false): Id[] {
-  const ids = new Set<Id>();
-  if (openChannelId) ids.add(openChannelId);
-  if (everyChannel) for (const row of channels) if (!row.channel.archived) ids.add(row.channel.id);
-  return [...ids].sort();
-}
-
 // ---- 任务面板 ----
 
 export type TaskFilter = 'all' | 'mine' | 'agent';
@@ -132,7 +121,8 @@ function compareActive(a: WorkItem, b: WorkItem): number {
   return rank || compareWorkItems(a, b);
 }
 
-function resolvedAt(item: WorkItem): string {
+/** 什么时候解决的。 */
+export function resolvedAt(item: WorkItem): string {
   return item.resolution?.at ?? item.updatedAt;
 }
 

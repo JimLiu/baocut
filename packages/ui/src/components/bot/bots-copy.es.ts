@@ -151,6 +151,13 @@ export const es: BotsMessages = {
     home: (name) => `Conversación con «${name}», siempre la primera`,
     emptySide: 'Abre una tarea a la izquierda y aparecerá aquí.',
   },
+  overview: {
+    title: 'Tareas de todos los bots',
+    lead: 'Lo que está haciendo cada bot y lo que acaba de terminar.',
+    done: 'Terminadas hace poco',
+    empty: 'Aún no hay tareas. Dile a cualquier bot lo que necesitas y aquí verás el progreso y los resultados.',
+    moreOutputs: (n) => `${n} más`,
+  },
   dialog: {
     renameTitle: 'Cambiar nombre del bot',
     name: 'Nombre',

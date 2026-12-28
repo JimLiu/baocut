@@ -28,7 +28,6 @@ import {
   tabOf,
   defaultTab,
   TASK_TABS,
-  wantedWorkItemChannels,
 } from './bot.ts';
 import type { ConversationOutput } from './conversation-outputs.ts';
 
@@ -168,17 +167,6 @@ describe('bot model', () => {
     expect(nameProblem('  ', 40)).toBe('required');
     expect(nameProblem(' Podcast ', 40)).toBeNull();
     expect(nameProblem('x'.repeat(41), 40)).toBe('tooLong');
-  });
-
-  it('subscribes only the open channel, even when other channels need you', () => {
-    const rows = [channel('a', {}, { needsYou: 1 }), channel('b'), channel('c', {}, { needsYou: 2 })];
-    expect(wantedWorkItemChannels(rows, 'b')).toEqual(['b']);
-    expect(wantedWorkItemChannels(rows, null)).toEqual([]);
-  });
-
-  it('subscribes every live channel while Make looks at all channels', () => {
-    const rows = [channel('a'), channel('b'), channel('gone', { archived: true }), channel('c', {}, { needsYou: 1 })];
-    expect(wantedWorkItemChannels(rows, 'a', true)).toEqual(['a', 'b', 'c']);
   });
 
   it('splits tasks into the panel tabs: active grouped by sub-state, scheduled apart from up next', () => {

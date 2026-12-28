@@ -77,6 +77,7 @@ function selectedHref(route: Route): string | undefined {
   if (route.tab === 'home') return hrefFor({ tab: 'home', conversationId: route.conversationId, projectId: route.projectId });
   if (route.tab !== 'bot') return undefined;
   if (route.view === 'add') return hrefFor(BOT_ADD);
+  if (route.view === 'all') return undefined;
   return hrefFor(route.definitionId ? definitionRoute(route.definitionId) : botRoute(route.channelId ?? MAIN_CHANNEL_ID));
 }
 
@@ -115,7 +116,6 @@ export function HomeSidebar() {
     const own = botsOn ? botProjectIds(channels) : null;
     return own?.size ? tree.projects.filter((row) => row.conversations.length > 0 || !own.has(row.project.id)) : tree.projects;
   }, [tree, channels, botsOn]);
-  const botItems = useBotNavItems(go);
 
   // 当前会话所在的项目展开着，新会话在侧栏里才看得见。
   const currentProject =
@@ -125,6 +125,7 @@ export function HomeSidebar() {
     if (key && !useShell.getState().expandedProjects.includes(key)) setExpanded([...useShell.getState().expandedProjects, key]);
   }, [currentProject, setExpanded]);
   const expandedKeys = new Set(expanded);
+  const botItems = useBotNavItems(go, botsOn && !collapsed.has('bots') ? expandedKeys : null);
 
   const toggleSection = (key: SectionKey) => setCollapsed((old) => (old.includes(key) ? old.filter((k) => k !== key) : [...old, key]));
 

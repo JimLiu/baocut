@@ -170,6 +170,14 @@ const en = {
     home: (name: string) => `Conversation with “${name}”, always first`,
     emptySide: 'Open a task on the left and it shows up here.',
   },
+  /** 总览页（docs/design/bots §7.2）；各组的名字另用行尾标记与任务状态的字。 */
+  overview: {
+    title: 'Tasks from all bots',
+    lead: 'What every bot is working on, and what it just finished.',
+    done: 'Recently finished',
+    empty: 'No tasks yet. Tell any bot what you need, and its progress and results show up here.',
+    moreOutputs: (n: number) => `${n} more`,
+  },
   dialog: {
     renameTitle: 'Rename bot',
     name: 'Name',

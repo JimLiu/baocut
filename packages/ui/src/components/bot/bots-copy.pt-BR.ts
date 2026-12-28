@@ -151,6 +151,13 @@ export const ptBR: BotsMessages = {
     home: (name) => `Conversa com “${name}”, sempre em primeiro`,
     emptySide: 'Abra uma tarefa à esquerda e ela aparece aqui.',
   },
+  overview: {
+    title: 'Tarefas de todos os bots',
+    lead: 'O que cada bot está fazendo e o que acabou de concluir.',
+    done: 'Concluídas recentemente',
+    empty: 'Ainda não há tarefas. Diga a qualquer bot o que você precisa; o progresso e os resultados aparecem aqui.',
+    moreOutputs: (n) => `Mais ${n}`,
+  },
   dialog: {
     renameTitle: 'Renomear bot',
     name: 'Nome',

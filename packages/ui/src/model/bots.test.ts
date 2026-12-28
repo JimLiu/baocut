@@ -18,7 +18,9 @@ import {
   taskSteps,
   withAgent,
   missingTasks,
+  overview,
   reportOutputs,
+  rowTasks,
 } from './bots.ts';
 
 const definition = (id: string, order: number, patch: Partial<BotDefinitionSummary> = {}): BotDefinitionSummary => ({
@@ -296,5 +298,36 @@ describe('主会话里的产物卡（docs/design/bots §7.2）', () => {
     const timeline = [line('work-item-ref', 'w1'), line('relay', 'w1'), line('relay', 'w2'), line('relay', null), line('agent-message', null)];
     expect(missingTasks(timeline, [{ id: 'w2' }])).toEqual(['w1']);
     expect(missingTasks(timeline, [{ id: 'w1' }, { id: 'w2' }])).toEqual([]);
+  });
+});
+
+describe('tasks across bots', () => {
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const at = (days: number) => new Date(now - days * 86_400_000).toISOString();
+  const task = (id: string, channelId: string, state: string | null, patch: Record<string, unknown> = {}) =>
+    ({ id, channelId, title: id, owner: 'agent', status: state ? 'active' : 'upNext', priority: 'medium', dueOn: null, updatedAt: at(1), active: state && { state }, resolution: null, ...patch }) as unknown as WorkItem;
+  const done = (id: string, channelId: string, days: number, kind = 'done') => task(id, channelId, null, { status: 'resolved', resolution: { kind, at: at(days) } });
+
+  it('lists under a bot exactly the tasks its row mark counts, the ones waiting for you first', () => {
+    const items = [task('run', 'c1', 'working'), task('ask', 'c1', 'needsInput'), task('look', 'c1', 'needsReview', { priority: 'high' }), task('stop', 'c1', 'blocked'), task('wait', 'c1', 'waitingOnOthers'), task('next', 'c1', null), done('old', 'c1', 1)];
+    expect(rowTasks(items).map((i) => i.id)).toEqual(['look', 'ask', 'run']);
+    const row = botRows({ channels: [bot('c1', {}, { counts: { needsYou: 2, working: 1, upNext: 1, suggested: 0, scheduled: 0, open: 6 } })], definitions: [] })[0]!;
+    expect(row.openTasks).toBe(rowTasks(items).length);
+  });
+
+  it('groups the tasks of every live bot and leaves out empty groups, archived bots, dismissed and old tasks', () => {
+    const items: Record<string, WorkItem[]> = {
+      c1: [task('low', 'c1', 'needsReview', { priority: 'low' }), task('run', 'c1', 'working'), task('next', 'c1', null)],
+      c2: [task('high', 'c2', 'needsInput', { priority: 'high' }), task('wait', 'c2', 'waitingOnOthers', { updatedAt: at(2) }), done('d2', 'c2', 2), done('d1', 'c2', 1), done('d9', 'c2', 9), done('no', 'c2', 1, 'dismissed')],
+      old: [task('gone', 'old', 'needsInput')],
+    };
+    const channels = [bot('c1'), bot('c2'), bot('old', { archived: true }), bot('new')];
+    const groups = overview(channels, (id) => items[id] ?? [], now);
+    expect(groups.map((g) => [g.key, g.rows.map((r) => `${r.channel.id}/${r.item.id}`)])).toEqual([
+      ['waiting', ['c2/high', 'c1/low']],
+      ['working', ['c1/run', 'c2/wait']],
+      ['done', ['c2/d1', 'c2/d2']],
+    ]);
+    expect(overview(channels, () => [], now)).toEqual([]);
   });
 });

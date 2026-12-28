@@ -62,6 +62,7 @@ const routes: Route[] = [
   { tab: 'bot', channelId: 'chan_1', workItemId: 'w1', view: 'task' },
   { tab: 'bot', channelId: 'chan_1', workItemId: null, view: 'memory' },
   { tab: 'bot', channelId: null, workItemId: null, view: 'add' },
+  { tab: 'bot', channelId: null, workItemId: null, view: 'all' },
   { tab: 'bot', channelId: null, definitionId: 'subtitle-translate', workItemId: null, view: 'channel' },
   {
     tab: 'home',

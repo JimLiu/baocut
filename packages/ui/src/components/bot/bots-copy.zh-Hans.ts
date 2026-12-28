@@ -147,6 +147,13 @@ export const zhHans: BotsMessages = {
     home: (name) => `和「${name}」的对话，固定在第一位`,
     emptySide: '在左边打开一个任务，它会显示在这里。',
   },
+  overview: {
+    title: '全部 bot 的任务',
+    lead: '所有 bot 正在做的和刚做完的。',
+    done: '最近完成',
+    empty: '还没有任务。跟哪个 bot 说要做什么，进展和结果都会列在这里。',
+    moreOutputs: (n) => `还有 ${n} 个`,
+  },
   dialog: {
     renameTitle: '重命名 bot',
     name: '名称',

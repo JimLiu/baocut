@@ -82,7 +82,7 @@ export function useBotSide({ channelId: routeChannelId, definitionId, workItemId
   const sideKind = fixedOpen.includes(side) ? side : (fixedOpen[0] ?? null);
   const narrow = mainWidth > 0 && mainWidth < BOT_NARROW;
   const panelShown = narrow ? narrowShown : wideHidden === null ? hasTasks : !wideHidden;
-  const hasSide = !!channel && view !== 'memory' && view !== 'add';
+  const hasSide = !!channel && view !== 'memory' && view !== 'add' && view !== 'all';
   const single = narrow && hasSide;
   const shown = hasSide && (!!workItemId || (panelShown && !!sideKind));
   const full = !narrow && fullStored;
@@ -165,5 +165,5 @@ export function useBotOfRoute({ channelId, definitionId }: Pick<BotRouteView, 'c
 /** 打开的这一页有没有放进标题栏的标题（TitleBar 据此不放中间的「BaoCut」与帮助）；不在 bot 页传 null。 */
 export function useBotHasHead(route: Pick<BotRouteView, 'channelId' | 'definitionId' | 'view'> | null): boolean {
   const { channel, definition } = useBotOfRoute(route ?? { channelId: null });
-  return !!route && (route.view === 'add' || !!channel || !!definition);
+  return !!route && (route.view === 'add' || route.view === 'all' || !!channel || !!definition);
 }

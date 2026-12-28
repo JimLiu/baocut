@@ -147,6 +147,13 @@ export const ja: BotsMessages = {
     home: (name) => `「${name}」との会話（常に先頭）`,
     emptySide: '左でタスクを開くと、ここに表示されます。',
   },
+  overview: {
+    title: 'すべてのボットのタスク',
+    lead: 'すべてのボットが作業中のものと、終わったばかりのもの。',
+    done: '最近完了',
+    empty: 'タスクはまだありません。どのボットにでも頼みたいことを伝えると、進み具合と結果がここに並びます。',
+    moreOutputs: (n) => `ほか ${n} 件`,
+  },
   dialog: {
     renameTitle: 'ボット名を変更',
     name: '名前',

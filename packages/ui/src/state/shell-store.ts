@@ -61,7 +61,7 @@ export { SETTINGS_SECTIONS } from '../model/settings-nav.ts';
 export type Tab = 'home' | 'bot' | 'space' | 'skills' | 'tasks' | 'models' | 'services' | 'tools' | 'settings';
 
 /** Bot 页的视图（docs/design/bots §11.2）：bot 的对话、任务详情、bot 的记忆、「添加 bot」页。 */
-export type BotView = 'channel' | 'task' | 'memory' | 'add';
+export type BotView = 'channel' | 'task' | 'memory' | 'add' | 'all';
 
 /**
  * Home 的 `pane`：会话右侧功能区当前的标签（视频、文件、项目文件、网页）；同一条会话的其他标签记在 `workspaces` 里。
@@ -730,6 +730,8 @@ export function railTabOf(route: Route): Exclude<Tab, 'models' | 'bot'> {
 
 export const BOT_HOME: Route = { tab: 'bot', channelId: null, workItemId: null, view: 'channel' };
 export const BOT_ADD: Route = { tab: 'bot', channelId: null, workItemId: null, view: 'add' };
+/** 所有 bot 的任务（docs/design/bots §7.2）。 */
+export const BOT_ALL: Route = { tab: 'bot', channelId: null, workItemId: null, view: 'all' };
 /** 一个 bot 的对话；默认 bot 写成 `chan_main`，侧栏的选中态才对得上。 */
 export const botRoute = (channelId: Id): Route => ({ tab: 'bot', channelId, workItemId: null, view: 'channel' });
 /** 还没建出来的内置 bot（docs/design/bots §11.2）。 */
@@ -852,12 +854,13 @@ export function hrefFor(route: Route): string {
 }
 
 /**
- * Bots 的链接：`/bots`（默认 bot）、`/bots/<频道>`、`/bots/<频道>/memory`、`/bots/<频道>/task/<任务>`、`/bots/new`（「添加 bot」页）、
+ * Bots 的链接：`/bots`（默认 bot）、`/bots/<频道>`、`/bots/<频道>/memory`、`/bots/<频道>/task/<任务>`、`/bots/new`（「添加 bot」页）、`/bots/all`（总览页）、
  * `/bots/new/<内置 bot>`（还没建出来的内置 bot）；对话旁边开着的任务带 `?task=<任务>`，开着的是它的产物时再带 `&out=<产物>`。
  * 旧的 `/bot/…` 照样能开；其中 `/bot/inbox`（收件箱已经去掉）落到默认 bot，那里开着的任务不跟过去（它多半不在默认 bot 里）。
  */
 function botHref(route: Extract<Route, { tab: 'bot' }>): string {
   if (route.view === 'add') return '/bots/new';
+  if (route.view === 'all') return '/bots/all';
   if (route.definitionId) return `/bots/new/${encodeURIComponent(route.definitionId)}`;
   const task = route.workItemId ? encodeURIComponent(route.workItemId) : null;
   const side = task ? `?task=${task}${route.output ? `&out=${encodeURIComponent(route.output)}` : ''}` : '';
@@ -873,6 +876,7 @@ function parseBotRoute(a: string | undefined, b: string | undefined, c: string |
   const out = task ? query.get('out') : null;
   const output = out ? { output: out } : {};
   if (a === 'inbox') return BOT_HOME;
+  if (a === 'all') return BOT_ALL;
   if (a === 'new') return b ? { tab: 'bot', channelId: null, definitionId: decodeURIComponent(b), workItemId: null, view: 'channel' } : BOT_ADD;
   const channelId = a ? decodeURIComponent(a) : null;
   if (channelId && b === 'memory') return { tab: 'bot', channelId, workItemId: null, view: 'memory' };

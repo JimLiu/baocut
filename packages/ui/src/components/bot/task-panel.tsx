@@ -54,7 +54,7 @@ import { workItemStatus } from './work-item-status.ts';
 export const panel = style({ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, flexGrow: 1 });
 /** 面板顶上只有工具，靠右（原型 page-bot.css `.bot-panel__head--tools`）：名字在页签上。 */
 const head = style({ display: 'flex', alignItems: 'center', justifyContent: 'end', gap: 4, flexShrink: 0, paddingStart: 16, paddingEnd: 12, paddingTop: 8, paddingBottom: 4 });
-const interruptedBox = style({ flexShrink: 0, paddingX: 16, paddingBottom: 8 });
+const interruptedBox = style({ flexShrink: 0, paddingX: { default: 16, isFlush: 0 }, paddingBottom: { default: 8, isFlush: 0 } });
 const addForm = style({
   display: 'flex',
   flexDirection: 'column',
@@ -285,7 +285,7 @@ const FILTER_LABEL: Record<TaskFilter, () => string> = { all: () => C.panel.all,
  * 接下来、定时、已解决（最近 20 条、30 天内）。没选过页签时显示第一个有任务的。
  */
 /** 上次退出时被打断的有两件以上：一次全部接着做（§12）。一件时它自己的卡上有「接着做」。 */
-function InterruptedBar({ items }: { items: readonly WorkItem[] }) {
+export function InterruptedBar({ items, flush = false }: { items: readonly WorkItem[]; /** 不留左右与下面的空：放在自己带边距的页面里。 */ flush?: boolean }) {
   const call = useBotCall();
   const [busy, setBusy] = useState(false);
   const left = interruptedTasks(items);
@@ -300,7 +300,7 @@ function InterruptedBar({ items }: { items: readonly WorkItem[] }) {
     }
   };
   return (
-    <div className={interruptedBox}>
+    <div className={interruptedBox({ isFlush: flush })}>
       <BotBar text={B.task.interrupted(left.length)}>
         <Button size="S" variant="accent" isPending={busy} onPress={() => void resume()}>
           {B.task.continueAll}

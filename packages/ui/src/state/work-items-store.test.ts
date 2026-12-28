@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_BOT_SETTINGS, type ChannelSummary, type WorkItem, type WorkItemsSnapshot } from '@baocut/protocol';
 import { useChannels } from './channels-store.ts';
-import { findWorkItem, subscribedWorkItemChannels, syncWorkItemSubscriptions, useWorkItems } from './work-items-store.ts';
+import { findWorkItem, subscribedWorkItemChannels, useWorkItems, wantWorkItems } from './work-items-store.ts';
 
 const item = (id: string, title = id) => ({ id, title, channelId: 'c1', status: 'upNext' }) as WorkItem;
 const snapshot = (items: WorkItem[]): WorkItemsSnapshot => ({ items, resolvedTail: 20, reports: [] });
 
 afterEach(() => {
-  syncWorkItemSubscriptions({ subscribeWorkItems: () => () => {} }, []);
+  for (const source of ['page', 'sidebar']) wantWorkItems({ subscribeWorkItems: () => () => {} }, source, []);
   useWorkItems.setState({ byChannel: {}, transitions: {} });
   useChannels.setState({ ready: false, channels: [], groups: [], definitions: [], settings: DEFAULT_BOT_SETTINGS, notification: null });
 });
@@ -39,11 +39,33 @@ describe('work items store', () => {
         return () => live.delete(channelId);
       },
     } as never;
-    syncWorkItemSubscriptions(client, ['c1', 'c2']);
+    wantWorkItems(client, 'page', ['c1', 'c2']);
     expect(subscribedWorkItemChannels()).toEqual(['c1', 'c2']);
-    syncWorkItemSubscriptions(client, ['c2', 'c3']);
+    wantWorkItems(client, 'page', ['c2', 'c3']);
     expect([...live].sort()).toEqual(['c2', 'c3']);
     expect(Object.keys(useWorkItems.getState().byChannel).sort()).toEqual(['c2', 'c3']);
+  });
+
+  it('keeps a channel while any part of the screen still wants it', () => {
+    let opened = 0;
+    const client = {
+      subscribeWorkItems: (channelId: string, handlers: { snapshot(s: WorkItemsSnapshot, seq: number): void }) => {
+        opened++;
+        handlers.snapshot(snapshot([item(`${channelId}-1`)]), 1);
+        return () => {};
+      },
+    } as never;
+    wantWorkItems(client, 'sidebar', ['c1', 'c2']);
+    wantWorkItems(client, 'page', ['c2']);
+    expect(opened).toBe(2);
+    // 离开 bot 页：侧栏还展开着 c2，它的任务不能清掉。
+    wantWorkItems(client, 'page', []);
+    expect(subscribedWorkItemChannels()).toEqual(['c1', 'c2']);
+    expect(Object.keys(useWorkItems.getState().byChannel).sort()).toEqual(['c1', 'c2']);
+    wantWorkItems(client, 'page', ['c1']);
+    wantWorkItems(client, 'sidebar', []);
+    expect(subscribedWorkItemChannels()).toEqual(['c1']);
+    expect(opened).toBe(2);
   });
 });
 

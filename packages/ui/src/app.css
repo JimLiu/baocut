@@ -89,6 +89,10 @@ body,
 [data-bc-expandable]:is(:hover, :focus-within) > [role='gridcell'] > [slot='chevron'] {
   opacity: 1;
 }
+/* 有任务可展开的 bot：展开钮平时不占位，行尾标记才与别的行对齐；悬停、聚焦时与菜单一起出来。 */
+[data-bc-row]:not([data-bc-expandable])[data-bc-tasks]:is(:hover, :focus-within) > [role='gridcell'] > [slot='chevron'] {
+  display: flex;
+}
 [data-bc-row] > [role='gridcell'] > div:has(> a) {
   padding-inline-end: 12px;
 }
@@ -145,6 +149,9 @@ body,
     pointer-events: auto;
     max-width: none;
     overflow: visible;
+  }
+  [data-bc-row]:not([data-bc-expandable])[data-bc-tasks] > [role='gridcell'] > [slot='chevron'] {
+    display: flex;
   }
 }
 

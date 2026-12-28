@@ -151,6 +151,13 @@ export const nl: BotsMessages = {
     home: (name) => `Gesprek met ‘${name}’, altijd als eerste`,
     emptySide: 'Open links een taak en die verschijnt hier.',
   },
+  overview: {
+    title: 'Taken van alle bots',
+    lead: 'Waar elke bot mee bezig is en wat net klaar is.',
+    done: 'Onlangs klaar',
+    empty: 'Nog geen taken. Vertel een bot wat je nodig hebt; voortgang en resultaten verschijnen hier.',
+    moreOutputs: (n) => `Nog ${n}`,
+  },
   dialog: {
     renameTitle: 'Botnaam wijzigen',
     name: 'Naam',

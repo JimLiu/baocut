@@ -147,6 +147,13 @@ export const tr: BotsMessages = {
     home: (name) => `“${name}” ile konuşma, hep ilk sırada`,
     emptySide: 'Soldan bir görev açın, burada görünsün.',
   },
+  overview: {
+    title: 'Tüm botların görevleri',
+    lead: 'Tüm botların üzerinde çalıştıkları ve az önce bitirdikleri.',
+    done: 'Yakın zamanda bitenler',
+    empty: 'Henüz görev yok. Herhangi bir bota ne istediğinizi söyleyin; ilerleme ve sonuçlar burada görünür.',
+    moreOutputs: (n) => `${n} tane daha`,
+  },
   dialog: {
     renameTitle: 'Botu yeniden adlandır',
     name: 'Ad',

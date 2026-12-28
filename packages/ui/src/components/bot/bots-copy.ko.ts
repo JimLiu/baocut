@@ -147,6 +147,13 @@ export const ko: BotsMessages = {
     home: (name) => `“${name}” 봇과의 대화, 항상 맨 앞`,
     emptySide: '왼쪽에서 작업을 열면 여기에 표시됩니다.',
   },
+  overview: {
+    title: '모든 봇의 작업',
+    lead: '모든 봇이 진행 중인 작업과 방금 끝낸 작업입니다.',
+    done: '최근 완료',
+    empty: '아직 작업이 없습니다. 아무 봇에게나 할 일을 말하면 진행 상황과 결과가 여기에 표시됩니다.',
+    moreOutputs: (n) => `${n}개 더`,
+  },
   dialog: {
     renameTitle: '봇 이름 변경',
     name: '이름',

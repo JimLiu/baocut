@@ -151,6 +151,13 @@ export const de: BotsMessages = {
     home: (name) => `Unterhaltung mit „${name}“, immer an erster Stelle`,
     emptySide: 'Öffne links eine Aufgabe, dann erscheint sie hier.',
   },
+  overview: {
+    title: 'Aufgaben aller Bots',
+    lead: 'Woran alle Bots arbeiten und was sie gerade fertiggestellt haben.',
+    done: 'Kürzlich fertig',
+    empty: 'Noch keine Aufgaben. Sag einem Bot, was du brauchst – Fortschritt und Ergebnisse erscheinen hier.',
+    moreOutputs: (n) => `${n} weitere`,
+  },
   dialog: {
     renameTitle: 'Bot umbenennen',
     name: 'Name',

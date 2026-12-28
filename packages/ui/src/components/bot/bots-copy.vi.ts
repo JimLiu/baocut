@@ -147,6 +147,13 @@ export const vi: BotsMessages = {
     home: (name) => `Cuộc trò chuyện với “${name}”, luôn đứng đầu`,
     emptySide: 'Mở một việc ở bên trái, nó sẽ hiện ở đây.',
   },
+  overview: {
+    title: 'Việc của mọi bot',
+    lead: 'Những việc mọi bot đang làm và vừa làm xong.',
+    done: 'Vừa hoàn thành',
+    empty: 'Chưa có việc nào. Nói với bot bất kỳ điều bạn cần, tiến độ và kết quả sẽ hiện ở đây.',
+    moreOutputs: (n) => `Thêm ${n}`,
+  },
   dialog: {
     renameTitle: 'Đổi tên bot',
     name: 'Tên',

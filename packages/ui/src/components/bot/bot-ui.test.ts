@@ -11,6 +11,7 @@ import { AwayBanner, ChannelSpend, ReplyTarget, useAwayAndSeen } from './channel
 import { RelayRow } from './timeline/relay-row.tsx';
 import { WorkItemRefCard } from './timeline/work-item-ref-card.tsx';
 import { BotDialogs } from './bot-dialogs.tsx';
+import { BotOverviewPage } from './bot-overview.tsx';
 import { BotSectionActions, useBotNavItems } from './bot-rows.tsx';
 import { useBotLayout, type BotDialog } from '../../state/bot-layout-store.ts';
 import { drainQueue, sendQueuedMessageNow } from '../../runtime/message-queue-runner.ts';
@@ -40,7 +41,7 @@ import { BotOutputLink } from './bot-output-link.tsx';
 import { BotOutputView } from './bot-output-view.tsx';
 import { OutputCard } from '../thread/output-card.tsx';
 import { outputKey } from '../../model/bot.ts';
-import { BOT_ADD, useShell, type Route } from '../../state/shell-store.ts';
+import { BOT_ADD, BOT_ALL, useShell, type Route } from '../../state/shell-store.ts';
 import { useSpace } from '../../state/space-store.ts';
 
 /*
@@ -60,7 +61,13 @@ const request = vi.fn(async (method: string, params: Record<string, unknown>) =>
   return handler(params);
 });
 const host = { platform: 'darwin' };
-const runtime = { client: { request }, host } as unknown as RuntimeSession;
+/** 任务主题的快照，按频道给；订阅立即回一份。 */
+let tasks: Record<string, unknown[]> = {};
+const subscribeWorkItems = vi.fn((channelId: string, on: { snapshot(s: unknown): void }) => {
+  on.snapshot({ items: tasks[channelId] ?? [], resolvedTail: 20, reports: [] });
+  return () => {};
+});
+const runtime = { client: { request, subscribeWorkItems }, host } as unknown as RuntimeSession;
 
 async function render(element: ReactElement) {
   await act(() => root.render(createElement(RuntimeContext.Provider, { value: runtime }, element)));
@@ -104,6 +111,8 @@ afterEach(async () => {
   container.remove();
   document.body.innerHTML = '';
   request.mockClear();
+  subscribeWorkItems.mockClear();
+  tasks = {};
   vi.unstubAllGlobals();
 });
 
@@ -116,12 +125,16 @@ describe('侧栏的 Bots 段（docs/design/bots §11.1）', () => {
     spend: null,
   });
   const definition = (id: string, name: string, enabled: boolean, order: number) => ({ id, name, version: 1, order, isDefault: id === 'general', enabled, channelId: null, icon: 'Chat', color: null });
-  const Nav = ({ go }: { go: (route: Route) => void }) =>
+  const Nav = ({ go, expanded = [] }: { go: (route: Route) => void; expanded?: string[] }) =>
     createElement(
       'div',
       null,
       createElement(BotSectionActions, { go }),
-      createElement(SideNav, { 'aria-label': 'nav', selectedRoute: '' } as never, createElement(SideNavSection, { id: 'bots' } as never, useBotNavItems(go))),
+      createElement(
+        SideNav,
+        { 'aria-label': 'nav', selectedRoute: '', expandedKeys: expanded } as never,
+        createElement(SideNavSection, { id: 'bots' } as never, useBotNavItems(go, new Set(expanded))),
+      ),
     );
   afterEach(() => useChannels.setState({ channels: [], definitions: [] }));
 
@@ -150,6 +163,81 @@ describe('侧栏的 Bots 段（docs/design/bots §11.1）', () => {
     expect(go).toHaveBeenCalledWith(BOT_ADD);
     await act(() => useChannels.setState({ channels: [row('c1', '剪辑'), row('chan_old', 'Old', { archived: true })] as never }));
     expect(button('已归档的 bot')).toBeDefined();
+    await press('全部 bot 的任务');
+    expect(go).toHaveBeenLastCalledWith(BOT_ALL);
+  });
+
+  it('有等你处理或正在做的任务才能展开；展开的才订阅，列的就是这些任务，点了右栏打开它', async () => {
+    const task = (id: string, state: string) => ({ id, channelId: 'c1', title: `任务 ${id}`, status: 'active', owner: 'agent', priority: 'medium', dueOn: null, updatedAt: '', active: { state } });
+    tasks = { c1: [task('run', 'working'), task('ask', 'needsInput'), task('stop', 'blocked')] };
+    const counts = { needsYou: 1, working: 1, upNext: 0, suggested: 0, scheduled: 0, open: 3 };
+    useChannels.setState({ ready: true, definitions: [], channels: [{ ...row('c1', '剪辑'), counts }, row('c2', '笔记')] as never });
+    await render(createElement(Nav, { go: () => {} }));
+    expect(subscribeWorkItems).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('[data-bc-tasks]')).toHaveLength(1);
+    await render(createElement(Nav, { go: () => {}, expanded: ['bot:c1', 'bot:c2'] }));
+    expect(subscribeWorkItems.mock.calls.map(([id]) => id)).toEqual(['c1']);
+    const links = () => [...document.querySelectorAll('[data-bc-row] a')].map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')]);
+    expect(links().slice(1, 3)).toEqual([
+      ['任务 ask · 等你处理', '/bots/c1?task=ask'],
+      ['任务 run · 进行中', '/bots/c1?task=run'],
+    ]);
+    // 任务都做完了：不能再展开，子行一起去掉。
+    await act(() => useChannels.setState({ channels: [row('c1', '剪辑'), row('c2', '笔记')] as never }));
+    expect(links().map(([label]) => label)).toEqual(['剪辑', '笔记']);
+  });
+});
+
+describe('总览页（docs/design/bots §7.2）', () => {
+  const summary = (id: string, name: string, archived = false) => ({
+    channel: { id, name, kind: 'topic', archived, icon: null, color: null },
+    unread: false,
+    counts: { needsYou: 0, working: 0, upNext: 0, suggested: 0, scheduled: 0, open: 0 },
+  });
+  const task = (id: string, channelId: string, patch: Record<string, unknown>) => ({
+    id, channelId, title: `任务 ${id}`, status: 'active', owner: 'agent', priority: 'medium', dueOn: null, updatedAt: new Date().toISOString(), active: null, resolution: null,
+    question: null, steps: [], outputs: [], outcome: null, description: '', ...patch,
+  });
+  const headings = () => [...document.querySelectorAll('h2')].map((h) => h.textContent);
+  afterEach(() => useChannels.setState({ channels: [], definitions: [], ready: false }));
+
+  it('没归档的 bot 都订上，按等你处理、已停下、进行中、最近完成分组；点任务与点产物各到各的地方', async () => {
+    const file = (n: number) => ({ kind: 'file', path: `/out/片段${n}.mp4`, label: null });
+    tasks = {
+      c1: [
+        task('look', 'c1', { active: { state: 'needsReview', reason: null }, outputs: [1, 2, 3, 4].map(file) }),
+        task('a', 'c1', { active: { state: 'blocked', reason: '上次退出 BaoCut 时被打断', code: 'BOT_INTERRUPTED' } }),
+      ],
+      c2: [
+        task('b', 'c2', { active: { state: 'blocked', reason: '上次退出 BaoCut 时被打断', code: 'BOT_INTERRUPTED' } }),
+        task('run', 'c2', { active: { state: 'working', reason: null } }),
+        task('done', 'c2', { status: 'resolved', resolution: { kind: 'done', at: new Date().toISOString() } }),
+      ],
+      old: [task('gone', 'old', { active: { state: 'needsReview', reason: null } })],
+    };
+    useChannels.setState({ ready: true, definitions: [], channels: [summary('c1', '剪辑'), summary('c2', '翻译'), summary('old', '旧的', true)] as never });
+    await render(createElement(BotOverviewPage));
+    expect(subscribeWorkItems.mock.calls.map(([id]) => id).sort()).toEqual(['c1', 'c2']);
+    expect(headings()).toEqual(['等你处理1', '已停下2', '进行中1', '最近完成1']);
+    expect(document.body.textContent).not.toContain('任务 gone');
+    // 两个 bot 各断了一件，合起来有两件，能一次接着做。
+    handlers['workItems.transition'] = ({ id }) => ({ item: { id } });
+    await press('全部继续');
+    expect(calls('workItems.transition').map((p) => p.id)).toEqual(['a', 'b']);
+    expect(document.body.textContent).toContain('还有 1 个');
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('任务 run'))!.click());
+    expect(useShell.getState().route).toMatchObject({ tab: 'bot', channelId: 'c2', workItemId: 'run', view: 'channel' });
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent === '片段1.mp4')!.click());
+    expect(useShell.getState().route).toMatchObject({ channelId: 'c1', workItemId: 'look', output: expect.any(String) });
+  });
+
+  it('一件任务都没有时说明这里会有什么，带一枚去默认 bot 的按钮', async () => {
+    useChannels.setState({ ready: true, definitions: [], channels: [summary('c1', '剪辑')] as never });
+    await render(createElement(BotOverviewPage));
+    expect(headings()).toEqual([]);
+    expect(document.body.textContent).toContain('还没有任务');
+    await press('去默认 bot');
+    expect(useShell.getState().route).toMatchObject({ tab: 'bot', channelId: null, view: 'channel' });
   });
 });
 

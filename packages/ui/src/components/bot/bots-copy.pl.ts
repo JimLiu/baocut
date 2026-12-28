@@ -188,6 +188,13 @@ export const pl: BotsMessages = {
     home: (name) => `Rozmowa z „${name}”, zawsze na początku`,
     emptySide: 'Otwórz zadanie po lewej, a pojawi się tutaj.',
   },
+  overview: {
+    title: 'Zadania wszystkich botów',
+    lead: 'Nad czym pracują wszystkie boty i co właśnie skończyły.',
+    done: 'Niedawno ukończone',
+    empty: 'Nie ma jeszcze zadań. Powiedz dowolnemu botowi, czego potrzebujesz, a postępy i wyniki pojawią się tutaj.',
+    moreOutputs: (n) => `Jeszcze ${n}`,
+  },
   dialog: {
     renameTitle: 'Zmień nazwę bota',
     name: 'Nazwa',
