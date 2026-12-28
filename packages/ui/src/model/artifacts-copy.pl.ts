@@ -7,7 +7,7 @@ export const pl: ArtifactsMessages = {
   openFailed: 'Nie udało się otworzyć tego artefaktu.',
   retry: 'Spróbuj ponownie',
   openInBrowser: 'Otwórz w przeglądarce',
-  stale: 'Ta strona utraciła połączenie z Open Artifacts. Późniejsze zmiany mogły się nie zapisać.',
+  stale: 'Ta strona utraciła połączenie z Open Artifacts. Późniejsze zmiany mogły się nie zapisać. Przed ponownym wczytaniem skopiuj to, co chcesz zachować.',
   reload: 'Wczytaj ponownie',
   remote: 'Strona długo się nie otwiera. Artefakty otwierają się tylko na komputerze, na którym działa BaoCut.',
   commentsGoTo: (p: { title: string }) => `Komentarze wysłane z tej strony trafią do „${p.title}”.`,

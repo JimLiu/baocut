@@ -7,7 +7,7 @@ export const ja: ArtifactsMessages = {
   openFailed: 'このアーティファクトを開けませんでした。',
   retry: '再試行',
   openInBrowser: 'ブラウザで開く',
-  stale: 'このページと Open Artifacts の接続が切れました。それ以降の変更は保存されていない可能性があります。',
+  stale: 'このページと Open Artifacts の接続が切れました。それ以降の変更は保存されていない可能性があります。残したい内容は、再読み込みの前にコピーしてください。',
   reload: '再読み込み',
   remote: 'ページの表示に時間がかかっています。アーティファクトを開けるのは、BaoCut を実行しているコンピューターだけです。',
   commentsGoTo: (p: { title: string }) => `このページから送ったコメントは「${p.title}」に届きます。`,

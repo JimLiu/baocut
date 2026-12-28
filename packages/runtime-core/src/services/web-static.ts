@@ -47,7 +47,7 @@ export function setSecurityHeaders(response: ServerResponse): void {
  * `'wasm-unsafe-eval'` 编译预览的 WebAssembly（不放行 eval），`style-src 'unsafe-inline'` 给 React Spectrum 的内联样式，
  * 字体可以从 Typekit 取。连接只到这个服务自己的 WebSocket。`frame-src` 放行本机回环地址的
  * 任意端口：实时合成层的页面在代码包端口上（架构设计 §4.5「代码包来源」），作品的页面在 Open Artifacts 的 daemon 上（docs/design/artifacts §5），
- * daemon 可能在页面载入之后才启动，端口事先不知道，也会变。
+ * daemon 可能在页面载入之后才启动，端口事先不知道，也会变。两者给出的地址都写 `127.0.0.1`，所以不放行 `localhost`。
  */
 export function appCsp(port: number): string {
   return [
@@ -57,7 +57,7 @@ export function appCsp(port: number): string {
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
-    "frame-src 'self' blob: http://127.0.0.1:* http://localhost:*",
+    "frame-src 'self' blob: http://127.0.0.1:*",
     "font-src 'self' blob: data: https://use.typekit.net",
     `connect-src 'self' blob: ws://127.0.0.1:${port} ws://localhost:${port}`,
     "object-src 'none'",

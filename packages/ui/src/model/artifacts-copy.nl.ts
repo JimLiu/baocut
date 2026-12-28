@@ -7,7 +7,7 @@ export const nl: ArtifactsMessages = {
   openFailed: 'Dit artefact kon niet worden geopend.',
   retry: 'Opnieuw proberen',
   openInBrowser: 'Openen in browser',
-  stale: 'Deze pagina is de verbinding met Open Artifacts kwijtgeraakt. Wijzigingen van daarna zijn mogelijk niet opgeslagen.',
+  stale: 'Deze pagina is de verbinding met Open Artifacts kwijtgeraakt. Wijzigingen van daarna zijn mogelijk niet opgeslagen. Kopieer wat je wilt bewaren voordat je opnieuw laadt.',
   reload: 'Opnieuw laden',
   remote: 'De pagina laat op zich wachten. Artefacten openen alleen op de computer waarop BaoCut draait.',
   commentsGoTo: (p: { title: string }) => `Opmerkingen die je vanaf deze pagina verstuurt, gaan naar ‘${p.title}’.`,

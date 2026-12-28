@@ -7,7 +7,7 @@ export const tr: ArtifactsMessages = {
   openFailed: 'Bu yapıt açılamadı.',
   retry: 'Tekrar dene',
   openInBrowser: 'Tarayıcıda aç',
-  stale: 'Bu sayfanın Open Artifacts bağlantısı kesildi. O zamandan beri yaptığınız değişiklikler kaydedilmemiş olabilir.',
+  stale: 'Bu sayfanın Open Artifacts bağlantısı kesildi. O zamandan beri yaptığınız değişiklikler kaydedilmemiş olabilir. Yeniden yüklemeden önce saklamak istediklerinizi kopyalayın.',
   reload: 'Yeniden yükle',
   remote: 'Sayfanın açılması uzun sürüyor. Yapıtlar yalnızca BaoCut’un çalıştığı bilgisayarda açılır.',
   commentsGoTo: (p: { title: string }) => `Bu sayfadan gönderdiğiniz yorumlar “${p.title}” oturumuna gider.`,

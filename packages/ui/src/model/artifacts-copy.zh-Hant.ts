@@ -7,7 +7,7 @@ export const zhHant: ArtifactsMessages = {
   openFailed: '無法開啟這份作品。',
   retry: '重試',
   openInBrowser: '在瀏覽器中開啟',
-  stale: '這個頁面與 Open Artifacts 斷開過，之後的改動可能沒有儲存。',
+  stale: '這個頁面與 Open Artifacts 斷開過，之後的改動可能沒有儲存。重新載入前，請先複製要保留的內容。',
   reload: '重新載入',
   remote: '頁面遲遲沒有開啟。作品只能在執行 BaoCut 的那台電腦上開啟。',
   commentsGoTo: (p: { title: string }) => `在這個頁面上傳送的評論會回到「${p.title}」。`,

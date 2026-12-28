@@ -546,8 +546,11 @@ function wordsOf(source: WakeSource): string {
   return text.length > ARTIFACT_LIMITS.relayText ? `${text.slice(0, ARTIFACT_LIMITS.relayText - 1)}…` : text;
 }
 
+/** 为什么叫醒会话。文档一类的编辑器把评论当请求送来，带着评论的编号：在用户眼里那还是评论。 */
 function reasonOf(source: WakeSource): ArtifactWakeReason {
-  return source.reason === 'task' || source.reason === 'request' ? source.reason : 'comment';
+  if (source.reason === 'task') return 'task';
+  const requests = source.requests ?? [];
+  return source.reason === 'request' && !(requests.length && requests.every((request) => typeof request.n === 'number')) ? 'request' : 'comment';
 }
 
 /** 任务名：第一行有字的，太长时截断。 */

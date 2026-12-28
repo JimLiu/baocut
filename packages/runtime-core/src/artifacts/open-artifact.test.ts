@@ -263,6 +263,24 @@ describe('ArtifactsService（对着 harness-kit 的假 daemon）', () => {
     expect(deliver.mock.calls[1]![0]).toMatchObject({ goal: 'Deck', unattended: true, item: { text: '', artifact: { reason: 'task', title: 'Deck' } } });
   });
 
+  it('文档编辑器把评论当请求送来：带评论编号的算评论，页面输入框里的话算请求', async () => {
+    await service.call('Artifact', { action: 'list' }, 'conv_1');
+    const wake = (requests: unknown[]) =>
+      fake.wake({
+        session: 'conv_1',
+        artifactId: 'a1',
+        text: '…',
+        source: { ...source({ kind: 'owner' }, '改短'), threads: [], requests, reason: 'request' } as never,
+      });
+    await wake([{ id: 'r1', label: 'Comment', text: '改短', userText: '改短', n: 1 }]);
+    await wake([{ id: 'r2', label: 'Ask', text: '加一页', userText: '加一页' }]);
+    await wake([
+      { id: 'r3', label: 'Comment', text: '改短', userText: '改短', n: 2 },
+      { id: 'r4', label: 'Ask', text: '加一页', userText: '加一页' },
+    ]);
+    expect(deliver.mock.calls.map(([sent]) => (sent as { item: { artifact: { reason: string } } }).item.artifact.reason)).toEqual(['comment', 'request', 'request']);
+  });
+
   it('连接的声明：自己的 home，不提供 motion，播客模板预装，新作品放在工作目录，daemon 不发统计', async () => {
     await service.call('Artifact', { action: 'list' }, 'conv_1');
     expect(created).toHaveLength(1);

@@ -52,6 +52,13 @@ const STALE_NOTICE_MS = 4000;
 /** 网页端：页面过了这么久还没打招呼，多半是在别的电脑上看。 */
 const REMOTE_NOTICE_MS = 8000;
 
+/**
+ * 作品页面的沙箱。作品里可以有智能体写的任意网页，不许它把整个 BaoCut 换成别的页面（没有 `allow-top-navigation`）；编辑、弹窗、打印、
+ * 下载、全屏放映、在新窗口里打开链接照常。`allow-same-origin` 是它自己那个端口的来源，编辑器靠它存草稿、连 daemon，与 BaoCut 不同源。
+ */
+const SANDBOX =
+  'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-presentation';
+
 type State = { status: 'opening' } | { status: 'open'; open: ArtifactOpenResult } | { status: 'failed'; message: string; viewUrl: string | null };
 
 /** 界面当前的明暗：跟着设置里的外观，「跟随系统」时看系统。 */
@@ -140,13 +147,17 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
     touchedRef.current = false;
     look();
     window.addEventListener('blur', look);
+    return () => window.removeEventListener('blur', look);
+  }, [stale]);
+  // 没在显示的标签不提前挂说明：切过来多半马上就换好了，不让它闪一下。
+  useEffect(() => {
+    if (!stale || !active) return;
     const timer = setTimeout(() => setNotice('stale'), STALE_NOTICE_MS);
     return () => {
-      window.removeEventListener('blur', look);
       clearTimeout(timer);
       setNotice(null);
     };
-  }, [stale]);
+  }, [stale, active]);
 
   /** 换一份新页面。`asked`：用户点的「重新载入」，否则换之前再看一眼有没有东西会丢。 */
   const reload = async (asked: boolean) => {
@@ -288,6 +299,7 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
         // 隐藏的标签不抢焦点；页面自己的快捷键只在显示时有用。
         tabIndex={active ? 0 : -1}
         allow="clipboard-read; clipboard-write; fullscreen"
+        sandbox={SANDBOX}
       />
     </>
   );

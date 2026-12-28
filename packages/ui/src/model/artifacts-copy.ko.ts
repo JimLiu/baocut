@@ -7,7 +7,7 @@ export const ko: ArtifactsMessages = {
   openFailed: '이 아티팩트를 열 수 없습니다.',
   retry: '다시 시도',
   openInBrowser: '브라우저에서 열기',
-  stale: '이 페이지와 Open Artifacts의 연결이 끊어졌습니다. 그 뒤의 변경 사항은 저장되지 않았을 수 있습니다.',
+  stale: '이 페이지와 Open Artifacts의 연결이 끊어졌습니다. 그 뒤의 변경 사항은 저장되지 않았을 수 있습니다. 남겨 둘 내용은 다시 불러오기 전에 복사해 두세요.',
   reload: '다시 불러오기',
   remote: '페이지가 열리는 데 시간이 걸리고 있습니다. 아티팩트는 BaoCut을 실행 중인 컴퓨터에서만 열 수 있습니다.',
   commentsGoTo: (p: { title: string }) => `이 페이지에서 보낸 댓글은 “${p.title}”(으)로 전달됩니다.`,

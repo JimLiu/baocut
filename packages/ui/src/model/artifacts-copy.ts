@@ -29,7 +29,7 @@ const en = {
   retry: 'Try again',
   openInBrowser: 'Open in browser',
   // 页面和 daemon 的连接断过（页面自己不会接回来）；不能替用户换页面时说一声，给「重新载入」。
-  stale: 'This page lost its connection to Open Artifacts. Changes you made since then may not be saved.',
+  stale: 'This page lost its connection to Open Artifacts. Changes you made since then may not be saved. Copy anything you want to keep before you reload.',
   reload: 'Reload',
   // 网页端：别的电脑上打开的 BaoCut，作品页面的地址是 BaoCut 那台电脑的本机地址，打不开。
   remote: 'This page is taking a while. Artifacts only open on the computer that runs BaoCut.',

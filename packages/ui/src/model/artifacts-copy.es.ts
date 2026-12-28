@@ -7,7 +7,7 @@ export const es: ArtifactsMessages = {
   openFailed: 'No se pudo abrir este artefacto.',
   retry: 'Reintentar',
   openInBrowser: 'Abrir en el navegador',
-  stale: 'Esta página perdió la conexión con Open Artifacts. Es posible que los cambios posteriores no se hayan guardado.',
+  stale: 'Esta página perdió la conexión con Open Artifacts. Es posible que los cambios posteriores no se hayan guardado. Antes de volver a cargar, copia lo que quieras conservar.',
   reload: 'Volver a cargar',
   remote: 'La página está tardando. Los artefactos solo se abren en el equipo que ejecuta BaoCut.',
   commentsGoTo: (p: { title: string }) => `Los comentarios que envíes desde esta página van a «${p.title}».`,
