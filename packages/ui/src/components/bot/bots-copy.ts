@@ -1,0 +1,363 @@
+import { defineMessages, type BotDefinitionField, type BotNeed, type DriverState } from '@baocut/protocol';
+import { zhHans } from './bots-copy.zh-Hans.ts';
+import { zhHant } from './bots-copy.zh-Hant.ts';
+import { ja } from './bots-copy.ja.ts';
+import { ko } from './bots-copy.ko.ts';
+import { es } from './bots-copy.es.ts';
+import { fr } from './bots-copy.fr.ts';
+import { de } from './bots-copy.de.ts';
+import { nl } from './bots-copy.nl.ts';
+import { ptBR } from './bots-copy.pt-BR.ts';
+import { it } from './bots-copy.it.ts';
+import { ru } from './bots-copy.ru.ts';
+import { pl } from './bots-copy.pl.ts';
+import { tr } from './bots-copy.tr.ts';
+import { vi } from './bots-copy.vi.ts';
+
+/**
+ * Bots 的文案（docs/design/bots/bots-design.md §11）：侧栏的 Bots 段、开场页、「添加 bot」页、草稿卡、bot 设置与模型的提醒。
+ * 用词：bot、任务、说明；「协调者」只在说到用哪个模型的地方出现。任务卡、任务详情、记忆与通知的文案在 `bot-copy.ts`。
+ */
+const some = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+const en = {
+  nav: {
+    title: 'Bots',
+    add: 'Add a bot',
+    archivedMenu: 'Archived bots',
+    archived: 'Archived',
+    mark: { waiting: 'Needs you', working: 'Working', fresh: 'New results' },
+    waiting: (n: number) => (n === 1 ? '1 task needs you' : `${n} tasks need you`),
+    row: (name: string, mark: string) => `${name} · ${mark}`,
+    actions: (name: string) => `Actions for “${name}”`,
+    /** 清单里一行的按钮读作哪一个：`action` 是按钮的字。 */
+    actionFor: (action: string, name: string) => `${action}: ${name}`,
+  },
+  action: {
+    open: 'Open',
+    pin: 'Pin to top',
+    unpin: 'Unpin',
+    rename: 'Rename…',
+    project: 'Open its project',
+    settings: 'Settings…',
+    memory: 'Memory',
+    schedule: 'New recurring task…',
+    archive: 'Archive…',
+    restore: 'Restore',
+    delete: 'Delete…',
+    remove: 'Delete',
+    enable: 'Turn on',
+    editEnable: 'Edit, then turn on',
+    cancel: 'Cancel',
+    undo: 'Undo',
+    save: 'Save',
+    retry: 'Try again',
+    more: 'More actions',
+    openSettings: 'Open bot settings',
+  },
+  toast: {
+    restored: (name: string) => `Restored “${name}”`,
+    removed: (name: string) => `Deleted “${name}”. You can turn it on again under Add a bot.`,
+    deleted: (name: string) => `Deleted “${name}”`,
+    archived: (name: string) => `Archived “${name}”`,
+    enabled: (name: string) => `“${name}” is on`,
+    created: (name: string) => `Created “${name}”`,
+    saved: 'Saved',
+    moved: (n: number) => `Moved ${some(n, 'video', 'videos')} to its project`,
+  },
+  /** 用哪个 Agent、模型与强度；`choice` 是「Agent · 模型 · 强度」。 */
+  agent: {
+    letAgent: 'Let the agent decide',
+    issue: {
+      none: 'No agent is available yet',
+      state: {
+        missing: (agent: string) => `${agent} isn’t installed`,
+        'not-installed': (agent: string) => `${agent} isn’t installed`,
+        outdated: (agent: string) => `${agent} is out of date`,
+        'signed-out': (agent: string) => `${agent} isn’t signed in`,
+        error: (agent: string) => `${agent} can’t run`,
+        disabled: (agent: string) => `${agent} is turned off`,
+      } satisfies Record<Exclude<DriverState, 'ready'> | 'missing', (agent: string) => string>,
+      model: (agent: string, model: string) => `${agent} has no model “${model}”`,
+      effort: (model: string, effort: string) => `“${model}” has no “${effort}” reasoning effort`,
+    },
+    now: (choice: string) => `Now ${choice}`,
+    nowBroken: (choice: string, issue: string) => `Now ${choice} (${issue})`,
+    bothDefault: (choice: string) => `The coordinator and tasks use your default model (${choice})`,
+    both: (choice: string) => `The coordinator and tasks use ${choice}`,
+    split: (coordinator: string, tasks: string) => `The coordinator uses ${coordinator}; tasks use ${tasks}`,
+    draftDefault: (choice: string) => `It follows your default model (${choice}). You can change it any time after it’s created.`,
+    draftCustom: (agents: string) => `As you chose: ${agents}. You can change it any time after it’s created.`,
+    followDefault: 'Follow the default',
+    followDefaultSub: (now: string) => `${now}; changes when the default does`,
+    followBot: 'Follow this bot',
+    followBotSub: (now: string) => `Its setting for new tasks. ${now}`,
+    noteBroken: (note: string, issue: string) => `${note} ${issue}`,
+    coordinatorNote: 'Replies to you and hands out tasks. A faster model is enough.',
+    taskNote: 'Only changes this task.',
+    newBotNote: 'Used for replies and for the work itself. You can set them apart after it’s created.',
+    newTasks: 'What new tasks use…',
+    switched: 'Changed. It starts with your next message.',
+    taskSwitched: 'Changed for this task only',
+    taskSwitchedLater: 'Changed for this task only. It starts after the current turn.',
+    unattended: 'It can’t start on its own while you’re away; you start each task yourself.',
+  },
+  intro: {
+    accepts: {
+      any: 'Write a sentence, paste a link or drop in files',
+      urlMedia: 'Paste a link or drop in files',
+      textMedia: 'Say what to record, or drop in a recording',
+      media: 'Drop in footage or a folder, then say what you want',
+      url: 'Paste a video link',
+      text: 'Say what you want to do',
+    },
+    hint: (accepts: string) => `${accepts}. Long jobs run in the background, and the results show up here.`,
+    anything: 'No instructions, so it can do anything.',
+    starters: 'Ways to start',
+    language: 'Output language',
+    translateTo: 'Translate into',
+    followUi: (language: string) => `Same as the interface (${language})`,
+    models: {
+      default: (choice: string) => `The coordinator and tasks use your default model: ${choice}. To give this bot its own, select the model in the message box.`,
+      custom: (agents: string) => `${agents}. To change it, select the model in the message box.`,
+      none: 'No agent is available yet.',
+      setUp: 'Set one up',
+    },
+    ready: {
+      missing: 'Still needed; you can also sort these out when they come up',
+      paid: 'Good to know first',
+      checking: 'Checking what it needs…',
+      failed: 'Couldn’t check what it needs',
+    },
+  },
+  /** 开场页与停下的任务卡上的准备项。 */
+  need: {
+    title: {
+      'coordinator-agent': 'Agent for the coordinator',
+      'thread-agent': 'Agent for tasks',
+      'save-directory': 'Save location',
+      'projects-directory': 'Projects folder',
+      'link-download': 'Downloading videos from links',
+      transcription: 'Speech to text',
+      speech: 'Voiceover',
+      'image-generation': 'Image generation',
+      'screen-recording': 'Screen recording',
+    } satisfies Record<BotNeed | 'coordinator-agent' | 'thread-agent' | 'save-directory' | 'projects-directory', string>,
+    fix: {
+      'open-agent-settings': 'Set up',
+      'install-component': 'Set up',
+      'download-model': 'Get a model',
+      'open-save-directory': 'Choose a folder',
+      'open-screen-permission': 'Allow',
+    },
+  },
+  composer: {
+    placeholder: 'Say what you want done',
+    off: 'This built-in bot isn’t on yet',
+    archived: 'This bot is archived. Restore it to keep using it.',
+    coordinator: (issue: string) => `The agent that replies to you isn’t available: ${issue}. Messages you send stay here for now.`,
+    stillBroken: (issue: string) => `Still not available: ${issue}`,
+    works: 'It works now',
+  },
+  page: {
+    missing: 'This bot no longer exists.',
+    goDefault: 'Go to the default bot',
+    loading: 'Loading bots…',
+    noPurpose: 'No instructions, so it can do anything',
+    writePurpose: 'Write instructions',
+    settings: 'Bot settings',
+    purpose: (text: string) => `Instructions: ${text}`,
+    home: (name: string) => `Conversation with “${name}”, always first`,
+    emptySide: 'Open a task on the left and it shows up here.',
+  },
+  dialog: {
+    renameTitle: 'Rename bot',
+    name: 'Name',
+    nameRequired: 'Give the bot a name',
+    archiveTitle: (name: string) => `Archive “${name}”?`,
+    // 数为 0 的那半句不写
+    archiveBody: (open: number, scheduled: number, recurring: number) =>
+      [
+        'It leaves the sidebar, and you can restore it any time from the “⋯” next to Bots.',
+        open ? (open === 1 ? 'Its 1 open task stays.' : `Its ${open} open tasks stay.`) + ' Work in progress stops, and you can continue it after restoring.' : '',
+        scheduled
+          ? scheduled === 1
+            ? '1 scheduled task won’t start while it’s archived; it starts as usual after restoring.'
+            : `${scheduled} scheduled tasks won’t start while it’s archived; they start as usual after restoring.`
+          : '',
+        recurring ? (recurring === 1 ? '1 recurring task pauses; resume it yourself after restoring.' : `${recurring} recurring tasks pause; resume them yourself after restoring.`) : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    archive: 'Archive',
+    deleteTitle: (name: string) => `Delete “${name}”?`,
+    deleteCounting: 'Counting what will stop…',
+    deleteBody: (working: number, tasks: number, recurring: number) => {
+      const gone = [tasks ? some(tasks, 'task', 'tasks') : '', recurring ? some(recurring, 'recurring task', 'recurring tasks') : '', 'its conversation and memory'].filter(Boolean);
+      const list = gone.length > 1 ? `${gone.slice(0, -1).join(', ')} and ${gone[gone.length - 1]}` : gone[0];
+      return `This ${working ? `stops ${some(working, 'working task', 'working tasks')} and ` : ''}deletes ${list}. It can’t be undone.`;
+    },
+    deleteBuiltIn: 'You can turn it on again under Add a bot, but it starts from scratch.',
+    deleteKeeps: 'Files it already saved stay where they are. If you just don’t want to see it, archive it instead.',
+    deleteProject: (project: string, released: boolean) =>
+      `The project “${project}” and the videos and documents in it aren’t deleted${released ? '; it goes back to Projects' : ''}. Files it already saved stay where they are. If you just don’t want to see it, archive it instead.`,
+    videos: (n: number) => (n === 1 ? '1 video isn’t in its project yet' : `${n} videos aren’t in its project yet`),
+    videosMove: 'Move to its project',
+    videosMoveHint: 'Keep them and open them from the project later',
+    videosDiscard: 'Delete with the bot',
+    videosDiscardHint: 'This can’t be undone',
+    archiveInstead: 'Archive instead',
+    delete: 'Delete',
+  },
+  editor: {
+    newTitle: 'New bot',
+    enableTitle: (name: string) => `Turn on “${name}”`,
+    settingsTitle: (name: string) => `“${name}” settings`,
+    create: 'Create',
+    section: { basic: 'Basics', agents: 'Agents', output: 'Output', access: 'Access and usage' },
+    start: 'Start from a built-in bot',
+    startBlank: 'Blank',
+    startHint: 'Copies its instructions for you to edit. After that, each goes its own way.',
+    icon: 'Icon and color',
+    iconHead: 'Icon',
+    colorHead: 'Color',
+    purpose: 'Instructions',
+    purposePlaceholder: 'What does it do, how should it work, and what do you expect?',
+    purposeHint: (n: number, max: number) => `Its conversation and tasks follow this. Leave it empty if it can do anything. ${n} / ${max}`,
+    tooLong: (max: number, n: number) => `At most ${max} characters; it has ${n}`,
+    skills: (names: string) => `Skills it uses: ${names}`,
+    skillSeparator: ', ',
+    field: { name: 'Name', purpose: 'Instructions', icon: 'Icon', color: 'Color' } satisfies Record<BotDefinitionField, string>,
+    changed: (field: string) => `${field} edited`,
+    restore: 'Restore built-in',
+    restoreHead: (field: string) => `${field} goes back to the built-in one`,
+    restoreDo: 'Restore',
+    coordinator: 'Coordinator',
+    coordinatorHint: 'Replies to you and hands out tasks. A faster model is enough.',
+    tasks: 'Tasks',
+    tasksHint: 'Does the actual work and decides how good the result is.',
+    agent: 'Agent',
+    model: 'Model',
+    effort: 'Reasoning effort',
+    effortDefault: 'Default',
+    agentDefault: (choice: string) => `Default (${choice})`,
+    agentFollows: 'Follows the default model in Settings. You can change it later.',
+    agentIssue: (issue: string) => `${issue}, so it isn’t available now. It won’t switch to another one on its own.`,
+    language: 'Output language',
+    languageHint: 'For what it hands you, such as captions and titles. Ask for another language in the conversation and it uses that.',
+    project: 'Where its work goes',
+    projectAuto: (name: string) => `New project “${name}”, created when needed`,
+    projectPick: 'Choose another folder…',
+    projectPickTitle: 'Choose a folder for its work',
+    projectAt: (name: string, path: string) => `New videos and documents go into the project “${name}”: ${path}`,
+    projectFolder: (path: string) => `New videos and documents go into this folder: ${path}`,
+    projectFirst: (name: string) => `The project “${name}” is created with its first video or document`,
+    projectKept: (name: string, released: boolean) =>
+      `Only applies from now on. What’s already in the project “${name}” stays there${released ? ', and it goes back to Projects' : ''}.`,
+    projectMissing: 'Its project was removed. Choose a new place.',
+    ownVideos: (n: number) => (n === 1 ? '1 video is still in this bot’s own folder' : `${n} videos are still in this bot’s own folder`),
+    moveVideos: 'Move to its project',
+    defaultAccess: 'Access',
+    maxAccess: 'Highest access for tasks',
+    followSettings: 'Follow Settings',
+    noLimit: 'No limit',
+    concurrent: 'Tasks working at once',
+    stall: 'Stop a task after this many minutes without progress',
+    stallHint: 'Leave empty to use the one in Settings',
+    dailyBudget: 'Daily budget',
+    monthlyBudget: 'Monthly budget',
+    currency: 'Currency',
+    budgetHint: 'Leave empty for no budget',
+    muted: 'Mute system notifications',
+    mutedHint: 'Its mark in the sidebar still shows',
+    private: 'Private',
+    privateHint: 'Other bots can’t read its tasks or memory',
+    export: 'Export conversation and tasks…',
+    exportPick: 'Choose where to export to',
+    exported: (path: string) => `Exported to ${path}`,
+    exportReveal: 'Show in folder',
+    leaveTitle: 'Discard unsaved changes?',
+    leaveNew: 'This bot hasn’t been created yet.',
+    leaveEnable: 'This bot isn’t on yet.',
+    leaveSettings: 'Your changes haven’t been saved yet.',
+    keepEditing: 'Keep editing',
+    discard: 'Discard',
+  },
+  add: {
+    title: 'Add a bot',
+    /** `choice` 是默认模型现在是哪个；没有能用的时为 null。 */
+    lead: (choice: string | null) =>
+      `Each bot has its own instructions, conversation and tasks. Unless you choose another, it uses your default model${choice ? ` (${choice})` : ''}; change it any time in the bot’s settings.`,
+    describe: 'Describe the bot you want',
+    placeholder: 'What it does and what you expect. One sentence is enough.',
+    examples: [
+      'Cut my podcast into 3 vertical shorts every week, with questions as titles',
+      'Subtitle English courses in my language and keep technical terms in English',
+      'Write titles and descriptions for product videos in a relaxed tone',
+    ] as readonly string[],
+    examplesLabel: 'Examples',
+    newUses: 'The new bot uses',
+    send: 'Send',
+    note: (name: string) => `“${name}” drafts a name and instructions for you to check. Nothing is created until you select Create.`,
+    self: 'Fill it in yourself',
+    blocked: (issue: string) => `The agent that writes the draft isn’t available: ${issue}. You can fill it in yourself or turn on a built-in bot.`,
+    prefix: (text: string) => `New bot: ${text}`,
+    builtIn: 'Or use a built-in one',
+    enabled: 'On',
+    archived: 'Archived',
+  },
+  proposal: {
+    draft: 'Draft of a new bot',
+    purpose: 'Full instructions',
+    create: 'Create',
+    editFirst: 'Edit first',
+    decline: 'No thanks',
+    created: (name: string) => `Created “${name}”`,
+    createdGone: (name: string) => `“${name}” was created and later deleted`,
+    declined: (name: string) => `Didn’t create “${name}”`,
+    superseded: (name: string) => `This draft of “${name}” was replaced by a later one`,
+    builtIn: 'Built-in bot',
+    have: 'A bot you already have',
+    haveArchived: 'A bot you archived',
+    newInstead: 'Create a new one instead',
+    newInsteadSay: 'Don’t use that one. Create a new bot instead.',
+    used: {
+      on: (name: string) => `“${name}” is on`,
+      off: (name: string) => `“${name}” isn’t on now`,
+      archived: (name: string) => `“${name}” is archived`,
+    },
+    notUsed: (name: string) => `Didn’t use “${name}”`,
+    notUsedLater: (name: string) => `Didn’t use “${name}”; see the later draft`,
+    unchanged: (agents: string) => `The model you chose doesn’t change it. For now: ${agents}.`,
+  },
+  task: {
+    continue: 'Continue',
+    gone: 'This task no longer exists',
+    substituted: (choice: string) => `The default isn’t available, so this task uses ${choice}`,
+    earlierSteps: (count: number) => `${count} earlier ${count === 1 ? 'step' : 'steps'}`,
+    stopped: 'Stopped',
+    pickBelow: 'You can pick another agent for just this task in the box below',
+    replyTo: (title: string) => `Reply to “${title}”`,
+    stopReplying: 'Stop replying to this task',
+    passedOn: 'Passed on to this task',
+  },
+};
+
+export type BotsMessages = typeof en;
+
+export const BOTS_COPY = defineMessages(en, {
+  'zh-Hans': zhHans,
+  'zh-Hant': zhHant,
+  ja,
+  ko,
+  es,
+  fr,
+  de,
+  nl,
+  'pt-BR': ptBR,
+  it,
+  ru,
+  pl,
+  tr,
+  vi,
+});

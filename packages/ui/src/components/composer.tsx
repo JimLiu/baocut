@@ -223,6 +223,8 @@ export interface ComposerProps {
   /** 导入的会话（Agent 固定是来源那一家）。 */
   lockImported?: boolean;
   onAgentChange(change: AgentChange): void;
+  /** Bot 的会话：用什么由 bot 的设置定，见 `ComposerBotAgent`。 */
+  botAgent?: ComposerBotAgent | null;
   /** 访问模式（架构设计 §3.12）：建好的会话取会话上的，新会话取草稿上的选择。随时可以切，下一轮生效。 */
   accessMode: AgentMode;
   onAccessModeChange(mode: AgentMode): void;
@@ -329,6 +331,22 @@ export interface ComposerStart {
  * Enter 发送，Shift+Enter 换行；输入法组合中的 Enter 只上屏不发送（TokenField 只在 insertParagraph 时提交）。
  */
 /** 发送时的附加选项。`skipProjectBrand`：用户点掉了「品牌：BRAND.md」，这一条不带项目的 `BRAND.md`（`conversations.send` 同名参数）。 */
+/**
+ * Bot 会话的智能体（docs/design/bots §4.6）：`driverId` 等是会话上次实际用的，不一定是下一句要用的，所以选择器与能不能发都看这里。
+ * 选择器由调用方画，窄不窄由输入框告诉它。
+ */
+export interface ComposerBotAgent {
+  /** 下一句会交给哪个 Agent；一个能用的都没有时是 null。 */
+  driverId: DriverId | null;
+  /** 下一句用不了的原因；null 是能用，或还在检测。 */
+  issue: string | null;
+  picker(compact: boolean): ReactNode;
+  /** 访问模式留在 bot 设置里，工具栏不放。 */
+  hideAccess?: boolean;
+  /** `issue` 在输入框上方已经说明过了，脚注不再说一遍。 */
+  explained?: boolean;
+}
+
 export interface ComposerSendOptions {
   skipProjectBrand: boolean;
   /** 这条消息能不能带图片（选中的 Agent 收图片、宿主能传图片）：不能时网页标注只带文字，不传元素截图。 */
@@ -338,7 +356,8 @@ export interface ComposerSendOptions {
 }
 
 export function Composer(props: ComposerProps) {
-  const { draftKey, driverId, model, effort, lockedTo, lockImported, onAgentChange, accessMode, onAccessModeChange } = props;
+  const { draftKey, model, effort, lockedTo, lockImported, onAgentChange, accessMode, onAccessModeChange } = props;
+  const driverId = props.botAgent ? props.botAgent.driverId : props.driverId;
   const { busy, queueWhileBusy, stopping, placeholder, autoFocus, mentionScope, onSend, onStop, reference, queue, start, tool } = props;
   const spaceReferences = props.spaceReferences?.items.length ? props.spaceReferences : null;
   const readScope = props.readScope?.scope === 'unfiled' ? props.readScope : null;
@@ -400,7 +419,9 @@ export function Composer(props: ComposerProps) {
   const driverReady = driver?.state === 'ready';
   const blocked = !connected
     ? S.composer.disconnected
-    : driver && !driverReady
+    : props.botAgent?.issue
+      ? props.botAgent.issue
+    : driver && !driverReady && !props.botAgent
       ? S.composer.driverUnavailable(
           driver.name,
           localizeText(driver.detail, driver.detailRef) ?? DRIVER_STATE_REASON[driver.state as Exclude<typeof driver.state, 'ready'>],
@@ -709,7 +730,7 @@ export function Composer(props: ComposerProps) {
   const attachments: PromptFieldAttachment[] = images.map((image) => ({ id: image.id, file: image.file, image: image.url }));
   const byId = new Map(images.map((image) => [image.id, image]));
   const footText =
-    blocked ??
+    (props.botAgent?.issue && props.botAgent.explained ? null : blocked) ??
     uploadError ??
     (driver ? composerFoot(driver.name, localizeText(driver.account, driver.accountRef) ?? null, accessMode) : AGENT_PICKER.detecting);
   // 窄的时候省掉说明性的脚注（原型 compact），挡住发送的原因照样显示。
@@ -1061,12 +1082,14 @@ export function Composer(props: ComposerProps) {
           <PromptFieldToolbar>
             <div className={toolbar({ isCompact: compact })}>
               {insert}
-              {start || tool?.picker ? null : accessPicker}
+              {start || tool?.picker || props.botAgent?.hideAccess ? null : accessPicker}
               <span className={spacer} />
               {/* 起始页按设计稿把访问模式放在右边，和 Agent 选择挨着；没有一个 Agent 能用时两个都藏起来。 */}
               {start && showPickers ? accessPicker : null}
               {tool?.picker ? tool.picker : null}
-              {showPickers && !tool?.picker ? (
+              {props.botAgent ? (
+                props.botAgent.picker(compact)
+              ) : showPickers && !tool?.picker ? (
                 <AgentPicker
                   drivers={drivers}
                   driverId={driverId}

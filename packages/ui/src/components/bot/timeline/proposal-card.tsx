@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { BOT_LIMITS, type Id, type TimelineItem, type WorkItem, type WorkItemOwner } from '@baocut/protocol';
-import { ActionButton, Button, ButtonGroup, SegmentedControl, SegmentedControlItem, Text, TextArea, TextField } from '@react-spectrum/s2';
+import { ActionButton, Button, ButtonGroup, SegmentedControl, SegmentedControlItem, Text, TextField } from '@react-spectrum/s2';
 import Edit from '@react-spectrum/s2/icons/Edit';
 import OpenIn from '@react-spectrum/s2/icons/OpenIn';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { ACCESS_MODE_LABEL } from '../../../copy.ts';
 import { describeCadence } from '../../../model/agent-schedule.ts';
+import { useChannel } from '../../../state/channels-store.ts';
 import { useShell } from '../../../state/shell-store.ts';
 import { useWorkItem } from '../../../state/work-items-store.ts';
 import { transitionWorkItem, useBotCall } from '../bot-actions.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
+import { BotDefinitionCard, BotDraftCard } from './bot-proposal.tsx';
 import { EvidenceLinks } from './evidence-links.tsx';
 import { card } from './work-item-ref-card.tsx';
 
@@ -19,8 +21,6 @@ const box = style({ display: 'flex', flexDirection: 'column', gap: 8, flexGrow: 
 const heading = style({ font: 'ui', fontWeight: 'bold', color: 'gray-900' });
 const fact = style({ margin: 0, font: 'ui-sm', color: 'gray-800', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
 const factMuted = style({ margin: 0, font: 'ui-sm', color: 'gray-600' });
-// 说明全文都给用户看（docs/design/bots §5.2）：长的在卡里滚动，不只显示首行。
-const instructions = style({ margin: 0, font: 'ui-sm', color: 'gray-800', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 240, overflowY: 'auto' });
 const settled = style({ display: 'flex', alignItems: 'center', gap: 8, font: 'ui-sm', color: 'gray-700' });
 const suggestionRow = style({
   display: 'flex',
@@ -41,11 +41,13 @@ const controls = style({ display: 'flex', flexDirection: 'column', gap: 8, flexB
 const controlRow = style({ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' });
 
 /**
- * 智能体提出、等用户点的卡片（需求 §11.4）：建立频道、周期任务、建议任务。建频道与周期任务「建立」「忽略」走
+ * 智能体提出、等用户点的卡片：新 bot 的草稿、内置的就能做（bot-proposal.tsx）、周期任务、建议任务。前三种走
  * `bot.proposals.respond`，处理过就缩成一行；建议任务每行「现在做」「加入」「忽略」走 `workItems.transition`。
  */
 export function ProposalCard({ item, conversationId, channelId }: { item: Proposal; conversationId: Id; channelId: Id | null }) {
   const { proposal } = item;
+  // 归档的 bot 只能看：卡还在，按钮收起
+  const locked = !!useChannel(channelId)?.archived;
   if (proposal.type === 'suggestions') {
     return (
       <div className={card} data-find-item={item.id}>
@@ -60,91 +62,39 @@ export function ProposalCard({ item, conversationId, channelId }: { item: Propos
       </div>
     );
   }
-  return <DecisionCard item={item} conversationId={conversationId} />;
+  if (proposal.type === 'channel') return <BotDraftCard item={item} proposal={proposal} conversationId={conversationId} locked={locked} />;
+  if (proposal.type === 'definition') return <BotDefinitionCard item={item} proposal={proposal} conversationId={conversationId} locked={locked} />;
+  return <ScheduleCard item={item} proposal={proposal} conversationId={conversationId} />;
 }
 
-function DecisionCard({ item, conversationId }: { item: Proposal; conversationId: Id }) {
+function ScheduleCard({ item, proposal, conversationId }: { item: Proposal; proposal: Extract<Proposal['proposal'], { type: 'schedule' }>; conversationId: Id }) {
   const call = useBotCall();
-  const go = useShell((s) => s.go);
   const [pending, setPending] = useState<'accept' | 'decline' | null>(null);
-  // 「修改」（需求 §11.4 建立频道卡）：改名字与用途后再建立，改动随 `edits` 一起交给 Runtime。
-  const [edits, setEdits] = useState<{ name: string; purpose: string } | null>(null);
-  const { proposal } = item;
-  if (proposal.type === 'suggestions') return null;
-  if (proposal.type === 'definition') return null;
-  const heading_ = proposal.type === 'channel' ? C.proposal.channelTitle : C.proposal.scheduleTitle;
   const respond = async (accept: boolean) => {
     setPending(accept ? 'accept' : 'decline');
-    const changed = accept && edits && proposal.type === 'channel' ? channelEdits(proposal, edits) : null;
-    await call('bot.proposals.respond', { conversationId, itemId: item.id, accept, ...(changed ? { edits: changed } : {}) });
+    await call('bot.proposals.respond', { conversationId, itemId: item.id, accept });
     setPending(null);
   };
   if (item.status !== 'pending') {
     const word = item.status === 'accepted' ? C.proposal.created : item.status === 'declined' ? C.proposal.dismissed : C.proposal.stale;
     return (
       <div className={settled} data-find-item={item.id}>
-        <span>{`${heading_} · ${proposal.name} · ${word}`}</span>
-        {item.status === 'accepted' && proposal.type === 'channel' && item.resultId ? (
-          <ActionButton isQuiet size="S" onPress={() => go({ tab: 'bot', channelId: item.resultId, workItemId: null, view: 'channel' })}>
-            <OpenIn />
-            <Text>{C.proposal.openChannel}</Text>
-          </ActionButton>
-        ) : null}
+        <span>{`${C.proposal.scheduleTitle} · ${proposal.name} · ${word}`}</span>
       </div>
     );
   }
   return (
     <div className={card} data-find-item={item.id}>
       <div className={box}>
-        <span className={heading}>{heading_}</span>
-        {edits && proposal.type === 'channel' ? (
-          <>
-            <TextField
-              label={C.dialog.name}
-              value={edits.name}
-              onChange={(name) => setEdits({ ...edits, name })}
-              maxLength={BOT_LIMITS.channelName}
-              isRequired
-              autoFocus
-            />
-            <TextArea label={C.dialog.purpose} value={edits.purpose} onChange={(purpose) => setEdits({ ...edits, purpose })} maxLength={BOT_LIMITS.channelPurpose} />
-          </>
-        ) : (
-          <p className={fact}>{proposal.name}</p>
-        )}
-        {proposal.type === 'channel' ? (
-          proposal.purpose && !edits ? (
-            <p className={instructions} tabIndex={0}>
-              {proposal.purpose}
-            </p>
-          ) : null
-        ) : (
-          <>
-            <p className={factMuted}>{describeCadence(proposal.cadence)}</p>
-            <p className={factMuted}>{C.proposal.each(proposal.template.title)}</p>
-            {proposal.accessMode ? <p className={factMuted}>{C.proposal.access(ACCESS_MODE_LABEL[proposal.accessMode])}</p> : null}
-          </>
-        )}
+        <span className={heading}>{C.proposal.scheduleTitle}</span>
+        <p className={fact}>{proposal.name}</p>
+        <p className={factMuted}>{describeCadence(proposal.cadence)}</p>
+        <p className={factMuted}>{C.proposal.each(proposal.template.title)}</p>
+        {proposal.accessMode ? <p className={factMuted}>{C.proposal.access(ACCESS_MODE_LABEL[proposal.accessMode])}</p> : null}
         <ButtonGroup>
-          <Button
-            variant="accent"
-            size="S"
-            isPending={pending === 'accept'}
-            isDisabled={!!pending || (!!edits && !edits.name.trim())}
-            onPress={() => void respond(true)}>
+          <Button variant="accent" size="S" isPending={pending === 'accept'} isDisabled={!!pending} onPress={() => void respond(true)}>
             {C.proposal.create}
           </Button>
-          {proposal.type === 'channel' ? (
-            edits ? (
-              <Button variant="secondary" size="S" isDisabled={!!pending} onPress={() => setEdits(null)}>
-                {C.common.cancel}
-              </Button>
-            ) : (
-              <Button variant="secondary" size="S" isDisabled={!!pending} onPress={() => setEdits({ name: proposal.name, purpose: proposal.purpose ?? '' })}>
-                {C.proposal.modify}
-              </Button>
-            )
-          ) : null}
           <Button variant="secondary" size="S" isPending={pending === 'decline'} isDisabled={!!pending} onPress={() => void respond(false)}>
             {C.proposal.dismiss}
           </Button>
@@ -152,15 +102,6 @@ function DecisionCard({ item, conversationId }: { item: Proposal; conversationId
       </div>
     </div>
   );
-}
-
-/** 只交改过的字段；都没改就不带 `edits`。 */
-function channelEdits(proposal: { name: string; purpose?: string | null }, edits: { name: string; purpose: string }): { name?: string; purpose?: string } | null {
-  const out: { name?: string; purpose?: string } = {};
-  const name = edits.name.trim();
-  if (name && name !== proposal.name) out.name = name;
-  if (edits.purpose.trim() !== (proposal.purpose ?? '').trim()) out.purpose = edits.purpose.trim();
-  return Object.keys(out).length ? out : null;
 }
 
 /** 建议卡的一行：还是建议时给三个按钮，采纳或忽略后写结果（需求 §11.4「采纳后该行变成…『已加入接下来』」）。 */

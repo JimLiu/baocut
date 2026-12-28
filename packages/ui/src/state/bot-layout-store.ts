@@ -1,19 +1,31 @@
 import { create } from 'zustand';
-import type { FileTarget, Id } from '@baocut/protocol';
+import type { BotAgents, FileTarget, Id } from '@baocut/protocol';
+import type { BotSeed } from '../model/bot-editor.ts';
 import { targetKey } from '../model/workspace.ts';
 import { EMPTY_SIDE_TABS, FIXED_SIDE_TABS, type FixedSideTab, type SideTabs } from '../model/bot-side.ts';
 
+/** 设置对话框的四节（docs/design/bots §11.4）。 */
+export type BotEditorSection = 'basic' | 'agents' | 'output' | 'access';
+
+/** 对话里那张提议卡：在对话框里改完再建时，存下来就算接受了它。 */
+export interface BotProposalRef {
+  conversationId: Id;
+  itemId: Id;
+  /** 卡上的草稿；提议启用内置 bot 的卡没有。 */
+  seed?: BotSeed;
+}
+
 /**
- * 频道菜单打开的对话框（原型 page-bot-dialogs.jsx `openBotDialog`）：频道头、侧栏（钉住的与浮出的）都从这里开，
- * App 层的 BotDialogs 统一画，同一时间只有一个。
+ * bot 菜单打开的对话框（原型 page-bot-dialogs.jsx `openBotDialog`）：对话头、侧栏（钉住的与浮出的）、「添加 bot」页与提议卡都从这里开，
+ * App 层的 BotDialogs 统一画，同一时间只有一个。`settings` 给 `definitionId` 的是还没用过的内置 bot，存下来才建出它。
  */
 export type BotDialog =
-  | { kind: 'settings' | 'schedule' | 'rename' | 'instructions' | 'icon' | 'archive' | 'delete'; channelId: Id }
-  /** 带 groupId 时建在那个分组里。 */
-  | { kind: 'newChannel'; groupId?: Id }
-  /** 带 moveChannelId 时建好把那个频道移进去（频道菜单「移到分组 › 新建分组…」）。 */
-  | { kind: 'newGroup'; moveChannelId?: Id }
-  | { kind: 'renameGroup'; groupId: Id };
+  | { kind: 'schedule' | 'rename' | 'archive' | 'delete'; channelId: Id }
+  | { kind: 'settings'; channelId: Id; section?: BotEditorSection }
+  | { kind: 'settings'; definitionId: string; section?: BotEditorSection }
+  /** `agents`：在「添加 bot」页选过的模型。 */
+  | { kind: 'new'; agents?: BotAgents; proposal?: BotProposalRef }
+  | { kind: 'enable'; definitionId: string; agents?: BotAgents; proposal?: BotProposalRef };
 
 /**
  * Bot 页右栏的界面状态（原型 page-bot.jsx 的 tabBook / fixedBook / fullBook / sideWidths 与 BotPage 的开合）：
@@ -34,8 +46,8 @@ interface BotLayoutStore {
   videos: Record<string, FileTarget>;
   /** 没有任务页签选着时显示的固定页签：上次选的那个。 */
   side: FixedSideTab;
-  /** 宽时记「收起了」，窄时记「打开了」：两边的默认不同，切宽窄时按 Home 的规矩带过去（BotPage）。 */
-  wideHidden: boolean;
+  /** 宽时记「收起了」，窄时记「打开了」：两边的默认不同，切宽窄时按 Home 的规矩带过去（BotPage）。宽时 null 是用户没动过：有任务才显示。 */
+  wideHidden: boolean | null;
   narrowShown: boolean;
   /** 主区的宽（BotPage 量）；0 是还没量到。 */
   mainWidth: number;
@@ -46,7 +58,7 @@ interface BotLayoutStore {
   setWidth(key: string, width: number | null): void;
   setVideo(key: string, target: FileTarget): void;
   setSide(side: FixedSideTab): void;
-  setWideHidden(hidden: boolean): void;
+  setWideHidden(hidden: boolean | null): void;
   setNarrowShown(shown: boolean): void;
   setMainWidth(width: number): void;
   setDialog(dialog: BotDialog | null): void;
@@ -59,7 +71,7 @@ export const useBotLayout = create<BotLayoutStore>()((set) => ({
   widths: {},
   videos: {},
   side: 'tasks',
-  wideHidden: false,
+  wideHidden: null,
   narrowShown: false,
   mainWidth: 0,
   dialog: null,

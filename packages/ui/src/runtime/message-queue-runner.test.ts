@@ -70,3 +70,18 @@ describe('排队消息带的本机文件', () => {
     expect(readQueuedMessage({ ...message, localPaths: [1] })).toBeNull();
   });
 });
+
+describe('给新 bot 选的智能体', () => {
+  it('排队的到时候带着发出，不插进正在跑的回合；形状不对的整条不要', async () => {
+    const newBotAgents = { coordinator: { kind: 'custom' as const, driverId: 'codex' as const, model: 'gpt-6-sol', effort: 'low' }, threads: { kind: 'default' as const } };
+    const { runtime } = fakeRuntime('steered');
+    vi.mocked(runtime.send).mockResolvedValue('task_1');
+    const message = { ...queued('queue_5'), newBotAgents };
+    expect(readQueuedMessage(JSON.parse(JSON.stringify(message)))).toEqual(message);
+    expect(readQueuedMessage({ ...message, newBotAgents: 'codex' })).toBeNull();
+    useShell.getState().setQueue(CONV, () => [message]);
+    expect(await sendQueuedMessageNow(runtime, CONV, 'queue_5')).toEqual({ status: 'sent' });
+    expect(runtime.steer).not.toHaveBeenCalled();
+    expect(vi.mocked(runtime.send).mock.calls[0]![7]).toMatchObject({ newBotAgents });
+  });
+});

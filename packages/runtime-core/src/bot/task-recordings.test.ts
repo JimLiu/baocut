@@ -120,6 +120,8 @@ describe('recordings in a task', () => {
     const stopped = await kit.until(() => (kit.item(item.id).active?.state === 'blocked' ? kit.item(item.id) : null));
     expect(stopped.active).toMatchObject({ code: 'BOT_RECORDING_ENDED', reason });
     expect(stopped.question).toMatchObject({ askedBy: 'system' });
+    // 通知在状态落盘之后才发，机器忙时比 settle 晚：该有的先等到，再看有没有多发。
+    if (notified) await kit.until(() => kit.notifications().length > before);
     await kit.settle();
     // 用户自己关掉的不再通知，失败的通知一次。
     expect(kit.notifications().length - before).toBe(notified);

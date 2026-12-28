@@ -49,11 +49,15 @@ const pipelineOf = new Map<string, string>([
   ['job_transcribe', 'transcribe'],
   ['job_dub', 'dub'],
   ['job_download_transcribe', 'link-import'],
+  ['job_download_online', 'link-import'],
+  ['job_download_local', 'link-import'],
   ['job_download', 'link-import'],
   ['job_transcode', 'transcode'],
 ]);
 const paramsOf = new Map<string, Record<string, unknown>>([
   ['job_download_transcribe', { transcribe: true }],
+  ['job_download_online', { transcribe: true, transcription: { providerId: 'openai', modelId: 'whisper-1' } }],
+  ['job_download_local', { transcribe: true, transcription: { providerId: 'local', modelId: 'moss' } }],
   ['job_download', { transcribe: false }],
 ]);
 
@@ -115,6 +119,7 @@ const CALLS: Array<{ tool: string; args: Record<string, unknown>; local: boolean
   { tool: 'jobs_retry', args: { jobId: 'job_transcribe' }, local: true },
   { tool: 'jobs_retry', args: { jobId: 'job_dub' }, local: true },
   { tool: 'jobs_retry', args: { jobId: 'job_download_transcribe' }, local: true },
+  { tool: 'jobs_retry', args: { jobId: 'job_download_online' }, local: true },
 ];
 
 /** 同名工具里不花钱的调用：任何 Provider 下都是 `paid: false`。 */
@@ -124,6 +129,8 @@ const FREE_CALLS: Array<{ tool: string; args: Record<string, unknown> }> = [
   { tool: 'retouch', args: { op: 'watermark', files: ['a.png'], mask: { boxes: [{ x: 0, y: 0, width: 10, height: 10 }] }, method: 'fill' } },
   { tool: 'jobs_retry', args: { jobId: 'job_transcode' } },
   { tool: 'jobs_retry', args: { jobId: 'job_download' } },
+  // 转写已经选定本机模型：重跑沿用它，不花钱。
+  { tool: 'jobs_retry', args: { jobId: 'job_download_local' } },
   { tool: 'transcode', args: { files: ['a.mov'] } },
 ];
 

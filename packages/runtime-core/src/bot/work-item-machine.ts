@@ -543,7 +543,8 @@ export function addResources(old: ResourceRef[], add: readonly ResourceRef[], fi
 
 /**
  * 任务的产物并进新的（技术方案 §5 `outputs`：同一产物只留最新版本）：按引用本身认同一个产物，名字取新的，版本新的没写时留着
- * 原来的（交付的文档按它认自己上次写的那份）；只留最近 20 个。
+ * 原来的（交付的文档按它认自己上次写的那份）。每一份都要在主会话里看得到（docs/design/bots §7.2），只在超过 `BOT_LIMITS.outputs`
+ * 时丢最早的。
  */
 export function mergeArtifacts(old: readonly ArtifactRef[], add: readonly ArtifactRef[], filesDir: string): ArtifactRef[] {
   const key = (a: ArtifactRef) => {
@@ -552,7 +553,7 @@ export function mergeArtifacts(old: readonly ArtifactRef[], add: readonly Artifa
   };
   const map = new Map(old.map((a) => [key(a), a]));
   for (const a of add) map.set(key(a), { ...a, version: a.version ?? map.get(key(a))?.version ?? null });
-  return [...map.values()].slice(-20);
+  return [...map.values()].slice(-BOT_LIMITS.outputs);
 }
 
 function isDeepSame(a: unknown, b: unknown): boolean {

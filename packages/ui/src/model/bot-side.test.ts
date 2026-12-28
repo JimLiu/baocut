@@ -19,9 +19,10 @@ const task = (id: string) => sideTabFromRoute(id)!;
 const output = (id: string, key: string) => sideTabFromRoute(id, key)!;
 
 describe('bot right panel', () => {
-  it('keys tab books by channel and the default channel', () => {
-    expect(sideTabBook({ channelId: 'c1' })).toBe('c1');
-    expect(sideTabBook({ channelId: null })).toBe('chan_main');
+  it('keys tab books by channel, or by definition while a built-in bot has not started', () => {
+    expect(sideTabBook({ channel: { id: 'c1' }, definition: { id: 'video-edit' } })).toBe('c1');
+    expect(sideTabBook({ channel: null, definition: { id: 'video-edit' } })).toBe('def:video-edit');
+    expect(sideTabBook({ channel: null, definition: null })).toBe('chan_main');
     expect(sideTabFromRoute(null)).toBeNull();
     expect(sideTabFromRoute('wi_a')).toEqual({ key: 'task:wi_a', kind: 'task', workItemId: 'wi_a' });
     expect(sideTabFromRoute('wi_a', 'video:v1')).toEqual({
@@ -66,10 +67,10 @@ describe('bot right panel', () => {
     expect(closeSideTab(s, 'task:x')).toBe(s);
   });
 
-  it('puts fixed tabs back in Tasks, Make order and picks the neighbour after closing the shown one', () => {
-    expect(openFixedTab(['make'], 'tasks')).toEqual(['tasks', 'make']);
-    expect(openFixedTab([], 'make')).toEqual(['make']);
-    expect(openFixedTab(['tasks', 'make'], 'make')).toEqual(['tasks', 'make']);
+  it('puts the Tasks tab back (Make has no entry any more) and picks the neighbour after closing the shown one', () => {
+    expect(openFixedTab([], 'tasks')).toEqual(['tasks']);
+    expect(openFixedTab(['make'], 'tasks')).toEqual(['tasks']);
+    expect(openFixedTab([], 'make')).toEqual([]);
     const tabs = [task('a'), task('b')];
     expect(afterFixedClose(['tasks', 'make'], 'tasks', tabs)).toBe('fixed:make');
     expect(afterFixedClose(['tasks', 'make'], 'make', tabs)).toBe('task:a');

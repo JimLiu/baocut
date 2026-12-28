@@ -28,6 +28,7 @@ import UserGroup from '@react-spectrum/s2/icons/UserGroup';
 import Video from '@react-spectrum/s2/icons/Video';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { channelLook } from '../../model/bot.ts';
+import type { BotIcon } from '../../model/bots.ts';
 
 /** 频道图标可选的 S2 workflow 图标（protocol 的 `CHANNEL_ICONS`），加上主频道固定用的 Layers。 */
 export const CHANNEL_ICON_COMPONENTS: Record<ChannelIcon | 'Layers', ComponentType<IconProps>> = {
@@ -59,8 +60,8 @@ export const CHANNEL_ICON_COMPONENTS: Record<ChannelIcon | 'Layers', ComponentTy
 };
 
 /**
- * 频道颜色（原型 page-bot.css `.bot-hue--*`）：图标用 1000 档，图标选择器的大号预览垫 200 档。这里只定义两个变量，
- * 用它们的元素再挂 `hueInk` / `hueTint` / `hueSwatch`。
+ * 频道颜色（原型 page-bot.css `.bot-hue--*`）：图标用 1000 档，开场页、清单与草稿卡的大图标底下垫 200 档。这里只定义
+ * 两个变量：图标挂 `hueInk`；底色在用它的元素自己的 `style()` 里写 `--bc-hue-tint`（两个 `style()` 产物的同一属性会互相盖）。
  */
 export const HUE: Record<ChannelColor, string> = {
   magenta: style({
@@ -100,7 +101,10 @@ export const hueInk = style({ color: '--bc-hue-ink', '--iconPrimary': { type: 'f
 
 /** 频道图标：S2 workflow 图标，按频道颜色上色（主频道是 Layers、不着色）。放在侧栏行或按钮的图标槽里时由 S2 定尺寸。 */
 export function ChannelGlyph({ channel }: { channel: Pick<Channel, 'id' | 'kind' | 'icon' | 'color'> }) {
-  const look = channelLook(channel);
-  const Icon = CHANNEL_ICON_COMPONENTS[look.icon];
-  return <Icon UNSAFE_className={look.color ? `${HUE[look.color]} ${hueInk}` : undefined} />;
+  return <BotGlyph {...channelLook(channel)} />;
+}
+
+export function BotGlyph({ icon, color }: { icon: BotIcon; color: ChannelColor | null }) {
+  const Icon = CHANNEL_ICON_COMPONENTS[icon];
+  return <Icon UNSAFE_className={color ? `${HUE[color]} ${hueInk}` : undefined} />;
 }

@@ -18,15 +18,17 @@ export const TAB_PREVIEW_WIDTH = 280;
 export const TAB_PREVIEW_MARGIN = 8;
 
 /** 能浮出的侧栏：Home、Space，以及工具、服务、后台任务共用的那一种。 */
-export type PeekKind = Exclude<Tab, 'settings' | 'models' | 'skills'>;
+export type PeekKind = Exclude<Tab, 'settings' | 'models' | 'skills' | 'bot'>;
 
 /** Rail 入口对应的侧栏；设置（含模型页）与 Skills 没有页面侧栏，不浮出。 */
 export function peekKindOf(tab: Tab): PeekKind | null {
+  if (tab === 'bot') return 'home';
   return tab === 'settings' || tab === 'models' || tab === 'skills' ? null : tab;
 }
 
-/** 浮出的是不是当前所在的区域（模型页属于设置）。 */
+/** 浮出的是不是当前所在的区域（模型页属于设置，bot 页面与已归档会话属于 Home）。 */
 export function isCurrentPeek(kind: PeekKind, route: Route): boolean {
+  if (route.tab === 'bot' || route.tab === 'archived') return kind === 'home';
   return (route.tab === 'models' ? 'settings' : route.tab) === kind;
 }
 

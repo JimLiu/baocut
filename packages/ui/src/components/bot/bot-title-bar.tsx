@@ -4,7 +4,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { botBarBounds } from '../../model/bot-side.ts';
 import { usePaneRegions } from '../pane-edges.ts';
 import { workspaceTabStyles as T } from '../workspace/workspace-tabs.tsx';
-import { BOT_COPY as C } from './bot-copy.ts';
+import { BOTS_COPY as B } from './bots-copy.ts';
 import { BotHead } from './bot-head.tsx';
 import { useBotSide, type BotRouteView, type BotSide } from './bot-side-state.ts';
 import { BotSideTabs, type BotHomeTab } from './bot-side-tabs.tsx';
@@ -25,10 +25,11 @@ const divider = style({
   pointerEvents: 'none',
 });
 
-/** 窄时中间栏那个固定页签：频道。 */
+/** 窄时中间栏那个固定页签：bot 的对话，启用了还没用过的内置 bot 也有。 */
 export function botHomeTab(side: BotSide): BotHomeTab | null {
-  if (!side.single || !side.channel) return null;
-  return { name: side.channel.name, aria: C.side.channelTab(side.channel.name), icon: <Comment UNSAFE_style={T.icon} /> };
+  const name = side.channel?.name ?? side.definition?.name;
+  if (!side.single || !name) return null;
+  return { name, aria: B.page.home(name), icon: <Comment UNSAFE_style={T.icon} /> };
 }
 
 /**

@@ -60,8 +60,8 @@ export { SETTINGS_SECTIONS } from '../model/settings-nav.ts';
 /** 一级入口（App rail，产品设计 §2.1 用户修订）。 */
 export type Tab = 'home' | 'bot' | 'space' | 'skills' | 'tasks' | 'models' | 'services' | 'tools' | 'settings';
 
-/** Bot 页的视图（docs/design/bot-mode 技术方案 §17.1）：频道对话、任务详情、频道记忆。 */
-export type BotView = 'channel' | 'task' | 'memory';
+/** Bot 页的视图（docs/design/bots §11.2）：bot 的对话、任务详情、bot 的记忆、「添加 bot」页。 */
+export type BotView = 'channel' | 'task' | 'memory' | 'add';
 
 /**
  * Home 的 `pane`：会话右侧功能区当前的标签（视频、文件、项目文件、网页）；同一条会话的其他标签记在 `workspaces` 里。
@@ -71,10 +71,11 @@ export type Route =
   /** `view`：打开视频时指定编辑器视图（轻量编辑器设计 §6 的 `?view=lite|timeline`）；编辑器用过就把它从路由里去掉，不进 `WorkspaceItem`。 */
   | { tab: 'home'; conversationId: Id | null; projectId: Id | null; pane?: WorkspaceItem; view?: EditorView }
   /**
-   * Bot 模式（docs/design/bot-mode 技术方案 §17.1）：`channelId` 为 null 时进主频道；`workItemId` 是右侧打开的任务详情；
-   * `output` 是那个任务的一个产物（`outputKey`），右栏打开的是它的产物页签；`memory` 是频道记忆页。
+   * Bots（docs/design/bots §11.2）：`channelId` 为 null 时是默认 bot；给了 `definitionId` 时是还没建出来的内置 bot（没用过或没启用），
+   * 建出来后原地换成它的频道。`workItemId` 是右侧打开的任务详情，`output` 是那个任务的一个产物（`outputKey`），右栏打开的是它的产物页签；
+   * `memory` 是记忆页，`add` 是「添加 bot」页。属于 Home 入口，不是 rail 上的一格。
    */
-  | { tab: 'bot'; channelId: Id | null; workItemId: Id | null; view: BotView; output?: string }
+  | { tab: 'bot'; channelId: Id | null; definitionId?: string; workItemId: Id | null; view: BotView; output?: string }
   /** Home 的「已归档会话」（产品设计 §3.1）：属于 Home 入口，不是 rail 上的一格。`focus`：归档提示条的「查看」带来的那条，高亮它。 */
   | { tab: 'archived'; focus?: Id }
   /** `from`：只看从这部视频派生的视频（剪成短视频结果页的「在 Space 里看这几支」、查看框的「查看切出的短视频」）。 */
@@ -129,6 +130,8 @@ export interface ShellStore {
   /** 还没建出来的新会话（草稿键）选的访问模式。建好的会话的访问模式在 Runtime 里，不在这里。 */
   draftAccessModes: Record<string, AgentMode>;
   expandedProjects: Id[];
+  /** Home 侧栏收起的段。侧栏跟着页面重新挂上，放在这里换页时才还收着。 */
+  collapsedSections: string[];
   /** Home 侧栏「整理侧栏」：按项目分组、所有会话在一个列表中，或要你处理的按状态分段。 */
   sidebarGrouping: SidebarGrouping;
   sidebarSort: SidebarSort;
@@ -172,6 +175,8 @@ export interface ShellStore {
   videoChatMin: boolean;
   /** 提醒（设置 › 通用，产品设计 §3.1「提醒」）：会话等你、任务做完或失败时通知你。默认开，记在本机。 */
   notifications: boolean;
+  /** 上次关掉应用时停在 bot 页面的话是它的链接（docs/design/bots §11.1），启动时回到那里；别的页面不记，照旧从 Home 开始。 */
+  resumeBot: string | null;
   navigate(href: string): void;
   go(route: Route): void;
   /** 替换当前位置，不进历史（筛选、分类这类原地切换）。 */
@@ -244,6 +249,7 @@ export interface ShellStore {
   setVideoChat(key: string, conversationId: Id | null): void;
   setVideoChatMin(min: boolean): void;
   setExpandedProjects(ids: Id[]): void;
+  setCollapsedSections(keys: string[]): void;
   setSidebarGrouping(grouping: SidebarGrouping): void;
   setSidebarSort(sort: SidebarSort): void;
   setColorScheme(scheme: ColorScheme): void;
@@ -266,6 +272,7 @@ export const useShell = create<ShellStore>()(
       drafts: {},
       draftAccessModes: {},
       expandedProjects: [],
+      collapsedSections: [],
       sidebarGrouping: 'project',
       sidebarSort: 'recent',
       colorScheme: 'system',
@@ -285,6 +292,7 @@ export const useShell = create<ShellStore>()(
       videoChats: {},
       videoChatMin: false,
       notifications: true,
+      resumeBot: null,
       navigate: (href) => get().go(parseHref(href)),
       go: (route) =>
         set((s) => {
@@ -514,6 +522,7 @@ export const useShell = create<ShellStore>()(
           return { queues };
         }),
       setExpandedProjects: (ids) => set({ expandedProjects: ids }),
+      setCollapsedSections: (keys) => set({ collapsedSections: keys }),
       setSidebarGrouping: (sidebarGrouping) => set({ sidebarGrouping }),
       setSidebarSort: (sidebarSort) => set({ sidebarSort }),
       setVideoChat: (key, conversationId) =>
@@ -541,6 +550,7 @@ export const useShell = create<ShellStore>()(
         drafts: s.drafts,
         draftAccessModes: s.draftAccessModes,
         expandedProjects: s.expandedProjects,
+        collapsedSections: s.collapsedSections,
         sidebarGrouping: s.sidebarGrouping,
         sidebarSort: s.sidebarSort,
         colorScheme: s.colorScheme,
@@ -556,6 +566,7 @@ export const useShell = create<ShellStore>()(
         queues: s.queues,
         videoChatMin: s.videoChatMin,
         notifications: s.notifications,
+        resumeBot: s.route.tab === 'bot' ? hrefFor(s.route) : null,
       }),
       migrate: (persisted, version) => migrateShell(persisted, version),
     },
@@ -712,12 +723,17 @@ function cleanQueues(value: unknown): Record<Id, QueuedMessage[]> {
 }
 
 /** `models` 是设置内部的内容路由，保留它以兼容已有调用方；不对应独立 Rail 入口。 */
-export function railTabOf(route: Route): Exclude<Tab, 'models'> {
-  if (route.tab === 'archived') return 'home';
+export function railTabOf(route: Route): Exclude<Tab, 'models' | 'bot'> {
+  if (route.tab === 'archived' || route.tab === 'bot') return 'home';
   return route.tab === 'models' ? 'settings' : route.tab;
 }
 
 export const BOT_HOME: Route = { tab: 'bot', channelId: null, workItemId: null, view: 'channel' };
+export const BOT_ADD: Route = { tab: 'bot', channelId: null, workItemId: null, view: 'add' };
+/** 一个 bot 的对话；默认 bot 写成 `chan_main`，侧栏的选中态才对得上。 */
+export const botRoute = (channelId: Id): Route => ({ tab: 'bot', channelId, workItemId: null, view: 'channel' });
+/** 还没建出来的内置 bot（docs/design/bots §11.2）。 */
+export const definitionRoute = (definitionId: string): Route => ({ tab: 'bot', channelId: null, definitionId, workItemId: null, view: 'channel' });
 
 /**
  * `features.bot` 关着时，指向 Bot 页面或 Bot 设置节的路由（旧链接、前进后退、恢复的位置）该落到哪里；不指向 Bot 的给 null。
@@ -836,15 +852,17 @@ export function hrefFor(route: Route): string {
 }
 
 /**
- * Bot 的链接：`/bot`（主频道）、`/bot/<频道>`、`/bot/<频道>/memory`、`/bot/<频道>/task/<任务>`；
- * 频道对话旁边开着的任务带 `?task=<任务>`，开着的是它的产物时再带 `&out=<产物>`。
- * 收件箱已经去掉（需求 §11.2，2026-11-01）：旧的 `/bot/inbox` 落到主频道，那里开着的任务不跟过去（它多半不在主频道里）。
+ * Bots 的链接：`/bots`（默认 bot）、`/bots/<频道>`、`/bots/<频道>/memory`、`/bots/<频道>/task/<任务>`、`/bots/new`（「添加 bot」页）、
+ * `/bots/new/<内置 bot>`（还没建出来的内置 bot）；对话旁边开着的任务带 `?task=<任务>`，开着的是它的产物时再带 `&out=<产物>`。
+ * 旧的 `/bot/…` 照样能开；其中 `/bot/inbox`（收件箱已经去掉）落到默认 bot，那里开着的任务不跟过去（它多半不在默认 bot 里）。
  */
 function botHref(route: Extract<Route, { tab: 'bot' }>): string {
+  if (route.view === 'add') return '/bots/new';
+  if (route.definitionId) return `/bots/new/${encodeURIComponent(route.definitionId)}`;
   const task = route.workItemId ? encodeURIComponent(route.workItemId) : null;
   const side = task ? `?task=${task}${route.output ? `&out=${encodeURIComponent(route.output)}` : ''}` : '';
-  if (!route.channelId) return `/bot${side}`;
-  const channel = `/bot/${encodeURIComponent(route.channelId)}`;
+  if (!route.channelId) return `/bots${side}`;
+  const channel = `/bots/${encodeURIComponent(route.channelId)}`;
   if (route.view === 'memory') return `${channel}/memory`;
   if (route.view === 'task' && task) return `${channel}/task/${task}`;
   return `${channel}${side}`;
@@ -854,7 +872,8 @@ function parseBotRoute(a: string | undefined, b: string | undefined, c: string |
   const task = query.get('task');
   const out = task ? query.get('out') : null;
   const output = out ? { output: out } : {};
-  if (a === 'inbox') return { tab: 'bot', channelId: null, workItemId: null, view: 'channel' };
+  if (a === 'inbox') return BOT_HOME;
+  if (a === 'new') return b ? { tab: 'bot', channelId: null, definitionId: decodeURIComponent(b), workItemId: null, view: 'channel' } : BOT_ADD;
   const channelId = a ? decodeURIComponent(a) : null;
   if (channelId && b === 'memory') return { tab: 'bot', channelId, workItemId: null, view: 'memory' };
   if (channelId && b === 'task' && c) return { tab: 'bot', channelId, workItemId: decodeURIComponent(c), view: 'task' };
@@ -938,7 +957,7 @@ export function parseHref(href: string): Route {
   if (head === 'skills') return parseSkillsRoute(a, query);
   if (head === 'tasks' && a === 'schedules' && b) return { tab: 'tasks', scheduleId: decodeURIComponent(b) };
   if (head === 'tasks') return a ? { tab: 'tasks', taskId: decodeURIComponent(a) } : { tab: 'tasks' };
-  if (head === 'bot') return parseBotRoute(a, b, c, query);
+  if (head === 'bots' || head === 'bot') return parseBotRoute(a, b, c, query);
   if (head === 'archived') return a ? { tab: 'archived', focus: decodeURIComponent(a) } : { tab: 'archived' };
   // 远端算力的旧链接在服务页。
   if (head === 'tools' && a === 'remote') return { tab: 'services', service: 'remote' };

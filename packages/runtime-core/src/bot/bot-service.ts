@@ -23,7 +23,7 @@ import {
   nowIso,
   overridesAgent,
   resolveBotAgent,
-  resolveTaskAgent,
+  taskAgentNow,
   sameAgentChoice,
   sameAgentParts,
   citedFiles,
@@ -3144,7 +3144,9 @@ export class BotService {
       if (!sameAgentParts(now, parts)) {
         const switched = parts.driverId !== now.driverId;
         await this.#harness.updateConversation({ conversationId, ...(switched ? { driverId: parts.driverId } : {}), model: parts.model, effort: parts.effort }, { internal: BOT_INTERNAL });
-        if (switched || parts.model !== now.model) await this.#handoff(conversationId, switched ? parts.driverId : null);
+        // 一个回合都没跑过的没有前文可带，也不写「改由……继续」：对话还空着，开场页留着。
+        const started = this.#harness.getConversation(conversationId).items.some((i) => i.kind === 'task');
+        if (started && (switched || parts.model !== now.model)) await this.#handoff(conversationId, switched ? parts.driverId : null);
       }
       const channel = this.channel(channelId);
       if (!sameAgentParts(parts, { driverId: channel.driverId, model: channel.model, effort: channel.effort })) await this.#putChannel({ ...channel, ...parts });
@@ -3157,10 +3159,7 @@ export class BotService {
     const env = this.#harness.botAgentEnv();
     const { threads } = this.channel(item.channelId).agents;
     const thread = item.threadId ? this.#harness.conversationOf(item.threadId) : undefined;
-    const resolved = resolveTaskAgent(item.overrides, thread && !item.refollowAgent ? partsOf(thread) : null, threads, env);
-    // 跟随默认的任务，开工时的模型后来没了：与新会话一样改用推荐的，不为这个停下。
-    const gone = resolved.issue?.kind === 'model' || resolved.issue?.kind === 'effort';
-    return gone && threads.kind === 'default' && !overridesAgent(item.overrides) ? resolveTaskAgent(null, null, threads, env) : resolved;
+    return taskAgentNow(item, thread ? partsOf(thread) : null, threads, env);
   }
 
   /** 任务会话要先换到另一个 Agent 才能接着跑。 */
@@ -4205,7 +4204,9 @@ export class BotService {
     const row = (t: WorkItemTransition) => {
       const item = this.#items.get(t.workItemId);
       const report = item?.lastReportId ? this.#reports.get(item.lastReportId) : undefined;
-      return { id: t.workItemId, title: item?.title ?? '', headline: report?.headline ?? t.note };
+      // 还在等你回答的写它现在问什么：报告可能是更早一次停下时的。
+      const asks = t.to === 'needsInput' ? item?.question?.text : undefined;
+      return { id: t.workItemId, title: item?.title ?? '', headline: asks ?? report?.headline ?? t.note };
     };
     const done = [];
     const needsYou = [];
@@ -4682,7 +4683,7 @@ function approvalQuestion(item: Extract<TimelineItem, { kind: 'approval' }>): Wo
     };
   }
   const summary =
-    item.request.kind === 'command' ? item.request.command : item.request.kind === 'tool' ? item.request.tool : item.request.kind === 'file-change' ? item.request.files.join(', ') : '';
+    item.request.kind === 'command' ? item.request.command : item.request.kind === 'tool' ? item.request.reason || item.request.tool : item.request.kind === 'file-change' ? item.request.files.join(', ') : '';
   return {
     text: [...RcBot.approvalWaiting({ summary }).text].slice(0, BOT_LIMITS.questionText).join(''),
     kind: 'input',

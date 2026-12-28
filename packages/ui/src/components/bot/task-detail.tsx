@@ -28,16 +28,22 @@ import { agoLabel } from '../../model/format.ts';
 import { formatMoneyOne } from '../../model/usage-format.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useTimelineItems } from '../../state/timeline-store.ts';
+import { useChannel } from '../../state/channels-store.ts';
 import { useTransitionTick, useWorkItem } from '../../state/work-items-store.ts';
 import { ConversationView } from '../conversation-view.tsx';
 import { useNow } from '../use-now.ts';
-import { answerWorkItemQuestion, errorText, nextLine, transitionWorkItem, useBotCall } from './bot-actions.ts';
+import { APPROVAL_COPY } from '../../copy.ts';
+import { answerWorkItemQuestion, errorText, isApprovalQuestion, nextLine, respondApproval, transitionWorkItem, useBotCall } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
+import { useTaskPick } from './bot-pick.tsx';
+import { PENDING_AGENT } from './bot-start.tsx';
 import { formatDay } from './bot-format.ts';
 import { useTaskSpend } from './task-spend.ts';
 import { StatusIcon } from './status-badge.tsx';
 import { TaskEditDialog } from './task-edit-dialog.tsx';
 import { BotOutputLink } from './bot-output-link.tsx';
+import { BOTS_COPY as B } from './bots-copy.ts';
+import { TaskFix, TaskModelNote, TaskRecording } from './task-parts.tsx';
 import { TaskRefs, useRefResolver } from './task-refs.tsx';
 import { BotTimeline } from './timeline/bot-timeline.tsx';
 import { useBotMessageExtras } from './timeline/message-extras.tsx';
@@ -260,6 +266,8 @@ export function TaskDetail({
     };
     return { unread: null, ...messageExtras, openOutput };
   }, [messageExtras, outputs, resolve, onOpenOutput]);
+  const channel = useChannel(item?.channelId ?? channelId);
+  const pick = useTaskPick(item ?? null, channel ?? null);
   const spent = useTaskSpend(item?.channelId ?? channelId, workItemId);
 
   const [open, setOpen] = useState(() => infoOpen.get(workItemId) !== false);
@@ -280,7 +288,11 @@ export function TaskDetail({
   const actions: MenuAction[] = ['edit', ...menuActions(item)];
   const line = nextLine(item);
   const sub = [status.label, line, item.updates.length ? C.detail.updateCount(item.updates.length) : null].filter(Boolean).join(' · ');
-  const question = item.question;
+  const stopped = item.status === 'active' && item.owner === 'agent' && item.active?.state === 'blocked';
+  // 停下时的「继续还是停止」由「停下了」那一块给按钮；等录屏的给录制卡。
+  const question = (stopped && item.question?.askedBy === 'system') || item.question?.recordingId ? null : item.question;
+  const recording = !!item.question?.recordingId && !!item.threadId;
+  const waits = !!question || stopped || recording;
   const finished = allFinished ? item.finishedSteps : item.finishedSteps.slice(-FINISHED_STEPS_SHOWN);
   const placeholder = item.status === 'resolved' ? C.detail.placeholderResolved : question ? C.detail.placeholderWaiting : C.detail.placeholderWorking;
 
@@ -303,6 +315,13 @@ export function TaskDetail({
     if (!question) return;
     setAnswering(index);
     await answerWorkItemQuestion(runtime, item, question, index);
+    setAnswering(null);
+  };
+
+  const decide = async (allow: boolean) => {
+    if (!question || !isApprovalQuestion(question) || !item.threadId) return;
+    setAnswering(allow ? 0 : 1);
+    await respondApproval(runtime, item.threadId, question.approvalId, allow);
     setAnswering(null);
   };
 
@@ -337,7 +356,21 @@ export function TaskDetail({
         </div>
       </div>
       <div className={infoColumn}>
-        <div className={infoBox({ isHidden: !question && !open, isDivided: !!item.threadId && (!!question || open) })}>
+        <div className={infoBox({ isHidden: !waits && !open, isDivided: !!item.threadId && (waits || open) })}>
+          {stopped ? (
+            <section className={waiting} aria-label={B.task.stopped}>
+              <h3 className={blockTitle}>{B.task.stopped}</h3>
+              <p className={questionText}>{line}</p>
+              {item.active?.code === 'BOT_AGENT_UNAVAILABLE' && item.threadId ? <p className={optionNote}>{B.task.pickBelow}</p> : null}
+              <TaskFix item={item} />
+            </section>
+          ) : null}
+          {recording ? (
+            <section className={waiting} aria-label={C.detail.waiting}>
+              <h3 className={blockTitle}>{C.detail.waiting}</h3>
+              <TaskRecording item={item} />
+            </section>
+          ) : null}
           {question ? (
             <section className={waiting} aria-label={C.detail.waiting}>
               <h3 className={blockTitle}>{C.detail.waiting}</h3>
@@ -353,6 +386,21 @@ export function TaskDetail({
                       isDisabled={answering !== null && answering !== index}
                       onPress={() => void answer(index)}>
                       {option.label}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+              {isApprovalQuestion(question) && item.threadId ? (
+                <div className={options}>
+                  {[true, false].map((allow, index) => (
+                    <Button
+                      key={String(allow)}
+                      size="S"
+                      variant={allow ? 'accent' : 'secondary'}
+                      isPending={answering === index}
+                      isDisabled={answering !== null && answering !== index}
+                      onPress={() => void decide(allow)}>
+                      {allow ? APPROVAL_COPY.allow : APPROVAL_COPY.decline}
                     </Button>
                   ))}
                 </div>
@@ -375,6 +423,7 @@ export function TaskDetail({
               {item.eventOn ? <span>{dateFact(C.detail.event, item.eventOn, item.eventOnBy)}</span> : null}
               <span>{item.owner === 'user' ? C.common.me : C.common.agent}</span>
               {spent ? <span>{spent}</span> : null}
+              <TaskModelNote item={item} />
             </div>
             {item.description ? <p className={description}>{item.description}</p> : null}
             {item.owner === 'user' ? <p className={optionNote}>{C.detail.userTask}</p> : null}
@@ -462,6 +511,7 @@ export function TaskDetail({
             autoFocus={false}
             placeholder={placeholder}
             header={header}
+            botAgent={pick ?? PENDING_AGENT}
             empty={<div className={centered}>{C.detail.thread}</div>}
             aboveComposer={<ThreadChips threadId={item.threadId} />}
           />

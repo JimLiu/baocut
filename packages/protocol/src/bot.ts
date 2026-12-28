@@ -677,6 +677,8 @@ export const BOT_LIMITS = {
   questionOptions: 4,
   optionLabel: 40,
   resources: 5,
+  /** 一件任务留着的产物：主会话要逐个显示（长视频切短片会有很多条），这个数只防失控。 */
+  outputs: 200,
   headline: 120,
   reportText: 8000,
   brief: 8000,

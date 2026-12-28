@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaoCutClient } from '@baocut/client';
 import { silentLogger } from '@baocut/harness';
 import { LINK_IMPORT_PIPELINE } from '@baocut/jobs';
-import { newId, type GeneratedOutput, type JobRecord, type JobSubmitter } from '@baocut/protocol';
+import { BOT_LIMITS, newId, type ArtifactRef, type GeneratedOutput, type JobRecord, type JobSubmitter } from '@baocut/protocol';
 import { resolveRuntimeHome } from '@baocut/runtime-storage';
 import { ToolDriver, tool, until } from '../agent-tools/testing/fake-agent.ts';
 import { startRuntime, type RunningRuntime } from '../runtime.ts';
@@ -67,6 +67,13 @@ describe('mergeArtifacts', () => {
   it('keeps the version of a delivered document when a report names it without one', () => {
     const delivered = { kind: 'file' as const, path: '/work/minutes.md', label: 'minutes.md', version: 'sha256:abc' };
     expect(mergeArtifacts([delivered], [{ ...delivered, label: 'Minutes', version: null }], '/files')).toEqual([{ ...delivered, label: 'Minutes' }]);
+  });
+
+  it('keeps every clip cut out of a long video, and only drops the oldest past the limit', () => {
+    const clips = (count: number) => Array.from({ length: count }, (_, i) => ({ kind: 'video' as const, projectId: 'p1', videoId: `clip_${i}`, label: `Clip ${i}`, version: null }));
+    const kept = (count: number) => clips(count).reduce<ArtifactRef[]>((all, clip) => mergeArtifacts(all, [clip], '/files'), []);
+    expect(kept(40)).toEqual(clips(40));
+    expect(kept(BOT_LIMITS.outputs + 1)).toEqual(clips(BOT_LIMITS.outputs + 1).slice(1));
   });
 });
 

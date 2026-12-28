@@ -61,6 +61,8 @@ const routes: Route[] = [
   { tab: 'bot', channelId: null, workItemId: 'w1', view: 'channel', output: 'video:v1' },
   { tab: 'bot', channelId: 'chan_1', workItemId: 'w1', view: 'task' },
   { tab: 'bot', channelId: 'chan_1', workItemId: null, view: 'memory' },
+  { tab: 'bot', channelId: null, workItemId: null, view: 'add' },
+  { tab: 'bot', channelId: null, definitionId: 'subtitle-translate', workItemId: null, view: 'channel' },
   {
     tab: 'home',
     conversationId: 'c1',
@@ -127,6 +129,10 @@ describe('界面内链接', () => {
     const main = { tab: 'bot', channelId: null, workItemId: null, view: 'channel' };
     expect(parseHref('/bot/inbox')).toEqual(main);
     expect(parseHref('/bot/inbox?task=w1&out=video%3Av1')).toEqual(main);
+    // 旧地址 /bot/… 自动转到新地址 /bots/…。
+    for (const old of ['/bot', '/bot/chan_1', '/bot/chan_1?task=w1&out=video%3Av1', '/bot/chan_1/memory', '/bot/chan_1/task/w1']) {
+      expect(hrefFor(parseHref(old))).toBe(old.replace('/bot', '/bots'));
+    }
   });
 
   it('旧链接迁移：工具的旧短名落到注册表 ID 的新页', () => {

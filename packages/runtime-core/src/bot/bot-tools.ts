@@ -126,7 +126,7 @@ const schemas = {
       .describe('Steps you finished, each with what came of it.'),
     update: z.string().trim().min(1).optional().describe(`One short line about what changed, at most ${BOT_LIMITS.updateText} characters.`),
     resources: z.array(resourceRefSchema).max(BOT_LIMITS.resources).optional().describe('The full list of things the task works on, replacing the old list.'),
-    outputs: z.array(artifact).max(10).optional().describe('Things the task produced (videos, files, docs).'),
+    outputs: z.array(artifact).max(BOT_LIMITS.outputs).optional().describe('Things the task produced (videos, files, docs).'),
     event: z
       .discriminatedUnion('type', [
         z.strictObject({
@@ -201,7 +201,7 @@ const schemas = {
     question: question.nullish().describe('What you need from the user (required for needs-input).'),
     outputs: z
       .array(artifact)
-      .max(10)
+      .max(BOT_LIMITS.outputs)
       .default([])
       .describe('Things you produced. Videos you create, files your exports publish and files you hand over with thread_deliver or downloads_save are added for you; list one only to give it a clearer label.'),
     userTodos: z.array(z.string().trim().min(1).max(BOT_LIMITS.title)).max(5).default([]).describe('Things only the user can do; each becomes a task of theirs.'),

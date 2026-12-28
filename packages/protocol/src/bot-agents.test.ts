@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentDefaults, defaultAgentId, overridesAgent, resolveBotAgent, resolveTaskAgent, type BotAgentEnv } from './bot-agents.ts';
+import { agentDefaults, defaultAgentId, overridesAgent, resolveBotAgent, resolveTaskAgent, taskAgentNow, type BotAgentEnv } from './bot-agents.ts';
 import type { BotAgentChoice } from './bot.ts';
 import { driverAvailability, type DriverId, type DriverInfo, type DriverModel } from './domain.ts';
 
@@ -156,5 +156,23 @@ describe('what a task uses (BOTS-04)', () => {
 
   it('has nothing to use when no agent is ready', () => {
     expect(resolveTaskAgent({ ...none, effort: 'low' }, null, DEFAULT, env({ defaultDriver: null, drivers: [] }))).toMatchObject({ parts: null, issue: { kind: 'none' } });
+  });
+});
+
+describe('what a task uses right now (§4.4)', () => {
+  const started = { driverId: 'claude' as DriverId, model: 'opus', effort: 'high' };
+  const none = { overrides: null };
+
+  it('keeps what the conversation started with, and follows the bot before that or when asked to follow it again', () => {
+    expect(taskAgentNow(none, started, DEFAULT, env()).parts).toEqual(started);
+    expect(taskAgentNow(none, null, DEFAULT, env()).parts).toEqual({ driverId: 'claude', model: 'sonnet', effort: 'medium' });
+    expect(taskAgentNow({ ...none, refollowAgent: true }, started, custom('codex', 'gpt-6-sol', 'low'), env()).parts).toEqual({ driverId: 'codex', model: 'gpt-6-sol', effort: 'low' });
+  });
+
+  it('moves a task on the default to the recommended model when its model is gone, and stops for a chosen one', () => {
+    const gone = { ...started, model: 'retired' };
+    expect(taskAgentNow(none, gone, DEFAULT, env())).toMatchObject({ parts: { driverId: 'claude', model: 'sonnet' }, issue: null });
+    expect(taskAgentNow(none, gone, custom('claude', 'retired', 'high'), env()).issue).toMatchObject({ kind: 'model' });
+    expect(taskAgentNow({ overrides: { driverId: 'claude', model: 'retired', effort: null } }, gone, DEFAULT, env()).issue).toMatchObject({ kind: 'model' });
   });
 });

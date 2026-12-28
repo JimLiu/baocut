@@ -118,6 +118,24 @@ describe('what a task made', () => {
     expect(kit.item(id).outputs).toEqual([{ kind: 'video', projectId: project.id, videoId: 'vid_new', label: 'Teaser', version: null }]);
   });
 
+  it('BOTS-33 lists all twelve clips cut from one video, however few the report names, and still does after a restart', async () => {
+    const id = await startIn('Cut the talk into shorts');
+    const thread = kit.threadOf(id);
+    const clip = (n: number) => ({ projectId: 'proj_clips', videoId: `clip_${n}`, name: `Clip ${n}` });
+    await Promise.all(Array.from({ length: 12 }, (_, n) => kit.bot.recordThreadVideo(thread, clip(n))));
+    kit.thread = async (ctx) => {
+      const outputs = [0, 1, 2].map((n) => ({ kind: 'video', projectId: 'proj_clips', videoId: `clip_${n}`, label: `Short ${n}` }));
+      await ctx.call('thread_report', { stop: 'needs-review', headline: 'Cut twelve shorts.', outputs });
+    };
+    await kit.send(thread, 'Go on');
+    await kit.settle();
+    const labels = () => kit.item(id).outputs.map((o) => o.label).sort();
+    const all = Array.from({ length: 12 }, (_, n) => (n < 3 ? `Short ${n}` : `Clip ${n}`)).sort();
+    expect(labels()).toEqual(all);
+    await kit.restart();
+    expect(labels()).toEqual(all);
+  });
+
   it('lists downloaded originals as resources only, and a delivered document as an output with its version', async () => {
     const id = await startIn('First cut');
     const thread = kit.threadOf(id);

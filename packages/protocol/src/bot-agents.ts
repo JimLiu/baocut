@@ -178,3 +178,18 @@ export function resolveTaskAgent(overrides: AgentOverrides | null | undefined, s
   const model = overrides.model ?? base.model;
   return own({ driverId: base.driverId, model, effort: overrides.effort ?? keepEffort(models, model, base.effort) });
 }
+
+/**
+ * 一件任务此刻该用什么（§4.4）：单独换过的看它自己的，否则开了工用会话里的，没开工用 bot 的任务设置。
+ * 跟随默认的任务，开工时的模型后来没了：与新会话一样改用推荐的，不为这个停下。
+ */
+export function taskAgentNow(
+  item: { overrides: AgentOverrides | null | undefined; refollowAgent?: true | undefined },
+  started: BotAgentParts | null,
+  threads: BotAgentChoice,
+  env: BotAgentEnv,
+): ResolvedBotAgent {
+  const resolved = resolveTaskAgent(item.overrides, item.refollowAgent ? null : started, threads, env);
+  const gone = resolved.issue?.kind === 'model' || resolved.issue?.kind === 'effort';
+  return gone && threads.kind === 'default' && !overridesAgent(item.overrides) ? resolveTaskAgent(null, null, threads, env) : resolved;
+}

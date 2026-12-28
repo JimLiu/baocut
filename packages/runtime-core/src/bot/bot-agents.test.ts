@@ -80,6 +80,19 @@ describe('two agent settings', () => {
     expect(partsOf(main()).driverId).toBe('codex');
   });
 
+  it('switching the coordinator before the first message leaves the conversation empty', async () => {
+    await open();
+    const notices = () => kit.harness.getConversation(main()).items.filter((i) => i.kind === 'notice');
+    await kit.bot.updateChannel(kit.main.id, { agents: { coordinator: custom('other', 'o-main') } });
+    expect(partsOf(main())).toMatchObject({ driverId: 'other', model: 'o-main' });
+    expect(kit.harness.getConversation(main()).items).toEqual([]);
+    await kit.send(main(), 'Hello');
+    await kit.settle();
+    expect(kit.turns(main(), kit.otherDriver!).at(-1)).not.toContain('<baocut-channel-handoff>');
+    await kit.bot.updateChannel(kit.main.id, { agents: { coordinator: custom('codex', 'c-main') } });
+    expect(notices()).toHaveLength(1);
+  });
+
   it('BOTS-02 changing the default model reaches the next message and the next task, not the running one', async () => {
     await open({ settings: { 'agent.defaultDriver': 'codex', 'agent.defaultModel': 'c-main' } });
     const first = await startedTask('First');

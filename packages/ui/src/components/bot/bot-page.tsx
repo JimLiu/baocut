@@ -1,27 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MAIN_CHANNEL_ID, type Id } from '@baocut/protocol';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import type { Id } from '@baocut/protocol';
 import { Button, ProgressCircle } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { wantedWorkItemChannels, type MakeScope } from '../../model/bot.ts';
-import { BOT_NARROW, fullColumns, fullSplit, sideTabFromRoute, sideWidth, type BotSideTab, type FixedSideTab, type FullLeft } from '../../model/bot-side.ts';
+import { BOT_NARROW, fullColumns, fullSplit, sideTabFromRoute, sideWidth, type BotSideTab, type FullLeft } from '../../model/bot-side.ts';
 import { narrowShowsConversation } from '../../model/workspace.ts';
 import { useRuntime } from '../../runtime/context.tsx';
-import type { RuntimeSession } from '../../runtime/session.ts';
+import { definitionDraftKey, moveBotDraft } from '../../state/bot-draft.ts';
 import { useBotLayout } from '../../state/bot-layout-store.ts';
 import { useChannels } from '../../state/channels-store.ts';
-import { useShell, type BotView } from '../../state/shell-store.ts';
+import { BOT_HOME, botRoute, useShell, type BotView } from '../../state/shell-store.ts';
 import { syncWorkItemSubscriptions } from '../../state/work-items-store.ts';
+import { HomeSidebar } from '../home-sidebar.tsx';
 import { botContentRegion, botMainRegion, botSideRegion } from '../pane-edges.ts';
-import { errorText } from './bot-actions.ts';
 import { BOT_COPY as C } from './bot-copy.ts';
+import { BotAddPage } from './bot-add.tsx';
 import { BotHead } from './bot-head.tsx';
 import { BotOutputView } from './bot-output-view.tsx';
 import { useBotSide } from './bot-side-state.ts';
+import { BotStart } from './bot-start.tsx';
+import { BOTS_COPY as B } from './bots-copy.ts';
 import { BOT_HOME_TAB, BOT_MAIN_PANEL, BOT_SIDE_PANEL, BotSideSeam, botSideTabId } from './bot-side-tabs.tsx';
 import { ChannelMemoryPage } from './channel-memory-page.tsx';
-import { ChannelSidebar } from './channel-sidebar.tsx';
 import { ChannelView } from './channel-view.tsx';
-import { MakePanel } from './make-panel.tsx';
 import { TaskDetail } from './task-detail.tsx';
 import { TaskPanel } from './task-panel.tsx';
 
@@ -64,44 +64,12 @@ const centered = style({ display: 'flex', flexDirection: 'column', alignItems: '
 const mainRegionRef = (element: HTMLDivElement | null) => (element ? botMainRegion(element) : undefined);
 const sideRegionRef = (element: HTMLElement | null) => (element ? botSideRegion(element) : undefined);
 
-/**
- * 第一次进 Bot 时确保主频道存在（BOT-CH-01）：每个会话（连接）只调一次 `channels.ensureMain`，失败了可以重试。
- */
-const ensured = new WeakMap<RuntimeSession, Promise<void>>();
-
-function useEnsureMain(): { failed: string | null; retry: () => void } {
+/** 任务镜像只订打开的那个 bot（技术方案 §16.2）；离开 bot 页退订。 */
+function useWorkItemSubscription(channelId: Id | null) {
   const runtime = useRuntime();
-  const [failed, setFailed] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let live = true;
-    let pending = ensured.get(runtime);
-    if (!pending) {
-      pending = runtime.client.request('channels.ensureMain', {}).then(() => undefined);
-      ensured.set(runtime, pending);
-      pending.catch(() => ensured.delete(runtime));
-    }
-    setFailed(null);
-    pending.catch((error: unknown) => live && setFailed(errorText(error)));
-    return () => {
-      live = false;
-    };
-  }, [runtime, attempt]);
-  return { failed, retry: () => setAttempt((n) => n + 1) };
-}
-
-/**
- * 任务镜像只订需要的频道（技术方案 §16.2）：打开的那个；Make 面板看「全部频道」时（`everyChannel`）订所有没归档的频道。
- * 离开 Bot 页全部退订。
- */
-function useWorkItemSubscriptions(openChannelId: Id | null, everyChannel: boolean) {
-  const runtime = useRuntime();
-  const channels = useChannels((s) => s.channels);
-  const wanted = useMemo(() => wantedWorkItemChannels(channels, openChannelId, everyChannel), [channels, openChannelId, everyChannel]);
-  const key = wanted.join(',');
-  useEffect(() => {
-    syncWorkItemSubscriptions(runtime.client, key ? key.split(',') : []);
-  }, [runtime, key]);
+    syncWorkItemSubscriptions(runtime.client, channelId ? [channelId] : []);
+  }, [runtime, channelId]);
   useEffect(() => () => syncWorkItemSubscriptions(runtime.client, []), [runtime]);
 }
 
@@ -123,7 +91,7 @@ function useMainWidth(): (element: HTMLDivElement | null) => (() => void) | void
       wasNarrow.current = narrow;
       const store = useBotLayout.getState();
       if (before !== null && before !== narrow) {
-        if (narrow) store.setNarrowShown(!narrowShowsConversation(!!document.activeElement?.closest('[data-bot-main]'), !store.wideHidden));
+        if (narrow) store.setNarrowShown(!narrowShowsConversation(!!document.activeElement?.closest('[data-bot-main]'), store.wideHidden === false));
         else if (store.narrowShown) store.setWideHidden(false);
       }
       store.setMainWidth(width);
@@ -139,36 +107,45 @@ function useMainWidth(): (element: HTMLDivElement | null) => (() => void) | void
 }
 
 /**
- * Bot 页（技术方案 §17.1、需求 §11.1 的修订稿；原型 page-bot.jsx `BotPage`）：左边频道侧栏，中间频道对话（或记忆页），
- * 右栏照 Home 的功能区是一组页签（产品设计 §3.3）：「任务」「Make」两个固定页签，后面是打开的任务与产物。页签条与中间栏的标题在标题栏里
+ * bot 页（docs/design/bots §11.3，原型 page-bot.jsx `BotPage`）：左边是 Home 的侧栏，中间是对话（或记忆页、「添加 bot」页），
+ * 右栏照 Home 的功能区是一组页签：「任务」固定页签，后面是打开的任务与产物。页签条与中间栏的标题在标题栏里
  * （BotTitleBar），右栏的状态与动作在 useBotSide，两边读同一份 store。
- * 宽时中间与右栏之间有分隔条，宽按当前页签的形态（任务面板 340、Make 380、任务更宽、产物把中间压到 440 左右），拖过的各记各的。
+ * 宽时中间与右栏之间有分隔条，宽按当前页签的形态（任务面板 340、任务更宽、产物把中间压到 440 左右），拖过的各记各的。
  * 占满：中间收起，右栏占满主区并分成两栏——左边是当前页签的上一层（产物的上一层是它的任务），右边是当前页签；两栏之间也能拖。
- * 窄（主区窄于 880）：只剩一栏，中间栏变成页签条最前面的固定页签，它的标题放回中间栏顶上；记忆页没有右栏，窄时照旧。
+ * 窄（主区窄于 880）：只剩一栏，中间栏变成页签条最前面的固定页签，它的标题放回中间栏顶上；记忆页与添加页没有右栏，窄时照旧。
  * 旧链接的 view: 'task'（任务详情占满主区）进来时换成占满。
  */
 export function BotPage({
   channelId: routeChannelId,
+  definitionId,
   workItemId,
   view,
   output,
 }: {
   channelId: Id | null;
+  definitionId: string | null;
   workItemId: Id | null;
   view: BotView;
   output: string | null;
 }) {
   const go = useShell((s) => s.go);
   const ready = useChannels((s) => s.ready);
-  const { failed, retry } = useEnsureMain();
-  const route = { channelId: routeChannelId, workItemId, view, ...(output ? { output } : {}) };
+  const route = { channelId: routeChannelId, ...(definitionId ? { definitionId } : {}), workItemId, view, ...(output ? { output } : {}) };
   const s = useBotSide(route);
-  const { channel, active, shown, full, single } = s;
-  const channelId = routeChannelId ?? MAIN_CHANNEL_ID;
+  const { channel, definition, active, shown, full, single } = s;
   const contentRef = useMainWidth();
   const mainWidth = useBotLayout((st) => st.mainWidth);
   const widths = useBotLayout((st) => st.widths);
-  const [makeScope, setMakeScope] = useState<MakeScope>('channel');
+
+  // 内置 bot 建出来了（发了第一句、改了设置，或别的窗口建的）：没发出去的话跟过来，地址原地换成它的对话。
+  const openId = channel?.id ?? null;
+  const conversationId = channel?.conversationId ?? null;
+  const startedFrom = definition?.id ?? null;
+  useEffect(() => {
+    if (!openId || !conversationId || !startedFrom) return;
+    moveBotDraft(startedFrom, conversationId);
+    if (definitionId && view === 'channel') useShell.getState().replace(botRoute(openId));
+  }, [openId, conversationId, startedFrom, definitionId, view]);
 
   // 路由里的任务没开就开一个页签（页签簿按频道各记一份，见 model/bot-side.ts）。
   useEffect(() => {
@@ -178,12 +155,11 @@ export function BotPage({
   useEffect(() => {
     if (view !== 'task') return;
     useBotLayout.getState().setFull(s.bookKey, true);
-    useShell.getState().replace({ tab: 'bot', channelId: routeChannelId, workItemId, view: 'channel' });
+    useShell.getState().replace({ tab: 'bot', channelId: openId ?? routeChannelId, workItemId, view: 'channel' });
   }, [view]);
 
   const cols = shown && full ? fullColumns(active, s.sideKind ?? 'tasks') : null;
-  const makeOn = shown && ((!cols && !active && s.sideKind === 'make') || cols?.left === 'make');
-  useWorkItemSubscriptions(channelId, makeOn && makeScope === 'all');
+  useWorkItemSubscription(openId);
 
   const setWidth = (key: string, width: number | null) => useBotLayout.getState().setWidth(key, width);
   const detailChannel = channel?.id ?? null;
@@ -194,45 +170,32 @@ export function BotPage({
   );
   const tabContent = (tab: BotSideTab) =>
     tab.kind === 'output' ? <BotOutputView key={tab.key} tab={tab} onOpenTask={() => openTask(tab.workItemId)} /> : taskDetail(tab.key, tab);
-  const fixedContent = (kind: FixedSideTab) =>
-    !channel ? null : kind === 'make' ? (
-      <MakePanel key={channel.id} channelId={channel.id} scope={makeScope} onScope={setMakeScope} />
-    ) : (
-      <TaskPanel key={channel.id} channelId={channel.id} selectedId={active?.kind === 'task' ? active.workItemId : null} />
-    );
+  const fixedContent = () =>
+    channel ? <TaskPanel key={channel.id} channelId={channel.id} selectedId={active?.kind === 'task' ? active.workItemId : null} /> : null;
   // 占满时产物的左栏是它的任务：关掉它的「⋯ › 删除记录」时关的是产物页签。
   const leftContent = (left: FullLeft) =>
-    left === 'task' ? (active ? taskDetail(`left:${active.workItemId}`, active) : null) : fixedContent(left);
+    left === 'task' ? (active ? taskDetail(`left:${active.workItemId}`, active) : null) : fixedContent();
 
   let center: ReactNode;
-  if (!channel) {
-    center =
-      failed && channelId === MAIN_CHANNEL_ID ? (
-        <div className={centered} role="alert">
-          <span>{C.channel.setupFailed(failed)}</span>
-          <Button variant="secondary" onPress={retry}>
-            {C.channel.retry}
-          </Button>
-        </div>
-      ) : !ready || channelId === MAIN_CHANNEL_ID ? (
-        <div className={centered}>
-          <ProgressCircle isIndeterminate aria-label={C.channel.settingUp} />
-          <span>{C.channel.settingUp}</span>
-        </div>
-      ) : (
-        <div className={centered}>
-          <span>{C.channel.missing}</span>
-          <Button variant="secondary" onPress={() => go({ tab: 'bot', channelId: null, workItemId: null, view: 'channel' })}>
-            {C.channel.goMain}
-          </Button>
-        </div>
-      );
-  } else if (view === 'memory') {
-    center = <ChannelMemoryPage channel={channel} />;
-  } else {
-    // 按频道换实例：回复目标、「显示更早的」这类界面状态只属于一个频道，切频道时不能串过去。
-    center = <ChannelView key={channel.id} channel={channel} />;
-  }
+  // 同一个 bot 建出来前后用同一个键：输入框不重挂，焦点还在。别的 bot 换实例，回复目标、「显示更早的」不串过去。
+  const key = definition ? definitionDraftKey(definition.id) : openId;
+  if (view === 'add') center = <BotAddPage />;
+  else if (channel) center = view === 'memory' ? <ChannelMemoryPage channel={channel} /> : <ChannelView key={key} channel={channel} definition={definition} />;
+  else if (definition) center = <BotStart key={key} definition={definition} />;
+  else
+    center = ready ? (
+      <div className={centered}>
+        <span>{B.page.missing}</span>
+        <Button variant="secondary" onPress={() => go(BOT_HOME)}>
+          {B.page.goDefault}
+        </Button>
+      </div>
+    ) : (
+      <div className={centered}>
+        <ProgressCircle isIndeterminate aria-label={B.page.loading} />
+        <span>{B.page.loading}</span>
+      </div>
+    );
 
   const sized = shown && !s.narrow && !full && mainWidth > 0 ? sideWidth(s.mode, widths[s.mode], mainWidth) : null;
   let body: ReactNode = null;
@@ -252,18 +215,18 @@ export function BotPage({
           onReset={() => setWidth(key, null)}
         />
         <div className={column({ isMain: true })}>
-          {cols.right ? tabContent(cols.right) : <p className={hint}>{C.side.fullHint[cols.left === 'make' ? 'make' : 'tasks']}</p>}
+          {cols.right ? tabContent(cols.right) : <p className={hint}>{B.page.emptySide}</p>}
         </div>
       </div>
     );
   } else if (shown) {
-    body = active ? tabContent(active) : s.sideKind ? fixedContent(s.sideKind) : null;
+    body = active ? tabContent(active) : s.sideKind ? fixedContent() : null;
   }
   const selectedTab = s.tabs.active ?? `fixed:${s.sideKind}`;
 
   return (
     <div className={layout}>
-      <ChannelSidebar />
+      <HomeSidebar />
       <div ref={contentRef} className={content}>
         <div
           ref={mainRegionRef}

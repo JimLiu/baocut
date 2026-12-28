@@ -8,12 +8,10 @@ import Lightbulb from '@react-spectrum/s2/icons/Lightbulb';
 import Tools from '@react-spectrum/s2/icons/Tools';
 import Settings from '@react-spectrum/s2/icons/Settings';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { AgentIcon } from './agent-icon.tsx';
 import { S } from './shell-copy.ts';
 import { useShell, railTabOf, type Tab } from '../state/shell-store.ts';
 import { useJobs } from '../state/jobs-store.ts';
 import { useLegacyImport } from '../state/legacy-import-store.ts';
-import { useBotEnabled } from '../state/settings-store.ts';
 import { isLive, useTasks } from '../state/tasks-store.ts';
 import { listedTasks, liveJobRowCount } from '../model/task-list.ts';
 import { UpdateRailButton } from './app-update/update-rail-button.tsx';
@@ -29,10 +27,6 @@ interface RailTab {
 /** 主要入口贴顶，横线下方是服务与后台任务，设置固定在底部（产品设计 §2.1 用户修订）。 */
 const PRIMARY: RailTab[] = [
   { tab: 'home', label: 'Home', Icon: Home },
-  // Bot 模式（docs/design/bot-mode 需求 §11.1）：排在 Home 之后、Space 之前；名字同 Home、Space 不翻译。
-  // 不带徽标：等你的任务在频道侧栏的行尾以圆点提示（需求 §11.2）。
-  // 图标是机器人：S2 没有，用 AgentIcon（与原型 icons.jsx 的 agent 同一几何）。
-  { tab: 'bot', label: 'Bot', Icon: AgentIcon },
   { tab: 'space', label: 'Space', Icon: Asset },
   // Skills 在 Space 下面一格（产品设计 §6.9）；名字同 Home、Space 不翻译（术语表：Skill）。
   { tab: 'skills', label: 'Skills', Icon: Lightbulb },
@@ -95,7 +89,6 @@ export function Rail() {
   const servicesAlert = useServicesAlert();
   // 侧栏隐藏时悬停入口浮出该区域的侧栏（产品设计 §2.5；设置没有侧栏，在 shell-peek 里跳过）。
   const peek = useShellPeekControls();
-  const botEnabled = useBotEnabled();
 
   const button = ({ tab, label, Icon }: RailTab) => {
     const badge = tab === 'tasks' && running ? <NotificationBadge value={running} /> : null;
@@ -123,7 +116,7 @@ export function Rail() {
     // `data-shell-peek-keep`：在 Rail 上按下不关侧栏浮层。
     <nav className={rail} data-bc-icons="primary" data-shell-peek-keep="" aria-label={S.rail.nav}>
       <div>
-        <div className={group} aria-label={S.rail.primary}>{PRIMARY.filter(({ tab }) => tab !== 'bot' || botEnabled).map(button)}</div>
+        <div className={group} aria-label={S.rail.primary}>{PRIMARY.map(button)}</div>
         <hr className={divider} />
         <div className={group} aria-label={S.rail.secondary}>{SECONDARY.map(button)}</div>
       </div>
