@@ -15,10 +15,9 @@ test('类型名与图标：提供的类型各有一个，认不出的退回「�
   assert.equal(A.cardDetail({type: 'docs'}), '文档');
 });
 
-test('按播客模板做的写「播客精华」，别的模板写类型名', () => {
-  assert.equal(A.cardDetail({type: 'docs', template: 'podcast-digest'}), '播客精华');
-  assert.equal(A.cardDetail({type: 'docs', template: 'weekly-report'}), '文档');
-  assert.equal(A.cardDetail({type: 'docs', template: 'toString'}), '文档');
+test('用模板做的写模板的名字，模板没有名字时写类型名', () => {
+  assert.equal(A.cardDetail({type: 'docs', template: {slug: 'podcast-digest', name: '播客精华与文稿'}}), '播客精华与文稿');
+  assert.equal(A.cardDetail({type: 'docs', template: {slug: 'weekly-report'}}), '文档');
 });
 
 test('作品页面引起的一轮：写清是评论、请求还是进展；不知道是哪份作品时笼统说', () => {

@@ -2417,10 +2417,10 @@
          {id: 'm2', role: 'assistant', text: '我把这期音频下载下来，存到 ~/Downloads。只下载，不建视频；下完可以直接在卡上播放。'},
          {id: 'm3', role: 'tool', tool: 'downloads_fetch', args: {site: 'boke.example', name: 'founders-talk-ep42.m4a'}, status: 'done', took: '6s', taskId: 'ag30d'},
          {id: 'm4', role: 'assistant', text: '下载好了：「创业者对谈 · 第 42 期」，38 MB，存在 ~/Downloads/founders-talk-ep42.m4a。在下载卡上可以直接播放或在文件夹中显示。'},
-         /* 播客、访谈的总结默认做成一份「播客精华」作品（docs/design/artifacts §6）：卡片写模板的名字，不写「文档」 */
+         /* 播客、访谈的总结默认做成一份播客精华作品（docs/design/artifacts §6）：卡片写模板的名字，不写「文档」 */
          {id: 'm5', role: 'user', text: '再总结一下这一期，我想先看要点。', ...turnDone(2, 52)},
          {id: 'm6', role: 'tool', tool: 'Artifact', args: {action: 'publish', type: 'docs', title: '创业者对谈 · 第 42 期'}, status: 'done', took: '1.4s', out: 'open-artifacts://artifact/art-podcast1'},
-         {id: 'm7', role: 'artifact', url: 'open-artifacts://artifact/art-podcast1', title: '创业者对谈 · 第 42 期', type: 'docs', template: 'podcast-digest', taskId: null},
+         {id: 'm7', role: 'artifact', url: 'open-artifacts://artifact/art-podcast1', title: '创业者对谈 · 第 42 期', type: 'docs', template: {slug: 'podcast-digest', name: '播客精华与文稿'}, taskId: null},
          {id: 'm8', role: 'assistant', text: '做好了：前面是这一期的精华，后面是按章节整理的文稿，都带时间。可以直接在上面改和评论。'},
        ]},
       /* 智能体请用户录一段（屏幕录制设计 §13）：`record` 不直接开始采集，线程里挂一张录制卡，卡上打开预先填好的录制启动器，

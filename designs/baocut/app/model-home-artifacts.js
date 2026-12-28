@@ -39,8 +39,6 @@
     // 动画与 BaoCut 自己的视频功能冲突，不再提供（docs/design/artifacts §1）；以前做的仍要认得出
     motion: {label: '动画', icon: 'Animation'},
   };
-  /* BaoCut 指定的模板有自己的名字：播客、访谈的精华（docs/design/artifacts §6「播客精华」），卡片上写它而不是「文档」 */
-  const TEMPLATES = {'podcast-digest': '播客精华'};
   const has = (type) => typeof type === 'string' && Object.prototype.hasOwnProperty.call(TYPES, type);
   const typeLabel = (type) => (has(type) ? TYPES[type].label : COPY.kind);
   const iconName = (type) => (has(type) ? TYPES[type].icon : 'Shapes');
@@ -64,8 +62,8 @@
   /** 标签上的名字：作品标题，没有标题时「未命名作品」。 */
   const tabTitle = (info) => (info && info.title) || COPY.untitled;
 
-  /** 产物卡上的一行字：按指定模板做的写模板的名字，其余写类型名（认不出的类型是「作品」）。 */
-  const cardDetail = (item) => (item && Object.prototype.hasOwnProperty.call(TEMPLATES, item.template || '') ? TEMPLATES[item.template] : typeLabel(item && item.type));
+  /** 产物卡上的一行字：用模板做的写模板的名字（`template: {slug, name?}`，名字由模板自己带着），其余写类型名（认不出的类型是「作品」）。 */
+  const cardDetail = (item) => (item && item.template && item.template.name) || typeLabel(item && item.type);
 
   /** 由作品页面引起的一轮的来由（`artifact: {url, title, reason}`）；没记是哪份作品或作品还没有标题时用笼统的说法。 */
   const sourceLabel = (source) => (source && source.title && typeof COPY.from[source.reason] === 'function' ? COPY.from[source.reason](source.title) : COPY.from.page);
