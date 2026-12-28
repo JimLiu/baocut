@@ -341,7 +341,8 @@ export interface WorkItem {
   /** 线程写过的频道目录内文件（相对路径），删除任务记录用（BOT-EX-20）。 */
   files: string[];
   suggestion: SuggestionMeta | null;
-  source: { kind: WorkItemSourceKind; messageId: Id | null; scheduleId: Id | null; runId: Id | null };
+  /** `conversationId` 只在 `import` 上有：任务是从这条普通会话收进来的（BOT-TK-10）。 */
+  source: { kind: WorkItemSourceKind; messageId: Id | null; scheduleId: Id | null; runId: Id | null; conversationId?: Id };
   threadId: Id | null;
   /** 开过几次线程（简报的幂等键）。 */
   threadStarts: number;

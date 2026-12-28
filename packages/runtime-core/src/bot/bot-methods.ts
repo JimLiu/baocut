@@ -37,6 +37,7 @@ type BotMethod =
   | 'workItems.list'
   | 'workItems.get'
   | 'workItems.create'
+  | 'workItems.import'
   | 'workItems.update'
   | 'workItems.transition'
   | 'workItems.stop'
@@ -123,6 +124,7 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
         { start: start === true, attended: true },
       ),
     }),
+    'workItems.import': (p, pr) => need(pr).importConversation(p.channelId, p.conversationId),
     'workItems.update': async (p, pr) => ({ item: await need(pr).updateItem(p.id, p.patch) }),
     'workItems.transition': async (p, pr) => ({ item: await need(pr).userTransition(p.id, p.event) }),
     'workItems.stop': async (p, pr) => ({ item: await need(pr).stopItem(p.id) }),

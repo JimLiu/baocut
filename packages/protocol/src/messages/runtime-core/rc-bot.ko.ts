@@ -46,6 +46,8 @@ export const ko: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent}에 ${p.model} 모델이 더 이상 없습니다. 다른 모델을 고르세요.`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model}에는 추론 강도 ${p.effort}이(가) 없습니다. 다른 강도를 고르세요.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} 이 작업만 다른 Agent로 바꾸거나, 문제를 해결한 뒤 다시 시도할 수 있습니다.`,
+  importedReason: ({ title }) => `“${title}” 세션에서 추가했습니다. 작업에서 답장하면 이어서 진행합니다.`,
+  importedUntitled: '제목 없는 세션',
   agentSwitched: (p: { choice: string }) => `${p.choice}(으)로 바꿨습니다. 준비되면 계속하세요.`,
   filesMissing: (p: { files: string; more: number }) => `주신 파일 중 일부가 원래 위치에 없습니다: ${p.files}${p.more ? ` 외 ${p.more}개` : ''}. 파일을 되돌리거나 드라이브를 다시 연결한 뒤 계속하세요. 대신 쓸 것을 이 작업에 알려 주셔도 됩니다.`,
   projectNotFound: '이 프로젝트는 더 이상 BaoCut에 없습니다. 다른 프로젝트를 선택하세요.',

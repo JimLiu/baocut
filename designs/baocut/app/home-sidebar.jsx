@@ -8,7 +8,7 @@
            段头的加号菜单：新建项目、打开已有目录；bot 自己建的作品项目不列（从那个 bot 的菜单里打开）；
      最近：不属于任何项目的会话。
    三处的会话行是同一个行组件（sessionItem）：单行标题省略，末尾显示状态图标；完整状态与时间放在悬停说明里。
-   会话行尾悬停出「⋯」菜单（2026-10-30）：置顶、标为未读 / 已读、归档，与项目行的「⋯」同一种控件。
+   会话行尾悬停出「⋯」菜单（2026-10-30）：置顶、标为未读 / 已读、收进 bot（2026-12-28，在跑或在等你的不让点）、归档，与项目行的「⋯」同一种控件。
    段头「⋯ › 整理侧栏」三种：按项目分组、在一个列表中、按状态分组（要你处理的分段排在上面，其余在「其他会话」）。
    会话选中行按截图反馈用中性圆角底色；置顶会话带单气泡 Comment 图标。S2 SideNav 继续负责路由、树结构和键盘焦点。
    工具与服务在 App rail 的 end section 上（2026-10-02，apprail.jsx），这里不再放。
@@ -60,6 +60,7 @@
       if (k === 'pin') app.toggleSessionPin(s.id);
       else if (k === 'unread') app.markUnread(s.id);
       else if (k === 'read') app.markRead(s.id);
+      else if (k === 'bot') window.openBotDialog({kind: 'addSession', sessionId: s.id});
       else if (k === 'archive') archive();
     };
     return (
@@ -75,11 +76,12 @@
             </R.Text>
           </R.SideNavItemLink>
           <R.ActionMenu aria-label={`会话「${title}」的操作`} data-session-menu="" isQuiet size="S"
-            disabledKeys={(st && st !== 'background') || open ? ['unread'] : []} onAction={onAction}>
+            disabledKeys={[...((st && st !== 'background') || open ? ['unread'] : []), ...(window.BC_BOT.canImportSession(s) ? [] : ['bot'])]} onAction={onAction}>
             <R.MenuItem id="pin" textValue={s.pinned ? '取消置顶' : '置顶'}><R.Icons.PinOn /><R.Text>{s.pinned ? '取消置顶' : '置顶'}</R.Text></R.MenuItem>
             {st === 'unread'
               ? <R.MenuItem key="read" id="read" textValue="标为已读"><R.Icons.Visibility /><R.Text>标为已读</R.Text></R.MenuItem>
               : <R.MenuItem key="unread" id="unread" textValue="标为未读"><R.Icons.VisibilityOff /><R.Text>标为未读</R.Text></R.MenuItem>}
+            <R.MenuItem id="bot" textValue="收进 bot…"><R.Icons.Import /><R.Text>收进 bot…</R.Text></R.MenuItem>
             <R.MenuItem id="archive" textValue="归档"><R.Icons.Archive /><R.Text>归档</R.Text></R.MenuItem>
           </R.ActionMenu>
         </R.SideNavItemContent>

@@ -47,6 +47,8 @@ export const ja: HarnessAgentsMessages = {
   questionSingleChoice: (p) => `「${p.question}」は回答を 1 つだけ選べます`,
   questionUnknownOption: (p) => `「${p.option}」は「${p.question}」の選択肢ではありません`,
   forkTurnRunning: 'このターンはまだ終わっていません。終わってから分岐してください。',
+  carryRunning: 'このセッションはまだ実行中です。終わってからボットに追加してください。',
+  carryEmpty: 'このセッションにはまだ会話がなく、ボットに追加できる内容がありません。',
   importUnsupported: (p) => `${p.name} のセッションはインポートできません`,
   importFolderMissing: (p) => `このセッションのフォルダーがありません（${p.path}）。元のフォルダーで続ける必要があります。`,
 };

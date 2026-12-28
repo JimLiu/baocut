@@ -46,6 +46,8 @@ export const vi: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} không còn mô hình ${p.model}. Hãy chọn mô hình khác.`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} không có mức suy luận ${p.effort}. Hãy chọn mức khác.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Bạn có thể chỉ đổi Agent cho việc này, hoặc xử lý xong rồi thử lại.`,
+  importedReason: ({ title }) => `Thêm từ phiên “${title}”. Trả lời trong việc này để tiếp tục.`,
+  importedUntitled: 'Phiên chưa đặt tên',
   agentSwitched: (p: { choice: string }) => `Đã chuyển sang ${p.choice}. Tiếp tục khi bạn sẵn sàng.`,
   filesMissing: (p: { files: string; more: number }) => `Một số tệp bạn đưa không còn ở chỗ cũ: ${p.files}${p.more ? ` và ${p.more} tệp nữa` : ''}. Hãy đặt lại hoặc kết nối lại ổ đĩa rồi tiếp tục. Bạn cũng có thể cho việc này biết nên dùng gì thay thế.`,
   projectNotFound: 'Dự án này không còn trong BaoCut. Hãy chọn dự án khác.',

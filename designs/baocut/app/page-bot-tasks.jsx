@@ -249,6 +249,7 @@
               </li>)}</ul></BotBlock> : null}
             </div>
           </div>
+          {agent && item.marker ? <window.AgentMarker m={item.marker} /> : null}
           {agent ? thread.map((m, n) => <window.BotMessage key={n} m={m}>
             {m.outputs && m.outputs.length ? <div className="bot-msg__outputs">{m.outputs.filter(k => item.outputs[k]).map(k =>
               <window.BotOutputLink key={k} card output={item.outputs[k]} onOpen={() => onOpenOutput(k)} />)}</div> : null}

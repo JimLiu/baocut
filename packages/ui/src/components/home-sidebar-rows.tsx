@@ -35,6 +35,8 @@ import { agoLabel, shortenPath } from '../model/format.ts';
 import { conversationStatus, sessionStatus, type ProjectRow } from '../model/sidebar.ts';
 import { hrefFor } from '../state/shell-store.ts';
 import { IMPORT_COPY } from './agent-import/import-copy.ts';
+import { BOT_COPY } from './bot/bot-copy.ts';
+import { canAddToBot } from './bot/session-to-bot-dialog.tsx';
 import { PROJECT_SETTINGS_COPY } from './project-settings/project-settings-copy.ts';
 import { PROJECT_MENU_COPY } from './skills/skills-copy.ts';
 
@@ -89,13 +91,15 @@ function SessionTail({ conversation }: { conversation: Conversation }) {
 export interface ConversationRowActions {
   togglePin(conversation: Conversation): void;
   archive(conversation: Conversation): void;
+  /** 收进 bot（BOT-TK-10）；没开 Bots 时没有。 */
+  addToBot?: (conversation: Conversation) => void;
   markUnread(conversation: Conversation): void;
   markRead(conversation: Conversation): void;
 }
 
 /**
  * 会话行（置顶、项目下、最近、单表、状态分段几处同一个）：单行标题 + 行尾状态；完整状态、项目与时间放在悬停说明里。
- * 悬停或聚焦时行尾出现「⋯」：置顶、标为未读（已是未读时换成标为已读）、归档。置顶的会话带一个对话气泡图标。
+ * 悬停或聚焦时行尾出现「⋯」：置顶、标为未读（已是未读时换成标为已读）、收进 bot（在跑的不让点）、归档。置顶的会话带一个对话气泡图标。
  * 标为未读只给已读、没有别的状态的会话（只剩后台命令在跑的也可以）；正打开着的那条一看就会被标回已读，也不让点。
  */
 export function conversationItem(
@@ -116,6 +120,7 @@ export function conversationItem(
     if (action === 'pin') actions.togglePin(conversation);
     else if (action === 'unread') actions.markUnread(conversation);
     else if (action === 'read') actions.markRead(conversation);
+    else if (action === 'bot') actions.addToBot?.(conversation);
     else if (action === 'archive') actions.archive(conversation);
   };
   const detail = [title, projectName ?? S.sidebarRows.noProject, status?.label, agoLabel(conversation.updatedAt, now)].filter(Boolean).join(' · ');
@@ -140,7 +145,7 @@ export function conversationItem(
           aria-label={S.sidebarRows.rowActions(title)}
           isQuiet
           size="S"
-          disabledKeys={(tailStatus && tailStatus !== 'background') || open ? ['unread'] : undefined}
+          disabledKeys={[...((tailStatus && tailStatus !== 'background') || open ? ['unread'] : []), ...(canAddToBot(conversation) ? [] : ['bot'])]}
           onAction={(action) => onAction(String(action))}>
           <MenuItem id="pin" textValue={conversation.pinned ? S.common.unpin : S.common.pin}>
             {conversation.pinned ? <PinOff /> : <PinOn />}
@@ -158,6 +163,12 @@ export function conversationItem(
               <Text>{S.sidebarRows.markUnread}</Text>
             </MenuItem>
           )}
+          {actions.addToBot ? (
+            <MenuItem id="bot" textValue={BOT_COPY.detail.addMenu}>
+              <Import />
+              <Text>{BOT_COPY.detail.addMenu}</Text>
+            </MenuItem>
+          ) : null}
           <MenuItem id="archive" textValue={S.sidebarRows.archive}>
             <Archive />
             <Text>{S.sidebarRows.archive}</Text>

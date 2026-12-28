@@ -46,6 +46,8 @@ export const ja: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} にモデル ${p.model} はもうありません。別のモデルを選んでください。`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} には推論の強さ ${p.effort} がありません。別の強さを選んでください。`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason}このタスクだけ別の Agent に切り替えるか、直してからやり直せます。`,
+  importedReason: ({ title }) => `セッション「${title}」から追加しました。タスクで返信すると続きを進めます。`,
+  importedUntitled: '無題のセッション',
   agentSwitched: (p: { choice: string }) => `${p.choice} に切り替えました。準備ができたら続けてください。`,
   filesMissing: (p: { files: string; more: number }) => `渡されたファイルの一部が元の場所にありません：${p.files}${p.more ? ` ほか ${p.more} 件` : ''}。元に戻すかドライブを接続し直してから続けてください。代わりに使うものをこのタスクに伝えることもできます。`,
   projectNotFound: 'このプロジェクトは BaoCut にもうありません。別のものを選んでください。',

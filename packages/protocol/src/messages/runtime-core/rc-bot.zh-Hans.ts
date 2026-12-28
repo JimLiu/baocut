@@ -46,6 +46,8 @@ export const zhHans: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} 已经没有 ${p.model} 这个模型了，换一个模型。`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} 没有 ${p.effort} 这一档推理强度，换一档。`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason}可以只给这个任务换一个 Agent，或者处理好以后重试。`,
+  importedReason: ({ title }) => `从会话「${title}」收进来的。在任务里回一句就接着做。`,
+  importedUntitled: '未命名会话',
   agentSwitched: (p: { choice: string }) => `已换成 ${p.choice}。准备好了就继续。`,
   filesMissing: (p: { files: string; more: number }) => `你给的文件有些不在原来的位置了：${p.files}${p.more ? `，还有 ${p.more} 个` : ''}。放回去或重新接上硬盘后点「继续」，也可以直接告诉这个任务改用什么。`,
   projectNotFound: '这个项目已经不在 BaoCut 里了，请换一个。',

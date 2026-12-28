@@ -46,6 +46,8 @@ export const zhHant: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} 已經沒有 ${p.model} 這個模型了，換一個模型。`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} 沒有 ${p.effort} 這一級推理強度，換一級。`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason}可以只替這個任務換一個 Agent，或處理好以後重試。`,
+  importedReason: ({ title }) => `從工作階段「${title}」收進來的。在任務裡回一句就接著做。`,
+  importedUntitled: '未命名工作階段',
   agentSwitched: (p: { choice: string }) => `已換成 ${p.choice}。準備好了就繼續。`,
   filesMissing: (p: { files: string; more: number }) => `你給的檔案有些不在原來的位置了：${p.files}${p.more ? `，還有 ${p.more} 個` : ''}。放回去或重新接上硬碟後點「繼續」，也可以直接告訴這個任務改用什麼。`,
   projectNotFound: '這個專案已經不在 BaoCut 裡了，請換一個。',

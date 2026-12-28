@@ -142,6 +142,19 @@ test('周期任务：交给智能体，到点自己开工；产物的种类都�
   Object.keys(B.OUTPUT_KIND).forEach(k => assert.ok(B.OUTPUT_KIND[k].icon && B.OUTPUT_KIND[k].label, k));
 });
 
+test('收进 bot 的会话是一件待你审阅的任务，做完之前不再收第二次', () => {
+  const session = {id: 's1', title: '发布会剪辑', messages: [{role: 'user', text: '剪成一分钟'}, {role: 'assistant', text: '好了'}]};
+  const task = B.taskFromSession({id: 'x', channelId: 'c', session, marker: {kind: 'fork'}}, NOW);
+  assert.equal(B.statusKey(task), 'needsReview');
+  assert.match(B.nextLine(task, [task]), /发布会剪辑/);
+  assert.equal(B.importedTask([task], 'c', 's1'), task);
+  assert.equal(B.importedTask([task], 'other', 's1'), null);
+  assert.equal(B.importedTask([{...task, status: 'resolved'}], 'c', 's1'), null);
+  assert.equal(B.canImportSession(session), true);
+  assert.equal(B.canImportSession({...session, status: 'running'}), false);
+  assert.equal(B.canImportSession({...session, messages: []}), false);
+});
+
 test('频道设置：没写的项跟随默认', () => {
   assert.deepEqual(B.channelSettings({id: 'c'}), B.CHANNEL_SETTINGS);
   const s = B.channelSettings({id: 'c', settings: {concurrentThreads: 5, currency: 'CNY'}});

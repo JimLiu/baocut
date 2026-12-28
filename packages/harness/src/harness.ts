@@ -35,6 +35,7 @@ import {
   type ApprovalAction,
   type ApprovalDetails,
   type ApprovalGrantChoice,
+  type ForkNote,
   type GrantRequestItem,
   type AgentQuestion,
   type AgentQuestionAnswers,
@@ -1395,19 +1396,54 @@ export class Harness {
     const state = this.#require(conversation.id);
     // 同一条命令重发时 `createConversation` 返回已经建好的那条，提示已经在了。
     if (!state.items().length) {
-      const carried = forkNoteOf(items);
-      const note = {
-        conversationId: from.id,
-        title: from.title,
-        turn: at.turn,
-        ...forkHistory(items, at.end, { title: from.title, folder: from.cwd, carried: carried?.history ?? null }),
-      };
-      const text = HR.forkedFrom({ title: from.title, turn: at.turn });
-      state.upsert({ kind: 'notice', id: newId('note'), createdAt: nowIso(), taskId: null, level: 'info', text: String(text), textRef: refOf(text), fork: note });
+      const note = noteFrom(from, items, at);
+      this.writeForkNote(state.id, note);
       this.#log.info('Session forked', { from: from.id, to: state.id, taskId: task.id, turn: at.turn, omitted: note.omitted });
     }
     this.#commands.set(key, state.id);
     return state.conversation;
+  }
+
+  /**
+   * 整条会话的分叉记录（Bots「收进 bot」，BOT-TK-10）：与分叉同一种记录，截至最后一轮，原会话不动。Bot 的会话、还在跑的会话
+   * 与还没说过话的会话不行。
+   */
+  carryNote(conversationId: Id): ForkNote {
+    this.assertNotBotRole(conversationId);
+    const source = this.#require(conversationId);
+    const { conversation } = source;
+    if (conversation.activeTaskId || conversation.activity === 'running' || conversation.activity === 'stopping' || conversation.activity.startsWith('awaiting')) {
+      throw new RpcError('busy', HA.carryRunning());
+    }
+    const items = source.items();
+    const turn = new Set(items.flatMap((i) => (i.taskId ? [i.taskId] : []))).size;
+    const note = noteFrom(conversation, items, { turn, end: items.length });
+    if (!note.turns && !forkNoteOf(items)) throw new RpcError('invalid-request', HA.carryEmpty());
+    return note;
+  }
+
+  /** 这条会话改过或建过、属于某个项目的视频，最近改的在前。 */
+  projectVideosOf(conversationId: Id): { projectId: Id; videoId: Id }[] {
+    return touchedVideos(this.#require(conversationId).items())
+      .sort((a, b) => b.lastChangeAt.localeCompare(a.lastChangeAt))
+      .flatMap((v) => ('projectId' in v.target ? [{ projectId: v.target.projectId, videoId: v.videoId }] : []));
+  }
+
+  /** 新会话顶上的分叉提示；第一次交给智能体时带上它的记录（`#carriedHistory`）。 */
+  writeForkNote(conversationId: Id, note: ForkNote): void {
+    const text = HR.forkedFrom({ title: note.title, turn: note.turn });
+    this.#require(conversationId).upsert({ kind: 'notice', id: newId('note'), createdAt: nowIso(), taskId: null, level: 'info', text: String(text), textRef: refOf(text), fork: note });
+  }
+
+  /**
+   * 分叉出来的会话（产品设计 §3.2.2「分叉」）带进来的记录，放在第一次交给智能体的内容前面。智能体还没回过话（第一轮没跑起来、
+   * 刚开始就停了）时下一次接着带，宁可重复也不丢。
+   */
+  #carriedHistory(state: ConversationState): string | null {
+    const items = state.items();
+    const fork = forkNoteOf(items);
+    if (!fork || items.some((i) => i.kind === 'agent-message' || (i.kind === 'task' && i.status === 'completed'))) return null;
+    return forkHistoryBlock(fork);
   }
 
   /**
@@ -1992,14 +2028,9 @@ export class Harness {
     this.#runs.set(state.id, run);
     // 用户起的回合也报「开始」（与投递一致）：Bot 据此把等你的任务转回工作中，回合结束时才有兜底报告。
     this.#emitRun({ type: 'started', conversationId: state.id, taskId, origin: 'user', attended: true });
-    // 分叉出来的会话（产品设计 §3.2.2「分叉」）：带进来的记录放在用户消息前面交给智能体。智能体还没回过话（第一轮没跑起来、
-    // 刚开始就停了）时下一次接着带，宁可重复也不丢。
-    const fork = forkNoteOf(state.items());
-    const carried =
-      fork && !state.items().some((i) => i.kind === 'agent-message' || (i.kind === 'task' && i.status === 'completed')) ? forkHistoryBlock(fork) : null;
     // 用户的原话里冒充上下文段的标签先转义（context-tags.ts）；会话里显示的仍是原话。Bot 会话在原话前标上这条消息的 id。
     const agentText = [
-      carried,
+      this.#carriedHistory(state),
       this.#turnContextOf(state, 'user'),
       params.prelude,
       isBotRole(state.conversation) ? userMessageTag(messageId, params.via) : null,
@@ -2907,7 +2938,7 @@ export class Harness {
     const outcome: DeliveryOutcome = { result, reason: null, taskId };
     for (const d of ds) this.#deliveries.set(d.id, outcome);
     this.#emitRun({ type: 'started', conversationId: state.id, taskId, origin: run.origin, attended: run.attended });
-    const text = [this.#turnContextOf(state, 'delivery'), ...ds.map((d) => d.agentText)].filter(Boolean).join('\n\n');
+    const text = [this.#carriedHistory(state), this.#turnContextOf(state, 'delivery'), ...ds.map((d) => d.agentText)].filter(Boolean).join('\n\n');
     const images = distinctImages(ds.flatMap((d) => d.images ?? []));
     void this.#startRun(state, run, { text, ...(images.length ? { images } : {}) });
     for (const d of ds) d.onDelivered?.();
@@ -4905,6 +4936,12 @@ function attachmentsText(conversation: Conversation, attached: { ref: Attachment
   if (!attached.length) return '';
   const rows = attached.map((a) => JSON.stringify({ name: a.ref.fileName, type: a.ref.mimeType, size: a.ref.size }));
   return `Attached files (${attached.length}, names only; a task that cites this message gets the files themselves):\n${rows.join('\n')}`;
+}
+
+/** 从一条会话带出来的记录：截至 `at` 那一轮；它自己是分叉出来的，上次带进来的那段接着带。 */
+function noteFrom(from: Conversation, items: readonly TimelineItem[], at: { turn: number; end: number }): ForkNote {
+  const carried = forkNoteOf(items)?.history ?? null;
+  return { conversationId: from.id, title: from.title, turn: at.turn, ...forkHistory(items, at.end, { title: from.title, folder: from.cwd, carried }) };
 }
 
 /** 频道对话与线程会话（Bot 技术方案 §4.2）。 */

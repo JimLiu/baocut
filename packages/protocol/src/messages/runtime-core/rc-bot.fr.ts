@@ -49,6 +49,8 @@ export const fr: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} n'a plus le modèle ${p.model}. Choisissez un autre modèle.`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} n'a pas le niveau de raisonnement ${p.effort}. Choisissez-en un autre.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Vous pouvez confier cette seule tâche à un autre agent, ou régler le problème puis réessayer.`,
+  importedReason: ({ title }) => `Ajoutée depuis la session « ${title} ». Répondez dans la tâche pour continuer.`,
+  importedUntitled: 'Session sans titre',
   agentSwitched: (p: { choice: string }) => `Passé à ${p.choice}. Continuez quand vous voulez.`,
   filesMissing: (p: { files: string; more: number }) => `Certains des fichiers fournis ne sont plus à leur place : ${p.files}${p.more ? ` et ${p.more} de plus` : ''}. Remettez-les ou rebranchez le disque, puis continuez. Vous pouvez aussi dire à cette tâche quoi utiliser à la place.`,
   projectNotFound: 'Ce projet n’est plus dans BaoCut. Choisissez-en un autre.',

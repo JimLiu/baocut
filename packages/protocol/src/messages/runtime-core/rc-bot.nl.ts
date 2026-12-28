@@ -49,6 +49,8 @@ export const nl: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} heeft het model ${p.model} niet meer. Kies een ander model.`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} heeft het redeneerniveau ${p.effort} niet. Kies een ander niveau.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Je kunt alleen deze taak op een andere agent zetten, of het probleem oplossen en het opnieuw proberen.`,
+  importedReason: ({ title }) => `Toegevoegd vanuit de sessie ‘${title}’. Antwoord in de taak om verder te gaan.`,
+  importedUntitled: 'Naamloze sessie',
   agentSwitched: (p: { choice: string }) => `Overgeschakeld naar ${p.choice}. Ga verder wanneer je klaar bent.`,
   filesMissing: (p: { files: string; more: number }) => `Sommige bestanden die je gaf staan niet meer op hun plek: ${p.files}${p.more ? ` en nog ${p.more}` : ''}. Zet ze terug of sluit de schijf weer aan en ga dan verder. Of vertel deze taak wat er in plaats daarvan gebruikt moet worden.`,
   projectNotFound: 'Dit project staat niet meer in BaoCut. Kies een ander.',

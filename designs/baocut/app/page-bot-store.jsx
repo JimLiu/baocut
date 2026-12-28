@@ -35,6 +35,14 @@
     /** 改这一件：标题、优先级、日期，以及只给它的访问模式与花费上限。 */
     edit: (id, patch) => write(s => patchItem(s, id, i => ({...i, ...patch, updatedAt: Date.now()}))),
     move: (id, channelId) => write(s => patchItem(s, id, i => ({...i, channelId, updatedAt: Date.now()}))),
+    /** 把一条普通会话收进 bot（BOT-TK-10）：主会话里多一张任务卡；已经收过、还没做完的就是原来那件。 */
+    importSession: (channelId, session, marker) => {
+      const existing = B.importedTask(read().items, channelId, session.id);
+      if (existing) return {task: existing, existing: true};
+      const task = B.taskFromSession({id: nextId('wi'), channelId, session, marker}, Date.now());
+      write(s => pushTimeline({...s, items: [...s.items, task]}, channelId, [{kind: 'work-item-ref', workItemId: task.id}]));
+      return {task, existing: false};
+    },
     act: (id, action) => write(s => patchItem(s, id, i => B.applyAction(i, action, Date.now()))),
     /** 手动新建任务；返回新任务。交给 bot 做的带上演示步骤。 */
     addTask: ({channelId, title, owner, start}) => {

@@ -227,6 +227,7 @@ export const BOT_PARAM_SCHEMAS = {
       commandId: id.optional(),
     })
     .strict(),
+  'workItems.import': z.object({ channelId: id, conversationId: id }).strict(),
   'workItems.update': z
     .object({
       id,

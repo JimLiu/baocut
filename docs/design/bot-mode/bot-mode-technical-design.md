@@ -282,7 +282,7 @@ interface WorkItem {
   budgetWarnedAt: string | null; // 预算 80% 已经停过一次的时刻；同一预算只停一次
   files: string[];               // 线程写过的频道目录内文件（相对路径），删除任务记录用（BOT-EX-20）
   suggestion: SuggestionMeta | null;     // status = suggested 时有
-  source: { kind: 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import'; messageId: Id | null; scheduleId: Id | null; runId: Id | null };
+  source: { kind: 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import'; messageId: Id | null; scheduleId: Id | null; runId: Id | null; conversationId?: Id };   // conversationId 只在 import 上有（§8.8）
   threadId: Id | null;
   lastReportId: Id | null;
   createdAt: string;
@@ -612,6 +612,18 @@ Harness.deliver(d: Delivery): Promise<DeliveryResult>;
 - **怎么接着做**：简报里多一段 `<baocut-language-batch>`。先做的那件写明别的语言会复制它的视频；其余的写明从哪一件的哪部视频复制，用 `videos_derive` 带 `variant: <语言>` 派生整段副本（不带译文），在副本上译，不重新下载、转写，也不改那部视频；读不到它时从原始来源自己做。
 - **界面**：几条 `work-item-ref` 合成一张进度卡，画在还在的第一件的位置：卡头是标题与做好了几种（待你审阅与已完成），每种语言一行，各有状态、步骤、动作与自己的全部成果。报告行与 CLI 仍按任务各算各的。
 - **移动**：把其中一件移到别的 bot 时去掉 `batch`，它从此是单独的任务。
+
+### 8.8 把普通会话收进 bot（BOT-TK-10）
+
+`workItems.import { channelId, conversationId }`，由 `BotService.importConversation` 实现。做法是「在 bot 里分叉」（架构设计 §3.4「分叉带进去的记录」），不是把原会话改成任务会话：
+
+- **原会话不动**：`role`、工作目录、条目与原生会话都不改，之后照常能用。任务会话是新建的，按这个 bot 的任务设置选智能体，按 bot 的说明、记忆与访问上限做。
+- **带过去什么**：任务会话第一条是分叉的那条 `notice`，记着原会话到最后一轮的记录。智能体还没有回过话时，`send` 与 `deliver` 都把它放在最前面，所以用户直接回复、协调者转话都带得到；第一次回复还带 `<baocut-thread-brief>`。智能体回过话之后再换智能体，接力种子里补带这份记录。
+- **资源**：原会话改过或建过的视频，最近改的在前，最多 5 份。只带有项目的视频；没有项目的会话里的视频不进资源，记录里仍能看到它。
+- **不自动开工**：任务是 `active` / `needsReview`，`reason` 写明从哪条会话来、回一句就接着做；用户一说话就按现成的 `user-replied` 回到 `working`。主会话写一条 `work-item-ref`。
+- **不收第二次**：同一条会话在这个 bot 里还有没解决的任务时，返回那一件（`existing: true`）；同时点两次也只建一件。解决之后可以再收。
+- **不能收的**：在跑、在停、在等用户的会话（`busy`）；还没有对话的会话、bot 自己的会话、已归档的 bot（`invalid-request`）。没做成时不留下任务会话。
+- **界面**：侧栏会话行的「⋯」里「收进 bot…」，选一个 bot，收完打开那边的任务。Bots 关着时没有这一项。CLI 不做：同移动任务（BOT-TK-09）一样，是整理，在界面里做。
 
 ## 9. 任务状态机
 
@@ -1069,6 +1081,7 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 | `workItems.redirect` | `id, text, oldWork` | `WorkItem` | 用户 |
 | `workItems.refresh` | `id` | `{ delivered: DeliveryResult }` | 用户（P1） |
 | `workItems.move` | `id, toChannelId` | `WorkItem` | 用户（P2） |
+| `workItems.import` | `channelId, conversationId` | `{ item, existing }` | 用户（P2，§8.8） |
 | `bot.proposals.respond` | `conversationId, itemId, accept, edits?` | `{ resultId }` | 用户 |
 | `bot.make.run` | `channelId` | `{ runId, shown }` | 用户（P1） |
 | `bot.react` | `conversationId, itemId, emoji` | `{}` | 用户（P1） |
@@ -1223,7 +1236,7 @@ interface BotNotificationEvent {
 
 **第二期（P1）**：频道记忆工具与记忆页、工作笔记路径、刷新与巡检、Make 与建议卡、周期任务提议卡、一次性定时、提醒、表情、消歧与下一步与起手提示、任务依赖与文件归属、任务级设置、模板与品牌规范、诊断页、规则编号与冲突提问、整体撤销、改已转交消息的重投、私人频道、删除任务记录、导出频道；Web 端与 CLI `bots` 命令组。逐条的完成情况见[需求 §14.4](bot-mode-requirements.md#144-第二三期的完成情况)。
 
-**第三期（P2）**：跨频道移动任务、从普通会话导入、日报、外部来源、偏好学习、引用补全、通知里直接答、Space 分享、多语言批量任务。
+**第三期（P2）**：跨频道移动任务、从普通会话导入（§8.8）、日报、引用补全、通知里直接答、逐类放权、多语言批量任务（§8.7）。外部来源、偏好学习与 Space 分享不在这一期，原因与逐条的完成情况见[需求 §14.4](bot-mode-requirements.md#144-第二三期的完成情况)。
 
 ## 22. 风险
 

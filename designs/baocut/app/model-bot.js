@@ -389,6 +389,21 @@
       status: 'scheduled', recurring: true, every: template.every, startAt: template.next(now), description: `${template.every}：${template.text}`};
   }
 
+  /**
+   * 把一条普通会话收进 bot（BOT-TK-10）：一件停在「待你审阅」的任务，`marker` 是任务会话开头那条「分叉自…」（带着原会话的记录）。
+   * 不自动开工，在任务里回一句才接着做；原会话不动。
+   */
+  function taskFromSession({id, channelId, session, marker}, now) {
+    return {...newTask({id, channelId, title: session.title || '新会话', owner: 'agent', start: false}, now),
+      status: 'active', active: {state: 'needsReview', reason: `从会话「${session.title || '新会话'}」收进来的。在任务里回一句就接着做。`},
+      importedFrom: session.id, marker, thread: []};
+  }
+  /** 这条会话在这个 bot 里还没做完的那件任务；有就打开它，不再收一次。 */
+  const importedTask = (items, channelId, sessionId) =>
+    items.find(i => i.channelId === channelId && i.importedFrom === sessionId && i.status !== 'resolved') || null;
+  /** 会话在跑或在等你时不能收。 */
+  const canImportSession = session => session.status !== 'running' && session.status !== 'waiting' && (session.messages || []).some(m => m.role === 'user');
+
   /** 最后一条智能体消息带的提示芯片；之后用户又说了话就不再显示（BOT-SG-01）。 */
   function openChips(timeline) {
     for (let i = timeline.length - 1; i >= 0; i--) {
@@ -403,7 +418,7 @@
   root.BC_BOT = {composerRefs, STATUS, ACCESS_LABEL, RELAY, QUICK_LABEL, NEW_TASK_DEFAULTS, statusKey, statusOf, needsUser, nextLine, waitsFor, batchOf, batchReady, channelSummaries,
     CHANNEL_ICONS, CHANNEL_ICON_LABEL, CHANNEL_COLORS, CHANNEL_COLOR_LABEL, DEFAULT_CHANNEL_ICON,
     defaultChannelColor, channelLook, NAME_MAX, nameError, archiveImpact, deleteImpact, compareWorkItems, matchesFilter, TASK_TABS, TAB_LABEL, interrupted, tabOf, taskSections, tabCounts, defaultTab, quickActions, applyAction, newTask, openChips,
-    OUTPUT_KIND, taskFromTemplate, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,
+    OUTPUT_KIND, taskFromTemplate, taskFromSession, importedTask, canImportSession, CHANNEL_SETTINGS, MAX_CONCURRENT, channelSettings,
     MEMORY_LIMIT, memoryUsage, SIDE_MIN, CENTER_MIN, sideDefault, sideWidth, sideTabBook, sideTabFromRoute, sideTabRoute, reconcileSideTabs, closeSideTab,
     FIXED_SIDE_TABS, openFixedTab, afterFixedClose,
     sideMode, fullColumns, FULL_LEFT, FULL_RIGHT_MIN, fullSplit};

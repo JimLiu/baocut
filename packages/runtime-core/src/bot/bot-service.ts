@@ -81,6 +81,7 @@ import {
   type TimelineItem,
   type UserMessageVia,
   type UserWorkItemEvent,
+  type SpaceReadScope,
   type WorkItem,
   type WorkItemEvent,
   type WorkItemPatch,
@@ -95,7 +96,7 @@ import {
   type Project,
 } from '@baocut/protocol';
 import { RcBot } from '@baocut/protocol/messages/runtime-core';
-import { BOT_INTERNAL, TopicLog, type Delivery, type Harness, type Logger, type RunEvent } from '@baocut/harness';
+import { BOT_INTERNAL, TopicLog, forkHistoryBlock, forkNoteOf, type Delivery, type Harness, type Logger, type RunEvent } from '@baocut/harness';
 import type { ChannelFiles, ChannelStore, WorkItemStore } from '@baocut/runtime-storage';
 import {
   ambiguousAnswerBlock,
@@ -1602,6 +1603,60 @@ export class BotService {
     return item;
   }
 
+  /**
+   * 把一条普通会话收进来（BOT-TK-10）：原会话不动，新建一件任务和它的任务会话，把那条会话的对话作为分叉记录带过去。任务停在
+   * 「待你审阅」，用户在任务里回一句就接着做；第一次交给智能体时带上记录与任务简报（`#turnContext`）。同一条会话在这个 bot 里
+   * 还有没结束的任务时返回那一件。
+   */
+  importConversation(channelId: Id, conversationId: Id): Promise<{ item: WorkItem; existing: boolean }> {
+    const key = `${channelId}\n${conversationId}`;
+    const running = this.#importing.get(key);
+    if (running) return running;
+    const run = this.#importConversation(channelId, conversationId).finally(() => this.#importing.delete(key));
+    this.#importing.set(key, run);
+    return run;
+  }
+
+  async #importConversation(channelId: Id, conversationId: Id): Promise<{ item: WorkItem; existing: boolean }> {
+    const channel = this.channel(channelId);
+    if (channel.archived) throw new RpcError('invalid-request', RcBot.channelArchived());
+    const known = this.#channelItems(channelId).find((i) => i.source.kind === 'import' && i.source.conversationId === conversationId && i.status !== 'resolved');
+    if (known) return { item: known, existing: true };
+    const note = this.#harness.carryNote(conversationId);
+    const from = this.#harness.getConversation(conversationId);
+    const said = from.items.find((i) => i.kind === 'user-message');
+    const title = [...(note.title.trim() || (said?.kind === 'user-message' ? oneLineOf(said.text) : '') || RcBot.importedUntitled().text)].slice(0, BOT_LIMITS.title).join('');
+    const now = nowIso();
+    const draft = newWorkItem(
+      {
+        id: newId('wi'),
+        channelId,
+        title,
+        owner: 'agent',
+        status: 'active',
+        active: { state: 'needsReview', reason: RcBot.importedReason({ title }).text, since: now },
+        resources: this.#harness.projectVideosOf(conversationId).slice(0, BOT_LIMITS.resources).map((v) => ({ kind: 'video' as const, ...v })),
+        source: { kind: 'import', messageId: null, scheduleId: null, runId: null, conversationId },
+      },
+      now,
+    );
+    const agent = await this.#settledAgent(() => this.#taskAgent(draft));
+    if (agent.issue || !agent.parts) {
+      throw new RpcError('driver-unavailable', agentIssueMessage(agent.issue ?? { kind: 'none' }, this.#harness.botAgentEnv()), { code: 'BOT_AGENT_UNAVAILABLE' });
+    }
+    await this.#files.ensure(channelId);
+    const threadId = await this.#createThread(channel, draft, { ...agent, parts: agent.parts }, from.conversation.spaceReadScope);
+    try {
+      this.#harness.writeForkNote(threadId, note);
+      const item = await this.createItem({ ...draft, threadId });
+      this.writeWorkItemRef(channel.conversationId, item.id, null);
+      return { item, existing: false };
+    } catch (error) {
+      await this.#harness.deleteConversation(threadId, { internal: BOT_INTERNAL }).catch(() => {});
+      throw error;
+    }
+  }
+
   /** 让一条 upNext 的任务开工（工具 `thread_start`、用户的「开始」）。闸门满时排队。 */
   async #startItem(item: WorkItem, options: { attended?: boolean; brief?: string; cited?: CitedMessage[]; fileOwnership?: string | null }): Promise<WorkItem> {
     const result = await this.transition(item.id, { type: 'start' }, { actor: 'system' }, options);
@@ -2367,6 +2422,28 @@ export class BotService {
 
   // ---- 线程路由（§7、§8） ----
 
+  /** 建一条任务会话：用任务的智能体，工作目录是 bot 的文件夹，模式不高于频道上限。 */
+  async #createThread(channel: Channel, item: WorkItem, agent: ResolvedBotAgent & { parts: BotAgentParts }, spaceReadScope?: SpaceReadScope): Promise<Id> {
+    // 没有指定模式时线程跟随偏好设置，不是直接取频道上限；建好后再压到上限以内。
+    const mode = minMode(item.overrides?.accessMode ?? channel.defaultAccessMode, channel.maxAccessMode);
+    const { id } = await this.#harness.createConversation(
+      {
+        title: item.title,
+        ...this.#newConversationAgent(agent.follows ? channel.agents.threads : { kind: 'custom', ...agent.parts }, agent),
+        accessMode: mode,
+        ...(spaceReadScope ? { spaceReadScope } : {}),
+      },
+      undefined,
+      { role: 'thread', channelId: channel.id, workItemId: item.id, cwd: this.#files.filesDir(channel.id), folderOf: channel.conversationId },
+    );
+    const followed = this.#threadMode(id);
+    if (!mode && channel.maxAccessMode && followed && rank(followed) > rank(channel.maxAccessMode)) {
+      await this.#harness.updateConversation({ conversationId: id, accessMode: channel.maxAccessMode }, { internal: BOT_INTERNAL });
+    }
+    await this.#files.ensureNotes(channel.id, id).catch(() => {});
+    return id;
+  }
+
   async #openThread(item: WorkItem, given: LaunchOptions): Promise<void> {
     // 排队时记下的开工内容（直接开工、没经过队列时也带上），这次给的优先。
     const leftover = await this.#takeQueued(item);
@@ -2389,23 +2466,7 @@ export class BotService {
         await this.#cannotRun(item, null, agent.issue ?? { kind: 'none' });
         return;
       }
-      // 没有指定模式时线程跟随偏好设置，不是直接取频道上限；建好后再压到上限以内。
-      const mode = minMode(item.overrides?.accessMode ?? channel.defaultAccessMode, channel.maxAccessMode);
-      const conversation = await this.#harness.createConversation(
-        {
-          title: item.title,
-          ...this.#newConversationAgent(agent.follows ? channel.agents.threads : { kind: 'custom', ...agent.parts }, agent),
-          accessMode: mode,
-        },
-        undefined,
-        { role: 'thread', channelId: channel.id, workItemId: item.id, cwd: this.#files.filesDir(channel.id), folderOf: channel.conversationId },
-      );
-      threadId = conversation.id;
-      const followed = this.#threadMode(threadId);
-      if (!mode && channel.maxAccessMode && followed && rank(followed) > rank(channel.maxAccessMode)) {
-        await this.#harness.updateConversation({ conversationId: threadId, accessMode: channel.maxAccessMode }, { internal: BOT_INTERNAL });
-      }
-      await this.#files.ensureNotes(channel.id, threadId).catch(() => {});
+      threadId = await this.#createThread(channel, item, { ...agent, parts: agent.parts });
     }
     const current = this.#items.get(item.id) ?? item;
     const starts = current.threadStarts + 1;
@@ -3747,7 +3808,9 @@ export class BotService {
   // ---- 每回合的上下文（§13.2） ----
 
   #turnContext(conversation: Conversation, kind: 'user' | 'delivery'): string | null {
-    if (conversation.role === 'thread') return this.#handoffPending.delete(conversation.id) ? this.#threadHandoffSeed(conversation) : null;
+    if (conversation.role === 'thread') {
+      return this.#handoffPending.delete(conversation.id) ? this.#threadHandoffSeed(conversation) : this.#importedBrief(conversation);
+    }
     if (conversation.role !== 'channel' || !conversation.channelId) return null;
     const channel = this.#channels.get(conversation.channelId);
     if (!channel) return null;
@@ -3777,6 +3840,26 @@ export class BotService {
       if (prelude) parts.push(...prelude);
     }
     return parts.join('\n');
+  }
+
+  /** 收进来的会话（BOT-TK-10）没有开过工，第一次交给智能体时补上任务简报；带进来的记录由 Harness 放在前面。 */
+  #importedBrief(conversation: Conversation): string | null {
+    const item = this.itemOfThread(conversation.id);
+    if (item?.source.kind !== 'import' || item.threadStarts > 0) return null;
+    if (this.#harness.getConversation(conversation.id).items.some((i) => i.kind === 'agent-message')) return null;
+    const channel = this.channel(item.channelId);
+    const brief = threadBriefBlock({
+      item,
+      brief: '',
+      cited: [],
+      channelName: channel.name,
+      memory: this.#memoryCache.get(channel.id) ?? '',
+      notesPath: this.#files.notesPath(channel.id, conversation.id),
+      fileOwnership: null,
+      outputLanguage: this.#outputLanguage(item, channel),
+      asOf: nowIso(),
+    });
+    return [brief, userMemoryBlock(this.#userMemoryCache)].filter(Boolean).join('\n');
   }
 
   readonly #rulesCache = new Map<Id, string | null>();
@@ -3809,7 +3892,10 @@ export class BotService {
       transcript.unshift(text);
     }
     const userBlock = userMemoryBlock(this.#userMemoryCache);
+    // 收进来的会话（BOT-TK-10）：原智能体回过话之后 Harness 不再带那条会话的记录，接手的要自己带上。
+    const carried = items.some((i) => i.kind === 'agent-message') ? forkNoteOf(items) : null;
     return [
+      ...(carried ? [forkHistoryBlock(carried)] : []),
       threadBriefBlock({
         item,
         brief: brief?.text ?? '',
@@ -3849,6 +3935,8 @@ export class BotService {
   }
 
   readonly #memoryCache = new Map<Id, string>();
+  /** 正在收进来的会话：连点两次只建一件。 */
+  readonly #importing = new Map<Id, Promise<{ item: WorkItem; existing: boolean }>>();
 
   /** 发送前（handlers 的 `conversations.send` 包装）：核验提示、算前置、刷新缓存。 */
   async beforeSend(params: { conversationId: Id; text: string; via?: UserMessageVia; suggestionChipId?: Id; replyToItemId?: Id; newBotAgents?: BotAgents; accessMode?: Parameters<typeof normalizeAgentMode>[0] }): Promise<{
@@ -4780,6 +4868,10 @@ export class BotService {
 
 function partsOf(conversation: Conversation): BotAgentParts {
   return { driverId: conversation.driverId, model: conversation.model ?? null, effort: conversation.effort ?? null };
+}
+
+function oneLineOf(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 /** 最后一次计划里的各步，交给接手的会话。 */

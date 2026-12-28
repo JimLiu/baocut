@@ -46,6 +46,8 @@ export const tr: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} artık ${p.model} modeline sahip değil. Başka bir model seçin.`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} modelinde ${p.effort} akıl yürütme düzeyi yok. Başka birini seçin.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Yalnızca bu görevi başka bir ajana geçirebilir ya da sorunu giderip yeniden deneyebilirsiniz.`,
+  importedReason: ({ title }) => `“${title}” oturumundan eklendi. Devam etmek için görevde yanıt verin.`,
+  importedUntitled: 'Adsız oturum',
   agentSwitched: (p: { choice: string }) => `${p.choice} seçildi. Hazır olduğunuzda devam edin.`,
   filesMissing: (p: { files: string; more: number }) => `Verdiğiniz dosyalardan bazıları eski yerinde değil: ${p.files}${p.more ? ` ve ${p.more} dosya daha` : ''}. Geri koyun ya da sürücüyü yeniden bağlayın, sonra devam edin. Bu göreve onların yerine ne kullanacağını da söyleyebilirsiniz.`,
   projectNotFound: "Bu proje artık BaoCut'ta yok. Başka birini seç.",

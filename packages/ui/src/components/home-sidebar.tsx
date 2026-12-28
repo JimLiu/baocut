@@ -50,6 +50,7 @@ import { conversationItem, ProjectItem, type ConversationRowActions } from './ho
 import { NameDialog } from './name-dialog.tsx';
 import { BotSectionActions, useBotNavItems } from './bot/bot-rows.tsx';
 import { BOTS_COPY } from './bot/bots-copy.ts';
+import { SessionToBotDialog } from './bot/session-to-bot-dialog.tsx';
 import { CreateProjectDialog } from './start/project-picker.tsx';
 import { PageSidebar, SidebarTitle, sidebarBody, useSidebarGo, useSidebarRoute } from './page-sidebar.tsx';
 import { useNow } from './use-now.ts';
@@ -63,6 +64,7 @@ const nav = style({ height: 'auto' });
 
 type DialogState =
   | { kind: 'new-project' }
+  | { kind: 'add-to-bot'; conversation: Conversation }
   | { kind: 'rename-project'; project: Project }
   | { kind: 'remove-project'; project: Project }
   | { kind: 'import'; project: Project | null }
@@ -194,6 +196,7 @@ export function HomeSidebar() {
         })
         .catch(fail);
     },
+    ...(botsOn ? { addToBot: (conversation: Conversation) => setDialog({ kind: 'add-to-bot', conversation }) } : {}),
     markUnread: (conversation) => void runtime.markUnread(conversation.id).catch(fail),
     markRead: (conversation) => void runtime.markRead(conversation.id).catch(fail),
   };
@@ -327,7 +330,9 @@ export function HomeSidebar() {
         ) : null}
       </div>
 
-      {dialog?.kind === 'new-project' ? (
+      {dialog?.kind === 'add-to-bot' ? (
+        <SessionToBotDialog conversation={dialog.conversation} onClose={() => setDialog(null)} />
+      ) : dialog?.kind === 'new-project' ? (
         <CreateProjectDialog onClose={() => setDialog(null)} onCreated={added} />
       ) : dialog?.kind === 'rename-project' ? (
         <NameDialog

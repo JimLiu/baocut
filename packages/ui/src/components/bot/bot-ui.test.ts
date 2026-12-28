@@ -24,6 +24,7 @@ import { useDirectory } from '../../state/directory-store.ts';
 import { useEditor } from '../../state/editor-store.ts';
 import { useJobs } from '../../state/jobs-store.ts';
 import { TaskEditDialog, taskPatch, validAmount } from './task-edit-dialog.tsx';
+import { canAddToBot } from './session-to-bot-dialog.tsx';
 import { moveTargets } from './task-move-dialog.tsx';
 import type { BotDirectory } from '../../model/bots.ts';
 import { TaskSchedule } from './task-parts.tsx';
@@ -708,6 +709,14 @@ describe('撤销与删除记录（BOT-EX-19、BOT-EX-20）', () => {
     expect(menuActions(at('blocked'))).toContain('move');
     expect(menuActions(at('working'))).not.toContain('move');
     expect(menuActions(at('needsInput'))).not.toContain('move');
+  });
+
+  it('offers to add a session to a bot only while nothing runs in it (BOT-TK-10)', () => {
+    const session = (activity: string, activeTaskId: string | null = null) => canAddToBot({ activity, activeTaskId } as never);
+    expect(session('idle')).toBe(true);
+    expect(session('running', 'task_1')).toBe(false);
+    expect(session('stopping')).toBe(false);
+    expect(session('awaiting-approval')).toBe(false);
   });
 
   it('整体撤销列出你在每部视频里改了什么，同名操作合计次数', async () => {

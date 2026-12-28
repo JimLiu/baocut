@@ -64,6 +64,8 @@ const en = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} no longer has the model ${p.model}. Pick another model.`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} doesn't have the reasoning effort ${p.effort}. Pick another one.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} You can switch just this task to another agent, or fix it and try again.`,
+  importedReason: (p: { title: string }) => `Added from the session “${p.title}”. Reply in the task to go on.`,
+  importedUntitled: 'Untitled session',
   agentSwitched: (p: { choice: string }) => `Switched to ${p.choice}. Continue when you're ready.`,
   filesMissing: (p: { files: string; more: number }) => `Some of the files you gave aren't where they were: ${p.files}${p.more ? ` and ${p.more} more` : ''}. Put them back or reconnect the drive, then continue. Or tell this task what to use instead.`,
   projectNotFound: "That project isn't in BaoCut any more. Pick another one.",

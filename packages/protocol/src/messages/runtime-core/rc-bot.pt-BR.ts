@@ -49,6 +49,8 @@ export const ptBR: RcBotMessages = {
   agentModelGone: (p: { agent: string; model: string }) => `${p.agent} não tem mais o modelo ${p.model}. Escolha outro modelo.`,
   agentEffortGone: (p: { model: string; effort: string }) => `${p.model} não tem o nível de raciocínio ${p.effort}. Escolha outro.`,
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Você pode trocar só esta tarefa para outro agente, ou resolver o problema e tentar de novo.`,
+  importedReason: ({ title }) => `Adicionada da sessão “${title}”. Responda na tarefa para continuar.`,
+  importedUntitled: 'Sessão sem título',
   agentSwitched: (p: { choice: string }) => `Trocado para ${p.choice}. Continue quando quiser.`,
   filesMissing: (p: { files: string; more: number }) => `Alguns dos arquivos que você deu não estão mais no lugar: ${p.files}${p.more ? ` e mais ${p.more}` : ''}. Coloque-os de volta ou reconecte o disco e continue. Ou diga a esta tarefa o que usar no lugar deles.`,
   projectNotFound: 'Esse projeto não está mais no BaoCut. Escolha outro.',
