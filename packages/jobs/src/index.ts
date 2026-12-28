@@ -159,7 +159,7 @@ export {
   type StepResult,
 } from './pipelines/pipeline.ts';
 export { PIPELINE_ACTOR_ID, PipelineRunner, jobErrorOf, type PipelineRunnerOptions } from './pipelines/pipeline-runner.ts';
-export { TRANSCODE_PIPELINE, transcodePipeline, type TranscodeDeps } from './pipelines/transcode.ts';
+export { TRANSCODE_PIPELINE, digestFile, transcodePipeline, type TranscodeDeps } from './pipelines/transcode.ts';
 export {
   MAX_OUTPUT_SIDE as UPSCALE_MAX_OUTPUT_SIDE,
   UPSCALE_IMAGE_PIPELINE,

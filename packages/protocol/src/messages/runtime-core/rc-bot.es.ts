@@ -45,6 +45,10 @@ export const es: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Puedes cambiar solo esta tarea a otro agente, o arreglarlo y volver a intentarlo.`,
   agentSwitched: (p: { choice: string }) => `Cambiado a ${p.choice}. Continúa cuando quieras.`,
   filesMissing: (p: { files: string; more: number }) => `Algunos de los archivos que diste ya no están donde estaban: ${p.files}${p.more ? ` y ${p.more} más` : ''}. Devuélvelos a su sitio o vuelve a conectar el disco y continúa. También puedes decirle a esta tarea qué usar en su lugar.`,
+  projectNotFound: 'Ese proyecto ya no está en BaoCut. Elige otro.',
+  projectMissing: (p: { name: string; dir: string }) => `La carpeta del proyecto ${p.name} no está: ${p.dir}. Vuelve a conectar el disco o elige otro lugar en los ajustes del bot y luego continúa.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `En la carpeta propia de este bot ${p.videos === 1 ? 'todavía hay un vídeo' : `todavía hay ${p.videos} vídeos`}. Muév${p.videos === 1 ? 'elo' : 'elos'} antes a un proyecto o elimína${p.videos === 1 ? 'lo' : 'los'} también.`,
   needsYouToRun: (p: { agent: string }) => `Este paso necesita que estés presente: ${p.agent} no puede pedir aprobación paso a paso. ¿Seguir ahora?`,
   approvalWaiting: (p: { summary: string }) => `Esperando tu aprobación: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Respondiste: ${p.text}`,

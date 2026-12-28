@@ -42,6 +42,10 @@ export const tr: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Yalnızca bu görevi başka bir ajana geçirebilir ya da sorunu giderip yeniden deneyebilirsiniz.`,
   agentSwitched: (p: { choice: string }) => `${p.choice} seçildi. Hazır olduğunuzda devam edin.`,
   filesMissing: (p: { files: string; more: number }) => `Verdiğiniz dosyalardan bazıları eski yerinde değil: ${p.files}${p.more ? ` ve ${p.more} dosya daha` : ''}. Geri koyun ya da sürücüyü yeniden bağlayın, sonra devam edin. Bu göreve onların yerine ne kullanacağını da söyleyebilirsiniz.`,
+  projectNotFound: "Bu proje artık BaoCut'ta yok. Başka birini seç.",
+  projectMissing: (p: { name: string; dir: string }) => `${p.name} projesinin klasörü yerinde değil: ${p.dir}. Diski yeniden bağla ya da bot ayarlarından başka bir yer seç, sonra devam et.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `Bu botun klasöründe hâlâ ${p.videos} video var. Önce bir projeye taşı ya da onları da silmeyi seç.`,
   needsYouToRun: (p: { agent: string }) => `Bu adım için sizin orada olmanız gerekiyor: ${p.agent} adım adım onay isteyemiyor. Şimdi devam edilsin mi?`,
   approvalWaiting: (p: { summary: string }) => `Onayınızı bekliyor: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Yanıtınız: ${p.text}`,

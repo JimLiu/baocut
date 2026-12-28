@@ -95,8 +95,8 @@ const schemas = {
       .min(1)
       .max(BOT_LIMITS.channelPurpose)
       .describe('The complete standing instructions for the new bot, in the language of the user: what it is responsible for, each requirement the user gave, sensible defaults, and when to stop and ask. The user reads all of it on the card.'),
-    icon: z.enum(CHANNEL_ICONS).nullish().describe('The icon that fits the work best.'),
-    color: z.enum(CHANNEL_COLORS).nullish().describe('Icon color.'),
+    icon: z.enum(CHANNEL_ICONS).nullish().describe(`The icon that fits the work best: ${CHANNEL_ICONS.join(', ')}.`),
+    color: z.enum(CHANNEL_COLORS).nullish().describe(`Icon color: ${CHANNEL_COLORS.join(', ')}.`),
   }),
   work_items_list: z.strictObject({
     channelId: id.optional().describe('Another channel to list. Defaults to this one.'),
@@ -200,7 +200,7 @@ const schemas = {
       .array(artifact)
       .max(10)
       .default([])
-      .describe('Things you produced. Files your exports publish and files you save with downloads_save are added for you; list one only to give it a clearer label.'),
+      .describe('Things you produced. Videos you create, files your exports publish and files you hand over with thread_deliver or downloads_save are added for you; list one only to give it a clearer label.'),
     userTodos: z.array(z.string().trim().min(1).max(BOT_LIMITS.title)).max(5).default([]).describe('Things only the user can do; each becomes a task of theirs.'),
     followUps: z.array(z.string().trim().min(1).max(BOT_LIMITS.title)).max(5).default([]).describe('Natural next work; may be offered as suggestions.'),
     waitingFor: z
@@ -783,11 +783,12 @@ export class BotTools implements ToolSet {
   }
 
   /**
-   * 线程能打开哪些项目里的视频，由任务资源里的视频决定（`BotService.videoProjectsOf`）。所以资源里新加别的项目的视频就是放宽了
-   * 线程的权限：线程自己不能这样做；协调者只在用户起的、没插进过报告或转交的回合里能（用户刚说要用那个视频）。
+   * 线程能打开哪些项目里的视频，由 bot 的作品项目与任务资源里的视频决定（`BotService.videoScopeOf`）。所以资源里新加别的项目的
+   * 视频就是放宽了线程的权限：线程自己不能这样做；协调者只在用户起的、没插进过报告或转交的回合里能（用户刚说要用那个视频）。
    */
   #checkResourceScope(caller: Caller, item: WorkItem, resources: readonly ResourceRef[]): void {
     const projects = new Set(item.resources.flatMap((r) => (r.kind === 'video' || r.kind === 'video-range' ? [r.projectId] : [])));
+    if (caller.channel.projectId) projects.add(caller.channel.projectId);
     const widened = resources.some((r) => (r.kind === 'video' || r.kind === 'video-range') && !projects.has(r.projectId));
     if (!widened) return;
     if (caller.role === 'thread') {

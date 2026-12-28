@@ -73,6 +73,7 @@ import {
   type WorkItemsSnapshot,
   type Money,
   type PendingApproval,
+  type Project,
 } from '@baocut/protocol';
 import { RcBot } from '@baocut/protocol/messages/runtime-core';
 import { BOT_INTERNAL, TopicLog, type Delivery, type Harness, type Logger, type RunEvent } from '@baocut/harness';
@@ -100,7 +101,11 @@ import { confirmChips, questionChips, questionCount } from './suggestions.ts';
 import { datesSetBy } from './dates-set-by.ts';
 import { byteLength, firstSentence, guessLanguage, sensitiveMemory, trigramJaccard } from './text-rules.ts';
 import { agentChoiceLabel, agentIssueMessage, sameAgentOverrides } from './agent-issues.ts';
-import { TransitionDenied, applyEvent, continueQuestion, heldForUser, mergeArtifacts, newWorkItem, stateName, type MachineContext, type MachineEffect, type MachineRun } from './work-item-machine.ts';
+import { BotProjects } from './bot-project.ts';
+import { scanDirectory } from '../space-catalog.ts';
+import type { BotVideoScope } from '../agent-tools/agent-scope.ts';
+import type { DocumentDelivery } from '../agent-tools/download-tools.ts';
+import { TransitionDenied, addResources, applyEvent, continueQuestion, heldForUser, mergeArtifacts, newWorkItem, stateName, type MachineContext, type MachineEffect, type MachineRun } from './work-item-machine.ts';
 
 /*
  * Bot 模式的服务（docs/design/bot-mode 技术方案 §3）：频道、任务状态机的副作用、线程路由（简报、转交、报告）、活动桥（回合与审批
@@ -317,6 +322,8 @@ export class BotService {
   readonly #files: ChannelFiles;
   readonly #log: Logger;
   readonly #workspace: BotWorkspace;
+  /** 每个 bot 的作品项目（docs/design/bots §9.2）。 */
+  readonly #projects: BotProjects;
   readonly #make: MakeGenerator | null;
   #schedules: BotSchedules | null;
   readonly #defaults: BotServiceOptions['defaults'];
@@ -374,6 +381,19 @@ export class BotService {
     this.#attachmentPath = options.attachmentPath ?? (() => null);
     this.#seedTimeoutMs = options.seedTimeoutMs ?? 60_000;
     this.#channelsTopic = new TopicLog(() => this.channelsSnapshot(), '0');
+    this.#projects = new BotProjects({
+      harness: this.#harness,
+      channel: (id) => this.#channels.get(id),
+      save: async (id, link) => {
+        const channel = this.#channels.get(id);
+        if (channel) await this.#putChannel({ ...channel, ...link, updatedAt: nowIso() });
+      },
+      log: this.#log,
+    });
+  }
+
+  async #forgetProject(projectId: Id): Promise<void> {
+    for (const channel of this.#channels.list()) if (channel.projectId === projectId) await this.#projects.forget(channel.id, projectId);
   }
 
   setSchedules(schedules: BotSchedules): void {
@@ -382,7 +402,6 @@ export class BotService {
 
   // ---- 启动与停止 ----
 
-  /** 读入频道与任务，接上 Harness，做重启对账（§8.6）。 */
   /**
    * 只读入频道与任务，不起任何东西。Runtime 在定时任务启动之前调用：定时任务核对 `work-item` 目标时要看得到已有的频道，
    * 否则会把它们当成没了而暂停。`start()` 没读过时自己读。
@@ -394,6 +413,7 @@ export class BotService {
     for (const channel of this.#channels.list()) await this.#loadChannel(channel.id);
   }
 
+  /** 读入频道与任务，接上 Harness，做重启对账（§8.6）。 */
   async start(): Promise<void> {
     await this.load();
     this.#harness.setTurnContext((conversation, kind) => this.#turnContext(conversation, kind));
@@ -412,6 +432,8 @@ export class BotService {
     const directory = this.#harness.subscribe('directory', undefined, (event) => {
       const directoryEvent = event.event as DirectoryEvent;
       if (directoryEvent.type === 'conversation.upsert') this.#onConversation(directoryEvent.conversation);
+      // 作品项目从 BaoCut 移除了：下次要用时再建（docs/design/bots §9.4）。
+      if (directoryEvent.type === 'project.removed') void this.#track(this.#forgetProject(directoryEvent.projectId).catch(() => {}));
     });
     this.#unsubscribe.push(() => directory.unsubscribe?.());
     // Driver 的可用性变了（重新探测、改了偏好）：之前因为 Driver 不可用没投出去的报告再投一次（§8.3）。
@@ -427,6 +449,10 @@ export class BotService {
       if (!item.threadId || !this.#handoffWaiting(item.threadId)) continue;
       this.#handoffPending.add(item.threadId);
       await this.refreshMemoryCache(item.channelId);
+    }
+    // 上次运行之后、或来不及记下就停了时被移除的作品项目。
+    for (const channel of this.#channels.list()) {
+      if (channel.projectId && !this.#projects.current(channel)) await this.#projects.forget(channel.id, channel.projectId);
     }
     // 上次删频道没清干净（中途崩溃或某一步失败）：先接着清，再对账。
     for (const id of this.#channels.tombstones()) await this.#purgeChannel(id);
@@ -772,6 +798,7 @@ export class BotService {
   /** 建一个 bot。不写第一条消息、不调用模型：对话空着，由界面显示开场页（docs/design/bots §5.4）。 */
   async createChannel(params: NewChannel & { name: string }): Promise<Channel> {
     if (params.groupId) this.#group(params.groupId);
+    this.#projects.assertRegistered(params.projectId ?? null);
     return this.#createChannel({ id: newId('chan'), kind: 'topic', ...params, purpose: params.purpose ?? '' });
   }
 
@@ -809,7 +836,8 @@ export class BotService {
       model: conversation.model ?? null,
       effort: conversation.effort ?? null,
       agents,
-      projectId: null,
+      projectId: params.projectId ?? null,
+      projectOwned: false,
       definition: null,
       defaultAccessMode: params.defaultAccessMode ?? null,
       maxAccessMode,
@@ -907,8 +935,9 @@ export class BotService {
   async updateChannel(id: Id, patch: ChannelPatch): Promise<Channel> {
     const channel = this.channel(id);
     // 主频道的图标、颜色与分组不改（总是 Layers、不着色、不进分组）：一起给的其他字段照常改。
-    const { concurrentThreads, dailyBudget, monthlyBudget, icon, color, groupId, driverId, model, effort, agents: wantedAgents, ...rest } = patch;
+    const { concurrentThreads, dailyBudget, monthlyBudget, icon, color, groupId, driverId, model, effort, agents: wantedAgents, projectId, ...rest } = patch;
     const main = channel.kind === 'main';
+    this.#projects.assertRegistered(projectId ?? null);
     if (!main && groupId) this.#group(groupId);
     const agents = await this.#nextAgents(channel, wantedAgents, { driverId, model, effort });
     const next: Channel = {
@@ -944,7 +973,10 @@ export class BotService {
     }
     // 等会话的这段时间里分组可能被删了：不留指向不存在分组的频道。
     if (next.groupId && !this.#channels.group(next.groupId)) next.groupId = null;
-    await this.#putChannel(next);
+    // 同样这段时间里，任务可能刚建好作品项目、写了记忆，用户可能看过对话：这几项以最新的为准，不拿开头读的盖回去。
+    const { projectId: latestProject, projectOwned, memoryVersion, lastSeen } = this.channel(id);
+    await this.#putChannel({ ...next, projectId: latestProject, projectOwned, memoryVersion, lastSeen });
+    if (projectId !== undefined) await this.#projects.set(id, projectId);
     if (dailyBudget !== undefined || monthlyBudget !== undefined) await this.#refreshSpend(id);
     // 协调者回到跟随偏好设置后，偏好的模式若高于上限，固定成上限（与新线程的做法一样）。
     if (conversationPatch.accessMode === null && next.maxAccessMode) {
@@ -1012,7 +1044,11 @@ export class BotService {
     return next;
   }
 
-  async deleteChannel(id: Id, confirm: { threads: number; schedules: number }): Promise<void> {
+  /**
+   * 删除 bot：对话、任务、记忆与它自己的文件夹一起删，作品项目与已保存的文件不动（docs/design/bots §9.4）。它自己的文件夹里还有
+   * 视频时（作品项目出现之前建的）要先说怎么办：`videos` 是搬进作品项目，还是一起删。
+   */
+  async deleteChannel(id: Id, confirm: { threads: number; schedules: number }, videos?: 'move' | 'discard'): Promise<void> {
     const channel = this.channel(id);
     if (channel.kind === 'main') throw new RpcError('invalid-request', RcBot.mainChannelLocked());
     const items = this.#channelItems(id);
@@ -1020,6 +1056,11 @@ export class BotService {
     const schedules = this.#schedules?.countForChannel(id) ?? 0;
     if (threads !== confirm.threads || schedules !== confirm.schedules) {
       throw new RpcError('conflict', RcBot.channelDeleteCountsChanged(), { threads, schedules });
+    }
+    if (videos !== 'discard') {
+      const found = (await this.ownVideos(id)).length;
+      if (found && !videos) throw new RpcError('conflict', RcBot.filesHaveVideos({ videos: found }), { code: 'BOT_FILES_HAVE_VIDEOS', videos: found });
+      if (found) await this.moveVideos(id);
     }
     for (const item of items) {
       if (item.status === 'active' && item.threadId) await this.#stopThread(item).catch(() => {});
@@ -1037,6 +1078,22 @@ export class BotService {
     await this.#purgeChannel(id, [channel.conversationId, ...items.flatMap((i) => (i.threadId ? [i.threadId] : []))]);
     // 别的频道里依赖或在等这些任务的：任务跟着频道没了，按结了算，照常叫醒（同删任务记录）。
     for (const item of items) await this.#wakeDependants(item, { id: item.id, title: item.title, removed: true });
+  }
+
+  /** bot 自己的文件夹里的视频（相对路径）：作品项目出现之前建的。 */
+  async ownVideos(id: Id): Promise<string[]> {
+    this.channel(id);
+    const { files } = await scanDirectory(this.#files.filesDir(id));
+    return files.flatMap((file) => (file.kind === 'video' ? [file.relPath] : []));
+  }
+
+  /** 把 bot 自己文件夹里的视频搬进它的作品项目（没有时先建）；有视频开着时拒绝，一个都不搬。返回搬了几个。 */
+  async moveVideos(id: Id): Promise<number> {
+    const videos = await this.ownVideos(id);
+    if (!videos.length) return 0;
+    const project = await this.#projects.ensure(id);
+    const owners = [this.channel(id).conversationId, ...this.#channelItems(id).flatMap((i) => (i.threadId ? [i.threadId] : []))];
+    return this.#harness.moveBotVideos({ dir: this.#files.filesDir(id), videos, projectId: project.id, owners }, { internal: BOT_INTERNAL });
   }
 
   /**
@@ -1211,14 +1268,77 @@ export class BotService {
     };
   }
 
-  /** 线程能打开视频的项目（技术方案 §7.1、BOT-VE-02）：任务资源里的视频所在的项目。cwd 仍是频道文件目录。别的会话没有。 */
-  videoProjectsOf(conversation: Pick<Conversation, 'id' | 'role'>): Id[] {
-    if (conversation.role !== 'thread') return [];
-    const item = this.itemOfThread(conversation.id);
-    if (!item) return [];
-    const ids = new Set<Id>();
-    for (const ref of item.resources) if (ref.kind === 'video' || ref.kind === 'video-range') ids.add(ref.projectId);
-    return [...ids];
+  /**
+   * 一条 bot 会话能用的视频范围（docs/design/bots §9.2、BOT-VE-02）：它的作品项目，加上任务资源里的视频所在的项目。cwd 仍是频道
+   * 文件目录。普通会话没有（null）。
+   */
+  videoScopeOf(conversation: Pick<Conversation, 'id' | 'role'>): BotVideoScope | null {
+    if (conversation.role !== 'thread' && conversation.role !== 'channel') return null;
+    const channel = this.#channelOf(conversation.id);
+    if (!channel) return null;
+    const item = conversation.role === 'thread' ? this.itemOfThread(conversation.id) : undefined;
+    const projects = new Set<Id>();
+    for (const ref of item?.resources ?? []) if (ref.kind === 'video' || ref.kind === 'video-range') projects.add(ref.projectId);
+    return {
+      project: this.#projects.current(channel),
+      projects: [...projects],
+      ensureProject: () => this.#ensureProject(channel.id, item?.id ?? null),
+      created: (video) => {
+        if (!item) return; // 协调者自己不做活，没有任务可挂
+        this.recordThreadVideo(conversation.id, video).catch((error: unknown) =>
+          this.#log.warn('Attaching a new video to its task failed', { workItemId: item.id, videoId: video.videoId, error: String(error) }),
+        );
+      },
+    };
+  }
+
+  /** 这条会话是 bot 的任务，而这个项目是那个 bot 的作品项目（§9.3：它导出这里的视频写到保存位置）。 */
+  threadOwnsProject(conversationId: Id, projectId: Id): boolean {
+    const item = this.itemOfThread(conversationId);
+    return item !== undefined && this.#channels.get(item.channelId)?.projectId === projectId;
+  }
+
+  /** 任务会话交付文档（`thread_deliver`，docs/design/bots §9.1）的去处与登记；不是任务的会话 null。 */
+  deliveryOf(conversationId: Id): DocumentDelivery | null {
+    const item = this.itemOfThread(conversationId);
+    if (!item) return null;
+    return {
+      directory: async () => (await this.#ensureProject(item.channelId, item.id)).path,
+      delivered: (file) => {
+        const base = this.#files.filesDir(item.channelId);
+        const known = this.#items.get(item.id)?.outputs.find((o) => o.kind === 'file' && path.resolve(base, o.path) === file);
+        return known?.version ?? null;
+      },
+      record: async ({ path: file, label, version }) => {
+        const base = this.#files.filesDir(item.channelId);
+        await this.patchItemContent(
+          item.id,
+          (i) => {
+            const named = i.outputs.find((o) => o.kind === 'file' && path.resolve(base, o.path) === file);
+            return { ...i, outputs: mergeArtifacts(i.outputs, [{ kind: 'file', path: file, label: label ?? named?.label ?? path.basename(file), version }], base) };
+          },
+          true,
+        );
+      },
+    };
+  }
+
+  /** 会话所属的频道：协调者会话是它自己的，任务会话是任务所在的。 */
+  #channelOf(conversationId: Id): Channel | undefined {
+    const conversation = this.#harness.conversationOf(conversationId);
+    const channelId = this.itemOfThread(conversationId)?.channelId ?? conversation?.channelId;
+    return channelId ? this.#channels.get(channelId) : undefined;
+  }
+
+  /** 要往作品项目里放东西了。目录不在（外置盘没接上）时这件任务停下，写明缺哪个目录，不另建一个（§9.4）。 */
+  async #ensureProject(channelId: Id, itemId: Id | null): Promise<Project> {
+    try {
+      return await this.#projects.ensure(channelId);
+    } catch (error) {
+      const code = error instanceof RpcError ? (error.details as { code?: unknown } | undefined)?.code : undefined;
+      if (itemId && code === 'PROJECT_DIR_MISSING') await this.#stopForMissingProject(itemId, channelId);
+      throw error;
+    }
   }
 
   itemOfThread(conversationId: Id): WorkItem | undefined {
@@ -1464,7 +1584,7 @@ export class BotService {
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
           notesMoved = false;
         });
-        await this.#harness.moveThread(item.threadId, { channelId: to.id, cwd: filesDir }, { internal: BOT_INTERNAL });
+        await this.#harness.moveThread(item.threadId, { channelId: to.id, cwd: filesDir, folderOf: to.conversationId }, { internal: BOT_INTERNAL });
         // 新频道的上限（§14.4）也管搬过来的线程：后台任务做完直接叫醒它时不经过发送前的压低，模式要先压下来。
         const mode = this.#threadMode(item.threadId);
         if (to.maxAccessMode && mode && rank(mode) > rank(to.maxAccessMode)) {
@@ -1990,7 +2110,7 @@ export class BotService {
           accessMode: mode,
         },
         undefined,
-        { role: 'thread', channelId: channel.id, workItemId: item.id, cwd: this.#files.filesDir(channel.id) },
+        { role: 'thread', channelId: channel.id, workItemId: item.id, cwd: this.#files.filesDir(channel.id), folderOf: channel.conversationId },
       );
       threadId = conversation.id;
       const followed = this.#threadMode(threadId);
@@ -2257,6 +2377,25 @@ export class BotService {
       { kind: 'notify', reason: 'stalled' },
     ]);
     return true;
+  }
+
+  /** 作品项目的目录不在：任务停下，原因里写目录；用户接回来点「继续」，或在 bot 设置里换位置。 */
+  async #stopForMissingProject(itemId: Id, channelId: Id): Promise<void> {
+    const current = this.#items.get(itemId);
+    const channel = this.#channels.get(channelId);
+    const project = channel ? this.#projects.current(channel) : null;
+    if (!current || current.status !== 'active' || !project) return;
+    const now = nowIso();
+    const reason = RcBot.projectMissing({ name: project.name, dir: project.path }).text;
+    const next: WorkItem = {
+      ...current,
+      active: { state: 'blocked', reason, since: now, code: 'BOT_PROJECT_MISSING' },
+      question: continueQuestion(),
+      updatedAt: now,
+    };
+    await this.#commit(current, next, [{ workItemId: itemId, from: stateName(current), to: 'blocked', actor: 'system', cause: 'system:project-missing', note: reason, at: now }], [
+      { kind: 'notify', reason: 'stalled' },
+    ]);
   }
 
   async #driverName(driverId: DriverId): Promise<string> {
@@ -2936,8 +3075,9 @@ export class BotService {
       const { parts } = this.#taskAgent(next);
       if (parts) await this.#assertChoice({ kind: 'custom', ...parts });
     }
-    // 缺文件停下的与智能体无关：原因照旧写着。
-    if (item.active?.state !== 'blocked' || !item.active.code || item.active.code === 'BOT_FILES_MISSING') return next;
+    // 缺文件、缺作品项目停下的与智能体无关：原因照旧写着。
+    const code = item.active?.code;
+    if (item.active?.state !== 'blocked' || (code !== 'BOT_AGENT_UNAVAILABLE' && code !== 'BOT_AGENT_SWITCHED')) return next;
     const agent = await this.#settledAgent(() => this.#taskAgent(next));
     const env = this.#harness.botAgentEnv();
     const issue = agent.issue ?? (agent.parts ? null : { kind: 'none' as const });
@@ -4090,6 +4230,38 @@ export class BotService {
     if (!fresh.length) return;
     const add: ArtifactRef[] = fresh.map((file) => ({ kind: 'file', path: file, label: path.basename(file), version: null }));
     await this.patchItemContent(item.id, (i) => ({ ...i, outputs: mergeArtifacts(i.outputs, add, base) }), true);
+  }
+
+  /**
+   * 任务会话新建的视频记进它的任务（docs/design/bots §7.3）：资源里有它（之后别的任务、接手的会话按编号打开），产物里也有它。
+   * 资源里已经有的（用户给的视频、登记过的）不算新建；已经在产物里的不动（报告里起过名字的保留）。
+   */
+  async recordThreadVideo(conversationId: Id, video: { projectId: Id; videoId: Id; name: string }): Promise<void> {
+    const item = this.itemOfThread(conversationId);
+    const has = (refs: readonly ResourceRef[]) => refs.some((r) => r.kind === 'video' && r.videoId === video.videoId);
+    if (!item || has(item.resources)) return;
+    const base = this.#files.filesDir(item.channelId);
+    const ref: ResourceRef = { kind: 'video', projectId: video.projectId, videoId: video.videoId };
+    await this.patchItemContent(
+      item.id,
+      (i) => ({
+        ...i,
+        resources: addResources(i.resources, [ref], base),
+        outputs: has(i.outputs) ? i.outputs : mergeArtifacts(i.outputs, [{ ...ref, label: video.name, version: null }], base),
+      }),
+      true,
+    );
+  }
+
+  /** 任务从链接下载的原视频：是原料不是产物，记进资源，用户能在任务里找到并打开所在的文件夹（§7.3）。 */
+  async recordThreadSources(submitter: JobSubmitter, files: readonly string[]): Promise<void> {
+    if (submitter.kind !== 'agent') return;
+    const item = this.itemOfThread(submitter.id);
+    if (!item) return;
+    const base = this.#files.filesDir(item.channelId);
+    const refs = files.map((file): ResourceRef => ({ kind: 'file', path: file }));
+    if (addResources(item.resources, refs, base) === item.resources) return;
+    await this.patchItemContent(item.id, (i) => ({ ...i, resources: addResources(i.resources, refs, base) }), true);
   }
 
   /**

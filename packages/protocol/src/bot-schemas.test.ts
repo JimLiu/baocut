@@ -24,6 +24,23 @@ describe('channel look and group params', () => {
     expect(update.safeParse({ id: 'chan_1', patch: { icon: null, color: null, groupId: null } }).success).toBe(true);
   });
 
+  it('take the project a bot puts its work in, or null to make one when needed', () => {
+    expect(create.safeParse({ name: 'Weekly', projectId: 'proj_1' }).success).toBe(true);
+    expect(create.safeParse({ name: 'Weekly', projectId: null }).success).toBe(true);
+    expect(update.safeParse({ id: 'chan_1', patch: { projectId: null } }).success).toBe(true);
+    expect(update.safeParse({ id: 'chan_1', patch: { projectId: '' } }).success).toBe(false);
+    expect(update.safeParse({ id: 'chan_1', patch: { projectOwned: true } }).success).toBe(false);
+  });
+
+  it('channels.delete says what happens to the videos in the folder of a bot; channels.moveVideos only takes the bot', () => {
+    const remove = methodParamSchemas['channels.delete'];
+    const confirm = { threads: 0, schedules: 0 };
+    for (const videos of ['move', 'discard', undefined]) expect(remove.safeParse({ id: 'chan_1', confirm, videos }).success).toBe(true);
+    expect(remove.safeParse({ id: 'chan_1', confirm, videos: 'keep' }).success).toBe(false);
+    expect(methodParamSchemas['channels.moveVideos'].safeParse({ id: 'chan_1' }).success).toBe(true);
+    expect(methodParamSchemas['channels.moveVideos'].safeParse({ id: 'chan_1', projectId: 'proj_1' }).success).toBe(false);
+  });
+
   it('rejects icons and colors outside the lists, and an empty group id', () => {
     expect(create.safeParse({ name: 'Weekly', icon: 'Layers' }).success).toBe(false);
     expect(create.safeParse({ name: 'Weekly', color: '#ff0000' }).success).toBe(false);

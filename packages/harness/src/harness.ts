@@ -292,6 +292,8 @@ export interface BotConversationSeed {
   workItemId?: Id;
   /** 工作目录：频道的文件目录。不存在时建出来。 */
   cwd: string;
+  /** 线程会话：这个 bot 的频道对话。两边用同一个文件目录，视频的位置与 Space 的来源都记频道对话。 */
+  folderOf?: Id;
 }
 
 /**
@@ -927,9 +929,9 @@ export class Harness {
     for (const member of states) if (!this.#runs.has(member.id)) await this.#agents.release(member.id);
   }
 
-  /** 与这条会话共用工作目录的会话（`folderOf` 指向它）。 */
+  /** 与这条会话共用工作目录、跟着它走的会话（`folderOf` 指向它）。Bot 的线程不算：它们的目录与删除由 Bot 服务管。 */
   #guestsOf(id: Id): ConversationState[] {
-    return [...this.#states.values()].filter((other) => other.conversation.folderOf === id);
+    return [...this.#states.values()].filter((other) => other.conversation.folderOf === id && !isBotRole(other.conversation));
   }
 
   /**
@@ -1017,6 +1019,42 @@ export class Harness {
         member.upsert({ ...item, target: { projectId: project.id, path: [renamed, ...rest].join('/') } });
       }
     }
+  }
+
+  /**
+   * 把一个 bot 自己文件夹里的视频搬进它的作品项目（docs/design/bots §9.4、§15）：只搬 `videos` 列出的视频目录（相对 `dir`），
+   * 别的文件留在原处。有视频开着时拒绝（`VIDEO_IN_USE`），一个都不搬。`owners` 是这个 bot 的会话（频道对话与任务会话），
+   * 它们里面指向旧位置的视频卡改指向项目。返回搬了几个。只给 Bot 服务用。
+   */
+  async moveBotVideos(params: { dir: string; videos: readonly string[]; projectId: Id; owners: readonly Id[] }, options: BotInternal = {}): Promise<number> {
+    if (options.internal !== BOT_INTERNAL) throw new RpcError('invalid-request', HB.roleLocked(), { code: 'BOT_ROLE_LOCKED', role: null });
+    const project = this.#projects.get(params.projectId);
+    if (!project) throw new RpcError('not-found', HP.projectNotFound({ id: params.projectId }));
+    await this.#assertProjectPresent(project);
+    await this.#assertNoneOpen(params.dir);
+    const moved = new Map<string, string>();
+    try {
+      for (const video of params.videos) {
+        const source = path.resolve(params.dir, video);
+        if (!isInside(params.dir, source)) continue;
+        moved.set(video.split(path.sep).join('/'), await moveInto(source, project.path));
+      }
+    } finally {
+      // 搬到一半失败时，已经搬走的照样改过来：视频在哪，卡片就指到哪。
+      const owners = new Set(params.owners);
+      for (const id of owners) {
+        const state = this.#states.get(id);
+        if (!state) continue;
+        for (const item of state.items()) {
+          if (item.kind !== 'video-created' && item.kind !== 'video-change') continue;
+          if (!('conversationId' in item.target) || !owners.has(item.target.conversationId)) continue;
+          const name = moved.get(item.target.path);
+          if (name !== undefined) state.upsert({ ...item, target: { projectId: project.id, path: name } });
+        }
+      }
+      await this.#store.flush();
+    }
+    return moved.size;
   }
 
   /**
@@ -1108,15 +1146,24 @@ export class Harness {
   /**
    * 共用工作目录的会话跟上那条会话（启动时，在收拾会话目录之前）：那条会话已经属于项目（绑定后来不及改它们就停了）时一起进项目；
    * 工作目录换了位置时跟过去；那条会话没了（同上，删掉之后来不及改）时，第一个会话接过这个目录（改名成它自己的工作目录），其余的
-   * 改共用它的。
+   * 改共用它的。Bot 的线程不跟着走，只给早先没记 `folderOf` 的补上它的频道对话。
    */
   async #settleGuests(): Promise<void> {
     const adopted = new Map<Id, Conversation>();
+    const coordinators = new Map<Id, Id>();
+    for (const { conversation } of this.#states.values()) {
+      if (conversation.role === 'channel' && conversation.channelId) coordinators.set(conversation.channelId, conversation.id);
+    }
     // 那条会话没了时最早建的一条接过目录：按建立时间（同时的按 id）过，载入的先后不定。
     const states = [...this.#states.values()].sort(
       (a, b) => a.conversation.createdAt.localeCompare(b.conversation.createdAt) || a.id.localeCompare(b.id),
     );
     for (const state of states) {
+      if (isBotRole(state.conversation)) {
+        const coordinator = state.conversation.role === 'thread' && state.conversation.channelId ? coordinators.get(state.conversation.channelId) : undefined;
+        if (coordinator && state.conversation.folderOf !== coordinator) state.updateConversation({ folderOf: coordinator }, { touch: false });
+        continue;
+      }
       const ownerId = state.conversation.folderOf;
       if (!ownerId) continue;
       const owner = this.#states.get(ownerId)?.conversation ?? adopted.get(ownerId);
@@ -1289,7 +1336,7 @@ export class Harness {
         title: params.title?.trim() ?? '',
         projectId: bot ? null : projectId,
         cwd,
-        ...(host && !bot ? { folderOf: host.id } : {}),
+        ...(bot ? (bot.folderOf ? { folderOf: bot.folderOf } : {}) : host ? { folderOf: host.id } : {}),
         ...(seed ? { importedFrom: seed.importedFrom } : {}),
         ...(params.spaceReadScope ? { spaceReadScope: params.spaceReadScope } : {}),
         ...(bot ? { role: bot.role, channelId: bot.channelId, ...(bot.workItemId ? { workItemId: bot.workItemId } : {}) } : {}),
@@ -2620,13 +2667,13 @@ export class Harness {
    * 任务移到别的频道时线程跟着走（Bot 需求 BOT-TK-09）：线程会话换频道与工作目录。只给 Bot 服务用；回合进行中不能移。
    * 闲着的原生会话还在旧目录里，和绑定项目时一样关掉，下一轮在新目录里起。
    */
-  async moveThread(conversationId: Id, target: { channelId: Id; cwd: string }, options: BotInternal = {}): Promise<Conversation> {
+  async moveThread(conversationId: Id, target: { channelId: Id; cwd: string; folderOf: Id }, options: BotInternal = {}): Promise<Conversation> {
     const state = this.#require(conversationId);
     if (options.internal !== BOT_INTERNAL || state.conversation.role !== 'thread') {
       throw new RpcError('invalid-request', HB.roleLocked(), { code: 'BOT_ROLE_LOCKED', role: state.conversation.role ?? null });
     }
     if (state.conversation.activeTaskId || this.#runs.has(conversationId)) throw new RpcError('busy', HA.sessionBusy());
-    const moved = state.updateConversation({ channelId: target.channelId, cwd: target.cwd }, { touch: false });
+    const moved = state.updateConversation({ channelId: target.channelId, cwd: target.cwd, folderOf: target.folderOf }, { touch: false });
     await this.#store.flush();
     await this.#agents.release(conversationId);
     return moved;

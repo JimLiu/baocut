@@ -45,6 +45,10 @@ export const nl: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Je kunt alleen deze taak op een andere agent zetten, of het probleem oplossen en het opnieuw proberen.`,
   agentSwitched: (p: { choice: string }) => `Overgeschakeld naar ${p.choice}. Ga verder wanneer je klaar bent.`,
   filesMissing: (p: { files: string; more: number }) => `Sommige bestanden die je gaf staan niet meer op hun plek: ${p.files}${p.more ? ` en nog ${p.more}` : ''}. Zet ze terug of sluit de schijf weer aan en ga dan verder. Of vertel deze taak wat er in plaats daarvan gebruikt moet worden.`,
+  projectNotFound: 'Dit project staat niet meer in BaoCut. Kies een ander.',
+  projectMissing: (p: { name: string; dir: string }) => `De map van het project ${p.name} is er niet: ${p.dir}. Sluit de schijf weer aan of kies een andere plek in de instellingen van de bot en ga dan verder.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `In de eigen map van deze bot ${p.videos === 1 ? 'staat nog een video' : `staan nog ${p.videos} video's`}. Verplaats ${p.videos === 1 ? 'die' : 'ze'} eerst naar een project of verwijder ${p.videos === 1 ? 'die' : 'ze'} ook.`,
   needsYouToRun: (p: { agent: string }) => `Voor deze stap moet je erbij zijn: ${p.agent} kan niet per stap om goedkeuring vragen. Nu doorgaan?`,
   approvalWaiting: (p: { summary: string }) => `Wacht op je goedkeuring: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Je antwoordde: ${p.text}`,

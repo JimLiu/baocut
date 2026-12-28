@@ -60,6 +60,10 @@ const en = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} You can switch just this task to another agent, or fix it and try again.`,
   agentSwitched: (p: { choice: string }) => `Switched to ${p.choice}. Continue when you're ready.`,
   filesMissing: (p: { files: string; more: number }) => `Some of the files you gave aren't where they were: ${p.files}${p.more ? ` and ${p.more} more` : ''}. Put them back or reconnect the drive, then continue. Or tell this task what to use instead.`,
+  projectNotFound: "That project isn't in BaoCut any more. Pick another one.",
+  projectMissing: (p: { name: string; dir: string }) => `The folder of the project ${p.name} isn't there: ${p.dir}. Reconnect the drive, or pick another place in the bot's settings, then continue.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `${p.videos === 1 ? 'A video is' : `${p.videos} videos are`} still in this bot's own folder. Move ${p.videos === 1 ? 'it' : 'them'} to a project first, or choose to delete ${p.videos === 1 ? 'it' : 'them'} too.`,
   needsYouToRun: (p: { agent: string }) => `This step needs you here: ${p.agent} can't ask for approval step by step. Continue now?`,
   approvalWaiting: (p: { summary: string }) => `Waiting for your approval: ${p.summary}`,
   youAnswered: (p: { text: string }) => `You answered: ${p.text}`,

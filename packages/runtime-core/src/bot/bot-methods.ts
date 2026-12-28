@@ -22,6 +22,7 @@ type BotMethod =
   | 'channels.archive'
   | 'channels.unarchive'
   | 'channels.delete'
+  | 'channels.moveVideos'
   | 'channels.readMemory'
   | 'channels.writeMemory'
   | 'channels.markSeen'
@@ -73,9 +74,10 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
     'channels.archive': async (p, pr) => ({ channel: await need(pr).archiveChannel(p.id, true) }),
     'channels.unarchive': async (p, pr) => ({ channel: await need(pr).archiveChannel(p.id, false) }),
     'channels.delete': async (p, pr) => {
-      await need(pr).deleteChannel(p.id, p.confirm);
+      await need(pr).deleteChannel(p.id, p.confirm, p.videos);
       return { deleted: true as const };
     },
+    'channels.moveVideos': async (p, pr) => ({ moved: await need(pr).moveVideos(p.id) }),
     'channels.readMemory': (p, pr) => need(pr).readMemory(p.id),
     'channels.writeMemory': async (p, pr) => {
       const bot = need(pr);

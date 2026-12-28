@@ -45,6 +45,10 @@ export const ru: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Можно сменить агента только для этой задачи или устранить проблему и попробовать снова.`,
   agentSwitched: (p: { choice: string }) => `Теперь ${p.choice}. Продолжите, когда будете готовы.`,
   filesMissing: (p: { files: string; more: number }) => `Некоторых из ваших файлов больше нет на прежнем месте: ${p.files}${p.more ? ` и ещё ${p.more}` : ''}. Верните их или подключите диск снова и продолжите. Или скажите этой задаче, что взять вместо них.`,
+  projectNotFound: 'Этого проекта больше нет в BaoCut. Выберите другой.',
+  projectMissing: (p: { name: string; dir: string }) => `Папки проекта ${p.name} нет на месте: ${p.dir}. Подключите диск снова или выберите другое место в настройках бота, затем продолжите.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `В папке этого бота ещё есть видео (${p.videos}). Сначала перенесите их в проект или удалите вместе с ботом.`,
   needsYouToRun: (p: { agent: string }) => `Для этого шага нужно ваше присутствие: ${p.agent} не умеет запрашивать подтверждение по шагам. Продолжить сейчас?`,
   approvalWaiting: (p: { summary: string }) => `Ждёт вашего подтверждения: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Ваш ответ: ${p.text}`,

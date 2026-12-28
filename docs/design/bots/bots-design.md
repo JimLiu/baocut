@@ -625,8 +625,9 @@ Rail 上归在 Home。旧地址 `#/bot/…` 自动转到新地址，通知与历
 | `channels.startDefinition { definitionId, overrides?, outputLanguage?, commandId }` | 新增。把内置 bot 建成 `Channel` 并启用；已建过则返回已有的，不改它的设置。`overrides` 是「先改再启用」改过的名称、说明、图标、颜色、`agents`、`projectId` 与设置，与内置不同的字段记进 `customized`。`outputLanguage` 没给就是跟随界面语言（§6.3） |
 | `channels.setDefinitionEnabled { definitionId, enabled }` | 新增。启用，或去掉一个还没用过的；默认 bot 拒绝关掉。已有 `Channel` 时关掉返回 `BOT_IN_USE`，客户端走 `channels.delete` |
 | `channels.resetToDefinition { channelId, fields }` | 新增。恢复内置的名称、说明、图标或颜色 |
-| `channels.readiness { channelId } \| { definitionId }` | 新增（§10.3） |
+| `channels.readiness { channelId } \| { definitionId }` | 新增（§10.3）。结果带 `ownVideos`：`files/` 里旧视频的数量，设置里据此显示「移到作品项目」 |
 | `channels.delete` | 删的是内置 bot 的本体时，同时从 `enabledDefinitions` 去掉；默认 bot 拒绝。加 `videos?: 'move' \| 'discard'`；`files/` 里有视频又没给时返回 `BOT_FILES_HAVE_VIDEOS` 与数量 |
+| `channels.moveVideos { id }` | 新增。把 `files/` 里的旧视频移到作品项目（还没有时建），返回 `{ moved }`；有视频开着时返回 `VIDEO_IN_USE`，一个都不搬（§15） |
 | `bot.proposals.respond` | 沿用。接受新 bot 的草稿就是 `channels.create`，接受内置 bot 就是启用或恢复。`edits` 从 `name`、`purpose` 扩到与 `startDefinition` 的 `overrides` 相同的字段，给「先改再建」用。仍拒绝智能体主体；卡不是 `pending` 时返回 `conflict` |
 | 发消息 | 加 `localPaths?: string[]`（§8.2）；加 `newBotAgents?: BotAgents`，只有「添加 bot」页带，是用户给新 bot 选的两份（§11.4），没选过不带 |
 | `workItems.update` | `overrides` 加 `effort`；开了工的任务也能改，从下一回合起用，换 Agent 时任务会话走接力（§4.4）。给 `null` 清掉覆盖，按 bot 现在的任务设置重新取 |
@@ -648,7 +649,10 @@ type ProposalBody =
 
 - 第一次给内置 bot 发消息分两步：先 `startDefinition`，再向返回的会话发消息。第一步成功、第二步失败时，bot 已建好，输入框里的内容保留。
 - `channels.create` 不再自动触发 Make，也不写介绍消息。
-- 错误码新增：`BOT_AGENT_UNAVAILABLE`（§4.5）、`BOT_IN_USE`、`BOT_FILES_HAVE_VIDEOS`、`BOT_PROJECT_OUT_OF_SCOPE`（§9.2）。
+- 错误码新增：`BOT_AGENT_UNAVAILABLE`（§4.5）、`BOT_IN_USE`、`BOT_FILES_HAVE_VIDEOS`、`BOT_PROJECT_OUT_OF_SCOPE`（§9.2）、`BOT_PROJECT_MISSING`（作品项目的目录不在，也是任务停下的原因，§9.4）。
+- `Channel` 加 `projectOwned: boolean`：作品项目是不是 bot 自己建的，侧栏「项目」段据此不重复列（§9.5）。
+- 任务会话新增工具 `thread_deliver { path, name?, label? }`：把工作目录里写好的文档复制进作品项目并记成产物。同名再交一次更新自己上次交的那份；用户改过的不覆盖，另存为带序号的名字。项目目录写不进去时返回 `BOT_PROJECT_NOT_WRITABLE`。
+- `projects_create` 与 `projects_adopt_session` 只给普通会话，bot 的会话看不到。
 
 ## 14. 两个场景走一遍
 
@@ -734,7 +738,7 @@ type ProposalBody =
 2. **两份智能体设置**：类型、存储迁移、解析规则、任务覆盖按组解析、任务会话换 Agent 的接力（§3、§4）。**服务端已实现**，界面在第 7 步。
 3. **说明成为指令**：注入、上限、用到说明的各处（§5）；提议卡显示全文、带图标与颜色、旧卡作废、`edits` 扩展（§13）。**服务端已实现**，草稿卡的完整界面在第 7 步，提议内置 bot 在第 6 步。
 4. **素材到任务**：`localPaths`、`CitedFile`、附件清理、图片输入（§8）。**已实现**。
-5. **作品项目与产物**：落点解析、导出目录、自动登记、删除保护、Space 去重（§7.3、§9）。
+5. **作品项目与产物**：落点解析、导出目录、自动登记、删除保护、Space 去重（§7.3、§9）。**服务端已实现**，设置里的位置选择与删除确认在第 7 步。
 6. **内置 bot**：`bots/` 格式与加载、默认 bot 与六个场景的定义和译文、主频道转成默认 bot、启用与删除、`startDefinition`、准备情况检查（§6、§10.3）；提议内置 bot 与起草规则（§11.4）；录屏的在场规则，连同屏幕录制设计 §13（§10.4）。
 7. **界面**：侧栏、路由、开场页、「添加 bot」页、模型提醒、设置；Rail 入口与 Make、分组入口收起；文案与术语表（§11）。
 8. **默认值与放开**：后台与 Make 默认关、「全部继续」、场景实测，`features.bot` 默认开；产品设计与架构设计同步更新。

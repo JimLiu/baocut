@@ -42,6 +42,10 @@ export const zhHant: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason}可以只替這個任務換一個 Agent，或處理好以後重試。`,
   agentSwitched: (p: { choice: string }) => `已換成 ${p.choice}。準備好了就繼續。`,
   filesMissing: (p: { files: string; more: number }) => `你給的檔案有些不在原來的位置了：${p.files}${p.more ? `，還有 ${p.more} 個` : ''}。放回去或重新接上硬碟後點「繼續」，也可以直接告訴這個任務改用什麼。`,
+  projectNotFound: '這個專案已經不在 BaoCut 裡了，請換一個。',
+  projectMissing: (p: { name: string; dir: string }) => `專案「${p.name}」的資料夾不在了：${p.dir}。重新接上硬碟，或在 bot 設定裡換個位置，然後點「繼續」。`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `這個 bot 自己的資料夾裡還有 ${p.videos} 個影片。先把它們移到專案，或選擇一起刪除。`,
   needsYouToRun: (p: { agent: string }) => `這一步需要你在場：${p.agent} 不支援逐次核准。現在繼續嗎？`,
   approvalWaiting: (p: { summary: string }) => `等你核准：${p.summary}`,
   youAnswered: (p: { text: string }) => `你的回答：${p.text}`,

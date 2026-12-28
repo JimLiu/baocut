@@ -42,6 +42,10 @@ export const vi: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Bạn có thể chỉ đổi Agent cho việc này, hoặc xử lý xong rồi thử lại.`,
   agentSwitched: (p: { choice: string }) => `Đã chuyển sang ${p.choice}. Tiếp tục khi bạn sẵn sàng.`,
   filesMissing: (p: { files: string; more: number }) => `Một số tệp bạn đưa không còn ở chỗ cũ: ${p.files}${p.more ? ` và ${p.more} tệp nữa` : ''}. Hãy đặt lại hoặc kết nối lại ổ đĩa rồi tiếp tục. Bạn cũng có thể cho việc này biết nên dùng gì thay thế.`,
+  projectNotFound: 'Dự án này không còn trong BaoCut. Hãy chọn dự án khác.',
+  projectMissing: (p: { name: string; dir: string }) => `Không thấy thư mục của dự án ${p.name}: ${p.dir}. Hãy kết nối lại ổ đĩa hoặc chọn nơi khác trong phần cài đặt của bot rồi tiếp tục.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `Thư mục riêng của bot này vẫn còn ${p.videos} video. Hãy chuyển sang một dự án trước, hoặc chọn xóa luôn.`,
   needsYouToRun: (p: { agent: string }) => `Bước này cần bạn có mặt: ${p.agent} không thể xin phê duyệt từng bước. Tiếp tục ngay bây giờ?`,
   approvalWaiting: (p: { summary: string }) => `Đang chờ bạn phê duyệt: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Bạn đã trả lời: ${p.text}`,

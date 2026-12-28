@@ -90,6 +90,8 @@ export interface BotSetup {
   concurrentThreads?: number;
   dailyBudget?: Money | null;
   monthlyBudget?: Money | null;
+  /** 作品项目用哪个已登记的项目；null（默认）= 第一次做出视频或文档时自动新建。 */
+  projectId?: Id | null;
 }
 
 /** 内置 bot 里用户改过就不再跟随升级的字段。 */
@@ -117,6 +119,8 @@ export interface Channel {
   effort: string | null;
   /** 作品项目（docs/design/bots §9）；null = 还没有，第一次做出视频或文档时再建。 */
   projectId: Id | null;
+  /** 作品项目是 Runtime 替这个 bot 建的：「项目」段不再列一次，从 bot 菜单打开。用户自己选的项目两处都在。 */
+  projectOwned: boolean;
   /** 这个 bot 是内置 bot 的本体时有值；从内置 bot 复制出来的是普通 bot，为 null。 */
   definition: { id: string; version: string; customized: BotDefinitionField[] } | null;
   /** null = 跟随全局默认。 */
@@ -279,7 +283,7 @@ export interface WorkItemOverrides {
 export type WorkItemSourceKind = 'conversation' | 'manual' | 'make' | 'schedule' | 'thread' | 'import';
 
 /** 任务停下时，界面要给出专门入口的几种原因。 */
-export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING';
+export type WorkItemStopCode = 'BOT_AGENT_UNAVAILABLE' | 'BOT_AGENT_SWITCHED' | 'BOT_FILES_MISSING' | 'BOT_PROJECT_MISSING';
 
 export interface WorkItem {
   id: Id;
@@ -292,7 +296,8 @@ export interface WorkItem {
   status: WorkItemStatus;
   /**
    * `code`：停下的原因要让界面给出专门的入口时才有。`BOT_AGENT_UNAVAILABLE` 是智能体用不了（打开 bot 设置、重试、只给这件换一个），
-   * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」；`BOT_FILES_MISSING` 是开工前发现用户给的文件不在了。
+   * `BOT_AGENT_SWITCHED` 是停在这上面时换成了能用的，等用户点「继续」；`BOT_FILES_MISSING` 是开工前发现用户给的文件不在了，
+   * `BOT_PROJECT_MISSING` 是要新建视频或交付文档时作品项目的目录不在（外置盘没接上）。
    */
   active: { state: ActiveState; reason: string | null; since: string; code?: WorkItemStopCode } | null;
   resolution: WorkItemResolution | null;

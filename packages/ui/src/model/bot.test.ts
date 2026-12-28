@@ -56,6 +56,7 @@ function channel(id: string, patch: Partial<Channel> = {}, counts: Partial<Chann
       effort: null,
       agents: { coordinator: { kind: 'default' }, threads: { kind: 'default' } },
       projectId: null,
+      projectOwned: false,
       definition: null,
       defaultAccessMode: null,
       maxAccessMode: null,

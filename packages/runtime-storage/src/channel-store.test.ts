@@ -32,6 +32,7 @@ function channel(id: string, patch: Partial<Channel> = {}): Channel {
     model: null,
     effort: null,
     projectId: 'dir_1',
+    projectOwned: true,
     definition: { id: 'video-edit', version: '1', customized: ['name'] },
     defaultAccessMode: null,
     maxAccessMode: 'auto',
@@ -284,7 +285,7 @@ describe('ChannelStore', () => {
           legacy,
           { ...legacy, id: 'chan_bare', model: undefined, effort: undefined },
           { ...legacy, id: 'chan_half', agents: { coordinator: { kind: 'default' }, threads: { kind: 'custom', model: 'x' } } },
-          { ...legacy, id: 'chan_def', projectId: 7, definition: { id: 'video-edit', customized: ['purpose', 'model', 'name'] } },
+          { ...legacy, id: 'chan_def', projectId: 7, projectOwned: true, definition: { id: 'video-edit', customized: ['purpose', 'model', 'name'] } },
         ],
       }),
     );
@@ -293,6 +294,6 @@ describe('ChannelStore', () => {
     expect(store.get('chan_old')).toMatchObject({ agents: { coordinator: own, threads: own }, driverId: 'claude', model: 'opus', effort: 'high', projectId: null, definition: null });
     expect(store.get('chan_bare')?.agents.threads).toEqual({ kind: 'custom', driverId: 'claude', model: null, effort: null });
     expect(store.get('chan_half')?.agents).toEqual({ coordinator: { kind: 'default' }, threads: own });
-    expect(store.get('chan_def')).toMatchObject({ projectId: null, definition: { id: 'video-edit', version: '', customized: ['name', 'purpose'] } });
+    expect(store.get('chan_def')).toMatchObject({ projectId: null, projectOwned: false, definition: { id: 'video-edit', version: '', customized: ['name', 'purpose'] } });
   });
 });

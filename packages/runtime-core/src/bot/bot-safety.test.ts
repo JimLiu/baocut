@@ -321,7 +321,7 @@ describe('I3 a thread cannot widen which videos it may open', () => {
     await kit.settle();
     expect(calls.wider).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
     expect(calls.same).toMatchObject({ ok: true });
-    expect(kit.bot.videoProjectsOf({ id: kit.threadOf(item.id), role: 'thread' })).toEqual(['proj_a']);
+    expect(kit.bot.videoScopeOf({ id: kit.threadOf(item.id), role: 'thread' })?.projects).toEqual(['proj_a']);
   });
 
   it('I3 the coordinator adds a video from another project only in a turn the user started', async () => {

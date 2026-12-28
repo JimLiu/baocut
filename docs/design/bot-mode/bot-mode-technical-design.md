@@ -141,7 +141,7 @@ interface ChannelSummary {       // channels 主题快照里每个频道一行
 }
 ```
 
-频道没有 `projectId`（D4）。频道的文件目录与记忆位置由 id 推出，不存路径（§5）。
+频道的 `projectId` 是它的**作品项目**（[Bots 设计 §9](../bots/bots-design.md#9-产物放在哪里)）：新视频与交付的文档放在那里，第一次用到时才建；`projectOwned` 记它是不是 Runtime 替这个 bot 建的。会话本身仍不属于项目（D4）。频道的文件目录与记忆位置由 id 推出，不存路径（§5）。
 
 ### 4.2 会话的新字段
 
@@ -410,7 +410,7 @@ interface WorkItemTransition {
 - 两份记忆的写入都过同一个**敏感内容校验**，命中就整次拒绝（`ToolError('invalid', '不要把密钥、密码、证件号、卡号写进记忆')`）：11 位以上连续数字（§10.4）、常见密钥前缀（`sk-`、`AKIA`、`ghp_`、`xox`）、`-----BEGIN … PRIVATE KEY-----`、「密码」「password」「口令」后面紧跟的非空字段。用户在记忆页手动写入时同样校验，界面给出原因。
 - **规则带编号**：记忆里由纠正产生的规则（BOT-EX-11）写成一行 `- [r12 · 2026-10-31] 字幕不用繁体`，编号由写入工具分配、日期是用户说这句话的日期。线程报告可以带 `appliedRules: string[]`，`thread_report` 校验每个编号在当前记忆里存在、不存在的丢掉；转述卡片上画成「按你 10 月 31 日说的」，点了打开记忆页并定位到那一行。新指令和已有规则冲突时由协调者问「只这次，还是以后都这样」（指令约束）：选「只这次」写进任务的 `overrides` 说明、不动记忆；选「以后都这样」改写那一行并保留编号。
 - **文件归属记录**：同频道的线程共用 `cwd`（§7.1），目录本身不说明文件属于谁。所以线程会话里的写文件类工具（`Write`、`Edit`、导出到频道目录的工具）成功后，`ActivityBridge` 把写到频道目录内的相对路径追加进该任务的 `WorkItem.files`（去重）；`outputs` 里的文件同样计入。删除任务记录（`workItems.deleteRecord`）只认这份清单，不按目录或文件名猜。Driver 自己在原生侧写的文件（不经 Runtime 工具）记不到，删除时不会被删，界面在 dryRun 结果下说明「只删 Bot 记录到的文件」。
-- **产物自动挂上**（BOT-VE-03）：线程提交的顶层 Job 结束时（完成，或部分发布后失败），它发布到磁盘上的文件（`result.outputs[].path`：导出、文件转码、改图……）由 Runtime 并进该任务的 `outputs`；线程用 `downloads_save` 交给用户的文件同样并进。每个文件记成 `{ kind: 'file', path: 绝对路径, label: 文件名, version: null }`，按路径去重：线程在报告里已经列过（起过名字）的不动，之后报告里再列同一路径时以报告的名字为准。链接下载拿回来的是原料，不算产物；协调者与用户提交的 Job 不挂。挂上算一次进展（§9.3 卡住检测）。
+- **产物自动挂上**（BOT-VE-03）：线程提交的顶层 Job 结束时（完成，或部分发布后失败），它发布到磁盘上的文件（`result.outputs[].path`：导出、文件转码、改图……）由 Runtime 并进该任务的 `outputs`；线程用 `downloads_save` 交给用户的文件同样并进。每个文件记成 `{ kind: 'file', path: 绝对路径, label: 文件名, version: null }`，按路径去重：线程在报告里已经列过（起过名字）的不动，之后报告里再列同一路径时以报告的名字为准。线程新建的视频（直接建、流程的 `create` 步、录制）一建好就记进任务的 `resources` 与 `outputs`，后面的步骤失败也留着；`thread_deliver` 交付的文档同样进 `outputs`，`version` 是当时内容的摘要。链接下载拿回来的原视频是原料，只记进 `resources`，不算产物；用户给的视频不会因为被改过而变成产物。协调者与用户提交的 Job 不挂。挂上算一次进展（§9.3 卡住检测）。
 - 工作笔记由线程自己用文件工具读写（它在线程的 `cwd` 外面，所以单独给线程开一个可写路径，§7.1）。Runtime 不解析内容。
 - 两份都是数据：注入上下文时包在标签块里并转义（§13）。
 
@@ -472,6 +472,7 @@ interface WorkItemTransition {
 - `createConversation({ role:'thread', channelId, workItemId, title: workItem.title, driverId: overrides.driverId ?? channel.driverId, model…, accessMode: min(overrides.accessMode ?? channel.defaultAccessMode, channel.maxAccessMode), cwd: <频道文件目录> })`。
 - 同频道的线程共用 `cwd`（BOT-EX-15 的文件归属靠简报约束，不靠目录隔离）。线程的工作笔记路径 `files/.threads/<threadId>/working-notes.md` 写进线程指令；它放在 `cwd` 里面，各家智能体的原生沙箱（如 Codex 的 workspace-write）不用额外放行就能写，无人值守时也不会为写笔记停下来要审批。
 - 资源里的视频不改变 `cwd`：线程通过现有的视频工具按 `projectId` + `videoId` 打开（BOT-VE-02），视频锁与版本校验照旧（架构设计 D05）。
+- 线程能用的视频来源由 `BotService.videoScopeOf` 给出：作品项目、任务资源里的视频所在的项目、频道文件目录里的旧视频。`AgentScope` 据此解析新视频的落点与 `project` 参数，给了别的项目时在确认卡之前以 `BOT_PROJECT_OUT_OF_SCOPE` 拒绝；作品项目的目录不在时任务停在 `blocked`（`BOT_PROJECT_MISSING`），不另建。
 
 ### 7.2 第一回合
 
@@ -745,6 +746,7 @@ type Evidence =
 | `work_items_update` | 同上，只能改自己的任务 | 步骤、更新、资源、产物；`event` 只接受表里 actor 为 thread 的 |
 | `work_items_revert` | `to: 'before-thread' \| version` | 把任务资源里的视频回到线程动手前或指定的版本（BOT-EX-19、§13.4） |
 | `thread_report` | `stop`、`headline`、`text?`、`question?`、`outputs?`、`userTodos?`、`followUps?`、`waitingFor?` | 写报告（§7.4）；`text` 缺省取本回合最后一条 `agent-message` |
+| `thread_deliver` | `path`、`name?`、`label?` | 把工作目录里写好的文档交付到作品项目并记成产物（§5.4）；不弹确认 |
 | `suggest_replies` | 同上 | 挂在线程会话里 |
 
 线程没有 `thread_start`、`channel_*` 写工具、`schedule_propose`、`make_suggest`：线程想开新活只能在报告的 `followUps` 里写，由 Make 去重后做成建议。
@@ -1041,7 +1043,8 @@ D5 要的「常驻」比现在多两点：没有活时也不退（定时任务�
 | `channels.create` | `name, purpose?, templateId?, driverId?, model?, effort?, defaultAccessMode?, outputLanguage?` | `Channel` | 用户 |
 | `channels.update` | `id, patch` | `Channel` | 用户 |
 | `channels.archive` / `channels.unarchive` | `id` | `Channel` | 用户 |
-| `channels.delete` | `id, confirm: { threads: n, schedules: n }` | `{}` | 用户；`confirm` 与实时计数不符时拒绝 |
+| `channels.delete` | `id, confirm: { threads: n, schedules: n }, videos?: 'move' \| 'discard'` | `{}` | 用户；`confirm` 与实时计数不符时拒绝；文件目录里有旧视频又没给 `videos` 时返回 `BOT_FILES_HAVE_VIDEOS` 与数量 |
+| `channels.moveVideos` | `id` | `{ moved }` | 用户；把文件目录里的旧视频移到作品项目 |
 | `channels.readMemory` | `id` | `{ content, version }` | 用户 |
 | `channels.writeMemory` | `id, content, ifVersion` | `{ version }` | 用户 |
 | `bot.readUserMemory` / `bot.writeUserMemory` | `content?, ifVersion?` | `{ content, version }` | 用户 |

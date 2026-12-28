@@ -382,3 +382,27 @@ describe('role lock', () => {
     expect(tasks(id)[1]!.autonomy?.mode).toBe('plan');
   });
 });
+
+describe('Harness.moveBotVideos', () => {
+  const video = async (at: string) => {
+    await fs.mkdir(at, { recursive: true });
+    await fs.writeFile(path.join(at, 'video.db'), 'x');
+  };
+
+  it('moves the videos of a bot into its project with free names, and points their cards there', async () => {
+    const id = await channel();
+    const dirOfBot = path.join(dir, 'channel-files');
+    await video(path.join(dirOfBot, 'Take'));
+    const project = await harness.createProject({ name: 'Clips' });
+    await video(path.join(project.path, 'Take'));
+    harness.recordVideoCreated(id, null, { videoId: 'vid_1', videoName: 'Take', target: { conversationId: id, path: 'Take' }, videoRevision: 1 } as never);
+    const move = { dir: dirOfBot, videos: ['Take'], projectId: project.id, owners: [id] };
+    await expect(harness.moveBotVideos(move)).rejects.toMatchObject({ details: { code: 'BOT_ROLE_LOCKED' } });
+    expect(await harness.moveBotVideos(move, { internal: BOT_INTERNAL })).toBe(1);
+    const card = items(id).find((i) => i.kind === 'video-created') as { target: { projectId: Id; path: string } };
+    expect(card.target).toMatchObject({ projectId: project.id });
+    expect(card.target.path).not.toBe('Take');
+    expect(await fs.readdir(project.path)).toEqual(expect.arrayContaining(['Take', card.target.path]));
+    expect(await fs.readdir(dirOfBot)).toEqual([]);
+  });
+});

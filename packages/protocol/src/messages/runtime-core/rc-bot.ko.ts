@@ -42,6 +42,10 @@ export const ko: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} 이 작업만 다른 Agent로 바꾸거나, 문제를 해결한 뒤 다시 시도할 수 있습니다.`,
   agentSwitched: (p: { choice: string }) => `${p.choice}(으)로 바꿨습니다. 준비되면 계속하세요.`,
   filesMissing: (p: { files: string; more: number }) => `주신 파일 중 일부가 원래 위치에 없습니다: ${p.files}${p.more ? ` 외 ${p.more}개` : ''}. 파일을 되돌리거나 드라이브를 다시 연결한 뒤 계속하세요. 대신 쓸 것을 이 작업에 알려 주셔도 됩니다.`,
+  projectNotFound: '이 프로젝트는 더 이상 BaoCut에 없습니다. 다른 프로젝트를 선택하세요.',
+  projectMissing: (p: { name: string; dir: string }) => `프로젝트 ${p.name}의 폴더가 없습니다: ${p.dir}. 드라이브를 다시 연결하거나 봇 설정에서 다른 위치를 선택한 뒤 계속하세요.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `이 봇의 폴더에 영상이 아직 ${p.videos}개 있습니다. 먼저 프로젝트로 옮기거나 함께 삭제하도록 선택하세요.`,
   needsYouToRun: (p: { agent: string }) => `이 단계는 사용자가 있어야 합니다. ${p.agent}은(는) 단계별 승인을 요청할 수 없습니다. 지금 계속할까요?`,
   approvalWaiting: (p: { summary: string }) => `승인 대기 중: ${p.summary}`,
   youAnswered: (p: { text: string }) => `내 답변: ${p.text}`,

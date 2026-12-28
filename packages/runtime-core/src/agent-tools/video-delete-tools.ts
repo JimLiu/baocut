@@ -68,15 +68,21 @@ export class VideoDeleteTools implements ToolSet {
     const space = this.#deps.space();
     const access = scope.authorize(principal, true);
     // 先在会话的来源目录里找到它（范围之外的不弹确认，与不存在的一样回答）。
-    const { root, scope: source } = await scope.createRoot(access, undefined, { locate: true });
+    const sources = scope.videoSources?.(access) ?? [await scope.createRoot(access, undefined, { locate: true })];
     const known = videos.ref(args.video);
-    const info = await space.videoEntryAt(known ? known.path : path.resolve(root, args.video));
-    const sameSource =
-      info !== null &&
-      ('projectId' in source
-        ? 'projectId' in info.scope && info.scope.projectId === source.projectId
-        : 'conversationId' in info.scope && info.scope.conversationId === source.conversationId);
-    if (!info || !sameSource) {
+    let info: Awaited<ReturnType<SpaceCatalog['videoEntryAt']>> = null;
+    for (const { root, scope: source } of sources) {
+      const at = await space.videoEntryAt(known ? known.path : path.resolve(root, args.video));
+      const sameSource =
+        at !== null &&
+        ('projectId' in source
+          ? 'projectId' in at.scope && at.scope.projectId === source.projectId
+          : 'conversationId' in at.scope && at.scope.conversationId === source.conversationId);
+      if (!sameSource) continue;
+      info = at;
+      break;
+    }
+    if (!info) {
       // i18n-ignore: 给模型的工具说明、错误与下一步
       throw new ToolError('VIDEO_NOT_FOUND', `找不到视频「${args.video}」：用 videos_list 给出的 path，或已经打开的视频的 videoId`);
     }

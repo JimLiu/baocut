@@ -3,8 +3,8 @@ import type { Stats } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { sanitizeFileName } from '@baocut/jobs';
-import type { CitationsFile, JobSubmitter } from '@baocut/protocol';
+import { digestFile, sanitizeFileName } from '@baocut/jobs';
+import { RpcError, type CitationsFile, type Id, type JobSubmitter } from '@baocut/protocol';
 import { RcAgentTools } from '@baocut/protocol/messages/runtime-core';
 import { checkCitations, extractCites } from '../ai-tools/ai-tool-citations.ts';
 import { citationKeyOf, type CitationRegistry } from '../ai-tools/citation-registry.ts';
@@ -28,6 +28,10 @@ import { approvalField, confirmSummary, type ToolPrincipal, type ToolScope } fro
  * - 带出处的写作（创作辅助集成设计 §3.4「智能体路径」）：Markdown 里有 `[s12, s15]` 这样的句子编号时，按这个会话发过的编号
  *   （`speech_sentences`、`speech_relevant`）校验，与直接调模型的写作同一个 `checkCitations`：交出的文件是去掉编号的正文，
  *   出处另存成 `baocut.citations/1` 旁文件，Space 条目带上它；没发过的编号丢弃，没有有效出处的正文段标为推断。
+ *
+ * `thread_deliver`（docs/design/bots §9.1）：bot 的任务会话交付文档（纪要、文稿、文案），去处是 bot 的作品项目目录。检查、起名、出处
+ * 与登记同上；写的是 bot 自己的项目，不问用户。同一件任务再交同一个文件名时更新它上次写的那份，用户改过的（内容和上次交付的
+ * 对不上）不动，另起一个名字。
  */
 
 /**
@@ -46,6 +50,8 @@ export interface DownloadToolsDeps {
   downloadsDirectory: () => string;
   /** 复制完成后把文件登记为 Space 交付物（`SpaceCatalog.recordHandover`）。没有时不登记（测试、工具目录）。 */
   register?: (handover: DownloadHandover) => Promise<void>;
+  /** bot 的任务会话交付文档的去处（`BotService.deliveryOf`）；会话不是任务时 null。没有时 `thread_deliver` 不可用（测试、工具目录）。 */
+  delivery?: (conversationId: Id) => DocumentDelivery | null;
   /** 带出处的 Markdown：会话发过的句子编号与出处旁文件的存放。没有时原样复制（测试、工具目录）。 */
   citations?: {
     registry: CitationRegistry;
@@ -57,6 +63,21 @@ export interface DownloadToolsDeps {
 /** 读进来检查出处的 Markdown 上限：再大的不是写作结果，原样复制。 */
 const CITED_MARKDOWN_MAX_BYTES = 4 * 1024 * 1024;
 const MARKDOWN = /\.(md|markdown)$/i;
+
+/** 一件任务交付文档的去处与登记。 */
+export interface DocumentDelivery {
+  /** 作品项目的目录：没有项目时现在建；目录不在时抛 `PROJECT_DIR_MISSING`（任务随之停下）。 */
+  directory(): Promise<string>;
+  /** 这件任务上次交付到这个路径时的内容摘要（`deliveredVersion`）；没交付过 null。 */
+  delivered(file: string): string | null;
+  /** 记成任务的产物。`label` 不给时沿用已有的名字，再没有用文件名。 */
+  record(output: { path: string; label: string | null; version: string }): Promise<void>;
+}
+
+/** 记在产物 `version` 里的内容摘要：智能体报告里的 `version` 最多 40 个字符，截短到放得下。 */
+export function deliveredVersion(artifactId: string): string {
+  return artifactId.slice(0, 40);
+}
 
 /** 一次 `downloads_save` 交出的文件：下载目录里的真实路径、字节数、内容摘要与提交者。 */
 export interface DownloadHandover {
@@ -81,11 +102,22 @@ const schemas = {
       .optional()
       .describe('可选。下载目录里的文件名；不给时用源文件名。扩展名沿用源文件的（没写时补上），重名时自动加序号，不覆盖'),
   }),
+  thread_deliver: z.strictObject({
+    path: z.string().min(1).max(1000).describe('The document to hand over, relative to your working folder.'),
+    name: z
+      .string()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe("File name in the bot's project, in the user's language. Defaults to the source name; the extension stays that of the source."),
+    label: z.string().trim().min(1).max(80).optional().describe('What the task lists it as. Defaults to the file name.'),
+  }),
 };
 
-type Args = z.infer<(typeof schemas)['downloads_save']>;
+type Name = keyof typeof schemas;
+type Args<N extends Name> = z.infer<(typeof schemas)[N]>;
 
-const DEFINITIONS: Record<'downloads_save', ToolInfo> = {
+const DEFINITIONS: Record<Name, ToolInfo> = {
   downloads_save: {
     title: '保存到下载目录',
     description: [
@@ -99,6 +131,21 @@ const DEFINITIONS: Record<'downloads_save', ToolInfo> = {
     examples: [{ title: '把译好的字幕交给用户', args: { path: 'out/demo.zh.srt', name: '发布会中文字幕' } }],
     // 只给会话里的智能体：对外服务与 CLI 没有会话工作目录。
     surfaces: ['agent'],
+  },
+  thread_deliver: {
+    title: 'Deliver a document',
+    description: [
+      "Copy a finished document (minutes, a transcript, an article) from your working folder into the project of this bot, where the user looks for what it makes.",
+      'The project is created the first time it is needed. The document is added to your task outputs for you.',
+      'Delivering the same name again updates the copy you delivered before. If the user has edited that copy, it is left alone and yours gets a numbered name.',
+      `Regular files only, up to ${formatBytes(DOWNLOAD_SAVE_MAX_BYTES)}. Working notes and temporary files stay in your working folder. Videos you create already go to the project; subtitle files and finished videos the user asked for go to the save location with export or downloads_save.`,
+      'In Markdown, sentence numbers from speech_sentences / speech_relevant such as [s12, s15] at the end of a paragraph become its sources.',
+    ].join('\n'),
+    annotations: { destructiveHint: false },
+    effect: 'mutation',
+    examples: [{ title: 'Hand over the minutes', args: { path: 'minutes.md', name: 'Weekly sync 2026-03-04' } }],
+    surfaces: ['agent'],
+    roles: ['thread'],
   },
 };
 // i18n-ignore-end
@@ -114,8 +161,55 @@ export class DownloadTools implements ToolSet {
 
   dispatch(name: string, args: unknown, principal: ToolPrincipal): Promise<unknown> {
     // i18n-ignore: 给模型的工具说明、错误与下一步
-    if (name !== 'downloads_save') return Promise.reject(new ToolError('UNKNOWN_TOOL', `没有这个工具：${name}`));
-    return this.#save(args as Args, principal);
+    if (!(name in schemas)) return Promise.reject(new ToolError('UNKNOWN_TOOL', `没有这个工具：${name}`));
+    return name === 'thread_deliver' ? this.#deliver(args as Args<'thread_deliver'>, principal) : this.#save(args as Args<'downloads_save'>, principal);
+  }
+
+  async #deliver(args: Args<'thread_deliver'>, principal: ToolPrincipal) {
+    const { scope } = this.#deps;
+    const access = scope.authorize(principal, true);
+    const delivery = principal.kind === 'agent' ? this.#deps.delivery?.(principal.conversationId) : null;
+    if (!delivery) throw new ToolError('UNKNOWN_TOOL', 'This tool only works in the thread of a bot task.');
+    const source = { root: scope.saveRoot(access), path: args.path, ...(args.name !== undefined ? { name: args.name } : {}) };
+    // 先查源文件：不合法的不为它建项目。
+    await prepareDownloadSave({ ...source, downloadsDir: source.root });
+    const directory = await delivery.directory().catch((error: unknown) => {
+      if (error instanceof RpcError && (error.details as { code?: unknown } | undefined)?.code === 'PROJECT_DIR_MISSING') {
+        throw new ToolError(
+          'BOT_PROJECT_MISSING',
+          `The folder of the bot's project is not there: ${error.message}`,
+          { next: 'The task is paused until the user reconnects the disk or picks another location in the bot settings. End the turn.' },
+        );
+      }
+      throw error;
+    });
+    const plan = await prepareDownloadSave({ ...source, downloadsDir: directory });
+    const cited = await this.#cited(plan, principal);
+    const saved = await plan
+      .commit(cited?.content, async (file, artifactId) => delivery.delivered(file) === deliveredVersion(artifactId))
+      .catch((error: unknown) => {
+        if (error instanceof ToolError && error.code === 'DOWNLOADS_UNAVAILABLE') {
+          throw new ToolError('BOT_PROJECT_NOT_WRITABLE', `Cannot write into the bot's project folder: ${directory}.`, error.extra);
+        }
+        throw error;
+      });
+    await delivery.record({ path: saved.path, label: args.label ?? null, version: deliveredVersion(saved.artifactId) });
+    const citationsArtifactId = await this.#register(saved, cited?.file ?? null, access.submitter);
+    return {
+      path: saved.path,
+      bytes: saved.bytes,
+      updated: saved.replaced,
+      ...(cited ? { citations: citationSummary(cited.file, citationsArtifactId !== null) } : {}),
+      next: 'The document is in the project of this bot and listed in your task outputs. Tell the user its name; the file in your working folder is unchanged.',
+    };
+  }
+
+  /** 存出处旁文件并登记成 Space 交付物。登记是附带的：文件已经交出去了，登记失败（Space 还没就绪、写记录失败）不让这次调用失败。 */
+  async #register(saved: SavedDownload, citations: CitationsFile | null, submitter: JobSubmitter): Promise<string | null> {
+    const citationsArtifactId = citations && this.#deps.citations ? await this.#deps.citations.publish(citations).catch(() => null) : null;
+    const { path: file, bytes, artifactId } = saved;
+    await this.#deps.register?.({ path: file, bytes, artifactId, submitter, at: new Date().toISOString(), citationsArtifactId }).catch(() => {});
+    return citationsArtifactId;
   }
 
   /** 带句子编号的 Markdown：校验出处，返回去掉编号的正文与出处旁文件；不是写作结果或没有编号时 null（原样复制）。 */
@@ -132,7 +226,7 @@ export class DownloadTools implements ToolSet {
   }
 
   /** 先检查源与文件名（不合法的不生成审批），确认之后才建目录、写文件。 */
-  async #save(args: Args, principal: ToolPrincipal) {
+  async #save(args: Args<'downloads_save'>, principal: ToolPrincipal) {
     const { scope } = this.#deps;
     const access = scope.authorize(principal, true);
     const plan = await prepareDownloadSave({
@@ -149,19 +243,7 @@ export class DownloadTools implements ToolSet {
     });
     const cited = await this.#cited(plan, principal);
     const saved = await plan.commit(cited?.content);
-    let citationsArtifactId: string | null = null;
-    if (cited && this.#deps.citations) citationsArtifactId = await this.#deps.citations.publish(cited.file).catch(() => null);
-    // 登记是附带的：文件已经交出去了，登记失败（Space 还没就绪、写记录失败）不让这次调用失败。
-    await this.#deps
-      .register?.({
-        path: saved.path,
-        bytes: saved.bytes,
-        artifactId: saved.artifactId,
-        submitter: access.submitter,
-        at: new Date().toISOString(),
-        citationsArtifactId,
-      })
-      .catch(() => {});
+    const citationsArtifactId = await this.#register(saved, cited?.file ?? null, access.submitter);
     return {
       path: saved.path,
       bytes: saved.bytes,
@@ -192,8 +274,11 @@ export interface DownloadSavePlan {
   bytes: number;
   /** 读源文件（检查出处用）。 */
   read(): Promise<Buffer>;
-  /** 写出：给了 `content` 时写它（去掉了编号的正文），否则复制源文件；两种都先核对源还是检查过的那个文件。 */
-  commit(content?: Uint8Array): Promise<SavedDownload>;
+  /**
+   * 写出：给了 `content` 时写它（去掉了编号的正文），否则复制源文件；两种都先核对源还是检查过的那个文件。
+   * 重名的文件由 `mine` 按它的内容摘要认：是自己上次写的那份时换成新的，否则加序号；不给时一律加序号。
+   */
+  commit(content?: Uint8Array, mine?: OwnCopy): Promise<SavedDownload>;
 }
 
 /** 写好的文件：真实路径、字节数与内容摘要（`sha256:<hex>`）。 */
@@ -201,7 +286,12 @@ export interface SavedDownload {
   path: string;
   bytes: number;
   artifactId: string;
+  /** 换掉了自己上次写的那份（`mine`），不是新文件。 */
+  replaced: boolean;
 }
+
+/** 目标目录里已有的这个文件（真实路径、内容摘要）是不是自己写的、没被改过。 */
+export type OwnCopy = (file: string, artifactId: string) => Promise<boolean>;
 
 interface PrepareParams {
   /** 会话的工作目录。 */
@@ -250,7 +340,7 @@ export async function prepareDownloadSave(params: PrepareParams): Promise<Downlo
     name,
     bytes: stat.size,
     read: () => fs.readFile(file),
-    commit: (content) => copyInto(file, stat, directory, name, max, content),
+    commit: (content, mine) => copyInto(file, stat, directory, name, max, content, mine),
   };
 }
 
@@ -276,6 +366,7 @@ async function copyInto(
   name: string,
   max: number,
   content?: Uint8Array,
+  mine?: OwnCopy,
 ): Promise<SavedDownload> {
   // 不跟随符号链接打开源，再按句柄核对它还是检查过的那个文件。
   let source: fs.FileHandle;
@@ -307,10 +398,13 @@ async function copyInto(
     const stem = ext ? name.slice(0, -ext.length) : name;
     for (let n = 1; n < 10_000; n++) {
       const target = path.join(dirReal, `${stem}${n === 1 ? '' : `-${n}`}${ext}`);
+      const own = mine ? await ownCopy(target, mine) : false;
+      // 换掉自己上次写的那份：先写到旁边的临时文件，写完再改名换上，中途失败时旧的还在。
+      const written = own ? path.join(dirReal, `.${crypto.randomUUID()}.partial`) : target;
       let out: fs.FileHandle;
       try {
         // 'wx'：已经存在（含符号链接）时失败，不覆盖、不跟随；权限按 0644 新建，不沿用源文件的可执行位。
-        out = await fs.open(target, 'wx', 0o644);
+        out = await fs.open(written, 'wx', 0o644);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
         throw unavailable(directory, error);
@@ -320,7 +414,7 @@ async function copyInto(
       try {
         if (content) {
           // 改写过的正文（去掉了出处编号）：不比源大，已在内存里。
-          for (let written = 0; written < content.length;) written += (await out.write(content, written, content.length - written)).bytesWritten;
+          for (let done = 0; done < content.length;) done += (await out.write(content, done, content.length - done)).bytesWritten;
           bytes = content.length;
           hash.update(content);
         } else {
@@ -332,26 +426,42 @@ async function copyInto(
             bytes += bytesRead;
             if (bytes > max) throw tooLarge(bytes, max);
             hash.update(buffer.subarray(0, bytesRead));
-            for (let written = 0; written < bytesRead;) written += (await out.write(buffer, written, bytesRead - written)).bytesWritten;
+            for (let done = 0; done < bytesRead;) done += (await out.write(buffer, done, bytesRead - done)).bytesWritten;
           }
         }
       } catch (error) {
         await out.close().catch(() => {});
-        await fs.rm(target, { force: true });
+        await fs.rm(written, { force: true });
         throw error;
       }
       await out.close();
-      if (!inside(await fs.realpath(target), dirReal)) {
-        await fs.rm(target, { force: true });
+      if (!inside(await fs.realpath(written), dirReal)) {
+        await fs.rm(written, { force: true });
         throw unavailable(directory);
       }
-      return { path: target, bytes, artifactId: `sha256:${hash.digest('hex')}` };
+      if (own) {
+        // 写新内容的这段时间里用户改了它：不换，照重名处理。
+        if (!(await ownCopy(target, mine!))) {
+          await fs.rm(written, { force: true });
+          continue;
+        }
+        await fs.rename(written, target);
+      }
+      return { path: target, bytes, artifactId: `sha256:${hash.digest('hex')}`, replaced: own };
     }
     // i18n-ignore: 给模型的工具说明、错误与下一步
     throw new ToolError('DOWNLOAD_NAME_EXHAUSTED', `下载目录里同名的文件太多：换一个 name`);
   } finally {
     await source.close().catch(() => {});
   }
+}
+
+/** 已有的目标是普通文件，而且内容还是自己上次写的。 */
+async function ownCopy(target: string, mine: OwnCopy): Promise<boolean> {
+  const stat = await fs.lstat(target).catch(() => null);
+  if (!stat?.isFile() || stat.size > DOWNLOAD_SAVE_MAX_BYTES) return false;
+  const digest = await digestFile(target).catch(() => null);
+  return digest !== null && mine(target, `sha256:${digest.digest}`);
 }
 
 function outsideSource(): ToolError {

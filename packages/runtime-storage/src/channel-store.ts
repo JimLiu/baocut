@@ -305,6 +305,7 @@ function normalizeChannel(raw: unknown): Channel | null {
     model: strOrNull(c.model),
     effort: strOrNull(c.effort),
     projectId: strOrNull(c.projectId),
+    projectOwned: strOrNull(c.projectId) !== null && bool(c.projectOwned, false),
     definition: normalizeDefinition(c.definition),
     defaultAccessMode: agentMode(c.defaultAccessMode),
     maxAccessMode: agentMode(c.maxAccessMode),

@@ -43,6 +43,8 @@ export interface ChannelPatch {
   driverId?: DriverId;
   model?: string | null;
   effort?: string | null;
+  /** 换作品项目：只影响之后做的，已有的文件不动。null = 下次要用时再自动新建一个。 */
+  projectId?: Id | null;
   defaultAccessMode?: AgentMode | null;
   maxAccessMode?: AgentMode | null;
   pinned?: boolean;
@@ -98,8 +100,16 @@ export interface BotRpcMethods {
   'channelGroups.delete': { params: { id: Id }; result: { deleted: true } };
   'channels.archive': { params: { id: Id }; result: { channel: Channel } };
   'channels.unarchive': { params: { id: Id }; result: { channel: Channel } };
-  /** `confirm` 与实时计数不符时 `conflict`（`details` 是实时计数）。主频道不能删。 */
-  'channels.delete': { params: { id: Id; confirm: { threads: number; schedules: number } }; result: { deleted: true } };
+  /**
+   * `confirm` 与实时计数不符时 `conflict`（`details` 是实时计数）。主频道不能删。作品项目、里面的视频与文档都留着；bot 自己的文件夹里
+   * 还有视频而没给 `videos` 时 `conflict`（`details` 是 `{ code: 'BOT_FILES_HAVE_VIDEOS', videos }`）：`move` 先搬进作品项目，`discard` 一起删。
+   */
+  'channels.delete': {
+    params: { id: Id; confirm: { threads: number; schedules: number }; videos?: 'move' | 'discard' };
+    result: { deleted: true };
+  };
+  /** 把 bot 自己的文件夹里的视频（作品项目出现之前建的）搬进作品项目，没有时先建；有视频开着时 `conflict`，一个都不搬。 */
+  'channels.moveVideos': { params: { id: Id }; result: { moved: number } };
   'channels.readMemory': { params: { id: Id }; result: { content: string; version: number } };
   /** 版本不符时 `conflict`，`details` 是 `{ content, version }`；超过上限或含敏感内容时 `invalid-request`。 */
   'channels.writeMemory': { params: { id: Id; content: string; ifVersion: number }; result: { version: number } };

@@ -98,6 +98,7 @@ const setupFields = {
   concurrentThreads: z.number().int().min(1).max(BOT_LIMITS.maxConcurrentThreads).optional(),
   dailyBudget: money.nullable().optional(),
   monthlyBudget: money.nullable().optional(),
+  projectId: id.nullable().optional(),
 };
 const botName = z.string().trim().min(1).max(BOT_LIMITS.channelName);
 const botSetup = z.object({ name: botName.optional(), ...setupFields }).strict();
@@ -125,6 +126,7 @@ const channelPatch = z
     driverId: driverId.optional(),
     model: z.string().max(200).nullable().optional(),
     effort: z.string().max(100).nullable().optional(),
+    projectId: id.nullable().optional(),
     defaultAccessMode: agentMode.nullable().optional(),
     maxAccessMode: agentMode.nullable().optional(),
     pinned: z.boolean().optional(),
@@ -178,8 +180,13 @@ export const BOT_PARAM_SCHEMAS = {
   'channels.archive': z.object({ id }).strict(),
   'channels.unarchive': z.object({ id }).strict(),
   'channels.delete': z
-    .object({ id, confirm: z.object({ threads: z.number().int().nonnegative(), schedules: z.number().int().nonnegative() }).strict() })
+    .object({
+      id,
+      confirm: z.object({ threads: z.number().int().nonnegative(), schedules: z.number().int().nonnegative() }).strict(),
+      videos: z.enum(['move', 'discard']).optional(),
+    })
     .strict(),
+  'channels.moveVideos': z.object({ id }).strict(),
   'channels.readMemory': z.object({ id }).strict(),
   'channels.writeMemory': z
     .object({ id, content: z.string().max(BOT_LIMITS.channelMemoryBytes * 2), ifVersion: z.number().int().nonnegative() })

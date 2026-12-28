@@ -42,6 +42,10 @@ export const ja: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason}このタスクだけ別の Agent に切り替えるか、直してからやり直せます。`,
   agentSwitched: (p: { choice: string }) => `${p.choice} に切り替えました。準備ができたら続けてください。`,
   filesMissing: (p: { files: string; more: number }) => `渡されたファイルの一部が元の場所にありません：${p.files}${p.more ? ` ほか ${p.more} 件` : ''}。元に戻すかドライブを接続し直してから続けてください。代わりに使うものをこのタスクに伝えることもできます。`,
+  projectNotFound: 'このプロジェクトは BaoCut にもうありません。別のものを選んでください。',
+  projectMissing: (p: { name: string; dir: string }) => `プロジェクト「${p.name}」のフォルダが見つかりません：${p.dir}。ドライブを接続し直すか、Bot の設定で別の場所を選んでから続けてください。`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `この Bot のフォルダに動画がまだ ${p.videos} 本あります。先にプロジェクトへ移すか、一緒に削除するかを選んでください。`,
   needsYouToRun: (p: { agent: string }) => `この手順にはあなたの立ち会いが必要です。${p.agent} は手順ごとの承認に対応していません。今すぐ続けますか?`,
   approvalWaiting: (p: { summary: string }) => `あなたの承認待ち: ${p.summary}`,
   youAnswered: (p: { text: string }) => `あなたの回答: ${p.text}`,

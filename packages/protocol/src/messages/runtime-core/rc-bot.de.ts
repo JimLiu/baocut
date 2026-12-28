@@ -45,6 +45,10 @@ export const de: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Du kannst nur diese Aufgabe auf einen anderen Agent umstellen oder das Problem beheben und es erneut versuchen.`,
   agentSwitched: (p: { choice: string }) => `Gewechselt zu ${p.choice}. Fahre fort, wenn du bereit bist.`,
   filesMissing: (p: { files: string; more: number }) => `Einige deiner Dateien sind nicht mehr am alten Ort: ${p.files}${p.more ? ` und ${p.more} weitere` : ''}. Leg sie zurück oder schließ das Laufwerk wieder an und fahre dann fort. Oder sag dieser Aufgabe, was sie stattdessen verwenden soll.`,
+  projectNotFound: 'Dieses Projekt gibt es in BaoCut nicht mehr. Wähle ein anderes.',
+  projectMissing: (p: { name: string; dir: string }) => `Der Ordner des Projekts ${p.name} ist nicht da: ${p.dir}. Schließ das Laufwerk wieder an oder wähle in den Einstellungen des Bots einen anderen Ort und fahre dann fort.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `Im eigenen Ordner dieses Bots ${p.videos === 1 ? 'liegt noch ein Video' : `liegen noch ${p.videos} Videos`}. Verschiebe ${p.videos === 1 ? 'es' : 'sie'} zuerst in ein Projekt oder lösche ${p.videos === 1 ? 'es' : 'sie'} mit.`,
   needsYouToRun: (p: { agent: string }) => `Für diesen Schritt musst du dabei sein: ${p.agent} kann nicht schrittweise um Freigabe bitten. Jetzt weitermachen?`,
   approvalWaiting: (p: { summary: string }) => `Wartet auf deine Freigabe: ${p.summary}`,
   youAnswered: (p: { text: string }) => `Deine Antwort: ${p.text}`,

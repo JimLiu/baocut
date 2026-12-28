@@ -112,6 +112,8 @@ const DEFAULT_MEDIA_TOOLS = {
  */
 export interface HandlerDeps {
   harness: Harness;
+  /** 在会话里新建视频的位置：所属项目、不属于项目时的工作目录，bot 的会话是它的作品项目（没有时现在建）。 */
+  conversationVideoRoot(conversationId: Id): Promise<{ root: string; scope: { projectId: Id } | { conversationId: Id } }>;
   /** `tools.inspectInputs` 用的 ffmpeg 与 ffprobe（同流程：桌面应用从访达启动时 PATH 取登录 shell 的）。 */
   mediaTools?: { ffmpeg: ProbeToolResolver; ffprobe: ProbeToolResolver };
   /** 本机语义检索（`space.searchV2`、`space.index*`、`space.resolveSearchHit`）。不给时只有字面一路。 */
@@ -224,6 +226,7 @@ export function videoTargetOf(videos: VideoService, space: SpaceCatalog, videoId
 
 export function createHandlers({
   harness,
+  conversationVideoRoot,
   mediaTools,
   setup,
   space,
@@ -296,7 +299,8 @@ export function createHandlers({
     resolveVideoAnnotations(annotations, harness.getConversation(conversationId).conversation.cwd, locateMedia);
 
   /**
-   * 新建视频的位置：项目目录。给的是会话时用它的来源：所属项目，不属于项目时是会话的工作目录（架构设计 §3.10，不为视频建项目）。
+   * 新建视频的位置：项目目录。给的是会话时用它的来源（`conversationVideoRoot`）：所属项目，不属于项目时是会话的工作目录
+   * （架构设计 §3.10，不为视频建项目），bot 的会话是它的作品项目。
    */
   const videoRoot = async (p: {
     projectId?: Id;
@@ -307,13 +311,7 @@ export function createHandlers({
       if (!project) throw new RpcError('not-found', RcRuntime.projectNotFound());
       return { root: project.path, scope: { projectId: project.id } };
     }
-    if (p.conversationId) {
-      const { conversation } = harness.getConversation(p.conversationId);
-      const project = conversation.projectId ? harness.listProjects().find((x) => x.id === conversation.projectId) : undefined;
-      return project
-        ? { root: project.path, scope: { projectId: project.id } }
-        : { root: conversation.cwd, scope: { conversationId: conversation.id } };
-    }
+    if (p.conversationId) return conversationVideoRoot(p.conversationId);
     throw new RpcError('invalid-request', RcRuntime.newVideoNeedsTarget());
   };
 

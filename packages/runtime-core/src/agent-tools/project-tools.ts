@@ -31,7 +31,7 @@ import { approvalField, confirmSummary, scopedProject, type ToolPrincipal, type 
  */
 
 export interface ProjectToolsDeps {
-  harness: Pick<Harness, 'listProjects' | 'openProject' | 'updateProject' | 'getConversation'>;
+  harness: Pick<Harness, 'listProjects' | 'openProject' | 'updateProject' | 'getConversation' | 'conversationOf'>;
   videos: Pick<VideoService, 'claimProjectVideos'>;
   git: Pick<ProjectGitService, 'commit'>;
   scope: ToolScope;
@@ -111,6 +111,8 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
       { title: '指定名字', args: { path: '/Users/me/Videos/episode-12', name: '第 12 期' } },
     ],
     surfaces: ['agent', 'cli'],
+    // bot 的会话不建项目：它的作品项目由 BaoCut 建，位置在 bot 设置里换（docs/design/bots §9.2）。
+    roles: ['chat'],
     positional: 'path',
   },
   projects_adopt_session: {
@@ -129,6 +131,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
       { title: '放到外置盘上的文件夹', args: { project: '/Volumes/T7/访谈' } },
     ],
     surfaces: ['agent'],
+    roles: ['chat'],
   },
   projects_git_commit: {
     title: '提交到 git',
@@ -166,6 +169,10 @@ const EMPTY_NEXT: Record<ToolPrincipal['kind'], string> = {
     '访问范围之内没有项目，而对外服务不能新建项目，新视频只能建在已登记的项目里：请用户在 BaoCut 里登记一个项目（或在终端运行 baocut projects create <目录>；BaoCut 里一个项目都没有时，baocut mcp install 会登记默认的 CLI 项目）；访问范围是视频名单时，再请用户把项目里的视频加进范围。之后重新调用 projects_list。',
 };
 
+/** bot 的会话：作品项目由 BaoCut 建，列出的另外几个是任务资源里的视频所在的。 */
+const BOT_NEXT =
+  '新视频不给 project，会建在这个 bot 的作品项目里（还没有时自动新建）；列出的别的项目里只用任务资源给的视频。bot 的会话不能新建项目，也不能换位置：用户要放到别处时，请用户在 bot 设置里改作品项目。';
+
 // i18n-ignore-end
 export class ProjectTools implements ToolSet {
   readonly schemas = schemas;
@@ -196,7 +203,14 @@ export class ProjectTools implements ToolSet {
     const { scope } = this.#deps;
     const access = scope.authorize(principal, false);
     const projects = await scope.listProjects(access);
+    if (this.#isBot(principal)) return { projects, next: BOT_NEXT };
     return { projects, next: projects.length === 0 ? EMPTY_NEXT[principal.kind] : LIST_NEXT[principal.kind] };
+  }
+
+  #isBot(principal: ToolPrincipal): boolean {
+    if (principal.kind !== 'agent') return false;
+    const role = this.#deps.harness.conversationOf((principal as AgentPrincipal).conversationId)?.role;
+    return role !== undefined && role !== 'chat';
   }
 
   async #create(args: Args<'projects_create'>, principal: ToolPrincipal) {
@@ -264,7 +278,9 @@ export class ProjectTools implements ToolSet {
     const root = await scope.createRoot(access, args.project, { locate: true });
     if (!('projectId' in root.scope)) {
       // i18n-ignore: 给模型的工具说明、错误与下一步
-      throw new ToolError('NOT_IN_PROJECT', '这个会话不属于项目，没有可以提交的仓库', { next: GIT_NO_PROJECT_NEXT });
+      throw this.#isBot(principal)
+        ? new ToolError('NOT_IN_PROJECT', '这个 bot 还没有作品项目，没有可以提交的仓库', { next: BOT_NEXT }) // i18n-ignore: 给模型的错误与下一步
+        : new ToolError('NOT_IN_PROJECT', '这个会话不属于项目，没有可以提交的仓库', { next: GIT_NO_PROJECT_NEXT });
     }
     const projectId = root.scope.projectId;
     const project = harness.listProjects().find((item) => item.id === projectId);

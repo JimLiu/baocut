@@ -9,7 +9,8 @@ describe('projects_list 的空列表', () => {
     authorize: (principal: ToolPrincipal) => ({ principal, submitter: { kind: 'connection', id: 'c' } }),
     listProjects: async () => [],
   } as unknown as ToolScope;
-  const tools = new ProjectTools({ harness: {} as never, videos: {} as never, git: {} as never, scope });
+  const harness = { conversationOf: (id: string) => ({ id, role: id === 'conv_task' ? 'thread' : undefined }) } as never;
+  const tools = new ProjectTools({ harness, videos: {} as never, git: {} as never, scope });
   const list = (principal: Partial<ToolPrincipal>) =>
     tools.dispatch('projects_list', {}, principal as ToolPrincipal) as Promise<{ projects: unknown[]; next: string }>;
 
@@ -32,6 +33,14 @@ describe('projects_list 的空列表', () => {
     expect(next).toContain('不属于任何项目');
     expect(next).toContain('工作目录');
     expect(next).toContain('projects_adopt_session');
+  });
+
+  it('bot 的任务：新视频进 bot 的作品项目，不叫它新建项目；那两个工具也只露给普通会话', async () => {
+    const { next } = await list({ kind: 'agent', conversationId: 'conv_task' } as Partial<ToolPrincipal>);
+    expect(next).toContain('bot 的作品项目');
+    expect(next).not.toMatch(/projects_(create|adopt_session)/);
+    expect(tools.definitions.projects_create.roles).toEqual(['chat']);
+    expect(tools.definitions.projects_adopt_session.roles).toEqual(['chat']);
   });
 });
 

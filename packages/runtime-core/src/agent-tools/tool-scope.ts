@@ -397,6 +397,8 @@ export interface ToolScope<A extends ToolAccess = ToolAccess> {
    * 返回那个项目。只有会话里的智能体实现。
    */
   bindSession?(access: A, options?: { binding?: ProjectBinding; name?: string }): Promise<Project>;
+  /** 范围里的视频可以在的各处来源（`videos_delete` 按它找），第一个是相对路径的基准；不实现的范围只有 `createRoot` 那一处。 */
+  videoSources?(access: A): VideoRoot[] | null;
   /** 打开（或接上已经打开的）范围里的视频。范围之外的与不存在的一样回答 `VIDEO_NOT_FOUND`。 */
   open(video: string, access: A): Promise<VideoOpenResult>;
   /** `importAsset.path` 相对的目录；`confine` 不为空时路径（按真实路径）必须在它里面。 */
@@ -507,6 +509,9 @@ export class ScopeRouter implements ToolScope<ToolAccess> {
     // i18n-ignore: 给模型的工具说明、错误与下一步
     if (!scope.bindSession) throw new ToolError('FORBIDDEN', '只有会话里的智能体能把会话放进项目');
     return scope.bindSession(access, options);
+  }
+  videoSources(access: ToolAccess): VideoRoot[] | null {
+    return this.#of(access.principal).videoSources?.(access) ?? null;
   }
   open(video: string, access: ToolAccess): Promise<VideoOpenResult> {
     return this.#of(access.principal).open(video, access);

@@ -45,6 +45,10 @@ export const fr: RcBotMessages = {
   agentTaskStopped: (p: { reason: string }) => `${p.reason} Vous pouvez confier cette seule tâche à un autre agent, ou régler le problème puis réessayer.`,
   agentSwitched: (p: { choice: string }) => `Passé à ${p.choice}. Continuez quand vous voulez.`,
   filesMissing: (p: { files: string; more: number }) => `Certains des fichiers fournis ne sont plus à leur place : ${p.files}${p.more ? ` et ${p.more} de plus` : ''}. Remettez-les ou rebranchez le disque, puis continuez. Vous pouvez aussi dire à cette tâche quoi utiliser à la place.`,
+  projectNotFound: 'Ce projet n’est plus dans BaoCut. Choisissez-en un autre.',
+  projectMissing: (p: { name: string; dir: string }) => `Le dossier du projet ${p.name} est introuvable : ${p.dir}. Rebranchez le disque ou choisissez un autre emplacement dans les réglages du bot, puis continuez.`,
+  filesHaveVideos: (p: { videos: number }) =>
+    `Le dossier de ce bot contient encore ${p.videos === 1 ? 'une vidéo' : `${p.videos} vidéos`}. Déplacez-${p.videos === 1 ? 'la' : 'les'} d’abord dans un projet, ou supprimez-${p.videos === 1 ? 'la' : 'les'} aussi.`,
   needsYouToRun: (p: { agent: string }) => `Cette étape nécessite votre présence : ${p.agent} ne peut pas demander d’approbation étape par étape. Continuer maintenant ?`,
   approvalWaiting: (p: { summary: string }) => `En attente de votre approbation : ${p.summary}`,
   youAnswered: (p: { text: string }) => `Votre réponse : ${p.text}`,
