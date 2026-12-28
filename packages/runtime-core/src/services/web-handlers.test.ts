@@ -2,7 +2,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { ModelBundleStatus, ModelsEvent, ModelsSnapshot, SequencedEvent } from '@baocut/protocol';
+import {
+  WEB_REVIEW_METHODS,
+  WEB_REVIEW_TOPICS,
+  webMethodAccess,
+  webTopicAllowed,
+  type ModelBundleStatus,
+  type ModelsEvent,
+  type ModelsSnapshot,
+  type RpcParams,
+  type SequencedEvent,
+} from '@baocut/protocol';
+import { RcBot, RcWeb } from '@baocut/protocol/messages/runtime-core';
 import type { TrustedPrincipal } from '../gateway.ts';
 import type { RpcHandlers } from '../handlers.ts';
 import { webHandlers, type WebHandlerDeps } from './web-handlers.ts';
@@ -114,7 +125,8 @@ describe('Web 服务里随消息带的本机文件', () => {
       seen.push(params);
       return { taskId: 'task_1' };
     };
-    const base = { methods: { 'conversations.send': call, 'conversations.steer': call }, subscribe: () => ({}) } as unknown as RpcHandlers;
+    const methods = { 'conversations.send': call, 'conversations.steer': call, 'workItems.update': call };
+    const base = { methods, subscribe: () => ({}) } as unknown as RpcHandlers;
     const harness = { listProjects: () => [{ id: 'proj_1', path: project }] };
     return webHandlers(base, { harness, record: () => {} } as unknown as WebHandlerDeps);
   };
@@ -137,5 +149,70 @@ describe('Web 服务里随消息带的本机文件', () => {
     }
     await expect(call([path.join(project, 'gone.mp4')])).rejects.toMatchObject({ code: 'not-found' });
     expect(seen).toHaveLength(2);
+  });
+
+  it('workItems.update：任务引用的本机文件同样只收项目目录里的，别的引用原样', async () => {
+    const seen: { patch: { resources?: unknown[] } }[] = [];
+    const { methods } = web(seen);
+    const call = (patch: RpcParams<'workItems.update'>['patch']) => methods['workItems.update']({ id: 'wi_1', patch }, principal);
+    const video = { kind: 'video', projectId: 'proj_1', videoId: 'vid_1' } as const;
+    await call({ resources: [video, { kind: 'file', path: path.join(project, '..', 'project', 'clip.mp4') }] });
+    expect(seen[0]!.patch.resources).toEqual([video, { kind: 'file', path: path.join(project, 'clip.mp4') }]);
+    await call({ title: 'x' });
+    expect(seen[1]!.patch).toEqual({ title: 'x' });
+    await expect(call({ resources: [video, { kind: 'file', path: secret }] })).rejects.toMatchObject({
+      code: 'forbidden',
+      details: { code: 'PATH_OUTSIDE_PROJECT' },
+    });
+    expect(seen).toHaveLength(2);
+  });
+});
+
+describe('Web 服务里的 Bots', () => {
+  const full = { readOnly: false, methods: null };
+  const readOnly = { readOnly: true, methods: null };
+
+  it('除了导出都能用；只读只剩纯读的', () => {
+    for (const method of ['channels.create', 'channels.delete', 'channelGroups.create', 'workItems.create', 'workItems.stop', 'bot.react', 'bot.settings']) {
+      expect(webMethodAccess(method, full), method).toBe('allowed');
+      expect(webMethodAccess(method, readOnly), method).toBe('read-only');
+    }
+    for (const method of ['channels.list', 'channels.readMemory', 'workItems.list', 'workItems.get', 'bot.inbox', 'bot.awaySummary']) {
+      expect(webMethodAccess(method, readOnly), method).toBe('allowed');
+    }
+    expect(webMethodAccess('channels.export', full)).toBe('not-allowed');
+  });
+
+  it('主题跟着读取方法走；审片会话一个都拿不到', () => {
+    for (const topic of ['channels', 'work-items:chan_1']) {
+      expect(webTopicAllowed(topic, full), topic).toBe(true);
+      expect(webTopicAllowed(topic, readOnly), topic).toBe(true);
+      expect(webTopicAllowed(topic, { readOnly: false, methods: ['conversations.*'] }), topic).toBe(false);
+      expect(WEB_REVIEW_TOPICS).not.toContain(topic);
+    }
+    expect(WEB_REVIEW_METHODS.filter((m) => /^(channels|channelGroups|workItems|bot)\./.test(m))).toEqual([]);
+  });
+
+  it('bot.settings：能改时区，改不了管这台电脑的几项', async () => {
+    const seen: unknown[] = [];
+    const call = async (params: unknown) => {
+      seen.push(params);
+      return { settings: {} };
+    };
+    const { methods } = webHandlers({ methods: { 'bot.settings': call }, subscribe: () => ({}) } as unknown as RpcHandlers, { record: () => {} } as unknown as WebHandlerDeps);
+    await methods['bot.settings']({ patch: { timeZone: 'Asia/Tokyo' } }, principal);
+    await methods['bot.settings']({}, principal);
+    for (const patch of [{ background: true }, { trayIcon: true }, { timeZone: 'UTC', openAtLogin: false }]) {
+      await expect(methods['bot.settings']({ patch }, principal)).rejects.toMatchObject({ code: 'forbidden', details: { code: 'WEB_METHOD_NOT_ALLOWED' } });
+    }
+    expect(seen).toHaveLength(2);
+  });
+
+  it('channels.readiness：下载组件探测失败的原因不带出本机路径，别的说明原样', async () => {
+    const item = (kind: string, detail: string) => ({ kind, state: 'missing', detail, action: null });
+    const items = [item('link-download', '/opt/tools/yt-dlp exited with 1'), item('link-download', RcBot.needLinkMissing().text), item('speech', 'none')];
+    const base = { methods: { 'channels.readiness': async () => ({ items, ownVideos: 0 }) }, subscribe: () => ({}) } as unknown as RpcHandlers;
+    const result = await webHandlers(base, {} as WebHandlerDeps).methods['channels.readiness']({ channelId: 'chan_1' }, principal);
+    expect(result.items.map((i) => i.detail)).toEqual([RcWeb.externalToolUnavailable({ tool: 'yt-dlp' }).text, RcBot.needLinkMissing().text, 'none']);
   });
 });

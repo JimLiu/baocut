@@ -333,6 +333,7 @@ export const fr: BotsMessages = {
     earlierSteps: (count) => (count === 1 ? '1 étape précédente' : `${count} étapes précédentes`),
     stopped: 'Arrêtée',
     pickBelow: 'Dans la zone ci-dessous, vous pouvez choisir un autre agent pour cette tâche seulement',
+    recordOnDesktop: 'Enregistrez-la dans l’application de bureau BaoCut',
     replyTo: (title) => `Répondre à « ${title} »`,
     stopReplying: 'Ne plus répondre à cette tâche',
     passedOn: 'Transmis à cette tâche',

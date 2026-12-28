@@ -4,6 +4,7 @@ import { Button } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { openChips } from '../../../model/bot.ts';
 import { useRuntime } from '../../../runtime/context.tsx';
+import { useWebReadOnly } from '../../../state/connection-store.ts';
 import { pressChip } from '../bot-actions.ts';
 import { BOT_COPY as C } from '../bot-copy.ts';
 
@@ -28,6 +29,8 @@ export function SuggestionChips({ conversationId, items, disabled }: { conversat
   const runtime = useRuntime();
   const open = useMemo(() => openChips(items), [items]);
   const [pending, setPending] = useState<Id | null>(null);
+  // Web 只读时提示照样看得到，点不了（需求 §7.3）。
+  const readOnly = useWebReadOnly();
   if (!open) return null;
   return (
     <div className={row} role="group" aria-label={C.chips.label}>
@@ -37,7 +40,7 @@ export function SuggestionChips({ conversationId, items, disabled }: { conversat
           size="S"
           variant={chip.recommended ? 'accent' : 'secondary'}
           fillStyle="outline"
-          isDisabled={disabled || (pending !== null && pending !== chip.id)}
+          isDisabled={disabled || readOnly || (pending !== null && pending !== chip.id)}
           isPending={pending === chip.id}
           onPress={async () => {
             setPending(chip.id);

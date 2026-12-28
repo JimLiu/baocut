@@ -335,6 +335,7 @@ export const ru: BotsMessages = {
     earlierSteps: (count) => plural(count, `Ещё ${count} шаг ранее`, `Ещё ${count} шага ранее`, `Ещё ${count} шагов ранее`),
     stopped: 'Остановлено',
     pickBelow: 'В поле ниже можно выбрать другого агента только для этой задачи',
+    recordOnDesktop: 'Запишите экран в приложении BaoCut для компьютера',
     replyTo: (title) => `Ответить на «${title}»`,
     stopReplying: 'Не отвечать на эту задачу',
     passedOn: 'Передано этой задаче',

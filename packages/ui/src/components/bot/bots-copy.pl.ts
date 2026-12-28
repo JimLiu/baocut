@@ -376,6 +376,7 @@ export const pl: BotsMessages = {
       }),
     stopped: 'Zatrzymane',
     pickBelow: 'W polu poniżej możesz wybrać innego agenta tylko dla tego zadania',
+    recordOnDesktop: 'Nagraj to w aplikacji BaoCut na komputer',
     replyTo: (title) => `Odpowiedz na „${title}”`,
     stopReplying: 'Przestań odpowiadać na to zadanie',
     passedOn: 'Przekazano do tego zadania',

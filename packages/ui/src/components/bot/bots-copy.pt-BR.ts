@@ -333,6 +333,7 @@ export const ptBR: BotsMessages = {
     earlierSteps: (count) => (count === 1 ? '1 etapa anterior' : `${count} etapas anteriores`),
     stopped: 'Parada',
     pickBelow: 'Na caixa abaixo, você pode escolher outro agente só para esta tarefa',
+    recordOnDesktop: 'Grave no app do BaoCut para computador',
     replyTo: (title) => `Responder a “${title}”`,
     stopReplying: 'Parar de responder a esta tarefa',
     passedOn: 'Repassado a esta tarefa',

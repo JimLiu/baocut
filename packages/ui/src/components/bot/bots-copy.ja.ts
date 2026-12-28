@@ -314,6 +314,7 @@ export const ja: BotsMessages = {
     earlierSteps: (count) => `以前の ${count} ステップ`,
     stopped: '停止しました',
     pickBelow: '下の入力欄で、このタスクだけ別のエージェントを選べます',
+    recordOnDesktop: '録画は BaoCut デスクトップアプリで行ってください',
     replyTo: (title) => `「${title}」に返信`,
     stopReplying: 'このタスクへの返信をやめる',
     passedOn: 'このタスクに伝えました',

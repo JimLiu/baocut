@@ -317,6 +317,7 @@ export const vi: BotsMessages = {
     earlierSteps: (count) => `${count} bước trước đó`,
     stopped: 'Đã dừng',
     pickBelow: 'Ở ô bên dưới, bạn có thể chọn agent khác chỉ cho việc này',
+    recordOnDesktop: 'Hãy quay trong ứng dụng BaoCut trên máy tính',
     replyTo: (title) => `Trả lời “${title}”`,
     stopReplying: 'Ngừng trả lời việc này',
     passedOn: 'Đã chuyển cho việc này',

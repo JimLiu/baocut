@@ -40,6 +40,10 @@ export const WEB_REVIEW_SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
  * （等同暂停，暂存区保留）。模型目录（`models.getDir`、`models.inspectDir`、`models.setDir`）同理不开放：更改要搬动几 GB 的文件、
  * 选择本机的文件夹，结果里是本机路径；浏览器里的设置页不显示模型目录卡片。
  *
+ * Bots（docs/design/bots）：分组、任务与 `bot.*` 整体开放，`channels.*` 逐个列出，只少 `channels.export`——它往本机任选的文件夹写整份
+ * 对话与任务。带路径或改这台机器的两处在处理函数里另有约束：`workItems.update` 的文件资源只能在项目目录里，`bot.settings` 改不了
+ * 后台运行、托盘图标与开机启动。
+ *
  * 受管外部工具（`externalTools.*`，§12.9）不在其中，连 `list` 也不开放：安装、指定路径与同意决定这台机器下载并执行哪个
  * 第三方程序；状态里有本机路径。只开放 `externalTools.cookieBrowsers`：它只列出有 Cookie 库的浏览器（名称与修改时间，不读内容、
  * 不带路径），设置 › 视频下载在浏览器里只读地列出网站登录。从链接导入（`pipelines.start` 的 `link-import`）随 `pipelines.*` 一并不开放。
@@ -127,6 +131,26 @@ export const WEB_DEFAULT_METHODS: readonly string[] = [
   'brands.get',
   'brands.readFile',
   'brands.openHandle',
+  // Bots（docs/design/bots §13）：用户在浏览器里同样能派活、改 bot、看任务。逐个列出而不是 `channels.*`：
+  // `channels.export` 往本机文件夹写整份对话，只在桌面与 CLI 里做。
+  'channels.list',
+  'channels.ensureMain',
+  'channels.create',
+  'channels.startDefinition',
+  'channels.setDefinitionEnabled',
+  'channels.resetToDefinition',
+  'channels.readiness',
+  'channels.update',
+  'channels.archive',
+  'channels.unarchive',
+  'channels.delete',
+  'channels.moveVideos',
+  'channels.readMemory',
+  'channels.writeMemory',
+  'channels.markSeen',
+  'channelGroups.*',
+  'workItems.*',
+  'bot.*',
   // 给外部 Agent 装说明书（Agent 面设计 §8.2）只看状态：装与移除往用户主目录或任意文件夹写软链接，只在桌面界面与 CLI 里做。
   'agentSkill.status',
   // 终端里的 `baocut` 入口（CLI 独立使用与发布 §3.2）同样只看状态。
@@ -310,6 +334,16 @@ export const WEB_READ_METHODS: readonly RpcMethod[] = [
   'brands.openHandle',
   'agentSkill.status',
   'cliEntry.status',
+  // Bots：只有纯读的。`bot.settings` 能带 `patch`、`channels.markSeen` 要写已读，都不算；设置的值在 `channels` 主题里。
+  'channels.list',
+  'channels.readiness',
+  'channels.readMemory',
+  'workItems.list',
+  'workItems.get',
+  'bot.readUserMemory',
+  'bot.status',
+  'bot.awaySummary',
+  'bot.inbox',
 ];
 
 /** 订阅这些主题要求白名单里有对应的读取方法；其余主题（目录、会话、任务、Space、视频）随会话开放。 */
@@ -331,7 +365,12 @@ export const WEB_TOPIC_METHODS: Readonly<Record<string, RpcMethod>> = {
   // 内置浏览器（内置浏览器设计 §3、§9）托管在本机的桌面应用里：`browser.*` 与 `browserHost.*` 不在默认集合里，两个主题也就订阅不了。
   browser: 'browser.tabs',
   'browser-host': 'browserHost.attach',
+  // Bots（docs/design/bots §13）：全部 bot 与它们的设置；一个 bot 的任务是 `work-items:<channelId>`，见 `webTopicAllowed`。
+  channels: 'channels.list',
 };
+
+/** 带 id 的主题按前缀查：`work-items:<channelId>` 要求能读任务。 */
+const WEB_TOPIC_PREFIX_METHODS: Readonly<Record<string, RpcMethod>> = { 'work-items': 'workItems.list' };
 
 /** 白名单里的一项：方法名，或 `<命名空间>.*`（含更深的子命名空间）。 */
 export const WEB_METHOD_PATTERN = /^[A-Za-z]+(\.[A-Za-z]+)*(\.\*)?$/;
@@ -362,7 +401,7 @@ export function webMethodAccess(method: string, access: WebServiceAccess): 'allo
 }
 
 export function webTopicAllowed(topic: string, access: WebServiceAccess): boolean {
-  const method = WEB_TOPIC_METHODS[topic];
+  const method = WEB_TOPIC_METHODS[topic] ?? WEB_TOPIC_PREFIX_METHODS[topic.split(':', 1)[0]!];
   return method === undefined || webMethodAccess(method, access) === 'allowed';
 }
 

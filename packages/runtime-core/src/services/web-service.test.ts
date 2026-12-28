@@ -605,6 +605,8 @@ describe('Web 服务', () => {
       ['skills.add', { path: '/tmp/x-skill' }],
       ['skills.importGithub', { url: 'o/r' }],
       ['skills.remove', { id: 'x' }],
+      // 整份导出往本机任选的文件夹写（docs/design/bots §13）。
+      ['channels.export', { id: 'chan_x', dir: '/tmp' }],
     ];
     let forbidden = 0;
     for (const [method, params] of refused) {
@@ -668,6 +670,11 @@ describe('Web 服务', () => {
     expect(await page.request('subscribe', { topic: 'settings' })).toMatchObject({ mode: 'snapshot' });
     // Agent 的视图随 `agents.list` 开放（§3.11）。
     expect(await page.request('subscribe', { topic: 'agents' })).toMatchObject({ mode: 'snapshot' });
+    // Bots 随会话开放（docs/design/bots §13）：建默认 bot、看它的任务。
+    expect(await page.request('subscribe', { topic: 'channels' })).toMatchObject({ mode: 'snapshot' });
+    const { channel } = await page.request('channels.ensureMain', {});
+    expect(await page.request('subscribe', { topic: `work-items:${channel.id}` })).toMatchObject({ mode: 'snapshot' });
+    expect((await page.request('workItems.list', { channelId: channel.id })).items).toEqual([]);
 
     // 配置只能在默认集合之内收紧；Web 服务没有访问等级与视频范围。
     for (const methods of [['settings.*'], ['services.list'], ['projects.*'], ['nodes.share.status']]) {
@@ -711,7 +718,15 @@ describe('Web 服务', () => {
     await desktop.request('services.configure', { serviceId: 'web', methods: null, readOnly: true });
     await until(() => page.state.status === 'disconnected');
     page = await browser(origin, cookie);
+    // 握手告诉浏览器此刻是只读，界面据此把提示变灰；桌面的连接不受影响。
+    expect((await page.connect()).readOnly).toBe(true);
+    expect((await desktop.connect()).readOnly).toBeUndefined();
     expect((await page.request('projects.list', {})).projects).toEqual([]);
+    // Bots 看得到、改不了。
+    expect((await page.request('channels.list', {})).channels.map((row) => row.channel.id)).toEqual(['chan_main']);
+    expect(details(await page.request('channels.ensureMain', {}).catch((e: unknown) => e))).toMatchObject({
+      details: { code: 'WEB_READ_ONLY', method: 'channels.ensureMain' },
+    });
     // 用量也在只读集合里。
     expect((await page.request('models.usage', { period: 'all' })).byProvider).toEqual([]);
     expect(details(await page.request('projects.create', { name: '只读' }).catch((e: unknown) => e))).toMatchObject({
@@ -1283,6 +1298,11 @@ describe.skipIf(!engine || !ffmpeg)('Web 服务：浏览器里的编辑（真实
       expect((await send(`${origin}${face!.file.url}`, { headers: range })).status).toBe(401);
       expect(await scoped(viewer.request('fonts.download', { family: 'ColrProbe' }))).toBe('WEB_REVIEW_SCOPE');
       expect(await scoped(viewer.request('fonts.catalogue', {}))).toBe('WEB_REVIEW_SCOPE');
+      // Bots 不给审片会话：方法与两个主题都拒绝。
+      expect(await scoped(viewer.request('channels.list', {}))).toBe('WEB_REVIEW_SCOPE');
+      expect(await scoped(viewer.request('bot.inbox', {}))).toBe('WEB_REVIEW_SCOPE');
+      expect(await scoped(viewer.request('subscribe', { topic: 'channels' }))).toBe('WEB_REVIEW_SCOPE');
+      expect(await scoped(viewer.request('subscribe', { topic: 'work-items:chan_x' }))).toBe('WEB_REVIEW_SCOPE');
       // 完整登录的会话不受影响。
       expect((await page.request('space.list', {})).entries).toBeDefined();
       expect((await page.request('fonts.resolve', { faces: [{ family: 'ColrProbe', weight: 400, italic: false }] })).faces).toHaveLength(1);

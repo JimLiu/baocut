@@ -5,6 +5,7 @@ import { iconStyle, style } from '@react-spectrum/s2/style' with { type: 'macro'
 import { stopActions, substitutedParts, taskSteps } from '../../model/bots.ts';
 import { useConversationMeta } from '../../state/directory-store.ts';
 import { useChannel } from '../../state/channels-store.ts';
+import { useRuntime } from '../../runtime/context.tsx';
 import { RecordingCard } from '../recording/recording-card.tsx';
 import { describeParts, useBotAgentEnv } from './bot-agents.ts';
 import { transitionWorkItem, useBotCall } from './bot-actions.ts';
@@ -94,10 +95,17 @@ export function TaskFix({ item }: { item: WorkItem }) {
   );
 }
 
-/** 等用户录屏时的录制卡（§10.4）：与普通会话里的是同一张。录完、丢弃后问题没了，卡也跟着没了。 */
+const recordHint = style({ margin: 0, font: 'ui-sm', color: 'gray-700' });
+
+/**
+ * 等用户录屏时的录制卡（§10.4）：与普通会话里的是同一张。录完、丢弃后问题没了，卡也跟着没了。
+ * 浏览器录不了这台电脑的屏幕，也看不到录制的状态：只说去桌面应用里录。
+ */
 export function TaskRecording({ item }: { item: WorkItem }) {
+  const { host } = useRuntime();
   const recordingId = item.question?.recordingId;
   if (!recordingId || !item.threadId) return null;
+  if (host.platform === 'web') return <p className={recordHint}>{B.task.recordOnDesktop}</p>;
   return <RecordingCard recordingId={recordingId} conversationId={item.threadId} />;
 }
 

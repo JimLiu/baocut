@@ -317,6 +317,7 @@ export const tr: BotsMessages = {
     earlierSteps: (count) => `Önceki ${count} adım`,
     stopped: 'Durdu',
     pickBelow: 'Aşağıdaki kutudan yalnızca bu görev için başka bir ajan seçebilirsiniz',
+    recordOnDesktop: 'BaoCut masaüstü uygulamasında kaydedin',
     replyTo: (title) => `“${title}” görevine yanıt ver`,
     stopReplying: 'Bu göreve yanıt vermeyi bırak',
     passedOn: 'Bu göreve iletildi',

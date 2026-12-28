@@ -1247,6 +1247,8 @@ export interface RuntimeInfo {
   build?: string | null;
   /** 这个 Runtime 来自哪一份安装：App 包或独立包的根目录、仓库根目录；认不出时 null。旧版 Runtime 没有。 */
   entry?: string | null;
+  /** 只在 Web 服务的连接里有，且只在它设为只读时为 true（架构设计 §4.8）：界面据此把发得出消息的按钮变灰。改了设置连接会断开重连。 */
+  readOnly?: true;
 }
 
 export type RuntimeLauncher = 'cli';

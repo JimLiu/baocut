@@ -347,6 +347,8 @@ const en = {
     earlierSteps: (count: number) => `${count} earlier ${count === 1 ? 'step' : 'steps'}`,
     stopped: 'Stopped',
     pickBelow: 'You can pick another agent for just this task in the box below',
+    /** 浏览器里录不了这台电脑的屏幕：等录屏的任务只说去哪里录。 */
+    recordOnDesktop: 'Record it in the BaoCut desktop app',
     replyTo: (title: string) => `Reply to “${title}”`,
     stopReplying: 'Stop replying to this task',
     passedOn: 'Passed on to this task',

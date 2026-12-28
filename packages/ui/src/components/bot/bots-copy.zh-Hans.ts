@@ -307,6 +307,7 @@ export const zhHans: BotsMessages = {
     earlierSteps: (count) => `更早的 ${count} 步`,
     stopped: '停下了',
     pickBelow: '在下面的输入框里可以只给这个任务换一个',
+    recordOnDesktop: '请在 BaoCut 桌面应用里录',
     replyTo: (title) => `回复「${title}」`,
     stopReplying: '不回复这个任务',
     passedOn: '已转给这个任务',

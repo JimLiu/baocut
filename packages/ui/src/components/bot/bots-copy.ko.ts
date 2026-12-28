@@ -316,6 +316,7 @@ export const ko: BotsMessages = {
     earlierSteps: (count) => `이전 단계 ${count}개`,
     stopped: '중지됨',
     pickBelow: '아래 입력창에서 이 작업에만 다른 에이전트를 고를 수 있습니다',
+    recordOnDesktop: 'BaoCut 데스크톱 앱에서 녹화하세요',
     replyTo: (title) => `“${title}”에 답장`,
     stopReplying: '이 작업에 답장 취소',
     passedOn: '이 작업에 전달함',
