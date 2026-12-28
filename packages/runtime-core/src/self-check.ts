@@ -17,6 +17,7 @@ import {
 import { findBundledToolDir } from '@baocut/process-host';
 import { PACKAGE_KIND_ENV, STANDALONE_PACKAGE_KIND, type ComponentBuild } from '@baocut/protocol';
 import { buildTargets, checkBuilds } from './build-freshness.ts';
+import { resolveBuiltinBotsDir } from './bot/bot-definitions.ts';
 import { resolveCredentialHelperCommand } from './credentials.ts';
 import { resolveExportWorkerCommand } from './exports/video-export.ts';
 import { resolveAudioCppCli } from './models/model-jobs.ts';
@@ -177,6 +178,7 @@ export async function runtimeSelfCheck(
   };
   const dirs: Record<string, string | null> = {
     templates: resolveBuiltinTemplatesDir(env),
+    bots: resolveBuiltinBotsDir(env),
     skills: resolveBuiltinSkillsDir(env),
     agentSkills: resolveBuiltinAgentSkillsDir(env),
     modelAssets: resolveModelAssetsDir(env),
