@@ -689,6 +689,63 @@ describe.skipIf(!engine || !ffmpeg)('对象的读写工具：会话里的智能�
     expect(tasks).toMatchObject([{ taskId, status: 'completed' }]);
   }, 30_000);
 
+  it.skipIf(!editorWasmAvailable())('completes the translation record when the agent writes the translation with the baocut CLI', async () => {
+    const { conversation } = await client.request('conversations.create', { projectId: project.id });
+    const { taskId } = await client.request('tasks.create', {
+      conversationId: conversation.id, goal: 'Translate the transcript', commandId: newId('cmd'), accessMode: 'fullAccess',
+    });
+    const session = await until(() => driver.sessions.find((s) => s.turnId));
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await tool(session, name, args);
+      expect(result.isError, JSON.stringify(result.body.error)).toBe(false);
+      return result.body;
+    };
+    const { videoId: video } = await call('videos_create', { name: 'CLI translation' });
+    const { assetId } = await call('assets_import', { video, path: 'clip.mp4', place: { at: '0' } });
+    const { documentId: speech } = await call('documents_put', { video, kind: 'speech', language: 'en', sourceAsset: assetId, body: speechBody(words) });
+    const page = await call('documents_read', { video, documentId: speech, view: 'sentences', translateTo: 'es' });
+    const units = page.translationBasis.sentences.map((s: Loose) => ({
+      id: `t-${s.id}`, sourceSentenceId: s.id, sourceFingerprint: s.fingerprint, naturalText: 'Hola.', alignment: null, status: 'draft',
+    }));
+    const job = () => runtime.models.jobs.list().find((record) => record.jobId === page.translationJob);
+    expect(job()).toMatchObject({ kind: 'agentTranslate', state: 'running' });
+
+    // 智能体在 shell 里跑 `baocut`：另一个网关连接，主体是终端里的用户，不带会话。
+    const { endpoint, token } = runtime.discovery;
+    const terminal = new BaoCutClient({
+      resolve: async () => ({ endpoint, token }),
+      client: { kind: 'cli', name: 'test', version: '0' },
+      reconnect: false,
+    });
+    await terminal.connect();
+    try {
+      const cli = async (name: string, args: Record<string, unknown>): Promise<Loose> => {
+        const outcome = await terminal.request('catalog.call', { name, args, cwd: project.path });
+        if (!outcome.ok) throw new Error(JSON.stringify(outcome.error));
+        return outcome.result;
+      };
+      const put = await cli('documents_put', {
+        video, kind: 'translation', language: 'es', sourceDocument: speech,
+        body: { schema: 'baocut.translation/2', language: 'es', sourceBasis: page.translationBasis.sourceBasis, units: units.slice(0, 1) },
+      });
+      expect(job()).toMatchObject({ state: 'running', progress: { done: 1, total: 2, unit: 'units' } });
+      await cli('edits_apply', {
+        video, expectedRevision: put.revision.after, label: 'Append translation',
+        operations: [{ type: 'patchDocument', documentId: put.documentId, changes: [{ path: ['units', { id: units[1].id }], value: units[1], beforeId: null }] }],
+      });
+      expect(job()).toMatchObject({ state: 'completed', result: { documentId: put.documentId } });
+    } finally {
+      terminal.close();
+    }
+    // 回合正常结束：不催它接着翻译，任务完成，记录不会变成中断。
+    const inputs = session.inputs.length;
+    session.finish();
+    const tasks = runtime.harness.getConversation(conversation.id).items.filter((item) => item.kind === 'task');
+    expect(tasks).toMatchObject([{ taskId, status: 'completed' }]);
+    expect(session.inputs).toHaveLength(inputs);
+    expect(job()).toMatchObject({ state: 'completed' });
+  });
+
   it('规划模式：videos_frames 与查询照常，documents_put 与 assets_import 拒绝（PLAN_ONLY）', async () => {
     const opened = await client.request('videos.create', { projectId: project.id, name: '样片' });
     const videoId = opened.ref.videoId;

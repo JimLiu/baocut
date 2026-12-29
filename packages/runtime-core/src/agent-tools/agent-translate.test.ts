@@ -4,6 +4,7 @@ import type { Harness } from '@baocut/harness';
 import type { HostedJob, HostedJobControl, JobManager } from '@baocut/jobs';
 import type { VideoService } from '../videos/video-service.ts';
 import { AgentScope } from './agent-scope.ts';
+import { ScopeRouter, type ToolAccess, type ToolScope } from './tool-scope.ts';
 
 /**
  * 智能体自己翻译的进度记录（`documents_read` 的 translateTo）：登记、沿用、写入译文时完成、回合结束时收尾。
@@ -192,6 +193,56 @@ describe('智能体自己翻译的进度记录', () => {
     expect(scope.unfinished('conv_1', 'task_2')).toEqual([]);
     // 写完整份、又没有进行中的记录：不登记。
     expect(hosted).toHaveLength(1);
+  });
+
+  describe('译文由 shell 里的 baocut CLI 写入（主体是终端里的用户）', () => {
+    const cli = { principal: { kind: 'local' } } as unknown as ToolAccess;
+    const viaCli = (scope: AgentScope) => new ScopeRouter({ agent: scope, local: {} as ToolScope });
+
+    it('覆盖了每一句：开着的记录完成，「没做完」不再报；别的语言、转写与视频不受影响', async () => {
+      const { scope, access, hosted } = setup();
+      scope.translationStarted(access(), { ...zh, sentences: 732 });
+      scope.translationStarted(access(), { ...zh, language: 'ja', sentences: 732 });
+      scope.translationStarted(access(), { ...zh, sourceDocumentId: 'doc_other', sentences: 732 });
+      scope.translationStarted(access(), { ...zh, videoId: 'video_2', sentences: 732 });
+      viaCli(scope).translationWritten(cli, { ...zh, language: 'zh-hans', documentId: 'doc_tr', coverage: { covered: 732, total: 732 } });
+      await Promise.resolve();
+      expect(hosted.map((entry) => entry.record.state)).toEqual(['completed', 'running', 'running', 'running']);
+      expect(hosted[0]!.record.result).toEqual({ documentId: 'doc_tr', artifactId: '' });
+      expect(scope.unfinished('conv_1', 'task_1')).toHaveLength(3);
+    });
+
+    it('分批写：更新进度，覆盖完时完成；没覆盖完的另一份译文不动它', async () => {
+      const { scope, access, hosted } = setup();
+      const router = viaCli(scope);
+      scope.translationStarted(access(), { ...zh, sentences: 984 });
+      router.translationWritten(cli, { ...zh, documentId: 'doc_tr', coverage: { covered: 100, total: 984, nextSentenceId: 's-101' } });
+      expect(hosted[0]!.record).toMatchObject({ state: 'running', progress: { done: 100, total: 984, unit: 'units' } });
+      router.translationWritten(cli, { ...zh, documentId: 'doc_draft', coverage: { covered: 5, total: 984, nextSentenceId: 's-6' } });
+      expect(hosted[0]!.record.progress).toMatchObject({ done: 100 });
+      expect(scope.unfinished('conv_1', 'task_1')).toEqual([
+        expect.objectContaining({ done: 100, text: expect.stringContaining('Translation doc_tr ("zh-Hans")') }),
+      ]);
+      router.translationWritten(cli, { ...zh, documentId: 'doc_tr', coverage: { covered: 984, total: 984 } });
+      await Promise.resolve();
+      expect(hosted[0]!.record.state).toBe('completed');
+      expect(scope.unfinished('conv_1', 'task_1')).toEqual([]);
+    });
+
+    it('没有开着的记录时不登记；任务结束后才写完的，「没做完」拿掉，已中断的记录不改', async () => {
+      const { scope, access, hosted, emit } = setup();
+      const router = viaCli(scope);
+      router.translationWritten(cli, { ...zh, documentId: 'doc_tr', coverage: { covered: 1, total: 3 } });
+      expect(hosted).toHaveLength(0);
+      scope.translationStarted(access(), { ...zh, sentences: 3 });
+      emit({ type: 'task.upsert', task: { taskId: 'task_1', status: 'completed' } } as unknown as TasksEvent);
+      router.translationWritten(cli, { ...zh, documentId: 'doc_tr', coverage: { covered: 2, total: 3 } });
+      expect(scope.unfinished('conv_1', 'task_1')).toEqual([expect.objectContaining({ done: 2 })]);
+      router.translationWritten(cli, { ...zh, documentId: 'doc_tr', coverage: { covered: 3, total: 3 } });
+      await Promise.resolve();
+      expect(scope.unfinished('conv_1', 'task_1')).toEqual([]);
+      expect(hosted.map((entry) => entry.record.state)).toEqual(['interrupted']);
+    });
   });
 
   it('JobManager 取消或 Runtime 停止：只结束这条记录', async () => {

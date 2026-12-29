@@ -453,6 +453,11 @@ export interface ToolScope<A extends ToolAccess = ToolAccess> {
    * 对应的进度记录完成；还没覆盖完时留着它（没有时登记一条），回合结束时算没做完。
    */
   translationWritten?(access: A, written: TranslationWritten): void;
+  /**
+   * 别的范围写入了一份译文（会话里的智能体在 shell 里用 `baocut` CLI 写，主体是终端里的用户，不带会话）：同一视频、同一份转写、
+   * 同一门语言还开着的进度记录照样完成或更新进度，不登记新的。只有会话里的智能体实现。
+   */
+  translationWrittenElsewhere?(written: TranslationWritten): void;
 }
 
 /** 智能体自己翻译的对象：哪个视频的哪份转写，译成哪门语言。 */
@@ -562,6 +567,8 @@ export class ScopeRouter implements ToolScope<ToolAccess> {
     return this.#of(access.principal).translationStarted?.(access, start) ?? null;
   }
   translationWritten(access: ToolAccess, written: TranslationWritten): void {
-    this.#of(access.principal).translationWritten?.(access, written);
+    const scope = this.#of(access.principal);
+    scope.translationWritten?.(access, written);
+    for (const other of Object.values(this.#scopes)) if (other !== scope) other.translationWrittenElsewhere?.(written);
   }
 }

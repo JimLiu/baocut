@@ -473,19 +473,45 @@ export class AgentScope implements ToolScope<AgentAccess> {
   translationWritten(access: AgentAccess, written: TranslationWritten): void {
     const key = translationKey(access.conversation.id, written);
     for (const [taskId, keys] of this.#unwritten) if (keys.delete(key) && keys.size === 0) this.#unwritten.delete(taskId);
-    const coverage = written.coverage;
-    if (coverage && coverage.covered < coverage.total) {
+    const partial = partialTranslation(written);
+    if (partial) {
       const scope = { videoId: written.videoId, sourceDocumentId: written.sourceDocumentId, language: written.language };
-      this.translationStarted(access, { ...scope, sentences: coverage.total });
-      const open = this.#translations.get(key);
-      if (!open) return;
-      open.written = { documentId: written.documentId, covered: coverage.covered, total: coverage.total, nextSentenceId: coverage.nextSentenceId ?? null };
-      // 界面据此画「已译 N / M 句」与百分比（product-design §5.7）；进度是高频变化，不写账本。
-      open.job.update({ progress: { done: coverage.covered, total: coverage.total, unit: 'units' } });
-      return;
+      this.translationStarted(access, { ...scope, sentences: partial.total });
     }
+    this.#settleTranslation(key, written, partial);
+  }
+
+  /**
+   * 译文不是经这条会话的工具写入的：智能体在 shell 里用 `baocut` CLI 写（长译文从文件传入），调用的主体是终端里的用户，认不出是哪条
+   * 会话。按视频、转写与语言找还开着的进度记录与任务结束时没写完的，覆盖完的完成，没覆盖完的更新进度；不登记新的。没覆盖完、
+   * 又不是记录里已经在写的那一份时不动它：接着译是往原来那份追加。
+   */
+  translationWrittenElsewhere(written: TranslationWritten): void {
+    const partial = partialTranslation(written);
+    const target = translationKey('', written);
+    const applies = ({ scope, written: current }: PendingTranslation) =>
+      translationKey('', scope) === target && (!partial || !current || current.documentId === partial.documentId);
+    for (const [key, open] of this.#translations) if (applies(open)) this.#settleTranslation(key, written, partial);
+    for (const [taskId, keys] of this.#unwritten) {
+      for (const [key, entry] of keys) {
+        if (!applies(entry)) continue;
+        if (partial) entry.written = partial;
+        else keys.delete(key);
+      }
+      if (keys.size === 0) this.#unwritten.delete(taskId);
+    }
+  }
+
+  /** 按写入的译文更新一条还开着的进度记录：没覆盖完（`partial`）时记下写了多少，否则完成。 */
+  #settleTranslation(key: string, written: TranslationWritten, partial: PendingTranslation['written']): void {
     const open = this.#translations.get(key);
     if (!open) return;
+    if (partial) {
+      open.written = partial;
+      // 界面据此画「已译 N / M 句」与百分比（product-design §5.7）；进度是高频变化，不写账本。
+      open.job.update({ progress: { done: partial.covered, total: partial.total, unit: 'units' } });
+      return;
+    }
     this.#translations.delete(key);
     void open.job.finish('completed', { result: { documentId: written.documentId, artifactId: '' } });
   }
@@ -761,6 +787,12 @@ function translationKey(conversationId: Id, scope: TranslationScope): string {
 interface PendingTranslation {
   scope: TranslationScope;
   written: { documentId: Id | null; covered: number; total: number; nextSentenceId: Id | null } | null;
+}
+
+/** 写入的译文还没覆盖完转写时，写了多少；覆盖了每一句（或读不出覆盖）时 null。 */
+function partialTranslation({ documentId, coverage }: TranslationWritten): PendingTranslation['written'] {
+  if (!coverage || coverage.covered >= coverage.total) return null;
+  return { documentId, covered: coverage.covered, total: coverage.total, nextSentenceId: coverage.nextSentenceId ?? null };
 }
 
 /** `unfinished` 的一句（给模型看的英文）：还没写，或写了多少、从哪一句接着译。 */
