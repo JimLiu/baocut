@@ -613,7 +613,7 @@ export class ClaudeSession implements AgentSession {
       pathToClaudeCodeExecutable: this.#install.command,
       // install.env 就是 agentEnv() 的结果：登录 shell 的环境（当前进程的优先），去掉宿主 Claude Code 会话的变量（CLAUDECODE 等）。
       // SDK 用它整个替换子进程的环境，再自己补上 CLAUDE_CODE_ENTRYPOINT 之类。
-      env: this.#install.env,
+      env: { ...this.#install.env, ...(confined ? {} : this.#options.env) },
       cwd: this.#options.cwd,
       // 只加载 user 层，关掉 hooks 与 user 层的权限规则（见 claudeSettingsOptions）。
       ...claudeSettingsOptions(confined ? [] : this.#options.disabledPlugins),

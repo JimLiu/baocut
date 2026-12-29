@@ -149,7 +149,7 @@ export class OpenCodeSession implements AgentSession {
     }
     let server: OpenCodeServer;
     try {
-      server = await OpenCodeServer.start({ command: install.command, env: install.env, cwd: options.cwd, log, startupTimeoutMs });
+      server = await OpenCodeServer.start({ command: install.command, env: { ...install.env, ...options.env }, cwd: options.cwd, log, startupTimeoutMs });
     } catch (error) {
       throw agentError('driver-failed', DriversCommon.startFailed({ name: OPENCODE_PRESET.name, error: message(error) }), null);
     }

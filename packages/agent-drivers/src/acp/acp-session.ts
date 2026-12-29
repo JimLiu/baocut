@@ -202,7 +202,7 @@ export class AcpSession implements AgentSession {
         command: install.command,
         args: preset.args,
         cwd: options.cwd,
-        env: { ...install.env, ...preset.env, ...ACP_ENV },
+        env: { ...install.env, ...options.env, ...preset.env, ...ACP_ENV },
         log,
         label: preset.name,
         client,

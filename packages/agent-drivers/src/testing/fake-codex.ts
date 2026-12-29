@@ -96,6 +96,7 @@ export interface FakeCodexLogEntry {
   pid: number;
   kind: 'login-status' | 'start' | 'in' | 'exit' | 'catalog-start' | 'catalog-exit' | 'account-start' | 'account-exit';
   cwd?: string;
+  env?: Record<string, string | undefined>;
   msg?: { id?: number | string; method?: string; params?: unknown; result?: unknown; error?: unknown };
 }
 

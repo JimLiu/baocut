@@ -1,6 +1,6 @@
 // i18n-ignore-file: 给模型的说明是英文，与 Open Artifacts 的原文一致
 import { createHash } from 'node:crypto';
-import type { HostOptions } from '@openartifactsai/harness-kit';
+import { PLUGIN_SWITCH, type HostOptions } from '@openartifactsai/harness-kit';
 import { toolDefinitions, type SkillResult, type ToolDefinition } from '@openartifactsai/protocol';
 
 /**
@@ -25,6 +25,12 @@ export const ARTIFACT_HOST: HostOptions = { title: 'BaoCut', types: { builtins: 
  * 只写规则挡不住，所以在 BaoCut 的会话里关掉它们（`ToolGrant.disabledPlugins`）。
  */
 export const OPEN_ARTIFACTS_PLUGINS = ['open-artifacts@open-artifacts', 'open-artifact@open-artifact'];
+
+/**
+ * 同一个插件自己认的开关（0.40.4 起），给没有按会话关插件的办法的智能体（Pi、OpenCode、Copilot 等）。更早的插件不认，Codex 不把环境变量
+ * 传给插件，所以上面按名字关的照旧。BaoCut 自己的连接（`createHarness`）不看它。
+ */
+export const OPEN_ARTIFACTS_PLUGIN_ENV: Readonly<Record<string, string>> = { [PLUGIN_SWITCH]: 'off' };
 
 /** BaoCut 自己的规则（`rules`）：Open Artifacts 把它放在 skill 的最前面，与后文不一致时以它为准。 */
 export const ARTIFACT_RULES = [

@@ -204,6 +204,7 @@ describe('CodexDriver（假 codex）', () => {
       resume: null,
       developerInstructions: 'make one image',
       disabledPlugins: ['open-artifacts@open-artifacts'],
+      env: { SESSION_ENV: 'on' },
       confinement: 'cwd-write-only',
     });
     const [start] = fake.requests('thread/start');
@@ -216,7 +217,8 @@ describe('CodexDriver（假 codex）', () => {
         sandbox_workspace_write: { writable_roots: [], network_access: false, exclude_tmpdir_env_var: true, exclude_slash_tmp: true },
       },
     });
-    expect(fake.log().find((e) => e.kind === 'start')!.cwd).toBe(await fs.realpath(cwd));
+    expect(fake.log().find((e) => e.kind === 'start')).toMatchObject({ cwd: await fs.realpath(cwd), env: {} });
+    expect(fake.log().find((e) => e.kind === 'start')!.env).not.toHaveProperty('SESSION_ENV');
     await session.close();
     await until(() => fake.log().some((e) => e.kind === 'exit'));
   });
@@ -270,10 +272,12 @@ describe('CodexDriver（假 codex）', () => {
       resume: null,
       mcpServers: { baocut: { url: 'http://127.0.0.1:1/mcp', headers: {} } },
       disabledPlugins: ['open-artifacts@open-artifacts'],
+      env: { SESSION_ENV: 'on' },
     });
     const config = fake.requests('thread/start')[0]!.params.config as Record<string, unknown>;
     expect(config.plugins).toEqual({ 'open-artifacts@open-artifacts': { enabled: false } });
     expect(Object.keys(config)).toEqual(['mcp_servers', 'plugins']);
+    expect(fake.log().find((e) => e.kind === 'start')!.env).toEqual({ SESSION_ENV: 'on' });
     await session.close();
   });
 

@@ -152,6 +152,8 @@ export interface CreateSessionOptions extends TurnSettings {
    * 不改用户的配置，没装的写上也没有作用。Claude Code 与 Codex 支持，其余 Driver 忽略；受限的一次性调用不带。
    */
   disabledPlugins?: readonly string[];
+  /** 加给这个会话的智能体进程的环境变量，盖过登录 shell 里的同名变量，见 `ToolGrant.env`。受限的一次性调用不带。 */
+  env?: Readonly<Record<string, string>>;
   /**
    * 受限的一次性调用（智能体作为 Provider，架构设计 §6.9）：`cwd-write-only` 只允许写工作目录（不含系统临时目录），
    * 命令不联网，从不请求审批（越界的动作直接被拒绝，没有人来批）。`no-tools` 给只要文字回复的调用：不给任何内置工具，不读写文件、不跑命令，
@@ -193,6 +195,8 @@ export interface ToolGrant {
   mcpServers: Record<string, McpServerSpec>;
   /** 被 `mcpServers` 里的工具取代、这个会话里要关掉的插件，见 `CreateSessionOptions.disabledPlugins`。 */
   disabledPlugins?: readonly string[];
+  /** 加给智能体进程的环境变量：有的插件自己认一个关掉它的变量，用在没有按会话关插件的办法的智能体上。见 `CreateSessionOptions.env`。 */
+  env?: Readonly<Record<string, string>>;
   revoke(): void;
 }
 

@@ -113,7 +113,7 @@ describe('ClaudeSession：回合与条目', () => {
       forwardSubagentText: true,
     });
     // 子进程的环境就是 install.env（agentEnv() 的结果，去掉了宿主 Claude Code 的会话变量）。
-    expect(query.options.env).toBe(INSTALL.env);
+    expect(query.options.env).toEqual(INSTALL.env);
     for (const key of ['model', 'effort', 'resume', 'mcpServers', 'allowedTools', 'sandbox']) expect(query.options).not.toHaveProperty(key);
     expect(query.inputs[0]).toMatchObject({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'text', text: '你好' }] } });
     expect(query.inputs[0]!.priority).toBeUndefined();
@@ -737,11 +737,12 @@ describe('ClaudeSession：审批', () => {
 describe('claudeSettingsOptions', () => {
   it('只在这个会话里关掉与 BaoCut 的工具重复的插件：写在 flag 层，不改用户的设置；没有要关的就不写', async () => {
     const fake = createFakeClaude({ turn: (t) => t.result() });
-    const s = track(open(fake, { disabledPlugins: ['open-artifacts@open-artifacts'] }));
+    const s = track(open(fake, { disabledPlugins: ['open-artifacts@open-artifacts'], env: { SESSION_ENV: 'on' } }));
     const { turnId } = await s.session.startTurn({ text: 'go' }, settings());
     await s.completed(turnId);
     expect(fake.last().options.settings).toEqual({ disableAllHooks: true, enabledPlugins: { 'open-artifacts@open-artifacts': false } });
     expect(fake.last().options.settingSources).toEqual(['user']);
+    expect(fake.last().options.env).toEqual({ ...INSTALL.env, SESSION_ENV: 'on' });
     expect(claudeSettingsOptions().settings).toEqual({ disableAllHooks: true });
   });
 });

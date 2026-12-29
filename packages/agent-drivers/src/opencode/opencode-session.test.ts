@@ -73,6 +73,11 @@ describe('OpenCodeSession（假 opencode serve）', () => {
     effort,
   });
 
+  it('会话要加的环境变量进它自己的 serve 进程', async () => {
+    await start({}, { env: { SESSION_ENV: 'on' } });
+    expect(fake.log().find((e) => e.kind === 'start')?.env).toEqual({ SESSION_ENV: 'on' });
+  });
+
   it('一轮：推理与回复按增量到达，执行成功后回合完成', async () => {
     const { session, events, completed } = await start({ turn: { reasoning: 'thinking', reply: 'hello there', end: 'succeeded' } });
     const { turnId } = await session.startTurn({ text: 'hi' }, settings());

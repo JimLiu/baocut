@@ -71,6 +71,7 @@ export interface FakeOpenCodeLogEntry {
   pid: number;
   kind: 'start' | 'exit' | 'request' | 'crash';
   cwd?: string;
+  env?: Record<string, string | undefined>;
   method?: string;
   path?: string;
   location?: string | null;

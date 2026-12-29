@@ -54,7 +54,7 @@ const EXIT_KIND = { session: 'exit', catalog: 'catalog-exit', account: 'account-
 function classify(method: string | undefined): void {
   if (role || !method || method === 'initialize') return;
   role = method === 'account/read' ? 'account' : method === 'model/list' || method === 'thread/list' || method === 'thread/read' ? 'catalog' : 'session';
-  log({ kind: START_KIND[role], t: startedAt, cwd: process.cwd() });
+  log({ kind: START_KIND[role], t: startedAt, cwd: process.cwd(), env: { SESSION_ENV: process.env.SESSION_ENV } });
 }
 
 const send = (message: Message) => process.stdout.write(`${JSON.stringify(message)}\n`);

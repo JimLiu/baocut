@@ -363,7 +363,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(0, '127.0.0.1', () => {
   const { port } = server.address() as { port: number };
-  log({ kind: 'start', cwd: process.cwd() });
+  log({ kind: 'start', cwd: process.cwd(), env: { SESSION_ENV: process.env.SESSION_ENV } });
   process.stdout.write(`server listening on http://127.0.0.1:${port}\n`);
 });
 const heartbeat = setInterval(() => {

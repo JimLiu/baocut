@@ -155,6 +155,7 @@ describe('PiSession（假 pi）', () => {
       {},
       {
         developerInstructions: 'Use bcut.',
+        env: { SESSION_ENV: 'on' },
         mcpServers: {
           baocut: { url: 'http://127.0.0.1:9/mcp', headers: { Authorization: 'Bearer t' } },
           'bad name': { url: 'http://127.0.0.1:9/x', headers: {} },
@@ -164,6 +165,7 @@ describe('PiSession（假 pi）', () => {
     const startEntry = fake.log().find((e) => e.kind === 'start' && e.args?.[0] === '--mode')!;
     expect(startEntry.cwd).toBe(await fs.realpath(cwd));
     expect(startEntry.instructions).toBe('Use bcut.');
+    expect(startEntry.env).toMatchObject({ PI_SKIP_VERSION_CHECK: '1', SESSION_ENV: 'on' });
     expect(startEntry.extension).toContain('registerMcpServer');
     const config = JSON.parse(/const servers = (.*);/.exec(startEntry.extension!)![1]!);
     expect(config).toEqual({

@@ -85,6 +85,7 @@ describe('AcpSession（假 ACP 智能体）', () => {
       {
         mcpServers: { baocut: { url: 'http://127.0.0.1:9/mcp', headers: { Authorization: 'Bearer t' } } },
         developerInstructions: 'Use bcut.',
+        env: { SESSION_ENV: 'on', NO_BROWSER: '0' },
       },
     );
     expect(session.capabilities).toEqual({ steer: false, approvals: true, resume: true, images: true });
@@ -94,7 +95,7 @@ describe('AcpSession（假 ACP 智能体）', () => {
       { type: 'http', name: 'baocut', url: 'http://127.0.0.1:9/mcp', headers: [{ name: 'Authorization', value: 'Bearer t' }] },
     ]);
     const realCwd = await fs.realpath(cwd);
-    expect(fake.log().find((e) => e.kind === 'start' && e.cwd === realCwd)?.env).toEqual({ NO_BROWSER: '1', NO_OPEN_BROWSER: '1' });
+    expect(fake.log().find((e) => e.kind === 'start' && e.cwd === realCwd)?.env).toEqual({ NO_BROWSER: '1', NO_OPEN_BROWSER: '1', SESSION_ENV: 'on' });
 
     const { turnId } = await session.startTurn({ text: 'hi' }, settings());
     const done = await completed(turnId);

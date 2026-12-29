@@ -33,7 +33,7 @@ log({
   kind: 'start',
   cwd: process.cwd(),
   args,
-  env: { PI_SKIP_VERSION_CHECK: process.env.PI_SKIP_VERSION_CHECK, PI_OFFLINE: process.env.PI_OFFLINE },
+  env: { PI_SKIP_VERSION_CHECK: process.env.PI_SKIP_VERSION_CHECK, PI_OFFLINE: process.env.PI_OFFLINE, SESSION_ENV: process.env.SESSION_ENV },
   extension: read(flag('--extension')),
   instructions: read(flag('--append-system-prompt')),
 });

@@ -181,7 +181,7 @@ export class PiSession implements AgentSession {
       }
     }
 
-    this.#proc = new PiRpcProcess({ command: install.command, args, cwd: options.cwd, env: { ...install.env, ...PI_ENV } }, this.#log);
+    this.#proc = new PiRpcProcess({ command: install.command, args, cwd: options.cwd, env: { ...install.env, ...options.env, ...PI_ENV } }, this.#log);
     this.#proc.onMessage((message) => this.#onEvent(message));
     void this.#proc.exited.then((reason) => this.#onExit(reason));
     try {

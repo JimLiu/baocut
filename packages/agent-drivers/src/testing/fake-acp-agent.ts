@@ -36,7 +36,7 @@ log({
   kind: 'start',
   cwd: process.cwd(),
   args,
-  env: { NO_BROWSER: process.env.NO_BROWSER, NO_OPEN_BROWSER: process.env.NO_OPEN_BROWSER },
+  env: { NO_BROWSER: process.env.NO_BROWSER, NO_OPEN_BROWSER: process.env.NO_OPEN_BROWSER, SESSION_ENV: process.env.SESSION_ENV },
   ...(helper ? { helper: helper.pid } : {}),
 });
 

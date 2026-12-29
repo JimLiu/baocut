@@ -247,7 +247,7 @@ export class CodexSession implements AgentSession {
     const exec = codexCommand(install.command, ['app-server']);
     const child = spawn(exec.file, exec.args, {
       cwd: options.cwd,
-      env: install.env,
+      env: options.confinement ? install.env : { ...install.env, ...options.env },
       stdio: ['pipe', 'pipe', 'pipe'],
       ...windowsSpawnOptions(exec),
     });

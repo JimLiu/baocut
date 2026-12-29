@@ -391,6 +391,7 @@ export class AgentManager {
           ...(instructions !== undefined ? { developerInstructions: instructions } : {}),
           ...(grant ? { mcpServers: grant.mcpServers } : {}),
           ...(grant?.disabledPlugins?.length ? { disabledPlugins: grant.disabledPlugins } : {}),
+          ...(grant?.env ? { env: grant.env } : {}),
         });
       } catch (error) {
         grant?.revoke();

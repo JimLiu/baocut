@@ -47,7 +47,9 @@
   - 装了远程类型时，daemon 的工具定义标 `annotations.openWorldHint`，这时 `remoteActions` 里的动作会把数据发出本机，也算高风险；没装时 `remoteActions` 不算数。
   - 定义里没有的动作按编辑处理，daemon 再拒绝不认识的。
 - daemon 报的错误原样成为工具错误（`code`、`message`、`fix`、`next`）。连不上时是 `ARTIFACTS_UNAVAILABLE`。
-- **用户自己装的 Open Artifacts 插件**：用户给 Claude Code、Codex 装了官方插件时，会话里会多出一套同样的工具，连的是共用的作品库：没有预装的播客模板，仍有动画类型，做出来的作品会话里没有卡片、评论也回不来。只写规则挡不住智能体去用它（2026-12-28 用 Codex 实测），所以 BaoCut 的会话里关掉它：工具授权带上插件名（`ToolGrant.disabledPlugins`），Claude Code 经 flag 层设置的 `enabledPlugins`、Codex 经 `thread/start` 的 `config.plugins` 关，只对这个会话生效，不改用户的配置，别的插件照旧。其余 Driver 没有干净的开关，不做：Pi 只能按工具名排除，会连 BaoCut 给的同名工具一起去掉；Gemini 只能反过来列出允许的扩展，会关掉用户别的扩展；OpenCode 与 Copilot 没有按会话关插件的办法。手工配成 MCP 服务的 Open Artifacts 也不在此列。这两种只靠 §6 的规则。
+- **用户自己装的 Open Artifacts 插件**：用户给 Claude Code、Codex 装了官方插件时，会话里会多出一套同样的工具，连的是共用的作品库：没有预装的播客模板，仍有动画类型，做出来的作品会话里没有卡片、评论也回不来。只写规则挡不住智能体去用它（2026-12-28 用 Codex 实测），所以 BaoCut 的会话里关掉它：工具授权带上插件名（`ToolGrant.disabledPlugins`），Claude Code 经 flag 层设置的 `enabledPlugins`、Codex 经 `thread/start` 的 `config.plugins` 关，只对这个会话生效，不改用户的配置，别的插件照旧。
+  - 其余智能体没有按会话关插件的办法，用插件自己认的开关（0.40.4 起）：工具授权再带上环境变量 `OPEN_ARTIFACTS_PLUGIN=off`（`ToolGrant.env`），各 Driver 加进自己起的智能体进程。按 Open Artifacts 的说明，它对 Claude Code、Copilot、Cursor、Grok、Pi、OpenCode 等有效；Antigravity 没有试过；Codex 不把环境变量传给插件，所以按名字关的照旧。它不影响 BaoCut 自己的连接。
+  - 仍然只靠 §6 的规则的：比 0.40.4 旧的插件（不认这个开关，Claude Code 与 Codex 按名字关，不受影响），以及手工配成 MCP 服务的旧版 Open Artifacts。
 
 ## 4. 回执与唤醒
 
