@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, createReadStream, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-// LZMA：App 里以原生二进制为主，比 LZFSE（ULFO）小约三成；读它要 macOS 10.15，低于 App 的最低系统版本。
+// LZMA：App 里以原生二进制为主，比 LZFSE（ULFO）小约两成；读它要 macOS 10.15，低于 App 的最低系统版本。
 const DMG_FORMAT = 'ULMO';
 const STAPLER_RETRY_DELAYS = [2000, 5000, 10000, 20000];
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
