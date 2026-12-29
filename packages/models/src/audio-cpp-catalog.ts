@@ -155,7 +155,18 @@ const CATALOG_PROVENANCE =
   "Sizes and sha256 come from the download source's LFS records at this revision; non-LFS files were downloaded at this revision and hashed (tools/audio-cpp-catalog.ts)";
 const CUSTOM_PROVENANCE = "Size and sha256 come from the download source's LFS record for this file at this revision, read when the model was added";
 
-const families: readonly AudioCppCatalogFamily[] = AUDIO_CPP_CATALOG_DATA.families;
+/**
+ * 引擎支持、BaoCut 不列的合成模型族：添加列表、自己指定的文件与登记都当没有它们（生成的目录数据里照留，重新生成时不用另外处理）。
+ * 只放「暂时用不上」的现有原因都说不准的族；依据是 0.9.10-preview：
+ * - `neutts_mini`（NeuTTS Mini 1）：2026-12-28 在 Apple M4 上实测，质量过不了：中文内置声音念英文 15 句全错，拿中文录音克隆去念英文
+ *   4 次都被引擎拒绝，MP4、4K 这类写法 9 次全错，克隆念长文 3 次都漏句；换 CPU 一样错。
+ * - `voxtream3`：读文字要 eSpeak NG，而引擎对这一族只找系统固定位置的库（`voxtream3/phonemes.cpp` 传的库路径是空的，没有会话选项），
+ *   BaoCut 的 eSpeak NG 组件交不进去。只读过源码，没有运行。
+ * - `mesm_tts`：也要 eSpeak NG，上游没有现成的 GGUF；靠 eSpeak NG 的族不收自己指定的文件，列出来只是个空条目。只读过源码与文档。
+ */
+const UNLISTED_FAMILIES: ReadonlySet<string> = new Set(['mesm_tts', 'neutts_mini', 'voxtream3']);
+
+const families: readonly AudioCppCatalogFamily[] = AUDIO_CPP_CATALOG_DATA.families.filter((f) => !UNLISTED_FAMILIES.has(f.family));
 const byFamily = new Map(families.map((f) => [f.family, f]));
 
 /** 这个平台上 Kokoro 会念的说话人 → 语言，默认的语言排在前面；别的族给 null。 */

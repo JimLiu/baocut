@@ -577,9 +577,9 @@
       "app/subtitle-active.css",
       "app/subtitle-library.css"
     ],
-    "js": "generated/app.js?v=9e98bbdd83c1",
+    "js": "generated/app.js?v=58621c12ced9",
     "css": "generated/app.css?v=0ea9010abe9c",
-    "bytes": 5615445
+    "bytes": 5619304
   },
   "web": {
     "file": "BaoCutWeb.html",

@@ -36,10 +36,19 @@ const HF = (process.env.HF_ENDPOINT ?? 'https://huggingface.co').replace(/\/+$/,
 
 /**
  * 不跟着上游 `main` 前进的仓库（仓库 → 提交）。ACE Music 在 2026-12-17（61ee69f3）重新导出了三个 GGUF：张量的登记与偏移不变，只加长了
- * 内嵌的选项说明，0.9.9 照样读旧文件。换过去会让已经下好的几 GB 模型失效，所以留在内置清单（`repo-manifests.ts`）钉住的提交。
+ * 内嵌的选项说明，0.9.9 与 0.9.10-preview 照样读旧文件。换过去会让已经下好的几 GB 模型失效，所以留在内置清单（`repo-manifests.ts`）钉住的提交。
  */
 const KEPT_REVISIONS: Readonly<Record<string, string>> = {
   'audio-cpp/ACE-Music-V1-Flash-GGUF': '64e7b49ec800af688b0c7d7670d9274eb51fd8ec',
+};
+
+/**
+ * 上游许可表落后于模型发布者的族（族 → 许可）。NeuTTS-2E：表里还是 NeuTTS Open License v1.0（上游 2026-09-21 核对的），发布者 2026-12-22 改成了
+ * Apache 2.0（Hugging Face 模型卡的 `license` 与 https://github.com/neuphonic/neutts README 的「Licence」一节，2026-12-28 核对）。
+ * 上游的表跟上以后删掉这一条。
+ */
+const LICENSE_OVERRIDES: Readonly<Record<string, { name: string; url: string; commercial: string }>> = {
+  neutts: { name: 'Apache-2.0', url: 'https://huggingface.co/neuphonic/neutts-2e', commercial: 'yes' },
 };
 
 const { values: args } = parseArgs({
@@ -273,7 +282,7 @@ async function main(): Promise<void> {
     }
     const voiceValues = request.get('voice_id')?.values?.map(String) ?? spec.ui?.builtin_voices ?? null;
     const speed = request.get('speed');
-    const lic = licenseOf.get(spec.family) ?? null;
+    const lic = LICENSE_OVERRIDES[spec.family] ?? licenseOf.get(spec.family) ?? null;
     families.push({
       family: spec.family,
       name: spec.display_name ?? spec.family,

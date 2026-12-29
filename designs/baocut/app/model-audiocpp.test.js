@@ -25,6 +25,15 @@ test('目录：每一族有分组，能添加的三组都有包，配件不单�
   C.families.forEach((f) => (f.pkgs || []).forEach((p) => assert.equal(A.partsOf(f, p).filter((x) => !x.shared).length, (p.needs || []).length, p.id)));
 });
 
+test('目录跟着引擎 0.9.10-preview：新族在，产品不列的三族不在，NeuTTS-2E 按发布者的新许可', () => {
+  assert.equal(C.engine, '0.9.10-preview');
+  assert.equal(A.groupOf(fam('zonos3_small')), 'tts');
+  assert.equal(A.groupOf(fam('musicgen')), 'idle');
+  assert.equal(A.groupOf(fam('tinyasr')), 'idle');
+  ['mesm_tts', 'neutts_mini', 'voxtream3'].forEach((f) => assert.equal(fam(f), undefined, f));
+  assert.equal(A.licenseOf(fam('neutts')).commercialUse, true);
+});
+
 test('分组与原因：识别、分离、其余任务各有一句', () => {
   assert.equal(A.groupOf(fam('qwen3_tts')), 'tts');
   assert.equal(A.groupOf(fam('yue2')), 'music');

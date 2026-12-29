@@ -14,6 +14,7 @@ import {
   partsOf,
   repoFileBundle,
 } from './audio-cpp-catalog.ts';
+import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
 import { BUNDLES } from './bundle-registry.ts';
 import { ESPEAK_COMPONENT, ESPEAK_NAME, ESPEAK_RELEASE } from './espeak-component.ts';
 import { repoManifestFor } from './repo-manifests.ts';
@@ -61,6 +62,28 @@ describe('audio.cpp 模型目录', () => {
     expect(catalogBundle('chotu_tts_v0_3_f32')).toBeNull();
     expect(families.filter((f) => f.group === 'idle').every((f) => f.packages.length === 0)).toBe(true);
     expect(families.filter((f) => f.group === 'tts').length).toBeGreaterThan(40);
+  });
+
+  it('不列的族：目录数据里有，但列表、自己指定的文件与登记都当没有它们', () => {
+    const file = { path: '/a/v.gguf', size: 9 };
+    for (const name of ['mesm_tts', 'neutts_mini', 'voxtream3']) {
+      const raw = AUDIO_CPP_CATALOG_DATA.families.find((f) => f.family === name)!;
+      expect(raw.group, name).toBe('tts');
+      for (const platformKey of [MAC, OTHER]) {
+        expect(addableFamilies(new Set(), platformKey).map((f) => f.family)).not.toContain(name);
+        expect(customFamilies(platformKey).map((f) => f.family)).not.toContain(name);
+        expect(catalogFamily(name, platformKey)).toBeNull();
+        expect(localFileBundle({ family: name, ...file, label: 'v' }, 'custom-1@audio-cpp', platformKey)).toBeNull();
+        expect(
+          repoFileBundle({ family: name, repo: 'a/b', revision: 'c'.repeat(40), path: 'v.gguf', size: 9, sha256: 'd'.repeat(64), label: 'v' }, 'custom-2@audio-cpp', platformKey),
+        ).toBeNull();
+        for (const pkg of raw.packages) expect(catalogBundle(pkg.id, platformKey), pkg.id).toBeNull();
+      }
+      for (const pkg of raw.packages) expect(packageFamily(pkg.id), pkg.id).toBeNull();
+    }
+    // 同一个发布者的 NeuTTS-2E 照旧能加；它的许可以发布者现在写的为准，不是上游那张表里的旧许可。
+    expect(idleReason(catalogFamily('neutts')!)).toBeNull();
+    expect(catalogFamily('neutts')!.license).toMatchObject({ name: 'Apache-2.0', commercial: 'yes' });
   });
 
   it('内置的包指向登记的模型包，不能再加', () => {
