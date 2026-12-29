@@ -81,7 +81,7 @@ const schemas = {
       .max(200)
       .optional()
       .describe(
-        '可选。音色 ID，或 library:<用户库的音色 ID>（只限会话里的智能体，要已在这个 Provider 上克隆，或填了它在那边的音色 ID）；不给时用模型的 defaultVoice（为 null 的模型必须给）',
+        '可选。音色 ID，或 library:<用户库的音色 ID>（会话里的智能体与命令行能用，MCP 客户端不能；在线 Provider 要已在那边克隆，或填了它在那边的音色 ID）；不给时用模型的 defaultVoice（为 null 的模型必须给）',
       ),
     voiceDescription: z
       .string()
