@@ -42,12 +42,20 @@ export interface ArtifactOpenResult {
   /** 视图票据：`artifacts.shellCommand` 与 `artifacts.shell` 事件按它对应到这一个视图。 */
   view: string;
   /**
-   * 视图所在的那一次连接（`ArtifactsSnapshot.connections` 里的一个）。Open Artifacts 的视图跟着 Runtime 到 daemon 的连接走：
-   * 连接断了视图就没了，重新连上也不会回来，要再开一个。
+   * 视图所在的那条连接（`ArtifactsSnapshot.connections` 里一条的 `id`）。连接断了又连上时视图多半由 harness-kit 接回来，接不回来的
+   * 它发一条 `view_ended`（`artifacts.shell`）；那条连接整个不在了（Runtime 重启过）时没有谁来说。这两种都要再开一个。
    */
   connection: string;
   /** 页面上发给智能体的评论回到哪条会话（做它的那条）；没有会话认领它、那条会话已经删了时为 null。 */
   owner: Id | null;
+}
+
+/** Runtime 到一个 Open Artifacts daemon 的连接。 */
+export interface ArtifactConnection {
+  /** 断开又连上时不变；Runtime 重启后是新的，不会和以前的重复。 */
+  id: string;
+  /** 此刻连着没有。没连着时 Runtime 自己在重连。 */
+  connected: boolean;
 }
 
 /** `artifacts` 主题的快照：daemon 连上没有，没连上时为什么。 */
@@ -56,11 +64,8 @@ export interface ArtifactsSnapshot {
   available: boolean;
   /** 连不上的原因（给人看的英文短句，来自 Open Artifacts）；连上了或还在连时为 null。 */
   error: string | null;
-  /**
-   * 此刻连着的那几次连接（自己的 home 与共用 home 各至多一个），断开时去掉，重新连上时换一个新的 id；Runtime 重启后也不会重复。
-   * 开着的视图的 `connection` 不在里面，就是断了：界面据此重新打开。
-   */
-  connections: string[];
+  /** 连上过的连接，自己的 home 与共用 home 各至多一条。开着的视图的 `connection` 不在里面，就是 Runtime 重启过：界面据此重新打开。 */
+  connections: ArtifactConnection[];
 }
 
 /** 作品页面为什么把一件事交给会话：有人评论、有人按了页面上的请求、后台动作（导出、生成……）结束了。 */

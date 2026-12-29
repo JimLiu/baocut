@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Harness as OaHarness } from '@openartifactsai/harness-kit';
-import type { Id } from '@baocut/protocol';
+import type { ArtifactConnection, Id } from '@baocut/protocol';
 
 /** 接到 daemon 上的会话。 */
 export interface ArtifactCaller {
@@ -15,7 +15,7 @@ export interface ArtifactLinkOptions {
   failed: (error: unknown) => void;
   /** 建好之后要听的事件，返回各自的取消；这条连接关掉或没连上时由它取消。 */
   listen?: (oa: OaHarness) => (() => void)[];
-  /** 连上、断开或换了一次连接（`connection` 变了）。 */
+  /** 连上或断开了（`connection` 变了）。 */
   changed?: (oa: OaHarness, connected: boolean) => void;
 }
 
@@ -23,23 +23,23 @@ export interface ArtifactLinkOptions {
  * 到一个 Open Artifacts daemon 的连接（docs/design/artifacts §2）：第一次用到时才连，连不上时下一次再试；记着哪些会话接上了。
  * `ArtifactsService` 有两条：BaoCut 自己的 home 一条，打开旧作品时才连的共用 home 一条。
  *
- * 断了之后由 kit 自己重连，但 daemon 那边的视图跟着旧连接没了：每连上一次换一个 `connection`，界面按它认出断了的视图。
+ * 断了之后由 kit 自己重连，并把开着的视图接回来；接不回来的它说一声 `view_ended`。所以重连不换 `connection` 的 id，也不忘掉视图。
  */
 export class ArtifactLink {
   readonly #options: ArtifactLinkOptions;
   readonly #attached = new Map<Id, Promise<void>>();
-  /** 这次连接里开的视图；断开就清空。 */
+  /** 从这条连接开的、还没断的视图。 */
   readonly #views = new Set<string>();
   #oa: Promise<OaHarness> | null = null;
-  #connection: string | null = null;
+  #connection: ArtifactConnection | null = null;
   #stops: (() => void)[] = [];
 
   constructor(options: ArtifactLinkOptions) {
     this.#options = options;
   }
 
-  /** 此刻这次连接的 id；没连着时 null。随机生成，Runtime 重启后也不会和以前的重复。 */
-  get connection(): string | null {
+  /** 这条连接；还没连上过时 null。 */
+  get connection(): ArtifactConnection | null {
     return this.#connection;
   }
 
@@ -61,7 +61,11 @@ export class ArtifactLink {
 
   async #connect(): Promise<OaHarness> {
     const oa = await this.#options.create();
-    const stops = [oa.on('state', (state) => this.#state(oa, state === 'connected')), ...(this.#options.listen?.(oa) ?? [])];
+    const stops = [
+      oa.on('state', (state) => this.#state(oa, state === 'connected')),
+      oa.on('shell', ({ view, event }) => void (event.openArtifacts === 'view_ended' && this.#views.delete(view))),
+      ...(this.#options.listen?.(oa) ?? []),
+    ];
     this.#stops = stops;
     if (oa.connected && !this.#connection) this.#state(oa, true);
     // createHarness 第一次连失败时照样返回，在后台重连：这里要的是真连上。
@@ -76,9 +80,9 @@ export class ArtifactLink {
   }
 
   #state(oa: OaHarness, connected: boolean): void {
-    this.#connection = connected ? randomUUID() : null;
-    this.#views.clear();
-    // kit 接着在同一拍里说哪些视图断了（`view_ended`）：让它先到，界面换页面时已经知道页面上有没有没存的。
+    if (connected) this.#connection = { id: this.#connection?.id ?? randomUUID(), connected };
+    else if (this.#connection) this.#connection = { ...this.#connection, connected };
+    // 连上时 kit 当场说出不能接的视图（`view_ended`），排在这次变化前面；去接了没接成的要等 daemon 答复，在后面到。
     queueMicrotask(() => this.#options.changed?.(oa, connected));
   }
 
@@ -93,7 +97,7 @@ export class ArtifactLink {
     return this.#oa ? this.#oa.catch(() => null) : null;
   }
 
-  /** 记下在这次连接里开的视图：发给它的消息要走这条。 */
+  /** 记下从这条连接开的视图：发给它的消息要走这条。 */
   opened(view: string): void {
     this.#views.add(view);
   }

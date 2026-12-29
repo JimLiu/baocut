@@ -4,7 +4,7 @@ import { embedArtifact, withLanguage, type EmbeddedArtifact, type EmbedViewEnded
 import { ActionButton, Button, ProgressCircle, ToastQueue } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { untitled } from '../../copy.ts';
-import { canSwap, isStale, placeResumer, sameOrigin } from '../../model/artifact-view.ts';
+import { canSwap, connectedKey, placeResumer, sameOrigin, viewLink } from '../../model/artifact-view.ts';
 import { ARTIFACTS } from '../../model/artifacts-copy.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { onShellMessage, takePreopened, useArtifacts } from '../../state/artifacts-store.ts';
@@ -48,7 +48,7 @@ const bar = style({
 });
 const barText = style({ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' });
 
-/** 断开后先等自己接上，过了这么久还没接上才说（daemon 自己重启通常两秒）。 */
+/** 断开后先等自己接上，过了这么久还没接上才说（daemon 重启通常两秒）。 */
 const STALE_NOTICE_MS = 4000;
 /** 网页端：页面过了这么久还没打招呼，多半是在别的电脑上看。 */
 const REMOTE_NOTICE_MS = 8000;
@@ -83,8 +83,8 @@ function useScheme(): 'light' | 'dark' {
  * 主题的 `artifacts.shell` 事件回来；握手、主题、语言与「新会话」「打开会话」交给 `@openartifactsai/harness-kit/embed`。
  * 智能体刚打开的作品（`artifacts.show`）已经带着票据，先用那一份。
  *
- * daemon 或 Runtime 重启过，这个视图就断了：看得出没有东西可丢时换一份新的、回到原来的位置（`canSwap`）；否则留着旧页面，上方说一声，
- * 由用户点「重新载入」。没在显示的标签等到切过来再换。
+ * daemon 重启后 harness-kit 把视图接回来，页面原样留着。没接回来或 Runtime 重启过，这个视图就没了：看得出没有东西可丢时换一份新的、
+ * 回到原来的位置（`canSwap`）；否则留着旧页面，上方说一声，由用户点「重新载入」。没在显示的标签等到切过来再换。
  */
 export function ArtifactPane({ url, conversationId, active }: { url: string; conversationId: Id | null; active: boolean }) {
   const runtime = useRuntime();
@@ -100,8 +100,8 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
   schemeRef.current = scheme;
   const localeRef = useRef(locale);
   localeRef.current = locale;
-  /** kit 说这个视图断了（daemon 重启过，已经又连上），与那时有没有没存的。 */
-  const endedRef = useRef<EmbedViewEnded | null>(null);
+  /** kit 说哪个视图没接回来（daemon 重启过，已经又连上），与那时有没有没存的。可能在说又连上了之后才到。 */
+  const [viewEnded, setViewEnded] = useState<{ view: string; ended: EmbedViewEnded } | null>(null);
   /** 换过来的新页面要回到的位置。 */
   const resumeRef = useRef('');
   const [ready, setReady] = useState(false);
@@ -134,43 +134,51 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
   }, [runtime, url, conversationId, attempt]);
 
   // 又连上了（自己的 home 或共用的那条）而这个标签打开失败过：自动再试一次。
-  const connected = connections.join();
+  const connected = connectedKey(connections);
   useEffect(() => {
     if (connected && state.status === 'failed') setAttempt((n) => n + 1);
     // 只在连上的那一刻。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected]);
 
-  const stale = state.status === 'open' && isStale(state.open, artifacts);
+  const link = state.status === 'open' ? viewLink(state.open, artifacts) : 'live';
+  const ended = state.status === 'open' && viewEnded?.view === state.open.view ? viewEnded.ended : null;
+  /** 这个视图回不来了，要换一份新的页面。 */
+  const lost = link === 'gone' || ended !== null;
+  /** 页面和 BaoCut 之间此刻不通。 */
+  const broken = lost || link === 'down';
   // 断开之后用户碰过页面没有：焦点进了 iframe，外面的窗口会失焦。
   const touchedRef = useRef(false);
   useEffect(() => {
-    if (!stale) return;
+    if (!broken) return;
     const look = () => {
       if (iframeRef.current && document.activeElement === iframeRef.current) touchedRef.current = true;
     };
-    touchedRef.current = false;
+    // 从断开那一刻记起。又连上了才说没接回来的（`link` 是 `live`），断着的时候碰过的仍算。
+    if (link !== 'live') touchedRef.current = false;
     look();
     window.addEventListener('blur', look);
     return () => window.removeEventListener('blur', look);
-  }, [stale]);
+    // 只在断开和接上的那一刻。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [broken]);
   // 没在显示的标签不提前挂说明：切过来多半马上就换好了，不让它闪一下。
   useEffect(() => {
-    if (!stale || !active) return;
+    if (!broken || !active) return;
     const timer = setTimeout(() => setNotice('stale'), STALE_NOTICE_MS);
     return () => {
       clearTimeout(timer);
       setNotice(null);
     };
-  }, [stale, active]);
+  }, [broken, active]);
 
-  const swappable = () => canSwap(embedRef.current?.saved ?? null, touchedRef.current, endedRef.current);
+  const swappable = () => canSwap(embedRef.current?.saved ?? null, touchedRef.current, ended);
   /** 换一份新页面。`asked`：用户点的「重新载入」，否则换之前再看一眼有没有东西会丢。 */
   const reload = async (asked: boolean) => {
     const old = state.status === 'open' ? state.open : null;
     if (!old) return;
     const open = await runtime.client.request('artifacts.open', { url, ...(conversationId ? { conversationId } : {}) });
-    if (!asked && (!swappable() || !(endedRef.current || sameOrigin(old.embedUrl, open.embedUrl)))) {
+    if (!asked && (!swappable() || !(ended || sameOrigin(old.embedUrl, open.embedUrl)))) {
       setNotice('stale');
       return;
     }
@@ -179,23 +187,23 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
     setState((now) => (now.status === 'open' && now.open === old ? opened(open, localeRef.current) : now));
   };
   useEffect(() => {
-    if (!stale || !active || !connected) return;
+    if (!lost || !active || !connected) return;
     if (!swappable()) {
       setNotice('stale');
       return;
     }
     // 这一次没换成就等下一次连上；这期间上方的说明会出来。
     void reload(false).catch((error: unknown) => console.warn('Could not reopen an artifact page', error));
-    // 只在断开、切过来或又连上的那一刻。
+    // 只在回不来、切过来或又连上的那一刻。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stale, active, connected]);
+  }, [lost, active, connected]);
 
   // 和页面握手：view 模式，消息经 Runtime 往来。
   const view = state.status === 'open' ? state.open.view : null;
   const embedUrl = state.status === 'open' ? state.open.embedUrl : null;
   useEffect(() => {
     if (!view || !embedUrl) return;
-    endedRef.current = null;
+    touchedRef.current = false;
     setReady(false);
     // 每份页面只管一次；之后页面自己重新载入（换了语言）时位置由它自己管。
     const resumer = placeResumer(resumeRef.current, (place) => embedRef.current?.goto(place));
@@ -217,8 +225,7 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
         },
         onPlace: ({ hash }) => resumer.onPlace(hash),
         onSaved: ({ state }) => resumer.onSaved(state),
-        // Runtime 先转来这一条，再说又连上了：下面换页面时已经知道有没有没存的。
-        onViewEnded: (ended) => void (endedRef.current = ended),
+        onViewEnded: (ended) => setViewEnded({ view, ended }),
         onOpenSession: ({ session }) => {
           if (session) useShell.getState().go({ tab: 'home', conversationId: session, projectId: null });
         },
@@ -249,13 +256,13 @@ export function ArtifactPane({ url, conversationId, active }: { url: string; con
 
   const web = runtime.host.platform === 'web';
   useEffect(() => {
-    if (!web || !view || ready || stale) return;
+    if (!web || !view || ready || broken) return;
     const timer = setTimeout(() => setNotice('remote'), REMOTE_NOTICE_MS);
     return () => {
       clearTimeout(timer);
       setNotice(null);
     };
-  }, [web, view, ready, stale]);
+  }, [web, view, ready, broken]);
 
   if (state.status === 'opening')
     return (

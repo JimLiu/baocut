@@ -899,7 +899,7 @@ interface ErrorBody {
 | `JOB_NOT_RETRYABLE` | `pipelines.retry` 的流程不是失败、取消或中断的状态（`details.state`）。放在 `RpcError.details.code`，`RpcError.code` 为 `conflict` | 不重试；流程还在跑或已经完成 |
 | `ARTIFACT_NOT_FOUND` | 要用的产物不存在或不可见（`artifacts.open` 时是那份 Open Artifacts 作品不存在）：智能体的工具引用了别的会话的产物；从链接导入下载的文件已经挪走、删掉或改过；固定流程的一步要读的前一步产物已经不在 | 重新生成产物或重新下载；固定流程用 `pipelines.retry`，产物不在的步骤会重做 |
 | `ARTIFACTS_UNAVAILABLE` | 连不上 Open Artifacts 的 daemon（没装、起不来或 BaoCut 正在退出）：`artifacts.open` 的 `RpcError.code` 为 `unsupported`；智能体的 `Artifact`、`ArtifactData`、`ArtifactComments` 以同名的工具错误码返回 | 按消息里写的原因处理（没有随应用带的运行时、起不来、版本不对、连接断了、共用的作品库连不上）；稍后重试，还不行看 `artifacts` 主题快照里的 `error` |
-| `ARTIFACT_VIEW_GONE` | `artifacts.shellCommand` 的视图已经不在（daemon 或 Runtime 重启过、视图过期）。`RpcError.code` 为 `not-found` | 重新 `artifacts.open`；界面看 `connection` 还在不在就能提前知道 |
+| `ARTIFACT_VIEW_GONE` | `artifacts.shellCommand` 的视图已经不在（Runtime 重启过、daemon 重启后没能接回、视图过期）。`RpcError.code` 为 `not-found` | 重新 `artifacts.open`；`artifacts` 主题的 `connections` 里没有打开时的 `connection`，或收到这个视图的 `view_ended`，就能提前知道 |
 | `BROWSER_NO_HOST` | 没有桌面应用连着当浏览器宿主，或托管这个标签的宿主断开了；宿主中途断开时没回答的调用同样（`retryable: true`）。给地址的 `browser_read` 没有桌面宿主时由无窗口宿主读，只在它也起不来（没有 Electron、启动失败或在失败后的退避里）时回它；终端与 MCP 服务上 `next` 是打开或安装 BaoCut 桌面应用再试，公开网页也可以用调用方自己的网页工具。总开关关着时回 `BROWSER_DISABLED`，不拉起无窗口宿主。`browser.*` 方法在没有浏览器服务的 Runtime 里回 `unsupported`，`details.code` 为它 | 等桌面应用连上后重试；一直不行告诉用户 |
 | `BROWSER_DISABLED` | 设置 `browser.agentAccess` 关着，`browser_*` 一律不做、不问宿主 | 不重试；告诉用户 |
 | `BROWSER_TAB_NOT_FOUND` | 标签不存在，或不在这条会话能用的范围里（别的会话开的、没交给这条会话或已收回的用户标签），两者不区分 | `browser_tabs` 看能用的；要用户的标签请用户交给会话 |

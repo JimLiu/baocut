@@ -1,17 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { canSwap, isStale, placeResumer, sameOrigin } from './artifact-view.ts';
+import { canSwap, connectedKey, placeResumer, sameOrigin, viewLink } from './artifact-view.ts';
 
 describe('作品标签跟着连接走', () => {
-  const live = { known: true, connections: ['c1', 'c2'] };
+  const connections = [
+    { id: 'c1', connected: true },
+    { id: 'c2', connected: false },
+  ];
+  const now = { known: true, connections };
 
-  it('开它的那次连接不在了就是断了；没拿到快照、没有视图的页面不算', () => {
-    expect(isStale({ view: 'v', connection: 'c1' }, live)).toBe(false);
-    expect(isStale({ view: 'v', connection: 'c2' }, live)).toBe(false);
-    expect(isStale({ view: 'v', connection: 'c0' }, live)).toBe(true);
-    expect(isStale({ view: 'v', connection: 'c1' }, { known: true, connections: [] })).toBe(true);
-    expect(isStale({ view: 'v', connection: 'c1' }, { known: false, connections: [] })).toBe(false);
-    expect(isStale({ view: '', connection: 'c0' }, live)).toBe(false);
-    expect(isStale({ view: 'v', connection: '' }, live)).toBe(false);
+  it('开它的那条连接断着时等它接回来，不在了才是回不来；没拿到快照、没有视图的页面不算', () => {
+    expect(viewLink({ view: 'v', connection: 'c1' }, now)).toBe('live');
+    expect(viewLink({ view: 'v', connection: 'c2' }, now)).toBe('down');
+    expect(viewLink({ view: 'v', connection: 'c0' }, now)).toBe('gone');
+    expect(viewLink({ view: 'v', connection: 'c1' }, { known: true, connections: [] })).toBe('gone');
+    expect(viewLink({ view: 'v', connection: 'c1' }, { known: false, connections: [] })).toBe('live');
+    expect(viewLink({ view: '', connection: 'c0' }, now)).toBe('live');
+    expect(viewLink({ view: 'v', connection: '' }, now)).toBe('live');
+  });
+
+  it('又连上一条时看得出来：只算连着的', () => {
+    expect(connectedKey([])).toBe('');
+    expect(connectedKey([{ id: 'c1', connected: false }])).toBe('');
+    expect(connectedKey(connections)).toBe('c1');
+    expect(connectedKey(connections.map((link) => ({ ...link, connected: true })))).toBe('c1,c2');
   });
 
   it('Runtime 重启过：只有存好了、断开后没碰过的页面才自己换', () => {
@@ -24,7 +35,7 @@ describe('作品标签跟着连接走', () => {
     expect(canSwap(null, false, null)).toBe(false);
   });
 
-  it('daemon 重启过（onViewEnded）：没有没存的就换，没报过保存状态的也换；断开后碰过的不换', () => {
+  it('daemon 重启过、没接回来（onViewEnded）：没有没存的就换，没报过保存状态的也换；断开后碰过的不换', () => {
     const ended = { artifact: 'open-artifacts://artifact/a1', place: null, unsaved: false };
     expect(canSwap(null, false, ended)).toBe(true);
     expect(canSwap(null, true, ended)).toBe(false);

@@ -213,7 +213,7 @@ export class ArtifactsService implements ArtifactsBackend {
       if (!viewUrl && !oa.connected) throw this.#unavailable(link, error);
       if (!viewUrl) throw new RpcError('not-found', RcArtifacts.notFound(), { code: 'ARTIFACT_NOT_FOUND', url });
       this.#log.warn('Open Artifacts gave no view of an artifact', { url, error: errorText(error) });
-      return { url, title: '', type: this.#record(link, url).type, viewUrl, embedUrl: viewUrl, view: '', connection: link.connection ?? '', owner: this.#ownerOf(link, url) };
+      return { url, title: '', type: this.#record(link, url).type, viewUrl, embedUrl: viewUrl, view: '', connection: link.connection?.id ?? '', owner: this.#ownerOf(link, url) };
     }
   }
 
@@ -327,7 +327,7 @@ export class ArtifactsService implements ArtifactsBackend {
     return (this.#options.create ?? createHarness)(options);
   }
 
-  /** 一条连接上要听的：页面说的话（断开过的视图，kit 接回来后也从这里说 `view_ended`）与作品的改动。 */
+  /** 一条连接上要听的：页面说的话（断开后没接回来的视图，kit 也从这里说 `view_ended`）与作品的改动。 */
   #listen(oa: OaHarness): (() => void)[] {
     return [
       oa.on('shell', (event: ShellEventParams) => this.topic.publish({ type: 'artifacts.shell', view: event.view, message: event.event })),
@@ -461,7 +461,7 @@ export class ArtifactsService implements ArtifactsBackend {
       viewUrl: request.viewUrl,
       embedUrl: request.embedUrl,
       view: request.view ?? '',
-      connection: link?.connection ?? '',
+      connection: link?.connection?.id ?? '',
       owner: this.#ownerOf(link, url),
     };
   }
@@ -477,7 +477,7 @@ export class ArtifactsService implements ArtifactsBackend {
   }
 
   #snapshot(): ArtifactsSnapshot {
-    const connections = [this.#own.connection, this.#shared?.connection].filter((id): id is string => typeof id === 'string');
+    const connections = [this.#own.connection, this.#shared?.connection].filter((link) => !!link);
     return { available: this.#available, error: this.#error, connections };
   }
 
