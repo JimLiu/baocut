@@ -11,6 +11,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { countSentences } from '@baocut/caption-cues';
 import type { AssetRecord, CaptionItem, DocumentRecord, Id, Localized, Sequence } from '@baocut/protocol';
 import { EditLabel } from '@baocut/protocol/messages/ui';
 import { ActionButton, Button, TextField, ToastQueue, ToggleButton, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
@@ -35,7 +36,6 @@ import {
   type ListCue,
 } from '../../model/cue-edit.ts';
 import { formatClock } from '../../model/format.ts';
-import { countSentences } from '../../model/speech-cues.ts';
 import { decodeSubtitleText, parseSubtitles, subtitleFormatOf } from '../../model/subtitles.ts';
 import { compileFind, findRanges, replaceRanges, stepIndex, type FindOptions, type TextRange } from '../../model/text-find.ts';
 import { compareOptions, followCompare, pairedOriginal, speechOf } from '../../model/translation-cues.ts';

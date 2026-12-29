@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
+import { readSpeechWords } from '@baocut/caption-cues';
 import type { AssetRecord, DocumentRecord, Id, Sequence } from '@baocut/protocol';
 import { chapterIds, chapterScripts, chapterSheetRecord } from '../../model/chapter-sheet.ts';
 import { speechLineGroups, type LiteLine } from '../../model/lite-segments.ts';
-import { readSpeechWords } from '../../model/speech-cues.ts';
 import { transcriptWords } from '../../model/transcript-cut.ts';
 import { paragraphTranslations } from '../../model/transcript-text.ts';
 import { existingTranslations } from '../../model/translate-setup.ts';

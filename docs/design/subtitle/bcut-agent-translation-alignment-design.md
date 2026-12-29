@@ -26,7 +26,7 @@
 | 整体通读 | 译向简报（[`engines/brief.rs`](../../../crates/speech-doc/src/engines/brief.rs)）：概要、术语、专名，存进检查点，续跑沿用；简报里的双语术语还会成为对齐的硬锚点（`bilingual_anchors`） | skill 要求先通读全文、定下概要与术语（[translate-subtitles §2](../../../skills/baocut/built-in-skills/translate-subtitles/SKILL.md)），但结果只留在智能体的上下文里，没有落盘；上下文被压缩或换回合之后就没了 |
 | 翻译 | 分页整句翻译，`lines/1` 载体（[精简载体设计 §3](bcut-lean-llm-carrier-design.md#3-行文本载体-lines1)） | 逐句整句翻译，每 50–100 句一批，用 `documents_put` / `patchDocument` 写进视频 |
 | 分段对齐 | 翻译时同时标首尾锚词块（`lines/1` 融合），落成 `llm-lines+anchor/1` 块对齐；没标好的句子再走一轮 `align-edges/1` | **没有**。Runtime 把每句补成句级对齐 `{correspondence: 'sentence', blocks: []}`（[`translation-alignment.ts`](../../../packages/runtime-core/src/agent-tools/translation-alignment.ts)） |
-| 字幕切条 | 按块切分，由 Speech Worker 在 `speech-doc` 里派生，每片取它对应那段源词的时间 | `translationCues`（[`caption-cues.ts`](../../../packages/jobs/src/pipelines/caption-cues.ts)，编辑器里是 [`translation-cues.ts`](../../../packages/ui/src/model/translation-cues.ts) 的一份拷贝）按标点与显示宽度切开整句译文，**句内时间按显示宽度线性插值** |
+| 字幕切条 | 按块切分，由 Speech Worker 在 `speech-doc` 里派生，每片取它对应那段源词的时间 | `translationCues`（[`packages/caption-cues`](../../../packages/caption-cues/src/translation-cues.ts)，jobs 与编辑器共用）按标点与显示宽度切开整句译文，**句内时间按显示宽度线性插值** |
 
 [精简载体设计 §8.16](bcut-lean-llm-carrier-design.md#816-2026-10-14-v3-runtime-接入与默认载体) 已经把「Agent 路径」列为没接上的部分；skill 把智能体自译定为默认（[SKILL.md](../../../skills/baocut/SKILL.md)「文字工作自己做」），于是大多数视频的翻译走的是没有对齐的那条路。
 
@@ -158,7 +158,7 @@ alignment?: {
 - `captions_create` 与编辑器的「放到画面上」遇到有 `split` 且 `wordAnchored` 的单元时，时间交给 `speech-doc`（经 `editor-wasm`）：块把译文的每个字映射到它 `from..to` 那段源词的时间。
 - 在哪里断行仍按现在的标点与显示宽度切，只把每条的起止换成块映射出的时间。§6.1 的抽查里，直接在块缝上断行（Speech Worker 给翻译流程切条的做法）会切出半截短语；翻译流程要不要也改成这样，见 §8。
 - 只有句级对齐的单元仍走现在的 `translationCues`。
-- 这样 jobs 与 UI 里那两份 TypeScript 拷贝（[`caption-cues.ts`](../../../packages/jobs/src/pipelines/caption-cues.ts) 文件头写明的架构偏差）不再增加新规则；以后把句级切条也挪进 `speech-doc` 时，这两份可以一起删掉。
+- 这样 TypeScript 里的那份切条（[`packages/caption-cues`](../../../packages/caption-cues/src/index.ts) 文件头写明的架构偏差）不再增加新规则；以后把句级切条也挪进 `speech-doc` 时，可以把它删掉。
 - 字幕文件导出（[`text-export.ts`](../../../packages/runtime-core/src/exports/text-export.ts)）不用改：只要译文的导出读的是画面上的字幕层，跟着上一条变；双语导出是每句一条，不切片。
 
 实施（第 2 步）：判有效与取片时间是 `speech-doc` 的 [`split::block_piece_timings`](../../../crates/speech-doc/src/split.rs)（多对一、不是句级对应、至少两片、对齐对这门语言有效，每片取首个源词的起点与末个源词的终点）；`editor-wasm` 的入口是 `bc_translation_timing`（TypeScript 的 `translationTiming`），输入转写正文与译文正文，只给出有块时间的单元。按块取时间是同一个包里的纯函数 `blockTimedChunks`：断行照旧由 `splitUntimed` 按标点与宽度切出，按去掉空白后的字数把每条首字映射到所在片的时间（片内线性），末字同理；字数对不上时整句退回线性时间。jobs 与 UI 两份 `translationCues` 多收一个可选的片时间表，调用方（`captions_create`、`documents_put` 跟着换字幕条、固定流程的字幕层、换转写时带过去的译文、编辑器的「放到画面上」）从 `editor-wasm` 取；WASM 不可用时按句级切。编辑器里就地改一句译文（retext）不按块：改过的译文使块对齐失效。

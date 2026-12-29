@@ -1,6 +1,6 @@
+import { joinWords } from '@baocut/caption-cues';
 import { EditorWasmError, EditorWasmUnavailable, speechSentences as deriveSentences } from '@baocut/editor-wasm';
 import type { Id } from '@baocut/protocol';
-import { joinWords } from './speech-cues.ts';
 
 /**
  * 译文文档（视频格式规范 §5.3，`baocut.translation/2`）在界面这边的读与改：原文的句子、句子的内容指纹、

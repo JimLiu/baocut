@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { SpeechWord } from '@baocut/caption-cues';
 import type { AssetRecord, AudioItem, MediaTime, VideoItem } from '@baocut/protocol';
 import { audioItem, captionItem, sequence, track, videoItem } from '../testing/sequence-records.ts';
 import { bandRestore, bandWordMarks, cutBands, cutText, dragBandEdge, retimeOperations, type CutBand } from './cut-bands.ts';
-import type { SpeechWord } from './speech-cues.ts';
 
 const fps = { num: 30, den: 1 };
 const TRACKS = [track('v1', 'visual', 0), track('a1', 'audio', 1), track('s1', 'subtitle', 2), track('v2', 'visual', 3), track('a2', 'audio', 4)];

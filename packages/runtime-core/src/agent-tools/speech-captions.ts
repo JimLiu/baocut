@@ -1,5 +1,5 @@
 import type { DocumentRecord, Id } from '@baocut/protocol';
-import { SPEECH_CAPTION_EXTENSION, rewordSpeechCaption } from '@baocut/jobs';
+import { CAPTION_SCHEMA, SPEECH_CAPTION_EXTENSION, rewordSpeechCaption } from '@baocut/caption-cues';
 import type { DocumentBodyReader } from './translation-captions.ts';
 
 /**
@@ -35,7 +35,6 @@ export interface SpeechCaptionSync {
 }
 
 const KEPT_CUE_LIMIT = 20;
-const CAPTION_SCHEMA = 'baocut.caption/1';
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 

@@ -283,8 +283,6 @@ export {
   CAPTION_DOCUMENT_REF,
   DEFAULT_CAPTION_STYLE_BODY,
   ORIGINAL_CAPTION_DOCUMENT_REF,
-  SPEECH_CAPTION_EXTENSION,
-  TRANSLATION_CAPTION_EXTENSION,
   captionPlacement,
   captionsStep,
   derivedFrom,
@@ -296,17 +294,6 @@ export {
   type CaptionSource,
   type CaptionVideos,
 } from './pipelines/caption-layer.ts';
-export {
-  CUE_PARAMS,
-  blockTiming,
-  hanInteriorGaps,
-  readSpeechWords,
-  retextCaption,
-  rewordSpeechCaption,
-  translationCues,
-  type CueTranslationUnit,
-  type RewordedCaption,
-} from './pipelines/caption-cues.ts';
 export {
   TARGET_STEP,
   createScopeOf,

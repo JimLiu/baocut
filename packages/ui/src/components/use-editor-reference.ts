@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { readSpeechWords } from '@baocut/caption-cues';
 import type { EditorContext, Id } from '@baocut/protocol';
 import { sequenceChapters, visibleChapters } from '../model/chapters.ts';
 import type { VideoMentions } from '../model/composer-completions.ts';
-import { readSpeechWords } from '../model/speech-cues.ts';
 import { useRuntime } from '../runtime/context.tsx';
 import { captureEditorContext, useContextTag, type ContextScope } from '../state/agent-context.ts';
 import { useVideo } from '../state/video-store.ts';

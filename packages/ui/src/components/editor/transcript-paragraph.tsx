@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { displayWidth } from '@baocut/caption-cues';
 import type { Id } from '@baocut/protocol';
 import { ActionButton, Header, Heading, Menu, MenuItem, MenuSection, MenuTrigger, Text, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
 import ChevronDown from '@react-spectrum/s2/icons/ChevronDown';
@@ -9,7 +10,6 @@ import Play from '@react-spectrum/s2/icons/Play';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import type { ParagraphMove } from '../../model/chapters.ts';
 import { formatClock } from '../../model/format.ts';
-import { displayWidth } from '../../model/speech-cues.ts';
 import type { TextRange } from '../../model/text-find.ts';
 import { playedEnd, type TranscriptParagraph, type TranscriptWord } from '../../model/transcript-cut.ts';
 import { wordHighlights, type ParagraphText, type TranscriptView, type WordHighlight } from '../../model/transcript-text.ts';

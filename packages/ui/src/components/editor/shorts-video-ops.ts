@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { readSpeechWords } from '@baocut/caption-cues';
 import { newId, type FileTarget, type Id, type SpaceEntry, type VideoSnapshot } from '@baocut/protocol';
 import { durationSeconds, rootSequence } from '../../model/editor.ts';
 import { pickExportDestination } from '../../model/export-destination.ts';
@@ -7,7 +8,6 @@ import { DEFAULT_LOUDNESS_FORM, DEFAULT_VIDEO_FORM, safeFileStem, videoSettings 
 import { openingSentence } from '../../model/shorts-fold.ts';
 import { entryVideoId, readDerivation, shortFactsKey, type ShortsDerivation } from '../../model/shorts-result.ts';
 import { videoTargetOf } from '../../model/space.ts';
-import { readSpeechWords } from '../../model/speech-cues.ts';
 import { transcriptParagraphs, transcriptWords } from '../../model/transcript-cut.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import type { RuntimeSession } from '../../runtime/session.ts';

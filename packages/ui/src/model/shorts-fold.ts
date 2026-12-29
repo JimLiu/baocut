@@ -1,5 +1,5 @@
+import { sentenceEnd } from '@baocut/caption-cues';
 import type { EditOperation, Id, Sequence } from '@baocut/protocol';
-import { sentenceEnd } from './speech-cues.ts';
 import { itemFrames } from './editor.ts';
 import { paragraphText } from './transcript-text.ts';
 import {

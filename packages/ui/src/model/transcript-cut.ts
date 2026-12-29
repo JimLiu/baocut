@@ -1,3 +1,4 @@
+import { CUE_PARAMS, SPEECH_CAPTION_EXTENSION, joinWords, sentenceEnd, splitUntimed, type SpeechWord } from '@baocut/caption-cues';
 import {
   type AudioItem,
   type CutSetBody,
@@ -13,17 +14,7 @@ import {
   TRANSCRIPT_PARAGRAPH,
 } from '@baocut/protocol';
 import { itemFrames } from './editor.ts';
-import {
-  CUE_PARAMS,
-  joinWords,
-  projectSpeech,
-  projectableItems,
-  sentenceEnd,
-  splitUntimed,
-  SPEECH_CAPTION_EXTENSION,
-  type PlacedWord,
-  type SpeechWord,
-} from './speech-cues.ts';
+import { projectSpeech, projectableItems, type PlacedWord } from './speech-cues.ts';
 
 /**
  * 文稿：口播转写按段落和词摆出来，加上文字驱动剪辑里手动的那部分（产品设计 §5.7、S03；验收 AT-08、AT-09）。

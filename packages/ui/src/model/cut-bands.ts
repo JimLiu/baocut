@@ -1,6 +1,6 @@
+import { joinWords, type SpeechWord } from '@baocut/caption-cues';
 import type { AssetRecord, EditOperation, Id, Rate, Sequence, SequenceItem } from '@baocut/protocol';
 import { itemFrames } from './editor.ts';
-import { joinWords, type SpeechWord } from './speech-cues.ts';
 import {
   assetDuration,
   cutSeams,

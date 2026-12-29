@@ -12,8 +12,7 @@ import { JobsTranscribe } from '@baocut/protocol/messages/jobs/transcribe.ts';
 import { sha256Hex } from './input-hash.ts';
 import { ApplyRejected, StaleInput } from './job-application.ts';
 import { withCause } from './job-text.ts';
-import { CUE_PARAMS, blockTiming, captionBody, deriveCues, readSpeechWords, translationCues, type CueTranslationUnit } from './pipelines/caption-cues.ts';
-import { SPEECH_CAPTION_EXTENSION, TRANSLATION_CAPTION_EXTENSION } from './pipelines/caption-layer.ts';
+import { SPEECH_CAPTION_EXTENSION, TRANSLATION_CAPTION_EXTENSION, CUE_PARAMS, blockTiming, captionBody, deriveCues, readSpeechWords, translationCues, type CueTranslationUnit } from '@baocut/caption-cues';
 import { DUB_EXTENSION } from './pipelines/dub.ts';
 import { TRANSLATION_SCHEMA, type TranslationBody, type TranslationUnit } from './pipelines/translation-document.ts';
 

@@ -1,3 +1,4 @@
+import { CAPTION_SCHEMA } from '@baocut/caption-cues';
 import { defineMessages, type EditOperation, type Sequence } from '@baocut/protocol';
 import { trackFree } from './editor-ops.ts';
 import type { Cue as FileCue } from './subtitles.ts';
@@ -30,8 +31,6 @@ const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es,
  */
 
 type Json = Record<string, unknown>;
-
-export const CAPTION_SCHEMA = 'baocut.caption/1';
 
 /** 拆开的两边各不短于这么多秒（太短的句子对半分）。 */
 const MIN_PIECE = 0.3;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { readSpeechWords, type SpeechWord } from '@baocut/caption-cues';
 import type { AssetRecord, DocumentRecord, Id, Sequence } from '@baocut/protocol';
 import { ToastQueue, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
@@ -13,7 +14,6 @@ import {
   type BandDrag,
   type CutBand,
 } from '../../model/cut-bands.ts';
-import { readSpeechWords, type SpeechWord } from '../../model/speech-cues.ts';
 import { spanIndex, spansIn } from '../../model/timeline-window.ts';
 import { cutSetRecord, readCutSet, type TrackedCut } from '../../model/transcript-cut.ts';
 import { CUT_BAND_COPY as C } from './cut-band-copy.ts';

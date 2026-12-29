@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentRecord, EditOperation, Id, TranscriptReplace } from '@baocut/protocol';
 import { ApplyRejected, StaleInput } from './job-application.ts';
-import { SPEECH_CAPTION_EXTENSION } from './pipelines/caption-layer.ts';
+import { SPEECH_CAPTION_EXTENSION } from '@baocut/caption-cues';
 import { DUB_EXTENSION } from './pipelines/dub.ts';
 import {
   TRANSCRIPT_SWITCH_EXTENSION,

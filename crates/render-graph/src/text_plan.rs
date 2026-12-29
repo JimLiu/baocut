@@ -553,7 +553,7 @@ fn caption_entries(body: &Value) -> Result<Vec<SourceEntry>, PlanError> {
 }
 
 /// 零时长的词在后面的空隙里占的一段：到下一个词（隐藏的也算，它的时间还在）的起点为止、至多一个对齐格（0.08 秒）；
-/// 后面没有词时补一格；下一个词就从这里开始（没有空隙）时 `None`。与字幕层的 `caption-cues.ts` 同一条规则。
+/// 后面没有词时补一格；下一个词就从这里开始（没有空隙）时 `None`。与切条的 `packages/caption-cues`（`speech-words.ts` 的 `slotAfter`）同一条规则。
 fn zero_duration_slot(start: Ratio, next_start: Option<Ratio>) -> Option<Ratio> {
     let nominal = start.checked_add(Ratio::new(2, 25)?)?;
     match next_start {

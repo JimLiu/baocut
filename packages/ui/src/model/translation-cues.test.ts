@@ -1,21 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { TRANSLATION_CAPTION_EXTENSION } from '@baocut/caption-cues';
 import type { CaptionItem, DocumentRecord, Sequence, Track, VideoItem } from '@baocut/protocol';
 import { captionChips } from './caption-tracks.ts';
-import { CUE_PARAMS, displayWidth, readSpeechWords, speechCaptionBody } from './speech-cues.ts';
-import type { TranslationUnit } from './translation-doc.ts';
 import {
   compareOptions,
   followCompare,
   speechOf,
-  cueOfUnit,
   derivedFrom,
   pairedOriginal,
   pairedTranslation,
-  retextCaption,
   sharedCaptionStyle,
   translationCaptionOperations,
-  translationCues,
-  TRANSLATION_CAPTION_EXTENSION,
   unbuiltOriginals,
 } from './translation-cues.ts';
 
@@ -68,200 +63,6 @@ function sequence(items: Sequence['items'], tracks: Track[] = [track('v1', 0, 'v
     ducking: [],
   };
 }
-
-const speechBody = {
-  schema: 'baocut.speech/1',
-  timescale: 1000,
-  sentences: null,
-  speakers: [{ id: 'A', name: '主持人' }],
-  words: [
-    { id: 'w1', start: 0, end: 500, text: '今天', speaker: 'A' },
-    { id: 'w2', start: 500, end: 1000, text: '很好。', speaker: 'A' },
-    { id: 'w3', start: 2000, end: 2600, text: '我们', speaker: 'A' },
-    { id: 'w4', start: 2600, end: 3000, text: '开始。', speaker: 'A' },
-  ],
-};
-const speech = readSpeechWords(speechBody)!;
-
-function unit(id: string, words: string[], text: string, extra: Partial<TranslationUnit> = {}): TranslationUnit {
-  return {
-    id,
-    sourceSentenceId: id.slice(2),
-    sourceFingerprint: 'fp',
-    naturalText: text,
-    alignment: { basis: 'natural', correspondence: 'sentence', blocks: [], sourceWordIds: words, textHash: 'h' },
-    status: 'draft',
-    ...extra,
-  };
-}
-
-describe('译文 → 字幕条', () => {
-  it('时间取原句成员词的时间（素材时钟）；过期与空的单元不出字幕', () => {
-    const cues = translationCues(speech, [
-      unit('t-s-w1', ['w1', 'w2'], 'It is fine today.'),
-      unit('t-s-w3', ['w3', 'w4'], "Let's begin."),
-      unit('t-s-x', ['w1'], 'stale', { status: 'stale' }),
-      unit('t-s-y', ['w3'], '  '),
-    ]);
-    expect(cues.map((c) => [c.id, c.text, c.start, c.end, c.speaker])).toEqual([
-      ['q-t-s-w1', 'It is fine today.', 0, 1, 'A'],
-      ['q-t-s-w3', "Let's begin.", 2, 3, 'A'],
-    ]);
-  });
-
-  it('有块对齐的单元：断行照旧，每条的起止按块取（智能体自译对齐设计 §4.6）；片的字数对不上时照旧插值', () => {
-    const first = 'This translated clause is long enough,';
-    const second = 'and this second clause follows it later.';
-    const text = `${first} ${second}`;
-    const chars = (value: string) => [...value.replace(/\s+/g, '')].length;
-    const timing = new Map([
-      [
-        't-s-w1',
-        [
-          { chars: chars(first), start: 0, end: 0.3 },
-          { chars: chars(second), start: 0.6, end: 1 },
-        ],
-      ],
-    ]);
-    const blocks = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)], CUE_PARAMS, timing);
-    expect(blocks.map((c) => [c.text, c.start, c.end])).toEqual([
-      [first, 0, 0.3],
-      [second, 0.6, 1],
-    ]);
-    const linear = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)]);
-    expect(linear.map((c) => c.text)).toEqual([first, second]);
-    expect(linear[0]!.end).toBeGreaterThan(0.4);
-    const stale = new Map([['t-s-w1', [{ chars: 3, start: 0, end: 0.3 }, { chars: 3, start: 0.6, end: 1 }]]]);
-    expect(translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)], CUE_PARAMS, stale)).toEqual(linear);
-  });
-
-  it('长译文按 speech-cues 的规矩切成几条，时间按宽度插值，不跨出原句', () => {
-    const long = 'This is a rather long translated sentence, which certainly needs to wrap onto more than one caption line.';
-    const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], long)]);
-    expect(cues.length).toBeGreaterThan(1);
-    expect(cues[0]!.id).toBe('q-t-s-w1');
-    expect(cues.slice(1).every((c) => /^q-t-s-w1~\d+$/.test(c.id))).toBe(true);
-    expect(cues[0]!.start).toBe(0);
-    expect(cues[cues.length - 1]!.end).toBe(1);
-    expect(cues.map((c) => c.text).join(' ')).toBe(long);
-  });
-
-  it('原句的词按 ID 找（没有词时间的段拆出来的 `w~n` 归到 `w`）；一个词也找不到的单元不出', () => {
-    const words = readSpeechWords({
-      schema: 'baocut.speech/1',
-      timescale: 1000,
-      sentences: null,
-      words: [{ id: 'g1', start: 1000, end: 9000, text: '没有词时间的一大段话，中间有逗号，后半句在这里。还有下一句，也很长很长很长。', timingQuality: 'missing' }],
-    })!;
-    expect(words.words.length).toBeGreaterThan(1);
-    const ids = ['g1'];
-    const cues = translationCues(words, [unit('t-s-a', ids, 'One long paragraph.'), unit('t-s-gone', ['nope'], 'Gone.')]);
-    // 8 秒一句：超过一条 7 秒的上限，切成两条。
-    expect(cues.every((c) => c.id.startsWith('q-t-s-a'))).toBe(true);
-    expect([cues[0]!.start, cues.at(-1)!.end]).toEqual([1, 9]);
-    expect(cues.map((c) => c.text).join(' ')).toBe('One long paragraph.');
-  });
-
-  it('字幕条的归属按边界判：t-s-w1 不吞 t-s-w10', () => {
-    expect(cueOfUnit('q-t-s-w1', 't-s-w1')).toBe(true);
-    expect(cueOfUnit('q-t-s-w1~3', 't-s-w1')).toBe(true);
-    expect(cueOfUnit('q-t-s-w10', 't-s-w1')).toBe(false);
-    expect(cueOfUnit('q-t-s-w1-2', 't-s-w1')).toBe(false);
-  });
-});
-
-describe('译文切条：成对符号里不切，太短的条并进同一句（中文、英文、日文）', () => {
-  /** 十个词均匀铺满 `seconds` 秒的原文；对齐到全部十个词的单元，时间就是 [0, seconds]。 */
-  const even = (seconds: number) =>
-    readSpeechWords({
-      ...speechBody,
-      words: Array.from({ length: 10 }, (_, i) => ({ id: `e${i}`, start: i * seconds * 100, end: (i + 1) * seconds * 100, text: 'x', speaker: 'A' })),
-    })!;
-  const all = Array.from({ length: 10 }, (_, i) => `e${i}`);
-  const cut = (seconds: number, text: string) => translationCues(even(seconds), [unit('t-s-e0', all, text)]);
-  const longEnough = (cue: { start: number; end: number }) => cue.end - cue.start >= CUE_PARAMS.minCueDisplaySec - 1e-9;
-  const fits = (cue: { text: string }) => displayWidth(cue.text) <= CUE_PARAMS.maxChars + CUE_PARAMS.overflowSlack;
-
-  it('放得进一行的书名号、引号整段留在一条里（中文《》、日文『』、英文弯引号与直引号）；每条不短于 1 秒，拼回去与原文相同', () => {
-    for (const [seconds, text, span] of [
-      [3, '他认为狄更斯的小说《大卫·科波菲尔》不过是业余作者的粗劣之作，毫无价值。', '《大卫·科波菲尔》'],
-      [6, 'ウルフは日記に、ディケンズの『デイヴィッド・コパフィールド』は素人の下手な作品にすぎないと書いた。', '『デイヴィッド・コパフィールド』'],
-      [4, 'Woolf’s essay says the novel ‘David Copperfield’ is the clumsy work of an amateur.', '‘David Copperfield’'],
-      [6, 'Woolf wrote in her diary that "David Copperfield" was merely the clumsy work of an amateur.', '"David Copperfield"'],
-    ] as const) {
-      const cues = cut(seconds, text);
-      const shown = cues.map((c) => c.text).join('|');
-      expect(cues.length, shown).toBeGreaterThan(1);
-      expect(cues.some((c) => c.text.includes(span)), shown).toBe(true);
-      expect(cues.every(longEnough), shown).toBe(true);
-      expect(cues.every(fits), shown).toBe(true);
-      expect(cues.map((c) => c.text).join(/[a-z]/i.test(text) ? ' ' : '')).toBe(text);
-    }
-  });
-
-  it('撇号不当引号：弯撇号（Woolf’s）与直撇号切在同样的地方', () => {
-    const curly = cut(6, 'It’s Woolf’s view that Dickens’s novel isn’t worth a reader’s time, and she’s blunt about it.');
-    const straight = cut(6, "It's Woolf's view that Dickens's novel isn't worth a reader's time, and she's blunt about it.");
-    expect(curly.length).toBeGreaterThan(1);
-    expect(curly.map((c) => c.text.replaceAll('’', "'"))).toEqual(straight.map((c) => c.text));
-  });
-
-  it('太短的问句并进同一句的下一条（「绞刑架？」可以用满溢出余量）；并不进去时从下一条挪词过来', () => {
-    const gallows = '绞刑架？那是一种在大庭广众之下把人处死的可怕刑具。';
-    expect(displayWidth(gallows)).toBe(CUE_PARAMS.maxChars + CUE_PARAMS.overflowSlack);
-    expect(cut(3, gallows).map((c) => [c.text, c.start, c.end])).toEqual([[gallows, 0, 3]]);
-    expect(cut(3, 'Gallows? It is a terrible device for killing people in public.').map((c) => c.text)).toEqual([
-      'Gallows? It is a terrible',
-      'device for killing people in public.',
-    ]);
-    const ja = cut(3, '絞首台？それは大勢の前で人を処刑するための恐ろしい道具だ。');
-    expect(ja.length).toBe(2);
-    expect(ja[0]!.text.startsWith('絞首台？そ')).toBe(true);
-    expect(ja.every(longEnough) && ja.every(fits)).toBe(true);
-    expect([ja[0]!.start, ja.at(-1)!.end]).toEqual([0, 3]);
-  });
-
-  it('整段宽过一行的引号照样在里面切', () => {
-    const text = '她说：「这部小说写得像一个业余作者匆匆忙忙拼凑出来的粗劣之作，毫无价值，根本不值得任何人花时间去读」，然后走了。';
-    const cues = cut(4, text);
-    expect(cues.some((c) => c.text.includes('「') && !c.text.includes('」'))).toBe(true);
-    expect(cues.every(fits) && cues.every(longEnough)).toBe(true);
-    expect(cues.map((c) => c.text).join('')).toBe(text);
-  });
-
-  it('不跨句并：一个单元自己再短也单独成条，各句的时间范围不变', () => {
-    const cues = translationCues(even(3), [
-      unit('t-s-e0', all.slice(0, 8), 'It is a fine day, so we should all go out for a long walk in the park.'),
-      unit('t-s-e8', ['e8'], 'Yes.'),
-    ]);
-    const of = (id: string) => cues.filter((c) => c.id === `q-${id}` || c.id.startsWith(`q-${id}~`));
-    expect(of('t-s-e8').map((c) => [c.text, c.start, c.end])).toEqual([['Yes.', 2.4, 2.7]]);
-    expect([of('t-s-e0')[0]!.start, of('t-s-e0').at(-1)!.end]).toEqual([0, 2.4]);
-  });
-});
-
-describe('改一句译文 → 只换字幕里这一句的几条', () => {
-  const units = [unit('t-s-w1', ['w1', 'w2'], 'Fine.'), unit('t-s-w10', ['w3', 'w4'], 'Go.')];
-  const body = speechCaptionBody(translationCues(speech, units), speech.speakers);
-
-  it('原处换掉，别的条（含手改过的字）不动', () => {
-    const edited = { ...body, cues: (body.cues as Array<Record<string, unknown>>).map((c) => (c.id === 'q-t-s-w10' ? { ...c, text: 'Go!!' } : c)) };
-    const fresh = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], 'It is a very fine day today, my friends, a truly lovely one.')]);
-    const next = retextCaption(edited, 't-s-w1', fresh, speech.speakers);
-    const cues = next.cues as Array<{ id: string; text: string; start: number; end: number }>;
-    expect(cues.at(-1)).toMatchObject({ id: 'q-t-s-w10', text: 'Go!!', start: 2000, end: 3000 });
-    expect(cues.slice(0, -1).every((c) => c.id.startsWith('q-t-s-w1') && c.end <= 1000)).toBe(true);
-    expect(cues.length).toBeGreaterThan(2);
-    expect(next.schema).toBe('baocut.caption/1');
-  });
-
-  it('改成空的就去掉这一句；原来没有的按时间插进去', () => {
-    const removed = retextCaption(body, 't-s-w1', [], speech.speakers);
-    expect((removed.cues as Array<{ id: string }>).map((c) => c.id)).toEqual(['q-t-s-w10']);
-    const back = retextCaption(removed, 't-s-w1', translationCues(speech, [units[0]!]), speech.speakers);
-    expect((back.cues as Array<{ id: string }>).map((c) => c.id)).toEqual(['q-t-s-w1', 'q-t-s-w10']);
-  });
-});
 
 const doc = (id: string, kind: string, extra: Partial<DocumentRecord> = {}): DocumentRecord => ({
   id,

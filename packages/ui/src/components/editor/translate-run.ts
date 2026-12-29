@@ -2,6 +2,14 @@ import { newCaptionStyle } from '../../state/caption-preferences-store.ts';
 import { withNewCaptionStyle } from '../../model/caption-preferences.ts';
 import { create } from 'zustand';
 import {
+  blockTiming,
+  captionBody,
+  readSpeechWords,
+  retextCaption,
+  translationCues,
+  type SpeechWords,
+} from '@baocut/caption-cues';
+import {
   RpcError,
   type CapabilityNotConfiguredDetails,
   type DocumentContent,
@@ -20,11 +28,10 @@ import {
 import { EditLabel } from '@baocut/protocol/messages/ui';
 import { captionChips, languageName } from '../../model/caption-tracks.ts';
 import { rootSequence } from '../../model/editor.ts';
-import { readSpeechWords, speechCaptionBody, type SpeechWords } from '../../model/speech-cues.ts';
 import { jobRemedy, rejectionRemedy, type Remedy } from '../../model/task-facts.ts';
 import { translateParams, type TextModelChoice, type TranslateSetup } from '../../model/translate-setup.ts';
 import { retryNote, translationOf } from '../../model/translate-progress.ts';
-import { blockTiming, derivedFrom, pairedOriginal, retextCaption, translationCaptionOperations, translationCues } from '../../model/translation-cues.ts';
+import { derivedFrom, pairedOriginal, translationCaptionOperations } from '../../model/translation-cues.ts';
 import {
   editUnit,
   markUnit,
@@ -510,7 +517,7 @@ async function place(videoId: Id, translationDocumentId: Id, bilingual: boolean)
     if (!snapshot || !sequence) return pending();
     const cues = translationCues(speech, translation.units, undefined, blockTiming(speechContent.body, content.body, speechContent.document.language));
     if (!cues.length) return { problem: { kind: 'empty', title: C.emptyTitle, message: C.empty, remedy: null, retry: null } };
-    const body = speechCaptionBody(cues, speech.speakers);
+    const body = captionBody(cues, speech.speakers);
     const language = translation.language || content.document.language || '';
     const label = language ? languageName(language) : C.unnamed;
     const paired = pairedOriginal(captionChips(sequence, snapshot.documents), snapshot.documents, speechDocumentId);

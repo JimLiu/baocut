@@ -1,6 +1,6 @@
+import { sentenceEnd } from '@baocut/caption-cues';
 import type { Id } from '@baocut/protocol';
 import { visibleChapters, type ChapterSpan } from './chapters.ts';
-import { sentenceEnd } from './speech-cues.ts';
 import type { TranscriptWord } from './transcript-cut.ts';
 import { paragraphText } from './transcript-text.ts';
 import { defineMessages } from '@baocut/protocol';

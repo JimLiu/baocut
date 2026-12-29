@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@baocut/agent-drivers": "*",
+    "@baocut/caption-cues": "*",
     "@baocut/code-runtime": "*",
     "@baocut/editor-wasm": "*",
     "@baocut/harness": "*",

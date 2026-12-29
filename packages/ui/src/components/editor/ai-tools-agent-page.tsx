@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { readSpeechWords } from '@baocut/caption-cues';
 import { getLocale, type DocumentRecord, type Id, type Sequence } from '@baocut/protocol';
 import { Checkbox, NumberField, Picker, PickerItem, TextField, ToastQueue } from '@react-spectrum/s2';
 import InfoCircle from '@react-spectrum/s2/icons/InfoCircle';
@@ -28,7 +29,6 @@ import {
 import { durationSeconds } from '../../model/editor.ts';
 import { chapterPieces } from '../../model/export-range.ts';
 import { bundleName } from '../../model/models-local.ts';
-import { readSpeechWords } from '../../model/speech-cues.ts';
 import { transcriptParagraphs, transcriptWords } from '../../model/transcript-cut.ts';
 import { cleanSwitch, transcribeModelInfo } from '../../model/transcribe-speakers.ts';
 import { boundaryDefault, pickedChunks, TOPIC_LONG_SECONDS, topicDefault, topicSelection, topicTool, topicUsable } from '../../model/writing-topic.ts';

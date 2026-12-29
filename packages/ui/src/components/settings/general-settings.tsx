@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { CUE_PARAMS } from '@baocut/caption-cues';
 import {
   LOCALES,
   LOCALE_NATIVE_NAMES,
@@ -27,7 +28,6 @@ import {
   lineLengthText,
   trashDaysValue,
 } from '../../model/general-settings.ts';
-import { CUE_PARAMS } from '../../model/speech-cues.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useAppUpdate } from '../../state/app-update-store.ts';
 import { useSetting, useSettings } from '../../state/settings-store.ts';

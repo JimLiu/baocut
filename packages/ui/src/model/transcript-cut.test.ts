@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readSpeechWords, type SpeechWord } from '@baocut/caption-cues';
 import type {
   AssetRecord,
   AudioItem,
@@ -10,7 +11,6 @@ import type {
   Track,
   VideoItem,
 } from '@baocut/protocol';
-import { readSpeechWords, type SpeechWord } from './speech-cues.ts';
 import { copyText, paragraphText } from './transcript-text.ts';
 import {
   centerScrollTop,

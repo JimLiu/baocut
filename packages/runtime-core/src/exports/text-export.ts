@@ -1,3 +1,4 @@
+import { NO_SPACE_BEFORE, SENTENCE_END, WIDE, displayWidth, hanInteriorGaps } from '@baocut/caption-cues';
 import {
   EXPORT_MAX_CHARS_PER_LINE,
   EXPORT_MAX_CUE_SECONDS,
@@ -12,7 +13,7 @@ import {
   type SubtitleExportFormat,
   type TranscriptExportFormat,
 } from '@baocut/protocol';
-import { hanInteriorGaps, sourceSentences } from '@baocut/jobs';
+import { sourceSentences } from '@baocut/jobs';
 import { JobsSpeechDocument } from '@baocut/protocol/messages/jobs/speech-document.ts';
 import { RcExport } from '@baocut/protocol/messages/runtime-core';
 import type { PlannedDocument, TextEntry, TextPlan } from './export-plan.ts';
@@ -134,16 +135,6 @@ interface Cue {
 
 /** 句与句之间超过这么长的停顿就分句（没有句子切分的转写用）。 */
 const PAUSE_SECONDS = 1;
-const SENTENCE_END = /[.!?。！？…]["'”’）)\]]*$/u;
-const NO_SPACE_BEFORE = /^[,.!?;:%)\]}'’”…，。！？；：、）」』】》]/u;
-const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{20000}-\u{3fffd}]/u;
-
-/** 显示宽度：全角字算 2。 */
-export function displayWidth(text: string): number {
-  let width = 0;
-  for (const char of text) width += WIDE.test(char) ? 2 : 1;
-  return width;
-}
 
 /** 词拼成文字：词自带前导空格的（一些识别器的习惯）原样接；否则西文词之间加空格，全角字与标点前不加。 */
 export function joinWords(tokens: string[], leadingSpaces: boolean, glues: readonly boolean[] = []): string {

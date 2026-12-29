@@ -1,5 +1,6 @@
 import type { DocumentRecord, Id } from '@baocut/protocol';
-import { CUE_PARAMS, blockTiming, derivedFrom, readSpeechWords, retextCaption, translationCues, type CueTranslationUnit } from '@baocut/jobs';
+import { CUE_PARAMS, blockTiming, readSpeechWords, retextCaption, translationCues, type CueTranslationUnit } from '@baocut/caption-cues';
+import { derivedFrom } from '@baocut/jobs';
 
 /**
  * 智能体改了一份已有译文之后，从它生成的字幕层跟着换字幕条（架构设计 §10.3，与编辑器就地改一句译文同一个规矩）。

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { displayWidth } from '@baocut/caption-cues';
 import { assColor, assStyleMapping } from './ass-style.ts';
 import { duckingExpression, envelopeExpression, gainExpression, mixArgs } from './audio-export.ts';
 import type { AudioPlan, AudioSegment, PlannedAsset, PlannedDocument, TextEntry, TextPlan } from './export-plan.ts';
@@ -15,7 +16,7 @@ import {
   withExtension,
 } from './export-publish.ts';
 import { editorWasmAvailable, sourceSentences } from '@baocut/jobs';
-import { checkText, displayWidth, renderText, wrapLines, type TextExportInput } from './text-export.ts';
+import { checkText, renderText, wrapLines, type TextExportInput } from './text-export.ts';
 import { sourceChapters, sourcePlan } from './text-source.ts';
 import { JobsSpeechDocument } from '@baocut/protocol/messages/jobs/speech-document.ts';
 import { formatRef, refOf, setLocale } from '@baocut/protocol';

@@ -10,6 +10,7 @@
     "./recording-surface": "./src/components/recording/recording-surface.tsx"
   },
   "dependencies": {
+    "@baocut/caption-cues": "*",
     "@baocut/client": "*",
     "@baocut/editor-wasm": "*",
     "@baocut/protocol": "*",

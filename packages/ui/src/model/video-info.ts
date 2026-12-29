@@ -1,9 +1,9 @@
+import { readSpeechWords } from '@baocut/caption-cues';
 import { live, parseVideoTimeHref, type AssetRecord, type DocumentRecord, type Id, type Provenance, type Sequence, type SpaceEntry } from '@baocut/protocol';
 import { durationSeconds, formatFps } from './editor.ts';
 import { assetFilePath } from './editor-ops.ts';
 import { formatClock } from './format.ts';
 import { measureText } from './space.ts';
-import { readSpeechWords } from './speech-cues.ts';
 import { transcriptParagraphs, transcriptWords } from './transcript-cut.ts';
 import { M } from './video-info-copy.ts';
 

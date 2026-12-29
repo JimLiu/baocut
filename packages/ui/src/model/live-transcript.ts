@@ -1,5 +1,6 @@
+import { deriveCues, readSpeechWords, type SpeechWord } from '@baocut/caption-cues';
 import type { DocumentRecord, Id, JobLiveSegment, JobProgress, JobRecord, Sequence } from '@baocut/protocol';
-import { deriveCues, projectableItems, projectSpeech, readSpeechWords, type SpeechWord } from './speech-cues.ts';
+import { projectableItems, projectSpeech } from './speech-cues.ts';
 import { jobLive } from './task-list.ts';
 
 /*

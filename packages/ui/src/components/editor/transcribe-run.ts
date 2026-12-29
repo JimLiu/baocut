@@ -1,6 +1,7 @@
 import { newCaptionStyle } from '../../state/caption-preferences-store.ts';
 import { withNewCaptionStyle } from '../../model/caption-preferences.ts';
 import { create } from 'zustand';
+import { captionBody, deriveCues, readSpeechWords } from '@baocut/caption-cues';
 import {
   RpcError,
   type AssetRecord,
@@ -21,14 +22,7 @@ import { captionChips, captionGroups, groupOf } from '../../model/caption-tracks
 import { guessLanguage } from '../../model/cue-edit.ts';
 import { rootSequence } from '../../model/editor.ts';
 import { formatClock } from '../../model/format.ts';
-import {
-  deriveCues,
-  projectableItems,
-  projectSpeech,
-  readSpeechWords,
-  speechCaptionBody,
-  speechCaptionOperations,
-} from '../../model/speech-cues.ts';
+import { projectableItems, projectSpeech, speechCaptionOperations } from '../../model/speech-cues.ts';
 import { jobRemedy, type Remedy } from '../../model/task-facts.ts';
 import { pairedTranslation, sharedCaptionStyle } from '../../model/translation-cues.ts';
 import { reconcileOptions } from '../../model/task-reconcile.ts';
@@ -379,7 +373,7 @@ async function writeCaptions(run: TranscribeRun, speechDocumentId: Id): Promise<
     const cues = deriveCues(speech.words);
     const shown = new Set(placed.map((word) => word.id));
     const visible = cues.filter((cue) => cue.wordIds.some((id) => shown.has(id))).length;
-    const body = speechCaptionBody(cues, speech.speakers);
+    const body = captionBody(cues, speech.speakers);
     const language =
       content.document.language ??
       guessLanguage(

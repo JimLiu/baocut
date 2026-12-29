@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { readSpeechWords } from '@baocut/caption-cues';
 import type { DocumentRecord, GlossaryCandidatesResult, GlossaryContent, GlossaryDiscovery, Id, RetakeCandidatesResult, RetakeGroup, Sequence } from '@baocut/protocol';
 import { EditLabel } from '@baocut/protocol/messages/ui';
 import { ActionButton, Button, Checkbox, Menu, MenuItem, MenuTrigger, ProgressCircle, Text, ToastQueue } from '@react-spectrum/s2';
@@ -6,7 +7,6 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { checkedPlaces, discoveredTerm, glossaryEdit, keptTake, markPieces, retakeCuts, retakeWordIndexes, takeSeconds } from '../../model/edit-aids.ts';
 import { addTranscriptionTerms } from '../../model/library-glossary.ts';
 import { M as SEMANTIC_COPY } from '../../model/semantic-copy.ts';
-import { readSpeechWords } from '../../model/speech-cues.ts';
 import { clockText } from '../../model/speakers-proposal.ts';
 import { cutOperations, transcriptWords } from '../../model/transcript-cut.ts';
 import { useRuntime } from '../../runtime/context.tsx';

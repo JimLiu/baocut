@@ -1,5 +1,6 @@
 import { DEFAULT_CAPTION_STYLE } from '../../model/property-values.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readSpeechWords } from '@baocut/caption-cues';
 import {
   RpcError,
   type DocumentRecord,
@@ -13,7 +14,6 @@ import {
   type VideoSnapshot,
 } from '@baocut/protocol';
 import type { HostBridge } from '../../host.ts';
-import { readSpeechWords } from '../../model/speech-cues.ts';
 import { pairRows, readTranslation, speechSentences } from '../../model/translation-doc.ts';
 import { RuntimeSession } from '../../runtime/session.ts';
 import { useJobs } from '../../state/jobs-store.ts';

@@ -1,4 +1,17 @@
 import {
+  CUE_PARAMS,
+  SPEECH_CAPTION_EXTENSION,
+  TRANSLATION_CAPTION_EXTENSION,
+  blockTiming,
+  captionBody,
+  deriveCues,
+  readSpeechWords,
+  translationCues,
+  workerCaptionBody,
+  type CueTranslationUnit,
+  type SpeechWords,
+} from '@baocut/caption-cues';
+import {
   RpcError,
   itemRangeSeconds,
   type CaptionItem,
@@ -14,17 +27,6 @@ import { invalid } from './params.ts';
 import { JobsCaptionLayer as J } from '@baocut/protocol/messages/jobs/caption-layer.ts';
 import type { ArtifactStore } from '../artifact-store.ts';
 import { jobWarning } from '../job-text.ts';
-import {
-  CUE_PARAMS,
-  blockTiming,
-  captionBody,
-  deriveCues,
-  readSpeechWords,
-  translationCues,
-  workerCaptionBody,
-  type CueTranslationUnit,
-  type CueWords,
-} from './caption-cues.ts';
 import { PipelineStepError, type PipelineStep, type PipelineStepContext, type StepOutputs } from './pipeline.ts';
 import { PIPELINE_ACTOR_ID } from './pipeline-runner.ts';
 import type { SpeechWorkerCues } from './speech-worker.ts';
@@ -37,7 +39,7 @@ import type { PipelineVideos } from './translate.ts';
  *
  * - 写一份 `caption` 文档（`baocut.caption/1`，素材时钟，派生自那份文稿或译文，记下素材与来源的版本，
  *   `extensions.pipeline` 记下这次运行），放一个字幕实例：作用实例是时间线上取用这个素材的实例，区间盖住它们；之后剪切、
- *   移动媒体，字幕跟着走。文稿的字幕条与编辑器的「生成字幕」切法相同（`caption-cues.ts`）；译文的字幕条是翻译时 Speech Worker
+ *   移动媒体，字幕跟着走。文稿的字幕条与编辑器的「生成字幕」同一份切法（`@baocut/caption-cues`）；译文的字幕条是翻译时 Speech Worker
  *   按字幕与翻译核心的对齐切好的（产物 `baocut.speech-worker.cues/1`），原样写进去。智能体自己写的译文没有 Worker 的字幕条
  *   （`captions_create`，§3.5）：按句级对齐取原句的时间、按显示宽度切条，与编辑器的「放到画面上」相同（`translationCues`）。
  * - 「字幕层」是根序列上引用这种字幕文档的字幕实例（§3.8：字幕显示靠实例）；只有文档、没有实例的不算。
@@ -133,11 +135,6 @@ function withCaptionStyle(operations: EditOperation[], body: Json): EditOperatio
     }),
   ];
 }
-
-/** 文稿字幕的来源记录（与编辑器 speech-cues.ts 的 `SPEECH_CAPTION_EXTENSION` 相同）。 */
-export const SPEECH_CAPTION_EXTENSION = 'baocut.speechCues';
-/** 译文字幕的来源记录（与编辑器 translation-cues.ts 的 `TRANSLATION_CAPTION_EXTENSION` 相同）。 */
-export const TRANSLATION_CAPTION_EXTENSION = 'baocut.translationCues';
 
 /**
  * 字幕文档是不是从这份译文生成的（与编辑器 `translation-cues.ts` 的 `derivedFrom` 相同）：只有这种在译文改了之后跟着换
@@ -419,7 +416,7 @@ async function speechPlan(
  * 放实例。切不出字幕条时 null。`styleDocumentRef` 是同一事务里前面新建的字幕样式（双语时与译文共用），放实例时直接带上。
  */
 function speechOperations(
-  source: { record: DocumentRecord; revision: string; speech: CueWords; assetId: Id; placement: CaptionPlacement },
+  source: { record: DocumentRecord; revision: string; speech: SpeechWords; assetId: Id; placement: CaptionPlacement },
   sequence: Sequence,
   documents: Record<Id, DocumentRecord>,
   pipeline: Json | undefined,
@@ -577,7 +574,7 @@ interface TranslationSource {
   speechRevision: string;
   /** 转写此刻的版本（读正文用的）：顺带建的原文字幕层记它。 */
   speechCurrentRevision: string;
-  speech: CueWords;
+  speech: SpeechWords;
   /** 转写正文（按块取时间要它）。 */
   speechBody: unknown;
   assetId: Id;

@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { CAPTION_SCHEMA } from '@baocut/caption-cues';
 import {
   DEFAULT_LOUDNESS_TARGET,
   PACKAGE_EXTENSION,
@@ -140,7 +141,6 @@ export interface ExportServiceOptions {
 }
 
 const SPEECH_SCHEMA = 'baocut.speech/1';
-const CAPTION_SCHEMA = 'baocut.caption/1';
 /** 缺 ffmpeg / ffprobe 时的补救办法（用时取，跟着当前语言）。 */
 const toolRemedy = () => ffmpegMissingRemedy({ ffprobe: true });
 /** 缺 Render Worker 时的补救办法（用时取，跟着当前语言）。 */

@@ -12,6 +12,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { readSpeechWords, type SpeechWords } from '@baocut/caption-cues';
 import type { AssetRecord, DocumentRecord, EditOperation, Id, Sequence } from '@baocut/protocol';
 import { EditLabel } from '@baocut/protocol/messages/ui';
 import {
@@ -53,7 +54,6 @@ import {
   type ChapterSpan,
   type ParagraphSpan,
 } from '../../model/chapters.ts';
-import { readSpeechWords, type SpeechWords } from '../../model/speech-cues.ts';
 import { compileFind, findRanges, stepIndex, type FindOptions, type TextRange } from '../../model/text-find.ts';
 import { langName } from '../../model/tools-models.ts';
 import { estimateLines } from '../../model/virtual-rows.ts';

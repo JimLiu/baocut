@@ -31,7 +31,7 @@ import {
   type CaptionLayerOutput,
   type CaptionVideos,
 } from './caption-layer.ts';
-import { readSpeechWords, retextCaption, workerUnitCues } from './caption-cues.ts';
+import { readSpeechWords, retextCaption, workerUnitCues } from '@baocut/caption-cues';
 import { ParamReader } from './params.ts';
 import {
   PipelineStepError,

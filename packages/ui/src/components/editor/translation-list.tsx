@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { readSpeechWords } from '@baocut/caption-cues';
 import type { DocumentRecord, Id, Sequence } from '@baocut/protocol';
 import {
   Button,
@@ -14,7 +15,7 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { Button as RACButton } from 'react-aria-components';
 import { languageName } from '../../model/caption-tracks.ts';
 import { formatClock } from '../../model/format.ts';
-import { projectSpeech, readSpeechWords } from '../../model/speech-cues.ts';
+import { projectSpeech } from '../../model/speech-cues.ts';
 import { langName } from '../../model/tools-models.ts';
 import { derivedFrom } from '../../model/translation-cues.ts';
 import { estimateLines } from '../../model/virtual-rows.ts';
