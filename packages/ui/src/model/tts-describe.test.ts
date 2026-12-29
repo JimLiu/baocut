@@ -191,6 +191,8 @@ describe('按词表描述', () => {
     expect(describeLanguageNote({ language: '', text: 'こんにちは' })).toContain('可能不像');
     expect(describeLanguageNote({ language: 'zh-TW', text: '' })).toBeNull();
     expect(ttsProblems(draft({ describeTerms, language: 'fr' }), option)).toEqual([]);
+    // 念 Space 里的条目时正文不在表单里：和请求一样按空文字算，用英文词条。
+    expect(vocabularyNote(draft({ describeTerms: { gender: 'female' }, text: '' }), OMNIVOICE_VOCABULARY)).toContain('交给模型的描述：female · ');
   });
 });
 

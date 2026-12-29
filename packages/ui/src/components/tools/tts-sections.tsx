@@ -63,7 +63,20 @@ type Patch = (patch: Partial<TtsDraft>) => void;
  * 声音（设计稿 `CloudVoiceSection` 317-370、`VoiceSection`）：音色（共享选择器：默认 · 我的声音 · 这家的音色 · 手填）、风格与念法卡、语速。
  * 收描述的本机模型在节头多一个切换：描述一个声音时换成描述的控件，音色与风格两行收起（声音全由描述决定）。
  */
-export function VoiceSection({ draft, option, voices, patch }: { draft: TtsDraft; option: SpeechOption; voices: MyVoices; patch: Patch }) {
+export function VoiceSection({
+  draft,
+  text,
+  option,
+  voices,
+  patch,
+}: {
+  draft: TtsDraft;
+  /** 这次要念的文字；念 Space 里的条目时是空串（正文由 Runtime 读），框里留着的字不算。 */
+  text: string;
+  option: SpeechOption;
+  voices: MyVoices;
+  patch: Patch;
+}) {
   const info = option.info;
   // 选了还没在这家建好的我的声音：选上再去补那一步，控件下那一句跟一个补的按钮；去我的声音补完回来时认领回程。
   const activity = useCloneActivity();
@@ -79,7 +92,7 @@ export function VoiceSection({ draft, option, voices, patch }: { draft: TtsDraft
       title={TTS_COPY.voice}
       aside={canChooseVoiceBy(info) ? <VoiceBySwitch value={spec ? 'describe' : 'pick'} onChange={(voiceBy) => patch({ voiceBy })} /> : null}>
       {spec ? (
-        <DescribeVoice draft={draft} spec={spec} patch={patch} />
+        <DescribeVoice draft={{ ...draft, text }} spec={spec} patch={patch} />
       ) : (
         <>
           <Row label={TTS_COPY.voiceLabel}>

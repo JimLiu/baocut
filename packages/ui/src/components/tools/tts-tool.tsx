@@ -208,7 +208,7 @@ export function TtsTool() {
         ) : null}
       </ModelRow>
 
-      {option ? <VoiceSection key={option.key} draft={draft} option={option} voices={myVoices} patch={patch} /> : null}
+      {option ? <VoiceSection key={option.key} draft={draft} text={source === 'space' ? '' : draft.text} option={option} voices={myVoices} patch={patch} /> : null}
       {option ? <OptionsSection draft={draft} option={option} patch={patch} /> : null}
       <SaveDirRow saveDirectory={saveDirectory} override={saveOverride} onChange={setSaveOverride} />
     </>
