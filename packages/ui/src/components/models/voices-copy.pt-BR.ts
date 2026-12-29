@@ -44,7 +44,7 @@ export const ptBR: VoicesMessages = {
     language: "Idioma",
     languageHint: "Idioma falado na referência",
     transcript: "Transcrição",
-    transcriptHint: "Texto falado na referência. Alguns mecanismos exigem para clonar; deixe vazio se não souber.",
+    transcriptHint: "Texto falado na referência. Alguns mecanismos exigem para clonar; deixe vazio se não souber. Se preencher, copie a gravação palavra por palavra.",
     consentHint: "Pode salvar sem marcar, mas a voz não será enviada a terceiros para clonar.",
     save: "Salvar como voz",
     saveEdit: "Salvar",

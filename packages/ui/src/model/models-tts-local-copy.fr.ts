@@ -44,7 +44,7 @@ export const fr: TtsLocalMessages = {
     indextts2:
       "IndexTTS : huit voix intégrées ou clonage de votre référence ; reprend seulement le timbre, pas la transcription. IndexTTS 2.5 règle aussi la vitesse.",
     voxcpm2:
-      "VoxCPM2 : huit voix intégrées ou clonage ; plus proche avec transcription, style réglable en une phrase ; sortie 48 kHz.",
+      "VoxCPM2 : huit voix intégrées, clonage ou nouvelle voix à partir d’une description ; plus proche avec une transcription exacte, style réglable en une phrase ; sortie 48 kHz.",
     omnivoice:
       "OmniVoice : huit voix intégrées, clonage, ou création depuis sexe, âge, hauteur choisis dans une liste ; le plus de langues. Non commercial seulement.",
   } as Record<string, string>,

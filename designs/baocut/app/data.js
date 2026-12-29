@@ -3001,7 +3001,7 @@
      license: Object.assign({}, INDEX_TTS_LICENSE, {url: 'https://huggingface.co/IndexTeam/IndexTTS-2.5/blob/main/LICENSE',
        summary: INDEX_TTS_LICENSE.summary + '；辅助权重来自 IndexTTS2，同一协议'})},
     {id: 'voxcpm2', name: 'VoxCPM2', cat: 'tts', size: 2818, installed: false,
-     note: '参考音频克隆 · 可写风格 · 30 种语言与粤语 · 48 kHz · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
+     note: '参考音频克隆 · 可描述声音或风格 · 30 种语言与粤语 · 48 kHz · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [], backend: 'audio-cpp',
      license: {name: 'Apache-2.0', url: 'https://huggingface.co/openbmb/VoxCPM2', commercialUse: true,
        summary: '上游 openbmb/VoxCPM2 模型卡标 Apache-2.0，可商用；GGUF 转换包沿用同一许可'}},
     {id: 'omnivoice', name: 'OmniVoice', cat: 'tts', size: 1288, installed: false,

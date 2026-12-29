@@ -337,7 +337,7 @@
               <div className="ttsw__row">
                 <span className="ttsw__lab">录音原文</span>
                 <Field size="s" className="grow" value={f.refText} aria-label="录音原文" onChange={(e) => set({refText: e.target.value})}
-                  placeholder={TTS.refTextRequired(f.engine) ? '必填 · 录音里说的是什么（不写会吞掉开头）' : '可选 · 录音里说的是什么，给出会更像'} />
+                  placeholder={TTS.refTextRequired(f.engine) ? '必填 · 录音里说的是什么（不写会吞掉开头）' : '可选 · 录音里说的话，一字不差会更像；写错或漏写会念错内容'} />
               </div>
             ) : null}
             {refErr ? <div className="hint hint--warn ttsw__indent">{refErr}</div> : null}
@@ -361,17 +361,18 @@
         ) : f.mode === 'describe' ? (
           <>
             <div className="ttsw__chips">
-              {/* VoiceDesign 接不了参考音频：内置音色在它身上是一句英文描述，与其他引擎同名同挑法 */}
-              {TTS.BUILTIN_REFS.map((r) => (
+              {/* VoiceDesign 接不了参考音频：内置音色在它身上是一句英文描述，与其他引擎同名同挑法；
+                 VoxCPM2 的内置音色是录音，在「克隆一段录音」那一档 */}
+              {TTS.builtinKind(f.engine, 'describe') === 'describe' ? TTS.BUILTIN_REFS.map((r) => (
                 <Chip key={r.id} pill on={f.instruct === r.describe} onClick={() => set({instruct: r.describe})}>{r.label}</Chip>
-              ))}
+              )) : null}
               {TTS.DESCRIBE_VOICES.map((v) => (
                 <Chip key={v.k} pill on={f.instruct === v.instruct} onClick={() => set({instruct: v.instruct})}>{v.label}</Chip>
               ))}
             </div>
             <Field area rows={2} value={f.instruct} aria-label="声音描述" placeholder="描述想要的声音，例如：低沉、慢条斯理的老年男声"
               onChange={(e) => set({instruct: e.target.value})} />
-            <span className="t-detail-xs">声音完全由这句描述决定：换一句描述就是另一个人，没有预设音色可选。</span>
+            <span className="t-detail-xs">声音完全由这句描述决定：换一句描述就是另一个人。用中文或英文描述最准。</span>
           </>
         ) : null}
       </section>

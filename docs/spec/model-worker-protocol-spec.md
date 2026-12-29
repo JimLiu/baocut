@@ -615,7 +615,7 @@ Cohere Transcribe 2 的两只内置模型包（`cohere-transcribe-2-nano@audio-c
 | `qwen3-tts-1.7b-customvoice@audio-cpp-q8` | `qwen3_tts` | 24 kHz | 模型自带的九个说话人（`voice_id`），语气说明（`instruct`） |
 | `qwen3-tts-1.7b-voicedesign@audio-cpp-q8` | `qwen3_tts` | 24 kHz | 按描述造声（`instruct`），内置音色换成描述 |
 | `indextts2@audio-cpp-q8`、`index-tts2.5@audio-cpp-q8` | `index_tts2` | 22.05 kHz | 内置音色与克隆（不读参考原文），情绪；2.5 有语速，认读音标注 |
-| `voxcpm2@audio-cpp-q8` | `voxcpm2` | 48 kHz | 内置音色与克隆，风格说明，CFG 与步数 |
+| `voxcpm2@audio-cpp-q8` | `voxcpm2` | 48 kHz | 内置音色、克隆与按一句自由描述造声，风格说明，CFG 与步数 |
 | `omnivoice@audio-cpp-q8` | `omnivoice` | 24 kHz | 内置音色、克隆与按封闭词表描述，语速、CFG 与步数；一次至多 60 秒 |
 | `fish-s2-pro@audio-cpp-q8` | `fish_audio`（路由 `clon`） | 44.1 kHz | 内置音色与克隆；参考录音必须带原文，至多 30 秒 |
 
@@ -625,9 +625,9 @@ Cohere Transcribe 2 的两只内置模型包（`cohere-transcribe-2-nano@audio-c
 
 **请求**。冻结的参数（`JobRecord.generation`，`capability: 'synthesizeSpeech'`）换成一次 `POST /v1/audio/speech`（JSON）：
 
-- `input` 是正文，读音标注按下面「读音标注」渲染；VoxCPM2 的风格说明接在正文前（`(说明)正文`）。
-- `options`：`language` 在请求的语言（BCP 47）整个或主语言子标签是引擎认得的语言 ID 时给出，否则不给、由模型自己判断；`text_chunk_size` 是长文按句切块的字符上限（Qwen3-TTS 150、IndexTTS 120、VoxCPM2 300；Fish 用引擎的默认，OmniVoice 由引擎按时长自动切），切块与拼接都在引擎里；`instruct` 是语气说明或声音描述；`voice_id` 是模型自带的说话人；语速是 `speed`，IndexTTS 2.5 换成 `duration_scale = 1 / 语速`；CFG 是 `guidance_scale`，步数是 `num_inference_steps`。
-- 克隆时 `voice_ref` 是参考录音转成的 WAV，`reference_text` 是它的原文（IndexTTS 不读原文，不给）；Qwen3-TTS 没有原文时加 `x_vector_only_mode: true`（只取音色）。内置音色（随应用分发的参考录音）在提交时已换成克隆加录音文件。`seed` 给了才传。
+- `input` 是正文，读音标注按下面「读音标注」渲染；VoxCPM2 的声音描述与风格说明接在正文前（`(说明)正文`），两样都给时先描述后风格、合进一个括号；说明里的半角括号换成全角、换行与连续空白并成一个空格，不然引擎提早收住括号、把后半句念出来。
+- `options`：`language` 在请求的语言（BCP 47）整个或主语言子标签是引擎认得的语言 ID 时给出，否则不给、由模型自己判断；`text_chunk_size` 是长文按句切块的字符上限（Qwen3-TTS 150、IndexTTS 120、VoxCPM2 300；Fish 用引擎的默认，OmniVoice 由引擎按时长自动切），切块与拼接都在引擎里；`instruct` 是语气说明或声音描述（VoxCPM2 除外，见 `input`）；`voice_id` 是模型自带的说话人；语速是 `speed`，IndexTTS 2.5 换成 `duration_scale = 1 / 语速`；CFG 是 `guidance_scale`，步数是 `num_inference_steps`。
+- 克隆时 `voice_ref` 是参考录音转成的 WAV，`reference_text` 是它的原文（IndexTTS 不读原文，不给）；Qwen3-TTS 没有原文时加 `x_vector_only_mode: true`（只取音色）。VoxCPM2 的原文要连同 `ultimate_clone: true` 一起给，模型接着录音往下念；下面两种情形两样都不给、只取音色：有风格说明时（两样同给会把说明念出来），以及录音原文是日语（含假名）、正文只有汉字时（会念成日语的胡话）。内置音色（随应用分发的参考录音）在提交时已换成克隆加录音文件。`seed` 给了才传。
 
 **读音标注**。正文里的读音标注写成 `<字|读音>`：表面含汉字，读音是拼音，多字按空格分音节，音节数等于表面字数（`<银行|yin2 hang2>`）。每个音节写声调数字（`hang2`，轻声 `5`，ü 写 `v` 或 `ü`）或带调拼音（`háng`、`lǜ`；不标调是轻声，`<了|le>`），同一个注记里可以混用（`<银行|yín hang2>`），不分大小写；Runtime 解析时（`speech-readings.ts`）一律规范成小写的声调数字写法（j / q / x / y 后的 ü 写 `u`）。音节去调后须是 1–6 个字母、含元音（成音节的 `m n ng hm hng` 除外）；只认预组合的带调字母，调号与数字并存、一个音节两个调号都不合法。读音带数字或调号却不合法的是畸形注记，原样留作文字；既不带数字也不带调号又不合法的（`<中文|Chinese>`）不算注记。认读音标注的模型（IndexTTS 2.5）收到规范写法的注记，畸形注记按字面留在文字里；别的模型按表面文字合成，畸形注记只留表面的字。念不了的（模型不认、注记畸形）逐条记成任务的 `reading-dropped` 警告（`detail` 只说位置与读音，偏移按去注记后文字的 Unicode 码点算），不静默丢弃，也不让任务失败。
 

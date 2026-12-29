@@ -67,7 +67,7 @@ const en = {
     indextts2:
       'IndexTTS: eight built-in voices, or clone your own recording; it takes only the timbre of the recording and does not read its transcript. IndexTTS 2.5 can also adjust the speaking rate.',
     voxcpm2:
-      "VoxCPM2: eight built-in voices, or clone your own recording; it sounds closest with the recording's transcript, and a one-line prompt can set the speaking style; outputs 48 kHz.",
+      "VoxCPM2: eight built-in voices, clone your own recording, or make a new voice from a one-line description; it sounds closest with the recording's exact transcript, and a one-line prompt can set the speaking style; outputs 48 kHz.",
     omnivoice:
       'OmniVoice: eight built-in voices, clone your own recording, or create a new voice by choosing gender, age and pitch from a word list; it reads the most languages. Non-commercial only.',
   } as Record<string, string>,

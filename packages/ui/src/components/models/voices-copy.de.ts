@@ -43,7 +43,7 @@ export const de: VoicesMessages = {
     language: "Sprache",
     languageHint: "In der Referenzaufnahme gesprochene Sprache",
     transcript: "Transkript",
-    transcriptHint: "Gesprochener Text der Referenzaufnahme. Einige Engines benötigen ihn zum Klonen; bei Unsicherheit leer lassen.",
+    transcriptHint: "Gesprochener Text der Referenzaufnahme. Einige Engines benötigen ihn zum Klonen; bei Unsicherheit leer lassen. Falls angegeben, muss er Wort für Wort mit der Aufnahme übereinstimmen.",
     consentHint: "Speichern ist ohne Auswahl möglich, aber die Stimme wird nicht zum Klonen an Dritte hochgeladen.",
     save: "Als Stimme speichern",
     saveEdit: "Speichern",

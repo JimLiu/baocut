@@ -45,6 +45,7 @@ const en = {
     ownLabel: 'Preview text',
     describeLabel: 'Voice description',
     describePlaceholder: 'e.g. a deep, unhurried elderly male voice',
+    describeHint: 'Descriptions in Chinese or English work best',
     builtinRef: (label: string, seconds: number | null) =>
       `Reference recording · ${label}${seconds !== null ? ` · ${seconds}s` : ''} · its transcript is included automatically`,
     describedBuiltin: (label: string) => `Voice from a description · uses the description that comes with “${label}”`,
@@ -69,7 +70,7 @@ const en = {
     pickButton: 'Choose',
     pickFilter: 'Audio or video',
     transcriptLabel: 'Recording transcript (optional)',
-    transcriptHint: 'Writing down what’s said in the recording makes it sound closer',
+    transcriptHint: 'Write down exactly what’s said, word for word, and it sounds closer; wrong or missing words can make it say the wrong thing',
     fileChip: (name: string, sample: boolean) => (sample ? `Sample · ${name}` : name),
     generate: 'Generate preview',
     again: 'Generate again',

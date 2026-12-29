@@ -25,6 +25,7 @@ export const fr: TtsLocalMessages = {
     ownLabel: "Texte d’aperçu",
     describeLabel: "Description de voix",
     describePlaceholder: "ex. voix masculine âgée, grave et posée",
+    describeHint: 'Les descriptions en chinois ou en anglais donnent les meilleurs résultats',
     builtinRef: (label: string, seconds: number | null) =>
       `Enregistrement de référence · ${label}${seconds !== null ? ` · ${seconds}s` : ""} · transcription incluse automatiquement`,
     describedBuiltin: (label: string) => `Voix depuis description · utilise celle de « ${label} »`,
@@ -49,7 +50,7 @@ export const fr: TtsLocalMessages = {
     pickButton: "Choisir",
     pickFilter: "Audio ou vidéo",
     transcriptLabel: "Transcription de la référence (facultatif)",
-    transcriptHint: "Écrire le contenu de la référence améliore la ressemblance",
+    transcriptHint: "Écrire le contenu de la référence améliore la ressemblance. Notez-le mot pour mot : une erreur ou un oubli peut fausser ce qui est lu",
     fileChip: (name: string, sample: boolean) => (sample ? `Échantillon · ${name}` : name),
     generate: "Générer un aperçu",
     again: "Générer à nouveau",

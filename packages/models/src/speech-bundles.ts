@@ -275,11 +275,11 @@ export const SPEECH_BUNDLES: readonly BundleDefinition[] = [
       family: 'voxcpm2',
       engine: { family: 'voxcpm2', file: 'VoxCPM2-GGUF/voxcpm2-q8_0.gguf', chunkSize: VOXCPM2_CHUNK },
       languages: 'any',
-      voiceModes: ['preset', 'clone'],
+      voiceModes: ['preset', 'clone', 'describe'],
       presets: 'builtin-reference',
       reference: { recommendedSeconds: REFERENCE_SECONDS, withTranscriptSeconds: null, acceptsTranscript: true },
-      voiceDescription: null,
-      // 风格说明接在正文前（`(说明)正文`）。
+      voiceDescription: { kind: 'free' },
+      // 声音描述与风格说明都接在正文前（`(说明)正文`）。
       instructions: 'style',
       emotion: false,
       knobs: { cfg: { min: 1, max: 3, step: 0.1, default: 2 }, steps: { min: 1, max: 50, step: 1, default: 10 } },

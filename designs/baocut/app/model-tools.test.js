@@ -97,10 +97,10 @@ test('压缩 / 合并两张卡的状态行读 ffmpeg 探测结果', () => {
   assert.deepEqual(T.videoStatus({found: true, major: 7, version: '7.1'}), {text: 'ffmpeg 7.1 就绪', on: true});
 });
 
-test('音色方式与模型：Qwen3 0.6B 只有克隆，1.7B 预设 / 克隆 / 描述，OmniVoice 克隆 + 描述同一只权重', () => {
+test('音色方式与模型：Qwen3 0.6B 只有克隆，1.7B 预设 / 克隆 / 描述，VoxCPM2 与 OmniVoice 克隆 + 描述同一只权重', () => {
   assert.deepEqual(T.voiceModes('qwen3'), ['clone']);
   assert.deepEqual(T.voiceModes('qwen3-1.7b'), ['preset', 'clone', 'describe']);
-  assert.deepEqual(T.voiceModes('voxcpm2'), ['clone']);
+  assert.deepEqual(T.voiceModes('voxcpm2'), ['clone', 'describe']);
   assert.deepEqual(T.voiceModes('omnivoice'), ['clone', 'describe']);
   assert.equal(T.modelOf({engine: 'qwen3', mode: 'preset'}), 'qwen3-tts-0.6b-base', '0.6B 没有预设了：旧草稿的预设落到 Base');
   assert.equal(T.modelOf({engine: 'qwen3', mode: 'describe'}), 'qwen3-tts-0.6b-base', '0.6B 没有描述，非法方式落到它唯一的方式');
@@ -117,7 +117,7 @@ test('模型卡能力标签随引擎变', () => {
   const labels = (e) => T.engineCard(e).tags.map((t) => t.label);
   assert.deepEqual(labels('qwen3'), ['需要参考音频', '中 / 英 / 日 / 韩 等 10 种']);
   assert.deepEqual(labels('qwen3-1.7b'), ['预设音色', '克隆', '风格指令', '描述声音', '中 / 英 / 日 / 韩 等 10 种', '较慢']);
-  assert.deepEqual(labels('voxcpm2'), ['需要参考音频', '风格指令', '中 / 英 / 日 / 韩 等 31 种']);
+  assert.deepEqual(labels('voxcpm2'), ['克隆', '描述声音', '风格指令', '中 / 英 / 日 / 韩 等 31 种']);
   assert.deepEqual(labels('omnivoice'), ['克隆', '描述声音', '按时长念', '英 / 中 / 德 / 西 等 100 种', '仅限非商用']);
   assert.equal(T.engineCard('omnivoice').tags.find((t) => t.label === '仅限非商用').tone, 'notice');
   assert.deepEqual(labels('indextts2'), ['需要参考音频', '情绪', '中 / 英']);

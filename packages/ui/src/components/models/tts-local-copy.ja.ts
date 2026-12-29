@@ -26,6 +26,7 @@ export const ja: TtsLocalMessages = {
     ownLabel: '試聴テキスト',
     describeLabel: '声の説明',
     describePlaceholder: '例：低く落ち着いた、ゆったり話す年配男性の声',
+    describeHint: '中国語か英語で書くと最も正確に反映されます',
     builtinRef: (label: string, seconds: number | null) =>
       `参照用の録音 · ${label}${seconds !== null ? ` · ${seconds} 秒` : ''} · 書き起こしは自動で含まれます`,
     describedBuiltin: (label: string) => `説明から作る声 · 「${label}」に付属の説明を使用`,
@@ -49,7 +50,7 @@ export const ja: TtsLocalMessages = {
     pickButton: '選択',
     pickFilter: '音声または動画',
     transcriptLabel: '録音の書き起こし（省略可）',
-    transcriptHint: '録音で話している内容を書き添えると、より似た声になります',
+    transcriptHint: '録音で話している内容を書き添えると、より似た声になります。一字一句そのまま書いてください。間違いや抜けがあると、違う内容を読み上げることがあります',
     fileChip: (name: string, sample: boolean) => (sample ? `サンプル · ${name}` : name),
     generate: '試聴を生成',
     again: 'もう一度生成',

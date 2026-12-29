@@ -44,7 +44,7 @@ export const fr: VoicesMessages = {
     language: "Langue",
     languageHint: "Langue parlée dans la référence",
     transcript: "Transcription",
-    transcriptHint: "Texte de la référence. Certains moteurs en ont besoin pour cloner ; laissez vide si incertain.",
+    transcriptHint: "Texte de la référence. Certains moteurs en ont besoin pour cloner ; laissez vide si incertain. Si vous le saisissez, il doit correspondre mot pour mot à l’enregistrement.",
     consentHint: "Vous pouvez enregistrer sans cocher, mais aucun envoi à un tiers pour clonage.",
     save: "Enregistrer comme voix",
     saveEdit: "Enregistrer",

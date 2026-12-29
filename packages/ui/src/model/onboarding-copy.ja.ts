@@ -50,7 +50,7 @@ export const ja: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': 'プリセットの声 9 種 · 話し方を一文で指定',
     'qwen3-tts-0.6b-base': '3 秒の録音から声をクローン',
-    voxcpm2: '録音から声をクローン · スタイルを指定可能 · 30 言語と広東語',
+    voxcpm2: '録音から声をクローン · 声やスタイルを文章で指定可能 · 30 言語と広東語',
     'qwen-image-2.1-turbo': '蒸留版 · 8 ステップ固定 · ベースモデルの 2 倍以上高速',
     'qwen-image-2.1': 'ベースモデル · ステップが多く低速',
     'yue2-3b': 'スタイルや歌詞から生成 · 30 秒分でおよそ数分',

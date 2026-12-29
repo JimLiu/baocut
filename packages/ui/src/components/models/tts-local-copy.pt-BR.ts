@@ -25,6 +25,7 @@ export const ptBR: TtsLocalMessages = {
     ownLabel: "Texto da prévia",
     describeLabel: "Descrição da voz",
     describePlaceholder: "Ex.: voz masculina idosa, grave e tranquila",
+    describeHint: 'Descrições em chinês ou inglês funcionam melhor',
     builtinRef: (label: string, seconds: number | null) =>
       `Gravação de referência · ${label}${seconds !== null ? ` · ${seconds} s` : ""} · transcrição incluída automaticamente`,
     describedBuiltin: (label: string) => `Voz por descrição · usa a descrição de “${label}”`,
@@ -49,7 +50,7 @@ export const ptBR: TtsLocalMessages = {
     pickButton: "Escolher",
     pickFilter: "Áudio ou vídeo",
     transcriptLabel: "Transcrição da gravação (opcional)",
-    transcriptHint: "Escrever o que é falado melhora a semelhança",
+    transcriptHint: "Escrever o que é falado melhora a semelhança. Copie palavra por palavra: erros ou omissões podem fazer a voz ler outra coisa",
     fileChip: (name: string, sample: boolean) => (sample ? `Amostra · ${name}` : name),
     generate: "Gerar prévia",
     again: "Gerar novamente",

@@ -14,7 +14,7 @@ test('引擎 + 音色方式 → 模型 id；只有 Qwen3-TTS 1.7B 分预设 / �
   assert.equal(TTS.modelFor('indextts25', 'preset'), 'index-tts2.5');
   assert.equal(TTS.modelFor('voxcpm2', 'clone'), 'voxcpm2');
   assert.deepEqual(TTS.voiceModes('indextts2'), ['clone']);
-  assert.deepEqual(TTS.voiceModes('voxcpm2'), ['clone']);
+  assert.deepEqual(TTS.voiceModes('voxcpm2'), ['clone', 'describe']);
   assert.equal(TTS.cloneOnly('qwen3'), true);
   assert.equal(TTS.cloneOnly('qwen3-1.7b'), false);
   assert.equal(TTS.cloneOnly('indextts25'), true);
@@ -544,6 +544,24 @@ test('VoiceDesign 试听：内置音色是一句描述，也能自己描述；�
   assert.equal(TTS.quickSlow('qwen3-tts-1.7b-customvoice'), null);
 });
 
+test('VoxCPM2 试听：内置音色与录音照旧，另有三句现成描述与自己描述', () => {
+  const ks = (id, mine) => TTS.quickVoices(id, mine).map((v) => v.k);
+  assert.deepEqual(ks('voxcpm2'), ['none'].concat(TTS.QUICK_BUILTINS, ['warm', 'anchor', 'bright', 'describe', 'file']));
+  assert.ok(!ks('omnivoice').includes('describe'), 'OmniVoice 只认词表，不给自由描述');
+  const base = TTS.quickForm('voxcpm2');
+  assert.equal(base.mode, 'clone');
+  assert.equal(base.ref.builtin, 'zh-female');
+  const anchor = TTS.quickForm('voxcpm2', {voice: 'anchor'});
+  assert.equal(anchor.mode, 'describe');
+  assert.equal(anchor.ref, null);
+  assert.equal(anchor.instruct, TTS.DESCRIBE_VOICES[1].instruct);
+  assert.match(anchor.prompt, /^A middle-aged man/, '交给模型的是英文那句');
+  assert.deepEqual(TTS.validatePreview(anchor), []);
+  assert.match(TTS.quickSummary(anchor, {lang: 'zh'}), /^沉稳男声 · 简体中文/);
+  assert.deepEqual(TTS.validatePreview(TTS.quickForm('voxcpm2', {voice: 'describe'})), ['先用一句话描述想要的声音']);
+  assert.equal(TTS.quickForm('voxcpm2', {voice: 'describe', describe: '低沉的老年男声'}).prompt, undefined);
+});
+
 test('试听结果身份：选择一变身份就变，同一组选择身份相同（芯片只改选择，旧结果据此标成上一次）', () => {
   const k = (id, pick, file) => TTS.quickKey(TTS.quickForm(id, pick, file));
   assert.equal(k('qwen3-tts-1.7b-customvoice'), k('qwen3-tts-1.7b-customvoice', {lang: 'zh', voice: 'Vivian'}));
@@ -585,13 +603,15 @@ test('试听语气：CustomVoice 走风格指令，IndexTTS 走情感向量，�
 test('VoxCPM2 / OmniVoice：模型 id、音色方式、风格行在哪一档、内置音色怎么落地', () => {
   assert.equal(TTS.MODELS.voxcpm2.engine, 'voxcpm2');
   assert.equal(TTS.MODELS.omnivoice.engine, 'omnivoice');
-  assert.deepEqual(TTS.voiceModes('voxcpm2'), ['clone']);
+  assert.deepEqual(TTS.voiceModes('voxcpm2'), ['clone', 'describe']);
   assert.deepEqual(TTS.voiceModes('omnivoice'), ['clone', 'describe']);
   assert.equal(TTS.modelFor('omnivoice', 'clone'), 'omnivoice');
   assert.equal(TTS.modelFor('omnivoice', 'describe'), 'omnivoice');
-  assert.equal(TTS.modelFor('voxcpm2', 'describe'), 'voxcpm2', '非法方式落到首选');
+  assert.equal(TTS.modelFor('voxcpm2', 'describe'), 'voxcpm2', '克隆与描述是同一只权重');
+  assert.equal(TTS.modelFor('voxcpm2', 'preset'), 'voxcpm2', '非法方式落到首选');
   assert.ok(TTS.hasDescribe('omnivoice'));
-  assert.ok(!TTS.hasDescribe('voxcpm2'));
+  assert.ok(TTS.hasDescribe('voxcpm2'));
+  assert.ok(!TTS.describeByVocab('voxcpm2'), 'VoxCPM2 收一句自由描述');
   assert.ok(TTS.describeByVocab('omnivoice'));
   assert.ok(!TTS.describeByVocab('qwen3-1.7b'));
   // 风格：CustomVoice 在预设档；VoxCPM2 在克隆档（风格 → 可控克隆）；OmniVoice 没有自由风格
@@ -607,11 +627,12 @@ test('VoxCPM2 / OmniVoice：模型 id、音色方式、风格行在哪一档、�
   assert.equal(TTS.builtinKind('voxcpm2', 'clone'), 'ref');
   assert.equal(TTS.builtinKind('omnivoice', 'clone'), 'ref');
   assert.equal(TTS.builtinKind('omnivoice', 'describe'), 'none');
+  assert.equal(TTS.builtinKind('voxcpm2', 'describe'), 'none', '内置音色是录音，在克隆那一档');
   assert.equal(TTS.builtinKind('qwen3-1.7b', 'describe'), 'describe');
   assert.equal(TTS.engineOf('omnivoice').nonCommercial, true);
   assert.equal(TTS.engineOf('voxcpm2').nonCommercial, undefined);
   // 策略说明点名两只会描述的引擎
-  assert.match(TTS.STRATEGY.find((s) => s.id === 'describe').desc, /Qwen3-TTS 1\.7B 与 OmniVoice/);
+  assert.match(TTS.STRATEGY.find((s) => s.id === 'describe').desc, /Qwen3-TTS 1\.7B、VoxCPM2 与 OmniVoice/);
 });
 
 test('OmniVoice 描述词表与 packages/models 的 OMNIVOICE_VOCABULARY 对拍', () => {
@@ -726,6 +747,8 @@ test('本地数值旋钮：只列认的引擎、没碰过不传、夹进区间�
 test('新模型的速览、语速回落、快速试听键', () => {
   const vox = TTS.modelBrief('voxcpm2');
   assert.equal(vox.voice, 'clone');
+  assert.equal(vox.facts[0], '内置音色 / 克隆 / 描述');
+  assert.doesNotMatch(vox.summary, /挑性别/, '按词表描述的才这么说');
   assert.ok(vox.facts.indexOf('风格指令') >= 0);
   const omni = TTS.modelBrief('omnivoice');
   assert.equal(omni.nonCommercial, true);

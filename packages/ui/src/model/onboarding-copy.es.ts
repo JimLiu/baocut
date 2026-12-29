@@ -52,7 +52,7 @@ export const es: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '9 voces predefinidas · describe un estilo de habla en una frase',
     'qwen3-tts-0.6b-base': 'Clona una voz a partir de una grabación de 3 segundos',
-    voxcpm2: 'Clona una voz a partir de una grabación · describe un estilo · 30 idiomas y cantonés',
+    voxcpm2: 'Clona una voz a partir de una grabación · describe una voz o un estilo · 30 idiomas y cantonés',
     'qwen-image-2.1-turbo': 'Destilado · 8 pasos fijos · más del doble de rápido que el modelo base',
     'qwen-image-2.1': 'Modelo base · más lento, más pasos',
     'yue2-3b': 'Genera a partir de un estilo o una letra · unos minutos por cada 30 segundos',

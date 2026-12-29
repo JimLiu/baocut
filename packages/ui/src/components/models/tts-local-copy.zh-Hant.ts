@@ -26,6 +26,7 @@ export const zhHant: TtsLocalMessages = {
     ownLabel: '試聽文字',
     describeLabel: '音色描述',
     describePlaceholder: '例如：低沉、慢條斯理的老年男聲',
+    describeHint: '用中文或英文描述最準',
     builtinRef: (label: string, seconds: number | null) =>
       `參考錄音 · ${label}${seconds !== null ? ` · ${seconds} 秒` : ''} · 會自動附上它的逐字稿`,
     describedBuiltin: (label: string) => `依描述生成的音色 · 使用「${label}」附帶的描述`,
@@ -49,7 +50,7 @@ export const zhHant: TtsLocalMessages = {
     pickButton: '選擇',
     pickFilter: '音訊或影片',
     transcriptLabel: '錄音逐字稿（選填）',
-    transcriptHint: '寫下錄音中說的話，聽起來會更像',
+    transcriptHint: '寫下錄音中說的話，聽起來會更像；要和錄音一字不差，寫錯或漏寫會唸錯內容',
     fileChip: (name: string, sample: boolean) => (sample ? `範例 · ${name}` : name),
     generate: '生成試聽',
     again: '再生成一次',

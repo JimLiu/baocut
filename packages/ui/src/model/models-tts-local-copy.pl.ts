@@ -28,7 +28,7 @@ export const pl: TtsLocalMessages = {
     'qwen3-tts':
       "Qwen3-TTS: CustomVoice ma 9 gotowych mówców i ustawia ton jednolinijkowym promptem; Base klonuje nagranie; 1.7B VoiceDesign tworzy głos z opisu. 1.7B brzmi lepiej, ale jest wolniejszy.",
     indextts2: "IndexTTS: osiem wbudowanych głosów lub klon własnego nagrania; bierze tylko barwę, nie odczytuje transkrypcji. IndexTTS 2.5 zmienia też tempo mowy.",
-    voxcpm2: "VoxCPM2: osiem wbudowanych głosów lub klon własnego nagrania; najbliższy z transkrypcją, styl ustawia jednolinijkowy prompt; wynik 48 kHz.",
+    voxcpm2: "VoxCPM2: osiem wbudowanych głosów, klon własnego nagrania lub nowy głos z opisu; najbliższy z dokładną transkrypcją, styl ustawia jednolinijkowy prompt; wynik 48 kHz.",
     omnivoice: "OmniVoice: osiem wbudowanych głosów, klon własnego nagrania lub nowy głos z płcią, wiekiem i wysokością ze słownika; czyta najwięcej języków. Tylko niekomercyjnie.",
   },
   quickDescribe: "Głos wynika całkowicie z opisu: zmień opis, a otrzymasz inną osobę",

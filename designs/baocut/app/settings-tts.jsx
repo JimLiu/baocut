@@ -77,7 +77,8 @@
 
   /* 试听（2026-09-14 三轮）：点行上的「试听」只展开面板，不合成。音色、念什么都是芯片，点了只改选择；
      选好后点「生成试听」才合成。结果带着自己的身份（quickKey）——选择一变，旧结果就标成「上一次」，
-     不让芯片看起来像是在切换已经念好的音频。Qwen3-TTS 1.7B VoiceDesign 只能按描述造声音（bcut tts --instruct）。 */
+     不让芯片看起来像是在切换已经念好的音频。Qwen3-TTS 1.7B VoiceDesign 只能按描述造声音；
+     VoxCPM2 克隆之外也收一句描述，现成的三句与「自己描述」排在内置音色后面。 */
   function TtsQuickTest({m, initialVoice, check, onCheck}) {
     const app = useApp();
     const CK = window.BC_LOCALCHECK;
@@ -265,6 +266,7 @@
           <div className="ttst__custom">
             <Field area rows={2} disabled={busy} aria-label="声音描述" value={pick.describe || ''}
               placeholder="例如：低沉、慢条斯理的老年男声" onChange={(e) => setPick(Object.assign({}, pick, {describe: e.target.value}))} />
+            <p className="t-detail-xs">用中文或英文描述最准</p>
           </div>
         ) : null}
         <input ref={fileInput} type="file" accept="audio/*" hidden onChange={(e) => {

@@ -295,15 +295,63 @@ describe('audioCppSpeechRequestOf', () => {
     expect(builtin.body).not.toHaveProperty('voice_ref');
   });
 
-  it('VoxCPM2：风格说明接在正文前；引导强度与步数', () => {
+  it('VoxCPM2：风格说明接在正文前，这时不带原文（会把说明念出来）；引导强度与步数', () => {
     const parameters = freeze(VOX, { text: '正文', voice: 'en-female', instructions: '轻快', cfg: 2.5, steps: 20 }, BUILTIN);
     expect(request(VOX, parameters).body).toEqual({
       model: 'speech',
       input: '(轻快)正文',
       voice_ref: '/tmp/ref.wav',
-      reference_text: '原文',
       options: { text_chunk_size: chunk(VOX), guidance_scale: 2.5, num_inference_steps: 20 },
     });
+  });
+
+  it('VoxCPM2：没有风格说明时原文与 `ultimate_clone` 一起给；没有原文两样都不给', () => {
+    const voice = { text: '正文', reference: { file: '/r.wav' } };
+    expect(request(VOX, freeze(VOX, voice, BUILTIN)).body).toEqual({
+      model: 'speech',
+      input: '正文',
+      voice_ref: '/tmp/ref.wav',
+      reference_text: '原文',
+      options: { text_chunk_size: chunk(VOX), ultimate_clone: true },
+    });
+    const bare = request(VOX, freeze(VOX, voice, REFERENCE)).body;
+    expect(bare).not.toHaveProperty('reference_text');
+    expect(bare.options).toEqual({ text_chunk_size: chunk(VOX) });
+  });
+
+  it('VoxCPM2：日语录音念中文时不带原文，别的语言搭配照带', () => {
+    const carries = (transcript: string, text: string) => {
+      const { body } = request(VOX, freeze(VOX, { text, reference: { file: '/r.wav' } }, { ...REFERENCE, transcript }));
+      expect(body.options.ultimate_clone ?? false).toBe(body.reference_text !== undefined);
+      return body.reference_text !== undefined;
+    };
+    const ja = '水をマレーシアから購入しなければならないのです。';
+    expect(carries(ja, '欢迎使用 BaoCut。')).toBe(false);
+    expect(carries(ja, 'ようこそ、文字起こしへ。')).toBe(true);
+    expect(carries(ja, 'Welcome to BaoCut.')).toBe(true);
+    expect(carries('原文', 'ようこそ、文字起こしへ。')).toBe(true);
+    expect(carries('Hola', '欢迎使用 BaoCut。')).toBe(true);
+    // 别的模型照旧带。
+    const base = request(BASE, freeze(BASE, { text: '你好', reference: { file: '/r.wav' } }, { ...REFERENCE, transcript: ja }));
+    expect(base.body.reference_text).toBe(ja);
+  });
+
+  it('VoxCPM2：声音描述接在正文前，不发 instruct；与风格说明并进一个括号，说明里的半角括号与换行换掉', () => {
+    const described = request(VOX, freeze(VOX, { text: '正文', voiceDescription: 'a calm (deep)\n narrator', instructions: '慢 (一点)' }, null), null);
+    expect(described.body).toEqual({
+      model: 'speech',
+      input: '(a calm （deep） narrator, 慢 （一点）)正文',
+      options: { text_chunk_size: chunk(VOX) },
+    });
+  });
+
+  it('VoxCPM2：引擎规格缺原文或 `ultimate_clone` 时两样都不发', () => {
+    const profile = def(VOX.modelId).speech!;
+    const parameters = freeze(VOX, { text: '正文', reference: { file: '/r.wav' } }, BUILTIN);
+    for (const options of [['reference_text'], ['ultimate_clone'], []]) {
+      const { body } = audioCppSpeechRequestOf(parameters, { ...profile, engine: { ...profile.engine, options } }, '/tmp/ref.wav');
+      expect(body, options.join()).toEqual({ model: 'speech', input: '正文', voice_ref: '/tmp/ref.wav', options: {} });
+    }
   });
 
   it('OmniVoice：描述、语速、引导强度、步数与种子；不认得的语言由模型自己判断', () => {

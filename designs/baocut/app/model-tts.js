@@ -35,7 +35,8 @@
      `family` = 收据、任务 sub、配音组头里的引擎名：两档 Qwen3-TTS 都写 Qwen3-TTS（与 App 回执一致）。
      2026-09-26 起「有描述」不再等于「只能描述」：Qwen3-TTS 1.7B 恢复 VoiceDesign（`models.describe`，一句自由描述，
      不吃参考音频；没写描述时落到所选内置音色的那句描述），OmniVoice 既能克隆也能描述，但描述是**受限词表**
-     （`vocab`：性别 / 年龄 / 音高 / 风格 / 口音 / 方言各挑至多一项，见 `OMNI_DESIGN`）。
+     （`vocab`：性别 / 年龄 / 音高 / 风格 / 口音 / 方言各挑至多一项，见 `OMNI_DESIGN`）。VoxCPM2 同一只权重既能克隆也收
+     一句自由描述，内置音色仍是录音（2026-12-28）。
      `style` = 不靠预设也收一句风格指令（VoxCPM2：写了风格就走可控克隆）。
      `duration` = 能按目标时长合成（秒上限）：配音时每句直接按原句槽位长度合成，语速旋钮失效。
      `nonCommercial` = 权重许可只许非商业用途（下载前要确认，见 data.js 该行的 `license`）。 */
@@ -46,8 +47,8 @@
      models: {preset: 'qwen3-tts-1.7b-customvoice', clone: 'qwen3-tts-1.7b-base', describe: 'qwen3-tts-1.7b-voicedesign'}},
     {id: 'indextts2', name: 'IndexTTS2', desc: '八只内置音色，或用自己的录音克隆；情绪可另拿一段音频或按预设调', models: {clone: 'indextts2'}, builtin: 'ref', emotion: true},
     {id: 'indextts25', name: 'IndexTTS 2.5', desc: '同样八只内置音色与克隆，情绪同 IndexTTS2；多会念日语、西班牙语、阿拉伯语', models: {clone: 'index-tts2.5'}, builtin: 'ref', emotion: true},
-    {id: 'voxcpm2', name: 'VoxCPM2', desc: '八只内置音色，或用自己的录音克隆；给了录音原文最像，也可用一句话指定说话风格；会念 30 种语言与粤语，出 48 kHz',
-     models: {clone: 'voxcpm2'}, builtin: 'ref', style: true},
+    {id: 'voxcpm2', name: 'VoxCPM2', desc: '八只内置音色，用自己的录音克隆，或用一句话描述造一个新声音；给了一字不差的录音原文最像，也可用一句话指定说话风格；会念 30 种语言与粤语，出 48 kHz',
+     models: {clone: 'voxcpm2', describe: 'voxcpm2'}, builtin: 'ref', style: true},
     {id: 'omnivoice', name: 'OmniVoice', desc: '八只内置音色、用自己的录音克隆，或挑性别、年龄、音高造一个新声音；能按目标时长念，会念的语言最多；仅限非商用',
      models: {clone: 'omnivoice', describe: 'omnivoice'}, builtin: 'ref', vocab: true, duration: 60, nonCommercial: true},
     {id: 'fish-s2-pro', name: 'Fish Audio S2 Pro', desc: 'Built with Fish Audio · 八只内置音色，或用参考录音与原文克隆；正文可加 [whisper] 等语气标签；44.1 kHz；仅限非商用',
@@ -99,7 +100,7 @@
     {id: 'clone', name: '克隆每位说话人的原声', desc: '每人取连续几整句（5–10 秒）连同原文当参考，全程同一段参考、同一颗种子'},
     {id: 'preset', name: '每位说话人指定一个预设音色', desc: '只有 Qwen3-TTS 1.7B 有预设'},
     {id: 'upload', name: '上传一段参考音频', desc: '所有人用同一个声音'},
-    {id: 'describe', name: '按一句话描述造一个新声音', desc: '所有说话人共用；Qwen3-TTS 1.7B 与 OmniVoice 会'},
+    {id: 'describe', name: '按一句话描述造一个新声音', desc: '所有说话人共用；Qwen3-TTS 1.7B、VoxCPM2 与 OmniVoice 会'},
   ];
 
   /* ---------- 本地引擎的数值旋钮（2026-09-26） ----------
@@ -282,10 +283,15 @@
   }
   /** 没有预设音色：生成面板不出「预设」那一档 */
   const cloneOnly = (engine) => !engineOf(engine).models.preset;
-  /** 能不能描述造一个新声音（Qwen3-TTS 1.7B VoiceDesign / OmniVoice）。 */
+  /** 能不能描述造一个新声音（Qwen3-TTS 1.7B VoiceDesign / VoxCPM2 / OmniVoice）。 */
   const hasDescribe = (engine) => !!engineOf(engine).models.describe;
   /** 描述走受限词表（OmniVoice）而不是一句自由描述 */
   const describeByVocab = (engine) => !!engineOf(engine).vocab;
+  /** 同一只权重既能克隆也收一句自由描述（VoxCPM2）：试听里在克隆的音色后面加上三句现成描述与「自己描述」 */
+  const describesToo = (id) => {
+    const spec = MODELS[id] || {};
+    return spec.mode === 'clone' && engineOf(spec.engine).models.describe === id && !describeByVocab(spec.engine);
+  };
   /** 能不能给一句风格指令：CustomVoice（`bcut tts --instruct`）与 VoxCPM2（风格指令 → 可控克隆） */
   const hasStyle = (engine) => {
     const e = engineOf(engine);
@@ -301,12 +307,12 @@
   }
   /** 内置音色在这只引擎（+ 音色方式）上怎么落地：'presets' 用模型自己的说话人表
    *  （CustomVoice），'describe' 拿随包的那句描述造声（Qwen3-TTS 1.7B VoiceDesign 在描述那一档），
-   *  'none' 这一档不用内置音色（OmniVoice 的描述只认词表，那几句英文描述不合法），其余拿随包录音当参考。
+   *  'none' 这一档不用内置音色（OmniVoice 与 VoxCPM2 的内置音色是录音，在克隆那一档），其余拿随包录音当参考。
    *  对照 `bcut_tts::voices::support`。 */
   function builtinKind(engine, mode) {
     const e = engineOf(engine);
     if (mode === 'preset' && e.models.preset) return 'presets';
-    if (mode === 'describe' && e.models.describe) return e.vocab ? 'none' : 'describe';
+    if (mode === 'describe' && e.models.describe) return e.vocab || e.builtin ? 'none' : 'describe';
     return e.builtin || 'ref';
   }
   /** 参考音频必填：2026-09-21 起一只都没有了（每只引擎都有默认音色），留着是为了旧调用点 */
@@ -538,9 +544,9 @@
     const emotion = hasEmotion(spec.engine);
     const short = e.langs.map((c) => LANG_SHORT[c] || c);
     const langs = e.id === 'fish-s2-pro' ? '中 / 英 / 日 等 80 多种语言' : short.length > 5 ? `${short.slice(0, 4).join(' / ')} 等 ${short.length} 种语言` : short.join(' / ');
-    // 一只权重同时管克隆与描述（OmniVoice）：行上两样都写
+    // 一只权重同时管克隆与描述（OmniVoice、VoxCPM2）：行上两样都写；「挑性别、年龄、音高」只说按词表描述的
     const both = !describe && !preset && e.models.describe === id;
-    const summary = both ? '八只内置音色、用一段录音克隆，或挑性别、年龄、音高造一个新声音；能按目标时长念'
+    const summary = both && e.vocab ? '八只内置音色、用一段录音克隆，或挑性别、年龄、音高造一个新声音；能按目标时长念'
       : describe ? '用一句话描述想要的声音，模型现造一个；也可以直接用八只内置音色'
         : preset ? `${PRESETS.length} 个预设音色，选一个就能念`
           : `八只内置音色，或用一段录音克隆声音${emotion ? '，情绪可调' : ''}${e.style ? '；可用一句话指定风格' : ''}`;
@@ -618,12 +624,16 @@
   }
   /* CustomVoice 行上直接露出的四个音色，男女各两；其余五个收进「更多音色」 */
   const QUICK_PRESETS = ['Vivian', 'Serena', 'Eric', 'Uncle_Fu'];
-  /* 「按描述造声音」的三句现成描述 + 自己描述；描述文本就是 `bcut tts --instruct` 的参数，给
-     Qwen3-TTS 1.7B VoiceDesign 用（OmniVoice 只认词表，用 `OMNI_PRESETS`）。 */
+  /* 「按描述造声音」的三句现成描述 + 自己描述，给 Qwen3-TTS 1.7B VoiceDesign 与 VoxCPM2 用（OmniVoice 只认词表，
+     用 `OMNI_PRESETS`）。`instruct` 是界面上写的那句（跟着界面语言），试听交给模型的是英文的 `prompt`：VoxCPM2 只有
+     中英日的描述念得准，同一句男声用德语、法语写会出女声（实测）。 */
   const DESCRIBE_VOICES = [
-    {k: 'warm', label: '温暖女声', instruct: '温暖、亲切的成年女声，语速适中，像在和朋友聊天'},
-    {k: 'anchor', label: '沉稳男声', instruct: '沉稳、清晰的成年男声，播音腔，节奏平稳'},
-    {k: 'bright', label: '明快少年', instruct: '明快、有活力的少年声音，语气轻松'},
+    {k: 'warm', label: '温暖女声', instruct: '温暖、亲切的成年女声，语速适中，像在和朋友聊天',
+      prompt: 'A warm, friendly adult woman, speaking at a moderate pace as if chatting with a friend'},
+    {k: 'anchor', label: '沉稳男声', instruct: '沉稳、清晰的成年男声，播音腔，节奏平稳',
+      prompt: 'A middle-aged man with a deep, calm voice, speaking clearly at a steady pace'},
+    {k: 'bright', label: '明快少年', instruct: '明快、有活力的少年声音，语气轻松',
+      prompt: 'A bright, energetic teenager, speaking in a light, cheerful tone'},
   ];
   /* 试听的语气（2026-09-21）。两条路各管一段引擎，别互换：
      `instruct` 是 Qwen3-TTS CustomVoice 的一句自然语言风格指令（`bcut tts --instruct`），
@@ -672,15 +682,14 @@
     return null;
   }
   /** 快捷音色：预设模型给四个预设；其余给参考来源（默认音色 / 快捷四只内置音色 / 我的音频）；
-   *  按描述造声音的给三句现成描述 + 自己描述（k = 'describe'） */
+   *  按描述造声音的给三句现成描述 + 自己描述（k = 'describe'）；克隆之外也收自由描述的（VoxCPM2）把这四项排在「临时用一段」前面 */
   function quickVoices(id, mine) {
     const spec = MODELS[id] || {};
+    const described = DESCRIBE_VOICES.map((v) => ({k: v.k, label: v.label, sub: v.instruct})).concat([{k: 'describe', label: '自己描述'}]);
     if (spec.mode === 'describe') {
       // VoiceDesign 接不了参考音频：同一组内置音色在它身上是一句英文描述（`voices::style_for`）
       const builtins = QUICK_BUILTINS.map((k) => ({k, label: builtinRef(k).label, sub: builtinRef(k).describe}));
-      return builtins
-        .concat(DESCRIBE_VOICES.map((v) => ({k: v.k, label: v.label, sub: v.instruct})))
-        .concat([{k: 'describe', label: '自己描述'}]);
+      return builtins.concat(described);
     }
     if (spec.mode === 'preset') {
       return QUICK_PRESETS.map((k) => {
@@ -688,7 +697,8 @@
         return {k, label: p.sub, sub: p.id};
       });
     }
-    return refSources(spec.engine, false, mine);
+    const refs = refSources(spec.engine, false, mine);
+    return describesToo(id) ? refs.filter((v) => v.k !== 'file').concat(described, refs.filter((v) => v.k === 'file')) : refs;
   }
   /** 试听的初始选择：第一种示例语言 + 那句 BaoCut 的自我介绍 + 预设 Vivian /
    *  其余用这门语言的内置音色 + 这只模型的头一档语气（能改语气的就是「热情洋溢」） */
@@ -716,11 +726,11 @@
       if (tone.instruct) base.instruct = tone.instruct;
       if (tone.emotion) { base.emotion = tone.emotion; base.emoLevel = tone.level; }
     }
-    if (spec.mode === 'describe') {
+    const v = DESCRIBE_VOICES.find((x) => x.k === p.voice);
+    if (spec.mode === 'describe' || (describesToo(id) && (v || p.voice === 'describe'))) {
       const b = builtinRef(p.voice);
-      const v = DESCRIBE_VOICES.find((x) => x.k === p.voice);
       const instruct = b ? b.describe : v ? v.instruct : String(p.describe || '');
-      return Object.assign(base, {preset: null, ref: null, refText: '', instruct, builtin: b ? b.id : null});
+      return Object.assign(base, {mode: 'describe', preset: null, ref: null, refText: '', instruct, builtin: b ? b.id : null}, v ? {prompt: v.prompt} : null);
     }
     if (spec.mode === 'preset') {
       const known = PRESETS.some((x) => x.id === p.voice);
@@ -1198,7 +1208,7 @@
     MAX_RATE, RETRANS_RATE, MANUAL_RATE, GAP, SEP_WINDOW, BED_TRACK_ID,
     LOCAL_KNOBS, knobsOf, knobValue, setKnob, knobArgs, knobLine, DURATION_MAX, durationMax,
     OMNI_DESIGN, OMNI_PRESETS, omniCats, omniItemLabel, omniFit, omniToggle, omniCount, omniInstruct, omniLabel, omniProblem, omniLangNote, describeText,
-    engineOf, allEngines, LANG_SHORT, VOICE_MODES, modelFor, referenceWindows, voiceModes, cloneOnly, hasDescribe, describeByVocab, hasStyle, styleOn, refRequired, builtinKind, hasEmotion, engineName, engineFamily, formLangs, refProblem, refTextRequired, BUILTIN_REFS, QUICK_BUILTINS, builtinRef, defaultBuiltin, moreBuiltins, REF_CREDIT, refSources, refDefault, refSourceOf, pickRef, modelBrief, SAMPLE_LINES, SAMPLE_KINDS, sampleLangs, sampleKinds, sampleLine, langLabel, quickTones, quickTone, QUICK_PRESETS, quickVoices, quickDefaults, quickForm, quickSummary, quickKey, quickSlow, cpuNote, DESCRIBE_VOICES, engineSpeaks, ttsLangs, dubLangMarks, fallbackLang, REF_WINDOW, referenceWindow, referenceLine, validate, validatePreview, segments, estimateDuration, GEN_STAGES, genStages, genPhase, genSub, asSource,
+    engineOf, allEngines, LANG_SHORT, VOICE_MODES, modelFor, referenceWindows, voiceModes, cloneOnly, hasDescribe, describeByVocab, describesToo, hasStyle, styleOn, refRequired, builtinKind, hasEmotion, engineName, engineFamily, formLangs, refProblem, refTextRequired, BUILTIN_REFS, QUICK_BUILTINS, builtinRef, defaultBuiltin, moreBuiltins, REF_CREDIT, refSources, refDefault, refSourceOf, pickRef, modelBrief, SAMPLE_LINES, SAMPLE_KINDS, sampleLangs, sampleKinds, sampleLine, langLabel, quickTones, quickTone, QUICK_PRESETS, quickVoices, quickDefaults, quickForm, quickSummary, quickKey, quickSlow, cpuNote, DESCRIBE_VOICES, engineSpeaks, ttsLangs, dubLangMarks, fallbackLang, REF_WINDOW, referenceWindow, referenceLine, validate, validatePreview, segments, estimateDuration, GEN_STAGES, genStages, genPhase, genSub, asSource,
     PACE_FILE, PACE_PATH, PACE_SEED, paceUnit, unitName, latinUnits, countUnits, paceFor, paceUpdate, paceLine, predictRate, budgetUnits,
     limitOf, fitPlan, demoRewrite, replanRow,
     DUB_STAGES, dubStages, sepWindows, dubPhase, fitSentence, speakerHue, dubTrackId, dubBlocks, stretchBlock, rateLabel,

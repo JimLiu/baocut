@@ -489,7 +489,7 @@ test('VoxCPM2 / OmniVoice 进配音：能力卡、母语来源、引擎专属设
   assert.equal(vox.refText, true);
   assert.equal(vox.presets.length, 0);
   assert.equal(vox.duration, 0);
-  assert.equal(DUB.capabilityLine('voxcpm2'), '会念 31 种语言 · 没有预设音色 · 可克隆 · 一句话指定风格');
+  assert.equal(DUB.capabilityLine('voxcpm2'), '会念 31 种语言 · 没有预设音色 · 可克隆 · 一句话指定风格 · 可描述新声音');
   assert.deepEqual(DUB.extraSettings('voxcpm2').map((x) => x.key), ['style', 'refText']);
   assert.match(DUB.extraSettings('voxcpm2')[0].hint, /可控克隆/);
   const omni = DUB.capabilities('omnivoice');

@@ -210,8 +210,8 @@
       line = '克隆一段录音，或挑性别、年龄、音高造一个新声音';
       tags.push({label: '克隆'}, {label: '描述声音'}, {label: '按时长念'});
     } else if (e.style) {
-      line = '克隆一段录音；给出录音原文最像，也能用一句话指定风格';
-      tags.push({label: '需要参考音频', tone: 'notice'}, {label: '风格指令'});
+      line = '克隆一段录音，或只凭一句描述造一个新声音；给出录音原文最像，也能用一句话指定风格';
+      tags.push({label: '克隆'}, {label: '描述声音'}, {label: '风格指令'});
     } else {
       line = e.emotion ? '克隆一段录音，情绪可调' : '克隆一段录音；给出录音原文会更像';
       tags.push({label: '需要参考音频', tone: 'notice'});

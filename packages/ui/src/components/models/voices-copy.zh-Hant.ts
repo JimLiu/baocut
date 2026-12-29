@@ -44,7 +44,7 @@ export const zhHant: VoicesMessages = {
     language: '語言',
     languageHint: '參考錄音中所說的語言',
     transcript: '逐字稿',
-    transcriptHint: '參考錄音中說的話。有些引擎克隆時需要它；如果不確定，可以留空。',
+    transcriptHint: '參考錄音中說的話。有些引擎克隆時需要它；如果不確定，可以留空。要寫就和錄音一字不差。',
     consentHint: '不勾選也可以儲存，但這個音色不會上傳給任何第三方進行克隆。',
     save: '儲存為音色',
     saveEdit: '儲存',

@@ -26,6 +26,7 @@ export const ko: TtsLocalMessages = {
     ownLabel: '미리 듣기 텍스트',
     describeLabel: '목소리 설명',
     describePlaceholder: '예: 낮고 느긋한 노년 남성 목소리',
+    describeHint: '중국어나 영어로 쓰면 가장 정확합니다',
     builtinRef: (label: string, seconds: number | null) =>
       `참조 녹음 · ${label}${seconds !== null ? ` · ${seconds}초` : ''} · 녹음의 전사본은 자동으로 포함됩니다`,
     describedBuiltin: (label: string) => `설명으로 만든 목소리 · “${label}”에 딸린 설명을 사용합니다`,
@@ -49,7 +50,7 @@ export const ko: TtsLocalMessages = {
     pickButton: '선택',
     pickFilter: '오디오 또는 영상',
     transcriptLabel: '녹음 전사본(선택 사항)',
-    transcriptHint: '녹음에서 하는 말을 적어 두면 더 비슷하게 들립니다',
+    transcriptHint: '녹음에서 하는 말을 적어 두면 더 비슷하게 들립니다. 녹음과 한 글자도 다르지 않게 적어 주세요. 틀리거나 빠지면 다른 내용을 읽을 수 있습니다',
     fileChip: (name: string, sample: boolean) => (sample ? `샘플 · ${name}` : name),
     generate: '미리 듣기 생성',
     again: '다시 생성',

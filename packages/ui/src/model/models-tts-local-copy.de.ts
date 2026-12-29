@@ -43,7 +43,7 @@ export const de: TtsLocalMessages = {
     indextts2:
       "IndexTTS: acht integrierte Stimmen oder eigene Aufnahme klonen. Übernimmt nur Stimmfarbe, liest das Transkript nicht. IndexTTS 2.5 erlaubt auch Sprechgeschwindigkeitseinstellung.",
     voxcpm2:
-      "VoxCPM2: acht integrierte Stimmen oder eigene Aufnahme klonen. Beste Ähnlichkeit mit Aufnahmetranskript; Stil über einzeiligen Prompt einstellbar. Ausgabe 48 kHz.",
+      "VoxCPM2: acht integrierte Stimmen, eigene Aufnahme klonen oder eine neue Stimme per Beschreibung erzeugen. Beste Ähnlichkeit mit exaktem Aufnahmetranskript; Stil über einzeiligen Prompt einstellbar. Ausgabe 48 kHz.",
     omnivoice:
       "OmniVoice: acht integrierte Stimmen, eigene Aufnahme klonen oder neue Stimme über Geschlecht, Alter und Tonhöhe aus einer Wortliste erstellen. Unterstützt die meisten Sprachen. Nur nichtkommerziell.",
   } as Record<string, string>,

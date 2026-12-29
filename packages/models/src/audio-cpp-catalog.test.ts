@@ -291,6 +291,9 @@ describe('audio.cpp 模型目录', () => {
     expect(custom.speakers).toHaveLength(9);
     expect(speech('qwen3_tts_1_7b_voicedesign_bf16').voiceModes).toContain('describe');
     expect(speech('qwen3_tts_0_6b_base_bf16').presets).toBe('builtin-reference');
+    for (const id of ['voxcpm2_bf16', 'voxcpm2_orig']) {
+      expect(speech(id), id).toMatchObject({ voiceModes: ['preset', 'clone', 'describe'], voiceDescription: { kind: 'free' } });
+    }
     // 没有内置同门的包照旧按族配。
     const other = addable.find(({ family, pkg }) => family.group === 'tts' && !family.packages.some((p) => p.state === 'builtin') && pkg)!;
     expect(catalogBundle(other.pkg.id)!.definition.speech!.engine.options).toBeDefined();

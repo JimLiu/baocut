@@ -28,7 +28,7 @@ import {
   chooseVoice,
   CUSTOM_DESCRIBE,
   DEFAULT_VOICE,
-  DESCRIBE_VOICES,
+  describePreset,
   FILE_VOICE,
   moreVoices,
   MY_PREFIX,
@@ -291,11 +291,11 @@ export function TtsQuickTest({ bundleId, name, model, cloneNames, notice = null,
       </p>,
     );
   }
-  const describePreset = kind === 'describe' ? DESCRIBE_VOICES.find((v) => v.k === pick.voice) : undefined;
-  if (describePreset)
+  const described = describePreset(model, pick.voice);
+  if (described)
     infoLines.push(
       <p key="describe" className={note}>
-        {COPY.describePreset(describePreset.text)}
+        {COPY.describePreset(described.text)}
       </p>,
     );
 
@@ -393,6 +393,7 @@ export function TtsQuickTest({ bundleId, name, model, cloneNames, notice = null,
             size="S"
             styles={field}
             placeholder={COPY.describePlaceholder}
+            description={COPY.describeHint}
             value={pick.describe}
             onChange={(describe) => update({ ...pick, describe })}
           />

@@ -74,7 +74,7 @@ describe('ttsBrief', () => {
       summary: '八只内置音色，或用一段录音克隆声音',
       facts: ['内置音色 / 克隆', '中 / 英 / 日 / 韩 等 10 种语言', '24 kHz'],
     });
-    expect(ttsBrief(VOXCPM2).facts).toEqual(['内置音色 / 克隆', '风格指令', '语言不限', '48 kHz']);
+    expect(ttsBrief(VOXCPM2).facts).toEqual(['内置音色 / 克隆 / 描述', '风格指令', '语言不限', '48 kHz']);
     expect(ttsBrief({ ...QWEN_BASE, languages: ['zh', 'en'] }).facts[1]).toBe('中 / 英');
   });
 

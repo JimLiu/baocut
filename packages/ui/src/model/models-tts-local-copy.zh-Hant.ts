@@ -42,7 +42,7 @@ export const zhHant: TtsLocalMessages = {
     'qwen3-tts':
       'Qwen3-TTS：CustomVoice 有 9 位內建說話者，可用一句話指定語氣；Base 用一段參考錄音克隆；1.7B VoiceDesign 只憑一句描述就能建立新的音色。1.7B 音質較好，但也較慢。',
     indextts2: 'IndexTTS：八個內建音色，或用自己的錄音克隆；只擷取錄音的音色，不會讀取它的逐字稿。IndexTTS 2.5 還能調整語速。',
-    voxcpm2: 'VoxCPM2：八個內建音色，或用自己的錄音克隆；提供錄音的逐字稿時最像，也可用一句話指定說話風格；輸出 48 kHz。',
+    voxcpm2: 'VoxCPM2：八個內建音色，用自己的錄音克隆，或用一句話描述造一個新聲音；提供一字不差的錄音逐字稿時最像，也可用一句話指定說話風格；輸出 48 kHz。',
     omnivoice: 'OmniVoice：八個內建音色、用自己的錄音克隆，或從詞彙表選擇性別、年齡和音高建立新的音色；支援的語言最多。僅限非商業用途。',
   },
   quickDescribe: '音色完全由這句描述決定：換一句描述，就是另一個人',

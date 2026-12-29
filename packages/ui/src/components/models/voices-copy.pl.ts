@@ -48,7 +48,7 @@ export const pl: VoicesMessages = {
     language: "Język",
     languageHint: "Język nagrania referencyjnego",
     transcript: "Transkrypcja",
-    transcriptHint: "Tekst nagrania referencyjnego. Niektóre silniki wymagają do klonowania; pozostaw puste, jeśli nie wiesz.",
+    transcriptHint: "Tekst nagrania referencyjnego. Niektóre silniki wymagają do klonowania; pozostaw puste, jeśli nie wiesz. Jeśli go wpiszesz, musi zgadzać się z nagraniem słowo w słowo.",
     consentHint: "Możesz zapisać bez zaznaczenia, ale głos nie zostanie przesłany do klonowania stronie trzeciej.",
     save: "Zapisz jako głos",
     saveEdit: "Zapisz",

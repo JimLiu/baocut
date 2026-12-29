@@ -134,8 +134,11 @@ export function builtinLabel(id: string): string {
   return BUILTIN_VOICE_INFO[id]?.label ?? id;
 }
 
-/** 「按描述造声音」的三句现成描述（设计稿 DESCRIBE_VOICES），给只认自由描述的模型。 */
-export const DESCRIBE_VOICES: readonly { k: string; label: string; text: string }[] = [
+/**
+ * 「按描述造声音」的三句现成描述（设计稿 DESCRIBE_VOICES），给认自由描述的模型。界面上写 `text`（跟着界面语言），交给模型的是
+ * 英文的 `prompt`：VoxCPM2 只有中英日的描述念得准，同一句男声用德语、法语写会出女声（实测）；Qwen3-TTS VoiceDesign 用英文也准。
+ */
+export const DESCRIBE_VOICES: readonly { k: string; label: string; text: string; prompt: string }[] = [
   {
     k: 'warm',
     get label() {
@@ -144,6 +147,7 @@ export const DESCRIBE_VOICES: readonly { k: string; label: string; text: string 
     get text() {
       return M.describeWarmText;
     },
+    prompt: 'A warm, friendly adult woman, speaking at a moderate pace as if chatting with a friend',
   },
   {
     k: 'anchor',
@@ -153,6 +157,7 @@ export const DESCRIBE_VOICES: readonly { k: string; label: string; text: string 
     get text() {
       return M.describeAnchorText;
     },
+    prompt: 'A middle-aged man with a deep, calm voice, speaking clearly at a steady pace',
   },
   {
     k: 'bright',
@@ -162,6 +167,7 @@ export const DESCRIBE_VOICES: readonly { k: string; label: string; text: string 
     get text() {
       return M.describeBrightText;
     },
+    prompt: 'A bright, energetic teenager, speaking in a light, cheerful tone',
   },
 ];
 
@@ -241,27 +247,35 @@ const quickSpeakers = (model: SpeechModelInfo, lang: string | null) => {
   return quick.length ? quick : ids.slice(0, 4);
 };
 
+/** 试听里能不能用一句话造声：只会描述的，和能克隆、也认自由描述的（VoxCPM2）。按封闭词表描述的（OmniVoice）不收现成的句子。 */
+const describesFreely = (model: SpeechModelInfo) =>
+  quickKind(model) === 'describe' || (model.voiceModes.includes('describe') && model.local?.voiceDescription?.kind === 'free');
+
 /**
  * 快捷音色（设计稿 `quickVoices`）：预设模型给四个说话人；按描述造声的给快捷四只内置音色（在它身上是一句描述）+ 三句现成描述
- * + 自己描述；能克隆的给默认音色、我的声音、快捷四只内置音色与「临时用一段」。`lang` 是正在试听的语言。
+ * + 自己描述；能克隆的给默认音色、我的声音、快捷四只内置音色与「临时用一段」，也认自由描述时加上那三句与自己描述。`lang` 是
+ * 正在试听的语言。
  */
 export function quickVoices(model: SpeechModelInfo, mine: readonly MyVoice[], lang: string | null): VoiceOption[] {
   const kind = quickKind(model);
   if (kind === 'preset') return quickSpeakers(model, lang).map((id) => ({ key: id, label: PRESET_SUB[id] ?? id, sub: id }));
   const builtins = QUICK_BUILTINS.filter((id) => builtinIds(model).includes(id)).map((id) => ({ key: id, label: builtinLabel(id) }));
-  if (kind === 'describe') {
-    return [
-      ...builtins,
-      ...DESCRIBE_VOICES.map((v) => ({ key: v.k, label: v.label, sub: v.text })),
-      { key: CUSTOM_DESCRIBE, label: M.customDescribe },
-    ];
-  }
+  const described = describesFreely(model)
+    ? [...DESCRIBE_VOICES.map((v) => ({ key: v.k, label: v.label, sub: v.text })), { key: CUSTOM_DESCRIBE, label: M.customDescribe }]
+    : [];
+  if (kind === 'describe') return [...builtins, ...described];
   return [
     { key: DEFAULT_VOICE, label: M.defaultVoice },
     ...mine.map((v) => ({ key: MY_PREFIX + v.id, label: v.name, sub: M.myVoices })),
     ...builtins,
+    ...described,
     { key: FILE_VOICE, label: M.fileVoice },
   ];
+}
+
+/** 选中的是哪一句现成描述；不是现成描述、或这只模型不认自由描述时 undefined。 */
+export function describePreset(model: SpeechModelInfo, voice: string): (typeof DESCRIBE_VOICES)[number] | undefined {
+  return describesFreely(model) ? DESCRIBE_VOICES.find((v) => v.k === voice) : undefined;
 }
 
 /** 「更多音色」：预设模型收其余的说话人（各念一种语言时副题写哪种），其余收快捷四只之外的内置音色。 */
@@ -402,15 +416,14 @@ export function quickForm(model: SpeechModelInfo, pick: QuickPick, mine: readonl
   if (!text.trim()) problem = M.textRequired;
   else if ([...text].length > model.maxInputChars) problem = M.textTooLong(model.maxInputChars);
 
+  const described = describePreset(model, pick.voice);
   if (kind === 'preset') {
     request = { ...base, voice: pick.voice };
-  } else if (kind === 'describe') {
-    const preset = DESCRIBE_VOICES.find((v) => v.k === pick.voice);
-    if (pick.voice === CUSTOM_DESCRIBE) {
-      if (!pick.describe.trim()) problem ??= M.describeRequired;
-      request = { ...base, voiceDescription: pick.describe.trim() };
-    } else if (preset) request = { ...base, voiceDescription: preset.text };
-    else request = { ...base, voice: pick.voice };
+  } else if (described) {
+    request = { ...base, voiceDescription: described.prompt };
+  } else if (pick.voice === CUSTOM_DESCRIBE && describesFreely(model)) {
+    if (!pick.describe.trim()) problem ??= M.describeRequired;
+    request = { ...base, voiceDescription: pick.describe.trim() };
   } else if (pick.voice === DEFAULT_VOICE) {
     request = base;
   } else if (pick.voice.startsWith(MY_PREFIX)) {
@@ -465,10 +478,9 @@ export function quickPhase(job: JobRecord | undefined): { label: string; percent
 export function voiceLabel(model: SpeechModelInfo, pick: QuickPick, mine: readonly MyVoice[]): string {
   const kind = quickKind(model);
   if (kind === 'preset') return pick.voice;
-  if (kind === 'describe') {
-    if (pick.voice === CUSTOM_DESCRIBE) return M.customDescribe;
-    return DESCRIBE_VOICES.find((v) => v.k === pick.voice)?.label ?? builtinLabel(pick.voice);
-  }
+  const described = describePreset(model, pick.voice);
+  if (described) return described.label;
+  if (pick.voice === CUSTOM_DESCRIBE) return M.customDescribe;
   if (pick.voice === DEFAULT_VOICE) return M.defaultVoice;
   if (pick.voice.startsWith(MY_PREFIX)) return mine.find((v) => MY_PREFIX + v.id === pick.voice)?.name ?? M.myVoices;
   if (pick.voice === FILE_VOICE) return pick.sample ? M.sampleVoice(builtinLabel(pick.sample)) : (pick.file?.name ?? M.fileVoice);

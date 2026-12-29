@@ -44,7 +44,7 @@ export const zhHans: VoicesMessages = {
     language: '语言',
     languageHint: '参考录音说的是哪种语言',
     transcript: '逐字稿',
-    transcriptHint: '参考录音里说的话。有的引擎克隆时要用；不知道可以先空着。',
+    transcriptHint: '参考录音里说的话。有的引擎克隆时要用；不知道可以先空着。要写就和录音一字不差。',
     consentHint: '不勾也能存，但不会上传到任何第三方建克隆。',
     save: '存为音色',
     saveEdit: '保存',

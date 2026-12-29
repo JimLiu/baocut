@@ -52,7 +52,7 @@ export const vi: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '9 giọng có sẵn · mô tả phong cách nói bằng một câu',
     'qwen3-tts-0.6b-base': 'Nhân bản giọng từ bản ghi âm 3 giây',
-    voxcpm2: 'Nhân bản giọng từ bản ghi âm · mô tả phong cách · 30 ngôn ngữ và tiếng Quảng Đông',
+    voxcpm2: 'Nhân bản giọng từ bản ghi âm · mô tả giọng hoặc phong cách · 30 ngôn ngữ và tiếng Quảng Đông',
     'qwen-image-2.1-turbo': 'Bản chưng cất · cố định 8 bước · nhanh hơn bản gốc hơn 2 lần',
     'qwen-image-2.1': 'Mô hình gốc · chậm hơn, nhiều bước hơn',
     'yue2-3b': 'Tạo từ phong cách hoặc lời bài hát · khoảng vài phút cho 30 giây',

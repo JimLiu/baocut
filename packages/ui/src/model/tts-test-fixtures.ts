@@ -94,8 +94,8 @@ export const INDEX_TTS2 = model(
 export const VOXCPM2 = model(
   'voxcpm2@audio-cpp-q8',
   'VoxCPM2',
-  { languages: 'any', acceptsInstructions: true },
-  { family: 'voxcpm2', sampleRate: 48_000, instructions: 'style' },
+  { languages: 'any', acceptsInstructions: true, voiceModes: ['preset', 'clone', 'describe'] },
+  { family: 'voxcpm2', sampleRate: 48_000, instructions: 'style', voiceDescription: { kind: 'free' } },
 );
 export const OMNIVOICE = model(
   'omnivoice@audio-cpp-q8',

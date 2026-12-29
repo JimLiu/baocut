@@ -326,10 +326,10 @@ export const AUDIO_CPP_SPEECH_MODEL_ID = 'speech';
  * 冻结的参数 → audio.cpp 服务的请求（架构设计 §6.1、§6.3）。有参考录音就是克隆（内置音色也是），有描述就是按描述造声，其余是
  * 模型的说话人；参考录音由调用方先核对摘要、转成 WAV（`referenceWav`）。提交时已经按模型描述检查过声音方式与旋钮，这里只换写法：
  *
- * - 文本：读音标注按模型包的 `readings` 渲染（`speech-readings.ts`）；VoxCPM2 的风格说明接在正文前（`(说明)正文`）。
+ * - 文本：读音标注按模型包的 `readings` 渲染（`speech-readings.ts`）；VoxCPM2 的声音描述与风格说明接在正文前（`(说明)正文`）。
  * - 语言：请求的语言整个或主语言子标签在引擎认得的语言里时才给，否则由模型自己判断。
- * - 声音：克隆给 `voice_ref` 与原文（IndexTTS 不读原文；Qwen3-TTS Base 没有原文时只用说话人向量 `x_vector_only_mode`）；
- *   描述与 Qwen3-TTS CustomVoice 的语气说明都是 `instruct`；CustomVoice 的说话人是 `voice_id`。
+ * - 声音：克隆给 `voice_ref` 与原文（IndexTTS 不读原文；Qwen3-TTS Base 没有原文时只用说话人向量 `x_vector_only_mode`；VoxCPM2 见
+ *   `continuesReference`）；描述与 Qwen3-TTS CustomVoice 的语气说明都是 `instruct`；CustomVoice 的说话人是 `voice_id`。
  * - 语速：OmniVoice 是 `speed`，IndexTTS 2.5 是目标时长的倍率 `duration_scale`（语速的倒数）；引导强度与步数是
  *   `guidance_scale` 与 `num_inference_steps`。
  */
@@ -343,9 +343,16 @@ export function audioCppSpeechRequestOf(
   const rendered = renderReadings(parameters.text, profile.readings);
   const options: Record<string, string | number | boolean> = {};
   const instructions = parameters.instructions?.trim() || null;
+  const description = parameters.reference ? null : parameters.voiceDescription?.trim() || null;
   let input = rendered.text;
-  if (instructions && (family === 'voxcpm2' || engine.instructionsAs === 'prefix')) input = `(${instructions})${input}`;
-  else if (instructions) options.instruct = instructions;
+  if (family === 'voxcpm2') {
+    const control = [description, instructions].filter((v) => v !== null);
+    if (control.length) input = `(${controlText(control.join(', '))})${input}`;
+  } else {
+    if (instructions && engine.instructionsAs === 'prefix') input = `(${instructions})${input}`;
+    else if (instructions) options.instruct = instructions;
+    if (description) options.instruct = description;
+  }
 
   const language = engineLanguage(parameters.language, engine.languages);
   if (language !== null) options.language = language;
@@ -356,11 +363,14 @@ export function audioCppSpeechRequestOf(
     if (referenceWav === null) throw new Error('audio.cpp clone request without a converted reference');
     body.voice_ref = referenceWav;
     const transcript = parameters.reference.transcript?.trim() || null;
-    if (transcript && family !== 'index_tts2') body.reference_text = transcript;
+    if (family === 'voxcpm2') {
+      if (transcript && !instructions && continuesReference(transcript, rendered.text)) {
+        body.reference_text = transcript;
+        options.ultimate_clone = true;
+      }
+    } else if (transcript && family !== 'index_tts2') body.reference_text = transcript;
     else if (family === 'qwen3_tts') options.x_vector_only_mode = true;
-  } else if (parameters.voiceDescription !== undefined) {
-    options.instruct = parameters.voiceDescription;
-  } else if (profile.presets === 'model') {
+  } else if (description === null && profile.presets === 'model') {
     options.voice_id = parameters.voice;
   }
 
@@ -376,9 +386,31 @@ export function audioCppSpeechRequestOf(
   if (engine.options) {
     const known = new Set(engine.options);
     for (const key of Object.keys(options)) if (!known.has(key)) delete options[key];
-    if (body.reference_text !== undefined && !known.has('reference_text')) delete body.reference_text;
+    const continues = body.reference_text !== undefined && family === 'voxcpm2';
+    if (!known.has('reference_text') || (continues && !known.has('ultimate_clone'))) {
+      // VoxCPM2 的原文与 `ultimate_clone` 要一起给，缺一样就都不给。
+      delete body.reference_text;
+      delete options.ultimate_clone;
+    }
   }
   return { body, dropped: rendered.dropped };
+}
+
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const HAN = /\p{Script=Han}/u;
+
+/**
+ * VoxCPM2 带原文克隆（`ultimate_clone`）是接着「原文 + 录音」往下念，比只取音色更像；只给原文、不开这个选项时引擎不读原文。接着念时
+ * 风格说明会被当成正文念出来，所以有风格说明就不带原文（调用处判断）；录音原文是日语、正文是只有汉字的中文时，会用日语读那些汉字，念
+ * 出来是乱的（实测，只取音色时正常），这种也不带。
+ */
+function continuesReference(transcript: string, text: string): boolean {
+  return !(KANA.test(transcript) && HAN.test(text) && !KANA.test(text));
+}
+
+/** 放进 `(说明)正文` 的说明：半角括号会让引擎提前收尾、把后半句念出来，换成全角的；换行并成空格。 */
+function controlText(text: string): string {
+  return text.replace(/\s+/gu, ' ').replaceAll('(', '（').replaceAll(')', '）');
 }
 
 /** 请求的语言（BCP 47）在引擎认得的语言 ID 里的写法：整个标签或主语言子标签（不分大小写），都不在时 null。 */

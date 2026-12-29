@@ -52,7 +52,7 @@ export const nl: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '9 vooraf ingestelde stemmen · beschrijf een spreekstijl in één zin',
     'qwen3-tts-0.6b-base': 'Kloont een stem uit een opname van 3 seconden',
-    voxcpm2: 'Kloont een stem uit een opname · beschrijf een stijl · 30 talen en Kantonees',
+    voxcpm2: 'Kloont een stem uit een opname · beschrijf een stem of stijl · 30 talen en Kantonees',
     'qwen-image-2.1-turbo': 'Gedistilleerd · vast 8 stappen · ruim twee keer zo snel als het basismodel',
     'qwen-image-2.1': 'Basismodel · langzamer, meer stappen',
     'yue2-3b': 'Genereert uit een stijl of songtekst · een paar minuten voor 30 seconden',

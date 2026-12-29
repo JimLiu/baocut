@@ -242,7 +242,7 @@
         ) : mode === 'describe' ? (
           <window.PRow label="声音描述">
             <Field size="s" value={f.instruct} onChange={(e) => set({instruct: e.target.value})}
-              placeholder="一句话，例如：温暖、亲切的成年女声，语速适中" style={{flex: 1}} />
+              placeholder="用中文或英文，例如：温暖、亲切的成年女声，语速适中" style={{flex: 1}} />
           </window.PRow>
         ) : mode === 'preset' ? (
           <window.PRow label="预设">
@@ -266,7 +266,7 @@
             </window.PRow>
             <window.VoiceLine engine={f.engine} value={V.valueOfForm(f)} lang={f.lang} text={f.text} />
             <window.PRow label="参考文本">
-              <Field size="s" value={f.refText} onChange={(e) => set({refText: e.target.value})} placeholder={TTS.refTextRequired(f.engine) ? '必填 · 参考音频说的是什么（不写会吞掉开头）' : '可选 · 参考音频说的是什么'} style={{flex: 1}} />
+              <Field size="s" value={f.refText} onChange={(e) => set({refText: e.target.value})} placeholder={TTS.refTextRequired(f.engine) ? '必填 · 参考音频说的是什么（不写会吞掉开头）' : '可选 · 参考音频说的话，一字不差'} style={{flex: 1}} />
             </window.PRow>
           </>
         )}

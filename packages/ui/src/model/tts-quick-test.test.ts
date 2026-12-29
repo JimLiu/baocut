@@ -7,6 +7,7 @@ import {
   chooseLang,
   chooseSample,
   chooseVoice,
+  describePreset,
   moreVoices,
   quickDefaults,
   quickForm,
@@ -95,6 +96,23 @@ describe('快捷音色', () => {
     ]);
   });
 
+  it('能克隆、也认自由描述的模型：多出三句现成描述与自己描述；按词表描述的不给', () => {
+    expect(quickVoices(VOXCPM2, mine, null).map((v) => v.key)).toEqual([
+      'default',
+      'my:v1',
+      'zh-female',
+      'zh-male',
+      'en-female',
+      'en-male',
+      'warm',
+      'anchor',
+      'bright',
+      'describe',
+      'file',
+    ]);
+    expect(quickVoices(OMNIVOICE, mine, null).map((v) => v.key)).toEqual(quickVoices(QWEN_BASE, mine, null).map((v) => v.key));
+  });
+
   it('语气只给预设说话人且收风格说明的模型（情绪档这一版带不了）', () => {
     expect(quickTones(QWEN_CUSTOM).map((t) => t.k)).toEqual(['upbeat', 'natural', 'anchor', 'soft']);
     expect(quickTones(VOXCPM2)).toEqual([]);
@@ -180,12 +198,26 @@ describe('quickForm', () => {
     const pick = quickDefaults(QWEN_DESIGN);
     expect(quickForm(QWEN_DESIGN, pick, mine).request).toMatchObject({ voice: 'zh-female' });
     expect(quickForm(QWEN_DESIGN, chooseVoice(QWEN_DESIGN, pick, 'warm'), mine).request).toMatchObject({
-      voiceDescription: '温暖、亲切的成年女声，语速适中，像在和朋友聊天',
+      voiceDescription: 'A warm, friendly adult woman, speaking at a moderate pace as if chatting with a friend',
     });
+    expect(describePreset(QWEN_DESIGN, 'warm')?.text).toBe('温暖、亲切的成年女声，语速适中，像在和朋友聊天');
     expect(quickForm(QWEN_DESIGN, chooseVoice(QWEN_DESIGN, pick, 'describe'), mine).problem).toBe('先用一句话描述想要的声音');
     expect(quickForm(QWEN_DESIGN, { ...chooseVoice(QWEN_DESIGN, pick, 'describe'), describe: '低沉的老年男声' }, mine).request).toMatchObject({
       voiceDescription: '低沉的老年男声',
     });
+  });
+
+  it('能克隆、也认自由描述的模型：描述走 voiceDescription，内置音色与自己的录音照旧', () => {
+    const pick = quickDefaults(VOXCPM2);
+    expect(quickForm(VOXCPM2, pick, mine).request).toMatchObject({ voice: 'zh-female' });
+    const anchor = chooseVoice(VOXCPM2, pick, 'anchor');
+    expect(quickForm(VOXCPM2, anchor, mine).request).toMatchObject({ voiceDescription: expect.stringMatching(/^A middle-aged man/) });
+    expect(quickSummary(VOXCPM2, anchor, mine, { seconds: null, audioSec: null })).toBe('沉稳男声 · 中文');
+    const own = chooseVoice(VOXCPM2, pick, 'describe');
+    expect(quickForm(VOXCPM2, own, mine).problem).toBe('先用一句话描述想要的声音');
+    expect(quickForm(VOXCPM2, { ...own, describe: ' 低沉的老年男声 ' }, mine).request).toMatchObject({ voiceDescription: '低沉的老年男声' });
+    expect(quickForm(VOXCPM2, chooseVoice(VOXCPM2, pick, 'my:v1'), mine).request).toMatchObject({ voice: 'library:v1' });
+    expect(describePreset(OMNIVOICE, 'anchor')).toBeUndefined();
   });
 
   it('voice、reference 与 voiceDescription 至多一个', () => {
@@ -195,6 +227,7 @@ describe('quickForm', () => {
       [OMNIVOICE, chooseFile(quickDefaults(OMNIVOICE), '/a.wav')],
       [OMNIVOICE, chooseVoice(OMNIVOICE, quickDefaults(OMNIVOICE), 'my:v1')],
       [VOXCPM2, chooseVoice(VOXCPM2, quickDefaults(VOXCPM2), 'default')],
+      [VOXCPM2, chooseVoice(VOXCPM2, quickDefaults(VOXCPM2), 'bright')],
     ];
     for (const [model, pick] of picks) expect(exclusive(quickForm(model, pick, mine).request!)).toBeLessThanOrEqual(1);
   });

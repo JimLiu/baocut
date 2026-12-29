@@ -52,7 +52,7 @@ export const tr: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '9 hazır ses · konuşma stilini tek cümleyle tarif edin',
     'qwen3-tts-0.6b-base': '3 saniyelik bir kayıttan ses klonlar',
-    voxcpm2: 'Kayıttan ses klonlar · stil tarif edilebilir · 30 dil ve Kantonca',
+    voxcpm2: 'Kayıttan ses klonlar · ses veya stil tarif edilebilir · 30 dil ve Kantonca',
     'qwen-image-2.1-turbo': 'Damıtılmış · sabit 8 adım · temel modelden iki kattan fazla hızlı',
     'qwen-image-2.1': 'Temel model · daha yavaş, daha çok adım',
     'yue2-3b': 'Stilden veya şarkı sözlerinden oluşturur · 30 saniye için birkaç dakika kadar',

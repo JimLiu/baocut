@@ -65,7 +65,7 @@ const en = {
     language: 'Language',
     languageHint: 'The language spoken in the reference recording',
     transcript: 'Transcript',
-    transcriptHint: 'What’s said in the reference recording. Some engines need it to clone; leave it empty if you’re not sure.',
+    transcriptHint: 'What’s said in the reference recording. Some engines need it to clone; leave it empty if you’re not sure. If you fill it in, match the recording word for word.',
     consentHint: 'You can save without checking this, but the voice won’t be uploaded to any third party for cloning.',
     save: 'Save as voice',
     saveEdit: 'Save',

@@ -16,7 +16,7 @@ import { vi } from './tts-quick-test-copy.vi.ts';
 
 /**
  * 本地语音合成「试听」的文案（model/tts-quick-test.ts；英文是键与类型的来源，译文在 `tts-quick-test-copy.<语言>.ts`）。
- * 现成的音色描述与语气说明既显示在界面上，也原样作为 `voiceDescription` / `instructions` 交给模型。
+ * 现成的语气说明既显示在界面上，也原样作为 `instructions` 交给模型；现成的音色描述只给人看，交给模型的是 `DESCRIBE_VOICES` 里固定的英文。
  */
 const en = {
   kindIntro: 'Intro',
@@ -50,11 +50,11 @@ const en = {
   builtinCredit: 'FLEURS corpus (CC BY 4.0) and CMU ARCTIC · trimmed and loudness-normalized · original notices kept',
 
   describeWarm: 'Warm female',
-  describeWarmText: 'A warm, friendly adult female voice at a moderate pace, like chatting with a friend',
+  describeWarmText: 'A warm, friendly adult woman, speaking at a moderate pace as if chatting with a friend',
   describeAnchor: 'Steady male',
-  describeAnchorText: 'A steady, clear adult male voice with a broadcast tone and even rhythm',
+  describeAnchorText: 'A middle-aged man with a deep, calm voice, speaking clearly at a steady pace',
   describeBright: 'Bright youth',
-  describeBrightText: 'A bright, lively young voice with a relaxed tone',
+  describeBrightText: 'A bright, energetic teenager, speaking in a light, cheerful tone',
 
   toneUpbeat: 'Upbeat',
   toneUpbeatText: 'Speak with bright, upbeat energy, a little faster than usual',

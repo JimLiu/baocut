@@ -47,7 +47,7 @@ export const zhHant: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '9 種預設音色 · 可用一句話指定風格',
     'qwen3-tts-0.6b-base': '用 3 秒參考錄音克隆聲音',
-    voxcpm2: '參考錄音克隆 · 可描述風格 · 30 種語言與粵語',
+    voxcpm2: '參考錄音克隆 · 可描述聲音或風格 · 30 種語言與粵語',
     'qwen-image-2.1-turbo': '蒸餾版 · 固定 8 步 · 比基礎版快 2 倍多',
     'qwen-image-2.1': '基礎版 · 步數多，較慢',
     'yue2-3b': '依風格或歌詞生成 · 30 秒約需幾分鐘',

@@ -77,7 +77,7 @@ const en = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '9 preset voices · describe a speaking style in a sentence',
     'qwen3-tts-0.6b-base': 'Clones a voice from a 3-second recording',
-    voxcpm2: 'Clones a voice from a recording · describe a style · 30 languages and Cantonese',
+    voxcpm2: 'Clones a voice from a recording · describe a voice or a style · 30 languages and Cantonese',
     'qwen-image-2.1-turbo': 'Distilled · fixed 8 steps · more than twice as fast as the base model',
     'qwen-image-2.1': 'Base model · slower, more steps',
     'yue2-3b': 'Generates from a style or lyrics · about a few minutes for 30 seconds',

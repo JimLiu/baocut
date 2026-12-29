@@ -25,6 +25,7 @@ export const de: TtsLocalMessages = {
     ownLabel: "Vorschautext",
     describeLabel: "Stimmbeschreibung",
     describePlaceholder: "z. B. eine tiefe, ruhige ältere Männerstimme",
+    describeHint: 'Beschreibungen auf Chinesisch oder Englisch funktionieren am besten',
     builtinRef: (label: string, seconds: number | null) =>
       `Referenzaufnahme · ${label}${seconds !== null ? ` · ${seconds}s` : ""} · ihr Transkript wird automatisch einbezogen`,
     describedBuiltin: (label: string) => `Stimme aus einer Beschreibung · verwendet die mitgelieferte Beschreibung von „${label}“`,
@@ -49,7 +50,7 @@ export const de: TtsLocalMessages = {
     pickButton: "Auswählen",
     pickFilter: "Audio oder Video",
     transcriptLabel: "Aufnahmetranskript (optional)",
-    transcriptHint: "Aufschreiben des gesprochenen Textes erhöht die Ähnlichkeit",
+    transcriptHint: "Der gesprochene Text erhöht die Ähnlichkeit. Bitte Wort für Wort angeben: Falsche oder fehlende Wörter können zu falsch gesprochenem Inhalt führen",
     fileChip: (name: string, sample: boolean) => (sample ? `Beispiel · ${name}` : name),
     generate: "Vorschau erzeugen",
     again: "Erneut erzeugen",

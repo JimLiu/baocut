@@ -52,7 +52,7 @@ export const fr: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '9 voix prédéfinies · décrivez un style de parole en une phrase',
     'qwen3-tts-0.6b-base': 'Clone une voix à partir d’un enregistrement de 3 secondes',
-    voxcpm2: 'Clone une voix à partir d’un enregistrement · décrivez un style · 30 langues et le cantonais',
+    voxcpm2: 'Clone une voix à partir d’un enregistrement · décrivez une voix ou un style · 30 langues et le cantonais',
     'qwen-image-2.1-turbo': 'Distillé · 8 étapes fixes · plus de deux fois plus rapide que le modèle de base',
     'qwen-image-2.1': 'Modèle de base · plus lent, plus d’étapes',
     'yue2-3b': 'Génère à partir d’un style ou de paroles · quelques minutes pour 30 secondes',

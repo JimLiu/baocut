@@ -72,7 +72,7 @@
     if (ps.native.length) return {kind: 'preset', items: ps.native, how: `用 ${ps.native.map((p) => p.id).join(' / ')} 这${ps.native.length > 1 ? ps.native.length + ' 个' : '个'}母语预设`};
     const refs = (TTS.BUILTIN_REFS || []).filter((r) => langCode(r.lang) === l);
     if (refs.length) return {kind: 'ref', items: refs, how: `用内置的${refs.map((r) => r.label).join(' / ')}当母语参考`};
-    // Qwen3-TTS 1.7B VoiceDesign 与 OmniVoice 的描述只在语音合成面板与工作台用，配音不走
+    // Qwen3-TTS 1.7B VoiceDesign、VoxCPM2 与 OmniVoice 的描述只在语音合成面板与工作台用，配音不走
     if (ps.others.length) return {kind: 'preset-any', items: ps.others, how: '没有这门语言的母语预设 · 任选一个预设，口音比克隆轻'};
     return {kind: 'upload', items: [], how: '需要一段这门语言的母语参考音频（5–10 秒）'};
   }

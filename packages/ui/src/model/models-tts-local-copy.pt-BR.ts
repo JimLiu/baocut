@@ -44,7 +44,7 @@ export const ptBR: TtsLocalMessages = {
     indextts2:
       "IndexTTS: oito vozes ou clonagem; usa só timbre, não transcrição. 2.5 também ajusta velocidade.",
     voxcpm2:
-      "VoxCPM2: oito vozes ou clonagem; melhor com transcrição, prompt ajusta estilo; saída 48 kHz.",
+      "VoxCPM2: oito vozes, clonagem ou uma voz nova a partir de uma descrição; melhor com transcrição exata, prompt ajusta estilo; saída 48 kHz.",
     omnivoice:
       "OmniVoice: oito vozes, clonagem ou criação por gênero/idade/tom da lista. Mais idiomas; só não comercial.",
   } as Record<string, string>,

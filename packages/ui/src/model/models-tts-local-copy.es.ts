@@ -14,7 +14,7 @@ export const es: TtsLocalMessages = {
  familyDesc: {
  'qwen3-tts': 'Qwen3-TTS: CustomVoice tiene 9 hablantes predefinidos y un prompt de una línea puede definir el tono; Base clona a partir de una grabación de referencia; 1.7B VoiceDesign crea una voz nueva solo con una descripción. 1.7B suena mejor, pero es más lento.',
  indextts2: 'IndexTTS: ocho voces integradas o clona tu propia grabación; solo toma el timbre de la grabación y no lee su transcripción. IndexTTS 2.5 también puede ajustar la velocidad del habla.',
- voxcpm2: 'VoxCPM2: ocho voces integradas o clona tu propia grabación; se parece más con la transcripción de la grabación y un prompt de una línea puede definir el estilo de habla; produce 48 kHz.',
+ voxcpm2: 'VoxCPM2: ocho voces integradas, clona tu propia grabación o crea una voz nueva a partir de una descripción; se parece más con la transcripción exacta de la grabación y un prompt de una línea puede definir el estilo de habla; produce 48 kHz.',
  omnivoice: 'OmniVoice: ocho voces integradas, clona tu propia grabación o crea una voz nueva eligiendo género, edad y tono de una lista de palabras; lee la mayor cantidad de idiomas. Solo uso no comercial.',
  },
  quickDescribe: 'La voz se determina completamente por esta descripción: cambia la descripción y obtendrás otra persona',

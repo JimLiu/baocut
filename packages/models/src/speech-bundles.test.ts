@@ -169,6 +169,10 @@ describe('本地语音合成模型包的登记', () => {
       expect(design.local!.builtinVoices).toBe('description');
       expect(design.voiceModes).toEqual(['preset', 'describe']);
 
+      const vox = info('voxcpm2@audio-cpp-q8');
+      expect(vox.voiceModes).toEqual(['preset', 'clone', 'describe']);
+      expect(vox.local).toMatchObject({ builtinVoices: 'reference', voiceDescription: { kind: 'free' }, instructions: 'style' });
+
       for (const id of EXPECTED_IDS) {
         expect(info(id)).toMatchObject({ formats: ['wav'], defaultFormat: 'wav', cost: 'free-local', maxInputChars: LOCAL_SPEECH_MAX_CHARS });
       }

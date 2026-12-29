@@ -50,7 +50,7 @@ export const ko: OnboardingMessages = {
   familyNote: {
     'qwen3-tts-1.7b-customvoice': '기본 목소리 9종 · 말투를 한 문장으로 지정',
     'qwen3-tts-0.6b-base': '3초 녹음으로 목소리 복제',
-    voxcpm2: '녹음으로 목소리 복제 · 스타일 지정 · 30개 언어와 광둥어',
+    voxcpm2: '녹음으로 목소리 복제 · 목소리나 스타일을 글로 지정 · 30개 언어와 광둥어',
     'qwen-image-2.1-turbo': '증류 버전 · 8단계 고정 · 기본 모델보다 2배 이상 빠름',
     'qwen-image-2.1': '기본 모델 · 단계가 많아 더 느림',
     'yue2-3b': '스타일이나 가사로 생성 · 30초 분량에 몇 분 정도',

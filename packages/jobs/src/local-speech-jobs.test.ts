@@ -470,6 +470,7 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
     expect(ffmpegArgs.map(limitOf)).toEqual(['14.5', null, null, '14.5']);
     const sent = await requests();
     expect(sent.map((body) => body.reference_text)).toEqual([undefined, '我的声音', undefined]);
+    expect(sent.map((body) => body.options.ultimate_clone)).toEqual([undefined, true, undefined]);
     expect(sent.every((body) => typeof body.voice_ref === 'string')).toBe(true);
   });
 

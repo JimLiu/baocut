@@ -44,7 +44,7 @@ export const ko: VoicesMessages = {
     language: '언어',
     languageHint: '참조 녹음에서 말하는 언어',
     transcript: '전사본',
-    transcriptHint: '참조 녹음에서 하는 말입니다. 일부 엔진은 복제할 때 필요합니다. 잘 모르면 비워 두세요.',
+    transcriptHint: '참조 녹음에서 하는 말입니다. 일부 엔진은 복제할 때 필요합니다. 잘 모르면 비워 두세요. 적는다면 녹음과 한 글자도 다르지 않게 적어 주세요.',
     consentHint: '체크하지 않아도 저장할 수 있지만, 복제를 위해 어떤 제3자에게도 업로드하지 않습니다.',
     save: '목소리로 저장',
     saveEdit: '저장',
