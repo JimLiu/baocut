@@ -135,9 +135,13 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(import.meta.dirname, 'src/main/index.ts'),
-          cli: resolve(import.meta.dirname, '../cli/src/main.ts'),
+          // CLI 与 Runtime：外面认的 `cli.js`、`runtime.js` 是打开编译缓存的薄入口（见 src/main/compile-cache.ts），正文是同一目录的
+          // `*-main.js`。正文要列成入口：不列的话会进 `chunks/`，按自己的位置找 `generated/` 的代码就找错地方。
+          cli: resolve(import.meta.dirname, 'src/main/cli-entry.ts'),
+          'cli-main': resolve(import.meta.dirname, '../cli/src/main.ts'),
           // Runtime 与主进程一起构建，由主进程用 Electron 自带的 Node 启动（ELECTRON_RUN_AS_NODE）。
-          runtime: resolve(import.meta.dirname, '../runtime/src/main.ts'),
+          runtime: resolve(import.meta.dirname, 'src/main/runtime-entry.ts'),
+          'runtime-main': resolve(import.meta.dirname, '../runtime/src/main.ts'),
           'legacy-import-worker': resolve(import.meta.dirname, '../../packages/legacy-import/src/worker.ts'),
           // 产物的自检入口（`tools/check-model-assets.mjs` 用 Electron 的 Node 运行）：随应用分发的模型数据解析到哪里；应用自己不加载它。
           'model-assets-check': resolve(import.meta.dirname, 'src/main/model-assets-check.ts'),

@@ -1046,6 +1046,7 @@ VideoStore 用 SQLite，表至少包括 `videos`、`entities`、`document_versio
   artifacts/                        # 内容寻址的 Artifact / Blob Store：<sha256>.<扩展名>；后台清扫没有引用的文件（§7.3）
   staging/                          # 发布前的临时写入
   cache/                            # 派生缓存，可整体删除；总大小有上限（设置 cache.maxSizeMiB，默认 2 GiB），超限按修改时间删最旧的到 90%，content-index/ 与 baocut-composition-host/ 不删
+    compile-cache/                  # CLI 与 Runtime 的 V8 编译缓存（Node 写，按文件内容核对），启动时省掉重新编译；一份安装约 13 MB
   workspaces/<bundleId>/            # 代码创作工作区（草稿）
   models/                           # 本地模型
   store/                            # 模型服务配置与凭据（§6.8）、节点与共享的状态（§6.7）、偏好设置（§5.10）、对外服务的配置（§4.8）、外部工具的登记（external-tools.json，§12.9）、从链接导入的原始链接（link-sources.json，0600，§7.9）、在线调用的用量账本（usage.jsonl，0600，§6.10）、下载到模型目录以外的模型仓库的位置（model-locations.json，§6.3）

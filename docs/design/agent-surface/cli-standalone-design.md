@@ -290,7 +290,7 @@ Agent 面设计 §5.6 的另一半不变：从仓库运行的 CLI 在默认 Home
   - `Contents/Resources/` 放 `app/`、第三方声明，以及 App 的资源目录：`bin/` 下的原生程序、模板、贴纸、skill、模型资源、web 与各编辑器。资源目录用 `ditto` 原样拷贝，原生程序的签名不变。
   - 包成 `.app`，是为了在系统设置的完全磁盘访问列表里以 BaoCut CLI 出现。
 - **Windows**：`baocut.cmd`、`node.exe` 与 `resources\`。`resources\` 里是同样的资源，外加 `app\`。
-- **`app/`**：解开的 `app.asar` 去掉 `out/renderer` 与 `out/preload`，剩 `out/main/` 的 `cli.js`、`runtime.js` 与依赖。依赖只有纯 JS 的 `ws` 与 `zod`，没有原生模块。
+- **`app/`**：解开的 `app.asar` 去掉 `out/renderer` 与 `out/preload`，剩 `out/main/` 的 `cli.js`、`runtime.js`（打开编译缓存的薄入口，正文在 `cli-main.js`、`runtime-main.js`）与依赖。依赖只有纯 JS 的 `ws` 与 `zod`，没有原生模块。
 - **清单** `app/baocut-standalone.json`：`{ schema, product, version, build, target, variant, sourceCommit, node }`。CLI 靠它认出自己在独立包里，布局与解析在 `@baocut/protocol` 的 `standaloneLayout` 与 `parseStandaloneManifest`。
 - **Node**：
   - 大版本必须与 App 里 Electron 自带的一致，并且有 `node:sqlite`。打包时比对，3.16.4 的 Electron 44.9.3 带 Node 24.22.0。

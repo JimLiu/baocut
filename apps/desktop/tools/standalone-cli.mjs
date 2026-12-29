@@ -127,7 +127,7 @@ export async function stageStandalonePackage({ platform, app, out, node, launche
     rmSync(path.join(appDir, 'out', 'main'), { recursive: true, force: true });
     cpSync(path.join(appCode, 'main'), path.join(appDir, 'out', 'main'), { recursive: true });
   }
-  for (const entry of ['cli.js', 'runtime.js']) {
+  for (const entry of ['cli.js', 'cli-main.js', 'runtime.js', 'runtime-main.js']) {
     if (!existsSync(path.join(appDir, 'out', 'main', entry))) throw new Error(`Missing out/main/${entry} in the app code`);
   }
   const manifest = { schema: 1, product: STANDALONE_PRODUCT, version, build, target: TARGET_BY_PLATFORM[platform], variant, sourceCommit, node: nodeVersion };
