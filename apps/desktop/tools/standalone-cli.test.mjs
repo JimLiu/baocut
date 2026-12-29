@@ -31,8 +31,7 @@ async function fakeApp(dir, platform) {
   write(path.join(resources, 'bin', 'engine-host'), 'binary');
   write(path.join(resources, 'icon.icns'), 'icon');
   const code = path.join(dir, 'asar-source');
-  write(path.join(code, 'out/main/cli.js'), 'cli');
-  write(path.join(code, 'out/main/runtime.js'), 'runtime');
+  for (const entry of ['cli', 'cli-main', 'runtime', 'runtime-main']) write(path.join(code, `out/main/${entry}.js`), entry);
   write(path.join(code, 'out/renderer/index.html'), 'renderer');
   write(path.join(code, 'out/preload/index.js'), 'preload');
   write(path.join(code, 'node_modules/ws/package.json'), '{"name":"ws"}');
@@ -92,7 +91,7 @@ for (const platform of ['darwin', 'win32']) {
       assert.ok(parseStandaloneManifest(readFileSync(at(...layout.app, 'baocut-standalone.json'), 'utf8')));
       for (const sub of Object.values(RESOURCE_DIRS)) assert.equal(readFileSync(at(...layout.resources, sub, 'marker.txt'), 'utf8'), sub);
       for (const { fileName } of DISTRIBUTED_NOTICES) assert.ok(existsSync(at(...layout.resources, fileName)), fileName);
-      assert.equal(readFileSync(at(...layout.app, 'out/main/runtime.js'), 'utf8'), 'runtime');
+      for (const entry of ['runtime', 'runtime-main']) assert.equal(readFileSync(at(...layout.app, `out/main/${entry}.js`), 'utf8'), entry);
       assert.ok(existsSync(at(...layout.app, 'node_modules/ws/package.json')));
       // No Electron in the package: renderer and preload code stay out.
       assert.equal(existsSync(at(...layout.app, 'out/renderer')), false);
@@ -117,8 +116,7 @@ test('a local rehearsal can swap in freshly built main code', async () => {
   try {
     const app = await fakeApp(dir, 'darwin');
     const code = path.join(dir, 'fresh-out');
-    write(path.join(code, 'main/cli.js'), 'fresh cli');
-    write(path.join(code, 'main/runtime.js'), 'fresh runtime');
+    for (const entry of ['cli', 'cli-main', 'runtime', 'runtime-main']) write(path.join(code, `main/${entry}.js`), `fresh ${entry}`);
     write(path.join(code, 'node'), 'node');
     const out = path.join(dir, 'package');
     await stageStandalonePackage({
