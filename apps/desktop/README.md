@@ -67,7 +67,7 @@ npm run package:mac -- --build 60 \
 
 构建桌面与 Web 后，打包器用 `cargo build --release --locked --target aarch64-apple-darwin` 构建 Worker 与凭据助手；Model Worker 保留默认 MLX / Core ML 后端。同一次构建的 `mlx.metallib` 随包进入 `Contents/Resources/bin`，Runtime 通过 `PMETAL_METALLIB_PATH` 指定它。找到多份时必须用 `--metallib` 指向本次构建产物，不能借用开发机的缓存。`--bin-dir` 只用于已核对来源 commit 的 release 程序。
 
-Mac 与 Windows 的 Export Worker 都开 `export-worker/external-fonts`：内置字体只保留在 `<resources>/web/assets`（Mac 的 `<resources>` 是 `Contents/Resources`），`bundled-fonts.json` 将内核的原始文件名映射到 Vite 的哈希文件名；桌面 `app.asar` 内的字体 URL 在 staging 时改指向同一目录，Web 的地址不变。打包前逐份核对桌面、Web 与原生字体的字节，并拒绝仍嵌入字体的 `--bin-dir` Export Worker。普通开发构建仍用原有字体布局。Windows 的 NSIS 与 ZIP 使用同一共享布局。Electron 只保留应用出货语言及其 Chromium 地区、性别变体，英文兜底保留。DMG 使用 LZFSE（`ULFO`）压缩。
+Mac 与 Windows 的 Export Worker 都开 `export-worker/external-fonts`：内置字体只保留在 `<resources>/web/assets`（Mac 的 `<resources>` 是 `Contents/Resources`），`bundled-fonts.json` 将内核的原始文件名映射到 Vite 的哈希文件名；桌面 `app.asar` 内的字体 URL 在 staging 时改指向同一目录，Web 的地址不变。打包前逐份核对桌面、Web 与原生字体的字节，并拒绝仍嵌入字体的 `--bin-dir` Export Worker。普通开发构建仍用原有字体布局。Windows 的 NSIS 与 ZIP 使用同一共享布局。Electron 只保留应用出货语言及其 Chromium 地区、性别变体，英文兜底保留。DMG 使用 LZMA（`ULMO`）压缩：比 LZFSE（`ULFO`）小约三成，拖进「应用程序」多花几秒。
 
 Mac 与 Windows 安装包还共用 `<resources>/web/assets` 下的 WASM：`bundled-wasm.json` 将 `editor.wasm`、`preview.wasm` 映射到带内容摘要的二进制。打包暂存时核对桌面、Web 与 Runtime 的字节一致，再移除内联副本和 Runtime 的独立副本。浏览器的共享 ESM 适配器用异步 XHR（`file://`）或 fetch（HTTP）加载，模块求值完成后保留原有同步编辑语义 API；Runtime 直接读同一份二进制。普通桌面 / Web 构建仍内联，不依赖此清单。缺失、过期或不一致的产物拒绝出包。
 

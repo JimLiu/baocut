@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, createReadStream, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+// LZMA：App 里以原生二进制为主，比 LZFSE（ULFO）小约三成；读它要 macOS 10.15，低于 App 的最低系统版本。
+const DMG_FORMAT = 'ULMO';
 const STAPLER_RETRY_DELAYS = [2000, 5000, 10000, 20000];
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
@@ -149,7 +151,7 @@ export async function distributeMac({ app, output, stem, version, build, appId, 
   runMac('ditto', [app, path.join(dmgRoot, 'BaoCut.app')]);
   runMac('ln', ['-s', '/Applications', path.join(dmgRoot, 'Applications')]);
   const dmg = path.join(output, `${stem}.dmg`);
-  runMac('hdiutil', ['create', '-volname', `BaoCut ${version}`, '-srcfolder', dmgRoot, '-ov', '-format', 'ULFO', dmg]);
+  runMac('hdiutil', ['create', '-volname', `BaoCut ${version}`, '-srcfolder', dmgRoot, '-ov', '-format', DMG_FORMAT, dmg]);
   runMac('codesign', ['--sign', signingSha1, '--timestamp', ...(keychain ? ['--keychain', keychain] : []), dmg]);
   const dmgRaw = runMac('xcrun', ['notarytool', 'submit', dmg, '--keychain-profile', profile,
     ...(keychain ? ['--keychain', keychain] : []), '--wait', '--output-format', 'json']);
@@ -188,7 +190,7 @@ export async function archiveLocalMac({ app, output, stem, version, build, appId
   run('ditto', [verifiedApp, path.join(dmgRoot, 'BaoCut.app')]);
   run('ln', ['-s', '/Applications', path.join(dmgRoot, 'Applications')]);
   const dmg = path.join(output, `${stem}.dmg`);
-  run('hdiutil', ['create', '-volname', `BaoCut ${version}`, '-srcfolder', dmgRoot, '-format', 'ULFO', dmg]);
+  run('hdiutil', ['create', '-volname', `BaoCut ${version}`, '-srcfolder', dmgRoot, '-format', DMG_FORMAT, dmg]);
   run('hdiutil', ['verify', dmg]);
   const portable = { format: 'zip', ...await facts(zip) };
   const installer = { format: 'dmg', ...await facts(dmg) };
