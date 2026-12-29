@@ -218,6 +218,10 @@ describe('旗标派生', () => {
     expect(await parse(['speak'], ['@line.txt'], { source })).toEqual({ text: '你好' });
     expect(await parse(['speak'], ['--text', '-'], { source })).toEqual({ text: '来自 stdin' });
     expect(await parse(['speak'], ['@@handle'])).toEqual({ text: '@handle' });
+    expect(await parse(['speak'], ['你好', '--voice-description', 'a calm, low male voice'])).toEqual({
+      text: '你好',
+      voiceDescription: 'a calm, low male voice',
+    });
     const twice = input({}, '{}');
     expect((await rejection(parse(['documents', 'put'], ['demo', '--body', '-', '--name', '-'], { source: twice }))).code).toBe(
       'INVALID_ARGUMENTS',

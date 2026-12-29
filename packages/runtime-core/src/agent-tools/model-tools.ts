@@ -83,6 +83,14 @@ const schemas = {
       .describe(
         '可选。音色 ID，或 library:<用户库的音色 ID>（只限会话里的智能体，要已在这个 Provider 上克隆，或填了它在那边的音色 ID）；不给时用模型的 defaultVoice（为 null 的模型必须给）',
       ),
+    voiceDescription: z
+      .string()
+      .max(1000)
+      .refine((text) => text.trim().length > 0, { error: 'Describe the voice in at least one word.' })
+      .optional()
+      .describe(
+        '可选。用一段文字描述要什么样的声音，由模型现造一个（性别、年龄、音高、音色、口音）；与 voice 只能给一个。只有本机的部分模型接受：models_capabilities 里 voiceModes 含 describe 的，调用时带上 provider: local 与那个 model。local.voiceDescription.kind 为 free 时写一句话；为 vocabulary 时只能用 categories 里 terms 列出的词，每类至多一个，用逗号分隔。每次提交都重新造声：换一段文本就可能换一个人的声音，seed 相同也不保证一样，同一个人要说的话一次提交完',
+      ),
     language: z.string().min(1).max(35).optional().describe('可选。文本的语言（BCP 47）'),
     format: z
       .enum(SPEECH_FORMATS as [string, ...string[]])
@@ -220,6 +228,15 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     examples: [
       { title: '合成一句旁白', args: { text: '欢迎来到今天的节目。' } },
       { title: '合成并导入视频', args: { text: 'Welcome back.', language: 'en', video: 'demo', name: '开场旁白' } },
+      {
+        title: '按描述造一个声音（模型要收描述）',
+        args: {
+          text: '夜深了，窗外的灯还亮着。',
+          voiceDescription: '五十岁上下的男声，低沉、温和，语速偏慢',
+          provider: 'local',
+          model: 'voxcpm2@audio-cpp-q8',
+        },
+      },
     ],
     surfaces: ['agent', 'mcp', 'cli'],
     positional: 'text',
@@ -324,6 +341,10 @@ export class ModelTools implements ToolSet {
   // ---- 提交 ----
 
   async #synthesizeSpeech(args: Args<'speak'>, principal: ToolPrincipal) {
+    // 两样都给时不必先问用户要不要发出去；模型收不收描述、词表对不对由提交时的检查判断。
+    if (args.voice !== undefined && args.voiceDescription !== undefined) {
+      throw new ToolError('INVALID_ARGUMENTS', 'Give either voice or voiceDescription, not both.');
+    }
     const access = this.#scope.authorize(principal, true);
     const videoId = args.video !== undefined ? (await this.#scope.open(args.video, access)).ref.videoId : undefined;
     const chars = [...args.text].length;

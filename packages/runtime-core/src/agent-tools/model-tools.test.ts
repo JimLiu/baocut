@@ -303,6 +303,18 @@ describe('模型工具：能力视图与提交时的拒绝（不需要 ffprobe�
     });
     expect(badVoice.body.error).toMatchObject({ code: 'INVALID_REQUEST', details: { voices: expect.any(Array) } });
     expect(badVoice.body.error.next).toContain('details.voices');
+    // 声音描述只有收描述的本机模型接受：交到提交那一层，在线模型在那里拒绝，不创建任务。
+    const described = await call(side, session, 'speak', { text: 'hi', provider: 'openai', voiceDescription: 'a calm, low male voice' });
+    expect(described.body.error).toMatchObject({
+      code: 'INVALID_REQUEST',
+      message: expect.stringContaining('voiceDescription'),
+      details: { providerId: 'openai', modelId: 'gpt-4o-mini-tts' },
+    });
+    // 音色与描述只能给一个；空白的描述：工具层拒绝。
+    const twoVoices = await call(side, session, 'speak', { text: 'hi', provider: 'openai', voice: 'marin', voiceDescription: 'calm' });
+    expect(twoVoices.body.error).toMatchObject({ code: 'INVALID_ARGUMENTS', message: expect.stringContaining('not both') });
+    const blank = await call(side, session, 'speak', { text: 'hi', provider: 'openai', voiceDescription: '  ' });
+    expect(blank.body.error).toMatchObject({ code: 'INVALID_ARGUMENTS', issues: [{ path: 'voiceDescription' }] });
     // 用户库的音色与网关同一条路解析（JobManager）：库里没有这个音色时 not-found，不创建任务。
     const noLibraryVoice = await call(side, session, 'speak', {
       text: 'hi',
