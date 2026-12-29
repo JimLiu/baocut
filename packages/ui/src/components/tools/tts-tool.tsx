@@ -240,7 +240,7 @@ export function TtsTool() {
   );
 
   return (
-    <ToolPage title={TTS_COPY.title} bar={bar} chip={chip ? <HeaderChip text={chip} /> : null}>
+    <ToolPage title={TTS_COPY.title} bar={bar} chip={chip ? <HeaderChip text={chip} tone={option?.local ? 'neutral' : 'notice'} /> : null}>
       <Workbench main={main} side={side} sideLabel={TTS_COPY.side} onKeyDown={submitOnModEnter(generate)} />
     </ToolPage>
   );

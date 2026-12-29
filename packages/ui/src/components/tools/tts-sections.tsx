@@ -16,11 +16,13 @@ import {
   type SpeechOption,
   type TtsDraft,
 } from '../../model/tools-tts.ts';
+import { canChooseVoiceBy, describeSpec, describing } from '../../model/tts-describe.ts';
 import { selectedCloneFix, voiceValueLine } from '../../model/voice-picker.ts';
 import { useCloneActivity, useCloneFix, useHandoffClaim, VoiceFixLine } from '../voice-clone-fix.tsx';
 import { VoicePicker } from '../voice-picker.tsx';
 import { detail, detailGrow, Indent, Row, Section, SectionLink } from './tool-parts.tsx';
 import { TTS_COPY } from './tools-copy.ts';
+import { DescribeVoice, VoiceBySwitch } from './tts-describe-section.tsx';
 
 /* 生成语音页的「声音」与「语言与细节」两节（从 tts-tool.tsx 拆出）。 */
 
@@ -57,53 +59,66 @@ const vibeStyle = style({ font: 'ui-xs', color: 'gray-700', lineClamp: 2 });
 
 type Patch = (patch: Partial<TtsDraft>) => void;
 
-/** 声音（设计稿 `CloudVoiceSection` 317-370）：音色（共享选择器：默认 · 我的声音 · 这家的音色 · 手填）、风格与念法卡、语速。 */
+/**
+ * 声音（设计稿 `CloudVoiceSection` 317-370、`VoiceSection`）：音色（共享选择器：默认 · 我的声音 · 这家的音色 · 手填）、风格与念法卡、语速。
+ * 收描述的本机模型在节头多一个切换：描述一个声音时换成描述的控件，音色与风格两行收起（声音全由描述决定）。
+ */
 export function VoiceSection({ draft, option, voices, patch }: { draft: TtsDraft; option: SpeechOption; voices: MyVoices; patch: Patch }) {
   const info = option.info;
   // 选了还没在这家建好的我的声音：选上再去补那一步，控件下那一句跟一个补的按钮；去我的声音补完回来时认领回程。
   const activity = useCloneActivity();
   const fixer = useCloneFix({ key: 'pick:tool-tts', from: TTS_COPY.title });
-  useHandoffClaim('pick:tool-tts', (voice) => patch({ voice }));
+  useHandoffClaim('pick:tool-tts', (voice) => patch({ voiceBy: 'pick', voice }));
   const pending = selectedCloneFix(draft, option, voices, activity);
   const voiceKey = voiceKeyFor(draft, info);
   const range = info.speedRange;
+  const spec = describing(draft, info) ? describeSpec(info) : null;
+  const styled = info.acceptsInstructions && !spec;
   return (
-    <Section title={TTS_COPY.voice}>
-      <Row label={TTS_COPY.voiceLabel}>
-        <VoicePicker
-          label={TTS_COPY.voiceLabel}
-          styles={voicePicker}
-          draft={draft}
-          option={option}
-          voices={voices}
-          onChange={(voice) => patch({ voice })}
-          onFix={(voice, fix) => fixer.run(voice, option, fix)}
-          onLinkNew={() => fixer.linkNew(option)}
-        />
-        {voiceKey === 'custom' && customVoiceAllowed(info) ? (
-          <TextField
-            aria-label={TTS_COPY.customVoice}
-            size="S"
-            styles={customField}
-            placeholder={TTS_COPY.customVoicePlaceholder}
-            value={draft.customVoice}
-            onChange={(customVoice) => patch({ customVoice })}
-          />
-        ) : null}
-      </Row>
-      <Indent>
-        <VoiceFixLine
-          inline
-          className={detail}
-          line={voiceValueLine(draft, option, voices, activity)}
-          fix={pending?.fix ?? null}
-          provider={option.provider}
-          onFix={() => pending && fixer.run(pending.voice, option, pending.fix)}
-        />
-      </Indent>
+    <Section
+      title={TTS_COPY.voice}
+      aside={canChooseVoiceBy(info) ? <VoiceBySwitch value={spec ? 'describe' : 'pick'} onChange={(voiceBy) => patch({ voiceBy })} /> : null}>
+      {spec ? (
+        <DescribeVoice draft={draft} spec={spec} patch={patch} />
+      ) : (
+        <>
+          <Row label={TTS_COPY.voiceLabel}>
+            <VoicePicker
+              label={TTS_COPY.voiceLabel}
+              styles={voicePicker}
+              draft={draft}
+              option={option}
+              voices={voices}
+              onChange={(voice) => patch({ voice })}
+              onFix={(voice, fix) => fixer.run(voice, option, fix)}
+              onLinkNew={() => fixer.linkNew(option)}
+            />
+            {voiceKey === 'custom' && customVoiceAllowed(info) ? (
+              <TextField
+                aria-label={TTS_COPY.customVoice}
+                size="S"
+                styles={customField}
+                placeholder={TTS_COPY.customVoicePlaceholder}
+                value={draft.customVoice}
+                onChange={(customVoice) => patch({ customVoice })}
+              />
+            ) : null}
+          </Row>
+          <Indent>
+            <VoiceFixLine
+              inline
+              className={detail}
+              line={voiceValueLine(draft, option, voices, activity)}
+              fix={pending?.fix ?? null}
+              provider={option.provider}
+              onFix={() => pending && fixer.run(pending.voice, option, pending.fix)}
+            />
+          </Indent>
+        </>
+      )}
       {fixer.dialog}
 
-      {info.acceptsInstructions ? (
+      {styled ? (
         <>
           <Row label={TTS_COPY.style}>
             <TextField
@@ -150,10 +165,10 @@ export function VoiceSection({ draft, option, voices, patch }: { draft: TtsDraft
             value={speedValue(draft, range)}
             onChange={(speed) => patch({ speed })}
           />
-          <span className={detailGrow}>{TTS_COPY.speedRange(option.provider, range.min, range.max, info.acceptsInstructions)}</span>
+          <span className={detailGrow}>{TTS_COPY.speedRange(option.provider, range.min, range.max, styled)}</span>
           {draft.speed !== null ? <SectionLink onPress={() => patch({ speed: null })}>{TTS_COPY.resetSpeed}</SectionLink> : null}
         </Row>
-      ) : info.acceptsInstructions ? (
+      ) : styled ? (
         <Indent>
           <span className={detail}>{TTS_COPY.noSpeed(option.provider)}</span>
         </Indent>

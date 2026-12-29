@@ -315,6 +315,7 @@ export function MyVoices() {
     }
     useTools.getState().patchTts({
       model: modelKeyOf(pick.providerId, pick.modelId),
+      voiceBy: 'pick',
       voice: libraryVoiceKey(voice.id),
       language: '',
     });

@@ -15,6 +15,7 @@ import { M, oneDecimal } from './tools-tts-copy.ts';
 import { VOICE_CLONE_PROVIDERS } from './voices-library.ts';
 import { hasLink, linkOfferLine, noRecordingLine } from './voice-link.ts';
 import { VOICE_LINK_COPY } from './voice-link-copy.ts';
+import { describeDraft, describedName, describedRecord, describeProblem, describeSpec, describing, descriptionToSend } from './tts-describe.ts';
 
 /**
  * 生成语音工作台（设计稿 tool-tts.jsx 的云端部分、model-tools.js、model-cloud-tts.js、model-tts.js）：
@@ -63,8 +64,13 @@ export interface TtsDraft {
   text: string;
   /** `providerId/modelId`；null 为还没选。 */
   model: string | null;
+  /** 声音怎么来：选一只音色，或描述一个。模型不收描述时当作选音色（见 `describing`），选过的音色一直留着。 */
+  voiceBy: 'pick' | 'describe';
   voice: VoiceKey;
   customVoice: string;
+  /** 描述造声：写的那句（自由描述的模型用），与每类挑的一项（按词表描述的模型用）。 */
+  description: string;
+  describeTerms: Record<string, string>;
   /** 风格说明（只在模型收 `instructions` 时发）。 */
   instructions: string;
   /** 语速；null 为没拨过（不传，用供应商的默认）。 */
@@ -80,8 +86,11 @@ export interface TtsDraft {
 export const BLANK_TTS: TtsDraft = {
   text: '',
   model: null,
+  voiceBy: 'pick',
   voice: 'default',
   customVoice: '',
+  description: '',
+  describeTerms: {},
   instructions: '',
   speed: null,
   seed: '',
@@ -238,6 +247,12 @@ export function voiceLabel(draft: Pick<TtsDraft, 'voice' | 'customVoice'>, info:
   return info.defaultVoice ? presetLabel(info, info.defaultVoice) : M.defaultVoice;
 }
 
+/** 这次会用的声音的短名：描述造声时是描述的，否则是选的音色。 */
+function speakerName(draft: TtsDraft, info: SpeechModelInfo, voices: MyVoices): string {
+  const spec = describing(draft, info) ? describeSpec(info) : null;
+  return spec ? describedName(draft, spec) : voiceLabel(draft, info, voices);
+}
+
 // ---- 语速、格式、种子 ----
 
 /** 滑杆上的语速：没拨过时 1（落在区间里）。 */
@@ -276,6 +291,19 @@ function libraryProblem(id: string, option: SpeechOption, voices: MyVoices): str
   return voice ? libraryVoiceBlock(voice, option) : M.voiceDeleted;
 }
 
+/** 选的音色还缺什么。 */
+function voiceProblems(draft: TtsDraft, option: SpeechOption, voices: MyVoices): string[] {
+  const info = option.info;
+  const problems: string[] = [];
+  const key = voiceKeyFor(draft, info);
+  if (key === 'custom' && !draft.customVoice.trim()) problems.push(M.enterVoiceId);
+  const libraryId = libraryIdOf(key);
+  const mine = libraryId !== null ? libraryProblem(libraryId, option, voices) : null;
+  if (mine) problems.push(mine);
+  if (key === 'default' && !info.defaultVoice) problems.push(voiceOptions(info).length ? M.pickVoice : M.noVoices);
+  return problems;
+}
+
 /** 生成前的问题（空即可提交）。按钮不置灰，按下再说清缺什么（设计稿 model-tools.js `validate`）。 */
 export function ttsProblems(draft: TtsDraft, option: SpeechOption | null, voices: MyVoices = null, material: TtsMaterial | null = null): string[] {
   const problems: string[] = [];
@@ -284,12 +312,11 @@ export function ttsProblems(draft: TtsDraft, option: SpeechOption | null, voices
   if (!option) return problems;
   const info = option.info;
   if (codePoints(text) > info.maxInputChars) problems.push(M.tooLong(option.modelId, info.maxInputChars));
-  const key = voiceKeyFor(draft, info);
-  if (key === 'custom' && !draft.customVoice.trim()) problems.push(M.enterVoiceId);
-  const libraryId = libraryIdOf(key);
-  const mine = libraryId !== null ? libraryProblem(libraryId, option, voices) : null;
-  if (mine) problems.push(mine);
-  if (key === 'default' && !info.defaultVoice) problems.push(voiceOptions(info).length ? M.pickVoice : M.noVoices);
+  const spec = describing(draft, info) ? describeSpec(info) : null;
+  if (spec) {
+    const problem = describeProblem(draft, spec);
+    if (problem) problems.push(problem);
+  } else problems.push(...voiceProblems(draft, option, voices));
   if (text) {
     const lang = languageProblem(draft, option);
     if (lang) problems.push(lang);
@@ -307,18 +334,25 @@ export interface TtsMaterial {
   name: string;
 }
 
-/** `models.synthesizeSpeech` 的参数：只带这只模型收的字段，不导入任何视频。给了素材时 `text` 是空串、带 `material`。 */
+/**
+ * `models.synthesizeSpeech` 的参数：只带这只模型收的字段，不导入任何视频。给了素材时 `text` 是空串、带 `material`。
+ * 描述造声时声音全由那句描述决定，只发 `voiceDescription`：不带音色，也不带风格说明（表单上这一档没有风格）。
+ */
 export function speechRequest(draft: TtsDraft, option: SpeechOption, material: TtsMaterial | null = null): Omit<SynthesizeSpeechRequest, 'commandId'> {
   const info = option.info;
-  const voice = voiceToSend(draft, info);
-  const instructions = draft.instructions.trim();
+  const text = material ? '' : draft.text.trim();
+  const spec = describing(draft, info) ? describeSpec(info) : null;
+  const voiceDescription = spec ? descriptionToSend({ ...draft, text }, spec) : '';
+  const voice = spec ? undefined : voiceToSend(draft, info);
+  const instructions = spec ? '' : draft.instructions.trim();
   const seed = parseSeed(draft.seed);
   return {
-    text: material ? '' : draft.text.trim(),
+    text,
     ...(material ? { material: { entryId: material.entryId } } : {}),
     provider: option.providerId,
     model: option.modelId,
     ...(voice ? { voice } : {}),
+    ...(voiceDescription ? { voiceDescription } : {}),
     ...(draft.language ? { language: draft.language } : {}),
     format: formatFor(draft, info),
     ...(info.acceptsInstructions && instructions ? { instructions } : {}),
@@ -343,10 +377,10 @@ export function ttsStatus(draft: TtsDraft, option: SpeechOption | null, tried: b
   const empty = M.emptyText;
   const problem = ttsProblems(draft, option, voices, material).find((p) => tried || p !== empty);
   if (problem) return { text: problem, bad: true };
-  if (material) return { text: M.readsMaterial(option.modelId, voiceLabel(draft, option.info, voices), material.name), bad: false };
+  if (material) return { text: M.readsMaterial(option.modelId, speakerName(draft, option.info, voices), material.name), bad: false };
   const text = draft.text.trim();
   const tail = text ? M.estimate(oneDecimal(estimateDuration(text)), codePoints(text)) : '';
-  return { text: `${option.modelId} · ${voiceLabel(draft, option.info, voices)}${tail}`, bad: false };
+  return { text: `${option.modelId} · ${speakerName(draft, option.info, voices)}${tail}`, bad: false };
 }
 
 // ---- 记录 ----
@@ -366,19 +400,29 @@ export function audioOutput(job: Pick<JobRecord, 'result'>): GeneratedOutput | n
   return job.result?.outputs?.find((o) => o.media.kind === 'audio') ?? null;
 }
 
+type SpeechParameters = Extract<NonNullable<JobRecord['generation']>, { capability: 'synthesizeSpeech' }>;
+
+/**
+ * 描述造声的那句描述；别的方式为 null。只看 `voiceMode`：VoiceDesign 的内置音色也冻结了一句随附的描述，但它仍是选的音色。
+ */
+function describedAs(g: SpeechParameters): string | null {
+  return g.voiceMode === 'describe' ? (g.voiceDescription ?? null) : null;
+}
+
 /**
  * 记录卡的元数据行（设计稿 model-tools.js `recordMeta`）：「00:07 · 24 kHz · OpenAI · gpt-4o-mini-tts · alloy · 中文 · 24 字」。
- * 时长与采样率是成品的事实，还没生成好时不写。
+ * 时长与采样率是成品的事实，还没生成好时不写；描述造声冻结的 `voice` 只是个占位，写它的名字或描述的开头。
  */
 export function speechMeta(job: JobRecord, provider: string): string {
   const g = job.generation?.capability === 'synthesizeSpeech' ? job.generation : null;
   const out = audioOutput(job);
   const media = out?.media.kind === 'audio' ? out.media : null;
+  const described = g ? describedAs(g) : null;
   return [
     media ? mmss(media.durationSec) : null,
     media ? khz(media.sampleRate) : null,
     `${provider} · ${job.modelId}`,
-    g?.voice ?? null,
+    described !== null ? describedRecord(described) : (g?.voice ?? null),
     g?.language ? langName(primaryLanguage(g.language)) : null,
     g ? M.chars(codePoints(g.text)) : null,
   ]
@@ -414,18 +458,24 @@ function libraryVoiceOf(job: Pick<JobRecord, 'library'>): string | null {
   return job.library?.entries.find((e) => e.library === 'voices')?.id ?? null;
 }
 
-/** 「带回左边再改一版」：文字与设置回到表单；音色认回我的声音，或按这只模型的清单认回预置或手填。 */
+/** 「带回左边再改一版」：文字与设置回到表单；音色认回我的声音，或按这只模型的清单认回预置或手填；描述造声的认回描述。 */
 export function draftFromJob(job: JobRecord, info: SpeechModelInfo | null): Partial<TtsDraft> | null {
   const g = job.generation?.capability === 'synthesizeSpeech' ? job.generation : null;
   if (!g) return null;
   const mine = libraryVoiceOf(job);
   const preset = info?.voices.some((v) => v.voiceId === g.voice);
   const isDefault = info?.defaultVoice === g.voice;
+  const described = describedAs(g);
   return {
     text: g.text,
     model: modelKeyOf(job.providerId, job.modelId),
-    voice: mine !== null ? libraryVoiceKey(mine) : isDefault ? 'default' : preset ? `preset:${g.voice}` : 'custom',
-    customVoice: mine !== null || isDefault || preset ? '' : g.voice,
+    ...(described !== null
+      ? describeDraft(described, info)
+      : {
+          voiceBy: 'pick' as const,
+          voice: mine !== null ? libraryVoiceKey(mine) : isDefault ? 'default' : preset ? (`preset:${g.voice}` as const) : 'custom',
+          customVoice: mine !== null || isDefault || preset ? '' : g.voice,
+        }),
     instructions: g.instructions ?? '',
     speed: g.speed,
     seed: g.seed !== null ? String(g.seed) : '',
@@ -435,18 +485,19 @@ export function draftFromJob(job: JobRecord, info: SpeechModelInfo | null): Part
 }
 
 /**
- * 「再试一次 / 重新排队」：照冻结的参数原样再提交一次（同一个 Provider、模型与音色）。用的是我的声音时仍给 `library:<id>`，
+ * 「再试一次 / 重新排队」：照冻结的参数原样再提交一次（同一个 Provider、模型与音色，或同一句描述）。用的是我的声音时仍给 `library:<id>`，
  * 由 Runtime 重新核对克隆（过期了照实拒绝），不拿旧的克隆 ID 绕过去。
  */
 export function speechRetry(job: JobRecord): Omit<SynthesizeSpeechRequest, 'commandId'> | null {
   const g = job.generation?.capability === 'synthesizeSpeech' ? job.generation : null;
   if (!g) return null;
   const mine = libraryVoiceOf(job);
+  const described = describedAs(g);
   return {
     text: g.text,
     provider: job.providerId,
     model: job.modelId,
-    voice: mine !== null ? libraryVoiceKey(mine) : g.voice,
+    ...(described !== null ? { voiceDescription: described } : { voice: mine !== null ? libraryVoiceKey(mine) : g.voice }),
     ...(g.language ? { language: g.language } : {}),
     format: g.format,
     ...(g.instructions ? { instructions: g.instructions } : {}),
@@ -472,7 +523,8 @@ export function speechModelLine(info: SpeechModelInfo): string {
     .join(' · ');
 }
 
-/** 页头那枚标签（设计稿 model-cloud-tts.js `headerChip`）：走谁的服务。计费口径各家不同，只说「按用量计费」。 */
-export function headerChip(option: Pick<SpeechOption, 'provider'> | null): string | null {
-  return option ? M.headerChip(option.provider) : null;
+/** 页头那枚标签（设计稿 model-cloud-tts.js `headerChip`）：走谁的服务。计费口径各家不同，只说「按用量计费」；本机模型说在这台电脑上合成。 */
+export function headerChip(option: Pick<SpeechOption, 'provider' | 'local'> | null): string | null {
+  if (!option) return null;
+  return option.local ? M.localChip : M.headerChip(option.provider);
 }

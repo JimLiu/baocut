@@ -64,6 +64,43 @@ const en = {
   speedRange: (min: number, max: number) => `Speed ${min}–${max}×`,
   maxChars: (max: number) => `Up to ${max} characters at a time`,
   headerChip: (provider: string) => `Online · ${provider} · billed by usage`,
+  /** 本机模型的页头标签。 */
+  localChip: 'Generated on this computer · offline',
+  /** 「描述一个声音」那一档。`categories` 与 `terms` 的键是模型词表里的类别与英文词条（见 packages/models 的 speech-bundles.ts）。 */
+  describe: {
+    mode: 'How to choose the voice',
+    pick: 'Pick a voice',
+    describe: 'Describe a voice',
+    hint: 'The voice comes entirely from this description: change it and you get a different speaker. Chinese or English works best.',
+    named: 'Described voice',
+    quoted: (text: string) => `Described voice: ${text}`,
+    examples: 'Examples',
+    presets: { youngWoman: 'Young woman', middleAgedMan: 'Middle-aged man', whisperingWoman: 'Whispering woman' },
+    pickOne: 'Pick at least one option first: gender, age, pitch…',
+    categories: { gender: 'Gender', age: 'Age', pitch: 'Pitch', style: 'Style', accent: 'Accent', dialect: 'Dialect' },
+    terms: {
+      male: 'Male',
+      female: 'Female',
+      child: 'Child',
+      teenager: 'Teenager',
+      'young adult': 'Young adult',
+      'middle-aged': 'Middle-aged',
+      elderly: 'Elderly',
+      'very low pitch': 'Very low',
+      'low pitch': 'Low',
+      'moderate pitch': 'Medium',
+      'high pitch': 'High',
+      'very high pitch': 'Very high',
+      whisper: 'Whisper',
+    },
+    accentOf: (country: string) => `Accent: ${country}`,
+    sends: (text: string) => `Description for the model: ${text}`,
+    oneEach: 'One option per row at most; the model decides the rows you leave empty',
+    accentNote: 'Accents only work when reading English',
+    dialectNote: 'Dialects only work when reading Chinese',
+    moreNote: 'Set the language to English or Chinese to pick an accent or a dialect too',
+    untrained: 'Voice descriptions were trained on Chinese and English only, so in this language the voice may not match',
+  },
 };
 export type ToolsTtsMessages = typeof en;
 export const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });

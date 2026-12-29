@@ -1,5 +1,5 @@
 // i18n-ignore-file: 测试夹具，模拟 Runtime 发来的数据
-import type { LocalSpeechTraits, ModelLicense, SpeechModelInfo } from '@baocut/protocol';
+import type { LocalSpeechTraits, ModelLicense, SpeechModelInfo, SpeechVoiceDescription } from '@baocut/protocol';
 
 /**
  * 本地语音合成模型的单测样本：形状照 Runtime 的 `localSpeechModelInfo`（packages/models/src/local-speech.ts）与
@@ -97,9 +97,35 @@ export const VOXCPM2 = model(
   { languages: 'any', acceptsInstructions: true, voiceModes: ['preset', 'clone', 'describe'] },
   { family: 'voxcpm2', sampleRate: 48_000, instructions: 'style', voiceDescription: { kind: 'free' } },
 );
+/** 照抄 speech-bundles.ts 的 `OMNIVOICE_VOCABULARY`：口音只有英文词条，方言只有中文词条。 */
+export const OMNIVOICE_VOCABULARY: Extract<SpeechVoiceDescription, { kind: 'vocabulary' }> = {
+  kind: 'vocabulary',
+  categories: [
+    { category: 'gender', terms: { en: ['male', 'female'], zh: ['男', '女'] } },
+    { category: 'age', terms: { en: ['child', 'teenager', 'young adult', 'middle-aged', 'elderly'], zh: ['儿童', '少年', '青年', '中年', '老年'] } },
+    {
+      category: 'pitch',
+      terms: {
+        en: ['very low pitch', 'low pitch', 'moderate pitch', 'high pitch', 'very high pitch'],
+        zh: ['极低音调', '低音调', '中音调', '高音调', '极高音调'],
+      },
+    },
+    { category: 'style', terms: { en: ['whisper'], zh: ['耳语'] } },
+    {
+      category: 'accent',
+      terms: {
+        en: ['american', 'british', 'australian', 'chinese', 'canadian', 'indian', 'korean', 'portuguese', 'russian', 'japanese'].map((a) => `${a} accent`),
+      },
+    },
+    {
+      category: 'dialect',
+      terms: { zh: ['河南话', '陕西话', '四川话', '贵州话', '云南话', '桂林话', '济南话', '石家庄话', '甘肃话', '宁夏话', '青岛话', '东北话'] },
+    },
+  ],
+};
 export const OMNIVOICE = model(
   'omnivoice@audio-cpp-q8',
   'OmniVoice',
   { languages: 'any', voiceModes: ['preset', 'clone', 'describe'] },
-  { family: 'omnivoice', license: CC_BY_NC, maxDurationSec: 60, voiceDescription: { kind: 'vocabulary', categories: [] } },
+  { family: 'omnivoice', license: CC_BY_NC, maxDurationSec: 60, voiceDescription: OMNIVOICE_VOCABULARY },
 );
