@@ -47,11 +47,13 @@ const CLONE = 'clone@audio-cpp';
 const SPEAKERS = 'speakers@audio-cpp';
 const FISH = 'fish@audio-cpp';
 const INDEX = 'index@audio-cpp';
+const VOX = 'vox@audio-cpp';
 const BUNDLES: BundleDefinition[] = [
   speechBundle(CLONE, 'qwen3-tts-0.6b-base@audio-cpp-q8'),
   speechBundle(SPEAKERS, 'qwen3-tts-1.7b-customvoice@audio-cpp-q8'),
   speechBundle(FISH, 'fish-s2-pro@audio-cpp-q8'),
   speechBundle(INDEX, 'indextts2@audio-cpp-q8'),
+  speechBundle(VOX, 'voxcpm2@audio-cpp-q8'),
 ];
 /** 靠 eSpeak NG 读文字的两种写法：会话选项（必需组件，如 Piper）与环境变量（可选组件，Kokoro）。 */
 const SESSION = 'session@audio-cpp';
@@ -75,6 +77,28 @@ const strip = (arg) => arg.replace(/^file:/, '');
 try { fs.copyFileSync(strip(args[args.indexOf('-i') + 1]), strip(args[args.length - 1])); }
 catch (error) { process.stderr.write(String(error)); process.exit(1); }
 `;
+
+/** 一段正弦音的 WAV（16 位单声道 8 kHz）。 */
+function sineWav(seconds: number): Buffer {
+  const rate = 8000;
+  const data = Buffer.alloc(Math.round(seconds * rate) * 2);
+  for (let i = 0; i < data.length / 2; i++) data.writeInt16LE(Math.round(Math.sin(i / 10) * 8000), i * 2);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
 
 async function writeScript(dir: string, name: string, source: string): Promise<string> {
   await fs.writeFile(path.join(dir, `${name}.cjs`), source);
@@ -400,24 +424,7 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
 
   it('Fish 带原文的参考录音超过 30 秒：任务失败，不发请求', async () => {
     const ref = path.join(dir, 'long.wav');
-    const rate = 8000;
-    const data = Buffer.alloc(31 * rate * 2);
-    for (let i = 0; i < data.length / 2; i++) data.writeInt16LE(Math.round(Math.sin(i / 10) * 8000), i * 2);
-    const header = Buffer.alloc(44);
-    header.write('RIFF', 0);
-    header.writeUInt32LE(36 + data.length, 4);
-    header.write('WAVE', 8);
-    header.write('fmt ', 12);
-    header.writeUInt32LE(16, 16);
-    header.writeUInt16LE(1, 20);
-    header.writeUInt16LE(1, 22);
-    header.writeUInt32LE(rate, 24);
-    header.writeUInt32LE(rate * 2, 28);
-    header.writeUInt16LE(2, 32);
-    header.writeUInt16LE(16, 34);
-    header.write('data', 36);
-    header.writeUInt32LE(data.length, 40);
-    await fs.writeFile(ref, Buffer.concat([header, data]));
+    await fs.writeFile(ref, sineWav(31));
     const job = await speak({ model: FISH, reference: { file: ref, transcript: 'Hello' } });
     expect(job).toMatchObject({ state: 'failed', error: { code: 'PROVIDER_REJECTED', details: expect.objectContaining({ reason: 'reference-duration' }) } });
     expect(job.error!.message).toContain('30');
@@ -446,6 +453,24 @@ describe.skipIf(process.platform === 'win32')('本地语音合成（假 audio.cp
     expect(sent[0]).not.toHaveProperty('reference_text');
     expect(sent[1]).toMatchObject({ reference_text: '我的声音' });
     expect(sent[2]).not.toHaveProperty('reference_text');
+  });
+
+  it('VoxCPM2 的引擎装不下 15 秒左右的参考录音：带不带原文都截到 14.5 秒，被截的不带原文', async () => {
+    const limitOf = (args: string[]) => (args.includes('-t') ? args[args.indexOf('-t') + 1] : null);
+    const short = path.join(dir, 'short.wav');
+    const long = path.join(dir, 'long.wav');
+    await fs.writeFile(short, sineWav(14.5));
+    await fs.writeFile(long, sineWav(15));
+    expect((await speak({ model: VOX, reference: { file: long } })).state).toBe('completed');
+    expect((await speak({ model: VOX, reference: { file: short, transcript: '我的声音' } })).state).toBe('completed');
+    const cut = await speak({ model: VOX, reference: { file: long, transcript: '我的声音' } });
+    // 任务记的仍是提交时冻结的录音与原文，只有这次交给引擎的不带。
+    expect(cut).toMatchObject({ state: 'completed', generation: { reference: { transcript: '我的声音' } } });
+    // 带原文的先整段转一遍量出时长，超出上限再截着转一遍。
+    expect(ffmpegArgs.map(limitOf)).toEqual(['14.5', null, null, '14.5']);
+    const sent = await requests();
+    expect(sent.map((body) => body.reference_text)).toEqual([undefined, '我的声音', undefined]);
+    expect(sent.every((body) => typeof body.voice_ref === 'string')).toBe(true);
   });
 
   it('只有填的音色 ID、没有录音的音色：本机模型在提交时拒绝，不建任务', async () => {

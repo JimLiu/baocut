@@ -11,6 +11,7 @@ import {
   audioCppServerBackend,
   audioCppServerOf,
   audioCppSpeechRequestOf,
+  referenceMaxSeconds,
   espeakPaths,
   BUILTIN_REFERENCE_LABEL,
   inspectWav,
@@ -202,9 +203,12 @@ export class LocalSpeechProvider implements GenerationProvider {
     if (!dir) throw new ProviderFailure('load-failed', L.bundleRequired(), { bundleId });
     const model = path.join(dir, profile.engine.file);
 
-    const referenceWav = parameters.reference ? await this.#prepareReference(parameters.reference, profile, run.staging, signal) : null;
+    const { reference } = parameters;
+    const prepared = reference ? await this.#prepareReference(reference, profile, run.staging, signal) : null;
     if (signal.aborted) return { outcome: 'cancelled' };
-    const request = audioCppSpeechRequestOf(parameters, profile, referenceWav);
+    // 带原文的录音被截短时，原文和剩下的录音对不上，这次不交给引擎。
+    const spoken = reference && prepared?.cut ? { ...parameters, reference: { ...reference, transcript: null } } : parameters;
+    const request = audioCppSpeechRequestOf(spoken, profile, prepared?.wav ?? null);
 
     const slot = this.#slot(bundleId);
     const previous = slot.queue;
@@ -276,17 +280,18 @@ export class LocalSpeechProvider implements GenerationProvider {
   }
 
   /**
-   * 参考录音：核对摘要，转成 staging 里的 WAV，检查带原文时的时长上限。返回 WAV 的路径。
+   * 参考录音：核对摘要，转成 staging 里的 WAV，检查带原文时的时长上限。返回 WAV 的路径，和带原文的录音是不是被截短了（`cut`，
+   * 这时原文作废）。
    * 引擎拿不到原文时（没给原文，或这个模型不读原文）只转开头一段：至多模型建议时长的上限，没写时 30 秒。音色库的样本可以长到
    * 几分钟，整段喂给引擎只会拖慢合成、撑满内存，取音色用不着这么长。带原文的录音不截：截了就和原文对不上，太长时照旧按
-   * `withTranscriptSeconds` 拒绝。
+   * `withTranscriptSeconds` 拒绝。引擎装不下更长录音的模型（`referenceMaxSeconds`，VoxCPM2）是例外：带不带原文都截到它的上限。
    */
   async #prepareReference(
     reference: NonNullable<Extract<GenerationRun['parameters'], { capability: 'synthesizeSpeech' }>['reference']>,
     profile: SpeechBundleProfile,
     staging: string,
     signal: AbortSignal,
-  ): Promise<string> {
+  ): Promise<{ wav: string; cut: boolean }> {
     const unreadable = reference.source === 'builtin' ? builtinUnreadable(reference.path) : fileUnreadable(reference.path);
     const actual = await sha256File(reference.path).catch(() => null);
     if (actual === null) throw new ProviderFailure('input-unreadable', unreadable.message, unreadable.details);
@@ -295,13 +300,23 @@ export class LocalSpeechProvider implements GenerationProvider {
     }
     const out = path.join(staging, REFERENCE_WAV);
     const transcribed = !!reference.transcript?.trim() && profile.reference?.acceptsTranscript !== false;
-    const maxSec = transcribed ? null : (profile.reference?.recommendedSeconds[1] ?? UNTRANSCRIBED_REFERENCE_MAX_SEC);
-    const ok = await this.#toWav(reference.path, out, signal, maxSec);
-    if (signal.aborted) return out;
-    const wav = ok ? inspectWav(await fs.readFile(out).catch(() => Buffer.alloc(0))) : null;
-    if (!wav?.ok || wav.wav.durationSec <= 0) throw new ProviderFailure('input-unreadable', unreadable.message, unreadable.details);
+    const engineMax = referenceMaxSeconds(profile);
+    const untranscribedMax = Math.min(profile.reference?.recommendedSeconds[1] ?? UNTRANSCRIBED_REFERENCE_MAX_SEC, engineMax ?? Infinity);
+    /** 转一遍并量出时长；取消时 null。 */
+    const convert = async (maxSec: number | null): Promise<number | null> => {
+      const ok = await this.#toWav(reference.path, out, signal, maxSec);
+      if (signal.aborted) return null;
+      const wav = ok ? inspectWav(await fs.readFile(out).catch(() => Buffer.alloc(0))) : null;
+      if (!wav?.ok || wav.wav.durationSec <= 0) throw new ProviderFailure('input-unreadable', unreadable.message, unreadable.details);
+      return wav.wav.durationSec;
+    };
+    const seconds = await convert(transcribed ? null : untranscribedMax);
+    if (seconds === null) return { wav: out, cut: false };
+    if (transcribed && engineMax !== null && seconds > engineMax) {
+      await convert(engineMax);
+      return { wav: out, cut: true };
+    }
     const limit = profile.reference?.withTranscriptSeconds;
-    const seconds = wav.wav.durationSec;
     if (limit && reference.transcript?.trim() && seconds > limit[1]) {
       throw new ProviderFailure('rejected', L.referenceTooLong({ seconds: Math.round(seconds * 10) / 10, max: limit[1] }), {
         reason: 'reference-duration',
@@ -309,7 +324,7 @@ export class LocalSpeechProvider implements GenerationProvider {
         range: limit,
       });
     }
-    return out;
+    return { wav: out, cut: false };
   }
 
   /**

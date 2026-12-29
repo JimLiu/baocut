@@ -308,6 +308,17 @@ export interface AudioCppSpeechRequest {
   dropped: DroppedReading[];
 }
 
+/**
+ * 引擎的编码器装得下的参考录音（秒），按模型族；更长的会被引擎整个拒绝，不会自己截。VoxCPM2 的 AudioVAE 编码器容量约 15 秒，引擎先按
+ * 0.16 秒的块补齐，实测 14.88 秒能过、14.9 秒起报「sample capacity exceeded」，这里留一点余量。
+ */
+const REFERENCE_MAX_SECONDS: Readonly<Record<string, number>> = { voxcpm2: 14.5 };
+
+/** 这个模型族装得下多长的参考录音（秒）；没有上限时 null。 */
+export function referenceMaxSeconds(profile: Pick<SpeechBundleProfile, 'engine'>): number | null {
+  return REFERENCE_MAX_SECONDS[profile.engine.family] ?? null;
+}
+
 /** 服务配置里合成模型的 ID（每个服务进程只配一个模型）。 */
 export const AUDIO_CPP_SPEECH_MODEL_ID = 'speech';
 

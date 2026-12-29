@@ -128,6 +128,7 @@ export {
   AUDIO_CPP_SPEECH_MODEL_ID,
   SPEECH_PEAK_CEILING,
   audioCppSpeechRequestOf,
+  referenceMaxSeconds,
   engineLanguage,
   limitSpeechPeak,
   type AudioCppSpeechRequest,
