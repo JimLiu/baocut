@@ -330,9 +330,10 @@ packages/
   runtime-core/     装配、WebSocket 网关与请求处理
   harness/          会话、任务、停止屏障与 Driver ABI
   agent-drivers/    Codex、Claude、Copilot、Pi、OpenCode 与 ACP 驱动
-  runtime-storage/  Runtime 主目录、会话与项目存储、发现文件
+  runtime-storage/  Runtime 主目录、会话与项目存储、发现文件、下载与核对
   models/           模型能力、本地模型包、选择与用量账本
   providers/        OpenAI、Anthropic、Google、ElevenLabs 等在线服务
+  caption-cues/     转写与译文切成字幕条的规则（任务与界面共用）
   jobs/             长任务与调度
   nodes/            局域网能力共享：节点服务与发起方
   code-runtime/     代码包适配与帧烘焙

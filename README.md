@@ -336,6 +336,7 @@ packages/
   runtime-storage/  Runtime home, session and project storage, discovery file, verified HTTP downloads
   models/           Capabilities, local model bundles, selection, usage ledger
   providers/        Online providers: OpenAI, Anthropic, Google, ElevenLabs, OpenAI-compatible
+  caption-cues/     Splitting transcripts and translations into caption cues, shared by jobs and the UI
   jobs/             Long-running jobs and scheduling
   nodes/            LAN capability sharing (node service and initiator)
   code-runtime/     Code bundle adapters and frame baking
