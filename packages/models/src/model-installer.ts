@@ -6,7 +6,8 @@ import { ModelsEmbedding as ME } from '@baocut/protocol/messages/models/embeddin
 import { ModelsModelInstaller as M } from '@baocut/protocol/messages/models/model-installer.ts';
 import { requiredSources, type BundleComponentSource, type BundleDefinition, type ComponentReleaseAsset } from './bundle-registry.ts';
 import { readInstallRecord, updateInstallRecord } from './install-record.ts';
-import { MANIFEST_FILE, readManifest, sha256File, type BcutManifest, type ModelCatalog } from './model-catalog.ts';
+import { sha256File } from '@baocut/runtime-storage';
+import { MANIFEST_FILE, readManifest, type BcutManifest, type ModelCatalog } from './model-catalog.ts';
 import { DownloadError, ModelDownloader, diskFreeBytes, type DownloadFile } from './model-downloader.ts';
 import { isModelScopeEndpoint, modelFileUrl, repoEndpoint } from './download-source.ts';
 import { discardStaging, removeEmptyParents, stagedBytes, stagingDirOf } from './model-staging.ts';

@@ -3440,7 +3440,7 @@ packages/
   jobs/             Job / Application / 预算与资源调度、固定流程（§7.9）
   tools/            与传输无关的工具目录
   code-runtime/     Browser / Remotion、隔离构建
-  runtime-storage/  会话、任务、审批、事件账本、Space 目录、用户库（§5.9）、偏好设置（§5.10）、内容索引（§5.11）、凭据存储的接口与两个后端（§6.8）
+  runtime-storage/  会话、任务、审批、事件账本、Space 目录、用户库（§5.9）、偏好设置（§5.10）、内容索引（§5.11）、凭据存储的接口与两个后端（§6.8）、模型 / 工具 / 字体共用的下载与核对
   process-host/     进程、租约、私有执行器通道（JSON 行的 Worker 客户端），随应用分发的原生程序的查找（`BAOCUT_BIN_DIR`，开发时 cargo 产物），缺少外部程序时按平台给的安装提示
   caption-cues/     转写与译文 → 字幕条的纯函数：读词、切条、译文切条、写成 `caption` 正文、改字之后换字幕条（§7.9）；不引 Node 或浏览器的模块，界面、jobs 与 Runtime 共用
   editor-wasm/      `bindings/editor-wasm` 的同步载入：转写的句子与原文指纹、舞台的框、引擎的取值区间、元素的样式目录；Node 从文件读、浏览器由 Vite 内联，jobs、Runtime 与界面共用（§7.9、§13.2）

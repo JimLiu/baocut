@@ -15,7 +15,7 @@ import {
   type PetRef,
 } from '@baocut/protocol';
 import { RcCommon, RcStickers } from '@baocut/protocol/messages/runtime-core';
-import { sha256File } from '../external-tools/tool-download.ts';
+import { sha256File } from '@baocut/runtime-storage';
 import type { TrustedPrincipal } from '../gateway.ts';
 import type { MediaRegistry } from '../media.ts';
 import type { OnlineAssets } from '../online-assets.ts';

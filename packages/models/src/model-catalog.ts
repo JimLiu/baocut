@@ -1,5 +1,3 @@
-import crypto from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +11,7 @@ import type {
   ModelInstallProgress,
   ModelWorkerBackend,
 } from '@baocut/protocol';
+import { sha256File } from '@baocut/runtime-storage';
 import { MODEL_BACKEND_NO_METAL_DEVICE } from '@baocut/protocol';
 import { ModelsModelCatalog as M } from '@baocut/protocol/messages/models/model-catalog.ts';
 import { ModelsEmbedding as E } from '@baocut/protocol/messages/models/embedding.ts';
@@ -931,10 +930,4 @@ function describeProblems(result: VerifyResult): string {
     .slice(0, 3)
     .map((p) => `${p.repo}/${p.path}: ${p.problem}`)
     .join('; ');
-}
-
-export async function sha256File(file: string): Promise<string> {
-  const hash = crypto.createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
-  return hash.digest('hex');
 }

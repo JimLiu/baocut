@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RpcError } from '@baocut/protocol';
 import { RcStickers } from '@baocut/protocol/messages/runtime-core';
-import { downloadToolFile, sha256File, type ToolDownloadOptions } from './external-tools/tool-download.ts';
+import { sha256File } from '@baocut/runtime-storage';
+import { downloadToolFile, type ToolDownloadOptions } from './external-tools/tool-download.ts';
 
 /**
  * 线上素材（动态贴纸、Codex Pets 的精灵图）：不随应用打包，用到时从素材 CDN 取，核对大小与 sha256 之后存进本机缓存

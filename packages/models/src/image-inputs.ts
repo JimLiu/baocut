@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RpcError, type FrozenImageInput, type ImageInputMediaType } from '@baocut/protocol';
 import { ModelsGenerationOptions as M } from '@baocut/protocol/messages/models/generation-options.ts';
-import { sha256File } from './model-catalog.ts';
+import { sha256File } from '@baocut/runtime-storage';
 import { ProviderFailure } from './transcribe-provider.ts';
 
 /**

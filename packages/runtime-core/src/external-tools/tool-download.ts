@@ -1,8 +1,6 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import fs from 'node:fs/promises';
 import { refOf, type Localized, type MessageRef } from '@baocut/protocol';
 import { RcExternalTools } from '@baocut/protocol/messages/runtime-core';
+import { downloadVerified, type DownloadPolicy } from '@baocut/runtime-storage';
 
 /**
  * 受管工具的单文件下载（架构设计 §12.9）：写进 `<文件>.part`，核对大小与 sha256 之后才交出。
@@ -64,25 +62,8 @@ export class ToolDownloadError extends Error {
   }
 }
 
-export interface ToolDownloadOptions {
-  fetch?: typeof fetch;
-  /** 连续失败几次后放弃（默认 3）。 */
-  retries?: number;
-  backoffMs?: (attempt: number) => number;
-  /** 多久没有收到字节算停滞（默认 60 秒）。 */
-  stallMs?: number;
-}
-
-class Retryable extends Error {
-  readonly reason: string;
-  readonly status: number | null;
-
-  constructor(reason: string, status: number | null = null) {
-    super(reason);
-    this.reason = reason;
-    this.status = status;
-  }
-}
+/** 重试默认 3 次，停滞默认 60 秒。 */
+export type ToolDownloadOptions = DownloadPolicy;
 
 /** 下载 `url` 到 `part`，核对之后保留在 `part`（由调用方改名发布）。`onBytes` 收到目前的字节数。 */
 export async function downloadToolFile(
@@ -92,180 +73,33 @@ export async function downloadToolFile(
   run: { signal: AbortSignal; onBytes: (received: number) => void },
   options: ToolDownloadOptions = {},
 ): Promise<void> {
-  const fetchImpl = options.fetch ?? fetch;
-  const retries = options.retries ?? 3;
-  const backoff = options.backoffMs ?? ((attempt: number) => Math.min(8_000, 1_000 * 2 ** (attempt - 1)));
-  const stallMs = options.stallMs ?? 60_000;
-  const { signal } = run;
-  let failures = 0;
-  let resumed = false;
-  let cleanRetried = false;
-  for (;;) {
-    signal.throwIfAborted();
-    let offset = await sizeOf(part);
-    if (expected.size !== null && offset > expected.size) {
-      await fs.rm(part, { force: true });
-      offset = 0;
-    }
-    if (offset > 0) resumed = true;
-    run.onBytes(offset);
-    if (expected.size === null || offset < expected.size) {
-      try {
-        await fetchInto(fetchImpl, url, part, offset, expected, run, stallMs);
-      } catch (error) {
-        if (signal.aborted) throw signal.reason ?? error;
-        if (!(error instanceof Retryable)) throw error;
-        failures = (await sizeOf(part)) > offset ? 1 : failures + 1;
-        if (failures > retries) {
-          throw new ToolDownloadError('TOOL_DOWNLOAD_NETWORK', RcExternalTools.downloadFailed({ file: expected.fileName, reason: error.reason }), {
-            file: expected.fileName,
-            reason: error.reason,
-            ...(error.status !== null ? { status: error.status } : {}),
-            attempts: failures,
-          });
-        }
-        await sleep(backoff(failures), signal);
-        continue;
-      }
-    }
-    const size = await sizeOf(part);
-    if ((expected.size === null || size === expected.size) && (await sha256File(part)) === expected.sha256) return;
-    await fs.rm(part, { force: true });
-    if (resumed && !cleanRetried) {
-      cleanRetried = true;
-      resumed = false;
-      continue;
-    }
-    throw new ToolDownloadError('TOOL_DOWNLOAD_INTEGRITY', RcExternalTools.integrityMismatch({ file: expected.fileName }), {
-      file: expected.fileName,
-      expectedSha256: expected.sha256,
-      ...(expected.size !== null ? { expectedSize: expected.size } : {}),
-    });
-  }
-}
-
-async function fetchInto(
-  fetchImpl: typeof fetch,
-  url: string,
-  part: string,
-  offset: number,
-  expected: { size: number | null; fileName: string },
-  run: { signal: AbortSignal; onBytes: (received: number) => void },
-  stallMs: number,
-): Promise<void> {
-  const { signal } = run;
-  const attempt = new AbortController();
-  const onAbort = () => attempt.abort(signal.reason);
-  signal.addEventListener('abort', onAbort, { once: true });
-  let stalled = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const arm = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      stalled = true;
-      attempt.abort(new Error('stalled'));
-    }, stallMs);
-  };
-  try {
-    arm();
-    let response: Response;
-    try {
-      response = await fetchImpl(url, {
-        headers: offset > 0 ? { Range: `bytes=${offset}-` } : {},
-        signal: attempt.signal,
-        redirect: 'follow',
-      });
-    } catch {
-      if (signal.aborted) throw signal.reason;
-      throw new Retryable(stalled ? 'stalled' : 'connect');
-    }
-    const status = response.status;
-    let start = 0;
-    if (status === 206) {
-      const range = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(response.headers.get('content-range') ?? '');
-      if (!range || Number(range[1]) !== offset) {
-        await response.body?.cancel().catch(() => {});
-        await fs.rm(part, { force: true });
-        throw new Retryable('range-mismatch', status);
-      }
-      start = offset;
-    } else if (status === 416) {
-      await response.body?.cancel().catch(() => {});
-      if (expected.size === null || offset === expected.size) return;
-      await fs.rm(part, { force: true });
-      throw new Retryable('range-not-satisfiable', status);
-    } else if (status !== 200) {
-      await response.body?.cancel().catch(() => {});
-      if (status === 429 || status >= 500) throw new Retryable(`HTTP ${status}`, status);
-      throw new ToolDownloadError('TOOL_DOWNLOAD_SOURCE', RcExternalTools.sourceHttpStatus({ file: expected.fileName, status }), {
-        file: expected.fileName,
-        status,
-      });
-    }
-    const handle = await fs.open(part, start > 0 ? 'a' : 'w');
-    let written = start;
-    try {
-      if (!response.body) throw new Retryable('empty-body', status);
-      try {
-        for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
-          arm();
-          if (expected.size !== null && written + chunk.byteLength > expected.size) {
-            throw new ToolDownloadError('TOOL_DOWNLOAD_INTEGRITY', RcExternalTools.largerThanManifest({ file: expected.fileName }), {
-              file: expected.fileName,
-              expectedSize: expected.size,
-            });
-          }
-          try {
-            await handle.write(chunk);
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ENOSPC') {
-              throw new ToolDownloadError('TOOL_DOWNLOAD_NO_SPACE', RcExternalTools.diskFull(), { file: expected.fileName });
-            }
-            throw error;
-          }
-          written += chunk.byteLength;
-          run.onBytes(written);
-        }
-      } catch (error) {
-        if (error instanceof ToolDownloadError) throw error;
-        if (signal.aborted) throw signal.reason;
-        throw new Retryable(stalled ? 'stalled' : 'stream-broken', status);
-      }
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    // 比清单大：坏文件删掉，不留给续传。
-    if (error instanceof ToolDownloadError && error.code === 'TOOL_DOWNLOAD_INTEGRITY') await fs.rm(part, { force: true });
-    throw error;
-  } finally {
-    if (timer) clearTimeout(timer);
-    signal.removeEventListener('abort', onAbort);
-  }
-}
-
-export async function sha256File(file: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
-  return hash.digest('hex');
-}
-
-async function sizeOf(file: string): Promise<number> {
-  const stat = await fs.stat(file).catch(() => null);
-  return stat?.isFile() ? stat.size : 0;
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
+  const { size, sha256, fileName: file } = expected;
+  await downloadVerified(
+    {
+      url,
+      part,
+      size,
+      sha256,
+      ...run,
+      failures: {
+        network: ({ reason, status }, attempts) =>
+          new ToolDownloadError('TOOL_DOWNLOAD_NETWORK', RcExternalTools.downloadFailed({ file, reason }), {
+            file,
+            reason,
+            ...(status !== null ? { status } : {}),
+            attempts,
+          }),
+        source: (status) => new ToolDownloadError('TOOL_DOWNLOAD_SOURCE', RcExternalTools.sourceHttpStatus({ file, status }), { file, status }),
+        noSpace: () => new ToolDownloadError('TOOL_DOWNLOAD_NO_SPACE', RcExternalTools.diskFull(), { file }),
+        integrity: () =>
+          new ToolDownloadError('TOOL_DOWNLOAD_INTEGRITY', RcExternalTools.integrityMismatch({ file }), {
+            file,
+            expectedSha256: sha256,
+            ...(size !== null ? { expectedSize: size } : {}),
+          }),
+        oversize: () => new ToolDownloadError('TOOL_DOWNLOAD_INTEGRITY', RcExternalTools.largerThanManifest({ file }), { file, expectedSize: size }),
+      },
+    },
+    options,
+  );
 }

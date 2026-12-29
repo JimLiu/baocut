@@ -2,6 +2,14 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { refOf, type FontDownloadErrorCode, type Localized, type MessageRef } from '@baocut/protocol';
 import { RcFonts } from '@baocut/protocol/messages/runtime-core';
+import {
+  DownloadAttempts,
+  FatalDownload,
+  RetryableDownload,
+  isRetryableStatus,
+  writeChunk,
+  type DownloadPolicy,
+} from '@baocut/runtime-storage';
 
 /**
  * 字体的 HTTP 下载（架构设计 §9.1）：CSS 与字体文件都按大小上限读，连不上、5xx、429 与读到一半断开按有界的退避重试，
@@ -58,25 +66,8 @@ export class FontDownloadError extends Error {
   }
 }
 
-export interface FontDownloadOptions {
-  fetch?: typeof fetch;
-  /** 连续失败几次后放弃（默认 3）。 */
-  retries?: number;
-  backoffMs?: (attempt: number) => number;
-  /** 多久没有收到字节算停滞（默认 30 秒）。 */
-  stallMs?: number;
-}
-
-class Retryable extends Error {
-  readonly reason: string;
-  readonly status: number | null;
-
-  constructor(reason: string, status: number | null = null) {
-    super(reason);
-    this.reason = reason;
-    this.status = status;
-  }
-}
+/** 重试默认 3 次，停滞默认 30 秒。 */
+export type FontDownloadOptions = DownloadPolicy;
 
 interface Request {
   url: string;
@@ -90,14 +81,13 @@ interface Request {
 
 /** 取一段文字（CSS）。 */
 export async function fetchFontText(request: Request, options: FontDownloadOptions = {}): Promise<string> {
-  const chunks: Buffer[] = [];
-  await withRetries(request, options, async (response, onChunk) => {
-    chunks.length = 0;
-    await readBody(response, request, onChunk, (chunk) => {
+  return fetchFont(request, options, async (read) => {
+    const chunks: Buffer[] = [];
+    await read((chunk) => {
       chunks.push(Buffer.from(chunk));
     });
+    return Buffer.concat(chunks).toString('utf8');
   });
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 /** 取一个文件写到 `file`（覆盖），返回字节数与 sha256（十六进制）。 */
@@ -106,140 +96,61 @@ export async function fetchFontFile(
   file: string,
   options: FontDownloadOptions = {},
 ): Promise<{ size: number; sha256: string }> {
-  let result = { size: 0, sha256: '' };
-  await withRetries(request, options, async (response, onChunk) => {
+  return fetchFont(request, options, async (read) => {
     const hash = createHash('sha256');
     let size = 0;
     const handle = await fs.open(file, 'w');
     try {
-      await readBody(response, request, onChunk, async (chunk) => {
-        try {
-          await handle.write(chunk);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'ENOSPC') {
-            throw new FontDownloadError('FONT_DOWNLOAD_NO_SPACE', RcFonts.diskFullWriting({ what: request.what }));
-          }
-          throw error;
-        }
+      await read(async (chunk) => {
+        await writeChunk(handle, chunk, () => new FontDownloadError('FONT_DOWNLOAD_NO_SPACE', RcFonts.diskFullWriting({ what: request.what })));
         hash.update(chunk);
         size += chunk.byteLength;
       });
     } finally {
       await handle.close();
     }
-    result = { size, sha256: hash.digest('hex') };
+    return { size, sha256: hash.digest('hex') };
   });
-  return result;
 }
 
-async function withRetries(
-  request: Request,
-  options: FontDownloadOptions,
-  consume: (response: Response, onChunk: () => void) => Promise<void>,
-): Promise<void> {
-  const fetchImpl = options.fetch ?? fetch;
-  const retries = options.retries ?? 3;
-  const backoff = options.backoffMs ?? ((attempt: number) => Math.min(8_000, 1_000 * 2 ** (attempt - 1)));
-  const stallMs = options.stallMs ?? 30_000;
-  const { signal } = request;
-  for (let failures = 0; ;) {
-    signal.throwIfAborted();
-    const attempt = new AbortController();
-    const onAbort = () => attempt.abort(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-    let stalled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const arm = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        stalled = true;
-        attempt.abort(new Error('stalled'));
-      }, stallMs);
-    };
-    try {
-      arm();
-      let response: Response;
-      try {
-        response = await fetchImpl(request.url, { headers: request.headers ?? {}, signal: attempt.signal, redirect: 'manual' });
-      } catch {
-        if (signal.aborted) throw signal.reason;
-        throw new Retryable(stalled ? 'stalled' : 'connect');
-      }
-      if (response.status !== 200) {
-        await response.body?.cancel().catch(() => {});
-        if (response.status === 429 || response.status >= 500) throw new Retryable(`HTTP ${response.status}`, response.status);
-        throw new FontDownloadError('FONT_DOWNLOAD_SOURCE', RcFonts.sourceHttpStatus({ what: request.what, status: response.status }), {
-          status: response.status,
-        });
-      }
-      try {
-        await consume(response, arm);
-      } catch (error) {
-        if (error instanceof FontDownloadError) throw error;
-        if (signal.aborted) throw signal.reason;
-        throw new Retryable(stalled ? 'stalled' : 'stream-broken', response.status);
-      }
-      return;
-    } catch (error) {
-      if (!(error instanceof Retryable)) throw error;
-      failures += 1;
-      if (failures > retries) {
-        throw new FontDownloadError('FONT_DOWNLOAD_NETWORK', RcFonts.downloadFailed({ what: request.what, reason: error.reason }), {
-          reason: error.reason,
-          ...(error.status !== null ? { status: error.status } : {}),
-          attempts: failures,
-        });
-      }
-      await sleep(backoff(failures), signal);
-    } finally {
-      if (timer) clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
-    }
-  }
-}
+/** 读正文：按上限逐块交给 `sink`。 */
+type ReadBody = (sink: (chunk: Uint8Array) => void | Promise<void>) => Promise<void>;
 
-/** 按上限读回应的正文；每收到一块调一次 `onChunk`（停滞重新计时）。 */
-async function readBody(
-  response: Response,
-  request: Request,
-  onChunk: () => void,
-  sink: (chunk: Uint8Array) => void | Promise<void>,
-): Promise<void> {
-  const declared = Number(response.headers.get('content-length'));
-  const total = Number.isFinite(declared) && declared > 0 ? declared : null;
-  if (total !== null && total > request.maxBytes) {
-    await response.body?.cancel().catch(() => {});
-    throw new FontDownloadError('FONT_DOWNLOAD_INTEGRITY', RcFonts.overByteLimit({ what: request.what, limit: request.maxBytes }), {
-      maxBytes: request.maxBytes,
+/** 请求到 200 为止，把正文交给 `consume`；每次重试 `consume` 从头来。 */
+async function fetchFont<T>(request: Request, options: FontDownloadOptions, consume: (read: ReadBody) => Promise<T>): Promise<T> {
+  const { what, maxBytes, signal } = request;
+  const attempts = new DownloadAttempts({ ...options, stallMs: options.stallMs ?? 30_000 }, signal, ({ reason, status }, count) => {
+    return new FontDownloadError('FONT_DOWNLOAD_NETWORK', RcFonts.downloadFailed({ what, reason }), {
+      reason,
+      ...(status !== null ? { status } : {}),
+      attempts: count,
     });
-  }
-  if (!response.body) throw new Retryable('empty-body', response.status);
-  let received = 0;
-  request.onBytes?.(0, total);
-  for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
-    onChunk();
-    received += chunk.byteLength;
-    if (received > request.maxBytes) {
-      throw new FontDownloadError('FONT_DOWNLOAD_INTEGRITY', RcFonts.overByteLimit({ what: request.what, limit: request.maxBytes }), {
-        maxBytes: request.maxBytes,
-      });
-    }
-    await sink(chunk);
-    request.onBytes?.(received, total);
-  }
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
   });
+  const overLimit = () => new FontDownloadError('FONT_DOWNLOAD_INTEGRITY', RcFonts.overByteLimit({ what, limit: maxBytes }), { maxBytes });
+  for (;;) {
+    try {
+      return await attempts.run(async (attempt) => {
+        const response = await attempt.request(request.url, { headers: request.headers, redirect: 'manual' });
+        const { status } = response;
+        const declared = Number(response.headers.get('content-length'));
+        const total = Number.isFinite(declared) && declared > 0 ? declared : null;
+        if (status !== 200 || (total !== null && total > maxBytes)) await response.body?.cancel().catch(() => {});
+        if (isRetryableStatus(status)) throw new RetryableDownload(`HTTP ${status}`, status);
+        if (status !== 200) throw new FontDownloadError('FONT_DOWNLOAD_SOURCE', RcFonts.sourceHttpStatus({ what, status }), { status });
+        if (total !== null && total > maxBytes) throw overLimit();
+        return consume(async (sink) => {
+          let received = 0;
+          request.onBytes?.(0, total);
+          await attempt.read(response, async (chunk) => {
+            received += chunk.byteLength;
+            if (received > maxBytes) throw new FatalDownload(overLimit());
+            await sink(chunk);
+            request.onBytes?.(received, total);
+          });
+        });
+      });
+    } catch (error) {
+      await attempts.failed(error);
+    }
+  }
 }

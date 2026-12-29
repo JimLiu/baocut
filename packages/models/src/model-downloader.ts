@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { MANIFEST_FILE, sha256File, type BcutManifest } from './model-catalog.ts';
+import { downloadVerified, type DownloadPolicy } from '@baocut/runtime-storage';
+import { MANIFEST_FILE, type BcutManifest } from './model-catalog.ts';
 import { modelFileUrl, repoEndpoint } from './download-source.ts';
 import { STAGING_DIR, removeEmptyParents, stagingDirOf } from './model-staging.ts';
 import { live, type MessageRef } from '@baocut/protocol';
@@ -63,32 +64,13 @@ export interface DownloadFile {
   sha256: string;
 }
 
-export interface DownloaderOptions {
+/** 重试默认 4 次，停滞默认 60 秒。 */
+export interface DownloaderOptions extends DownloadPolicy {
   /** 模型目录的根。 */
   root: string;
   /** 下载来源的基址（见 `download-source.ts`）。 */
   endpoint: string;
-  fetch?: typeof fetch;
-  /** 网络错误的重试次数（不含第一次），默认 4。 */
-  retries?: number;
-  /** 第 n 次重试前等多久（毫秒），默认 1、2、4、8 秒封顶。 */
-  backoffMs?: (attempt: number) => number;
-  /** 多久收不到数据算断开（毫秒），默认 60 秒。 */
-  stallMs?: number;
 }
-
-class Retryable extends Error {
-  readonly reason: string;
-  readonly status: number | null;
-  constructor(reason: string, status: number | null = null) {
-    super(reason);
-    this.reason = reason;
-    this.status = status;
-  }
-}
-
-/** 内容不对（多出字节）：与 sha256 不符一样处理。 */
-class Oversize extends Error {}
 
 /** 续传请求回 5xx 时，已有的部分不超过这么多字节就从头下载（重下的代价小于卡在不能续传的来源上）。 */
 const RESTART_BELOW = 64 * 1024 * 1024;
@@ -96,18 +78,12 @@ const RESTART_BELOW = 64 * 1024 * 1024;
 export class ModelDownloader {
   readonly #root: string;
   readonly #endpoint: string;
-  readonly #fetch: typeof fetch;
-  readonly #retries: number;
-  readonly #backoff: (attempt: number) => number;
-  readonly #stallMs: number;
+  readonly #policy: DownloadPolicy;
 
   constructor(options: DownloaderOptions) {
     this.#root = options.root;
     this.#endpoint = options.endpoint;
-    this.#fetch = options.fetch ?? fetch;
-    this.#retries = options.retries ?? 4;
-    this.#backoff = options.backoffMs ?? ((attempt) => Math.min(8_000, 1_000 * 2 ** (attempt - 1)));
-    this.#stallMs = options.stallMs ?? 60_000;
+    this.#policy = { ...options, retries: options.retries ?? 4 };
   }
 
   get endpoint(): string {
@@ -207,166 +183,42 @@ export class ModelDownloader {
     if (await exists(final)) return;
     const part = `${final}.part`;
     await fs.mkdir(path.dirname(final), { recursive: true });
-    let failures = 0;
-    let resumed = false;
-    let cleanRetried = false;
-    for (;;) {
-      signal.throwIfAborted();
-      let offset = await sizeOf(part);
-      if (file.size !== null && offset > file.size) {
-        await truncate(part, onBytes, offset);
-        offset = 0;
-      }
-      if (offset > 0) resumed = true;
-      let bad = false;
-      if (file.size === null || offset < file.size) {
-        try {
-          await this.#fetchInto(part, url, offset, file, signal, onBytes);
-        } catch (error) {
-          if (signal.aborted) throw signal.reason ?? error;
-          if (error instanceof Oversize) bad = true;
-          else if (error instanceof Retryable) {
-            // 断开之前有进展时重新计数：慢而不稳的连接只要还在前进就继续续传。
-            failures = (await sizeOf(part)) > offset ? 1 : failures + 1;
-            if (failures > this.#retries) {
-              throw new DownloadError('MODEL_DOWNLOAD_NETWORK', M.downloadFailed({ file: file.path, reason: error.reason }), {
-                file: file.path,
-                reason: error.reason,
-                ...(error.status !== null ? { status: error.status } : {}),
-                attempts: failures,
-              });
-            }
-            await sleep(this.#backoff(failures), signal);
-            continue;
-          } else throw error;
-        }
-      }
-      if (!bad) {
-        const actual = await sizeOf(part);
-        bad = (file.size !== null && actual !== file.size) || (await sha256File(part)) !== file.sha256;
-      }
-      if (!bad) {
-        await fs.rename(part, final);
-        return;
-      }
-      await truncate(part, onBytes, await sizeOf(part));
-      // 续传出来的文件不符：可能是旧的 `.part` 不对，从头再下一次。
-      if (resumed && !cleanRetried) {
-        cleanRetried = true;
-        resumed = false;
-        continue;
-      }
-      throw new DownloadError('MODEL_DOWNLOAD_INTEGRITY', M.integrityMismatch({ file: file.path }), {
-        file: file.path,
-        expectedSha256: file.sha256,
-        ...(file.size !== null ? { expectedSize: file.size } : {}),
-      });
-    }
-  }
-
-  async #fetchInto(
-    part: string,
-    url: string,
-    offset: number,
-    file: DownloadFile,
-    signal: AbortSignal,
-    onBytes: (delta: number) => void,
-  ): Promise<void> {
-    const attempt = new AbortController();
-    const onAbort = () => attempt.abort(signal.reason);
-    signal.addEventListener('abort', onAbort, { once: true });
-    let stalled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const arm = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        stalled = true;
-        attempt.abort(new Error('stalled'));
-      }, this.#stallMs);
-    };
-    const request = async (from: number): Promise<Response> => {
-      try {
-        return await this.#fetch(url, {
-          headers: from > 0 ? { Range: `bytes=${from}-` } : {},
-          signal: attempt.signal,
-          redirect: 'follow',
-        });
-      } catch {
-        if (signal.aborted) throw signal.reason;
-        throw new Retryable(stalled ? 'stalled' : 'connect');
-      }
-    };
-    try {
-      arm();
-      let response = await request(offset);
-      if (offset > 0 && (response.status === 200 || (response.status >= 500 && offset <= RESTART_BELOW))) {
-        // 来源没有按 Range 回这一截：已有的部分作废，从头要。
-        await response.body?.cancel().catch(() => {});
-        await truncate(part, onBytes, offset);
-        offset = 0;
-        response = await request(0);
-      }
-      const status = response.status;
-      let start = 0;
-      if (status === 206) {
-        const range = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(response.headers.get('content-range') ?? '');
-        if (!range || Number(range[1]) !== offset) {
-          await response.body?.cancel().catch(() => {});
-          await truncate(part, onBytes, offset);
-          throw new Retryable('range-mismatch', status);
-        }
-        start = offset;
-      } else if (status === 200) {
-        // 从头写（续传请求回 200 的，上面已经不带 Range 重新要过）。
-      } else if (status === 416) {
-        await response.body?.cancel().catch(() => {});
-        // 已经收全（大小未知时由 sha256 决定）；否则从头来。
-        if (file.size === null || offset === file.size) return;
-        await truncate(part, onBytes, offset);
-        throw new Retryable('range-not-satisfiable', status);
-      } else {
-        await response.body?.cancel().catch(() => {});
-        if (status === 429 || status >= 500) throw new Retryable(`HTTP ${status}`, status);
-        throw new DownloadError('MODEL_DOWNLOAD_SOURCE', M.sourceHttp({ file: file.path, status }), { file: file.path, status });
-      }
-      const length = Number(response.headers.get('content-length') ?? NaN);
-      const expected = Number.isFinite(length) ? start + length : null;
-      if (file.size !== null && expected !== null && expected > file.size) {
-        await response.body?.cancel().catch(() => {});
-        throw new Oversize();
-      }
-      const handle = await fs.open(part, start > 0 ? 'a' : 'w');
-      let written = start;
-      try {
-        if (!response.body) throw new Retryable('empty-body', status);
-        try {
-          for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
-            arm();
-            if (file.size !== null && written + chunk.byteLength > file.size) throw new Oversize();
-            try {
-              await handle.write(chunk);
-            } catch (error) {
-              if ((error as NodeJS.ErrnoException).code === 'ENOSPC') {
-                throw new DownloadError('MODEL_DOWNLOAD_NO_SPACE', M.diskFull(), { file: file.path });
-              }
-              throw error;
-            }
-            written += chunk.byteLength;
-            onBytes(chunk.byteLength);
-          }
-        } catch (error) {
-          if (error instanceof Oversize || error instanceof DownloadError) throw error;
-          if (signal.aborted) throw signal.reason;
-          throw new Retryable(stalled ? 'stalled' : 'stream-broken', status);
-        }
-      } finally {
-        await handle.close();
-      }
-      if (expected !== null && written < expected) throw new Retryable('truncated', status);
-    } finally {
-      if (timer) clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
-    }
+    // 内核报的是 `.part` 里的字节数，这里换成增量；一开始就在的部分由调用方自己算过，不报。
+    let known: number | null = null;
+    const details = { file: file.path };
+    await downloadVerified(
+      {
+        url,
+        part,
+        size: file.size,
+        sha256: file.sha256,
+        signal,
+        onBytes: (received) => {
+          if (known !== null && received !== known) onBytes(received - known);
+          known = received;
+        },
+        restartBelow: RESTART_BELOW,
+        failures: {
+          network: ({ reason, status }, attempts) =>
+            new DownloadError('MODEL_DOWNLOAD_NETWORK', M.downloadFailed({ file: file.path, reason }), {
+              ...details,
+              reason,
+              ...(status !== null ? { status } : {}),
+              attempts,
+            }),
+          source: (status) => new DownloadError('MODEL_DOWNLOAD_SOURCE', M.sourceHttp({ file: file.path, status }), { ...details, status }),
+          noSpace: () => new DownloadError('MODEL_DOWNLOAD_NO_SPACE', M.diskFull(), details),
+          integrity: () =>
+            new DownloadError('MODEL_DOWNLOAD_INTEGRITY', M.integrityMismatch({ file: file.path }), {
+              ...details,
+              expectedSha256: file.sha256,
+              ...(file.size !== null ? { expectedSize: file.size } : {}),
+            }),
+        },
+      },
+      this.#policy,
+    );
+    await fs.rename(part, final);
   }
 }
 
@@ -385,31 +237,6 @@ export async function diskFreeBytes(dir: string): Promise<number | null> {
   }
 }
 
-async function truncate(part: string, onBytes: (delta: number) => void, bytes: number): Promise<void> {
-  await fs.rm(part, { force: true });
-  if (bytes > 0) onBytes(-bytes);
-}
-
-async function sizeOf(file: string): Promise<number> {
-  const stat = await fs.stat(file).catch(() => null);
-  return stat?.isFile() ? stat.size : 0;
-}
-
 async function exists(file: string): Promise<boolean> {
   return (await fs.stat(file).catch(() => null)) !== null;
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
 }

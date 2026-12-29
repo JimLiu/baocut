@@ -333,7 +333,7 @@ packages/
   runtime-core/     Assembly, WebSocket gateway, request handling
   harness/          Sessions, tasks, stop barrier, Driver ABI
   agent-drivers/    Agent engine adapters: Codex app-server, Claude Agent SDK, Copilot, Pi, OpenCode, ACP
-  runtime-storage/  Runtime home, session and project storage, discovery file
+  runtime-storage/  Runtime home, session and project storage, discovery file, verified HTTP downloads
   models/           Capabilities, local model bundles, selection, usage ledger
   providers/        Online providers: OpenAI, Anthropic, Google, ElevenLabs, OpenAI-compatible
   jobs/             Long-running jobs and scheduling

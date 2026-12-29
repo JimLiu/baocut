@@ -17,7 +17,7 @@ import { parseLibraryVoice } from '@baocut/runtime-storage/library';
 import type { BundleDefinition, SpeechBundleProfile } from './bundle-registry.ts';
 import type { SpeechParameters } from './generation-options.ts';
 import { appFileMissing } from './model-assets.ts';
-import { sha256File } from './model-catalog.ts';
+import { sha256File } from '@baocut/runtime-storage';
 import type { ModelChoice } from './model-selection.ts';
 import { BUILTIN_VOICES, builtinVoice, builtinVoiceFile, defaultBuiltinVoice, type BuiltinVoice } from './speech-voices.ts';
 import { renderReadings, type DroppedReading } from './speech-readings.ts';

@@ -155,13 +155,13 @@ export {
   readManifest,
   resolveModelsDir,
   resolveModelsRoot,
-  sha256File,
   type BcutManifest,
   type ModelCatalogOptions,
   type RuntimeBundleState,
   type VerifyResult,
   type WorkerFootprint,
 } from './model-catalog.ts';
+export { sha256File } from '@baocut/runtime-storage';
 export { AddedModels, ModelAddError, ADDED_MODELS_FORMAT, type AddedModelsOptions } from './added-models.ts';
 export {
   ProviderFailure,
