@@ -9,7 +9,7 @@ import { withFaces } from './agent-tools/video-frames.ts';
 import { createFaceDetector, resolveFaceDetectCommand, type FaceDetector } from './face-detection.ts';
 
 /**
- * 人脸检测（`videos_frames` 的 `faces`）：不可用时退回 null、不报错；有 `face-detect` 构建产物（`npm run build:engine`）时
+ * 人脸检测（`videos_frames` 的 `faces`）：不可用时退回 null、不报错；有 `vision-worker` 构建产物（`npm run build:engine`）时
  * 用随附的 YuNet 模型真跑一遍。有脸的样本不入库：给 `BAOCUT_FACE_FIXTURE`（一张有人脸的 PNG / JPEG）时才测「找得到脸」。
  */
 
@@ -34,7 +34,7 @@ const ffmpeg = (() => {
 const command = resolveFaceDetectCommand();
 
 describe('人脸检测不可用时', () => {
-  it('找不到 face-detect 或模型：整次退回 null，只记一次日志', async () => {
+  it('找不到 vision-worker 或模型：整次退回 null，只记一次日志', async () => {
     const log = recordingLogger();
     const noBinary = createFaceDetector({ log, command: null });
     expect(await noBinary.detect(['/x.png'])).toBeNull();
@@ -46,7 +46,7 @@ describe('人脸检测不可用时', () => {
   });
 
   it('进程起不来：null', async () => {
-    const detector = createFaceDetector({ log: recordingLogger(), command: path.join(os.tmpdir(), 'no-such-face-detect'), model: faceDetectionModelFile() });
+    const detector = createFaceDetector({ log: recordingLogger(), command: path.join(os.tmpdir(), 'no-such-vision-worker'), model: faceDetectionModelFile() });
     expect(await detector.detect(['/x.png'])).toBeNull();
   });
 });
@@ -88,7 +88,7 @@ describe('给帧标人脸（withFaces）', () => {
   });
 });
 
-describe.skipIf(!command || !ffmpeg)('face-detect 与随附的 YuNet 模型（真实进程）', () => {
+describe.skipIf(!command || !ffmpeg)('vision-worker face-detect 与随附的 YuNet 模型（真实进程）', () => {
   let dir: string;
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-face-detect-'));

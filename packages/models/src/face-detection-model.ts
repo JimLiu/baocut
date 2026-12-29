@@ -1,7 +1,7 @@
 import { modelAssetPath } from './model-assets.ts';
 
 /**
- * 随应用分发的人脸检测模型：YuNet（OpenCV Zoo `face_detection_yunet_2023mar.onnx`，MIT，约 230 KB），由 `face-detect`
+ * 随应用分发的人脸检测模型：YuNet（OpenCV Zoo `face_detection_yunet_2023mar.onnx`，MIT，约 230 KB），由 `vision-worker`
  * 进程载入（`crates/face-detect`），`videos_frames` 给每帧标出人脸框。来源、许可与校验和见
  * `packages/models/assets/face-detection/COPYING.txt`。
  */

@@ -1,14 +1,13 @@
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Logger } from '@baocut/harness';
 import { FACE_DETECTION_MODEL, faceDetectionModelFile } from '@baocut/models';
-import { JsonLineWorker, findBundledBinary } from '@baocut/process-host';
+import { JsonLineWorker } from '@baocut/process-host';
+import { VISION_WORKER, resolveVisionWorker } from './vision-worker.ts';
 
 /**
  * 帧上的人脸（`videos_frames` 的 `faces`）：随应用分发的 YuNet 模型（`@baocut/models` 的 `FACE_DETECTION_MODEL`）由
- * `face-detect` 进程（`crates/face-detect`，纯 Rust 推理，Windows 与 macOS 同一份实现）载入，一次调用起一个进程、载入一次模型、
- * 逐帧问。进程或模型缺失、起不来、中途出错都不报错：整次调用退回 `null`（结果里 `detector: null`），帧照常返回。
+ * `vision-worker` 的 `face-detect` 子命令（`crates/face-detect`，纯 Rust 推理，Windows 与 macOS 同一份实现）载入，一次调用起一个进程、
+ * 载入一次模型、逐帧问。进程或模型缺失、起不来、中途出错都不报错：整次调用退回 `null`（结果里 `detector: null`），帧照常返回。
  */
 
 /** 一张脸：框的左上角与宽高，按帧的宽高归一化到 0–1；`score` 是 0–1 的置信度。 */
@@ -31,16 +30,15 @@ export interface FaceDetector {
   detect(files: readonly string[]): Promise<FaceDetection | null>;
 }
 
-/** 指定 `face-detect` 路径的环境变量（开发与测试用）。 */
+/** 指定人脸检测用哪个 `vision-worker` 的环境变量（开发与测试用）。 */
 export const FACE_DETECT_ENV = 'BAOCUT_FACE_DETECT';
 
 /** 单帧的时限：一帧通常几十毫秒，留足机器繁忙时的余量。 */
 const DETECT_TIMEOUT_MS = 15_000;
 
-/** `face-detect` 的位置：`BAOCUT_FACE_DETECT`；随应用分发的原生程序目录；或从本模块往上找 cargo 产物目录。 */
+/** 做人脸检测的 `vision-worker`：先看 `BAOCUT_FACE_DETECT`。 */
 export function resolveFaceDetectCommand(env: NodeJS.ProcessEnv = process.env): string | null {
-  if (env[FACE_DETECT_ENV]) return env[FACE_DETECT_ENV];
-  return findBundledBinary('face-detect', path.dirname(fileURLToPath(import.meta.url)), env);
+  return resolveVisionWorker(FACE_DETECT_ENV, env);
 }
 
 export interface FaceDetectorOptions {
@@ -51,7 +49,7 @@ export interface FaceDetectorOptions {
   model?: string | null;
 }
 
-/** 起 `face-detect` 进程的检测器。进程与模型每次调用时再找（找不到时只记一次日志）。 */
+/** 起 `vision-worker face-detect` 进程的检测器。进程与模型每次调用时再找（找不到时只记一次日志）。 */
 export function createFaceDetector(options: FaceDetectorOptions): FaceDetector {
   const log = options.log;
   const env = options.env ?? process.env;
@@ -65,16 +63,16 @@ export function createFaceDetector(options: FaceDetectorOptions): FaceDetector {
     async detect(files) {
       if (files.length === 0) return { detector: FACE_DETECTION_MODEL.id, faces: [] };
       const command = options.command !== undefined ? options.command : resolveFaceDetectCommand(env);
-      if (!command) return unavailable('face-detect not found');
+      if (!command) return unavailable(`${VISION_WORKER} not found`);
       const model = options.model !== undefined ? options.model : faceDetectionModelFile(env);
       if (!model || !isFile(model)) return unavailable('model missing', { model });
       const started = Date.now();
       let loadMs: number | null = null;
       let worker: JsonLineWorker;
       try {
-        worker = await JsonLineWorker.start({ command, args: [model], env });
+        worker = await JsonLineWorker.start({ command, args: ['face-detect', model], env });
       } catch (error) {
-        return unavailable('face-detect failed to start', { error: (error as Error).message });
+        return unavailable(`${VISION_WORKER} failed to start`, { error: (error as Error).message });
       }
       worker.onEvent((event) => {
         if (event.event === 'ready') loadMs = (event.params as { loadMs?: number } | null)?.loadMs ?? null;

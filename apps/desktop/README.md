@@ -122,7 +122,7 @@ Windows 同样启用上述字体与 WASM 共享：Export Worker 用 `external-fo
 
 | `resources/` 下 | 来源 | 交给 Runtime 的变量 |
 | --- | --- | --- |
-| `bin/` | `engine-host`、`export-worker`、`model-worker`、`speech-worker`、`credential-helper` 的 `.exe`，以及 `audiocpp/` 的命令行引擎、服务与运行库；CUDA 版另有 NVIDIA 运行库与说明 | `BAOCUT_BIN_DIR` |
+| `bin/` | `engine-host`、`export-worker`、`model-worker`、`speech-worker`、`vision-worker`、`recording-worker`、`credential-helper` 的 `.exe`，以及 `audiocpp/` 的命令行引擎、服务与运行库；CUDA 版另有 NVIDIA 运行库与说明 | `BAOCUT_BIN_DIR` |
 | `templates/` | 仓库根的 `templates/` | `BAOCUT_TEMPLATES_DIR` |
 | `bots/` | 仓库根的 `bots/` | `BAOCUT_BOTS_DIR` |
 | `stickers/` | 仓库根的 `stickers/`：元素面板的随包贴纸（SVG 与 Lottie）、来源与许可 | `BAOCUT_STICKERS_DIR` |

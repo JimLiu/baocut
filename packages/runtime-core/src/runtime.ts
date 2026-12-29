@@ -559,7 +559,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       ffprobe,
     });
     stops.add('analysis', () => analysis.close(), 'Stopping media analysis failed');
-    // 取帧时标人脸（`videos_frames` 的 `faces`）：每次调用起一个 `face-detect` 进程，缺了就不标。
+    // 取帧时标人脸（`videos_frames` 的 `faces`）：每次调用起一个 `vision-worker face-detect` 进程，缺了就不标。
     const faces = createFaceDetector({ log });
     const modelWorker = options.modelWorker !== undefined ? options.modelWorker : resolveModelWorkerCommand();
     // 在线 Provider 的密钥与节点令牌共用一个凭据存储；钥匙串后端在这里迁走明文文件里遗留的密钥。

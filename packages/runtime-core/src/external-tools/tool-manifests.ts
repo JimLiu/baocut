@@ -331,8 +331,8 @@ const RIFE_RELEASE: ToolRelease = {
 };
 
 /**
- * 抠像的权重（`assets_process` 的 `remove-background`，§7.9）：rembg 发布页 v0.0.0 里的 ONNX（数据包，不分平台），由 `matte` Worker
- * （`crates/matte`，随应用分发）经 tract 推理。大小与 sha256 是 2026-11-03 按这个版本下载后在本机计算的，都实际跑过。分两个包，因为许可
+ * 抠像的权重（`assets_process` 的 `remove-background`，§7.9）：rembg 发布页 v0.0.0 里的 ONNX（数据包，不分平台），由随应用分发的
+ * `vision-worker`（`crates/matte`）经 tract 推理。大小与 sha256 是 2026-11-03 按这个版本下载后在本机计算的，都实际跑过。分两个包，因为许可
  * 不同：U²-Net 上游是 Apache-2.0。IS-Net 的上游只说代码是 Apache-2.0，没有单独写权重的许可，训练集 DIS5K 的条款只许可非商业的研究与
  * 教育（2026-11-03 核对），所以不和默认的放在一起，要用时才下载，下载前的许可里写明。
  */
@@ -517,7 +517,7 @@ export const BUILTIN_TOOL_MANIFESTS: readonly ToolManifest[] = [
       return RcExternalTools.rifeMissingRemedy();
     },
   },
-  // 抠像的权重：数据包，由随应用分发的 `matte` Worker 执行。
+  // 抠像的权重：数据包，由随应用分发的 `vision-worker` 执行。
   {
     name: MATTE_MODELS,
     get label() {

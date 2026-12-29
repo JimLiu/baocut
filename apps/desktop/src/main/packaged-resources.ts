@@ -39,7 +39,7 @@ export const RESOURCE_DIRS = {
 } as const;
 
 /**
- * `bin/` 里的原生程序（不带后缀）：同一次 cargo 构建出来的 Worker、凭据助手、人脸检测（`face-detect`）、抠像（`matte`）与
+ * `bin/` 里的原生程序（不带后缀）：同一次 cargo 构建出来的 Worker、凭据助手、画面推理（`vision-worker`，人脸检测与抠像）与
  * 录屏（`recording-worker`，macOS 以外只回答不支持）。
  */
 export const BUNDLED_EXECUTABLES = [
@@ -48,8 +48,7 @@ export const BUNDLED_EXECUTABLES = [
   'model-worker',
   'speech-worker',
   'credential-helper',
-  'face-detect',
-  'matte',
+  'vision-worker',
   'recording-worker',
 ] as const;
 

@@ -27,6 +27,8 @@ motion = { path = "crates/motion" }
 scene-primitives = { path = "crates/scene-primitives" }
 speech-doc = { path = "crates/speech-doc" }
 font-files = { path = "crates/font-files" }
+face-detect = { path = "crates/face-detect" }
+matte = { path = "crates/matte" }
 audio-dsp = { path = "crates/audio-dsp" }
 media-probe = { path = "crates/media-probe" }
 media-native = { path = "crates/media-native" }
@@ -129,7 +131,7 @@ opt-level = 3
 [profile.dev.package.pulp]
 opt-level = 3
 
-# 抠像（`matte`）与人脸检测（`face-detect`）共用的 tract 推理，以及抠像逐帧读写的 PNG：不优化时一帧要约 11 秒，优化后约 0.8 秒（release 约 0.3 秒）。
+# `vision-worker` 的抠像（`matte`）与人脸检测（`face-detect`）共用的 tract 推理，以及抠像逐帧读写的 PNG：不优化时一帧要约 11 秒，优化后约 0.8 秒（release 约 0.3 秒）。
 [profile.dev.package.matte]
 opt-level = 3
 [profile.dev.package.tract-core]

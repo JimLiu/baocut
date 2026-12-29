@@ -22,7 +22,7 @@ import { PipelineRunner } from './pipeline-runner.ts';
 import type { UpscaleTool } from './upscale-image.ts';
 
 /**
- * 素材处理（架构设计 §7.9）：真实的 ffmpeg 处理测试里现做的短片，Real-ESRGAN、RIFE 与 `matte` Worker 换成假的（同样的目录与
+ * 素材处理（架构设计 §7.9）：真实的 ffmpeg 处理测试里现做的短片，Real-ESRGAN、RIFE 与抠像的 `vision-worker` 换成假的（同样的目录与
  * JSON 行合同）。去抖按这台 ffmpeg 编了什么走 vid.stab 或 deshake；没有 ffmpeg 时跳过。
  */
 
@@ -71,7 +71,9 @@ for (let i = 0; i < n; i++) {
 /** 假 matte：JSON 行；把输入解成 RGBA、alpha 一半，由 ffmpeg 写 PNG。 */
 const FAKE_MATTE = `#!/usr/bin/env node
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 const readline = require('node:readline');
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(process.argv.slice(2)) + '\\n');
 console.log(JSON.stringify({ event: 'ready', params: { loadMs: 1 } }));
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, params } = JSON.parse(line);
@@ -390,6 +392,7 @@ describe.skipIf(!hasFfmpeg || process.platform === 'win32')('素材处理（真�
     expect(record.state).toBe('completed');
     const summary = summaryOf(record);
     expect(summary.executor).toMatchObject({ engine: 'matte', weights: 'u2netp.onnx' });
+    expect((await calls())[0]).toEqual(['matte', path.join(dir, 'weights', 'u2netp.onnx'), '320', '0.485,0.456,0.406', '0.229,0.224,0.225']);
     expect(summary.warnings).toEqual([]);
     expect(summary.files).toEqual([path.join(dir, 'saved', 'person-cutout.mov'), path.join(dir, 'saved', 'person-cutout.png')]);
     const media = await probeMedia(ffprobe, summary.files[0]!);

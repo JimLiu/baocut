@@ -1,0 +1,21 @@
+[package]
+name = "vision-worker"
+description = "BaoCut 的画面推理进程：人脸检测（`face-detect`）与抠像（`matte`）两个子命令，共用一份 tract 与 stdin/stdout 的 JSON 行主循环；Runtime 以子进程调用"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vision-worker"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.102"
+face-detect = { workspace = true }
+matte = { workspace = true }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

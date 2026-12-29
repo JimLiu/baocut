@@ -619,7 +619,7 @@ SOFTWARE.
 
 ## tract
 
-人脸检测进程 `face-detect`（`crates/face-detect`）与抠像进程 `matte`（`crates/matte`）用 tract（Sonos，`tract-onnx` 及其依赖的 `tract-*` crate）做纯 Rust 的 ONNX 推理，编进随应用分发的原生程序。tract 以 MIT OR Apache-2.0 双许可发布，本分发选择 MIT 许可：
+画面推理进程 `vision-worker`（人脸检测 `crates/face-detect` 与抠像 `crates/matte`）用 tract（Sonos，`tract-onnx` 及其依赖的 `tract-*` crate）做纯 Rust 的 ONNX 推理，编进随应用分发的原生程序。tract 以 MIT OR Apache-2.0 双许可发布，本分发选择 MIT 许可：
 
 ```text
 Permission is hereby granted, free of charge, to any

@@ -49,7 +49,7 @@ import { lastToolLine, runImageTool, type UpscaleTool } from './upscale-image.ts
  * - `interpolate`：RIFE（受管外部工具）。`-n` 给 `帧数 × 倍数`，第 `倍数 × i` 张输出就是第 i 张输入、最后一张输入之后的几张是它的
  *   重复，所以每批留最后一张接到下一批开头、丢掉这批尾巴上的重复，整段输出 `(帧数 − 1) × 倍数 + 1` 张。跨硬切的两帧会被插出重影：
  *   摘要里提醒，先按镜头切开再插帧。
- * - `remove-background`：`matte` Worker（`crates/matte`）逐帧写带 alpha 的 PNG，编码成 ProRes 4444。权重是受管的权重包（选哪个包看 `matteModel`）。
+ * - `remove-background`：`vision-worker` 的 `matte` 子命令（`crates/matte`）逐帧写带 alpha 的 PNG，编码成 ProRes 4444。权重是受管的权重包（选哪个包看 `matteModel`）。
  *
  * `stabilize` 与 `match-color` 只用 ffmpeg 的滤镜链：前者优先 vid.stab（要 ffmpeg 带 libvidstab，它是 GPL，BaoCut 不分发；没有时退回
  * 自带的 `deshake`，只修小幅的平移抖动，摘要里写明并给补救），后者把颜色映射烘成 3D LUT（`color-transfer.ts`）交给 `lut3d`。
@@ -98,7 +98,7 @@ export interface FootageDeps {
   ffprobe: MediaToolResolver;
   /** 解析受管外部工具（按工具名）：没装、不能运行时抛 `RpcError('conflict')`（`TOOL_NOT_INSTALLED` 等，带补救）。权重包的 `command` 是它的目录。 */
   tool: (name: string) => Promise<UpscaleTool>;
-  /** `matte` Worker 的可执行文件；找不到时 null（`remove-background` 拒绝）。 */
+  /** 做抠像的 `vision-worker`；找不到时 null（`remove-background` 拒绝）。 */
   matteWorker?: () => string | null;
   saveDirectory?: () => string;
   hardLink?: boolean;
@@ -905,7 +905,7 @@ async function removeBackground(deps: FootageDeps, weights: UpscaleTool, params:
   const command = deps.matteWorker?.();
   if (!command) throw new PipelineStepError('TOOL_NOT_INSTALLED', J.matteWorkerMissing(), { tool: 'matte' });
   const model = path.join(weights.command, spec.file);
-  const worker = await JsonLineWorker.start({ command, args: [model, String(spec.side), spec.mean.join(','), spec.std.join(',')], ...(weights.env ? { env: weights.env } : {}) });
+  const worker = await JsonLineWorker.start({ command, args: ['matte', model, String(spec.side), spec.mean.join(','), spec.std.join(',')], ...(weights.env ? { env: weights.env } : {}) });
   const onAbort = () => void worker.kill();
   signal.addEventListener('abort', onAbort, { once: true });
   const matte = async (input: string, output: string, reset: boolean, temporal: number) => {

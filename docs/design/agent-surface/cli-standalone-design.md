@@ -315,6 +315,7 @@ BaoCut 3.16.4 安装后 748 MB，实测各部分：
 - 解开 587 MB：`bin/` 309、Node 24.22.1 116、web 与编辑器 112、`app/` 28（`out/main` 21、依赖 7）、其余约 20。
 - zip 207 MB（217,175,373 字节）。
 - 要明显变小，得把本机模型相关的程序改成按需下载（§9.7）：`model-worker` 加 `mlx.metallib`、`audiocpp`、`matte`、`face-detect`、`speech-worker`，约 270 MB。
+- 2026-12-29 起 `matte` 与 `face-detect` 合成一个 `vision-worker`（共用一份 tract），上表的两行变成一行，解开后约少 25 MB。
 
 ### 9.3 安装布局
 

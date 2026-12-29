@@ -632,7 +632,7 @@ export interface SpaceEntryInput {
  * - `upscale`：视频超分。Real-ESRGAN 的 ncnn 版逐批处理帧。
  * - `interpolate`：插帧。RIFE 的 ncnn 版（rife-v4.6）；`slowmo` 帧率不变、时长乘倍数（不带声音），`smooth` 时长不变、帧率乘倍数。
  * - `match-color`：把画面的颜色对齐到一张参考（`color-transfer.ts`），烘成 3D LUT 由 ffmpeg 作用到整段；图片也收。
- * - `remove-background`：逐帧抠出主体（`matte` Worker，rembg 发布的权重）。视频输出带 alpha 的 ProRes 4444 MOV，图片输出 PNG。
+ * - `remove-background`：逐帧抠出主体（`vision-worker matte`，rembg 发布的权重）。视频输出带 alpha 的 ProRes 4444 MOV，图片输出 PNG。
  */
 export type FootageOp = 'stabilize' | 'upscale' | 'interpolate' | 'match-color' | 'remove-background';
 export const FOOTAGE_OPS: readonly FootageOp[] = ['stabilize', 'upscale', 'interpolate', 'match-color', 'remove-background'];
