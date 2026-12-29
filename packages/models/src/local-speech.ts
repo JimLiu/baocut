@@ -410,6 +410,7 @@ function continuesReference(transcript: string, text: string): boolean {
 
 /** 放进 `(说明)正文` 的说明：半角括号会让引擎提前收尾、把后半句念出来，换成全角的；换行并成空格。 */
 function controlText(text: string): string {
+  // i18n-ignore: 发给引擎的全角括号，不是显示文案
   return text.replace(/\s+/gu, ' ').replaceAll('(', '（').replaceAll(')', '）');
 }
 
