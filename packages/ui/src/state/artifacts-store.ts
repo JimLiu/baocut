@@ -40,7 +40,8 @@ export function onArtifactShow(listener: ShowListener): () => void {
 
 /**
  * 已经由 Runtime 打开、带着视图票据的页面：作品标签先用它，不再调一次 `artifacts.open`（票据只认一次）。
- * 按作品 id 存，取走就删。
+ * 按作品 id 存，取走就删。作品的标签本来就开着时没有人来取，会一直留到标签关掉再打开；daemon 在这之间重启过，这个视图就断了
+ * （没有页面用过的视图 kit 不去接），所以听到 `view_ended` 也删。
  */
 const preopened = new Map<string, ArtifactOpenResult>();
 
@@ -55,6 +56,11 @@ export function rememberPreopened(open: ArtifactOpenResult): void {
   preopened.set(artifactKey(open.url), open);
 }
 
+function forgetEnded(view: string, message: unknown): void {
+  if ((message as { openArtifacts?: unknown } | null)?.openArtifacts !== 'view_ended') return;
+  for (const [key, open] of preopened) if (open.view === view) preopened.delete(key);
+}
+
 /** 交给 `client.subscribe('artifacts', artifactsFeed)`。 */
 export const artifactsFeed = {
   snapshot(snapshot: ArtifactsSnapshot): void {
@@ -66,6 +72,7 @@ export const artifactsFeed = {
         useArtifacts.setState({ available: event.available, error: event.error, connections: event.connections, known: true });
         return;
       case 'artifacts.shell':
+        forgetEnded(event.view, event.message);
         for (const listener of shellListeners.get(event.view) ?? []) listener(event.message);
         return;
       case 'artifacts.show':

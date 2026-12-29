@@ -48,8 +48,8 @@
   - 定义里没有的动作按编辑处理，daemon 再拒绝不认识的。
 - daemon 报的错误原样成为工具错误（`code`、`message`、`fix`、`next`）。连不上时是 `ARTIFACTS_UNAVAILABLE`。
 - **用户自己装的 Open Artifacts 插件**：用户给 Claude Code、Codex 装了官方插件时，会话里会多出一套同样的工具，连的是共用的作品库：没有预装的播客模板，仍有动画类型，做出来的作品会话里没有卡片、评论也回不来。只写规则挡不住智能体去用它（2026-12-28 用 Codex 实测），所以 BaoCut 的会话里关掉它：工具授权带上插件名（`ToolGrant.disabledPlugins`），Claude Code 经 flag 层设置的 `enabledPlugins`、Codex 经 `thread/start` 的 `config.plugins` 关，只对这个会话生效，不改用户的配置，别的插件照旧。
-  - 其余智能体没有按会话关插件的办法，用插件自己认的开关（0.40.4 起）：工具授权再带上环境变量 `OPEN_ARTIFACTS_PLUGIN=off`（`ToolGrant.env`），各 Driver 加进自己起的智能体进程。按 Open Artifacts 的说明，它对 Claude Code、Copilot、Cursor、Grok、Pi、OpenCode 等有效；Antigravity 没有试过；Codex 不把环境变量传给插件，所以按名字关的照旧。它不影响 BaoCut 自己的连接。
-  - 仍然只靠 §6 的规则的：比 0.40.4 旧的插件（不认这个开关，Claude Code 与 Codex 按名字关，不受影响），以及手工配成 MCP 服务的旧版 Open Artifacts。
+  - 其余智能体没有按会话关插件的办法，用插件自己认的开关（0.40.4 起）：工具授权再带上环境变量 `OPEN_ARTIFACTS_PLUGIN=off`（`ToolGrant.env`），各 Driver 加进自己起的智能体进程。按 Open Artifacts 的说明，它对 Claude Code、Copilot、Cursor、Grok、Pi、OpenCode 有效；Antigravity 会不会把环境变量传给插件，它没有试过；Gemini、Qwen Code、Kimi 它没有提到；Codex 不把环境变量传给插件，所以按名字关的照旧。它不影响 BaoCut 自己的连接。
+  - 仍然只靠 §6 的规则的：比 0.40.4 旧的插件（不认这个开关，Claude Code 与 Codex 按名字关，不受影响），用户没装插件、单独装的 Open Artifacts skill，以及手工配成 MCP 服务的旧版 Open Artifacts。
 
 ## 4. 回执与唤醒
 
@@ -66,7 +66,7 @@
 - 作品在功能区的**作品标签**里打开：标签里是一个 iframe，载入 Shell 页面带一次性视图票据的地址（`embedUrl`）。标签按作品 id 区分，地址会随 daemon 的端口变，所以不存。
 - **作品链接**是 `open-artifacts://artifact/<id>`。改名前的 `open-artifact://artifact/<id>` 仍然认：回执、标签与产物卡都按 id 比较（`artifactKey`），同一份作品两种写法算一份。
 - **用户点开**（产物卡、标签恢复）：界面调 `artifacts.open { url, conversationId? }`。Runtime 请 daemon 开一个视图，等它回调 `open`（最多 10 秒）；等不到时退回普通页面地址，页面照样能看，只是没有宿主桥。
-- **智能体打开**（`Artifact` 的 `open`，或新建后 daemon 要打开）：daemon 回调 `open`，Runtime 发 `artifacts.show`，正在看那条会话的界面在作品标签里打开，桌面窗口与 Web 客户端都算。视图票据只认一次，所以只有一个界面在看时事件才带着已经开好的视图，有几个时各自用 `artifacts.open` 要；没有界面在看时回答没打开，daemon 按自己的设置处理。
+- **智能体打开**（`Artifact` 的 `open`，或新建后 daemon 要打开）：daemon 回调 `open`，Runtime 发 `artifacts.show`，正在看那条会话的界面在作品标签里打开，桌面窗口与 Web 客户端都算。视图票据只认一次，所以只有一个界面在看时事件才带着已经开好的视图，有几个时各自用 `artifacts.open` 要；作品的标签本来就开着时，这个视图留到标签下次打开再用，期间收到它的 `view_ended` 就扔掉；没有界面在看时回答没打开，daemon 按自己的设置处理。
 - **宿主桥**：页面与宿主之间的消息经 Runtime 转发（Open Artifacts 的 view 模式），不靠 iframe 的来源。界面发的（`host_hello`、`goto`）用 `artifacts.shellCommand { view, command }`，页面说的经 `artifacts.shell` 事件回来。消息的标记键是 `openArtifacts`，改名前的 `openArtifact` 也收。界面用 `@openartifactsai/harness-kit/embed` 完成握手、明暗主题与语言，以及：
   - 「打开会话」：切到那条会话。
   - 「新会话」：页面上写的话放进新会话的输入框，由用户自己发。
