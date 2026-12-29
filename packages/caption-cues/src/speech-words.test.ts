@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { captionBody } from './caption-body.ts';
 import { deriveCues } from './derive-cues.ts';
-import { speechBody, texts, type W } from './fixtures/speech-body.ts';
+import { speechBody, texts, type W } from './testing/speech-body.ts';
 import { CUE_PARAMS, readSpeechWords, splitUntimed } from './speech-words.ts';
 
 describe('读转写', () => {

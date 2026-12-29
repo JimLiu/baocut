@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deriveCues } from './derive-cues.ts';
-import { speechBody, texts, type W } from './fixtures/speech-body.ts';
+import { speechBody, texts, type W } from './testing/speech-body.ts';
 import { readSpeechWords, type SpeechWord } from './speech-words.ts';
 
 /** 一串词（素材时钟，秒）。 */
