@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./http-download": "./src/http-download.ts",
     "./testing": "./src/testing/index.ts",
     "./library": "./src/library/index.ts"
   },

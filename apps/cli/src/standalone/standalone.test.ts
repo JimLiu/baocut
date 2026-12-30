@@ -341,13 +341,80 @@ describe.skipIf(process.platform === 'win32')('独立包 baocut update', () => {
     expect(fs.existsSync(lock)).toBe(false);
   });
 
-  it('download 核对大小：比更新源说的大时中途停下并删掉文件', async () => {
+  it('download 核对大小：比更新源说的大时中途停下并删掉文件；本地文件不在时不重试', async () => {
     const file = path.join(tmp, 'big.zip');
     const source = path.join(tmp, 'source.bin');
     fs.writeFileSync(source, Buffer.alloc(4096, 1));
     const entry = { format: 'zip' as const, url: source, size: 100, sha256: '0'.repeat(64) };
     await expect(download(entry, file, fetch)).rejects.toSatisfy(rejected('UPDATE_DOWNLOAD_FAILED'));
     expect(fs.existsSync(file)).toBe(false);
+    const waits: number[] = [];
+    const missing = { ...entry, url: `file://${path.join(tmp, 'missing.zip')}` };
+    await expect(download(missing, file, fetch, { backoffMs: (n) => waits.push(n) })).rejects.toThrow(/ENOENT/);
+    expect(waits).toEqual([]);
+  });
+
+  describe('从网上下载', () => {
+    const body = Buffer.from(Array.from({ length: 4_000 }, (_, i) => (i * 31) % 251));
+    const entry = { format: 'zip' as const, url: 'https://example.invalid/cli.zip', size: body.length, sha256: createHash('sha256').update(body).digest('hex') };
+    const quick = { backoffMs: () => 0, stallMs: 50 };
+    let file: string;
+    let ranges: (string | null)[];
+
+    beforeEach(() => {
+      file = path.join(tmp, 'cli.zip');
+      ranges = [];
+    });
+
+    /** 按次序回复；最后一个一直重复。 */
+    const server = (...replies: ((from: number, signal: AbortSignal) => Response)[]) =>
+      (async (_url: string, init: RequestInit) => {
+        const range = new Headers(init.headers).get('range');
+        ranges.push(range);
+        return replies[Math.min(ranges.length, replies.length) - 1]!(Number(/\d+/.exec(range ?? '0')![0]), init.signal!);
+      }) as unknown as typeof fetch;
+    const rest = (from: number) =>
+      new Response(body.subarray(from), from ? { status: 206, headers: { 'content-range': `bytes ${from}-${body.length - 1}/${body.length}` } } : {});
+    /** 从断处再给 1000 字节，然后断开，或者一直不再给。 */
+    const some = (end: 'break' | 'hang') => (from: number, signal: AbortSignal) => {
+      let sent = false;
+      const stream = new ReadableStream<Uint8Array>({
+        start: (c) => signal.addEventListener('abort', () => c.error(signal.reason), { once: true }),
+        pull: (c) => {
+          if (sent) return end === 'hang' ? new Promise<void>(() => {}) : c.error(new Error('socket reset'));
+          sent = true;
+          c.enqueue(new Uint8Array(body.subarray(from, from + 1000)));
+        },
+      });
+      return new Response(stream, from ? { status: 206, headers: { 'content-range': `bytes ${from}-${body.length - 1}/${body.length}` } } : {});
+    };
+    const failing = (code: number) => () => new Response('', { status: code });
+
+    it('断开、停滞与 5xx 之后从断处接着下', async () => {
+      await download(entry, file, server(some('break'), some('hang'), failing(503), rest), quick);
+      expect(fs.readFileSync(file).equals(body)).toBe(true);
+      expect(ranges).toEqual([null, 'bytes=1000-', 'bytes=2000-', 'bytes=2000-']);
+    });
+
+    it('一直连不上时重试完再报错，写原来的原因；404 不重试；都不留文件', async () => {
+      let calls = 0;
+      const offline = (async () => {
+        calls += 1;
+        throw new TypeError('fetch failed');
+      }) as typeof fetch;
+      await expect(download(entry, file, offline, quick)).rejects.toThrow(S.downloadFailed(entry.url, 'fetch failed'));
+      expect(calls).toBe(4);
+      await expect(download(entry, file, server(some('break'), failing(404)), quick)).rejects.toThrow(S.downloadFailed(entry.url, 'HTTP 404'));
+      expect(ranges).toEqual([null, 'bytes=1000-']);
+      expect(fs.existsSync(file)).toBe(false);
+    });
+
+    it('接上的内容与更新源不符时报错，不替用户重下', async () => {
+      const wrong = (from: number) => new Response(Buffer.alloc(body.length - from), { status: 206, headers: { 'content-range': `bytes ${from}-${body.length - 1}/${body.length}` } });
+      await expect(download(entry, file, server(some('break'), wrong), quick)).rejects.toThrow(/does not match the feed \(sha256 /);
+      expect(ranges).toHaveLength(2);
+      expect(fs.existsSync(file)).toBe(false);
+    });
   });
 });
 

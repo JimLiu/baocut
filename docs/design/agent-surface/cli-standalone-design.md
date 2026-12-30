@@ -349,6 +349,10 @@ BaoCut 3.16.4 安装后 748 MB，实测各部分：
   - 归档 `BaoCut-CLI-<版本>-build.<n>-<target>[-<变体>].zip` 与它的 `.sha256` 和 App 放在同一个 GitHub release。
   - `macos-release.mjs` 发布前核对：归档的大小与摘要、公证提交号，以及清单里的 `cli` 与归档一致。
 - **比较新旧**：只比 build。更新源还没有 `cli` 条目时报 `UPDATE_NOT_PUBLISHED`。
+- **下载**：与 App 的更新共用下载内核（[架构设计 §13.1](../../architecture/architecture-design.md#131-目标目录) 的 `runtime-storage`）。
+  - 断开、60 秒没有收到数据、429 与 5xx：从断处接着下，连续 3 次重试都没有进展就报 `UPDATE_DOWNLOAD_FAILED`。
+  - 别的状态码、大小或 sha256 不符：不重试，直接报 `UPDATE_DOWNLOAD_FAILED`。
+  - 失败后不留下载了一半的文件，下一次 `baocut update` 从头下。
 - **下载后的校验**：核对大小与 sha256。macOS 上还要过这几项：
   - 系统版本满足 `minimumSystemVersion`；
   - `codesign` 验证通过，Team ID 与自己的相同；

@@ -1,8 +1,6 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
   STANDALONE_FEED_ENV,
@@ -13,6 +11,7 @@ import {
   type CliEntryState,
   type StandaloneFeedEntry,
 } from '@baocut/protocol';
+import { downloadVerified, type DownloadPolicy } from '@baocut/runtime-storage/http-download';
 import { CliError } from '../envelope.ts';
 import { isProcessAlive, readDiscovery, standalonePackageAt, type StandalonePackage } from '../runtime/connection.ts';
 import { compareVersionDirs, isVersionDir, runCommand, type CommandRunner, type StandaloneInstaller } from './install.ts';
@@ -194,34 +193,34 @@ async function fetchPackage(
   }
 }
 
-/** 下载到 `file`，边写边算 sha256；大小或 sha256 不对时删掉并报错。 */
-export async function download(entry: StandaloneFeedEntry, file: string, fetchImpl: typeof fetch): Promise<void> {
-  const hash = createHash('sha256');
-  let size = 0;
-  const counter = new Transform({
-    transform(chunk: Buffer, _encoding, callback) {
-      size += chunk.length;
-      if (size > entry.size) return callback(new Error(`larger than the ${entry.size} bytes in the feed`));
-      hash.update(chunk);
-      callback(null, chunk);
-    },
-  });
+/**
+ * 下载到 `file` 并核对大小与 sha256，与 App 的更新共用一份（`http-download.ts`）：断开、停滞与 5xx 隔一会儿从断处接着下，内容不对
+ * 不重下。失败时删掉文件并报错，下一次 `baocut update` 从头下。
+ */
+export async function download(entry: StandaloneFeedEntry, file: string, fetchImpl: typeof fetch, policy: Omit<DownloadPolicy, 'fetch'> = {}): Promise<void> {
+  const local = localPath(entry.url);
   try {
-    const local = localPath(entry.url);
-    let source: NodeJS.ReadableStream;
-    if (local) source = fs.createReadStream(local);
-    else {
-      const response = await fetchImpl(entry.url, { redirect: 'follow' });
-      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
-      source = Readable.fromWeb(response.body as never);
-    }
-    await pipeline(source, counter, fs.createWriteStream(file));
-    if (size !== entry.size) throw new Error(`got ${size} bytes, the feed says ${entry.size}`);
-    const digest = hash.digest('hex');
-    if (digest !== entry.sha256) throw new Error(`sha256 ${digest} does not match the feed`);
+    await downloadVerified(
+      {
+        url: entry.url,
+        part: file,
+        size: entry.size,
+        sha256: entry.sha256,
+        signal: new AbortController().signal,
+        onBytes: () => {},
+        redownload: false,
+        failures: {
+          network: ({ reason, cause }) => new Error(cause === undefined ? reason : errorText(cause)),
+          source: (status) => new Error(`HTTP ${status}`),
+          noSpace: () => new Error('no space left on device'),
+          integrity: (detail) => new Error(`does not match the feed (${detail})`),
+        },
+      },
+      // 本地文件（演练）读不了就是读不了，不重试。
+      local ? { ...policy, retries: 0, fetch: async () => new Response(Readable.toWeb(fs.createReadStream(local)) as ReadableStream<Uint8Array>) } : { ...policy, fetch: fetchImpl },
+    );
   } catch (error) {
     fs.rmSync(file, { force: true });
-    if (error instanceof CliError) throw error;
     throw new CliError('UPDATE_DOWNLOAD_FAILED', S.downloadFailed(entry.url, errorText(error)), { url: entry.url });
   }
 }

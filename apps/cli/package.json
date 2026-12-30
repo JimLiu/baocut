@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@baocut/client": "*",
-    "@baocut/protocol": "*"
+    "@baocut/protocol": "*",
+    "@baocut/runtime-storage": "*"
   }
 }

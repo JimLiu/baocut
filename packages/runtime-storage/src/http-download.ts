@@ -3,8 +3,9 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 
 /**
- * 把 HTTP 上的文件下载到磁盘：模型（架构设计 §6.3）、受管工具与在线素材（§12.9）、字体（§9.1）、桌面应用的更新（§2.6）
- * 共用的一份。
+ * 把 HTTP 上的文件下载到磁盘：模型（架构设计 §6.3）、受管工具与在线素材（§12.9）、字体（§9.1）、桌面应用的更新（§2.6）、独立
+ * CLI 包的更新（CLI 独立使用与发布 §9.5）共用的一份。CLI 只经子路径 `@baocut/runtime-storage/http-download` 引它，所以这里
+ * 只用 Node 自带的模块。
  *
  * 这里管的是各处相同的部分：
  * - 一次请求（`DownloadAttempts`）：停滞计时、外部取消、连不上与读到一半断开的归类，以及有界的退避重试；
