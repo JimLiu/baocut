@@ -169,9 +169,11 @@
     const pname = (k) => (C.providerById(k, app.cloudCustom) || {name: k}).name;
     /* 要授权录音的提供方（Gemini）连着、而这只音色没录那段：行上亮一枚 chip，不等到选它时才发现 */
     const missingConsent = C.consentProviders(app.cloudSaved, app.cloudCustom).filter((p) => recorded && !L.linkOf(v, p.id) && !C.hasConsentClip(v) && !busy.some((r) => r.id === p.id));
+    /* 没有删除接口的那几家（MOSS）：克隆留在那边，提醒到它的平台上删 */
+    const manual = uploaded.filter((k) => C.manualDelete(C.providerById(k, app.cloudCustom)));
     const del = () => app.confirm({
       title: `删除「${v.name}」？`,
-      body: `用了它的视频下次生成时会退回默认音色；已经生成的配音不受影响。${L.deleteNote(uploaded.map(pname), linked.map(pname))}`,
+      body: `用了它的视频下次生成时会退回默认音色；已经生成的配音不受影响。${L.deleteNote(uploaded.filter((k) => !manual.includes(k)).map(pname), linked.map(pname), manual.map(pname))}`,
       tone: 'negative', confirmLabel: '删除', run: onDelete,
     });
     /* ⋯ 里的云端项：能克隆的已连接 API 提供方一家一条——上传过的给「从 X 删除克隆」，没传的给「上传到 X」（不可用的置灰写原因） */
@@ -180,6 +182,11 @@
       if (!recorded || L.linkOf(v, e.provider) || !C.capabilities(p).clone) return null;
       const st = C.cloneStatus(v, p, {saved: app.cloudSaved, extra: app.cloudCustom});
       if (st.k === 'uploaded' || st.k === 'stale' || st.k === 'orphan') {
+        if (C.manualDelete(p)) {
+          const clear = () => { onPatch({cloud: C.bindAfter(v, e.provider, 'delete')}); app.toast(`已清掉本机的记录 · 克隆本身请到 ${e.name} 平台上删除`); };
+          return <MenuItem key={e.id} icon="remote" label={`从 ${e.name} 删除克隆`} sub={`只清本机的记录 · 克隆要到 ${e.name} 平台上删`} wrap
+            onClick={() => { setMenu(false); app.confirm({title: `从 ${e.name} 删除克隆？`, body: C.manualDeleteNotice(v, p), tone: 'negative', confirmLabel: '只删本机的', run: clear}); }} />;
+        }
         return <MenuItem key={e.id} icon="remote" label={`从 ${e.name} 删除克隆`} sub={st.k === 'orphan' ? '密钥已移除 · 只清本地绑定' : st.line} wrap
           onClick={() => { setMenu(false); onPatch({cloud: C.bindAfter(v, e.provider, 'delete')}); app.toast(st.k === 'orphan' ? `已清掉 ${e.name} 的绑定 · 对方账户里的旧克隆要自己删` : `已从 ${e.name} 删除克隆 · 要用时在这里再上传`); }} />;
       }
@@ -512,7 +519,7 @@
         <h1 className="t-heading-sm">我的声音</h1>
         <p className="vlib-lede">
           录或上传一段 30 秒左右的样本，或从视频里取一个人的声音，存成音色。之后生成语音、克隆声音、翻译配音、试听里按名字选，
-          每只能克隆的引擎都能用；录音留在这台电脑上。克隆时勾了云端模型（ElevenLabs / MiniMax / Google Gemini）的，保存时把样本上传给它建克隆、记下 voice id，随时可删；
+          每只能克隆的引擎都能用；录音留在这台电脑上。克隆时勾了云端模型（ElevenLabs / MiniMax / Google Gemini / MOSS）的，保存时把样本上传给它建克隆、记下 voice id，随时可删（MOSS 上的要到 MOSS 平台上删）；
           Google Gemini 还要本人念一句授权声明。已经在服务商那边有自己的声音，填上它的 Voice ID 就行，不用再录。
         </p>
         <window.VoiceHandoffBar onAction={onClone} />
@@ -541,10 +548,10 @@
         )}
         <div className="t-detail-xs vlib-foot vlib-foot--rule">
           一只音色 = 一段 30 秒左右的样本 + 从它截出的 5–10 秒参考段（带原文）+ 来源 + 每只本机引擎一颗种子；给 Google Gemini 用的还带一段本人念的授权声明。
-          本地引擎靠同一段参考 + 那只引擎的种子认人，云端靠对方给的 voice id（一家一只，记在这只音色上，删音色时一并删；你自己填的 Voice ID 只清本机的记录，不动对方账户）。
+          本地引擎靠同一段参考 + 那只引擎的种子认人，云端靠对方给的 voice id（一家一只，记在这只音色上，删音色时一并删，MOSS 没有删除接口、要到它的平台上删；你自己填的 Voice ID 只清本机的记录，不动对方账户）。
           导出的音色包（<span className="t-mono">名字.bcvoice</span>）带着录音、授权声明、种子与 <span className="t-mono">voice.json</span>，可以直接发给别人导入，voice id 不随包走；
           CLI 用 <span className="t-mono">--voice my:名字</span> 选它。
-          Qwen3-TTS CustomVoice 接不了参考音频，OpenAI、阿里云百炼、豆包语音和 MOSS 不能在这里克隆、只收你填的 Voice ID，选了会明说，不会偷偷换成别的声音。
+          Qwen3-TTS CustomVoice 接不了参考音频，OpenAI、阿里云百炼和豆包语音不能在这里克隆、只收你填的 Voice ID，选了会明说，不会偷偷换成别的声音。
           「未说明是否本人」的音色不会上传到任何第三方。
         </div>
         <window.CloneDemo />

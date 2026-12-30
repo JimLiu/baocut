@@ -192,7 +192,7 @@ describe('MOSS-TTS-2.0-Pro-Preview', () => {
 });
 
 describe('MOSS 在 OnlineProviderSource 里', () => {
-  it('只有语音合成；刷新之后音色补进模型，模型仍可用；没有克隆', async () => {
+  it('只有语音合成；刷新之后音色补进模型，模型仍可用；能克隆，但没有删除接口', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-moss-'));
     try {
       server = await startFakeProviderServer(fakeMossHandler(KEY, VOICES));
@@ -205,7 +205,8 @@ describe('MOSS 在 OnlineProviderSource 里', () => {
       const view = async () => (await source.list('view')).find((v) => v.providerId === 'moss')!;
       const before = await view();
       expect(Object.keys(before.capabilities)).toEqual(['synthesizeSpeech']);
-      expect(before.capabilities.synthesizeSpeech!.voiceClone).toBeUndefined();
+      expect(before.capabilities.synthesizeSpeech!.voiceClone).toEqual({ requiresConsentClip: false, sourceSeconds: { min: 1, max: 30 }, manualDelete: true });
+      expect(source.voiceCloner('moss')).toMatchObject({ label: 'MOSS', requiresConsentClip: false, remove: null });
       expect(before.capabilities.synthesizeSpeech!.models[0]).toMatchObject({ modelId: MOSS_TTS_MODEL_ID, voices: [] });
       expect(before.capabilities.synthesizeSpeech!.models[0]!.available).not.toBe(false);
 

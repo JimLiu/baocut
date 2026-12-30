@@ -1429,7 +1429,8 @@ export interface RpcMethods extends BotRpcMethods, BrowserRpcMethods {
   'library.createVoiceClone': { params: VoiceCloneCreateParams; result: { jobId: Id } };
   /**
    * 删除一个克隆：先请求远端删除，成功（或远端已经没有）后清掉记录。远端删除失败时记录保留，以 Provider 的错误码报告
-   * （`PROVIDER_*`）。删除了的音色留下的克隆也能这样删。
+   * （`PROVIDER_*`）。Provider 没有删除接口（`voiceClone.manualDelete`）时只清记录，结果是 `remote: 'manual'` 与留在那边的 `voiceId`。
+   * 删除了的音色留下的克隆也能这样删。
    */
   'library.removeVoiceClone': { params: VoiceCloneRemoveParams; result: VoiceCloneRemoveResult };
   /**

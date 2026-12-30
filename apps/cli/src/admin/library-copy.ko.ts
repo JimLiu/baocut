@@ -50,6 +50,7 @@ export const ko: LibraryMessages = {
     'not-found': '원격에 이미 이 목소리가 없음',
     skipped: '원격에 요청하지 않음',
   },
+  voiceCloneManual: (id, provider, voiceId) => `${provider}에 있는 ${id}의 클론 기록을 지웠습니다. ${provider}에는 목소리를 삭제하는 API가 없습니다. 클론(목소리 ID ${voiceId})은 계정에 남아 있으니 해당 플랫폼에서 삭제하세요`,
   voiceCloneRemoved: (id, provider, remote) => `${provider}에 있는 ${id}의 클론을 삭제했습니다(${remote})`,
   libraryLabels: { glossaries: '용어집', voices: '목소리', brand: '브랜드 키트' },
   unknownLibrary: (text) => `그런 라이브러리가 없습니다: ${text ?? '(없음)'}. 사용 가능: glossaries, voices, brand`,

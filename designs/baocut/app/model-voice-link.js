@@ -94,9 +94,10 @@
     const names = linkedIds(v).map((k) => ((providers || []).find((p) => p.id === k) || {name: k}).name);
     return `没有录音，只有 Voice ID${names.length ? ` · 用 ${names.join(' / ')} 合成时能选它` : ''}`;
   }
-  /** 删音色时说清两种 ID 各怎么处理；`cloned` / `linked` 是服务商名字 */
-  function deleteNote(cloned, linked) {
+  /** 删音色时说清两种 ID 各怎么处理；`cloned` / `linked` / `manual` 是服务商名字，`manual` 是没有删除接口的那几家（MOSS） */
+  function deleteNote(cloned, linked, manual) {
     return (cloned.length ? `会一并删除 ${cloned.join(' / ')} 上的克隆。` : '')
+      + (manual && manual.length ? `${manual.join(' / ')} 上的克隆 BaoCut 删不了，会留在你的账户里，请到平台上删除。` : '')
       + (linked.length ? `你在 ${linked.join(' / ')} 建的音色不受影响，只清掉这里记的 Voice ID。` : '');
   }
 

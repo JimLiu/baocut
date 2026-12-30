@@ -38,6 +38,7 @@ export const zhHant: LibraryMessages = {
   exported: (id, version, file, bytes) => `已將 ${id} 版本 ${version} 匯出到 ${file}（${bytes} 位元組）`,
   deleted: (id) => `已刪除 ${id}`,
   remoteCloneOutcome: { deleted: '遠端已刪除', 'not-found': '遠端已沒有這個音色', skipped: '未聯絡遠端' },
+  voiceCloneManual: (id, provider, voiceId) => `已清除 ${id} 在 ${provider} 上的克隆記錄。${provider} 沒有刪除音色的 API：克隆（Voice ID：${voiceId}）仍在你的帳號中，請到它的平台上刪除`,
   voiceCloneRemoved: (id, provider, remote) => `已刪除 ${id} 在 ${provider} 上的克隆音色（${remote}）`,
   libraryLabels: { glossaries: '術語表', voices: '音色', brand: '品牌庫' },
   unknownLibrary: (text) => `沒有這個資料庫：${text ?? '（缺少）'}。可用的有 glossaries、voices、brand`,

@@ -4,19 +4,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BaoCutClient } from '@baocut/client';
-import { fakeArkAudioHandler, startFakeProviderServer, wavFixture, type FakeProviderServer, type FakeReply } from '@baocut/providers/testing';
+import { fakeArkAudioHandler, fakeMossHandler, startFakeProviderServer, wavFixture, type FakeProviderServer, type FakeReply } from '@baocut/providers/testing';
 import { RpcError, newId, type Id, type JobRecord, type JobsEvent, type JobsSnapshot, type LibraryEntry } from '@baocut/protocol';
 import { resolveRuntimeHome } from '@baocut/runtime-storage';
 import { startRuntime, type RunningRuntime } from '../runtime.ts';
 
 /**
- * 音色克隆（架构设计 §5.9）：`library.createVoiceClone` / `library.removeVoiceClone` 经真实的 Runtime，ElevenLabs、Google 与火山
- * 方舟指向本机回环地址上的假供应商。密钥是测试里编的字符串。参考录音的解码校验要 ffprobe（没有时跳过）。
+ * 音色克隆（架构设计 §5.9）：`library.createVoiceClone` / `library.removeVoiceClone` 经真实的 Runtime，ElevenLabs、Google、火山
+ * 方舟与 MOSS 指向本机回环地址上的假供应商。密钥是测试里编的字符串。参考录音的解码校验要 ffprobe（没有时跳过）。
  */
 
 const KEY = 'xi-test-ONLY-FOR-TESTS-voice-clone-0123456789';
 const GOOGLE_KEY = 'AIzaTESTONLY-voice-clone-0123456789abcdef';
 const ARK_KEY = 'ark-test-ONLY-FOR-TESTS-voice-clone-0123456789';
+const MOSS_KEY = 'moss-test-ONLY-FOR-TESTS-voice-clone-0123456789';
 
 const ffprobe = (() => {
   try {
@@ -76,7 +77,7 @@ describe.skipIf(!ffprobe)('音色克隆', () => {
       initiator: { discoverer: null },
       nodes: { host: '127.0.0.1', advertiser: null },
       online: {
-        baseUrls: { elevenlabs: `${fake.origin}/v1`, google: `${fake.origin}/v1beta`, volcengine: `${fake.origin}/api/v3` },
+        baseUrls: { elevenlabs: `${fake.origin}/v1`, google: `${fake.origin}/v1beta`, volcengine: `${fake.origin}/api/v3`, moss: `${fake.origin}/v1` },
         http: { backoffMs: () => 5 },
       },
     });
@@ -417,6 +418,48 @@ describe.skipIf(!ffprobe)('音色克隆', () => {
       remote: 'deleted',
     });
     expect(fake.requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/v3/files/file-v-test1' });
+  });
+
+  it('MOSS 没有删除接口：重新克隆后告警旧的还在，删除只清记录并交回留在那边的音色 ID，从不发 DELETE', async () => {
+    fake.handler = fakeMossHandler(MOSS_KEY);
+    await client.request('models.configure', { providerId: 'moss', enabled: true, credential: MOSS_KEY });
+    await client.request('grants.create', { recipient: 'moss', dataKinds: ['audio'], purpose: '克隆音色', budgetMode: 'per-call-unknown-cost' });
+    const entry = await voice(true);
+    const cloneOnMoss = async () => settled((await client.request('library.createVoiceClone', { id: entry.id, providerId: 'moss', commandId: newId('cmd') })).jobId);
+    const clones = async () => (await client.request('library.get', { library: 'voices', id: entry.id })).entry.clones ?? {};
+
+    expect(await cloneOnMoss()).toMatchObject({ kind: 'voiceClone', state: 'completed', providerId: 'moss', warnings: [] });
+    expect(fake.requests[0]).toMatchObject({ method: 'POST', path: '/v1/audio/voices', fields: { name: ['我的声音'] }, file: { name: 'reference.wav', type: 'audio/wav' } });
+    expect((await clones()).moss).toMatchObject({ voiceId: 'moss-clone-1', state: 'valid' });
+
+    const { jobId } = await client.request('models.synthesizeSpeech', { text: '你好', voice: `library:${entry.id}`, provider: 'moss' });
+    expect(await settled(jobId)).toMatchObject({ state: 'completed', providerId: 'moss' });
+    expect(fake.requests.at(-1)!.json).toMatchObject({ voice_id: 'moss-clone-1' });
+
+    // 换了参考录音再克隆：旧的删不掉，告警里写明它的 ID。
+    await fs.writeFile(reference, wavFixture(3));
+    await client.request('library.put', {
+      library: 'voices',
+      id: entry.id,
+      content: {
+        name: '我的声音',
+        language: 'zh-Hans',
+        transcript: '你好呀',
+        origin: 'recorded',
+        consent: { declared: true, statement: '这是我自己的声音' },
+      },
+      source: { path: reference },
+    });
+    const again = await cloneOnMoss();
+    expect(again.state).toBe('completed');
+    expect(again.warnings).toMatchObject([{ code: 'VOICE_CLONE_OLD_NOT_DELETED', detail: expect.stringContaining('moss-clone-1') }]);
+    expect((await clones()).moss).toMatchObject({ voiceId: 'moss-clone-2', state: 'valid' });
+
+    // 停用之后也能清：不用请求远端。
+    await client.request('models.configure', { providerId: 'moss', enabled: false });
+    expect(await client.request('library.removeVoiceClone', { id: entry.id, providerId: 'moss' })).toEqual({ removed: true, remote: 'manual', voiceId: 'moss-clone-2' });
+    expect(await clones()).toEqual({});
+    expect(fake.requests.some((r) => r.method === 'DELETE')).toBe(false);
   });
 
   it('localOnly：不请求远端，只清记录', async () => {

@@ -263,8 +263,8 @@ describe('克隆去哪些模型', () => {
 
   it('克隆的 Provider 带上要不要授权声明录音', () => {
     expect(cloneProviders(view())).toEqual([
-      { providerId: 'elevenlabs', label: 'ElevenLabs', available: false, detail: '没有启用', requiresConsentClip: false, sourceSeconds: null },
-      { providerId: 'consent-co', label: 'Consent Co', available: true, detail: null, requiresConsentClip: true, sourceSeconds: null },
+      { providerId: 'elevenlabs', label: 'ElevenLabs', available: false, detail: '没有启用', requiresConsentClip: false, sourceSeconds: null, manualDelete: false },
+      { providerId: 'consent-co', label: 'Consent Co', available: true, detail: null, requiresConsentClip: true, sourceSeconds: null, manualDelete: false },
     ]);
   });
 });

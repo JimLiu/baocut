@@ -23,7 +23,7 @@ export const pl: VoicesMessages = {
     imported: (name: string) => `Zaimportowano „${name}” · dostępne przy generowaniu mowy i dubbingu`,
     importFailed: (text: string) => `Nie udało się zaimportować: ${text}`,
     foot:
-      'Głos = nagranie wzorcowe + wypowiadany w nim tekst + oświadczenie o zgodzie. Nagranie wzorcowe zostaje na tym komputerze; wyeksportowany pakiet głosu (name.bcvoice) zawiera nagranie i inni mogą go zaimportować, ale klony nie są do niego dołączane. Głosy bez informacji, czy należą do mówiącego, nigdy nie są przesyłane osobom trzecim. Usunięcie wpisanego przez ciebie ID głosu kasuje je tylko na tym komputerze; twoje konto u dostawcy się nie zmienia. OpenAI, Alibaba Cloud Model Studio, Doubao Speech i MOSS nie klonują tutaj; przyjmują tylko wpisane ID głosu.',
+      'Głos = nagranie wzorcowe + wypowiadany w nim tekst + oświadczenie o zgodzie. Nagranie wzorcowe zostaje na tym komputerze; wyeksportowany pakiet głosu (name.bcvoice) zawiera nagranie i inni mogą go zaimportować, ale klony nie są do niego dołączane. Głosy bez informacji, czy należą do mówiącego, nigdy nie są przesyłane osobom trzecim. Usunięcie wpisanego przez ciebie ID głosu kasuje je tylko na tym komputerze; twoje konto u dostawcy się nie zmienia. OpenAI, Alibaba Cloud Model Studio i Doubao Speech nie klonują tutaj; przyjmują tylko wpisane ID głosu.',
 
     play: (name: string) => `Odsłuchaj ${name}`,
     stop: (name: string) => `Zatrzymaj odsłuch ${name}`,
@@ -68,6 +68,9 @@ export const pl: VoicesMessages = {
     removeCloneConfirm: "Usuń klon",
     cloneRemoved: (label: string) => `Usunięto klon u dostawcy ${label}`,
     cloneGoneRemote: (label: string) => `${label} nie ma już klonu; zapis na komputerze także wyczyszczono`,
+    manualCloneBody: (label, voiceId) => `${label} nie ma API do usuwania głosów, więc tutaj usuwany jest tylko zapis na tym komputerze. Klon pozostanie na Twoim koncie ${label}; usuń go na platformie dostawcy${voiceId ? ` (ID głosu: ${voiceId})` : ''}.`,
+    manualCloneRemoved: (label) => `Usunięto zapis · sam klon usuń na platformie ${label}`,
+    deletedManual: (name, labels) => `Usunięto głos „${name}” · jego klon u dostawcy ${labels} nadal istnieje; usuń go na platformie`,
     cloneRemoveFailed: (text: string) => `Nie udało się usunąć klonu: ${text}`,
 
     exportTitle: "Eksportuj pakiet głosu",

@@ -36,6 +36,7 @@ export const zhHans: LibraryMessages = {
   exported: (id, version, file, bytes) => `已导出 ${id} 版本 ${version} 到 ${file}（${bytes} 字节）`,
   deleted: (id) => `已删除 ${id}`,
   remoteCloneOutcome: { deleted: '远端已删除', 'not-found': '远端已经没有这个音色', skipped: '没有请求远端' },
+  voiceCloneManual: (id, provider, voiceId) => `已清掉 ${id} 在 ${provider} 上的克隆记录。${provider} 没有删除音色的接口：克隆（Voice ID：${voiceId}）还在你的账户里，请到它的平台上删除`,
   voiceCloneRemoved: (id, provider, remote) => `已删除 ${id} 在 ${provider} 上的克隆（${remote}）`,
   libraryLabels: { glossaries: '术语表', voices: '音色', brand: '品牌库' },
   unknownLibrary: (text) => `没有这个库：${text ?? '（缺少）'}。可用的是 glossaries、voices、brand`,

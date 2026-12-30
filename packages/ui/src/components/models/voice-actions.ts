@@ -133,7 +133,7 @@ export async function uploadClone(session: Session, voiceId: string, providerId:
   }
 }
 
-/** 删掉一个克隆：先删远端，删不掉时以 Provider 的错误码报告；`localOnly` 只清本机记录。 */
+/** 删掉一个克隆：先删远端，删不掉时以 Provider 的错误码报告；这家没有删除接口时只清本机记录（`remote: 'manual'`）；`localOnly` 也只清本机记录。 */
 export async function removeClone(session: Session, voice: LibraryEntrySummary, providerId: string, localOnly = false): Promise<VoiceCloneRemoveResult> {
   return session.removeVoiceClone(voice.id, providerId, localOnly);
 }

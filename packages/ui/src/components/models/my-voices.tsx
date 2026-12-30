@@ -398,6 +398,8 @@ export function MyVoices() {
     }
   };
 
+  const labelOf = (providerId: string) => providers.find((p) => p.providerId === providerId)?.label ?? providerId;
+
   const confirmed = async (c: Confirm) => {
     switch (c.kind) {
       case 'upload':
@@ -406,7 +408,8 @@ export function MyVoices() {
       case 'remove-clone':
         try {
           const result = await removeClone(runtime, c.voice, c.providerId);
-          ToastQueue.neutral(result.remote === 'not-found' ? COPY.cloneGoneRemote(c.label) : COPY.cloneRemoved(c.label), { timeout: 4000 });
+          if (result.remote === 'manual') ToastQueue.neutral(COPY.manualCloneRemoved(c.label), { timeout: 8000 });
+          else ToastQueue.neutral(result.remote === 'not-found' ? COPY.cloneGoneRemote(c.label) : COPY.cloneRemoved(c.label), { timeout: 4000 });
         } catch (error) {
           setConfirm({ kind: 'local-only', scope: 'clone', voice: c.voice, providerId: c.providerId, label: c.label, message: rpcErrorText(error) });
         }
@@ -425,10 +428,11 @@ export function MyVoices() {
         try {
           const outcome = await deleteVoice(runtime, c.voice, c.kind === 'local-only');
           if (outcome.kind === 'deleted') {
-            ToastQueue.neutral(COPY.deleted(c.voice.name), { timeout: 4000 });
+            const kept = outcome.clones.filter((x) => x.remote === 'manual').map((x) => labelOf(x.providerId));
+            if (kept.length) ToastQueue.neutral(COPY.deletedManual(c.voice.name, kept.join(' / ')), { timeout: 8000 });
+            else ToastQueue.neutral(COPY.deleted(c.voice.name), { timeout: 4000 });
           } else {
-            const label = providers.find((p) => p.providerId === outcome.providerId)?.label ?? outcome.providerId;
-            setConfirm({ kind: 'local-only', scope: 'voice', voice: c.voice, providerId: outcome.providerId, label, message: outcome.message });
+            setConfirm({ kind: 'local-only', scope: 'voice', voice: c.voice, providerId: outcome.providerId, label: labelOf(outcome.providerId), message: outcome.message });
           }
         } catch (error) {
           ToastQueue.negative(COPY.deleteFailed(rpcErrorText(error)), { timeout: 8000 });
@@ -774,6 +778,8 @@ function ConfirmDialog({
   labels: Readonly<Record<string, string>>;
   onConfirm: () => void;
 }) {
+  /** 这家没有删除音色的接口：删克隆只清本机的记录，对话框里提醒到它的平台上删。 */
+  const manualDelete = (providerId: string) => providers.some((p) => p.providerId === providerId && p.manualDelete);
   switch (confirm.kind) {
     case 'delete':
       return (
@@ -794,7 +800,7 @@ function ConfirmDialog({
           primaryActionLabel={COPY.upload}
           cancelLabel={COPY.cancel}
           onPrimaryAction={onConfirm}>
-          {uploadNotice(confirm.voice, confirm.label, entry)}
+          {uploadNotice(confirm.voice, confirm.label, entry, manualDelete(confirm.providerId))}
         </AlertDialog>
       );
     case 'remove-clone':
@@ -802,10 +808,12 @@ function ConfirmDialog({
         <AlertDialog
           variant="destructive"
           title={COPY.removeCloneTitle(confirm.label)}
-          primaryActionLabel={COPY.removeCloneConfirm}
+          primaryActionLabel={manualDelete(confirm.providerId) ? COPY.localOnlyConfirm : COPY.removeCloneConfirm}
           cancelLabel={COPY.cancel}
           onPrimaryAction={onConfirm}>
-          {COPY.removeCloneBody(confirm.label)}
+          {manualDelete(confirm.providerId)
+            ? COPY.manualCloneBody(confirm.label, entry?.clones?.[confirm.providerId]?.voiceId ?? null)
+            : COPY.removeCloneBody(confirm.label)}
         </AlertDialog>
       );
     case 'local-only':

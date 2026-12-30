@@ -141,7 +141,8 @@ export interface VoiceUnlinkParams {
 
 /**
  * `library.createVoiceClone`：把音色的参考录音上传给 `providerId` 建一个克隆，是一个普通的任务（`kind: 'voiceClone'`）。
- * 已有有效克隆时 `conflict`（`VOICE_CLONE_EXISTS`）；过期的克隆在新克隆建好之后请求远端删除。
+ * 已有有效克隆时 `conflict`（`VOICE_CLONE_EXISTS`）；过期的克隆在新克隆建好之后请求远端删除，删不掉（或 Provider 没有删除
+ * 接口）时任务带一条告警。
  */
 export interface VoiceCloneCreateParams {
   id: Id;
@@ -160,8 +161,13 @@ export interface VoiceCloneRemoveParams {
 
 export interface VoiceCloneRemoveResult {
   removed: true;
-  /** `deleted`：远端删掉了；`not-found`：远端已经没有这个音色；`skipped`：没有请求远端（`localOnly`）。 */
-  remote: 'deleted' | 'not-found' | 'skipped';
+  /**
+   * `deleted`：远端删掉了；`not-found`：远端已经没有这个音色；`manual`：Provider 没有删除接口，只清了本机的记录，远端的克隆还在，
+   * 要用户到它的平台上删（`voiceId` 是它的 ID）；`skipped`：没有请求远端（`localOnly`）。
+   */
+  remote: 'deleted' | 'not-found' | 'manual' | 'skipped';
+  /** 只在 `manual` 时：留在 Provider 账号里的那个音色。 */
+  voiceId?: string;
 }
 
 export type BrandMediaKind = 'image' | 'video' | 'sticker' | 'font';

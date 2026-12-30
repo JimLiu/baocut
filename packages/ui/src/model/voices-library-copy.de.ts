@@ -21,6 +21,8 @@ export const de: VoicesLibraryMessages = {
   dontKnow: "Unbekannt",
   deleteClones: (labels: readonly string[]) => `Ihre Klone bei ${labels.join(", ")} werden zuerst gelöscht; bei einem Fehler bleibt die Stimme erhalten.`,
   deleteBody: (clones: string) => `Videos, die diese Stimme verwenden, greifen beim nächsten Erzeugen auf die Standardstimme zurück; bereits erzeugte Vertonungen bleiben unverändert. ${clones}`.trim(),
+  manualClones: (labels) => `Klone bei ${labels.join(", ")} kann BaoCut nicht löschen: Sie bleiben im Konto und müssen auf der Plattform des Anbieters gelöscht werden.`,
+  uploadNoticeManual: (name, size, label) => `Die Referenzaufnahme von „${name}“${size ? ` (${size})` : ""} wird hochgeladen an ${label}, um einen Klon zu erstellen. Anschließend wird bei dieser Stimme auf ${label} direkt die Stimmen-ID des Anbieters verwendet; ${label} hat keine API zum Löschen von Stimmen. Wird dieser Klon nicht mehr gebraucht, muss er auf der Plattform des Anbieters gelöscht werden.`,
   uploadNotice: (name: string, size: string | null, label: string) =>
     `Die Referenzaufnahme von „${name}“${size ? ` (${size})` : ""} wird hochgeladen an ${label}, um einen Klon zu erstellen. Anschließend wird bei dieser Stimme auf ${label} direkt die Stimmen-ID des Anbieters verwendet; beim Löschen der Stimme wird dieser Klon zuerst gelöscht.`,
 

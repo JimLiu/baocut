@@ -102,6 +102,20 @@ describe('分组', () => {
     expect(pickerSelection({ voice: 'library:g' }, gemini, [onGemini])).toBe('library:g');
   });
 
+  it('没有删除接口的服务商（MOSS）：照样能克隆，但做不到用完即删，没有「临时用一段」', () => {
+    const moss = {
+      ...option(speechModel('moss-tts-2.0-pro-preview', [], { voiceModes: ['custom'] }), 'moss', 'MOSS'),
+      voiceClone: { requiresConsentClip: false, sourceSeconds: { min: 1, max: 30 }, manualDelete: true },
+    };
+    const groups = voicePickerGroups(moss, [fresh]);
+    expect(groups.find((g) => g.id === 'mine')!.items.map((i) => [i.key, i.fix])).toEqual([
+      ['library:b', 'upload'],
+      [CLONE_NEW, undefined],
+      [LINK_NEW, undefined],
+    ]);
+    expect(groups.find((g) => g.id === 'other')!.items.map((i) => i.key)).toEqual(['custom']);
+  });
+
   it('还没读到我的声音：那一组写「正在读取」，克隆新音色照样能点', () => {
     const mine = voicePickerGroups(eleven, null).find((g) => g.id === 'mine')!;
     expect(mine.items.map((i) => [i.key, i.disabled])).toEqual([

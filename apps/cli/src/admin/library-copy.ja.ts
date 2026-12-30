@@ -49,6 +49,7 @@ export const ja: LibraryMessages = {
     'not-found': 'リモートにはすでにこの声がありません',
     skipped: 'リモートには問い合わせていません',
   },
+  voiceCloneManual: (id, provider, voiceId) => `${provider} 上の ${id} のクローンの記録を消しました。${provider} には声を削除する API がありません。クローン（Voice ID：${voiceId}）はアカウントに残っているので、プラットフォームで削除してください`,
   voiceCloneRemoved: (id, provider, remote) => `${provider} 上の ${id} のクローンを削除しました（${remote}）`,
   libraryLabels: { glossaries: '用語集', voices: '声', brand: 'ブランドキット' },
   unknownLibrary: (text) => `そのライブラリはありません：${text ?? '（指定なし）'}。使えるのは glossaries、voices、brand です`,

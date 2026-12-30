@@ -19,6 +19,8 @@ export const ja: VoicesLibraryMessages = {
   dontKnow: '不明',
   deleteClones: (labels) => `先に ${labels.join('、')} 上のクローンを削除します。削除できなかった場合、声は残ります。`,
   deleteBody: (clones) => `この声を使っている動画は、次に生成するときに既定の声に戻ります。生成済みの吹き替えには影響しません。${clones}`,
+  manualClones: (labels) => `${labels.join('、')} 上のクローンは BaoCut からは削除できず、アカウントに残ります。プラットフォームで削除してください。`,
+  uploadNoticeManual: (name, size, label) => `「${name}」の参照録音${size ? `（${size}）` : ''}を ${label} にアップロードしてクローンを作成します。以後、${label} でこの声を使うときは相手の声の ID をそのまま使います。${label} には声を削除する API がないため、クローンが不要になったら ${label} のプラットフォームで削除してください。`,
   uploadNotice: (name, size, label) =>
     `「${name}」の参照録音${size ? `（${size}）` : ''}を ${label} にアップロードしてクローンを作成します。以後、${label} でこの声を使うときは相手の声の ID をそのまま使います。声を削除すると、先にこのクローンを削除します。`,
   withRemedy: (message, remedy) => `${message.replace(/[。.]$/, '')}。${remedy}`,

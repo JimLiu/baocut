@@ -19,7 +19,7 @@ export const zhHant: VoicesMessages = {
     importFailed: (text: string) => `無法匯入：${text}`,
     foot:
       '音色 = 一段參考錄音 + 錄音中說的話 + 同意聲明。參考錄音會留在這台電腦上；匯出的音色套件（名稱.bcvoice）包含錄音，可以傳給別人匯入，但克隆不會一起帶走。' +
-      '沒有聲明是否為說話者本人聲音的音色，絕不會上傳給任何第三方。移除你自己填入的 Voice ID 只會清除這台電腦上的記錄，不會變更你的供應商帳號。OpenAI、阿里雲百煉、豆包語音和 MOSS 無法在這裡克隆，只接受你填入的 Voice ID。',
+      '沒有聲明是否為說話者本人聲音的音色，絕不會上傳給任何第三方。移除你自己填入的 Voice ID 只會清除這台電腦上的記錄，不會變更你的供應商帳號。OpenAI、阿里雲百煉和豆包語音無法在這裡克隆，只接受你填入的 Voice ID。',
     // 一行
     play: (name: string) => `試聽 ${name}`,
     stop: (name: string) => `停止試聽 ${name}`,
@@ -64,6 +64,9 @@ export const zhHant: VoicesMessages = {
     removeCloneConfirm: '刪除克隆',
     cloneRemoved: (label: string) => `已從 ${label} 刪除克隆`,
     cloneGoneRemote: (label: string) => `${label} 上已經沒有這個克隆；這台電腦上的記錄也一併清除了`,
+    manualCloneBody: (label, voiceId) => `${label} 沒有刪除音色的 API，這裡只清除這台電腦上的記錄。克隆仍留在你的 ${label} 帳號中，請到 ${label} 平台上刪除${voiceId ? `（Voice ID：${voiceId}）` : ''}。`,
+    manualCloneRemoved: (label) => `已清除這台電腦上的記錄 · 克隆本身請到 ${label} 平台上刪除`,
+    deletedManual: (name, labels) => `已刪除「${name}」· ${labels} 上的克隆仍在，請到平台上刪除`,
     cloneRemoveFailed: (text: string) => `無法刪除克隆：${text}`,
     // 导出
     exportTitle: '匯出音色套件',

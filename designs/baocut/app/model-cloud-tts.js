@@ -65,7 +65,8 @@
   /* ---------- API 提供方种子表（设计稿 §3.3 / §4） ----------
      `api`：线上形状——`openai`（也是所有自建 API 提供方的形状）/ `elevenlabs` / `minimax` / `gemini`。
      `clone`：能不能拿参考段建克隆；OpenAI 的自定义音色要「本人朗读同意短语 + 商务开通」、Gemini 的声音复刻要同一人
-     再念一句固定同意语，第一批都不接（null）。
+     再念一句固定同意语，第一批都不接（null）。`clone.manual`：这家没有删除音色的接口（MOSS），删克隆只清本机的记录，
+     界面提醒用户到它的平台上删。
      `speed / pitch / volume / sliders / emotions`：各家收的旋钮；不收的就没有那一行（Gemini 没有 `speed`：快慢只能写进风格）。
      `bill`：计费口径一句（缺省「按字符计费」；Gemini 按 token）。`langsTag`：卡片上的语言标签要跨模型写全时用它。
      `ownVoices`：「不能克隆」那句里「用它的 X」的 X（缺省「内置音色」）。
@@ -223,17 +224,17 @@
      ],
      defaultVoice: {'*': 'longanlingxin_v3.1'}},
     /* MOSS-TTS-2.0-Pro-Preview：没有语气指令与语速（停顿、读音写在文本里）。音色都从接口问回来，这里是公开音色库里的几只；
-       克隆没有接（MOSS 没有删除音色的接口），在 MOSS 建好的音色填 Voice ID。 */
+       克隆是注册一个私有音色，收 30 秒以内的录音；MOSS 没有删除音色的接口，不要的克隆由用户到它的平台上删（`manual`，2026-12-30）。 */
     {id: 'moss', name: 'MOSS', api: 'moss', rate: 48000, region: false,
      desc: 'MOSS-TTS 2.0 Pro 预览版；从 MOSS 音色库里挑音色',
      docs: 'platform.moss.cn/en/docs/models/moss-tts-2.0-pro-preview',
-     price: '按输入字符计费 · 价目以官网为准', ownVoices: '它的音色库（含你在 MOSS 建的）',
+     price: '按输入字符计费 · 价目以官网为准',
      models: [
        {id: 'moss-tts-2.0-pro-preview', desc: '预览版 · 43 种语言 · 一次 3 000 字', maxChars: 3000,
         langs: ['zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'it', 'ar', 'be', 'bg', 'bs', 'ca', 'cs', 'da', 'el', 'fa', 'fi', 'fil', 'hi',
           'hr', 'hu', 'id', 'is', 'ka', 'lt', 'lv', 'mk', 'ms', 'nl', 'no', 'pl', 'ro', 'sk', 'sl', 'sv', 'sw', 'th', 'tr', 'uk', 'vi']},
      ],
-     clone: null, speed: null, sliders: [], emotions: null,
+     clone: {min: 1, max: 30, manual: true, how: '注册私有音色'}, speed: null, sliders: [], emotions: null,
      voices: [
        {id: '6c3152b1-1d4f-4e49-ade3-09f447712fec', name: '暖暖', sub: '女声 · 中文 · 温柔', lang: 'zh'},
        {id: '6cc93520-3207-4f7a-bca9-2d560b9c306b', name: '沐沐', sub: '男声 · 中文 · 沉稳', lang: 'zh'},
@@ -434,6 +435,8 @@
   /** 这家要不要本人念授权声明 */
   const needsConsentClip = (p) => !!(p && p.clone && p.clone.consent);
   const hasConsentClip = (v) => !!(v && v.consentClip && v.consentClip.dur > 0);
+  /** 这家有没有删除音色的接口；没有时删克隆只清本机的记录，要提醒用户到它的平台上删 */
+  const manualDelete = (p) => !!(p && p.clone && p.clone.manual);
   const UPLOAD_ACT = '选它就上传';
   function cloneStatus(v, provider, opt) {
     const p = typeof provider === 'string' ? providerById(provider, opt && opt.extra) : provider;
@@ -476,7 +479,7 @@
         line: `参考只有 ${usable.toFixed(1)} 秒 · ${p.name} 要 ${p.clone.min} 秒以上`});
     }
     if (b && b.orphan) return no({k: 'orphan', fix: 'upload', act: UPLOAD_ACT, chip: `${p.name} ⚠`, line: `密钥移除过 · ${p.name} 上的旧克隆清理不了，要重新上传`});
-    if (stale) return no({k: 'stale', fix: 'upload', act: UPLOAD_ACT, chip: `${p.name} ⚠ 参考已换`, line: `参考段换过了 · 要重新上传到 ${p.name}（旧克隆一并删掉）`});
+    if (stale) return no({k: 'stale', fix: 'upload', act: UPLOAD_ACT, chip: `${p.name} ⚠ 参考已换`, line: `参考段换过了 · 要重新上传到 ${p.name}（${manualDelete(p) ? `旧克隆要到 ${p.name} 平台上删` : '旧克隆一并删掉'}）`});
     const secs = usable.toFixed(1);
     if (needsConsentClip(p)) {
       return no({k: 'first', fix: 'upload', act: UPLOAD_ACT, chip: `${p.name} · 未上传`,
@@ -515,7 +518,12 @@
       return `要把「${v.name}」的${what}和授权录音（${(+c.dur).toFixed(1)} 秒）上传到 ${p.name} 建复刻音色；对方会核对两段是不是同一个人。建好的 voice id 记在这只音色上反复用（${p.clone.keep}）；删音色时会一并删除。`;
     }
     const what = p.clone.max && +secs > p.clone.max ? `参考段前 ${p.clone.max} 秒` : `参考段（${secs} 秒）`;
-    return `要把「${v.name}」的${what}上传到 ${p.name} 建克隆。之后用这只音色会直接用对方的 voice id；删音色时会一并删除。`;
+    return `要把「${v.name}」的${what}上传到 ${p.name} 建克隆。之后用这只音色会直接用对方的 voice id；${manualDelete(p) ? `${p.name} 没有删除音色的接口，以后不要这个克隆了，请到 ${p.name} 平台上删除。` : '删音色时会一并删除。'}`;
+  }
+  /** 从没有删除接口的那家删克隆的确认：只清本机的记录，写明留在那边的 voice id */
+  function manualDeleteNotice(v, p) {
+    const id = v && v.cloud && v.cloud[p.id] && v.cloud[p.id].voiceId;
+    return `${p.name} 没有删除音色的接口，这里只清掉本机的记录。克隆还留在你的 ${p.name} 账户里，请到 ${p.name} 平台上删除${id ? `（Voice ID：${id}）` : ''}。`;
   }
 
   /* ---------- 共享选择器在云端引擎下的分组（§2.3）：默认 / 我的声音 / 提供方音色 / 临时用一段 ---------- */
@@ -540,8 +548,8 @@
     const list = voicesOf(p, o.discovered, o.model);
     const items = searchVoices(list, o.query, 30).map((v) => ({kind: 'voice', id: v.id, label: v.name, sub: v.sub || v.id}));
     groups.push({k: 'voices', label: `${p.name} 的音色`, search: list.length > SEARCH_AT, total: list.length, items: items.length ? items : [{kind: 'none', label: list.length ? '没有匹配的音色' : '刷新音色目录', sub: list.length ? '换个关键字' : '设置 › 模型 › API 提供方', disabled: true}]});
-    /* 要授权录音的（Gemini）没有「临时用一段」：一段录音建不了，得先在我的声音里录样本 + 授权 */
-    if (p.clone && !p.clone.consent && o.file !== false) {
+    /* 要授权录音的（Gemini）没有「临时用一段」：一段录音建不了，得先在我的声音里录样本 + 授权；没有删除接口的（MOSS）做不到用完即删，也不给 */
+    if (p.clone && !p.clone.consent && !manualDelete(p) && o.file !== false) {
       groups.push({k: 'file', label: '临时', items: [{kind: 'file', label: '临时用一段录音…',
         sub: p.clone.expiresDays ? `只这一次 · ${p.name} 建临时克隆，${p.clone.expiresDays} 天后自动过期` : `只这一次 · ${p.name} 建临时克隆，用完即删`}]});
     }
@@ -618,7 +626,7 @@
     capabilities, langOptions, speaks, langsShort, minimaxBoost,
     engineFor, engines, allEngines, card, billing, headerChip,
     voicesOf, defaultVoice, voiceById, searchVoices,
-    cloneStatus, cloudChips, bindAfter, uploadNotice, needsConsentClip, hasConsentClip, consentProviders,
+    cloneStatus, cloudChips, bindAfter, uploadNotice, manualDelete, manualDeleteNotice, needsConsentClip, hasConsentClip, consentProviders,
     pickerGroups, valueLabel, valueLine, voiceLabel, validate, costLine, charsLabel, chars,
   };
   if (typeof window !== 'undefined') Object.assign(window, {BC_CLOUD_TTS});

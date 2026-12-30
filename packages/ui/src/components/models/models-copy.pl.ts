@@ -285,7 +285,7 @@ export const pl: ModelsMessages = {
   },
   voices: {
     title: "Moje głosy",
-    lede: "Zapisz nagranie wzorcowe jako głos i wybieraj go po nazwie przy mowie lub tłumaczonym lektorze; nagranie zostaje na tym komputerze. Dla silnika chmurowego (ElevenLabs, Google Gemini) najpierw prześlij je tutaj, aby utworzyć klon. Możesz go usunąć w dowolnej chwili. Jeśli masz już swój głos u dostawcy, wystarczy wpisać jego ID; nagranie nie jest potrzebne.",
+    lede: "Zapisz nagranie wzorcowe jako głos i wybieraj go po nazwie przy mowie lub tłumaczonym lektorze; nagranie zostaje na tym komputerze. Dla silnika chmurowego (ElevenLabs, Google Gemini, MOSS) najpierw prześlij je tutaj, aby utworzyć klon. Możesz go usunąć w dowolnej chwili (klon MOSS tylko na platformie MOSS). Jeśli masz już swój głos u dostawcy, wystarczy wpisać jego ID; nagranie nie jest potrzebne.",
     emptyTitle: "Brak głosów",
     emptyBody: "Wybierz nagranie wzorcowe 10–30 sekund lub zaimportuj wyeksportowany pakiet głosów. Po zapisaniu można go wybierać wszędzie. Jeśli masz już swój głos u dostawcy, wpisz jego ID.",
   },

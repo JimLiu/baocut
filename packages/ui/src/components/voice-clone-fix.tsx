@@ -112,7 +112,7 @@ export function useCloneFix({ key, from }: { key: string; from: string }): {
           primaryActionLabel={COPY.upload}
           cancelLabel={COPY.cancel}
           onPrimaryAction={() => void upload(ask.voice, ask.option)}>
-          {uploadNotice(ask.voice, ask.option.provider, ask.entry)}
+          {uploadNotice(ask.voice, ask.option.provider, ask.entry, !!ask.option.voiceClone?.manualDelete)}
         </AlertDialog>
       ) : ask?.kind === 'declare' ? (
         <AlertDialog

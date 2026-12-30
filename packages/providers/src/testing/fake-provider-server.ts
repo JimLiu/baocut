@@ -455,9 +455,13 @@ export interface FakeMossVoice {
 
 /**
  * 假 MOSS：`GET /models`、`GET /audio/voices/public`、`GET /audio/voices/private`（`limit`、`after`、`language`；`limit` 超过
- * 100 回 502，与真接口一致）与 `POST /audio/speech`（直接回音频）。密钥不是 `key` 时回网关的 403；音色不在 `voices` 里回 404。
+ * 100 回 502，与真接口一致）、`POST /audio/voices`（multipart 注册一个私有音色，ID 依次是 `moss-clone-1`、`moss-clone-2`……，
+ * 之后能列出、能合成）与 `POST /audio/speech`（直接回音频）。没有删除音色的路由，与真接口一致。密钥不是 `key` 时回网关的 403；
+ * 音色不在 `voices` 里、也不是注册出来的回 404。
  */
-export function fakeMossHandler(key: string, voices: readonly FakeMossVoice[] = [], models = ['moss-tts-2.0-pro-preview']): FakeHandler {
+export function fakeMossHandler(key: string, library: readonly FakeMossVoice[] = [], models = ['moss-tts-2.0-pro-preview']): FakeHandler {
+  const voices = [...library];
+  let clones = 0;
   const failed = (status: number, type: string, code: string, message: string): FakeReply => ({ status, json: { error: { message, type, param: null, code } } });
   return (request) => {
     if (request.headers.authorization !== `Bearer ${key}`) return failed(403, 'permission_error', 'forbidden', 'API Key 无效');
@@ -483,6 +487,14 @@ export function fakeMossHandler(key: string, voices: readonly FakeMossVoice[] = 
           next_cursor: more ? String(start + limit) : null,
         },
       };
+    }
+    if (request.method === 'POST' && url.pathname.endsWith('/audio/voices')) {
+      if (!request.file) {
+        return failed(400, 'invalid_request_error', 'missing_required_field', 'audio_sample is required');
+      }
+      const voice = { id: `moss-clone-${++clones}`, name: request.fields.name?.[0] ?? '', language: null, own: true };
+      voices.push(voice);
+      return { status: 200, json: { id: voice.id, object: 'audio.voice', name: voice.name, created_at: 1_798_600_000 } };
     }
     if (request.method === 'POST' && url.pathname.endsWith('/audio/speech')) {
       const body = (request.json ?? {}) as { voice_id?: string; response_format?: string };

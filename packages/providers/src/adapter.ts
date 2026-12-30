@@ -238,7 +238,8 @@ export interface VoiceCloneDeleteRequest {
 
 /**
  * 音色克隆（架构设计 §5.9）：只有真的提供克隆接口的供应商才有这个适配器。创建把参考录音上传、返回供应商的音色 ID；
- * 删除请求删掉远端的克隆，供应商那边已经没有时返回 `not-found`（不算失败）。
+ * 删除请求删掉远端的克隆，供应商那边已经没有时返回 `not-found`（不算失败）。供应商没有删除接口时适配器不给
+ * `deleteVoiceClone`：能力视图报 `voiceClone.manualDelete`，不要的克隆由用户到供应商的平台上删。
  */
 export interface VoiceCloneAdapter {
   readonly version: string;
@@ -251,5 +252,5 @@ export interface VoiceCloneAdapter {
    */
   readonly sourceSeconds?: { readonly min: number; readonly max: number };
   createVoiceClone(request: VoiceCloneRequest): Promise<{ voiceId: string }>;
-  deleteVoiceClone(request: VoiceCloneDeleteRequest): Promise<'deleted' | 'not-found'>;
+  deleteVoiceClone?(request: VoiceCloneDeleteRequest): Promise<'deleted' | 'not-found'>;
 }

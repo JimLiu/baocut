@@ -77,8 +77,9 @@ export interface VoiceCloneServiceOptions {
  *   录音的开头转成 24 kHz 单声道 16 位 WAV（ffmpeg 不可用时 `MEDIA_TOOL_UNAVAILABLE`，不上传）；再按授权预留、上传、结算，
  *   转出的临时文件随后删掉。建好之后记进条目的 `clones[providerId]`，
  *   记的是上传的那份参考录音的摘要，上传期间参考录音改了时直接是 `stale`。替换下来的过期克隆随后请求远端删除，
- *   删不掉时留一条告警（带它的 `voiceId`），不让任务失败。
- * - 删除先请求远端、成功（或远端已经没有）才清掉记录；远端失败时记录保留，以 Provider 的错误码报告。
+ *   删不掉、或 Provider 没有删除接口时留一条告警（带它的 `voiceId`），不让任务失败。
+ * - 删除先请求远端、成功（或远端已经没有）才清掉记录；远端失败时记录保留，以 Provider 的错误码报告。Provider 没有删除接口时
+ *   只清记录，以 `remote: 'manual'` 连同 `voiceId` 报告：远端的克隆还在，由用户到它的平台上删。
  * - 填的音色 ID 是用户自己在那边建的：填与清都只写本机，从不请求远端，也不核对 ID 对不对（合成时照 Provider 的原话报告）。
  */
 export class VoiceCloneService {
@@ -166,7 +167,7 @@ export class VoiceCloneService {
     if (!params.localOnly) {
       const cloner = this.#cloner(params.providerId);
       try {
-        remote = await cloner.remove(clone.voiceId, AbortSignal.timeout(REMOVE_TIMEOUT_MS));
+        remote = cloner.remove ? await cloner.remove(clone.voiceId, AbortSignal.timeout(REMOVE_TIMEOUT_MS)) : 'manual';
       } catch (error) {
         const failure = providerError(error, params.providerId);
         log.warn('Deleting the remote clone failed', { id: params.id, providerId: params.providerId, code: failure.code });
@@ -179,7 +180,7 @@ export class VoiceCloneService {
     }
     await store.removeClone(params.id, params.providerId);
     log.info('Voice clone deleted', { id: params.id, providerId: params.providerId, remote });
-    return { removed: true, remote };
+    return { removed: true, remote, ...(remote === 'manual' ? { voiceId: clone.voiceId } : {}) };
   }
 
   /** 记下用户在一个 Provider 上已经建好的音色 ID；不给 `id` 时新建一个没有录音的音色。 */
@@ -338,8 +339,11 @@ export class VoiceCloneService {
     run.phase('publishing');
     await store.recordClone(frozen.id, providerId, voiceId, reference.sha256);
     log.info('Voice clone created', { id: frozen.id, providerId, jobId: run.jobId });
-    // 替换下来的旧克隆：请求远端删除，删不掉只告警（新克隆已经记下，旧的 voiceId 写在告警里）。
-    if (previous && previous.voiceId !== voiceId) {
+    // 替换下来的旧克隆：请求远端删除，删不掉（或没有删除接口）只告警（新克隆已经记下，旧的 voiceId 写在告警里）。
+    if (previous && previous.voiceId !== voiceId && !cloner.remove) {
+      const detail = RcLibrary.oldCloneManualDelete({ voiceId: previous.voiceId, label: cloner.label });
+      run.warn({ code: 'VOICE_CLONE_OLD_NOT_DELETED', detail: detail.text, detailRef: refOf(detail) });
+    } else if (previous && previous.voiceId !== voiceId && cloner.remove) {
       try {
         await cloner.remove(previous.voiceId, AbortSignal.any([run.signal, AbortSignal.timeout(REMOVE_TIMEOUT_MS)]));
       } catch (error) {

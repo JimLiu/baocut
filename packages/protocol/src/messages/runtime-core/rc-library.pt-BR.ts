@@ -19,6 +19,7 @@ export const ptBR: RcLibraryMessages = {
   cloneExists: (p) => `A voz “${p.name}” já tem clone válido em ${p.label}`, clonePurpose: (p) => `Clonar voz “${p.name}”`, noClone: 'Esta voz não tem clone neste provedor',
   remoteCloneNotDeleted: (p) => `O clone em ${p.label} não foi excluído, então o registro foi mantido: ${p.reason}`,
   cloneUnsupported: (p) => `${p.providerId} não tem API de clonagem de voz`, cloneVersionGone: 'A versão da voz a clonar não existe mais',
+  oldCloneManualDelete: (p) => `O clone antigo substituído (${p.voiceId}) continua na sua conta ${p.label}. ${p.label} não tem API para excluir vozes; exclua-o na plataforma deles`,
   oldCloneNotDeleted: (p) => `O clone antigo substituído (${p.voiceId}) não foi excluído de ${p.label}: ${p.reason}`,
   cloneNeedsReference: (p: { name: string }) => `A voz “${p.name}” não tem gravação, então não pode ser clonada`,
   cloneInProgress: (p: { name: string; label: string }) =>

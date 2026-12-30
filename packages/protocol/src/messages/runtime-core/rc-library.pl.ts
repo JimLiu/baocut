@@ -31,6 +31,7 @@ export const pl: RcLibraryMessages = {
   remoteCloneNotDeleted: (p) => `Klon u dostawcy ${p.label} nie został usunięty, więc zachowano wpis: ${p.reason}`,
   cloneUnsupported: (p) => `${p.providerId} nie ma API klonowania głosów`,
   cloneVersionGone: "Wersja głosu do sklonowania już nie istnieje",
+  oldCloneManualDelete: (p) => `Zastąpiony stary klon (${p.voiceId}) nadal jest na Twoim koncie ${p.label}. ${p.label} nie ma API do usuwania głosów, więc usuń go na platformie dostawcy`,
   oldCloneNotDeleted: (p) => `Zastąpiony stary klon (${p.voiceId}) nie został usunięty u dostawcy ${p.label}: ${p.reason}`,
   cloneNeedsReference: (p: { name: string }) => `Głos „${p.name}” nie ma nagrania, więc nie można go sklonować`,
   cloneInProgress: (p: { name: string; label: string }) =>

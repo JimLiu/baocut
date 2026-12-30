@@ -10,6 +10,8 @@ export const fr: VoicesLibraryMessages = {
   nameTooLong: (max) => `Les noms sont limités à ${max} caractères`, transcriptTooLong: (max) => `Les transcriptions sont limitées à ${max} caractères`, dontKnow: 'Je ne sais pas',
   deleteClones: (labels) => `Ses clones sur ${labels.join(', ')} sont supprimés d’abord ; si cela échoue, la voix est conservée.`,
   deleteBody: (clones) => `Les vidéos qui l’utilisent reviendront à la voix par défaut à la prochaine génération ; les doublages déjà générés restent inchangés. ${clones}`.trim(),
+  manualClones: (labels) => `BaoCut ne peut pas supprimer ses clones sur ${labels.join(', ')} : ils restent dans votre compte, supprimez-les sur la plateforme du fournisseur.`,
+  uploadNoticeManual: (name, size, label) => `L’enregistrement de référence de « ${name} »${size ? ` (${size})` : ''} sera envoyé à ${label} pour créer un clone. Ensuite, utiliser cette voix sur ${label} utilise directement son ID de voix ; ${label} n’a pas d’API pour supprimer des voix : quand vous n’aurez plus besoin de ce clone, supprimez-le sur leur plateforme.`,
   uploadNotice: (name, size, label) => `L’enregistrement de référence de « ${name} »${size ? ` (${size})` : ''} sera envoyé à ${label} pour créer un clone. Ensuite, utiliser cette voix sur ${label} utilise directement son ID de voix ; supprimer la voix supprime d’abord ce clone.`,
   withRemedy: (message, remedy) => `${message.replace(/[。.]$/, '')}. ${remedy}`,
   remedyConsent: 'Les voix sans déclaration de consentement ne sont pas envoyées à des tiers : cochez d’abord la déclaration dans « Modifier ».',

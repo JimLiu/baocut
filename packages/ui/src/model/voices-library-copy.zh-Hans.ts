@@ -19,6 +19,8 @@ export const zhHans: VoicesLibraryMessages = {
   dontKnow: '不知道',
   deleteClones: (labels) => `会先删掉 ${labels.join('、')} 上的克隆，删不掉时不删音色。`,
   deleteBody: (clones) => `用了它的视频下次生成时会退回默认音色；已经生成的配音不受影响。${clones}`,
+  manualClones: (labels) => `${labels.join('、')} 上的克隆 BaoCut 删不了，会留在你的账户里，请到平台上删除。`,
+  uploadNoticeManual: (name, size, label) => `要把「${name}」的参考录音${size ? `（${size}）` : ''}上传到 ${label} 建克隆。之后在 ${label} 上用这只音色时直接用对方的 voice id；${label} 没有删除音色的接口，以后不要这个克隆了，请到 ${label} 平台上删除。`,
   uploadNotice: (name, size, label) =>
     `要把「${name}」的参考录音${size ? `（${size}）` : ''}上传到 ${label} 建克隆。之后在 ${label} 上用这只音色时直接用对方的 voice id；删音色时会先删掉这个克隆。`,
   withRemedy: (message, remedy) => `${message}。${remedy}`,

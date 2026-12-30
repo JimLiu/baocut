@@ -1248,7 +1248,7 @@ export class RuntimeSession {
     return jobId;
   }
 
-  /** 删除一个克隆：先删远端；远端删不掉时记录保留、以 Provider 的错误码报告。`localOnly` 只清本机记录。 */
+  /** 删除一个克隆：先删远端；远端删不掉时记录保留、以 Provider 的错误码报告；这家没有删除接口时只清本机记录（`remote: 'manual'`）。`localOnly` 只清本机记录。 */
   async removeVoiceClone(id: Id, providerId: string, localOnly = false): Promise<import('@baocut/protocol').VoiceCloneRemoveResult> {
     return this.client.request('library.removeVoiceClone', localOnly ? { id, providerId, localOnly: true } : { id, providerId });
   }

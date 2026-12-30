@@ -19,6 +19,8 @@ export const ko: VoicesLibraryMessages = {
   dontKnow: '잘 모름',
   deleteClones: (labels) => `${labels.join(', ')}에 있는 복제를 먼저 삭제합니다. 삭제에 실패하면 목소리는 유지됩니다.`,
   deleteBody: (clones) => `이 목소리를 사용하는 영상은 다음에 생성할 때 기본 목소리로 돌아갑니다. 이미 생성된 더빙에는 영향이 없습니다. ${clones}`.trim(),
+  manualClones: (labels) => `${labels.join(', ')}에 있는 복제는 BaoCut에서 삭제할 수 없어 계정에 남습니다. 해당 플랫폼에서 직접 삭제하세요.`,
+  uploadNoticeManual: (name, size, label) => `복제를 만들기 위해 “${name}”의 참조 녹음${size ? `(${size})` : ''}을 ${label}에 업로드합니다. 이후 ${label}에서 이 목소리를 사용하면 해당 공급자의 목소리 ID를 직접 사용합니다. ${label}에는 목소리를 삭제하는 API가 없으므로, 복제가 더 이상 필요 없으면 ${label} 플랫폼에서 직접 삭제하세요.`,
   uploadNotice: (name, size, label) =>
     `복제를 만들기 위해 “${name}”의 참조 녹음${size ? `(${size})` : ''}을 ${label}에 업로드합니다. 이후 ${label}에서 이 목소리를 사용하면 해당 공급자의 목소리 ID를 직접 사용하며, 목소리를 삭제하면 이 복제가 먼저 삭제됩니다.`,
   withRemedy: (message, remedy) => `${message.replace(/[。.]$/, '')}. ${remedy}`,

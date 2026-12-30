@@ -19,7 +19,7 @@ export const fr: VoicesMessages = {
     importFailed: (text: string) => `Impossible d’importer : ${text}`,
     foot:
       "Une voix = référence + texte prononcé + consentement. Référence conservée localement ; un pack exporté (name.bcvoice) inclut l’enregistrement et peut être importé ailleurs, mais pas les clones. " +
-      "Sans déclaration indiquant si la voix appartient au locuteur, aucun envoi à un tiers. Retirer un ID de voix que vous avez ajouté l’efface seulement de cet ordinateur ; votre compte fournisseur ne change pas. OpenAI, Alibaba Cloud Model Studio, Doubao Speech et MOSS ne peuvent pas cloner ici ; ils acceptent seulement un ID de voix que vous ajoutez.",
+      "Sans déclaration indiquant si la voix appartient au locuteur, aucun envoi à un tiers. Retirer un ID de voix que vous avez ajouté l’efface seulement de cet ordinateur ; votre compte fournisseur ne change pas. OpenAI, Alibaba Cloud Model Studio et Doubao Speech ne peuvent pas cloner ici ; ils acceptent seulement un ID de voix que vous ajoutez.",
 
     play: (name: string) => `Écouter ${name}`,
     stop: (name: string) => `Arrêter l’écoute de ${name}`,
@@ -65,6 +65,9 @@ export const fr: VoicesMessages = {
     removeCloneConfirm: "Supprimer le clone",
     cloneRemoved: (label: string) => `Clone supprimé chez ${label}`,
     cloneGoneRemote: (label: string) => `${label} n’a plus ce clone ; enregistrement local aussi effacé`,
+    manualCloneBody: (label, voiceId) => `${label} n’a pas d’API pour supprimer des voix : seul l’enregistrement sur cet ordinateur est effacé. Le clone reste dans votre compte ${label} ; supprimez-le sur leur plateforme${voiceId ? ` (ID de voix : ${voiceId})` : ''}.`,
+    manualCloneRemoved: (label) => `Enregistrement effacé · supprimez le clone sur la plateforme ${label}`,
+    deletedManual: (name, labels) => `Supprimé : « ${name} » · son clone sur ${labels} existe toujours ; supprimez-le sur la plateforme`,
     cloneRemoveFailed: (text: string) => `Impossible de supprimer le clone : ${text}`,
 
     exportTitle: "Exporter le pack de voix",

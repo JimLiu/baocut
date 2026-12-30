@@ -169,6 +169,7 @@ export function libraryVoiceStatus(voice: LibraryEntrySummary, option: CloneOpti
     detail: null,
     requiresConsentClip: !!option.voiceClone?.requiresConsentClip,
     sourceSeconds: option.voiceClone?.sourceSeconds ?? null,
+    manualDelete: !!option.voiceClone?.manualDelete,
   };
   const row = cloneRows(voice, [provider], activity.jobs, activity.attempts).find((r) => r.providerId === option.providerId);
   const needs = (line: string, fix: CloneFix, act: string | null): LibraryVoiceStatus => ({ ok: false, line, fix, act });
@@ -265,7 +266,8 @@ export function voicePickerGroups(
   }
   const other: VoicePickerItem[] = [];
   if (customVoiceAllowed(info)) other.push({ key: 'custom', label: M.customVoice, description: M.customVoiceHint, disabled: false });
-  if (speechCanClone(option) && !option.voiceClone?.requiresConsentClip) {
+  // 没有删除接口的那家（MOSS）做不到用完即删，不给临时参考。
+  if (speechCanClone(option) && !option.voiceClone?.requiresConsentClip && !option.voiceClone?.manualDelete) {
     other.push({ key: TEMP_REFERENCE, label: M.tempReference, description: M.tempReferenceHint, disabled: true });
   }
   if (other.length) groups.push({ id: 'other', title: M.other, items: other });

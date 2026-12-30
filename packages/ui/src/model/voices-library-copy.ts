@@ -36,6 +36,9 @@ const en = {
   dontKnow: 'Not sure',
   deleteClones: (labels: readonly string[]) => `Its clones on ${labels.join(', ')} are deleted first; if that fails, the voice is kept.`,
   deleteBody: (clones: string) => `Videos that use it fall back to the default voice the next time they generate; voice-overs already generated are unaffected. ${clones}`.trim(),
+  /** 没有删除接口的那几家（MOSS）：删音色时说清克隆会留在那边；上传前也先说。 */
+  manualClones: (labels: readonly string[]) => `BaoCut can’t delete its clones on ${labels.join(', ')}: they stay in your account, so delete them on the provider’s platform.`,
+  uploadNoticeManual: (name: string, size: string | null, label: string) => `The reference recording of “${name}”${size ? ` (${size})` : ''} will be uploaded to ${label} to create a clone. After that, using this voice on ${label} uses their voice ID directly; ${label} has no API for deleting voices, so once you no longer need this clone, delete it on their platform.`,
   uploadNotice: (name: string, size: string | null, label: string) =>
     `The reference recording of “${name}”${size ? ` (${size})` : ''} will be uploaded to ${label} to create a clone. After that, using this voice on ${label} uses their voice ID directly; deleting the voice deletes this clone first.`,
   /** Runtime 的原因后面接一句补救（原因句末的标点先去掉）。 */

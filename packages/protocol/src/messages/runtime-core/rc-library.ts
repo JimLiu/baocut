@@ -56,6 +56,9 @@ const en = {
   cloneVersionGone: 'The voice version to clone no longer exists',
   oldCloneNotDeleted: (p: { voiceId: string; label: string; reason: string }) =>
     `The replaced old clone (${p.voiceId}) wasn't deleted from ${p.label}: ${p.reason}`,
+  /** Provider 没有删除音色的接口（MOSS）：旧克隆只能由用户到它的平台上删。 */
+  oldCloneManualDelete: (p: { voiceId: string; label: string }) =>
+    `The replaced old clone (${p.voiceId}) is still in your ${p.label} account. ${p.label} has no API for deleting voices, so delete it on their platform`,
   // 用户填的音色 ID（voice-clone-service）
   cloneNeedsReference: (p: { name: string }) => `Voice "${p.name}" has no recording, so it can't be cloned`,
   cloneInProgress: (p: { name: string; label: string }) =>

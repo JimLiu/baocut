@@ -324,7 +324,7 @@ export const de: ModelsMessages = {
   voices: {
     title: "Meine Stimmen",
     lede:
-      "Eine Referenzaufnahme als Stimme speichern und bei Spracherzeugung oder übersetzter Vertonung nach Namen auswählen; die Aufnahme bleibt auf diesem Computer. Für eine Cloud-Engine (ElevenLabs, Google Gemini) zuerst hier hochladen und einen Klon erstellen. Jederzeit löschbar. Hast du deine eigene Stimme schon bei einem Anbieter, trage einfach ihre ID ein; eine Aufnahme ist nicht nötig.",
+      "Eine Referenzaufnahme als Stimme speichern und bei Spracherzeugung oder übersetzter Vertonung nach Namen auswählen; die Aufnahme bleibt auf diesem Computer. Für eine Cloud-Engine (ElevenLabs, Google Gemini, MOSS) zuerst hier hochladen und einen Klon erstellen. Jederzeit löschbar (ein MOSS-Klon nur auf der MOSS-Plattform). Hast du deine eigene Stimme schon bei einem Anbieter, trage einfach ihre ID ein; eine Aufnahme ist nicht nötig.",
     emptyTitle: "Noch keine Stimmen",
     emptyBody: "Eine 10–30 Sekunden lange Referenzaufnahme auswählen oder ein exportiertes Stimmpaket importieren. Nach dem Speichern überall auswählbar. Hast du deine eigene Stimme schon bei einem Anbieter, trage ihre ID ein.",
   },

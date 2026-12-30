@@ -11,8 +11,7 @@
 // 48 kHz 单声道，wav 默认是 48 kHz 双声道，带 `sample_rate`（16000、24000、48000）时 24000 是单声道；密钥不对答 403（不是 401），
 // 错误体的 `code` 按网关不同是 `102111001` 或 `forbidden`，只有 `message` 都提到 API key；公开音色有几千只，`limit` 写的上限
 // 是 150，实际 150 必答 502，100 正常；`GET {base}/models` 列出这只模型。
-// 没有接的：音色注册（`POST {base}/audio/voices`，文档没有删除接口，建好的音色可以填 ID 使用）、流式输出、AIGC 标识，以及同一
-// 接口上的 Flash 与旧模型。
+// 音色克隆（`POST {base}/audio/voices`）在 moss-voice-clone.ts。没有接的：流式输出、AIGC 标识，以及同一接口上的 Flash 与旧模型。
 import { ProviderFailure } from '@baocut/models';
 import type { SpeechModelInfo, SpeechVoice } from '@baocut/protocol';
 import { ProvidersHttp as PH } from '@baocut/protocol/messages/providers';

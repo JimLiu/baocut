@@ -19,7 +19,7 @@ export const ptBR: VoicesMessages = {
     importFailed: (text: string) => `Não foi possível importar: ${text}`,
     foot:
       "Voz = referência + texto falado + consentimento. Referência fica local; pacote exportado (name.bcvoice) inclui gravação e pode ser importado por outros, mas não inclui clones. " +
-      "Vozes sem declaração de propriedade pelo falante nunca são enviadas a terceiros. Remover um ID de voz que você informou só o apaga deste computador; sua conta no provedor não muda. OpenAI, Alibaba Cloud Model Studio, Doubao Speech e MOSS não podem clonar aqui; só aceitam um ID de voz que você informe.",
+      "Vozes sem declaração de propriedade pelo falante nunca são enviadas a terceiros. Remover um ID de voz que você informou só o apaga deste computador; sua conta no provedor não muda. OpenAI, Alibaba Cloud Model Studio e Doubao Speech não podem clonar aqui; só aceitam um ID de voz que você informe.",
 
     play: (name: string) => `Ouvir ${name}`,
     stop: (name: string) => `Parar prévia de ${name}`,
@@ -65,6 +65,9 @@ export const ptBR: VoicesMessages = {
     removeCloneConfirm: "Excluir clone",
     cloneRemoved: (label: string) => `Clone excluído de ${label}`,
     cloneGoneRemote: (label: string) => `${label} não tem mais este clone; registro local também limpo`,
+    manualCloneBody: (label, voiceId) => `${label} não tem API para excluir vozes, então aqui só o registro deste computador é apagado. O clone continua na sua conta ${label}; exclua-o na plataforma deles${voiceId ? ` (ID de voz: ${voiceId})` : ''}.`,
+    manualCloneRemoved: (label) => `Registro apagado · exclua o clone na plataforma ${label}`,
+    deletedManual: (name, labels) => `Excluído “${name}” · o clone em ${labels} continua lá; exclua-o na plataforma`,
     cloneRemoveFailed: (text: string) => `Não foi possível excluir clone: ${text}`,
 
     exportTitle: "Exportar pacote de voz",

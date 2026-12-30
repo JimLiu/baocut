@@ -12,6 +12,8 @@ export const ptBR: VoicesLibraryMessages = {
   nameRequired: 'Dê um nome à voz', nameTooLong: (max) => pluralForm('pt-BR', max, { one: `Os nomes podem ter até ${max} caractere`, other: `Os nomes podem ter até ${max} caracteres` }), transcriptTooLong: (max) => pluralForm('pt-BR', max, { one: `As transcrições podem ter até ${max} caractere`, other: `As transcrições podem ter até ${max} caracteres` }), dontKnow: 'Não tenho certeza',
   deleteClones: (labels) => `Os clones em ${labels.join(', ')} são excluídos primeiro; se falhar, a voz será mantida.`,
   deleteBody: (clones) => `Vídeos que a usam voltarão à voz padrão na próxima geração; as dublagens já geradas não são afetadas. ${clones}`.trim(),
+  manualClones: (labels) => `O BaoCut não consegue excluir os clones em ${labels.join(', ')}: eles continuam na sua conta; exclua-os na plataforma do provedor.`,
+  uploadNoticeManual: (name, size, label) => `A gravação de referência de “${name}”${size ? ` (${size})` : ''} será enviada para ${label} para criar um clone. Depois, usar esta voz em ${label} usa diretamente o ID de voz deles; ${label} não tem API para excluir vozes; quando não precisar mais deste clone, exclua-o na plataforma deles.`,
   uploadNotice: (name, size, label) => `A gravação de referência de “${name}”${size ? ` (${size})` : ''} será enviada para ${label} para criar um clone. Depois, usar esta voz em ${label} usa diretamente o ID de voz deles; excluir a voz exclui este clone primeiro.`,
   withRemedy: (message, remedy) => `${message.replace(/[。.]$/, '')}. ${remedy}`,
   remedyConsent: 'Vozes sem declaração de consentimento não são enviadas a terceiros: marque a declaração em “Editar” primeiro.',

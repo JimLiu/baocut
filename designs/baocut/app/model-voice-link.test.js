@@ -75,6 +75,7 @@ test('填的 ID 与 BaoCut 建的克隆分开：填在能克隆的那家就不�
   const gone = Object.assign({}, v, {links: L.linkAfter(v, 'elevenlabs', 'remove')});
   assert.equal(C.cloneStatus(gone, 'elevenlabs').k, 'first', '移除之后可以重新拿录音去建克隆');
   assert.deepEqual(v.links, {elevenlabs: {voiceId: 'mine-1'}}, '不改原对象');
+  assert.equal(L.deleteNote([], [], ['MOSS']), 'MOSS 上的克隆 BaoCut 删不了，会留在你的账户里，请到平台上删除。');
   assert.equal(L.deleteNote(['Google Gemini'], ['ElevenLabs']), '会一并删除 Google Gemini 上的克隆。你在 ElevenLabs 建的音色不受影响，只清掉这里记的 Voice ID。');
   assert.equal(L.deleteNote([], []), '');
 });

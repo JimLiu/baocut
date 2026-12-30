@@ -33,6 +33,7 @@ export const ko: RcLibraryMessages = {
   remoteCloneNotDeleted: (p) => `${p.label}의 복제를 삭제하지 못해 기록을 유지했습니다: ${p.reason}`,
   cloneUnsupported: (p) => `${p.providerId}에는 목소리 복제 API가 없습니다`,
   cloneVersionGone: '복제할 목소리 버전이 더 이상 없습니다',
+  oldCloneManualDelete: (p) => `교체된 이전 복제(${p.voiceId})가 ${p.label} 계정에 남아 있습니다. ${p.label}에는 목소리를 삭제하는 API가 없으므로 해당 플랫폼에서 직접 삭제하세요`,
   oldCloneNotDeleted: (p) => `교체된 이전 복제(${p.voiceId})를 ${p.label}에서 삭제하지 못했습니다: ${p.reason}`,
   cloneNeedsReference: (p: { name: string }) => `목소리 “${p.name}”에는 녹음이 없어 복제할 수 없습니다`,
   cloneInProgress: (p: { name: string; label: string }) =>

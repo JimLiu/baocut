@@ -33,6 +33,7 @@ export const zhHant: RcLibraryMessages = {
   remoteCloneNotDeleted: (p) => `${p.label} 上的克隆未刪除，因此保留了記錄：${p.reason}`,
   cloneUnsupported: (p) => `${p.providerId} 沒有音色克隆 API`,
   cloneVersionGone: '要克隆的音色版本已不存在',
+  oldCloneManualDelete: (p) => `被取代的舊克隆（${p.voiceId}）還在你的 ${p.label} 帳戶裡：${p.label} 沒有刪除音色的 API，請到它的平台上刪除`,
   oldCloneNotDeleted: (p) => `被取代的舊克隆（${p.voiceId}）未從 ${p.label} 刪除：${p.reason}`,
   cloneNeedsReference: (p: { name: string }) => `音色「${p.name}」沒有錄音，無法克隆`,
   cloneInProgress: (p: { name: string; label: string }) => `音色「${p.name}」正在 ${p.label} 上克隆。請等它完成或先取消，再填 Voice ID`,

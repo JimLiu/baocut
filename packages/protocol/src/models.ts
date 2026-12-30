@@ -876,7 +876,8 @@ export interface ProviderCapability<M extends ModelInfoBase = ModelInfoBase> {
    * 只在 `synthesizeSpeech` 下：这个 Provider 能克隆音色（`library.createVoiceClone`，架构设计 §5.9）。
    * `requiresConsentClip` 为 true 时克隆要附上说话人本人念授权声明的录音（音色的 `consentClip`）。
    * `sourceSeconds` 是 Provider 收的参考录音时长（秒）：比 `max` 长的 WAV 由适配器截到 `max` 再上传，比 `min` 短的会被拒；
-   * Provider 没有公开范围时不给。
+   * Provider 没有公开范围时不给。`manualDelete` 为 true 时 Provider 没有删除音色的接口：`library.removeVoiceClone` 只清本机的
+   * 记录（`remote: 'manual'`），远端的克隆要用户到它的平台上删。
    */
   voiceClone?: VoiceCloneCapability;
 }
@@ -885,6 +886,7 @@ export interface ProviderCapability<M extends ModelInfoBase = ModelInfoBase> {
 export interface VoiceCloneCapability {
   requiresConsentClip: boolean;
   sourceSeconds?: { min: number; max: number };
+  manualDelete?: boolean;
 }
 
 export type ProviderCapabilities = { [C in ModelServiceCapability]?: ProviderCapability<ModelInfoByCapability[C]> };

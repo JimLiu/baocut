@@ -52,6 +52,8 @@ export interface CloneProvider {
   requiresConsentClip: boolean;
   /** 这家收的样本时长（`voiceClone.sourceSeconds`）；没公开时 null。 */
   sourceSeconds: { min: number; max: number } | null;
+  /** 这家没有删除音色的接口（`voiceClone.manualDelete`）：删克隆只清本机的记录，要提醒用户到它的平台上删。 */
+  manualDelete: boolean;
 }
 
 /** 这个 Runtime 里能克隆（语音合成能力下报了 `voiceClone`）的 Provider。 */
@@ -63,6 +65,7 @@ export function cloneProviders(view: ModelCapabilitiesView | null): CloneProvide
     detail: p.available ? null : (localizeText(p.detail, p.detailRef) ?? null),
     requiresConsentClip: !!p.voiceClone?.requiresConsentClip,
     sourceSeconds: p.voiceClone?.sourceSeconds ? { ...p.voiceClone.sourceSeconds } : null,
+    manualDelete: !!p.voiceClone?.manualDelete,
   }));
 }
 
@@ -390,17 +393,20 @@ export function clonesToRemove(voice: LibraryEntrySummary): string[] {
   return (voice.clones ?? []).map((c) => c.providerId);
 }
 
-/** 填的音色 ID 只清本机的记录、不动对方账户，与要删掉的克隆分开说。 */
+/** 填的音色 ID 只清本机的记录、不动对方账户，与要删掉的克隆分开说；没有删除接口的那几家的克隆会留在那边，也单独说。 */
 export function deleteBody(voice: LibraryEntrySummary, providers: readonly CloneProvider[], labels: Readonly<Record<string, string>> = {}): string {
-  const cloned = clonesToRemove(voice).map((id) => providers.find((p) => p.providerId === id)?.label ?? id);
-  const removed = cloned.length ? M.deleteClones(cloned) : '';
-  const kept = linksDeleteNote(voice, labels);
-  return M.deleteBody(removed && kept ? `${removed}${removed.endsWith('\u3002') ? '' : ' '}${kept}` : removed || kept);
+  const ids = clonesToRemove(voice);
+  const manual = ids.filter((id) => providers.some((p) => p.providerId === id && p.manualDelete));
+  const names = (list: readonly string[]) => list.map((id) => providers.find((p) => p.providerId === id)?.label ?? id);
+  const remote = names(ids.filter((id) => !manual.includes(id)));
+  const notes = [remote.length ? M.deleteClones(remote) : '', manual.length ? M.manualClones(names(manual)) : '', linksDeleteNote(voice, labels)];
+  return M.deleteBody(notes.filter(Boolean).reduce((text, note) => (text ? `${text}${text.endsWith('\u3002') ? '' : ' '}${note}` : note), ''));
 }
 
-/** 上传前的告知（设计稿的 uploadNotice；这里没有录音时长，给的是大小）。 */
-export function uploadNotice(voice: LibraryEntrySummary, label: string, entry: VoiceEntry | null): string {
-  return M.uploadNotice(voice.name, entry?.content.reference ? fmtSize(entry.content.reference.byteLength) : null, label);
+/** 上传前的告知（设计稿的 uploadNotice；这里没有录音时长，给的是大小）。`manualDelete`：这家没有删除接口，先说清以后要自己去删。 */
+export function uploadNotice(voice: LibraryEntrySummary, label: string, entry: VoiceEntry | null, manualDelete = false): string {
+  const size = entry?.content.reference ? fmtSize(entry.content.reference.byteLength) : null;
+  return manualDelete ? M.uploadNoticeManual(voice.name, size, label) : M.uploadNotice(voice.name, size, label);
 }
 
 // ---- 错误 ----

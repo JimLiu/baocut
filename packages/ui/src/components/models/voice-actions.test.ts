@@ -135,6 +135,18 @@ describe('删除：先删克隆，删不掉不删音色', () => {
     ]);
   });
 
+  it('这家没有删除接口：照样删条目，带回 manual 好提醒用户去平台上删', async () => {
+    const { session, calls } = fakeSession({
+      'library.removeVoiceClone': () => ({ removed: true, remote: 'manual', voiceId: 'v-1' }),
+      'library.remove': () => ({ removed: true }),
+    });
+    expect(await deleteVoice(session, summary([{ providerId: 'moss', state: 'valid' }]))).toEqual({
+      kind: 'deleted',
+      clones: [{ providerId: 'moss', remote: 'manual' }],
+    });
+    expect(calls.map(([method]) => method)).toEqual(['library.removeVoiceClone', 'library.remove']);
+  });
+
   it('远端删不掉：停下，不删条目，带回 Provider 的说法', async () => {
     const { session, calls } = fakeSession({
       'library.removeVoiceClone': () => {

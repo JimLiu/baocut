@@ -38,6 +38,7 @@ export const de: RcLibraryMessages = {
     `Der Klon bei ${p.label} wurde nicht gelöscht; der Datensatz wurde beibehalten: ${p.reason}`,
   cloneUnsupported: (p: { providerId: string }) => `${p.providerId} hat keine API zum Stimmklonen`,
   cloneVersionGone: "Die zu klonende Stimmversion ist nicht mehr vorhanden",
+  oldCloneManualDelete: (p: { voiceId: string; label: string }) => `Der ersetzte alte Klon (${p.voiceId}) befindet sich noch in deinem ${p.label}-Konto. ${p.label} hat keine API zum Löschen von Stimmen. Lösche ihn auf der Plattform des Anbieters`,
   oldCloneNotDeleted: (p: { voiceId: string; label: string; reason: string }) =>
     `Der ersetzte alte Klon (${p.voiceId}) wurde nicht gelöscht bei ${p.label}: ${p.reason}`,
   cloneNeedsReference: (p: { name: string }) => `Stimme „${p.name}“ hat keine Aufnahme und kann nicht geklont werden`,

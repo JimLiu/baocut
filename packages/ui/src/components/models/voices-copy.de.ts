@@ -18,7 +18,7 @@ export const de: VoicesMessages = {
     imported: (name: string) => `Importiert: „${name}“ · bei Spracherzeugung und Vertonung verfügbar`,
     importFailed: (text: string) => `Importieren fehlgeschlagen: ${text}`,
     foot:
-      'Eine Stimme = eine Referenzaufnahme + der gesprochene Text + eine Einverständniserklärung. Die Referenzaufnahme bleibt auf diesem Computer; ein exportiertes Stimmpaket (name.bcvoice) enthält die Aufnahme und kann von anderen importiert werden, Klone sind aber nicht dabei. Stimmen ohne Angabe, ob es die eigene ist, werden nie an Dritte hochgeladen. Eine selbst eingetragene Stimmen-ID zu entfernen löscht sie nur auf diesem Computer; dein Konto beim Anbieter bleibt unverändert. OpenAI, Alibaba Cloud Model Studio, Doubao Speech und MOSS können hier nicht klonen; sie nehmen nur eine eingetragene Stimmen-ID an.',
+      'Eine Stimme = eine Referenzaufnahme + der gesprochene Text + eine Einverständniserklärung. Die Referenzaufnahme bleibt auf diesem Computer; ein exportiertes Stimmpaket (name.bcvoice) enthält die Aufnahme und kann von anderen importiert werden, Klone sind aber nicht dabei. Stimmen ohne Angabe, ob es die eigene ist, werden nie an Dritte hochgeladen. Eine selbst eingetragene Stimmen-ID zu entfernen löscht sie nur auf diesem Computer; dein Konto beim Anbieter bleibt unverändert. OpenAI, Alibaba Cloud Model Studio und Doubao Speech können hier nicht klonen; sie nehmen nur eine eingetragene Stimmen-ID an.',
 
     play: (name: string) => `Vorschau: ${name}`,
     stop: (name: string) => `Vorschau stoppen: ${name}`,
@@ -64,6 +64,9 @@ export const de: VoicesMessages = {
     removeCloneConfirm: "Klon löschen",
     cloneRemoved: (label: string) => `Klon gelöscht bei ${label}`,
     cloneGoneRemote: (label: string) => `${label} hat diesen Klon nicht mehr; auch der Datensatz auf diesem Computer wurde gelöscht`,
+    manualCloneBody: (label, voiceId) => `${label} hat keine API zum Löschen von Stimmen. Hier wird nur der Datensatz auf diesem Computer gelöscht. Der Klon bleibt im ${label}-Konto und muss auf der Plattform des Anbieters gelöscht werden${voiceId ? ` (Stimmen-ID: ${voiceId})` : ''}.`,
+    manualCloneRemoved: (label) => `Datensatz gelöscht · den Klon selbst auf der Plattform von ${label} löschen`,
+    deletedManual: (name, labels) => `Gelöscht: „${name}“ · der Klon bei ${labels} besteht weiter und muss auf der Plattform gelöscht werden`,
     cloneRemoveFailed: (text: string) => `Klon konnte nicht gelöscht werden: ${text}`,
 
     exportTitle: "Stimmpaket exportieren",

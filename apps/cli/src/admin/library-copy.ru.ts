@@ -13,6 +13,7 @@ export const ru: LibraryMessages = {
   exported: (id, version, file, bytes) => `Экспортировано ${id} версия ${version} в ${file} (${pluralForm('ru', bytes, { one: `${bytes} байт`, few: `${bytes} байта`, many: `${bytes} байтов`, other: `${bytes} байта` })})`,
   deleted: (id) => `Удалено: ${id}`,
   remoteCloneOutcome: { deleted: "удалено удалённо", 'not-found': "голоса уже не было удалённо", skipped: "удалённый сервис не вызван" },
+  voiceCloneManual: (id, provider, voiceId) => `Удалена запись о клоне голоса ${id} у поставщика ${provider}. У ${provider} нет API для удаления голосов: клон (ID голоса ${voiceId}) остался в вашем аккаунте, удалите его на платформе поставщика`,
   voiceCloneRemoved: (id, provider, remote) => `Удалён клон голоса ${id} у поставщика ${provider} (${remote})`,
   libraryLabels: { glossaries: "Глоссарий", voices: "Голос", brand: "Бренд-кит" },
   unknownLibrary: (text) => `Нет такой библиотеки: ${text ?? '(missing)'}. Доступны: glossaries, voices, brand`,

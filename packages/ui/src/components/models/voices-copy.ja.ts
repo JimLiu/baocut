@@ -19,7 +19,7 @@ export const ja: VoicesMessages = {
     importFailed: (text: string) => `読み込めませんでした：${text}`,
     foot:
       '声 = 参照用の録音 + その録音で話している内容 + 同意の表明。参照用の録音はこのコンピュータに残ります。書き出したボイスパック（名前.bcvoice）には録音が含まれ、ほかの人に送って読み込んでもらえますが、クローンは引き継がれません。' +
-      '本人の声かどうかの表明がない声は、第三者にアップロードされることはありません。自分で入力した Voice ID を取り除いても、このコンピュータの記録が消えるだけで、プロバイダのアカウントは変わりません。OpenAI、Alibaba Cloud Model Studio、Doubao Speech、MOSS はここではクローンできず、入力した Voice ID だけを使えます。',
+      '本人の声かどうかの表明がない声は、第三者にアップロードされることはありません。自分で入力した Voice ID を取り除いても、このコンピュータの記録が消えるだけで、プロバイダのアカウントは変わりません。OpenAI、Alibaba Cloud Model Studio、Doubao Speech はここではクローンできず、入力した Voice ID だけを使えます。',
     // 一行
     play: (name: string) => `${name} を試聴`,
     stop: (name: string) => `${name} の試聴を停止`,
@@ -65,6 +65,9 @@ export const ja: VoicesMessages = {
     removeCloneConfirm: 'クローンを削除',
     cloneRemoved: (label: string) => `${label} からクローンを削除しました`,
     cloneGoneRemote: (label: string) => `${label} にはこのクローンがもうありません。このコンピュータ上の記録も消去しました`,
+    manualCloneBody: (label, voiceId) => `${label} には声を削除する API がないため、ここではこのコンピュータ上の記録だけを消します。クローンは ${label} アカウントに残るので、${label} のプラットフォームで削除してください${voiceId ? `（Voice ID：${voiceId}）` : ''}。`,
+    manualCloneRemoved: (label) => `記録を消しました · クローン自体は ${label} のプラットフォームで削除してください`,
+    deletedManual: (name, labels) => `「${name}」を削除しました · ${labels} 上のクローンは残っているので、プラットフォームで削除してください`,
     cloneRemoveFailed: (text: string) => `クローンを削除できませんでした：${text}`,
     // 导出
     exportTitle: 'ボイスパックを書き出す',

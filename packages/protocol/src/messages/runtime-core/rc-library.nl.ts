@@ -38,6 +38,7 @@ export const nl: RcLibraryMessages = {
     `De kloon bij ${p.label} is niet verwijderd, dus de registratie is behouden: ${p.reason}`,
   cloneUnsupported: (p: { providerId: string }) => `${p.providerId} heeft geen API voor stemklonen`,
   cloneVersionGone: "De stemversie om te klonen bestaat niet meer",
+  oldCloneManualDelete: (p: { voiceId: string; label: string }) => `De vervangen oude kloon (${p.voiceId}) staat nog in je ${p.label}-account. ${p.label} heeft geen API om stemmen te verwijderen, dus verwijder hem op hun platform`,
   oldCloneNotDeleted: (p: { voiceId: string; label: string; reason: string }) =>
     `De vervangen oude kloon (${p.voiceId}) is niet verwijderd bij ${p.label}: ${p.reason}`,
   cloneNeedsReference: (p: { name: string }) => `Stem ‘${p.name}’ heeft geen opname en kan niet worden gekloond`,

@@ -19,6 +19,8 @@ export const pl: VoicesLibraryMessages = {
   dontKnow: "Nie wiem",
   deleteClones: (labels) => `Jego klony u dostawcy ${labels.join(", ")} są usuwane najpierw; jeśli się nie uda, głos zostaje zachowany.`,
   deleteBody: (clones) => `Przy kolejnym generowaniu używające go wideo wrócą do głosu domyślnego; utworzony dubbing pozostaje bez zmian. ${clones}`.trim(),
+  manualClones: (labels) => `BaoCut nie może usunąć klonów u dostawcy ${labels.join(", ")}: pozostaną na Twoim koncie, więc usuń je na platformie dostawcy.`,
+  uploadNoticeManual: (name, size, label) => `Nagranie referencyjne głosu „${name}”${size ? ` (${size})` : ""} zostanie przesłane do ${label} w celu utworzenia klonu. Następnie używanie tego głosu u dostawcy ${label} używa bezpośrednio jego ID głosu; ${label} nie ma API do usuwania głosów, więc gdy klon nie będzie już potrzebny, usuń go na platformie dostawcy.`,
   uploadNotice: (name, size, label) => `Nagranie referencyjne głosu „${name}”${size ? ` (${size})` : ""} zostanie przesłane do ${label} w celu utworzenia klonu. Następnie używanie tego głosu u dostawcy ${label} używa bezpośrednio jego ID głosu; usunięcie głosu najpierw usuwa klon.`,
   withRemedy: (message, remedy) => `${message.replace(/[。.]$/, "")}. ${remedy}`,
   remedyConsent: "Głosy bez oświadczenia zgody nie są przesyłane stronom trzecim: najpierw zaznacz oświadczenie w „Edytuj”.",

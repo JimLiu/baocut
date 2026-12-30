@@ -6,6 +6,7 @@ import {
   cloneRows,
   createVoiceRequest,
   deleteBody,
+  uploadNotice,
   editVoiceRequest,
   errorText,
   formForFile,
@@ -34,6 +35,7 @@ const ELEVEN: CloneProvider = {
   detail: null,
   requiresConsentClip: false,
   sourceSeconds: null,
+  manualDelete: false,
 };
 const GEMINI: CloneProvider = {
   providerId: 'google',
@@ -42,7 +44,10 @@ const GEMINI: CloneProvider = {
   detail: null,
   requiresConsentClip: true,
   sourceSeconds: { min: 10, max: 30 },
+  manualDelete: false,
 };
+/** 没有删除音色的接口：克隆只能由用户到它的平台上删。 */
+const MOSS: CloneProvider = { ...ELEVEN, providerId: 'moss', label: 'MOSS', sourceSeconds: { min: 1, max: 30 }, manualDelete: true };
 
 function summary(patch: Partial<LibraryEntrySummary> = {}): LibraryEntrySummary {
   return {
@@ -95,7 +100,7 @@ function cloneJob(patch: Partial<JobRecord>): JobRecord {
 describe('能克隆的 Provider', () => {
   it('只列登记了的、能克隆的；不可用时带 Runtime 的说明', () => {
     expect(cloneProviders(fixtureView())).toEqual([
-      { providerId: 'elevenlabs', label: 'ElevenLabs', available: false, detail: '没有启用', requiresConsentClip: false, sourceSeconds: null },
+      { providerId: 'elevenlabs', label: 'ElevenLabs', available: false, detail: '没有启用', requiresConsentClip: false, sourceSeconds: null, manualDelete: false },
     ]);
     expect(cloneProviders(null)).toEqual([]);
   });
@@ -354,6 +359,13 @@ describe('删除与错误', () => {
   it('删除确认：有克隆时说会先删克隆、删不掉不删音色', () => {
     expect(deleteBody(summary(), [ELEVEN])).toBe('用了它的视频下次生成时会退回默认音色；已经生成的配音不受影响。');
     expect(deleteBody(summary({ clones: [{ providerId: 'elevenlabs', state: 'stale' }] }), [ELEVEN])).toContain('会先删掉 ElevenLabs 上的克隆');
+    // 没有删除接口的那家单独说：不说会删掉，提醒去平台上删。
+    const mixed = deleteBody(summary({ clones: [{ providerId: 'moss', state: 'valid' }, { providerId: 'elevenlabs', state: 'valid' }] }), [ELEVEN, MOSS]);
+    expect(mixed).toContain('会先删掉 ElevenLabs 上的克隆，删不掉时不删音色。MOSS 上的克隆 BaoCut 删不了，会留在你的账户里，请到平台上删除。');
+    expect(uploadNotice(summary(), 'ElevenLabs', null)).toContain('删音色时会先删掉这个克隆');
+    const manual = uploadNotice(summary(), 'MOSS', null, true);
+    expect(manual).toContain('请到 MOSS 平台上删除');
+    expect(manual).not.toContain('会先删掉');
   });
 
   it('错误码补一句怎么办；认不得的用 Runtime 给的 remedy', () => {

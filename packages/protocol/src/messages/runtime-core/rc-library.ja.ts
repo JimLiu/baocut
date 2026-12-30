@@ -35,6 +35,7 @@ export const ja: RcLibraryMessages = {
   remoteCloneNotDeleted: (p) => `${p.label} 上のクローンを削除できなかったため、記録を残しました：${p.reason}`,
   cloneUnsupported: (p) => `${p.providerId} には声のクローン API がありません`,
   cloneVersionGone: 'クローンする声のバージョンはもう存在しません',
+  oldCloneManualDelete: (p) => `置き換えた古いクローン（${p.voiceId}）は ${p.label} のアカウントに残っています。${p.label} には声を削除する API がないため、${p.label} のプラットフォームで削除してください`,
   oldCloneNotDeleted: (p) => `置き換えた古いクローン（${p.voiceId}）を ${p.label} から削除できませんでした：${p.reason}`,
   cloneNeedsReference: (p: { name: string }) => `声「${p.name}」には録音がないため、クローンできません`,
   cloneInProgress: (p: { name: string; label: string }) => `声「${p.name}」は ${p.label} でクローン中です。Voice ID を追加するには、完了を待つかキャンセルしてください`,

@@ -9,6 +9,7 @@ import {
   type ModelServiceCapability,
   type OnlineCapability,
   type TextModelInfo,
+  type VoiceCloneCapability,
 } from '@baocut/protocol';
 import { cloudProviders, defaultKey, parseDefaultKey } from './models-cloud.ts';
 import { gpuBlocked } from './models-local.ts';
@@ -68,7 +69,7 @@ export interface ToolModelOption<M> {
   /** 能用但要提醒的一句（Codex 不是以 ChatGPT 订阅登录：费用不在订阅里，画图可能画不了）；出厂顺序与开页的回落都跳过它。 */
   caution?: string;
   /** 云端语音合成：这家能克隆音色（Runtime 报的 `voiceClone`），我的声音建了克隆就能在这里用。 */
-  voiceClone?: { requiresConsentClip: boolean; sourceSeconds?: { min: number; max: number } };
+  voiceClone?: VoiceCloneCapability;
   /** 本机语音合成：语音合成各家的名字。没有录音、只有音色 ID 的那几只要说在哪家能用。 */
   speechLabels?: Readonly<Record<string, string>>;
 }

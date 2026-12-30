@@ -21,6 +21,8 @@ export const nl: VoicesLibraryMessages = {
   dontKnow: "Niet zeker",
   deleteClones: (labels: readonly string[]) => `De klonen bij ${labels.join(", ")} worden eerst verwijderd; als dat mislukt, blijft de stem behouden.`,
   deleteBody: (clones: string) => `Video’s die deze stem gebruiken vallen de volgende keer dat ze genereren terug op de standaardstem; bestaande nasynchronisaties blijven ongewijzigd. ${clones}`.trim(),
+  manualClones: (labels) => `BaoCut kan de klonen bij ${labels.join(", ")} niet verwijderen: ze blijven in je account staan, dus verwijder ze op het platform van de aanbieder.`,
+  uploadNoticeManual: (name, size, label) => `De referentieopname van ‘${name}’${size ? ` (${size})` : ""} wordt geüpload naar ${label} om een kloon te maken. Daarna gebruikt deze stem bij ${label} rechtstreeks de stem-ID van de aanbieder; ${label} heeft geen API om stemmen te verwijderen, dus als je deze kloon niet meer nodig hebt, verwijder je hem op hun platform.`,
   uploadNotice: (name: string, size: string | null, label: string) =>
     `De referentieopname van ‘${name}’${size ? ` (${size})` : ""} wordt geüpload naar ${label} om een kloon te maken. Daarna gebruikt deze stem bij ${label} rechtstreeks de stem-ID van de aanbieder; bij het verwijderen van de stem wordt deze kloon eerst verwijderd.`,
 

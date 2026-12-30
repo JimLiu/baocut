@@ -80,6 +80,8 @@ export const library = defineNoun({
           providerId: values.provider,
           ...(values['local-only'] ? { localOnly: true } : {}),
         });
+        // Provider 没有删除音色的接口：说清克隆还在用户的账号里、要去平台上删。
+        if (result.remote === 'manual') return ctx.done(result, [M.voiceCloneManual(id, values.provider, result.voiceId ?? '')]);
         return ctx.done(result, [M.voiceCloneRemoved(id, values.provider, M.remoteCloneOutcome[result.remote])]);
       }
       case 'voice-link': {

@@ -13,6 +13,7 @@ export const pl: LibraryMessages = {
   exported: (id, version, file, bytes) => `Wyeksportowano ${id} wersja ${version} do ${file} (${pluralForm('pl', bytes, { one: `${bytes} bajt`, few: `${bytes} bajty`, many: `${bytes} bajtów`, other: `${bytes} bajtu` })})`,
   deleted: (id) => `Usunięto: ${id}`,
   remoteCloneOutcome: { deleted: "usunięto zdalnie", 'not-found': "głos już nie istniał zdalnie", skipped: "bez kontaktu z usługą zdalną" },
+  voiceCloneManual: (id, provider, voiceId) => `Usunięto zapis klonu głosu ${id} u dostawcy ${provider}. ${provider} nie ma API do usuwania głosów: klon (ID głosu ${voiceId}) nadal jest na Twoim koncie, więc usuń go na platformie dostawcy`,
   voiceCloneRemoved: (id, provider, remote) => `Usunięto klon głosu ${id} u dostawcy ${provider} (${remote})`,
   libraryLabels: { glossaries: "Słownik", voices: "Głos", brand: "Zestaw marki" },
   unknownLibrary: (text) => `Brak takiej biblioteki: ${text ?? '(missing)'}. Dostępne: glossaries, voices, brand`,

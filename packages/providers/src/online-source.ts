@@ -56,6 +56,7 @@ import { GoogleTextAdapter } from './google/google-text.ts';
 import { GoogleVoiceCloneAdapter } from './google/google-voice-clone.ts';
 import { redact } from './http/provider-fetch.ts';
 import { MOSS_DEFAULT_BASE_URL, MOSS_LABEL, MossSpeechAdapter } from './moss/moss-speech.ts';
+import { MossVoiceCloneAdapter } from './moss/moss-voice-clone.ts';
 import { OnlineGenerator } from './online-generator.ts';
 import { OnlineTextProvider } from './online-text.ts';
 import { OnlineTranscriber } from './online-transcriber.ts';
@@ -135,7 +136,8 @@ export interface VoiceCloner {
     consentClip?: VoiceCloneConsentClip;
     signal: AbortSignal;
   }): Promise<{ voiceId: string }>;
-  remove(voiceId: string, signal: AbortSignal): Promise<'deleted' | 'not-found'>;
+  /** 请求删除远端的克隆；供应商没有删除接口时 null（只能由用户到它的平台上删）。 */
+  remove: ((voiceId: string, signal: AbortSignal) => Promise<'deleted' | 'not-found'>) | null;
 }
 
 /** 用这份配置向供应商发一个只读请求（`models.configure` 带 `verify: true`）。 */
@@ -266,7 +268,7 @@ const BUILTINS: Record<BuiltinId, BuiltinEntry> = {
     vendor: { kind: 'vendor', website: 'https://platform.moss.cn' },
     adapters: () => {
       const speech = new MossSpeechAdapter();
-      return { transcribe: null, speech, image: null, text: null, validator: speech, lister: speech };
+      return { transcribe: null, speech, image: null, text: null, validator: speech, lister: speech, clone: new MossVoiceCloneAdapter() };
     },
   },
   cohere: {
@@ -412,6 +414,7 @@ export class OnlineProviderSource implements ProviderSource {
     const adapter = this.#adapterSet(providerId).clone;
     if (!adapter) return null;
     const http = this.#options.http ?? {};
+    const canDelete = adapter.deleteVoiceClone !== undefined;
     const config = async () => {
       const availability = this.#availability(providerId);
       if (!availability.available) {
@@ -430,7 +433,7 @@ export class OnlineProviderSource implements ProviderSource {
       requiresConsentClip: adapter.requiresConsentClip === true,
       ...sourceSecondsOf(adapter),
       create: async (input) => adapter.createVoiceClone({ ...input, config: await config(), http }),
-      remove: async (voiceId, signal) => adapter.deleteVoiceClone({ voiceId, signal, config: await config(), http }),
+      remove: canDelete ? async (voiceId, signal) => adapter.deleteVoiceClone!({ voiceId, signal, config: await config(), http }) : null,
     };
   }
 
@@ -662,7 +665,11 @@ export class OnlineProviderSource implements ProviderSource {
     if (adapters.speech && declares('synthesizeSpeech')) {
       capabilities.synthesizeSpeech = offer('synthesizeSpeech', adapters.speech.models(config));
       if (adapters.clone) {
-        capabilities.synthesizeSpeech.voiceClone = { requiresConsentClip: adapters.clone.requiresConsentClip === true, ...sourceSecondsOf(adapters.clone) };
+        capabilities.synthesizeSpeech.voiceClone = {
+          requiresConsentClip: adapters.clone.requiresConsentClip === true,
+          ...sourceSecondsOf(adapters.clone),
+          ...(adapters.clone.deleteVoiceClone ? {} : { manualDelete: true }),
+        };
       }
     }
     if (adapters.image && declares('generateImage')) capabilities.generateImage = offer('generateImage', adapters.image.models(config));
