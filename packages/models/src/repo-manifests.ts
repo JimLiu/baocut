@@ -54,6 +54,13 @@ const ASR_GGUF_HUB =
   "Sizes and sha256 come from Hugging Face LFS records at this revision; both GGUFs were downloaded at this revision, rehashed (identical) and transcribed with audio.cpp 0.9.8";
 
 /**
+ * TinyASR 的 12 个 Q4 语言包与 SenseVoice Small 的 Q8 GGUF：大小与 sha256 取自固定版本的 Hugging Face LFS 记录，13 个文件都按这个
+ * 版本下载后重新算过，一致，并在 audio.cpp 0.9.10-preview 上转写过。
+ */
+const TINYASR_SENSEVOICE_HUB =
+  "Sizes and sha256 come from Hugging Face LFS records at this revision; the GGUFs were downloaded at this revision, rehashed (identical) and transcribed with audio.cpp 0.9.10-preview";
+
+/**
  * Haas-ja-v1.5 的 Q8_0 GGUF：大小与 sha256 取自固定版本的 Hugging Face LFS 记录，按这个版本下载后重新算过，一致，并用 Model Worker 的
  * MLX 与 candle 实现转写过。仓库里另有 F16 与 Q4_K 的 GGUF，不下载。
  */
@@ -564,6 +571,110 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     files: [{ path: 'Cohere-Transcribe-2-GGUF/cohere-transcribe-2.0-q8_0.gguf', size: 2365879904, sha256: 'a06f3d11426cc7bc380d056bb97f6e66dc6d34a0a0bbbca5b0426612ca5c03c4' }],
     estimatedBytes: 2365879904,
     provenance: ASR_GGUF_HUB,
+  },
+  // TinyASR 的语言包在同一个上游仓库里，各登记在兄弟目录名下。
+  {
+    repo: 'amx-community/TinyASR-GGUF-ar',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-ar-q4_0.gguf', size: 52739904, sha256: 'f3b8db32a5f046f25a0fd754f1e303b42ca83bff40f8661c6e823fdb74c17b49' }],
+    estimatedBytes: 52739904,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-en-es-it-pt',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-en-es-it-pt-q4_0.gguf', size: 41330560, sha256: '8542dcf93d0c1624d62c5489fe24d39032d8e7bc4675177db93003bd9cf607f8' }],
+    estimatedBytes: 41330560,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-en-fa',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-en-fa-q4_0.gguf', size: 38902272, sha256: 'b34547b93fa0729f698903958c410b41998d947e6802d1789e52036c8b2072a0' }],
+    estimatedBytes: 38902272,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-en-km',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-en-km-q4_0.gguf', size: 38901408, sha256: '55c39f65a9bcc55ebf64559169bb92c9b383f755a841052d84c2ace4dd301ff8' }],
+    estimatedBytes: 38901408,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-en-ru-uk',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-en-ru-uk-q4_0.gguf', size: 42735040, sha256: 'fa6d7c140a25c94cab5e18c03753485dd247c9e77c0331978b0a4a6e646ae3ae' }],
+    estimatedBytes: 42735040,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-fr-de',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-fr-de-q4_0.gguf', size: 41426176, sha256: '531bbff59b48f747bf30f3771423a16185d7aa09894966d718e95b6b51aa4efc' }],
+    estimatedBytes: 41426176,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-hi-mr-ur',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-hi-mr-ur-q4_0.gguf', size: 47654208, sha256: 'eaef8e1b6789168ac1a7a1386e279f655171438afe8d6eef29d13e1f0b882702' }],
+    estimatedBytes: 47654208,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-id-ms',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-id-ms-q4_0.gguf', size: 41434144, sha256: '92f10269287fd6865509cabdaedeb6cbe336b3406f8a9a8a9c1d881c4bc42c30' }],
+    estimatedBytes: 41434144,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-pl-cs-sk',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-pl-cs-sk-q4_0.gguf', size: 44258432, sha256: 'dfd66eded3eb4d62a2a9ea92a26bad637c7dddc5e76f7b69ea75756ba0d9425f' }],
+    estimatedBytes: 44258432,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-tr-az',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-tr-az-q4_0.gguf', size: 41433760, sha256: 'd08f2d4c7c0fca0d816406f7fb4496f8bee32df1119bf405334b7c1e4b2d2079' }],
+    estimatedBytes: 41433760,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-uz',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-uz-q4_0.gguf', size: 43682912, sha256: 'db1e2ab23bf50f22837b8acb0e3c2ea97d41a10f71ec868f00b2465deff0ccd0' }],
+    estimatedBytes: 43682912,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'amx-community/TinyASR-GGUF-zh',
+    sourceRepo: 'amx-community/TinyASR-GGUF',
+    revision: '56a6230b4e486b5cd00caff028644a8051bc3992',
+    files: [{ path: 'tinyasr-zh-q4_0.gguf', size: 54968032, sha256: '454eea47ce2dbbc803755cb979039c7aabccea8b41b76838354320cc6c434f7d' }],
+    estimatedBytes: 54968032,
+    provenance: TINYASR_SENSEVOICE_HUB,
+  },
+  {
+    repo: 'FunAudioLLM/SenseVoiceSmall-GGUF-audiocpp',
+    revision: '5c3fcfe748a8714216bc135476d5863084fddb72',
+    files: [{ path: 'sensevoice-small-q8-audiocpp-v1.gguf', size: 254211200, sha256: '4dedf169f625437fb336f2959674f399819729a765e184128c0e25a6e16ff0ec' }],
+    estimatedBytes: 254211200,
+    provenance: TINYASR_SENSEVOICE_HUB,
   },
   // ---- 本地人声分离（bundle-registry.ts 的 htdemucs-ft@mlx）----
   {

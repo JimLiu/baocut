@@ -8,6 +8,8 @@ import {
   HAAS_LANGUAGES,
   MOSS_LANGUAGES,
   QWEN3_ASR_LANGUAGES,
+  SENSEVOICE_LANGUAGES,
+  TINYASR_LANGUAGES,
   WHISPER_LANGUAGES,
   transcribeLanguages,
 } from './asr-languages.ts';
@@ -167,6 +169,9 @@ describe('本地识别的模型包登记', () => {
     expect(transcribeLanguages('moss-transcribe-diarize')).toBe(MOSS_LANGUAGES);
     expect(transcribeLanguages('haas')).toBe(HAAS_LANGUAGES);
     expect(HAAS_LANGUAGES).toEqual(['ja']);
+    expect(transcribeLanguages('sensevoice')).toBe(SENSEVOICE_LANGUAGES);
+    expect(transcribeLanguages('tinyasr')).toBe(TINYASR_LANGUAGES);
+    expect(TINYASR_LANGUAGES).toHaveLength(23);
     expect(transcribeLanguages('silero-vad')).toBeNull();
     for (const table of [QWEN3_ASR_LANGUAGES, WHISPER_LANGUAGES, MOSS_LANGUAGES]) expect(new Set(table).size).toBe(table.length);
     expect(WHISPER_LANGUAGES).toContain('yue');
@@ -447,10 +452,13 @@ describe('可选组件', () => {
       'moss-transcribe-diarize': MOSS_LANGUAGES,
       haas: HAAS_LANGUAGES,
       'cohere-transcribe-2': COHERE_TRANSCRIBE_LANGUAGES,
+      sensevoice: SENSEVOICE_LANGUAGES,
     } as const;
     for (const def of registered) {
       const family = def.components.asr!.family as keyof typeof expected;
-      expect(models.find((m) => m.modelId === def.bundleId)!.languages, def.bundleId).toEqual([...expected[family]]);
+      // TinyASR 按包登记，不按模型族（`transcribe-audio-cpp-bundles.test.ts`）。
+      const languages = def.transcription?.languages ?? expected[family];
+      expect(models.find((m) => m.modelId === def.bundleId)!.languages, def.bundleId).toEqual([...languages]);
     }
     expect(models.map((m) => m.modelId)).toContain(MOSS.bundleId);
   });

@@ -27,6 +27,7 @@ export const de: RcModelsMessages = {
   namedOutputMismatch: (p: { file: string }) => `Die Länge oder der sha256 von ${p.file} stimmt nicht mit der Worker-Antwort überein`,
   outputNotJson: "Das Ergebnis ist kein gültiges JSON",
   outputNotAsrResult: "Das Ergebnis erfüllt den asr-result-Vertrag nicht",
+  transcriptNotCompared: 'Das Modell läuft, aber die Prüfprobe ist auf Englisch, das dieses Modell nicht erkennt. Der Text wurde daher nicht verglichen',
   transcriptMissingExpected: (p: { expected: string }) => `Der erkannte Text enthält nicht „${p.expected}“`,
   separationPassed: (p: { duration: string; sampleRate: number; ratio: string; finite: boolean }) =>
     `${p.duration} s · ${p.sampleRate} Hz · Stimme ${p.finite ? `${p.ratio} dB` : "weit"} über dem Hintergrund`,

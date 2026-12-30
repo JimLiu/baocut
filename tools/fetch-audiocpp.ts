@@ -110,7 +110,7 @@ export async function fetchAudioCpp(options: FetchAudioCppOptions): Promise<stri
 /** 应用用到的模型族都要有离线加载器；缺了就停下，不换上这个引擎。 */
 export function checkAudioCppLoaders(json: string): void {
   const { loaders } = JSON.parse(json);
-  const required = { ace_music: 'gen', yue2: 'gen', qwen3_tts: 'tts', cohere_asr2: 'asr', htdemucs: 'sep', mel_band_roformer: 'sep' };
+  const required = { ace_music: 'gen', yue2: 'gen', qwen3_tts: 'tts', cohere_asr2: 'asr', tinyasr: 'asr', sense_asr: 'asr', silero_vad: 'vad', htdemucs: 'sep', mel_band_roformer: 'sep' };
   for (const [family, task] of Object.entries(required)) {
     if (!loaders?.[family]?.tasks?.[task]?.includes('offline')) throw new Error(`audio.cpp has no offline loader for ${family} / ${task}`);
   }

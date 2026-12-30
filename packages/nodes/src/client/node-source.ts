@@ -2,7 +2,9 @@ import type { Localized, PairedNode, ProviderCapability, ProviderUnavailableReas
 import {
   BUNDLES,
   DEFAULT_TRANSCRIBE_BUNDLES,
+  bundleTranscribeLanguages,
   modelDetail,
+  transcribeLanguageRequired,
   type DescribeMode,
   type ProviderQueue,
   type ProviderSource,
@@ -139,15 +141,18 @@ function bundleReason(state: string): ProviderUnavailableReason | null {
 }
 
 function model(modelId: string, label: string, availability: Partial<TranscribeModelInfo>): TranscribeModelInfo {
-  // 写法按内置的模型包定义（节点上的 Worker 按模型文件再核对一次）。
-  const styles = BUNDLES.find((b) => b.bundleId === modelId)?.transcriptStyles;
+  // 写法与「要不要给语言」按内置的模型包定义（节点上再核对一次）；别的模型包认哪些语言由节点说，这里不限。
+  const def = BUNDLES.find((b) => b.bundleId === modelId);
+  const styles = def?.transcriptStyles;
+  const languages = transcribeLanguageRequired(def) ? bundleTranscribeLanguages(def) : null;
   return {
     modelId,
     label,
     maxInputBytes: null,
     maxDurationSec: null,
     wordTimestamps: 'none',
-    languages: 'any',
+    languages: languages ? [...languages] : 'any',
+    ...(languages ? { languageRequired: true as const } : {}),
     acceptsHint: true,
     ...(styles ? { styles: [...styles] } : {}),
     cost: 'free-local',

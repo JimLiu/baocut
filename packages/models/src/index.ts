@@ -88,14 +88,21 @@ export {
   COHERE_TRANSCRIBE_LANGUAGES,
   MOSS_LANGUAGES,
   QWEN3_ASR_LANGUAGES,
+  SENSEVOICE_LANGUAGES,
+  TINYASR_LANGUAGES,
   WHISPER_LANGUAGES,
   transcribeLanguages,
 } from './asr-languages.ts';
+export { audioCppAsrLanguage, bundleTranscribeLanguages, primaryLanguage, transcribeLanguageRequired, type RequestedLanguage } from './audio-cpp-asr-language.ts';
 export {
   AUDIO_CPP_TRANSCRIBE_BUNDLES,
   COHERE_ASR_FAMILY,
   COHERE_TRANSCRIBE_2_BUNDLE,
   COHERE_TRANSCRIBE_2_NANO_BUNDLE,
+  SENSEVOICE_FAMILY,
+  SENSEVOICE_SMALL_BUNDLE,
+  TINYASR_BUNDLE_PREFIX,
+  TINYASR_FAMILY,
 } from './transcribe-audio-cpp-bundles.ts';
 export {
   SPEECH_SELF_TEST_LIMITS,
@@ -109,6 +116,12 @@ export { SEPARATION_SELF_TEST_LIMITS, separationSelfTestVerdict, type Separation
 export { BUILTIN_VOICES, builtinVoice, builtinVoiceFile, defaultBuiltinVoice, type BuiltinVoice } from './speech-voices.ts';
 export { APP_FILE_MISSING, MODEL_ASSETS_ENV, appFileMissing, modelAssetPath, resolveModelAssetsDir } from './model-assets.ts';
 export { FACE_DETECTION_MODEL, faceDetectionModelFile, type FaceDetectionModel } from './face-detection-model.ts';
+export {
+  VOICE_ACTIVITY_MODEL,
+  VOICE_ACTIVITY_MODEL_LABEL,
+  voiceActivityModelFile,
+  type VoiceActivityModel,
+} from './voice-activity-model.ts';
 export {
   freezeImageInput,
   megabytes,
@@ -269,7 +282,15 @@ export {
   type ChunkTranscript,
   type ResultContext,
 } from './asr-assembly.ts';
-export { guessTranscriptLanguage, parseAudioCppWords, reconcileWords, type AudioCppWord } from './audio-cpp-words.ts';
+export {
+  extendShortWords,
+  guessTranscriptLanguage,
+  parseAudioCppSegments,
+  parseAudioCppWords,
+  parseTaggedTranscript,
+  reconcileWords,
+  type AudioCppWord,
+} from './audio-cpp-words.ts';
 export { fullWidthPunctuation, fullWidthTranscript } from './chinese-punctuation.ts';
 export {
   cleanToken,

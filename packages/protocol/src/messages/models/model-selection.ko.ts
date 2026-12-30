@@ -11,6 +11,7 @@ export const ko: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `이 모델을 제공하는 공급자가 없습니다: ${p.model}`,
   ambiguousModel: (p: { model: string }) => `여러 공급자에 ${p.model} 모델이 있습니다. provider도 지정하세요`,
   languageUnsupported: (p: { modelId: string; language: string }) => `${p.modelId} 모델은 ${p.language} 언어를 지원하지 않습니다`,
+  languageRequired: (p: { modelId: string; languages: string }) => `모델 ${p.modelId}은(는) 언어를 자동으로 감지하지 못합니다. 다음 중 하나를 지정하세요: ${p.languages}`,
   styleUnsupported: (p: { modelId: string }) => `모델 ${p.modelId}은(는) 군더더기 말을 빼고 받아쓸 수 없습니다(style: clean)`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider}에 해당 모델이 없습니다: ${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) =>

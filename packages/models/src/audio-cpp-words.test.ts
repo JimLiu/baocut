@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { COHERE_TRANSCRIBE_LANGUAGES } from './asr-languages.ts';
+import { COHERE_TRANSCRIBE_LANGUAGES, SENSEVOICE_LANGUAGES } from './asr-languages.ts';
 import { buildAsrResult, joinWords } from './asr-assembly.ts';
-import { guessTranscriptLanguage, parseAudioCppWords, reconcileWords, type AudioCppWord } from './audio-cpp-words.ts';
+import {
+  extendShortWords,
+  guessTranscriptLanguage,
+  parseAudioCppSegments,
+  parseAudioCppWords,
+  parseTaggedTranscript,
+  reconcileWords,
+  type AudioCppWord,
+} from './audio-cpp-words.ts';
 import { validateAsrResult } from './asr-result.ts';
 
 /**
@@ -167,5 +175,48 @@ describe('按文字猜语言', () => {
     expect(guess('')).toBeNull();
     expect(guess('Привет всем')).toBeNull();
     expect(guessTranscriptLanguage(ZH_TEXT, ['en'])).toBeNull();
+  });
+});
+
+describe('语音段', () => {
+  it('样本数按采样率换成秒，空段不要；形状不对时 null', () => {
+    expect(
+      parseAudioCppSegments([{ start_sample: 8000, end_sample: 16000, confidence: 1 }, { start_sample: 20000, end_sample: 20000, confidence: 1 }], 16000),
+    ).toEqual([{ start: 0.5, end: 1 }]);
+    expect(parseAudioCppSegments([], 16000)).toEqual([]);
+    expect(parseAudioCppSegments({ segments: [] }, 16000)).toBeNull();
+    expect(parseAudioCppSegments([{ start: 0, end: 1 }], 16000)).toBeNull();
+  });
+});
+
+describe('SenseVoice 的标签', () => {
+  const tag = (language: string) => `<|${language}|><|EMO_UNKNOWN|><|Speech|><|withitn|>`;
+
+  it('去掉标签，段与段之间补空格（中日文不补），语言取说得最多的那种', () => {
+    expect(parseTaggedTranscript(`${tag('en')}Hello everyone.${tag('en')}Welcome back.`, SENSEVOICE_LANGUAGES)).toEqual({
+      text: 'Hello everyone. Welcome back.',
+      language: 'en',
+    });
+    expect(parseTaggedTranscript(`${tag('en')}Hi.${tag('ja')}今日は天気がいいです。${tag('ja')}行きましょう。`, SENSEVOICE_LANGUAGES)).toEqual({
+      text: 'Hi.今日は天気がいいです。行きましょう。',
+      language: 'ja',
+    });
+  });
+
+  it('没有标签、标签里没有认得的语言时语言是 null；只有标签时没有文字', () => {
+    expect(parseTaggedTranscript('Hello.', SENSEVOICE_LANGUAGES)).toEqual({ text: 'Hello.', language: null });
+    expect(parseTaggedTranscript('<|nospeech|><|EMO_UNKNOWN|>x', SENSEVOICE_LANGUAGES)).toEqual({ text: 'x', language: null });
+    expect(parseTaggedTranscript(`${tag('zh')}`, SENSEVOICE_LANGUAGES)).toEqual({ text: '', language: null });
+  });
+});
+
+describe('太短的词', () => {
+  const word = (text: string, start: number, end: number): AudioCppWord => ({ text, start, end });
+  const spans = (words: readonly AudioCppWord[]) => words.map((w) => [Number(w.start.toFixed(3)), Number(w.end.toFixed(3))]);
+
+  it('往后补到下一个词的起点，最多补 0.3 秒，不越过语音段与音频的结尾；够长的词不动', () => {
+    const words = [word('a', 0, 0.06), word('b', 0.2, 0.26), word('c', 1, 1.06), word('d', 1.5, 1.9), word('e', 2.9, 2.96)];
+    expect(spans(extendShortWords(words, null, 3))).toEqual([[0, 0.2], [0.2, 0.56], [1, 1.36], [1.5, 1.9], [2.9, 3]]);
+    expect(spans(extendShortWords(words, [{ start: 0, end: 0.4 }, { start: 0.9, end: 2 }], 3)).slice(0, 3)).toEqual([[0, 0.2], [0.2, 0.4], [1, 1.36]]);
   });
 });

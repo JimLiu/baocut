@@ -16,6 +16,7 @@ import { vi } from './model-assets.vi.ts';
 
 /** `packages/models/src/model-assets.ts` 给人看的文字：随应用分发的文件缺失。 */
 const en = {
+  voiceActivityModelLabel: 'speech detection model',
   appFileMissing: (p: { what: string }) => `The ${p.what} that comes with the app is missing or unreadable, so BaoCut is not fully installed. Reinstall BaoCut`,
 };
 

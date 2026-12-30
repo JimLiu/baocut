@@ -1,11 +1,12 @@
 import { isCjk, type ChunkTranscript } from './asr-assembly.ts';
-import { estimateWords, isHanIdeograph } from './word-timing.ts';
+import { estimateWords, isHanIdeograph, splitIntoWordPairs } from './word-timing.ts';
 
 /**
- * audio.cpp 本地转写（Cohere Transcribe 2，`audiocpp_cli --task asr`）的词：引擎的 `--words-out` 与正文（`--text-out`）对不齐，
- * 这里把两者合成交给 `buildAsrResult` 的词（Model Worker 协议规范 §4.4「本地转写」）。
+ * audio.cpp 本地转写（`audiocpp_cli --task asr`：Cohere Transcribe 2、TinyASR、SenseVoice Small）的词：引擎的 `--words-out` 与正文
+ * （`--text-out`）对不齐，这里把两者合成交给 `buildAsrResult` 的词（Model Worker 协议规范 §4.4「本地转写」）。SenseVoice 正文里的标签
+ * （`parseTaggedTranscript`）与太短的词时间（`extendShortWords`）也在这里处理。
  *
- * 2026-12-08 在 0.9.8 上实测：英文的词带标点与大小写，与正文逐词一致；中文的词是分词器的片段（「 今」带前导空格，「我们」两个字
+ * 2026-12-08 用 Cohere Transcribe 2 在 0.9.8 上实测：英文的词带标点与大小写，与正文逐词一致；中文的词是分词器的片段（「 今」带前导空格，「我们」两个字
  * 一片），正文里的标点与对齐表认不出的字（「疗」「频剪辑」「翻译」「熟」）没有词。所以以正文为准：
  *
  * - 正文按字符排成一列，只看字母、数字与附加符号（不计大小写与兼容写法），引擎的词按顺序在其中向后找（找不到的词丢掉）；
@@ -56,6 +57,71 @@ export function parseAudioCppWords(value: unknown, sampleRate: number): AudioCpp
     words.push({ start: w.start_sample / sampleRate, end: w.end_sample / sampleRate, text: w.word });
   }
   return words;
+}
+
+/** 读语音活动检测的 `--segments-out`：`[{start_sample, end_sample, confidence}]`，换成秒。形状不对时 null。 */
+export function parseAudioCppSegments(value: unknown, sampleRate: number): Array<{ start: number; end: number }> | null {
+  if (!Array.isArray(value) || !(sampleRate > 0)) return null;
+  const segments: Array<{ start: number; end: number }> = [];
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) return null;
+    const { start_sample: start, end_sample: end } = item as Record<string, unknown>;
+    if (typeof start !== 'number' || typeof end !== 'number' || !Number.isFinite(start) || !Number.isFinite(end)) return null;
+    if (end > start) segments.push({ start: start / sampleRate, end: end / sampleRate });
+  }
+  return segments;
+}
+
+/** 比这短的词，引擎只标出了字开头的一小段（SenseVoice 的词都是 0.06 秒，TinyASR 的个别语言包约 0.04 秒）。 */
+const SHORT_WORD_SEC = 0.1;
+/** 太短的词最多往后补这么多秒：说完一个字之后的停顿不算进词里。 */
+const MAX_EXTEND_SEC = 0.3;
+
+/**
+ * 把太短的词往后补到像一个字的长度：到下一个词开始为止，不越出它所在的那段话（`speech`，没有时不看）与音频的结尾，最多补
+ * `MAX_EXTEND_SEC`。照原样用的话，字幕里的字刚亮就灭；正常长度的词不动。`words` 按时间排好。
+ */
+export function extendShortWords(
+  words: readonly AudioCppWord[],
+  speech: ReadonlyArray<{ start: number; end: number }> | null,
+  durationSec: number,
+): AudioCppWord[] {
+  return words.map((word, index) => {
+    if (word.end - word.start >= SHORT_WORD_SEC) return word;
+    const spoken = speech?.find((s) => word.start >= s.start && word.start < s.end);
+    const limit = Math.min(word.end + MAX_EXTEND_SEC, words[index + 1]?.start ?? Infinity, spoken?.end ?? Infinity, durationSec);
+    return limit > word.end ? { ...word, end: limit } : word;
+  });
+}
+
+const TAG_GROUP = /(?:<\|[^|<>]*\|>\s*)+/gu;
+const TAG = /<\|([^|<>]*)\|>/gu;
+
+/**
+ * 去掉 SenseVoice 正文里的标签，取出它认出的语言。引擎把每段话接着写，前面各带一组标签（语言、情绪、事件、有没有规整数字）：
+ * `<|en|><|EMO_UNKNOWN|><|Speech|><|withitn|>Hello.<|ko|>…`。段与段之间补一个空格，任一边是中日文时不补（与 `joinWords` 相同）。
+ * 语言取说得最多的那种（按词数），要在 `languages` 里；认不出时 null。
+ */
+export function parseTaggedTranscript(tagged: string, languages: readonly string[]): { text: string; language: string | null } {
+  const counts = new Map<string, number>();
+  let text = '';
+  let language: string | null = null;
+  const append = (raw: string) => {
+    const piece = raw.trim();
+    if (!piece) return;
+    const spaced = text !== '' && !isCjk(Array.from(text).at(-1)!) && !isCjk(Array.from(piece)[0]!);
+    text += spaced ? ` ${piece}` : piece;
+    if (language) counts.set(language, (counts.get(language) ?? 0) + splitIntoWordPairs(piece, language).length);
+  };
+  let from = 0;
+  for (const group of tagged.matchAll(TAG_GROUP)) {
+    append(tagged.slice(from, group.index));
+    language = [...group[0].matchAll(TAG)].map((tag) => tag[1]!).find((tag) => languages.includes(tag)) ?? null;
+    from = group.index + group[0].length;
+  }
+  append(tagged.slice(from));
+  const [most] = [...counts].sort((a, b) => b[1] - a[1]);
+  return { text, language: most?.[0] ?? null };
 }
 
 interface Unit {

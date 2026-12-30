@@ -331,7 +331,7 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
       log,
     }),
   );
-  // 本机转写（§6.6）：audio.cpp 的识别模型包（Cohere Transcribe 2）每次转写起一个引擎进程（与分离相同），别的经 Model Worker；
+  // 本机转写（§6.6）：audio.cpp 的识别模型包（Cohere Transcribe 2、TinyASR、SenseVoice Small）每次转写起一个引擎进程（与分离相同），别的经 Model Worker；
   // 按模型包分派。视频的转写、节点代别人执行的转写与模型包检查都经它。
   const localTranscriber = routeLocalTranscribe(
     provider,
@@ -844,10 +844,10 @@ function pipelineVideos(videos: VideoService, guard: TaskGuard): PipelineVideos 
 function pipelineTranscriber(jobs: JobManager, services: ModelServices): PipelineTranscriber {
   return {
     check: async (target) => {
-      const { style, ...choice } = target ?? {};
+      const { language, style, ...choice } = target ?? {};
       const selection = await services.selectTranscribe(choice);
-      // 写法在启动流程时核对：模型写不了 `clean` 时不建任务（转写 Job 提交时还会再核对一次）。
-      if (style) checkTranscribeOptions(selection, { assertedLanguage: null, style });
+      // 语言与写法在启动流程时核对：模型不认、要给语言而没给、写不了 `clean` 时不建任务（转写 Job 提交时还会再核对一次）。
+      checkTranscribeOptions(selection, { assertedLanguage: language ?? null, style });
       return { providerId: selection.providerId, modelId: selection.modelId };
     },
     submit: (request, submitter) => jobs.submitTranscribe(request, submitter),

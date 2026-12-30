@@ -130,7 +130,8 @@ export interface BundleDefinition {
    */
   separation?: SeparationBundleProfile;
   /**
-   * audio.cpp 的识别模型包（`capability: 'transcribe'`、`backend: 'audio-cpp'`，Cohere Transcribe 2）怎么跑：不经 Model Worker，
+   * audio.cpp 的识别模型包（`capability: 'transcribe'`、`backend: 'audio-cpp'`：Cohere Transcribe 2、TinyASR、SenseVoice Small）
+   * 怎么跑：不经 Model Worker，
    * 每次转写起一个引擎进程（`LocalAudioCppTranscriber`）。别的识别模型包走 Model Worker，没有这一项。
    */
   transcription?: TranscriptionBundleProfile;
@@ -167,8 +168,8 @@ export interface SeparationBundleProfile {
 }
 
 /**
- * audio.cpp 识别模型包的跑法（`BundleDefinition.transcription`）：引擎读 16 kHz 单声道 WAV，按 35 秒切块识别，词时间写进
- * `--words-out`、全文写进 `--text-out`（Model Worker 协议规范 §4.4「本地转写」）。
+ * audio.cpp 识别模型包的跑法（`BundleDefinition.transcription`）：引擎读 16 kHz 单声道 WAV，自己切段识别，词时间写进
+ * `--words-out`、全文写进 `--text-out`（Model Worker 协议规范 §4.4「本地转写」）。模型之间的差别都在这里，转写器只照着做。
  */
 export interface TranscriptionBundleProfile {
   /** audio.cpp 的模型族（`--family`）。 */
@@ -177,6 +178,29 @@ export interface TranscriptionBundleProfile {
   file: string;
   /** 引擎进程的峰值内存（字节，实测后取整留余量）：资源调度按它计这一次转写（没有常驻进程）。 */
   peakBytes: number;
+  /** 这个包认的语言（BCP 47 主语言子标签）；不给时按 `asr` 的模型族（`transcribeLanguages`）。 */
+  languages?: readonly string[];
+  /**
+   * 引擎不会自己认语言，`--language` 非给不可（TinyASR）。只认一种语言的包直接用那一种；认几种的要请求给出，没给时提交就拒绝
+   * （`TranscribeModelInfo.languageRequired`），不替用户猜：给错语言时引擎写出空的或另一种语言的文字。
+   */
+  languageRequired?: true;
+  /** 每次识别另带的 `--request-option <键>=<值>`。 */
+  requestOptions?: Readonly<Record<string, string>>;
+  /**
+   * 识别前先用随应用分发的语音活动检测模型（`VOICE_ACTIVITY_MODEL`）找出说话的区间，没有就不识别；识别时把模型的路径经这个会话选项
+   * （`--session-option <键>=<路径>`）交给引擎，它按说话的区间切段。
+   */
+  vad?: { sessionOption: string };
+  /** 正文每一段前面带 `<|zh|><|NEUTRAL|><|Speech|><|withitn|>` 这样的标签，从中取语言（SenseVoice，`parseTaggedTranscript`）。 */
+  tagged?: true;
+  /** 词时间有的只标出字开头的几十毫秒，词尾要补（`extendShortWords`）。 */
+  shortWords?: true;
+  /**
+   * 模型包检查（`models.test`）怎么用那段英文样本：`language` 是交给模型的语言，`expected` 是要认出的文字；null 时模型不认英语，只看
+   * 引擎能不能载入、跑完并写出合格的结果。不给时按样本自己登记的（`TRANSCRIBE_SELF_TEST`）。
+   */
+  selfTest?: { language: string; expected: string | null };
 }
 
 /** 一个本地生图模型包能做什么（架构设计 §6.1、§6.3）。一次一张、只出 PNG、接受 seed。 */
@@ -853,7 +877,7 @@ export const BUNDLES: readonly BundleDefinition[] = [
     license: WHISPER_TURBO_GGML_LICENSE,
     diarization: SPEAKER_DIARIZATION_CANDLE_BUNDLE,
   },
-  // audio.cpp 的识别（Cohere Transcribe 2）：排在别的识别模型包之后，不改变没有装好的模型包时默认的那一个。
+  // audio.cpp 的识别（Cohere Transcribe 2、SenseVoice Small、TinyASR）：排在别的识别模型包之后，不改变没有装好的模型包时默认的那一个。
   ...AUDIO_CPP_TRANSCRIBE_BUNDLES,
   ...SPEECH_BUNDLES,
   ...IMAGE_BUNDLES,

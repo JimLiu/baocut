@@ -523,6 +523,9 @@ export class ModelInstallService {
 
   async #runTest(run: TaskRun, bundleId: string, sampleFile: string, contentHash: string): Promise<NonNullable<JobRecord['result']>> {
     const { record, fail } = this.#verdicts(run, bundleId);
+    // 模型包可以换掉检查用的语言与期望的文字：样本是英文的，不认英文的模型只看能不能载入、跑完。
+    const override = this.#catalog.definition(bundleId)?.transcription?.selfTest;
+    const { language, expected } = override ?? this.#sample;
     const sink: TranscribeSink = {
       loading: () => run.phase('loading'),
       phase: (phase) => run.phase(phase),
@@ -543,14 +546,18 @@ export class ModelInstallService {
           modelId: bundleId,
           bundleId,
           input: { file: sampleFile, contentHash, track: 0 },
-          options: { language: { mode: 'prefer', tag: this.#sample.language }, diarize: false, timescale: DEFAULT_TIMESCALE },
+          options: { language: { mode: 'prefer', tag: language }, diarize: false, timescale: DEFAULT_TIMESCALE },
           staging,
         },
         sink,
         run.signal,
       );
     } catch (error) {
-      // Worker 读不了随应用分发的样本：安装的问题，不记成模型检查没通过。
+      // 读不了随应用分发的语音检测模型（转写器已经按 `APP_FILE_MISSING` 说明）或样本：安装的问题，不记成模型检查没通过。
+      if (error instanceof ProviderFailure && error.details.code === APP_FILE_MISSING) {
+        const failure = new TaskFailure(APP_FILE_MISSING, error.message, { kind: error.kind, ...error.details, check: APP_FILE_MISSING });
+        throw error.messageRef ? Object.assign(failure, { messageRef: error.messageRef }) : failure;
+      }
       if (error instanceof ProviderFailure && error.kind === 'input-unreadable') {
         throw appFileTaskFailure(appFileMissing(selfTestSampleLabel(), this.#sample.asset, sampleFile));
       }
@@ -577,15 +584,15 @@ export class ModelInstallService {
     const validation = validateAsrResult(parsed, { runGeneration: 1 });
     if (!validation.ok) return fail('MODEL_OUTPUT_WRONG', RcModels.outputNotAsrResult(), { problems: validation.problems });
     const text = normalizeTranscript(validation.result.segments.map((s) => s.text).join(' '));
-    if (!selfTestMatches(text, this.#sample)) {
-      return fail('MODEL_OUTPUT_WRONG', RcModels.transcriptMissingExpected({ expected: this.#sample.expected }), {
-        expected: this.#sample.expected,
+    if (expected !== null && !selfTestMatches(text, { expected })) {
+      return fail('MODEL_OUTPUT_WRONG', RcModels.transcriptMissingExpected({ expected }), {
+        expected,
         text: text.slice(0, 200),
       });
     }
     run.phase('publishing');
     const { artifactId } = await this.#jobs.artifacts.put(bytes);
-    await record('passed', text.slice(0, 200));
+    await record('passed', expected === null ? RcModels.transcriptNotCompared() : text.slice(0, 200));
     this.#log.info('Model check passed', { bundleId, jobId: run.jobId });
     return { documentId: null, artifactId };
   }

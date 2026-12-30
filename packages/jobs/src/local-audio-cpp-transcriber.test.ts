@@ -2,11 +2,15 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUDIO_CPP_TRANSCRIBE_BUNDLES,
+  MODEL_ASSETS_ENV,
   ModelCatalog,
   ProviderFailure,
+  SENSEVOICE_SMALL_BUNDLE,
   validateAsrResult,
+  voiceActivityModelFile,
   type AsrResult,
   type AsrWarning,
   type Segment,
@@ -18,7 +22,7 @@ import { LocalAudioCppTranscriber, routeLocalTranscribe } from './local-audio-cp
 import { writeFakeAudioCpp, type FakeAudioCpp } from './testing/fake-tools.ts';
 
 /**
- * audio.cpp 的本地转写（Cohere Transcribe 2，Model Worker 协议规范 §4.4「本地转写」）：每次转写起一个引擎进程。引擎是假的
+ * audio.cpp 的本地转写（Cohere Transcribe 2、TinyASR、SenseVoice Small，Model Worker 协议规范 §4.4「本地转写」）：每次转写起一个引擎进程。引擎是假的
  * （`fake-audiocpp-cli.ts`：按同样的命令行写全文与词），解码用真的 ffmpeg。
  */
 
@@ -32,6 +36,10 @@ const hasFfmpeg = (() => {
 })();
 const ffmpeg = async () => ({ command: 'ffmpeg' });
 const BUNDLE = 'cohere-test@audio-cpp-q8';
+/** 与内置模型包同样的跑法（`transcription` 照抄），权重是原地引用的本机文件。 */
+const SENSE = 'sense-test@audio-cpp-q8';
+const TINY = 'tiny-test@audio-cpp-q4';
+const TINY_ZH = 'tiny-zh-test@audio-cpp-q4';
 
 describe.skipIf(!hasFfmpeg || process.platform === 'win32')('audio.cpp 本地转写（假引擎）', () => {
   let dir: string;
@@ -68,6 +76,23 @@ describe.skipIf(!hasFfmpeg || process.platform === 'win32')('audio.cpp 本地转
       manifest: null,
       info: { kind: 'local-file', family: 'cohere_asr2', familyName: 'Cohere', source: file },
     });
+    for (const [bundleId, builtinId] of [
+      [SENSE, SENSEVOICE_SMALL_BUNDLE],
+      [TINY, 'tinyasr-fr-de@audio-cpp-q4'],
+      [TINY_ZH, 'tinyasr-zh@audio-cpp-q4'],
+    ] as const) {
+      const builtin = AUDIO_CPP_TRANSCRIBE_BUNDLES.find((b) => b.bundleId === builtinId)!;
+      const { family } = builtin.components.asr!;
+      catalog.register({
+        definition: {
+          ...builtin,
+          bundleId,
+          components: { asr: { family, repo: `audio-cpp-added/${family}-${bundleId.split('@')[0]}`, revision: 'local', local: { path: file, size: 7 } } },
+        },
+        manifest: null,
+        info: { kind: 'local-file', family: builtin.transcription!.family, familyName: builtin.label, source: file },
+      });
+    }
     // 48 kHz 立体声、带视频的输入：引擎只收 16 kHz 单声道，先解码换算。
     input = path.join(dir, 'input.mp4');
     execFileSync('ffmpeg', [
@@ -78,6 +103,7 @@ describe.skipIf(!hasFfmpeg || process.platform === 'win32')('audio.cpp 本地转
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await transcriber.close();
     await fs.rm(dir, { recursive: true, force: true });
   });
@@ -202,6 +228,105 @@ describe.skipIf(!hasFfmpeg || process.platform === 'win32')('audio.cpp 本地转
     const none = await resultOf(noTrack, await transcriber.transcribe(noTrack, events().sink, new AbortController().signal));
     expect(none.outcome).toBe('no-audio-track');
     expect(await fake.recorded('asr')).toHaveLength(1);
+  });
+
+  /** 命令行里这个参数的每一个值。 */
+  const flags = (args: readonly string[] | undefined, name: string) => (args ?? []).flatMap((arg, i) => (arg === name ? [args![i + 1]!] : []));
+
+  it('SenseVoice：先检测语音，再识别；标签去掉、给出语言，太短的词补到下一个词', async () => {
+    await fake.control({
+      vadSegments: [[0, 24000], [32000, 48000]],
+      asrText: '<|zh|><|NEUTRAL|><|Speech|><|withitn|>你好,世界。<|zh|><|NEUTRAL|><|Speech|><|withitn|>再见。',
+      asrWords: [['你', 0, 960], ['好,', 3200, 4160], ['世', 9600, 10560], ['界。', 22400, 23360], ['再', 32000, 32960], ['见。', 36800, 37760]],
+    });
+    const run = await request({ bundleId: SENSE, modelId: SENSE });
+    const { log, sink } = events();
+    const attempt = await transcriber.transcribe(run, sink, new AbortController().signal);
+    const result = await resultOf(run, attempt);
+    expect(log.phases).toEqual(['decoding', 'vad', 'transcribing', 'finalizing']);
+    expect(log.languages).toEqual(['zh']);
+    expect(result.language).toEqual({ tag: 'zh', source: 'detected', confidence: null });
+    const words = result.segments.flatMap((s) => s.words);
+    expect(words.map((w) => w.text).join('')).toBe('你好，世界。再见。');
+    // 0.06 秒的词补到下一个词的起点（200 ms），最多补 0.3 秒（560 ms），不越过语音段的结尾（1500 ms）。
+    expect(words.map((w) => [w.start, w.end])).toEqual([[0, 200], [200, 560], [600, 960], [1400, 1500], [2000, 2300], [2300, 2660]]);
+    expect(attempt).toMatchObject({ timing: { speechSeconds: 2.5, vadMs: expect.any(Number) } });
+
+    const [vad] = await fake.recorded('vad');
+    const [asr] = await fake.recorded('asr');
+    expect([flags(vad!.args, '--family'), flags(vad!.args, '--backend'), flags(vad!.args, '--model')]).toEqual([['silero_vad'], ['cpu'], [voiceActivityModelFile()]]);
+    expect(flags(asr!.args, '--family')).toEqual(['sense_asr']);
+    expect(flags(asr!.args, '--session-option')).toEqual([`sense_asr.vad_model_path=${voiceActivityModelFile()}`]);
+    expect(flags(asr!.args, '--request-option')).toEqual(['return_timestamps=true', 'keep_tags=true']);
+    expect(asr!.args).not.toContain('--language');
+    expect(await fs.readdir(run.staging)).toEqual(['result.json']);
+  });
+
+  it('SenseVoice：断言的语言交给引擎，也写进结果，不看标签', async () => {
+    await fake.control({ asrText: '<|zh|><|NEUTRAL|><|Speech|><|withitn|>你好,世界。' });
+    const run = await request({ bundleId: SENSE, modelId: SENSE }, { language: { mode: 'assert', tag: 'yue' } });
+    const { log, sink } = events();
+    const result = await resultOf(run, await transcriber.transcribe(run, sink, new AbortController().signal));
+    expect(result.language).toMatchObject({ tag: 'yue', source: 'asserted' });
+    expect(result.segments.map((s) => s.text).join('')).toBe('你好，世界。');
+    expect(log.languages).toEqual([]);
+    expect(flags((await fake.recorded('asr'))[0]!.args, '--language')).toEqual(['yue']);
+  });
+
+  it('SenseVoice：没有人说话时是 no-speech，不跑识别；检测失败照引擎失败报', async () => {
+    await fake.control({ vadSegments: [], asrText: '<|en|><|EMO_UNKNOWN|><|Speech|><|withitn|>I.' });
+    const run = await request({ bundleId: SENSE, modelId: SENSE });
+    const attempt = await transcriber.transcribe(run, events().sink, new AbortController().signal);
+    expect(await resultOf(run, attempt)).toMatchObject({ outcome: 'no-speech', segments: [] });
+    expect(attempt).toMatchObject({ timing: { asrMs: 0, speechSeconds: 0 } });
+    expect(await fake.recorded('asr')).toEqual([]);
+
+    await fake.control({ vadFail: 'boom' });
+    await expect(
+      transcriber.transcribe(await request({ bundleId: SENSE, modelId: SENSE }), events().sink, new AbortController().signal),
+    ).rejects.toMatchObject({ kind: 'crashed' });
+    expect(await fake.recorded('asr')).toEqual([]);
+  });
+
+  it('SenseVoice：语音检测模型的文件不在是安装不完整（APP_FILE_MISSING），不改用别的切法', async () => {
+    const assets = path.join(dir, 'empty-assets');
+    await fs.mkdir(assets);
+    vi.stubEnv(MODEL_ASSETS_ENV, assets);
+    await expect(
+      transcriber.transcribe(await request({ bundleId: SENSE, modelId: SENSE }), events().sink, new AbortController().signal),
+    ).rejects.toMatchObject({ kind: 'input-unreadable', details: { code: 'APP_FILE_MISSING' } });
+    expect(await fake.recorded('asr')).toEqual([]);
+    // 不用语音检测的模型不受影响。
+    const run = await request();
+    await resultOf(run, await transcriber.transcribe(run, events().sink, new AbortController().signal));
+  });
+
+  it('TinyASR：没有断言时用认得的偏好，结果的语言是它；要词时间；认几种语言却没有可给的就拒绝', async () => {
+    await fake.control({ asrText: 'Guten Morgen.', asrWords: [['Guten', 0, 640], ['Morgen.', 8000, 16000]] });
+    const run = await request({ bundleId: TINY, modelId: TINY }, { language: { mode: 'prefer', tag: 'de-AT' } });
+    const { log, sink } = events();
+    const result = await resultOf(run, await transcriber.transcribe(run, sink, new AbortController().signal));
+    expect(log.phases).toEqual(['decoding', 'transcribing', 'finalizing']);
+    expect(result.language).toEqual({ tag: 'de', source: 'detected', confidence: null });
+    expect(result.segments.flatMap((s) => s.words).map((w) => [w.text, w.start, w.end])).toEqual([['Guten', 0, 340], ['Morgen.', 500, 1000]]);
+    const [recorded] = await fake.recorded('asr');
+    expect(flags(recorded!.args, '--language')).toEqual(['de']);
+    expect(flags(recorded!.args, '--request-option')).toEqual(['return_timestamps=true']);
+    expect(await fake.recorded('vad')).toEqual([]);
+
+    await expect(
+      transcriber.transcribe(await request({ bundleId: TINY, modelId: TINY }, { language: { mode: 'prefer', tag: 'ja' } }), events().sink, new AbortController().signal),
+    ).rejects.toMatchObject({ kind: 'load-failed', details: { reason: 'unsupported', languages: ['fr', 'de'] } });
+    expect(await fake.recorded('asr')).toHaveLength(1);
+  });
+
+  it('TinyASR：只认一种语言的包不用给语言；台湾、香港的中文按 zh-Hant 要繁体', async () => {
+    await fake.control({ asrText: '今天。' });
+    const plain = await request({ bundleId: TINY_ZH, modelId: TINY_ZH });
+    expect((await resultOf(plain, await transcriber.transcribe(plain, events().sink, new AbortController().signal))).language.tag).toBe('zh');
+    const taiwan = await request({ bundleId: TINY_ZH, modelId: TINY_ZH }, { language: { mode: 'assert', tag: 'zh-TW' } });
+    expect((await resultOf(taiwan, await transcriber.transcribe(taiwan, events().sink, new AbortController().signal))).language.tag).toBe('zh-TW');
+    expect((await fake.recorded('asr')).map((r) => flags(r.args, '--language'))).toEqual([['zh'], ['zh-Hant']]);
   });
 
   it('失败：引擎退出报 crashed，读不了输入报 input-unreadable，Worker 版本变了报 version-changed', async () => {

@@ -26,6 +26,7 @@ const en = {
   noProviderForModel: (p: { model: string }) => `No provider offers this model: ${p.model}`,
   ambiguousModel: (p: { model: string }) => `Several providers have model ${p.model}; also specify provider`,
   languageUnsupported: (p: { modelId: string; language: string }) => `Model ${p.modelId} does not support language ${p.language}`,
+  languageRequired: (p: { modelId: string; languages: string }) => `Model ${p.modelId} can't detect the language. Specify one of these: ${p.languages}`,
   styleUnsupported: (p: { modelId: string }) => `Model ${p.modelId} can't leave out filler words (style: clean)`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} has no such model: ${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `The default model ${p.modelId} is no longer among the models of ${p.provider}`,

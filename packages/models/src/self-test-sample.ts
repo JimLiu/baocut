@@ -46,15 +46,19 @@ const DIGIT_WORDS: Record<string, string> = {
   nine: '9',
 };
 
-/** 规整后再把英文的个位数词换成数字：有的模型（Whisper）把「one two three」写成「1, 2, 3」。 */
+/**
+ * 规整后再把英文的个位数词换成数字：有的模型（Whisper）把「one two three」写成「1, 2, 3」。紧挨着的字母与数字先分开：SenseVoice 写成
+ * 「Testing1,2,3」。
+ */
 function withDigits(text: string): string {
   return normalizeTranscript(text)
+    .replace(/(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/gu, ' ')
     .split(' ')
     .map((word) => DIGIT_WORDS[word] ?? word)
     .join(' ');
 }
 
 /** 识别结果是否包含样本的期望文字（数字写成阿拉伯数字也算）。 */
-export function selfTestMatches(text: string, sample: SelfTestSample): boolean {
+export function selfTestMatches(text: string, sample: Pick<SelfTestSample, 'expected'>): boolean {
   return ` ${withDigits(text)} `.includes(` ${withDigits(sample.expected)} `);
 }

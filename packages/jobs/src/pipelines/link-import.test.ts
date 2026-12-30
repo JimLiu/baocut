@@ -483,8 +483,8 @@ describe.skipIf(!hasFfprobe)('从链接导入（假 yt-dlp）', () => {
     const parent = await finished(jobId);
     expect(parent.error).toBeNull();
     expect(parent.state).toBe('completed');
-    // 写法跟着选择一起核对（模型写不了时启动即拒绝）
-    expect(checked).toEqual([{ provider: 'openai', model: 'whisper-1', style: 'clean' }]);
+    // 语言与写法跟着选择一起核对（模型不认、写不了时启动即拒绝）
+    expect(checked).toEqual([{ provider: 'openai', model: 'whisper-1', language: 'ja', style: 'clean' }]);
     expect(parent.pipeline!.params).toMatchObject({
       transcription: { providerId: 'openai', modelId: 'whisper-1' },
       language: 'ja',

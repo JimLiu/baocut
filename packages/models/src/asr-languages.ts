@@ -254,7 +254,18 @@ export const HAAS_LANGUAGES: readonly string[] = ['ja'];
 /** Cohere Transcribe 2 与 Nano（audio.cpp 的 `cohere_asr2` 规格与模型卡的语言表；在线的 Cohere 用同一张表）。 */
 export const COHERE_TRANSCRIBE_LANGUAGES: readonly string[] = ['ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh'];
 
-/** 这个识别主模型族认的语言；不是识别主模型的 family 为 null。 */
+/**
+ * TinyASR 的 12 个语言包合起来认的语言（BaoCut 用的 GGUF 转换只有这些；上游自己的格式更多）。一个包只认其中几种，按模型包登记
+ * （`TranscriptionBundleProfile.languages`）。乌兹别克语的包也收英语，实测很差，不列。
+ */
+export const TINYASR_LANGUAGES: readonly string[] = [
+  'ar', 'az', 'cs', 'de', 'en', 'es', 'fa', 'fr', 'hi', 'id', 'it', 'km', 'mr', 'ms', 'pl', 'pt', 'ru', 'sk', 'tr', 'uk', 'ur', 'uz', 'zh',
+];
+
+/** SenseVoice Small 认的五种语言（上游模型卡；别的语言实测是乱码）。 */
+export const SENSEVOICE_LANGUAGES: readonly string[] = ['en', 'ja', 'ko', 'yue', 'zh'];
+
+/** 这个识别主模型族认的语言；不是识别主模型的 family 为 null。一个模型包只认其中几种时另有登记，用 `bundleTranscribeLanguages`。 */
 export function transcribeLanguages(family: ModelFamily): readonly string[] | null {
   switch (family) {
     case 'qwen3-asr':
@@ -269,6 +280,10 @@ export function transcribeLanguages(family: ModelFamily): readonly string[] | nu
       return HAAS_LANGUAGES;
     case 'cohere-transcribe-2':
       return COHERE_TRANSCRIBE_LANGUAGES;
+    case 'tinyasr':
+      return TINYASR_LANGUAGES;
+    case 'sensevoice':
+      return SENSEVOICE_LANGUAGES;
     default:
       return null;
   }

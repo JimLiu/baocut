@@ -24,6 +24,7 @@ export const ru: RcModelsMessages = {
   namedOutputMismatch: (p) => `Длина или sha256 файла ${p.file} не совпадает с ответом Worker`,
   outputNotJson: "Результат не является допустимым JSON",
   outputNotAsrResult: "Результат не соответствует контракту asr-result",
+  transcriptNotCompared: 'Модель запустилась, но образец для проверки на английском, а эта модель его не распознаёт, поэтому текст не сравнивался',
   transcriptMissingExpected: (p) => `Распознанный текст не содержит «${p.expected}"`,
   separationPassed: (p) => `${p.duration} с · ${p.sampleRate} Гц · голос ${p.finite ? `${p.ratio} дБ` : "значительно"} выше фона`,
   speechPassed: (p) => `${p.duration} с · ${p.sampleRate} Гц`,

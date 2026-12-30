@@ -21,10 +21,12 @@ export type ModelFamily =
   | 'moss-transcribe-diarize'
   | 'haas'
   /**
-   * Cohere Transcribe 2 与 Nano 的 GGUF（`asr` 组件，§4.4「本地转写」）：由内置 audio.cpp 引擎每次转写起一个进程执行，不交给
-   * Model Worker。
+   * Cohere Transcribe 2 与 Nano、Telegram 的 TinyASR、SenseVoice Small 的 GGUF（`asr` 组件，§4.4「本地转写」）：由内置 audio.cpp
+   * 引擎每次转写起一个进程执行，不交给 Model Worker。
    */
   | 'cohere-transcribe-2'
+  | 'tinyasr'
+  | 'sensevoice'
   /** Whisper 的分词器（`tokenizer` 组件，取自 `openai/whisper-large-v3`；MLX 包的 `generation_config.json` 也在这里）。 */
   | 'whisper-tokenizer'
   | 'qwen3-forced-aligner'

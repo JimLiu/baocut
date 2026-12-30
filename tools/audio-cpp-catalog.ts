@@ -246,7 +246,7 @@ async function main(): Promise<void> {
     const request = new Map((spec.options?.request ?? []).map((o) => [o.name, o]));
     const group = groupOf(spec);
     const packages: AudioCppCatalogFamily['packages'] = [];
-    // 识别与其余任务的族不能添加，包不列；内置了其中的包时（Cohere Transcribe 2）照样列，内置清单按它核对。
+    // 识别与其余任务的族不能添加，包不列；内置了其中的包时（`BUILTIN_PACKAGES`）照样列，内置清单按它核对。
     const builtin = (spec.packages ?? []).some((pkg) => BUILTIN_PACKAGES[pkg.id] !== undefined);
     if (group === 'tts' || group === 'music' || group === 'sep' || builtin) {
       for (const pkg of spec.packages ?? []) {

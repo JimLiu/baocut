@@ -198,8 +198,11 @@ export async function importMedia(
 
 /** 流程里的转写：提交前检查配置、提交、等待与取消（复用 `models.transcribe` 的提交）。 */
 export interface PipelineTranscriber {
-  /** 选定 Provider 与模型（没有配置时抛 `CAPABILITY_NOT_CONFIGURED`）；给了写法时一并核对模型能不能写（不能时 `invalid-request`）。 */
-  check(target?: { provider?: string; model?: string; style?: TranscriptStyle }): Promise<{ providerId: string; modelId: string }>;
+  /**
+   * 选定 Provider 与模型（没有配置时抛 `CAPABILITY_NOT_CONFIGURED`），一并核对断言的语言（`language`，BCP 47）与写法模型行不行，不行时
+   * `invalid-request`。
+   */
+  check(target?: { provider?: string; model?: string; language?: string; style?: TranscriptStyle }): Promise<{ providerId: string; modelId: string }>;
   submit(request: TranscribeRequest, submitter: JobSubmitter): Promise<{ jobId: Id }>;
   /** 没有视频的转写（文件的转录）。`language` 是断言的语言（BCP 47）。 */
   submitFile?(

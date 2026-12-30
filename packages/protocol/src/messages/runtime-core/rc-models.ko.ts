@@ -24,6 +24,7 @@ export const ko: RcModelsMessages = {
   namedOutputMismatch: (p) => `${p.file}의 길이 또는 sha256이 Worker의 응답과 일치하지 않습니다`,
   outputNotJson: '출력이 올바른 JSON이 아닙니다',
   outputNotAsrResult: '출력이 asr-result 계약을 따르지 않습니다',
+  transcriptNotCompared: '모델은 실행되었지만 확인용 샘플이 영어이고 이 모델은 영어를 인식하지 않으므로 텍스트는 비교하지 않았습니다',
   transcriptMissingExpected: (p) => `인식된 텍스트에 “${p.expected}” 문구가 없습니다`,
   separationPassed: (p) => `${p.duration}초 · ${p.sampleRate} Hz · 보컬이 배경보다 ${p.finite ? `${p.ratio} dB` : '훨씬'} 높음`,
   speechPassed: (p) => `${p.duration}초 · ${p.sampleRate} Hz`,

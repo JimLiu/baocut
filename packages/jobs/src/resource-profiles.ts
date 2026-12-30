@@ -120,7 +120,7 @@ export function localTranscribeResources(
 }
 
 /**
- * audio.cpp 的本地转写（Cohere Transcribe 2）：每次转写起一个引擎进程、不常驻，与本地音乐生成一样没有 holder，引擎的峰值
+ * audio.cpp 的本地转写（Cohere Transcribe 2、TinyASR、SenseVoice Small）：每次转写起一个引擎进程、不常驻，与本地音乐生成一样没有 holder，引擎的峰值
  * （`ModelCatalog.workerFootprint`，即登记的 `transcription.peakBytes`）直接计入这一步，不另加 Model Worker 的 1 GiB 余量：
  * Apple Silicon 计 GPU 内存（进程自己的内存另计 1 GiB），别的平台计内存。
  */

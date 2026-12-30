@@ -469,7 +469,7 @@ export class ModelCatalog {
    * 分离在两种设备上都升成 f32（同 v2），同样按文件的两倍。GGML 的 Whisper 权重按存储字节，VAD 与对齐器在 candle 的 CPU 上按
    * `cpu` 换算，合计在设备不是 `cpu`（`cuda` 或 `vulkan`）时计在 GPU 内存、`cpu` 时计在内存（架构设计 §6.5）。合成模型包是内置 audio.cpp
    * 引擎的常驻服务（`audiocpp_server`）：登记了 `speech.residentBytes` 时用它，否则按 GGUF 的存储字节乘 `SPEECH_LOADED_WEIGHT_FACTOR`
-   * （激活、KV 缓存与解码器的工作区）；池与音乐相同（`musicPeak`）。audio.cpp 的识别模型包（Cohere Transcribe 2）每次转写起一个引擎
+   * （激活、KV 缓存与解码器的工作区）；池与音乐相同（`musicPeak`）。audio.cpp 的识别模型包（`transcription`）每次转写起一个引擎
    * 进程，用登记的峰值（`transcription.peakBytes`），池同上。不知道多大时 null。
    */
   async workerFootprint(bundleId: string): Promise<WorkerFootprint | null> {

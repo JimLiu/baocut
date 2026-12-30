@@ -534,6 +534,11 @@ export interface TranscribeModelInfo extends ModelInfoBase {
   wordTimestamps: 'native' | 'none';
   /** 支持的语言（BCP 47 主语言子标签）；`any` 为不限。 */
   languages: 'any' | string[];
+  /**
+   * 模型不会自己认语言，请求非给出 `languages` 里的一种不可（TinyASR 认几种语言的包）：没给时提交就拒绝，界面不列「自动检测」。
+   * 只认一种语言的模型不用给，没有这一项。
+   */
+  languageRequired?: true;
   /** 是否接受术语提示（`hint`）。 */
   acceptsHint: boolean;
   /**
@@ -1241,7 +1246,7 @@ export type ModelsEvent =
 
 /**
  * audio.cpp 的模型族在 BaoCut 里暂时用不上的原因：`recognize` 识别模型（转写照旧走内置的识别模型：audio.cpp 上的识别更慢，也没有
- * 说话人区分）；`recognize-builtin` 这一族已有内置的识别模型包（Cohere Transcribe 2 的 Nano 与 2B），在本地语音识别里直接下载，
+ * 说话人区分）；`recognize-builtin` 这一族已有内置的识别模型包（Cohere Transcribe 2、TinyASR、SenseVoice Small），在本地语音识别里直接下载，
  * 别的精度不单独添加；分离模型里只开人声 / 背景两轨、速度能用的族，其余的是 `separate-slow`（分得干净但比实时慢许多、许可也不明，
  * BS-RoFormer）、`separate-stems`（拆成更多轨，翻译配音只要两轨）、`separate-speakers`（拆开几个人的说话声，不是人声与背景）；
  * `other` 别的任务（编解码、对齐……）；`music-request` 音乐模型的请求与 YuE2 不同，还没有接；`engine-route` 引擎只在合成以外的

@@ -11,7 +11,7 @@ import type {
   TranscribeModelInfo,
 } from '@baocut/protocol';
 import { ModelsLocalSource as M } from '@baocut/protocol/messages/models/local-source.ts';
-import { transcribeLanguages } from './asr-languages.ts';
+import { bundleTranscribeLanguages, transcribeLanguageRequired } from './audio-cpp-asr-language.ts';
 import type { BundleDefinition } from './bundle-registry.ts';
 import type { GenerationCapability, GenerationProvider } from './generation-provider.ts';
 import { localImageModelInfo } from './local-image.ts';
@@ -277,7 +277,7 @@ export class LocalProviderSource implements ProviderSource {
     const selfSegmenting = def?.components.asr?.family === 'moss-transcribe-diarize';
     // Haas 没有识别提示的通道（Worker 收到也只报 `hint-ignored`）。
     const hintless = def?.components.asr?.family === 'haas';
-    // audio.cpp 的识别（Cohere Transcribe 2）：词时间是模型自己给的，没有识别提示的通道，不区分说话人（转写之后用「识别说话人」）。
+    // audio.cpp 的识别（Cohere Transcribe 2、TinyASR、SenseVoice Small）：词时间是模型自己给的，没有识别提示的通道，不区分说话人（转写之后用「识别说话人」）。
     const audioCpp = def?.transcription !== undefined;
     // 「说话人区分」模型包的必需组件都装好了，转写之后能区分说话人（§6.6）；MOSS 自己区分。
     const pack = def?.diarization ? all.find((s) => s.bundleId === def.diarization) : undefined;
@@ -293,8 +293,9 @@ export class LocalProviderSource implements ProviderSource {
         audioCpp || (!selfSegmenting && status.components?.some((c) => c.component === 'aligner' && c.state === 'installed'))
           ? 'native'
           : 'none',
-      // 断言的语言按 `asr` 的模型族把关（Worker 同样的表）；认不出的模型族不限。
+      // 断言的语言按模型包登记的、没有时按 `asr` 的模型族把关（Worker 同样的表）；认不出的模型族不限。
       languages: asrLanguagesOf(def),
+      ...(transcribeLanguageRequired(def) ? { languageRequired: true as const } : {}),
       // MOSS 没有识别提示的通道：不收提示（Worker 收到也只报 `hint-ignored`）。
       acceptsHint: !selfSegmenting && !audioCpp && !hintless,
       speakers: selfSegmenting ? 'native' : packInstalled ? 'pack' : 'none',
@@ -309,8 +310,7 @@ export class LocalProviderSource implements ProviderSource {
 }
 
 function asrLanguagesOf(def: BundleDefinition | null): 'any' | string[] {
-  const family = def?.components.asr?.family;
-  const languages = family ? transcribeLanguages(family) : null;
+  const languages = bundleTranscribeLanguages(def);
   return languages ? [...languages] : 'any';
 }
 

@@ -310,21 +310,17 @@ export function linkImportPipeline(deps: LinkImportDeps): PipelineDefinition<Fro
         // 重试时用冻结的选择；第一次提交时用给定的 Provider 与模型（不给时默认值）。
         const frozenSelection = retry ? (params as FrozenLinkImportParams).transcription : undefined;
         const given: { provider?: string; model?: string } = retry ? {} : (params as CheckedLinkImportParams);
-        // 写法跟着核对：模型写不了 `clean` 时不建任务。
-        const style = params.style !== undefined ? { style: params.style } : {};
-        transcription = await deps.transcribe.check(
-          frozenSelection
-            ? { provider: frozenSelection.providerId, model: frozenSelection.modelId, ...style }
-            : given.provider !== undefined || given.model !== undefined
-              ? {
-                  ...(given.provider !== undefined ? { provider: given.provider } : {}),
-                  ...(given.model !== undefined ? { model: given.model } : {}),
-                  ...style,
-                }
-              : params.style !== undefined
-                ? style
-                : undefined,
-        );
+        // 语言与写法跟着核对：模型不认这种语言、不会自己认语言又没给、写不了 `clean` 时不建任务。
+        transcription = await deps.transcribe.check({
+          ...(frozenSelection
+            ? { provider: frozenSelection.providerId, model: frozenSelection.modelId }
+            : {
+                ...(given.provider !== undefined ? { provider: given.provider } : {}),
+                ...(given.model !== undefined ? { model: given.model } : {}),
+              }),
+          ...(params.language !== undefined ? { language: params.language } : {}),
+          ...(params.style !== undefined ? { style: params.style } : {}),
+        });
       }
       if (params.videoId !== undefined && !deps.videos.state(params.videoId)) throw new RpcError('not-found', JobsLinkImport.videoNotOpen());
       await checkResolvedHost(params.host, lookup);

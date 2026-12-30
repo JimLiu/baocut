@@ -883,7 +883,7 @@ export class JobManager {
     const language = normalizeLanguage(request.language);
     const given = request.hint?.trim() ? request.hint.trim() : null;
     if (given && given.length > 1200) throw new RpcError('invalid-request', J.hintTooLong());
-    checkTranscribeOptions(selection, { assertedLanguage: language.mode === 'assert' ? language.tag : null, style: request.style });
+    checkTranscribeOptions(selection, { ...requestedLanguage(language), style: request.style });
     const { hint: userHint, warnings } = hintFor(selection, given);
     // 术语表在提交时读出并冻结版本；规范写法拼进提示（模型接受提示时）。
     const glossaries = request.glossaries?.length
@@ -1003,7 +1003,7 @@ export class JobManager {
     const language = normalizeLanguage(request.language);
     const given = request.hint?.trim() ? request.hint.trim() : null;
     if (given && given.length > 1200) throw new RpcError('invalid-request', J.hintTooLong());
-    checkTranscribeOptions(selection, { assertedLanguage: language.mode === 'assert' ? language.tag : null, style: request.style });
+    checkTranscribeOptions(selection, { ...requestedLanguage(language), style: request.style });
     const diarize = request.diarize ?? false;
     if (diarize && selection.model.speakers !== 'native' && selection.model.speakers !== 'pack') {
       throw new RpcError('invalid-request', J.diarizationUnavailable({ model: selection.modelId }), {
@@ -3140,6 +3140,11 @@ function normalizeLanguage(language: TranscribeRequest['language']): TranscribeI
   const tag = canonicalLanguageTag(language.tag);
   if (!tag) throw new RpcError('invalid-request', J.invalidLanguageTag({ tag: language.tag }));
   return language.mode === 'assert' ? { mode: 'assert', tag } : { mode: 'prefer', tag };
+}
+
+/** 规整过的语言 → `checkTranscribeOptions` 要的断言与偏好。 */
+function requestedLanguage({ mode, tag }: TranscribeInputSpec['language']): { assertedLanguage: string | null; preferredLanguage: string | null } {
+  return mode === 'assert' ? { assertedLanguage: tag, preferredLanguage: null } : { assertedLanguage: null, preferredLanguage: tag };
 }
 
 /**

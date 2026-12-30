@@ -7,6 +7,9 @@ const loaders = {
   yue2: offline('gen'),
   qwen3_tts: offline('tts'),
   cohere_asr2: offline('asr'),
+  tinyasr: offline('asr'),
+  sense_asr: offline('asr'),
+  silero_vad: offline('vad'),
   htdemucs: offline('sep'),
   mel_band_roformer: offline('sep'),
 };

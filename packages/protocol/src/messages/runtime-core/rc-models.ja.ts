@@ -25,6 +25,7 @@ export const ja: RcModelsMessages = {
   namedOutputMismatch: (p) => `${p.file} の長さまたは sha256 が Worker の応答と一致しません`,
   outputNotJson: '出力が有効な JSON ではありません',
   outputNotAsrResult: '出力が asr-result の契約に従っていません',
+  transcriptNotCompared: 'モデルは動作しましたが、チェック用サンプルは英語で、このモデルは英語に対応していないため、テキストは照合していません',
   transcriptMissingExpected: (p) => `認識されたテキストに「${p.expected}」が含まれていません`,
   separationPassed: (p) =>
     `${p.duration} 秒 · ${p.sampleRate} Hz · ボーカルが背景より${p.finite ? ` ${p.ratio} dB ` : 'はるかに'}大きい`,

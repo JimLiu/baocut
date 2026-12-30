@@ -224,6 +224,7 @@ export function transcribePipeline(deps: TranscribeDeps): PipelineDefinition<Fro
       const selection = await deps.transcriber.check({
         ...(params.provider !== undefined ? { provider: params.provider } : {}),
         ...(params.model !== undefined ? { model: params.model } : {}),
+        ...(params.language !== undefined ? { language: params.language } : {}),
         ...(params.style !== undefined ? { style: params.style } : {}),
       });
       const frozen: FrozenTranscribeParams = {
@@ -461,6 +462,7 @@ async function prepareFile(deps: TranscribeDeps, params: CheckedTranscribeParams
   const selection = await deps.transcriber.check({
     ...(params.provider !== undefined ? { provider: params.provider } : {}),
     ...(params.model !== undefined ? { model: params.model } : {}),
+    ...(params.language !== undefined ? { language: params.language } : {}),
     ...(params.style !== undefined ? { style: params.style } : {}),
   });
   const frozen: FrozenTranscribeParams = {

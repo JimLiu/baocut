@@ -6,8 +6,8 @@ import { ModelsModelAssets as M } from '@baocut/protocol/messages/models/model-a
 import type { ModelText } from './model-text.ts';
 
 /**
- * 随应用分发、按路径读的模型数据（`packages/models/assets/`：自测样本、内置音色的参考录音）。路径会交给 Model Worker 读，
- * 所以必须是磁盘上的真实文件，不能在 asar 里。
+ * 随应用分发、按路径读的模型数据（`packages/models/assets/`：自测样本、内置音色的参考录音、人脸检测与语音活动检测模型）。路径会
+ * 交给 Model Worker 与别的子进程读，所以必须是磁盘上的真实文件，不能在 asar 里。
  *
  * 不能用 `new URL('../assets/…', import.meta.url)`：Runtime 被打进桌面端的 `out/main/runtime.js` 之后，`import.meta.url` 是 bundle，
  * 相对路径就指到 `out/assets/` 去了。与内置模板（`resolveBuiltinTemplatesDir`）同一个办法，按次序找：

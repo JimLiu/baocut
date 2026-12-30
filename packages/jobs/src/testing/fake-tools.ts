@@ -54,12 +54,12 @@ export async function writeFakeYtDlp(dir: string, options: { version?: string; n
 
 /** 假的 `audiocpp_server` 脚本（`fake-audiocpp-server.ts`）的绝对路径。 */
 export const FAKE_AUDIOCPP_SERVER = fileURLToPath(new URL('./fake-audiocpp-server.ts', import.meta.url));
-/** 假的 audio.cpp 命令行引擎（`fake-audiocpp-cli.ts`，只跑人声与背景分离）的绝对路径。 */
+/** 假的 audio.cpp 命令行引擎（`fake-audiocpp-cli.ts`：分离、转写与语音活动检测）的绝对路径。 */
 export const FAKE_AUDIOCPP_CLI = fileURLToPath(new URL('./fake-audiocpp-cli.ts', import.meta.url));
 
-/** 假 audio.cpp 服务收到的一次启动或一次合成请求（`fake-audiocpp-server.ts` 记下的一行），或命令行引擎的一次分离（`sep`）。 */
+/** 假 audio.cpp 服务收到的一次启动或一次合成请求（`fake-audiocpp-server.ts` 记下的一行），或命令行引擎的一次分离（`sep`）、转写（`asr`）、语音活动检测（`vad`）。 */
 export interface FakeAudioCppRecord {
-  kind: 'start' | 'request' | 'sep' | 'asr';
+  kind: 'start' | 'request' | 'sep' | 'asr' | 'vad';
   pid: number;
   args?: string[];
   config?: { port: number; host: string; models: Array<Record<string, unknown>> } & Record<string, unknown>;
@@ -91,12 +91,16 @@ export interface FakeAudioCppControl {
   asrFail?: string;
   /** 命令行引擎转写时挂起，直到被结束。 */
   asrHang?: boolean;
+  /** 命令行引擎检测出的语音段：`[起点样本, 终点样本]`；不给时整段都是语音，空数组时与真引擎一样不写文件。 */
+  vadSegments?: Array<[number, number]>;
+  /** 命令行引擎检测语音时以错误退出，这是错误文字。 */
+  vadFail?: string;
 }
 
 export interface FakeAudioCpp {
   /**
    * 给 `BAOCUT_AUDIOCPP_CLI` 的路径（`<dir>/audiocpp_cli`）：服务取它同目录的 `audiocpp_server`；命令行引擎本身只认 `--version`、
-   * `--task sep` 与 `--task asr`。
+   * `--task sep`、`--task asr` 与 `--task vad`。
    */
   cli: string;
   /** 改故障控制。 */

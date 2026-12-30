@@ -210,11 +210,12 @@ export function effectiveChoice<C extends ModelServiceCapability>(
 /**
  * 转写请求与模型的特性是否相容（提交时检查，不在执行到一半时失败）。识别提示不在这里把关：模型不收提示时提示被忽略，
  * 任务记 `hint-ignored` 提醒（JobManager 提交时处理），不拒绝。写法要模型能写：`clean` 写的是另一份文稿，不能悄悄退回
- * `verbatim`，所以不能写时拒绝。
+ * `verbatim`，所以不能写时拒绝。模型不会自己认语言时（`languageRequired`），断言的或偏好的语言要有一个是它认的，否则拒绝：猜错了写出的
+ * 是空的或另一种语言的文字。
  */
 export function checkTranscribeOptions(
   choice: ModelChoice<'transcribe'>,
-  options: { assertedLanguage: string | null; style?: TranscriptStyle },
+  options: { assertedLanguage: string | null; preferredLanguage?: string | null; style?: TranscriptStyle },
 ): void {
   const model: TranscribeModelInfo = choice.model;
   if (options.style && options.style !== 'verbatim' && !transcriptStyles(model).includes(options.style)) {
@@ -225,14 +226,22 @@ export function checkTranscribeOptions(
       styles: transcriptStyles(model),
     });
   }
-  if (options.assertedLanguage && model.languages !== 'any') {
-    const primary = options.assertedLanguage.toLowerCase().split('-')[0]!;
-    if (!model.languages.some((tag) => tag.toLowerCase() === primary || tag.toLowerCase() === options.assertedLanguage!.toLowerCase())) {
+  if (model.languages === 'any') return;
+  const languages = model.languages.map((tag) => tag.toLowerCase());
+  const supported = (tag: string) => languages.includes(tag.toLowerCase().split('-')[0]!) || languages.includes(tag.toLowerCase());
+  if (options.assertedLanguage) {
+    if (!supported(options.assertedLanguage)) {
       throw new RpcError('invalid-request', M.languageUnsupported({ modelId: choice.modelId, language: options.assertedLanguage }), {
         providerId: choice.providerId,
         languages: model.languages,
       });
     }
+  } else if (model.languageRequired && !(options.preferredLanguage && supported(options.preferredLanguage))) {
+    throw new RpcError('invalid-request', M.languageRequired({ modelId: choice.modelId, languages: model.languages.join(', ') }), {
+      providerId: choice.providerId,
+      modelId: choice.modelId,
+      languages: model.languages,
+    });
   }
 }
 

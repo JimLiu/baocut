@@ -78,6 +78,19 @@ export const BUILTIN_PACKAGES: Readonly<Record<string, string>> = {
   yue2_main_q8_0: 'yue2-3b@audio-cpp-q8',
   cohere_transcribe_2_nano_q8_0: 'cohere-transcribe-2-nano@audio-cpp-q8',
   cohere_transcribe_2_q8_0: 'cohere-transcribe-2@audio-cpp-q8',
+  tinyasr_ar_q4_0: 'tinyasr-ar@audio-cpp-q4',
+  tinyasr_en_es_it_pt_q4_0: 'tinyasr-en-es-it-pt@audio-cpp-q4',
+  tinyasr_en_fa_q4_0: 'tinyasr-en-fa@audio-cpp-q4',
+  tinyasr_en_km_q4_0: 'tinyasr-en-km@audio-cpp-q4',
+  tinyasr_en_ru_uk_q4_0: 'tinyasr-en-ru-uk@audio-cpp-q4',
+  tinyasr_fr_de_q4_0: 'tinyasr-fr-de@audio-cpp-q4',
+  tinyasr_hi_mr_ur_q4_0: 'tinyasr-hi-mr-ur@audio-cpp-q4',
+  tinyasr_id_ms_q4_0: 'tinyasr-id-ms@audio-cpp-q4',
+  tinyasr_pl_cs_sk_q4_0: 'tinyasr-pl-cs-sk@audio-cpp-q4',
+  tinyasr_tr_az_q4_0: 'tinyasr-tr-az@audio-cpp-q4',
+  tinyasr_uz_q4_0: 'tinyasr-uz@audio-cpp-q4',
+  tinyasr_zh_q4_0: 'tinyasr-zh@audio-cpp-q4',
+  sensevoice_small_q8: 'sensevoice-small@audio-cpp-q8',
 };
 
 /**
@@ -244,7 +257,7 @@ export function partsOf(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPacka
 
 /** 模型族在 BaoCut 里（这个平台上）能不能加、为什么不能。 */
 export function idleReason(family: AudioCppCatalogFamily, platformKey: string = hostPlatformKey()): AudioCppIdleReason | null {
-  // 有内置识别模型包的族（Cohere Transcribe 2）：在本地语音识别里直接下载，别的精度不单独添加。
+  // 有内置识别模型包的族（Cohere Transcribe 2、TinyASR、SenseVoice Small）：在本地语音识别里直接下载，别的精度不单独添加。
   if (family.group === 'asr') return family.packages.some((p) => BUILTIN_PACKAGES[p.id]) ? 'recognize-builtin' : 'recognize';
   if (family.group === 'sep') {
     if (SEP_FAMILIES[family.family]) return null;

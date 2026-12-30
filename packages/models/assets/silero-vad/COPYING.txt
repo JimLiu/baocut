@@ -1,0 +1,38 @@
+BaoCut 随应用分发的语音活动检测模型
+==================================
+
+silero-vad-16k.safetensors：Silero VAD 的 16 kHz 权重，换成 audio.cpp 引擎的
+张量格式。SenseVoice Small 的本地识别用它找出说话的区间：没有人说话时不去识别，
+有人说话时引擎按它切段（packages/models/src/voice-activity-model.ts）。文件未作
+改动，只改了文件名（仓库的文件名规则）。
+
+来源：audio.cpp，assets/framework/models/silero_vad/silero_vad_16k.safetensors
+      https://github.com/0xShug0/audio.cpp/tree/0e4a6bba947490b0637ea70296db5a4ac474db5a/assets/framework/models/silero_vad
+      （固定到提交 0e4a6bba947490b0637ea70296db5a4ac474db5a，即引擎 0.9.10-preview）
+原模型：Silero VAD，https://github.com/snakers4/silero-vad
+SHA-256：d7fb67a5b4de0414a0178270ee81439b9e3067c883c304aa758c247d50ffd79d
+
+许可：MIT License（原文如下，与 Silero VAD 仓库里的 LICENSE 一字不差）。
+
+
+MIT License
+
+Copyright (c) 2020-present Silero Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

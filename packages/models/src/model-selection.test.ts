@@ -325,6 +325,17 @@ describe('selectModel', () => {
     expect(() => checkTranscribeOptions(choice, { assertedLanguage: 'ja' })).not.toThrow();
   });
 
+  it('checkTranscribeOptions：要给语言的模型没有断言、偏好也不在它认的语言里时 invalid-request，列出能选的语言', () => {
+    const choice = select({ provider: 'openai' });
+    const picky = { ...choice, model: model('picky', { languages: ['fr', 'de'], languageRequired: true }) };
+    const refused = expect.objectContaining({ code: 'invalid-request', message: expect.stringContaining('fr, de') });
+    expect(() => checkTranscribeOptions(picky, { assertedLanguage: null })).toThrow(refused);
+    expect(() => checkTranscribeOptions(picky, { assertedLanguage: null, preferredLanguage: 'ja' })).toThrow(refused);
+    expect(() => checkTranscribeOptions(picky, { assertedLanguage: 'ja' })).toThrow(expect.objectContaining({ code: 'invalid-request' }));
+    expect(() => checkTranscribeOptions(picky, { assertedLanguage: null, preferredLanguage: 'de-AT' })).not.toThrow();
+    expect(() => checkTranscribeOptions(picky, { assertedLanguage: 'fr' })).not.toThrow();
+  });
+
   it('checkTranscribeOptions：clean 写法只给能写的模型，不能写时 invalid-request 并列出模型能写的写法', () => {
     const choice = select({ provider: 'openai' });
     const haas = { ...choice, model: model('haas', { styles: ['verbatim', 'clean'] }) };

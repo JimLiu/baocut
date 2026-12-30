@@ -1,19 +1,30 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
+import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  COHERE_TRANSCRIBE_LANGUAGES,
   ProviderFailure,
+  VOICE_ACTIVITY_MODEL,
+  VOICE_ACTIVITY_MODEL_LABEL,
+  appFileMissing,
+  audioCppAsrLanguage,
   audioCppServerBackend,
   buildAsrResult,
+  bundleTranscribeLanguages,
+  extendShortWords,
   fullWidthPunctuation,
   guessTranscriptLanguage,
   noAudioResult,
+  parseAudioCppSegments,
   parseAudioCppVersion,
   parseAudioCppWords,
+  parseTaggedTranscript,
+  primaryLanguage,
   reconcileWords,
+  transcribeLanguageRequired,
+  voiceActivityModelFile,
   type AsrResult,
   type AsrWarning,
   type AudioCppWord,
@@ -30,24 +41,31 @@ import { ModelsModelSelection as MS } from '@baocut/protocol/messages/models/mod
 import { JobsLocalProvider as L } from '@baocut/protocol/messages/jobs/local-provider.ts';
 import { ProvidersHttp as PH } from '@baocut/protocol/messages/providers';
 import { audioCppExitFailure, runAudioCppEngine } from './audio-cpp-process.ts';
+import { errorText } from './job-text.ts';
 import { silentLog, type JobsLogger } from './jobs-logger.ts';
 import { runFfmpeg, type MediaToolResolver } from './pipelines/ffmpeg.ts';
 import { PipelineStepError } from './pipelines/pipeline.ts';
 
 /**
- * audio.cpp 的本地转写（架构设计 §6.6；Model Worker 协议规范 §4.4「本地转写」）：Cohere Transcribe 2 与 Nano 的模型包
- * （`BundleDefinition.transcription`）不经 Model Worker，每次转写起一个内置引擎进程（`audiocpp_cli --task asr`），与 audio.cpp 的
- * 分离、音乐生成一样不常驻。交出的结果与 Model Worker 的转写同一份 `baocut.asr-result/v1`，由 JobManager 统一校验、发布与应用：
+ * audio.cpp 的本地转写（架构设计 §6.6；Model Worker 协议规范 §4.4「本地转写」）：Cohere Transcribe 2、TinyASR 与 SenseVoice Small
+ * 的模型包（`BundleDefinition.transcription`）不经 Model Worker，每次转写起一个内置引擎进程（`audiocpp_cli --task asr`），与
+ * audio.cpp 的分离、音乐生成一样不常驻。交出的结果与 Model Worker 的转写同一份 `baocut.asr-result/v1`，由 JobManager 统一校验、发布与应用：
  *
  * 1. ffmpeg 把输入的第 `track` 条音轨（请求了 range 时只取这一段）解成 16 kHz 单声道 16 位 WAV；没有这条音轨时结果是
  *    `no-audio-track`，解不了是 `input-unreadable`；
- * 2. 引擎按 35 秒切块识别，全文写进 `--text-out`，词时间写进 `--words-out`；`--backend` 总是给（引擎对这一族的缺省是 CPU，
- *    按构建的 `--version` 选 GPU 后端，与合成服务相同）；断言了语言时交给 `--language`，否则由模型自动识别；
- * 3. 中文（断言的，或按文字猜出的）正文里的半角标点先换成全角（`fullWidthPunctuation`）；词与正文合并（`reconcileWords`）：
- *    引擎的词是 `provider`，正文里没有词的字按字符长度插值、标 `estimated`；按停顿、句末与段长分段（与在线 Provider 同一套
- *    规则，`buildAsrResult`）；没有说出话时（全文为空）是 `no-speech`。
+ * 2. 要语音活动检测的模型（`transcription.vad`，SenseVoice）先用随应用分发的 Silero VAD 跑一遍（`--task vad`，总在 CPU 上，30 分钟
+ *    的录音约 4 秒）：一段话也没有时直接是 `no-speech`，不识别——这时引擎会退回「整段当一句话」，静音也写得出字。权重文件读不出来是
+ *    安装不完整（`APP_FILE_MISSING`），不改用别的切法；
+ * 3. 引擎自己切块识别，全文写进 `--text-out`，词时间写进 `--words-out`；`--backend` 总是给（引擎对有的模型族缺省是 CPU，按构建的
+ *    `--version` 选 GPU 后端，与合成服务相同）；`--language` 按 `audioCppAsrLanguage`：断言了才给，不会自己认语言的模型（TinyASR）
+ *    总是给，没有可给的就拒绝（提交时已经挡过一次）；
+ * 4. 正文里的标签去掉（`parseTaggedTranscript`，SenseVoice）；中文与粤语（断言的，或认出、猜出的）的半角标点换成全角
+ *    （`fullWidthPunctuation`）；太短的词往后补（`extendShortWords`）；词与正文合并（`reconcileWords`）：引擎的词是 `provider`，
+ *    正文里没有词的字按字符长度插值、标 `estimated`；按停顿、句末与段长分段（与在线 Provider 同一套规则，`buildAsrResult`）；没有
+ *    说出话时（全文为空）是 `no-speech`。
  *
- * 引擎不报告识别出的语言：没有断言时按文字猜（`guessTranscriptLanguage`，只认文字本身分得清的几种），猜不出是 `unknown`。
+ * 没有断言时，语言依次取 SenseVoice 的标签、交给引擎的那种（TinyASR）、按文字猜的（`guessTranscriptLanguage`，只认文字本身分得清的
+ * 几种），都没有是 `unknown`。
  * 引擎不报告进度，识别中只有开始与结束；没有检查点，取消结束进程。不收识别提示（提交时就记 `hint-ignored`），不区分说话人
  * （要说话人时结果带 `diarization-unavailable`）。
  */
@@ -70,7 +88,7 @@ export interface LocalAudioCppTranscriberOptions {
   version?: (engine: string) => Promise<string>;
 }
 
-/** 引擎的工作采样率：Cohere Transcribe 2 读 16 kHz 单声道。 */
+/** 引擎的工作采样率：这些识别模型与语音活动检测都读 16 kHz 单声道。 */
 const SAMPLE_RATE = 16_000;
 const WORK_DIR = 'audio-cpp';
 const RESULT_FILE = 'result.json';
@@ -132,6 +150,13 @@ export class LocalAudioCppTranscriber implements TranscribeProvider {
     if (run.options.style === 'clean') {
       throw new ProviderFailure('load-failed', MS.styleUnsupported({ modelId: bundleId }), { reason: 'unsupported', style: 'clean', bundleId });
     }
+    const language = run.options.language;
+    const languages = bundleTranscribeLanguages(def) ?? [];
+    const engineLanguage = audioCppAsrLanguage(def, language);
+    // 不会自己认语言的模型没有语言可给：提交时就该挡住，到这里也不替用户挑一种。
+    if (engineLanguage === null && transcribeLanguageRequired(def)) {
+      throw new ProviderFailure('load-failed', MS.languageRequired({ modelId: bundleId, languages: languages.join(', ') }), { reason: 'unsupported', bundleId, languages });
+    }
     const engine = this.#engine();
     if (engine === null) throw new ProviderFailure('unavailable', MC.engineMissing(), { reason: 'unsupported', bundleId });
     if (this.#catalog.blocked(bundleId)) {
@@ -146,6 +171,7 @@ export class LocalAudioCppTranscriber implements TranscribeProvider {
       throw new ProviderFailure('load-failed', L.loadFailed({ reason: error instanceof Error ? error.message : String(error) }), { bundleId });
     }
     if (!modelDir) throw new ProviderFailure('load-failed', L.notHandled({ capability: 'transcribe' }), { bundleId });
+    const vadModel = profile.vad ? await voiceActivityModel() : null;
     const build = await this.#build(engine);
     const workerVersion = `audiocpp_cli@${build.version}`;
     if (run.expectedWorkerVersion && run.expectedWorkerVersion !== workerVersion) {
@@ -234,14 +260,69 @@ export class LocalAudioCppTranscriber implements TranscribeProvider {
         return await this.#write(run, buildAsrResult({ chunks: [], context, decodedSec, warnings }), workerVersion, { loadMs, decodeMs });
       }
 
-      // 2. 识别
+      const runEngine = async (args: string[]) =>
+        runAudioCppEngine({
+          spawn: this.#spawn,
+          engine,
+          args,
+          cwd: work,
+          env: await this.#env(),
+          signal,
+          cancelGraceMs: this.#cancelGraceMs,
+          active: this.#active,
+          log: this.#log,
+          jobId: run.jobId,
+        });
+
+      // 2. 语音活动检测
+      let speech: Array<{ start: number; end: number }> | null = null;
+      let vadMs = 0;
+      if (vadModel !== null) {
+        sink.phase('vad');
+        const vadStart = Date.now();
+        const segmentsFile = path.join(work, 'segments.json');
+        const exit = await runEngine([
+          '--task',
+          'vad',
+          '--family',
+          VOICE_ACTIVITY_MODEL.family,
+          '--model',
+          vadModel,
+          '--backend',
+          'cpu',
+          '--threads',
+          String(this.#threads),
+          '--audio',
+          input,
+          '--segments-out',
+          segmentsFile,
+        ]);
+        if (exit.cancelled) return { outcome: 'cancelled', workerVersion };
+        if (exit.code !== 0) throw audioCppExitFailure(exit);
+        // 一段话也没有时引擎不写这个文件。
+        speech = readJson(await readOptional(segmentsFile), [], (value) => parseAudioCppSegments(value, SAMPLE_RATE), 'AUDIOCPP_SEGMENTS_INVALID', exit.tail);
+        vadMs = Date.now() - vadStart;
+        if (speech.length === 0) {
+          sink.phase('finalizing');
+          return await this.#write(run, buildAsrResult({ chunks: [], context, decodedSec, warnings }), workerVersion, {
+            loadMs,
+            decodeMs,
+            vadMs,
+            asrMs: 0,
+            alignMs: 0,
+            speechSeconds: 0,
+          });
+        }
+      }
+
+      // 3. 识别
       sink.phase('transcribing');
       sink.progress({ phase: 'transcribing', done: 0, total: round(decodedSec), unit: 'seconds' });
       const asrStart = Date.now();
       const wordsFile = path.join(work, 'words.json');
       const textFile = path.join(work, 'text.txt');
-      const language = run.options.language;
-      const args = [
+      const requestOptions = Object.entries(profile.requestOptions ?? {}).flatMap(([key, value]) => ['--request-option', `${key}=${value}`]);
+      const exit = await runEngine([
         '--task',
         'asr',
         '--family',
@@ -258,49 +339,42 @@ export class LocalAudioCppTranscriber implements TranscribeProvider {
         wordsFile,
         '--text-out',
         textFile,
-      ];
-      if (language.mode === 'assert') args.push('--language', primaryLanguage(language.tag));
-      const exit = await runAudioCppEngine({
-        spawn: this.#spawn,
-        engine,
-        args,
-        cwd: work,
-        env: await this.#env(),
-        signal,
-        cancelGraceMs: this.#cancelGraceMs,
-        active: this.#active,
-        log: this.#log,
-        jobId: run.jobId,
-      });
+        ...requestOptions,
+        ...(profile.vad && vadModel !== null ? ['--session-option', `${profile.vad.sessionOption}=${vadModel}`] : []),
+        ...(engineLanguage !== null ? ['--language', engineLanguage] : []),
+      ]);
       if (exit.cancelled) return { outcome: 'cancelled', workerVersion };
       if (exit.code !== 0) throw audioCppExitFailure(exit);
       // 没说出话时引擎不写词文件，全文为空。
       const engineText = (await readOptional(textFile))?.trim() ?? '';
-      const rawWords = await readOptional(wordsFile);
-      let engineWords: AudioCppWord[] = [];
-      if (rawWords !== null) {
-        let parsed: AudioCppWord[] | null = null;
-        try {
-          parsed = parseAudioCppWords(JSON.parse(rawWords), SAMPLE_RATE);
-        } catch {
-          parsed = null;
-        }
-        if (parsed === null) throw new ProviderFailure('protocol', L.inferenceFailed({ code: 'AUDIOCPP_WORDS_INVALID' }), { tail: exit.tail });
-        engineWords = parsed;
-      }
+      const engineWords: AudioCppWord[] = readJson(
+        await readOptional(wordsFile),
+        [],
+        (value) => parseAudioCppWords(value, SAMPLE_RATE),
+        'AUDIOCPP_WORDS_INVALID',
+        exit.tail,
+      );
       const asrMs = Date.now() - asrStart;
 
-      // 3. 合成结果
+      // 4. 合成结果
       sink.progress({ phase: 'transcribing', done: round(decodedSec), total: round(decodedSec), unit: 'seconds' });
       sink.phase('finalizing');
-      const tag = language.mode === 'assert' ? language.tag : guessTranscriptLanguage(engineText, COHERE_TRANSCRIBE_LANGUAGES);
+      const spoken = profile.tagged ? parseTaggedTranscript(engineText, languages) : { text: engineText, language: engineLanguage };
+      const tag = language.mode === 'assert' ? language.tag : (spoken.language ?? guessTranscriptLanguage(spoken.text, languages));
       if (language.mode !== 'assert' && tag) sink.language(tag, null);
-      const text = tag && primaryLanguage(tag) === 'zh' ? fullWidthPunctuation(engineText) : engineText;
-      const words = reconcileWords(text, engineWords, tag, decodedSec);
+      const text = tag && ['zh', 'yue'].includes(primaryLanguage(tag)) ? fullWidthPunctuation(spoken.text) : spoken.text;
+      const words = reconcileWords(text, profile.shortWords ? extendShortWords(engineWords, speech, decodedSec) : engineWords, tag, decodedSec);
       const chunks = text ? [{ startSec: 0, endSec: decodedSec, transcript: { text, words, language: language.mode === 'assert' ? null : tag } }] : [];
       const result = buildAsrResult({ chunks, context, decodedSec, warnings });
       for (const segment of result.segments) sink.segment(segment);
-      return await this.#write(run, result, workerVersion, { loadMs, decodeMs, vadMs: 0, asrMs, alignMs: 0, speechSeconds: round(decodedSec) });
+      return await this.#write(run, result, workerVersion, {
+        loadMs,
+        decodeMs,
+        vadMs,
+        asrMs,
+        alignMs: 0,
+        speechSeconds: round(speech ? speech.reduce((sum, s) => sum + s.end - s.start, 0) : decodedSec),
+      });
     } finally {
       await fs.rm(work, { recursive: true, force: true }).catch(() => {});
     }
@@ -352,6 +426,32 @@ function readVersion(engine: string): Promise<string> {
   });
 }
 
+/** 随应用分发的语音活动检测模型的绝对路径；读不出来是安装不完整（`APP_FILE_MISSING`）。 */
+async function voiceActivityModel(): Promise<string> {
+  const file = voiceActivityModelFile();
+  try {
+    if (file === null) throw new Error('no model assets directory');
+    await fs.access(file, constants.R_OK);
+    return file;
+  } catch {
+    const error = appFileMissing(VOICE_ACTIVITY_MODEL_LABEL, VOICE_ACTIVITY_MODEL.asset, file);
+    throw new ProviderFailure('input-unreadable', errorText(error), error.details as Record<string, unknown>);
+  }
+}
+
+/** 引擎写出的 JSON 文件：没写时是 `missing`；不是 JSON 或形状不对时是 `protocol` 失败。 */
+function readJson<T>(raw: string | null, missing: T, parse: (value: unknown) => T | null, code: string, tail: string): T {
+  if (raw === null) return missing;
+  let parsed: T | null = null;
+  try {
+    parsed = parse(JSON.parse(raw));
+  } catch {
+    parsed = null;
+  }
+  if (parsed === null) throw new ProviderFailure('protocol', L.inferenceFailed({ code }), { tail });
+  return parsed;
+}
+
 async function readOptional(file: string): Promise<string | null> {
   try {
     return await fs.readFile(file, 'utf8');
@@ -384,11 +484,6 @@ async function wavSeconds(file: string): Promise<number> {
   } finally {
     await handle.close();
   }
-}
-
-/** BCP 47 标签的主语言子标签（引擎的 `--language` 认的是 ISO 639-1）。 */
-function primaryLanguage(tag: string): string {
-  return tag.split('-')[0]!.toLowerCase();
 }
 
 function round(seconds: number): number {

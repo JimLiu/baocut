@@ -23,6 +23,7 @@ export const zhHans: RcModelsMessages = {
   namedOutputMismatch: (p) => `${p.file} 的长度或 sha256 与 Worker 的响应不符`,
   outputNotJson: '输出不是合法的 JSON',
   outputNotAsrResult: '输出不合 asr-result 合同',
+  transcriptNotCompared: '模型能跑，但检查用的样本是英文，这个模型不认英文，所以没有核对文字',
   transcriptMissingExpected: (p) => `识别结果不含「${p.expected}」`,
   separationPassed: (p) => `${p.duration} 秒 · ${p.sampleRate} Hz · 人声比背景高 ${p.finite ? `${p.ratio} dB` : '很多'}`,
   speechPassed: (p) => `${p.duration} 秒 · ${p.sampleRate} Hz`,

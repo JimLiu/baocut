@@ -9,6 +9,7 @@ import {
   MODELS_ENDPOINT_ENV,
   MODEL_ASSETS_ENV,
   QWEN3_ASR_0_6B_BUNDLE,
+  SENSEVOICE_SMALL_BUNDLE,
   defaultTranscribeBundle,
   resolveModelAssetsDir,
 } from '@baocut/models';
@@ -119,6 +120,14 @@ const diarizationRepos: SyntheticRepo[] = [
     files: { 'config.json': Buffer.from('{"synthetic":"spk"}'), 'model.safetensors': syntheticBytes(20_000, 17) },
   },
 ];
+/** audio.cpp 的识别模型包：SenseVoice（要语音活动检测）、认英文与不认英文的 TinyASR 各一个。 */
+const TINY_EN_BUNDLE = 'tinyasr-en-es-it-pt@audio-cpp-q4';
+const TINY_FR_BUNDLE = 'tinyasr-fr-de@audio-cpp-q4';
+const audioCppAsrRepos: SyntheticRepo[] = [SENSEVOICE_SMALL_BUNDLE, TINY_EN_BUNDLE, TINY_FR_BUNDLE].map((bundleId, index) => {
+  const asrDef = BUNDLES.find((b) => b.bundleId === bundleId)!;
+  const { repo, revision } = asrDef.components.asr!;
+  return { repo, revision, files: { [asrDef.transcription!.file]: syntheticBytes(20_000, 21 + index) } };
+});
 const repoBytes = (r: SyntheticRepo) => Object.values(r.files).reduce((s, b) => s + b.length, 0);
 const TOTAL = repos.reduce((sum, r) => sum + repoBytes(r), 0);
 /**
@@ -169,7 +178,7 @@ async function startSide(source: FakeModelSource, free: { bytes: number | null }
     modelInstall: {
       env,
       installer: {
-        manifests: [...repos, ...diarizationRepos, defaultAsrRepo, speechRepo, imageRepo, turboRepo, separateRepo, instrumentalRepo].map((r) =>
+        manifests: [...repos, ...diarizationRepos, defaultAsrRepo, speechRepo, imageRepo, turboRepo, separateRepo, instrumentalRepo, ...audioCppAsrRepos].map((r) =>
           syntheticManifest(r),
         ),
         freeBytes: async () => free.bytes,
@@ -221,7 +230,7 @@ describe('模型安装（假模型来源 + 假 Model Worker）', () => {
 
   beforeEach(async () => {
     source = await startFakeModelSource();
-    for (const repo of [...repos, ...diarizationRepos, defaultAsrRepo, speechRepo, imageRepo, turboRepo, separateRepo]) serveRepo(source, repo);
+    for (const repo of [...repos, ...diarizationRepos, defaultAsrRepo, speechRepo, imageRepo, turboRepo, separateRepo, ...audioCppAsrRepos]) serveRepo(source, repo);
     free.bytes = 10 * 1024 * 1024 * 1024;
   });
 
@@ -612,6 +621,63 @@ describe('模型安装（假模型来源 + 假 Model Worker）', () => {
     expect(removed.removed.sort()).toEqual(diarizationRepos.map((r) => r.repo).sort());
     expect(await speakers()).toBe('none');
   });
+
+  it.skipIf(!posix)('audio.cpp 的识别模型包：认英文的核对样本文字，不认英文的只看能不能跑完；语音检测模型不在时是安装的问题', async () => {
+    side = await startSide(source, free);
+    const statusOf = (bundleId: string) => side!.models()?.bundles.find((b) => b.bundleId === bundleId);
+    const install = async (bundleId: string) => {
+      const { plan } = await side!.client.request('models.install', { bundleId });
+      const { jobId } = await side!.client.request('models.install', { bundleId, confirmBytes: plan.confirmBytes });
+      expect((await until(() => terminal(jobOf(side!, jobId!)), 15_000)).state).toBe('completed');
+      await until(() => statusOf(bundleId)?.state === 'installed');
+    };
+    const check = async (bundleId: string) => {
+      const { jobId } = await side!.client.request('models.test', { bundleId });
+      const job = await until(() => terminal(jobOf(side!, jobId)), 15_000);
+      return { jobId, job };
+    };
+    const verdict = async (bundleId: string, jobId: string) =>
+      until(() => statusOf(bundleId)?.selfTest?.jobId === jobId && statusOf(bundleId)!.selfTest);
+    const flagOf = (args: readonly string[], name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
+    for (const bundleId of [SENSEVOICE_SMALL_BUNDLE, TINY_EN_BUNDLE, TINY_FR_BUNDLE]) await install(bundleId);
+
+    // SenseVoice 的写法：标签，数字贴着前面的词。
+    await side.audioCpp.control({ asrText: '<|en|><|EMO_UNKNOWN|><|Speech|><|withitn|>Testing1,2,3, Bayo cut is ready.' });
+    const sense = await check(SENSEVOICE_SMALL_BUNDLE);
+    expect(sense.job.state).toBe('completed');
+    expect(await verdict(SENSEVOICE_SMALL_BUNDLE, sense.jobId)).toMatchObject({ state: 'passed', detail: 'testing1 2 3 bayo cut is ready' });
+
+    // 个别 TinyASR 语言包会漏掉样本开头的词：只核对数字。别的文字照样不通过。
+    await side.audioCpp.control({ asrText: 'one two three BaoCut is ready' });
+    const english = await check(TINY_EN_BUNDLE);
+    expect(await verdict(TINY_EN_BUNDLE, english.jobId)).toMatchObject({ state: 'passed' });
+    await side.audioCpp.control({ asrText: 'something else' });
+    const wrong = await check(TINY_EN_BUNDLE);
+    expect(wrong.job).toMatchObject({ state: 'failed', error: { code: 'MODEL_SELF_TEST_FAILED', details: { check: 'MODEL_OUTPUT_WRONG' } } });
+
+    const french = await check(TINY_FR_BUNDLE);
+    expect(french.job.state).toBe('completed');
+    expect(await verdict(TINY_FR_BUNDLE, french.jobId)).toMatchObject({ state: 'passed', detail: expect.stringContaining('没有核对文字') });
+    const languages = (await side.audioCpp.recorded('asr')).map((r) => [flagOf(r.args!, '--family'), flagOf(r.args!, '--language')]);
+    expect(languages).toEqual([['sense_asr', null], ['tinyasr', 'en'], ['tinyasr', 'en'], ['tinyasr', 'fr']]);
+
+    // 随应用分发的语音检测模型不在：安装的问题，不记成模型检查没通过。
+    const assets = path.join(side.dir, 'assets');
+    await fs.mkdir(assets);
+    await fs.copyFile(path.join(resolveModelAssetsDir()!, 'self-test-sample.wav'), path.join(assets, 'self-test-sample.wav'));
+    const saved = process.env[MODEL_ASSETS_ENV];
+    process.env[MODEL_ASSETS_ENV] = assets;
+    try {
+      const { job } = await check(SENSEVOICE_SMALL_BUNDLE);
+      expect(job).toMatchObject({ state: 'failed', error: { code: 'APP_FILE_MISSING' } });
+      expect(job.error!.message).toContain('语音检测模型');
+      expect(formatRef(job.error!.messageRef!, job.error!.message, 'en')).toContain('speech detection model');
+      expect(statusOf(SENSEVOICE_SMALL_BUNDLE)?.selfTest).toMatchObject({ state: 'passed', jobId: sense.jobId });
+    } finally {
+      if (saved === undefined) delete process.env[MODEL_ASSETS_ENV];
+      else process.env[MODEL_ASSETS_ENV] = saved;
+    }
+  }, 60_000);
 
   it.skipIf(!posix)(
     '语音合成模型包：装好后自检合成一句，WAV 能解码、时长合理、有声音才通过；静音判为不通过；删掉默认的那只时清掉默认值',

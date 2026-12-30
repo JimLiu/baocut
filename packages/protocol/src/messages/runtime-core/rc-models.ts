@@ -42,6 +42,7 @@ const en = {
   namedOutputMismatch: (p: { file: string }) => `The length or sha256 of ${p.file} doesn't match the Worker's response`,
   outputNotJson: "The output isn't valid JSON",
   outputNotAsrResult: "The output doesn't follow the asr-result contract",
+  transcriptNotCompared: "The model ran, but the check sample is in English, which this model doesn't recognize, so the text wasn't compared",
   transcriptMissingExpected: (p: { expected: string }) => `The recognized text doesn't contain "${p.expected}"`,
   separationPassed: (p: { duration: string; sampleRate: number; ratio: string; finite: boolean }) =>
     `${p.duration} s · ${p.sampleRate} Hz · vocals ${p.finite ? `${p.ratio} dB` : 'far'} above the background`,

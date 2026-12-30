@@ -11,6 +11,7 @@ export const ru: ModelsModelSelectionMessages = {
   noProviderForModel: (p: { model: string }) => `Ни один поставщик не предоставляет модель: ${p.model}`,
   ambiguousModel: (p: { model: string }) => `Несколько поставщиков имеют модель ${p.model}; укажите также provider`,
   languageUnsupported: (p: { modelId: string; language: string }) => `Модель ${p.modelId} не поддерживает язык ${p.language}`,
+  languageRequired: (p: { modelId: string; languages: string }) => `Модель ${p.modelId} не определяет язык сама. Укажите один из этих: ${p.languages}`,
   styleUnsupported: (p: { modelId: string }) => `Модель ${p.modelId} не умеет убирать слова-паразиты (style: clean)`,
   providerNoModel: (p: { provider: string; modelId: string }) => `${p.provider} не имеет такой модели: ${p.modelId}`,
   defaultModelGone: (p: { modelId: string; provider: string }) => `Модель по умолчанию ${p.modelId} больше не входит в модели поставщика ${p.provider}`,

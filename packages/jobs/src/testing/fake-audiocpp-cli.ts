@@ -6,10 +6,13 @@
  * - `--task sep`（audio.cpp 的人声与背景分离）：读 `--audio`（只收 44.1 kHz 立体声 32 位浮点 WAV，与真引擎一样不重采样），
  *   每一轨写成输入乘一个系数的 32 位浮点 WAV（`htdemucs`：人声 1、鼓 / 贝斯 / 其他各 0.1；别的族：人声 1、伴奏 0.25；人声比背景响，模型检查能过），
  *   追加一行 `{ pid, kind: 'sep', args }` 到记录。控制里的 `sepSkip`（不写这一轨）、`sepFail`（以错误退出）、`sepHang`（挂起）。
- * - `--task asr`（Cohere Transcribe 2 的本地转写）：读 `--audio`（只收 16 kHz 单声道 16 位 WAV），全文写进 `--text-out`（与真引擎
+ * - `--task asr`（audio.cpp 的本地转写）：读 `--audio`（只收 16 kHz 单声道 16 位 WAV），全文写进 `--text-out`（与真引擎
  *   一样开头多一个换行），词写进 `--words-out`（`[{start_sample, end_sample, word, confidence: 0}]`）。控制里的 `asrText`（全文，
  *   默认 `Hello world.`）、`asrWords`（`[词, 起点样本, 终点样本]`；不给时按空格切全文、均分输入的长度）、`asrFail`、`asrHang`；
  *   全文为空时与真引擎一样不写词文件。追加一行 `{ pid, kind: 'asr', args }` 到记录。
+ * - `--task vad`（Silero 语音活动检测）：读同样的 WAV，语音段写进 `--segments-out`（`[{start_sample, end_sample, confidence}]`）。控制里的
+ *   `vadSegments`（`[起点样本, 终点样本]`；不给时整段都是语音，空数组时与真引擎一样不写文件、照样成功）、`vadFail`。追加一行
+ *   `{ pid, kind: 'vad', args }` 到记录。
  * - 别的调用：失败（这里不跑别的任务）。
  */
 import fs from 'node:fs';
@@ -23,6 +26,8 @@ interface Control {
   asrWords?: Array<[string, number, number]>;
   asrFail?: string;
   asrHang?: boolean;
+  vadSegments?: Array<[number, number]>;
+  vadFail?: string;
 }
 
 const args = process.argv.slice(2);
@@ -35,8 +40,8 @@ const flag = (name: string): string | null => {
   return i === -1 ? null : (args[i + 1] ?? null);
 };
 const task = flag('--task');
-if (task !== 'sep' && task !== 'asr') {
-  fs.writeSync(2, 'fake audiocpp_cli only runs --task sep and --task asr\n');
+if (task !== 'sep' && task !== 'asr' && task !== 'vad') {
+  fs.writeSync(2, 'fake audiocpp_cli only runs --task sep, --task asr and --task vad\n');
   process.exit(2);
 }
 
@@ -57,6 +62,12 @@ if (task === 'asr') {
   }
   if (options.asrHang) setInterval(() => {}, 1000);
   else transcribe();
+} else if (task === 'vad') {
+  if (options.vadFail) {
+    fs.writeSync(2, `error: ${options.vadFail}\n`);
+    process.exit(3);
+  }
+  detectSpeech();
 } else if (options.sepFail) {
   fs.writeSync(2, `error: ${options.sepFail}\n`);
   process.exit(3);
@@ -84,13 +95,29 @@ function readWav(): { fmt: { channels: number; rate: number; bits: number } | nu
   return { fmt, data };
 }
 
-function transcribe(): void {
+/** 16 kHz 单声道 16 位的输入有多少个样本；别的格式报错退出。 */
+function speechSamples(): number {
   const { fmt, data } = readWav();
   if (!fmt || !data || fmt.rate !== 16_000 || fmt.channels !== 1 || fmt.bits !== 16) {
     fs.writeSync(2, `error: input must be 16 kHz mono 16-bit WAV, got ${JSON.stringify(fmt)}\n`);
     process.exit(2);
   }
-  const samples = data.length / 2;
+  return data.length / 2;
+}
+
+function detectSpeech(): void {
+  const segments = options.vadSegments ?? [[0, speechSamples()]];
+  if (segments.length > 0) {
+    fs.writeFileSync(
+      flag('--segments-out')!,
+      JSON.stringify(segments.map(([start, end]) => ({ start_sample: start, end_sample: end, confidence: 1 }))),
+    );
+  }
+  fs.writeSync(1, `family=${flag('--family')}\ntask=vad\nmode=offline\n`);
+}
+
+function transcribe(): void {
+  const samples = speechSamples();
   const text = options.asrText ?? 'Hello world.';
   fs.writeFileSync(flag('--text-out')!, `\n${text}\n`);
   if (text.trim()) {
