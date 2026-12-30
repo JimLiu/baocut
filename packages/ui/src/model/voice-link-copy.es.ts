@@ -33,6 +33,7 @@ export const es: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Voces clonadas o diseñadas en la consola de Doubao Speech',
   whereVolcengine: 'Un archivo de voz subido a Volcengine Ark',
   whereQwen: 'Voces clonadas o diseñadas en Alibaba Cloud Model Studio',
+  whereMoss: 'Una voz de la biblioteca de MOSS o una que hayas clonado o diseñado en MOSS',
   whereCustom: 'Un ID de voz que reconozca tu propio servidor',
   whereOther: 'Un ID de voz de tu cuenta con este proveedor',
   savedNew: (name, label) => `«${name}» guardada · puedes elegirla al generar con ${label}`,

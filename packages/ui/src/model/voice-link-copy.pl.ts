@@ -31,6 +31,7 @@ export const pl: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Głosy sklonowane lub zaprojektowane w konsoli Doubao Speech',
   whereVolcengine: 'Plik głosu przesłany do Volcengine Ark',
   whereQwen: 'Głosy sklonowane lub zaprojektowane w Alibaba Cloud Model Studio',
+  whereMoss: 'Głos z biblioteki MOSS albo sklonowany lub zaprojektowany w MOSS',
   whereCustom: 'ID głosu rozpoznawane przez twój własny serwer',
   whereOther: 'ID głosu z twojego konta u tego dostawcy',
   savedNew: (name, label) => `Zapisano „${name}” · możesz go wybrać przy generowaniu przez ${label}`,

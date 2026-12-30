@@ -51,6 +51,7 @@ const en = {
   whereVolcengineSpeech: 'Voices you cloned or designed in the Doubao Speech console',
   whereVolcengine: 'A voice file you uploaded to Volcengine Ark',
   whereQwen: 'Voices you cloned or designed in Alibaba Cloud Model Studio',
+  whereMoss: 'A voice from the MOSS voice library, or one you cloned or designed on MOSS',
   whereCustom: 'A voice ID your own server recognizes',
   whereOther: 'A voice ID from your account with this provider',
   /** 存好之后的提示。 */

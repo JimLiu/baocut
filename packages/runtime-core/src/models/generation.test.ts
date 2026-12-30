@@ -162,6 +162,7 @@ describe('生成能力：选择与提交时的检查（不需要 ffprobe）', ()
       ['google', false],
       ['elevenlabs', false],
       ['volcengine-speech', false],
+      ['moss', false],
       ['qwen', false],
       ['volcengine', false],
     ]);

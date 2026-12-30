@@ -31,6 +31,7 @@ export const vi: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Giọng bạn nhân bản hoặc thiết kế trong bảng điều khiển Doubao Speech',
   whereVolcengine: 'Tệp giọng bạn đã tải lên Volcengine Ark',
   whereQwen: 'Giọng bạn nhân bản hoặc thiết kế trong Alibaba Cloud Model Studio',
+  whereMoss: 'Giọng trong thư viện MOSS hoặc giọng bạn nhân bản hay thiết kế trên MOSS',
   whereCustom: 'ID giọng mà máy chủ của bạn nhận ra',
   whereOther: 'ID giọng trong tài khoản của bạn ở nhà cung cấp này',
   savedNew: (name, label) => `Đã lưu “${name}” · có thể chọn khi tổng hợp bằng ${label}`,

@@ -86,6 +86,9 @@
     {id: 'volcengine-speech', name: '火山引擎（豆包语音）', kind: 'vendor', caps: ['tts'], p1: [], beyond: [],
      base: 'https://openspeech.bytedance.com/api/v3', auth: 'X-Api-Key', site: 'https://console.volcengine.com/speech/new/setting/apikeys',
      icon: {mono: false, file: 'volcengine'}, balance: false, models: {}},
+    /* MOSS（architecture §6.4）：只有语音合成；还没有图标，用首字母头像；模型与音色在 model-cloud-tts.js */
+    {id: 'moss', name: 'MOSS', kind: 'vendor', caps: ['tts'], p1: [], beyond: [],
+     base: 'https://api.moss.cn/v1', auth: 'Bearer', site: 'https://platform.moss.cn', icon: null, balance: false, models: {}},
     /* Cohere Transcribe 2（architecture §6.4）：只有识别，14 种语言，自带词级时间戳；还没有图标，用首字母头像 */
     {id: 'cohere', name: 'Cohere', kind: 'vendor', caps: ['transcribe'], p1: [], beyond: [],
      base: 'https://api.cohere.com/v2', auth: 'Bearer', site: 'https://dashboard.cohere.com', icon: null, balance: false,

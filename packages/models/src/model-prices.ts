@@ -69,6 +69,8 @@ export const MODEL_PRICES: Readonly<Record<string, ModelUnitPrice>> = {
   'volcengine/doubao-seed-2-2-turbo-261215': cny('3', '15', '0.15'),
   'volcengine/doubao-seed-2-1-pro-260915': cny('6', '30', '1.2'),
   'volcengine/doubao-seed-2-1-lite-260915': cny('0.8', '2.7', '0.16'),
+  // https://platform.moss.cn/en/pricing（2026-12-30：每万字符 0.20 元）
+  'moss/moss-tts-2.0-pro-preview': { currency: 'CNY', per1kChars: '0.02' },
 };
 
 export function modelPrice(providerId: string, modelId: string): ModelUnitPrice | null {

@@ -445,6 +445,54 @@ export function fakeQwenSpeechHandler(key: string, options: { outputOrigin?: str
   };
 }
 
+/** 假 MOSS 的音色：`language` 是接口的筛选键；`own` 是账号里的私有音色。 */
+export interface FakeMossVoice {
+  id: string;
+  name: string;
+  language: string | null;
+  own?: boolean;
+}
+
+/**
+ * 假 MOSS：`GET /models`、`GET /audio/voices/public`、`GET /audio/voices/private`（`limit`、`after`、`language`；`limit` 超过
+ * 100 回 502，与真接口一致）与 `POST /audio/speech`（直接回音频）。密钥不是 `key` 时回网关的 403；音色不在 `voices` 里回 404。
+ */
+export function fakeMossHandler(key: string, voices: readonly FakeMossVoice[] = [], models = ['moss-tts-2.0-pro-preview']): FakeHandler {
+  const failed = (status: number, type: string, code: string, message: string): FakeReply => ({ status, json: { error: { message, type, param: null, code } } });
+  return (request) => {
+    if (request.headers.authorization !== `Bearer ${key}`) return failed(403, 'permission_error', 'forbidden', 'API Key 无效');
+    const url = new URL(request.path, 'http://fake');
+    if (request.method === 'GET' && url.pathname.endsWith('/models')) {
+      return { status: 200, json: { object: 'list', data: models.map((id) => ({ id, object: 'model' })) } };
+    }
+    const list = /\/audio\/voices\/(public|private)$/.exec(url.pathname);
+    if (request.method === 'GET' && list) {
+      const limit = Number(url.searchParams.get('limit') ?? 20);
+      if (limit > 100) return failed(502, 'upstream_error', 'upstream_failed', 'upstream failed');
+      const language = url.searchParams.get('language');
+      const all = voices.filter((v) => (v.own ?? false) === (list[1] === 'private') && (!language || v.language === language));
+      const start = Number(url.searchParams.get('after') ?? 0);
+      const page = all.slice(start, start + limit);
+      const more = start + limit < all.length;
+      return {
+        status: 200,
+        json: {
+          object: 'list',
+          data: page.map((v) => ({ id: v.id, voice_id: v.id, name: v.name, language: v.language })),
+          has_more: more,
+          next_cursor: more ? String(start + limit) : null,
+        },
+      };
+    }
+    if (request.method === 'POST' && url.pathname.endsWith('/audio/speech')) {
+      const body = (request.json ?? {}) as { voice_id?: string; response_format?: string };
+      if (!voices.some((v) => v.id === body.voice_id)) return failed(404, 'not_found_error', 'voice_not_found', 'resource error');
+      return audioReply(body.response_format ?? 'mp3');
+    }
+    return failed(404, 'not_found_error', 'not_found', 'not found');
+  };
+}
+
 /**
  * 假豆包语音：2.0 的 `POST /tts/unidirectional` 回一串首尾相接的 JSON 包（音频分两片，再加结束包）。`format: 'pcm'` 回
  * `wavFixture()` 去掉 44 字节头的 PCM，`mp3` 回 `mp3Fixture()`；空文本回流里的错误码；密钥不是 `key` 时回网关的 401。

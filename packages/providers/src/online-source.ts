@@ -55,6 +55,7 @@ import { GoogleSpeechAdapter } from './google/google-speech.ts';
 import { GoogleTextAdapter } from './google/google-text.ts';
 import { GoogleVoiceCloneAdapter } from './google/google-voice-clone.ts';
 import { redact } from './http/provider-fetch.ts';
+import { MOSS_DEFAULT_BASE_URL, MOSS_LABEL, MossSpeechAdapter } from './moss/moss-speech.ts';
 import { OnlineGenerator } from './online-generator.ts';
 import { OnlineTextProvider } from './online-text.ts';
 import { OnlineTranscriber } from './online-transcriber.ts';
@@ -79,8 +80,8 @@ const COMPATIBLE_OPERATION_PATH = /\/(?:images\/(?:generations|edits)|audio\/(?:
 /**
  * 在线 Provider 来源（架构设计 §6.4）：服务商目录里的内置服务商与用户添加的 OpenAI 兼容端点 `custom:<slug>`。
  *
- * - 能力：`openai` 与 `google` 有 transcribe、synthesizeSpeech、generateImage、generateText；`elevenlabs` 与
- *   `volcengine-speech`（豆包语音，密钥与方舟的 `volcengine` 是两套）只有 synthesizeSpeech；`cohere` 只有 transcribe
+ * - 能力：`openai` 与 `google` 有 transcribe、synthesizeSpeech、generateImage、generateText；`elevenlabs`、
+ *   `volcengine-speech`（豆包语音，密钥与方舟的 `volcengine` 是两套）与 `moss` 只有 synthesizeSpeech；`cohere` 只有 transcribe
  *   （Cohere Transcribe 2）；`anthropic`（Messages 原生
  *   适配器）与目录里的兼容文本服务商（`vendor-catalog.ts`）提供 generateText，qwen 另有 transcribe 与 synthesizeSpeech
  *   （Qwen-Audio-TTS），`volcengine`（方舟）另有 synthesizeSpeech（Seed Audio，含参考音色；目录标 P1 的能力不报告）。自定义端点按声明的模型的 `capability` 提供
@@ -111,7 +112,7 @@ export interface OnlineSourceOptions {
   usage?: UsageLedger;
 }
 
-type BuiltinId = 'openai' | 'google' | 'elevenlabs' | 'volcengine-speech' | 'cohere' | 'anthropic' | CompatVendorId;
+type BuiltinId = 'openai' | 'google' | 'elevenlabs' | 'volcengine-speech' | 'moss' | 'cohere' | 'anthropic' | CompatVendorId;
 
 /** 一个 Provider 上的音色克隆（`voiceCloner()`）：密钥在执行时取，不经调用方。 */
 export interface VoiceCloner {
@@ -256,6 +257,15 @@ const BUILTINS: Record<BuiltinId, BuiltinEntry> = {
     vendor: { kind: 'vendor', website: 'https://console.volcengine.com/speech/new/setting/apikeys', icon: 'volcengine' },
     adapters: () => {
       const speech = new VolcengineSpeechAdapter();
+      return { transcribe: null, speech, image: null, text: null, validator: speech, lister: speech };
+    },
+  },
+  moss: {
+    label: MOSS_LABEL,
+    baseUrl: MOSS_DEFAULT_BASE_URL,
+    vendor: { kind: 'vendor', website: 'https://platform.moss.cn' },
+    adapters: () => {
+      const speech = new MossSpeechAdapter();
       return { transcribe: null, speech, image: null, text: null, validator: speech, lister: speech };
     },
   },

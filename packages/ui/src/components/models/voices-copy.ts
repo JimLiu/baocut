@@ -38,7 +38,7 @@ const en = {
     importFailed: (text: string) => `Couldn't import: ${text}`,
     foot:
       'A voice = a reference recording + what it says + a consent statement. The reference recording stays on this computer; an exported voice pack (name.bcvoice) includes the recording and can be sent to others to import, but clones don’t travel with it. ' +
-      'Voices without a statement on whether they’re the speaker’s own are never uploaded to any third party. Removing a voice ID you entered only clears it on this computer; the voice in your provider account isn’t touched. OpenAI, Alibaba Cloud Model Studio, and Doubao Speech can’t clone here; they only take a voice ID you enter.',
+      'Voices without a statement on whether they’re the speaker’s own are never uploaded to any third party. Removing a voice ID you entered only clears it on this computer; the voice in your provider account isn’t touched. OpenAI, Alibaba Cloud Model Studio, Doubao Speech, and MOSS can’t clone here; they only take a voice ID you enter.',
     // 一行
     play: (name: string) => `Preview ${name}`,
     stop: (name: string) => `Stop previewing ${name}`,

@@ -32,6 +32,7 @@ export const tr: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Doubao Speech konsolunda klonladığınız veya tasarladığınız sesler',
   whereVolcengine: 'Volcengine Ark’a yüklediğiniz bir ses dosyası',
   whereQwen: 'Alibaba Cloud Model Studio’da klonladığınız veya tasarladığınız sesler',
+  whereMoss: 'MOSS ses kitaplığından bir ses veya MOSS’ta klonladığınız ya da tasarladığınız bir ses',
   whereCustom: 'Kendi sunucunuzun tanıdığı bir ses kimliği',
   whereOther: 'Bu sağlayıcıdaki hesabınızdan bir ses kimliği',
   savedNew: (name, label) => `“${name}” kaydedildi · ${label} ile üretirken seçebilirsiniz`,

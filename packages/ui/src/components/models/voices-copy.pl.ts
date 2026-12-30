@@ -23,7 +23,7 @@ export const pl: VoicesMessages = {
     imported: (name: string) => `Zaimportowano „${name}” · dostępne przy generowaniu mowy i dubbingu`,
     importFailed: (text: string) => `Nie udało się zaimportować: ${text}`,
     foot:
-      'Głos = nagranie wzorcowe + wypowiadany w nim tekst + oświadczenie o zgodzie. Nagranie wzorcowe zostaje na tym komputerze; wyeksportowany pakiet głosu (name.bcvoice) zawiera nagranie i inni mogą go zaimportować, ale klony nie są do niego dołączane. Głosy bez informacji, czy należą do mówiącego, nigdy nie są przesyłane osobom trzecim. Usunięcie wpisanego przez ciebie ID głosu kasuje je tylko na tym komputerze; twoje konto u dostawcy się nie zmienia. OpenAI, Alibaba Cloud Model Studio i Doubao Speech nie klonują tutaj; przyjmują tylko wpisane ID głosu.',
+      'Głos = nagranie wzorcowe + wypowiadany w nim tekst + oświadczenie o zgodzie. Nagranie wzorcowe zostaje na tym komputerze; wyeksportowany pakiet głosu (name.bcvoice) zawiera nagranie i inni mogą go zaimportować, ale klony nie są do niego dołączane. Głosy bez informacji, czy należą do mówiącego, nigdy nie są przesyłane osobom trzecim. Usunięcie wpisanego przez ciebie ID głosu kasuje je tylko na tym komputerze; twoje konto u dostawcy się nie zmienia. OpenAI, Alibaba Cloud Model Studio, Doubao Speech i MOSS nie klonują tutaj; przyjmują tylko wpisane ID głosu.',
 
     play: (name: string) => `Odsłuchaj ${name}`,
     stop: (name: string) => `Zatrzymaj odsłuch ${name}`,

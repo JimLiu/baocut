@@ -19,7 +19,7 @@ export const ptBR: VoicesMessages = {
     importFailed: (text: string) => `Não foi possível importar: ${text}`,
     foot:
       "Voz = referência + texto falado + consentimento. Referência fica local; pacote exportado (name.bcvoice) inclui gravação e pode ser importado por outros, mas não inclui clones. " +
-      "Vozes sem declaração de propriedade pelo falante nunca são enviadas a terceiros. Remover um ID de voz que você informou só o apaga deste computador; sua conta no provedor não muda. OpenAI, Alibaba Cloud Model Studio e Doubao Speech não podem clonar aqui; só aceitam um ID de voz que você informe.",
+      "Vozes sem declaração de propriedade pelo falante nunca são enviadas a terceiros. Remover um ID de voz que você informou só o apaga deste computador; sua conta no provedor não muda. OpenAI, Alibaba Cloud Model Studio, Doubao Speech e MOSS não podem clonar aqui; só aceitam um ID de voz que você informe.",
 
     play: (name: string) => `Ouvir ${name}`,
     stop: (name: string) => `Parar prévia de ${name}`,

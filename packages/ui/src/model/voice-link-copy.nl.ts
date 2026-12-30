@@ -33,6 +33,7 @@ export const nl: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Stemmen die je in de Doubao Speech-console hebt gekloond of ontworpen',
   whereVolcengine: 'Een stembestand dat je naar Volcengine Ark hebt geüpload',
   whereQwen: 'Stemmen die je in Alibaba Cloud Model Studio hebt gekloond of ontworpen',
+  whereMoss: 'Een stem uit de MOSS-stembibliotheek of een die je bij MOSS hebt gekloond of ontworpen',
   whereCustom: 'Een stem-ID die je eigen server herkent',
   whereOther: 'Een stem-ID uit je account bij deze aanbieder',
   savedNew: (name, label) => `‘${name}’ opgeslagen · te kiezen als je spraak maakt met ${label}`,

@@ -18,6 +18,7 @@
     'volcengine-speech': {where: '在豆包语音控制台复刻或设计的音色'},
     volcengine: {where: '传到方舟的音色文件', sample: 'file-v-…'},
     qwen: {where: '在阿里云百炼复刻或设计的音色'},
+    moss: {where: 'MOSS 音色库里的音色，或你在 MOSS 复刻、设计的音色'},
   };
   const CUSTOM = {where: '你自建的服务认得的音色 ID'};
   /** 有的家复刻时要选模型，换一只就认不出这个 ID——不替人猜，只在填的地方说一句 */

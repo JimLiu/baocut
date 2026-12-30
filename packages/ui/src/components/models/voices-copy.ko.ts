@@ -19,7 +19,7 @@ export const ko: VoicesMessages = {
     importFailed: (text: string) => `가져오지 못했습니다: ${text}`,
     foot:
       '목소리 = 참조 녹음 + 녹음 내용 + 동의 진술. 참조 녹음은 이 컴퓨터에 남습니다. 내보낸 목소리 팩(이름.bcvoice)에는 녹음이 들어 있어 다른 사람에게 보내 가져오게 할 수 있지만, 복제는 함께 옮겨지지 않습니다. ' +
-      '본인 목소리인지 밝히지 않은 목소리는 어떤 제3자에게도 업로드하지 않습니다. 직접 입력한 Voice ID를 제거하면 이 컴퓨터의 기록만 지워지고 공급자 계정은 바뀌지 않습니다. OpenAI, Alibaba Cloud Model Studio, Doubao Speech는 여기서 복제할 수 없으며 입력한 Voice ID만 사용할 수 있습니다.',
+      '본인 목소리인지 밝히지 않은 목소리는 어떤 제3자에게도 업로드하지 않습니다. 직접 입력한 Voice ID를 제거하면 이 컴퓨터의 기록만 지워지고 공급자 계정은 바뀌지 않습니다. OpenAI, Alibaba Cloud Model Studio, Doubao Speech, MOSS는 여기서 복제할 수 없으며 입력한 Voice ID만 사용할 수 있습니다.',
     // 一行
     play: (name: string) => `${name} 미리 듣기`,
     stop: (name: string) => `${name} 미리 듣기 중지`,

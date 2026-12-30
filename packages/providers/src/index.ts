@@ -75,6 +75,7 @@ export { GoogleVoiceCloneAdapter, GEMINI_CLONE_SOURCE_SECONDS } from './google/g
 export { classifyGoogleVoiceClone, type VoiceCloneRejectionReason } from './google/google-voice-clone-errors.ts';
 export { GoogleImageAdapter, parseImageInteraction } from './google/google-image.ts';
 export { GoogleSpeechAdapter, parseSpeechInteraction } from './google/google-speech.ts';
+export { MossSpeechAdapter, MOSS_DEFAULT_BASE_URL, MOSS_TTS_MODEL_ID, classifyMoss } from './moss/moss-speech.ts';
 export { QwenAudioSpeechAdapter, QWEN_AUDIO_TTS_MODEL_ID, classifyDashscope } from './qwen/qwen-audio-speech.ts';
 export {
   SeedAudioSpeechAdapter,

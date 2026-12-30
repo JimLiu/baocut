@@ -18,7 +18,7 @@ export const de: VoicesMessages = {
     imported: (name: string) => `Importiert: „${name}“ · bei Spracherzeugung und Vertonung verfügbar`,
     importFailed: (text: string) => `Importieren fehlgeschlagen: ${text}`,
     foot:
-      'Eine Stimme = eine Referenzaufnahme + der gesprochene Text + eine Einverständniserklärung. Die Referenzaufnahme bleibt auf diesem Computer; ein exportiertes Stimmpaket (name.bcvoice) enthält die Aufnahme und kann von anderen importiert werden, Klone sind aber nicht dabei. Stimmen ohne Angabe, ob es die eigene ist, werden nie an Dritte hochgeladen. Eine selbst eingetragene Stimmen-ID zu entfernen löscht sie nur auf diesem Computer; dein Konto beim Anbieter bleibt unverändert. OpenAI, Alibaba Cloud Model Studio und Doubao Speech können hier nicht klonen; sie nehmen nur eine eingetragene Stimmen-ID an.',
+      'Eine Stimme = eine Referenzaufnahme + der gesprochene Text + eine Einverständniserklärung. Die Referenzaufnahme bleibt auf diesem Computer; ein exportiertes Stimmpaket (name.bcvoice) enthält die Aufnahme und kann von anderen importiert werden, Klone sind aber nicht dabei. Stimmen ohne Angabe, ob es die eigene ist, werden nie an Dritte hochgeladen. Eine selbst eingetragene Stimmen-ID zu entfernen löscht sie nur auf diesem Computer; dein Konto beim Anbieter bleibt unverändert. OpenAI, Alibaba Cloud Model Studio, Doubao Speech und MOSS können hier nicht klonen; sie nehmen nur eine eingetragene Stimmen-ID an.',
 
     play: (name: string) => `Vorschau: ${name}`,
     stop: (name: string) => `Vorschau stoppen: ${name}`,

@@ -29,6 +29,7 @@ export const zhHans: VoiceLinkMessages = {
   whereVolcengineSpeech: '在豆包语音控制台复刻或设计的音色',
   whereVolcengine: '传到方舟的音色文件',
   whereQwen: '在阿里云百炼复刻或设计的音色',
+  whereMoss: 'MOSS 音色库里的音色，或你在 MOSS 复刻、设计的音色',
   whereCustom: '你自建的服务认得的音色 ID',
   whereOther: '你在这家账户里的音色 ID',
   savedNew: (name, label) => `已存「${name}」 · 用 ${label} 合成时能选它`,

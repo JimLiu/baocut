@@ -29,6 +29,7 @@ export const zhHant: VoiceLinkMessages = {
   whereVolcengineSpeech: '在豆包語音主控台克隆或設計的音色',
   whereVolcengine: '上傳到火山方舟的音色檔案',
   whereQwen: '在阿里雲百煉克隆或設計的音色',
+  whereMoss: 'MOSS 音色庫裡的音色，或你在 MOSS 克隆、設計的音色',
   whereCustom: '你自架的服務能識別的音色 ID',
   whereOther: '你在這家供應商帳號中的音色 ID',
   savedNew: (name, label) => `已儲存「${name}」 · 用 ${label} 合成時可以選它`,

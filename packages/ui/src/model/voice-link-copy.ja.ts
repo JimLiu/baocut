@@ -29,6 +29,7 @@ export const ja: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Doubao Speech コンソールでクローンまたはデザインした声',
   whereVolcengine: 'Volcengine Ark にアップロードした声のファイル',
   whereQwen: 'Alibaba Cloud Model Studio でクローンまたはデザインした声',
+  whereMoss: 'MOSS の音声ライブラリの声、または MOSS でクローンまたはデザインした声',
   whereCustom: '自分のサーバーが認識する声の ID',
   whereOther: 'このプロバイダのアカウントにある声の ID',
   savedNew: (name, label) => `「${name}」を保存しました · ${label} で合成するときに選べます`,

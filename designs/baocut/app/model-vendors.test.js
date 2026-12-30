@@ -15,13 +15,16 @@ test('文本目录使用 DeepSeek、豆包与 GLM 的官方 API 名称', () => {
   assert.deepEqual(V.modelsOf('zhipu', 'text').map((m) => m.id), ['glm-5.4', 'glm-5.3', 'glm-5.3-flash']);
 });
 
-test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + Cohere + Codex，没有 Replicate', () => {
+test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + MOSS + Cohere + Codex，没有 Replicate', () => {
   const ids = V.VENDORS.map((v) => v.id);
   assert.deepEqual(ids, ['openai', 'anthropic', 'google', 'elevenlabs', 'deepseek', 'moonshot', 'qwen', 'zhipu', 'minimax',
-    'volcengine', 'volcengine-speech', 'cohere', 'xai', 'mistral', 'groq', 'openrouter', 'siliconflow', 'agent:codex']);
+    'volcengine', 'volcengine-speech', 'moss', 'cohere', 'xai', 'mistral', 'groq', 'openrouter', 'siliconflow', 'agent:codex']);
   // 豆包语音与方舟的密钥不通用（architecture §6.4）：两家，各自的能力
   assert.deepEqual(V.byId('volcengine-speech').caps, ['tts']);
   assert.deepEqual(V.modelsOf('volcengine-speech', 'tts').map((m) => m.id), ['seed-tts-2.0', 'doubao-seed-tts-3.0']);
+  // MOSS 只有语音合成
+  assert.deepEqual(V.byId('moss').caps, ['tts']);
+  assert.deepEqual(V.modelsOf('moss', 'tts').map((m) => m.id), ['moss-tts-2.0-pro-preview']);
   // 方舟的密钥另有一只语音合成模型 Seed Audio 1.5
   assert.ok(V.byId('volcengine').caps.indexOf('tts') >= 0 && V.byId('volcengine').p1.indexOf('tts') < 0);
   assert.deepEqual(V.modelsOf('volcengine', 'tts').map((m) => m.id), ['doubao-seed-audio-1-5-261128']);
@@ -142,7 +145,7 @@ test('列表：已连接排前；副行是 host · N 个模型 · 能力词；�
 test('添加 API 提供方：搜索与分组；已添加的标出来', () => {
   const {settings} = V.seed(NOW);
   const all = V.catalog('', settings);
-  assert.equal(all.vendors.length, 15);
+  assert.equal(all.vendors.length, 16);
   assert.deepEqual(all.relays.map((r) => r.vendor.id), ['openrouter', 'siliconflow']);
   assert.ok(all.vendors.find((r) => r.vendor.id === 'openai').added);
   assert.deepEqual(V.catalog('kimi', settings).vendors.map((r) => r.vendor.id), ['moonshot']);

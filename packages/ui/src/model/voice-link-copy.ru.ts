@@ -33,6 +33,7 @@ export const ru: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Голоса, клонированные или созданные в консоли Doubao Speech',
   whereVolcengine: 'Файл голоса, загруженный в Volcengine Ark',
   whereQwen: 'Голоса, клонированные или созданные в Alibaba Cloud Model Studio',
+  whereMoss: 'Голос из библиотеки MOSS либо клонированный или созданный в MOSS',
   whereCustom: 'ID голоса, который знает ваш собственный сервер',
   whereOther: 'ID голоса из вашего аккаунта у этого поставщика',
   savedNew: (name, label) => `Голос «${name}» сохранён · его можно выбрать при синтезе через ${label}`,

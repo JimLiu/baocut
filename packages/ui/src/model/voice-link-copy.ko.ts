@@ -29,6 +29,7 @@ export const ko: VoiceLinkMessages = {
   whereVolcengineSpeech: 'Doubao Speech 콘솔에서 복제하거나 디자인한 목소리',
   whereVolcengine: 'Volcengine Ark에 업로드한 목소리 파일',
   whereQwen: 'Alibaba Cloud Model Studio에서 복제하거나 디자인한 목소리',
+  whereMoss: 'MOSS 목소리 라이브러리의 목소리 또는 MOSS에서 복제하거나 디자인한 목소리',
   whereCustom: '직접 운영하는 서버가 인식하는 목소리 ID',
   whereOther: '이 공급자 계정에 있는 목소리 ID',
   savedNew: (name, label) => `“${name}” 저장됨 · ${label}에서 합성할 때 선택할 수 있습니다`,

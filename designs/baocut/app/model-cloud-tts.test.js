@@ -35,6 +35,17 @@ test('百炼的 Qwen-Audio 3.1 TTS Plus：四只系统音色、收语气指令�
   assert.ok(tags.includes('风格指令') && tags.includes('16 种语言') && !tags.some((t) => /克隆/.test(t)));
 });
 
+test('MOSS-TTS 2.0 Pro 预览版：音色来自音色库；没有语气指令、语速与克隆，一次 3000 字', () => {
+  const c = C.capabilities('moss', 'moss-tts-2.0-pro-preview');
+  assert.deepEqual([c.instruct, c.clone, c.link, c.maxChars, c.langs.length], [false, false, true, 3000, 43]);
+  assert.equal(c.speed, null);
+  assert.equal(C.defaultVoice('moss', 'zh').name, '暖暖');
+  assert.equal(C.defaultVoice('moss', 'en').lang, 'en');
+  assert.equal(C.defaultVoice('moss', 'ja').lang, 'ja');
+  const tags = C.card('moss').tags.map((t) => t.label);
+  assert.ok(tags.includes('43 种语言') && !tags.some((t) => /克隆|语速|风格指令/.test(t)));
+});
+
 test('豆包语音 3.0：2.0 仍是缺省；3.0 的音色挂在模型上，与 2.0 不通用；换模型时不在新表里的预置音色退回默认', () => {
   require('./model-tools.js');
   const T = global.window.BC_TOOLS;

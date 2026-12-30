@@ -49,6 +49,8 @@ function whereOf(providerId: string): string {
       return M.whereVolcengine;
     case 'qwen':
       return M.whereQwen;
+    case 'moss':
+      return M.whereMoss;
     default:
       return M.whereOther;
   }

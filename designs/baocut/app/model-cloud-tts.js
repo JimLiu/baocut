@@ -222,6 +222,26 @@
        {id: 'longanfengyue_v3.1', name: '龙安风悦', sub: '女声 · 中文 · 跨语种', lang: 'zh'},
      ],
      defaultVoice: {'*': 'longanlingxin_v3.1'}},
+    /* MOSS-TTS-2.0-Pro-Preview：没有语气指令与语速（停顿、读音写在文本里）。音色都从接口问回来，这里是公开音色库里的几只；
+       克隆没有接（MOSS 没有删除音色的接口），在 MOSS 建好的音色填 Voice ID。 */
+    {id: 'moss', name: 'MOSS', api: 'moss', rate: 48000, region: false,
+     desc: 'MOSS-TTS 2.0 Pro 预览版；从 MOSS 音色库里挑音色',
+     docs: 'platform.moss.cn/en/docs/models/moss-tts-2.0-pro-preview',
+     price: '按输入字符计费 · 价目以官网为准', ownVoices: '它的音色库（含你在 MOSS 建的）',
+     models: [
+       {id: 'moss-tts-2.0-pro-preview', desc: '预览版 · 43 种语言 · 一次 3 000 字', maxChars: 3000,
+        langs: ['zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'it', 'ar', 'be', 'bg', 'bs', 'ca', 'cs', 'da', 'el', 'fa', 'fi', 'fil', 'hi',
+          'hr', 'hu', 'id', 'is', 'ka', 'lt', 'lv', 'mk', 'ms', 'nl', 'no', 'pl', 'ro', 'sk', 'sl', 'sv', 'sw', 'th', 'tr', 'uk', 'vi']},
+     ],
+     clone: null, speed: null, sliders: [], emotions: null,
+     voices: [
+       {id: '6c3152b1-1d4f-4e49-ade3-09f447712fec', name: '暖暖', sub: '女声 · 中文 · 温柔', lang: 'zh'},
+       {id: '6cc93520-3207-4f7a-bca9-2d560b9c306b', name: '沐沐', sub: '男声 · 中文 · 沉稳', lang: 'zh'},
+       {id: '8145ed9d-8938-4eaf-9a33-8a0973585334', name: 'Osric', sub: '男声 · 美式英语', lang: 'en'},
+       {id: '8d5a6bfc-f763-4414-9582-d61c0967cf44', name: 'Celestine', sub: '女声 · 英式英语', lang: 'en'},
+       {id: '2d89f1c7-2570-4a03-84c0-514693690742', name: '明るくさわやかな声', sub: '女声 · 日语', lang: 'ja'},
+     ],
+     defaultVoice: {zh: '6c3152b1-1d4f-4e49-ade3-09f447712fec', en: '8145ed9d-8938-4eaf-9a33-8a0973585334'}},
   ];
   /** 演示里已连上账号的 API 提供方（product-design §7.6）；真正的种子是 model-vendors.js 的 SEED_ACCOUNTS，store 从账号推出已连接集合 */
   const SEED_SAVED = ['openai', 'deepseek', 'elevenlabs', 'minimax'];

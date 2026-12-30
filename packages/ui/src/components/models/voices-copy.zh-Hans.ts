@@ -19,7 +19,7 @@ export const zhHans: VoicesMessages = {
     importFailed: (text: string) => `没能导入：${text}`,
     foot:
       '一只音色 = 一段参考录音 + 这段说的话 + 本人声明。参考录音留在这台电脑上；导出的音色包（名字.bcvoice）带着录音，可以发给别人导入，克隆不随包走。' +
-      '「未说明是否本人」的音色不会上传到任何第三方。你自己填的 Voice ID 只清本机的记录，不动对方账户。OpenAI、阿里云百炼和豆包语音不能在这里克隆，只收你填的 Voice ID。',
+      '「未说明是否本人」的音色不会上传到任何第三方。你自己填的 Voice ID 只清本机的记录，不动对方账户。OpenAI、阿里云百炼、豆包语音和 MOSS 不能在这里克隆，只收你填的 Voice ID。',
     // 一行
     play: (name: string) => `试听 ${name}`,
     stop: (name: string) => `停止试听 ${name}`,

@@ -544,7 +544,7 @@
           本地引擎靠同一段参考 + 那只引擎的种子认人，云端靠对方给的 voice id（一家一只，记在这只音色上，删音色时一并删；你自己填的 Voice ID 只清本机的记录，不动对方账户）。
           导出的音色包（<span className="t-mono">名字.bcvoice</span>）带着录音、授权声明、种子与 <span className="t-mono">voice.json</span>，可以直接发给别人导入，voice id 不随包走；
           CLI 用 <span className="t-mono">--voice my:名字</span> 选它。
-          Qwen3-TTS CustomVoice 接不了参考音频，OpenAI、阿里云百炼和豆包语音不能在这里克隆、只收你填的 Voice ID，选了会明说，不会偷偷换成别的声音。
+          Qwen3-TTS CustomVoice 接不了参考音频，OpenAI、阿里云百炼、豆包语音和 MOSS 不能在这里克隆、只收你填的 Voice ID，选了会明说，不会偷偷换成别的声音。
           「未说明是否本人」的音色不会上传到任何第三方。
         </div>
         <window.CloneDemo />

@@ -10,9 +10,9 @@ const recorded = (o) => V.makeVoice(Object.assign({id: 'r1', name: '我自己', 
 const linked = (o) => V.makeVoice(Object.assign({id: 'l1', name: '播客旁白', source: {kind: 'linked'}, consent: 'self',
   links: {qwen: {voiceId: 'demo-voice-1', at: '昨天'}}}, o));
 
-test('收 Voice ID 的服务商：内置七家与自建都收，OpenAI 只有 gpt-4o-mini-tts', () => {
+test('收 Voice ID 的服务商：内置八家与自建都收，OpenAI 只有 gpt-4o-mini-tts', () => {
   assert.deepEqual(C.PROVIDERS.filter((p) => L.canLink(p)).map((p) => p.id),
-    ['openai', 'elevenlabs', 'minimax', 'google', 'volcengine-speech', 'volcengine', 'qwen']);
+    ['openai', 'elevenlabs', 'minimax', 'google', 'volcengine-speech', 'volcengine', 'qwen', 'moss']);
   const openai = C.providerById('openai');
   assert.deepEqual(openai.models.filter((m) => L.canLink(openai, m.id)).map((m) => m.id), ['gpt-4o-mini-tts']);
   assert.equal(L.canLink(C.customProvider({id: 'my-tts-link', name: '我的服务', url: 'http://localhost:9', models: ['m1']}), 'm1'), true);
@@ -24,7 +24,7 @@ test('收 Voice ID 的服务商：内置七家与自建都收，OpenAI 只有 gp
 test('添加页的服务商列表：已连接的在前，没连的也能先选；建过克隆或填过的那家置灰并写原因', () => {
   const list = L.linkTargets(C.PROVIDERS, ['qwen', 'elevenlabs']);
   assert.deepEqual(list.slice(0, 2).map((t) => [t.id, t.connected, t.disabled]), [['elevenlabs', true, false], ['qwen', true, false]]);
-  assert.equal(list.length, 7);
+  assert.equal(list.length, 8);
   assert.equal(L.initialTarget(list, 'qwen'), 'qwen');
   assert.equal(L.initialTarget(list, null), null, '不知道是哪家就让人选');
   const v = recorded({cloud: {elevenlabs: {voiceId: 'bc_1'}}, links: {qwen: {voiceId: 'x'}}});
