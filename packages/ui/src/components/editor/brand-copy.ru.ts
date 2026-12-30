@@ -26,7 +26,7 @@ export const ru: BrandMessages = {
   addedColor: (name: string) => `Добавлено в цвета бренда: ${name}`,
   actionAddColor: "добавить цвет бренда",
   actionRename: "переименовать",
-  removed: (name: string) => `Удалён шрифт «${name}» из бренд-кита`,
+  removed: (name: string) => `«${name}»: удалено из бренд-кита`,
   actionDelete: "удалить",
   copied: (value: string) => `Скопировано: ${value}`,
   copyFailed: (message: string) => `Не удалось скопировать: ${message}`,

@@ -82,7 +82,7 @@ export const pl: VoicesMessages = {
 
     deleteTitle: (name: string) => `Usuń „${name}”?`,
     deleteConfirm: "Usuń",
-    deleted: (name: string) => `Usunięto czcionkę „${name}”`,
+    deleted: (name: string) => `Usunięto głos „${name}”`,
     deleteFailed: (text: string) => `Nie udało się usunąć: ${text}`,
     localOnlyTitle: (label: string) => `Klon u dostawcy ${label} nie został usunięty`,
     localOnlyBody: (label: string, text: string) => `${text}

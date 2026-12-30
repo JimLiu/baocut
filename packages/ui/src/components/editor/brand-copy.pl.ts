@@ -26,7 +26,7 @@ export const pl: BrandMessages = {
   addedColor: (name: string) => `Dodano do kolorów marki: ${name}`,
   actionAddColor: "dodać kolor marki",
   actionRename: "zmienić nazwę",
-  removed: (name: string) => `Usunięto czcionkę „${name}” z zestawu marki`,
+  removed: (name: string) => `Usunięto „${name}” z zestawu marki`,
   actionDelete: "usunąć",
   copied: (value: string) => `Skopiowano: ${value}`,
   copyFailed: (message: string) => `Nie udało się skopiować: ${message}`,
