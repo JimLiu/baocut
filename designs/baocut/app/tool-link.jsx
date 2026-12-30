@@ -42,7 +42,7 @@
     const set = (patch) => setSt((x) => Object.assign({}, x, patch));
     useEffect(() => { drafts.st = st; }, [st]);
     const toolReady = !app.downloader || app.downloader.state === 'ready';
-    /* 这里不选语言：默认语音模型不会自己认语言时转录不了，写明原因（去模型页换一只默认模型） */
+    /* 这里不选语言：默认语音模型不会自己认语言时转录不了，按钮旁写明原因（去模型页换一只默认模型） */
     const asr = window.BC_DATA.setModels.find((m) => m.id === (app.prefs.localModelDefaults || {}).asr);
     const langWhy = st.transcribe && asr && window.BC_ASR_LANG.required(asr.id) ? `默认语音模型 ${asr.name} 不会自动检测语言，先到模型页换一只默认模型` : null;
     const ready = !langWhy && urlOk(st.url) && toolReady && /^(~\/|\/|[a-zA-Z]:[\\/])/.test(st.saveDir);
@@ -64,7 +64,7 @@
       if (open) window.BC_DOWNLOADER.openFullDisk(app);
       else begin(window.BC_TOOL_COOKIES.withoutFullDisk(a.list, a.needs));
     };
-    return <window.ToolFrame tool="link" title="下载视频" bar={<Btn variant="accent" disabled={!ready} onClick={go}>{st.transcribe ? '下载并转录' : '开始下载'}</Btn>}>
+    return <window.ToolFrame tool="link" title="下载视频" bar={<window.ToolStartBar reason={langWhy}><Btn variant="accent" disabled={!ready} onClick={go}>{st.transcribe ? '下载并转录' : '开始下载'}</Btn></window.ToolStartBar>}>
       <p className="t-detail">粘贴视频链接，下载到本机。需要文稿时，可以在下载完成后自动转录。</p>
       <LinkField value={st.url} onChange={(url) => set({url})} />
       <div className="ttsw__sec"><div className="row gap8"><R.Icons.Folder /><span className="grow t-detail">下载到 {st.saveDir}</span><Btn size="s" variant="quiet" onClick={() => setChangeDir(!changeDir)}>更改目录</Btn></div>
@@ -75,7 +75,6 @@
         <R.Switch isSelected={st.transcribe} onChange={(transcribe) => set({transcribe})}>下载后转录</R.Switch>
         {st.transcribe && <>
           <span className="t-detail-xs">使用默认语音识别模型，自动检测语言，保存 TXT 文稿和 SRT 字幕。转录失败时已下载的视频仍保留。</span>
-          {langWhy && <span className="t-detail-xs tframe__warn">{langWhy}</span>}
           <R.Picker label="转录结果放到项目（可选）" selectedKey={st.dir || 'none'} onSelectionChange={(dir) => set({dir: dir === 'none' ? null : dir})}
             disabledKeys={app.dirs.filter((d) => d.missing).map((d) => d.id)} UNSAFE_className="tool-llm__field">
             <R.PickerItem id="none">不放到项目</R.PickerItem>
