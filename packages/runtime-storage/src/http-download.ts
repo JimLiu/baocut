@@ -3,7 +3,8 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 
 /**
- * 把 HTTP 上的文件下载到磁盘：模型（架构设计 §6.3）、受管工具与在线素材（§12.9）、字体（§9.1）共用的一份。
+ * 把 HTTP 上的文件下载到磁盘：模型（架构设计 §6.3）、受管工具与在线素材（§12.9）、字体（§9.1）、桌面应用的更新（§2.6）
+ * 共用的一份。
  *
  * 这里管的是各处相同的部分：
  * - 一次请求（`DownloadAttempts`）：停滞计时、外部取消、连不上与读到一半断开的归类，以及有界的退避重试；
@@ -23,13 +24,16 @@ export interface DownloadPolicy {
   stallMs?: number;
 }
 
-/** 可以再试一次的失败。`reason` 是写进错误信息的短语（`connect`、`stalled`、`HTTP 503`…）。 */
+/**
+ * 可以再试一次的失败。`reason` 是写进错误信息的短语（`connect`、`stalled`、`HTTP 503`…）；连不上与断流时 `cause` 是原来的
+ * 错误，可能带地址，只用来写诊断日志。
+ */
 export class RetryableDownload extends Error {
   readonly reason: string;
   readonly status: number | null;
 
-  constructor(reason: string, status: number | null = null) {
-    super(reason);
+  constructor(reason: string, status: number | null = null, options?: ErrorOptions) {
+    super(reason, options);
     this.reason = reason;
     this.status = status;
   }
@@ -109,9 +113,9 @@ export class DownloadAttempts {
         request: async (url, init = {}) => {
           try {
             return await this.#fetch(url, { headers: init.headers ?? {}, signal: controller.signal, redirect: init.redirect ?? 'follow' });
-          } catch {
+          } catch (error) {
             if (signal.aborted) throw signal.reason;
-            throw new RetryableDownload(stalled ? 'stalled' : 'connect');
+            throw stalled ? new RetryableDownload('stalled') : new RetryableDownload('connect', null, { cause: error });
           }
         },
         read: async (response, sink) => {
@@ -124,7 +128,7 @@ export class DownloadAttempts {
           } catch (error) {
             if (error instanceof FatalDownload) throw error;
             if (signal.aborted) throw signal.reason;
-            throw new RetryableDownload(stalled ? 'stalled' : 'stream-broken', response.status);
+            throw stalled ? new RetryableDownload('stalled', response.status) : new RetryableDownload('stream-broken', response.status, { cause: error });
           }
         },
       });
@@ -156,8 +160,8 @@ export interface DownloadFailures {
   /** 来源没有这个文件或拒绝访问（不值得重试的状态码）。 */
   source: (status: number) => Error;
   noSpace: () => Error;
-  /** 大小或 sha256 不符。 */
-  integrity: () => Error;
+  /** 大小或 sha256 不符；`detail` 是哪一项、各是多少，写诊断日志用。 */
+  integrity: (detail: string) => Error;
   /** 内容比声明的大时立刻报的错；不给时按不符处理（续传出来的再从头下一次）。 */
   oversize?: () => Error;
 }
@@ -179,6 +183,8 @@ export interface VerifiedDownload {
    * `bytes=n-` 回 200 却只发一截，或回 502）。不给时把 200 当作完整的内容从头写，5xx 照常重试。
    */
   restartBelow?: number;
+  /** 续传出来的文件不符时要不要从头再下一次，默认要。为 false 时直接报校验失败（几百 MB 的文件不替用户重下）。 */
+  redownload?: boolean;
 }
 
 /**
@@ -206,30 +212,38 @@ export async function downloadVerified(file: VerifiedDownload, policy: DownloadP
       offset = 0;
     }
     if (offset > 0) resumed = true;
-    let bad = false;
+    let bad: string | null = null;
     if (size === null || offset < size) {
       try {
         await attempts.run((attempt) => fetchInto(file, offset, attempt, discard));
       } catch (error) {
-        if (error instanceof Oversize) bad = true;
+        if (error instanceof Oversize) bad = `larger than ${size} bytes`;
         else {
           await attempts.failed(error, (await sizeOf(part)) > offset);
           continue;
         }
       }
     }
-    if (bad && failures.oversize) {
+    if (bad !== null && failures.oversize) {
       await discard();
       throw failures.oversize();
     }
-    bad ||= (size !== null && (await sizeOf(part)) !== size) || (await sha256File(part)) !== file.sha256;
-    if (!bad) return;
+    bad ??= await mismatch(file);
+    if (bad === null) return;
     await discard();
     // 续传出来的文件不符：可能是旧的 `part` 不对，从头再下一次。
-    if (!resumed || cleanRetried) throw failures.integrity();
+    if (!resumed || cleanRetried || file.redownload === false) throw failures.integrity(bad);
     cleanRetried = true;
     resumed = false;
   }
+}
+
+/** `part` 与声明的哪里不符；相符时为 null。 */
+async function mismatch({ part, size, sha256 }: VerifiedDownload): Promise<string | null> {
+  const written = await sizeOf(part);
+  if (size !== null && written !== size) return `size ${written} != ${size}`;
+  const actual = await sha256File(part);
+  return actual === sha256 ? null : `sha256 ${actual} != ${sha256}`;
 }
 
 /** 内容比声明的大。 */
@@ -267,8 +281,8 @@ async function fetchInto(file: VerifiedDownload, from: number, attempt: Download
     throw failures.source(status);
   }
   let written = status === 206 ? offset : 0;
-  const length = Number(response.headers.get('content-length') ?? NaN);
-  const declared = Number.isFinite(length) ? written + length : null;
+  const length = bodyLength(response);
+  const declared = length !== null ? written + length : null;
   if (size !== null && declared !== null && declared > size) {
     await drop(response);
     throw new Oversize();
@@ -285,6 +299,13 @@ async function fetchInto(file: VerifiedDownload, from: number, attempt: Download
     await handle.close();
   }
   if (declared !== null && written < declared) throw new RetryableDownload('truncated', status);
+}
+
+/** 正文有多少字节；没写或压缩过时为 null（`Content-Length` 是压缩后的长度，读到的是解开的）。 */
+export function bodyLength(response: Response): number | null {
+  const length = response.headers.get('content-length')?.trim() ?? '';
+  const encoding = (response.headers.get('content-encoding') ?? 'identity').trim().toLowerCase();
+  return encoding === 'identity' && /^\d+$/.test(length) ? Number(length) : null;
 }
 
 /** 不要这个回复了：关掉连接。 */

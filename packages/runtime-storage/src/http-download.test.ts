@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FatalDownload, downloadVerified, writeChunk, type DownloadPolicy, type VerifiedDownload } from './http-download.ts';
+import { FatalDownload, downloadVerified, writeChunk, type DownloadPolicy, type RetryableDownload, type VerifiedDownload } from './http-download.ts';
 
 const CONTENT = Buffer.from(Array.from({ length: 5_000 }, (_, i) => (i * 31) % 251));
 const SHA = createHash('sha256').update(CONTENT).digest('hex');
@@ -12,7 +12,7 @@ const FAILURES: VerifiedDownload['failures'] = {
   network: ({ reason }, attempts) => new Error(`network ${reason} x${attempts}`),
   source: (code) => new Error(`source ${code}`),
   noSpace: () => new Error('no space'),
-  integrity: () => new Error('integrity'),
+  integrity: (detail) => new Error(`integrity: ${detail}`),
 };
 
 type Reply = (from: number, signal: AbortSignal) => Response;
@@ -130,9 +130,33 @@ describe('downloadVerified', () => {
     expect(ranges).toEqual(['bytes=1000-', null]);
 
     await fs.rm(part);
-    await expect(run([], { sha256: '0'.repeat(64) })).rejects.toThrow('integrity');
+    await expect(run([], { sha256: '0'.repeat(64) })).rejects.toThrow(`integrity: sha256 ${SHA} != ${'0'.repeat(64)}`);
     expect(await written()).toBeNull();
     expect(seen.at(-1)).toBe(0);
+  });
+
+  it('redownload 为 false 时续传出来的不符直接报校验失败', async () => {
+    await fs.writeFile(part, Buffer.alloc(1_000, 1));
+    await expect(run([], { redownload: false })).rejects.toThrow('integrity: sha256');
+    expect(ranges).toEqual(['bytes=1000-']);
+    expect(await written()).toBeNull();
+  });
+
+  it('连不上与断流时带着原来的错误', async () => {
+    const causes: unknown[] = [];
+    const failures = { ...FAILURES, network: (failure: RetryableDownload) => (causes.push(failure.cause), new Error('network')) };
+    const refused: Reply = () => {
+      throw new Error('ECONNREFUSED');
+    };
+    await expect(run([refused], { failures }, { retries: 0 })).rejects.toThrow('network');
+    await expect(run([partial(10)], { failures }, { retries: 0 })).rejects.toThrow('network');
+    expect(causes).toEqual([new Error('ECONNREFUSED'), new Error('reset')]);
+  });
+
+  it('压缩过的回复不拿 Content-Length 当正文长度', async () => {
+    await run([() => new Response(CONTENT, { headers: { 'content-length': String(CONTENT.length + 1), 'content-encoding': 'gzip' } })]);
+    expect(await written()).toEqual(CONTENT);
+    expect(ranges).toHaveLength(1);
   });
 
   it('比声明的大时不写下去，报 oversize（没给时按不符处理）', async () => {

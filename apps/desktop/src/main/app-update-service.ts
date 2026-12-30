@@ -1,7 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import fs, { type FileHandle } from 'node:fs/promises';
+import fs from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { bodyLength, downloadVerified, sha256File } from '@baocut/runtime-storage';
 import type { AppUpdateFailure, AppUpdateInfo, AppUpdateNotice, AppUpdatePrefs, AppUpdateSnapshot, AppUpdateState } from '@baocut/ui';
 import {
   DOWNLOAD_RETRY_DELAYS_MS,
@@ -18,6 +20,7 @@ import {
   isInstallationId,
   isNewer,
   mayAutoCheck,
+  parseContentRange,
   parseManifest,
   percent,
   progressDue,
@@ -36,8 +39,8 @@ import {
 import { removeTree } from './remove-tree.ts';
 
 /*
- * 应用自动更新的主进程服务（架构设计 §2.6）：拉清单、流式下载并边收边算 SHA-256、校验、缓存与清理、
- * 节拍器、安装的分派。判据在 app-update-rules.ts；平台的换包在 app-update-install.ts；Electron 的接线在
+ * 应用自动更新的主进程服务（架构设计 §2.6）：拉清单、下载并核对（续传与停滞计时用 `runtime-storage` 共用的下载内核）、
+ * 缓存与清理、节拍器、安装的分派。判据在 app-update-rules.ts；平台的换包在 app-update-install.ts；Electron 的接线在
  * app-update-ipc.ts。这里不引 Electron：外部世界（网络、时钟、定时器、访达、退出）都经依赖注入，单测用临时目录、
  * file:// 清单与假的网络。
  *
@@ -47,20 +50,8 @@ import { removeTree } from './remove-tree.ts';
  * `installOnQuit` 把就位的新包交给换包程序，换完不重新打开。
  */
 
-/** 一段字节流（本地文件的读流，或网络响应体）。 */
-export type ByteSource = AsyncIterable<Uint8Array>;
-
-/** 打开的远端：字节流，与它从文件的第几个字节开始（要求续传而服务端给了整个文件时是 0）。 */
-export interface RemoteBytes {
-  source: ByteSource;
-  offset: number;
-}
-
-/**
- * 打开 https 安装包：`offset` 大于 0 时请服务端从那个字节接着给（断点续传）。`size` 是清单里的大小：服务端报的
- * 文件总长对不上（不是同一个文件）就抛错，不给字节。
- */
-export type OpenRemote = (url: string, signal: AbortSignal, offset: number, size: number) => Promise<RemoteBytes>;
+/** 发安装包的请求（Electron 的 `net.fetch`，带 User-Agent、不走 HTTP 缓存）。 */
+export type FetchPackage = (url: string, init: RequestInit) => Promise<Response>;
 
 export type DownloadResult =
   | { ok: true; path: string }
@@ -75,8 +66,10 @@ export interface DownloadOptions {
   signal: AbortSignal;
   /** 0–100，调用方自己节流。 */
   onProgress(pct: number): void;
-  /** 打开 https 安装包的字节流（本地文件不经它）。 */
-  openRemote: OpenRemote;
+  /** 发 https 安装包的请求（本地文件不经它）。 */
+  fetchPackage: FetchPackage;
+  /** 多久没有收到字节算断了（毫秒），默认 60 秒；不设总时长：安装包上百 MB，慢网也该下完。 */
+  stallMs?: number;
   /** 网络断了自动重试前各等多久（毫秒）；默认 `DOWNLOAD_RETRY_DELAYS_MS`，给空数组就不重试。 */
   retryDelaysMs?: readonly number[];
   /** 等 `ms` 毫秒，`signal` 停了提前返回；默认用 `setTimeout`。 */
@@ -98,24 +91,35 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** 依次打开候选地址（GitHub 打不开时再试镜像），返回第一个打开的；都打不开时抛最后一个错误。 */
-async function openFirst(urls: string[], open: (url: string) => Promise<RemoteBytes>, signal: AbortSignal): Promise<RemoteBytes> {
-  let last: unknown = new Error('no download address');
-  for (const url of urls) {
-    if (signal.aborted) break;
-    try {
-      return await open(url);
-    } catch (error) {
-      last = error;
-    }
-  }
-  throw last;
-}
+/** 大小或摘要与清单不符。 */
+class PackageMismatch extends Error {}
 
-/** 已经下了一部分的 `.part` 有多少字节可以接着用：比清单小、大于 0 才算，否则从头下。 */
-async function resumableBytes(part: string, size: number): Promise<number> {
-  const stat = await fs.stat(part).catch(() => null);
-  return stat?.isFile() && stat.size > 0 && stat.size < size ? stat.size : 0;
+/**
+ * 打开安装包，只放行能接着用的回复：206 必须正好从请求的字节起；服务端报的文件总长（206 的 `Content-Range`、未压缩的
+ * `Content-Length`）与清单的 `size` 不同就不是同一个文件。别的一律抛错，让调用方换地址或稍后重来。416（本地的半截比
+ * 服务端的文件还长）不带 Range 重来一次。
+ */
+async function openPackage(fetchPackage: FetchPackage, url: string, init: RequestInit, size: number): Promise<Response> {
+  const response = await fetchPackage(url, init);
+  const { status, headers } = response;
+  const offset = Number(/^bytes=(\d+)-$/.exec(new Headers(init.headers).get('Range') ?? '')?.[1] ?? 0);
+  const refuse = async (message: string): Promise<never> => {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error(message);
+  };
+  if (status === 416 && offset > 0) {
+    await response.body?.cancel().catch(() => undefined);
+    return openPackage(fetchPackage, url, { ...init, headers: {} }, size);
+  }
+  if ((status !== 200 && status !== 206) || !response.body) return refuse(`HTTP ${status}`);
+  let total = bodyLength(response);
+  if (status === 206) {
+    const range = parseContentRange(headers.get('Content-Range'));
+    if (range?.start !== offset) return refuse(`unexpected Content-Range ${headers.get('Content-Range')} for byte ${offset}`);
+    total = range.total;
+  }
+  if (total !== null && total !== size) return refuse(`server file is ${total} bytes, the manifest says ${size}`);
+  return response;
 }
 
 /**
@@ -136,91 +140,85 @@ export async function downloadTo(info: AppUpdateInfo, dir: string, options: Down
 }
 
 /**
- * 下一次：流式下载到 `dir/<文件名>.part`，边写边算 SHA-256；大小、摘要都对才改名成正式文件名。超出清单大小立即中止，
- * `signal` 一停即中止。成功后清掉缓存目录里别的安装包。
+ * 下一次：流式下载到 `dir/<文件名>.part`，大小、摘要都对才改名成正式文件名。成功后清掉缓存目录里别的安装包。
  *
- * 断点续传：网络断了（打不开、读到一半出错）时留着 `.part`，下次下载同一个文件（文件名带版本与构建号）时先把它算进摘要，
- * 再请服务端从它的末尾接着给；服务端给了整个文件就从头写。取消与校验失败照旧删掉 `.part`；接上的内容不对，
- * 最后的大小或摘要对不上，删掉后下次从头下。GitHub Releases 的文件先试 GitHub，打不开再试官网镜像上的同一个文件。
+ * 断点续传：网络断了（打不开、读到一半出错）时留着 `.part`，下次下载同一个文件（文件名带版本与构建号）时请服务端从它的末尾
+ * 接着给；服务端给了整个文件就从头写。取消与校验失败删掉 `.part`；接上的内容不对，最后的大小或摘要对不上，删掉后下次从头下。
+ * GitHub Releases 的文件先试 GitHub，打不开（含很久没有回应）再试官网镜像上的同一个文件；读到一半断了的不换，算这一次失败。
  */
 async function downloadOnce(info: AppUpdateInfo, dir: string, options: DownloadOptions): Promise<DownloadResult> {
-  const name = fileName(info);
-  const destination = path.join(dir, name);
-  const part = path.join(dir, `${name}.part`);
-  const failed = (failure: AppUpdateFailure, detail: string): DownloadResult => ({ ok: false, cancelled: false, failure, detail });
+  const { signal } = options;
+  const destination = path.join(dir, fileName(info));
+  const part = `${destination}.part`;
+  const local = isFileUrl(info.url) ? fileUrlPath(info.url) : null;
+  const open = async (url: string, init: RequestInit): Promise<Response> =>
+    local !== null
+      ? new Response(Readable.toWeb(createReadStream(local, { signal: init.signal ?? undefined })) as ReadableStream<Uint8Array>)
+      : openPackage(options.fetchPackage, url, init, info.size);
   try {
     await fs.mkdir(dir, { recursive: true });
+    // 已经够长的 `.part` 是没来得及核对、改名就停下的，从头下。
+    const kept = await fs.stat(part).catch(() => null);
+    if (kept && kept.size >= info.size) await fs.rm(part, { force: true });
+    const urls = downloadCandidates(info.url);
+    for (const [index, url] of urls.entries()) {
+      let opened = false;
+      try {
+        await downloadVerified(
+          {
+            url,
+            part,
+            size: info.size,
+            sha256: info.sha256,
+            signal,
+            onBytes: (received) => options.onProgress(percent(received, info.size)),
+            redownload: false,
+            failures: {
+              network: ({ reason, cause }) => new Error(cause === undefined ? reason : errorText(cause)),
+              source: (status) => new Error(`HTTP ${status}`),
+              noSpace: () => new Error('no space left on device'),
+              integrity: (detail) => new PackageMismatch(detail),
+            },
+          },
+          {
+            // 每个地址只试一次：重试由 `downloadTo` 管，每次都重新从 GitHub 试起。
+            retries: 0,
+            stallMs: options.stallMs,
+            fetch: async (_input, init = {}) => {
+              const response = await open(url, init);
+              opened = true;
+              return response;
+            },
+          },
+        );
+        break;
+      } catch (error) {
+        if (opened || signal.aborted || index === urls.length - 1) throw error;
+      }
+    }
+    await flush(part);
+    signal.throwIfAborted();
+    await fs.rm(destination, { force: true });
+    await fs.rename(part, destination);
   } catch (error) {
-    return failed('download', errorText(error));
+    if (signal.aborted) {
+      await fs.rm(part, { force: true }).catch(() => undefined);
+      return CANCELLED;
+    }
+    return { ok: false, cancelled: false, failure: error instanceof PackageMismatch ? 'verify' : 'download', detail: errorText(error) };
   }
-  const open: { handle: FileHandle | null } = { handle: null };
-  const result = await (async (): Promise<DownloadResult> => {
-    let source: ByteSource;
-    let hash = createHash('sha256');
-    let received = 0;
-    try {
-      const local = isFileUrl(info.url) ? fileUrlPath(info.url) : null;
-      if (local !== null) {
-        source = createReadStream(local);
-      } else {
-        const kept = await resumableBytes(part, info.size);
-        const remote = await openFirst(downloadCandidates(info.url), (url) => options.openRemote(url, options.signal, kept, info.size), options.signal);
-        source = remote.source;
-        if (kept > 0 && remote.offset === kept) {
-          for await (const chunk of createReadStream(part, { start: 0, end: kept - 1 })) hash.update(chunk as Buffer);
-          received = kept;
-        } else if (remote.offset !== 0) {
-          await fs.rm(part, { force: true });
-          throw new Error(`resumed at byte ${remote.offset}, expected ${kept}`);
-        }
-      }
-      if (received > 0) {
-        await fs.truncate(part, received);
-        open.handle = await fs.open(part, 'a');
-      } else {
-        hash = createHash('sha256');
-        open.handle = await fs.open(part, 'w');
-      }
-    } catch (error) {
-      return options.signal.aborted ? CANCELLED : failed('download', errorText(error));
-    }
-    options.onProgress(percent(received, info.size));
-    try {
-      for await (const chunk of source) {
-        if (options.signal.aborted) return CANCELLED;
-        received += chunk.byteLength;
-        if (received > info.size) return failed('verify', `larger than the manifest size ${info.size}`);
-        hash.update(chunk);
-        await open.handle.write(chunk);
-        options.onProgress(percent(received, info.size));
-      }
-    } catch (error) {
-      return options.signal.aborted ? CANCELLED : failed('download', errorText(error));
-    }
-    if (options.signal.aborted) return CANCELLED;
-    try {
-      await open.handle.sync();
-      await open.handle.close();
-      open.handle = null;
-    } catch (error) {
-      return failed('download', errorText(error));
-    }
-    if (received !== info.size) return failed('verify', `size ${received} != ${info.size}`);
-    const actual = hash.digest('hex');
-    if (actual !== info.sha256) return failed('verify', `sha256 ${actual} != ${info.sha256}`);
-    try {
-      await fs.rm(destination, { force: true });
-      await fs.rename(part, destination);
-    } catch (error) {
-      return failed('download', errorText(error));
-    }
-    return { ok: true, path: destination };
-  })();
-  await open.handle?.close().catch(() => undefined);
-  if (result.ok) await prune(dir, destination);
-  // 网络断了留着 `.part`，下次接着下；取消与校验失败（含接上的内容不对）删掉。
-  else if (result.cancelled || result.failure !== 'download') await fs.rm(part, { force: true }).catch(() => undefined);
-  return result;
+  await prune(dir, destination);
+  return { ok: true, path: destination };
+}
+
+/** 写到盘上再改名：改名之后断电，正式文件名下不该是没写全的内容。 */
+async function flush(file: string): Promise<void> {
+  const handle = await fs.open(file, 'r+');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
 }
 
 /**
@@ -255,10 +253,7 @@ export async function discardStaleDownloads(dir: string, before: number): Promis
 export async function verifyFile(file: string, info: Pick<AppUpdateInfo, 'size' | 'sha256'>): Promise<boolean> {
   try {
     const stat = await fs.stat(file);
-    if (!stat.isFile() || stat.size !== info.size) return false;
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
-    return hash.digest('hex') === info.sha256;
+    return stat.isFile() && stat.size === info.size && (await sha256File(file)) === info.sha256;
   } catch {
     return false;
   }
@@ -322,7 +317,7 @@ export interface AppUpdateDeps {
   cacheDir: string | null;
   /** 取 https 清单的正文（本地文件不经它）。 */
   fetchText(url: string): Promise<string>;
-  openRemote: OpenRemote;
+  fetchPackage: FetchPackage;
   /** 这台机器能不能不经用户手动地换包。 */
   canAutoInstall(): Promise<boolean>;
   /** 下载（或在缓存里找到）、核对过摘要之后的校验与就位（macOS 解开并验签）。`signal` 停了就结束。 */
@@ -532,7 +527,7 @@ export function createAppUpdateService(deps: AppUpdateDeps): AppUpdateService {
           : deps.cacheDir
             ? await downloadTo(info, deps.cacheDir, {
                 signal: controller.signal,
-                openRemote: deps.openRemote,
+                fetchPackage: deps.fetchPackage,
                 wait: (ms, signal) =>
                   new Promise<void>((resolve) => {
                     if (signal.aborted) return resolve();

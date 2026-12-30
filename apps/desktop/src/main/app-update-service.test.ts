@@ -14,9 +14,8 @@ import {
   installationBucket,
   type AppUpdateDeps,
   type AppUpdateService,
+  type FetchPackage,
   type InstallOutcome,
-  type OpenRemote,
-  type RemoteBytes,
   type Prepared,
 } from './app-update-service.ts';
 
@@ -80,20 +79,40 @@ async function writeFeed(text: string): Promise<string> {
   return pathToFileURL(feed).href;
 }
 
-const noRemote = async (): Promise<RemoteBytes> => {
+const noRemote: FetchPackage = async () => {
   throw new Error('不该连网');
 };
 
-/** 一点点吐字节的远端；`gate` 放行前卡在第一块之后。 */
-function gatedRemote(gate: Promise<void>): OpenRemote {
-  return async () => ({
-    source: (async function* () {
-      yield PAYLOAD.subarray(0, 100);
-      await gate;
-      yield PAYLOAD.subarray(100);
-    })(),
-    offset: 0,
+/** 请求的 `Range` 从第几个字节起；没带时为 0。 */
+const rangeStart = (init: RequestInit) => Number(/^bytes=(\d+)-$/.exec(new Headers(init.headers).get('Range') ?? '')?.[1] ?? 0);
+
+/** 依次吐出这些块的响应体；请求被中止时和真的一样出错。 */
+function bodyOf(chunks: AsyncIterable<Uint8Array>, signal: AbortSignal | null | undefined): ReadableStream<Uint8Array> {
+  const iterator = chunks[Symbol.asyncIterator]();
+  return new ReadableStream<Uint8Array>({
+    start: (controller) => signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true }),
+    pull: async (controller) => {
+      const { done, value } = await iterator.next();
+      if (signal?.aborted) return;
+      if (done) controller.close();
+      else controller.enqueue(new Uint8Array(value));
+    },
   });
+}
+
+/** 一点点吐字节的远端；`gate` 放行前卡在第一块之后。 */
+function gatedRemote(gate: Promise<void>): FetchPackage {
+  return async (_url, init) =>
+    new Response(
+      bodyOf(
+        (async function* () {
+          yield PAYLOAD.subarray(0, 100);
+          await gate;
+          yield PAYLOAD.subarray(100);
+        })(),
+        init.signal,
+      ),
+    );
 }
 
 /**
@@ -102,25 +121,26 @@ function gatedRemote(gate: Promise<void>): OpenRemote {
 function rangedRemote(options: { breakAt?: number; honorRange?: boolean; payload?: Buffer } = {}) {
   const calls: { url: string; offset: number }[] = [];
   const payload = options.payload ?? PAYLOAD;
-  const open: OpenRemote = async (url, _signal, offset) => {
+  const open: FetchPackage = async (url, init) => {
+    const offset = rangeStart(init);
     calls.push({ url, offset });
     const start = options.honorRange === false ? 0 : offset;
     const breakAt = options.breakAt;
-    return {
-      offset: start,
-      source: (async function* () {
-        const end = breakAt !== undefined && breakAt > start ? breakAt : payload.length;
-        yield payload.subarray(start, end);
-        if (end < payload.length) throw new Error('socket hang up');
-      })(),
-    };
+    const chunks = (async function* () {
+      const end = breakAt !== undefined && breakAt > start ? breakAt : payload.length;
+      yield payload.subarray(start, end);
+      if (end < payload.length) throw new Error('socket hang up');
+    })();
+    const headers: Record<string, string> = { 'Content-Length': String(payload.length - start) };
+    if (start > 0) headers['Content-Range'] = `bytes ${start}-${payload.length - 1}/${payload.length}`;
+    return new Response(bodyOf(chunks, init.signal), { status: start > 0 ? 206 : 200, headers });
   };
   return { open, calls };
 }
 
 describe('下载', () => {
   // 单次下载的行为：不自动重试（自动重试另有用例）。
-  const options = { signal: new AbortController().signal, onProgress: () => {}, openRemote: noRemote, retryDelaysMs: [] };
+  const options = { signal: new AbortController().signal, onProgress: () => {}, fetchPackage: noRemote, retryDelaysMs: [] };
 
   it('流式落地、校验后改名，清掉别的安装包与残留的 .part', async () => {
     await fs.mkdir(cacheDir, { recursive: true });
@@ -153,7 +173,7 @@ describe('下载', () => {
     const pending = downloadTo(infoFor({ url: 'https://example.invalid/BaoCut-2.3.0.zip' }), cacheDir, {
       signal: controller.signal,
       onProgress: () => {},
-      openRemote: gatedRemote(gate),
+      fetchPackage: gatedRemote(gate),
     });
     await vi.waitFor(async () => expect(await fs.readdir(cacheDir)).toContain('BaoCut-2.3.0.zip.part'));
     controller.abort();
@@ -165,13 +185,13 @@ describe('下载', () => {
   it('断网留下 .part，下次从断开的字节接着下', async () => {
     const info = infoFor({ url: 'https://example.invalid/BaoCut-2.3.0.zip' });
     const first = rangedRemote({ breakAt: 1000 });
-    const broken = await downloadTo(info, cacheDir, { ...options, openRemote: first.open });
+    const broken = await downloadTo(info, cacheDir, { ...options, fetchPackage: first.open });
     expect(broken).toMatchObject({ ok: false, cancelled: false, failure: 'download' });
     expect((await fs.stat(path.join(cacheDir, 'BaoCut-2.3.0.zip.part'))).size).toBe(1000);
 
     const second = rangedRemote();
     const progress: number[] = [];
-    const resumed = await downloadTo(info, cacheDir, { ...options, openRemote: second.open, onProgress: (pct) => progress.push(pct) });
+    const resumed = await downloadTo(info, cacheDir, { ...options, fetchPackage: second.open, onProgress: (pct) => progress.push(pct) });
     expect(resumed).toEqual({ ok: true, path: path.join(cacheDir, 'BaoCut-2.3.0.zip') });
     expect(second.calls).toEqual([{ url: info.url, offset: 1000 }]);
     expect(progress[0]).toBeGreaterThan(0);
@@ -181,9 +201,9 @@ describe('下载', () => {
 
   it('服务端不认 Range 就从头写', async () => {
     const info = infoFor({ url: 'https://example.invalid/BaoCut-2.3.0.zip' });
-    await downloadTo(info, cacheDir, { ...options, openRemote: rangedRemote({ breakAt: 1000 }).open });
+    await downloadTo(info, cacheDir, { ...options, fetchPackage: rangedRemote({ breakAt: 1000 }).open });
     const full = rangedRemote({ honorRange: false });
-    expect(await downloadTo(info, cacheDir, { ...options, openRemote: full.open })).toMatchObject({ ok: true });
+    expect(await downloadTo(info, cacheDir, { ...options, fetchPackage: full.open })).toMatchObject({ ok: true });
     expect(full.calls[0]!.offset).toBe(1000);
     expect(await fs.readFile(path.join(cacheDir, 'BaoCut-2.3.0.zip'))).toEqual(PAYLOAD);
   });
@@ -192,12 +212,12 @@ describe('下载', () => {
     const info = infoFor({ url: 'https://example.invalid/BaoCut-2.3.0.zip' });
     const other = Buffer.from(PAYLOAD);
     other[10] = 0;
-    await downloadTo(info, cacheDir, { ...options, openRemote: rangedRemote({ breakAt: 1000, payload: other }).open });
-    const result = await downloadTo(info, cacheDir, { ...options, openRemote: rangedRemote().open });
+    await downloadTo(info, cacheDir, { ...options, fetchPackage: rangedRemote({ breakAt: 1000, payload: other }).open });
+    const result = await downloadTo(info, cacheDir, { ...options, fetchPackage: rangedRemote().open });
     expect(result).toMatchObject({ ok: false, cancelled: false, failure: 'verify' });
     expect(await fs.readdir(cacheDir)).toEqual([]);
     const fresh = rangedRemote();
-    expect(await downloadTo(info, cacheDir, { ...options, openRemote: fresh.open })).toMatchObject({ ok: true });
+    expect(await downloadTo(info, cacheDir, { ...options, fetchPackage: fresh.open })).toMatchObject({ ok: true });
     expect(fresh.calls[0]!.offset).toBe(0);
   });
 
@@ -207,23 +227,84 @@ describe('下载', () => {
     const info = infoFor({ url: `https://baocut.com/releases/download/${tail}` });
     const mirror = rangedRemote();
     const tried: string[] = [];
-    const open: OpenRemote = async (url, signal, offset, size) => {
+    const open: FetchPackage = async (url, init) => {
       tried.push(url);
       if (url.startsWith('https://github.com/')) throw new Error('HTTP 502');
-      return mirror.open(url, signal, offset, size);
+      return mirror.open(url, init);
     };
-    expect(await downloadTo(info, cacheDir, { ...options, openRemote: open })).toMatchObject({ ok: true });
+    expect(await downloadTo(info, cacheDir, { ...options, fetchPackage: open })).toMatchObject({ ok: true });
     expect(tried).toEqual([githubUrl, info.url]);
     // GitHub 打得开时不碰镜像。
     await fs.rm(cacheDir, { recursive: true, force: true });
     const github = rangedRemote();
     const first: string[] = [];
-    const direct: OpenRemote = async (url, signal, offset, size) => {
+    const direct: FetchPackage = async (url, init) => {
       first.push(url);
-      return github.open(url, signal, offset, size);
+      return github.open(url, init);
     };
-    expect(await downloadTo(info, cacheDir, { ...options, openRemote: direct })).toMatchObject({ ok: true });
+    expect(await downloadTo(info, cacheDir, { ...options, fetchPackage: direct })).toMatchObject({ ok: true });
     expect(first).toEqual([githubUrl]);
+  });
+
+  it('GitHub 一直没有回应：到时候改试镜像，已经下的部分接着用', async () => {
+    const tail = 'baocut-v2.3.0-build.57/BaoCut-2.3.0.zip';
+    const info = infoFor({ url: `https://baocut.com/releases/download/${tail}` });
+    await downloadTo(info, cacheDir, { ...options, fetchPackage: rangedRemote({ breakAt: 1000 }).open });
+    const mirror = rangedRemote();
+    const tried: string[] = [];
+    const silent: FetchPackage = (url, init) => {
+      tried.push(new URL(url).host);
+      if (!url.startsWith('https://github.com/')) return mirror.open(url, init);
+      return new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true }));
+    };
+    expect(await downloadTo(info, cacheDir, { ...options, fetchPackage: silent, stallMs: 30 })).toMatchObject({ ok: true });
+    expect(tried).toEqual(['github.com', 'baocut.com']);
+    expect(mirror.calls).toEqual([{ url: info.url, offset: 1000 }]);
+  });
+
+  it('读到一半不再给字节算断网，留着 .part；读到一半断了的这一次不换镜像', async () => {
+    const info = infoFor({ url: 'https://baocut.com/releases/download/baocut-v2.3.0-build.57/BaoCut-2.3.0.zip' });
+    const tried: string[] = [];
+    const remote = gatedRemote(new Promise(() => {}));
+    const hanging: FetchPackage = (url, init) => {
+      tried.push(new URL(url).host);
+      return remote(url, init);
+    };
+    const result = await downloadTo(info, cacheDir, { ...options, fetchPackage: hanging, stallMs: 30 });
+    expect(result).toEqual({ ok: false, cancelled: false, failure: 'download', detail: 'stalled' });
+    expect(tried).toEqual(['github.com']);
+    expect((await fs.stat(path.join(cacheDir, 'BaoCut-2.3.0.zip.part'))).size).toBe(100);
+  });
+
+  it('服务端的文件与清单对不上、续传的起点不对都不接，半截留着；压缩过的长度不拿来比', async () => {
+    const info = infoFor({ url: 'https://example.invalid/BaoCut-2.3.0.zip' });
+    const part = path.join(cacheDir, 'BaoCut-2.3.0.zip.part');
+    const once = (status: number, headers: Record<string, string>) =>
+      downloadTo(info, cacheDir, { ...options, fetchPackage: async () => new Response(new Uint8Array(PAYLOAD), { status, headers }) });
+    const total = PAYLOAD.length;
+
+    await downloadTo(info, cacheDir, { ...options, fetchPackage: rangedRemote({ breakAt: 1000 }).open });
+    expect(await once(200, { 'Content-Length': '5' })).toMatchObject({ failure: 'download', detail: `server file is 5 bytes, the manifest says ${total}` });
+    expect(await once(206, { 'Content-Range': `bytes 1000-${total}/${total + 1}` })).toMatchObject({ failure: 'download', detail: `server file is ${total + 1} bytes, the manifest says ${total}` });
+    expect(await once(206, { 'Content-Range': `bytes 0-${total - 1}/${total}` })).toMatchObject({ failure: 'download', detail: expect.stringContaining('for byte 1000') });
+    expect(await once(404, {})).toMatchObject({ failure: 'download', detail: 'HTTP 404' });
+    expect((await fs.stat(part)).size).toBe(1000);
+
+    expect(await once(200, { 'Content-Length': '5', 'Content-Encoding': 'gzip' })).toMatchObject({ ok: true });
+  });
+
+  it('416 时立即不带 Range 重来', async () => {
+    const info = infoFor({ url: 'https://example.invalid/BaoCut-2.3.0.zip' });
+    await downloadTo(info, cacheDir, { ...options, fetchPackage: rangedRemote({ breakAt: 1000 }).open });
+    const full = rangedRemote();
+    const offsets: number[] = [];
+    const unsatisfiable: FetchPackage = async (url, init) => {
+      offsets.push(rangeStart(init));
+      return rangeStart(init) > 0 ? new Response('', { status: 416 }) : full.open(url, init);
+    };
+    expect(await downloadTo(info, cacheDir, { ...options, fetchPackage: unsatisfiable })).toMatchObject({ ok: true });
+    expect(offsets).toEqual([1000, 0]);
+    expect(await fs.readFile(path.join(cacheDir, 'BaoCut-2.3.0.zip'))).toEqual(PAYLOAD);
   });
 
   it('打不开远端算下载失败', async () => {
@@ -238,7 +319,7 @@ describe('下载', () => {
     const retries: string[] = [];
     const result = await downloadTo(info, cacheDir, {
       ...options,
-      openRemote: remote.open,
+      fetchPackage: remote.open,
       retryDelaysMs: [7, 9],
       wait: async (ms) => void waits.push(ms),
       onRetry: (attempt, detail) => retries.push(`${attempt} ${detail}`),
@@ -253,13 +334,13 @@ describe('下载', () => {
   it('重试用完才报下载失败，留着 .part；等待中取消就是取消', async () => {
     const info = infoFor({ url: 'https://example.invalid/BaoCut-2.3.0.zip' });
     let opened = 0;
-    const flaky: OpenRemote = async (url, signal, offset, size) => {
+    const flaky: FetchPackage = async (url, init) => {
       opened++;
       if (opened > 1) throw new Error('ECONNRESET');
-      return rangedRemote({ breakAt: 1000 }).open(url, signal, offset, size);
+      return rangedRemote({ breakAt: 1000 }).open(url, init);
     };
     const waits: number[] = [];
-    const failed = await downloadTo(info, cacheDir, { ...options, openRemote: flaky, retryDelaysMs: [1, 2], wait: async (ms) => void waits.push(ms) });
+    const failed = await downloadTo(info, cacheDir, { ...options, fetchPackage: flaky, retryDelaysMs: [1, 2], wait: async (ms) => void waits.push(ms) });
     expect(failed).toMatchObject({ ok: false, cancelled: false, failure: 'download', detail: 'ECONNRESET' });
     expect(opened).toBe(3);
     expect(waits).toEqual([1, 2]);
@@ -269,7 +350,7 @@ describe('下载', () => {
     const cancelled = await downloadTo(info, cacheDir, {
       ...options,
       signal: controller.signal,
-      openRemote: async () => {
+      fetchPackage: async () => {
         throw new Error('ENETUNREACH');
       },
       retryDelaysMs: [60_000],
@@ -332,7 +413,7 @@ function harness(overrides: Partial<AppUpdateDeps> = {}): Harness {
     fetchText: async () => {
       throw new Error('不该连网');
     },
-    openRemote: noRemote,
+    fetchPackage: noRemote,
     canAutoInstall: async () => true,
     prepare: vi.fn(async (): Promise<Prepared> => ({ type: 'none' })),
     installPackage: vi.fn(async (): Promise<InstallOutcome> => ({ type: 'launched' })),
@@ -449,7 +530,7 @@ describe('服务', () => {
   });
 
   it('缓存里已有同一 build：不重下，过一遍校验段再到已下载，自动检查时提醒', async () => {
-    await downloadTo(infoFor(), cacheDir, { signal: new AbortController().signal, onProgress: () => {}, openRemote: noRemote });
+    await downloadTo(infoFor(), cacheDir, { signal: new AbortController().signal, onProgress: () => {}, fetchPackage: noRemote });
     const h = harness({ feed: await fileFeed() });
     h.service.configure({ autoCheck: true, autoDownload: false });
     await h.service.check('auto');
@@ -503,7 +584,7 @@ describe('服务', () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const h = harness({
       feed: { url: await writeFeed(manifestText({ url: 'https://example.invalid/BaoCut-2.3.0.zip' })), allowFileUrl: true },
-      openRemote: gatedRemote(gate),
+      fetchPackage: gatedRemote(gate),
     });
     await h.service.check('manual');
     h.service.download();
@@ -519,7 +600,7 @@ describe('服务', () => {
     const logs: string[] = [];
     const h = harness({
       feed: { url: await writeFeed(manifestText({ url: 'https://example.invalid/BaoCut-2.3.0.zip' })), allowFileUrl: true },
-      openRemote: async () => {
+      fetchPackage: async () => {
         throw new Error('ECONNRESET');
       },
       log: (message) => logs.push(message),
