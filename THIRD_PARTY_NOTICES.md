@@ -352,7 +352,7 @@ BaoCut 的日语识别模型族 `haas`（Haas-ja）移植自该项目的 GGUF �
 - 版权：Copyright 2026 ShugoAI LLC
 - 许可：Apache License, Version 2.0；[audio.cpp 与第三方组件的许可原文](packages/models/licenses/audio.cpp.txt)收录上游 `LICENSE` 与下列组件的完整许可条款。
 
-BaoCut 的本地语音合成、本地音乐生成、添加的人声分离模型与 Cohere Transcribe 2 的本地转写都由 audio.cpp 引擎执行。应用原样分发上游发布页的可执行文件 `audiocpp_cli` 与 `audiocpp_server`（Apple Silicon 的 macOS 为 Metal 构建，Intel Mac 为 CPU 构建；Windows 标准版为 CPU 构建，CUDA 版与 Vulkan 版为 Vulkan 构建），放在 `resources/bin/audiocpp/`，旁边附上游 `LICENSE`；BaoCut 没有修改其源码，源码见上游仓库对应标签。BaoCut 以子进程调用它（命令行与本机 HTTP 接口），不链接它的代码。上游构建静态链接了下列第三方组件，许可原文均收在上面的副本里：
+BaoCut 的本地语音合成、本地音乐生成、添加的人声分离模型与 Cohere Transcribe 2、SenseVoice Small、TinyASR 的本地转写都由 audio.cpp 引擎执行。应用原样分发上游发布页的可执行文件 `audiocpp_cli` 与 `audiocpp_server`（Apple Silicon 的 macOS 为 Metal 构建，Intel Mac 为 CPU 构建；Windows 标准版为 CPU 构建，CUDA 版与 Vulkan 版为 Vulkan 构建），放在 `resources/bin/audiocpp/`，旁边附上游 `LICENSE`；BaoCut 没有修改其源码，源码见上游仓库对应标签。BaoCut 以子进程调用它（命令行与本机 HTTP 接口），不链接它的代码。上游构建静态链接了下列第三方组件，许可原文均收在上面的副本里：
 
 | 组件（上游路径） | 许可 |
 | --- | --- |
@@ -598,6 +598,13 @@ SOFTWARE.
 
 - 来源：https://github.com/opencv/opencv_zoo/tree/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet
 - 许可：MIT License，Copyright (c) 2020 Shiqi Yu
+
+## Silero VAD 语音活动检测模型
+
+`packages/models/assets/silero-vad/silero-vad-16k.safetensors` 是 Silero VAD 的 16 kHz 权重，取自 audio.cpp 仓库里换好格式的 `silero_vad_16k.safetensors`（内容未改动，只改了文件名），随应用分发，SenseVoice Small 的本地转写用它找出有人说话的区间。来源（固定到提交）、SHA-256 与许可原文见同目录的 `COPYING.txt`。
+
+- 来源：https://github.com/0xShug0/audio.cpp/tree/0e4a6bba947490b0637ea70296db5a4ac474db5a/assets/framework/models/silero_vad ；原模型 https://github.com/snakers4/silero-vad
+- 许可：MIT License，Copyright (c) 2020-present Silero Team
 
 ## 素材处理与分轨用到的开源项目
 
