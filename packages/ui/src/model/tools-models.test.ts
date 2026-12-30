@@ -151,6 +151,7 @@ describe('语言', () => {
     expect(languageOptions('any')[0]).toEqual({ key: '', label: '自动' });
     expect(languageOptions('any').map((o) => o.key)).toContain('ja');
     expect(languageOptions(['en', 'fr']).map((o) => o.key)).toEqual(['', 'en', 'fr']);
+    expect(languageOptions(['en', 'fr'], null).map((o) => o.key)).toEqual(['en', 'fr']);
     expect(speaks(['en', 'zh-CN'], 'zh')).toBe(true);
     expect(speaks(['en'], 'zh-TW')).toBe(false);
     expect(speaks('any', 'xx')).toBe(true);

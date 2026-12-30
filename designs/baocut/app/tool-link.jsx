@@ -42,7 +42,10 @@
     const set = (patch) => setSt((x) => Object.assign({}, x, patch));
     useEffect(() => { drafts.st = st; }, [st]);
     const toolReady = !app.downloader || app.downloader.state === 'ready';
-    const ready = urlOk(st.url) && toolReady && /^(~\/|\/|[a-zA-Z]:[\\/])/.test(st.saveDir);
+    /* 这里不选语言：默认语音模型不会自己认语言时转录不了，写明原因（去模型页换一只默认模型） */
+    const asr = window.BC_DATA.setModels.find((m) => m.id === (app.prefs.localModelDefaults || {}).asr);
+    const langWhy = st.transcribe && asr && window.BC_ASR_LANG.required(asr.id) ? `默认语音模型 ${asr.name} 不会自动检测语言，先到模型页换一只默认模型` : null;
+    const ready = !langWhy && urlOk(st.url) && toolReady && /^(~\/|\/|[a-zA-Z]:[\\/])/.test(st.saveDir);
     /* 网站登录按设置 › 视频下载：开始时按当前检测结果展开成浏览器列表，冻结进这一次下载 */
     const begin = (cookieBrowsers) => window.BC_TOOL_RUNNER.start(app, window.BC_TOOL_SPECS.link(app, Object.assign({}, st, {target: 'none', cookieBrowsers})));
     /* 用到的浏览器里有没授权的（Safari 要完全磁盘访问权限）：开始前问一次，不等下载失败再让用户去找设置。
@@ -72,6 +75,7 @@
         <R.Switch isSelected={st.transcribe} onChange={(transcribe) => set({transcribe})}>下载后转录</R.Switch>
         {st.transcribe && <>
           <span className="t-detail-xs">使用默认语音识别模型，自动检测语言，保存 TXT 文稿和 SRT 字幕。转录失败时已下载的视频仍保留。</span>
+          {langWhy && <span className="t-detail-xs tframe__warn">{langWhy}</span>}
           <R.Picker label="转录结果放到项目（可选）" selectedKey={st.dir || 'none'} onSelectionChange={(dir) => set({dir: dir === 'none' ? null : dir})}
             disabledKeys={app.dirs.filter((d) => d.missing).map((d) => d.id)} UNSAFE_className="tool-llm__field">
             <R.PickerItem id="none">不放到项目</R.PickerItem>

@@ -3,8 +3,10 @@ import { ActionButton, Picker, PickerItem, SegmentedControl, SegmentedControlIte
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { bundleName, gpuBlocked } from '../../model/models-local.ts';
 import { M as LOCAL_M } from '../../model/models-local-copy.ts';
-import { findOption, languageOptions } from '../../model/tools-models.ts';
+import { findOption, type LanguageOption } from '../../model/tools-models.ts';
 import { initialTranscribe, switchMode, transcribeOptionLabel, transcribeOptions, type TranscribeMode, type TranscribeOption } from '../../model/tools-transcribe.ts';
+import { languageChoices } from '../../model/transcribe-setup.ts';
+import { M as SETUP_M } from '../../model/transcribe-setup-copy.ts';
 import { cleanSwitch, type CleanSwitch } from '../../model/transcribe-speakers.ts';
 import { useModels } from '../../state/models-store.ts';
 import { useShell } from '../../state/shell-store.ts';
@@ -29,8 +31,9 @@ export interface AsrPick {
   mode: TranscribeMode;
   options: TranscribeOption[];
   option: TranscribeOption | null;
-  languages: ReturnType<typeof languageOptions>;
-  /** 空串是自动检测。 */
+  /** 模型不会自己认语言时没有「自动检测」。 */
+  languages: LanguageOption[];
+  /** 空串是自动检测；模型不会自己认语言时是还没选。 */
   language: string;
   /** 「更多选项 › 识别说话人」。 */
   speakers: SpeakerState;
@@ -51,7 +54,7 @@ export function useAsrPick(): AsrPick {
   const mode: TranscribeMode = picked?.mode ?? saved.mode ?? 'local';
   const options = useMemo(() => (view ? transcribeOptions(view, mode) : []), [view, mode]);
   const option = findOption(options, picked?.model ?? null);
-  const languages = languageOptions(option?.info.languages ?? 'any', TRANSCRIBE_TOOL_COPY.autoDetect);
+  const languages = languageChoices(option, TRANSCRIBE_TOOL_COPY.autoDetect);
   const language = languages.some((l) => l.key === saved.language) ? saved.language : '';
   const speakers = useSpeakerState(option?.info, saved.speakers);
   const clean = cleanSwitch(option?.info, saved.clean);
@@ -105,7 +108,8 @@ export function AsrFields({ pick: p, speakers: showSpeakers = true }: { pick: As
         label={TRANSCRIBE_TOOL_COPY.language}
         styles={field}
         items={languages}
-        selectedKey={language}
+        placeholder={SETUP_M.chooseLanguage}
+        selectedKey={languages.some((l) => l.key === language) ? language : null}
         onSelectionChange={(key) => key !== null && patch({ mode, model: option?.key ?? null, language: String(key) })}>
         {(l) => <PickerItem id={l.key}>{l.label}</PickerItem>}
       </Picker>

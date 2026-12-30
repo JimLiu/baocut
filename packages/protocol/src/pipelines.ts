@@ -582,7 +582,7 @@ export interface TranscribeParams {
    * 报 `TRANSCRIBE_ASSET_AMBIGUOUS`（`details.assetIds`），时间线上没有音视频片段时报 `TRANSCRIBE_ASSET_NOT_FOUND`。
    */
   assetId?: Id;
-  /** 断言语言（BCP 47）；不给时自动检测。 */
+  /** 断言语言（BCP 47）；不给时自动检测，模型不会自动检测时（`languageRequired`）必须给。 */
   language?: string;
   /** 转写的 Provider 与模型；不给时用默认值（同 `models.transcribe`）。 */
   provider?: string;
@@ -918,7 +918,7 @@ export interface LinkImportParams {
   subtitleLanguages?: string[];
   /** 下载后转写；不给视频目标时输出独立文稿与 SRT，不新建视频。 */
   transcribe?: boolean;
-  /** 转写的断言语言（BCP 47）；不给时自动检测。只与 `transcribe` 一起给。 */
+  /** 转写的断言语言（BCP 47）；不给时自动检测，模型不会自动检测时（`languageRequired`）必须给。只与 `transcribe` 一起给。 */
   language?: string;
   /** 转写的 Provider 与模型；不给时用默认值（同 `TranscribeParams`）。只与 `transcribe` 一起给。 */
   provider?: string;

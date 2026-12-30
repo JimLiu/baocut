@@ -27,6 +27,7 @@ import { agoLabel } from '../../model/format.ts';
 import { jobErrorText } from '../../model/localized-text.ts';
 import { findOption, modelKeyOf } from '../../model/tools-models.ts';
 import { baseName, isTranscribable, mediaFormats, transcribeOptions, type TranscribeMode } from '../../model/tools-transcribe.ts';
+import { languageWhy, linkLanguageWhy } from '../../model/transcribe-setup.ts';
 import { useJobs } from '../../state/jobs-store.ts';
 import { useModels } from '../../state/models-store.ts';
 import { useTools } from '../../state/tools-store.ts';
@@ -185,7 +186,7 @@ export function TranscribeTool() {
         ? TRANSCRIBE_TOOL_COPY.modelNotReady
         : writesVideo && asr.speakers.s.missing
           ? TRANSCRIBE_TOOL_COPY.needSpeakers
-          : null;
+          : languageWhy(asr.option, asr.language);
   // 下载工具没就绪时 Runtime 的原因是写给命令行的（externalTools.consent…）；页面里就是下载工具卡，先指向它。
   const needTool = downloader.updating ? FORM_COPY.toolUpdating : FORM_COPY.needTool;
   const why = firstWhy(
@@ -196,7 +197,7 @@ export function TranscribeTool() {
     create && !projectId && FORM_COPY.needProject,
     create && draft.source === 'space' && row && !intoVideo && !spaceMedia && SPACE_INPUT_COPY.noPath,
     link && !downloader.ready && needTool,
-    !link && asrWhy,
+    link ? linkLanguageWhy(asr.view) : asrWhy,
     !!starter.asking && FORM_COPY.needGrant,
     (!request || (link && cookies.pending)) && FORM_COPY.loading,
   );

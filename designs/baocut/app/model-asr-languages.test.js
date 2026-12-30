@@ -27,6 +27,22 @@ test('model changes preserve compatible values and reset incompatible values to 
   assert.equal(A.resolve('moss-transcribe','auto'),'auto');
   assert.equal(A.resolve('cloud:unknown','ja'),'ja','unknown is not proof of incompatibility');
 });
+test('packs that cannot detect the language have no Auto and start unselected',()=>{
+  const pack='tinyasr-en-es-it-pt';
+  assert.deepEqual(A.codes(pack),['en','es','it','pt']);
+  assert.deepEqual([A.required(pack),A.initial(pack)],[true,'']);
+  assert.ok(!A.groups(pack,'',[],'').flatMap(g=>g.items).some(l=>l.code==='auto'));
+  assert.deepEqual([A.resolve(pack,'es'),A.resolve(pack,'auto'),A.resolve(pack,'ja')],['es','','']);
+  assert.match(A.note(pack),/不会自动检测/);
+  // 只认一种语言的包不用选；SenseVoice 自己认；别的模型不受影响
+  assert.deepEqual([A.codes('tinyasr-zh'),A.required('tinyasr-zh'),A.initial('tinyasr-zh')],[['zh'],false,'auto']);
+  assert.deepEqual([A.codes('sensevoice-small').length,A.required('sensevoice-small')],[5,false]);
+  assert.deepEqual([A.codes('cloud:unknown'),A.required('cloud:unknown'),A.required('whisper-turbo')],[[],false,false]);
+  // 每个包的语言都在共用目录里
+  const D=require('./model-languages.js');
+  ['ar','en-es-it-pt','en-fa','en-km','en-ru-uk','fr-de','hi-mr-ur','id-ms','pl-cs-sk','tr-az','uz','zh']
+    .flatMap(p=>A.codes('tinyasr-'+p)).forEach(c=>assert.ok(D.find(c),c));
+});
 test('recent languages remain first, deduplicated, bounded and model-filtered',()=>{
   assert.deepEqual(A.recent(['uk','ja','uk','en','de','fr','es','auto']),['uk','ja','en','de','fr']);
   const groups=A.groups('qwen3-asr-1.7b','',['uk','ja','en']);

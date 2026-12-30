@@ -13,6 +13,9 @@
   const RUNS = window.BC_TOOL_RUNS;
   const TT = window.BC_TOOL_TARGETS;
   const SI = window.BC_TOOL_SPACE_INPUT;
+  const ASR_LANG = window.BC_ASR_LANG;
+  /** 模型不会自己认语言、又还没选：开始按钮旁的原因；不用选或选好了 → null */
+  const langWhy = (m, lang) => (m && ASR_LANG.required(m.id) && !lang ? `${m.name} 不会自动检测语言，先选音频里说的是哪种语言` : null);
   const drafts = {st: null};
 
   /** 选中的语音模型：是否在线、能不能用、名字，以及在线时要发的数据（交给当场授权） */
@@ -79,7 +82,7 @@
   function AsrFields({st, set}) {
     const app = useApp();
     const info = asrInfo(app, st);
-    return <window.ToolModelRow label="用哪个语音模型" models={asrModels(app)} value={st.model} onChange={(model) => set({model, lang: 'auto'})}
+    return <window.ToolModelRow label="用哪个语音模型" models={asrModels(app)} value={st.model} onChange={(model) => set({model, lang: ASR_LANG.initial(model)})}
       settings={{r: 'models', sec: info.cloud ? 'cloud' : 'local', tab: 'stt'}}>
       {info.m && info.available && <span className="t-detail-xs">{info.cloud
         ? `${info.m.provider} · 音轨会发到这家服务${info.m.price ? ' · ' + info.m.price : ''}` : '在这台电脑上识别，不发送任何数据'}</span>}
@@ -187,7 +190,7 @@
       const list = asrModels(app);
       const cur = list.find((m) => m.id === st.model);
       const alt = cur && cur.why ? list.find((m) => m.ok) : null;
-      if (alt) set({model: alt.id, lang: 'auto'});
+      if (alt) set({model: alt.id, lang: ASR_LANG.initial(alt.id)});
     }, [noGpu]);
     const dir = st.dir || window.BC_TOOL_VIEW.defaultDir(app, s.lastDir);
     const entry = st.source === 'space' ? st.entry : null;
@@ -201,6 +204,7 @@
     const create = !video && st.target === 'create';
     const reason = !inputOk ? (entryWhy || {file: '先选一个视频或音频文件', link: '先粘贴一个视频链接', space: '先从 Space 里选一个条目'}[st.source])
       : window.BC_TOOL_FRAME.modelReason(asrModels(app), st.model, '语音模型') || (sp.missing ? '识别说话人要先下载说话人区分包' : null)
+      || langWhy(info.m, st.lang)
       || (create && !dir ? '先选新视频放进哪个项目' : null);
     const pending = RUNS.grantNeeds([info.need], s.granted);
     /* 落点（product-design §5.11）：已有文稿才有；用户在这部视频上选过就用选的，否则默认新建视频（改过原文也是） */

@@ -34,6 +34,7 @@ import {
   hintBlock,
   hintBudget,
   languageChoices,
+  languageWhy,
   modelFacts,
   pickModel,
   setupSummary,
@@ -45,6 +46,7 @@ import {
   type TranscribeModelOption,
   type TranscribeOptions,
 } from '../../model/transcribe-setup.ts';
+import { M as SETUP_M } from '../../model/transcribe-setup-copy.ts';
 import { toggleGlossary } from '../../model/translate-setup.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { getLibraryEntry } from '../../runtime/library-commands.ts';
@@ -88,10 +90,10 @@ function useSetup(videoId: Id) {
   return { view, setup, options, picked };
 }
 
-/** 「生成字幕」交给 `models.transcribe` 的选项：没动过设置时是空的，与以前一样全用默认值。 */
-export function useTranscribeRequest(videoId: Id): TranscribeOptions {
+/** 「生成字幕」交给 `models.transcribe` 的选项：没动过设置时是空的，与以前一样全用默认值。`why`：还缺语言没选、先不能转录的原因。 */
+export function useTranscribeRequest(videoId: Id): { options: TranscribeOptions; why: string | null } {
   const { setup, picked } = useSetup(videoId);
-  return transcribeRequestOptions(setup, picked);
+  return { options: transcribeRequestOptions(setup, picked), why: languageWhy(picked.option, effectiveLanguage(setup.language, picked.option)) };
 }
 
 /** 库里转录术语表的内容（摘要里没有语言与写法）：按版本读（`library-commands` 有缓存）；换版本时先留着上一份。 */
@@ -372,7 +374,8 @@ export function TranscribeSettings({ videoId, documents, editable }: { videoId: 
             size="S"
             styles={field}
             items={languages}
-            selectedKey={language}
+            placeholder={SETUP_M.chooseLanguage}
+            selectedKey={languages.some((l) => l.key === language) ? language : null}
             onSelectionChange={(key) => key !== null && patch({ language: String(key) })}>
             {(l) => <PickerItem id={l.key}>{l.label}</PickerItem>}
           </Picker>

@@ -300,10 +300,10 @@ export interface LanguageOption {
   label: string;
 }
 
-/** 语言下拉：自动 + 模型声明的语言（不限时列常用的）。 */
-export function languageOptions(languages: 'any' | readonly string[], auto: string = M.auto): LanguageOption[] {
+/** 语言下拉：自动 + 模型声明的语言（不限时列常用的）。`auto` 给 null 时不列「自动」：识别模型不会自己认语言，非选一种不可。 */
+export function languageOptions(languages: 'any' | readonly string[], auto: string | null = M.auto): LanguageOption[] {
   const list = languages === 'any' ? COMMON_LANGUAGES : languages;
-  return [{ key: '', label: auto }, ...list.map((tag) => ({ key: tag, label: langName(tag) }))];
+  return [...(auto === null ? [] : [{ key: '', label: auto }]), ...list.map((tag) => ({ key: tag, label: langName(tag) }))];
 }
 
 /** 这只模型会不会念 / 认这种语言（`any` 都会）。 */

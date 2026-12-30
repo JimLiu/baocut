@@ -8,6 +8,8 @@ import {
   hintBlock,
   hintBudget,
   languageChoices,
+  languageWhy,
+  linkLanguageWhy,
   modelFacts,
   pickModel,
   setupSummary,
@@ -89,6 +91,39 @@ describe('生成字幕的转录设置', () => {
       provider: 'node:studio',
       model: 'whisper-large-v3',
     });
+  });
+
+  it('不会自己认语言的模型：没有「自动检测」，没选时写原因、按钮停着；选了就照选的传', () => {
+    const view = fixtureView();
+    view.transcribe.providers[0]!.models.push(
+      transcribeModel('tinyasr-fr-de@audio-cpp-q4', { label: 'TinyASR 法语 / 德语', languages: ['fr', 'de'], languageRequired: true }),
+      transcribeModel('tinyasr-zh@audio-cpp-q4', { label: 'TinyASR 中文', languages: ['zh'] }),
+    );
+    const options = transcribeModelOptions(view);
+    const pack = pickModel(options, 'local/tinyasr-fr-de@audio-cpp-q4', view.transcribe.effective);
+    expect(languageChoices(pack.option).map((l) => l.key)).toEqual(['fr', 'de']);
+    // 从别的模型换过来、它不认的语言也算还没选。
+    expect(languageWhy(pack.option, effectiveLanguage('ja', pack.option))).toBe('TinyASR 法语 / 德语 不会自动检测语言，先选音频里说的是哪种语言');
+    expect(setupSummary(setup({ model: pack.option!.key }), pack, 0, true)).toBe('选择语言 · TinyASR 法语 / 德语');
+    expect(languageWhy(pack.option, 'de')).toBeNull();
+    expect(transcribeRequestOptions(setup({ model: pack.option!.key, language: 'de' }), pack)).toEqual({
+      provider: 'local',
+      model: 'tinyasr-fr-de@audio-cpp-q4',
+      language: 'de',
+    });
+    // 只认一种语言的包、会自己认的模型、还没有模型时都不用选。
+    const single = pickModel(options, 'local/tinyasr-zh@audio-cpp-q4', view.transcribe.effective).option;
+    expect([languageWhy(single, ''), languageWhy(options[0]!, ''), languageWhy(null, '')]).toEqual([null, null, null]);
+  });
+
+  it('从链接转录用默认模型、不选语言：默认模型不会自己认语言时写原因', () => {
+    const view = fixtureView();
+    expect([linkLanguageWhy(null), linkLanguageWhy(view)]).toEqual([null, null]);
+    view.transcribe.providers[0]!.models.push(
+      transcribeModel('tinyasr-fr-de@audio-cpp-q4', { label: 'TinyASR 法语 / 德语', languages: ['fr', 'de'], languageRequired: true }),
+    );
+    view.transcribe.effective = { providerId: 'local', modelId: 'tinyasr-fr-de@audio-cpp-q4', source: 'user-default' };
+    expect(linkLanguageWhy(view)).toBe('默认语音模型 TinyASR 法语 / 德语 不会自动检测语言，先到模型页换一只默认模型');
   });
 
   it('提示词：收提示的模型才传，去掉首尾空白、截到 1200；不收的不传（Runtime 会拒）', () => {

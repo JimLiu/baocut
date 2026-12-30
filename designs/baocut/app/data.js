@@ -738,6 +738,19 @@
       {id: 'haas-ja-v1.5',     name: 'Haas-ja v1.5', size: '634 MB', installed: false, speakers: 'pack', clean: true},
       {id: 'cohere-transcribe-2-nano', name: 'Cohere Transcribe 2 Nano', size: '519 MB', installed: false, speakers: 'none'},
       {id: 'cohere-transcribe-2', name: 'Cohere Transcribe 2', size: '2.2 GB', installed: false, speakers: 'none'},
+      {id: 'sensevoice-small', name: 'SenseVoice Small', size: '242 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-ar', name: 'TinyASR Arabic', size: '50 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-en-es-it-pt', name: 'TinyASR English/Spanish/Italian/Portuguese', size: '39 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-en-fa', name: 'TinyASR English/Persian', size: '37 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-en-km', name: 'TinyASR English/Khmer', size: '37 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-en-ru-uk', name: 'TinyASR English/Russian/Ukrainian', size: '41 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-fr-de', name: 'TinyASR French/German', size: '40 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-hi-mr-ur', name: 'TinyASR Hindi/Marathi/Urdu', size: '45 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-id-ms', name: 'TinyASR Indonesian/Malay', size: '40 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-pl-cs-sk', name: 'TinyASR Polish/Czech/Slovak', size: '42 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-tr-az', name: 'TinyASR Turkish/Azerbaijani', size: '40 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-uz', name: 'TinyASR Uzbek', size: '42 MB', installed: false, speakers: 'none'},
+      {id: 'tinyasr-zh', name: 'TinyASR Chinese', size: '52 MB', installed: false, speakers: 'none'},
     ],
     // 与内核支持的四家 STT 目录一致；不猜测未提供的价格。
     cloud: [
@@ -2935,6 +2948,8 @@
     summary: '上游 Qwen3-TTS 模型卡标 Apache-2.0，可商用；GGUF 转换包沿用同一许可'};
   const INDEX_TTS_LICENSE = {name: 'bilibili Model Use License Agreement', commercialUse: true,
     summary: '可商用，但上月月活超 1 亿或上年营收超 10 亿元人民币的主体须另向 bilibili 申请；分发须附协议原文'};
+  const TINYASR_LICENSE = {name: 'GPL-3.0-or-later', url: 'https://huggingface.co/TelegramMessenger/TinyASR', commercialUse: true,
+    summary: '模型权重按 GPL-3.0-or-later 分发，可商用；再分发模型文件时须沿用同一许可'};
   const setModels = [
     {id: 'moss-transcribe', name: 'MOSS Transcribe', size: 1748, backend: 'mlx', installed: true, dflt: true, speakers: 'builtin',
      note: '转录同时区分说话人', repo: 'OpenMOSS-Team/MOSS-Transcribe-Diarize', uses: ['wespeaker'],
@@ -2971,6 +2986,38 @@
      speakers: 'none', note: '14 种语言 · 自带词时间 · 更准更慢 · Q8', repo: 'audio-cpp/audio.cpp-gguf', uses: [],
      license: {name: 'Apache-2.0', url: 'https://huggingface.co/CohereLabs/cohere-transcribe-2.0', commercialUse: true,
        summary: '上游 Cohere Transcribe 2.0 模型卡标 Apache-2.0，可商用；GGUF 转换包沿用同一许可'}},
+    /* SenseVoice Small（2026-12-29）：同一个内置引擎，一样每次转写起一个进程、各平台都能用。自己认语言（中、英、粤、日、韩），
+       没有人说话的录音先被随应用带的语音活动检测拦下。不区分说话人、不收识别提示。 */
+    {id: 'sensevoice-small', name: 'SenseVoice Small', size: 242.4, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '中英粤日韩 · 自带词时间 · 快 · Q8', repo: 'FunAudioLLM/SenseVoiceSmall-GGUF-audiocpp', uses: [],
+     license: {name: 'FunASR Model Open Source License v1.1', url: 'https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE', commercialUse: true,
+       summary: 'FunASR 模型许可，可商用；使用与分发须注明来源与作者，并保留模型名称'}},
+    /* TinyASR（Telegram，2026-12-29）：每个语言包单独一只 40–50 MB 的小模型，下载哪种语言就用哪只。认几种语言的包不会自己分辨
+       是哪一种，转录前必须先选（model-asr-languages.js 的 `required`）。不区分说话人、不收识别提示。 */
+    {id: 'tinyasr-ar', name: 'TinyASR Arabic', size: 50.3, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '只认阿拉伯语 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-en-es-it-pt', name: 'TinyASR English/Spanish/Italian/Portuguese', size: 39.4, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '英语、西班牙语、意大利语、葡萄牙语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-en-fa', name: 'TinyASR English/Persian', size: 37.1, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '英语、波斯语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-en-km', name: 'TinyASR English/Khmer', size: 37.1, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '英语、高棉语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-en-ru-uk', name: 'TinyASR English/Russian/Ukrainian', size: 40.8, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '英语、俄语、乌克兰语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-fr-de', name: 'TinyASR French/German', size: 39.5, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '法语、德语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-hi-mr-ur', name: 'TinyASR Hindi/Marathi/Urdu', size: 45.4, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '印地语、马拉地语、乌尔都语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-id-ms', name: 'TinyASR Indonesian/Malay', size: 39.5, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '印尼语、马来语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-pl-cs-sk', name: 'TinyASR Polish/Czech/Slovak', size: 42.2, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '波兰语、捷克语、斯洛伐克语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-tr-az', name: 'TinyASR Turkish/Azerbaijani', size: 39.5, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '土耳其语、阿塞拜疆语 · 要先选语言 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-uz', name: 'TinyASR Uzbek', size: 41.7, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '只认乌兹别克语 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
+    {id: 'tinyasr-zh', name: 'TinyASR Chinese', size: 52.4, backend: 'audio-cpp', installed: false,
+     speakers: 'none', note: '只认中文 · 自带词时间 · Q4', repo: 'amx-community/TinyASR-GGUF', uses: [], license: TINYASR_LICENSE},
     /* 说话人区分包：Pyannote 分段是它自己的权重，声纹嵌入与 MOSS 共用；MOSS 自带区分不需要它 */
     {id: 'speaker-diarization', name: '说话人区分', size: 5.7, backend: 'mlx', installed: false, pack: true,
      note: '给不自带区分的模型用 · MOSS 不需要', repo: 'aufklarer/Pyannote-Segmentation-MLX', uses: ['wespeaker'],

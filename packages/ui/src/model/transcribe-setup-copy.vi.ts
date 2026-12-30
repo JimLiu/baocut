@@ -13,7 +13,11 @@ glossaryGone: 'Không còn trong thư viện bảng thuật ngữ · không dùn
 glossaryTranslation: 'Bảng thuật ngữ dịch; không dùng để chép lời · không dùng lần này',
 anyLanguage: 'Ngôn ngữ bất kỳ', termCount: (count) => `${count} thuật ngữ`,
 noDefaultModel: 'Chưa có mô hình giọng nói mặc định', defaultModel: (label) => `${label} (mặc định)`,
-autoDetectLanguage: 'Tự động phát hiện ngôn ngữ', glossaries: (count) => `${count} bảng thuật ngữ`, hasPrompt: 'Có lời nhắc',
+autoDetectLanguage: 'Tự động phát hiện ngôn ngữ',
+chooseLanguage: 'Chọn ngôn ngữ',
+languageNeeded: (model: string) => `${model} không tự phát hiện được ngôn ngữ. Hãy chọn ngôn ngữ được nói trong âm thanh.`,
+defaultNeedsLanguage: (model: string) => `Mô hình giọng nói mặc định ${model} không tự phát hiện được ngôn ngữ. Hãy chọn mô hình mặc định khác trên trang Mô hình.`,
+glossaries: (count) => `${count} bảng thuật ngữ`, hasPrompt: 'Có lời nhắc',
 noDefaultFacts: 'Chưa có mô hình giọng nói mặc định. Chọn một mô hình hoặc đặt mặc định trên trang Mô hình. Nếu bắt đầu mà không chọn, bạn sẽ được báo phần còn thiếu.',
 modelUnusable: 'Hiện không dùng được mô hình này', acceptsHint: 'Nhận gợi ý nhận dạng', noHint: 'Không nhận gợi ý nhận dạng', followDefault: (facts) => `Dùng mặc định · ${facts}`,
 };

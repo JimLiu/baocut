@@ -36,6 +36,12 @@ const en = {
   noDefaultModel: 'No default speech model yet',
   defaultModel: (label: string) => `${label} (default)`,
   autoDetectLanguage: 'Detect language automatically',
+  /** 模型不会自己认语言、还没选时：下拉的占位与摘要。 */
+  chooseLanguage: 'Choose a language',
+  /** 同上，按钮按不了时的原因。 */
+  languageNeeded: (model: string) => `${model} can’t detect the language. Choose the one spoken in the audio.`,
+  /** 从链接转录只用默认模型、不选语言：默认模型不会自己认语言时的原因。 */
+  defaultNeedsLanguage: (model: string) => `The default speech model, ${model}, can’t detect the language. Choose a different default on the Models page.`,
   glossaries: (count: number) => `${count} ${count === 1 ? 'glossary' : 'glossaries'}`,
   hasPrompt: 'With prompt',
   noDefaultFacts: 'No default speech model yet. Choose one, or set a default on the Models page. If you start without choosing, you’ll be told what’s missing.',

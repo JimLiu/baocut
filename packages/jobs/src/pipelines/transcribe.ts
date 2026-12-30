@@ -149,7 +149,7 @@ const PARAMS_SCHEMA = {
       media: '本机媒体文件的绝对路径：以链接素材导入（文件留在原处）并放上时间线',
     }),
     assetId: { type: 'string', description: '要转写的素材；不给时取根序列主轨上唯一的素材' },
-    language: { type: 'string', description: '断言语言（BCP 47）；不给时自动检测' },
+    language: { type: 'string', description: '断言语言（BCP 47）；不给时自动检测，模型不会自动检测时（languageRequired）必须给' },
     provider: { type: 'string', description: '转写的 Provider；不给时用默认值' },
     model: { type: 'string' },
     hint: {

@@ -207,7 +207,7 @@ const PARAMS_SCHEMA = {
     },
     cookieBrowser: { type: 'string', enum: COOKIE_BROWSERS, description: '旧写法：只用这一个浏览器，等同 cookieBrowsers: [它]' },
     transcribe: { type: 'boolean', default: false, description: '下载后转录；无视频目标时保存 TXT 和 SRT' },
-    language: { type: 'string', description: '转写的断言语言（BCP 47）；不给时自动检测。只与 transcribe 一起给' },
+    language: { type: 'string', description: '转写的断言语言（BCP 47）；不给时自动检测，模型不会自动检测时（languageRequired）必须给。只与 transcribe 一起给' },
     provider: { type: 'string', description: '转写的 Provider；不给时用默认值。只与 transcribe 一起给' },
     model: { type: 'string', description: '转写的模型；不给时用 Provider 的默认模型。只与 transcribe 一起给' },
     hint: { type: 'string', maxLength: HINT_MAX, description: '识别提示（同 models.transcribe 的 hint；模型不收提示时不交给模型，转写任务记 hint-ignored 提醒）。只与 transcribe 一起给' },

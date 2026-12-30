@@ -26,6 +26,8 @@ const emptyTitle = style({ font: 'title-sm', color: 'gray-900', margin: 0 });
 const emptyText = style({ font: 'ui-sm', color: 'gray-600', margin: 0 });
 const emptyActions = style({ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 8 });
 const settings = style({ alignSelf: 'stretch', marginTop: 16, textAlign: 'start' });
+/** 按钮按不了的原因（不会自己认语言的模型还没选语言）：在下面的转录设置里选。 */
+const whyLine = style({ margin: 0, font: 'ui-xs', color: 'orange-1000' });
 const settingsNote = style({ margin: 0, marginTop: 4, font: 'ui-xs', color: 'gray-600' });
 
 /**
@@ -56,10 +58,12 @@ export function SubtitleEmpty({
   const only = candidates.length === 1 ? candidates[0]! : null;
   const request = useTranscribeRequest(videoId);
   const run = (candidate: MediaCandidate) =>
-    candidate.speech ? void generateFromSpeech(videoId, candidate.asset, candidate.speech.id) : void startTranscribe(videoId, candidate.asset, request);
+    candidate.speech ? void generateFromSpeech(videoId, candidate.asset, candidate.speech.id) : void startTranscribe(videoId, candidate.asset, request.options);
   const toTranscribe = candidates.filter((candidate) => !candidate.speech).length;
   const text = !hasMedia ? C.emptyNoMedia : !candidates.length ? C.emptyNotPlaced : only?.speech ? C.emptyReuse(only.asset.name) : C.emptyReady;
   const disabled = !editable || busy;
+  // 已经转写过的素材直接用那份转写，不受转录设置影响。
+  const blocked = (candidate: MediaCandidate) => !candidate.speech && !!request.why;
 
   let primary;
   if (!candidates.length) {
@@ -70,18 +74,19 @@ export function SubtitleEmpty({
     );
   } else if (only) {
     primary = (
-      <Button variant="accent" isDisabled={disabled} onPress={() => run(only)}>
+      <Button variant="accent" isDisabled={disabled || blocked(only)} onPress={() => run(only)}>
         {C.generate}
       </Button>
     );
   } else {
     primary = (
       <MenuTrigger>
-        <Button variant="accent" isDisabled={disabled}>
+        <Button variant="accent" isDisabled={disabled || candidates.every(blocked)}>
           {C.generate}
         </Button>
         <Menu
           aria-label={C.pickAsset}
+          disabledKeys={candidates.filter(blocked).map((c) => c.asset.id)}
           onAction={(key) => {
             const candidate = candidates.find((c) => c.asset.id === key);
             if (candidate) run(candidate);
@@ -112,6 +117,7 @@ export function SubtitleEmpty({
             <Text>{C.importFile}</Text>
           </Button>
         </div>
+        {toTranscribe && request.why ? <p className={whyLine}>{request.why}</p> : null}
         {toTranscribe ? (
           <div className={settings}>
             <TranscribeSettings videoId={videoId} documents={documents} editable={editable} />

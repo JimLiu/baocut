@@ -3,11 +3,13 @@ import { cookieSummary, fullDiskNeeds, withoutFullDisk } from '../../model/link-
 import { downloadDirLabel } from '../../model/link-import.ts';
 import { urlValid } from '../../model/new-flow.ts';
 import { toolRequest, type RunMeta } from '../../model/tool-runs.ts';
+import { linkLanguageWhy } from '../../model/transcribe-setup.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useCookieBrowserChoice } from '../../state/cookie-browsers-store.ts';
 import { useFullDiskAccess } from '../../state/system-access-store.ts';
 import { FullDiskAskDialog, FullDiskNotice, useFullDiskAsk } from '../system-access/full-disk-access.tsx';
 import { useDirectory } from '../../state/directory-store.ts';
+import { useModels } from '../../state/models-store.ts';
 import { useSetting } from '../../state/settings-store.ts';
 import { useShell } from '../../state/shell-store.ts';
 import { S } from '../shell-copy.ts';
@@ -53,9 +55,10 @@ export function LinkTool() {
   const starter = useToolStart('link-import', key);
   const block = blockOf(status, 'link-import', 'link', draft.transcribe ? ['transcribe'] : []);
   const needTool = downloader.updating ? FORM_COPY.toolUpdating : FORM_COPY.needTool;
+  const models = useModels((s) => s.capabilities);
   const why = firstWhy(block && !downloader.ready ? needTool : block,
     !urlValid(params.url) && FORM_COPY.needUrl, !downloader.ready && needTool,
-    !!starter.asking && FORM_COPY.needGrant, (!request || cookies.pending) && FORM_COPY.loading);
+    !!starter.asking && FORM_COPY.needGrant, draft.transcribe && linkLanguageWhy(models), (!request || cookies.pending) && FORM_COPY.loading);
   /** `skipNeeds`：用户选了「这次跳过」，把需要授权的浏览器从这一次下载里去掉，用其余的继续。 */
   const begin = (skipNeeds: boolean) => {
     const sent = skipNeeds ? toolRequest(status.byId.get('link-import'), 'link', paramsFor(withoutFullDisk(cookieBrowsers, needs))) : request;

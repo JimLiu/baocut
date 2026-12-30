@@ -33,7 +33,7 @@ import { M } from './transcribe-setup-copy.ts';
 export const TRANSCRIBE_HINT_MAX = 1200;
 
 export interface TranscribeSetup {
-  /** 空串为自动检测。 */
+  /** 空串为自动检测；模型不会自己认语言时是还没选。 */
   language: string;
   /** 挑的模型（`providerId/modelId`）；null 为跟随默认。 */
   model: string | null;
@@ -91,12 +91,26 @@ export function pickModel(options: readonly TranscribeModelOption[], picked: str
   return { option: options.find((o) => o.key === key) ?? null, explicit: false };
 }
 
-/** 语言下拉：自动检测 + 这只模型认的语言（不限时列常用的）。 */
-export function languageChoices(option: TranscribeModelOption | null): LanguageOption[] {
-  return languageOptions(option?.info.languages ?? 'any', M.autoDetect);
+/** 看语言要不要选用得到的那几项（工具页的选项与这里的是同一种）。 */
+type LanguageOwner = Pick<TranscribeModelOption, 'label'> & { info: Pick<TranscribeModelInfo, 'languages' | 'languageRequired'> };
+
+/** 语言下拉：自动检测 + 这只模型认的语言（不限时列常用的）。模型不会自己认语言时（`languageRequired`）不列「自动检测」。 */
+export function languageChoices(option: LanguageOwner | null, auto: string = M.autoDetect): LanguageOption[] {
+  return languageOptions(option?.info.languages ?? 'any', option?.info.languageRequired ? null : auto);
 }
 
-/** 选的语言这只模型认不认；换了模型、不认了就回到自动（Runtime 会拒绝它不支持的语言）。 */
+/** 模型不会自己认语言、又还没选：写原因，按钮先停着（Runtime 会拒绝没给语言的请求）。不用选或选好了时 null。 */
+export function languageWhy(option: LanguageOwner | null, language: string): string | null {
+  return option?.info.languageRequired && !language ? M.languageNeeded(option.label) : null;
+}
+
+/** 从链接转录只用默认模型、不给语言：默认模型不会自己认语言时写原因，否则 null。 */
+export function linkLanguageWhy(view: ModelCapabilitiesView | null): string | null {
+  const option = view ? pickModel(transcribeModelOptions(view), null, view.transcribe.effective).option : null;
+  return option?.info.languageRequired ? M.defaultNeedsLanguage(option.label) : null;
+}
+
+/** 选的语言这只模型认不认；换了模型、不认了就回到空（自动，或还没选）：Runtime 会拒绝它不支持的语言。 */
 export function effectiveLanguage(language: string, option: TranscribeModelOption | null): string {
   return language && languageChoices(option).some((l) => l.key === language) ? language : '';
 }
@@ -222,7 +236,8 @@ export function transcribeGlossaryRows(
 export function setupSummary(setup: TranscribeSetup, picked: PickedModel, glossaries: number, hintBlocked: boolean): string {
   const language = effectiveLanguage(setup.language, picked.option);
   const model = !picked.option ? M.noDefaultModel : picked.explicit ? picked.option.label : M.defaultModel(picked.option.label);
-  const parts = [language ? langName(language) : M.autoDetectLanguage, model];
+  const none = picked.option?.info.languageRequired ? M.chooseLanguage : M.autoDetectLanguage;
+  const parts = [language ? langName(language) : none, model];
   if (!hintBlocked) {
     if (glossaries) parts.push(M.glossaries(glossaries));
     if (setup.prompt.trim()) parts.push(M.hasPrompt);
