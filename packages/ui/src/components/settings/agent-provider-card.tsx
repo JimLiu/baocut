@@ -585,10 +585,17 @@ function InstalledDetail({
     void run('model', () => configureAgent(runtime, driver.id, { defaultEffort: choice.effort }), CARD_COPY.saveEffortFailed);
   };
   // 协议没有单独的「刷新模型」，模型表随检测一起更新，所以这里也走 agents.detect。
-  const refreshModels = () =>
-    void run('models', () => detectAgents(runtime, driver.id), CARD_COPY.refreshFailed).then(
-      (ok) => ok && ToastQueue.neutral(CARD_COPY.refreshed(driver.name), { timeout: 3000 }),
+  const refreshModels = () => {
+    let count = 0;
+    const task = async () => {
+      const view = await detectAgents(runtime, driver.id);
+      count = view.drivers.find((d) => d.id === driver.id)?.models.length ?? 0;
+    };
+    // 问过了但没拿到模型表，不说「已刷新」。
+    void run('models', task, CARD_COPY.refreshFailed).then(
+      (ok) => ok && ToastQueue.neutral(count ? CARD_COPY.refreshed(driver.name) : CARD_COPY.modelsNone, { timeout: count ? 3000 : 5000 }),
     );
+  };
 
   return (
     <>
