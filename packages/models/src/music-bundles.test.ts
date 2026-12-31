@@ -128,9 +128,10 @@ describe('本地音乐模型包的登记', () => {
       await fs.rm(dir, { recursive: true, force: true });
     });
 
-    it('哪个平台都列；没装时 not-installed；权重齐了就 installed（引擎随应用内置）；找不到内置引擎时 unsupported', async () => {
+    it('audio.cpp 的哪个平台都列，MLX 的只在 Apple Silicon 上列；没装时 not-installed；权重齐了就 installed（引擎随应用内置）；找不到内置引擎时 unsupported', async () => {
       for (const [platform, arch] of [
         ['darwin', 'arm64'],
+        ['darwin', 'x64'],
         ['win32', 'x64'],
         ['linux', 'x64'],
       ] as const) {
@@ -146,7 +147,7 @@ describe('本地音乐模型包的登记', () => {
             .filter((d) => d.capability === 'music')
             .map((d) => d.bundleId),
           `${platform}/${arch}`,
-        ).toEqual(platform === 'darwin' ? [YUE.bundleId, ACE.bundleId, GROOVA.bundleId] : [YUE.bundleId, ACE.bundleId]);
+        ).toEqual(platform === 'darwin' && arch === 'arm64' ? [YUE.bundleId, ACE.bundleId, GROOVA.bundleId] : [YUE.bundleId, ACE.bundleId]);
         expect(
           await catalog.status(YUE.bundleId),
           `${platform}/${arch}`,

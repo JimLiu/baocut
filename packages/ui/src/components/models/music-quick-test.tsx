@@ -183,7 +183,7 @@ export function MusicQuickTest({ bundleId, name, model, notice = null, canCheck 
       ) : null}
       <p className={note}>
         {noEta
-          ? [MUSIC.sec(QUICK.seconds), steps !== null && MUSIC.steps(steps), planningLabel('off')].filter(Boolean).join(' · ')
+          ? `${[MUSIC.sec(QUICK.seconds), steps !== null && MUSIC.steps(steps), planningLabel('off')].filter(Boolean).join(' · ')} ·`
           : COPY.note(QUICK.seconds, steps, etaText(QUICK.seconds, { planning: 'off' }))}{' '}
         {pick.mode === 'song' ? `${COPY.songNote} ` : ''}
         {COPY.toolNote}

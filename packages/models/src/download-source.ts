@@ -33,6 +33,7 @@ const MODELSCOPE_UNAVAILABLE: ReadonlySet<string> = new Set([
   'ggerganov/whisper.cpp',
   // ModelScope master 上同名的三种精度都与固定的 GGUF 版本大小和哈希不同。
   'audio-cpp/ACE-Music-V1-Flash-GGUF',
+  'inclusionAI/GroovaMusic',
 ]);
 
 export type EndpointOrigin = 'env' | 'setting' | 'default';
