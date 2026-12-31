@@ -2,7 +2,8 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 import { pluralForm } from '../../i18n.ts';
 
 export const it: HarnessAgentsMessages = {
-  listSeparator: ', ', noDriver: (p) => `Nessun agente registrato con id ${p.id}`, probeFailed: (p) => `Rilevamento non riuscito: ${p.error}`,
+  listSeparator: ', ', noDriver: (p) => `Nessun agente registrato con id ${p.id}`, sessionServicesLost: 'Il servizio in background di BaoCut non riesce ad accedere ai servizi di sessione di macOS, come il portachiavi, quindi non è possibile controllare questo agente. Il servizio si riavvia da solo al termine delle attività in corso. Se il messaggio resta, esci da BaoCut e riaprilo.',
+  probeFailed: (p) => `Rilevamento non riuscito: ${p.error}`,
   cannotChangeAgent: 'Questa sessione è già iniziata, quindi il suo agente non può essere cambiato. Avvia una nuova sessione per sceglierne un altro.',
   noBudgetLedger: 'Questo Runtime non ha un registro dei budget delle attività, quindi non puoi impostare budget',
   driverGone: (p) => `L’agente ${p.id} è stato rimosso o non è registrato, quindi questa sessione non può più inviare messaggi. Avvia una nuova sessione con un altro agente.`,

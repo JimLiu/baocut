@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const zhHans: HarnessAgentsMessages = {
   listSeparator: '、',
   noDriver: (p) => `没有注册智能体引擎 ${p.id}`,
+  sessionServicesLost: 'BaoCut 的后台服务连不上 macOS 的会话服务（例如钥匙串），无法检查这个 Agent。正在运行的任务结束后，后台服务会自动重启。如果这条提示一直在，请退出 BaoCut 再重新打开。',
   probeFailed: (p) => `探测失败：${p.error}`,
   cannotChangeAgent: '这个会话已经开始了，不能换 Agent；新建一个会话再选。',
   noBudgetLedger: '这个 Runtime 没有任务预算账本，不能设预算',

@@ -18,6 +18,7 @@ import { vi } from './harness-agents.vi.ts';
 const en = {
   listSeparator: ', ',
   noDriver: (p: { id: string }) => `No Agent is registered with id ${p.id}`,
+  sessionServicesLost: "BaoCut's background service can't reach macOS session services such as the keychain, so this Agent can't be checked. The service restarts itself once running tasks finish. If this message stays, quit BaoCut and open it again.",
   probeFailed: (p: { error: string }) => `Detection failed: ${p.error}`,
   cannotChangeAgent: "This session has already started, so its Agent can't be changed. Start a new session to choose another.",
   noBudgetLedger: "This Runtime has no task budget ledger, so budgets can't be set",

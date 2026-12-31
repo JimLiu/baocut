@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const ja: HarnessAgentsMessages = {
   listSeparator: '、',
   noDriver: (p) => `ID が ${p.id} の Agent は登録されていません`,
+  sessionServicesLost: 'BaoCut のバックグラウンドサービスが macOS のセッションサービス（キーチェーンなど）に接続できないため、この Agent を確認できません。実行中のタスクが終わると、サービスは自動的に再起動します。この表示が消えない場合は、BaoCut を終了して開き直してください。',
   probeFailed: (p) => `検出に失敗しました：${p.error}`,
   cannotChangeAgent: 'このセッションはすでに開始しているため、Agent を変更できません。別の Agent を選ぶには、新しいセッションを開始してください。',
   noBudgetLedger: 'この Runtime にはタスクの予算台帳がないため、予算を設定できません',

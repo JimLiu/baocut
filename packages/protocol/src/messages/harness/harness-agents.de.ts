@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const de: HarnessAgentsMessages = {
   listSeparator: ", ",
   noDriver: (p: { id: string }) => `Kein Agent mit dieser ID registriert: ${p.id}`,
+  sessionServicesLost: 'Der Hintergrunddienst von BaoCut erreicht die Sitzungsdienste von macOS, etwa den Schlüsselbund, nicht. Dieser Agent kann daher nicht geprüft werden. Der Dienst startet von selbst neu, sobald laufende Aufgaben beendet sind. Bleibt diese Meldung bestehen, beende BaoCut und öffne es erneut.',
   probeFailed: (p: { error: string }) => `Erkennung fehlgeschlagen: ${p.error}`,
   cannotChangeAgent: "Diese Sitzung wurde bereits gestartet. Ihr Agent kann daher nicht geändert werden. Für einen anderen Agenten eine neue Sitzung starten.",
   noBudgetLedger: "Diese Runtime hat kein Aufgabenbudget-Verzeichnis; Budgets können daher nicht festgelegt werden",

@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const ru: HarnessAgentsMessages = {
   listSeparator: ", ",
   noDriver: (p) => `Нет зарегистрированного агента с id ${p.id}`,
+  sessionServicesLost: 'Фоновая служба BaoCut не может обратиться к службам сеанса macOS, например к связке ключей, поэтому проверить этого агента нельзя. Служба перезапустится сама, когда завершатся текущие задачи. Если сообщение не исчезает, закройте BaoCut и откройте снова.',
   probeFailed: (p) => `Ошибка обнаружения: ${p.error}`,
   cannotChangeAgent: "Сессия уже началась, агента сменить нельзя. Начните новую сессию для выбора другого.",
   noBudgetLedger: "У этого Runtime нет реестра бюджетов задач, бюджеты нельзя задавать",

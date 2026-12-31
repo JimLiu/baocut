@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const zhHant: HarnessAgentsMessages = {
   listSeparator: '、',
   noDriver: (p) => `沒有以 id ${p.id} 註冊的 Agent`,
+  sessionServicesLost: 'BaoCut 的背景服務無法連線到 macOS 的工作階段服務（例如鑰匙圈），因此無法檢查這個 Agent。執行中的任務結束後，背景服務會自動重新啟動。如果這則提示一直存在，請結束 BaoCut 再重新開啟。',
   probeFailed: (p) => `偵測失敗：${p.error}`,
   cannotChangeAgent: '這個對話已經開始，無法更換 Agent。請開始新對話再選擇其他 Agent。',
   noBudgetLedger: '這個 Runtime 沒有任務預算帳本，無法設定預算',

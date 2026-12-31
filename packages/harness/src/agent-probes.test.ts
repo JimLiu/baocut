@@ -19,7 +19,7 @@ import {
   resolveRuntimeHome,
   type RuntimeHome,
 } from '@baocut/runtime-storage';
-import { DriverRegistry } from './agent-manager.ts';
+import { DriverRegistry, type SessionServicesState } from './agent-manager.ts';
 import type { AgentDriver, AgentSession, DriverDescription, ProbeOptions } from './driver.ts';
 import { Harness } from './harness.ts';
 import { silentLogger } from './logger.ts';
@@ -106,8 +106,8 @@ let home: RuntimeHome;
 let harness: Harness | null;
 let events: AgentsEvent[];
 
-async function open(drivers: FakeDriver[]): Promise<Harness> {
-  const registry = new DriverRegistry();
+async function open(drivers: FakeDriver[], sessionServices: SessionServicesState | null = null): Promise<Harness> {
+  const registry = new DriverRegistry({ sessionServices });
   for (const driver of drivers) registry.register(driver);
   const opened = await Harness.open({
     home,
@@ -409,5 +409,47 @@ describe('Agent 探测缓存', () => {
     expect(claude.calls).toHaveLength(1);
     const task = h.getConversation(conversation.id).items.find((item) => item.kind === 'task');
     expect(task).toMatchObject({ status: 'failed', errorCode: 'AGENT_AUTH_REQUIRED' });
+  });
+
+  it('Runtime 够不着系统会话服务：未登录改报需要重启、不写进缓存；恢复后照常报', async () => {
+    const codex = new FakeDriver('codex');
+    codex.state = 'signed-out';
+    const pi = new FakeDriver('pi');
+    pi.state = 'not-installed';
+    const claude = new FakeDriver('claude');
+    const services = { lost: true, check: async () => services.lost };
+    const h = await open([codex, pi, claude], services);
+    await h.agents();
+    const find = (id: string) => h.agentsSnapshot().drivers.find((d) => d.id === id)!;
+    await until(() => find('codex') && find('pi') && find('claude'));
+    expect(find('codex')).toMatchObject({ state: 'error', detail: expect.stringContaining('macOS') });
+    expect(find('pi').state).toBe('not-installed');
+    expect(find('claude').state).toBe('ready');
+
+    codex.sessionError = Object.assign(new Error('需要登录'), { agentCode: 'AGENT_AUTH_REQUIRED' });
+    const conversation = await h.createConversation({ driverId: 'claude' });
+    claude.sessionError = codex.sessionError;
+    await h.send({ conversationId: conversation.id, text: '你好', commandId: newId('cmd') });
+    const task = await until(() => h.getConversation(conversation.id).items.find((item) => item.kind === 'task' && item.status === 'failed'));
+    expect(task).toMatchObject({ error: expect.stringContaining('macOS') });
+    expect(task).not.toHaveProperty('errorCode');
+
+    services.lost = false;
+    await h.agents({ fresh: true });
+    await until(() => find('codex').state === 'signed-out');
+  });
+
+  it('够不着会话服务时的探测结果不写进磁盘缓存', async () => {
+    const codex = new FakeDriver('codex');
+    codex.state = 'signed-out';
+    const claude = new FakeDriver('claude');
+    const registry = new DriverRegistry({ sessionServices: { lost: true, check: async () => true } });
+    registry.register(codex);
+    registry.register(claude);
+    const store = new AgentProbeStore(home.agentProbesFile);
+    await registry.load(store);
+    await registry.refresh(undefined, { reason: 'test' });
+    await registry.flush();
+    expect(Object.keys(await store.load())).toEqual(['claude']);
   });
 });

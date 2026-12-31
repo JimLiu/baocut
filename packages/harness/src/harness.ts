@@ -4421,6 +4421,12 @@ export class Harness {
       }
     }
     if (this.#runs.get(state.id) === run) this.#runs.delete(state.id);
+    const recheck = status === 'failed' && errorCode !== null && RECHECK_ERROR_CODES.has(errorCode) ? errorCode : null;
+    // 够不着系统会话服务的 Runtime 里，智能体说的「未登录」不可信：不引导用户去登录，说明要重启。
+    if (status === 'failed' && errorCode === 'AGENT_AUTH_REQUIRED' && this.#drivers.sessionServicesLost) {
+      error = HA.sessionServicesLost();
+      errorCode = null;
+    }
     finishTask(state, run, status, error, errorCode, providerErrorCode);
     if ('attended' in run) {
       this.#emitRun({
@@ -4446,7 +4452,7 @@ export class Harness {
     // 错了纠正（§3.11）：失败的原因说明探测结果可能过时，或者回合跑通了而缓存说它不可用，都后台重新探测这个 Driver。
     // 不用「原生会话建好了」当信号：Claude 的进程在第一轮才起。
     const driverId = state.conversation.driverId;
-    if (status === 'failed' && errorCode && RECHECK_ERROR_CODES.has(errorCode)) this.#recheckDriver(driverId, errorCode);
+    if (recheck) this.#recheckDriver(driverId, recheck);
     else if (status === 'completed') {
       const known = this.#drivers.result(driverId);
       if (known && known.state !== 'ready') this.#recheckDriver(driverId, 'turn-completed');

@@ -29,6 +29,14 @@ export interface DriverRefreshOptions {
   reason: string;
 }
 
+/** Runtime 够不够得着系统的会话服务（架构设计 §2.2）。够不着时 Driver 说的「未登录」不可信。 */
+export interface SessionServicesState {
+  /** 最近一次检查的结论。 */
+  readonly lost: boolean;
+  /** 现在查一次，返回是不是够不着了。 */
+  check(): Promise<boolean>;
+}
+
 interface InflightProbe {
   /** 回来时用它认出自己还是不是这个 Driver 当前的那次探测：被强制探测或换了可执行文件顶替的，结果丢掉。 */
   token: object;
@@ -58,9 +66,21 @@ export class DriverRegistry {
   readonly #results = new Map<DriverId, DriverProbe>();
   readonly #inflight = new Map<DriverId, InflightProbe>();
   readonly #listeners = new Set<(id: DriverId) => void>();
+  /** 结果来自够不着会话服务的探测：说的是这个 Runtime，不是智能体，不写进磁盘缓存。 */
+  readonly #unreliable = new Set<DriverId>();
+  readonly #sessionServices: SessionServicesState | null;
   #store: AgentProbeStore | null = null;
   #log: Logger = silentLogger;
   #closed = false;
+
+  constructor(options: { sessionServices?: SessionServicesState | null } = {}) {
+    this.#sessionServices = options.sessionServices ?? null;
+  }
+
+  /** Runtime 够不着系统的会话服务了：智能体报的登录问题不可信。 */
+  get sessionServicesLost(): boolean {
+    return this.#sessionServices?.lost ?? false;
+  }
 
   /** 注册（或替换）一个 Driver。`custom`：用户添加的智能体的配置摘要；不给是内置的。 */
   register(driver: AgentDriver, options: { custom?: CustomAgentProviderView } = {}): void {
@@ -220,11 +240,15 @@ export class DriverRegistry {
     const promise = Promise.resolve()
       .then(() => driver.probe({ executable, ...(force ? { force: true } : {}) }))
       .catch((error: unknown) => failedProbe(driver, executable, error))
-      .then((probe) => {
+      .then(async (probe) => ({ probe, lost: suspicious(probe) && (await this.#sessionServices?.check().catch(() => false)) === true }))
+      .then(({ probe: found, lost }) => {
+        const probe = lost ? sessionLostProbe(found) : found;
         if (this.#inflight.get(id)?.token !== token) return probe;
         this.#inflight.delete(id);
         if (this.#closed) return probe;
         this.#results.set(id, probe);
+        if (lost) this.#unreliable.add(id);
+        else this.#unreliable.delete(id);
         this.#log.info('Agent probe finished', { driverId: id, state: probe.state, reason: options.reason, force, ms: Date.now() - startedAt });
         this.#persist();
         for (const listener of this.#listeners) listener(id);
@@ -238,9 +262,19 @@ export class DriverRegistry {
     const store = this.#store;
     if (!store) return;
     const drivers: StoredDriverProbes = {};
-    for (const [id, probe] of this.#results) drivers[id] = { ...driverProbeFacts(probe), executableOverride: this.executable(id) };
+    for (const [id, probe] of this.#results) if (!this.#unreliable.has(id)) drivers[id] = { ...driverProbeFacts(probe), executableOverride: this.executable(id) };
     store.save(drivers).catch((error: unknown) => this.#log.warn('Failed to write the Agent probe cache', { error: String(error) }));
   }
+}
+
+/** 够不着会话服务时会出现的结果：未登录、出错、可用却没有模型表。没安装、版本旧这些与会话无关。 */
+function suspicious(probe: DriverProbe): boolean {
+  return probe.state === 'signed-out' || probe.state === 'error' || (probe.state === 'ready' && probe.models.length === 0);
+}
+
+function sessionLostProbe(probe: DriverProbe): DriverProbe {
+  const detail = HA.sessionServicesLost();
+  return { ...probe, state: 'error', ...driverAvailability('error'), detail: detail.text, detailRef: refOf(detail) };
 }
 
 /** Driver 的探测抛错（本不该抛）：记成 `error` 结果，常量能拿到就用 `describe()` 的。 */

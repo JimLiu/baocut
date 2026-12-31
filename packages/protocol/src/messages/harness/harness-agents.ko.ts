@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const ko: HarnessAgentsMessages = {
   listSeparator: ', ',
   noDriver: (p) => `ID가 ${p.id}인 Agent가 등록되어 있지 않습니다`,
+  sessionServicesLost: 'BaoCut 백그라운드 서비스가 키체인 같은 macOS 세션 서비스에 연결할 수 없어 이 Agent를 확인할 수 없습니다. 실행 중인 작업이 끝나면 서비스가 자동으로 다시 시작됩니다. 이 메시지가 계속 표시되면 BaoCut을 종료한 후 다시 여세요.',
   probeFailed: (p) => `감지 실패: ${p.error}`,
   cannotChangeAgent: '이 세션은 이미 시작되어 Agent를 바꿀 수 없습니다. 다른 Agent를 선택하려면 새 세션을 시작하세요.',
   noBudgetLedger: '이 Runtime에는 작업 예산 원장이 없어 예산을 설정할 수 없습니다',

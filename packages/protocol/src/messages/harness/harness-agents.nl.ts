@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const nl: HarnessAgentsMessages = {
   listSeparator: ", ",
   noDriver: (p: { id: string }) => `Geen agent geregistreerd met ID ${p.id}`,
+  sessionServicesLost: 'De achtergrondservice van BaoCut heeft geen toegang tot de sessieservices van macOS, zoals de sleutelhanger. Daarom kan deze agent niet worden gecontroleerd. De service start vanzelf opnieuw zodra lopende taken klaar zijn. Blijft deze melding staan, sluit BaoCut dan af en open het opnieuw.',
   probeFailed: (p: { error: string }) => `Detectie mislukt: ${p.error}`,
   cannotChangeAgent: "Deze sessie is al gestart, dus de agent kan niet worden gewijzigd. Start een nieuwe sessie om een andere te kiezen.",
   noBudgetLedger: "Deze Runtime heeft geen taakbudgetregister, dus budgetten kunnen niet worden ingesteld",

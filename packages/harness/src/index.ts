@@ -6,7 +6,7 @@ export { ConversationState } from './conversation-state.ts';
 export { contextBlock, escapeContextTags, userMessageTag } from './context-tags.ts';
 export { FORK_HISTORY_LIMIT, forkHistoryBlock, forkNoteOf, type TouchedVideo } from './fork.ts';
 export { projectAgentEvent, finishTask, stopSubagents, type RunContext, type ProjectionSignal } from './projector.ts';
-export { AgentManager, DriverRegistry } from './agent-manager.ts';
+export { AgentManager, DriverRegistry, type SessionServicesState } from './agent-manager.ts';
 export {
   Harness,
   driverApprovalRisk,

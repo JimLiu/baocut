@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const fr: HarnessAgentsMessages = {
   listSeparator: ", ",
   noDriver: (p: { id: string }) => `Aucun Agent enregistré avec l’identifiant ${p.id}`,
+  sessionServicesLost: 'Le service en arrière-plan de BaoCut n’a plus accès aux services de session de macOS, comme le trousseau : cet agent ne peut pas être vérifié. Le service redémarre de lui-même une fois les tâches en cours terminées. Si ce message persiste, quittez BaoCut puis rouvrez-le.',
   probeFailed: (p: { error: string }) => `Échec de détection : ${p.error}`,
   cannotChangeAgent: "Cette session a déjà démarré ; son Agent ne peut plus être changé. Créez une session pour en choisir un autre.",
   noBudgetLedger: "Ce Runtime n’a pas de registre des budgets de tâches ; impossible de définir des budgets",

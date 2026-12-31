@@ -12,7 +12,7 @@ import {
   onLoginShellProbeFailure,
   resolveToolSearchPath,
 } from '@baocut/agent-drivers';
-import { DriverRegistry, Harness, engineProtections, projectMissingError, type AgentDriver, type Logger } from '@baocut/harness';
+import { DriverRegistry, Harness, engineProtections, projectMissingError, type AgentDriver, type Logger, type SessionServicesState } from '@baocut/harness';
 import {
   BUILTIN_DRIVER_IDS,
   MCP_INTERFACE_VERSION,
@@ -321,6 +321,8 @@ export interface StartRuntimeOptions {
   idleExit?: Omit<IdleExitOptions, 'minutes'> | null;
   /** `runtime.stop` 的去处（§2.2）：入口在那里停下 Runtime。不给时 `runtime.stop` 以 `unsupported` 拒绝。 */
   requestStop?: (() => void) | null;
+  /** 够不够得着系统的会话服务（§2.2）：够不着时智能体报「需要重启」，不误报未登录。别的系统不给。 */
+  sessionServices?: SessionServicesState | null;
   /**
    * 这个 Runtime 来自哪一份安装、哪次构建（CLI 独立使用与发布 §4.1）：写进 `RuntimeInfo` 与发现文件，桌面端与 CLI 据此决定复用还是
    * 替换（§4.2）。入口按自己的位置算好传进来（`installEntryOf`、`installBuild`）；不给时都是 null。
@@ -493,7 +495,7 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
     const legacyUpgrade = new LegacyUpgrade({ home, log });
     stops.add('legacy-upgrade', () => legacyUpgrade.stop(), 'Stopping legacy upgrade failed');
     await legacyUpgrade.prepare().catch(() => log.warn('Legacy upgrade preparation deferred'));
-    const drivers = new DriverRegistry();
+    const drivers = new DriverRegistry({ sessionServices: options.sessionServices ?? null });
     // 内置 Driver 按 `BUILTIN_DRIVER_IDS` 的顺序注册（注册顺序就是 `agents.list` 的顺序）。
     const builtin = () =>
       [new ClaudeDriver(log), new CodexDriver(log), new PiDriver(log), new OpenCodeDriver(log), ...acpDrivers(log)].sort(

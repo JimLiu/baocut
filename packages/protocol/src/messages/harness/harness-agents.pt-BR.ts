@@ -2,7 +2,8 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 import { pluralForm } from '../../i18n.ts';
 
 export const ptBR: HarnessAgentsMessages = {
-  listSeparator: ', ', noDriver: (p) => `Nenhum agente registrado com id ${p.id}`, probeFailed: (p) => `Falha na detecção: ${p.error}`,
+  listSeparator: ', ', noDriver: (p) => `Nenhum agente registrado com id ${p.id}`, sessionServicesLost: 'O serviço em segundo plano do BaoCut não consegue acessar os serviços de sessão do macOS, como as chaves, por isso não é possível verificar este agente. O serviço reinicia sozinho quando as tarefas em execução terminam. Se esta mensagem continuar, feche o BaoCut e abra-o de novo.',
+  probeFailed: (p) => `Falha na detecção: ${p.error}`,
   cannotChangeAgent: 'Esta sessão já iniciou, então seu agente não pode ser alterado. Inicie uma nova sessão para escolher outro.',
   noBudgetLedger: 'Este Runtime não tem registro de orçamento das tarefas, então não é possível definir orçamentos',
   driverGone: (p) => `O agente ${p.id} foi removido ou não está registrado, então esta sessão não pode mais enviar mensagens. Inicie uma nova sessão com outro agente.`,

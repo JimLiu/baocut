@@ -3,6 +3,7 @@ import type { HarnessAgentsMessages } from './harness-agents.ts';
 export const pl: HarnessAgentsMessages = {
   listSeparator: ", ",
   noDriver: (p) => `Brak zarejestrowanego agenta o id ${p.id}`,
+  sessionServicesLost: 'Usługa BaoCut działająca w tle nie ma dostępu do usług sesji macOS, takich jak pęk kluczy, więc nie można sprawdzić tego agenta. Usługa uruchomi się ponownie sama po zakończeniu trwających zadań. Jeśli komunikat nie znika, zamknij BaoCut i otwórz ponownie.',
   probeFailed: (p) => `Wykrywanie nie powiodło się: ${p.error}`,
   cannotChangeAgent: "Sesja już się rozpoczęła, więc nie można zmienić agenta. Rozpocznij nową sesję, aby wybrać innego.",
   noBudgetLedger: "Ten Runtime nie ma rejestru budżetów zadań, więc nie można ich ustawić",
