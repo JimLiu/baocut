@@ -121,7 +121,7 @@ CLI 已经能在后台无窗口地拉起正式版 Runtime：默认 Home `~/.baoc
 
 谁要用 Runtime（桌面端或 CLI），都先读发现信息再决定：
 
-1. **版本相同**：复用（现状）。桌面端比 `runtimeVersion` 与 `build`；CLI 比 `interfaceVersion`，接口版本相同而 `runtimeVersion` 不同时照样复用。
+1. **版本相同**：复用（现状）。桌面端比 `runtimeVersion` 与 `build`；CLI 比 `interfaceVersion`，接口版本相同而 `runtimeVersion` 不同时照样复用。例外：拉起它的桌面端已经不在的 Runtime，由新的桌面端在它空闲后换掉；macOS 上所属登录会话没了的 Runtime 自己退出（[架构设计 §2.2](../../architecture/architecture-design.md#22-启动所有权与退出)）。
 2. **版本不同，对方是 CLI 拉起的，并且空闲**（没有在用的连接、没有排队或运行中的任务，按 `runtime.status`）：请它停下（`runtime.stop`），等它放开实例锁，再拉起和自己同一份安装的 Runtime。CLI 拉起的 Runtime 本来就会空闲退出，替换它不丢东西。
 3. **版本不同，对方忙着或不是 CLI 拉起的**：
    - CLI：接口版本不同时照现有版本门以退出码 3 拒绝；报错里加上对方是谁拉起的、手上有几个任务，以及「它空闲后再运行会自动替换」。
