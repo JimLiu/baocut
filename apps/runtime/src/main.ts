@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RuntimeAlreadyRunningError, installBuild, installOf, runtimeSelfCheck, startRuntime } from '@baocut/runtime-core';
 import { hostEnvironment } from './host-environment.ts';
+import { findLoginSession, watchLoginSession } from './login-session.ts';
 import { createParentChannel } from './parent-channel.ts';
 
 /**
@@ -65,6 +66,9 @@ async function main(): Promise<void> {
     return;
   }
 
+  // 在启动之前记下：启动期间会话就没了的话，盯上之后马上能发现。
+  const loginSession = await findLoginSession();
+
   // 不是桌面端拉起的（CLI、Agent 宿主）没有主机的下载、文稿文件夹与系统语言：自己按平台解析，补进环境。
   Object.assign(process.env, await hostEnvironment());
 
@@ -125,6 +129,8 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => stop('SIGINT'));
   // 终端关了（直接在终端里跑时）：照常收尾。不处理的话默认动作是立即结束，来不及按停止顺序收尾、删发现文件。
   process.on('SIGHUP', () => stop('SIGHUP'));
+  // 所属的 macOS 登录会话没了：留着也用不了系统的会话服务，不管谁拉起的、手上有没有活都收尾退出（login-session.ts）。
+  if (loginSession !== null) watchLoginSession(loginSession, () => stop('login session ended'));
   // 由父进程以 IPC 通道启动时（桌面端），父进程经通道发 `{ type: 'stop' }` 请 Runtime 停下：Windows 上 SIGTERM 等于直接
   // 结束进程，处理不到。通道断开（父进程退出或崩溃）不停：Runtime 照旧留着，下一次启动经发现文件找回它（架构设计 §2.2）。
   // 桌面端退出前经 `{ type: 'status' }` 问手上的活；用户选了在后台继续时发 `{ type: 'detach' }`：开启空闲退出，活做完自己停。
