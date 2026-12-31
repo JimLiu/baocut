@@ -346,6 +346,28 @@ BaoCut 的日语识别模型族 `haas`（Haas-ja）移植自该项目的 GGUF �
 
 上游许可副本与来源路径按 Haas-ASR `b4c7a4febb51c91ca8ec9d11e1851ae61022866c` 核对；该版本号用于定位声明来源，不表示当前实现与该版本完全相同。桌面安装包在 `resources/crates/model-runtime/licenses/haas-asr.txt` 保留可直接读取的许可副本。
 
+## GroovaMusic
+
+- 来源：[GroovaMusic](https://github.com/inclusionAI/GroovaMusic)（inclusionAI）
+- 版权：Copyright (c) 2026 Ant Group. All rights reserved.
+- 许可：GroovaMusic Academic Research License，**仅限非商业的学术研究，禁止商用与生产使用**；[上游 LICENSE.txt 的原文副本](crates/model-runtime/licenses/groovamusic.txt)保留完整条款、第三方组件清单与它们的许可。
+
+BaoCut 的本地音乐生成模型族 `groova-music` 移植自该项目的推理代码（Python / PyTorch），并做了修改：以 Rust 与 MLX 重写，注意力、流匹配与抗混叠滤波改写成适合 MLX 的等价形式，长音频分窗解码，接入按清单读取的模型包、取消与进度。每个相关文件开头保留来源与修改声明。这些文件是上游许可所说的改写件，继续受 GroovaMusic Academic Research License 约束，不在 BaoCut 自己的代码许可之内；不需要它们时可以整个删去 `crates/model-runtime/src/music/groova/`。没有移植上游的训练代码与 CUDA 图优化。
+
+| BaoCut 文件（相对仓库根） | GroovaMusic 来源文件（相对上游根） | 使用方式 |
+| --- | --- | --- |
+| `crates/model-runtime/src/music/groova/mod.rs` | `groova/model/groova.py` | 移植改写 |
+| `crates/model-runtime/src/music/groova/engine.rs` | `groova/model/{groova,encoder,quantizer}.py` | 移植改写 |
+| `crates/model-runtime/src/music/groova/transformer.rs` | `groova/model/{transformer,qwen,encoder}.py` | 移植改写 |
+| `crates/model-runtime/src/music/groova/flow.rs` | `groova/model/{flow_head,flow_matching}.py` | 移植改写 |
+| `crates/model-runtime/src/music/groova/decoder.rs` | `groova/codec/{decoder,bigvgan,resample,activations}.py` | 移植改写 |
+
+上游代码改写自下列项目，相应部分按各自的许可：[BigVGAN](https://github.com/NVIDIA/BigVGAN)（Copyright (c) 2024 NVIDIA CORPORATION，MIT）、[HiFi-GAN](https://github.com/jik876/hifi-gan)（MIT）、[snake](https://github.com/EdwardDixon/snake)（MIT）、[alias-free-torch](https://github.com/junjun3518/alias-free-torch)（Apache-2.0）、[julius](https://github.com/adefossez/julius)（MIT）、[VoxCPM](https://github.com/OpenBMB/VoxCPM)（Apache-2.0）、[Qwen2](https://github.com/QwenLM/Qwen2) 与 [Transformers](https://github.com/huggingface/transformers)（Apache-2.0）。MIT 与 Apache-2.0 的全文见上面副本的附录 A、B。
+
+模型权重（`inclusionAI/GroovaMusic`）适用同名许可，不随应用分发：用户确认许可后从上游仓库下载，BaoCut 不转存、不另外发布转换过的权重。
+
+上游许可副本与来源路径按 GroovaMusic `93e17df9332a83ea4ce8ccafe55381a8af42f783` 核对。桌面安装包在 `resources/crates/model-runtime/licenses/groovamusic.txt` 保留可直接读取的许可副本。
+
 ## audio.cpp
 
 - 来源：[audio.cpp](https://github.com/0xShug0/audio.cpp)，版本 0.9.10-preview（标签 `v0.9.10-preview`）

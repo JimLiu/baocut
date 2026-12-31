@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
 
-/// `tokenizer.json` 的预切分正则（Qwen2 / Qwen3 通用）。
+/// 预切分正则的缺省值（Qwen2 / Qwen3 通用）；`tokenizer.json` 写了自己的就用它的。
 const PATTERN: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
 
 pub struct Tokenizer {
@@ -86,11 +86,15 @@ impl Tokenizer {
             }
         }
         added.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then(a.1.cmp(&b.1)));
+        let pattern = json["pre_tokenizer"]["pretokenizers"]
+            .as_array()
+            .and_then(|steps| steps.iter().find_map(|step| step["pattern"]["Regex"].as_str()))
+            .unwrap_or(PATTERN);
         Ok(Self {
             char_ids,
             merges,
             added,
-            pattern: Regex::new(PATTERN).expect("静态预切分正则应能编译"),
+            pattern: Regex::new(pattern).context("分词表的预切分正则编译失败")?,
             byte_chars,
         })
     }
@@ -245,6 +249,21 @@ mod tests {
         assert_eq!(tokenizer.encode("ab<|x|>yb<|x|>"), vec![id("ab"), 901, id("b"), 900]);
         // 数字逐个切开。
         assert_eq!(tokenizer.encode("12"), vec![id("1"), id("2")]);
+    }
+
+    #[test]
+    fn the_split_pattern_comes_from_the_file() {
+        let mut json = serde_json::json!({
+            "model": { "type": "BPE", "vocab": tiny_vocab(), "merges": [["a", "b"]] },
+            "pre_tokenizer": { "type": "Sequence", "pretokenizers": [{ "type": "Split", "pattern": { "Regex": "a|b" } }, { "type": "ByteLevel" }] }
+        });
+        let id = |s: &str| tiny_vocab()[s].as_u64().unwrap() as u32;
+        // 文件里的正则把 a 与 b 切开，合并就不跨过去；没写正则时按缺省的整词切。
+        assert_eq!(Tokenizer::from_json(&json).unwrap().encode("ab"), vec![id("a"), id("b")]);
+        json["pre_tokenizer"] = Value::Null;
+        assert_eq!(Tokenizer::from_json(&json).unwrap().encode("ab"), vec![id("ab")]);
+        json["pre_tokenizer"] = serde_json::json!({ "pretokenizers": [{ "pattern": { "Regex": "(" } }] });
+        assert!(Tokenizer::from_json(&json).is_err());
     }
 
     fn tiny_vocab() -> serde_json::Map<String, Value> {

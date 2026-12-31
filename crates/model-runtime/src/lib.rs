@@ -20,6 +20,7 @@ pub mod embed;
 pub mod gpu_env;
 pub mod image;
 pub mod listen;
+pub mod music;
 pub mod pressure;
 pub mod priority;
 pub mod protocol;
