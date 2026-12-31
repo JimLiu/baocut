@@ -45,7 +45,6 @@ export const ko: BotsMessages = {
     moved: (n) => `동영상 ${n}개를 프로젝트로 옮겼습니다`,
   },
   agent: {
-    letAgent: '에이전트에게 맡기기',
     issue: {
       none: '아직 사용할 수 있는 에이전트가 없습니다',
       state: {

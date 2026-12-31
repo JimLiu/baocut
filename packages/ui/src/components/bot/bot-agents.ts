@@ -40,11 +40,11 @@ export function resolveBotAgents(agents: BotAgents | null, env: BotAgentEnv, cur
 const driverOf = (env: BotAgentEnv, id: DriverId): DriverInfo | null => env.drivers.find((d) => d.id === id) ?? null;
 const agentName = (env: BotAgentEnv, id: DriverId): string => driverOf(env, id)?.name ?? id;
 
-/** 「Agent · 模型 · 强度」；模型为 null 写「交给 Agent 自己决定」，没有指定强度就不写。 */
+/** 「Agent · 模型 · 强度」；模型为 null 写「Agent 默认模型」，没有指定强度就不写。 */
 export function describeParts(env: BotAgentEnv, parts: BotAgentParts | null): string {
   if (!parts) return B.agent.issue.none;
   const driver = driverOf(env, parts.driverId);
-  const model = parts.model === null ? B.agent.letAgent : driver ? modelLabel(driver, parts.model) : parts.model;
+  const model = modelLabel(driver, parts.model);
   return [agentName(env, parts.driverId), model, parts.effort === null ? null : effortName(driver, parts)].filter(Boolean).join(' · ');
 }
 

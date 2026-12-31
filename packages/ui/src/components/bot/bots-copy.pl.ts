@@ -86,7 +86,6 @@ export const pl: BotsMessages = {
     moved: (n) => `Przeniesiono ${videosN(n)} do jego projektu`,
   },
   agent: {
-    letAgent: 'Niech agent zdecyduje',
     issue: {
       none: 'Nie ma jeszcze dostępnego agenta',
       state: {

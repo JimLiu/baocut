@@ -338,7 +338,7 @@
   }
 
   const effortLabel = (efforts, k) => ((efforts || []).find(e => e.k === k) || {}).label || k;
-  const modelName = (h, id) => (id == null ? '交给 Agent 自己决定' : ((h && h.models) || []).find(m => m.id === id)?.name || id);
+  const modelName = (h, id) => (id == null ? 'Agent 默认模型' : ((h && h.models) || []).find(m => m.id === id)?.name || id);
 
   /**
    * 一份设置最后用谁、哪个模型、多大强度。env：{harnesses, harnessPref, agentModels, efforts, defaultEffort}。

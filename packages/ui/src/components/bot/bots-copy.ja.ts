@@ -45,7 +45,6 @@ export const ja: BotsMessages = {
     moved: (n) => `${n} 本の動画をプロジェクトに移動しました`,
   },
   agent: {
-    letAgent: 'エージェントに任せる',
     issue: {
       none: '使えるエージェントがまだありません',
       state: {

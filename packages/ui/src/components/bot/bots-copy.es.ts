@@ -49,7 +49,6 @@ export const es: BotsMessages = {
     moved: (n) => `${videosN(n)} ${n === 1 ? 'movido' : 'movidos'} a su proyecto`,
   },
   agent: {
-    letAgent: 'Que decida el agente',
     issue: {
       none: 'Aún no hay ningún agente disponible',
       state: {

@@ -67,7 +67,6 @@ const en = {
   },
   /** 用哪个 Agent、模型与强度；`choice` 是「Agent · 模型 · 强度」。 */
   agent: {
-    letAgent: 'Let the agent decide',
     issue: {
       none: 'No agent is available yet',
       state: {

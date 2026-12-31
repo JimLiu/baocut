@@ -45,7 +45,6 @@ export const tr: BotsMessages = {
     moved: (n) => `${n} video projesine taşındı`,
   },
   agent: {
-    letAgent: 'Ajan karar versin',
     issue: {
       none: 'Henüz kullanılabilir ajan yok',
       state: {

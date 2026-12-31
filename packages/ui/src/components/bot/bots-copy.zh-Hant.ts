@@ -45,7 +45,6 @@ export const zhHant: BotsMessages = {
     moved: (n) => `已將 ${n} 部影片移到作品專案`,
   },
   agent: {
-    letAgent: '交給 Agent 自己決定',
     issue: {
       none: '還沒有可用的 Agent',
       state: {

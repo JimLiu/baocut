@@ -49,7 +49,6 @@ export const ru: BotsMessages = {
     moved: (n) => `Перемещено в проект бота: ${n} видео`,
   },
   agent: {
-    letAgent: 'На усмотрение агента',
     issue: {
       none: 'Пока нет доступных агентов',
       state: {

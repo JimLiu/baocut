@@ -45,7 +45,6 @@ export const vi: BotsMessages = {
     moved: (n) => `Đã chuyển ${n} video vào dự án của bot`,
   },
   agent: {
-    letAgent: 'Để agent tự quyết',
     issue: {
       none: 'Chưa có agent nào dùng được',
       state: {

@@ -82,7 +82,7 @@
               return <R.PickerItem key={h.id} id={h.id} textValue={h.name}><R.Text slot="label">{h.name}</R.Text>{state ? <R.Text slot="description">{state}</R.Text> : null}</R.PickerItem>; })]}
         </R.Picker>
         {custom ? <R.Picker label="模型" selectedKey={value.model || 'auto'} onSelectionChange={k => onChange({...value, model: k === 'auto' ? null : String(k)})}>
-          {[<R.PickerItem key="auto" id="auto">交给 Agent 决定</R.PickerItem>, ...((now.harness && now.harness.models) || []).map(m => <R.PickerItem key={m.id} id={m.id}>{m.name}</R.PickerItem>)]}
+          {[<R.PickerItem key="auto" id="auto">默认</R.PickerItem>, ...((now.harness && now.harness.models) || []).map(m => <R.PickerItem key={m.id} id={m.id}>{m.name}</R.PickerItem>)]}
         </R.Picker> : null}
         {custom ? <R.Picker label="推理强度" selectedKey={value.effort} onSelectionChange={k => onChange({...value, effort: String(k)})}>
           {env.efforts.map(e => <R.PickerItem key={e.k} id={e.k}>{e.label}</R.PickerItem>)}

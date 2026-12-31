@@ -45,7 +45,6 @@ export const zhHans: BotsMessages = {
     moved: (n) => `已把 ${n} 个视频移到作品项目`,
   },
   agent: {
-    letAgent: '交给 Agent 自己决定',
     issue: {
       none: '还没有可用的 Agent',
       state: {

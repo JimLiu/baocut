@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { CHANNEL_COLORS, CHANNEL_ICONS, resolveBotAgent, type BotAgentChoice, type BotDefinitionField, type BotDefinitionSummary, type DriverId } from '@baocut/protocol';
+import { CHANNEL_COLORS, CHANNEL_ICONS, resolveBotAgent, type BotAgentChoice, type BotDefinitionField, type BotDefinitionSummary, type DriverId, type DriverInfo } from '@baocut/protocol';
 import { ActionButton, Button, DialogTrigger, Picker, PickerItem, Popover, Text, ToggleButton, ToggleButtonGroup } from '@react-spectrum/s2';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
-import { effectiveDefaultModel, effectiveModel, effortRows, modelRows } from '../../model/agent-choice.ts';
+import { effectiveDefaultModel, effectiveModel, effortRows, modelLabel, modelRows } from '../../model/agent-choice.ts';
+import { AGENT_PICKER } from '../../copy.ts';
 import type { BotForm } from '../../model/bot-editor.ts';
 import { customizedFields, definitionValues, type AgentRole, type BotIcon } from '../../model/bots.ts';
 import { shortenPath } from '../../model/format.ts';
@@ -136,6 +137,20 @@ export function BotRestore({
 const DEFAULT = 'default';
 const AUTO = 'auto';
 
+/** 不指定模型那一项：读得到 CLI 配置里的模型就写出是哪个。 */
+export function defaultModelText(driver: DriverInfo | null): string {
+  return driver?.configModel ? B.editor.agentDefault(modelLabel(driver, driver.configModel)) : AGENT_PICKER.defaultMark;
+}
+
+/** 能点名的模型。没拿到模型表时留着设置里的默认模型：换到「默认」之后还选得回来。 */
+export function namedModels(driver: DriverInfo | null, selected: string | null): { id: string; label: string }[] {
+  if (!driver) return selected === null ? [] : [{ id: selected, label: selected }];
+  const rows = modelRows(driver, selected).flatMap(({ model: id, label }) => (id === null ? [] : [{ id, label }]));
+  const saved = driver.defaultModel;
+  if (!driver.models.length && saved !== null && !rows.some((row) => row.id === saved)) rows.push({ id: saved, label: saved });
+  return rows;
+}
+
 /** 一份智能体设置：默认，或指定 Agent、模型与强度。现在用不了的也能选，旁边写清楚原因（§4.3）。 */
 export function BotAgentField({
   which,
@@ -194,10 +209,10 @@ export function BotAgentField({
             selectedKey={custom.model ?? AUTO}
             onSelectionChange={(key) => onChange({ ...custom, model: key === AUTO ? null : String(key) })}>
             {[
-              <PickerItem key={AUTO} id={AUTO} textValue={B.agent.letAgent}>
-                {B.agent.letAgent}
+              <PickerItem key={AUTO} id={AUTO} textValue={defaultModelText(driver)}>
+                {defaultModelText(driver)}
               </PickerItem>,
-              ...(driver ? modelRows(driver, custom.model).flatMap(({ model: id, label }) => (id === null ? [] : [{ id, label }])) : []).map((row) => (
+              ...namedModels(driver, custom.model).map((row) => (
                 <PickerItem key={row.id} id={row.id} textValue={row.label}>
                   {row.label}
                 </PickerItem>
