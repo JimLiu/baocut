@@ -23,8 +23,8 @@ export const it: ToolsMusicMessages = {
   emptyStyle: 'Descrivi prima lo stile',
   styleTooLong: (n, max) => `Lo stile è di ${n} caratteri · questo modello ne accetta al massimo ${max}`,
   needLyrics: 'Una canzone ha bisogno di un testo; passa a Strumentale se non vuoi la voce',
+  songNeedsLyrics: 'Una canzone ha bisogno di un testo',
   lyricsTooLong: (n, max) => `Il testo è di ${n} caratteri · questo modello ne accetta al massimo ${max}`,
-  modeUnsupported: (mode) => `Questo modello non supporta «${mode}»`,
   durationRange: (min, max) => `La durata deve essere tra ${min} e ${max} secondi`,
   maxBelowTarget: 'Il limite non può essere più breve della durata desiderata',
   seedDigits: 'Il seme può contenere solo cifre',
@@ -40,6 +40,7 @@ export const it: ToolsMusicMessages = {
   takesLyrics: 'Canta i testi',
   takesSeed: 'Accetta un seme',
   nonCommercial: 'Solo uso non commerciale',
+  academicOnly: 'Solo ricerca accademica non commerciale',
   sec: (n) => `${n} s`,
   seed: (seed) => `Seme ${seed}`,
   steps: (n) => pluralForm('it', n, { one: `${n} passaggio`, other: `${n} passaggi` }),
@@ -48,4 +49,5 @@ export const it: ToolsMusicMessages = {
   tailFade: (sec) => `dissolvenza in uscita negli ultimi ${sec} s`,
   loopPieces: (n, total) => `ripetuto ${n} volte per riempire ${total} s`,
   seamCrossfade: (sec) => `dissolvenza incrociata di ${sec} s a ogni giunzione`,
+  written: (sec) => `${sec} s scritti finora`,
 };

@@ -7,7 +7,7 @@
 //!   每段（不分段的能力是每个任务）之后缓存下来的。
 //!
 //! 识别、分离与文生图共用这套线程模型：模型包带 `separator` 组件时加载出来的是分离模型（[`Loaded::Separation`]），
-//! 带 `image` 组件时是一只图像引擎（[`Loaded::Image`]），带 `upscale` 组件时是一只放大引擎（[`Loaded::Upscale`]），只带 `segmentation` 与 `speaker` 时是说话人区分
+//! 带 `image` 组件时是一只图像引擎（[`Loaded::Image`]），带 `upscale` 组件时是一只放大引擎（[`Loaded::Upscale`]），带 `music` 组件时是一只音乐引擎（[`Loaded::Music`]），只带 `segmentation` 与 `speaker` 时是说话人区分
 //! （[`Loaded::Diarization`]），带 `embedding` 组件时是一只文本嵌入引擎（[`Loaded::Embedding`]）；`job.run` 按
 //! `capability` 分到 [`transcribe::run`]、[`separate::job::run`]、[`image::job::run`] 或 [`diarize::run`]，`embed.run`
 //! 交给 [`embed::run`]，`listen.run`（识别的模型包上听一小段正在说的话）交给 [`listen::run`]。
@@ -26,10 +26,11 @@ use model_runtime::diarize;
 use model_runtime::embed::{self, EmbedRunParams};
 use model_runtime::image;
 use model_runtime::listen::{self, ListenRunParams};
+use model_runtime::music;
 use model_runtime::priority;
 use model_runtime::protocol::{
     self, CancelParams, DiarizeRunParams, EmptyParams, ErrorBody, HelloParams, ImageRunParams, JobRunParams, LoadParams, MemorySnapshot,
-    SeparateRunParams, UpscaleRunParams, codes, parse_params, run_capability,
+    MusicRunParams, SeparateRunParams, UpscaleRunParams, codes, parse_params, run_capability,
 };
 use model_runtime::separate;
 use model_runtime::transcribe::{self, JobSink};
@@ -150,6 +151,7 @@ enum Work {
     Separate { id: Value, params: Box<SeparateRunParams> },
     Image { id: Value, params: Box<ImageRunParams> },
     Upscale { id: Value, params: Box<UpscaleRunParams> },
+    Music { id: Value, params: Box<MusicRunParams> },
     Diarize { id: Value, params: Box<DiarizeRunParams> },
     Embed { id: Value, params: Box<EmbedRunParams> },
     Listen { id: Value, params: Box<ListenRunParams> },
@@ -172,6 +174,7 @@ impl Inference {
                 | Work::Separate { id, .. }
                 | Work::Image { id, .. }
                 | Work::Upscale { id, .. }
+                | Work::Music { id, .. }
                 | Work::Diarize { id, .. } => (id.clone(), "job.run"),
                 Work::Embed { id, .. } => (id.clone(), "embed.run"),
                 Work::Listen { id, .. } => (id.clone(), "listen.run"),
@@ -238,7 +241,14 @@ impl Inference {
                             .and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
                     }
                     (
-                        Some(Loaded::Separation(_) | Loaded::Image(_) | Loaded::Upscale(_) | Loaded::Diarization(_) | Loaded::Embedding(_)),
+                        Some(
+                            Loaded::Separation(_)
+                            | Loaded::Image(_)
+                            | Loaded::Upscale(_)
+                            | Loaded::Music(_)
+                            | Loaded::Diarization(_)
+                            | Loaded::Embedding(_),
+                        ),
                         _,
                     ) => Err(capability_not_loaded("transcribe")),
                     _ => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
@@ -259,7 +269,12 @@ impl Inference {
                         result.and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
                     }
                     Some(
-                        Loaded::Transcription(_) | Loaded::Image(_) | Loaded::Upscale(_) | Loaded::Diarization(_) | Loaded::Embedding(_),
+                        Loaded::Transcription(_)
+                        | Loaded::Image(_)
+                        | Loaded::Upscale(_)
+                        | Loaded::Music(_)
+                        | Loaded::Diarization(_)
+                        | Loaded::Embedding(_),
                     ) => Err(capability_not_loaded("separate")),
                     None => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
                 };
@@ -282,6 +297,7 @@ impl Inference {
                         Loaded::Transcription(_)
                         | Loaded::Separation(_)
                         | Loaded::Upscale(_)
+                        | Loaded::Music(_)
                         | Loaded::Diarization(_)
                         | Loaded::Embedding(_),
                     ) => Err(capability_not_loaded("image")),
@@ -307,6 +323,24 @@ impl Inference {
                 };
                 self.finish_job(&id, response);
             }
+            Work::Music { id, params } => {
+                let mut sink = Sink {
+                    output: &self.output,
+                    shared: &self.shared,
+                };
+                let response = match self.model.as_mut() {
+                    Some(Loaded::Music(loaded)) => {
+                        let result = music::job::run(loaded.engine.as_mut(), &params, &self.shared.cancel, &mut sink);
+                        if let Some(snapshot) = (loaded.memory)() {
+                            sink.memory(snapshot);
+                        }
+                        result.and_then(|result| serde_json::to_value(result).map_err(serialize_failed))
+                    }
+                    Some(_) => Err(capability_not_loaded("music")),
+                    None => Err(ErrorBody::new(codes::WORKER_BUSY, "no model is loaded")),
+                };
+                self.finish_job(&id, response);
+            }
             Work::Diarize { id, params } => {
                 let mut sink = Sink {
                     output: &self.output,
@@ -322,7 +356,12 @@ impl Inference {
                     }
                     (
                         Some(
-                            Loaded::Transcription(_) | Loaded::Separation(_) | Loaded::Image(_) | Loaded::Upscale(_) | Loaded::Embedding(_),
+                            Loaded::Transcription(_)
+                            | Loaded::Separation(_)
+                            | Loaded::Image(_)
+                            | Loaded::Upscale(_)
+                            | Loaded::Music(_)
+                            | Loaded::Embedding(_),
                         ),
                         _,
                     ) => Err(capability_not_loaded("diarize")),
@@ -541,6 +580,11 @@ impl Worker {
         if !upscale_families.is_empty() {
             capabilities.push("upscale");
         }
+        // 音乐同样按模型族声明：`musicFamilies` 是这个构建能加载的 `music` family（§2.5.9）；audio.cpp 执行的不在其中。
+        let music_families = music::available_families();
+        if !music_families.is_empty() {
+            capabilities.push("music");
+        }
         // 文本嵌入（`embed.run`，§2.5.6）：这个构建编进了 LiteRT-LM 后端才声明；没有时 `embeddingCapabilities` 省略。
         let embedding_capabilities = embed::hello_capabilities();
         if embedding_capabilities.is_some() {
@@ -557,6 +601,7 @@ impl Worker {
             "separateFamilies": separate_families,
             "imageFamilies": image_families,
             "upscaleFamilies": upscale_families,
+            "musicFamilies": music_families,
         });
         if let Some(embedding) = embedding_capabilities {
             hello["embeddingCapabilities"] = embedding;
@@ -623,7 +668,7 @@ impl Worker {
     }
 
     /// `job.run`：参数先按形状检查（`INVALID_PARAMS`），再检查状态（`WORKER_BUSY`），然后交给推理线程。
-    /// `capability: "image"` 的参数是 [`ImageRunParams`]（协议规范 §2.5.3），`"upscale"` 的是 [`UpscaleRunParams`]（§2.5.7），`"separate"` 的是 [`SeparateRunParams`]
+    /// `capability: "image"` 的参数是 [`ImageRunParams`]（协议规范 §2.5.3），`"upscale"` 的是 [`UpscaleRunParams`]（§2.5.7），`"music"` 的是 [`MusicRunParams`]（§2.5.9），`"separate"` 的是 [`SeparateRunParams`]
     /// （§2.5.4），`"diarize"` 的是 [`DiarizeRunParams`]（§2.5.5），其余按 [`JobRunParams`] 解析。
     fn run(&self, id: &Value, params: Value) -> Result<(), ErrorBody> {
         let capability = run_capability(&params);
@@ -653,6 +698,16 @@ impl Worker {
             (
                 run.job_id.clone(),
                 Work::Upscale {
+                    id: id.clone(),
+                    params: Box::new(run),
+                },
+            )
+        } else if capability == Some("music") {
+            let run: MusicRunParams = parse_params(params)?;
+            run.validate()?;
+            (
+                run.job_id.clone(),
+                Work::Music {
                     id: id.clone(),
                     params: Box::new(run),
                 },

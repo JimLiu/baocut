@@ -50,4 +50,7 @@ export const pl: JobsLocalProviderMessages = {
   crashedRepeatedly: (p: { minutes: number; count: number }) => `W ciągu ${p.minutes} min liczba awarii: ${p.count}`,
   readingDroppedOne: (p: { at: number; reading: string; origin: string }) => `Znak ${p.at} nie został zsyntetyzowany z wymową „${p.reading}" (${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) => `Znaki ${p.from}–${p.to} nie zostały zsyntetyzowane z wymową „${p.reading}" (${p.origin})`,
+  cannotGenerateMusic: 'Ten Model Worker nie potrafi jeszcze lokalnie generować muzyki tym modelem',
+  musicOutputWrong: (p: { file: string }) => `Wynik generowania muzyki to nie ${p.file} w staging`,
+  musicTextTooLong: 'Styl i tekst są zbyt długie dla żądanej długości. Skróć tekst lub zmniejsz maxDurationSec',
 };

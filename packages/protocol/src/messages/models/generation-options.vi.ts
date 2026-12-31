@@ -12,4 +12,5 @@ notLocalOnly: (p) => `Mô hình ${p.modelId} không nhận ${p.key} (chỉ mô h
   imageUnreadable: (p) => `Không đọc được ảnh đầu vào ${p.name}`,
   imageFormatUnsupported: (p) => `Ảnh đầu vào ${p.name} không phải tệp PNG, JPEG hoặc WebP`,
   imageChanged: (p) => `Ảnh đầu vào ${p.name} đã thay đổi sau khi gửi tác vụ`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Mô hình ${p.modelId} tự quyết định thời lượng theo lời bài hát và không nhận targetDurationSec; dùng maxDurationSec (tối đa ${p.max}) để giới hạn`,
 };

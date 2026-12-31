@@ -19,7 +19,7 @@ import type { MessageRef } from './message-ref.ts';
 export type ModelCapability = 'transcribe' | 'align' | 'synthesize' | 'separate' | 'image' | 'upscale' | 'diarize' | 'music' | 'embed';
 /**
  * `mlx`、`coreml`（Whisper 的 CoreML 包）只在 Apple Silicon 的 macOS 上可用；`candle` 全平台；`ggml`（Whisper 的 whisper.cpp 包）
- * 全平台，Apple Silicon 上不列出。`audio-cpp` 是本地音乐生成的模型包（GGUF 权重，由 audio.cpp 的 `audiocpp_cli` 执行，
+ * 全平台，Apple Silicon 上不列出。`audio-cpp` 是语音合成与大部分本地音乐生成的模型包（GGUF 权重，由 audio.cpp 的 `audiocpp_cli` 执行，
  * 架构设计 §6.5）：全平台，设备按引擎的构建（Metal、CUDA、Vulkan 或 CPU）。`litert-lm` 是文本嵌入的模型包（`.litertlm` 权重，
  * 由 Model Worker 在运行期加载 LiteRT-LM 的 C 库执行）：库是 GitHub 发布页的共享组件 `litertlm-runtime`，主机平台没有库包时
  * 是 `error` / `unsupported`；设备 CPU。
@@ -615,6 +615,8 @@ export interface ModelLicense {
   url: string;
   /** `false` 只许非商业用途；`null` 商用与否待核实（许可写了条件、没写清楚，或是自己指定的文件）。 */
   commercialUse: boolean | null;
+  /** 比非商用更严：只许非商业的学术研究（GroovaMusic）。界面把 `summary` 写全，不写成「只许非商业用途」。 */
+  academicOnly?: true;
   /** 一句给人看的说明。 */
   summary: string;
 }
@@ -760,20 +762,20 @@ export type MusicMode = 'song' | 'instrumental';
 export const MUSIC_MODES: readonly MusicMode[] = ['song', 'instrumental'];
 /**
  * 音乐生成的规划：`off` 直接从风格与歌词生成；`melody` 先生成或接受一段旋律的乐谱再生成；`full` 先生成完整的乐谱。
- * 只接受模型包登记的选项。YuE2 默认 `melody`，ACE Music 默认 `off`，可选 `full`。
+ * 只接受模型包登记的选项。YuE2 默认 `melody`，ACE Music 与 GroovaMusic 默认 `off`，可选 `full`。
  */
 export type MusicPlanning = 'off' | 'melody' | 'full';
 export const MUSIC_PLANNINGS: readonly MusicPlanning[] = ['off', 'melody', 'full'];
 
 /** 本地音乐生成模型（`local` Provider 的 `generateMusic` 模型）独有的描述。 */
 export interface LocalMusicTraits {
-  /** 引擎的家族（`yue2` 或 `ace_music`）。 */
+  /** 模型的家族（`yue2`、`ace_music` 或 `groova-music`）。 */
   family: string;
   /**
-   * 执行引擎（`audiocpp_cli`）与它此刻找到的可执行文件；没找到时 null（模型不能生成）。引擎随应用内置：找不到时模型包是
-   * `error` / `unsupported`。
+   * 执行引擎（`audiocpp_cli`）与它此刻找到的可执行文件；没找到时 `executable` 是 null（模型不能生成）。引擎随应用内置：找不到时模型包是
+   * `error` / `unsupported`。由 Model Worker 执行的模型（GroovaMusic）没有外部引擎，整项是 null。
    */
-  engine: { id: string; executable: string | null };
+  engine: { id: string; executable: string | null } | null;
   /** 输出的采样率（Hz）。输出一律是 WAV。 */
   sampleRate: number;
   /** 歌词支持的语言（BCP 47 主语言子标签）；`unverified` 表示上游没有核实过的清单。 */
@@ -798,6 +800,10 @@ export interface MusicModelInfo extends ModelInfoBase {
   minDurationSec?: number;
   /** 一次能生成的时长上限（秒）：请求的 `maxDurationSec` 不能超过它。 */
   maxDurationSec: number;
+  /**
+   * `false` 时模型按歌词自己决定长短，只认上限 `maxDurationSec`，请求给 `targetDurationSec` 会被拒绝；不写即接受目标时长。
+   */
+  acceptsTargetDuration?: boolean;
   /** 不给 `maxDurationSec` 时的预算（秒）。 */
   defaultDurationSec: number;
   formats: SpeechFormat[];

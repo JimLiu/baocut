@@ -17,7 +17,7 @@ import { commandIdArg } from './video-tools.ts';
  * 同组还有 `models_list`（本地模型包与状态，网关的 `models.list`，三个面都有）与 `models_test`（跑一遍固定样本检查一个模型包，
  * 网关的 `models.test`；占用本机算力，与 `models_install` 一样不开放给 MCP）。
  *
- * 语音合成与音乐生成的模型包（backend `audio-cpp`）只下载模型权重：执行它们的 audio.cpp 引擎随应用内置，不另外下载。
+ * 语音合成与音乐生成里 backend 是 `audio-cpp` 的模型包只下载模型权重：执行它们的 audio.cpp 引擎随应用内置，不另外下载。
  */
 
 export interface ModelInstallToolsDeps {
@@ -204,7 +204,7 @@ function digestBundle(bundle: ModelBundleStatus) {
       license: {
         name: bundle.license.name,
         commercialUse: bundle.license.commercialUse,
-        ...(bundle.license.commercialUse === null ? { url: bundle.license.url, summary: bundle.license.summary } : {}),
+        ...(bundle.license.commercialUse === null || bundle.license.academicOnly ? { url: bundle.license.url, summary: bundle.license.summary } : {}),
       },
     } : {}),
     ...(bundle.components?.length

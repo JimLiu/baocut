@@ -51,4 +51,7 @@ export const zhHant: JobsLocalProviderMessages = {
   readingDroppedOne: (p: { at: number; reading: string; origin: string }) => `第 ${p.at} 個字沒有依讀音「${p.reading}」合成（${p.origin}）`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `第 ${p.from}–${p.to} 個字沒有依讀音「${p.reading}」合成（${p.origin}）`,
+  cannotGenerateMusic: '這個 Model Worker 還不能用這個模型在本機生成音樂',
+  musicOutputWrong: (p: { file: string }) => `音樂的輸出不是 staging 裡的 ${p.file}`,
+  musicTextTooLong: '風格與歌詞太長，和要留給音訊的長度放不到一起；請縮短歌詞，或調低 maxDurationSec',
 };

@@ -79,6 +79,9 @@ pub struct Components {
     /// 本地图片放大的模型（Kandinsky ImageSR：DiT 与 VAE 同在一个仓库里）。带了它的模型包只做放大（`capability: 'upscale'`）。
     #[serde(default)]
     pub upscale: Option<ModelFiles>,
+    /// 由 Worker 执行的音乐生成模型（GroovaMusic）。带了它的模型包只做音乐生成（`capability: 'music'`）；audio.cpp 执行的 GGUF 不交给 Worker。
+    #[serde(default)]
+    pub music: Option<ModelFiles>,
     /// 文本嵌入模型（EmbeddingGemma 2 的 `.litertlm`）。带了它的模型包只做嵌入（`embed.run`），还要 `litertlm-runtime`。
     #[serde(default)]
     pub embedding: Option<ModelFiles>,
@@ -135,6 +138,8 @@ pub const FAMILY_QWEN_IMAGE: &str = "qwen-image";
 /// Kandinsky ImageSR 2.0（`kandinskylab/Kandinsky-ImageSR-2.0`，零文本烘表版）：`transformer/`（`config.json` + safetensors）与
 /// `vae/`（FLUX.1 AutoencoderKL）同在 `upscale` 组件里。
 pub const FAMILY_KANDINSKY_IMAGE_SR: &str = "kandinsky-image-sr";
+/// GroovaMusic（`inclusionAI/GroovaMusic`）：`groova/`（配置、分词器与权重）与 `msvae/`（BigVGAN 解码器）同在 `music` 组件里。
+pub const FAMILY_GROOVA_MUSIC: &str = "groova-music";
 /// EmbeddingGemma 2 的 LiteRT-LM 包（单个 `.litertlm`：text 270M 或多模态 740M，这一阶段只用文本编码器）。
 pub const FAMILY_EMBEDDINGGEMMA2_LITERT: &str = "embeddinggemma2-litert";
 /// LiteRT-LM C API 的动态库（`libCLiteRTLM_mac.dylib` 等），由 `embedding` 组件的后端在运行期加载。
@@ -325,12 +330,13 @@ pub struct VerifiedBundle {
     pub separator: Option<VerifiedFiles>,
     pub image: Option<VerifiedFiles>,
     pub upscale: Option<VerifiedFiles>,
+    pub music: Option<VerifiedFiles>,
     pub embedding: Option<VerifiedFiles>,
     pub litertlm_runtime: Option<VerifiedFiles>,
 }
 
 impl VerifiedBundle {
-    /// 按组件名（`asr` / `vad` / `aligner` / `speaker` / `segmentation` / `tokenizer` / `separator` / `image` / `upscale` / `embedding` / `litertlm-runtime`）取文件集；模型包没带这个组件是 `MODEL_UNSUPPORTED`，
+    /// 按组件名（`asr` / `vad` / `aligner` / `speaker` / `segmentation` / `tokenizer` / `separator` / `image` / `upscale` / `music` / `embedding` / `litertlm-runtime`）取文件集；模型包没带这个组件是 `MODEL_UNSUPPORTED`，
     /// 与 `backend::load` 对必需组件的检查同一个形状。认不出的组件名是调用方的错，同样报 `MODEL_UNSUPPORTED`。
     pub fn component(&self, name: &str) -> Result<&VerifiedFiles, ErrorBody> {
         let files = match name {
@@ -343,6 +349,7 @@ impl VerifiedBundle {
             "separator" => self.separator.as_ref(),
             "image" => self.image.as_ref(),
             "upscale" => self.upscale.as_ref(),
+            "music" => self.music.as_ref(),
             "embedding" => self.embedding.as_ref(),
             "litertlm-runtime" => self.litertlm_runtime.as_ref(),
             _ => None,
@@ -364,6 +371,7 @@ impl VerifiedBundle {
             &self.separator,
             &self.image,
             &self.upscale,
+            &self.music,
             &self.embedding,
             &self.litertlm_runtime,
         ]
@@ -407,6 +415,7 @@ pub fn verify(bundle: &ModelBundle) -> Result<VerifiedBundle, ErrorBody> {
         separator: c.separator.as_ref().map(|files| verify_files("separator", files)).transpose()?,
         image: c.image.as_ref().map(|files| verify_files("image", files)).transpose()?,
         upscale: c.upscale.as_ref().map(|files| verify_files("upscale", files)).transpose()?,
+        music: c.music.as_ref().map(|files| verify_files("music", files)).transpose()?,
         embedding: c.embedding.as_ref().map(|files| verify_files("embedding", files)).transpose()?,
         litertlm_runtime: c
             .litertlm_runtime

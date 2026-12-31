@@ -23,7 +23,7 @@ mod flow;
 mod transformer;
 
 #[cfg(all(feature = "backend-mlx", target_os = "macos", target_arch = "aarch64"))]
-pub use engine::Groova;
+pub use engine::{Groova, GroovaFiles};
 
 use anyhow::{Result, ensure};
 use serde::Deserialize;
@@ -45,6 +45,9 @@ pub const MIN_PATCHES: usize = 10;
 pub const MAX_SCORE_TOKENS: usize = 3000;
 /// CFG 与 APG 的强度（上游缺省）。
 pub const GUIDANCE: f32 = 1.5;
+
+/// 流匹配的步数（上游缺省）。
+pub const DEFAULT_STEPS: usize = 40;
 
 const SCORE_TEMPERATURE: f32 = 0.8;
 const SCORE_TOP_P: f32 = 0.95;
@@ -166,6 +169,35 @@ impl SpecialTokens {
     }
 }
 
+/// 分词表里单独成一个 token 的段落标记。
+const SECTIONS: [&str; 9] = [
+    "intro",
+    "verse",
+    "pre-chorus",
+    "chorus",
+    "bridge",
+    "inst",
+    "silence",
+    "outro",
+    "instrumental",
+];
+
+/// 单独占一行的段落标记换成分词表认得的写法：`[Verse 1]`、`[Pre Chorus]` → `[verse]`、`[pre-chorus]`。别的写法会被拆成普通文字，
+/// 模型可能照着唱出来。不认得的标记与歌词原样留下。
+pub fn normalize_sections(lyrics: &str) -> String {
+    let line = |line: &str| {
+        let name = line.trim().strip_prefix('[')?.strip_suffix(']')?;
+        let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == ' ').trim_start();
+        let name = name.to_lowercase().replace(' ', "-");
+        SECTIONS.contains(&name.as_str()).then(|| format!("[{name}]"))
+    };
+    lyrics
+        .split('\n')
+        .map(|text| line(text).unwrap_or_else(|| text.to_owned()))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// 要不要先写乐谱。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Planning {
@@ -258,6 +290,18 @@ mod tests {
     fn prompt_wraps_style_and_lyrics() {
         assert_eq!(TOKENS.prompt(&[1, 2], &[3]), [151_680, 1, 2, 151_681, 151_665, 3, 151_666]);
         assert_eq!(TOKENS.prompt(&[], &[]), [151_680, 151_681, 151_665, 151_666]);
+    }
+
+    #[test]
+    fn section_tags_become_the_ones_the_tokenizer_knows() {
+        assert_eq!(
+            normalize_sections("[Verse 1]\nHello [verse 1] there\n\n  [Pre Chorus] \n[CHORUS]\n[inst]\n"),
+            "[verse]\nHello [verse 1] there\n\n[pre-chorus]\n[chorus]\n[inst]\n"
+        );
+        // 不认得的标记、没写完的括号与已经对的写法都不动。
+        for lyrics in ["[Hook]\nla", "[verse", "[]", "[12]", "[intro]\n[intro]\n\n[verse]\n十八岁那年"] {
+            assert_eq!(normalize_sections(lyrics), lyrics);
+        }
     }
 
     #[test]

@@ -42,4 +42,5 @@ export const ja: MusicToolMessages = {
   copyStyle: 'スタイルの説明をコピー',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `${limit} 秒の上限に達したため、終わりが唐突かもしれません。自然に終わらせるには、上限を延ばして生成し直してください。`,
+  limitNote: '歌詞を歌い終えると曲が終わります。長さはモデルが決め、先に上限に達するとそこで切れます。',
 };

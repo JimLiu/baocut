@@ -10,9 +10,11 @@ import { probeFromJob } from '../../model/models-probe.ts';
 import {
   etaText,
   isAceMusic,
+  limitOnly,
   musicAdapterWarning,
   planningLabel,
   modeDesc,
+  modeFor,
   modeLabel,
   modesOf,
   MUSIC_STYLES,
@@ -88,7 +90,7 @@ export interface MusicQuickTestProps {
 }
 
 /**
- * 音乐生成那一行的「试听」（设计稿 settings-music.jsx `MusicQuickTest`）：只挑风格与形式，固定 10 秒、少几步、不编排，
+ * 音乐生成那一行的「试听」（设计稿 settings-music.jsx `MusicQuickTest`）：只挑风格与形式（模型只写歌时没有形式可挑），固定 10 秒、少几步、不编排，
  * 提交一次真的 `models.generateMusic`（`provider: 'local'`，`model` 是模型包 ID）；试的是「这只模型 + 它的引擎能不能出声」，
  * 不是作品。进度与结果从 `jobs` 主题读；选择与最近的结果按模型留着（state/music-quick-store.ts）。
  * 失败与「上次检查没通过」的提醒走检查那一套说法（`TRY_SUBJECT_MUSIC`），不弹 toast。
@@ -105,13 +107,16 @@ export function MusicQuickTest({ bundleId, name, model, notice = null, canCheck 
   const [submitting, setSubmitting] = useState(false);
   const [issue, setIssue] = useState<Omit<TryFailureInput, 'canCheck'> | null>(null);
 
-  const { pick, run, last } = draft;
+  const { run, last } = draft;
+  // 只写歌的模型没有纯音乐可选：默认的纯音乐落到带唱的歌。
+  const pick = { ...draft.pick, mode: modeFor(draft.pick, model) };
   const key = quickKey(pick, bundleId);
   const steps = quickSteps(model);
   const modes = useMemo(() => modesOf(model), [model]);
   const bundle = useModels((s) => s.bundles.find((b) => b.bundleId === bundleId));
   const warning = musicAdapterWarning(pick.mode, bundle);
   const ace = isAceMusic(model);
+  const noEta = ace || limitOnly(model);
 
   const runJob = run ? jobs.find((j) => j.jobId === run.jobId) : undefined;
   const runState = run ? probeFromJob(run.jobId, runJob) : null;
@@ -177,7 +182,7 @@ export function MusicQuickTest({ bundleId, name, model, notice = null, canCheck 
         </div>
       ) : null}
       <p className={note}>
-        {ace
+        {noEta
           ? [MUSIC.sec(QUICK.seconds), steps !== null && MUSIC.steps(steps), planningLabel('off')].filter(Boolean).join(' · ')
           : COPY.note(QUICK.seconds, steps, etaText(QUICK.seconds, { planning: 'off' }))}{' '}
         {pick.mode === 'song' ? `${COPY.songNote} ` : ''}

@@ -196,7 +196,7 @@ describe('本地音乐生成', () => {
       const { s, warnings } = sink();
       env.FAKE_SECONDS = '8';
       const attempt = await provider.generateMusic(
-        run({ modelId: ACE.bundleId, parameters: musicSelfTestParameters() }), s, new AbortController().signal, { steps: 4 },
+        run({ modelId: ACE.bundleId, parameters: musicSelfTestParameters(YUE.music!) }), s, new AbortController().signal, { steps: 4 },
       );
       expect(attempt.outcome).toBe('completed');
       const args: string[] = JSON.parse(await fs.readFile(path.join(dir, 'staging', 'args.json'), 'utf8'));
@@ -211,7 +211,7 @@ describe('本地音乐生成', () => {
       env.FAKE_RENAME = '1';
       await installAdapter(path.join(dir, 'models'));
       const { s, warnings } = sink();
-      const attempt = await provider.generateMusic(run({ parameters: musicSelfTestParameters() }), s, new AbortController().signal, { steps: 4 });
+      const attempt = await provider.generateMusic(run({ parameters: musicSelfTestParameters(YUE.music!) }), s, new AbortController().signal, { steps: 4 });
       expect(attempt).toMatchObject({ outcome: 'completed', outputs: [{ path: 'music.wav', mediaType: 'audio/wav' }] });
       expect(warnings).toEqual([]);
       const args = JSON.parse(await fs.readFile(path.join(dir, 'staging', 'args.json'), 'utf8')) as string[];
@@ -222,7 +222,7 @@ describe('本地音乐生成', () => {
 
     it('纯音乐：适配器装好时作为 ar_lora 交给引擎（适配器仓库里的绝对路径），melody 换成 full；没装时照样生成并记警告（GitHub issue 154）', async () => {
       env.FAKE_SECONDS = '1';
-      const instrumental = run({ parameters: { ...musicSelfTestParameters(), planning: 'melody' } });
+      const instrumental = run({ parameters: { ...musicSelfTestParameters(YUE.music!), planning: 'melody' } });
       const argsOf = async () => JSON.parse(await fs.readFile(path.join(dir, 'staging', 'args.json'), 'utf8')) as string[];
 
       const missing = sink();

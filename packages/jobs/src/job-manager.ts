@@ -1526,8 +1526,9 @@ export class JobManager {
       return { ...base, ...localImageResources(record.bundleId, this.#catalog.imagePeak(record.bundleId), editBytes) };
     }
     if (executor.generator && record.kind === 'generateMusic' && record.providerId === 'local' && record.bundleId) {
-      // 本地音乐按模型包登记的估计峰值（引擎每个任务一个进程，不共用 holder）。
-      return { ...base, ...localMusicResources(record.bundleId, this.#catalog.musicPeak(record.bundleId)) };
+      // 本地音乐按模型包登记的峰值：audio.cpp 的引擎每个任务一个进程，不共用 holder；交给 Model Worker 的计在它的 holder 上。
+      const { bundleId } = record;
+      return { ...base, ...localMusicResources(bundleId, this.#catalog.musicPeak(bundleId), this.#catalog.musicOnWorker(bundleId)) };
     }
     const localModel = executor.transcriber || (executor.generator && record.kind === 'synthesizeSpeech');
     if (executor.transcriber && record.providerId === 'local' && record.bundleId && executor.workerFootprint && this.#catalog.definition(record.bundleId)?.transcription) {
@@ -2143,7 +2144,7 @@ export class JobManager {
         update({
           phase: 'generating',
           progress:
-            pace && unit === 'steps'
+            pace && unit === 'steps' && total !== null
               ? { done, total, unit, remainingSec: pace.observe(done, total, Date.now()) }
               : { done, total, unit },
         }),

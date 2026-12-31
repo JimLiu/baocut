@@ -34,7 +34,7 @@ pub mod codes {
     pub const INFERENCE_FAILED: &str = "INFERENCE_FAILED";
     /// 输出文件写不进 staging（磁盘满、权限）：与模型无关，不算模型包的失败。
     pub const OUTPUT_WRITE_FAILED: &str = "OUTPUT_WRITE_FAILED";
-    /// `embed.run` 的一条文本超过模型的最大输入长度（`details.index` 指出哪一条）。不可重试：同一条文本再跑还是超长。
+    /// 文本超过模型的最大输入长度：`embed.run` 的一条文本（`details.index` 指出哪一条），或音乐的风格与歌词加上要留给音频的长度。不可重试：同一条文本再跑还是超长。
     pub const INPUT_TOO_LONG: &str = "INPUT_TOO_LONG";
     /// 组装好的结果没过写出前的自检（`details.problems`）。不可重试：同一输入再跑还是同样的结果；也不是崩溃。
     pub const OUTPUT_INVALID: &str = "OUTPUT_INVALID";
@@ -133,6 +133,8 @@ pub enum Capability {
     Diarize,
     /// 本地图片放大（§2.5.7）：参数是 [`UpscaleRunParams`]，不经 [`JobRunParams`]。
     Upscale,
+    /// 本地音乐生成（§2.5.9）：参数是 [`MusicRunParams`]，不经 [`JobRunParams`]。
+    Music,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -747,6 +749,114 @@ pub fn upscale_not_wired(family: Option<&str>) -> ErrorBody {
     ErrorBody::new(codes::MODEL_UNSUPPORTED, "local image upscaling is not available in this worker").with_details(details)
 }
 
+// ---- 本地音乐生成（§2.5.9）-------------------------------------------------------------------
+
+/// 音乐的输出合同：staging 里的 [`MUSIC_OUTPUT_FILE`]，16 位立体声 PCM WAV。与 audio.cpp 引擎写出的同一份合同（§5.1）。
+pub const MUSIC_OUTPUT_CONTRACT: &str = "baocut.music-wav/v1";
+/// 音乐在 staging 里的文件名。
+pub const MUSIC_OUTPUT_FILE: &str = "music.wav";
+
+/// `job.run`（`capability: "music"`）的参数：风格描述与歌词生成一首歌。
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MusicRunParams {
+    pub job_id: String,
+    pub run_generation: u64,
+    pub capability: Capability,
+    pub options: MusicOptions,
+    pub staging: String,
+    pub output_contract: String,
+}
+
+/// 冻结的音乐参数。`seed` 由 Runtime 在提交时定下，重跑得到同一首。
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MusicOptions {
+    pub style: String,
+    pub lyrics: String,
+    /// 时长的上限（秒）。写到哪里结束由模型决定，到了上限就截在那里。
+    pub max_duration_sec: f64,
+    pub planning: MusicPlanning,
+    /// 流匹配的步数；`null` 用模型的默认值。
+    #[serde(default)]
+    pub steps: Option<u32>,
+    pub seed: u64,
+}
+
+/// 要不要先写一份乐谱再出音频。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicPlanning {
+    Off,
+    Full,
+}
+
+impl MusicRunParams {
+    /// 形状之外的检查（都是 `INVALID_PARAMS`）：能力与合同、绝对路径、非空歌词、正的时长与步数。文本放不放得下由引擎在开跑前检查。
+    pub fn validate(&self) -> Result<(), ErrorBody> {
+        if self.capability != Capability::Music {
+            return Err(ErrorBody::invalid_params("capability must be music"));
+        }
+        if self.output_contract != MUSIC_OUTPUT_CONTRACT {
+            return Err(ErrorBody::invalid_params(format!("outputContract must be {MUSIC_OUTPUT_CONTRACT}")));
+        }
+        if !std::path::Path::new(&self.staging).is_absolute() {
+            return Err(ErrorBody::invalid_params("staging must be an absolute path"));
+        }
+        if self.options.lyrics.trim().is_empty() {
+            return Err(ErrorBody::invalid_params("options.lyrics must not be empty"));
+        }
+        if !(self.options.max_duration_sec.is_finite() && self.options.max_duration_sec > 0.0) {
+            return Err(ErrorBody::invalid_params("options.maxDurationSec must be positive"));
+        }
+        if self.options.steps == Some(0) {
+            return Err(ErrorBody::invalid_params("options.steps must be positive"));
+        }
+        Ok(())
+    }
+}
+
+/// 生成的音乐的事实。
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneratedMusic {
+    pub sample_rate: u32,
+    pub channels: u32,
+    pub duration_sec: f64,
+    /// 到了 `maxDurationSec` 还没写完，截在那里。
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicStats {
+    /// 先写的乐谱有多少个 token；`planning: 'off'` 时是 0。
+    pub score_tokens: u32,
+    pub planning_ms: u64,
+    pub generation_ms: u64,
+    /// latent 解码成波形并写出。
+    pub encode_ms: u64,
+}
+
+/// `job.run`（`music`）的结果：`output` 是 staging 里的 [`MUSIC_OUTPUT_FILE`]。
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicRunResult {
+    pub outcome: JobOutcome,
+    pub output: Option<OutputFile>,
+    pub audio: Option<GeneratedMusic>,
+    pub stats: MusicStats,
+}
+
+/// 这个构建没有某个音乐模型族的引擎时 `model.load` 的回答：`MODEL_UNSUPPORTED`，`details.reason` 为 `not-wired`。
+pub fn music_not_wired(family: Option<&str>) -> ErrorBody {
+    let mut details = json!({ "capability": "music", "reason": "not-wired" });
+    if let Some(family) = family {
+        details["family"] = json!(family);
+    }
+    ErrorBody::new(codes::MODEL_UNSUPPORTED, "local music generation is not available in this worker").with_details(details)
+}
+
 /// 这个构建没有说话人区分时 `model.load` 的回答：`MODEL_UNSUPPORTED`，`details.reason` 为 `not-wired`。Runtime 按
 /// `worker.hello` 的 `capabilities` 本不会发来。
 pub fn diarization_not_wired() -> ErrorBody {
@@ -1001,5 +1111,49 @@ mod tests {
         let mut extra = value;
         extra["options"]["prompt"] = json!("sharper");
         assert!(serde_json::from_value::<UpscaleRunParams>(extra).is_err());
+    }
+
+    /// 与 TS 侧 `MusicRunParams`（packages/models/src/worker-contract.ts）逐字相同的一次请求。
+    #[test]
+    fn music_params_round_trip_and_validate() {
+        let value = json!({
+            "jobId": "job_1",
+            "runGeneration": 1,
+            "capability": "music",
+            "options": {
+                "style": "warm indie folk",
+                "lyrics": "[verse]\nMorning light",
+                "maxDurationSec": 240.0,
+                "planning": "full",
+                "steps": 40,
+                "seed": 7
+            },
+            "staging": "/tmp/staging",
+            "outputContract": "baocut.music-wav/v1"
+        });
+        let parsed: MusicRunParams = serde_json::from_value(value.clone()).unwrap();
+        parsed.validate().unwrap();
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), value);
+
+        let invalid = |edit: &dyn Fn(&mut MusicRunParams)| {
+            let mut params = parsed.clone();
+            edit(&mut params);
+            params.validate().unwrap_err().code
+        };
+        assert_eq!(invalid(&|p| p.capability = Capability::Image), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.output_contract = "x".into()), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.staging = "relative".into()), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.options.lyrics = " \n".into()), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.options.max_duration_sec = 0.0), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.options.max_duration_sec = f64::NAN), codes::INVALID_PARAMS);
+        assert_eq!(invalid(&|p| p.options.steps = Some(0)), codes::INVALID_PARAMS);
+
+        // YuE2 的 `melody` 不归 Worker；多出来的字段也不认。
+        let mut melody = value.clone();
+        melody["options"]["planning"] = json!("melody");
+        assert!(serde_json::from_value::<MusicRunParams>(melody).is_err());
+        let mut extra = value;
+        extra["options"]["mode"] = json!("song");
+        assert!(serde_json::from_value::<MusicRunParams>(extra).is_err());
     }
 }

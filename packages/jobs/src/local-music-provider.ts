@@ -6,6 +6,7 @@ import {
   MUSIC_OUTPUT_FILE,
   ProviderFailure,
   inspectWav,
+  isAudioCppMusic,
   musicEngineRunOf,
   sha256File,
   type GenerationAttempt,
@@ -22,9 +23,9 @@ import { jobWarning } from './job-text.ts';
 import { silentLog, type JobsLogger } from './jobs-logger.ts';
 
 /**
- * 本地音乐生成的 Provider（架构设计 §6.1、§6.3）：`generateMusic` 的 `local` 执行者。每个任务起一个内置 audio.cpp 引擎进程
- * （`audiocpp_cli`，与本地 TTS 的 `audiocpp_server` 同一份构建），读模型包目录里的 GGUF，把 WAV 写进这次尝试的 staging；
- * 没有 Model Worker 参与，也不常驻。
+ * audio.cpp 的本地音乐生成（架构设计 §6.1、§6.3）：每个任务起一个内置 audio.cpp 引擎进程（`audiocpp_cli`，与本地 TTS 的
+ * `audiocpp_server` 同一份构建），读模型包目录里的 GGUF，把 WAV 写进这次尝试的 staging；没有 Model Worker 参与，也不常驻。MLX 的音乐
+ * 模型包（GroovaMusic）由 Model Worker 执行（`LocalTranscribeProvider.generateMusic`），`routeLocalMusic` 按模型包分派。
  *
  * - 引擎找不到时 `unavailable`，原因 `unsupported`（`MC.engineMissing`）：引擎随应用内置，找不到说明这台主机没有它的构建，
  *   或安装不完整；模型目录同样把 audio.cpp 的模型包标成 `unsupported`。
@@ -54,7 +55,29 @@ export interface LocalMusicProviderOptions {
 /** WAV 时长达到上限的这个比例就算撞上限。 */
 const TRUNCATED_RATIO = 0.98;
 
-export class LocalMusicProvider implements GenerationProvider {
+/** `local` Provider 的 `generateMusic`；`options.steps` 是自检给的少步数（正式提交由冻结参数决定）。 */
+export interface LocalMusicGenerator extends GenerationProvider {
+  generateMusic(run: GenerationRun, sink: GenerationSink, signal: AbortSignal, options?: { steps?: number | null }): Promise<GenerationAttempt>;
+}
+
+/** 按模型包分派：由 Model Worker 执行的交给 `worker`，别的（含认不出的，由它报错）交给 audio.cpp 引擎。模型检查也经这里。 */
+export function routeLocalMusic(
+  catalog: Pick<ModelCatalog, 'musicOnWorker'>,
+  worker: Pick<LocalMusicGenerator, 'generateMusic'>,
+  audioCpp: LocalMusicProvider,
+): LocalMusicGenerator {
+  const generateMusic: LocalMusicGenerator['generateMusic'] = (run, sink, signal, options) =>
+    (catalog.musicOnWorker(run.modelId) ? worker : audioCpp).generateMusic(run, sink, signal, options);
+  return {
+    id: audioCpp.id,
+    generateMusic,
+    generate: (run, sink, signal) => generateMusic(run, sink, signal),
+    // Model Worker 的进程由识别的 Provider 一起关闭。
+    close: () => audioCpp.close(),
+  };
+}
+
+export class LocalMusicProvider implements LocalMusicGenerator {
   readonly id = 'local';
   readonly #catalog: ModelCatalog;
   readonly #engine: () => string | null;
@@ -95,7 +118,7 @@ export class LocalMusicProvider implements GenerationProvider {
     if (this.#closed) throw new ProviderFailure('unavailable', L.runtimeStopping());
     const bundleId = run.modelId;
     const def = this.#catalog.definition(bundleId);
-    if (!def?.music) throw new ProviderFailure('unavailable', L.musicNotMusicBundle({ bundleId }), { bundleId });
+    if (!def?.music || !isAudioCppMusic(def.music)) throw new ProviderFailure('unavailable', L.musicNotMusicBundle({ bundleId }), { bundleId });
     const engine = this.#engine();
     if (engine === null) throw new ProviderFailure('unavailable', MC.engineMissing(), { reason: 'unsupported', bundleId });
     if (this.#catalog.blocked(bundleId)) {

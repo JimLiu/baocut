@@ -79,12 +79,17 @@ export function localImageResources(
 export const LOCAL_IMAGE_DEMAND: ResourceDemand = { scratchDisk: 64 * MiB };
 
 /**
- * 本地音乐生成（§7.7）：引擎每个任务起一个进程、不常驻，没有共用的 holder；峰值按模型包登记的估计值直接计入任务（Apple Silicon
- * 计 GPU 内存，别的平台计内存），再加 staging。
+ * 本地音乐生成（§7.7）。audio.cpp 的引擎每个任务起一个进程、不常驻，没有共用的 holder：峰值按模型包登记的估计值直接计入任务（Apple
+ * Silicon 计 GPU 内存，别的平台计内存），再加 staging。交给 Model Worker 的（`worker`，MLX）与文生图一样：任务只计 staging，峰值计在
+ * 这个模型包的 holder 上，进程常驻、先后的任务共用。
  */
-export function localMusicResources(bundleId: string, peak: WorkerFootprint | null): { demand: ResourceDemand } {
+export function localMusicResources(
+  bundleId: string,
+  peak: WorkerFootprint | null,
+  worker = false,
+): { demand: ResourceDemand; holder?: { id: string; demand: ResourceDemand } } {
+  if (worker) return { demand: LOCAL_MUSIC_DEMAND, holder: localImageResources(bundleId, peak).holder };
   if (!peak) return { demand: { ...LOCAL_MUSIC_DEMAND, memory: MODEL_WORKER_DEMAND.memory, cpuThreads: MODEL_WORKER_DEMAND.cpuThreads } };
-  void bundleId;
   return {
     demand: {
       ...LOCAL_MUSIC_DEMAND,
@@ -94,7 +99,7 @@ export function localMusicResources(bundleId: string, peak: WorkerFootprint | nu
   };
 }
 
-/** 一次本地音乐生成自己的 staging：五分钟 44.1 kHz 立体声 16 位 WAV 约 50 MiB，加引擎的日志与余量。 */
+/** 一次本地音乐生成自己的 staging：十分钟 48 kHz 立体声 16 位 WAV 约 110 MiB，加引擎的日志与余量。 */
 export const LOCAL_MUSIC_DEMAND: ResourceDemand = { scratchDisk: 256 * MiB };
 
 /** 成片导出同时活跃的帧数（Render Worker 的帧窗口与编码器的缓冲，§9.6）。 */

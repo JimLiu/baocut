@@ -44,4 +44,5 @@ export const ko: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `입력 이미지 ${p.name}을(를) 읽을 수 없습니다`,
   imageFormatUnsupported: (p) => `입력 이미지 ${p.name}은(는) PNG, JPEG, WebP 파일이 아닙니다`,
   imageChanged: (p) => `입력 이미지 ${p.name}이(가) 작업 제출 후 바뀌었습니다`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `${p.modelId} 모델은 가사에 따라 길이를 스스로 정하므로 targetDurationSec을 받지 않습니다. 길이를 제한하려면 maxDurationSec(최대 ${p.max})을 사용하세요`,
 };

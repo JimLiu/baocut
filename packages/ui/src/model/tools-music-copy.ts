@@ -37,8 +37,8 @@ const en = {
   emptyStyle: 'Describe the style first',
   styleTooLong: (n: number, max: number) => `Style is ${n} characters · this model takes at most ${max}`,
   needLyrics: 'A song needs lyrics; switch to Instrumental if you want no vocals',
+  songNeedsLyrics: 'A song needs lyrics',
   lyricsTooLong: (n: number, max: number) => `Lyrics are ${n} characters · this model takes at most ${max}`,
-  modeUnsupported: (mode: string) => `This model can't make ${mode}`,
   durationRange: (min: number, max: number) => `Length must be between ${min} and ${max} seconds`,
   maxBelowTarget: "The limit can't be shorter than the target length",
   seedDigits: 'Seed can only contain digits',
@@ -54,6 +54,7 @@ const en = {
   takesLyrics: 'Sings lyrics',
   takesSeed: 'Takes a seed',
   nonCommercial: 'Non-commercial only',
+  academicOnly: 'Non-commercial academic research only',
   sec: (n: number) => `${n} s`,
   seed: (seed: number) => `Seed ${seed}`,
   steps: (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`,
@@ -63,6 +64,7 @@ const en = {
   tailFade: (sec: number) => `fades out over the last ${sec} s`,
   loopPieces: (n: number, total: number) => `loops ${n} times to fill ${total} s`,
   seamCrossfade: (sec: number) => `${sec} s crossfade at each seam`,
+  written: (sec: number) => `${sec} s written so far`,
 };
 export type ToolsMusicMessages = typeof en;
 export const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });

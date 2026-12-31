@@ -21,7 +21,7 @@ export {
   type TranscribeRouter,
 } from './job-manager.ts';
 export { LocalEmbeddingProvider, type LocalEmbeddingProviderOptions } from './local-embedding-provider.ts';
-export { LocalMusicProvider, type LocalMusicProviderOptions } from './local-music-provider.ts';
+export { LocalMusicProvider, routeLocalMusic, type LocalMusicGenerator, type LocalMusicProviderOptions } from './local-music-provider.ts';
 export {
   LocalAudioCppSeparator,
   routeLocalSeparation,

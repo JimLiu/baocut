@@ -42,4 +42,5 @@ export const tr: MusicToolMessages = {
   copyStyle: 'Stil açıklamasını kopyala',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `${limit} saniyelik sınıra ulaşıldı, bu yüzden sonu ani bitebilir; doğal bir son için sınırı artırıp yeniden oluşturun.`,
+  limitNote: 'Şarkı sözler bitince biter; süreye model karar verir. Önce sınıra ulaşırsa orada kesilir.',
 };

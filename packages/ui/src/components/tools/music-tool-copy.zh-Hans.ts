@@ -43,4 +43,5 @@ export const zhHans: MusicToolMessages = {
   copyStyle: '复制风格描述',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `写到了 ${limit} 秒的上限，结尾可能收得急；想让它自然收尾就把上限加长再生成。`,
+  limitNote: '歌词唱完歌就结束，长短由模型决定；先到上限就在那里截断。',
 };

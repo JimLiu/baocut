@@ -376,7 +376,7 @@ function languageListed(languages: string[], tag: string): boolean {
 
 /**
  * 音乐生成的参数检查与冻结：风格与歌词按模型的上限，歌曲必须有歌词、纯音乐不收歌词；时长（目标与上限）在模型的范围内，不给上限时
- * 用目标时长、再没有用模型的默认时长；编排与格式按模型声明；seed 没给时留给本地 Provider 冻结（`localMusicSeed`）；步数只有本地模型接受。
+ * 用目标时长、再没有用模型的默认时长；只认上限的模型（`acceptsTargetDuration: false`）不收目标时长；编排与格式按模型声明；seed 没给时留给本地 Provider 冻结（`localMusicSeed`）；步数只有本地模型接受。
  */
 export function musicParameters(choice: ModelChoice<'generateMusic'>, request: GenerateMusicRequest, seed: number): MusicParameters {
   const model: MusicModelInfo = choice.model;
@@ -424,6 +424,10 @@ export function musicParameters(choice: ModelChoice<'generateMusic'>, request: G
     }
     return value;
   };
+  // 长短由模型自己决定、只认上限：给了目标时长不当上限用（会把歌截断），也不悄悄丢掉。
+  if (request.targetDurationSec !== undefined && model.acceptsTargetDuration === false) {
+    throw new RpcError('invalid-request', M.noTargetDuration({ modelId: choice.modelId, max: model.maxDurationSec }), where);
+  }
   const targetDurationSec = duration('targetDurationSec');
   const maxDurationSec = duration('maxDurationSec') ?? targetDurationSec ?? model.defaultDurationSec;
   if (targetDurationSec !== null && targetDurationSec > maxDurationSec) throw new RpcError('invalid-request', M.targetOverMax(), where);

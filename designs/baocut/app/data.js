@@ -3100,6 +3100,11 @@
      note: '纯音乐或带唱的歌 · Q8 · 48 kHz 立体声 · 最长 600 秒', repo: 'audio-cpp/ACE-Music-V1-Flash-GGUF', uses: [], backend: 'audio-cpp',
      license: {name: 'ACE Music v1 Flash Community License Agreement', url: 'https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE', commercialUse: null,
        summary: '商用有条件。使用前请阅读并遵守社区许可和可接受使用政策。'}},
+    /* GroovaMusic（2026-12-31）：只写带歌词的歌，歌多长由模型决定、只有上限；model-runtime 的 MLX 移植，只有 Apple 芯片能跑 */
+    {id: 'groova-music', name: 'GroovaMusic', cat: 'music', size: 11818, installed: false, platform: 'macos-arm64',
+     note: '按歌词写一首完整的歌 · 48 kHz 立体声 · 最长 400 秒 · 一分钟的歌要几分钟 · 生成时约占 9 GB 内存', repo: 'inclusionAI/GroovaMusic', uses: [], backend: 'mlx',
+     license: {name: 'GroovaMusic Academic Research License', url: 'https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt', commercialUse: false, academicOnly: true,
+       summary: '仅限非商业学术研究：不可商用、不可用于生产，也不可做成给别人生成音乐的服务；生成的音乐不可用来训练别的 AI 模型'}},
   ];
   /* 组件（catalog.rs 的 SharedDependency 与覆盖层）。`installed` 是初始盘上状态：
      Whisper 分词器缺着，让 Whisper large-v3 演示「权重在、组件缺」的半装态。

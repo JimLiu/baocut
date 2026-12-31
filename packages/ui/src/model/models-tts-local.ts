@@ -98,10 +98,10 @@ export function licenseOwner(license: Pick<ModelLicense, 'url' | 'name'>): strin
   }
 }
 
-/** 许可提要一行（设计稿 `ttsLicenseBrief`）：「CC-BY-NC-4.0 · 只许非商业用途 · 商用要向 k2-fsa 另行申请」；商用待核实的写许可名与提要。 */
+/** 许可提要一行（设计稿 `ttsLicenseBrief`）：「CC-BY-NC-4.0 · 只许非商业用途 · 商用要向 k2-fsa 另行申请」；商用待核实的与只许学术研究的写许可名与提要。 */
 export function licenseBrief(license: ModelLicense): string {
-  // 商用待核实（添加的 audio.cpp 模型，许可表写「有条件」「不明」）：Runtime 给的提要已经写清楚，照它写。
-  if (license.commercialUse === null) return `${license.name} · ${license.summary}`;
+  // 商用待核实（添加的 audio.cpp 模型，许可表写「有条件」「不明」）与比非商用更严的：Runtime 给的提要已经写清楚，照它写。
+  if (license.commercialUse === null || license.academicOnly) return `${license.name} · ${license.summary}`;
   return license.commercialUse ? M.licenseCommercial(license.name) : M.licenseNonCommercial(license.name, licenseOwner(license));
 }
 

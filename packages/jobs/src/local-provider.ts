@@ -3,7 +3,7 @@ import path from 'node:path';
 import { JobsLocalProvider as L } from '@baocut/protocol/messages/jobs/local-provider.ts';
 import { ModelsGenerationOptions as GO } from '@baocut/protocol/messages/models/generation-options.ts';
 import { ModelsEmbedding as E } from '@baocut/protocol/messages/models/embedding.ts';
-import { errorText, type JobText } from './job-text.ts';
+import { errorText, jobWarning, type JobText } from './job-text.ts';
 
 import {
   CRASH_CODES,
@@ -12,6 +12,8 @@ import {
   INPUT_TOO_LONG,
   IMAGE_OUTPUT_FILE,
   IMAGE_PNG_CONTRACT,
+  MUSIC_OUTPUT_FILE,
+  MUSIC_WAV_CONTRACT,
   OUTPUT_INVALID,
   OUTPUT_WRITE_FAILED,
   ProviderFailure,
@@ -23,6 +25,7 @@ import {
   WORKER_CONTRACT_VERSION,
   ASR_RESULT_SCHEMA,
   imageRunOf,
+  musicRunOf,
   readFrozenImage,
   type GenerationAttempt,
   type GenerationProvider,
@@ -40,6 +43,7 @@ import {
   type ListenRunResult,
   type ModelCatalog,
   type ModelLoadResult,
+  type MusicRunResult,
   type SeparateRunResult,
   type TranscribeAttempt,
   type TranscribeJobPhase,
@@ -86,6 +90,8 @@ const NO_METAL_DEVICE = 'no-metal-device';
  *   报告 `separate` 且 `separateFamilies` 列出它的 family，规则同上。
  * - 本地图片放大（`upscale`，经 `upscale()`，「图片超分」流程的 `kandinsky` 直接调用）同样共用：放大的模型包（只带 `upscale`
  *   组件）要求报告 `upscale` 且 `upscaleFamilies` 列出它的 family，规则同上。
+ * - 本地音乐生成（`music`，经 `generateMusic()`）同样共用：MLX 的音乐模型包（只带 `music` 组件）要求报告 `music` 且 `musicFamilies`
+ *   列出它的 family，规则同上。audio.cpp 的音乐模型包不经这里（`LocalMusicProvider`，按模型包分派见 `routeLocalMusic`）。
  * - 已有转写的说话人区分（`diarize`，经 `diarize()`，识别说话人的流程直接调用）同样共用：「说话人区分」模型包单独加载（只带
  *   `segmentation` 与 `speaker` 组件），要求报告 `diarize`，规则同上。
  * - 本地语音合成不经 Model Worker：由 audio.cpp 引擎的常驻服务执行（`LocalSpeechProvider`）。
@@ -210,6 +216,8 @@ interface RunSpec {
   inputLabel: JobText | ((details: unknown) => JobText);
   /** `INPUT_UNREADABLE` 时并进 `details` 的内容（内置音色的录音读不出来时带 `code: 'APP_FILE_MISSING'`）。 */
   inputDetails?: Record<string, unknown>;
+  /** `INPUT_TOO_LONG` 时的说明（音乐的风格与歌词放不下）；不给时按协议错误报。 */
+  tooLong?: JobText;
 }
 
 /**
@@ -599,6 +607,56 @@ export class LocalTranscribeProvider implements TranscribeProvider {
     return { outcome: 'completed', outputs, workerVersion };
   }
 
+  /**
+   * 本地音乐生成的一次尝试（架构设计 §6.1、§6.5）：冻结的风格、歌词、上限与 seed 换成 `job.run`（`music`），输出是 staging 里的
+   * `music.wav`，由 JobManager 按生成任务的规则校验与发布。歌多长由模型决定，进度只有已经写出的秒数、没有总数；到了上限还没写完时记
+   * `output-truncated` 警告，任务照样完成。`steps` 只有模型包自检会给。
+   */
+  async generateMusic(
+    run: GenerationRun,
+    sink: GenerationSink,
+    signal: AbortSignal,
+    options: { steps?: number | null } = {},
+  ): Promise<GenerationAttempt> {
+    const parameters = run.parameters;
+    if (parameters.capability !== 'generateMusic') {
+      throw new ProviderFailure('protocol', L.notHandled({ capability: parameters.capability }));
+    }
+    const outcome = await this.#run<MusicRunResult>(
+      {
+        bundleId: run.modelId,
+        jobId: run.jobId,
+        loading: () => {},
+        route: (event) => routeMusic(sink, event),
+        params: {
+          jobId: run.jobId,
+          runGeneration: run.attempt,
+          capability: 'music',
+          options: musicRunOf(parameters, options.steps ?? null),
+          staging: run.staging,
+          outputContract: MUSIC_WAV_CONTRACT,
+        },
+        inputLabel: L.imageNoInput(),
+        tooLong: L.musicTextTooLong(),
+      },
+      signal,
+    );
+    if (outcome.outcome === 'cancelled') return { outcome: 'cancelled' };
+    const { output, result } = outcome;
+    const file = path.relative(run.staging, path.resolve(run.staging, output.path));
+    if (file !== MUSIC_OUTPUT_FILE) {
+      throw new ProviderFailure('protocol', L.musicOutputWrong({ file: MUSIC_OUTPUT_FILE }), { path: output.path });
+    }
+    if (result.audio?.truncated) {
+      sink.warning?.(jobWarning('output-truncated', L.musicTruncated({ seconds: parameters.maxDurationSec })));
+    }
+    return {
+      outcome: 'completed',
+      outputs: [{ path: file, sha256: output.sha256.replace(/^sha256:/, ''), byteLength: output.byteLength, mediaType: 'audio/wav' }],
+      workerVersion: outcome.workerVersion,
+    };
+  }
+
   /** 生成类能力的门面：`local` Provider 的 `generateImage`。进程由识别的 Provider 一起关闭。 */
   imageGenerator(): GenerationProvider {
     return {
@@ -938,6 +996,10 @@ export class LocalTranscribeProvider implements TranscribeProvider {
           });
         }
         const workerDetails = error.body.details !== undefined ? { workerDetails: error.body.details } : {};
+        // 文本放不进模型的上限：参数的问题，与在线 Provider 拒绝参数一样报，直说怎么改。
+        if (error.code === INPUT_TOO_LONG && spec.tooLong) {
+          throw new ProviderFailure('rejected', spec.tooLong, { code: INPUT_TOO_LONG, ...details, ...workerDetails });
+        }
         // 加载过的模型包却不支持这次任务（例如合成还没接上推理）：与加载失败同类，不重试，也不停用模型包。
         if (error.code === 'MODEL_UNSUPPORTED') {
           throw new ProviderFailure('load-failed', L.workerUnsupported({ message: error.body.message }), {
@@ -1102,7 +1164,7 @@ export class LocalTranscribeProvider implements TranscribeProvider {
         ...(vision ? { vision: true } : {}),
       });
       // 分离的模型包要 Worker 声明 `separate` 且列出 `separator` 的 family，文生图的要声明 `image` 且列出 `image` 的 family，
-      // 放大的要声明 `upscale` 且列出 `upscale` 的 family，
+      // 放大的要声明 `upscale` 且列出 `upscale` 的 family，音乐的要声明 `music` 且列出 `music` 的 family，
       // 识别的要声明 `transcribe` 且列出 `asr` 的 family：不认识的 Worker 不去试
       // （`model.load` 的 `MODEL_UNSUPPORTED` 会停用模型包），也不停用模型包（换了 Worker 就能用）。
       if (bundle.components.embedding) {
@@ -1163,6 +1225,20 @@ export class LocalTranscribeProvider implements TranscribeProvider {
               family,
               capabilities: hello.capabilities,
               upscaleFamilies: families,
+            }),
+          );
+        }
+      } else if (bundle.components.music) {
+        const family = bundle.components.music.family;
+        const families = hello.musicFamilies ?? [];
+        if (!hello.capabilities.includes('music') || !families.includes(family)) {
+          return fail(
+            new ProviderFailure('load-failed', L.cannotGenerateMusic(), {
+              reason: 'unsupported',
+              detail: 'capability-missing',
+              family,
+              capabilities: hello.capabilities,
+              musicFamilies: families,
             }),
           );
         }
@@ -1310,7 +1386,7 @@ function routeTranscribe(sink: TranscribeSink, event: WorkerEventParams): void {
       return;
     case 'job.progress': {
       const { phase, done, total, unit } = event.params;
-      if (TRANSCRIBE_PHASES.has(phase) && unit !== 'steps' && unit !== 'tiles') sink.progress({ phase: phase as TranscribeJobPhase, done, total, unit });
+      if (TRANSCRIBE_PHASES.has(phase) && (unit === 'seconds' || unit === 'segments')) sink.progress({ phase: phase as TranscribeJobPhase, done, total, unit });
       return;
     }
     case 'job.segment':
@@ -1333,6 +1409,14 @@ function routeImage(sink: GenerationSink, event: WorkerEventParams, overall: (do
   ) {
     const [done, total] = overall(event.params.done, event.params.total);
     sink.progress(done, total, 'steps');
+  }
+}
+
+/** 音乐：写乐谱与写音频都是「生成」，只有写音频报已经写出的秒数。 */
+function routeMusic(sink: GenerationSink, event: WorkerEventParams): void {
+  if (event.event === 'job.phase' && (event.params.phase === 'planning' || event.params.phase === 'generating')) sink.generating();
+  else if (event.event === 'job.progress' && event.params.phase === 'generating' && event.params.unit === 'seconds') {
+    sink.progress(Math.floor(event.params.done), null, 'seconds');
   }
 }
 

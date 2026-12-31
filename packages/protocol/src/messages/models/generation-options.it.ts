@@ -24,4 +24,5 @@ export const it: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `Impossibile leggere l’immagine di input ${p.name}`,
   imageFormatUnsupported: (p) => `L’immagine di input ${p.name} non è un file PNG, JPEG o WebP`,
   imageChanged: (p) => `L’immagine di input ${p.name} è cambiata dopo l’invio dell’attività`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Il modello ${p.modelId} decide la durata in base al testo e non accetta targetDurationSec; usa maxDurationSec (al massimo ${p.max}) per limitarla`,
 };

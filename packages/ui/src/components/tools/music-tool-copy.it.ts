@@ -42,4 +42,5 @@ export const it: MusicToolMessages = {
   copyStyle: 'Copia descrizione dello stile',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `È stato raggiunto il limite di ${limit} secondi, quindi il finale può essere brusco; aumenta il limite e genera di nuovo per un finale naturale.`,
+  limitNote: 'La canzone finisce quando termina il testo; la durata la decide il modello. Se prima raggiunge il limite, viene troncata lì.',
 };

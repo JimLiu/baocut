@@ -235,8 +235,8 @@ export class LocalProviderSource implements ProviderSource {
   }
 
   /**
-   * 音乐生成的模型包：登记了才有这项能力。引擎（audio.cpp）随应用内置，找不到时模型目录把模型包报告为 `error` /
-   * `unsupported`，原因是 `unsupported`（这台主机没有引擎的构建，或安装不完整）。
+   * 音乐生成的模型包：登记了才有这项能力。audio.cpp 的引擎随应用内置，找不到时模型目录把它的模型包报告为 `error` /
+   * `unsupported`，原因是 `unsupported`（这台主机没有引擎的构建，或安装不完整）；交给 Model Worker 的模型包不看引擎。
    */
   #musicCapability(all: ModelBundleStatus[]): { generateMusic?: ProviderCapability<MusicModelInfo> } {
     const models = all
@@ -246,7 +246,7 @@ export class LocalProviderSource implements ProviderSource {
         if (!def?.music) return [];
         const engine = this.#music === null ? null : this.#engine();
         const usable = bundleUsable(status);
-        const info = localMusicModelInfo(def, status, usable, engine);
+        const info = localMusicModelInfo(def, status, usable && this.#music !== null, engine);
         if (info.available) return [info];
         return [{ ...info, unavailableReason: usable ? ('unsupported' as const) : unavailableReasonOf(status) }];
       });

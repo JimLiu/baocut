@@ -22,8 +22,8 @@ export const ja: ToolsMusicMessages = {
   emptyStyle: '先にスタイルを入力してください',
   styleTooLong: (n, max) => `スタイルは ${n} 文字 · このモデルは最大 ${max} 文字です`,
   needLyrics: '歌入りには歌詞が必要です。歌なしならインストに切り替えてください',
+  songNeedsLyrics: '歌入りには歌詞が必要です',
   lyricsTooLong: (n, max) => `歌詞は ${n} 文字 · このモデルは最大 ${max} 文字です`,
-  modeUnsupported: (mode) => `このモデルは「${mode}」に対応していません`,
   durationRange: (min, max) => `長さは ${min}～${max} 秒にしてください`,
   maxBelowTarget: '上限は目標の長さより短くできません',
   seedDigits: 'シードは数字のみ使えます',
@@ -39,6 +39,7 @@ export const ja: ToolsMusicMessages = {
   takesLyrics: '歌詞を歌える',
   takesSeed: 'シード指定可',
   nonCommercial: '非商用のみ',
+  academicOnly: '非商用の学術研究に限る',
   sec: (n) => `${n} 秒`,
   seed: (seed) => `シード ${seed}`,
   steps: (n) => `${n} ステップ`,
@@ -47,4 +48,5 @@ export const ja: ToolsMusicMessages = {
   tailFade: (sec) => `最後の ${sec} 秒でフェードアウト`,
   loopPieces: (n, total) => `${n} 回ループして ${total} 秒を満たす`,
   seamCrossfade: (sec) => `つなぎ目で ${sec} 秒クロスフェード`,
+  written: (sec) => `${sec} 秒まで作成済み`,
 };

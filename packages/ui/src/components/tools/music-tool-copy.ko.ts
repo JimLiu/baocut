@@ -42,4 +42,5 @@ export const ko: MusicToolMessages = {
   copyStyle: '스타일 설명 복사',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `${limit}초 상한에 도달해 끝이 갑작스러울 수 있습니다. 자연스럽게 끝나게 하려면 상한을 늘려 다시 생성하세요.`,
+  limitNote: '가사가 끝나면 노래도 끝나며 길이는 모델이 정합니다. 먼저 상한에 도달하면 거기서 잘립니다.',
 };

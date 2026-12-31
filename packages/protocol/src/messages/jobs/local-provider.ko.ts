@@ -53,4 +53,7 @@ export const ko: JobsLocalProviderMessages = {
     `${p.at}번째 문자는 “${p.reading}” 발음으로 합성되지 않았습니다(${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `${p.from}~${p.to}번째 문자는 “${p.reading}” 발음으로 합성되지 않았습니다(${p.origin})`,
+  cannotGenerateMusic: '이 Model Worker는 아직 이 모델로 로컬에서 음악을 생성할 수 없습니다',
+  musicOutputWrong: (p: { file: string }) => `음악 출력이 staging의 ${p.file}이(가) 아닙니다`,
+  musicTextTooLong: '스타일과 가사가 너무 길어 요청한 길이와 함께 담을 수 없습니다. 가사를 줄이거나 maxDurationSec을 낮추세요',
 };

@@ -42,4 +42,5 @@ export const ptBR: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `Não foi possível ler a imagem de entrada ${p.name}`,
   imageFormatUnsupported: (p) => `A imagem de entrada ${p.name} não é um arquivo PNG, JPEG ou WebP`,
   imageChanged: (p) => `A imagem de entrada ${p.name} mudou depois que a tarefa foi enviada`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `O modelo ${p.modelId} define a duração pela letra e não aceita targetDurationSec; use maxDurationSec (no máximo ${p.max}) para limitá-la`,
 };

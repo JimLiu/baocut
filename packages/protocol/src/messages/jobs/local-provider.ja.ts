@@ -52,4 +52,7 @@ export const ja: JobsLocalProviderMessages = {
     `${p.at} 文字目は読み「${p.reading}」で合成されませんでした（${p.origin}）`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `${p.from}〜${p.to} 文字目は読み「${p.reading}」で合成されませんでした（${p.origin}）`,
+  cannotGenerateMusic: 'この Model Worker はまだこのモデルでローカルの音楽生成ができません',
+  musicOutputWrong: (p: { file: string }) => `音楽の出力が staging の ${p.file} ではありません`,
+  musicTextTooLong: 'スタイルと歌詞が長すぎて、指定した長さと合わせて収まりません。歌詞を短くするか maxDurationSec を下げてください',
 };

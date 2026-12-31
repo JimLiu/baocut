@@ -21,8 +21,9 @@
   };
   /** 许可地址里的上游主（huggingface.co/k2-fsa/OmniVoice → k2-fsa），找不到就写许可名 */
   const licenseOwner = (lic) => (String(lic.url || '').split('://')[1] || '').split('/')[1] || lic.name;
-  /** 许可提要一行（与 App 设置 › 本地模型同一句）：「CC-BY-NC-4.0 · 只许非商业用途 · 商用要向 k2-fsa 另行申请」 */
-  const licenseBrief = (lic) => `${lic.name} · 只许非商业用途 · 商用要向 ${licenseOwner(lic)} 另行申请`;
+  /** 许可提要一行（与 App 设置 › 本地模型同一句）：「CC-BY-NC-4.0 · 只许非商业用途 · 商用要向 k2-fsa 另行申请」；只许学术研究的
+   *  （`academicOnly`，比非商用更严）照登记的提要写全 */
+  const licenseBrief = (lic) => lic.academicOnly ? `${lic.name} · ${lic.summary}` : `${lic.name} · 只许非商业用途 · 商用要向 ${licenseOwner(lic)} 另行申请`;
 
   /** 许可确认末尾那一句：用它做出的东西也只能用在非商业内容里（图像模型说画出的图，其余说合成的声音） */
   const licenseUse = (cat) => cat === 'image'

@@ -14,16 +14,18 @@ import { audioOutput } from '../../model/tools-tts.ts';
 import {
   etaText,
   isAceMusic,
+  limitOnly,
   musicFileName,
   musicGeneration,
+  musicLicenseNote,
   musicRecordMeta,
   musicRetryRequest,
   musicText,
   musicTitle,
   musicTruncated,
+  musicWritten,
   type MusicOption,
 } from '../../model/tools-music.ts';
-import { M as MUSIC } from '../../model/tools-music-copy.ts';
 import { AceMusicCredit } from '../ace-music-credit.tsx';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useShell } from '../../state/shell-store.ts';
@@ -35,7 +37,7 @@ import { MUSIC_TOOL_COPY as COPY } from './music-tool-copy.ts';
 import { RECORD_COPY } from './tools-copy.ts';
 import { copyText, useArtifactUrl, useCancelJob, useDownloadArtifact, useRecordRetry } from './use-tool-records.ts';
 
-/* 设计稿 tool-music.jsx `RecordCard`：风格、状态、歌词第一行、元数据、在跑的阶段与预计耗时，做好后播放、下载与产物行。 */
+/* 设计稿 tool-music.jsx `RecordCard`：风格、状态、歌词第一行、元数据、在跑的阶段与预计耗时（歌多长由模型定的写已经写出多少秒），做好后播放、下载与产物行。 */
 
 const audio = style({ width: 'full', height: 36 });
 const progress = style({ width: 'full' });
@@ -80,8 +82,9 @@ export function MusicRecord({
   const off = job.state === 'cancelled' || didNotFinish(job);
   const pct = jobPercent(job);
   const ace = isAceMusic(option?.info, job.modelId);
-  const eta = g && !ace ? etaText(g.targetDurationSec ?? g.maxDurationSec, { planning: g.planning }) : null;
+  const eta = musicWritten(job) ?? (g && !ace && !limitOnly(option?.info) ? etaText(g.targetDurationSec ?? g.maxDurationSec, { planning: g.planning }) : null);
   const missing = job.warnings.find((w) => w.code === 'instrumental-adapter-missing');
+  const limitedUse = option ? musicLicenseNote(option.info) : null;
 
   const act = (key: string) => {
     if (key === 'reuse') onReuse(job);
@@ -125,7 +128,7 @@ export function MusicRecord({
       </div>
       <p className={recordText({ isOff: off })}>{musicText(job)}</p>
       <span className={detail}>{musicRecordMeta(job, option?.label ?? job.modelId)}</span>
-      {ace ? <AceMusicCredit /> : option?.info.local?.license.commercialUse === false ? <span className={detail}>{MUSIC.nonCommercial}</span> : null}
+      {ace ? <AceMusicCredit /> : limitedUse ? <span className={detail}>{limitedUse}</span> : null}
       {missing ? <span className={detail}>{localizeText(missing.detail, missing.detailRef)}</span> : null}
 
       {status === 'running' ? (

@@ -1,6 +1,6 @@
 # BaoCut Model Worker 协议规范
 
-> Runtime 与本地推理进程（Model Worker）之间的 stdio 协议，语音识别的输出合同 `baocut.asr-result/v1` 与人声分离的输出合同 `baocut.stems-wav/v1`，以及不经 Worker、由随应用内置的 audio.cpp 引擎执行的本地音乐生成与语音合成（§4.4）。本规范定义消息的形状与语义；进程的粒度、启动、恢复与清理规则见[系统架构设计](../architecture/architecture-design.md) §6.5–§6.6。
+> Runtime 与本地推理进程（Model Worker）之间的 stdio 协议，语音识别的输出合同 `baocut.asr-result/v1` 与人声分离的输出合同 `baocut.stems-wav/v1`，以及不经 Worker、由随应用内置的 audio.cpp 引擎执行的语音合成与大部分本地音乐生成（§4.4；GroovaMusic 由 Worker 执行，§2.5.9）。本规范定义消息的形状与语义；进程的粒度、启动、恢复与清理规则见[系统架构设计](../architecture/architecture-design.md) §6.5–§6.6。
 
 合同版本：`workerContractVersion: 2`（版本 2 去掉了 `synthesize`：本地语音合成改由内置的 audio.cpp 引擎执行，§4.4）。
 
@@ -50,11 +50,12 @@ result: {
   contractVersion: 2;
   pid: number;
   backends: Array<{ id: 'mlx' | 'coreml' | 'candle' | 'ggml' | 'litert-lm'; available: boolean; reason?: string; devices: string[] }>;
-  capabilities: Array<'transcribe' | 'align' | 'separate' | 'image' | 'upscale' | 'diarize' | 'embed' | 'listen'>;
+  capabilities: Array<'transcribe' | 'align' | 'separate' | 'image' | 'upscale' | 'diarize' | 'embed' | 'listen' | 'music'>;
   transcribeFamilies: string[];     // 能加载的识别模型 family（§4.1 `asr` 组件的 family）；没有时为 []
   separateFamilies: string[];       // 能加载的分离模型 family（§4.1 `separator` 组件的 family）；没有时为 []
   imageFamilies: string[];          // 能加载的文生图模型 family（§4.1 `image` 组件的 family）；没有时为 []
   upscaleFamilies: string[];        // 能加载的图片放大模型 family（§4.1 `upscale` 组件的 family）；没有时为 []；旧的 Worker 没有这个字段
+  musicFamilies: string[];          // 能加载的音乐生成模型 family（§4.1 `music` 组件里交给 Worker 的 family，§2.5.9）；没有时为 []；旧的 Worker 没有这个字段
   checkpoints: Array<'transcribe'>; // 带上 `job.run` 的 `checkpoint` 时读写检查点的能力（§2.5.1、§5）；旧的 Worker 没有这个字段
   embeddingCapabilities?: {         // 只在 `capabilities` 含 `embed` 时出现（§2.5.6）
     families: string[];             // 能加载的 `embedding` family（§4.5）
@@ -107,7 +108,7 @@ result: {
 
 ### 2.5 `job.run`
 
-Worker 一次只执行一个任务；`state !== 'ready'`（包括还没有加载模型包）时返回 `WORKER_BUSY`，`details.state` 给出当前状态。响应在任务终止时才返回。`params.capability` 决定参数与结果的形状：`transcribe` 与 `align` 见 §2.5.1，`image` 见 §2.5.3，`separate` 见 §2.5.4，`diarize` 见 §2.5.5，`upscale` 见 §2.5.7。参数先按形状检查（`INVALID_PARAMS`），再检查状态。
+Worker 一次只执行一个任务；`state !== 'ready'`（包括还没有加载模型包）时返回 `WORKER_BUSY`，`details.state` 给出当前状态。响应在任务终止时才返回。`params.capability` 决定参数与结果的形状：`transcribe` 与 `align` 见 §2.5.1，`image` 见 §2.5.3，`separate` 见 §2.5.4，`diarize` 见 §2.5.5，`upscale` 见 §2.5.7，`music` 见 §2.5.9。参数先按形状检查（`INVALID_PARAMS`），再检查状态。
 
 #### 2.5.1 识别与对齐
 
@@ -371,6 +372,42 @@ result: {
 - 在推理线程上一次算完，`job.cancel` 不适用于它；Runtime 不要时丢弃结果。
 - 声音与文字是用户正在说的话：Worker 不写日志、不写盘，出错时也不带出来。
 
+#### 2.5.9 音乐生成
+
+按风格描述与歌词写一首歌：`generateMusic` 里由 Worker 执行的模型包（架构设计 §6.1）。加载的是只有一个 `music` 组件、family 在 `musicFamilies` 里的模型包（§4.1）；目前只有 `groova-music`，只在 `mlx` 后端。YuE2 与 ACE Music 由 audio.cpp 引擎执行，不经这里（§4.4）。
+
+```ts
+params: {
+  jobId: string;
+  runGeneration: number;
+  capability: 'music';
+  options: {
+    style: string;                    // 风格描述
+    lyrics: string;                   // 歌词，按段落分行；不能为空
+    maxDurationSec: number;           // 时长上限；歌在哪里结束由模型决定，到了上限还没写完就截在那里
+    planning: 'off' | 'full';         // full：先写一份乐谱，再按它写音频
+    steps: number | null;             // 每段音频的流匹配步数；null 用模型的默认值（groova-music 为 40）
+    seed: number;                     // Runtime 在提交时冻结
+  };
+  staging: string;
+  outputContract: 'baocut.music-wav/v1';
+}
+
+result: {
+  outcome: 'completed' | 'cancelled';
+  output: { path: string; sha256: string; byteLength: number } | null;   // staging 里的 music.wav；cancelled 时为 null
+  audio: { sampleRate: number; channels: number; durationSec: number; truncated: boolean } | null;   // truncated：到了 maxDurationSec 还没写完
+  stats: { scoreTokens: number; planningMs: number; generationMs: number; encodeMs: number };        // scoreTokens：乐谱的 token 数，不写乐谱时为 0
+}
+```
+
+- 形状严格（多余或缺少的字段都是 `INVALID_PARAMS`）；形状之外的检查也是 `INVALID_PARAMS`：`outputContract` 必须是 `baocut.music-wav/v1`，`staging` 是绝对路径，`lyrics` 不为空，`maxDurationSec` 与 `steps` 为正。加载的不是音乐模型包是 `MODEL_UNSUPPORTED`（`details: { capability: 'music', reason: 'capability-not-loaded' }`），反之亦然；构建里没有这个 family 的引擎时，`model.load` 回 `MODEL_UNSUPPORTED`（`reason: 'not-wired'`）。
+- 文字放不下在开跑前报 `INPUT_TOO_LONG`（`details: { textTokens, audioTokens, limit }`）：`groova-music` 的风格、歌词、乐谱与音频共用 9000 个 token，音频每 0.16 秒一个。乐谱只用音频之外剩下的位置，最多 3000 个。
+- 空的、静音的或有非有限值的波形是 `INFERENCE_FAILED`（`details.reason` 为 `empty-audio`、`silent-audio` 或 `non-finite-audio`），引擎内部的其余失败是 `generation-failed`（细节只写 stderr），写不出输出是 `OUTPUT_WRITE_FAILED`。
+- `groova-music`（GroovaMusic）：自回归的语言模型每步给出 0.16 秒音频的隐状态，流匹配的 DiT 按它生成声学 latent（带无分类器引导），写完后由 BigVGAN 解码器分窗解成 48 kHz 立体声；分窗与整段解码的波形逐样本相同。歌词里的段落标记（`[Verse 1]`、`[Pre-Chorus]` 这类写法）先换成模型认识的小写标记。输出不超过 `maxDurationSec`（模型一步 0.16 秒，多出的不到一步裁掉），整段等比放到满幅，16 位。
+- 阶段依次是 `planning`（只在 `planning: 'full'`；`job.progress` 的 `unit` 是 `tokens`）、`generating`（`unit` 是 `seconds`：已经写出的音频时长）与 `encoding`。长度由模型决定，两种进度的 `total` 都是 null。取消时引擎每走一步看一次取消标志，结果是 `outcome: 'cancelled'`，不写输出。
+- 资源：权重加载后常驻约 6.4 GB（bf16）。实测 M5 Max 上一首 193 秒的歌（40 步）写了 450 秒；另一首先写乐谱、201 秒的歌（2 步）进程峰值 9.1 GB，出在解码，与歌多长基本无关。Runtime 按模型包登记的峰值准入（架构设计 §6.3）。
+
 ### 2.6 `job.cancel`
 
 ```ts
@@ -385,8 +422,8 @@ Worker 立即响应，然后在下一个分段边界（生图是下一个去噪�
 | 事件 | params | 语义 |
 | --- | --- | --- |
 | `model.phase` | `{ phase: 'loading-weights' \| 'compiling' \| 'warming-up', detail?: string }` | 加载阶段；没有百分比 |
-| `job.phase` | 识别：`{ jobId, phase: 'decoding' \| 'vad' \| 'transcribing' \| 'aligning' \| 'diarizing' \| 'finalizing' }`；生图：`{ jobId, phase: 'encoding-prompt' \| 'denoising' \| 'decoding' }`；分离：`{ jobId, phase: 'decoding' \| 'separating' \| 'encoding' }`；图片放大：`{ jobId, phase: 'upscaling' \| 'encoding' }`；说话人区分：`{ jobId, phase: 'decoding' \| 'diarizing' \| 'finalizing' }` | 阶段切换；第一个事件之前 `worker.status` 报告 `starting` |
-| `job.progress` | `{ jobId, phase, done: number, total: number \| null, unit: 'seconds' \| 'segments' \| 'steps' \| 'tiles' }` | `total` 未知时为 null，不伪造；`steps` 是生图的去噪步，分离的「窗口 × 子模型」，说话人区分的窗口；`tiles` 是图片放大的块 |
+| `job.phase` | 识别：`{ jobId, phase: 'decoding' \| 'vad' \| 'transcribing' \| 'aligning' \| 'diarizing' \| 'finalizing' }`；生图：`{ jobId, phase: 'encoding-prompt' \| 'denoising' \| 'decoding' }`；分离：`{ jobId, phase: 'decoding' \| 'separating' \| 'encoding' }`；图片放大：`{ jobId, phase: 'upscaling' \| 'encoding' }`；音乐：`{ jobId, phase: 'planning' \| 'generating' \| 'encoding' }`；说话人区分：`{ jobId, phase: 'decoding' \| 'diarizing' \| 'finalizing' }` | 阶段切换；第一个事件之前 `worker.status` 报告 `starting` |
+| `job.progress` | `{ jobId, phase, done: number, total: number \| null, unit: 'seconds' \| 'segments' \| 'steps' \| 'tiles' \| 'tokens' }` | `total` 未知时为 null，不伪造；`steps` 是生图的去噪步，分离的「窗口 × 子模型」，说话人区分的窗口；`tiles` 是图片放大的块；音乐的 `tokens` 是写出的乐谱、`seconds` 是写出的音频，`total` 都是 null |
 | `job.segment` | `{ jobId, segment: Segment }` | 识别的一个段完成；与 `segmentsFile` 中的一行相同 |
 | `job.warning` | `{ jobId, warning: Warning }` | 识别的结构化警告，最终也出现在结果的 `warnings[]` |
 | `job.language` | `{ jobId, tag: string, confidence: number \| null }` | 识别自动检测到的语言 |
@@ -415,7 +452,7 @@ interface ModelBundle {
     separator?: ModelFiles;           // 人声分离模型（HTDemucs-FT）
     image?: ModelFiles;               // 文生图模型（Qwen-Image：一个仓库里的分词器、调度器配置、文本编码器、DiT 与 VAE）
     upscale?: ModelFiles;             // 图片放大模型（Kandinsky ImageSR 2.0：一个仓库里的 DiT 与 VAE，§2.5.7）；不与别的组件同在一个模型包里
-    music?: ModelFiles;               // 音乐生成模型（YuE2 或 ACE Music 的 GGUF，可另带 YuE2 纯音乐适配器），Worker 不加载它（§4.4）
+    music?: ModelFiles;               // 音乐生成模型：GroovaMusic（`groova-music`）由 Worker 加载，不与别的组件同在一个模型包里（§2.5.9）；YuE2 与 ACE Music 的 GGUF 由 audio.cpp 引擎读，Worker 不加载（§4.4）
     embedding?: ModelFiles;           // 文本嵌入模型（EmbeddingGemma 2 的单文件 `.litertlm`，§4.5）
     'litertlm-runtime'?: ModelFiles;  // LiteRT-LM 的 C 动态库（发布页组件，§4.5）；只与 `embedding` 同在
   };
@@ -432,6 +469,7 @@ interface ModelFiles {
     | 'qwen-image' | 'htdemucs-ft' | 'kandinsky-image-sr'
     | 'qwen3-tts' | 'indextts2' | 'indextts2.5' | 'voxcpm2' | 'omnivoice' | 'fish-s2-pro'   // 语音合成（§4.4），只由 audio.cpp 引擎读
     | 'embeddinggemma2-litert' | 'litertlm-runtime'   // 文本嵌入（§4.5）
+    | 'groova-music'                  // 音乐生成（§2.5.9）
     | 'yue2'                          // 音乐生成（§4.4），只由 audio.cpp 引擎读
     | 'cohere-transcribe-2' | 'tinyasr' | 'sensevoice';   // 本地转写（§4.4「本地转写」），只由 audio.cpp 引擎读
   revision: string;                   // 上游仓库的 revision
@@ -486,7 +524,7 @@ interface ModelFiles {
 
 检查不判断画得好不好，只证明整条生图链路能出图。通过时记下尺寸与步数，PNG 作为产物留存；不通过记下原因。
 
-**音乐**。不经 Worker（§4.4）：用固定的风格描述（`calm solo piano, slow tempo`）、`instrumental`、不编排（`planning: 'off'`）、上限 8 秒、seed 7、4 步起一次引擎（参数在 `packages/models/src/music-self-test.ts`），输出按 §5.1 核对长度与摘要，判定与合成相同（能解码、0.3–30 秒、不是静音、没有削波）。检查不判断好不好听，只证明引擎与权重能出声。通过时记下时长、采样率与步数，WAV 作为产物留存；不通过记下原因；找不到内置引擎时模型包是 `error` / `unsupported`（§4.4），`models.test` 同其他不可用的模型包一样以 `MODEL_UNAVAILABLE` 拒绝。
+**音乐**。用固定的风格描述（`calm solo piano, slow tempo`）、`instrumental`（只写歌的模型包换成 `song` 与两行固定的英文歌词）、不编排（`planning: 'off'`）、上限 8 秒、seed 7、4 步，由执行它的一方（audio.cpp 引擎，§4.4；或 Worker，§2.5.9）生成一次（参数在 `packages/models/src/music-self-test.ts`），输出按 §5.1 核对长度与摘要，判定与合成相同（能解码、0.3–30 秒、不是静音、没有削波）。检查不判断好不好听，只证明引擎与权重能出声。通过时记下时长、采样率与步数，WAV 作为产物留存；不通过记下原因；audio.cpp 的模型包找不到内置引擎时是 `error` / `unsupported`（§4.4），`models.test` 同其他不可用的模型包一样以 `MODEL_UNAVAILABLE` 拒绝。
 
 **分离**。把识别用的同一段样本（只有人声）按 §2.5.4 分离，`sampleRate` 为 null。两路按 §5 核对长度与摘要，再判定：
 
@@ -500,7 +538,7 @@ interface ModelFiles {
 
 ### 4.4 audio.cpp 引擎：音乐生成、人声分离与语音合成
 
-`audio-cpp` backend 的模型包**不交给 Model Worker**，由随应用内置的 audio.cpp 引擎（上游 [0xShug0/audio.cpp](https://github.com/0xShug0/audio.cpp)）执行：音乐生成（`generateMusic`，架构设计 §6.1）、添加的人声分离模型包（`separateAudio`）与 Cohere Transcribe 2、SenseVoice Small、TinyASR 的本地转写（`transcribe`，见下「本地转写」）每次起一个命令行进程 `audiocpp_cli`，语音合成（`synthesizeSpeech`）每个用到的模型包一个常驻服务进程 `audiocpp_server`。两者是同一份构建，直接读模型包目录里的 GGUF，没有 `model.load` 与 `job.cancel`。模型包只有权重：安装、清单与校验照 §4.1–4.2（`.bcut-manifest.json`、只下载清单列出的文件）。
+`audio-cpp` backend 的模型包**不交给 Model Worker**，由随应用内置的 audio.cpp 引擎（上游 [0xShug0/audio.cpp](https://github.com/0xShug0/audio.cpp)）执行：YuE2 与 ACE Music 的音乐生成（`generateMusic`，架构设计 §6.1；GroovaMusic 由 Worker 执行，§2.5.9）、添加的人声分离模型包（`separateAudio`）与 Cohere Transcribe 2、SenseVoice Small、TinyASR 的本地转写（`transcribe`，见下「本地转写」）每次起一个命令行进程 `audiocpp_cli`，语音合成（`synthesizeSpeech`）每个用到的模型包一个常驻服务进程 `audiocpp_server`。两者是同一份构建，直接读模型包目录里的 GGUF，没有 `model.load` 与 `job.cancel`。模型包只有权重：安装、清单与校验照 §4.1–4.2（`.bcut-manifest.json`、只下载清单列出的文件）。
 
 **引擎**。随应用分发，不另外下载，也不是受管外部工具：上游预编译包的版本、各平台的文件名、大小与 sha256 登记在 `@baocut/models` 的 `audio-cpp-engine.ts`（目前 0.9.10-preview），打包时取目标平台的包、核对后原样放进 `<resources>/bin/audiocpp/`（`audiocpp_cli`、`audiocpp_server`、上游 `LICENSE`，Windows 另有 MSVC 运行库与 `ggml*.dll`）。各平台：macOS arm64 是 Metal 版，macOS x64 是 CPU 版（上游 0.9.8 起 Intel Mac 的包按实际标为 CPU：上游 PR 1507 在 0.9.7 上复现过，标 Metal 的 x64 包没有编进 Metal），都静态链接、只依赖系统框架；Windows x64 与 Linux x64 是 Vulkan portable 版，Windows 的 `cpu` 安装包与 Linux 的 CPU 构建用 CPU portable 版。Vulkan 版启动时要系统里有 Vulkan 加载器（显卡驱动带的 `vulkan-1.dll` / `libvulkan.so.1`），没有时进程起不来。Linux arm64 与 Windows arm64 上游没有发布。开发时引擎在 cargo 产物目录的 `audiocpp/`，由 `npm run build:audiocpp` 按同一份登记下载、核对、解开（`npm run setup` 包含它）。
 
@@ -704,7 +742,7 @@ TinyASR 的 12 个语言包是 `ar`、`en-es-it-pt`、`en-fa`、`en-km`、`en-ru
 
 ## 5. 任务与 staging 目录
 
-- Runtime 为每个任务创建 `<runtime-home>/staging/jobs/<jobId>/` 并传入 `staging`。Worker 的所有中间文件与输出都写在这里，文件名固定：识别是 `audio.f32`（可选，解码缓存）、`segments.jsonl`、`result.json`；生图是 `image.png`；本地语音合成与音乐不经 Worker，它们的 `speech.wav` 与 `music.wav` 由 Runtime 与 audio.cpp 引擎写进同样的 staging（§4.4、§5.1）；分离是 `vocals.wav` 与 `background.wav`（§2.5.4）；说话人区分是 `speakers.json`（§2.5.5）。
+- Runtime 为每个任务创建 `<runtime-home>/staging/jobs/<jobId>/` 并传入 `staging`。Worker 的所有中间文件与输出都写在这里，文件名固定：识别是 `audio.f32`（可选，解码缓存）、`segments.jsonl`、`result.json`；生图是 `image.png`；音乐是 `music.wav`（§2.5.9）；不经 Worker 的语音合成与音乐，`speech.wav` 与 `music.wav` 由 Runtime 与 audio.cpp 引擎写进同样的 staging（§4.4、§5.1）；分离是 `vocals.wav` 与 `background.wav`（§2.5.4）；说话人区分是 `speakers.json`（§2.5.5）。
 - `segments.jsonl` 是 append-only，每行一个 `Segment`（§6），按 `start` 递增写入；每行写完后 flush。首行是头：`{ "header": true, "jobId", "contentHash", "bundleId", "workerVersion", "timescale" }`。每次尝试都从头写这个文件；续跑靠下面的检查点，检查点里做完的段照样按顺序重新写出、推送，不读上一次尝试的文件。
 - 转写检查点不在任务目录里：Runtime 按输入 hash 给本机转写任务一个文件（`<runtime-home>/staging/checkpoints/<输入 hash 的十六进制>.jsonl`），经 `checkpoint` 传入（§2.5.1），跨尝试、跨任务与 Runtime 重启都是同一个。它是 append-only 的 JSONL，每行写完 `fsync`。Worker 用它的整个期间持有这个文件的独占锁（`flock` / `LockFileEx`），同一时间只有一个 Worker 读写它：同一份输入同时在两个模型包上识别、Runtime 被杀之后旧的 Worker 还没退出时，拿不到锁的那个不用检查点，两边的工作不会交错写进一个文件。首行是头 `{ "type": "header", "schema": "baocut.transcribe-checkpoint/1", "key", "workerVersion", "bundleId", "contentHash" }`。之后的记录按跑法分两套，一份文件只有一套（键里有模型包，一个模型包总是同一种跑法）。自分段识别依次是：`chunk`，MOSS 收下的一个初始分块（`index` 从 0 连续；连同为它重切的子块，带这一块的行、说话人区间、渲染的文本、提示与分块循环的状态）；`transcribed`，识别完成（全部的行、说话人区间与提示），之后不再读 `chunk`；`speakers`，要说话人且有区间时，跨块合并之后的行、区间与合并的结局（`outcome`）；`aligned`，一行一条（`row` 是识别或合并之后的行号，不重复；`words` 是对齐器给的词，相对行起点的秒，null 表示对齐器没给出词；对齐器报错的行不记，续跑时再试）。流水线模型是：`vad`，VAD 切出的语音区间（`spans`，`start` / `end` 相对解码起点的秒，补边之前），只有一条，在其余流水线记录之前；`recognized`，一段的识别结果（`span` 是区间的下标，严格递增；`text` 是识别器原样给出的文本，连同 `languageName` 与 `degenerate`；样本窗为空的段不识别，没有记录；空文本也记）；`span-aligned`，对齐器给一个已识别段的词（`span`；`words` 相对补过边的识别区间起点的秒，空数组表示对齐器没给出词），每段至多一条，对齐器报错的段不记、续跑时再试，所以它可以在之后的段甚至 `diarized` 之后；`diarized`，说话人区分给出的区间（`ranges`，每个 `start`、`end`、`speaker`），只有一条，出错、加载不了或被取消时不记。秒数写成十进制、读回逐位相同（f32 存成 f64）。格式版本没有因为流水线的记录而换：两套记录类型不相交，加上它们之前的 Worker 构建与之后的不同，键不符，读不到对方的文件。
 - `key` 是这些的 sha256：检查点的格式版本；Worker 版本与可执行文件的大小、修改时间（VAD 的阈值与补边、说话人区分的聚类阈值这些编进代码的常量随之覆盖）；模型包 ID、后端、设备、线程数与 `asr`、`vad`、`aligner`、`speaker`、`segmentation` 的 family 与 revision；`contentHash`、`track`、`range`，以及解码出来的样本数与样本（小端 f32）的 sha256；能力、`language`、`diarize`、`hint`、`style`、`timescale`；影响结果的环境旋钮：是否关了 GPU（`BAOCUT_GPU`）、candle 的计算精度（`BAOCUT_CANDLE_DTYPE`）、MOSS 的量化位数（`BCUT_MOSS_QUANT` / `BAOCUT_MOSS_QUANT`）、分块时长（`BCUT_MOSS_CHUNK_SECONDS`）、同时解码的块数（`BCUT_MOSS_BATCH`）与跨块说话人合并的阈值。`jobId` 与 `runGeneration` 不在内。头不符或认不出就整份重写成只有新头的文件，从头跑；读到撕裂的末行、乱序、重复、阶段跳跃或另一种跑法的记录就停在那里，截掉之后的部分；`chunk` 的起点与样本数与这一次的分块计划逐块对不上时不用它们，从头识别。Worker 不删除检查点：Runtime 在结果收下或不合合同时删除，失败与取消的留给下一次重试，7 天没用上的在启动时删除。
@@ -719,7 +757,7 @@ TinyASR 的 12 个语言包是 `ar`、`en-es-it-pt`、`en-fa`、`en-km`、`en-ru
 - 每个输出写成 staging 里的 `output-<n>.<扩展名>`（`n` 从 1 开始；扩展名 `mp3`、`wav`、`flac`、`png`、`jpg`、`webp`），完成时报告相对路径、sha256（小写十六进制）、长度与媒体类型（`audio/mpeg`、`audio/wav`、`audio/flac`、`image/png`、`image/jpeg`、`image/webp`）。
 - 本地语音合成（§4.4）的输出合同是 `baocut.speech-wav/v1`：一个 PCM WAV（16/24/32 位整数或 32 位浮点，单声道或立体声，采样率是模型的原生采样率），文件名固定为 `speech.wav`。整段的峰值高于 −1 dBFS（满幅为 1 时约 0.891）时，本地 Provider 在写出前把整段等比缩小到 −1 dBFS（非有限的样本先置零）；不提升安静的输出，也不做压缩。服务回的不是能解析的 WAV 时按协议错误处理。
 - 本地 Worker 的生图（§2.5.3）输出合同是 `baocut.image-png/v1`：一张 8 位 RGBA PNG，宽高就是请求的宽高，文件名固定为 `image.png`，先写临时文件再重命名。第四个通道是模型（Qwen-Image 的 VAE）自己给的 alpha，原样写入。本地 Provider 同样换成相对路径，不是 `image.png` 时按协议错误处理。
-- 本地音乐生成（§4.4）的输出合同是 `baocut.music-wav/v1`：一个 PCM WAV（16/24/32 位整数或 32 位浮点，单声道或立体声，采样率是模型的采样率，YuE2 和 ACE Music V1 Flash 均为 48 kHz），文件名固定为 `music.wav`，由引擎直接写出（没有合成那样的 −1 dBFS 限幅）；媒体类型 `audio/wav`。本地 Provider 报告相对 staging 的路径，退出了却没有 WAV 按协议错误处理。
+- 本地音乐生成（§2.5.9、§4.4）的输出合同是 `baocut.music-wav/v1`：一个 PCM WAV（16/24/32 位整数或 32 位浮点，单声道或立体声，采样率是模型的采样率，YuE2、ACE Music V1 Flash 与 GroovaMusic 均为 48 kHz），文件名固定为 `music.wav`，由执行它的引擎或 Worker 直接写出（没有合成那样的 −1 dBFS 限幅）；媒体类型 `audio/wav`。本地 Provider 报告相对 staging 的路径，引擎退出了却没有 WAV、或 Worker 报告的不是 `music.wav`，按协议错误处理。
 - 输出个数等于请求的张数（语音与音乐为 1），媒体类型等于请求的格式。
 - Runtime 核对长度与摘要、文件头与声明的类型，再用 ffprobe 以该格式的解复用器完整解码：音频要有正的时长、采样率与声道数，图片要有正的宽高。不过的映射为 `MODEL_OUTPUT_INVALID`（命令与协议规范 §11.3），原始文件移到 `logs/diagnostics/<jobId>/`。
 
@@ -808,7 +846,7 @@ interface ErrorBody {
 | `ALREADY_LOADED` / `WORKER_BUSY` / `NOT_FOUND` | 状态错误 | false |
 | `MODEL_NOT_INSTALLED` / `MODEL_UNSUPPORTED` / `MODEL_RESOURCE` | 加载失败，见 §2.2 | false |
 | `INPUT_UNREADABLE` | 输入文件（识别与分离的素材、放大的图片）不存在、不可解封装或解封装器不在白名单 | false |
-| `INPUT_TOO_LONG` | `embed.run` 的某条文本超过模型的输入上限（`details.index`，§2.5.6）；不算崩溃、不停用模型包 | false |
+| `INPUT_TOO_LONG` | `embed.run` 的某条文本超过模型的输入上限（`details.index`，§2.5.6），或音乐的风格、歌词与时长上限一起放不下（§2.5.9）；不算崩溃、不停用模型包 | false |
 | `OUTPUT_INVALID` | 组装好的结果没过写出前的自检（§6 的校验规则，`details.problems`）；同一输入再跑结果相同，不算崩溃、不停用模型包 | false |
 | `DECODE_FAILED` | 解码中途失败 | true |
 | `INFERENCE_FAILED` | 模型前向失败（非崩溃） | true |

@@ -1,5 +1,5 @@
 /* 设置 › 音乐生成 › 「试听」（2026-10-11，YuE2 技术方案）：点行上的「试听」只展开面板，不生成。
-   只挑风格（几枚芯片）、纯音乐 / 带唱二选一，固定 10 秒、少步数、不编排——试的是「这只模型 + audio.cpp 引擎能不能出声」，
+   只挑风格（几枚芯片）、纯音乐 / 带唱二选一（模型只写歌时没有这一行），固定 10 秒、少步数、不编排——试的是「这只模型 + audio.cpp 引擎能不能出声」，
    不是作品。慢是常态：面板里先写预计耗时，生成中给阶段与进度，做好了给播放与下载。
    失败与「上次检查没通过」的提醒走 BC_LOCALCHECK 同一套说法（ModelTryNote）。算法与文案在 model-music.js（BC_MUSIC）。 */
 (function () {
@@ -78,18 +78,20 @@
             ))}
           </div>
         </div>
-        <div className="ttst__row">
-          <span className="ttst__lab">形式</span>
-          <div className="ttst__chips">
-            {M.MODES.map((x) => (
-              <Chip key={x.k} pill on={(pick.mode || 'instrumental') === x.k} title={x.desc} onClick={() => choose({mode: x.k})}>{x.label}</Chip>
-            ))}
+        {M.modes(m.id).length > 1 ? (
+          <div className="ttst__row">
+            <span className="ttst__lab">形式</span>
+            <div className="ttst__chips">
+              {M.MODES.map((x) => (
+                <Chip key={x.k} pill on={form.mode === x.k} title={x.desc} onClick={() => choose({mode: x.k})}>{x.label}</Chip>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
         <p className="ttst__note t-detail-xs">
           试听设为 {M.QUICK.seconds} 秒、{M.QUICK.steps} 步，直接生成。
-          {M.isAce(m.id) ? null : M.etaText(M.QUICK.seconds, {planning: 'off'}) + '。'}
-          {pick.mode === 'song' ? ' 带唱的歌用一句自带的示例歌词。' : ''}要正式做配乐去工具 › 生成音乐。
+          {M.isAce(m.id) || M.limitOnly(m.id) ? null : M.etaText(M.QUICK.seconds, {planning: 'off'}) + '。'}
+          {form.mode === 'song' ? ' 带唱的歌用一句自带的示例歌词。' : ''}要正式做配乐去工具 › 生成音乐。
         </p>
 
         {warning ? <p className="ttst__note t-detail-xs ttsw__err">{warning}</p> : null}

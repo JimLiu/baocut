@@ -55,6 +55,8 @@ export type ModelFamily =
   /** 本地音乐生成（§4.4）：YuE2 的 GGUF 权重（主模型、VAE 与分词表同在一个 `music` 组件里），由 audio.cpp 引擎执行，不交给 Model Worker。 */
   | 'yue2'
   | 'ace_music'
+  /** 本地音乐生成（§2.5.9）：GroovaMusic（自回归主模型、流匹配头、VAE 与分词表同在一个 `music` 组件里），由 Model Worker 执行。 */
+  | 'groova-music'
   /**
    * YuE2 的纯音乐 AR 适配器（`instrumental` 组件，§4.4）：LoRA 的 safetensors，引擎加载会话时并进主模型的 AR 权重，让模型写器乐
    * 而不补唱人声。只在 `instrumental` 方式交给引擎。
@@ -85,7 +87,10 @@ export type BundleComponent =
   | 'image'
   /** 图片放大的组件（§4.2）：不与别的组件同在一个模型包里。 */
   | 'upscale'
-  /** 音乐生成的组件（§4.4）：不交给 Model Worker（audio.cpp 引擎直接读它的目录）；同一个模型包里只可能另有 `instrumental`。 */
+  /**
+   * 音乐生成的组件：audio.cpp 的模型包由引擎直接读它的目录，不交给 Model Worker（§4.4），同一个模型包里只可能另有 `instrumental`；
+   * MLX 的（GroovaMusic）交给 Model Worker（§2.5.9），不与别的组件同在一个模型包里。
+   */
   | 'music'
   /** 音乐模型包的纯音乐适配器（§4.4，可选）：与 `music` 同在一个模型包里，`instrumental` 方式时引擎加载它。 */
   | 'instrumental'
@@ -153,6 +158,11 @@ export interface WorkerHello {
    * 放大的模型包只交给列出了它的 family 的 Worker（§2.1）。旧的 Worker 没有这个字段，当作空。
    */
   upscaleFamilies?: ModelFamily[];
+  /**
+   * 这个 Worker 能加载的音乐 family（`components.music.family`）。有一个时 `capabilities` 才含 `music`；经 Model Worker 的音乐模型包
+   * 只交给列出了它的 family 的 Worker（§2.1）。旧的 Worker 没有这个字段，当作空。
+   */
+  musicFamilies?: ModelFamily[];
   /**
    * 带上 `job.run` 的 `checkpoint` 时会读写转写检查点的能力（§2.1、§2.5.1）。缺省即不支持（旧的 Worker 没有这个字段，
    * 也不认 `checkpoint`）。
@@ -263,7 +273,7 @@ export const IMAGE_PNG_CONTRACT = 'baocut.image-png/v1';
 /** 文生图结果在 staging 里的文件名。 */
 export const IMAGE_OUTPUT_FILE = 'image.png';
 
-/** 音乐生成的输出约定（§4.4）：staging 里一个 WAV（模型的采样率、单声道或立体声、16 位或 32 位浮点）。 */
+/** 音乐生成的输出合同（§2.5.9、§4.4）：staging 里一个 WAV（模型的采样率、单声道或立体声、16 位或 32 位浮点）。 */
 export const MUSIC_WAV_CONTRACT = 'baocut.music-wav/v1';
 /** 音乐生成结果在 staging 里的文件名。 */
 export const MUSIC_OUTPUT_FILE = 'music.wav';
@@ -317,6 +327,27 @@ export interface UpscaleRunResult {
   stats: { tiles: number; upscaleMs: number; encodeMs: number };
 }
 
+/**
+ * `job.run`（capability `music`）的参数（§2.5.9）：按风格与歌词写一首歌。长短由模型决定，`maxDurationSec` 只是上限；`steps` 为 null 时
+ * 用模型的默认步数；`seed` 必给（Runtime 在提交时冻结）。
+ */
+export interface MusicRunParams {
+  jobId: string;
+  runGeneration: number;
+  capability: 'music';
+  options: { style: string; lyrics: string; maxDurationSec: number; planning: 'off' | 'full'; steps: number | null; seed: number };
+  staging: string;
+  outputContract: typeof MUSIC_WAV_CONTRACT;
+}
+
+/** `job.run`（`music`）的结果：`output` 是 staging 里的 `music.wav`，取消时为 null。`truncated` 是到了上限还没写完。 */
+export interface MusicRunResult {
+  outcome: 'completed' | 'cancelled';
+  output: JobOutput | null;
+  audio: { sampleRate: number; channels: number; durationSec: number; truncated: boolean } | null;
+  stats: { scoreTokens: number; planningMs: number; generationMs: number; encodeMs: number };
+}
+
 /** 已有转写的说话人区分的输出合同：staging 里的 `speakers.json`（§2.5.5）。 */
 export const SPEAKERS_CONTRACT = 'baocut.speakers/v1';
 /** 说话人区分结果在 staging 里的文件名。 */
@@ -356,7 +387,7 @@ export interface SpeakersFile {
   provenance: Record<string, unknown>;
 }
 
-export type JobRunParams = TranscribeRunParams | SeparateRunParams | ImageRunParams | UpscaleRunParams | DiarizeRunParams;
+export type JobRunParams = TranscribeRunParams | SeparateRunParams | ImageRunParams | UpscaleRunParams | MusicRunParams | DiarizeRunParams;
 
 export interface JobOutput {
   path: string;
@@ -411,14 +442,16 @@ export type ImageJobPhase = 'encoding-prompt' | 'denoising' | 'decoding';
 export const IMAGE_JOB_PHASES: readonly ImageJobPhase[] = ['encoding-prompt', 'denoising', 'decoding'];
 /** 放大的阶段：`upscaling`（按块报进度，单位 `tiles`，开始时 `0/n`）→ `encoding`。 */
 export type UpscaleJobPhase = 'upscaling' | 'encoding';
-export type WorkerJobPhase = TranscribeJobPhase | SeparateJobPhase | ImageJobPhase | UpscaleJobPhase;
+/** 音乐的阶段：`planning`（只有 `planning: 'full'`，进度单位 `tokens`）→ `generating`（已经写出的秒数，单位 `seconds`，总数未知）→ `encoding`。 */
+export type MusicJobPhase = 'planning' | 'generating' | 'encoding';
+export type WorkerJobPhase = TranscribeJobPhase | SeparateJobPhase | ImageJobPhase | UpscaleJobPhase | MusicJobPhase;
 
 export type WorkerEventParams =
   | { event: 'model.phase'; params: { phase: 'loading-weights' | 'compiling' | 'warming-up'; detail?: string } }
   | { event: 'job.phase'; params: { jobId: string; phase: WorkerJobPhase } }
   | {
       event: 'job.progress';
-      params: { jobId: string; phase: WorkerJobPhase; done: number; total: number | null; unit: 'seconds' | 'segments' | 'steps' | 'tiles' };
+      params: { jobId: string; phase: WorkerJobPhase; done: number; total: number | null; unit: 'seconds' | 'segments' | 'steps' | 'tiles' | 'tokens' };
     }
   | { event: 'job.segment'; params: { jobId: string; segment: Segment } }
   | { event: 'job.warning'; params: { jobId: string; warning: AsrWarning } }

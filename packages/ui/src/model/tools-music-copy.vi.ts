@@ -22,8 +22,8 @@ export const vi: ToolsMusicMessages = {
   emptyStyle: 'Hãy mô tả phong cách trước',
   styleTooLong: (n, max) => `Phong cách dài ${n} ký tự · mô hình này nhận tối đa ${max}`,
   needLyrics: 'Bài hát cần có lời; chuyển sang Không lời nếu bạn không muốn giọng hát',
+  songNeedsLyrics: 'Bài hát cần có lời',
   lyricsTooLong: (n, max) => `Lời dài ${n} ký tự · mô hình này nhận tối đa ${max}`,
-  modeUnsupported: (mode) => `Mô hình này không hỗ trợ “${mode}”`,
   durationRange: (min, max) => `Độ dài phải từ ${min} đến ${max} giây`,
   maxBelowTarget: 'Giới hạn không được ngắn hơn độ dài mục tiêu',
   seedDigits: 'Seed chỉ được chứa chữ số',
@@ -39,6 +39,7 @@ export const vi: ToolsMusicMessages = {
   takesLyrics: 'Hát được lời',
   takesSeed: 'Nhận seed',
   nonCommercial: 'Chỉ dùng phi thương mại',
+  academicOnly: 'Chỉ dùng cho nghiên cứu học thuật phi thương mại',
   sec: (n) => `${n} giây`,
   seed: (seed) => `Seed ${seed}`,
   steps: (n) => `${n} bước`,
@@ -47,4 +48,5 @@ export const vi: ToolsMusicMessages = {
   tailFade: (sec) => `nhỏ dần trong ${sec} giây cuối`,
   loopPieces: (n, total) => `lặp ${n} lần để lấp đầy ${total} giây`,
   seamCrossfade: (sec) => `hòa trộn ${sec} giây ở mỗi mối nối`,
+  written: (sec) => `Đã viết được ${sec} giây`,
 };

@@ -263,17 +263,14 @@ fn generates_a_song() {
     };
     let max_patches = patches_for(request["seconds"].as_f64().unwrap());
     let song = Song {
-        style: text("style"),
-        lyrics: text("lyrics"),
         planning,
-        max_patches,
         steps: request["steps"].as_u64().unwrap_or(40) as usize,
         seed: request["seed"].as_u64().unwrap_or(42),
     };
     let started = Instant::now();
     let mut marks: HashMap<&str, (f64, f64)> = HashMap::new();
     let generated = groova
-        .generate(
+        .generate_song(
             &song,
             &prompt,
             budget(prompt.len(), max_patches, planning).unwrap(),

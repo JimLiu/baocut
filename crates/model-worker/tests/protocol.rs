@@ -106,6 +106,19 @@ fn hello_reports_version_backends_and_capabilities() {
     } else {
         assert!(upscale.is_empty(), "{upscale:?}");
     }
+    // 音乐同样按 family 声明（`music` 组件的 family）；GroovaMusic 只有 MLX。
+    let music: Vec<&str> = hello["musicFamilies"]
+        .as_array()
+        .expect("musicFamilies is always present")
+        .iter()
+        .map(|family| family.as_str().unwrap())
+        .collect();
+    if cfg!(all(target_os = "macos", target_arch = "aarch64", feature = "backend-mlx")) {
+        assert_eq!(music, ["groova-music"]);
+        expected.push("music");
+    } else {
+        assert!(music.is_empty(), "{music:?}");
+    }
     // 文本嵌入（LiteRT-LM）编进来时声明 `embed`，并带上 `embeddingCapabilities`；没编进来时字段省略。
     if cfg!(feature = "backend-litert") {
         expected.push("embed");

@@ -50,4 +50,7 @@ export const ru: JobsLocalProviderMessages = {
   crashedRepeatedly: (p: { minutes: number; count: number }) => `За ${p.minutes} мин число сбоев: ${p.count}`,
   readingDroppedOne: (p: { at: number; reading: string; origin: string }) => `Символ ${p.at} не синтезирован с произношением «${p.reading}" (${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) => `Символы ${p.from}–${p.to} не синтезированы с произношением «${p.reading}" (${p.origin})`,
+  cannotGenerateMusic: 'Этот Model Worker пока не умеет локально генерировать музыку этой моделью',
+  musicOutputWrong: (p: { file: string }) => `Результат генерации музыки — не ${p.file} в staging`,
+  musicTextTooLong: 'Стиль и текст слишком длинные для запрошенной длительности. Сократите текст или уменьшите maxDurationSec',
 };

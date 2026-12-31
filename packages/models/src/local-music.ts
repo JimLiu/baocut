@@ -3,22 +3,31 @@ import path from 'node:path';
 
 import type { GenerationParameters, ModelBundleStatus, MusicModelInfo } from '@baocut/protocol';
 import { ModelsLocalMusic as M } from '@baocut/protocol/messages/models/local-music.ts';
-import type { BundleDefinition, MusicBundleProfile } from './bundle-registry.ts';
-import { MUSIC_OUTPUT_FILE } from './worker-contract.ts';
+import type { AudioCppMusicBundleProfile, BundleDefinition, MusicBundleProfile } from './bundle-registry.ts';
+import { MUSIC_OUTPUT_FILE, type MusicRunParams } from './worker-contract.ts';
 
 /**
- * 本地音乐生成（架构设计 §6.1、§6.3）：模型包的描述、提交时冻结的 seed，与冻结参数到 audio.cpp 引擎命令行的换算。
- * 内置引擎（`audiocpp_cli`）每个任务起一个进程，读模型包目录里的 GGUF，把 WAV 写进 staging；没有 Model Worker 参与。
+ * 本地音乐生成（架构设计 §6.1、§6.3）：模型包的描述、提交时冻结的 seed，与冻结参数到 audio.cpp 引擎命令行或 Model Worker 参数的
+ * 换算。内置引擎（`audiocpp_cli`）每个任务起一个进程，读模型包目录里的 GGUF，把 WAV 写进 staging；MLX 的模型包交给 Model Worker
+ * （Model Worker 协议规范 §2.5.9）。
  */
 
 export type MusicParameters = Extract<GenerationParameters, { capability: 'generateMusic' }>;
 
+/** 由内置 audio.cpp 引擎执行（登记了引擎）；否则交给 Model Worker。 */
+export function isAudioCppMusic(profile: MusicBundleProfile): profile is AudioCppMusicBundleProfile {
+  return profile.engine !== undefined;
+}
+
 /**
- * `generateMusic` 的模型描述：歌曲与纯音乐、只出 WAV、接受 seed 与步数；上限来自模型包登记的特性。`engine` 是内置引擎的可执行
- * 文件（找不到时 null，模型整体不可用；模型目录同样把模型包报告为 `unsupported`，说明在模型包状态的 `detail` 里）。
+ * `generateMusic` 的模型描述：只出 WAV、接受 seed 与步数；形式与上限来自模型包登记的特性。`engine` 是内置引擎的可执行文件（找不到时
+ * null，audio.cpp 的模型整体不可用；模型目录同样把模型包报告为 `unsupported`，说明在模型包状态的 `detail` 里）；交给 Model Worker 的
+ * 模型不看它，`local.engine` 是 null。
  */
 export function localMusicModelInfo(def: BundleDefinition, status: ModelBundleStatus, usable: boolean, engine: string | null): MusicModelInfo {
   const profile = def.music!;
+  const audioCpp = isAudioCppMusic(profile);
+  const available = usable && (!audioCpp || engine !== null);
   return {
     modelId: def.bundleId,
     label: def.label,
@@ -27,15 +36,16 @@ export function localMusicModelInfo(def: BundleDefinition, status: ModelBundleSt
     maxLyricsChars: profile.maxLyricsChars,
     ...(profile.minDurationSec !== undefined ? { minDurationSec: profile.minDurationSec } : {}),
     maxDurationSec: profile.maxDurationSec,
+    ...(profile.limitOnly ? { acceptsTargetDuration: false } : {}),
     defaultDurationSec: profile.defaultDurationSec,
     formats: ['wav'],
     defaultFormat: 'wav',
     acceptsSeed: true,
     cost: 'free-local',
-    available: usable && engine !== null,
+    available,
     local: {
       family: profile.family,
-      engine: { id: profile.engine, executable: engine },
+      engine: audioCpp ? { id: profile.engine, executable: engine } : null,
       sampleRate: profile.sampleRate,
       lyricLanguages: profile.lyricLanguages === 'unverified' ? 'unverified' : [...profile.lyricLanguages],
       planning: { options: [...profile.planning.options], default: profile.planning.default },
@@ -44,7 +54,7 @@ export function localMusicModelInfo(def: BundleDefinition, status: ModelBundleSt
       license: def.license!,
     },
     ...notesOf(profile, status),
-    ...((!usable || engine === null) && status.detail
+    ...(!available && status.detail
       ? { detail: status.detail, ...(status.detailRef ? { detailRef: status.detailRef } : {}) }
       : {}),
   };
@@ -59,7 +69,8 @@ function notesOf(profile: MusicBundleProfile, status: ModelBundleStatus): { note
     profile.modes.includes('instrumental') &&
     profile.instrumentalAdapter !== undefined &&
     status.components?.some((c) => c.component === 'instrumental' && c.state === 'missing') === true;
-  const notes = [profile.slow ? M.slowLocal().text : null, adapterMissing ? M.instrumentalAdapterMissing().text : null].filter(
+  const slow = isAudioCppMusic(profile) ? M.slowLocal() : M.slowSong();
+  const notes = [profile.slow ? slow.text : null, adapterMissing ? M.instrumentalAdapterMissing().text : null].filter(
     (n): n is string => n !== null,
   );
   return notes.length > 0 ? { notes: notes.join(' · ') } : {};
@@ -110,7 +121,7 @@ export const INSTRUMENTAL_LYRICS = '[instrumental]';
  */
 export function musicEngineRunOf(
   parameters: MusicParameters,
-  profile: MusicBundleProfile,
+  profile: AudioCppMusicBundleProfile,
   options: {
     modelDir: string;
     staging: string;
@@ -182,5 +193,21 @@ export function musicEngineRunOf(
     output,
     semanticMaxTokens: tokens,
     instrumentalAdapterMissing: instrumental && profile.instrumentalAdapter !== undefined && adapter === null,
+  };
+}
+
+/**
+ * 冻结的参数 → `job.run`（capability `music`）的 `options`（Model Worker 协议规范 §2.5.9）。这类模型只写带歌词的歌、只有「不写乐谱」与
+ * 「先写完整乐谱」两种编排，提交时已经按模型描述检查过。步数取冻结的 `steps`，没有时取调用方给的（模型包自检），都没有时是 null（模型的
+ * 默认步数）。
+ */
+export function musicRunOf(parameters: MusicParameters, steps: number | null = null): MusicRunParams['options'] {
+  return {
+    style: parameters.style,
+    lyrics: parameters.lyrics ?? '',
+    maxDurationSec: parameters.maxDurationSec,
+    planning: parameters.planning === 'full' ? 'full' : 'off',
+    steps: parameters.steps ?? steps,
+    seed: parameters.seed,
   };
 }

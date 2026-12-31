@@ -14,10 +14,12 @@ import { musicParameters } from './generation-options.ts';
 import { LocalProviderSource } from './local-source.ts';
 import { AUDIO_CPP_CLI_ENV } from './audio-cpp-engine.ts';
 import {
+  isAudioCppMusic,
   localMusicModelInfo,
   INSTRUMENTAL_LYRICS,
   localMusicSeed,
   musicEngineRunOf,
+  musicRunOf,
   semanticMaxTokens,
 } from './local-music.ts';
 import { MANIFEST_FILE, ModelCatalog } from './model-catalog.ts';
@@ -25,6 +27,7 @@ import type { ModelChoice } from './model-selection.ts';
 import {
   ACE_MUSIC_V1_FLASH_Q8 as ACE,
   AUDIO_CPP_ENGINE,
+  GROOVA_MUSIC_MLX as GROOVA,
   MUSIC_BUNDLES,
   YUE2_3B_Q8 as YUE,
   YUE2_INSTRUMENTAL_ADAPTER,
@@ -50,6 +53,7 @@ describe('本地音乐模型包的登记', () => {
     expect(MUSIC_BUNDLES.map((b) => b.bundleId)).toEqual([
       'yue2-3b@audio-cpp-q8',
       'ace-music-v1-flash@audio-cpp-q8',
+      'groova-music@mlx',
     ]);
     expect(BUNDLES).toContain(YUE);
     expect(YUE).toMatchObject({
@@ -142,7 +146,7 @@ describe('本地音乐模型包的登记', () => {
             .filter((d) => d.capability === 'music')
             .map((d) => d.bundleId),
           `${platform}/${arch}`,
-        ).toEqual([YUE.bundleId, ACE.bundleId]);
+        ).toEqual(platform === 'darwin' ? [YUE.bundleId, ACE.bundleId, GROOVA.bundleId] : [YUE.bundleId, ACE.bundleId]);
         expect(
           await catalog.status(YUE.bundleId),
           `${platform}/${arch}`,
@@ -251,7 +255,7 @@ describe('本地音乐模型包的登记', () => {
         unavailableReason: 'unsupported',
       });
       expect(missing!.capabilities.generateMusic!.models[0]!.detail).toBeTruthy();
-      expect(missing!.capabilities.generateMusic!.models[0]!.local!.engine.executable).toBeNull();
+      expect(missing!.capabilities.generateMusic!.models[0]!.local!.engine).toEqual({ id: AUDIO_CPP_ENGINE, executable: null });
     });
   });
 });
@@ -375,7 +379,7 @@ describe('模型描述与冻结参数', () => {
     expect(args.some((a) => a.startsWith('yue2.ar_lora='))).toBe(false);
     expect(run.instrumentalAdapterMissing).toBe(false);
     expect(
-      musicEngineRunOf({ ...musicSelfTestParameters(), mode: 'song', lyrics: 'la' }, YUE.music!, {
+      musicEngineRunOf({ ...musicSelfTestParameters(YUE.music!), mode: 'song', lyrics: 'la' }, YUE.music!, {
         modelDir: '/m',
         staging: '/s',
         threads: 1,
@@ -384,7 +388,7 @@ describe('模型描述与冻结参数', () => {
     ).toBe(false);
 
     const instrumental = musicEngineRunOf(
-      { ...musicSelfTestParameters(), lyrics: 'ignored' as never },
+      { ...musicSelfTestParameters(YUE.music!), lyrics: 'ignored' as never },
       YUE.music!,
       {
         modelDir: '/m',
@@ -417,7 +421,7 @@ describe('模型描述与冻结参数', () => {
   it('纯音乐装了适配器：作为会话选项 ar_lora 交给引擎（绝对路径），编排 melody 换成适配器学过的 full，off 与 full 不变', () => {
     const adapter = path.join('/models', 'Mothersuperior', 'YuE2-instrumental-cot-full-loras', YUE2_INSTRUMENTAL_ADAPTER_FILE);
     const runOf = (planning: 'off' | 'melody' | 'full') =>
-      musicEngineRunOf({ ...musicSelfTestParameters(), planning }, YUE.music!, {
+      musicEngineRunOf({ ...musicSelfTestParameters(YUE.music!), planning }, YUE.music!, {
         modelDir: '/m',
         staging: '/s',
         threads: 1,
@@ -439,11 +443,11 @@ describe('模型描述与冻结参数', () => {
     }
     // 没有适配器时编排照冻结的
     expect(
-      cot(musicEngineRunOf({ ...musicSelfTestParameters(), planning: 'melody' }, YUE.music!, { modelDir: '/m', staging: '/s', threads: 1 }).args),
+      cot(musicEngineRunOf({ ...musicSelfTestParameters(YUE.music!), planning: 'melody' }, YUE.music!, { modelDir: '/m', staging: '/s', threads: 1 }).args),
     ).toBe('cot=melody');
     // 模型族没登记适配器：不交、也不算缺
     const { instrumentalAdapter: _none, ...noAdapter } = YUE.music!;
-    const plain = musicEngineRunOf({ ...musicSelfTestParameters(), planning: 'melody' }, noAdapter, {
+    const plain = musicEngineRunOf({ ...musicSelfTestParameters(YUE.music!), planning: 'melody' }, noAdapter, {
       modelDir: '/m',
       staging: '/s',
       threads: 1,
@@ -458,7 +462,7 @@ describe('模型描述与冻结参数', () => {
     expect(YUE.music!.semanticMinTokens).toBe(YUE2_SEMANTIC_MIN_TOKENS);
     const tokenOptions = (maxDurationSec: number) =>
       musicEngineRunOf(
-        { ...musicSelfTestParameters(), maxDurationSec },
+        { ...musicSelfTestParameters(YUE.music!), maxDurationSec },
         YUE.music!,
         { modelDir: '/m', staging: '/s', threads: 1 },
       ).args.filter((a) => a.startsWith('semantic_'));
@@ -613,6 +617,62 @@ describe('提交时的检查', () => {
   });
 });
 
+describe('GroovaMusic（Model Worker 执行）', () => {
+  const profile = GROOVA.music;
+
+  it('只登记给 Apple Silicon：一个 music 组件、没有引擎；只写歌、长度是上限；许可只限学术研究', () => {
+    expect(BUNDLES).toContain(GROOVA);
+    expect(GROOVA).toMatchObject({ capability: 'music', backend: 'mlx', device: 'metal', label: 'GroovaMusic' });
+    expect(Object.keys(GROOVA.components)).toEqual(['music']);
+    expect(isAudioCppMusic(profile)).toBe(false);
+    expect(isAudioCppMusic(YUE.music!)).toBe(true);
+    expect(profile).toMatchObject({ modes: ['song'], limitOnly: true, maxDurationSec: 400, planning: { options: ['off', 'full'], default: 'off' } });
+    expect(GROOVA.license).toMatchObject({ commercialUse: false, academicOnly: true });
+    expect(GROOVA.license.summary).toBeTruthy();
+    // 16 GB 的 Mac 给 GPU 的估计是内存的三分之二，要放得下。
+    expect(profile.peakBytes).toBeLessThan((16 * GiB * 2) / 3);
+  });
+
+  it('内置清单：权重、分词器、配置与许可证，都有 sha256 与大小，估计字节等于大小之和', () => {
+    const source = GROOVA.components.music;
+    const manifest = repoManifestFor(source.repo, source.revision)!;
+    for (const file of manifest.files) {
+      expect(file.sha256, file.path).toMatch(/^[0-9a-f]{64}$/);
+      expect(file.size, file.path).toBeGreaterThan(0);
+    }
+    expect(manifest.estimatedBytes).toBe(manifest.files.reduce((sum, file) => sum + file.size!, 0));
+    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(['groova/model.safetensors', 'msvae/model.safetensors', 'LICENSE.txt']));
+  });
+
+  it('模型描述：没有引擎，装好就可用；不收目标时长，提示要等多久', () => {
+    const info = localMusicModelInfo(GROOVA, status, true, null);
+    expect(info).toMatchObject({ available: true, modes: ['song'], maxDurationSec: 400, acceptsTargetDuration: false, local: { engine: null, sampleRate: 48_000 } });
+    expect(info.notes).toBeTruthy();
+    expect(info.notes).not.toBe(localMusicModelInfo(YUE, { ...status, components: [] }, true, '/e').notes);
+  });
+
+  it('提交时检查：目标时长与纯音乐都拒绝；冻结后换成 Worker 的参数', () => {
+    const info = localMusicModelInfo(GROOVA, status, true, null);
+    const pick: ModelChoice<'generateMusic'> = {
+      capability: 'generateMusic',
+      providerId: 'local',
+      modelId: info.modelId,
+      kind: 'local',
+      label: info.label,
+      source: 'user-default',
+      model: info,
+    };
+    const base: GenerateMusicRequest = { mode: 'song', style: 'folk', lyrics: '[verse]\nhi' };
+    const freeze = (request: GenerateMusicRequest) => musicParameters(pick, request, 5);
+    expect(() => freeze({ ...base, targetDurationSec: 60 })).toThrow(RpcError);
+    expect(() => freeze({ ...base, mode: 'instrumental', lyrics: undefined })).toThrow(RpcError);
+    expect(freeze(base)).toMatchObject({ targetDurationSec: null, maxDurationSec: 400, planning: 'off' });
+    const frozen = freeze({ ...base, maxDurationSec: 90, planning: 'full' });
+    expect(musicRunOf(frozen, 4)).toEqual({ style: 'folk', lyrics: '[verse]\nhi', maxDurationSec: 90, planning: 'full', steps: 4, seed: 5 });
+    expect(musicRunOf({ ...frozen, steps: 20 }, 4).steps).toBe(20);
+  });
+});
+
 describe('自检', () => {
   it('固定输入：几秒纯音乐、不编排、少步数、固定 seed；冻结参数与正式提交同形', () => {
     expect(MUSIC_SELF_TEST).toMatchObject({
@@ -621,7 +681,7 @@ describe('自检', () => {
       seed: 7,
       steps: 4,
     });
-    expect(musicSelfTestParameters()).toEqual({
+    expect(musicSelfTestParameters(YUE.music!)).toEqual({
       capability: 'generateMusic',
       mode: 'instrumental',
       style: MUSIC_SELF_TEST.style,
@@ -632,6 +692,8 @@ describe('自检', () => {
       format: 'wav',
       seed: 7,
     });
+    // 只写歌的模型换成一句歌词，别的不变。
+    expect(musicSelfTestParameters(GROOVA.music)).toMatchObject({ mode: 'song', lyrics: MUSIC_SELF_TEST.lyrics, maxDurationSec: 8, seed: 7 });
   });
 
   it('判定与语音合成同一套：有声的 WAV 通过并给出时长与采样率；不是 WAV、静音不通过', () => {

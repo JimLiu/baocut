@@ -52,7 +52,7 @@ export {
 } from './embedding-self-test.ts';
 export { IMAGE_BUNDLES, QWEN_IMAGE_2K, QWEN_IMAGE_ASPECTS, QWEN_IMAGE_TIERED_ASPECTS } from './image-bundles.ts';
 export { imageRunOf, localImageModelInfo, localImageSeed } from './local-image.ts';
-export { ACE_MUSIC_V1_FLASH_Q8, AUDIO_CPP_ENGINE, MUSIC_BUNDLES, YUE2_3B_Q8, YUE2_SEMANTIC_TOKENS_PER_SEC } from './music-bundles.ts';
+export { ACE_MUSIC_V1_FLASH_Q8, AUDIO_CPP_ENGINE, GROOVA_MUSIC_MLX, MUSIC_BUNDLES, YUE2_3B_Q8, YUE2_SEMANTIC_TOKENS_PER_SEC } from './music-bundles.ts';
 export {
   AUDIO_CPP_BACKEND_ENV,
   AUDIO_CPP_CLI_ENV,
@@ -78,7 +78,9 @@ export { ToolArchiveError, extractToolArchive, rootEntryName, type ToolArchiveSp
 export {
   localMusicModelInfo,
   localMusicSeed,
+  isAudioCppMusic,
   musicEngineRunOf,
+  musicRunOf,
   semanticMaxTokens,
   type MusicEngineRun,
 } from './local-music.ts';

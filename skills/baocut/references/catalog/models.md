@@ -16,7 +16,7 @@ description: 模型能力的机制：各能力可用的服务、模型与限制�
 
 - **文本生成与你无关。** 它是工具页与固定流程（{{tool:translate}} 这类）用的文本模型；翻译、润色、总结由你自己做，它没配置不影响你，也不能经它调用别的模型。
 - 人声分离只在本机，只给翻译配音的「分离背景声」用。
-- 音乐生成只在本机（已安装的音乐模型包加 audio.cpp 引擎），没有在线服务；能力与安装见下文「音乐生成」，用法见 [music](music.md)。
+- 音乐生成只在本机（已安装的音乐模型包），没有在线服务；能力与安装见下文「音乐生成」，用法见 [music](music.md)。
 
 ## 命令与例子
 
@@ -54,12 +54,13 @@ description: 模型能力的机制：各能力可用的服务、模型与限制�
 
 ## 音乐生成（`generateMusic`）
 
-由随 BaoCut 内置的 audio.cpp 引擎在本机离线执行。没有出厂默认模型。用 {{tool:models_capabilities}} 查看可用的模型、时长范围、编排选项和字数上限。用 {{tool:models_list}} 看安装状态、组件和许可。
+在本机离线执行：YuE2 与 ACE Music 用随 BaoCut 内置的 audio.cpp 引擎，GroovaMusic 用本机推理进程（只在 Apple Silicon 的 Mac 上列出）。没有出厂默认模型。用 {{tool:models_capabilities}} 查看可用的模型、时长范围、编排选项和字数上限。用 {{tool:models_list}} 看安装状态、组件和许可。
 
 | 内置模型包 | 单段预算与编排 | 下载与许可 |
 | --- | --- | --- |
 | YuE2 3B `yue2-3b@audio-cpp-q8` | 默认 120 秒，上限 300 秒。可选 `off`、`melody`、`full` | 约 4.6 GB，CC-BY-NC-4.0，仅限非商业用途。旧包的 `instrumental` 组件为 `missing` 时，补齐纯音乐适配器约需 140 MB |
 | [ACE Music](https://acemusic.ai) V1 Flash `ace-music-v1-flash@audio-cpp-q8` | 默认 30 秒，范围 0.08–600 秒。可选 `off`、`full` | 约 6.8 GB，适用[社区许可](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)，有署名、使用限制和商用条件。下载或运行前确认用户同意该许可 |
+| GroovaMusic `groova-music@mlx` | 只写带人声的歌（没有纯音乐）。只收上限：默认就是最长的 400 秒，不收目标时长。可选 `off`、`full` | 约 12.4 GB，GroovaMusic Academic Research License，仅限非商业学术研究。下载或运行前告诉用户这条限制，确认用途符合 |
 
 安装或补齐前说明大小和许可。用户同意后，调用 {{tool:models_install}} 并给出对应的 {{arg:bundleId}}。生成可能需要几分钟或更久，提交一次，用 {{tool:jobs_wait}} 等待。生成与剪辑见 [music](music.md)。
 

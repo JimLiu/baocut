@@ -42,4 +42,5 @@ export const zhHant: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `讀不出輸入圖 ${p.name}`,
   imageFormatUnsupported: (p) => `輸入圖 ${p.name} 不是 PNG、JPEG 或 WebP 檔案`,
   imageChanged: (p) => `輸入圖 ${p.name} 在任務送出後變了`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `模型 ${p.modelId} 依歌詞自行決定長短，不收 targetDurationSec；要限制長度請用 maxDurationSec（最多 ${p.max}）`,
 };

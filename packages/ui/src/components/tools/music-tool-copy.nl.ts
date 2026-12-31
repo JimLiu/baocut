@@ -42,4 +42,5 @@ export const nl: MusicToolMessages = {
   copyStyle: 'Stijlbeschrijving kopiëren',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `De limiet van ${limit} seconden is bereikt, dus het einde kan abrupt zijn. Verhoog de limiet en genereer opnieuw voor een natuurlijk einde.`,
+  limitNote: 'Het nummer eindigt als de songtekst klaar is; het model bepaalt de lengte. Als eerst de limiet wordt bereikt, wordt het daar afgekapt.',
 };

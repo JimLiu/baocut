@@ -3,7 +3,7 @@ import { ModelsAudioCppCatalog as M } from '@baocut/protocol/messages/models/aud
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { AUDIO_CPP_REVISION } from './audio-cpp-engine.ts';
-import type { BundleDefinition, MusicBundleProfile, SeparationBundleProfile, SpeechBundleProfile, SpeechEngineModel } from './bundle-registry.ts';
+import type { BundleDefinition, AudioCppMusicBundleProfile, SeparationBundleProfile, SpeechBundleProfile, SpeechEngineModel } from './bundle-registry.ts';
 import { ESPEAK_COMPONENT, ESPEAK_NAME, ESPEAK_RELEASE, espeakAvailable } from './espeak-component.ts';
 import { hostPlatformKey, releaseAsset } from './release-component.ts';
 import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
@@ -642,10 +642,10 @@ export function genericSpeechProfile(family: AudioCppCatalogFamily, file: string
 }
 
 /** 使用内置模型的请求合同；权重大于内置 Q8 时，按增加的字节数调高峰值。 */
-function musicProfile(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPackage): MusicBundleProfile | null {
+function musicProfile(family: AudioCppCatalogFamily, pkg: AudioCppCatalogPackage): AudioCppMusicBundleProfile | null {
   const main = pkg.files.find((f) => f.path.endsWith('.gguf'));
   if (!main) return null;
-  const peak = (builtin: MusicBundleProfile) => {
+  const peak = (builtin: AudioCppMusicBundleProfile) => {
     const original = family.packages.flatMap((p) => p.files).find((f) => f.path === builtin.files.model);
     return builtin.peakBytes + Math.max(0, main.size - (original?.size ?? main.size));
   };

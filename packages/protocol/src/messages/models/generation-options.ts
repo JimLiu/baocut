@@ -57,6 +57,7 @@ const en = {
   imageUnreadable: (p: { name: string }) => `Can't read input image ${p.name}`,
   imageFormatUnsupported: (p: { name: string }) => `Input image ${p.name} isn't a PNG, JPEG or WebP file`,
   imageChanged: (p: { name: string }) => `Input image ${p.name} changed after the task was submitted`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Model ${p.modelId} decides the length from the lyrics and doesn’t accept targetDurationSec; use maxDurationSec (at most ${p.max}) to cap it`,
 };
 
 export type ModelsGenerationOptionsMessages = typeof en;

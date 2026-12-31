@@ -10,17 +10,21 @@ use anyhow::{Context, Result, ensure};
 use mlx_rs::nn::silu;
 use mlx_rs::ops::indexing::{IndexOp, take_axis};
 use mlx_rs::{Array, Dtype, ops, random, transforms};
+use serde_json::json;
 
 use super::decoder::Decoder;
 use super::flow::{FlowHead, Schedule};
 use super::transformer::{Attend, Precision, Stack, StackConfig, load_weights};
 use super::{
-    Budget, GUIDANCE, GroovaConfig, HISTORY_FRAMES, LATENT_DIM, MIN_PATCHES, PATCH_FRAMES, Planning, SAMPLE_RATE, SpecialTokens,
-    sample_score_token,
+    Budget, DEFAULT_STEPS, FRAME_RATE, GUIDANCE, GroovaConfig, HISTORY_FRAMES, LATENT_DIM, MAX_TOKENS, MIN_PATCHES, PATCH_FRAMES, Planning,
+    SAMPLE_RATE, SpecialTokens, budget, normalize_sections, patches_for, sample_score_token,
 };
 use crate::backend::mlx::qwen3::{Dense, KvCache, WeightStore};
 use crate::backend::mlx::runtime::{ModelMemoryCacheGuard, clear_memory_cache, ensure_metal_device};
+use crate::bundle::FAMILY_GROOVA_MUSIC;
 use crate::image::qwen_image::tokenizer::Tokenizer;
+use crate::music::{Music, MusicEngine, MusicProgress};
+use crate::protocol::{ErrorBody, MusicOptions, MusicPlanning, codes};
 
 /// 每个 patch 的随机数：起点噪声与历史噪声。测试把上游抽出的数放进来。
 pub(super) trait Noise {
@@ -288,11 +292,8 @@ pub struct GroovaFiles<'a> {
 
 /// 一次生成。
 #[derive(Debug, Clone, PartialEq)]
-pub struct Song<'a> {
-    pub style: &'a str,
-    pub lyrics: &'a str,
+pub struct Song {
     pub planning: Planning,
-    pub max_patches: usize,
     pub steps: usize,
     pub seed: u64,
 }
@@ -357,9 +358,9 @@ impl Groova {
     }
 
     /// 生成一首。`budget` 由 [`super::budget`] 按 `prompt` 的长度算出。`progress` 回 `false` 就停下并返回 `None`。
-    pub fn generate(
+    pub fn generate_song(
         &self,
-        song: &Song<'_>,
+        song: &Song,
         prompt: &[u32],
         budget: Budget,
         progress: &mut dyn FnMut(Progress) -> bool,
@@ -410,6 +411,68 @@ impl Groova {
             score_tokens,
             stopped,
         }))
+    }
+}
+
+impl MusicEngine for Groova {
+    fn family(&self) -> &'static str {
+        FAMILY_GROOVA_MUSIC
+    }
+
+    fn check(&self, options: &MusicOptions) -> Result<(), ErrorBody> {
+        self.request(options).map(|_| ())
+    }
+
+    fn generate(&mut self, options: &MusicOptions, progress: &mut dyn FnMut(MusicProgress) -> bool) -> Result<Option<Music>> {
+        let (prompt, budget) = self.request(options)?;
+        let song = Song {
+            planning: planning(options),
+            steps: options.steps.map_or(DEFAULT_STEPS, |steps| steps as usize),
+            seed: options.seed,
+        };
+        let generated = self.generate_song(&song, &prompt, budget, &mut |step| {
+            progress(match step {
+                Progress::Planning { tokens } => MusicProgress::Planning { tokens },
+                Progress::Generating { patches } => MusicProgress::Generating {
+                    seconds: patches as f64 * f64::from(PATCH_FRAMES) / FRAME_RATE,
+                },
+                Progress::Decoding { .. } => MusicProgress::Decoding,
+            })
+        })?;
+        Ok(generated.map(|song| Music {
+            left: song.left,
+            right: song.right,
+            sample_rate: SAMPLE_RATE,
+            score_tokens: song.score_tokens,
+            truncated: !song.stopped,
+        }))
+    }
+}
+
+fn planning(options: &MusicOptions) -> Planning {
+    match options.planning {
+        MusicPlanning::Off => Planning::Off,
+        MusicPlanning::Full => Planning::Full,
+    }
+}
+
+impl Groova {
+    /// 请求的前缀与预算；文本与要留给音频的长度放不进 [`MAX_TOKENS`] 是 `INPUT_TOO_LONG`。
+    fn request(&self, options: &MusicOptions) -> Result<(Vec<u32>, Budget), ErrorBody> {
+        let prompt = self.prompt(&options.style, &normalize_sections(&options.lyrics));
+        let patches = patches_for(options.max_duration_sec);
+        match budget(prompt.len(), patches, planning(options)) {
+            Some(budget) => Ok((prompt, budget)),
+            None => Err(ErrorBody::new(
+                codes::INPUT_TOO_LONG,
+                "the style, the lyrics and the requested duration do not fit together",
+            )
+            .with_details(json!({
+                "textTokens": prompt.len(),
+                "audioTokens": patches,
+                "limit": MAX_TOKENS,
+            }))),
+        }
     }
 }
 

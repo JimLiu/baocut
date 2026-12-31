@@ -44,4 +44,5 @@ export const ja: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `入力画像 ${p.name} を読み込めません`,
   imageFormatUnsupported: (p) => `入力画像 ${p.name} は PNG、JPEG、WebP のいずれでもありません`,
   imageChanged: (p) => `入力画像 ${p.name} がタスク送信後に変更されました`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `モデル ${p.modelId} は歌詞に応じて長さを決めるため targetDurationSec を受け付けません。長さを制限するには maxDurationSec（最大 ${p.max}）を使ってください`,
 };

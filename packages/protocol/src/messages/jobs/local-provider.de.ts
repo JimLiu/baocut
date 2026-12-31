@@ -55,4 +55,7 @@ export const de: JobsLocalProviderMessages = {
     `Zeichen ${p.at} wurde nicht mit dieser Aussprache synthetisiert: „${p.reading}“ (${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `Zeichen ${p.from}–${p.to} wurden nicht mit dieser Aussprache synthetisiert: „${p.reading}“ (${p.origin})`,
+  cannotGenerateMusic: 'Dieser Model Worker kann mit diesem Modell noch keine Musik lokal erzeugen',
+  musicOutputWrong: (p: { file: string }) => `Die Musikausgabe entspricht nicht ${p.file} im Bereitstellungsordner`,
+  musicTextTooLong: 'Stil und Songtext sind zu lang für die angeforderte Länge. Kürzen Sie den Songtext oder verringern Sie maxDurationSec',
 };

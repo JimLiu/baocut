@@ -88,7 +88,7 @@ Agent 做到时间线能从头播放时，会停下来给你一个审片链接�
 - **让虚拟主播出镜讲解。** 一个卡通角色跟着旁白对口型，会眨眼、呼吸、转头；用内置的原创主播，或从一张正面像生成自己的角色。画面由引擎逐帧计算，同一段旁白每次结果相同。
 - **用代码制作动态图形。** Agent 编写自包含的 HTML 合成，例如下三分之一字幕条、醒目数字、标注和品牌短动画，将其作为代码包导入，烘焙帧并放到时间线上。支持 BaoCut 的 `baocut/1` 合同和 `hyperframes/1`。
 - **生成图片。** 需要静态画面时，可使用本地 Qwen-Image 或在线服务。
-- **生成音乐。** 用 [ACE Music](https://acemusic.ai) V1 Flash 或 YuE2 3B 在本机生成纯音乐，也可以提供歌词生成歌曲。权重按需下载。ACE Music 的署名、使用限制和商用条件见[社区许可](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)。YuE2 只许非商业用途。
+- **生成音乐。** 用 [ACE Music](https://acemusic.ai) V1 Flash 或 YuE2 3B 在本机生成纯音乐，也可以提供歌词生成歌曲；Apple Silicon 上另有 GroovaMusic，按歌词写整首歌。权重按需下载。ACE Music 的署名、使用限制和商用条件见[社区许可](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)。YuE2 只许非商业用途，GroovaMusic 仅限非商业学术研究。
 
 **交付结果**
 
@@ -107,7 +107,7 @@ Agent 做到时间线能从头播放时，会停下来给你一个审片链接�
 
 **选择自己的 Agent 引擎。** Claude Code 与 Codex CLI 已有端到端验证；GitHub Copilot CLI、Pi 和 OpenCode 已内置接入。支持 Agent Client Protocol 的 Agent（如 Qwen Code（千问）、Gemini CLI、Cursor Agent、Grok Build、Kimi Code，或自行添加的引擎）通过统一驱动接入。各引擎的验证状态见下文。
 
-**选择自己的模型。** 转写、语音合成、图片生成、文本生成、音频分离等能力与服务提供方解耦。Apple Silicon 使用 MLX、Core ML 本地后端，Windows 使用 whisper.cpp、candle，并提供 CUDA 与 Vulkan 打包配置；本地语音合成与音乐生成使用随应用内置的 audio.cpp 引擎。在线接入包括 OpenAI、Anthropic、Google、ElevenLabs、DeepSeek、Moonshot、Qwen、Zhipu、MiniMax、Volcengine、MOSS、xAI、Mistral、Groq、OpenRouter、SiliconFlow 及其他 OpenAI 兼容端点。各服务支持的能力不同；用量账本记录任务消耗与可获得的费用信息。一台机器也可以向局域网里的其他机器共享本地模型能力。Windows 当前的凭据与硬件验证限制见下文。
+**选择自己的模型。** 转写、语音合成、图片生成、文本生成、音频分离等能力与服务提供方解耦。Apple Silicon 使用 MLX、Core ML 本地后端，Windows 使用 whisper.cpp、candle，并提供 CUDA 与 Vulkan 打包配置；本地语音合成与大部分音乐模型使用随应用内置的 audio.cpp 引擎。在线接入包括 OpenAI、Anthropic、Google、ElevenLabs、DeepSeek、Moonshot、Qwen、Zhipu、MiniMax、Volcengine、MOSS、xAI、Mistral、Groq、OpenRouter、SiliconFlow 及其他 OpenAI 兼容端点。各服务支持的能力不同；用量账本记录任务消耗与可获得的费用信息。一台机器也可以向局域网里的其他机器共享本地模型能力。Windows 当前的凭据与硬件验证限制见下文。
 
 ## 下载与安装
 

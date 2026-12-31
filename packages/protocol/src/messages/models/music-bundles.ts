@@ -19,6 +19,7 @@ const en = {
   yue2License: 'CC BY-NC 4.0: non-commercial use only, with attribution to the YuE authors; the GGUF conversion keeps the same license',
   yue2InstrumentalLicense: 'CC BY-NC 4.0: non-commercial use only; the instrumental adapter is derived from YuE2 and keeps the same license',
   aceMusicLicense: 'Use means you accept the community license and acceptable use policy. Attribution is required. See §4 for annual revenue above US$500,000 and music generation services.',
+  groovaLicense: 'Non-commercial academic research only. No commercial use, no production use and no music generation service for others; generated music may not be used to train other AI models',
 };
 
 export type ModelsMusicBundlesMessages = typeof en;

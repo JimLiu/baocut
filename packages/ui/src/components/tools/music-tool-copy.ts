@@ -61,6 +61,7 @@ const en = {
   running: (phase: string, eta: string) => `${phase} · ${eta}`,
   truncated: (limit: number) =>
     `It hit the ${limit}-second limit, so the ending may be abrupt; raise the limit and generate again for a natural ending.`,
+  limitNote: 'The song ends when the lyrics are finished; the model decides its length. It is cut off if it reaches the limit first.',
 };
 export type MusicToolMessages = typeof en;
 export const MUSIC_TOOL_COPY = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es, fr, de, nl, 'pt-BR': ptBR, it, ru, pl, tr, vi });

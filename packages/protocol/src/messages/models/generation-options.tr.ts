@@ -12,4 +12,5 @@ notLocalOnly: (p) => `${p.modelId} modeli ${p.key} kabul etmez (yalnızca yerel 
   imageUnreadable: (p) => `${p.name} girdi görseli okunamıyor`,
   imageFormatUnsupported: (p) => `${p.name} girdi görseli PNG, JPEG veya WebP dosyası değil`,
   imageChanged: (p) => `${p.name} girdi görseli görev gönderildikten sonra değişti`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `${p.modelId} modeli süreyi sözlere göre kendisi belirler ve targetDurationSec kabul etmez; sınırlamak için maxDurationSec (en fazla ${p.max}) kullanın`,
 };

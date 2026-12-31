@@ -7,10 +7,13 @@ import { modelReason, saveTarget, withSaveDir } from '../../model/tool-frame.ts'
 import { findOption, initialModelKey } from '../../model/tools-models.ts';
 import {
   DURATION,
+  capOf,
   isAceMusic,
+  limitOnly,
   maxOf,
   maxSecOf,
   modeDesc,
+  modeFor,
   modeLabel,
   modesOf,
   musicAdapterWarning,
@@ -26,6 +29,7 @@ import {
   planningFor,
   planningLabel,
   planningsOf,
+  setSoundtrack as soundtrackDraft,
   setTarget,
   soundtrackFor,
   styleLabel,
@@ -70,7 +74,7 @@ import type { ToolPreset } from './use-video-tools.ts';
 import { usePreset, useRerun } from './video-tool-parts.tsx';
 
 /*
- * 设计稿 tool-music.jsx `MusicToolPage`：形式 → 风格（英文描述，芯片可填）→ 歌词（带唱时）→ 时长（目标与上限）→ 规划 → 模型与种子 → 保存位置，
+ * 设计稿 tool-music.jsx `MusicToolPage`：形式 → 风格（英文描述，芯片可填）→ 歌词（带唱时）→ 时长（目标与上限；歌多长由模型定的只有上限）→ 规划 → 模型与种子 → 保存位置，
  * 右边生成记录。只用本机模型（音乐生成没有云端服务商）。字段与 Runtime 的 GenerateMusicRequest 同名（model/tools-music.ts）。
  * 从编辑器 AI 工具「生成配乐」进来时（`ToolPreset.soundtrack`）时长按那部视频预填（比模型的单次上限长时预填上限、横幅写明循环铺满），
  * 提交带 `videoId`，做好后 Runtime 把它导入那部视频的素材，编辑器再铺上音乐轨（editor/soundtrack-bed.tsx）。
@@ -123,12 +127,13 @@ export function MusicTool() {
   const info = option?.info ?? null;
   const limit = maxSecOf(info);
   const ace = isAceMusic(info);
+  const capOnly = limitOnly(info);
   const license = info?.local?.license;
 
   usePreset('generate-music', (_entryId, preset) => {
     if (!preset.soundtrack) return;
     setSoundtrack(preset.soundtrack);
-    patch(setTarget(draft, soundtrackFor(preset.soundtrack.videoSec, limit).targetDurationSec));
+    patch(soundtrackDraft(draft, preset.soundtrack.videoSec, info));
   });
   // 视频比选中模型的单次上限长：横幅写明会生成上限长度并循环铺满（换了模型按它的上限重新判断）。
   const soundtrackLoop = soundtrack ? soundtrackFor(soundtrack.videoSec, limit).loop : false;
@@ -167,7 +172,7 @@ export function MusicTool() {
   };
 
   const reuse = (job: JobRecord) => {
-    const next = musicAgainDraft(job);
+    const next = musicAgainDraft(job, options.find((o) => o.providerId === job.providerId && o.modelId === job.modelId)?.info);
     if (!next) return;
     patch(next);
     styleRef.current?.focus();
@@ -195,12 +200,13 @@ export function MusicTool() {
   }
 
   const modes = modesOf(info);
-  const mode = modes.includes(draft.mode) ? draft.mode : (modes[0] ?? draft.mode);
+  const mode = modeFor(draft, info);
   const plannings = planningsOf(info);
   const planning = planningFor(draft, info);
   const max = maxOf(draft, limit);
   const adapterWarning = option?.usable ? musicAdapterWarning(mode, bundles.find((b) => b.bundleId === option.modelId)) : null;
-  const followVideo = soundtrack && draft.targetDurationSec === soundtrackFor(soundtrack.videoSec, limit).targetDurationSec;
+  const length = capOnly && info ? capOf(draft, info) : draft.targetDurationSec;
+  const followVideo = soundtrack && length === soundtrackFor(soundtrack.videoSec, limit).targetDurationSec;
 
   const main = (
     <>
@@ -208,7 +214,7 @@ export function MusicTool() {
         <div className={card} role="note">
           <span className={cardTitle}>{COPY.soundtrackTitle(soundtrack.videoName)}</span>
           <span className={detail}>
-            {soundtrackLoop ? COPY.soundtrackLoopBody(Math.round(soundtrack.videoSec), limit) : COPY.soundtrackBody(draft.targetDurationSec)}
+            {soundtrackLoop ? COPY.soundtrackLoopBody(Math.round(soundtrack.videoSec), limit) : COPY.soundtrackBody(length)}
           </span>
           <ActionButton isQuiet size="S" onPress={() => setSoundtrack(null)}>
             <Text>{COPY.soundtrackOff}</Text>
@@ -249,10 +255,10 @@ export function MusicTool() {
         </Section>
       ) : null}
 
-      <Section title={COPY.duration} aside={ace ? null : <span className={detail}>{etaText(draft.targetDurationSec, { planning })}</span>}>
-        <Row label={COPY.target}>
+      <Section title={COPY.duration} aside={ace || capOnly ? null : <span className={detail}>{etaText(draft.targetDurationSec, { planning })}</span>}>
+        <Row label={capOnly ? COPY.limit : COPY.target}>
           <Slider
-            aria-label={COPY.target}
+            aria-label={capOnly ? COPY.limit : COPY.target}
             labelPosition="side"
             size="S"
             formatOptions={SECONDS}
@@ -260,11 +266,11 @@ export function MusicTool() {
             minValue={DURATION.min}
             maxValue={limit}
             step={DURATION.step}
-            value={Math.min(draft.targetDurationSec, limit)}
-            onChange={(sec) => patch(setTarget(draft, sec))}
+            value={Math.min(length, limit)}
+            onChange={(sec) => patch(capOnly ? { maxDurationSec: sec } : setTarget(draft, sec))}
           />
         </Row>
-        {!ace ? (
+        {!ace && !capOnly ? (
           <Row label={COPY.limit}>
             <Slider
               aria-label={COPY.limit}
@@ -281,7 +287,7 @@ export function MusicTool() {
             {draft.maxDurationSec !== null ? <SectionLink onPress={() => patch({ maxDurationSec: null })}>{COPY.followTarget}</SectionLink> : null}
           </Row>
         ) : null}
-        <span className={detail}>{ace ? COPY.targetNote : COPY.durationNote(tokens(max), TOKENS_PER_SEC)}</span>
+        <span className={detail}>{capOnly ? COPY.limitNote : ace ? COPY.targetNote : COPY.durationNote(tokens(max), TOKENS_PER_SEC)}</span>
       </Section>
 
       <Section title={COPY.planning}>
@@ -301,7 +307,7 @@ export function MusicTool() {
         onSettings={toSettings}
         options={options}
         selected={option}
-        onSelect={(o) => patch(switchMusicModel(draft, o, followVideo ? soundtrack.videoSec : undefined))}
+        onSelect={(o) => patch(switchMusicModel(draft, o, followVideo ? soundtrack.videoSec : undefined, info))}
         factsOf={(o) => musicModelLine(o.info)}
         localGate={!!gateBundle}>
         {license ? (

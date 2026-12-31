@@ -92,7 +92,7 @@ Traditional editors are designed for human hands, so an agent has to work around
 - **Put a virtual host on screen.** A cartoon character lip-syncs to the narration, blinks, breathes and turns its head. Use a built-in original host or generate your own from one front-facing portrait. Frames are computed by the engine, so the same narration renders the same way every time.
 - **Motion graphics as code.** The agent writes a self-contained HTML composition (lower thirds, big numbers, callouts, brand stingers), imports it as a code bundle, bakes frames and places it on the timeline. Supports BaoCut's own `baocut/1` contract and `hyperframes/1`.
 - **Image generation** for shots that need a still: local Qwen-Image or online providers.
-- **Music generation** with [ACE Music](https://acemusic.ai) V1 Flash or YuE2 3B. Make an instrumental or supply lyrics for a song. The models run locally and download separately. See the [ACE Music community license](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) for attribution, use restrictions and commercial terms. YuE2 is for noncommercial use only.
+- **Music generation** with [ACE Music](https://acemusic.ai) V1 Flash or YuE2 3B. Make an instrumental or supply lyrics for a song. On Apple Silicon, GroovaMusic also writes full songs from lyrics. The models run locally and download separately. See the [ACE Music community license](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) for attribution, use restrictions and commercial terms. YuE2 is for noncommercial use only; GroovaMusic is for noncommercial academic research only.
 
 **Delivery**
 
@@ -111,7 +111,7 @@ Every surface talks to the same local Runtime over the same protocol and edits t
 
 **Bring your own agent engine.** Claude Code and Codex CLI are validated end to end. GitHub Copilot CLI, Pi and OpenCode are built in, and any Agent Client Protocol agent (Qwen Code, Gemini CLI, Cursor Agent, Grok Build, Kimi Code, or one you add) plugs in through the same driver.
 
-**Bring your own models.** Capabilities (transcribe, speak, generate image, generate text, separate audio) are decoupled from providers. Run local models on Apple Silicon (MLX, Core ML) or on Windows (whisper.cpp + candle, with CUDA and Vulkan builds), with local speech (Qwen3-TTS, IndexTTS, VoxCPM2, OmniVoice, Fish Audio S2 Pro; Built with Fish Audio, research/non-commercial license) and music on the bundled audio.cpp engine, or point a capability at OpenAI, Anthropic, Google, ElevenLabs, DeepSeek, Moonshot, Qwen, Zhipu, MiniMax, Volcengine, MOSS, xAI, Mistral, Groq, OpenRouter, SiliconFlow or any OpenAI-compatible endpoint. A usage ledger tracks cost per job. One machine can share its local models with others on the LAN.
+**Bring your own models.** Capabilities (transcribe, speak, generate image, generate text, separate audio) are decoupled from providers. Run local models on Apple Silicon (MLX, Core ML) or on Windows (whisper.cpp + candle, with CUDA and Vulkan builds), with local speech (Qwen3-TTS, IndexTTS, VoxCPM2, OmniVoice, Fish Audio S2 Pro; Built with Fish Audio, research/non-commercial license) and most music models on the bundled audio.cpp engine, or point a capability at OpenAI, Anthropic, Google, ElevenLabs, DeepSeek, Moonshot, Qwen, Zhipu, MiniMax, Volcengine, MOSS, xAI, Mistral, Groq, OpenRouter, SiliconFlow or any OpenAI-compatible endpoint. A usage ledger tracks cost per job. One machine can share its local models with others on the LAN.
 
 ## Download and install
 

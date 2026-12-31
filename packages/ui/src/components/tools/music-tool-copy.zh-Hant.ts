@@ -42,4 +42,5 @@ export const zhHant: MusicToolMessages = {
   copyStyle: '複製風格描述',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `已生成到 ${limit} 秒的上限，結尾可能收得倉促；想要自然收尾，請加長上限後再生成。`,
+  limitNote: '歌詞唱完歌就結束，長短由模型決定；先到上限就在那裡截斷。',
 };

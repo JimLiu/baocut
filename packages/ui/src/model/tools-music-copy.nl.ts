@@ -23,8 +23,8 @@ export const nl: ToolsMusicMessages = {
   emptyStyle: 'Beschrijf eerst de stijl',
   styleTooLong: (n, max) => `De stijl is ${n} tekens · dit model accepteert maximaal ${max}`,
   needLyrics: 'Een lied heeft een songtekst nodig; schakel over op Instrumentaal als je geen zang wilt',
+  songNeedsLyrics: 'Een lied heeft een songtekst nodig',
   lyricsTooLong: (n, max) => `De songtekst is ${n} tekens · dit model accepteert maximaal ${max}`,
-  modeUnsupported: (mode) => `Dit model ondersteunt "${mode}" niet`,
   durationRange: (min, max) => `De lengte moet tussen ${min} en ${max} seconden liggen`,
   maxBelowTarget: 'De limiet mag niet korter zijn dan de doellengte',
   seedDigits: 'Een seed mag alleen cijfers bevatten',
@@ -40,6 +40,7 @@ export const nl: ToolsMusicMessages = {
   takesLyrics: 'Zingt songteksten',
   takesSeed: 'Accepteert een seed',
   nonCommercial: 'Alleen niet-commercieel',
+  academicOnly: 'Alleen voor niet-commercieel academisch onderzoek',
   sec: (n) => `${n} s`,
   seed: (seed) => `Seed ${seed}`,
   steps: (n) => `${n} ${pluralForm('nl', n, { one: 'stap', other: 'stappen' })}`,
@@ -48,4 +49,5 @@ export const nl: ToolsMusicMessages = {
   tailFade: (sec) => `vervaagt in de laatste ${sec} s`,
   loopPieces: (n, total) => `${n} keer herhaald om ${total} s te vullen`,
   seamCrossfade: (sec) => `${sec} s crossfade bij elke naad`,
+  written: (sec) => `${sec} s geschreven tot nu toe`,
 };

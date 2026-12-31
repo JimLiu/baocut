@@ -18,6 +18,7 @@ import { vi } from './local-music.vi.ts';
 const en = {
   slowLocal: 'Generates on this computer with the audio.cpp engine: a one-minute track takes a few minutes; longer tracks take proportionally longer',
   instrumentalAdapterMissing: 'Instrumental: the instrumental adapter isn’t downloaded, so the music may still have vocals; complete this model to add it',
+  slowSong: 'Generates on this computer: a one-minute song takes a few minutes; longer songs take proportionally longer',
 };
 
 export type ModelsLocalMusicMessages = typeof en;

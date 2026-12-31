@@ -55,4 +55,7 @@ export const ptBR: JobsLocalProviderMessages = {
     `Caractere ${p.at} não foi sintetizado com a leitura “${p.reading}" (${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `Caracteres ${p.from}–${p.to} não foram sintetizados com a leitura “${p.reading}" (${p.origin})`,
+  cannotGenerateMusic: 'Este Model Worker ainda não consegue gerar música localmente com este modelo',
+  musicOutputWrong: (p: { file: string }) => `A saída de música não é ${p.file} em staging`,
+  musicTextTooLong: 'O estilo e a letra são longos demais para a duração solicitada. Encurte a letra ou reduza maxDurationSec',
 };

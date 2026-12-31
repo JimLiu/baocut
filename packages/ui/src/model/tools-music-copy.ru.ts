@@ -23,8 +23,8 @@ export const ru: ToolsMusicMessages = {
   emptyStyle: 'Сначала опишите стиль',
   styleTooLong: (n, max) => `Стиль: ${n} симв. · эта модель принимает не более ${max}`,
   needLyrics: 'Для песни нужен текст; если вокал не нужен, переключитесь на Инструментал',
+  songNeedsLyrics: 'Для песни нужен текст',
   lyricsTooLong: (n, max) => `Текст: ${n} симв. · эта модель принимает не более ${max}`,
-  modeUnsupported: (mode) => `Эта модель не поддерживает режим «${mode}»`,
   durationRange: (min, max) => `Длительность должна быть от ${min} до ${max} с`,
   maxBelowTarget: 'Предел не может быть короче целевой длительности',
   seedDigits: 'Сид может содержать только цифры',
@@ -40,6 +40,7 @@ export const ru: ToolsMusicMessages = {
   takesLyrics: 'Поёт текст',
   takesSeed: 'Поддерживает сид',
   nonCommercial: 'Только для некоммерческого использования',
+  academicOnly: 'Только некоммерческие академические исследования',
   sec: (n) => `${n} с`,
   seed: (seed) => `Сид ${seed}`,
   steps: (n) => pluralForm('ru', n, { one: `${n} шаг`, few: `${n} шага`, many: `${n} шагов`, other: `${n} шага` }),
@@ -48,4 +49,5 @@ export const ru: ToolsMusicMessages = {
   tailFade: (sec) => `затухание в последние ${sec} с`,
   loopPieces: (n, total) => `повторяется ${n} раз, заполняя ${total} с`,
   seamCrossfade: (sec) => `кроссфейд ${sec} с на каждом стыке`,
+  written: (sec) => `Готово ${sec} с`,
 };

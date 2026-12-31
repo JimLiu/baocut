@@ -22,8 +22,8 @@ export const zhHans: ToolsMusicMessages = {
   emptyStyle: '先写一句风格',
   styleTooLong: (n, max) => `风格 ${n} 字 · 这只模型最多 ${max} 字`,
   needLyrics: '带唱的歌要有歌词；不要人声就改成纯音乐',
+  songNeedsLyrics: '带唱的歌要有歌词',
   lyricsTooLong: (n, max) => `歌词 ${n} 字 · 这只模型最多 ${max} 字`,
-  modeUnsupported: (mode) => `这只模型不会做${mode}`,
   durationRange: (min, max) => `时长要在 ${min}–${max} 秒之间`,
   maxBelowTarget: '上限不能比目标时长短',
   seedDigits: '种子只能是数字',
@@ -39,6 +39,7 @@ export const zhHans: ToolsMusicMessages = {
   takesLyrics: '能唱歌词',
   takesSeed: '收种子',
   nonCommercial: '仅限非商用',
+  academicOnly: '仅限非商业学术研究',
   sec: (n) => `${n} 秒`,
   seed: (seed) => `种子 ${seed}`,
   steps: (n) => `${n} 步`,
@@ -47,4 +48,5 @@ export const zhHans: ToolsMusicMessages = {
   tailFade: (sec) => `片尾淡出 ${sec} 秒`,
   loopPieces: (n, total) => `循环 ${n} 段铺满 ${total} 秒`,
   seamCrossfade: (sec) => `接缝交叉淡化 ${sec} 秒`,
+  written: (sec) => `已写出 ${sec} 秒`,
 };

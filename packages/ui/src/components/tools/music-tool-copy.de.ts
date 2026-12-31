@@ -42,4 +42,5 @@ export const de: MusicToolMessages = {
   copyStyle: 'Stilbeschreibung kopieren',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `Die Grenze von ${limit} Sekunden wurde erreicht, daher kann das Ende abrupt sein; für ein natürliches Ende die Grenze erhöhen und erneut erzeugen.`,
+  limitNote: 'Der Song endet mit dem Songtext; die Länge bestimmt das Modell. Wird vorher das Limit erreicht, wird er dort abgeschnitten.',
 };

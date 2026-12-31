@@ -42,4 +42,5 @@ export const fr: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `Impossible de lire l’image d’entrée ${p.name}`,
   imageFormatUnsupported: (p) => `L’image d’entrée ${p.name} n’est pas un fichier PNG, JPEG ou WebP`,
   imageChanged: (p) => `L’image d’entrée ${p.name} a changé après l’envoi de la tâche`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Le modèle ${p.modelId} détermine la durée d’après les paroles et n’accepte pas targetDurationSec ; utilisez maxDurationSec (${p.max} au plus) pour la limiter`,
 };

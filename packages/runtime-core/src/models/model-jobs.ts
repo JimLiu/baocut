@@ -9,6 +9,7 @@ import {
   LocalAudioCppTranscriber,
   LocalEmbeddingProvider,
   LocalMusicProvider,
+  routeLocalMusic,
   LocalSpeechProvider,
   LocalTranscribeProvider,
   MachineCapacity,
@@ -311,14 +312,18 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
     selected: () => EMBEDDING_TEXT_PREFERRED,
     imageRoots: [path.join(home.cacheDir, 'media')],
   });
-  // 本地音乐生成（§6.1）：audio.cpp 引擎每个任务一个进程，不经 Model Worker。
-  const music = new LocalMusicProvider({
+  // 本地音乐生成（§6.1）：audio.cpp 的模型包每个任务起一个引擎进程，MLX 的（GroovaMusic）经 Model Worker；按模型包分派。
+  const music = routeLocalMusic(
     catalog,
-    engine: audioCppEngine,
-    env: options.env,
-    backend: process.env[AUDIO_CPP_BACKEND_ENV] || null,
-    log,
-  });
+    provider,
+    new LocalMusicProvider({
+      catalog,
+      engine: audioCppEngine,
+      env: options.env,
+      backend: process.env[AUDIO_CPP_BACKEND_ENV] || null,
+      log,
+    }),
+  );
   // 本机分离（§6.1）：添加的 audio.cpp 分离模型包每次分离起一个引擎进程（与音乐相同），别的经 Model Worker；按模型包分派。
   const separator = routeLocalSeparation(
     provider,

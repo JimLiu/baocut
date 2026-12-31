@@ -20,7 +20,7 @@ use std::time::Instant;
 use serde_json::{Value, json};
 
 use super::{
-    Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedSeparation, LoadedUpscale, ModelPhase, PhaseCallback,
+    Backend, LoadedDiarization, LoadedImage, LoadedModel, LoadedMusic, LoadedSeparation, LoadedUpscale, ModelPhase, PhaseCallback,
     REASON_NO_METAL_DEVICE, RunMode,
 };
 use crate::bundle::{FAMILY_HAAS, FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_QWEN3_ASR, FAMILY_WHISPER_MLX, VerifiedBundle, VerifiedFiles};
@@ -138,6 +138,24 @@ impl Backend for MlxBackend {
         let started = Instant::now();
         let engine = crate::image::upscale::load(files).map_err(|error| load_failed("upscale", &error))?;
         Ok(LoadedUpscale {
+            engine,
+            load_ms: started.elapsed().as_millis() as u64,
+            resident_bytes: Some(runtime::memory_snapshot().0 as u64),
+            memory,
+        })
+    }
+
+    /// 音乐生成（GroovaMusic）：语言模型、流匹配头与解码器在加载时全部读进来、常驻到卸载（bf16 约 6.4 GB）。
+    fn load_music(&self, bundle: &VerifiedBundle, phase: &mut PhaseCallback<'_>) -> Result<LoadedMusic, ErrorBody> {
+        check_device(bundle)?;
+        let Some(files) = &bundle.music else {
+            // backend::load 已经检查过；这里只为类型。
+            return Err(ErrorBody::new(codes::MODEL_UNSUPPORTED, "the bundle needs a music component"));
+        };
+        phase(ModelPhase::LoadingWeights, Some(files.family.as_str()));
+        let started = Instant::now();
+        let engine = crate::music::load(files).map_err(|error| load_failed("music", &error))?;
+        Ok(LoadedMusic {
             engine,
             load_ms: started.elapsed().as_millis() as u64,
             resident_bytes: Some(runtime::memory_snapshot().0 as u64),

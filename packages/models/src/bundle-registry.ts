@@ -296,13 +296,8 @@ export interface EmbeddingVisionProfile {
   frameFormat: 'jpeg';
 }
 
-/**
- * 一个本地音乐生成模型包能做什么（架构设计 §6.1、§6.3）。权重由随应用内置的 audio.cpp 引擎（`engine`，或由
- * `BAOCUT_AUDIOCPP_CLI` 指定）直接读取，不经 Model Worker；一次一段、只出 WAV、接受 seed。
- */
+/** 一个本地音乐生成模型包能做什么（架构设计 §6.1、§6.3）：一次一段、只出 WAV、接受 seed。谁来执行看 `MusicBundleProfile`。 */
 interface MusicProfileBase {
-  /** 引擎可执行文件名（不带后缀）。 */
-  engine: string;
   /** 能做歌曲（有歌词）还是纯音乐，或两者。 */
   modes: MusicMode[];
   /** 风格描述与歌词的上限（Unicode 码点）。 */
@@ -311,6 +306,8 @@ interface MusicProfileBase {
   /** 时长范围（秒）与不指定时的时长。 */
   minDurationSec?: number;
   maxDurationSec: number;
+  /** 模型不按目标时长写、只认上限时为 true（长短由它自己决定）：请求给 `targetDurationSec` 时拒绝。 */
+  limitOnly?: true;
   defaultDurationSec: number;
   /** 输出的采样率。 */
   sampleRate: number;
@@ -320,16 +317,17 @@ interface MusicProfileBase {
   steps: SpeechKnobRange;
   /** 歌词支持的语言（BCP 47 主语言）；上游没有逐个核对过时 `unverified`。 */
   lyricLanguages: string[] | 'unverified';
-  /** 引擎进程的峰值内存（字节）。资源调度按模型包估计。 */
+  /** 执行进程的峰值内存（字节）。资源调度按模型包估计；`peakEstimated` 是没有在这个仓库里实测过。 */
   peakBytes: number;
-  peakEstimated: true;
+  peakEstimated?: true;
   /** 在这台机器上一段要几分钟：界面提示耗时。 */
   slow: boolean;
 }
 
-/** YuE2 uses a model directory and a semantic token budget. ACE Music accepts a single GGUF and seconds. */
-export type MusicBundleProfile = MusicProfileBase & (
+/** 由随应用内置的 audio.cpp 引擎执行（`BAOCUT_AUDIOCPP_CLI` 可以改指），直接读模型包目录，不经 Model Worker。`engine` 是可执行文件名（不带后缀）。 */
+type AudioCppMusicProfile = { engine: string } & (
   | {
+      /** 主模型与 VAE 两个文件，时长换算成语义 token 的预算。 */
       family: 'yue2';
       files: { model: string; vae: string };
       semanticTokensPerSec: number;
@@ -337,11 +335,23 @@ export type MusicBundleProfile = MusicProfileBase & (
       instrumentalAdapter?: string;
     }
   | {
+      /** 单个 GGUF，时长直接用秒。 */
       family: 'ace_music';
       files: { model: string };
       instrumentalAdapter?: never;
     }
 );
+
+/** 由 Model Worker 执行（Model Worker 协议规范 §2.5.9）：没有外部引擎，读哪些文件由 Worker 按 family 定。 */
+interface WorkerMusicProfile {
+  family: 'groova-music';
+  engine?: never;
+  instrumentalAdapter?: never;
+}
+
+export type MusicBundleProfile = MusicProfileBase & (AudioCppMusicProfile | WorkerMusicProfile);
+/** 交给 audio.cpp 引擎的那几种。 */
+export type AudioCppMusicBundleProfile = MusicProfileBase & AudioCppMusicProfile;
 
 /**
  * 一个本地语音合成模型包能做什么（架构设计 §6.1、§6.3）。

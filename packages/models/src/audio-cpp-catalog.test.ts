@@ -15,16 +15,24 @@ import {
   repoFileBundle,
 } from './audio-cpp-catalog.ts';
 import { AUDIO_CPP_CATALOG_DATA } from './audio-cpp-catalog.data.ts';
-import { BUNDLES } from './bundle-registry.ts';
+import { BUNDLES, type AudioCppMusicBundleProfile, type BundleDefinition } from './bundle-registry.ts';
 import { ESPEAK_COMPONENT, ESPEAK_NAME, ESPEAK_RELEASE } from './espeak-component.ts';
 import { repoManifestFor } from './repo-manifests.ts';
 import type { SpeechParameters } from './generation-options.ts';
+import { isAudioCppMusic } from './local-music.ts';
 import { audioCppSpeechRequestOf } from './local-speech.ts';
 
 // 有 eSpeak NG 包的平台与没有的平台各看一遍；其余的断言不分平台，用前者。
 const MAC = 'darwin-arm64';
 const OTHER = 'win32-x64';
 const ESPEAK_ONLY = ['inflect_v2', 'kale_tts', 'kitten_tts', 'piper_tts', 'sanotts', 'zipvoice'];
+
+/** 目录加的音乐模型都由 audio.cpp 执行。 */
+function audioCppMusic(definition: BundleDefinition): AudioCppMusicBundleProfile {
+  const music = definition.music;
+  if (!music || !isAudioCppMusic(music)) throw new Error(`${definition.bundleId} is not an audio.cpp music bundle`);
+  return music;
+}
 
 const families = addableFamilies(new Set(), MAC);
 const addable = families.flatMap((f) => f.packages.filter((p) => p.state === null).map((p) => ({ family: f, pkg: p })));
@@ -142,7 +150,7 @@ describe('audio.cpp 模型目录', () => {
       expect(definition.music).toMatchObject({ family: 'ace_music', files: { model: `ace-music-v1-flash-${precision}.gguf` } });
       expect(Object.keys(definition.components)).toEqual(['music']);
       expect(definition.license).toEqual(ace.license);
-      expect(manifest!.files.map((f) => f.path)).toEqual([definition.music!.files.model, 'LICENSE', 'LICENSE-py3langid', 'NOTICE']);
+      expect(manifest!.files.map((f) => f.path)).toEqual([audioCppMusic(definition).files.model, 'LICENSE', 'LICENSE-py3langid', 'NOTICE']);
     }
   });
 
@@ -151,7 +159,7 @@ describe('audio.cpp 模型目录', () => {
     expect(bundle.definition.capability).toBe('music');
     expect(bundle.definition.license).toMatchObject({ name: 'CC-BY-NC-4.0', commercialUse: false });
     expect(bundle.manifest!.files.map((f) => f.path).some((p) => /vae/i.test(p))).toBe(true);
-    expect(bundle.definition.music!.files.model).toMatch(/bf16/i);
+    expect(audioCppMusic(bundle.definition).files.model).toMatch(/bf16/i);
     const profile = bundle.definition.music!;
     expect(profile.family === 'yue2' && bundle.manifest!.files.some((f) => f.path === profile.files.vae)).toBe(true);
   });

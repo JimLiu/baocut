@@ -42,4 +42,5 @@ export const pl: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `Nie można odczytać obrazu wejściowego ${p.name}`,
   imageFormatUnsupported: (p) => `Obraz wejściowy ${p.name} nie jest plikiem PNG, JPEG ani WebP`,
   imageChanged: (p) => `Obraz wejściowy ${p.name} zmienił się po wysłaniu zadania`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Model ${p.modelId} sam ustala długość na podstawie tekstu i nie przyjmuje targetDurationSec; ogranicz ją za pomocą maxDurationSec (najwyżej ${p.max})`,
 };

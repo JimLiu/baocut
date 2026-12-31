@@ -69,6 +69,9 @@ const en = {
     `Character ${p.at} wasn't synthesized with the reading "${p.reading}" (${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `Characters ${p.from}–${p.to} weren't synthesized with the reading "${p.reading}" (${p.origin})`,
+  cannotGenerateMusic: 'This Model Worker can’t generate music locally with this model yet',
+  musicOutputWrong: (p: { file: string }) => `The music output isn’t ${p.file} in staging`,
+  musicTextTooLong: 'The style and lyrics are too long to fit together with the requested length. Shorten the lyrics or lower maxDurationSec',
 };
 
 export type JobsLocalProviderMessages = typeof en;

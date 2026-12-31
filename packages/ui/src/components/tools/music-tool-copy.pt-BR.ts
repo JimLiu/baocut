@@ -42,4 +42,5 @@ export const ptBR: MusicToolMessages = {
   copyStyle: 'Copiar descrição de estilo',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `Atingiu o limite de ${limit} segundos, então o final pode ser abrupto; aumente o limite e gere de novo para um final natural.`,
+  limitNote: 'A música termina quando a letra acaba; o modelo decide a duração. Se atingir o limite antes, ela é cortada ali.',
 };

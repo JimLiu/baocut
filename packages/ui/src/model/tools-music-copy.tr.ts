@@ -22,8 +22,8 @@ export const tr: ToolsMusicMessages = {
   emptyStyle: 'Önce tarzı tarif et',
   styleTooLong: (n, max) => `Stil ${n} karakter · bu model en fazla ${max} karakter alır`,
   needLyrics: 'Şarkı için söz gerekir; vokal istemiyorsan Enstrümantal’e geç',
+  songNeedsLyrics: 'Şarkı için söz gerekir',
   lyricsTooLong: (n, max) => `Söz ${n} karakter · bu model en fazla ${max} karakter alır`,
-  modeUnsupported: (mode) => `Bu model “${mode}” modunu desteklemiyor`,
   durationRange: (min, max) => `Süre ${min}–${max} saniye arasında olmalı`,
   maxBelowTarget: 'Sınır, hedef süreden kısa olamaz',
   seedDigits: 'Tohum yalnızca rakam içerebilir',
@@ -39,6 +39,7 @@ export const tr: ToolsMusicMessages = {
   takesLyrics: 'Söz söyler',
   takesSeed: 'Tohum kabul eder',
   nonCommercial: 'Yalnızca ticari olmayan kullanım',
+  academicOnly: 'Yalnızca ticari olmayan akademik araştırma',
   sec: (n) => `${n} sn`,
   seed: (seed) => `Tohum ${seed}`,
   steps: (n) => `${n} adım`,
@@ -47,4 +48,5 @@ export const tr: ToolsMusicMessages = {
   tailFade: (sec) => `son ${sec} sn içinde kısılarak biter`,
   loopPieces: (n, total) => `${total} sn doldurmak için ${n} kez yinelenir`,
   seamCrossfade: (sec) => `her ek yerinde ${sec} sn çapraz geçiş`,
+  written: (sec) => `Şu ana kadar ${sec} sn yazıldı`,
 };

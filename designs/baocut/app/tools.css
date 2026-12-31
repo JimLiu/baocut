@@ -273,6 +273,7 @@
 .ttslic > .t-detail { padding-bottom: 1px; }
 .ttslic__item { display: flex; flex-direction: column; gap: 2px; }
 .ttslic__item b { font-weight: 700; color: var(--gray-900); }
+.ttslic__item a { overflow-wrap: anywhere; }
 .ttslic__item .t-detail-xs { word-break: break-all; }
 
 /* 语音模型下面的「更多选项」（转录工具页与重新转录共用）：折叠标题带状态，展开是识别说话人 */

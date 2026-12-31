@@ -22,8 +22,8 @@ export const ko: ToolsMusicMessages = {
   emptyStyle: '먼저 스타일을 입력하세요',
   styleTooLong: (n, max) => `스타일 ${n}자 · 이 모델은 최대 ${max}자까지 가능합니다`,
   needLyrics: '노래에는 가사가 필요합니다. 보컬이 필요 없다면 연주곡으로 바꾸세요',
+  songNeedsLyrics: '노래에는 가사가 필요합니다',
   lyricsTooLong: (n, max) => `가사 ${n}자 · 이 모델은 최대 ${max}자까지 가능합니다`,
-  modeUnsupported: (mode) => `이 모델은 '${mode}'을(를) 지원하지 않습니다`,
   durationRange: (min, max) => `길이는 ${min}~${max}초 사이여야 합니다`,
   maxBelowTarget: '상한은 목표 길이보다 짧을 수 없습니다',
   seedDigits: '시드는 숫자만 입력할 수 있습니다',
@@ -39,6 +39,7 @@ export const ko: ToolsMusicMessages = {
   takesLyrics: '가사 노래 가능',
   takesSeed: '시드 지원',
   nonCommercial: '비상업적 용도만 가능',
+  academicOnly: '비상업적 학술 연구만 가능',
   sec: (n) => `${n}초`,
   seed: (seed) => `시드 ${seed}`,
   steps: (n) => `${n}단계`,
@@ -47,4 +48,5 @@ export const ko: ToolsMusicMessages = {
   tailFade: (sec) => `마지막 ${sec}초 페이드아웃`,
   loopPieces: (n, total) => `${n}번 반복해 ${total}초를 채움`,
   seamCrossfade: (sec) => `이음새마다 ${sec}초 크로스페이드`,
+  written: (sec) => `${sec}초까지 작성됨`,
 };

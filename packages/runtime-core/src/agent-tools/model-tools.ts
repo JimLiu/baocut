@@ -151,10 +151,10 @@ const schemas = {
     commandId: commandIdArg.optional().describe('可选。重试同一次提交时带上同一个值，不会重复创建任务'),
   }),
   music: z.strictObject({
-    mode: z.enum(MUSIC_MODES as [string, ...string[]]).describe('song 是带人声的歌曲（必须给 lyrics），instrumental 是纯音乐（不能给 lyrics）'),
+    mode: z.enum(MUSIC_MODES as [string, ...string[]]).describe('song 是带人声的歌曲（必须给 lyrics），instrumental 是纯音乐（不能给 lyrics）；只能选模型 modes 里的'),
     style: z.string().min(1).max(100_000).describe('风格描述（曲风、情绪、乐器、节奏、人声类型等，英文效果最稳）；不能超过模型的 maxStyleChars'),
     lyrics: z.string().min(1).max(200_000).optional().describe('歌词，只在 mode 为 song 时给；不能超过模型的 maxLyricsChars'),
-    targetDurationSec: z.number().positive().max(3600).optional().describe('可选。希望的时长（秒），不保证精确'),
+    targetDurationSec: z.number().positive().max(3600).optional().describe('可选。希望的时长（秒），不保证精确；模型的 acceptsTargetDuration 为 false 时不能给（歌多长由模型定），只用 maxDurationSec'),
     maxDurationSec: z
       .number()
       .positive()
@@ -200,7 +200,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     description: [
       '列出每种模型能力可用的 Provider、模型、限制与默认值。',
       '能力有转写（transcribe）、语音合成（synthesizeSpeech）、图片生成（generateImage）、音乐生成（generateMusic）、文本生成（generateText）、人声与背景分离（separateAudio）六种：各 Provider 与模型、是否可用及原因、限制（文本长度、尺寸、张数、音色、格式、时长、上下文与输出上限、推理强度）、默认值。',
-      'generateMusic 只在本机（audio.cpp 引擎加本地模型包），生成很慢（几分钟到十几分钟），用 music 提交。',
+      'generateMusic 只在本机（装好的本地模型包），生成很慢（几分钟到十几分钟），用 music 提交。',
       'separateAudio 只在本机，由翻译配音的「分离背景声」使用，没有对应的提交工具。',
       '本机语义检索（文本嵌入模型包）不在这里：能不能按意思检索、视频的索引建好没有，用 space_index_status 看；装没装模型包用 models_list。',
       'generateText 是工具页与 CLI 启动的固定流程（翻译、润色等）调用的文本模型，没有对应的提交工具：会话里的翻译、润色、总结由你自己完成，它没有配置也不影响你做，你也不能经它调用别的模型。',
@@ -265,8 +265,8 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
     title: '生成音乐',
     description: [
       '按风格描述（与可选的歌词）生成一段音乐：配乐、片头曲、带人声的歌曲。',
-      '只有本机的模型（audio.cpp 引擎加本地模型包），生成一段要几分钟到十几分钟：提交后用 jobs_wait 等，不要重复提交。先用 models_capabilities 看 generateMusic 有没有可用的模型、时长上限与编排选项。',
-      '给视频做配乐时：maxDurationSec 按要配的片段长度给（可以略长，之后在时间线上裁），mode 用 instrumental，风格里写清情绪、节奏与乐器。',
+      '只有本机的模型（装好的本地模型包），生成一段要几分钟到十几分钟：提交后用 jobs_wait 等，不要重复提交。先用 models_capabilities 看 generateMusic 有没有可用的模型、时长上限与编排选项。',
+      '给视频做配乐时：maxDurationSec 按要配的片段长度给（可以略长，之后在时间线上裁），mode 用 instrumental（要选 modes 里有它的模型），风格里写清情绪、节奏与乐器。',
       '给了 video 时，完成后音频导入为那个视频的候选素材（jobs_inspect 给出 assetId），不会放上时间线；要用时再 edits_apply 的 addItem。',
       ARTIFACT_RULES,
       SUBMIT_RULES,

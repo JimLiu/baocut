@@ -25,8 +25,11 @@ export interface GenerationRun {
 export interface GenerationSink {
   /** 进入生成阶段（请求已经发出）。 */
   generating(): void;
-  /** 多个输出时，已经拿到几个（`outputs`，默认）；本地合成报告的是扩散或解码的步数（`steps`）。 */
-  progress(done: number, total: number, unit?: 'outputs' | 'steps'): void;
+  /**
+   * 多个输出时，已经拿到几个（`outputs`，默认）；本地合成报告的是扩散或解码的步数（`steps`）；边写边定长短的音乐模型报告已经写出的秒数
+   * （`seconds`，总数未知，`total` 为 null）。
+   */
+  progress(done: number, total: number | null, unit?: 'outputs' | 'steps' | 'seconds'): void;
   /** 不影响产出的警告（本地合成念不了的读音标注），记进任务的 `warnings`。 */
   warning?(warning: JobWarning): void;
 }

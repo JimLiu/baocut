@@ -60,6 +60,13 @@ describe('models_install 与音乐模型包', () => {
     expect(await tools.dispatch('models_list', {}, agent)).toMatchObject({ bundles: [{ license }] });
   });
 
+  it('只许学术研究的模型包：清单里除了不可商用，还写全限制', async () => {
+    const license = { name: 'Academic License', url: 'https://example.com/license', commercialUse: false, academicOnly: true as const, summary: 'Academic research only' };
+    const { tools } = harness(true, [{ bundleId: 'groova-music@mlx', license }]);
+    const { academicOnly: _, ...shown } = license;
+    expect(await tools.dispatch('models_list', {}, agent)).toMatchObject({ bundles: [{ license: shown }] });
+  });
+
   it('要下载：一次确认，部件只有模型的权重；结果只有模型包的任务、没有引擎', async () => {
     const { tools, confirmed, submitted } = harness(false);
     const result = (await tools.dispatch('models_install', { bundleId: MUSIC, commandId: 'cmd_1' }, agent)) as Record<string, any>;

@@ -85,7 +85,7 @@ export type TranscribeAttempt =
  * - `remote-failed`：任务在远端节点上失败：`details.code` 是节点给出的错误码（原样），`details.details` 是节点的详情，不重试
  *   （节点自己已经按 §6.5 重试过 Worker 崩溃）；
  * - `rejected`：在线 Provider 拒绝了请求（认证、配额、参数），`details.code` 是 `PROVIDER_AUTH_FAILED`、
- *   `PROVIDER_QUOTA_EXCEEDED` 或 `PROVIDER_REJECTED`，不重试；
+ *   `PROVIDER_QUOTA_EXCEEDED` 或 `PROVIDER_REJECTED`，不重试；本地模型放不下的文本同样这样报，`details.code` 是 `INPUT_TOO_LONG`；
  * - `unavailable-remote`：在线 Provider 连不上或一直 5xx（适配器自己已经退避重试过），`PROVIDER_UNAVAILABLE`，JobManager 不再重试。
  *
  * 在线 Provider 的 `message` 与 `details` 不得含密钥（§6.4）。

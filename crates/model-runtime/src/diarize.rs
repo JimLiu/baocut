@@ -381,6 +381,7 @@ mod tests {
             separator: None,
             image: None,
             upscale: None,
+            music: None,
             embedding: None,
             litertlm_runtime: None,
         }

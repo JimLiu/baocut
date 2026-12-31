@@ -4,11 +4,12 @@ import type { BundleComponentSource, BundleDefinition } from './bundle-registry.
 import { AUDIO_CPP_COMMAND } from './audio-cpp-engine.ts';
 
 /**
- * 本地音乐生成的模型包（架构设计 §6.3）。`bundleId` 是 `<模型>@<backend>-<量化>`。由随应用内置的 audio.cpp 引擎
- * （`audiocpp_cli`，见 `audio-cpp-engine.ts`）执行，不经 Model Worker。每个模型只下载清单（`repo-manifests.ts`）里的文件：
- * YuE2 有 Q8 主模型、F16 VAE、配置文件与可选的纯音乐适配器，ACE Music 把推理所需的权重、分词表与语言分类器都放在单个 GGUF 里。
+ * 本地音乐生成的模型包（架构设计 §6.3）。`bundleId` 是 `<模型>@<backend>-<量化>`。YuE2 与 ACE Music 由随应用内置的 audio.cpp 引擎
+ * （`audiocpp_cli`，见 `audio-cpp-engine.ts`）执行，不经 Model Worker；GroovaMusic 由 Model Worker 执行（`job.run` 的 `music`），只有 MLX
+ * 的，只在 Apple Silicon 上列出（`platformBundles`）。每个模型只下载清单（`repo-manifests.ts`）里的文件：YuE2 有 Q8 主模型、F16 VAE、
+ * 配置文件与可选的纯音乐适配器，ACE Music 把推理所需的权重、分词表与语言分类器都放在单个 GGUF 里。
  *
- * 引擎按构建选设备（macOS 上 Metal，Windows 与 Linux 是 Vulkan 或 CPU），所以登记的 `device` 是 `auto`；全平台列出，主机没有内置
+ * 引擎按构建选设备（macOS 上 Metal，Windows 与 Linux 是 Vulkan 或 CPU），所以 audio.cpp 的模型包登记的 `device` 是 `auto`；全平台列出，主机没有内置
  * 引擎时模型包报告为 `unsupported`。
  */
 
@@ -140,4 +141,49 @@ export const ACE_MUSIC_V1_FLASH_Q8 = {
   },
 } satisfies BundleDefinition;
 
-export const MUSIC_BUNDLES: readonly BundleDefinition[] = [YUE2_3B_Q8, ACE_MUSIC_V1_FLASH_Q8];
+/**
+ * GroovaMusic：按风格与歌词写一首带人声的歌（自回归主模型逐段写，每段 0.16 秒，由流匹配头出 latent，最后经 VAE 解成波形）。长短由模型
+ * 自己决定，`maxDurationSec` 只是上限；`full` 先写一份乐谱（ABC）再出音频。
+ *
+ * 许可只给学术研究，不许商用，也不许做成给别人生成音乐的服务（`commercialUse: false`，摘要里写明）。只从上游的仓库下载，不另外托管。
+ */
+export const GROOVA_MUSIC_MLX = {
+  bundleId: 'groova-music@mlx',
+  capability: 'music',
+  backend: 'mlx',
+  device: 'metal',
+  components: {
+    music: { family: 'groova-music', repo: 'inclusionAI/GroovaMusic', revision: '51f5abf61b1aacc19c25e210f2d915931224c577' },
+  },
+  label: 'GroovaMusic',
+  license: {
+    name: 'GroovaMusic Academic Research License',
+    url: 'https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt',
+    commercialUse: false,
+    academicOnly: true,
+    get summary() {
+      return M.groovaLicense().text;
+    },
+  },
+  music: {
+    family: 'groova-music',
+    // 上游的说明与示例只有带歌词的歌；纯音乐没有验证过，不登记。
+    modes: ['song'],
+    // 风格、歌词、乐谱与音频共用 9000 个 token。两个字段填满时普通文字仍放得下最长的一首；放不下时 Worker 以 `INPUT_TOO_LONG` 拒绝。
+    maxStyleChars: 1000,
+    maxLyricsChars: 3000,
+    maxDurationSec: 400,
+    defaultDurationSec: 400,
+    limitOnly: true,
+    sampleRate: 48000,
+    planning: { options: ['off', 'full'], default: 'off' },
+    steps: { min: 1, max: 100, step: 1, default: 40 },
+    lyricLanguages: 'unverified',
+    // 实测（M5 Max，先写乐谱、201 秒的歌）：权重常驻 6.4 GB，MLX 峰值 8.8 GB 出在解码，进程峰值 9.1 GB。歌再长只多一点缓存（写满
+    // 9000 个 token 约 0.3 GB）。
+    peakBytes: 9 * GiB,
+    slow: true,
+  },
+} satisfies BundleDefinition;
+
+export const MUSIC_BUNDLES: readonly BundleDefinition[] = [YUE2_3B_Q8, ACE_MUSIC_V1_FLASH_Q8, GROOVA_MUSIC_MLX];

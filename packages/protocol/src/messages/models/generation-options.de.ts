@@ -42,4 +42,5 @@ export const de: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `Eingabebild ${p.name} kann nicht gelesen werden`,
   imageFormatUnsupported: (p) => `Eingabebild ${p.name} ist keine PNG-, JPEG- oder WebP-Datei`,
   imageChanged: (p) => `Eingabebild ${p.name} wurde nach dem Absenden der Aufgabe geändert`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Modell ${p.modelId} bestimmt die Länge anhand des Songtexts und unterstützt targetDurationSec nicht; begrenzen Sie sie mit maxDurationSec (höchstens ${p.max})`,
 };

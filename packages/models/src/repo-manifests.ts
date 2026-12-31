@@ -104,6 +104,13 @@ const MUSIC_INSTRUMENTAL_HUB =
   "Size and sha256 come from the download source's LFS record at this revision; recomputed after downloading at this revision, identical; the bundled audio.cpp 0.9.8 engine loaded it onto the Q8 base and generated with it";
 
 /**
+ * GroovaMusic：大小与 sha256 取自下载来源在这个版本上的记录，下载后重算一致；同一份文件跑过 MLX 移植与上游 PyTorch 的逐层对拍。说明、
+ * 示意图与两份只给上游代码读的配置（根目录的 `config.json`、`msvae/` 的 JSON）不下载。
+ */
+const MUSIC_GROOVA_HUB =
+  "Sizes and sha256 come from the download source at this revision and were recomputed after downloading, identical; the same files were run through the MLX port against the upstream PyTorch output; README, assets and the two configs only the upstream code reads are not downloaded";
+
+/**
  * 本地图片放大（Kandinsky ImageSR 2.0）：四个文件按这个版本下载后计算大小与 sha256，并用同一份文件跑过 MLX 与 candle 的对拍（对上游 Python
  * 的输出 PSNR > 30 dB）。仓库里的说明、`model_index.json` 与 `SOURCE.json` 不下载（Worker 只读 `transformer/` 与 `vae/`）。
  */
@@ -818,6 +825,21 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     ],
     estimatedBytes: 6773003067,
     provenance: 'GGUF size and sha256 from Hugging Face LFS, verified after downloading this revision. Both licenses and NOTICE hashed from the same revision.',
+  },
+  // GroovaMusic（MLX）：Worker 读的五个文件，与上游的许可全文。
+  {
+    repo: 'inclusionAI/GroovaMusic',
+    revision: '51f5abf61b1aacc19c25e210f2d915931224c577',
+    files: [
+      { path: 'groova/config.json', size: 5019, sha256: 'b7ad28654492d00ef0ff4f64dd94c62ae0c94fa7f76d4d5bb7cec1f75b162a2c' },
+      { path: 'groova/model.safetensors', size: 11926718704, sha256: 'c324494bf8e9df856544b7a02f56df593c6d57677fc422bd0db09bacfb38acd6' },
+      { path: 'groova/tokenizer.json', size: 11425601, sha256: 'f74c773082ca10b1a3de414f50491886b7f380f4b9557c84ef6d777e09a252fe' },
+      { path: 'groova/tokenizer_config.json', size: 259, sha256: '49009cb154499ecd9921e01b2fb85862ce8d1993c5ecb457a9b4170e5f34d34c' },
+      { path: 'msvae/model.safetensors', size: 454412752, sha256: '4bed0c26ff52d8c0262a8988946e2b2bcb0fc574ad5464a3c329be9f694cc9de' },
+      { path: 'LICENSE.txt', size: 5244, sha256: '5705fff8fc23866728c3b745302fed64507a8a98fdf8885c9becb61cdc34fbab' },
+    ],
+    estimatedBytes: 12392567579,
+    provenance: MUSIC_GROOVA_HUB,
   },
   // 本机语义检索（EmbeddingGemma 2，`embedding-bundles.ts`）：只下载 `.litertlm` 单文件。
   {

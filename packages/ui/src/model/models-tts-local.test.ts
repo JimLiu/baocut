@@ -119,6 +119,7 @@ describe('许可、说明与体积', () => {
       { label: '仅限非商用', tone: 'notice' },
     ]);
     expect(licenseBrief(CC_BY_NC)).toBe('CC-BY-NC-4.0 · 只许非商业用途 · 商用要向 k2-fsa 另行申请');
+    expect(licenseBrief({ ...CC_BY_NC, academicOnly: true, summary: '仅限非商业学术研究' })).toBe('CC-BY-NC-4.0 · 仅限非商业学术研究');
     expect(ttsChips(bundle(BASE, { capability: 'synthesize' }), false)).toEqual([]);
   });
 

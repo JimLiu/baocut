@@ -22,6 +22,29 @@ test('ACE Music uses seconds and a direct or full score, including added precisi
   }
 });
 
+test('GroovaMusic 只写带唱的歌，长度由模型决定：没有目标，只有最长 400 秒的上限', () => {
+  const id = 'groova-music';
+  const f = {...M.blank(id), style: 'folk', lyrics: '[verse]\n一行'};
+  assert.equal(f.mode, 'song');
+  assert.deepEqual(M.modes(id).map((m) => m.k), ['song']);
+  assert.deepEqual(M.plannings(id).map((p) => p.k), ['full', 'off']);
+  assert.equal(M.validate(f), null);
+  assert.deepEqual(M.request(f), {mode: 'song', style: 'folk', maxDurationSec: 400, planning: 'off', model: id, lyrics: '[verse]\n一行'});
+  assert.match(M.recordMeta({form: f, modelName: 'GroovaMusic'}), /最长 400 秒/);
+  assert.match(M.validate({...f, maxDurationSec: 500}), /10–400/);
+  assert.match(M.validate({...f, lyrics: 'a'.repeat(3001)}), /3000/);
+  assert.equal(M.truncated(193, f), false);
+  assert.equal(M.truncated(120, {...f, maxDurationSec: 120}), true);
+  const yue = {...M.blank('yue2-3b'), maxDurationSec: 45};
+  const on = M.switchModel(yue, id);
+  assert.deepEqual([on.mode, on.maxDurationSec, on.planning], ['song', null, 'off']);
+  assert.equal(M.switchModel({...f, maxDurationSec: 200}, 'yue2-3b').maxDurationSec, null);
+  const bed = {...M.blank('yue2-3b'), targetDurationSec: 210};
+  assert.equal(M.switchModel(bed, id, 206).maxDurationSec, 210, '配乐：上限跟着视频');
+  assert.equal(M.validate(M.quickForm(M.quickDefaults(), id)), null);
+  assert.equal(M.quickForm(M.quickDefaults(), id).mode, 'song');
+});
+
 test('only an installed YuE2 without its adapter warns in instrumental mode', () => {
   const m = {id: 'yue2-3b', uses: ['yue2-instrumental']};
   const old = {[m.id]: true};

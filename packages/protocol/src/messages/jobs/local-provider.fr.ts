@@ -55,4 +55,7 @@ export const fr: JobsLocalProviderMessages = {
     `Le caractère ${p.at} n’a pas été synthétisé avec la lecture « ${p.reading} » (${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `Les caractères ${p.from}–${p.to} n’ont pas été synthétisés avec la lecture « ${p.reading} » (${p.origin})`,
+  cannotGenerateMusic: 'Ce Model Worker ne peut pas encore générer de musique en local avec ce modèle',
+  musicOutputWrong: (p: { file: string }) => `La sortie musicale n’est pas ${p.file} dans le dossier de préparation`,
+  musicTextTooLong: 'Le style et les paroles sont trop longs pour la durée demandée. Raccourcissez les paroles ou réduisez maxDurationSec',
 };

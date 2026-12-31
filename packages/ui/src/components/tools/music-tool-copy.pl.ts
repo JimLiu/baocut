@@ -42,4 +42,5 @@ export const pl: MusicToolMessages = {
   copyStyle: 'Kopiuj opis stylu',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `Osiągnięto limit ${limit} s, więc zakończenie może być urwane; aby uzyskać naturalne zakończenie, zwiększ limit i wygeneruj ponownie.`,
+  limitNote: 'Piosenka kończy się wraz z tekstem; długość ustala model. Jeśli wcześniej osiągnie limit, zostanie w tym miejscu ucięta.',
 };

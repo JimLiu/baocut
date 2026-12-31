@@ -191,7 +191,7 @@ test('语音合成：引擎表里的每只模型都有设置行；OmniVoice 与 
   M.filter((m) => m.cat === 'tts').forEach((m) => assert.equal(m.repo, 'audio-cpp/audio.cpp-gguf', m.id));
   ['qwen3-tts-0.6b-customvoice', 'gpt-sovits-v2'].forEach((id) => assert.equal(byId(id), undefined, `${id} 已删`));
   const nc = M.filter((m) => m.license && m.license.commercialUse === false).map((m) => m.id);
-  assert.deepEqual(nc, ['omnivoice', 'fish-s2-pro', 'qwen-image-2.1-turbo', 'qwen-image-2.1', 'yue2-3b']);
+  assert.deepEqual(nc, ['omnivoice', 'fish-s2-pro', 'qwen-image-2.1-turbo', 'qwen-image-2.1', 'yue2-3b', 'groova-music']);
   assert.equal(byId('omnivoice').license.name, 'CC-BY-NC-4.0');
   // 每只一个 GGUF：没有公共组件
   const tts = L.layout(M, C, 'tts');
@@ -304,9 +304,9 @@ test('拿不到 GPU（Model Worker 报 no-metal-device）：MLX 与 Core ML 模�
   const ms = L.withGpu(M, true);
   const blocked = ms.filter(L.gpuBlocked).map((m) => m.id);
   assert.deepEqual(blocked, ['moss-transcribe', 'qwen3-asr-0.6b', 'qwen3-asr-1.7b', 'whisper-large-v3', 'whisper-turbo',
-    'haas-ja-v1.5', 'speaker-diarization', 'htdemucs-ft', 'qwen-image-2.1-turbo', 'qwen-image-2.1', 'kandinsky-image-sr-2.0']);
+    'haas-ja-v1.5', 'speaker-diarization', 'htdemucs-ft', 'qwen-image-2.1-turbo', 'qwen-image-2.1', 'kandinsky-image-sr-2.0', 'groova-music']);
   ms.filter(L.gpuBlocked).forEach((m) => assert.equal(m.supported, false, m.id));
-  ms.filter((m) => m.cat === 'tts' || m.cat === 'music' || m.cat === 'vision').forEach((m) => assert.ok(!L.gpuBlocked(m), m.id));
+  ms.filter((m) => m.cat === 'tts' || m.backend === 'audio-cpp' || m.cat === 'vision').forEach((m) => assert.ok(!L.gpuBlocked(m), m.id));
   // 原数据不动
   assert.ok(!M.some(L.gpuBlocked));
   assert.equal(L.noGpuOf({gpuDemo: 'none'}), true);

@@ -28,6 +28,7 @@ import {
 } from './bundle-registry.ts';
 import { EMBEDDING_VISION_OVERHEAD_BYTES, EMBEDDING_WORKER_OVERHEAD_BYTES } from './embedding-bundles.ts';
 import { readInstallRecord } from './install-record.ts';
+import { isAudioCppMusic } from './local-music.ts';
 import { ModelLocations } from './model-locations.ts';
 import { stagedBytes } from './model-staging.ts';
 import { modelDetail, type ModelText } from './model-text.ts';
@@ -566,13 +567,19 @@ export class ModelCatalog {
   }
 
   /**
-   * 音乐生成模型包的引擎进程峰值、在哪个池里（架构设计 §6.5）：按模型包登记的估计峰值（`music.peakBytes`）。Apple Silicon 的
-   * 统一内存计在 GPU 内存（与 MLX 相同）；别的平台不知道引擎的构建用 CUDA、Vulkan 还是 CPU，保守地计在内存。不是音乐模型包时 null。
+   * 音乐生成模型包的执行进程（audio.cpp 引擎，或 MLX 的 Model Worker）的峰值、在哪个池里（架构设计 §6.5）：按模型包登记的峰值
+   * （`music.peakBytes`）。Apple Silicon 的统一内存计在 GPU 内存（MLX 只在这里跑）；别的平台不知道引擎的构建用 CUDA、Vulkan 还是 CPU，保守地计在内存。不是音乐模型包时 null。
    */
   musicPeak(bundleId: string): WorkerFootprint | null {
     const def = this.#bundles.get(bundleId);
     if (!def?.music) return null;
     return { bytes: def.music.peakBytes, pool: this.#unifiedMemory() ? 'gpuMemory' : 'memory' };
+  }
+
+  /** 这个音乐模型包由 Model Worker 执行（GroovaMusic），不是 audio.cpp 的引擎：进程常驻，峰值计在它的 holder 上。 */
+  musicOnWorker(bundleId: string): boolean {
+    const def = this.#bundles.get(bundleId);
+    return def?.music !== undefined && !isAudioCppMusic(def.music);
   }
 
   /**
@@ -705,7 +712,7 @@ export class ModelCatalog {
     if (verified && !verified.ok) return make('not-installed', 'hash-mismatch', describeProblems(verified));
     const blocked = this.#blocked.get(bundleId);
     if (blocked) return make(blocked.state, blocked.reason, blocked.detail);
-    // audio.cpp 模型包（语音合成与音乐）不经 Model Worker：由内置的 audio.cpp 引擎执行。
+    // audio.cpp 模型包（语音合成、音乐、分离与识别）不经 Model Worker：由内置的 audio.cpp 引擎执行。
     if (def.backend === 'audio-cpp' && !this.#engineAvailable()) return make('error', 'unsupported', M.engineMissing());
     if (def.backend !== 'audio-cpp' && !this.#workerAvailable()) return make('error', 'worker-missing', M.workerMissing());
     const runtime = this.#runtime.get(bundleId);

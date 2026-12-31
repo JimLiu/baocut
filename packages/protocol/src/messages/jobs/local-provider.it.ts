@@ -15,4 +15,7 @@ export const it: JobsLocalProviderMessages = {
   loadFailed: (p) => `Caricamento del pacchetto di modelli non riuscito: ${p.reason}`, workerExitedOnLoad: 'Model Worker è terminato durante il caricamento',
   crashedRepeatedly: (p) => `${pluralForm('it', p.count, { one: `${p.count} arresto anomalo`, other: `${p.count} arresti anomali` })} in ${pluralForm('it', p.minutes, { one: `${p.minutes} minuto`, other: `${p.minutes} minuti` })}`,
   readingDroppedOne: (p) => `Il carattere ${p.at} non è stato sintetizzato con la lettura «${p.reading}» (${p.origin})`, readingDroppedRange: (p) => `I caratteri ${p.from}–${p.to} non sono stati sintetizzati con la lettura «${p.reading}» (${p.origin})`,
+  cannotGenerateMusic: 'Questo Model Worker non può ancora generare musica in locale con questo modello',
+  musicOutputWrong: (p: { file: string }) => `L’output musicale non è ${p.file} in staging`,
+  musicTextTooLong: 'Lo stile e il testo sono troppo lunghi per la durata richiesta. Accorcia il testo o riduci maxDurationSec',
 };

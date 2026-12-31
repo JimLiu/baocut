@@ -42,4 +42,5 @@ export const ru: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `Не удаётся прочитать входное изображение ${p.name}`,
   imageFormatUnsupported: (p) => `Входное изображение ${p.name} не является файлом PNG, JPEG или WebP`,
   imageChanged: (p) => `Входное изображение ${p.name} изменилось после отправки задачи`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Модель ${p.modelId} сама определяет длительность по тексту и не принимает targetDurationSec; ограничьте её с помощью maxDurationSec (не больше ${p.max})`,
 };

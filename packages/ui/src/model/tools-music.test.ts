@@ -7,12 +7,18 @@ import {
   clampDuration,
   isAceMusic,
   soundtrackFor,
+  setSoundtrack,
+  limitOnly,
+  modeFor,
+  musicWritten,
   etaText,
   maxOf,
   musicAdapterWarning,
   musicAgainDraft,
   musicFileName,
   musicModelOptions,
+  musicLicenseNote,
+  musicModelLine,
   musicProblems,
   musicRecordMeta,
   musicRequest,
@@ -131,6 +137,80 @@ describe('ACE Music V1 Flash', () => {
     expect(isAceMusic(yue())).toBe(false);
     const job = musicJob({ modelId: model.modelId, generation: { ...musicJob().generation!, planning: 'off', maxDurationSec: 30 } as never });
     expect(musicAgainDraft(job)).toMatchObject({ maxDurationSec: null, planning: 'off' });
+  });
+});
+
+describe('只收上限的模型（GroovaMusic）', () => {
+  const groova = () =>
+    yue({
+      modelId: 'groova-music@mlx',
+      label: 'GroovaMusic',
+      modes: ['song'],
+      maxStyleChars: 1000,
+      maxLyricsChars: 3000,
+      maxDurationSec: 400,
+      defaultDurationSec: 400,
+      acceptsTargetDuration: false,
+      notes: '要等几分钟',
+      local: {
+        ...yue().local!,
+        family: 'groova-music',
+        engine: null,
+        sampleRate: 48000,
+        planning: { options: ['off', 'full'], default: 'off' },
+        steps: { min: 1, max: 100, step: 1, default: 40 },
+        license: { name: 'GroovaMusic Academic Research License', url: 'https://example.com/LICENSE', commercialUse: false, academicOnly: true, summary: '仅限非商业学术研究' },
+      },
+    });
+  const current = option(groova());
+
+  it('用途写成只限学术研究，不写成泛泛的非商用', () => {
+    expect(musicLicenseNote(groova())).toBe('仅限非商业学术研究');
+    expect(musicModelLine(groova())).toContain('仅限非商业学术研究');
+    expect(musicLicenseNote(yue())).toBe('仅限非商用');
+  });
+
+  it('没改过形式也按带唱的歌提交；不带目标时长，上限用模型的默认值，不估耗时', () => {
+    expect(limitOnly(groova())).toBe(true);
+    expect(limitOnly(yue())).toBe(false);
+    const d = draft({ lyrics: '[verse]\n一行' });
+    expect(modeFor(d, groova())).toBe('song');
+    expect(musicProblems(d, current)).toEqual([]);
+    expect(musicStatus(d, current, false)).toEqual({ text: '最长 400 秒', bad: false });
+    expect(musicRequest(d, current)).toEqual({
+      mode: 'song', style: 'lo-fi', lyrics: '[verse]\n一行', maxDurationSec: 400, planning: 'off', provider: 'local', model: 'groova-music@mlx',
+    });
+    expect(musicRequest({ ...d, maxDurationSec: 120 }, current)).toMatchObject({ maxDurationSec: 120 });
+    expect(musicProblems(draft(), current)[0]).toBe('带唱的歌要有歌词');
+    expect(musicProblems({ ...d, maxDurationSec: 405 }, current)[0]).toMatch(/10–400/);
+  });
+
+  it('换进换出都把上限放回缺省；配乐按视频时长填上限', () => {
+    const d = draft({ targetDurationSec: 30, maxDurationSec: 45 });
+    expect(switchMusicModel(d, current, undefined, yue())).toMatchObject({ maxDurationSec: null, planning: 'off' });
+    expect(switchMusicModel({ ...d, maxDurationSec: 200 }, option(), undefined, groova())).toMatchObject({ targetDurationSec: 30, maxDurationSec: null });
+    expect(switchMusicModel(d, current, 206, yue())).toMatchObject({ maxDurationSec: 210 });
+    expect(setSoundtrack(d, 206, groova())).toMatchObject({ maxDurationSec: 210 });
+    expect(setSoundtrack(d, 742, groova())).toMatchObject({ maxDurationSec: 400 });
+    expect(setSoundtrack(d, 206, yue())).toEqual({ targetDurationSec: 210, maxDurationSec: null });
+  });
+
+  it('记录写「最长」；在写时报已经写出的秒数；带回表单只动上限', () => {
+    const generation = { ...musicJob().generation!, planning: 'off', targetDurationSec: null, maxDurationSec: 400 } as never;
+    const job = musicJob({ modelId: 'groova-music@mlx', generation });
+    expect(musicRecordMeta(job, 'GroovaMusic')).toContain('最长 400 秒');
+    expect(musicWritten({ progress: { phase: 'generating', done: 42, total: null, unit: 'seconds' } } as never)).toContain('42');
+    expect(musicWritten({ progress: { phase: 'generating', done: 4, total: 8, unit: 'steps' } } as never)).toBeNull();
+    const again = musicAgainDraft(job, groova())!;
+    expect(again).toMatchObject({ maxDurationSec: 400 });
+    expect(again).not.toHaveProperty('targetDurationSec');
+  });
+
+  it('试听：没有纯音乐可选，写一小段歌，十秒就停', () => {
+    const request = quickRequest({ style: 'lofi', mode: 'instrumental' }, 'groova-music@mlx', groova());
+    expect(request).toMatchObject({ mode: 'song', maxDurationSec: 10, steps: 8, planning: 'off' });
+    expect(request.lyrics).toBeTruthy();
+    expect(request).not.toHaveProperty('targetDurationSec');
   });
 });
 

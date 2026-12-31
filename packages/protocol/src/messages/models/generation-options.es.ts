@@ -17,4 +17,5 @@ export const es: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `No se puede leer la imagen de entrada ${p.name}`,
   imageFormatUnsupported: (p) => `La imagen de entrada ${p.name} no es un archivo PNG, JPEG ni WebP`,
   imageChanged: (p) => `La imagen de entrada ${p.name} cambió después de enviar la tarea`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `El modelo ${p.modelId} decide la duración según la letra y no admite targetDurationSec; use maxDurationSec (como máximo ${p.max}) para limitarla`,
 };

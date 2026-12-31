@@ -42,4 +42,5 @@ export const vi: MusicToolMessages = {
   copyStyle: 'Sao chép mô tả phong cách',
   running: (phase, eta) => `${phase} · ${eta}`,
   truncated: (limit) => `Đã chạm giới hạn ${limit} giây nên đoạn kết có thể đột ngột; hãy tăng giới hạn rồi tạo lại để có đoạn kết tự nhiên.`,
+  limitNote: 'Bài hát kết thúc khi hết lời; mô hình quyết định thời lượng. Nếu chạm giới hạn trước, bài hát sẽ bị cắt tại đó.',
 };

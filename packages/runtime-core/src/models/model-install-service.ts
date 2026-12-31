@@ -13,7 +13,7 @@ import {
   modelDownloadDemand,
   sha256Hex,
   type JobManager,
-  type LocalMusicProvider,
+  type LocalMusicGenerator,
   type LocalSeparator,
   type LocalSpeechProvider,
   type LocalTranscribeProvider,
@@ -113,8 +113,8 @@ export interface ModelInstallServiceOptions {
   provider: LocalTranscribeProvider;
   /** 本地语音合成的 Provider（audio.cpp 引擎的常驻服务）；合成模型包的检查经它，删除与重装前卸载它的服务。 */
   speech: LocalSpeechProvider;
-  /** 本地音乐生成的 Provider（audio.cpp 引擎）；音乐模型包的检查经它。 */
-  music: LocalMusicProvider;
+  /** 本地音乐生成（Model Worker 与 audio.cpp 引擎按模型包分派，`routeLocalMusic`）；音乐模型包的检查经它。 */
+  music: LocalMusicGenerator;
   /** 本机分离（Model Worker 与 audio.cpp 引擎按模型包分派，`routeLocalSeparation`）；分离模型包的检查经它。不给时经 `provider`。 */
   separator?: LocalSeparator;
   /** 本机转写（Model Worker 与 audio.cpp 引擎按模型包分派，`routeLocalTranscribe`）；识别模型包的检查经它。不给时经 `provider`。 */
@@ -394,7 +394,7 @@ export class ModelInstallService {
     } else if (def.capability === 'image') {
       contentHash = `sha256:${sha256Hex(canonicalJson({ ...IMAGE_SELF_TEST, steps: imageSelfTestSteps(def.image!.steps) }))}`;
     } else if (def.capability === 'music') {
-      contentHash = `sha256:${sha256Hex(canonicalJson(MUSIC_SELF_TEST))}`;
+      contentHash = `sha256:${sha256Hex(canonicalJson({ ...musicSelfTestParameters(def.music!), steps: MUSIC_SELF_TEST.steps }))}`;
     } else if (def.capability === 'embed') {
       contentHash = `sha256:${sha256Hex(canonicalJson({ texts: embeddingSelfTestTexts(), profile: def.embedding ?? null }))}`;
     } else {
@@ -409,7 +409,7 @@ export class ModelInstallService {
       def.capability === 'image'
         ? localImageResources(params.bundleId, this.#catalog.imagePeak(params.bundleId))
         : def.capability === 'music'
-          ? localMusicResources(params.bundleId, this.#catalog.musicPeak(params.bundleId))
+          ? localMusicResources(params.bundleId, this.#catalog.musicPeak(params.bundleId), this.#catalog.musicOnWorker(params.bundleId))
           : def.separation
             ? localSeparateResources(params.bundleId, null, this.#catalog.separationPeak(params.bundleId))
             : await this.#transcribeTestResources(params.bundleId, def.transcription !== undefined);
@@ -809,7 +809,7 @@ export class ModelInstallService {
     return { documentId: null, artifactId };
   }
 
-  /** 音乐模型包的检查（Model Worker 协议规范 §4.4）：固定风格、seed、少步数生成几秒纯音乐，判定与合成相同。 */
+  /** 音乐模型包的检查（Model Worker 协议规范 §4.4）：固定风格、seed、少步数生成几秒纯音乐（只写歌的模型是几秒的歌），判定与合成相同。 */
   async #runMusicTest(run: TaskRun, def: BundleDefinition): Promise<NonNullable<JobRecord['result']>> {
     const bundleId = def.bundleId;
     const { record, fail } = this.#verdicts(run, bundleId);
@@ -819,7 +819,7 @@ export class ModelInstallService {
     let attempt;
     try {
       attempt = await this.#options.music.generateMusic(
-        { jobId: run.jobId, attempt: 1, providerId: 'local', modelId: bundleId, parameters: musicSelfTestParameters(), staging },
+        { jobId: run.jobId, attempt: 1, providerId: 'local', modelId: bundleId, parameters: musicSelfTestParameters(def.music!), staging },
         {
           generating: () => run.phase('generating'),
           progress: (done, total, unit = 'outputs') => run.phase('generating', { done, total, unit }),

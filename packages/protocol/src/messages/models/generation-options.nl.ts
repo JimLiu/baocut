@@ -42,4 +42,5 @@ export const nl: ModelsGenerationOptionsMessages = {
   imageUnreadable: (p) => `Kan invoerafbeelding ${p.name} niet lezen`,
   imageFormatUnsupported: (p) => `Invoerafbeelding ${p.name} is geen PNG-, JPEG- of WebP-bestand`,
   imageChanged: (p) => `Invoerafbeelding ${p.name} is gewijzigd nadat de taak is ingediend`,
+  noTargetDuration: (p: { modelId: string; max: number }) => `Model ${p.modelId} bepaalt de lengte op basis van de songtekst en accepteert geen targetDurationSec; gebruik maxDurationSec (maximaal ${p.max}) om die te begrenzen`,
 };

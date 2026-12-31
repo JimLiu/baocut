@@ -55,4 +55,7 @@ export const nl: JobsLocalProviderMessages = {
     `Teken ${p.at} is niet gesynthetiseerd met de uitspraak ‘${p.reading}’ (${p.origin})`,
   readingDroppedRange: (p: { from: number; to: number; reading: string; origin: string }) =>
     `Tekens ${p.from}–${p.to} zijn niet gesynthetiseerd met de uitspraak ‘${p.reading}’ (${p.origin})`,
+  cannotGenerateMusic: 'Deze Model Worker kan met dit model nog geen muziek lokaal genereren',
+  musicOutputWrong: (p: { file: string }) => `De muziekuitvoer is niet ${p.file} in staging`,
+  musicTextTooLong: 'De stijl en songtekst zijn te lang voor de gevraagde lengte. Kort de songtekst in of verlaag maxDurationSec',
 };

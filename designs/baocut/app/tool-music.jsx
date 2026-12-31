@@ -1,5 +1,5 @@
 /* 工具 › 生成音乐（2026-10-11，YuE2 / audio.cpp 技术方案；product-design §2.7 表「音乐」组）：不开项目也能生成一段配乐或歌曲。
-   左栏：形式（纯音乐 / 带唱的歌）→ 风格（一句英文描述，芯片可填）→ 歌词（带唱时）→ 时长（目标与上限）→ 规划 → 模型 → 种子 → 保存位置。
+   左栏：形式（纯音乐 / 带唱的歌）→ 风格（一句英文描述，芯片可填）→ 歌词（带唱时）→ 时长（目标与上限；歌多长由模型定的只有上限）→ 规划 → 模型 → 种子 → 保存位置。
    右栏：生成记录，一次一条（本机占重活槽）；慢是常态，卡上写阶段、进度与预计耗时。做好的 WAV 保存在保存位置、是 Space 里的音频条目，
    产物行给「在 Space 中查看 / 在文件夹中显示 / 交给 Agent / 以此新建视频 / 加到视频」。
    从编辑器 AI 工具「生成配乐」进来（openToolWith 的 params.movie）：时长按那部视频预填，顶上写明来处，做好后直接加进它的音乐轨。
@@ -27,6 +27,9 @@
   }
   const nextQueued = () => jobs.list.some((r) => r.status === 'running') ? null : jobs.list.filter((r) => r.status === 'queued').slice(-1)[0] || null;
   const aheadOf = (id) => jobs.list.filter((r) => r.status === 'queued' && r.id > id).length;
+
+  /** 演示：这一条会写多长。歌多长由模型定的写到 193 秒收尾，别的按目标 */
+  const writes = (f) => (M.limitOnly(f.model) ? Math.min(M.maxOf(f), 193) : Number(f.targetDurationSec));
 
   /** 本机一次生成一条 */
   function pump(app) {
@@ -59,7 +62,7 @@
         return;
       }
       // 演示：每第三条写到了上限（模型写长了），卡上提醒加长上限
-      const dur = r.id % 3 === 0 ? M.maxOf(r.form) : Number(r.form.targetDurationSec);
+      const dur = r.id % 3 === 0 ? M.maxOf(r.form) : writes(r.form);
       const entry = register(app, r, dur);
       patchRec(r.id, {status: 'done', ago: '刚刚', dur, elapsed: (Date.now() - t0) / 1000, entry, truncated: M.truncated(dur, r.form)});
       app.patchTask(tid, Object.assign({status: 'done', outcome: 'done', pct: 100, phase: null}, window.BC_TOOL_RUNS.outputsPatch([entry], r.saveDir)));
@@ -168,17 +171,18 @@
         </div>
         <p className="ttsrec__text">{r.form.style}{r.form.mode === 'song' && r.form.lyrics ? ` — ${r.form.lyrics.split('\n')[0]}…` : ''}</p>
         <span className="t-detail-xs">{M.recordMeta(r)}{r.movieTitle ? ` · 配给「${r.movieTitle}」` : ''}</span>
-        {M.isAce(r.form.model) ? <AceCredit /> : <span className="t-detail-xs">仅限非商业用途</span>}
+        {M.isAce(r.form.model) ? <AceCredit /> : <span className="t-detail-xs">{D.setModels.find((m) => m.id === r.form.model)?.license?.academicOnly ? '仅限非商业学术研究' : '仅限非商业用途'}</span>}
         {r.warning ? <span className="t-detail-xs ttsw__err">{r.warning}</span> : null}
         {r.bed ? <span className="t-detail-xs">已加进音乐轨 · {r.bed}</span> : null}
 
         {r.status === 'running' ? (
           <div className="ttsrec__busy">
             <div className="row">
-              <span className="t-detail-xs grow">{M.phase(r.pct, r.form)} · {r.pct}%{M.isAce(r.form.model) ? null : ' · ' + M.etaText(r.form.targetDurationSec, {planning: r.form.planning})}</span>
+              <span className="t-detail-xs grow">{M.limitOnly(r.form.model) ? `${M.phase(r.pct, r.form)} · 已写出 ${Math.round(writes(r.form) * r.pct / 100)} 秒`
+                : `${M.phase(r.pct, r.form)} · ${r.pct}%${M.isAce(r.form.model) ? '' : ' · ' + M.etaText(r.form.targetDurationSec, {planning: r.form.planning})}`}</span>
               <Btn variant="quiet" size="s" onClick={() => cancelRec(app, r)}>取消</Btn>
             </div>
-            <Progress value={r.pct} thin />
+            <Progress value={r.pct} indeterminate={M.limitOnly(r.form.model)} thin />
           </div>
         ) : null}
         {r.status === 'queued' ? (
@@ -202,8 +206,8 @@
         {r.status === 'done' ? (
           <>
             <Player r={r} />
-            {r.truncated ? <span className="t-detail-xs">{M.maxOf(r.form) >= M.DURATION.max
-              ? `写到了 ${M.DURATION.max} 秒的单次上限，结尾可能收得急${r.bed ? '；循环的接缝有交叉淡化' : ''}。`
+            {r.truncated ? <span className="t-detail-xs">{M.maxOf(r.form) >= M.limitOf(r.form.model)
+              ? `写到了 ${M.maxOf(r.form)} 秒的单次上限，结尾可能收得急${r.bed ? '；循环的接缝有交叉淡化' : ''}。`
               : `写到了 ${M.maxOf(r.form)} 秒的上限，结尾可能收得急；想让它自然收尾就把上限加长再生成。`}</span> : null}
             {r.entry ? <window.ToolOutputRow entry={r.entry} fromTool="music" compact /> : null}
           </>
@@ -236,7 +240,8 @@
       const {movie: mid, movieTitle, movieDuration, ...rest} = p.params;
       setF((cur) => {
         const model = models.some((m) => m.id === rest.model) ? rest.model : cur.model;
-        const target = mid && !rest.model ? {targetDurationSec: M.clampDuration(movieDuration, M.limitOf(model)), maxDurationSec: null} : {};
+        const sec = M.clampDuration(movieDuration, M.limitOf(model));
+        const target = mid && !rest.model ? {targetDurationSec: sec, maxDurationSec: M.limitOnly(model) ? sec : null} : {};
         return Object.assign({}, cur, rest, target, {model});
       });
       const proj = mid ? app.projById(mid) || {} : null;
@@ -250,12 +255,13 @@
     const bad = M.validate(f) || window.BC_TOOL_FRAME.modelReason(models, f.model, '用哪个音乐模型');
     const busy = list.filter((r) => r.status === 'running' || r.status === 'queued').length;
     const ace = M.isAce(f.model);
+    const capOnly = M.limitOnly(f.model);
     const limit = M.limitOf(f.model);
     const row = D.setModels.find((m) => m.id === f.model);
     const LM = window.BC_LOCALMODELS;
     const on = LM.withStore(LM.initial(D.setModels, D.setComponents), D.setModels, app.modelInstalled, app.modelEnd);
     const warning = M.adapterWarning(row, f.mode, on);
-    const eta = ace ? null : M.etaText(f.targetDurationSec, {planning: f.planning});
+    const eta = ace || capOnly ? null : M.etaText(f.targetDurationSec, {planning: f.planning});
 
     const generate = () => {
       setTried(true);
@@ -268,7 +274,7 @@
     const bar = (
       <>
         {ace ? <AceCredit /> : null}
-        <span className={cx('t-detail pagenav__note', tried && bad && 'ttsw__err')}>{tried && bad ? bad : ace ? `目标 ${f.targetDurationSec} 秒` : `${M.tokens(M.maxOf(f))} 个语义 token · ${eta}`}</span>
+        <span className={cx('t-detail pagenav__note', tried && bad && 'ttsw__err')}>{tried && bad ? bad : ace ? `目标 ${f.targetDurationSec} 秒` : capOnly ? `最长 ${M.maxOf(f)} 秒` : `${M.tokens(M.maxOf(f))} 个语义 token · ${eta}`}</span>
         <span className="t-detail-xs t-mono pagenav__hint">⌘↵</span>
         <Btn variant="accent" icon="music" disabled={!model || !model.ok} onClick={generate}>生成音乐</Btn>
       </>
@@ -284,14 +290,14 @@
                 {M.soundtrackFor(movie.duration, limit).loop ? (
                   <span>{M.soundtrackFor(movie.duration, limit).note}做好后直接加进它的音乐轨，接缝交叉淡化；也会留在 Space 里。</span>
                 ) : (
-                  <span>时长按这部视频预填成 {f.targetDurationSec} 秒；做好后直接加进它的音乐轨，也会留在 Space 里。</span>
+                  <span>时长按这部视频预填成 {M.lengthOf(f)} 秒；做好后直接加进它的音乐轨，也会留在 Space 里。</span>
                 )}
                 <div className="chiprow"><Btn size="s" variant="quiet" onClick={() => setMovie(null)}>只生成，不加到视频</Btn></div>
               </div>
             ) : null}
 
             <Section title="形式">
-              <Segmented items={M.MODES.map((x) => ({k: x.k, label: x.label, tip: x.desc}))} value={f.mode} onChange={(k) => { set({mode: k}); if (k === 'song') setLyricsOpen(true); }} />
+              <Segmented items={M.modes(f.model).map((x) => ({k: x.k, label: x.label, tip: x.desc}))} value={f.mode} onChange={(k) => { set({mode: k}); if (k === 'song') setLyricsOpen(true); }} />
               {warning ? <span className="t-detail-xs ttsw__err">{warning}</span> : <span className="t-detail-xs">{M.modeOf(f.mode).desc}。</span>}
             </Section>
 
@@ -311,12 +317,13 @@
 
             <Section title="时长" aside={<span className="t-detail-xs">{eta}</span>}>
               <div className="ttsw__row">
-                <span className="ttsw__lab">目标</span>
-                <Slider className="grow" value={Number(f.targetDurationSec)} min={M.DURATION.min} max={limit} step={M.DURATION.step} label="目标时长"
-                  onChange={(v) => set({targetDurationSec: v, maxDurationSec: f.maxDurationSec && f.maxDurationSec < v ? null : f.maxDurationSec})} />
-                <span className="t-mono t-detail" style={{width: 56, textAlign: 'right'}}>{f.targetDurationSec} 秒</span>
+                <span className="ttsw__lab">{capOnly ? '上限' : '目标'}</span>
+                <Slider className="grow" value={M.lengthOf(f)} min={M.DURATION.min} max={limit} step={M.DURATION.step} label={capOnly ? '时长上限' : '目标时长'}
+                  onChange={(v) => set(capOnly ? {maxDurationSec: v} : {targetDurationSec: v, maxDurationSec: f.maxDurationSec && f.maxDurationSec < v ? null : f.maxDurationSec})} />
+                <span className="t-mono t-detail" style={{width: 56, textAlign: 'right'}}>{M.lengthOf(f)} 秒</span>
               </div>
-              {ace ? <span className="t-detail-xs">按目标时长生成，音乐可能提前结束。</span> : <>
+              {capOnly ? <span className="t-detail-xs">歌词唱完歌就结束，长短由模型决定；先到上限就在那里截断。</span>
+                : ace ? <span className="t-detail-xs">按目标时长生成，音乐可能提前结束。</span> : <>
               <div className="ttsw__row">
                 <span className="ttsw__lab">上限</span>
                 <Slider className="grow" value={M.maxOf(f)} min={Number(f.targetDurationSec)} max={M.DURATION.max} step={1} label="时长上限"

@@ -47,6 +47,10 @@
  * 输入只认 PNG（读文件头的宽高，读不出是 `INPUT_UNREADABLE`），倍数只收 1、2、4、创意 0–8（否则 `MODEL_UNSUPPORTED`），按
  * 宽高乘倍数写 staging 里的 `upscaled.png`（渐变）；2 块的进度（`tiles`，从 0 开始），`slow` 每块 200 ms，`run-error:<code>` 照常。
  *
+ * 本地音乐生成（`capability: 'music'`）：`capabilities` 含 `music` 时报告它，`musicFamilies` 默认 `['groova-music']`。写一首 2 秒的
+ * 48 kHz 双声道 WAV 到 staging 里的 `music.wav`（一个音），进度是写出的秒数、没有总数；故障标记 `truncated` 报到了上限，
+ * `silent-output` 写静音，`slow` 每秒 200 ms，`run-error:<code>` 照常。
+ *
  * 本机 embedding（`embed.run`，§2.5.6）：`capabilities` 含 `embed` 时报告它与 `embeddingCapabilities`（family 默认
  * `['embeddinggemma2-litert']`，控制文件的 `embeddingFamilies` 可以收窄）。每条文本按字符二元组哈希成 `outputSize` 维、归一化的
  * 向量（字面相近 → 余弦高），base64 编码；`embed-too-long:<i>` 时第 i 条（从 0 数）报 `INPUT_TOO_LONG`，`slow` 时一批 200 ms，
@@ -79,6 +83,7 @@ const TRANSCRIBE_FAMILIES = ['qwen3-asr', 'whisper-mlx', 'whisper-coreml', 'whis
 const SEPARATE_FAMILIES = ['htdemucs-ft'];
 const IMAGE_FAMILIES = ['qwen-image'];
 const UPSCALE_FAMILIES = ['kandinsky-image-sr'];
+const MUSIC_FAMILIES = ['groova-music'];
 
 interface Request {
   id: number;
@@ -97,6 +102,7 @@ interface Control {
   separateSeconds?: number;
   imageFamilies?: string[];
   upscaleFamilies?: string[];
+  musicFamilies?: string[];
   embeddingFamilies?: string[];
   litertDevices?: string[];
   unavailableBackends?: Record<string, string>;
@@ -218,6 +224,7 @@ async function handle(request: Request): Promise<void> {
         separateFamilies: (control().capabilities ?? []).includes('separate') ? (control().separateFamilies ?? SEPARATE_FAMILIES) : [],
         imageFamilies: (control().capabilities ?? []).includes('image') ? (control().imageFamilies ?? IMAGE_FAMILIES) : [],
         upscaleFamilies: (control().capabilities ?? []).includes('upscale') ? (control().upscaleFamilies ?? UPSCALE_FAMILIES) : [],
+        musicFamilies: (control().capabilities ?? []).includes('music') ? (control().musicFamilies ?? MUSIC_FAMILIES) : [],
         ...((control().capabilities ?? []).includes('embed')
           ? {
               embeddingCapabilities: {
@@ -269,6 +276,7 @@ async function handle(request: Request): Promise<void> {
       if (params.capability === 'separate') return separate(id, params);
       if (params.capability === 'image') return image(id, params);
       if (params.capability === 'upscale') return upscale(id, params);
+      if (params.capability === 'music') return music(id, params);
       if (params.capability === 'diarize') return diarize(id, params);
       if (params.capability === 'synthesize') return fail(id, 'INVALID_PARAMS', '合同里没有本地语音合成');
       return run(id, params);
@@ -760,6 +768,69 @@ async function upscale(id: number, params: Record<string, unknown>): Promise<voi
     image: { width, height, format: 'png' },
     stats: { tiles, upscaleMs: tiles, encodeMs: 1 },
   });
+}
+
+/** 音乐：（要编排时）写乐谱 → 逐秒生成（`seconds`，没有总数）→ 编码，写 staging 里的 `music.wav`。 */
+async function music(id: number, params: Record<string, unknown>): Promise<void> {
+  const jobId = String(params.jobId);
+  const options = params.options as { planning: 'off' | 'full' };
+  const current: RunningJob = { jobId, phase: 'generating', startedAt: new Date().toISOString(), cancelled: false };
+  job = current;
+  state = 'busy';
+  const done = (settle: () => void) => {
+    job = null;
+    state = 'ready';
+    settle();
+  };
+  const runError = faultArg('run-error');
+  if (runError) return done(() => fail(id, runError, 'simulated music failure', runError === 'INFERENCE_FAILED'));
+  if (options.planning === 'full') emit('job.phase', { jobId, phase: 'planning' });
+  emit('job.phase', { jobId, phase: 'generating' });
+  const seconds = 2;
+  for (let second = 1; second <= seconds; second++) {
+    await sleep(fault('slow') ? 200 : 1);
+    if (current.cancelled) {
+      if (fault('hang-on-cancel')) return;
+      const stats = { scoreTokens: 0, planningMs: 0, generationMs: 0, encodeMs: 0 };
+      return done(() => respond(id, { outcome: 'cancelled', output: null, audio: null, stats }));
+    }
+    emit('job.progress', { jobId, phase: 'generating', done: second, total: null, unit: 'seconds' });
+  }
+  emit('job.phase', { jobId, phase: 'encoding' });
+  const rate = 48_000;
+  const samples = Buffer.alloc(seconds * rate * 4);
+  if (!fault('silent-output')) {
+    for (let i = 0; i < seconds * rate; i++) {
+      const value = Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 8000);
+      samples.writeInt16LE(value, i * 4);
+      samples.writeInt16LE(value, i * 4 + 2);
+    }
+  }
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'latin1');
+  header.writeUInt32LE(36 + samples.length, 4);
+  header.write('WAVEfmt ', 8, 'latin1');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(2, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 4, 28);
+  header.writeUInt16LE(4, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36, 'latin1');
+  header.writeUInt32LE(samples.length, 40);
+  const bytes = Buffer.concat([header, samples]);
+  const output = path.join(String(params.staging), 'music.wav');
+  fs.writeFileSync(`${output}.tmp`, bytes);
+  fs.renameSync(`${output}.tmp`, output);
+  done(() =>
+    respond(id, {
+      outcome: 'completed',
+      output: { path: output, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length },
+      audio: { sampleRate: rate, channels: 2, durationSec: seconds, truncated: fault('truncated') },
+      stats: { scoreTokens: options.planning === 'full' ? 12 : 0, planningMs: 0, generationMs: seconds, encodeMs: 1 },
+    }),
+  );
 }
 
 /** 一张 8 位 RGB PNG：横竖两个方向的渐变；`flat` 时一整片灰。 */

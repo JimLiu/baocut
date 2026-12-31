@@ -29,9 +29,10 @@ use crate::bundle::{
 };
 use crate::image::upscale::{self, UpscaleEngine};
 use crate::image::{self, ImageEngine};
+use crate::music::{self, MusicEngine};
 use crate::protocol::{
-    BackendStatus, ErrorBody, MemorySnapshot, codes, diarization_not_wired, image_not_wired, separation_not_wired, transcription_not_wired,
-    upscale_not_wired,
+    BackendStatus, ErrorBody, MemorySnapshot, codes, diarization_not_wired, image_not_wired, music_not_wired, separation_not_wired,
+    transcription_not_wired, upscale_not_wired,
 };
 use crate::separate::{self, Separator};
 #[cfg(any(
@@ -183,6 +184,17 @@ pub struct LoadedUpscale {
     pub memory: fn() -> Option<MemorySnapshot>,
 }
 
+/// 加载好的音乐生成模型（`job.run` 的 `music`）：全部权重常驻到卸载。与 [`LoadedModel`] 一样只能在加载它的线程上使用。
+pub struct LoadedMusic {
+    pub engine: Box<dyn MusicEngine>,
+    /// 加载耗时（毫秒）：`model.load` 的 `warmupMs` 报这个。
+    pub load_ms: u64,
+    /// 加载后的常驻字节数；后端报告不了时 `None`。
+    pub resident_bytes: Option<u64>,
+    /// 后端的内存快照（任务之后刷新 `worker.status`）。
+    pub memory: fn() -> Option<MemorySnapshot>,
+}
+
 /// 加载好的文本嵌入引擎（`embed.run`）。与 [`LoadedModel`] 一样只能在加载它的线程上使用。
 pub struct LoadedEmbedding {
     pub engine: Box<dyn crate::embed::EmbeddingEngine>,
@@ -194,12 +206,13 @@ pub struct LoadedEmbedding {
     pub memory: fn() -> Option<MemorySnapshot>,
 }
 
-/// 一个模型包加载出来的东西：识别（VAD + ASR）、分离、文生图（图像引擎）、图片放大、说话人区分或文本嵌入。
+/// 一个模型包加载出来的东西：识别（VAD + ASR）、分离、文生图（图像引擎）、图片放大、音乐生成、说话人区分或文本嵌入。
 pub enum Loaded {
     Transcription(Box<dyn LoadedModel>),
     Separation(LoadedSeparation),
     Image(LoadedImage),
     Upscale(LoadedUpscale),
+    Music(LoadedMusic),
     Diarization(LoadedDiarization),
     Embedding(LoadedEmbedding),
 }
@@ -211,6 +224,7 @@ impl Loaded {
             Self::Separation(separation) => (separation.memory)(),
             Self::Image(image) => (image.memory)(),
             Self::Upscale(upscale) => (upscale.memory)(),
+            Self::Music(music) => (music.memory)(),
             Self::Diarization(diarization) => (diarization.memory)(),
             Self::Embedding(embedding) => (embedding.memory)(),
         }
@@ -222,6 +236,7 @@ impl Loaded {
             Self::Separation(separation) => separation.resident_bytes,
             Self::Image(image) => image.resident_bytes,
             Self::Upscale(upscale) => upscale.resident_bytes,
+            Self::Music(music) => music.resident_bytes,
             Self::Diarization(diarization) => diarization.resident_bytes,
             Self::Embedding(embedding) => embedding.resident_bytes,
         }
@@ -233,6 +248,7 @@ impl Loaded {
             Self::Separation(separation) => separation.load_ms,
             Self::Image(image) => image.load_ms,
             Self::Upscale(upscale) => upscale.load_ms,
+            Self::Music(music) => music.load_ms,
             Self::Diarization(diarization) => diarization.load_ms,
             Self::Embedding(embedding) => embedding.load_ms,
         }
@@ -267,6 +283,11 @@ pub trait Backend: Sync {
     /// 加载放大的模型包（`upscale` 组件）。组件与 family 已由 [`load`] 检查过。
     fn load_upscale(&self, _bundle: &VerifiedBundle, _phase: &mut PhaseCallback<'_>) -> Result<LoadedUpscale, ErrorBody> {
         Err(not_compiled(self.id()))
+    }
+
+    /// 加载音乐生成的模型包（`music` 组件）。组件与 family 已由 [`load`] 检查过；只有 MLX 实现它。
+    fn load_music(&self, _bundle: &VerifiedBundle, _phase: &mut PhaseCallback<'_>) -> Result<LoadedMusic, ErrorBody> {
+        Err(music_not_wired(None))
     }
 }
 
@@ -384,7 +405,7 @@ pub fn statuses() -> Vec<BackendStatus> {
     all().iter().map(|backend| backend.status()).collect()
 }
 
-/// 检查组件与预算，再交给对应后端加载。带 `embedding` 的（或后端是 `litert-lm` 的）是文本嵌入的模型包；带 `separator` 的是分离的模型包；带 `image` 的是文生图的模型包；带 `upscale` 的是放大的模型包；
+/// 检查组件与预算，再交给对应后端加载。带 `embedding` 的（或后端是 `litert-lm` 的）是文本嵌入的模型包；带 `separator` 的是分离的模型包；带 `image` 的是文生图的模型包；带 `upscale` 的是放大的模型包；带 `music` 的是音乐生成的模型包；
 /// 带 `segmentation` 而没有 `asr` 的是说话人区分的模型包；其余是识别。
 ///
 /// 文生图不按权重总量查 `memoryBudgetBytes`：三段权重逐层流式读入、从不同时驻留，权重总量（约 10 GB）不是峰值；
@@ -410,6 +431,10 @@ pub fn load(bundle: &VerifiedBundle, phase: &mut PhaseCallback<'_>) -> Result<Lo
     if let Some(files) = bundle.upscale.as_ref() {
         check_upscale(bundle, files)?;
         return backend.load_upscale(bundle, phase).map(Loaded::Upscale);
+    }
+    if let Some(files) = bundle.music.as_ref() {
+        check_music(bundle, files)?;
+        return backend.load_music(bundle, phase).map(Loaded::Music);
     }
     if bundle.asr.is_none() && bundle.segmentation.is_some() {
         check_diarization(bundle)?;
@@ -468,6 +493,7 @@ fn check_separation(bundle: &VerifiedBundle, separator: &VerifiedFiles) -> Resul
         ("tokenizer", &bundle.tokenizer),
         ("image", &bundle.image),
         ("upscale", &bundle.upscale),
+        ("music", &bundle.music),
     ] {
         if files.is_some() {
             return Err(
@@ -498,6 +524,7 @@ fn check_diarization(bundle: &VerifiedBundle) -> Result<(), ErrorBody> {
         ("separator", &bundle.separator),
         ("image", &bundle.image),
         ("upscale", &bundle.upscale),
+        ("music", &bundle.music),
     ] {
         if files.is_some() {
             return Err(ErrorBody::new(
@@ -529,6 +556,7 @@ fn check_image(bundle: &VerifiedBundle, files: &VerifiedFiles) -> Result<(), Err
         ("tokenizer", &bundle.tokenizer),
         ("separator", &bundle.separator),
         ("upscale", &bundle.upscale),
+        ("music", &bundle.music),
     ] {
         if files.is_some() {
             return Err(
@@ -559,6 +587,7 @@ fn check_upscale(bundle: &VerifiedBundle, files: &VerifiedFiles) -> Result<(), E
         ("tokenizer", &bundle.tokenizer),
         ("separator", &bundle.separator),
         ("image", &bundle.image),
+        ("music", &bundle.music),
     ] {
         if files.is_some() {
             return Err(
@@ -568,6 +597,36 @@ fn check_upscale(bundle: &VerifiedBundle, files: &VerifiedFiles) -> Result<(), E
         }
     }
     check_budget(bundle)
+}
+
+/// 音乐模型包的组件检查，规则同放大。不按权重总量查 `memoryBudgetBytes`：GroovaMusic 的检查点是 fp32，加载时逐张量转成 bf16，常驻约一半。
+fn check_music(bundle: &VerifiedBundle, files: &VerifiedFiles) -> Result<(), ErrorBody> {
+    if !music::MUSIC_FAMILIES.contains(&files.family.as_str()) {
+        return Err(ErrorBody::new(codes::MODEL_UNSUPPORTED, "unsupported music model family")
+            .with_details(json!({ "component": "music", "family": files.family, "reason": "unknown-family" })));
+    }
+    if !music::family_available(&files.family) {
+        return Err(music_not_wired(Some(&files.family)));
+    }
+    for (component, files) in [
+        ("asr", &bundle.asr),
+        ("vad", &bundle.vad),
+        ("aligner", &bundle.aligner),
+        ("speaker", &bundle.speaker),
+        ("segmentation", &bundle.segmentation),
+        ("tokenizer", &bundle.tokenizer),
+        ("separator", &bundle.separator),
+        ("image", &bundle.image),
+        ("upscale", &bundle.upscale),
+    ] {
+        if files.is_some() {
+            return Err(
+                ErrorBody::new(codes::MODEL_UNSUPPORTED, "a music bundle cannot carry other components")
+                    .with_details(json!({ "component": component, "reason": "unexpected-component" })),
+            );
+        }
+    }
+    Ok(())
 }
 
 fn check_budget(bundle: &VerifiedBundle) -> Result<(), ErrorBody> {
