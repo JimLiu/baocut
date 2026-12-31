@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import readline from 'node:readline';
-import { decideRuntimeReuse, idleOnMismatch, sameRuntimeVersion, type MessageRef, type RuntimeDiscovery, type RuntimeIdentity } from '@baocut/protocol';
+import { decideRuntimeReuse, idleExceptSeeker, idleOnMismatch, sameRuntimeVersion, type MessageRef, type RuntimeDiscovery, type RuntimeIdentity } from '@baocut/protocol';
 import { isDiscoveryLive, isRecordedProcessAlive, readDiscovery, type RuntimeHome } from '@baocut/runtime-storage';
 import { clientProbe, type FoundRuntimeProbe } from './found-runtime.ts';
 import { M } from './main-copy.ts';
@@ -132,7 +132,8 @@ export class RuntimeSupervisor {
     const found = await this.#discover();
     if (found) {
       const target = targetOf(found);
-      const action = await this.#decide(found);
+      const abandoned = await this.#isAbandoned(found);
+      const action = abandoned ? await this.#decideAbandoned(target) : await this.#decide(found);
       if (action === 'reuse') {
         this.#cancelRecheck();
         return target;
@@ -150,7 +151,7 @@ export class RuntimeSupervisor {
         if (idleOnMismatch('desktop', facts) !== true || !(await this.#replace(found, async () => this.#probe.signal(found.pid, found.startedAt)))) {
           throw new Error(M.runtimeOlderCliBusy(found.runtimeVersion, facts.activeJobs || null));
         }
-      } else if (!(await this.#replace(found))) {
+      } else if (!(await this.#replace(found, abandoned ? async () => this.#probe.signal(found.pid, found.startedAt) : undefined))) {
         // 替换：请它停下，等它退出，再拉起自己的。停不下（刚好有人连上或有了任务）时先连上用，过一会儿再看。
         this.#scheduleRecheck();
         return target;
@@ -186,6 +187,24 @@ export class RuntimeSupervisor {
     if (!identity || this.#child?.pid === found.pid || sameRuntimeVersion('desktop', identity.own, found)) return 'reuse';
     const activity = found.protocolVersion === identity.own.protocolVersion ? await this.#probe.activity(targetOf(found)) : null;
     return decideRuntimeReuse({ seeker: 'desktop', own: identity.own, found, activity }).action;
+  }
+
+  /**
+   * 以前的应用留下的 Runtime（架构设计 §2.2）：不是 CLI 拉起的，拉起它的进程已经不在了。它可能还挂在一个已经注销的登录会话上：
+   * 进程活着、端点也通，但它和它拉起的程序都用不了系统的会话服务（打不开终端、读不到钥匙串，智能体因此误报未登录、没有模型表）。
+   * 终端里 `npm run runtime` 起的有父进程，不算。协议版本不同时照旧由 `#decide` 处理。
+   */
+  async #isAbandoned(found: RuntimeDiscovery): Promise<boolean> {
+    const identity = this.#options.identity;
+    if (!identity || found.launchedBy === 'cli' || this.#child?.pid === found.pid || found.protocolVersion !== identity.own.protocolVersion) return false;
+    return this.#probe.orphaned(found.pid);
+  }
+
+  /** 留下的 Runtime 空闲就换掉；有任务（含 Agent 任务）、有 CLI 连着或问不到时先用着，过一会儿再看。 */
+  async #decideAbandoned(target: ConnectionTarget): Promise<'replace' | 'reuse-until-idle'> {
+    const activity = await this.#probe.activity(target);
+    if (!activity || !idleExceptSeeker('desktop', activity)) return 'reuse-until-idle';
+    return (await this.#probe.agentTasks(target)) === 0 ? 'replace' : 'reuse-until-idle';
   }
 
   /** 请找到的 Runtime 停下（缺省 `runtime.stop`）并等它退出。它不答应或等不到它退出时 false。 */

@@ -32,7 +32,10 @@ function fakeSpawn(behave: (command: string) => { exit?: number; error?: boolean
       if (plan.error) child.emit('error', new Error(`spawn ${command} ENOENT`));
       else {
         if (plan.spawn !== false) child.emit('spawn');
-        if (plan.exit !== undefined) child.emit('exit', plan.exit, null);
+        if (plan.exit !== undefined) {
+          child.emit('exit', plan.exit, null);
+          child.emit('close', plan.exit, null);
+        }
       }
     }, 1);
     return child;
@@ -89,6 +92,16 @@ describe('openSystemTerminal', () => {
   it('macOS：open 失败时删掉脚本，返回 unsupported', async () => {
     const failed = fakeSpawn(() => ({ exit: 1 }));
     expect(await openSystemTerminal('codex login', { platform: 'darwin', spawn: failed.spawn, tmpDir: dir })).toMatchObject({ status: 'unsupported' });
+    // open 自己说的原因带进 detail，写日志用。
+    const explained: SpawnProcess = () => {
+      const child = Object.assign(new EventEmitter(), { stderr: new EventEmitter() });
+      setTimeout(() => {
+        child.stderr.emit('data', Buffer.from('LSOpenURLs failed\n'));
+        child.emit('close', 1, null);
+      }, 1);
+      return child as unknown as ChildProcess;
+    };
+    expect(await openSystemTerminal('codex login', { platform: 'darwin', spawn: explained, tmpDir: dir })).toEqual({ status: 'unsupported', detail: 'open exited with code 1: LSOpenURLs failed' });
     const missing = fakeSpawn(() => ({ error: true }));
     expect(await openSystemTerminal('codex login', { platform: 'darwin', spawn: missing.spawn, tmpDir: dir })).toMatchObject({ status: 'unsupported' });
     expect(await fs.readdir(dir)).toEqual([]);

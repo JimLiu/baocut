@@ -222,6 +222,8 @@ const OWN_DISCOVERY = { ...DISCOVERY, endpoint: 'ws://127.0.0.1:3', token: 'own-
 function fakeProbe(overrides: Partial<FoundRuntimeProbe> = {}) {
   return {
     activity: vi.fn<FoundRuntimeProbe['activity']>().mockResolvedValue(IDLE),
+    agentTasks: vi.fn<FoundRuntimeProbe['agentTasks']>().mockResolvedValue(0),
+    orphaned: vi.fn<FoundRuntimeProbe['orphaned']>().mockResolvedValue(false),
     mismatch: vi.fn<FoundRuntimeProbe['mismatch']>().mockResolvedValue({ activeJobs: null, activity: null }),
     signal: vi.fn<FoundRuntimeProbe['signal']>().mockReturnValue(true),
     stop: vi.fn<FoundRuntimeProbe['stop']>().mockResolvedValue(true),
@@ -236,6 +238,52 @@ it('reuses a Runtime of the same version without asking it anything', async () =
   await expect(supervisorFor(home, false, { identity: IDENTITY, probe }).connection()).resolves.toEqual({ endpoint: DISCOVERY.endpoint, token: DISCOVERY.token });
   expect(probe.activity).not.toHaveBeenCalled();
   expect(mocks.spawn).not.toHaveBeenCalled();
+});
+
+// 上一次登录留下的 Runtime：版本相同、端点也通，但用不了系统的会话服务（打不开终端、读不到钥匙串与 Codex 的模型表）。
+const ABANDONED = { ...OLD_CLI, build: OWN.build, launchedBy: null };
+
+it('replaces an idle Runtime of the same version left behind by an earlier app instance', async () => {
+  const home = resolveRuntimeHome({ BAOCUT_HOME: path.join(os.tmpdir(), 'desktop-abandoned-home') });
+  mocks.readDiscovery.mockResolvedValueOnce(ABANDONED).mockResolvedValue(OWN_DISCOVERY);
+  mocks.isRecordedProcessAlive.mockReturnValueOnce(true).mockReturnValue(false);
+  mocks.spawn.mockImplementation(() => fakeRuntime().child);
+  const probe = fakeProbe({ orphaned: vi.fn<FoundRuntimeProbe['orphaned']>().mockResolvedValue(true) });
+  await expect(supervisorFor(home, false, { identity: IDENTITY, probe }).connection()).resolves.toEqual({
+    endpoint: OWN_DISCOVERY.endpoint,
+    token: OWN_DISCOVERY.token,
+  });
+  // `runtime.stop` 只停 CLI 拉起的：这里发信号。
+  expect(probe.signal).toHaveBeenCalledWith(ABANDONED.pid, ABANDONED.startedAt);
+  expect(probe.stop).not.toHaveBeenCalled();
+  expect(mocks.spawn).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['a job is running', { activity: { ...IDLE, activeJobs: 1 }, tasks: 0 }],
+  ['a CLI is connected', { activity: { ...IDLE, connections: { ...IDLE.connections, cli: 1 } }, tasks: 0 }],
+  ['an agent task is running', { activity: IDLE, tasks: 1 }],
+  ['its tasks are unknown', { activity: IDLE, tasks: null }],
+  ['it does not answer', { activity: null, tasks: 0 }],
+])('keeps using a left-behind Runtime while %s, then replaces it once idle', async (_name, busy) => {
+  const home = resolveRuntimeHome({ BAOCUT_HOME: path.join(os.tmpdir(), 'desktop-abandoned-busy-home') });
+  mocks.readDiscovery.mockResolvedValue(ABANDONED);
+  mocks.isRecordedProcessAlive.mockReturnValue(false);
+  mocks.spawn.mockImplementation(() => {
+    mocks.readDiscovery.mockResolvedValue(OWN_DISCOVERY);
+    return fakeRuntime().child;
+  });
+  const activity = vi.fn<FoundRuntimeProbe['activity']>().mockResolvedValue(busy.activity);
+  const agentTasks = vi.fn<FoundRuntimeProbe['agentTasks']>().mockResolvedValue(busy.tasks);
+  const probe = fakeProbe({ orphaned: vi.fn<FoundRuntimeProbe['orphaned']>().mockImplementation(async (pid) => pid === ABANDONED.pid), activity, agentTasks });
+  const supervisor = supervisorFor(home, false, { identity: IDENTITY, probe, recheckMs: 20 });
+  await expect(supervisor.connection()).resolves.toEqual({ endpoint: ABANDONED.endpoint, token: ABANDONED.token });
+  expect(probe.signal).not.toHaveBeenCalled();
+  activity.mockResolvedValue(IDLE);
+  agentTasks.mockResolvedValue(0);
+  await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledTimes(1));
+  expect(probe.signal).toHaveBeenCalledTimes(1);
+  await supervisor.stop();
 });
 
 it('replaces an idle CLI Runtime of another build with its own', async () => {

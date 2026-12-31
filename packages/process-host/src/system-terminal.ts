@@ -101,11 +101,17 @@ async function openMac(command: string, run: SpawnProcess, tmpDir: string): Prom
   await fs.writeFile(file, macCommandScript(command), { flag: 'wx', mode: 0o700 });
   // umask 可能去掉执行位，再设一次。
   await fs.chmod(file, 0o700);
-  const outcome = await exitOf(run('open', [file], { stdio: 'ignore' }));
+  const child = run('open', [file], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // 失败的原因只在 stderr 里：留一段写日志。
+  let stderr = '';
+  child.stderr?.on('data', (chunk: Buffer) => {
+    if (stderr.length < 2000) stderr += chunk.toString('utf8');
+  });
+  const outcome = await exitOf(child);
   if (outcome.ok && outcome.code === 0) return { status: 'opened', detail: null };
   // 没打开，脚本不会自删。
   await fs.rm(file, { force: true }).catch(() => {});
-  return { status: 'unsupported', detail: outcome.ok ? `open exited with code ${outcome.code}` : outcome.error };
+  return { status: 'unsupported', detail: outcome.ok ? `open exited with code ${outcome.code}${stderr.trim() ? `: ${stderr.trim()}` : ''}` : outcome.error };
 }
 
 async function openWindows(command: string, run: SpawnProcess): Promise<SystemTerminalResult> {
@@ -142,7 +148,8 @@ type Outcome = { ok: true; code: number | null } | { ok: false; error: string };
 function exitOf(child: ChildProcess): Promise<Outcome> {
   return new Promise((resolve) => {
     child.once('error', (error) => resolve({ ok: false, error: String(error) }));
-    child.once('exit', (code) => resolve({ ok: true, code }));
+    // `close`：输出也读完了，stderr 是完整的。
+    child.once('close', (code) => resolve({ ok: true, code }));
   });
 }
 

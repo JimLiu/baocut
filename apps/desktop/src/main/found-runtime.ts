@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { BaoCutClient, type ConnectionTarget } from '@baocut/client';
 import { RpcError, RUNTIME_VERSION, mismatchFacts, type FoundActivity, type MismatchFacts } from '@baocut/protocol';
 import { isRecordedProcessAlive } from '@baocut/runtime-storage';
@@ -9,6 +10,10 @@ import { isRecordedProcessAlive } from '@baocut/runtime-storage';
 export interface FoundRuntimeProbe {
   /** `runtime.status`：连不上、协议版本不同或超时时 null。 */
   activity(target: ConnectionTarget): Promise<FoundActivity | null>;
+  /** 运行中或停止中的 Agent 任务数（`runtime.status` 的 `activeJobs` 不含它们）；问不到时 null。 */
+  agentTasks(target: ConnectionTarget): Promise<number | null>;
+  /** 拉起这个进程的一方已经不在了（见 `isOrphanProcess`）。 */
+  orphaned(pid: number): Promise<boolean>;
   /** 协议版本不同的 Runtime 在握手的拒绝里报的忙闲（`mismatchFacts`）：旧版没报的那项是 null。 */
   mismatch(target: ConnectionTarget): Promise<MismatchFacts>;
   /**
@@ -53,8 +58,32 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/**
+ * 进程的父进程已经退出：macOS 与 Linux 上它被交给 1 号进程。Windows 不改父进程号，注销时也会结束会话里的全部进程，这里总是
+ * false；查不出时也是 false，照旧复用。
+ */
+export function isOrphanProcess(pid: number, platform: NodeJS.Platform = process.platform): Promise<boolean> {
+  if (platform === 'win32') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    execFile('/bin/ps', ['-o', 'ppid=', '-p', String(pid)], { timeout: PROBE_TIMEOUT_MS }, (error, stdout) => resolve(!error && stdout.trim() === '1'));
+  });
+}
+
 export const clientProbe: FoundRuntimeProbe = {
   activity: (target) => withClient(target, (client) => client.request('runtime.status', {})).catch(() => null),
+  agentTasks: (target) =>
+    withClient(target, (client) =>
+      withTimeout(
+        new Promise<number>((resolve) => {
+          client.subscribeTasks({
+            snapshot: ({ tasks }) => resolve(tasks.filter((task) => task.status === 'running' || task.status === 'stopping').length),
+            event: () => {},
+          });
+        }),
+        PROBE_TIMEOUT_MS,
+      ),
+    ).catch(() => null),
+  orphaned: (pid) => isOrphanProcess(pid),
   async mismatch(target) {
     try {
       await withClient(target, async () => undefined);
