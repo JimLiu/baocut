@@ -2,23 +2,23 @@
   "schema": 1,
   "target": "x86_64-pc-windows-msvc",
   "variant": "cuda",
-  "version": "3.27.0",
-  "build": 120,
+  "version": "3.28.0",
+  "build": 121,
   "date": "2026-12-31",
-  "notes": "You can now add MOSS as an online speech provider in Settings. It synthesizes speech with MOSS-TTS-2.0-Pro-Preview, in 43 languages and up to 3,000 characters per request, with your account's voices, public voices or a voice ID you type. You need your own MOSS API key, and MOSS charges for usage.\nMOSS can also clone a voice from a recording of up to 30 seconds. MOSS has no API for deleting voices: deleting such a voice in BaoCut only removes BaoCut's own record, and you have to delete the clone on the MOSS platform yourself.\nSome local speech models, such as VoxCPM2, Qwen3-TTS VoiceDesign and OmniVoice, can make a voice from a description. On the Generate speech page choose Describe a voice. Agents and the baocut command line can do the same. Every submission makes a new voice, so put all lines of one speaker in one request. With VoxCPM2, male voices described in languages other than English often came out female; the ready-made descriptions are sent in English.\nFixed voice cloning with VoxCPM2 failing for recordings of about 15 seconds or more. BaoCut now uses the first 14.5 seconds.\nTwo new local transcription models: SenseVoice Small for Chinese, English, Cantonese, Japanese and Korean, and small TinyASR language packs covering 23 languages. TinyASR packs with more than one language need you to choose the language first.\nThe local audio engine was updated. It fixes Qwen3-TTS keeping the previous voice after you change the reference recording.\nbaocut update on the command line now continues an interrupted download instead of starting over.\nThe command line and the background service start faster after the first run. The macOS DMG is about 80 MB smaller to download.\nFixed videos showing Interrupted after an agent had already finished their translation.\nArtifact pages now take their open views back after the artifact service restarts. The Open Artifacts plugin you installed yourself is also turned off inside agents that BaoCut starts.\nFixed Polish and Russian messages that said a font was deleted after you deleted a voice or a Brand kit item.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
+  "notes": "New local music model: GroovaMusic writes a song from a style description and lyrics, up to 400 seconds in 48 kHz stereo, and can write a score first. Find it in Tools under Generate music.\nGroovaMusic runs only on Apple silicon Macs and needs about 9 GB of memory while generating. The model decides how long the song is, so you cannot set a target duration.\nGroovaMusic is licensed for non-commercial academic research only. Its weights are downloaded from Hugging Face, also when ModelScope is your model source.\nFixed macOS problems after logging out and back in: a background service left over from the old session could leave terminals unable to open, agents looking signed out and Codex listing no models. BaoCut now detects this and stops or replaces that service.\nWhen the background service can no longer reach macOS system services, BaoCut now says it must restart instead of reporting a sign-in problem.\nThe model picker for bots now names the option Default, with the model from the agent's configuration when known, and keeps your saved default model listed when the agent reports no models.\nBaoCut no longer reports the model list as refreshed when the agent returned none.\nThe macOS package requires Apple Silicon and macOS 14 or later. Windows packages are unsigned and require AVX2 and the Microsoft Visual C++ v14 x64 Redistributable. CUDA and Vulkan variants require compatible GPU drivers.",
   "notesLocalized": {
-    "zh-Hans": "可以在设置里添加 MOSS 作为在线语音服务。它用 MOSS-TTS-2.0-Pro-Preview 合成语音，支持 43 种语言，每次最多 3000 个字符；可以用你账号里的音色、公共音色，或手动填 Voice ID。需要自备 MOSS 的 API Key，用量由 MOSS 计费。\nMOSS 还可以用一段不超过 30 秒的录音复刻声音。MOSS 没有删除音色的接口：在 BaoCut 里删除这类声音只会清掉 BaoCut 自己的记录，复刻出的音色要你自己到 MOSS 平台上删除。\nVoxCPM2、Qwen3-TTS VoiceDesign、OmniVoice 等本地语音模型可以按文字描述生成声音。在「生成语音」页面选「描述一个声音」即可，智能体和 baocut 命令行也能用。每次提交都是一个新声音，同一个说话人的台词请放在一次提交里。用 VoxCPM2 时，用英语以外的语言描述男声常常会得到女声，因此预置的描述按英语发送。\n修复了 VoxCPM2 用约 15 秒及以上的录音复刻声音时失败的问题，现在只取前 14.5 秒。\n本地转录新增两个模型：SenseVoice Small（中、英、粤、日、韩），以及覆盖 23 种语言的 TinyASR 小型语言包。包含多种语言的 TinyASR 语言包需要先选语言。\n本地音频引擎升级，修复了更换参考录音后 Qwen3-TTS 仍沿用上一个声音的问题。\n命令行的 baocut update 下载中断后会接着下，不再从头开始。\n命令行和后台服务第一次运行之后启动更快。macOS 的 DMG 下载体积小了约 80 MB。\n修复了智能体已经写完翻译、视频卡片却显示「已中断」的问题。\nArtifact 服务重启后，已打开的页面现在能接回来。BaoCut 启动的智能体里，你自己装的 Open Artifacts 插件也会被关闭。\n修复了波兰语和俄语界面在删除声音或品牌素材后提示删除了字体的问题。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
+    "zh-Hans": "新增本地音乐模型 GroovaMusic：按风格描述和歌词写一首歌，最长 400 秒，48 kHz 立体声，也可以先写一份乐谱。在「工具」的「生成音乐」里使用。\nGroovaMusic 只能在 Apple 芯片的 Mac 上运行，生成时约占 9 GB 内存。歌曲长短由模型决定，不能指定目标时长。\nGroovaMusic 的许可只允许非商业学术研究。权重从 Hugging Face 下载，即使模型来源选的是 ModelScope。\n修复了 macOS 注销后重新登录出现的问题：上一次登录遗留的后台服务可能导致终端打不开、智能体看起来未登录、Codex 列不出模型。现在 BaoCut 会发现并停掉或替换这个服务。\n后台服务访问不到 macOS 系统服务时，现在会提示需要重启后台服务，而不是报登录问题。\nBot 的模型选项现在显示为「默认」，能读到时附上智能体配置里的模型；智能体没有返回模型列表时，已保存的默认模型仍然可选。\n智能体没有返回任何模型时，不再提示模型列表已刷新。\nmacOS 版要求 Apple 芯片和 macOS 14 或更新版本。Windows 安装包未签名，要求 AVX2 和 Microsoft Visual C++ v14 x64 Redistributable。CUDA 和 Vulkan 版需要兼容的 GPU 驱动。"
   },
   "app": {
     "format": "exe",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.27.0-build.120/BaoCut-3.27.0-build.120-win-x64-cuda-setup.exe",
-    "size": 793383525,
-    "sha256": "97f0e9c696112401aeffe788bc91fb228d4348601eadf77c4952d82e0920385e"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.28.0-build.121/BaoCut-3.28.0-build.121-win-x64-cuda-setup.exe",
+    "size": 793470153,
+    "sha256": "2ea6781fad5faa28ae05f8465551b0f080adde278cc2508204b2c9eb1b1e1cac"
   },
   "cli": {
     "format": "zip",
-    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.27.0-build.120/BaoCut-CLI-3.27.0-build.120-x86_64-pc-windows-msvc-cuda.zip",
-    "size": 812122681,
-    "sha256": "4b64de317e7ae2c323c3bef67070f7daef1dbeedbdd2d21be6e1682a9a98e452"
+    "url": "https://github.com/jimliu/baocut/releases/download/baocut-v3.28.0-build.121/BaoCut-CLI-3.28.0-build.121-x86_64-pc-windows-msvc-cuda.zip",
+    "size": 812189093,
+    "sha256": "448b7cc2994d399a42e3d635821b69a764ae6fbc6afcb0b978ba0bea4d2c9369"
   }
 }
