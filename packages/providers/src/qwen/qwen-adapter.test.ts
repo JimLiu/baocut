@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModelServiceStore, validateAsrResult, type AsrResult } from '@baocut/models';
+import type { DeclaredModel } from '@baocut/protocol';
 import { FileCredentialStore } from '@baocut/runtime-storage';
 import type { AdapterConfig, ChunkRequest } from '../adapter.ts';
 import { CompatibleAdapter } from '../openai-compatible/compatible-adapter.ts';
@@ -59,6 +60,17 @@ const audioReply = {
   request_id: 'fixture-only',
 };
 
+// qwen-audio-4-asr documentation example: the same fields at the top level, no `output` or `request_id`, words with `speaker_id`.
+const audio4Reply = {
+  sentence: {
+    ...audioReply.output.sentence,
+    words: audioReply.output.sentence.words.map((w) => ({ ...w, speaker_id: null })),
+  },
+  text: audioReply.output.text,
+  usage: { duration: 1, input_tokens: 0, output_tokens: 0, total_tokens: 0 },
+};
+const audioReplyFor = (id: string) => (id.startsWith('qwen-audio-4-') ? audio4Reply : audioReply);
+
 /** Reject mixed protocols instead of accepting whichever request the implementation happens to send. */
 function contractReply(r: RecordedRequest): FakeReply {
   const body = r.json as Record<string, any> | null;
@@ -75,7 +87,7 @@ function contractReply(r: RecordedRequest): FakeReply {
         'messages' in body || 'asr_options' in body || 'stream' in body) {
       return { status: 400, json: { code: 'InvalidParameter', message: 'Expected DashScope audio request' } };
     }
-    return { status: 200, json: audioReply };
+    return { status: 200, json: audioReplyFor(String(body.model)) };
   }
   if (!r.path.endsWith('/compatible-mode/v1/chat/completions')) return { status: 404 };
   if (!body || !Array.isArray(body.messages) || body.stream !== false || 'input' in body || 'parameters' in body) {
@@ -98,14 +110,14 @@ function loopback() {
 const adapter = () => new CompatibleAdapter(() => 'ali');
 
 describe('Qwen ASR protocol selection', () => {
-  it.each(['qwen-audio-3.0-asr-flash', 'qwen-audio-3.1-asr-flash'])('uses DashScope for existing %s declarations', async (id) => {
+  it.each(['qwen-audio-3.0-asr-flash', 'qwen-audio-3.1-asr-flash', 'qwen-audio-4-asr', 'qwen-audio-4-asr-2026-12-30'])('uses DashScope for existing %s declarations', async (id) => {
     server = await startFakeProviderServer(contractReply);
     const urls = loopback();
     const input = await request(id);
     const result = await adapter().transcribeChunk(input);
     expect(urls).toEqual([`${new URL(endpoint).origin}${dashscopePath}`]);
     expect(result).toEqual({
-      text: audioReply.output.text, usage: audioReply.usage,
+      text: audioReply.output.text, usage: audioReplyFor(id).usage,
       words: [{ start: 0.1, end: 0.2, text: 'hello' }, { start: 0.2, end: 0.4, text: ' world.' }],
     });
     const sent = server.requests[0]!;
@@ -135,7 +147,7 @@ describe('Qwen ASR protocol selection', () => {
     expect(input.model.wordTimestamps).toBe('none');
   });
 
-  it.each(['qwen3-asr-flash', 'qwen-audio-3.1-asr-flash', 'qwen3-asr-flash-2025-09-08', 'qwen-audio-3.0-asr-flash-latest'])(
+  it.each(['qwen3-asr-flash', 'qwen-audio-3.1-asr-flash', 'qwen-audio-4-asr', 'qwen3-asr-flash-2025-09-08', 'qwen-audio-3.0-asr-flash-latest'])(
     'does not force preferred language or empty context for %s', async (id) => {
       server = await startFakeProviderServer(contractReply);
       loopback();
@@ -193,6 +205,8 @@ describe('Qwen ASR protocol selection', () => {
       expect((await request('qwen3-asr-flash', base)).model.wordTimestamps).toBe('native');
     }
     expect((await request('whisper-1')).model.wordTimestamps).toBe('native');
+    // The realtime model shares the prefix but not the protocol: it keeps the limits the user declared.
+    expect((await request('qwen-audio-4-asr-streaming')).model).toMatchObject({ maxInputBytes: 25_000_000, maxDurationSec: null });
     const filetrans = await request('qwen-audio-3.0-asr-flash-filetrans');
     expect(filetrans.model).toMatchObject({ available: false, unavailableReason: 'unsupported' });
     await expect(adapter().transcribeChunk(filetrans)).rejects.toMatchObject({ kind: 'unavailable' });
@@ -202,6 +216,25 @@ describe('Qwen ASR protocol selection', () => {
     server = await startFakeProviderServer(() => ({ status: 200, json: id.startsWith('qwen-audio-') ? chatReply : audioReply }));
     loopback();
     await expect(adapter().transcribeChunk(await request(id))).rejects.toMatchObject({ kind: 'protocol' });
+  });
+
+  it.each([['qwen-audio-4-asr', audioReply], ['qwen-audio-3.1-asr-flash', audio4Reply], ['qwen-audio-4-asr', chatReply]])(
+    'rejects a response with the wrong envelope for %s', async (id, json) => {
+      server = await startFakeProviderServer(() => ({ status: 200, json }));
+      loopback();
+      await expect(adapter().transcribeChunk(await request(id))).rejects.toMatchObject({ kind: 'protocol' });
+    },
+  );
+
+  it('applies the same sentence and word checks to the top-level qwen-audio-4-asr response', async () => {
+    server = await startFakeProviderServer(() => ({ status: 200, json: { ...audio4Reply, sentence: { ...audio4Reply.sentence, sentence_end: false } } }));
+    loopback();
+    const input = await request('qwen-audio-4-asr');
+    await expect(adapter().transcribeChunk(input)).rejects.toMatchObject({ kind: 'protocol' });
+    server.handler = () => ({ status: 200, json: { ...audio4Reply, text: 'Earlier sentence. hello world.' } });
+    expect(await adapter().transcribeChunk(input)).toEqual({ text: 'Earlier sentence. hello world.', usage: audio4Reply.usage });
+    server.handler = () => ({ status: 200, json: { text: '' } });
+    expect(await adapter().transcribeChunk(input)).toEqual({ text: '' });
   });
 
   it.each([{}, { choices: [{ message: {} }] }, { choices: [{ finish_reason: 'length', message: { content: 'partial' } }] }, { choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }])(
@@ -233,7 +266,7 @@ describe('Qwen ASR protocol selection', () => {
     await expect(adapter().transcribeChunk(await request(id))).rejects.toMatchObject({ details: { code: 'PROVIDER_AUTH_FAILED', status: 401 } });
   });
 
-  it.each(['qwen-audio-3.0-asr-flash', 'qwen3-asr-flash'])('registers and transcribes long audio with %s', async (id) => {
+  it.each(['qwen-audio-3.0-asr-flash', 'qwen-audio-4-asr', 'qwen3-asr-flash'])('registers and transcribes long audio with %s', async (id) => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-qwen-source-'));
     const store = await ModelServiceStore.open(
       { modelServicesFile: path.join(dir, 'model-services.json') }, new FileCredentialStore(path.join(dir, 'credentials.json')),
@@ -284,13 +317,14 @@ describe('Qwen ASR protocol selection', () => {
 });
 
 describe('Qwen manually added models', () => {
-  const builtin = ['qwen-audio-3.0-asr-flash', 'qwen-audio-3.1-asr-flash', 'qwen3-asr-flash'];
+  const builtin = ['qwen-audio-3.0-asr-flash', 'qwen-audio-3.1-asr-flash', 'qwen-audio-4-asr', 'qwen3-asr-flash'];
 
-  async function qwenSource(listed: string[] = []) {
+  async function qwenSource(listed: string[] = [], saved: DeclaredModel[] = []) {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'baocut-qwen-declared-'));
     const store = await ModelServiceStore.open(
       { modelServicesFile: path.join(dir, 'model-services.json') }, new FileCredentialStore(path.join(dir, 'credentials.json')),
     );
+    if (saved.length) await store.updateProvider('qwen', { models: saved });
     server = await startFakeProviderServer((r) => r.path.endsWith('/models')
       ? { status: 200, json: { data: listed.map((id) => ({ id })) } } : contractReply(r));
     const source = new OnlineProviderSource({ store, baseUrls: { qwen: `${server.origin}/compatible-mode/v1` }, ffmpeg: async () => ({ command: 'ffmpeg', env: process.env }) });
@@ -312,9 +346,9 @@ describe('Qwen manually added models', () => {
     expect(asr.map((m) => m.modelId)).toEqual([...builtin, 'qwen3-asr-flash-2026-02-10', 'qwen3-asr-flash-filetrans']);
     expect(asr.filter((m) => m.declared).map((m) => m.modelId)).toEqual(['qwen3-asr-flash-2026-02-10', 'qwen3-asr-flash-filetrans']);
     expect(asr.find((m) => m.default)?.modelId).toBe(builtin[0]);
-    expect(asr[3]).toMatchObject({ declared: true, acceptsHint: false, maxInputBytes: 7_000_000, maxDurationSec: 300, wordTimestamps: 'none' });
-    expect(asr[4]).toMatchObject({ available: false, unavailableReason: 'unsupported' });
-    expect(asr[4]!.detail).toMatch(/filetrans/);
+    expect(asr[4]).toMatchObject({ declared: true, acceptsHint: false, maxInputBytes: 7_000_000, maxDurationSec: 300, wordTimestamps: 'none' });
+    expect(asr[5]).toMatchObject({ available: false, unavailableReason: 'unsupported' });
+    expect(asr[5]!.detail).toMatch(/filetrans/);
     const text = view.capabilities.generateText!.models;
     expect(text.at(-1)).toMatchObject({ modelId: 'qwen-plus-2026-01-23', declared: true });
     expect(text.filter((m) => m.declared)).toHaveLength(1);
@@ -349,6 +383,16 @@ describe('Qwen manually added models', () => {
     await expect(source.configure({ providerId: 'moonshot', models: [{ modelId: 'kimi-x', capability: 'generateText' }] }))
       .rejects.toMatchObject({ code: 'invalid-request' });
     expect((await source.describe('qwen', 'view'))!.capabilities.transcribe!.models.some((m) => m.declared)).toBe(false);
+  });
+
+  it('lists a model once when it was added by hand before it became built-in', async () => {
+    const source = await qwenSource([], [
+      { modelId: 'qwen-audio-4-asr', capability: 'transcribe' },
+      { modelId: 'qwen3-asr-flash-2026-02-10', capability: 'transcribe' },
+    ]);
+    const asr = (await source.describe('qwen', 'view'))!.capabilities.transcribe!.models;
+    expect(asr.map((m) => m.modelId)).toEqual([...builtin, 'qwen3-asr-flash-2026-02-10']);
+    expect(asr.find((m) => m.modelId === 'qwen-audio-4-asr')!.declared).toBeUndefined();
   });
 
   it('keeps added models usable when a refreshed vendor list omits them, unlike built-in ones', async () => {

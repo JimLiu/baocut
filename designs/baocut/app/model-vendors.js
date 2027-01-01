@@ -65,7 +65,7 @@
      auth: 'Bearer', site: 'https://bailian.console.aliyun.com', icon: {mono: false}, balance: false,
      models: {
        text: [m('qwen4-max', '旗舰 · 推理强度可调'), m('qwen3.8-max'), m('qwen3.8-flash', '最快'), m('qwen3.7-plus', '均衡')],
-       transcribe: [m('qwen-audio-3.0-asr-flash', '多语种'), m('qwen-audio-3.1-asr-flash', '多语种'), m('qwen3-asr-flash', '多语种')],
+       transcribe: [m('qwen-audio-3.0-asr-flash', '多语种'), m('qwen-audio-3.1-asr-flash', '多语种'), m('qwen-audio-4-asr', '多语种'), m('qwen3-asr-flash', '多语种')],
      }},
     {id: 'zhipu', name: '智谱 GLM（Z.ai）', kind: 'vendor', caps: ['text'], p1: [], beyond: ['image'],
      base: 'https://api.z.ai/api/paas/v4', regions: R('https://api.z.ai/api/paas/v4', 'https://open.bigmodel.cn/api/paas/v4'),

@@ -44,7 +44,7 @@ test('目录 id 固定：共享简报 §3 的 15 家 + 豆包语音 + MOSS + Coh
 test('Qwen synchronous ASR is available in the shared provider catalog', () => {
   assert.ok(!V.byId('qwen').p1.includes('transcribe'));
   assert.deepEqual(V.modelsOf('qwen', 'transcribe').map((m) => m.id), [
-    'qwen-audio-3.0-asr-flash', 'qwen-audio-3.1-asr-flash', 'qwen3-asr-flash',
+    'qwen-audio-3.0-asr-flash', 'qwen-audio-3.1-asr-flash', 'qwen-audio-4-asr', 'qwen3-asr-flash',
   ]);
 });
 
