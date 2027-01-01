@@ -368,6 +368,27 @@ BaoCut 的本地音乐生成模型族 `groova-music` 移植自该项目的推理
 
 上游许可副本与来源路径按 GroovaMusic `93e17df9332a83ea4ce8ccafe55381a8af42f783` 核对。桌面安装包在 `resources/crates/model-runtime/licenses/groovamusic.txt` 保留可直接读取的许可副本。
 
+## Stem Fission
+
+- 来源：[Stem Fission](https://github.com/facebookresearch/stem-fission)（Meta）；模型权重 [`facebook/stem-fission`](https://huggingface.co/facebook/stem-fission)
+- 版权：Copyright (c) Meta Platforms, Inc. and affiliates.；音频编码器源自 PupuM2D，Copyright (c) 2026 PupuM2D contributors
+- 许可：MIT License；[Stem Fission 与 PupuM2D 的许可原文](crates/model-runtime/licenses/stem-fission.txt)
+
+BaoCut 的本地音轨分离模型族 `stem-fission` 移植自该项目的推理代码（Python / PyTorch），并做了修改：以 Rust 与 MLX 重写，半精度推理，频谱注意力分批算，接入按清单读取的模型包、取消与进度；只要人声与背景时不算用不到的声部。每个相关文件开头保留来源与修改声明。没有移植去混响模型与命令行工具。
+
+| BaoCut 文件（相对仓库根） | Stem Fission 来源文件（相对上游根） | 使用方式 |
+| --- | --- | --- |
+| `crates/model-runtime/src/separate/stem_fission/mod.rs` | `stem_fission/{models,pipeline}.py` | 移植改写 |
+| `crates/model-runtime/src/separate/stem_fission/engine.rs` | `stem_fission/pipeline.py` | 移植改写 |
+| `crates/model-runtime/src/separate/stem_fission/encoder.rs` | `stem_fission/{encoder,rotary}.py` | 移植改写 |
+| `crates/model-runtime/src/separate/stem_fission/network.rs` | `stem_fission/{separator,rotary}.py` | 移植改写 |
+| `crates/model-runtime/src/separate/stem_fission/resample.rs` | `stem_fission/{encoder,pipeline}.py` | 移植改写 |
+| `crates/model-runtime/src/separate/stem_fission/weights.rs` | `stem_fission/{encoder,separator}.py` | 移植改写 |
+
+模型权重同为 MIT License，不随应用分发：安装模型时从上游仓库下载，BaoCut 不转存、不另外发布转换过的权重。
+
+上游许可副本与来源路径按 stem-fission `5f4ab8b5a12427bba01634497e80f1692f2d6693` 核对。桌面安装包在 `resources/crates/model-runtime/licenses/stem-fission.txt` 保留可直接读取的许可副本。
+
 ## audio.cpp
 
 - 来源：[audio.cpp](https://github.com/0xShug0/audio.cpp)，版本 0.9.10-preview（标签 `v0.9.10-preview`）

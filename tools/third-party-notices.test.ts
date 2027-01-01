@@ -41,6 +41,12 @@ describe('license and third-party notice distribution', () => {
       const groova = readFileSync(resolve(output, groovaLink!), 'utf8');
       expect(groova).toContain('Copyright (c) 2026 Ant Group. All rights reserved.');
       expect(groova).toContain('APPENDIX B. APACHE LICENSE, VERSION 2.0');
+      // Stem Fission 的 Rust 移植：上游与它的编码器来源 PupuM2D 的许可原文。
+      const stemFissionLink = notices.match(/\[Stem Fission 与 PupuM2D 的许可原文\]\(([^)]+)\)/)?.[1];
+      expect(stemFissionLink).toBe('crates/model-runtime/licenses/stem-fission.txt');
+      const stemFission = readFileSync(resolve(output, stemFissionLink!), 'utf8');
+      expect(stemFission).toContain('Copyright (c) Meta Platforms, Inc. and affiliates.');
+      expect(stemFission).toContain('Copyright (c) 2026 PupuM2D contributors');
       // 内置的 audio.cpp 引擎：它与静态链接的第三方组件的许可原文。
       const audioCppLink = notices.match(/\[audio\.cpp 与第三方组件的许可原文\]\(([^)]+)\)/)?.[1];
       expect(audioCppLink).toBe('packages/models/licenses/audio.cpp.txt');
@@ -112,6 +118,21 @@ describe('license and third-party notice distribution', () => {
       expect(header, path).toContain('Copyright 2026 Ant Group');
       expect(header, path).toContain('GroovaMusic');
       expect(header, path).toContain('仅限非商业学术研究');
+      expect(header, path).toContain('修改：');
+    }
+  });
+
+  it('marks every Stem Fission port file with its origin, license and changes', () => {
+    const notices = readFileSync(resolve(root, 'THIRD_PARTY_NOTICES.md'), 'utf8');
+    const section = notices.split('## Stem Fission\n')[1]?.split('\n## ')[0];
+    const paths = [...(section ?? '').matchAll(/^\| `(crates\/model-runtime\/src\/[^`]+\.rs)` \|/gm)].map(match => match[1]!);
+    const directory = 'crates/model-runtime/src/separate/stem_fission';
+    const ported = readdirSync(resolve(root, directory)).filter(name => name !== 'parity_tests.rs').map(name => `${directory}/${name}`);
+    expect([...paths].sort()).toEqual(ported.sort());
+    for (const path of paths) {
+      const header = readFileSync(resolve(root, path), 'utf8').split('\n').slice(0, 20).join('\n');
+      expect(header, path).toContain('Copyright (c) Meta Platforms, Inc. and affiliates');
+      expect(header, path).toContain('MIT License');
       expect(header, path).toContain('修改：');
     }
   });

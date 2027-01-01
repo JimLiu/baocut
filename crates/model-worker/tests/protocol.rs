@@ -61,17 +61,16 @@ fn hello_reports_version_backends_and_capabilities() {
         // 说话人区分（Pyannote + WeSpeaker）同样接在 MLX 与 candle 上。
         expected.push("diarize");
     }
-    // 分离同样按 family 声明（`separator` 组件的 family）：MLX 与 candle 的构建都接上了 HTDemucs-FT。
+    // 分离同样按 family 声明（`separator` 组件的 family）：MLX 与 candle 的构建都接上了 HTDemucs-FT，Stem Fission 只有 MLX。
     let separate: Vec<&str> = hello["separateFamilies"]
         .as_array()
         .expect("separateFamilies is always present")
         .iter()
         .map(|family| family.as_str().unwrap())
         .collect();
-    if cfg!(any(
-        all(target_os = "macos", target_arch = "aarch64", feature = "backend-mlx"),
-        feature = "backend-candle"
-    )) {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64", feature = "backend-mlx")) {
+        assert_eq!(separate, ["htdemucs-ft", "stem-fission"]);
+    } else if cfg!(feature = "backend-candle") {
         assert_eq!(separate, ["htdemucs-ft"]);
     } else {
         assert!(separate.is_empty(), "{separate:?}");

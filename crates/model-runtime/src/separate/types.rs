@@ -45,7 +45,7 @@ impl StereoAudio {
     }
 }
 
-/// HTDemucs 的四个 stem。
+/// 四个 stem。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeparatedStems {
     pub drums: StereoAudio,
@@ -61,13 +61,20 @@ impl SeparatedStems {
     }
 }
 
-/// 分离进度：按 7.8 秒窗口逐个推进。
+/// 只分两路时的结果：人声，与其余之和。
+#[derive(Debug, Clone, PartialEq)]
+pub struct VocalsAndBackground {
+    pub vocals: StereoAudio,
+    pub background: StereoAudio,
+}
+
+/// 分离进度：逐个窗口推进。
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeparationProgress {
     Loading {
         stage: String,
     },
-    /// 已完成的窗口数 / 总窗口数（每个子模型各算一遍）。
+    /// 已完成的步数 / 总步数：窗口 × 子模型（HTDemucs），或窗口 × 网络 × 遍数（Stem Fission）。
     Window {
         done: usize,
         total: usize,

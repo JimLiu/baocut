@@ -1,4 +1,4 @@
-//! 端到端：真实的 HTDemucs-FT 模型包，`worker.hello` → `model.load` → `job.run`（`separate`）→ 结果。需要本机装好的模型，
+//! 端到端：真实的 HTDemucs-FT 与 Stem Fission 模型包，`worker.hello` → `model.load` → `job.run`（`separate`）→ 结果。需要本机装好的模型，
 //! 默认忽略：
 //!
 //! ```sh
@@ -21,7 +21,6 @@ use support::{WorkerProcess, fixture, model_files, result};
 const LOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const JOB_TIMEOUT: Duration = Duration::from_secs(900);
 const QUICK: Duration = Duration::from_secs(10);
-const REPO: &str = "aufklarer/HTDemucs-FT-MLX";
 const RATE: u32 = 48_000;
 
 fn models_root() -> PathBuf {
@@ -101,16 +100,47 @@ fn run_params(job_id: &str, input: &Path, staging: &Path) -> Value {
 #[test]
 #[ignore = "needs installed models (BAOCUT_TEST_MODELS_DIR)"]
 fn htdemucs_splits_speech_from_a_bass_line_and_cancels() {
+    let files = model_files(&models_root(), "aufklarer/HTDemucs-FT-MLX", "htdemucs-ft");
+    // 步数是窗口 × 4 个子模型。
+    splits_speech_from_a_bass_line_and_cancels("htdemucs-ft@mlx", files, 4);
+}
+
+/// 仓库里有两个版本，模型包各列自己的文件。
+fn stem_fission_files(version: &str) -> Value {
+    let mut component = model_files(&models_root(), "facebook/stem-fission", "stem-fission");
+    let prefix = format!("stem-fission-{version}-");
+    component["files"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|file| file["path"].as_str().unwrap().starts_with(&prefix));
+    component
+}
+
+#[test]
+#[ignore = "needs installed models (BAOCUT_TEST_MODELS_DIR)"]
+fn stem_fission_small_splits_speech_from_a_bass_line_and_cancels() {
+    splits_speech_from_a_bass_line_and_cancels("stem-fission-v1-small@mlx", stem_fission_files("v1-Small"), 1);
+}
+
+#[test]
+#[ignore = "needs installed models (BAOCUT_TEST_MODELS_DIR)"]
+fn stem_fission_large_splits_speech_from_a_bass_line_and_cancels() {
+    splits_speech_from_a_bass_line_and_cancels("stem-fission-v1-large@mlx", stem_fission_files("v1-Large"), 1);
+}
+
+/// `steps_per_window`：只要两轨时每个窗口算几步。
+fn splits_speech_from_a_bass_line_and_cancels(bundle_id: &str, separator: Value, steps_per_window: u64) {
     let mut worker = WorkerProcess::spawn();
     let (_, hello) = worker.call("worker.hello", json!({ "contractVersion": 2 }), QUICK);
     let hello = result(&hello);
-    assert_eq!(hello["separateFamilies"], json!(["htdemucs-ft"]), "{hello}");
+    let families = hello["separateFamilies"].as_array().unwrap();
+    assert!(families.contains(&separator["family"]), "{hello}");
     assert!(hello["capabilities"].as_array().unwrap().iter().any(|c| c == "separate"));
     let bundle = json!({
-        "bundleId": "htdemucs-ft@mlx",
+        "bundleId": bundle_id,
         "backend": "mlx",
         "device": "metal",
-        "components": { "separator": model_files(&models_root(), REPO, "htdemucs-ft") },
+        "components": { "separator": separator },
         "threads": 4,
         "memoryBudgetBytes": null,
     });
@@ -124,7 +154,7 @@ fn htdemucs_splits_speech_from_a_bass_line_and_cancels() {
             .any(|e| e["event"] == "model.phase" && e["params"]["phase"] == "loading-weights")
     );
     eprintln!(
-        "[htdemucs] model.load {:.1}s (residentBytes {})",
+        "[{bundle_id}] model.load {:.1}s (residentBytes {})",
         started.elapsed().as_secs_f64(),
         loaded["residentBytes"]
     );
@@ -153,7 +183,7 @@ fn htdemucs_splits_speech_from_a_bass_line_and_cancels() {
         .collect();
     let &(done, total) = progress.last().unwrap();
     assert_eq!(done, total, "{progress:?}");
-    assert_eq!(total % 4, 0, "steps are windows × 4 sub-models: {progress:?}");
+    assert_eq!(total % steps_per_window, 0, "{progress:?}");
 
     let input_seconds = speech.len() as f64 / f64::from(RATE);
     let audio = &outcome["audio"];
@@ -180,7 +210,7 @@ fn htdemucs_splits_speech_from_a_bass_line_and_cancels() {
     let bt = correlation(&mono[1], &tone);
     let bs = correlation(&mono[1], &speech);
     eprintln!(
-        "[htdemucs] {input_seconds:.2}s separated in {:.1}s, stats {}; corr vocals~speech {vs:.3}, vocals~bass {vt:.3}, background~bass {bt:.3}, background~speech {bs:.3}",
+        "[{bundle_id}] {input_seconds:.2}s separated in {:.1}s, stats {}; corr vocals~speech {vs:.3}, vocals~bass {vt:.3}, background~bass {bt:.3}, background~speech {bs:.3}",
         started.elapsed().as_secs_f64(),
         outcome["stats"]
     );

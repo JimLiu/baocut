@@ -13,6 +13,9 @@
 //! 频域分支与时域分支的长度就能对齐。约定跟随 `torch.stft(center=True,
 //! pad_mode="reflect")`，比例差由归一化抵消。
 //!
+//! [`Spectrogram::stft`] 与 [`Spectrogram::istft`] 与 `torch.stft` / `torch.istft` 的默认约定一致（逆变换按窗² 之和归一化，
+//! hop 不必整除 nfft），Stem Fission 直接用它们。
+//!
 //! 复数谱的布局统一为频率优先 `[freqs][frames]`（与模型的 `[C, Fr, T]` 一致）。
 
 use anyhow::{Result, bail};
@@ -56,8 +59,8 @@ impl Spectrum {
 
 impl Spectrogram {
     pub fn new(nfft: usize, hop: usize) -> Result<Self> {
-        if nfft == 0 || hop == 0 || !nfft.is_multiple_of(hop) || !nfft.is_multiple_of(2) {
-            bail!("STFT 参数无效：nfft {nfft} hop {hop}（要求 nfft 为偶数且是 hop 的倍数）");
+        if nfft == 0 || hop == 0 || hop > nfft || !nfft.is_multiple_of(2) {
+            bail!("invalid STFT parameters: nfft {nfft}, hop {hop} (nfft must be even and at least hop)");
         }
         // 周期 Hann（torch.hann_window 默认 periodic=True）。
         let window = (0..nfft)

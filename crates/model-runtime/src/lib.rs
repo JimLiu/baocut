@@ -27,6 +27,7 @@ pub mod protocol;
 pub mod separate;
 pub mod speech;
 pub mod ticks;
+pub mod torch_checkpoint;
 pub mod transcribe;
 pub mod watchdog;
 

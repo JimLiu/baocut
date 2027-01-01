@@ -70,7 +70,7 @@ pub struct Components {
     /// 识别模型取自另一个仓库的分词器文件（Whisper 的 `tokenizer.json` 等取自 `openai/whisper-large-v3`）。
     #[serde(default)]
     pub tokenizer: Option<ModelFiles>,
-    /// 人声与伴奏分离的模型（HTDemucs-FT）。带了它的模型包是分离的模型包，不带别的组件。
+    /// 人声与伴奏分离的模型（HTDemucs-FT 或 Stem Fission）。带了它的模型包是分离的模型包，不带别的组件。
     #[serde(default)]
     pub separator: Option<ModelFiles>,
     /// 本地文生图的模型（§4.2，Qwen-Image：一个仓库里的文本编码器、DiT、VAE 与分词器）。带了它的模型包只做文生图。
@@ -132,6 +132,9 @@ pub const FAMILY_WESPEAKER: &str = "wespeaker";
 pub const FAMILY_PYANNOTE_SEGMENTATION: &str = "pyannote-segmentation";
 /// HTDemucs-FT（`aufklarer/HTDemucs-FT-MLX`）：`htdemucs_ft_config.json` + `htdemucs_ft.safetensors`，四个子模型同在一个文件里。
 pub const FAMILY_HTDEMUCS_FT: &str = "htdemucs-ft";
+/// Stem Fission（`facebook/stem-fission`）：上游的 `.pt` 原样读，一个编码器加一个（v1-Small）或三个（v1-Large）分离网络；是哪个版本看
+/// 清单里的文件名。只有 MLX 的实现。
+pub const FAMILY_STEM_FISSION: &str = "stem-fission";
 /// Qwen-Image-2.1（`mlx-community/Qwen-Image-2.1-MLX-4bit`，以及 Turbo 的 `ddalcu/Qwen-Image-2.1-Turbo-MLX-Serve-8bit`）：
 /// `processor/`、`scheduler/`、`text_encoder/`、`transformer/`、`vae/` 五个子目录同在 `image` 组件里。
 pub const FAMILY_QWEN_IMAGE: &str = "qwen-image";

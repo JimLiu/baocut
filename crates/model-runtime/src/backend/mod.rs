@@ -24,8 +24,8 @@ use serde_json::json;
 
 use crate::bundle::{
     FAMILY_HAAS, FAMILY_HTDEMUCS_FT, FAMILY_MOSS_TRANSCRIBE_DIARIZE, FAMILY_PYANNOTE_SEGMENTATION, FAMILY_QWEN3_ALIGNER, FAMILY_QWEN3_ASR,
-    FAMILY_SILERO_VAD, FAMILY_WESPEAKER, FAMILY_WHISPER_COREML, FAMILY_WHISPER_GGML, FAMILY_WHISPER_MLX, FAMILY_WHISPER_TOKENIZER,
-    VerifiedBundle, VerifiedFiles,
+    FAMILY_SILERO_VAD, FAMILY_STEM_FISSION, FAMILY_WESPEAKER, FAMILY_WHISPER_COREML, FAMILY_WHISPER_GGML, FAMILY_WHISPER_MLX,
+    FAMILY_WHISPER_TOKENIZER, VerifiedBundle, VerifiedFiles,
 };
 use crate::image::upscale::{self, UpscaleEngine};
 use crate::image::{self, ImageEngine};
@@ -136,7 +136,7 @@ pub trait LoadedModel {
     fn finish_job(&mut self) {}
 }
 
-/// 加载好的分离模型（HTDemucs-FT）。与 [`LoadedModel`] 一样只能在加载它的线程上使用。
+/// 加载好的分离模型（HTDemucs-FT 或 Stem Fission）。与 [`LoadedModel`] 一样只能在加载它的线程上使用。
 pub struct LoadedSeparation {
     pub separator: Box<dyn Separator>,
     /// 加载耗时（毫秒）：分离没有单独的预热，`model.load` 的 `warmupMs` 报这个。
@@ -477,11 +477,11 @@ fn transcription_family(bundle: &VerifiedBundle) -> Result<&str, ErrorBody> {
 /// 分离模型包的组件检查：`separator` 的 family 认得出、这个构建有分离的后端（没有的是 `not-wired`，Runtime 按
 /// `worker.hello` 的 `separateFamilies` 本不会发来）；不带别的组件。
 fn check_separation(bundle: &VerifiedBundle, separator: &VerifiedFiles) -> Result<(), ErrorBody> {
-    if separator.family != FAMILY_HTDEMUCS_FT {
+    if ![FAMILY_HTDEMUCS_FT, FAMILY_STEM_FISSION].contains(&separator.family.as_str()) {
         return Err(ErrorBody::new(codes::MODEL_UNSUPPORTED, "unsupported separator model family")
             .with_details(json!({ "component": "separator", "family": separator.family, "reason": "unknown-family" })));
     }
-    if !separate::available_families().contains(&FAMILY_HTDEMUCS_FT) {
+    if !separate::available_families().contains(&separator.family.as_str()) {
         return Err(separation_not_wired(Some(&separator.family)));
     }
     for (component, files) in [
@@ -977,6 +977,12 @@ mod tests {
             reason(load_error(&[("separator", "demucs-v3")])),
             (json!("separator"), json!("unknown-family"))
         );
+        if !separate::available_families().contains(&FAMILY_STEM_FISSION) {
+            assert_eq!(
+                load_error(&[("separator", FAMILY_STEM_FISSION)]),
+                json!({ "capability": "separate", "reason": "not-wired", "family": FAMILY_STEM_FISSION })
+            );
+        }
         for other in [("asr", FAMILY_QWEN3_ASR), ("vad", FAMILY_SILERO_VAD)] {
             if separate::local_separation_available() {
                 assert_eq!(

@@ -15,9 +15,9 @@ use std::time::Instant;
 
 use serde_json::json;
 
-use super::resample::resample;
-use super::types::{SeparationProgress, StereoAudio};
-use super::{Separator, wav};
+use super::stem_fission::resample::{SONG, resample};
+use super::types::{SeparationProgress, StereoAudio, VocalsAndBackground};
+use super::{SeparatedStems, Separator, wav};
 use crate::asr_result::sha256_hex;
 use crate::audio::{self, DecodeError};
 use crate::protocol::{
@@ -82,37 +82,51 @@ pub fn run(
             }
             true
         };
-        separator.separate(&mix, &mut on_progress)
+        // 只要两轨时不算另外三轨：分轨各有一个网络的模型只跑人声的那个。
+        if params.options.all_stems {
+            separator.separate(&mix, &mut on_progress).map(|stems| {
+                let background = stems.background();
+                let SeparatedStems {
+                    vocals,
+                    drums,
+                    bass,
+                    other,
+                } = stems;
+                (VocalsAndBackground { vocals, background }, Some([drums, bass, other]))
+            })
+        } else {
+            separator.separate_vocals(&mix, &mut on_progress).map(|pair| (pair, None))
+        }
     };
     stats.separation_ms = started.elapsed().as_millis() as u64;
     drop(mix);
-    let stems = match separated {
+    let (VocalsAndBackground { vocals, background }, extra) = match separated {
         _ if stopped || cancel.load(Ordering::SeqCst) => return Ok(cancelled(stats)),
-        Ok(stems) => stems,
+        Ok(separated) => separated,
         Err(error) => return Err(inference_failed(&error)),
     };
-    if stems.vocals.is_empty() {
+    if vocals.is_empty() {
         return Err(ErrorBody::new(codes::INFERENCE_FAILED, "the model produced no audio").with_details(json!({ "reason": "empty-audio" })));
     }
 
     phase(sink, job_id, "encoding");
     let started = Instant::now();
-    let background = stems.background();
     let write = |name: &str, audio: &StereoAudio| {
         let bytes = wav::encode_wav_stereo_pcm16(audio).map_err(|error| write_failed(name, &error.to_string()))?;
         write_output(staging, name, &bytes).map_err(|error| write_failed(name, &error.to_string()))
     };
     // 分轨要的另外三轨：换算一轨、写一轨，不同时占着五轨的内存。
-    let mut extra = |name: &str, audio: StereoAudio| -> Result<Option<OutputFile>, ErrorBody> {
-        if !params.options.all_stems {
-            return Ok(None);
-        }
-        write(name, &to_rate(audio, target_rate, expected_len)).map(Some)
+    let mut extra = extra.into_iter().flatten();
+    let mut write_extra = |name: &str| -> Result<Option<OutputFile>, ErrorBody> {
+        extra
+            .next()
+            .map(|audio| write(name, &to_rate(audio, target_rate, expected_len)))
+            .transpose()
     };
-    let drums = extra(DRUMS_OUTPUT_FILE, stems.drums)?;
-    let bass = extra(BASS_OUTPUT_FILE, stems.bass)?;
-    let other = extra(OTHER_OUTPUT_FILE, stems.other)?;
-    let vocals = to_rate(stems.vocals, target_rate, expected_len);
+    let drums = write_extra(DRUMS_OUTPUT_FILE)?;
+    let bass = write_extra(BASS_OUTPUT_FILE)?;
+    let other = write_extra(OTHER_OUTPUT_FILE)?;
+    let vocals = to_rate(vocals, target_rate, expected_len);
     let background = to_rate(background, target_rate, expected_len);
     let files = SeparatedFiles {
         vocals: write(VOCALS_OUTPUT_FILE, &vocals)?,
@@ -140,7 +154,7 @@ fn to_rate(audio: StereoAudio, rate: u32, len: usize) -> StereoAudio {
         let mut channel = if audio.sample_rate == rate {
             channel
         } else {
-            resample(&channel, audio.sample_rate, rate)
+            resample(&channel, audio.sample_rate, rate, SONG)
         };
         channel.resize(len, 0.0);
         channel
@@ -208,7 +222,7 @@ fn phase(sink: &mut dyn JobSink, job_id: &str, phase: &str) {
 mod tests {
     use super::*;
     use crate::protocol::{Capability, STEMS_OUTPUT_CONTRACT, SeparateInput, SeparateOptions};
-    use crate::separate::{ProgressSink, SeparatedStems};
+    use crate::separate::ProgressSink;
     use anyhow::bail;
     use serde_json::Value;
 
@@ -229,8 +243,8 @@ mod tests {
                 bail!("权重坏了：/secret/path/htdemucs_ft.safetensors");
             }
             let mix = StereoAudio {
-                left: resample(&mix.left, mix.sample_rate, 44_100),
-                right: resample(&mix.right, mix.sample_rate, 44_100),
+                left: resample(&mix.left, mix.sample_rate, 44_100, SONG),
+                right: resample(&mix.right, mix.sample_rate, 44_100, SONG),
                 sample_rate: 44_100,
             };
             let total = self.windows * 4;
