@@ -1,5 +1,7 @@
 import type { Seq } from './domain.ts';
 
+/* 序号在线上是十进制字符串（D06），比较与递增走 BigInt。 */
+
 export function nextSeq(seq: Seq): Seq {
   return (BigInt(seq) + 1n).toString();
 }

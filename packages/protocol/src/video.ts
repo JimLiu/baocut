@@ -285,6 +285,7 @@ export interface VideoPanel {
   focalPoint: FocalPoint;
 }
 
+/** 一组分屏格子最多几格。 */
 export const PANELS_MAX = 4;
 
 /**
