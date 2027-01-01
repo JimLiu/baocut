@@ -25,7 +25,7 @@
     const reports = item ? item.outputs.map(o => ({at: o.at || item.updatedAt, text: `交出「${o.label}」`, note: '已送到'})) : [];
     return <section className="bot-trace" aria-label="Bot">
       <div className="t-title">Bot</div>
-      <p className="t-detail-xs">按任务查每一次状态变化、报告和自动运行。</p>
+      <p className="t-detail-xs">按任务查每一次状态变化和报告。</p>
       {channels.length ? <>
         <div className="bot-trace__pickers">
           <R.Picker label="Bot" size="S" selectedKey={botId} onSelectionChange={k => { setBot(String(k)); setItem(null); }}>
