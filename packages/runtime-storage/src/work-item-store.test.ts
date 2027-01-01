@@ -71,7 +71,6 @@ function report(id: string, workItemId: string, headline = 'Done'): ThreadReport
     question: null,
     outputs: [],
     userTodos: [],
-    followUps: [],
     waitingFor: null,
     appliedRules: [],
     fallback: false,

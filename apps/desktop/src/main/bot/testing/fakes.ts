@@ -209,5 +209,5 @@ export function channelSummary(id: string, overrides: { name?: string; muted?: b
 
 /** The background service is what these tests are about, so running in the background is on unless a test turns it off. */
 export function channelsSnapshot(channels: ChannelSummary[], settings: Partial<BotSettings> = {}): ChannelsSnapshot {
-  return { channels, groups: [], definitions: [], settings: { ...DEFAULT_BOT_SETTINGS, background: true, timeZone: 'UTC', ...settings } };
+  return { channels, definitions: [], settings: { ...DEFAULT_BOT_SETTINGS, background: true, timeZone: 'UTC', ...settings } };
 }

@@ -40,7 +40,7 @@ export const WEB_REVIEW_SESSION_TTL_MS = 7 * 24 * 60 * 60_000;
  * （等同暂停，暂存区保留）。模型目录（`models.getDir`、`models.inspectDir`、`models.setDir`）同理不开放：更改要搬动几 GB 的文件、
  * 选择本机的文件夹，结果里是本机路径；浏览器里的设置页不显示模型目录卡片。
  *
- * Bots（docs/design/bots）：分组、任务与 `bot.*` 整体开放，`channels.*` 逐个列出，只少 `channels.export`——它往本机任选的文件夹写整份
+ * Bots（docs/design/bots）：任务与 `bot.*` 整体开放，`channels.*` 逐个列出，只少 `channels.export`——它往本机任选的文件夹写整份
  * 对话与任务。带路径或改这台机器的两处在处理函数里另有约束：`workItems.update` 的文件资源只能在项目目录里，`bot.settings` 改不了
  * 后台运行、托盘图标与开机启动。
  *
@@ -148,7 +148,6 @@ export const WEB_DEFAULT_METHODS: readonly string[] = [
   'channels.readMemory',
   'channels.writeMemory',
   'channels.markSeen',
-  'channelGroups.*',
   'workItems.*',
   'bot.*',
   // 给外部 Agent 装说明书（Agent 面设计 §8.2）只看状态：装与移除往用户主目录或任意文件夹写软链接，只在桌面界面与 CLI 里做。

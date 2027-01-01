@@ -68,7 +68,6 @@ import { JobInbox } from './job-inbox.ts';
 import { BotDefinitions, builtinBotDefinitions } from './bot/bot-definitions.ts';
 import { BotService } from './bot/bot-service.ts';
 import { BotTools } from './bot/bot-tools.ts';
-import { textMakeGenerator } from './bot/make-generator.ts';
 import { attachThreadRecordings, taskRecordings } from './bot/task-recordings.ts';
 import { attachThreadJobOutputs } from './bot/thread-outputs.ts';
 import { runtimeWorkspace } from './bot/workspace.ts';
@@ -1114,7 +1113,6 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
         recording: () => recordings.sources(),
       },
       recordings: taskRecordings(recordings),
-      make: textMakeGenerator(() => models.services.textGenerator()),
       defaults: () => ({ accessMode: null }),
       enabled: () => settings.store.get('features.bot'),
       schedules: {

@@ -20,9 +20,6 @@ type BotMethod =
   | 'channels.resetToDefinition'
   | 'channels.readiness'
   | 'channels.update'
-  | 'channelGroups.create'
-  | 'channelGroups.update'
-  | 'channelGroups.delete'
   | 'channels.archive'
   | 'channels.unarchive'
   | 'channels.delete'
@@ -47,7 +44,6 @@ type BotMethod =
   | 'workItems.revertAll'
   | 'workItems.deleteRecord'
   | 'bot.proposals.respond'
-  | 'bot.make.run'
   | 'bot.react'
   | 'bot.status'
   | 'bot.awaySummary'
@@ -66,7 +62,7 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
   return {
     'channels.list': (_p, pr) => {
       const bot = need(pr);
-      return { channels: bot.listChannels(), groups: bot.listGroups(), definitions: bot.listDefinitions() };
+      return { channels: bot.listChannels(), definitions: bot.listDefinitions() };
     },
     'channels.ensureMain': async (_p, pr) => ({ channel: await need(pr).ensureMain() }),
     'channels.create': async ({ commandId: _c, ...p }, pr) => ({ channel: await need(pr).createChannel(p) }),
@@ -75,12 +71,6 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
     'channels.resetToDefinition': async (p, pr) => ({ channel: await need(pr).resetToDefinition(p.channelId, p.fields) }),
     'channels.readiness': (p, pr) => need(pr).readiness(p),
     'channels.update': async (p, pr) => ({ channel: await need(pr).updateChannel(p.id, p.patch) }),
-    'channelGroups.create': async (p, pr) => ({ group: await need(pr).createGroup(p.name, p.channelIds) }),
-    'channelGroups.update': async (p, pr) => ({ group: await need(pr).updateGroup(p.id, p.patch) }),
-    'channelGroups.delete': async (p, pr) => {
-      await need(pr).deleteGroup(p.id);
-      return { deleted: true as const };
-    },
     'channels.archive': async (p, pr) => ({ channel: await need(pr).archiveChannel(p.id, true) }),
     'channels.unarchive': async (p, pr) => ({ channel: await need(pr).archiveChannel(p.id, false) }),
     'channels.delete': async (p, pr) => {
@@ -134,7 +124,6 @@ export function botMethods(getBot: () => BotService | null): { [M in BotMethod]:
     'workItems.revertAll': (p, pr) => need(pr).revertAll(p.id, p.dryRun === true, p.keepUserEdits === true),
     'workItems.deleteRecord': (p, pr) => need(pr).deleteRecord(p.id, p.dryRun === true, p.confirm),
     'bot.proposals.respond': (p, pr) => need(pr).respondProposal(p.conversationId, p.itemId, p.accept, p.edits),
-    'bot.make.run': (p, pr) => need(pr).runMake(p.channelId, 'manual'),
     'bot.react': (p, pr) => need(pr).react(p.conversationId, p.itemId, p.emoji),
     'bot.status': (_p, pr) => need(pr).status(),
     'bot.awaySummary': (p, pr) => need(pr).awaySummary(p.channelId),

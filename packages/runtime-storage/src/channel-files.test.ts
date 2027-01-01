@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ChannelFiles, MAKE_RUNS_KEPT } from './channel-files.ts';
+import { ChannelFiles } from './channel-files.ts';
 
 let root: string;
 let files: ChannelFiles;
@@ -50,14 +50,6 @@ describe('ChannelFiles', () => {
       { citedMessageId: 'm2', workItemId: 'w2', deliveryId: 'd2' },
     ]);
     expect(await files.readRelayIndex('chan_2')).toEqual([]);
-  });
-
-  it('Make 的运行记录只留最近 50 条', async () => {
-    await Promise.all(Array.from({ length: 60 }, (_, i) => files.appendMakeRun('chan_1', { n: i })));
-    const runs = await files.readMakeRuns('chan_1');
-    expect(runs).toHaveLength(MAKE_RUNS_KEPT);
-    expect(runs[0]).toEqual({ n: 10 });
-    expect(runs.at(-1)).toEqual({ n: 59 });
   });
 
   it('remove 删掉整个频道目录', async () => {

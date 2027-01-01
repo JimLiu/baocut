@@ -4,7 +4,6 @@ import type { Id } from '@baocut/protocol';
 import { ActionButton, Tooltip, TooltipTrigger } from '@react-spectrum/s2';
 import Close from '@react-spectrum/s2/icons/Close';
 import FileText from '@react-spectrum/s2/icons/FileText';
-import MagicWand from '@react-spectrum/s2/icons/MagicWand';
 import ViewList from '@react-spectrum/s2/icons/ListBulleted';
 import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { Focusable } from 'react-aria-components';
@@ -118,20 +117,12 @@ export function BotSideTabs({ side, home }: { side: BotSide; home: BotHomeTab | 
     }
   };
 
-  const fixedLook = (kind: FixedSideTab): Look =>
-    kind === 'tasks'
-      ? {
-          name: C.panel.title,
-          aria: C.channel.tasks(side.waiting),
-          icon: <ViewList UNSAFE_style={T.icon} />,
-          extra: side.waiting ? <span className={dot} aria-hidden="true" /> : null,
-        }
-      : {
-          name: C.make.title,
-          aria: C.make.title,
-          icon: <MagicWand UNSAFE_style={T.icon} />,
-          extra: null,
-        };
+  const fixedLook: Look = {
+    name: C.panel.title,
+    aria: C.channel.tasks(side.waiting),
+    icon: <ViewList UNSAFE_style={T.icon} />,
+    extra: side.waiting ? <span className={dot} aria-hidden="true" /> : null,
+  };
 
   return (
     <div className={T.strip}>
@@ -149,7 +140,7 @@ export function BotSideTabs({ side, home }: { side: BotSide; home: BotHomeTab | 
                 <SideTab
                   key={entry.key}
                   id={entry.key}
-                  look={fixedLook(entry.fixed)}
+                  look={fixedLook}
                   fixed
                   selected={selected === entry.key}
                   onSelect={() => pick(entry)}
@@ -225,7 +216,7 @@ function OutputTab({
   let look: Look = { name: C.output.missingTab, aria: C.output.missingTab, icon: <FileText UNSAFE_style={T.icon} /> };
   if (last) {
     const Icon = OUTPUT_ICON[last.kind];
-    look = { name: last.name, aria: C.output.tab(last.name, C.make.outputKind[last.kind]), icon: <Icon UNSAFE_style={T.icon} /> };
+    look = { name: last.name, aria: C.output.tab(last.name, C.output.kind[last.kind]), icon: <Icon UNSAFE_style={T.icon} /> };
   }
   return <SideTab id={tab.key} look={look} selected={selected} onSelect={onSelect} onClose={onClose} />;
 }

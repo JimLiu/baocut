@@ -7,7 +7,6 @@ export const fr: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'Tout',
   channelNotFound: (p: { id: string }) => `Bot introuvable : ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Groupe introuvable : ${p.id}`,
   mainChannelLocked: 'Le bot par défaut ne peut être ni désactivé, ni archivé, ni supprimé.',
   definitionNotFound: (p: { id: string }) => `Aucun bot intégré ne s’appelle ${p.id}.`,
   definitionInUse: (p: { name: string }) => `${p.name} a déjà servi. Supprimez-le au lieu de le désactiver.`,
@@ -23,8 +22,6 @@ export const fr: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `Tâche introuvable : ${p.id}`,
   workItemCursorInvalid: 'La position dans la liste des tâches n’est pas valide. Rechargez la liste.',
   transitionDenied: (p: { from: string; event: string }) => `Cette tâche ne peut pas effectuer « ${p.event} » tant qu’elle est à l’état ${p.from}.`,
-  textHasLinkOrNumber: 'Le texte d’une tâche ne doit contenir ni liens, ni adresses e-mail, ni longs numéros. Placez-les plutôt dans les ressources.',
-  titleByUser: 'Vous avez écrit ce titre, l’agent ne peut donc pas le modifier.',
   userTasksNoThread: 'BaoCut ne lance pas vos propres tâches.',
   stoppedByYou: 'Vous avez arrêté ceci.',
   continueOrStop: 'Continuer ou arrêter ?',
@@ -75,11 +72,8 @@ export const fr: RcBotMessages = {
   youConfirmedDone: 'Vous avez confirmé que c’est terminé.',
   youReopened: 'Vous avez rouvert cette tâche.',
   previousQuestion: (p: { text: string }) => `Question précédente : ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `Modifié après la résolution de la tâche : ${p.what}.`,
   movedFrom: (p: { channel: string }) => `Déplacée depuis ${p.channel}.`,
   queued: (p: { position: number }) => `En attente d’une place libre (n° ${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `Vous avez modifié ${p.video} dans la version ${p.version} : impossible d’annuler uniquement les modifications de l’agent.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `La version ${p.version} de ${p.video} mêle vos modifications à celles de l’agent : impossible d’annuler uniquement les modifications de l’agent.`,
 
@@ -99,16 +93,11 @@ export const fr: RcBotMessages = {
   runNothingNew: 'Nouvelle vérification. Rien de nouveau.',
   runCheckFailed: 'Nouvelle vérification, mais elle ne s’est pas terminée.',
   runScheduled: (p: { title: string }) => `Créée selon la planification : ${p.title}`,
-  runSuggestions: (p: { count: number }) => `Nouvelles suggestions : ${p.count}`,
   handoffDriver: (p: { agent: string }) => `On continue avec ${p.agent}.`,
   editedMessage: 'Vous avez modifié ce message.',
   reactionYes: 'Oui',
   reactionNo: 'Non',
-  approvalNeedsYou: 'Une approbation vous attend.',
-  makeNoGenerator: 'Aucun modèle de texte n’est configuré : les suggestions ne sont pas disponibles.',
   scheduleNotReady: 'Les tâches planifiées ne sont pas disponibles pour le moment.',
-  proposalChannelExists: 'Un bot portant ce nom existe déjà.',
-  dependencyWaiting: (p: { title: string }) => `En attente de « ${p.title} ».`,
   lateStart: (p: { minutes: number }) => `Démarrée avec ${minutes(p.minutes)} de retard.`,
 
   // ---- 通知 ----

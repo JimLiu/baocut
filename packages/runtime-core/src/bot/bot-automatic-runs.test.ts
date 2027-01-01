@@ -19,7 +19,7 @@ const relays = () =>
   kit
     .items(kit.main.conversationId)
     .filter((i): i is Extract<TimelineItem, { kind: 'relay' }> => i.kind === 'relay')
-    .filter((i) => i.direction === 'refresh' || i.direction === 'schedule' || i.direction === 'make')
+    .filter((i) => i.direction === 'refresh' || i.direction === 'schedule')
     .map((i) => [i.direction, i.text]);
 const blockOnce = () => {
   const seen = new Set<Id>();

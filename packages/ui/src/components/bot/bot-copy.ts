@@ -160,35 +160,6 @@ const en = {
     add: 'Add',
     showOlder: 'Show older',
   },
-  /** Make 面板（需求 §11.11）。「Make」是功能名，各语言都不译。 */
-  make: {
-    title: 'Make',
-    suggest: 'Suggest tasks',
-    noneNew: 'No new suggestions right now',
-    scope: 'Which bots',
-    scopeChannel: 'This bot',
-    scopeAll: 'All bots',
-    none: 'No suggestions right now. Use “Suggest tasks” at the top to see what could come next.',
-    hero: (title: string) => `Suggestion: ${title}`,
-    dismissOne: (title: string) => `Dismiss “${title}”`,
-    kind: { clips: 'Short videos', captions: 'Subtitles', idea: 'Task' },
-    more: 'More suggestions',
-    today: 'Today’s outputs',
-    earlier: 'Earlier outputs',
-    outputs: 'Outputs',
-    noOutputs: 'Videos, subtitles and documents your tasks make show up here.',
-    outputKind: { video: 'Video', image: 'Image', subtitle: 'Subtitles', doc: 'Document' },
-    openOutput: (label: string, meta: string, task: string) => `${label}, ${meta}, from “${task}”`,
-    templates: 'Recurring task templates',
-    addTemplate: (title: string) => `Set up “${title}”`,
-    moreTemplates: 'More templates',
-    template: {
-      transcribe: { title: 'Weekly transcripts', prompt: 'Transcribe the new recordings in the assets folder and draft an outline.' },
-      tidy: { title: 'Daily asset tidy-up', prompt: 'Sort the new files in the watched folder into their videos.' },
-      captions: { title: 'Fill in subtitles', prompt: 'Find videos missing subtitles or translations and list them.' },
-      drafts: { title: 'Unfinished videos', prompt: 'List videos untouched for 30 days and ask me whether to keep them.' },
-    },
-  },
   /** Bot 页的右栏（需求 §11.1 的修订稿）：页签条、分隔条、窄时固定在第一位的中间栏页签、完整视图的提示。 */
   side: {
     label: 'Side panel',
@@ -204,6 +175,7 @@ const en = {
   },
   /** 产物页签（需求 §11.6 的修订稿）：任务详情的产物行、页签条上的产物页签与右栏的产物页。 */
   output: {
+    kind: { video: 'Video', image: 'Image', subtitle: 'Subtitles', doc: 'Document' },
     open: (name: string, kind: string) => `Open “${name}”, ${kind}`,
     tab: (name: string, kind: string) => `${kind} “${name}”`,
     missingTab: 'Output no longer here',
@@ -403,8 +375,6 @@ const en = {
     pause: 'Pause all automation',
     pauseDesc: 'Scheduled tasks and suggestions wait until you resume.',
     saveFailed: (message: string) => `Couldn’t save: ${message}`,
-    makeAuto: 'Suggest tasks on their own',
-    makeAutoDesc: 'After a new bot, a finished task or a report with follow-ups, up to 3 times a day per bot. Off: only when you ask.',
     supplementHints: 'Add quick replies',
     supplementHintsDesc: 'When the agent asks “Shall I…?” without offering replies, show Yes and No under the question.',
   },

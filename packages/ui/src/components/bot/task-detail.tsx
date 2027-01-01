@@ -25,7 +25,6 @@ import { style } from '@react-spectrum/s2/style' with { type: 'macro' };
 import { FINISHED_STEPS_SHOWN, canRevertItem, cardOutputKey, opensAsTab, outputKey, type WorkItemStatusKey } from '../../model/bot.ts';
 import type { ConversationOutput } from '../../model/conversation-outputs.ts';
 import { agoLabel } from '../../model/format.ts';
-import { formatMoneyOne } from '../../model/usage-format.ts';
 import { useRuntime } from '../../runtime/context.tsx';
 import { useTimelineItems } from '../../state/timeline-store.ts';
 import { useChannel } from '../../state/channels-store.ts';
@@ -783,9 +782,4 @@ export function DeleteRecordDialog({ item, onClose, onDeleted }: { item: WorkIte
       </Dialog>
     </DialogContainer>
   );
-}
-
-/** 授权的花费一行（收件箱也用）。 */
-export function costLine(cost: { amount: string; currency: string } | null): string | null {
-  return cost ? C.detail.cost(formatMoneyOne(cost)) : null;
 }

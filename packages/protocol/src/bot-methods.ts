@@ -2,14 +2,12 @@ import type { AgentMode } from './access.ts';
 import type {
   AwaySummary,
   BotAgentChoice,
-  BotAgents,
   BotSetup,
   BotSettings,
   BotStatus,
   BotTrace,
   Channel,
   ChannelColor,
-  ChannelGroup,
   ChannelIcon,
   ChannelSummary,
   BotDefinitionField,
@@ -38,8 +36,6 @@ export interface ChannelPatch {
   /** null = 回到默认。 */
   icon?: ChannelIcon | null;
   color?: ChannelColor | null;
-  /** 移进分组（分组不存在时 `not-found`），null = 移出分组。默认 bot 忽略这一项。 */
-  groupId?: Id | null;
   /** 协调者与任务各用哪个智能体；可以只给一份。协调者从用户的下一句起用，任务那份只影响之后开的任务。 */
   agents?: { coordinator?: BotAgentChoice; threads?: BotAgentChoice };
   /** 旧写法：等于两份都设成这一个自定义值（没给的沿用协调者现在的）；不能和 `agents` 一起给。 */
@@ -79,7 +75,7 @@ export interface WorkItemPatch {
  */
 export interface BotRpcMethods {
   /** `definitions` 是全部内置 bot（含没启用的），按清单的顺序，默认 bot 第一。 */
-  'channels.list': { params: Record<string, never>; result: { channels: ChannelSummary[]; groups: ChannelGroup[]; definitions: BotDefinitionSummary[] } };
+  'channels.list': { params: Record<string, never>; result: { channels: ChannelSummary[]; definitions: BotDefinitionSummary[] } };
   /** 默认 bot 还没建过时建出来（BOT-CH-01），等于对它调 `channels.startDefinition`；不写第一条消息、不调用模型。 */
   'channels.ensureMain': { params: Record<string, never>; result: { channel: Channel } };
   'channels.create': {
@@ -92,8 +88,6 @@ export interface BotRpcMethods {
       driverId?: DriverId;
       model?: string | null;
       effort?: string | null;
-      /** 直接建在这个分组里；分组不存在时 `not-found`。 */
-      groupId?: Id | null;
       commandId?: Id;
     };
     result: { channel: Channel };
@@ -113,11 +107,6 @@ export interface BotRpcMethods {
   /** 开始前看缺什么（docs/design/bots §10.3）。`ownVideos` 是 bot 自己的文件夹里还有几个视频，能用 `channels.moveVideos` 搬走。 */
   'channels.readiness': { params: { channelId: Id } | { definitionId: string }; result: BotReadiness & { ownVideos: number } };
   'channels.update': { params: { id: Id; patch: ChannelPatch }; result: { channel: Channel } };
-  /** 建分组；给了 `channelIds` 时把这些频道一起移进来（主频道跳过；有不存在的频道时 `not-found`，什么都不建）。 */
-  'channelGroups.create': { params: { name: string; channelIds?: Id[] }; result: { group: ChannelGroup } };
-  'channelGroups.update': { params: { id: Id; patch: { name?: string } }; result: { group: ChannelGroup } };
-  /** 删分组不删频道：组里的频道回到没分组，不用确认。 */
-  'channelGroups.delete': { params: { id: Id }; result: { deleted: true } };
   'channels.archive': { params: { id: Id }; result: { channel: Channel } };
   'channels.unarchive': { params: { id: Id }; result: { channel: Channel } };
   /**
@@ -192,7 +181,6 @@ export interface BotRpcMethods {
     params: { conversationId: Id; itemId: Id; accept: boolean; edits?: BotSetup };
     result: { resultId: Id | null };
   };
-  'bot.make.run': { params: { channelId: Id }; result: { runId: Id; shown: number } };
   'bot.react': { params: { conversationId: Id; itemId: Id; emoji: string }; result: { taskId: Id | null } };
   'bot.status': { params: Record<string, never>; result: BotStatus };
   'bot.awaySummary': { params: { channelId: Id }; result: AwaySummary };

@@ -52,7 +52,6 @@ function bot(id: string, patch: Partial<Channel> = {}, state: Partial<ChannelSum
       purpose: '',
       icon: null,
       color: null,
-      groupId: null,
       conversationId: `conv_${id}`,
       driverId: 'claude',
       model: null,

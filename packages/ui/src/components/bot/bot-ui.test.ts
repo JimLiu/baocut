@@ -30,7 +30,7 @@ import type { BotDirectory } from '../../model/bots.ts';
 import { TaskSchedule } from './task-parts.tsx';
 import { Reactions, UserMessageExtras } from './timeline/message-extras.tsx';
 import { ScheduleDialog } from '../agent-schedule/schedule-dialog.tsx';
-import { DialogContainer, SideNav, SideNavSection, ToastQueue } from '@react-spectrum/s2';
+import { DialogContainer, SideNav, SideNavSection } from '@react-spectrum/s2';
 import { useTimeline } from '../../state/timeline-store.ts';
 import { BotSettings } from '../settings/bot-settings.tsx';
 import { useChannels } from '../../state/channels-store.ts';
@@ -40,7 +40,6 @@ import { DEFAULT_BOT_AGENTS, DEFAULT_BOT_SETTINGS, RpcError, isApprovalQuestion,
 import { ProposalCard, SuggestionButtons } from './timeline/proposal-card.tsx';
 import { respondApproval, useBotCall, useNextLine, useScopedState } from './bot-actions.ts';
 import { ChannelMemoryPage } from './channel-memory-page.tsx';
-import { MakePanel } from './make-panel.tsx';
 import { BotOutputLink } from './bot-output-link.tsx';
 import { BotOutputView } from './bot-output-view.tsx';
 import { OutputCard } from '../thread/output-card.tsx';
@@ -122,7 +121,7 @@ afterEach(async () => {
 
 describe('侧栏的 Bots 段（docs/design/bots §11.1）', () => {
   const row = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
-    channel: { id, name, kind: 'topic', purpose: '', pinned: false, muted: false, private: false, archived: false, icon: null, color: null, groupId: null, definition: null, ...extra },
+    channel: { id, name, kind: 'topic', purpose: '', pinned: false, muted: false, private: false, archived: false, icon: null, color: null, definition: null, ...extra },
     unread: false,
     counts: { needsYou: 0, working: 0, upNext: 0, suggested: 0, scheduled: 0, open: 0 },
     lastActivityAt: '2026-10-31T00:00:00.000Z',
@@ -247,7 +246,7 @@ describe('总览页（docs/design/bots §7.2）', () => {
 
 describe('bot 的对话框（docs/design/bots §9.4、§11.5）', () => {
   const summary = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
-    channel: { id, name, kind: 'custom', purpose: '', archived: false, pinned: false, muted: false, private: false, icon: null, color: null, groupId: null, conversationId: 'conv_c1', projectId: null, projectOwned: true, definition: null, agents: DEFAULT_BOT_AGENTS, outputLanguage: null, defaultAccessMode: null, maxAccessMode: null, stallMinutes: null, limits: { concurrentThreads: 3, dailyBudget: null, monthlyBudget: null }, ...extra },
+    channel: { id, name, kind: 'custom', purpose: '', archived: false, pinned: false, muted: false, private: false, icon: null, color: null, conversationId: 'conv_c1', projectId: null, projectOwned: true, definition: null, agents: DEFAULT_BOT_AGENTS, outputLanguage: null, defaultAccessMode: null, maxAccessMode: null, stallMinutes: null, limits: { concurrentThreads: 3, dailyBudget: null, monthlyBudget: null }, ...extra },
     unread: false,
     counts: { needsYou: 0, working: 0, open: 2, scheduled: 1 },
     lastActivityAt: '2026-10-31T00:00:00.000Z',
@@ -260,7 +259,7 @@ describe('bot 的对话框（docs/design/bots §9.4、§11.5）', () => {
   };
   const field = () => document.querySelector<HTMLInputElement>('input[type="text"], input:not([type])')!;
   afterEach(() => {
-    useChannels.setState({ channels: [], groups: [] });
+    useChannels.setState({ channels: [] });
     useBotLayout.setState({ dialog: null });
   });
 
@@ -482,18 +481,14 @@ describe('你不在时（BOT-BH-08、需求 §11.4）', () => {
 });
 
 describe('设置里的 Bot 一节（需求 §11.8）', () => {
-  it('有 Make 自动触发与补充提示两个开关，切换时只改这一项', async () => {
+  it('补充提示的开关，切换时只改这一项', async () => {
     useChannels.setState({ ready: true, settings: DEFAULT_BOT_SETTINGS });
     handlers['bot.settings'] = (p) => ({ settings: { ...DEFAULT_BOT_SETTINGS, ...(p.patch as object) } });
     await render(createElement(BotSettings));
     const toggle = (label: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-    expect(document.querySelector('input[aria-label="Make 自动触发"]')).toBeNull();
-    await act(async () => useChannels.setState({ settings: { ...DEFAULT_BOT_SETTINGS, makeAutoTrigger: true } }));
-    expect(toggle('Make 自动触发').checked).toBe(true);
     expect(toggle('补充提示').checked).toBe(true);
-    await act(async () => toggle('Make 自动触发').click());
     await act(async () => toggle('补充提示').click());
-    expect(calls('bot.settings')).toEqual([{ patch: { makeAutoTrigger: false } }, { patch: { supplementHints: false } }]);
+    expect(calls('bot.settings')).toEqual([{ patch: { supplementHints: false } }]);
     expect(useChannels.getState().settings.supplementHints).toBe(false);
   });
 
@@ -1167,7 +1162,7 @@ describe('周期任务建到频道里（Bot 技术方案 §14.1）', () => {
     }
   });
 
-  it('从 Make 模板打开：名字、指令与频率填好，目标是这个频道，确认才建（BOT-MK-05）', async () => {
+  it('给好预填的打开：名字、指令与频率填好，目标是这个频道，确认才建（BOT-MK-05）', async () => {
     useChannels.setState({ channels: [{ channel: { id: 'c1', name: '剪辑', conversationId: 'conv_c1', archived: false } }] as never });
     const createSchedule = vi.fn(async (params: { name?: string }) => ({ schedule: { id: 's1', name: params.name, cadence: { type: 'daily', time: '08:00' } } }));
     Object.assign(runtime, { createSchedule });
@@ -1184,81 +1179,6 @@ describe('周期任务建到频道里（Bot 技术方案 §14.1）', () => {
     } finally {
       useChannels.setState({ channels: [] });
     }
-  });
-});
-
-describe('Make 面板（BOT-MK-01、04、05，需求 §11.11）', () => {
-  const suggestion = (id: string, title: string, owner: 'agent' | 'user', updatedAt: string, kindTag: string) =>
-    ({
-      ...resolvedItem(1),
-      id,
-      title,
-      owner,
-      status: 'suggested',
-      resolution: null,
-      outputs: [],
-      updatedAt,
-      suggestion: { reason: '还没有字幕', owner, evidence: [], trigger: 'manual', kindTag, subjectKey: id, expiresAt: '2026-11-14T00:00:00Z' },
-    }) as unknown as WorkItem;
-  const items = [
-    suggestion('wi_a', '切三条竖版', 'agent', '2026-10-31T03:00:00Z', 'derive-shorts'),
-    suggestion('wi_b', '补字幕', 'agent', '2026-10-31T02:00:00Z', 'add-captions'),
-    suggestion('wi_c', '自己录口播', 'user', '2026-10-31T01:00:00Z', 'tidy'),
-  ];
-  const rowOf = (title: string) => [...container.querySelectorAll('li')].find((li) => li.textContent?.includes(title))!;
-
-  beforeEach(() => {
-    useChannels.setState({ ready: true, channels: [{ channel: { id: 'c1', name: '剪辑', conversationId: 'conv_c1', archived: false } }] as never });
-    useWorkItems.setState({ byChannel: { c1: { items, resolvedTail: 20, reports: [] } } });
-    handlers['workItems.transition'] = (p) => ({ item: items.find((i) => i.id === p.id) });
-  });
-  afterEach(() => {
-    useWorkItems.setState({ byChannel: {} });
-    useChannels.setState({ channels: [] });
-  });
-
-  const panel = () => createElement(MakePanel, { channelId: 'c1', scope: 'channel', onScope: () => {} });
-
-  it('第一条是带预览的大卡，右上角 ✕ 忽略；还没有产物时写明会出现什么', async () => {
-    await render(panel());
-    const hero = container.querySelector('section[aria-label="建议：切三条竖版"]')!;
-    expect(hero.textContent).toContain('竖版短视频');
-    expect([...hero.querySelectorAll('button')].some((b) => b.textContent?.trim() === '忽略')).toBe(false);
-    await press('忽略「切三条竖版」');
-    expect(calls('workItems.transition')).toEqual([{ id: 'wi_a', event: { type: 'dismiss' } }]);
-    expect(container.textContent).toContain('任务做出来的视频、字幕和文档会出现在这里。');
-  });
-
-  it('其余一行一条：「现在做」按建议的归属开工，我来做的建议行尾不给「现在做」，点标题展开完整处理', async () => {
-    await render(panel());
-    expect(rowOf('自己录口播').textContent).not.toContain('现在做');
-    const doNow = [...rowOf('补字幕').querySelectorAll('button')].find((b) => b.textContent?.trim() === '现在做')!;
-    await act(async () => doNow.click());
-    expect(calls('workItems.transition')).toEqual([{ id: 'wi_b', event: { type: 'accept', start: true, owner: 'agent' } }]);
-    const title = rowOf('自己录口播').querySelector<HTMLButtonElement>('button[aria-expanded]')!;
-    await act(async () => title.click());
-    expect(title.getAttribute('aria-expanded')).toBe('true');
-    expect(rowOf('自己录口播').querySelector('[aria-label="改标题"]')).not.toBeNull();
-  });
-
-  it('「给点建议」交给这个频道；没有新建议时说一声', async () => {
-    handlers['bot.make.run'] = () => ({ runId: 'r1', shown: 0 });
-    const toast = vi.spyOn(ToastQueue, 'neutral').mockImplementation(() => () => {});
-    try {
-      await render(panel());
-      await press('给点建议');
-      await act(async () => {});
-      expect(calls('bot.make.run')).toEqual([{ channelId: 'c1' }]);
-      expect(toast).toHaveBeenCalledWith('现在没有新的建议', expect.anything());
-    } finally {
-      toast.mockRestore();
-    }
-  });
-
-  it('模板「＋」打开周期任务对话框，填好名字与指令', async () => {
-    await render(panel());
-    await press('建立「每日素材整理」');
-    expect(document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')?.value).toBe('整理关注的文件夹里新进的文件，按视频归好。');
   });
 });
 
@@ -1290,20 +1210,6 @@ describe('产物页签（需求 §11.6 的修订稿）', () => {
     await render(createElement(BotOutputLink, { output: SRT, onOpen }));
     await press('打开「第 12 期字幕」，字幕');
     expect(onOpen).toHaveBeenCalledTimes(1);
-  });
-
-  it('Make 面板的产物卡在频道里推开那个产物的页签', async () => {
-    const go = vi.fn();
-    const shell = useShell.getState();
-    useShell.setState({ go });
-    try {
-      await render(createElement(MakePanel, { channelId: 'c1', scope: 'channel', onScope: () => {} }));
-      const card = [...container.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('第 12 期字幕'))!;
-      await act(async () => card.click());
-      expect(go).toHaveBeenCalledWith({ tab: 'bot', channelId: 'c1', workItemId: 'wi_out', view: 'channel', output: outputKey(SRT) });
-    } finally {
-      useShell.setState({ go: shell.go });
-    }
   });
 
   it('字幕产物一句一行；头部的任务名切回任务', async () => {

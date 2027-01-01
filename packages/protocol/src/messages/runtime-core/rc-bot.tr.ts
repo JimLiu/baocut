@@ -4,7 +4,6 @@ export const tr: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'Her şey',
   channelNotFound: (p: { id: string }) => `Bot bulunamadı: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Grup bulunamadı: ${p.id}`,
   mainChannelLocked: 'Varsayılan bot kapatılamaz, arşivlenemez veya silinemez.',
   definitionNotFound: (p: { id: string }) => `${p.id} adında yerleşik bir bot yok.`,
   definitionInUse: (p: { name: string }) => `${p.name} daha önce kullanıldı. Kapatmak yerine silin.`,
@@ -20,8 +19,6 @@ export const tr: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `Görev bulunamadı: ${p.id}`,
   workItemCursorInvalid: 'Görev listesindeki konum geçerli değil. Listeyi yeniden yükleyin.',
   transitionDenied: (p: { from: string; event: string }) => `Bu görev ${p.from} durumundayken "${p.event}" işlemini yapamaz.`,
-  textHasLinkOrNumber: 'Görev metninde bağlantı, e-posta adresi veya uzun numara olmamalı. Bunları kaynaklara ekleyin.',
-  titleByUser: 'Bu başlığı siz yazdınız, bu yüzden ajan değiştiremez.',
   userTasksNoThread: 'BaoCut kendi görevlerinizi başlatmaz.',
   stoppedByYou: 'Bunu siz durdurdunuz.',
   continueOrStop: 'Devam edilsin mi, durdurulsun mu?',
@@ -72,11 +69,8 @@ export const tr: RcBotMessages = {
   youConfirmedDone: 'Tamamlandığını onayladınız.',
   youReopened: 'Bu görevi yeniden açtınız.',
   previousQuestion: (p: { text: string }) => `Önceki soru: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `Görev çözüldükten sonra değişti: ${p.what}.`,
   movedFrom: (p: { channel: string }) => `Şuradan taşındı: ${p.channel}.`,
   queued: (p: { position: number }) => `Boş yer bekleniyor (sıra: ${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `${p.video} videosunu ${p.version}. sürümde siz düzenlediniz, bu yüzden yalnızca ajanın değişikliklerini geri almak mümkün değil.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `${p.video} videosunun ${p.version}. sürümünde sizin ve ajanın düzenlemeleri karışık, bu yüzden yalnızca ajanın değişikliklerini geri almak mümkün değil.`,
 
@@ -95,16 +89,11 @@ export const tr: RcBotMessages = {
   runNothingNew: 'Yeniden bakıldı. Yeni bir şey yok.',
   runCheckFailed: 'Yeniden bakıldı ama denetim tamamlanmadı.',
   runScheduled: (p: { title: string }) => `Zamanlamaya göre oluşturuldu: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `Yeni öneriler: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `${p.agent} ile devam ediliyor.`,
   editedMessage: 'Bu mesajı düzenlediniz.',
   reactionYes: 'Evet',
   reactionNo: 'Hayır',
-  approvalNeedsYou: 'Sizi bekleyen bir onay var.',
-  makeNoGenerator: 'Bir metin modeli ayarlanmadığı için öneriler kullanılamıyor.',
   scheduleNotReady: 'Zamanlanmış görevler şu anda kullanılamıyor.',
-  proposalChannelExists: 'Bu adda bir bot zaten var.',
-  dependencyWaiting: (p: { title: string }) => `"${p.title}" bekleniyor.`,
   lateStart: (p: { minutes: number }) => `${p.minutes} dakika gecikmeyle başladı.`,
 
   // ---- 通知 ----

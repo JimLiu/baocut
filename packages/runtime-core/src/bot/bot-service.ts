@@ -31,7 +31,6 @@ import {
   sameAgentChoice,
   sameAgentParts,
   citedFiles,
-  workItemsTopic,
   conversationTopic,
   type AgentMode,
   type AttachmentRef,
@@ -47,11 +46,9 @@ import {
   type BotSetup,
   type BotNotificationReason,
   type BotSettings,
-  type BotMakeRun,
   type BotStatus,
   type BotTrace,
   type Channel,
-  type ChannelGroup,
   type ChannelPatch,
   type ChannelSummary,
   type ChannelsEvent,
@@ -134,21 +131,19 @@ import { TransitionDenied, addResources, applyEvent, continueQuestion, heldForUs
 
 /*
  * Bot 模式的服务（docs/design/bot-mode 技术方案 §3）：频道、任务状态机的副作用、线程路由（简报、转交、报告）、活动桥（回合与审批
- * 推导出的子状态、卡住检测、提醒）、并发闸门、智能提示与 Make。方法表（bot-handlers.ts）与智能体工具（bot-tools.ts）都调这里。
+ * 推导出的子状态、卡住检测、提醒）、并发闸门、智能提示与建议任务。方法表（bot-handlers.ts）与智能体工具（bot-tools.ts）都调这里。
  *
  * 频道对话与线程都是普通的 Harness 会话（`role`）；任务存在 WorkItemStore，频道在 ChannelStore。
  */
 
 // ---- 端口 ----
 
-/** 工作区的事实（项目与视频）：证据核验、Make 的事实核对、整体撤销。由 Runtime 接到视频服务上；测试给假的。 */
+/** 工作区的事实（项目与视频）：证据核验、建议的事实核对、整体撤销。由 Runtime 接到视频服务上；测试给假的。 */
 export interface BotWorkspace {
   /** 一条证据（§9.5）：通过时 null，否则是原因。`since` 是任务最近一次进入 active 的时刻。 */
   verifyEvidence(evidence: Evidence, item: WorkItem, since: string): Promise<string | null>;
-  /** Make 的事实核对（§11.3）：这类建议对这个对象是不是已经做过了。 */
+  /** 建议任务的事实核对（§11.3）：这类建议对这个对象是不是已经做过了。 */
   alreadyDone?(kindTag: string, ref: ResourceRef): Promise<boolean>;
-  /** 一个资源的一行事实（Make 的收集）。 */
-  describe?(ref: ResourceRef): Promise<string | null>;
   /** 整体撤销（BOT-EX-19）。 */
   revertPlan?(item: WorkItem): Promise<RevertPlan>;
   revert?(item: WorkItem, keepUserEdits: boolean): Promise<{ videoId: Id; version: number }[]>;
@@ -171,15 +166,7 @@ export interface BotWorkspace {
   channelSpend?(conversationIds: ReadonlySet<Id>, since: { day: string; month: string }): Promise<ChannelSpend>;
 }
 
-/** Make 的候选（§11.3 第 3 步的输出）。 */
-export interface MakeCandidate {
-  title: string;
-  reason: string;
-  kindTag: string;
-  evidence: number[];
-}
-
-/** 建频道时能给的：`BotSetup`，加上旧写法与分组。 */
+/** 建频道时能给的：`BotSetup`，加上旧写法。 */
 interface NewChannel extends Omit<BotSetup, 'agents'> {
   /** 两份智能体；只给一份时另一份跟随默认。 */
   agents?: Partial<BotAgents>;
@@ -190,27 +177,8 @@ interface NewChannel extends Omit<BotSetup, 'agents'> {
   templateId?: string | null;
   /** 开场页的起手提示（BOT-SG-04）。 */
   starters?: string[];
-  groupId?: Id | null;
   /** 从这个内置 bot 复制：没给的字段用它的。 */
   fromDefinition?: string;
-}
-
-export interface MakeInput {
-  /** 频道对话的 id：这次调用的用量记在它名下，算进频道的花费与预算。 */
-  conversationId: Id;
-  channelName: string;
-  purpose: string;
-  memory: string;
-  openTasks: string[];
-  recentlyResolved: string[];
-  userMessages: string[];
-  facts: { index: number; line: string }[];
-  language: string | null;
-}
-
-/** 文本能力（§11.3）：Runtime 接到 TextGenerator 上；测试给假的。 */
-export interface MakeGenerator {
-  suggest(input: MakeInput): Promise<MakeCandidate[]>;
 }
 
 /** 定时任务（§11.1）：建频道任务的周期任务，与频道归档、删除的联动。 */
@@ -238,7 +206,6 @@ export interface BotServiceOptions {
   files: ChannelFiles;
   log: Logger;
   workspace: BotWorkspace;
-  make?: MakeGenerator | null;
   schedules?: BotSchedules | null;
   /** 新频道的默认访问模式；null = 跟随偏好设置。 */
   defaults: () => { accessMode: AgentMode | null };
@@ -277,39 +244,15 @@ const NEEDS_REVIEW_STALE_DAYS = 3;
  * 建议任务默认的「本地、可撤销」类别（§11.3 第 4 步的白名单）。与下面的禁用词一样按整词（带常见词形）比：只看开头时
  * 「cute」「trimester」「reviewers」也会算进来。`derive-`、`add-`、`fix-` 是一族，后面接什么都行。
  */
-const MAKE_KIND_ALLOW =
+const SUGGEST_KIND_ALLOW =
   /\b(?:(?:derive|add|fix)-[a-z]+|translat(?:e|es|ed|ing|ion|ions)|transcri(?:be|bes|bed|bing|pt|pts|ption|ptions)|export(?:s|ed|ing)?|tid(?:y|ies|ied|ying)|clean-?ups?|chapters?|highlights?|summar(?:y|ies|ize|izes|ized|izing|ise|ises|ised|ising)|review(?:s|ed|ing)?|caption(?:s|ed|ing)?|subtitl(?:e|es|ed|ing)|cut(?:s|ting)?|trim(?:s|med|ming)?|shorts|thumbnails?|titl(?:e|es|ed|ing)|organi[sz](?:e|es|ed|ing)|renam(?:e|es|ed|ing))\b/;
 /**
  * 建议里不许有的事：花钱、外发（发布、发邮件、发消息）、克隆声音。英文按整词（带常见词形）比，免得「reorder」「add border」被误拦；
  * 中文没有词界，按词直接找（发布、上传、发送、分享、购买、付款、支付、下单、克隆、投稿、推送、发帖、公开、邮件、私信、发消息、短信）。
  */
-const MAKE_DENY_WORDS =
+const SUGGEST_DENY_WORDS =
   /\b(?:publish(?:es|ed|ing)?|upload(?:s|ed|ing)?|post(?:s|ed|ing)?(?!-)|send(?:s|ing)?|sent|shar(?:e|es|ed|ing)|buy(?:s|ing)?|bought|pay(?:s|ing|ment|ments)?|paid|order(?:s|ed|ing)?|purchas(?:e|es|ed|ing)|clon(?:e|es|ed|ing)|dub-online|e-?mail(?:s|ed|ing)?|mail(?:s|ed|ing)?|messag(?:e|es|ed|ing)|dm(?:s|ed|ing)?|text-messag(?:e|es|ed|ing))\b/;
-const MAKE_DENY_CJK = /发布|上传|发送|分享|购买|付款|支付|下单|克隆|投稿|推送|发帖|公开|邮件|私信|发消息|短信/;
-
-/** 中文标题里认类别的词（剪、字幕、翻译、转录、导出、封面、短视频、竖版、章节、精彩、摘要、总结、整理、标题、重命名）。 */
-const FOLLOW_UP_KINDS_CJK: readonly [RegExp, string][] = [
-  [/\u77ed\u89c6\u9891|\u7ad6\u7248/, 'shorts'],
-  [/\u5b57\u5e55/, 'subtitle'],
-  [/\u7ffb\u8bd1/, 'translate'],
-  [/\u8f6c\u5f55/, 'transcribe'],
-  [/\u5bfc\u51fa/, 'export'],
-  [/\u5c01\u9762/, 'thumbnail'],
-  [/\u7ae0\u8282/, 'chapters'],
-  [/\u7cbe\u5f69/, 'highlights'],
-  [/\u6458\u8981|\u603b\u7ed3/, 'summary'],
-  [/\u91cd\u547d\u540d/, 'rename'],
-  [/\u6574\u7406/, 'organize'],
-  [/\u6807\u9898/, 'title'],
-  [/\u526a/, 'cut'],
-];
-
-/** 报告里一条 followUp 的类别：标题里第一个在白名单里的英文词，或认得的中文词；都没有时 null。 */
-function followUpKind(title: string): string | null {
-  for (const word of title.toLowerCase().split(/[^a-z-]+/)) if (word && MAKE_KIND_ALLOW.test(word)) return word;
-  for (const [pattern, kind] of FOLLOW_UP_KINDS_CJK) if (pattern.test(title)) return kind;
-  return null;
-}
+const SUGGEST_DENY_CJK = /发布|上传|发送|分享|购买|付款|支付|下单|克隆|投稿|推送|发帖|公开|邮件|私信|发消息|短信/;
 
 /** 起草新 bot 的卡：一份草稿，或者建议用现成的内置 bot。 */
 function draftsBot(proposal: ProposalBody): boolean {
@@ -333,9 +276,9 @@ function approvalCost(approval: PendingApproval): Money | null {
   return totals.length === 1 ? totals[0]! : null;
 }
 
-function makeDenied(text: string): boolean {
+function suggestionDenied(text: string): boolean {
   const lower = text.toLowerCase();
-  return MAKE_DENY_WORDS.test(lower) || MAKE_DENY_CJK.test(lower);
+  return SUGGEST_DENY_WORDS.test(lower) || SUGGEST_DENY_CJK.test(lower);
 }
 
 type ActorRun = { actor: BotActor; run?: MachineRun | null; citedUserTyped?: boolean; citedMessageId?: Id; confirmedIsTyped?: boolean; evidenceVerified?: boolean };
@@ -365,7 +308,6 @@ export class BotService {
   readonly #workspace: BotWorkspace;
   /** 每个 bot 的作品项目（docs/design/bots §9.2）。 */
   readonly #projects: BotProjects;
-  readonly #make: MakeGenerator | null;
   #schedules: BotSchedules | null;
   readonly #defaults: BotServiceOptions['defaults'];
   readonly #enabled: () => boolean;
@@ -414,7 +356,6 @@ export class BotService {
     this.#files = options.files;
     this.#log = options.log.child('bot');
     this.#workspace = options.workspace;
-    this.#make = options.make ?? null;
     this.#schedules = options.schedules ?? null;
     this.#defaults = options.defaults;
     this.#enabled = options.enabled ?? (() => true);
@@ -739,7 +680,6 @@ export class BotService {
   channelsSnapshot(): ChannelsSnapshot {
     return {
       channels: this.#channels.list().map((c) => this.#summary(c)),
-      groups: this.#channels.groups(),
       definitions: this.listDefinitions(),
       settings: this.#channels.settings(),
     };
@@ -781,7 +721,7 @@ export class BotService {
     const items = this.#channelItems(channel.id);
     const counts = { needsYou: 0, working: 0, upNext: 0, suggested: 0, scheduled: 0, open: 0 };
     // 最近活动只算任务与对话的动静（需求 BOT-BH-08 的「新动静」）：从建立时起算，不用 updatedAt——
-    // 置顶、静音、改名、移组、归档都会改 updatedAt，算进来会把频道标成未读、在侧栏里往前排。
+    // 置顶、静音、改名、归档都会改 updatedAt，算进来会把频道标成未读、在侧栏里往前排。
     let last = channel.createdAt;
     for (const item of items) {
       if (needsUser(item)) counts.needsYou++;
@@ -803,46 +743,6 @@ export class BotService {
 
   listChannels(): ChannelSummary[] {
     return this.#channels.list().map((c) => this.#summary(c));
-  }
-
-  /** 频道侧栏的分组，按建立的先后。 */
-  listGroups(): ChannelGroup[] {
-    return this.#channels.groups();
-  }
-
-  /** 建分组；`channelIds` 里的频道一起移进来（主频道跳过）。先发分组再发频道，客户端不会拿着指向不存在分组的频道。 */
-  async createGroup(name: string, channelIds: readonly Id[] = []): Promise<ChannelGroup> {
-    // 先核对全部频道：有不存在的就什么都不建。
-    const moving = [...new Set(channelIds)].map((id) => this.channel(id)).filter((channel) => channel.kind !== 'main');
-    const now = nowIso();
-    const group: ChannelGroup = { id: newId('grp'), name, createdAt: now, updatedAt: now };
-    const moved = moving.map((channel) => ({ ...channel, groupId: group.id, updatedAt: now }));
-    await this.#channels.putGroup(group, moved);
-    this.#channelsTopic.publish({ type: 'channel-group.upsert', group });
-    for (const channel of moved) this.#publishChannel(channel);
-    return group;
-  }
-
-  async updateGroup(id: Id, patch: { name?: string }): Promise<ChannelGroup> {
-    const group = this.#group(id);
-    const next: ChannelGroup = { ...group, ...(patch.name !== undefined ? { name: patch.name } : {}), updatedAt: nowIso() };
-    await this.#channels.putGroup(next);
-    this.#channelsTopic.publish({ type: 'channel-group.upsert', group: next });
-    return next;
-  }
-
-  /** 删分组不删频道：组里的频道回到没分组。先发这些频道，再发分组没了。 */
-  async deleteGroup(id: Id): Promise<void> {
-    this.#group(id);
-    const ungrouped = await this.#channels.removeGroup(id, nowIso());
-    for (const channel of ungrouped) this.#publishChannel(channel);
-    this.#channelsTopic.publish({ type: 'channel-group.removed', id });
-  }
-
-  #group(id: Id): ChannelGroup {
-    const group = this.#channels.group(id);
-    if (!group) throw new RpcError('not-found', RcBot.groupNotFound({ id }));
-    return group;
   }
 
   channel(id: Id): Channel {
@@ -1032,7 +932,6 @@ export class BotService {
 
   /** 建一个 bot。不写第一条消息、不调用模型：对话空着，由界面显示开场页（docs/design/bots §5.4）。 */
   async createChannel(params: NewChannel & { name: string }): Promise<Channel> {
-    if (params.groupId) this.#group(params.groupId);
     this.#projects.assertRegistered(params.projectId ?? null);
     const { fromDefinition, ...given } = params;
     const source = fromDefinition ? this.#definition(fromDefinition) : null;
@@ -1053,7 +952,6 @@ export class BotService {
     params: Omit<NewChannel, 'fromDefinition'> & { id: Id; kind: Channel['kind']; name: string; purpose: string; definition?: Channel['definition'] },
   ): Promise<Channel> {
     const agents = await this.#nextAgents(null, params.agents, params);
-    // 默认 bot 不进分组。
     const main = params.kind === 'main';
     const { filesDir } = await this.#files.ensure(params.id);
     // 没设默认模式时跟随偏好设置；高于上限的压到上限。
@@ -1078,8 +976,6 @@ export class BotService {
       purpose: params.purpose,
       icon: params.icon ?? null,
       color: params.color ?? null,
-      // 建会话的这段时间里分组可能被删了：那就建在没分组里。
-      groupId: !main && params.groupId && this.#channels.group(params.groupId) ? params.groupId : null,
       conversationId: conversation.id,
       driverId,
       model: conversation.model ?? null,
@@ -1121,11 +1017,8 @@ export class BotService {
 
   async updateChannel(id: Id, patch: ChannelPatch): Promise<Channel> {
     const channel = this.channel(id);
-    // 默认 bot 不进分组：一起给的其他字段照常改。
-    const { concurrentThreads, dailyBudget, monthlyBudget, icon, color, groupId, driverId, model, effort, agents: wantedAgents, projectId, ...rest } = patch;
-    const main = channel.kind === 'main';
+    const { concurrentThreads, dailyBudget, monthlyBudget, icon, color, driverId, model, effort, agents: wantedAgents, projectId, ...rest } = patch;
     this.#projects.assertRegistered(projectId ?? null);
-    if (!main && groupId) this.#group(groupId);
     const agents = await this.#nextAgents(channel, wantedAgents, { driverId, model, effort });
     const next: Channel = {
       ...channel,
@@ -1133,7 +1026,6 @@ export class BotService {
       agents,
       ...(icon !== undefined ? { icon } : {}),
       ...(color !== undefined ? { color } : {}),
-      ...(!main && groupId !== undefined ? { groupId } : {}),
       limits: {
         concurrentThreads: concurrentThreads ?? channel.limits.concurrentThreads,
         dailyBudget: dailyBudget !== undefined ? dailyBudget : channel.limits.dailyBudget,
@@ -1167,7 +1059,6 @@ export class BotService {
       await this.#harness.updateConversation(conversationPatch, { internal: BOT_INTERNAL });
     }
     // 等会话的这段时间里分组可能被删了：不留指向不存在分组的频道。
-    if (next.groupId && !this.#channels.group(next.groupId)) next.groupId = null;
     // 同样这段时间里，任务可能刚建好作品项目、写了记忆，用户可能看过对话：这几项以最新的为准，不拿开头读的盖回去。
     const { projectId: latestProject, projectOwned, memoryVersion, lastSeen } = this.channel(id);
     // 没改过的字段可能刚跟着界面语言换过。
@@ -1476,9 +1367,8 @@ export class BotService {
               .items.flatMap((i) => (i.kind === 'notice' && i.handoff ? [{ conversationId: id, workItemId, generation: i.handoff, at: i.createdAt, text: i.text }] : []))
           : [],
     );
-    const makeRuns = (await this.#files.readMakeRuns(channelId)).filter(isMakeRun);
     const newest = (a: { at: string }, b: { at: string }) => b.at.localeCompare(a.at);
-    return { conversationId: channel.conversationId, handoffs: handoffs.sort(newest), makeRuns: makeRuns.sort(newest) };
+    return { conversationId: channel.conversationId, handoffs: handoffs.sort(newest) };
   }
 
   /**
@@ -1835,7 +1725,7 @@ export class BotService {
   /**
    * 自动运行在 bot 主会话里留的一行记录（BOT-SF-11）：何时、为何跑、做了什么。不起回合、不发通知。
    */
-  #recordRun(channelId: Id, direction: 'refresh' | 'schedule' | 'make', text: string, workItemId: Id | null): void {
+  #recordRun(channelId: Id, direction: 'refresh' | 'schedule', text: string, workItemId: Id | null): void {
     const channel = this.#channels.get(channelId);
     if (!channel || !this.#harness.conversationOf(channel.conversationId)) return;
     this.#harness.writeItem(channel.conversationId, {
@@ -2006,7 +1896,7 @@ export class BotService {
 
   /** 线程的「改回去」（工具 `work_items_revert`）：只给出该回到的版本，恢复由线程用视频工具做。 */
   async revertThread(item: WorkItem, to: 'before-thread' | number): Promise<{ videoId: Id; version: number; before: boolean }[]> {
-    if (!this.#workspace.revertThread) throw new RpcError('unsupported', RcBot.makeNoGenerator());
+    if (!this.#workspace.revertThread) throw new RpcError('unsupported', 'Reverting a task thread is not available here');
     return this.#workspace.revertThread(item, to);
   }
 
@@ -2315,7 +2205,6 @@ export class BotService {
 
   async #onResolved(item: WorkItem): Promise<void> {
     await this.#wakeDependants(item, { id: item.id, title: item.title });
-    if (item.resolution?.kind === 'done') void this.#track(this.runMake(item.channelId, 'item-resolved').catch(() => {}));
   }
 
   /**
@@ -3003,9 +2892,6 @@ export class BotService {
     for (const todo of report.userTodos.slice(0, 5)) {
       await this.createItem({ channelId: item.channelId, title: [...todo].slice(0, BOT_LIMITS.title).join(''), owner: 'user', source: { kind: 'thread', messageId: null, scheduleId: null, runId: null } });
     }
-    if (report.followUps.length) {
-      void this.#track(this.#suggestFollowUps(item, report.followUps).catch((error: unknown) => this.#log.warn('Suggesting follow-ups failed', { workItemId: item.id, error: String(error) })));
-    }
     await this.#deliverReport(report, run.attended);
     // 报告说在等的任务可能在报告之前就结了：那时的「已结」事件找不到它，这里补查一次。
     // 不等它：这份报告常是线程在回合里交的，叫醒的投递要等这一回合结束才开始。
@@ -3235,7 +3121,7 @@ export class BotService {
         const last = this.#lastAgentMessage(conversation.id, event.taskId);
         await this.submitReport(
           current,
-          { stop: 'needs-review', headline: last ? firstSentence(last) : current.title, text: last ?? '', question: null, outputs: [], userTodos: [], followUps: [], waitingFor: null, appliedRules: [] },
+          { stop: 'needs-review', headline: last ? firstSentence(last) : current.title, text: last ?? '', question: null, outputs: [], userTodos: [], waitingFor: null, appliedRules: [] },
           run,
           'system',
         );
@@ -3248,7 +3134,7 @@ export class BotService {
         const reason = firstSentence(event.error ?? event.errorCode ?? 'failed');
         await this.submitReport(
           current,
-          { stop: 'blocked', headline: reason, text: event.error ?? '', question: continueQuestion(), outputs: [], userTodos: [], followUps: [], waitingFor: null, appliedRules: [] },
+          { stop: 'blocked', headline: reason, text: event.error ?? '', question: continueQuestion(), outputs: [], userTodos: [], waitingFor: null, appliedRules: [] },
           run,
           'system',
         );
@@ -4311,7 +4197,7 @@ export class BotService {
     return this.startDefinition(definitionId, { ...edits, ...(chosen ? { agents: chosen } : {}) });
   }
 
-  // ---- Make（§11.3） ----
+  // ---- 建议任务（§11.3） ----
 
   /** 14 天忽略表：被拒的建议的 subjectKey。 */
   #ignored(channelId: Id): Set<string> {
@@ -4333,29 +4219,23 @@ export class BotService {
     return kinds;
   }
 
-  /** 把候选过滤后建成建议任务并写一张卡（Make 与协调者的 `make_suggest`、报告的 followUps 共用）。返回建了几条。 */
+  /** 把候选过滤后建成建议任务并写一张卡（协调者的 `make_suggest`）。返回建了几条。 */
   async suggestItems(
     channelId: Id,
     candidates: { title: string; reason: string; kindTag: string; evidence: ResourceRef[] }[],
-    trigger: WorkItem['suggestion'] extends infer S ? (S extends { trigger: infer T } ? T : never) : never,
-    options: { manual?: boolean } = {},
   ): Promise<number> {
     const channel = this.channel(channelId);
     const ignored = this.#ignored(channelId);
     const unwanted = new Set(channel.unwantedKinds);
     const open = () => [...this.#items.values()].filter((i) => i.status === 'suggested');
     const channelOpen = () => open().filter((i) => i.channelId === channelId).length;
-    if (open().length >= BOT_LIMITS.pendingSuggestionsTotal) {
-      if (!options.manual) return 0;
-      const oldest = open().sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      for (const old of oldest.slice(0, candidates.length)) await this.transition(old.id, { type: 'expire' }, { actor: 'system' }).catch(() => {});
-    }
+    if (open().length >= BOT_LIMITS.pendingSuggestionsTotal) return 0;
     const made: Id[] = [];
     for (const candidate of candidates) {
       if (made.length >= 3 || channelOpen() >= BOT_LIMITS.pendingSuggestionsPerChannel) break;
       const tag = candidate.kindTag.toLowerCase();
-      if (makeDenied(tag) || makeDenied(candidate.title)) continue;
-      if (!MAKE_KIND_ALLOW.test(tag)) continue;
+      if (suggestionDenied(tag) || suggestionDenied(candidate.title)) continue;
+      if (!SUGGEST_KIND_ALLOW.test(tag)) continue;
       if (unwanted.has(tag)) continue;
       const subjectKey = `${tag}:${candidate.evidence.map((e) => JSON.stringify(e)).join('|') || candidate.title.toLowerCase()}`;
       if (ignored.has(subjectKey)) continue;
@@ -4375,7 +4255,7 @@ export class BotService {
           reason: [...candidate.reason].slice(0, BOT_LIMITS.description).join(''),
           owner: 'agent',
           evidence: candidate.evidence,
-          trigger,
+          trigger: 'manual',
           kindTag: tag,
           subjectKey,
           expiresAt: new Date(this.#clock.now() + BOT_LIMITS.suggestionTtlDays * DAY).toISOString(),
@@ -4387,110 +4267,6 @@ export class BotService {
     }
     if (made.length) this.writeProposal(channel.conversationId, { type: 'suggestions', workItemIds: made }, null);
     return made.length;
-  }
-
-  /**
-   * 自动触发的 Make 能不能跑（§11.3 第 1、4 步）：暂停了全部自动化、频道归档了、今天自动跑满 3 次的不跑；建议名额满了
-   * （这个频道 3 条或全部频道 9 条未处理）或频道今天、本月的额度花完了的也不跑，记一笔 `shown:0` 带原因，不调模型，也不占当天的次数。
-   */
-  async #autoMakeAllowed(channel: Channel, runId: Id, trigger: string): Promise<boolean> {
-    // 设置里关了 Make 的自动触发（需求 §11.8）：只剩手动的。
-    if (this.#automationHalted || this.settings().makeAutoTrigger === false || channel.archived) return false;
-    const runs = (await this.#files.readMakeRuns(channel.id).catch(() => [])) as { at?: string; trigger?: string; reason?: string }[];
-    const today = localDay(new Date(this.#clock.now()), this.#timeZone());
-    const autoToday = runs.filter((r) => r.trigger !== 'manual' && !r.reason && r.at && localDay(new Date(r.at), this.#timeZone()) === today).length;
-    if (autoToday >= BOT_LIMITS.makeAutoPerDay) return false;
-    const open = [...this.#items.values()].filter((i) => i.status === 'suggested');
-    // 频道今天或本月的额度花完了：自动触发不再调模型（BOT-NF-04），手动的照常。
-    if (channel.limits.dailyBudget || channel.limits.monthlyBudget) await this.#refreshSpend(channel.id);
-    const budgetSpent = channelBudgetSpent(channel, this.#spend.get(channel.id));
-    const reason = budgetSpent
-      ? 'budget'
-      : open.length >= BOT_LIMITS.pendingSuggestionsTotal
-        ? 'global-cap'
-        : open.filter((i) => i.channelId === channel.id).length >= BOT_LIMITS.pendingSuggestionsPerChannel
-          ? 'channel-cap'
-          : null;
-    if (!reason) return true;
-    await this.#files.appendMakeRun(channel.id, { id: runId, trigger, at: nowIso(), candidates: 0, shown: 0, reason }).catch(() => {});
-    return false;
-  }
-
-  /**
-   * 报告里的 followUps 是 Make 的 `thread-report` 触发（§11.3 第 1 步）：与别的自动触发一样受暂停、归档、每天 3 次与建议名额
-   * 的限制，也记一笔 Make 运行。类别按标题里的词认（认不出的不建），照样过白名单与禁止的词。
-   */
-  async #suggestFollowUps(item: WorkItem, followUps: readonly string[]): Promise<void> {
-    const channel = this.#channels.get(item.channelId);
-    if (!channel) return;
-    const runId = newId('make');
-    if (!(await this.#autoMakeAllowed(channel, runId, 'thread-report'))) return;
-    const candidates = followUps.flatMap((title) => {
-      const kindTag = followUpKind(title);
-      return kindTag ? [{ title, reason: item.title, kindTag, evidence: [] as ResourceRef[] }] : [];
-    });
-    const shown = candidates.length ? await this.suggestItems(channel.id, candidates, 'thread-report') : 0;
-    await this.#files.appendMakeRun(channel.id, { id: runId, trigger: 'thread-report', at: nowIso(), candidates: followUps.length, shown }).catch(() => {});
-  }
-
-  /** Make（§11.3）：收集事实 → 生成 → 过滤 → 落地。 */
-  async runMake(channelId: Id, trigger: 'manual' | 'channel-created' | 'item-resolved' | 'thread-report' | 'new-media'): Promise<{ runId: Id; shown: number }> {
-    const runId = newId('make');
-    const channel = this.channel(channelId);
-    const manual = trigger === 'manual';
-    if (!this.#make) {
-      if (manual) throw new RpcError('unsupported', RcBot.makeNoGenerator());
-      return { runId, shown: 0 };
-    }
-    if (!manual && !(await this.#autoMakeAllowed(channel, runId, trigger))) return { runId, shown: 0 };
-    const memory = await this.#files.readMemory(channelId).catch(() => '');
-    const items = this.#channelItems(channelId);
-    const refs: ResourceRef[] = [];
-    for (const item of items) for (const r of item.resources) if (!refs.some((x) => JSON.stringify(x) === JSON.stringify(r))) refs.push(r);
-    const facts: { index: number; line: string }[] = [];
-    for (const ref of refs.slice(0, 20)) {
-      const line = this.#workspace.describe ? await this.#workspace.describe(ref).catch(() => null) : null;
-      facts.push({ index: facts.length, line: line ?? JSON.stringify(ref) });
-    }
-    const conversationItems = this.#harness.getConversation(channel.conversationId).items;
-    const userMessages = conversationItems.filter((i) => i.kind === 'user-message').slice(-30).map((i) => (i as { text: string }).text);
-    const recent = this.#clock.now() - 14 * DAY;
-    let candidates: MakeCandidate[] = [];
-    try {
-      candidates = await this.#make.suggest({
-        conversationId: channel.conversationId,
-        channelName: channel.name,
-        purpose: [...channel.purpose].slice(0, BOT_LIMITS.purposeForMake).join(''),
-        memory,
-        openTasks: items.filter((i) => i.status !== 'resolved').map((i) => i.title),
-        recentlyResolved: items.filter((i) => i.status === 'resolved' && i.resolution && Date.parse(i.resolution.at) >= recent).map((i) => `${i.title}${i.outcome ? `: ${i.outcome}` : ''}`),
-        userMessages,
-        facts,
-        language: guessLanguage(userMessages),
-      });
-    } catch (error) {
-      await this.#files.appendMakeRun(channelId, { id: runId, trigger, at: nowIso(), candidates: 0, shown: 0, error: String(error) }).catch(() => {});
-      if (manual) throw new RpcError('unsupported', RcBot.makeNoGenerator(), { error: String(error) });
-      return { runId, shown: 0 };
-    } finally {
-      // 这次调用记在频道对话名下：头部的花费与剩下的额度跟着更新。
-      await this.#refreshSpend(channelId);
-    }
-    const shown = await this.suggestItems(
-      channelId,
-      candidates.slice(0, 6).map((c) => ({
-        title: c.title,
-        reason: c.reason,
-        kindTag: c.kindTag,
-        evidence: c.evidence.map((i) => refs[i]).filter((r): r is ResourceRef => !!r),
-      })),
-      trigger,
-      { manual },
-    );
-    await this.#files.appendMakeRun(channelId, { id: runId, trigger, at: nowIso(), candidates: candidates.length, shown }).catch(() => {});
-    // 自动触发而且真给出了建议才写进会话；一条都没有的只留在运行记录文件里，免得每完成一件任务都多一行。
-    if (!manual && shown > 0) this.#recordRun(channelId, 'make', RcBot.runSuggestions({ count: shown }).text, null);
-    return { runId, shown };
   }
 
   // ---- 定时任务建任务（§11.1） ----
@@ -4890,12 +4666,6 @@ function lastTodo(items: readonly TimelineItem[]): string[] {
 function sharedKey(ref: ResourceRef): string[] {
   if (ref.kind === 'video' || ref.kind === 'video-range') return [`video:${ref.videoId}`];
   return ref.kind === 'file' ? [`file:${ref.path}`] : [];
-}
-
-/** 运行记录文件里认得的一行；旧的、写坏的跳过。 */
-function isMakeRun(row: unknown): row is BotMakeRun {
-  const r = row as BotMakeRun | null;
-  return !!r && typeof r === 'object' && typeof r.id === 'string' && typeof r.at === 'string' && typeof r.trigger === 'string' && typeof r.shown === 'number';
 }
 
 /** 巡检会看的任务：智能体的、开过线程、停在「卡住」或「在等」上，而且不是用户停下的、也没有专门的入口。 */

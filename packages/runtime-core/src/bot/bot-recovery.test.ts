@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId, type Id, type ThreadReport, type WorkItem } from '@baocut/protocol';
-import { RcBot } from '@baocut/protocol/messages/runtime-core';
 import { methodParamSchemas } from '@baocut/protocol/schemas';
 import { WorkItemStore } from '@baocut/runtime-storage';
 import type { TrustedPrincipal } from '../gateway.ts';
@@ -173,7 +172,6 @@ describe('a report is saved before the task moves', () => {
       question: null,
       outputs: [],
       userTodos: [],
-      followUps: [],
       waitingFor: null,
       appliedRules: [],
       fallback: false,
@@ -621,66 +619,26 @@ describe('a delivery held for "continue" goes stale', () => {
   });
 });
 
-describe('follow-ups in a report go through Make', () => {
-  // 自动触发默认关（Bots 设计 §12）：这里测的是开着时的行为。
-  beforeEach(() => kit.bot.updateSettings({ makeAutoTrigger: true }));
-  const suggested = () => kit.bot.listItems(kit.main.id).filter((i) => i.status === 'suggested');
-  const reportWith = (followUps: string[], before?: () => Promise<unknown>) => {
-    let done = false;
-    kit.thread = async (ctx) => {
-      if (done) return;
-      done = true;
-      await before?.();
-      await ctx.call('thread_report', { stop: 'needs-review', headline: 'The trailer is cut.', followUps });
-    };
-  };
-
-  it('I9: a follow-up that is not local editing work (no allowed kind) does not become a suggestion', async () => {
-    reportWith(['Call the venue about Friday', 'Make shorts from the trailer']);
-    await kit.startTask('Cut the trailer');
-    await kit.settle();
-    expect(suggested().map((i) => [i.title, i.suggestion?.kindTag, i.suggestion?.trigger])).toEqual([['Make shorts from the trailer', 'shorts', 'thread-report']]);
-  });
-
-  it('I9: follow-ups are not suggested while all automation is paused', async () => {
-    reportWith(['Make shorts from the trailer'], () => kit.bot.updateSettings({ automationPaused: true }));
-    await kit.startTask('Cut the trailer');
-    await kit.settle();
-    expect(suggested()).toEqual([]);
-  });
-
-  it('I9: follow-ups count as an automatic Make run and stop once three ran today', async () => {
-    for (let i = 0; i < 3; i++) await kit.bot.runMake(kit.main.id, 'item-resolved');
-    expect(kit.make.inputs).toHaveLength(3);
-    reportWith(['Make shorts from the trailer']);
-    await kit.startTask('Cut the trailer');
-    await kit.settle();
-    expect(suggested()).toEqual([]);
-  });
-});
-
-describe('Make filters and limits', () => {
-  // 自动触发默认关（Bots 设计 §12）：这里测的是开着时的行为。
-  beforeEach(() => kit.bot.updateSettings({ makeAutoTrigger: true }));
+describe('suggested tasks: filters and limits', () => {
   const suggested = () => kit.bot.listItems(kit.main.id).filter((i) => i.status === 'suggested');
   const candidate = (title: string, kindTag: string) => ({ title, reason: 'Seen in the channel.', kindTag, evidence: [] });
+  const suggest = (...items: ReturnType<typeof candidate>[]) => kit.bot.suggestItems(kit.main.id, items);
 
   it('I20: words like "reorder" and "border" pass, while publishing in Chinese or with an inflected verb is dropped', async () => {
-    kit.make.candidates = [
+    const shown = await suggest(
       // 发布到 B 站 / 上传到 YouTube：外发，不许。
       candidate('发布到 B 站', 'export'),
       candidate('上传到 YouTube', 'export'),
       candidate('Shorts posted to the channel', 'shorts'),
       candidate('Reorder the chapters', 'chapters'),
       candidate('Add a border to the thumbnail', 'add-border'),
-    ];
-    const run = await kit.bot.runMake(kit.main.id, 'manual');
-    expect(run.shown).toBe(2);
+    );
+    expect(shown).toBe(2);
     expect(suggested().map((i) => i.title).sort()).toEqual(['Add a border to the thumbnail', 'Reorder the chapters']);
   });
 
   it('I20: a kind only counts as a whole word, and mailing or messaging someone is dropped', async () => {
-    kit.make.candidates = [
+    const shown = await suggest(
       // 只是开头像白名单里的词：不算。
       candidate('Cute ideas for the intro', 'cute-ideas'),
       candidate('Plan the trimester', 'trimester'),
@@ -695,53 +653,18 @@ describe('Make filters and limits', () => {
       candidate('给客户发邮件说剪好了', 'cut'),
       candidate('私信剪辑师', 'review'),
       candidate('发消息给主持人', 'highlights'),
-    ];
-    expect((await kit.bot.runMake(kit.main.id, 'manual')).shown).toBe(0);
+    );
+    expect(shown).toBe(0);
     expect(suggested()).toEqual([]);
     // 词形变化和带后缀的类别照常算。
-    kit.make.candidates = [candidate('Translate a draft of the captions', 'translate-draft'), candidate('Caption episode 4', 'captions'), candidate('Pick the highlight', 'highlight')];
-    expect((await kit.bot.runMake(kit.main.id, 'manual')).shown).toBe(3);
+    expect(await suggest(candidate('Translate a draft of the captions', 'translate-draft'), candidate('Caption episode 4', 'captions'), candidate('Pick the highlight', 'highlight'))).toBe(3);
   });
 
-  it('I9: a follow-up whose only kind-like word is a longer word, or that mails someone, does not become a suggestion', async () => {
-    let done = false;
-    kit.thread = async (ctx) => {
-      if (done) return;
-      done = true;
-      await ctx.call('thread_report', { stop: 'needs-review', headline: 'The trailer is cut.', followUps: ['Cute ideas for the outro', 'Email the client the cut', 'Make shorts from the trailer'] });
-    };
-    await kit.startTask('Cut the trailer');
-    await kit.settle();
-    expect(suggested().map((i) => [i.title, i.suggestion?.kindTag])).toEqual([['Make shorts from the trailer', 'shorts']]);
-  });
-
-  it('I20: an automatic run with the suggestion slots full does not call the model and does not use up a daily run', async () => {
-    kit.make.candidates = [candidate('Trim the intro', 'trim'), candidate('Add captions', 'add-captions'), candidate('Export a vertical cut', 'export')];
-    expect((await kit.bot.runMake(kit.main.id, 'manual')).shown).toBe(3);
-    expect(kit.make.inputs).toHaveLength(1);
-    for (let i = 0; i < 3; i++) expect((await kit.bot.runMake(kit.main.id, 'item-resolved')).shown).toBe(0);
-    expect(kit.make.inputs).toHaveLength(1);
-    for (const item of suggested()) await kit.bot.userTransition(item.id, { type: 'dismiss' });
-    kit.make.candidates = [candidate('Make chapters for the long cut', 'chapters')];
-    expect((await kit.bot.runMake(kit.main.id, 'item-resolved')).shown).toBe(1);
-    expect(kit.make.inputs).toHaveLength(2);
-  });
-
-  it('BOT-NF-04: with the channel allowance used up an automatic run does not call the model; a manual one still does', async () => {
-    const usd = (amount: string) => ({ amount, currency: 'USD' });
-    await kit.bot.updateChannel(kit.main.id, { dailyBudget: usd('2.00') });
-    kit.workspace.spend = { day: [usd('2.00')], month: [usd('2.00')] };
-    kit.make.candidates = [candidate('Add captions', 'add-captions')];
-    expect((await kit.bot.runMake(kit.main.id, 'item-resolved')).shown).toBe(0);
-    expect(kit.make.inputs).toHaveLength(0);
-    kit.workspace.spend = { day: [usd('1.20')], month: [usd('1.20')] };
-    expect((await kit.bot.runMake(kit.main.id, 'item-resolved')).shown).toBe(1);
-    expect(kit.make.inputs).toHaveLength(1);
-    // 额度又花完了，手动点「给我建议」照样跑：用户自己要的。
-    kit.workspace.spend = { day: [usd('2.50')], month: [usd('2.50')] };
-    kit.make.candidates = [candidate('Make chapters', 'chapters')];
-    expect((await kit.bot.runMake(kit.main.id, 'manual')).shown).toBe(1);
-    // 用量记在频道对话名下，才算进频道的花费。
-    expect(kit.make.inputs.map((i) => i.conversationId)).toEqual([kit.main.conversationId, kit.main.conversationId]);
+  it('I20: a bot keeps at most three open suggestions; dismissing one makes room', async () => {
+    expect(await suggest(candidate('Trim the intro', 'trim'), candidate('Add captions', 'add-captions'), candidate('Export a vertical cut', 'export'))).toBe(3);
+    const chapters = candidate('Make chapters for the long cut', 'chapters');
+    expect(await suggest(chapters)).toBe(0);
+    await kit.bot.userTransition(suggested()[0]!.id, { type: 'dismiss' });
+    expect(await suggest(chapters)).toBe(1);
   });
 });

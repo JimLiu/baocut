@@ -7,7 +7,6 @@ export const ptBR: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'Tudo',
   channelNotFound: (p: { id: string }) => `Bot não encontrado: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Grupo não encontrado: ${p.id}`,
   mainChannelLocked: 'O bot padrão não pode ser desativado, arquivado nem excluído.',
   definitionNotFound: (p: { id: string }) => `Não há nenhum bot integrado chamado ${p.id}.`,
   definitionInUse: (p: { name: string }) => `${p.name} já foi usado. Exclua-o em vez de desativar.`,
@@ -23,8 +22,6 @@ export const ptBR: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `Tarefa não encontrada: ${p.id}`,
   workItemCursorInvalid: 'A posição na lista de tarefas não é válida. Carregue a lista novamente.',
   transitionDenied: (p: { from: string; event: string }) => `Esta tarefa não pode fazer "${p.event}" enquanto está em ${p.from}.`,
-  textHasLinkOrNumber: 'O texto da tarefa não deve ter links, endereços de e-mail nem números longos. Coloque-os nos recursos.',
-  titleByUser: 'Você escreveu este título, então o agente não pode alterá-lo.',
   userTasksNoThread: 'O BaoCut não inicia suas próprias tarefas.',
   stoppedByYou: 'Você interrompeu isto.',
   continueOrStop: 'Continuar ou parar?',
@@ -75,11 +72,8 @@ export const ptBR: RcBotMessages = {
   youConfirmedDone: 'Você confirmou que está concluída.',
   youReopened: 'Você reabriu esta tarefa.',
   previousQuestion: (p: { text: string }) => `Pergunta anterior: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `Alterado depois que a tarefa foi resolvida: ${p.what}.`,
   movedFrom: (p: { channel: string }) => `Movida de ${p.channel}.`,
   queued: (p: { position: number }) => `Aguardando uma vaga livre (nº ${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `Você editou ${p.video} na versão ${p.version}, então não é possível desfazer só as alterações do agente.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `A versão ${p.version} de ${p.video} mistura suas edições com as do agente, então não é possível desfazer só as alterações do agente.`,
 
@@ -99,16 +93,11 @@ export const ptBR: RcBotMessages = {
   runNothingNew: 'Verificado de novo. Nenhuma novidade.',
   runCheckFailed: 'Verificado de novo, mas a verificação não terminou.',
   runScheduled: (p: { title: string }) => `Criada conforme a programação: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `Novas sugestões: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `Continuando com ${p.agent}.`,
   editedMessage: 'Você editou esta mensagem.',
   reactionYes: 'Sim',
   reactionNo: 'Não',
-  approvalNeedsYou: 'Há uma aprovação esperando por você.',
-  makeNoGenerator: 'Nenhum modelo de texto está configurado, então as sugestões não estão disponíveis.',
   scheduleNotReady: 'As tarefas agendadas não estão disponíveis agora.',
-  proposalChannelExists: 'Já existe um bot com este nome.',
-  dependencyWaiting: (p: { title: string }) => `Aguardando "${p.title}".`,
   lateStart: (p: { minutes: number }) => `Começou com ${minutes(p.minutes)} de atraso.`,
 
   // ---- 通知 ----

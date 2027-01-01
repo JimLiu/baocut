@@ -17,7 +17,7 @@ import { vi } from './bot-trace-copy.vi.ts';
 /** 设置 → 诊断 →「Bot」（docs/design/bots §14、BOT-NF-09）。 */
 const en = {
   title: 'Bots',
-  hint: 'Every state change, report and automatic run, by task.',
+  hint: 'Every state change and report, by task.',
   bot: 'Bot',
   task: 'Task',
   pickTask: 'Choose a task',
@@ -25,15 +25,10 @@ const en = {
   taskSession: 'Task session',
   changes: 'State changes',
   reports: 'Reports',
-  runs: 'Automatic suggestion runs',
   restarts: 'Context restarts',
   none: 'None',
   delivery: { pending: 'Not delivered yet', delivered: 'Delivered', superseded: 'Replaced by a newer report' },
   fallback: 'Written by BaoCut',
-  run: (drafted: number, shown: number) => `${drafted} drafted, ${shown} shown`,
-  skipped: (reason: string) => `Not run: ${reason}`,
-  failed: (error: string) => `Failed: ${error}`,
-  trigger: { manual: 'Asked for', 'channel-created': 'New bot', 'item-resolved': 'Task finished', 'thread-report': 'Follow-ups in a report', 'new-media': 'New files' },
   copy: 'Copy',
   noBots: 'No bots yet',
 };

@@ -97,9 +97,6 @@ export function BotSettings() {
     }
   };
 
-  // Make 的入口收起了（docs/design/bots §2），以前开着的还能在这里关掉；关掉后这次打开期间那一行留着。
-  const [hadMake, setHadMake] = useState(settings.makeAutoTrigger);
-  if (settings.makeAutoTrigger && !hadMake) setHadMake(true);
   const quiet = settings.quietHours;
   return (
     <Group title={C.group} lead={C.lead}>
@@ -185,11 +182,6 @@ export function BotSettings() {
           }
         />
       </Row>
-      {hadMake || settings.makeAutoTrigger ? (
-        <Row label={C.makeAuto} desc={C.makeAutoDesc}>
-          <Switch aria-label={C.makeAuto} size="S" isSelected={settings.makeAutoTrigger} isDisabled={disabled} onChange={(makeAutoTrigger) => void save({ makeAutoTrigger })} />
-        </Row>
-      ) : null}
       <Row label={C.dailyDigest} desc={C.dailyDigestDesc}>
         <Switch aria-label={C.dailyDigest} size="S" isSelected={settings.dailyDigest} isDisabled={disabled} onChange={(dailyDigest) => void save({ dailyDigest })} />
       </Row>

@@ -4,7 +4,6 @@ export const zhHans: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: '综合',
   channelNotFound: (p: { id: string }) => `找不到 bot：${p.id}`,
-  groupNotFound: (p: { id: string }) => `找不到分组：${p.id}`,
   mainChannelLocked: '默认 bot 不能停用、归档或删除。',
   definitionNotFound: (p: { id: string }) => `没有叫 ${p.id} 的内置 bot。`,
   definitionInUse: (p: { name: string }) => `「${p.name}」已经用过了，不能只停用，要删除它。`,
@@ -20,8 +19,6 @@ export const zhHans: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `找不到任务：${p.id}`,
   workItemCursorInvalid: '任务列表的位置无效，请重新加载列表。',
   transitionDenied: (p: { from: string; event: string }) => `任务处于 ${p.from} 状态时不能执行「${p.event}」。`,
-  textHasLinkOrNumber: '任务文字里不要放链接、邮箱地址或长串数字，请放到资源里。',
-  titleByUser: '这个标题是你写的，智能体不能改。',
   userTasksNoThread: '你自己的任务不会自动开工。',
   stoppedByYou: '你停下了这个任务。',
   continueOrStop: '继续还是停下？',
@@ -72,10 +69,8 @@ export const zhHans: RcBotMessages = {
   youConfirmedDone: '你确认已经完成。',
   youReopened: '你重新打开了这个任务。',
   previousQuestion: (p: { text: string }) => `之前的问题：${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `任务解决之后，${p.what} 又有改动。`,
   movedFrom: (p: { channel: string }) => `从 ${p.channel} 移过来。`,
   queued: (p: { position: number }) => `正在排队等空位（第 ${p.position} 位）。`,
-  revertUserEdits: (p: { video: string; version: number }) => `你在版本 ${p.version} 里改过 ${p.video}，没法只撤销智能体的修改。`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `${p.video} 的版本 ${p.version} 里既有你的修改也有智能体的修改，没法只撤销智能体的修改。`,
 
@@ -94,16 +89,11 @@ export const zhHans: RcBotMessages = {
   runNothingNew: '又看了一遍，没有新变化。',
   runCheckFailed: '又看了一遍，但没看完。',
   runScheduled: (p: { title: string }) => `按计划新建了任务：${p.title}`,
-  runSuggestions: (p: { count: number }) => `新的建议：${p.count} 条`,
   handoffDriver: (p: { agent: string }) => `改由 ${p.agent} 继续。`,
   editedMessage: '你编辑了这条消息。',
   reactionYes: '是',
   reactionNo: '否',
-  approvalNeedsYou: '有一项审批在等你。',
-  makeNoGenerator: '还没有设置文本模型，暂时没法给出建议。',
   scheduleNotReady: '定时任务现在用不了。',
-  proposalChannelExists: '已经有同名的 bot 了。',
-  dependencyWaiting: (p: { title: string }) => `正在等「${p.title}」。`,
   lateStart: (p: { minutes: number }) => `晚了 ${p.minutes} 分钟才开始。`,
 
   // ---- 通知 ----

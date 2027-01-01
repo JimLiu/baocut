@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { BotAgents, FileTarget, Id } from '@baocut/protocol';
 import type { BotSeed } from '../model/bot-editor.ts';
 import { targetKey } from '../model/workspace.ts';
-import { EMPTY_SIDE_TABS, FIXED_SIDE_TABS, type FixedSideTab, type SideTabs } from '../model/bot-side.ts';
+import { FIXED_SIDE_TABS, type FixedSideTab, type SideTabs } from '../model/bot-side.ts';
 
 /** 设置对话框的四节（docs/design/bots §11.4）。 */
 export type BotEditorSection = 'basic' | 'agents' | 'output' | 'access';
@@ -34,10 +34,10 @@ export type BotDialog =
  */
 interface BotLayoutStore {
   books: Record<string, SideTabs>;
-  /** 每份页签簿开着哪几个固定页签；没记过就两个都开着。 */
+  /** 每份页签簿开着哪几个固定页签；没记过就开着「任务」。 */
   fixed: Record<string, FixedSideTab[]>;
   full: Record<string, boolean>;
-  /** 右栏 tasks / make / detail / output，占满时的左栏 full:tasks / full:make / full:task。 */
+  /** 右栏 tasks / detail / output，占满时的左栏 full:tasks / full:task。 */
   widths: Record<string, number>;
   /**
    * 视频产物页签打开的视频（按页签键，产物页认出来后记下）：AppShell 按它打开编辑器的视频；页签还开着时，
@@ -94,7 +94,6 @@ export const useBotLayout = create<BotLayoutStore>()((set) => ({
   setDialog: (dialog) => set({ dialog }),
 }));
 
-export const bookTabs = (books: Record<string, SideTabs>, key: string): SideTabs => books[key] ?? EMPTY_SIDE_TABS;
 export const fixedTabs = (fixed: Record<string, FixedSideTab[]>, key: string): readonly FixedSideTab[] => fixed[key] ?? FIXED_SIDE_TABS;
 
 /** 哪份页签簿里还开着打开这部视频（`targetKey`）的产物页签。 */

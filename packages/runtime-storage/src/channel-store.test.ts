@@ -25,7 +25,6 @@ function channel(id: string, patch: Partial<Channel> = {}): Channel {
     purpose: 'Short clips',
     icon: null,
     color: null,
-    groupId: null,
     conversationId: `conv_${id}`,
     agents: { coordinator: { kind: 'default' }, threads: { kind: 'custom', driverId: 'codex', model: 'm', effort: 'high' } },
     driverId: 'claude',
@@ -133,78 +132,45 @@ describe('ChannelStore', () => {
     expect(store.userMemoryVersion()).toBe(0);
   });
 
-  it('图标、颜色、分组与分组列表写入后读回一样；删分组时组里的频道一起回到没分组', async () => {
+  it('图标与颜色写入后读回一样；旧文件没有时是 null，认不出的按没有算', async () => {
     const store = new ChannelStore(file);
     await store.load();
-    expect(store.groups()).toEqual([]);
-    const tutorials = { id: 'grp_tut', name: 'Tutorials', createdAt: '2026-10-03T00:00:00.000Z', updatedAt: '2026-10-03T00:00:00.000Z' };
-    const misc = { id: 'grp_misc', name: 'Misc', createdAt: '2026-10-04T00:00:00.000Z', updatedAt: '2026-10-04T00:00:00.000Z' };
     await store.put(channel('chan_a', { icon: 'Video', color: 'purple' }));
-    await store.putGroup(tutorials, [
-      channel('chan_a', { icon: 'Video', color: 'purple', groupId: 'grp_tut' }),
-      channel('chan_b', { groupId: 'grp_tut' }),
-    ]);
-    await store.putGroup(misc);
     await store.flush();
-
     const again = new ChannelStore(file);
     await again.load();
-    expect(again.groups()).toEqual([tutorials, misc]);
-    expect(again.group('grp_tut')).toEqual(tutorials);
-    expect(again.get('chan_a')).toEqual(channel('chan_a', { icon: 'Video', color: 'purple', groupId: 'grp_tut' }));
-    expect(again.get('chan_b')?.groupId).toBe('grp_tut');
-    expect(again.degraded).toBe(false);
+    expect(again.get('chan_a')).toEqual(channel('chan_a', { icon: 'Video', color: 'purple' }));
 
-    const changed = await again.removeGroup('grp_tut', '2026-10-05T00:00:00.000Z');
-    expect(changed.map((c) => [c.id, c.groupId, c.updatedAt])).toEqual([
-      ['chan_a', null, '2026-10-05T00:00:00.000Z'],
-      ['chan_b', null, '2026-10-05T00:00:00.000Z'],
-    ]);
-    const third = new ChannelStore(file);
-    await third.load();
-    expect(third.groups()).toEqual([misc]);
-    expect(third.list().map((c) => c.groupId)).toEqual([null, null]);
-    expect(third.get('chan_a')?.icon).toBe('Video');
+    const legacy = { id: 'chan_old', conversationId: 'conv_old', driverId: 'claude', name: 'Old' };
+    await fs.writeFile(file, JSON.stringify({ schemaVersion: 1, channels: [legacy, { ...legacy, id: 'chan_bad', icon: 'Rocket', color: '#ff0000' }] }));
+    const old = new ChannelStore(file);
+    await old.load();
+    expect(old.degraded).toBe(false);
+    expect(old.list().map((c) => [c.id, c.icon, c.color])).toEqual([['chan_old', null, null], ['chan_bad', null, null]]);
   });
 
-  it('旧文件没有图标、颜色与分组：读成 null 与空列表；认不出的图标与颜色、指向不存在分组的频道、默认 bot 的分组都按没有算', async () => {
+  it('以前的频道分组与自动建议开关：照常读入、频道一个不少，下次写入时去掉', async () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
-    const legacy = { id: 'chan_old', conversationId: 'conv_old', driverId: 'claude', name: 'Old' };
+    const legacy = { id: 'chan_ok', conversationId: 'conv_ok', driverId: 'claude', name: 'Kept', icon: 'Microphone', color: 'blue', groupId: 'grp_ok' };
     await fs.writeFile(
       file,
       JSON.stringify({
         schemaVersion: 1,
-        channels: [
-          legacy,
-          { ...legacy, id: 'chan_bad', icon: 'Rocket', color: '#ff0000', groupId: 'grp_gone' },
-          { ...legacy, id: 'chan_ok', icon: 'Microphone', color: 'blue', groupId: 'grp_ok' },
-          { ...legacy, id: 'chan_main', kind: 'main', icon: 'Video', color: 'red', groupId: 'grp_ok' },
-        ],
-        groups: [{ id: 'grp_ok', name: 'Kept' }, { name: 'no id' }, 'garbage'],
+        channels: [legacy, { ...legacy, id: 'chan_gone', groupId: 'grp_gone' }],
+        groups: [{ id: 'grp_ok', name: 'Shows' }, 'garbage'],
+        settings: { ...DEFAULT_BOT_SETTINGS, stallMinutes: 45, makeAutoTrigger: true },
       }),
     );
     const store = new ChannelStore(file);
     await store.load();
-    // 丢掉的是分组，不是频道：频道列表是全的。
     expect(store.degraded).toBe(false);
-    const look = (id: string) => {
-      const c = store.get(id)!;
-      return { icon: c.icon, color: c.color, groupId: c.groupId };
-    };
-    expect(look('chan_old')).toEqual({ icon: null, color: null, groupId: null });
-    expect(look('chan_bad')).toEqual({ icon: null, color: null, groupId: null });
-    expect(look('chan_ok')).toEqual({ icon: 'Microphone', color: 'blue', groupId: 'grp_ok' });
-    expect(look('chan_main')).toEqual({ icon: 'Video', color: 'red', groupId: null });
-    const groups = store.groups();
-    expect(groups.map((g) => [g.id, g.name])).toEqual([['grp_ok', 'Kept']]);
-    expect(Number.isNaN(Date.parse(groups[0]!.createdAt))).toBe(false);
-    expect(groups[0]!.updatedAt).toBe(groups[0]!.createdAt);
+    expect(store.list().map((c) => [c.id, c.name, c.icon])).toEqual([['chan_ok', 'Kept', 'Microphone'], ['chan_gone', 'Kept', 'Microphone']]);
+    expect(store.settings()).toEqual({ ...DEFAULT_BOT_SETTINGS, stallMinutes: 45 });
 
-    await fs.writeFile(file, JSON.stringify({ schemaVersion: 1, channels: [legacy] }));
-    const plain = new ChannelStore(file);
-    await plain.load();
-    expect(plain.groups()).toEqual([]);
-    expect(plain.get('chan_old')).toMatchObject({ icon: null, color: null, groupId: null });
+    await store.setUserMemoryVersion(1);
+    const written = await fs.readFile(file, 'utf8');
+    expect(written).not.toMatch(/groupId|"groups"|makeAutoTrigger/);
+    expect(JSON.parse(written).channels).toHaveLength(2);
   });
 
   it('启用了的内置 bot：旧文件没有这一项时是 null；写入去重后读回一样；存本体时一起启用，删本体时一起去掉', async () => {

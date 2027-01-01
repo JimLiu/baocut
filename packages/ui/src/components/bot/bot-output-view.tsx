@@ -176,7 +176,7 @@ export function BotOutputView({ tab, onOpenTask }: { tab: OutputTab; onOpenTask:
             {label}
           </h2>
           <span className={subline}>
-            {`${C.make.outputKind[kind]} · `}
+            {`${C.output.kind[kind]} · `}
             <button type="button" className={taskLink} title={item.title} aria-label={C.output.task(item.title)} onClick={onOpenTask}>
               {item.title}
             </button>

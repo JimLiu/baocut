@@ -2,12 +2,12 @@ import { MAIN_CHANNEL_ID, type Id } from '@baocut/protocol';
 
 /**
  * Bot 页右栏的页签与宽度（需求 §11.1、§11.6 的修订稿，原型 model-bot.js「右栏页签」「右栏宽度」）：右栏照 Home 的功能区
- * （产品设计 §3.3）是一组页签。频道里最前面是「任务」「Make」两个固定页签（也能关），后面是打开的任务与产物。
+ * （产品设计 §3.3）是一组页签。频道里最前面是固定页签「任务」（也能关），后面是打开的任务与产物。
  * 页签簿 {tabs, active} 按频道各记一份、收件箱一份（它没有固定页签）；路由的 workItemId（再带 output 时是它的一个产物）指当前的
  * 任务或产物页签，没有就是 active: null，显示固定页签。组件只管画，规则都在这里。
  */
 
-export type FixedSideTab = 'tasks' | 'make';
+export type FixedSideTab = 'tasks';
 
 /** 打开的任务，或任务的一个产物（`output` 是 `outputKey`：按引用取，不用下标——Runtime 合并产物时去重、只留最近的，下标会挪）。 */
 export type BotSideTab = { key: string; kind: 'task'; workItemId: Id } | { key: string; kind: 'output'; workItemId: Id; output: string };
@@ -57,17 +57,17 @@ export function reconcileSideTabs(state: SideTabs | undefined, tab: BotSideTab |
   return s.active === null ? s : { ...s, active: null };
 }
 
-/** 排在最前的固定页签。它也能关，头部的开关把它插回去。Make 的入口已经收起（docs/design/bots §15），面板的代码还在。 */
+/** 排在最前的固定页签。它也能关，头部的开关把它插回去。 */
 export const FIXED_SIDE_TABS: readonly FixedSideTab[] = ['tasks'];
 
-/** 打开（插回）一个固定页签，保持「任务」「Make」的顺序。 */
+/** 打开（插回）一个固定页签，保持 `FIXED_SIDE_TABS` 的顺序。 */
 export function openFixedTab(open: readonly FixedSideTab[], kind: FixedSideTab): FixedSideTab[] {
   return FIXED_SIDE_TABS.filter((k) => k === kind || open.includes(k));
 }
 
 /**
- * 关掉正选着的固定页签后选谁：照关页签的规矩选它右边那个（另一个固定页签或第一个打开的页签），没有就左边；
- * 一个不剩是 null（右栏收起，窄时回到频道）。返回页签键，固定页签是 `fixed:tasks` / `fixed:make`。
+ * 关掉正选着的固定页签后选谁：照关页签的规矩选它右边那个（第一个打开的页签），没有就左边；
+ * 一个不剩是 null（右栏收起，窄时回到频道）。返回页签键，固定页签是 `fixed:tasks`。
  */
 export function afterFixedClose(open: readonly FixedSideTab[], kind: FixedSideTab, tabs: readonly BotSideTab[]): string | null {
   const order = [...open.map((k) => `fixed:${k}`), ...tabs.map((t) => t.key)];
@@ -89,11 +89,10 @@ export const SIDE_MIN = 300;
 export const CENTER_MIN = 360;
 
 /**
- * 右栏各形态的默认宽：任务面板 340、Make 380；任务详情占主区的 45%（480–640）；产物（视频编辑器、文档……）把中间压到 440 左右，
+ * 右栏各形态的默认宽：任务面板 340；任务详情占主区的 45%（480–640）；产物（视频编辑器、文档……）把中间压到 440 左右，
  * 至少 560。
  */
 export function sideDefault(mode: SideMode, available: number): number {
-  if (mode === 'make') return 380;
   if (mode === 'detail') return Math.min(640, Math.max(480, Math.round(available * 0.45)));
   if (mode === 'output') return Math.max(560, available - 440);
   return 340;
@@ -112,7 +111,7 @@ export function sideWidth(mode: SideMode, stored: number | undefined, available:
   return { width: Math.round(Math.min(max, Math.max(SIDE_MIN, want))), min: SIDE_MIN, max };
 }
 
-/** 占满时左栏放什么：任务列表、Make，或产物所属的任务（`task`）。 */
+/** 占满时左栏放什么：任务列表，或产物所属的任务（`task`）。 */
 export type FullLeft = FixedSideTab | 'task';
 
 /**
@@ -125,8 +124,8 @@ export function fullColumns(active: BotSideTab | null, fixed: FixedSideTab): { l
   return { left: fixed, right: null };
 }
 
-/** 占满时左栏的默认宽：任务列表 340、Make 380、任务 440；右栏至少留 480。 */
-const FULL_LEFT: Record<FullLeft, number> = { tasks: 340, make: 380, task: 440 };
+/** 占满时左栏的默认宽：任务列表 340、任务 440；右栏至少留 480。 */
+const FULL_LEFT: Record<FullLeft, number> = { tasks: 340, task: 440 };
 export const FULL_RIGHT_MIN = 480;
 
 export function fullSplit(left: FullLeft, stored: number | undefined, available: number): SeamRange {

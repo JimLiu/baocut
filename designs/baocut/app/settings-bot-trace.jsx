@@ -1,5 +1,5 @@
 /* 设置 › 诊断里的 Bot 一节（docs/design/bot-mode/bot-mode-requirements.md 的 BOT-NF-09）—— 只在 App 入口加载。
-   选一个 bot、一个任务，看每一次状态变化与原因、报告有没有送到、自动建议跑了什么、哪次换了上下文；只读。 */
+   选一个 bot、一个任务，看每一次状态变化与原因、报告有没有送到、哪次换了上下文；只读。 */
 (function () {
   const {useState} = React;
   const B = window.BC_BOT;
@@ -23,7 +23,6 @@
     const item = mine.find(i => i.id === itemId) || null;
     const changes = item ? [{at: item.updatedAt, text: `进行中 → ${B.statusOf(item).label}`, note: item.status === 'resolved' ? '你标记完成' : '智能体'}] : [];
     const reports = item ? item.outputs.map(o => ({at: o.at || item.updatedAt, text: `交出「${o.label}」`, note: '已送到'})) : [];
-    const runs = botId ? [{at: Date.now() - 50 * 60000, text: '任务完成', note: '写出 3 条，留下 2 条'}, {at: Date.now() - 26 * 3600000, text: '手动', note: '没有运行：今天的额度用完了'}] : [];
     return <section className="bot-trace" aria-label="Bot">
       <div className="t-title">Bot</div>
       <p className="t-detail-xs">按任务查每一次状态变化、报告和自动运行。</p>
@@ -37,7 +36,6 @@
           </R.Picker>
         </div>
         {item ? <><Block title="状态变化" rows={changes} /><Block title="报告" rows={reports} /></> : null}
-        <Block title="自动建议" rows={runs} />
         <Block title="换上下文" rows={[]} />
       </> : <p className="bot-detail__muted">还没有 bot</p>}
     </section>;

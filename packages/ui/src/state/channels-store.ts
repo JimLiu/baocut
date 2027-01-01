@@ -4,7 +4,6 @@ import {
   DEFAULT_BOT_SETTINGS,
   type BotNotificationEvent,
   type Channel,
-  type ChannelGroup,
   type ChannelSummary,
   type ChannelsEvent,
   type ChannelsSnapshot,
@@ -12,7 +11,7 @@ import {
 } from '@baocut/protocol';
 
 /**
- * Bot 模式的频道镜像（docs/design/bot-mode 技术方案 §16.2、§17.2）：`channels` 主题的频道摘要、侧栏分组与 Bot 设置，
+ * Bot 模式的频道镜像（docs/design/bot-mode 技术方案 §16.2、§17.2）：`channels` 主题的频道摘要、内置 bot 与 Bot 设置，
  * 外加最近一次 `bot.notification`。只由 Runtime 的快照与事件改写。
  */
 export interface ChannelsStore extends ChannelsSnapshot {
@@ -26,18 +25,17 @@ export interface ChannelsStore extends ChannelsSnapshot {
 export const useChannels = create<ChannelsStore>()((set) => ({
   ready: false,
   channels: [],
-  groups: [],
   definitions: [],
   settings: DEFAULT_BOT_SETTINGS,
   notification: null,
-  // 旧版 Runtime 的快照没有分组与内置 bot：按没有算。
+  // 旧版 Runtime 的快照没有内置 bot：按没有算。
   replace: (snapshot) =>
-    set({ ready: true, channels: snapshot.channels, groups: snapshot.groups ?? [], definitions: snapshot.definitions ?? [], settings: snapshot.settings }),
+    set({ ready: true, channels: snapshot.channels, definitions: snapshot.definitions ?? [], settings: snapshot.settings }),
   apply: (event) =>
     set((s) => {
       if (event.type === 'bot.notification') return { notification: { seq: (s.notification?.seq ?? 0) + 1, event } };
-      const next = applyChannelsEvent({ channels: s.channels, groups: s.groups, definitions: s.definitions, settings: s.settings }, event);
-      return { channels: next.channels, groups: next.groups, definitions: next.definitions, settings: next.settings };
+      const next = applyChannelsEvent({ channels: s.channels, definitions: s.definitions, settings: s.settings }, event);
+      return { channels: next.channels, definitions: next.definitions, settings: next.settings };
     }),
 }));
 
@@ -47,15 +45,6 @@ export function useChannelSummary(id: Id | null): ChannelSummary | undefined {
 
 export function useChannel(id: Id | null): Channel | undefined {
   return useChannelSummary(id)?.channel;
-}
-
-/** 频道侧栏的分组，按建立的先后。 */
-export function useChannelGroups(): ChannelGroup[] {
-  return useChannels((s) => s.groups);
-}
-
-export function useChannelGroup(id: Id | null): ChannelGroup | undefined {
-  return useChannels((s) => (id ? s.groups.find((group) => group.id === id) : undefined));
 }
 
 /** 镜像里的频道（命令里查名字、找频道对话用）。 */

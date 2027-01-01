@@ -1,7 +1,6 @@
 // i18n-ignore-file: evidence reasons for the model (English)
 import fs from 'node:fs/promises';
-import path from 'node:path';
-import { moneyToMicros, type Evidence, type Id, type JobRecord, type Money, type Project, type ResourceRef, type RevertPlan, type TaskBudgetPolicy, type UsageRecord, type VideoVersionList, type WorkItem } from '@baocut/protocol';
+import { moneyToMicros, type Evidence, type Id, type JobRecord, type Money, type Project, type RevertPlan, type TaskBudgetPolicy, type UsageRecord, type VideoVersionList, type WorkItem } from '@baocut/protocol';
 import { sumMoney } from './bot-budget.ts';
 import type { BotWorkspace } from './bot-service.ts';
 
@@ -153,16 +152,6 @@ export function runtimeWorkspace(deps: RuntimeWorkspaceDeps): BotWorkspace {
         case 'past-date':
           return null;
       }
-    },
-    async describe(ref: ResourceRef) {
-      if (ref.kind === 'video' || ref.kind === 'video-range') {
-        const video = safe(deps.videos).find((v) => v.videoId === ref.videoId);
-        const project = deps.projects().find((p) => p.id === ref.projectId);
-        if (!video) return null;
-        return `video "${path.basename(video.dir)}" in project "${project?.name ?? ref.projectId}", last changed ${video.lastActivityAt.slice(0, 10)}`;
-      }
-      if (ref.kind === 'file') return `file ${path.basename(ref.path)}`;
-      return null;
     },
     ...(deps.taskBudget
       ? {

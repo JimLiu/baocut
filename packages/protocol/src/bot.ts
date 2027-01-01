@@ -58,15 +58,6 @@ export type ChannelIcon = (typeof CHANNEL_ICONS)[number];
 export const CHANNEL_COLORS = ['magenta', 'red', 'orange', 'yellow', 'green', 'seafoam', 'cyan', 'blue', 'indigo', 'purple'] as const;
 export type ChannelColor = (typeof CHANNEL_COLORS)[number];
 
-/** 频道侧栏的分组：只有名字；频道的 `groupId` 指过来，空的分组也留着。按建立的先后排。 */
-export interface ChannelGroup {
-  id: Id;
-  /** ≤ 40 字（与频道名同一条规则）。 */
-  name: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
 /** 一个角色用哪个智能体（docs/design/bots §3.1）。自定义时三项一起定，免得换了 Agent 还带着上一家的模型名。 */
 export type BotAgentChoice =
   /** 跟随设置里的默认 Agent、模型与强度；用的时候现取（`bot-agents.ts`）。 */
@@ -109,8 +100,6 @@ export interface Channel {
   icon: ChannelIcon | null;
   /** null = 界面按默认取：默认 bot 不着色，其余按 id 取一个颜色。 */
   color: ChannelColor | null;
-  /** 所在的分组；null = 没分组。主频道总是 null。 */
-  groupId: Id | null;
   /** 频道对话（`role: 'channel'`）。 */
   conversationId: Id;
   /** 用户的选择，协调者与任务分开。 */
@@ -192,9 +181,6 @@ export type WorkItemOwner = 'agent' | 'user';
 export type WorkItemPriority = 'high' | 'medium' | 'low';
 export type DateSetBy = 'user' | 'agent';
 
-export const WORK_ITEM_STATUSES: readonly WorkItemStatus[] = ['suggested', 'upNext', 'scheduled', 'active', 'resolved'];
-export const ACTIVE_STATES: readonly ActiveState[] = ['working', 'needsReview', 'needsInput', 'blocked', 'waitingOnOthers'];
-
 export interface WorkItemStep {
   text: string;
   state: 'pending' | 'active';
@@ -234,6 +220,7 @@ export type ResourceRef =
 
 export type ArtifactRef = ResourceRef & { label: string; version: string | null };
 
+/** 现在只写 `manual`（协调者的 `make_suggest`）；其余是以前的自动建议留在任务里的。 */
 export type SuggestionTrigger = 'manual' | 'channel-created' | 'item-resolved' | 'thread-report' | 'new-media';
 
 export interface SuggestionMeta {
@@ -372,7 +359,6 @@ export interface ThreadReport {
   question: WorkItemQuestion | null;
   outputs: ArtifactRef[];
   userTodos: string[];
-  followUps: string[];
   waitingFor: { jobIds: Id[]; workItemIds: Id[]; note: string | null } | null;
   /** 这一次照着哪几条记忆规则做的：规则的原文，截短（BOT-EX-11）。 */
   appliedRules: string[];
@@ -398,18 +384,6 @@ export interface WorkItemTransition {
   citedMessageId?: Id;
 }
 
-/** 一次「建议任务」的运行记录：何时、为何跑、写出几条、留下几条；没跑成的写原因。 */
-export interface BotMakeRun {
-  id: Id;
-  trigger: SuggestionTrigger;
-  at: string;
-  candidates: number;
-  shown: number;
-  /** 自动触发被挡下的原因：'budget'、'global-cap'、'channel-cap'。 */
-  reason?: string;
-  error?: string;
-}
-
 /** 一次换上下文：主会话（`workItemId` 为 null）或任务会话换了新的智能体会话。 */
 export interface BotHandoff {
   conversationId: Id;
@@ -423,7 +397,6 @@ export interface BotHandoff {
 export interface BotTrace {
   conversationId: Id;
   handoffs: BotHandoff[];
-  makeRuns: BotMakeRun[];
 }
 
 /** 状态机的事件（技术方案 §9.1）。 */
@@ -570,8 +543,6 @@ export interface BotSettings {
   trayIcon: boolean;
   openAtLogin: boolean;
   automationPaused: boolean;
-  /** Make 的自动触发（需求 §6.2 BOT-MK-02、§11.8）：关掉后只有手动「Make」才生成建议。 */
-  makeAutoTrigger: boolean;
   /** 补充提示（技术方案 §12.1 的 `system` 来源）：智能体没给提示时，Runtime 在「要我……吗」下面补「好」「不」。 */
   supplementHints: boolean;
   /** 每日汇总（需求 BOT-MK-08）：早上过了免打扰时段，在默认 bot 的主会话里写一条，不调模型。默认关。 */
@@ -587,7 +558,6 @@ export const DEFAULT_BOT_SETTINGS: BotSettings = {
   trayIcon: false,
   openAtLogin: false,
   automationPaused: false,
-  makeAutoTrigger: false,
   supplementHints: true,
   dailyDigest: false,
 };
@@ -659,22 +629,14 @@ export interface RevertPlan {
 
 export interface ChannelsSnapshot {
   channels: ChannelSummary[];
-  /** 按建立的先后。 */
-  groups: ChannelGroup[];
   /** 全部内置 bot，含没启用的（docs/design/bots §6）：按清单的顺序，默认 bot 第一。 */
   definitions: BotDefinitionSummary[];
   settings: BotSettings;
 }
 
-/**
- * 删分组时先为组里每个频道发 `channel.upsert`（`groupId` 已是 null），再发 `channel-group.removed`；建分组并放进频道时先发
- * `channel-group.upsert`。客户端因此不会拿着指向不存在分组的频道。
- */
 export type ChannelsEvent =
   | { type: 'channel.upsert'; summary: ChannelSummary }
   | { type: 'channel.removed'; id: Id }
-  | { type: 'channel-group.upsert'; group: ChannelGroup }
-  | { type: 'channel-group.removed'; id: Id }
   /** 启用、关掉、建出本体或换界面语言之后，整份替换。 */
   | { type: 'bot.definitions'; definitions: BotDefinitionSummary[] }
   | { type: 'bot.settings'; settings: BotSettings }
@@ -697,10 +659,6 @@ export function workItemsTopic(channelId: Id): `work-items:${Id}` {
   return `work-items:${channelId}`;
 }
 
-export function parseWorkItemsTopic(topic: string): Id | null {
-  return topic.startsWith('work-items:') ? topic.slice('work-items:'.length) : null;
-}
-
 /** 对话里一件任务占位（`work-item-ref`）的条目 id：一件任务在一个对话里只有一条。 */
 export function workItemRefId(workItemId: Id): Id {
   return `ref_${workItemId}`;
@@ -710,12 +668,9 @@ export function workItemRefId(workItemId: Id): Id {
 
 export const BOT_LIMITS = {
   channelName: 40,
-  groupName: 40,
   channelPurpose: 8000,
   /** 说明给别的 bot、对话头部与提示看的那一行。 */
   purposeHeadline: 200,
-  /** 说明进建议生成器的部分。 */
-  purposeForMake: 2000,
   title: 140,
   description: 280,
   steps: 6,
@@ -747,7 +702,6 @@ export const BOT_LIMITS = {
   maxConcurrentThreads: 6,
   pendingSuggestionsPerChannel: 3,
   pendingSuggestionsTotal: 9,
-  makeAutoPerDay: 3,
   suggestionTtlDays: 7,
   dismissMemoryDays: 14,
   channelStateChars: 6000,

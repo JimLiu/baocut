@@ -4,7 +4,6 @@ export const ko: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: '무엇이든',
   channelNotFound: (p: { id: string }) => `봇을 찾을 수 없습니다: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `그룹을 찾을 수 없습니다: ${p.id}`,
   mainChannelLocked: '기본 봇은 끄거나 보관하거나 삭제할 수 없습니다.',
   definitionNotFound: (p: { id: string }) => `내장 봇이 없습니다: ${p.id}`,
   definitionInUse: (p: { name: string }) => `이미 사용한 봇입니다: ${p.name}. 끄는 대신 삭제하세요.`,
@@ -20,8 +19,6 @@ export const ko: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `작업을 찾을 수 없습니다: ${p.id}`,
   workItemCursorInvalid: '작업 목록의 위치가 올바르지 않습니다. 목록을 다시 불러오세요.',
   transitionDenied: (p: { from: string; event: string }) => `이 작업은 ${p.from} 상태에서 "${p.event}"을(를) 할 수 없습니다.`,
-  textHasLinkOrNumber: '작업 텍스트에는 링크, 이메일 주소, 긴 숫자를 넣지 마세요. 대신 리소스에 넣으세요.',
-  titleByUser: '이 제목은 사용자가 작성했으므로 에이전트가 바꿀 수 없습니다.',
   userTasksNoThread: '직접 만든 작업은 자동으로 시작되지 않습니다.',
   stoppedByYou: '사용자가 중지했습니다.',
   continueOrStop: '계속할까요, 중지할까요?',
@@ -72,11 +69,8 @@ export const ko: RcBotMessages = {
   youConfirmedDone: '완료를 확인했습니다.',
   youReopened: '이 작업을 다시 열었습니다.',
   previousQuestion: (p: { text: string }) => `이전 질문: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `작업이 해결된 뒤에 변경된 항목: ${p.what}`,
   movedFrom: (p: { channel: string }) => `${p.channel}에서 옮겨 왔습니다.`,
   queued: (p: { position: number }) => `빈 자리를 기다리는 중입니다(${p.position}번째).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `버전 ${p.version}에서 ${p.video}을(를) 직접 편집했기 때문에 에이전트의 변경만 되돌릴 수는 없습니다.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `${p.video}의 버전 ${p.version}에는 사용자와 에이전트의 편집이 섞여 있어 에이전트의 변경만 되돌릴 수는 없습니다.`,
 
@@ -95,16 +89,11 @@ export const ko: RcBotMessages = {
   runNothingNew: '다시 확인했습니다. 새로운 변화가 없습니다.',
   runCheckFailed: '다시 확인했지만 끝까지 마치지 못했습니다.',
   runScheduled: (p: { title: string }) => `일정에 따라 만들었습니다: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `새 제안: ${p.count}개`,
   handoffDriver: (p: { agent: string }) => `${p.agent}(으)로 이어서 진행합니다.`,
   editedMessage: '이 메시지를 편집했습니다.',
   reactionYes: '예',
   reactionNo: '아니요',
-  approvalNeedsYou: '승인이 기다리고 있습니다.',
-  makeNoGenerator: '텍스트 모델이 설정되지 않아 제안을 사용할 수 없습니다.',
   scheduleNotReady: '지금은 예약 작업을 사용할 수 없습니다.',
-  proposalChannelExists: '같은 이름의 봇이 이미 있습니다.',
-  dependencyWaiting: (p: { title: string }) => `"${p.title}"을(를) 기다리는 중입니다.`,
   lateStart: (p: { minutes: number }) => `${p.minutes}분 늦게 시작했습니다.`,
 
   // ---- 通知 ----

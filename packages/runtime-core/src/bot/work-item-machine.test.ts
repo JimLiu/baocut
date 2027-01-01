@@ -57,7 +57,6 @@ function report(stop: ThreadStop, patch: Partial<ThreadReport> = {}): ThreadRepo
     question: null,
     outputs: [],
     userTodos: [],
-    followUps: [],
     waitingFor: null,
     appliedRules: [],
     fallback: false,

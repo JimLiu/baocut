@@ -18,7 +18,6 @@ const lang = z.string().min(2).max(35).regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const channelIcon = z.enum(CHANNEL_ICONS);
 const channelColor = z.enum(CHANNEL_COLORS);
-const groupName = z.string().trim().min(1).max(BOT_LIMITS.groupName);
 
 export const resourceRefSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('video'), projectId: id, videoId: id }).strict(),
@@ -123,7 +122,6 @@ const channelPatch = z
     purpose: z.string().max(BOT_LIMITS.channelPurpose).optional(),
     icon: channelIcon.nullable().optional(),
     color: channelColor.nullable().optional(),
-    groupId: id.nullable().optional(),
     agents: botAgents.partial().strict().optional(),
     driverId: driverId.optional(),
     model: z.string().max(200).nullable().optional(),
@@ -154,7 +152,6 @@ const settingsPatch = z
     trayIcon: z.boolean().optional(),
     openAtLogin: z.boolean().optional(),
     automationPaused: z.boolean().optional(),
-    makeAutoTrigger: z.boolean().optional(),
     supplementHints: z.boolean().optional(),
     dailyDigest: z.boolean().optional(),
   })
@@ -172,7 +169,6 @@ export const BOT_PARAM_SCHEMAS = {
       driverId: driverId.optional(),
       model: z.string().max(200).nullable().optional(),
       effort: z.string().max(100).nullable().optional(),
-      groupId: id.nullable().optional(),
       commandId: id.optional(),
     })
     .strict()
@@ -184,9 +180,6 @@ export const BOT_PARAM_SCHEMAS = {
   'channels.resetToDefinition': z.object({ channelId: id, fields: z.array(z.enum(BOT_DEFINITION_FIELDS)).min(1).max(BOT_DEFINITION_FIELDS.length) }).strict(),
   'channels.readiness': z.union([z.object({ channelId: id }).strict(), z.object({ definitionId }).strict()]),
   'channels.update': z.object({ id, patch: channelPatch }).strict(),
-  'channelGroups.create': z.object({ name: groupName, channelIds: z.array(id).max(500).optional() }).strict(),
-  'channelGroups.update': z.object({ id, patch: z.object({ name: groupName.optional() }).strict() }).strict(),
-  'channelGroups.delete': z.object({ id }).strict(),
   'channels.archive': z.object({ id }).strict(),
   'channels.unarchive': z.object({ id }).strict(),
   'channels.delete': z
@@ -262,7 +255,6 @@ export const BOT_PARAM_SCHEMAS = {
       edits: botSetup.optional(),
     })
     .strict(),
-  'bot.make.run': z.object({ channelId: id }).strict(),
   'bot.react': z.object({ conversationId: id, itemId: id, emoji: z.string().min(1).max(16) }).strict(),
   'bot.status': empty,
   'bot.awaySummary': z.object({ channelId: id }).strict(),

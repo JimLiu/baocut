@@ -7,7 +7,6 @@ export const ru: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'Всё',
   channelNotFound: (p: { id: string }) => `Бот не найден: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Группа не найдена: ${p.id}`,
   mainChannelLocked: 'Бота по умолчанию нельзя отключить, архивировать или удалить.',
   definitionNotFound: (p: { id: string }) => `Встроенного бота ${p.id} нет.`,
   definitionInUse: (p: { name: string }) => `Бот ${p.name} уже использовался. Удалите его, а не отключайте.`,
@@ -23,8 +22,6 @@ export const ru: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `Задача не найдена: ${p.id}`,
   workItemCursorInvalid: 'Позиция в списке задач недействительна. Загрузите список заново.',
   transitionDenied: (p: { from: string; event: string }) => `Задача не может выполнить «${p.event}», пока находится в состоянии ${p.from}.`,
-  textHasLinkOrNumber: 'В тексте задачи не должно быть ссылок, адресов электронной почты и длинных номеров. Добавьте их в ресурсы.',
-  titleByUser: 'Это название написали вы, поэтому агент не может его изменить.',
   userTasksNoThread: 'BaoCut не запускает ваши собственные задачи.',
   stoppedByYou: 'Вы остановили это.',
   continueOrStop: 'Продолжить или остановить?',
@@ -75,11 +72,8 @@ export const ru: RcBotMessages = {
   youConfirmedDone: 'Вы подтвердили, что всё готово.',
   youReopened: 'Вы снова открыли эту задачу.',
   previousQuestion: (p: { text: string }) => `Предыдущий вопрос: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `Изменено после того, как задача была решена: ${p.what}.`,
   movedFrom: (p: { channel: string }) => `Перенесено из ${p.channel}.`,
   queued: (p: { position: number }) => `Ждёт свободного места (№ ${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `Вы редактировали ${p.video} в версии ${p.version}, поэтому отменить только изменения агента нельзя.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `В версии ${p.version} видео ${p.video} ваши правки смешаны с правками агента, поэтому отменить только изменения агента нельзя.`,
 
@@ -99,16 +93,11 @@ export const ru: RcBotMessages = {
   runNothingNew: 'Проверено ещё раз. Ничего нового.',
   runCheckFailed: 'Проверено ещё раз, но проверка не завершилась.',
   runScheduled: (p: { title: string }) => `Создано по расписанию: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `Новые предложения: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `Продолжаем с ${p.agent}.`,
   editedMessage: 'Вы изменили это сообщение.',
   reactionYes: 'Да',
   reactionNo: 'Нет',
-  approvalNeedsYou: 'Вас ждёт запрос на подтверждение.',
-  makeNoGenerator: 'Текстовая модель не настроена, поэтому предложения недоступны.',
   scheduleNotReady: 'Запланированные задачи сейчас недоступны.',
-  proposalChannelExists: 'Бот с таким названием уже есть.',
-  dependencyWaiting: (p: { title: string }) => `Ждёт «${p.title}».`,
   lateStart: (p: { minutes: number }) => `Запущено с опозданием на ${minutes(p.minutes)}.`,
 
   // ---- 通知 ----

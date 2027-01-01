@@ -12,7 +12,6 @@ import {
   type BotSettings,
   type Channel,
   type ChannelColor,
-  type ChannelGroup,
   type ChannelIcon,
   type ChannelKind,
   type ChannelLimits,
@@ -25,8 +24,6 @@ import { JsonStoreFile, isPlainObject, type StoreOptions } from './store-file.ts
 interface ChannelsFile {
   schemaVersion: 1;
   channels: Channel[];
-  /** 频道侧栏的分组，按建立的先后；旧文件没有这一项。 */
-  groups?: ChannelGroup[];
   /** 启用了的内置 bot（docs/design/bots §3.2）；不含默认 bot，它总在。旧文件没有这一项。 */
   enabledDefinitions?: string[];
   settings: BotSettings;
@@ -40,7 +37,8 @@ interface ChannelsFile {
  * Bot 模式的频道列表、Bot 设置与用户级记忆的版本号（Bot 技术方案 §5.2）。频道只有几十个，沿用 `ScheduleStore` 的写法：
  * 整份读进内存，每次改动更新内存再整文件写一次；写串行，原子替换（`JsonStoreFile`）。
  *
- * 读入时宽容：认不出的频道与分组丢掉，缺的字段按默认值补；指向不存在分组的频道算没分组；设置合并在 `DEFAULT_BOT_SETTINGS`
+ * 读入时宽容：认不出的频道丢掉，缺的字段按默认值补；以前的频道分组（`groups`、`groupId`）与
+ * 自动建议的开关不再读，下次写入时一并去掉；设置合并在 `DEFAULT_BOT_SETTINGS`
  * 之上。整个文件不是 JSON 时改名保留、从空开始；更新版本写下的不改写。
  *
  * `withLock` 是一把异步锁，给调用方做「先查后建」（`channels.ensureMain`）这类要原子的读改写。Store 自己的写入不拿这把锁，
@@ -49,7 +47,6 @@ interface ChannelsFile {
 export class ChannelStore {
   readonly #file: JsonStoreFile;
   readonly #channels = new Map<Id, Channel>();
-  readonly #groups = new Map<Id, ChannelGroup>();
   #enabledDefinitions: string[] | null = null;
   #settings: BotSettings = structuredClone(DEFAULT_BOT_SETTINGS);
   #userMemoryVersion = 0;
@@ -66,18 +63,11 @@ export class ChannelStore {
     const read = await this.#file.read({ recognize: (raw) => raw as Partial<ChannelsFile>, tolerateReadErrors: true });
     const value = read.value;
     this.#channels.clear();
-    this.#groups.clear();
-    // 认不出的分组丢掉不算读坏（`degraded` 只管频道列表全不全）：组里的频道按没分组算。
-    for (const raw of Array.isArray(value?.groups) ? value.groups : []) {
-      const group = normalizeGroup(raw);
-      if (group && !this.#groups.has(group.id)) this.#groups.set(group.id, group);
-    }
     const rows = Array.isArray(value?.channels) ? value.channels : [];
     let dropped = 0;
     for (const raw of rows) {
       const channel = normalizeChannel(raw);
       if (channel && !this.#channels.has(channel.id)) {
-        if (channel.groupId && !this.#groups.has(channel.groupId)) channel.groupId = null;
         this.#channels.set(channel.id, channel);
       } else if (!channel) dropped++;
     }
@@ -96,16 +86,6 @@ export class ChannelStore {
   get(id: Id): Channel | undefined {
     const channel = this.#channels.get(id);
     return channel ? structuredClone(channel) : undefined;
-  }
-
-  /** 分组，按建立的先后。 */
-  groups(): ChannelGroup[] {
-    return [...this.#groups.values()].map((group) => structuredClone(group));
-  }
-
-  group(id: Id): ChannelGroup | undefined {
-    const group = this.#groups.get(id);
-    return group ? structuredClone(group) : undefined;
   }
 
   /** 启用了的内置 bot 的定义 id；null = 文件里还没有这一项，要由调用方按定义里默认启用的写进来。 */
@@ -149,27 +129,6 @@ export class ChannelStore {
   remove(id: Id): Promise<void> {
     this.#channels.delete(id);
     return this.#save();
-  }
-
-  /** 存分组，连同移进它的频道（一次写入）。 */
-  putGroup(group: ChannelGroup, channels: readonly Channel[] = []): Promise<void> {
-    this.#groups.set(group.id, structuredClone(group));
-    for (const channel of channels) this.#channels.set(channel.id, structuredClone(channel));
-    return this.#save();
-  }
-
-  /** 删分组：组里的频道回到没分组（一次写入）。返回改过的频道。 */
-  async removeGroup(id: Id, updatedAt: string): Promise<Channel[]> {
-    this.#groups.delete(id);
-    const changed: Channel[] = [];
-    for (const channel of this.#channels.values()) {
-      if (channel.groupId !== id) continue;
-      const next = { ...channel, groupId: null, updatedAt };
-      this.#channels.set(next.id, next);
-      changed.push(structuredClone(next));
-    }
-    await this.#save();
-    return changed;
   }
 
   /**
@@ -222,7 +181,6 @@ export class ChannelStore {
     const snapshot: ChannelsFile = {
       schemaVersion: 1,
       channels: structuredClone([...this.#channels.values()]),
-      groups: structuredClone([...this.#groups.values()]),
       ...(this.#enabledDefinitions ? { enabledDefinitions: [...this.#enabledDefinitions] } : {}),
       settings: structuredClone(this.#settings),
       userMemoryVersion: this.#userMemoryVersion,
@@ -312,7 +270,6 @@ function normalizeChannel(raw: unknown): Channel | null {
   const createdAt = time(c.createdAt) ? c.createdAt : now;
   const archived = bool(c.archived, false);
   const kind = KINDS.includes(c.kind as ChannelKind) ? (c.kind as ChannelKind) : 'topic';
-  // 默认 bot 不进分组：手改进去的也不认。
   return {
     id: c.id,
     kind,
@@ -320,7 +277,6 @@ function normalizeChannel(raw: unknown): Channel | null {
     purpose: str(c.purpose) ? c.purpose : '',
     icon: channelIcon(c.icon),
     color: channelColor(c.color),
-    groupId: kind === 'main' ? null : strOrNull(c.groupId),
     conversationId: c.conversationId,
     agents: normalizeAgents(c.agents, { kind: 'custom', driverId: c.driverId, model: strOrNull(c.model), effort: strOrNull(c.effort) }),
     driverId: c.driverId,
@@ -348,13 +304,6 @@ function normalizeChannel(raw: unknown): Channel | null {
   };
 }
 
-/** 认不出（没有 id）时 null；名字坏了留空，时间坏了用现在。 */
-function normalizeGroup(raw: unknown): ChannelGroup | null {
-  if (!isPlainObject(raw) || !str(raw.id) || !raw.id) return null;
-  const createdAt = time(raw.createdAt) ? raw.createdAt : new Date().toISOString();
-  return { id: raw.id, name: str(raw.name) ? raw.name : '', createdAt, updatedAt: time(raw.updatedAt) ? raw.updatedAt : createdAt };
-}
-
 /** 设置逐项合并在默认值之上：类型不对的字段用默认值。 */
 function normalizeSettings(v: unknown): BotSettings {
   const d = DEFAULT_BOT_SETTINGS;
@@ -373,7 +322,6 @@ function normalizeSettings(v: unknown): BotSettings {
     trayIcon: bool(v.trayIcon, d.trayIcon),
     openAtLogin: bool(v.openAtLogin, d.openAtLogin),
     automationPaused: bool(v.automationPaused, d.automationPaused),
-    makeAutoTrigger: bool(v.makeAutoTrigger, d.makeAutoTrigger),
     supplementHints: bool(v.supplementHints, d.supplementHints),
     dailyDigest: bool(v.dailyDigest, d.dailyDigest),
   };

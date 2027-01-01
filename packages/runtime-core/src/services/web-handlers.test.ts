@@ -173,7 +173,7 @@ describe('Web 服务里的 Bots', () => {
   const readOnly = { readOnly: true, methods: null };
 
   it('除了导出都能用；只读只剩纯读的', () => {
-    for (const method of ['channels.create', 'channels.delete', 'channelGroups.create', 'workItems.create', 'workItems.stop', 'bot.react', 'bot.settings']) {
+    for (const method of ['channels.create', 'channels.delete', 'workItems.create', 'workItems.stop', 'bot.react', 'bot.settings']) {
       expect(webMethodAccess(method, full), method).toBe('allowed');
       expect(webMethodAccess(method, readOnly), method).toBe('read-only');
     }
@@ -190,7 +190,7 @@ describe('Web 服务里的 Bots', () => {
       expect(webTopicAllowed(topic, { readOnly: false, methods: ['conversations.*'] }), topic).toBe(false);
       expect(WEB_REVIEW_TOPICS).not.toContain(topic);
     }
-    expect(WEB_REVIEW_METHODS.filter((m) => /^(channels|channelGroups|workItems|bot)\./.test(m))).toEqual([]);
+    expect(WEB_REVIEW_METHODS.filter((m) => /^(channels|workItems|bot)\./.test(m))).toEqual([]);
   });
 
   it('bot.settings：能改时区，改不了管这台电脑的几项', async () => {

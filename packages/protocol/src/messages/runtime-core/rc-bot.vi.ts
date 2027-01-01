@@ -4,7 +4,6 @@ export const vi: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'Mọi thứ',
   channelNotFound: (p: { id: string }) => `Không tìm thấy bot: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Không tìm thấy nhóm: ${p.id}`,
   mainChannelLocked: 'Không thể tắt, lưu trữ hoặc xóa bot mặc định.',
   definitionNotFound: (p: { id: string }) => `Không có bot có sẵn nào tên là ${p.id}.`,
   definitionInUse: (p: { name: string }) => `${p.name} đã được dùng rồi. Hãy xóa thay vì tắt.`,
@@ -20,8 +19,6 @@ export const vi: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `Không tìm thấy việc: ${p.id}`,
   workItemCursorInvalid: 'Vị trí trong danh sách việc không hợp lệ. Hãy tải lại danh sách.',
   transitionDenied: (p: { from: string; event: string }) => `Việc này không thể thực hiện "${p.event}" khi đang ở trạng thái ${p.from}.`,
-  textHasLinkOrNumber: 'Nội dung việc không nên chứa liên kết, địa chỉ email hay dãy số dài. Hãy đưa chúng vào phần tài nguyên.',
-  titleByUser: 'Bạn đã viết tiêu đề này nên agent không thể thay đổi.',
   userTasksNoThread: 'BaoCut không tự bắt đầu việc của riêng bạn.',
   stoppedByYou: 'Bạn đã dừng việc này.',
   continueOrStop: 'Tiếp tục hay dừng?',
@@ -72,11 +69,8 @@ export const vi: RcBotMessages = {
   youConfirmedDone: 'Bạn đã xác nhận là xong.',
   youReopened: 'Bạn đã mở lại việc này.',
   previousQuestion: (p: { text: string }) => `Câu hỏi trước: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `Đã thay đổi sau khi việc được giải quyết: ${p.what}.`,
   movedFrom: (p: { channel: string }) => `Đã chuyển từ ${p.channel}.`,
   queued: (p: { position: number }) => `Đang chờ chỗ trống (thứ ${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `Bạn đã chỉnh sửa ${p.video} ở phiên bản ${p.version}, nên không thể chỉ hoàn tác các thay đổi của agent.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `Phiên bản ${p.version} của ${p.video} có cả chỉnh sửa của bạn lẫn của agent, nên không thể chỉ hoàn tác các thay đổi của agent.`,
 
@@ -95,16 +89,11 @@ export const vi: RcBotMessages = {
   runNothingNew: 'Đã xem lại. Không có gì mới.',
   runCheckFailed: 'Đã xem lại nhưng chưa kiểm tra xong.',
   runScheduled: (p: { title: string }) => `Đã tạo theo lịch: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `Gợi ý mới: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `Tiếp tục với ${p.agent}.`,
   editedMessage: 'Bạn đã sửa tin nhắn này.',
   reactionYes: 'Có',
   reactionNo: 'Không',
-  approvalNeedsYou: 'Có một yêu cầu phê duyệt đang chờ bạn.',
-  makeNoGenerator: 'Chưa thiết lập mô hình văn bản nên chưa có gợi ý.',
   scheduleNotReady: 'Hiện không dùng được việc theo lịch.',
-  proposalChannelExists: 'Đã có bot trùng tên này.',
-  dependencyWaiting: (p: { title: string }) => `Đang chờ "${p.title}".`,
   lateStart: (p: { minutes: number }) => `Bắt đầu trễ ${p.minutes} phút.`,
 
   // ---- 通知 ----

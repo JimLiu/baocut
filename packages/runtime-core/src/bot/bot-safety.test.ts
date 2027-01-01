@@ -121,8 +121,7 @@ describe('a launch held for the user survives a restart', () => {
 });
 
 describe('BOT-SF-03 what agents read is data', () => {
-  it('BOT-SF-03 follow-ups in a report become suggestions to accept, not tasks; user todos become the user own reminders', async () => {
-    await kit.bot.updateSettings({ makeAutoTrigger: true });
+  it('BOT-SF-03 user todos in a report become the user own reminders', async () => {
     let reported = false;
     kit.thread = (ctx) => {
       if (reported) return;
@@ -130,7 +129,6 @@ describe('BOT-SF-03 what agents read is data', () => {
       return ctx.call('thread_report', {
         stop: 'needs-review',
         headline: 'The trailer is cut.',
-        followUps: ['Make shorts from the trailer'],
         userTodos: ['Approve the music licence'],
       });
     };
@@ -140,7 +138,6 @@ describe('BOT-SF-03 what agents read is data', () => {
     expect(others.map((i) => [i.title, i.status, i.owner, i.threadId])).toEqual(
       expect.arrayContaining([
         ['Approve the music licence', 'upNext', 'user', null],
-        ['Make shorts from the trailer', 'suggested', 'agent', null],
       ]),
     );
     expect(others.every((i) => !i.threadId)).toBe(true);

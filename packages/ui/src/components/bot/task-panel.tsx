@@ -54,7 +54,7 @@ import { StatusIcon } from './status-badge.tsx';
 import { TaskTitle } from './task-title.tsx';
 import { workItemStatus } from './work-item-status.ts';
 
-/** 右栏面板的外框与头部；Make 面板（make-panel.tsx）共用。 */
+/** 右栏面板的外框与头部。 */
 export const panel = style({ display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, flexGrow: 1 });
 /** 面板顶上只有工具，靠右（原型 page-bot.css `.bot-panel__head--tools`）：名字在页签上。 */
 const head = style({ display: 'flex', alignItems: 'center', justifyContent: 'end', gap: 4, flexShrink: 0, paddingStart: 16, paddingEnd: 12, paddingTop: 8, paddingBottom: 4 });
@@ -321,7 +321,7 @@ const FILTER_LABEL: Record<TaskFilter, () => string> = { all: () => C.panel.all,
 
 /**
  * 频道右侧的任务面板（BOT-TK-01…05、BOT-SG-05…07、需求 §11.5）：右栏的「任务」页签。顶上是「显示哪些任务」菜单与新任务，
- * 收起与关闭在页签条上；新任务在头部下面直接输入；建议在 Make 面板（make-panel.tsx）。四个页签：进行中（按子状态分组，组头带条数）、
+ * 收起与关闭在页签条上；新任务在头部下面直接输入；建议在对话的建议卡上。四个页签：进行中（按子状态分组，组头带条数）、
  * 接下来、定时（到点开始的任务与周期任务）、已解决（最近 20 条、30 天内）。没选过页签时显示第一个有任务的。
  */
 /** 上次退出时被打断的有两件以上：一次全部接着做（§12）。一件时它自己的卡上有「接着做」。 */

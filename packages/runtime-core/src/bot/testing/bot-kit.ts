@@ -11,7 +11,7 @@ import { wrapBotSend } from '../bot-methods.ts';
 import { BotDefinitions, builtinBotDefinitions, loadBotDefinitions } from '../bot-definitions.ts';
 import type { BotReadinessProbe } from '../bot-readiness.ts';
 import type { TaskRecordings } from '../task-recordings.ts';
-import { BotService, type BotClock, type BotSchedules, type BotWorkspace, type MakeCandidate, type MakeGenerator, type MakeInput } from '../bot-service.ts';
+import { BotService, type BotClock, type BotSchedules, type BotWorkspace } from '../bot-service.ts';
 import type { UpcomingRun } from '../daily-digest.ts';
 import { BotTools } from '../bot-tools.ts';
 
@@ -91,7 +91,6 @@ export class FakeWorkspace implements BotWorkspace {
     return this.evidenceProblems.get(evidence.kind) ?? null;
   };
   alreadyDone = async (kindTag: string, ref: ResourceRef) => this.done.has(`${kindTag}:${JSON.stringify(ref)}`);
-  describe = async (ref: ResourceRef) => `fact about ${ref.kind}`;
   revertPlan = async () => this.plan;
   revert = async (item: WorkItem, keepUserEdits: boolean) => {
     this.reverts.push({ item: item.id, keepUserEdits });
@@ -158,15 +157,6 @@ export class FakeBudgets implements TaskBudgetPort {
     this.limits.set(taskId, structuredClone(limits));
     return this.taskBudget(taskId)!;
   }
-}
-
-export class FakeMake implements MakeGenerator {
-  candidates: MakeCandidate[] = [];
-  inputs: MakeInput[] = [];
-  suggest = async (input: MakeInput) => {
-    this.inputs.push(input);
-    return this.candidates;
-  };
 }
 
 export class FakeSchedules implements BotSchedules {
@@ -248,7 +238,6 @@ export class BotKit {
   workspace = new FakeWorkspace();
   budgets = new FakeBudgets();
   attachments!: FakeAttachments;
-  make = new FakeMake();
   schedules = new FakeSchedules();
   events: ChannelsEvent[] = [];
   runs: RunEvent[] = [];
@@ -313,7 +302,6 @@ export class BotKit {
       files: new ChannelFiles(home.channelsDir),
       log: silentLogger,
       workspace: this.workspace,
-      make: this.make,
       schedules: this.schedules,
       defaults: () => ({ accessMode: options.followPreferences ? null : 'fullAccess' }),
       enabled: () => this.botEnabled,

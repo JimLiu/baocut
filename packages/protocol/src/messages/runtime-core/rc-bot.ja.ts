@@ -4,7 +4,6 @@ export const ja: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'なんでも',
   channelNotFound: (p: { id: string }) => `Bot が見つかりません: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `グループが見つかりません: ${p.id}`,
   mainChannelLocked: 'デフォルトの Bot は、オフにすることもアーカイブや削除もできません。',
   definitionNotFound: (p: { id: string }) => `${p.id} という内蔵 Bot はありません。`,
   definitionInUse: (p: { name: string }) => `「${p.name}」はすでに使われています。オフにするのではなく削除してください。`,
@@ -20,8 +19,6 @@ export const ja: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `タスクが見つかりません: ${p.id}`,
   workItemCursorInvalid: 'タスク一覧の位置が正しくありません。一覧を読み込み直してください。',
   transitionDenied: (p: { from: string; event: string }) => `このタスクは ${p.from} の状態では「${p.event}」を実行できません。`,
-  textHasLinkOrNumber: 'タスクのテキストにはリンク、メールアドレス、長い数字を含めないでください。リソースに入れてください。',
-  titleByUser: 'このタイトルはあなたが書いたものなので、エージェントは変更できません。',
   userTasksNoThread: 'あなた自身のタスクは自動では始まりません。',
   stoppedByYou: 'あなたが停止しました。',
   continueOrStop: '続けますか、それとも停止しますか?',
@@ -72,11 +69,8 @@ export const ja: RcBotMessages = {
   youConfirmedDone: 'あなたが完了を確認しました。',
   youReopened: 'あなたがこのタスクを再開しました。',
   previousQuestion: (p: { text: string }) => `前の質問: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `タスクが解決した後に ${p.what} が変更されました。`,
   movedFrom: (p: { channel: string }) => `${p.channel} から移動しました。`,
   queued: (p: { position: number }) => `空きを待っています (${p.position} 番目)。`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `バージョン ${p.version} で ${p.video} をあなたが編集しているため、エージェントの変更だけを取り消すことはできません。`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `${p.video} のバージョン ${p.version} にはあなたの編集とエージェントの編集が混在しているため、エージェントの変更だけを取り消すことはできません。`,
 
@@ -95,16 +89,11 @@ export const ja: RcBotMessages = {
   runNothingNew: 'もう一度確認しました。新しい変化はありません。',
   runCheckFailed: 'もう一度確認しましたが、最後まで終わりませんでした。',
   runScheduled: (p: { title: string }) => `予定どおりに作成しました：${p.title}`,
-  runSuggestions: (p: { count: number }) => `新しい提案：${p.count} 件`,
   handoffDriver: (p: { agent: string }) => `${p.agent} で続けます。`,
   editedMessage: 'あなたがこのメッセージを編集しました。',
   reactionYes: 'はい',
   reactionNo: 'いいえ',
-  approvalNeedsYou: '承認があなたを待っています。',
-  makeNoGenerator: 'テキストモデルが設定されていないため、提案を使えません。',
   scheduleNotReady: '定期タスクは現在使えません。',
-  proposalChannelExists: '同じ名前の Bot がすでにあります。',
-  dependencyWaiting: (p: { title: string }) => `「${p.title}」を待っています。`,
   lateStart: (p: { minutes: number }) => `${p.minutes} 分遅れて開始しました。`,
 
   // ---- 通知 ----

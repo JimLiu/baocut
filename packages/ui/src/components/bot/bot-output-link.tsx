@@ -16,7 +16,7 @@ export const OUTPUT_ICON: Record<OutputKind, typeof Video> = { video: Video, ima
 export function outputLabel(ref: ArtifactRef): string {
   if (ref.label) return ref.label;
   if (ref.kind === 'file') return ref.path.split(/[\\/]/).pop() || ref.path;
-  return C.make.outputKind[outputKind(ref) ?? 'doc'];
+  return C.output.kind[outputKind(ref) ?? 'doc'];
 }
 
 /**
@@ -97,7 +97,7 @@ export function BotOutputLink({ output, onOpen, card = false }: { output: Artifa
       </span>
       <span className={texts}>
         <span className={name}>{label}</span>
-        {card && label !== C.make.outputKind[kind] ? <span className={meta}>{C.make.outputKind[kind]}</span> : null}
+        {card && label !== C.output.kind[kind] ? <span className={meta}>{C.output.kind[kind]}</span> : null}
       </span>
     </>
   );
@@ -113,7 +113,7 @@ export function BotOutputLink({ output, onOpen, card = false }: { output: Artifa
       type="button"
       className={link({ isCard: card })}
       onClick={onOpen}
-      aria-label={C.output.open(label, C.make.outputKind[kind])}
+      aria-label={C.output.open(label, C.output.kind[kind])}
       title={output.kind === 'file' ? output.path : label}
     >
       {content}

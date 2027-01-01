@@ -67,40 +67,34 @@ describe('bot right panel', () => {
     expect(closeSideTab(s, 'task:x')).toBe(s);
   });
 
-  it('puts the Tasks tab back (Make has no entry any more) and picks the neighbour after closing the shown one', () => {
+  it('puts the Tasks tab back and picks the neighbour after closing it', () => {
     expect(openFixedTab([], 'tasks')).toEqual(['tasks']);
-    expect(openFixedTab(['make'], 'tasks')).toEqual(['tasks']);
-    expect(openFixedTab([], 'make')).toEqual([]);
     const tabs = [task('a'), task('b')];
-    expect(afterFixedClose(['tasks', 'make'], 'tasks', tabs)).toBe('fixed:make');
-    expect(afterFixedClose(['tasks', 'make'], 'make', tabs)).toBe('task:a');
-    expect(afterFixedClose(['tasks', 'make'], 'make', [])).toBe('fixed:tasks');
-    expect(afterFixedClose(['make'], 'make', [])).toBeNull();
-    expect(afterFixedClose(['tasks'], 'make', tabs)).toBeNull();
+    expect(afterFixedClose(['tasks'], 'tasks', tabs)).toBe('task:a');
+    expect(afterFixedClose(['tasks'], 'tasks', [])).toBeNull();
+    expect(afterFixedClose([], 'tasks', tabs)).toBeNull();
   });
 
   it('sizes the panel per mode within [300, main - 360]', () => {
     expect(sideWidth('tasks', undefined, 1200).width).toBe(340);
-    expect(sideWidth('make', undefined, 1200).width).toBe(380);
     expect(sideWidth('detail', undefined, 1200).width).toBe(540);
     expect(sideWidth('detail', undefined, 2000).width).toBe(640);
     expect(sideWidth('tasks', 100, 1200).width).toBe(SIDE_MIN);
     expect(sideWidth('tasks', 5000, 1200)).toEqual({ width: 840, min: SIDE_MIN, max: 840 });
     expect(sideWidth('detail', undefined, 600).width).toBe(SIDE_MIN);
-    expect(sideMode(null, 'make')).toBe('make');
-    expect(sideMode(task('a'), 'make')).toBe('detail');
+    expect(sideMode(null, 'tasks')).toBe('tasks');
+    expect(sideMode(task('a'), 'tasks')).toBe('detail');
     expect(sideMode(output('a', 'video:v1'), 'tasks')).toBe('output');
     expect(sideWidth('output', undefined, 1200).width).toBe(760);
     expect(sideWidth('output', undefined, 900).width).toBe(540);
   });
 
   it('splits the full view into the parent level and the current tab', () => {
-    expect(fullColumns(task('a'), 'make')).toEqual({ left: 'tasks', right: task('a') });
-    expect(fullColumns(null, 'make')).toEqual({ left: 'make', right: null });
+    expect(fullColumns(task('a'), 'tasks')).toEqual({ left: 'tasks', right: task('a') });
+    expect(fullColumns(null, 'tasks')).toEqual({ left: 'tasks', right: null });
     expect(fullColumns(output('a', 'video:v1'), 'tasks')).toEqual({ left: 'task', right: output('a', 'video:v1') });
     expect(fullSplit('task', undefined, 1200).width).toBe(440);
     expect(fullSplit('tasks', undefined, 1200).width).toBe(340);
-    expect(fullSplit('make', undefined, 1200).width).toBe(380);
     expect(fullSplit('tasks', 2000, 1200)).toEqual({ width: 720, min: SIDE_MIN, max: 720 });
   });
 });

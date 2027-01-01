@@ -167,15 +167,6 @@ export function BotTracePanel() {
       ) : null}
       {trace.data ? (
         <>
-          <Block title={C.runs}>
-            {trace.data.makeRuns.map((run) => (
-              <li key={run.id} className={entry}>
-                {at(run.at)}
-                <span>{C.trigger[run.trigger]}</span>
-                <span className={muted}>{run.error ? C.failed(run.error) : run.reason ? C.skipped(run.reason) : C.run(run.candidates, run.shown)}</span>
-              </li>
-            ))}
-          </Block>
           <Block title={C.restarts}>
             {handoffs.map((h) => (
               <li key={`${h.conversationId}:${h.generation}`} className={entry}>

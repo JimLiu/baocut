@@ -668,7 +668,7 @@ describe('BOT-S01..S16', () => {
     for (const id of out.agent) expect(kit.item(id).threadId).toBeTruthy();
   });
 
-  it('BOT-S15 "stop suggesting this kind of thing": no task, the rule goes to memory, Make drops that kind', async () => {
+  it('BOT-S15 "stop suggesting this kind of thing": no task, the rule goes to memory, make_suggest drops that kind', async () => {
     await kit.coordinatorTurn("Don't suggest thumbnails any more", (ctx) => ctx.call('channel_write_memory', { content: '## Rules\n- No thumbnail suggestions.\n', ifVersion: 0 }));
     await kit.bot.updateChannel(kit.main.id, { unwantedKinds: ['thumbnail'] });
     const items = [

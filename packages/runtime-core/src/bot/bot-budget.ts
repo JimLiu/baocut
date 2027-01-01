@@ -40,7 +40,7 @@ export function threadTaskBudget(item: WorkItem, channel: Channel, spend: Channe
   return { maxCalls: null, cap };
 }
 
-/** 频道今天或本月的额度已经花完（没设额度的不算）。自动触发的 Make 用它决定要不要调模型。 */
+/** 频道今天或本月的额度已经花完（没设额度的不算）。停下的任务的定时巡检用它决定要不要起回合。 */
 export function channelBudgetSpent(channel: Channel, spend: ChannelSpend | undefined): boolean {
   const out = (limit: Money | null, spent: Money[]) => !!limit && moneyToMicros(remaining(limit, spent).amount) === 0n;
   return out(channel.limits.dailyBudget, spend?.day ?? []) || out(channel.limits.monthlyBudget, spend?.month ?? []);

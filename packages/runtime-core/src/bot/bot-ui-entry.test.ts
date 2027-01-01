@@ -8,7 +8,7 @@ import type { TrustedPrincipal } from '../gateway.ts';
 import { botMethods } from './bot-methods.ts';
 import { BotKit } from './testing/bot-kit.ts';
 
-/* 界面入口要的 Runtime 部分（需求 §11）：设置里的 Make 自动触发与补充提示开关。 */
+/* 界面入口要的 Runtime 部分（需求 §11）：设置里的补充提示开关。 */
 
 let kit: BotKit;
 beforeEach(async () => {
@@ -25,21 +25,12 @@ const suggestions = (conversationId: Id) =>
     .items(conversationId)
     .filter((i): i is Extract<TimelineItem, { kind: 'suggestions' }> => i.kind === 'suggestions' && !i.chips.some((c) => c.kind === 'starter'));
 
-describe('设置里的 Make 自动触发与补充提示（需求 §11.8）', () => {
-  it('自动触发默认关、补充提示默认开，存下来再读回', async () => {
-    expect(kit.bot.settings()).toMatchObject({ makeAutoTrigger: false, supplementHints: true });
-    await kit.bot.updateSettings({ makeAutoTrigger: true, supplementHints: false });
+describe('设置里的补充提示（需求 §11.8）', () => {
+  it('补充提示默认开，存下来再读回', async () => {
+    expect(kit.bot.settings()).toMatchObject({ supplementHints: true });
+    await kit.bot.updateSettings({ supplementHints: false });
     await kit.restart();
-    expect(kit.bot.settings()).toMatchObject({ makeAutoTrigger: true, supplementHints: false });
-  });
-
-  it('关掉自动触发后自动的 Make 不跑，手动的照跑', async () => {
-    kit.make.candidates = [{ title: 'Add captions to episode 12', reason: 'It has none yet', kindTag: 'add-captions', evidence: [] }];
-    await kit.bot.updateSettings({ makeAutoTrigger: false });
-    expect(await kit.bot.runMake(kit.main.id, 'item-resolved')).toMatchObject({ shown: 0 });
-    expect(kit.make.inputs).toHaveLength(0);
-    await kit.bot.runMake(kit.main.id, 'manual');
-    expect(kit.make.inputs).toHaveLength(1);
+    expect(kit.bot.settings()).toMatchObject({ supplementHints: false });
   });
 
   it('智能体没给提示、最后一句是「要我……吗」：回合结束时补上「好」「不」；关掉开关就不补', async () => {

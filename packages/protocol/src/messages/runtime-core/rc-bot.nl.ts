@@ -7,7 +7,6 @@ export const nl: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'Alles',
   channelNotFound: (p: { id: string }) => `Bot niet gevonden: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Groep niet gevonden: ${p.id}`,
   mainChannelLocked: 'De standaardbot kan niet worden uitgezet, gearchiveerd of verwijderd.',
   definitionNotFound: (p: { id: string }) => `Er is geen ingebouwde bot met de naam ${p.id}.`,
   definitionInUse: (p: { name: string }) => `${p.name} is al gebruikt. Verwijder de bot in plaats van hem uit te zetten.`,
@@ -23,8 +22,6 @@ export const nl: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `Taak niet gevonden: ${p.id}`,
   workItemCursorInvalid: 'De positie in de takenlijst is ongeldig. Laad de lijst opnieuw.',
   transitionDenied: (p: { from: string; event: string }) => `Deze taak kan '${p.event}' niet uitvoeren in de status ${p.from}.`,
-  textHasLinkOrNumber: 'Taaktekst mag geen links, e-mailadressen of lange nummers bevatten. Zet ze in plaats daarvan bij de bronnen.',
-  titleByUser: 'Jij hebt deze titel geschreven, dus de agent kan hem niet wijzigen.',
   userTasksNoThread: 'BaoCut start je eigen taken niet.',
   stoppedByYou: 'Je hebt dit gestopt.',
   continueOrStop: 'Doorgaan of stoppen?',
@@ -75,11 +72,8 @@ export const nl: RcBotMessages = {
   youConfirmedDone: 'Je hebt bevestigd dat het klaar is.',
   youReopened: 'Je hebt deze taak heropend.',
   previousQuestion: (p: { text: string }) => `Eerdere vraag: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `Gewijzigd nadat de taak was afgerond: ${p.what}.`,
   movedFrom: (p: { channel: string }) => `Verplaatst vanuit ${p.channel}.`,
   queued: (p: { position: number }) => `Wacht op een vrije plek (nr. ${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `Je hebt ${p.video} in versie ${p.version} bewerkt, dus alleen de wijzigingen van de agent ongedaan maken is niet mogelijk.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `Versie ${p.version} van ${p.video} bevat zowel jouw bewerkingen als die van de agent, dus alleen de wijzigingen van de agent ongedaan maken is niet mogelijk.`,
 
@@ -99,16 +93,11 @@ export const nl: RcBotMessages = {
   runNothingNew: 'Opnieuw bekeken. Niets nieuws.',
   runCheckFailed: 'Opnieuw bekeken, maar de controle is niet afgerond.',
   runScheduled: (p: { title: string }) => `Volgens planning gemaakt: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `Nieuwe suggesties: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `We gaan verder met ${p.agent}.`,
   editedMessage: 'Je hebt dit bericht bewerkt.',
   reactionYes: 'Ja',
   reactionNo: 'Nee',
-  approvalNeedsYou: 'Er wacht een goedkeuring op je.',
-  makeNoGenerator: 'Er is geen tekstmodel ingesteld, dus suggesties zijn niet beschikbaar.',
   scheduleNotReady: 'Geplande taken zijn nu niet beschikbaar.',
-  proposalChannelExists: 'Er bestaat al een bot met deze naam.',
-  dependencyWaiting: (p: { title: string }) => `Wacht op '${p.title}'.`,
   lateStart: (p: { minutes: number }) => `${minutes(p.minutes)} te laat gestart.`,
 
   // ---- 通知 ----

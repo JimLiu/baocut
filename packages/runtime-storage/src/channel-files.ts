@@ -12,7 +12,6 @@ import type { Id } from '@baocut/protocol';
  *   files/                              频道文件目录：协调者与线程的 cwd
  *     .threads/<threadId>/working-notes.md  线程工作笔记：放在 cwd 里，智能体的沙箱不用额外放行就能写
  *   relays.jsonl                        转述索引：引用的消息 → 任务与投递
- *   make-runs.jsonl                     Make 的运行记录，只留最近 50 条
  *   spent-threads.jsonl                 删掉记录的任务的线程会话：花费照样记在频道名下
  * <channelsDir>/USER.md                 用户级记忆
  * ```
@@ -24,10 +23,7 @@ import type { Id } from '@baocut/protocol';
 const MEMORY_FILE = 'MEMORY.md';
 const USER_MEMORY_FILE = 'USER.md';
 const RELAYS_FILE = 'relays.jsonl';
-const MAKE_RUNS_FILE = 'make-runs.jsonl';
 const SPENT_THREADS_FILE = 'spent-threads.jsonl';
-/** Make 的运行记录只留最近这么多条。 */
-export const MAKE_RUNS_KEPT = 50;
 
 export interface RelayIndexRow {
   citedMessageId: Id;
@@ -125,22 +121,6 @@ export class ChannelFiles {
     });
   }
 
-  /** 追加一条运行记录；超过 `MAKE_RUNS_KEPT` 条时原子重写成最近的这么多条。 */
-  async appendMakeRun(channelId: Id, run: unknown): Promise<void> {
-    const file = path.join(this.dir(channelId), MAKE_RUNS_FILE);
-    const line = JSON.stringify(run);
-    return this.#serial(file, async () => {
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      const runs = (await readLines(file)).map((r) => JSON.stringify(r));
-      runs.push(line);
-      if (runs.length <= MAKE_RUNS_KEPT) {
-        await appendLine(file, line);
-        return;
-      }
-      await writeTextAtomic(file, `${runs.slice(-MAKE_RUNS_KEPT).join('\n')}\n`);
-    });
-  }
-
   /**
    * 删掉记录的任务的线程会话 id：任务没了，用量账本里它的花费还在，频道的今日、本月花费与剩余额度照样要算它（BOT-NF-04）。
    */
@@ -159,10 +139,6 @@ export class ChannelFiles {
       const id = raw && typeof raw === 'object' ? (raw as Record<string, unknown>).threadId : undefined;
       return typeof id === 'string' ? [id] : [];
     });
-  }
-
-  async readMakeRuns(channelId: Id): Promise<unknown[]> {
-    return readLines(path.join(this.dir(channelId), MAKE_RUNS_FILE));
   }
 
   /**

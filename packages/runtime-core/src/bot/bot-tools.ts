@@ -222,7 +222,6 @@ const schemas = {
       .default([])
       .describe('Things you produced. Videos you create, files your exports publish and files you hand over with thread_deliver or downloads_save are added for you; list one only to give it a clearer label.'),
     userTodos: z.array(z.string().trim().min(1).max(BOT_LIMITS.title)).max(5).default([]).describe('Things only the user can do; each becomes a task of theirs.'),
-    followUps: z.array(z.string().trim().min(1).max(BOT_LIMITS.title)).max(5).default([]).describe('Natural next work; may be offered as suggestions.'),
     waitingFor: z
       .strictObject({ jobIds: z.array(id).max(10).default([]), workItemIds: z.array(id).max(5).default([]), note: z.string().trim().max(200).nullish() })
       .nullish()
@@ -417,7 +416,7 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
     'Report',
     [
       'Report a stopping point before you end the turn: done, needs-review, needs-input (with a question), blocked, or waiting (with job ids).',
-      'The headline is one sentence that states the result. List what only the user can do in userTodos and natural next work in followUps.',
+      'The headline is one sentence that states the result. List what only the user can do in userTodos.',
     ].join('\n'),
     'mutation',
     [{ title: 'Ready for review', args: { stop: 'needs-review', headline: 'Chinese subtitles are added to the interview.' } }],
@@ -701,7 +700,7 @@ export class BotTools implements ToolSet {
           assertMax('title', item.title, BOT_LIMITS.title);
           assertPlainText(item.title, item.reason);
         }
-        const created = await bot.suggestItems(caller.channel.id, args.items, 'manual');
+        const created = await bot.suggestItems(caller.channel.id, args.items);
         return { created, note: created < args.items.length ? 'Some suggestions were dropped: duplicates, dismissed before, or over the limit.' : undefined };
       }
       case 'work_items_get': {
@@ -965,7 +964,7 @@ export class BotTools implements ToolSet {
     const bot = this.#deps.bot;
     const item = this.#own(caller);
     assertMax('headline', args.headline, BOT_LIMITS.headline);
-    assertPlainText(args.headline, ...args.userTodos, ...args.followUps);
+    assertPlainText(args.headline, ...args.userTodos);
     const q: WorkItemQuestion | null = args.question
       ? {
           text: args.question.text,
@@ -997,7 +996,6 @@ export class BotTools implements ToolSet {
       question: q,
       outputs: args.outputs.map(toArtifact),
       userTodos: args.userTodos,
-      followUps: args.followUps,
       waitingFor: args.waitingFor ? { jobIds: args.waitingFor.jobIds, workItemIds: args.waitingFor.workItemIds, note: args.waitingFor.note ?? null } : null,
       appliedRules: args.appliedRules,
     };

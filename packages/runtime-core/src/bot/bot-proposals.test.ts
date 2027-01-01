@@ -79,12 +79,6 @@ describe('BOTS-06 the bot instructions are followed, everything else stays data'
     expect(out.list.channels.find((c) => c.id === channel.id)!.purpose).toBe(headline);
     expect(out.peek.purpose).toBe(headline);
   });
-
-  it('Make gets the beginning of long instructions, not all of them', async () => {
-    const channel = await kit.bot.createChannel({ name: 'Long', purpose: 'a'.repeat(BOT_LIMITS.channelPurpose) });
-    await kit.bot.runMake(channel.id, 'manual');
-    expect(kit.make.inputs.at(-1)!.purpose).toHaveLength(BOT_LIMITS.purposeForMake);
-  });
 });
 
 describe('BOTS-27 a new bot is drafted in the conversation and built by the button', () => {

@@ -9,8 +9,6 @@ import {
   canRevertItem,
   isOverdue,
   localDate,
-  makeGallery,
-  MAKE_EARLIER_MAX,
   cardOutputKey,
   entryOutputKind,
   findOutput,
@@ -19,7 +17,6 @@ import {
   outputKind,
   outputRefOfKey,
   tabOutput,
-  suggestionPreview,
   openChips,
   statusKey,
   taskSections,
@@ -41,7 +38,6 @@ function channel(id: string, patch: Partial<Channel> = {}, counts: Partial<Chann
       purpose: '',
       icon: null,
       color: null,
-      groupId: null,
       conversationId: `conv_${id}`,
       driverId: 'claude',
       model: null,
@@ -282,60 +278,11 @@ describe('questionAnswerRoute', () => {
   });
 });
 
-describe('Make panel', () => {
-  const suggested = (id: string, channelId: string, updatedAt: string, kindTag = 'captions') =>
-    item(id, {
-      channelId,
-      status: 'suggested',
-      updatedAt,
-      suggestion: { reason: '', owner: 'agent', evidence: [], trigger: 'manual', kindTag, subjectKey: id, expiresAt: '2026-11-07T00:00:00Z' },
-    });
-
-  it('keeps up to three suggestions per channel, newest first across channels', () => {
-    const items = [
-      suggested('a1', 'a', '2026-10-31T01:00:00Z'),
-      suggested('a2', 'a', '2026-10-31T02:00:00Z'),
-      suggested('a3', 'a', '2026-10-31T03:00:00Z'),
-      suggested('a4', 'a', '2026-10-31T04:00:00Z'),
-      suggested('b1', 'b', '2026-10-31T05:00:00Z'),
-      item('busy', { status: 'upNext' }),
-    ];
-    expect(makeGallery(items, NOW).suggestions.map((i) => i.id)).toEqual(['b1', 'a4', 'a3', 'a2']);
-  });
-
-  it('lists outputs newest first, split at local midnight, and skips references that are not outputs', () => {
-    const midnight = new Date(NOW);
-    midnight.setHours(0, 0, 0, 0);
-    const iso = (offsetMs: number) => new Date(midnight.getTime() + offsetMs).toISOString();
-    const out = (label: string, path: string) => ({ kind: 'file' as const, path, label, version: null });
-    const resolved = (at: string) => ({ kind: 'done' as const, by: 'thread' as const, at, evidence: null, confirmedBy: null, mergedInto: null });
-    const items = [
-      item('today', { status: 'resolved', resolution: resolved(iso(3_600_000)), outputs: [out('Cut', '/a/cut.mp4'), out('Subs', '/a/cut.srt')] }),
-      item('working', { status: 'active', updatedAt: iso(7_200_000), outputs: [{ kind: 'message', conversationId: 'c', itemId: 'm', label: 'Note', version: null }] }),
-      ...Array.from({ length: MAKE_EARLIER_MAX + 2 }, (_, n) =>
-        item(`old${n}`, { status: 'resolved', resolution: resolved(iso(-(n + 1) * 3_600_000)), outputs: [out(`Old ${n}`, `/a/old${n}.png`)] }),
-      ),
-    ];
-    const gallery = makeGallery(items, NOW);
-    expect(gallery.today.map((o) => [o.output.label, o.kind])).toEqual([
-      ['Cut', 'video'],
-      ['Subs', 'subtitle'],
-    ]);
-    expect(gallery.earlier).toHaveLength(MAKE_EARLIER_MAX);
-    expect(gallery.earlier[0]!.output.label).toBe('Old 0');
-    expect(gallery.earlier[0]!.kind).toBe('image');
-  });
-
-  it('maps output references and suggestion kinds to what the cards draw', () => {
+describe('task outputs', () => {
+  it('maps output references to what the cards draw', () => {
     expect(outputKind({ kind: 'video', projectId: 'p', videoId: 'v', label: 'V', version: null })).toBe('video');
     expect(outputKind({ kind: 'video-range', projectId: 'p', videoId: 'v', startMs: 0, endMs: 1, label: 'V', version: null })).toBe('video');
     expect(outputKind({ kind: 'work-item', workItemId: 'w', label: 'W', version: null })).toBeNull();
-    expect(suggestionPreview('highlights')).toBe('clips');
-    expect(suggestionPreview('derive-shorts')).toBe('clips');
-    expect(suggestionPreview('translate-draft')).toBe('captions');
-    expect(suggestionPreview('Captions')).toBe('captions');
-    expect(suggestionPreview('tidy')).toBe('idea');
-    expect(suggestionPreview(null)).toBe('idea');
   });
 
   it('keys outputs by reference so a tab keeps its output when the list is merged and trimmed', () => {

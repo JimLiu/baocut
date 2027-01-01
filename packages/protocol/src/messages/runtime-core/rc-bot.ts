@@ -22,7 +22,6 @@ const en = {
   // ---- 频道 ----
   mainChannelName: 'Everything',
   channelNotFound: (p: { id: string }) => `Bot not found: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Group not found: ${p.id}`,
   mainChannelLocked: "The default bot can't be turned off, archived or deleted.",
   definitionNotFound: (p: { id: string }) => `There is no built-in bot called ${p.id}.`,
   definitionInUse: (p: { name: string }) => `${p.name} has already been used. Delete it instead of turning it off.`,
@@ -38,8 +37,6 @@ const en = {
   workItemNotFound: (p: { id: string }) => `Task not found: ${p.id}`,
   workItemCursorInvalid: 'The position in the task list is not valid. Load the list again.',
   transitionDenied: (p: { from: string; event: string }) => `This task can't do "${p.event}" while it is ${p.from}.`,
-  textHasLinkOrNumber: 'Task text should not contain links, email addresses or long numbers. Put them in resources instead.',
-  titleByUser: "You wrote this title, so the agent can't change it.",
   userTasksNoThread: "BaoCut doesn't start your own tasks.",
   stoppedByYou: 'You stopped this.',
   continueOrStop: 'Keep going or stop?',
@@ -90,10 +87,8 @@ const en = {
   youConfirmedDone: 'You confirmed it is done.',
   youReopened: 'You reopened this task.',
   previousQuestion: (p: { text: string }) => `Earlier question: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `${p.what} changed after the task was resolved.`,
   movedFrom: (p: { channel: string }) => `Moved from ${p.channel}.`,
   queued: (p: { position: number }) => `Waiting for a free slot (#${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) => `You edited ${p.video} in version ${p.version}, so only undoing the agent's changes isn't possible.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `Version ${p.version} of ${p.video} mixes your edits with the agent's, so only undoing the agent's changes isn't possible.`,
 
@@ -114,16 +109,11 @@ const en = {
   runNothingNew: 'Looked again. Nothing new.',
   runCheckFailed: 'Looked again, but the check did not finish.',
   runScheduled: (p: { title: string }) => `Created on schedule: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `New suggestions: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `Continuing with ${p.agent}.`,
   editedMessage: 'You edited this message.',
   reactionYes: 'Yes',
   reactionNo: 'No',
-  approvalNeedsYou: 'An approval is waiting for you.',
-  makeNoGenerator: 'No text model is set up, so suggestions are not available.',
   scheduleNotReady: 'Scheduled tasks are not available right now.',
-  proposalChannelExists: 'A bot with this name already exists.',
-  dependencyWaiting: (p: { title: string }) => `Waiting for "${p.title}".`,
   lateStart: (p: { minutes: number }) => `Started ${p.minutes} minutes late.`,
 
   // ---- 通知 ----

@@ -7,7 +7,6 @@ export const pl: RcBotMessages = {
   // ---- 频道 ----
   mainChannelName: 'Wszystko',
   channelNotFound: (p: { id: string }) => `Nie znaleziono bota: ${p.id}`,
-  groupNotFound: (p: { id: string }) => `Nie znaleziono grupy: ${p.id}`,
   mainChannelLocked: 'Domyślnego bota nie można wyłączyć, zarchiwizować ani usunąć.',
   definitionNotFound: (p: { id: string }) => `Nie ma wbudowanego bota o nazwie ${p.id}.`,
   definitionInUse: (p: { name: string }) => `Bot ${p.name} był już używany. Usuń go, zamiast wyłączać.`,
@@ -23,8 +22,6 @@ export const pl: RcBotMessages = {
   workItemNotFound: (p: { id: string }) => `Nie znaleziono zadania: ${p.id}`,
   workItemCursorInvalid: 'Pozycja na liście zadań jest nieprawidłowa. Wczytaj listę ponownie.',
   transitionDenied: (p: { from: string; event: string }) => `To zadanie nie może wykonać „${p.event}”, gdy jest w stanie ${p.from}.`,
-  textHasLinkOrNumber: 'Tekst zadania nie powinien zawierać linków, adresów e-mail ani długich numerów. Umieść je w zasobach.',
-  titleByUser: 'Ten tytuł został napisany przez Ciebie, więc agent nie może go zmienić.',
   userTasksNoThread: 'BaoCut nie uruchamia Twoich własnych zadań.',
   stoppedByYou: 'Zatrzymano przez Ciebie.',
   continueOrStop: 'Kontynuować czy zatrzymać?',
@@ -75,11 +72,8 @@ export const pl: RcBotMessages = {
   youConfirmedDone: 'Potwierdzono przez Ciebie, że gotowe.',
   youReopened: 'To zadanie zostało przez Ciebie ponownie otwarte.',
   previousQuestion: (p: { text: string }) => `Wcześniejsze pytanie: ${p.text}`,
-  implicitReopenNote: (p: { what: string }) => `Zmieniono po rozwiązaniu zadania: ${p.what}.`,
   movedFrom: (p: { channel: string }) => `Przeniesiono z ${p.channel}.`,
   queued: (p: { position: number }) => `Czeka na wolne miejsce (nr ${p.position}).`,
-  revertUserEdits: (p: { video: string; version: number }) =>
-    `${p.video} w wersji ${p.version} zawiera Twoje zmiany, więc nie można cofnąć wyłącznie zmian agenta.`,
   revertMixedVersion: (p: { video: string; version: number }) =>
     `Wersja ${p.version} pliku ${p.video} łączy Twoje zmiany ze zmianami agenta, więc nie można cofnąć wyłącznie zmian agenta.`,
 
@@ -99,16 +93,11 @@ export const pl: RcBotMessages = {
   runNothingNew: 'Sprawdzono ponownie. Nic nowego.',
   runCheckFailed: 'Sprawdzono ponownie, ale sprawdzanie się nie zakończyło.',
   runScheduled: (p: { title: string }) => `Utworzono zgodnie z harmonogramem: ${p.title}`,
-  runSuggestions: (p: { count: number }) => `Nowe sugestie: ${p.count}`,
   handoffDriver: (p: { agent: string }) => `Kontynuujemy z ${p.agent}.`,
   editedMessage: 'Ta wiadomość została przez Ciebie edytowana.',
   reactionYes: 'Tak',
   reactionNo: 'Nie',
-  approvalNeedsYou: 'Czeka na Ciebie zatwierdzenie.',
-  makeNoGenerator: 'Nie skonfigurowano modelu tekstowego, więc sugestie są niedostępne.',
   scheduleNotReady: 'Zaplanowane zadania są teraz niedostępne.',
-  proposalChannelExists: 'Bot o tej nazwie już istnieje.',
-  dependencyWaiting: (p: { title: string }) => `Czeka na „${p.title}”.`,
   lateStart: (p: { minutes: number }) => `Rozpoczęto z opóźnieniem ${minutesGen(p.minutes)}.`,
 
   // ---- 通知 ----

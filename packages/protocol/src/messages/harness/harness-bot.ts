@@ -17,8 +17,6 @@ import { vi } from './harness-bot.vi.ts';
 /** Bot 模式在 Harness 里的文字（docs/design/bot-mode 技术方案 §4.2、§8.1）。 */
 const en = {
   roleLocked: 'This conversation belongs to a Bot channel or task. Change it from the channel or task settings instead.',
-  unattendedNeedsApprovals: (p: { agent: string }) =>
-    `${p.agent} can't ask for approval step by step, so this step needs you to be here to run.`,
 };
 
 export type HarnessBotMessages = typeof en;
