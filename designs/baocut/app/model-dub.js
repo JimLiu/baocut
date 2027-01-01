@@ -207,7 +207,9 @@
     const installed = opt.installed || (() => false);
     const cat = opt.catalog || [];
     const ids = opt.remote ? [] : [modelNeeded(r)];
-    if (r.separate !== false && !opt.locked && !(opt.remote && opt.remoteSeparate)) ids.push('htdemucs-ft');
+    // 装好了任何一只分离模型就用它；一只都没有时下载最小的 HTDemucs-FT
+    const canSeparate = cat.some((m) => m.cat === 'sep' && installed(m.id));
+    if (r.separate !== false && !opt.locked && !canSeparate && !(opt.remote && opt.remoteSeparate)) ids.push('htdemucs-ft');
     const list = ids.filter((id) => !installed(id)).map((id) => cat.find((m) => m.id === id) || {id, name: id, size: 0});
     const size = list.reduce((n, m) => n + (m.size || 0), 0);
     return {list, ids: list.map((m) => m.id), size, sizeLabel: mbLabel(size)};

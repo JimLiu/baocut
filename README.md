@@ -79,10 +79,10 @@ Traditional editors are designed for human hands, so an agent has to work around
 
 - **Transcribe** with local models (Whisper large-v3 / v3-turbo, Qwen3-ASR, MOSS with diarization) or online APIs, with word-level timing. Segments stream into the timeline while the job runs.
 - **Subtitle** in the original language, translated, or bilingual. The agent translates sentence by sentence itself; subtitle styles are remembered per project.
-- **Dub into another language.** Translate, separate vocals from background (HTDemucs), synthesize per sentence with a cloned or preset voice, lay the new track on the timeline.
+- **Dub into another language.** Translate, separate vocals from background (HTDemucs or Stem Fission), synthesize per sentence with a cloned or preset voice, lay the new track on the timeline.
 - **Cut a talking-head recording.** Remove filler words, long pauses, retakes and false starts on the timeline. The original media is never touched.
 - **Chapters, summaries, titles, blog posts, shorts.** Read the timed transcript and write the derivatives, with every claim traceable to a timestamp.
-- **Fix and prepare footage on this computer.** Stabilize shaky clips (vid.stab through your ffmpeg, or deshake), upscale video (Real-ESRGAN), make smooth slow motion (RIFE), grade shots to one reference, cut subjects out without a green screen (rembg's weights), and split any track into stems (HTDemucs). Each one writes a new file and leaves the original alone.
+- **Fix and prepare footage on this computer.** Stabilize shaky clips (vid.stab through your ffmpeg, or deshake), upscale video (Real-ESRGAN), make smooth slow motion (RIFE), grade shots to one reference, cut subjects out without a green screen (rembg's weights), and split any track into stems (HTDemucs, or Meta's Stem Fission on Apple silicon). Each one writes a new file and leaves the original alone.
 - **Find the edit points.** Detect shots, including handheld footage and fades, find dead air without a transcript, and read the beat, bars and accents of a song so cuts land on it.
 
 **From a brief**

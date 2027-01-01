@@ -89,12 +89,12 @@
   const RESULT_LICENSE_NOTE = '这个结果用 IS-Net 的权重做出来：只能用于非商业的研究与教育。';
   const STEMS = [
     {k: 'vocals', name: '人声与伴奏', sub: '两个 WAV：-vocals、-background', tracks: ['vocals', 'background']},
-    {k: 'four', name: '再拆出鼓、贝斯与其他', sub: '五个 WAV：另加 -drums、-bass、-other；只有 HTDemucs 系的模型能拆', tracks: ['vocals', 'background', 'drums', 'bass', 'other']},
+    {k: 'four', name: '再拆出鼓、贝斯与其他', sub: '五个 WAV：另加 -drums、-bass、-other；只有 HTDemucs 系与 Stem Fission 的模型能拆', tracks: ['vocals', 'background', 'drums', 'bass', 'other']},
   ];
   const stemsOf = (k) => STEMS.find((s) => s.k === k) || STEMS[0];
 
-  /* 分离模型：设置页模型表里 cat === 'sep' 的那几只（本机模型，走模型下载）；只有 HTDemucs 系能拆四轨（separator.fourStems） */
-  const canFourStems = (m) => /demucs/i.test(String((m && (m.id || m.label)) || ''));
+  /* 分离模型：设置页模型表里 cat === 'sep' 的那几只（本机模型，走模型下载）；只有 HTDemucs 系与 Stem Fission 能拆四轨（separator.fourStems） */
+  const canFourStems = (m) => /demucs|stem-fission/i.test(String((m && (m.id || m.label)) || ''));
   function sepModels(catalog, installed, extra) {
     return (catalog || []).filter((m) => m.cat === 'sep').map((m) => ({id: m.id, label: m.name, local: true, ok: !!(installed && installed(m.id)), size: m.size}))
       .concat(extra || []);
@@ -181,18 +181,22 @@
     color: [0.004, 0.012],
     /* 秒 / 帧 */
     matte: {fast: [0.25, 0.7], general: [1.1, 2.8]},
-    /* 处理时长 / 素材时长。HTDemucs-FT 是 M5 Max 上量的，别的是 model-audiocpp.js 记的 M4 实测（80 秒样本）。实测的是下限，老一些的机器按 2.5 倍算 */
-    separate: {'htdemucs-ft': 0.65, htdemucs: 0.21, mel: 0.9},
+    /* 处理时长 / 素材时长。HTDemucs-FT 与 Stem Fission 是 M5 Max 上量的（v1-Large 四轨要跑三个网络，是两轨的三倍），别的是 model-audiocpp.js 记的 M4 实测（80 秒样本）。实测的是下限，老一些的机器按 2.5 倍算 */
+    separate: {'htdemucs-ft': 0.65, htdemucs: 0.21, mel: 0.9, fissionSmall: 0.2, fissionLarge: 0.8},
   };
-  function separateRate(modelId) {
+  function separateRate(modelId, stems) {
     const id = String(modelId || 'htdemucs-ft');
+    if (/stem-fission/i.test(id)) {
+      const rate = /large/i.test(id) ? RATE.separate.fissionLarge * (stems === 'four' ? 3 : 1) : RATE.separate.fissionSmall;
+      return [rate, rate * 2.5];
+    }
     const base = /mel/i.test(id) ? RATE.separate.mel : /htdemucs-ft/i.test(id) ? RATE.separate['htdemucs-ft'] : /demucs/i.test(id) ? RATE.separate.htdemucs : RATE.separate['htdemucs-ft'];
     return [base, base * 2.5];
   }
   /** 一个输入要多少秒 [少, 多]；`vidstab` 是这台电脑的 ffmpeg 带不带 libvidstab */
   function secondsOf(f, plan, ctx) {
     const o = opById(f.id);
-    if (o.op === 'separate') { const [a, b] = separateRate(f.sepModel); return [plan.seconds * a, plan.seconds * b]; }
+    if (o.op === 'separate') { const [a, b] = separateRate(f.sepModel, f.stems); return [plan.seconds * a, plan.seconds * b]; }
     if (plan.kind === 'image') return o.op === 'remove-background' ? RATE.matte[f.matteModel] : [1, 2];
     const mp = (plan.outWidth * plan.outHeight) / 1e6;
     const sourceMp = mp / (o.op === 'upscale' ? f.scale * f.scale : 1);
@@ -263,7 +267,7 @@
       const silent = srcs.find((s) => s.hasAudio === false);
       if (silent) out.push(`${silent.name} 没有音轨`);
       const cur = ((ctx && ctx.sep) || []).find((m) => m.id === f.sepModel);
-      if (f.stems === 'four' && cur && cur.ok && !canFourStems(cur)) out.push(`${cur.label} 只能把人声和其余部分分开；要鼓、贝斯与其他请选 HTDemucs 模型`);
+      if (f.stems === 'four' && cur && cur.ok && !canFourStems(cur)) out.push(`${cur.label} 只能把人声和其余部分分开；要鼓、贝斯与其他请选 HTDemucs 或 Stem Fission 模型`);
       return out;
     }
     if (f.ranged && srcs.length) {

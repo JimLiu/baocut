@@ -75,7 +75,7 @@ test('开始前的检查：说法照流程的拒绝', () => {
   assert.match(F.problems(form('remove-background', {matteModel: 'general'}), [clip()], {tools: {[F.MATTE]: 'ready'}})[0], /IS-Net/, '默认权重装好不等于 IS-Net 装好');
 });
 
-test('分轨：要有音轨和能用的模型，四轨只有 HTDemucs 系', () => {
+test('分轨：要有音轨和能用的模型，四轨只有 HTDemucs 系与 Stem Fission', () => {
   const htd = {id: 'htdemucs-ft', label: 'HTDemucs-FT', local: true, ok: true};
   const mel = {id: 'audiocpp:mel_band_roformer', label: 'Mel-Band RoFormer', local: true, ok: true};
   assert.match(F.problems(form('separate-audio', {sepModel: 'htdemucs-ft'}), [clip({hasAudio: false})], {sep: [htd]})[0], /没有音轨/);
@@ -83,6 +83,11 @@ test('分轨：要有音轨和能用的模型，四轨只有 HTDemucs 系', () =
   assert.deepEqual(F.problems(form('separate-audio', {sepModel: 'htdemucs-ft', stems: 'four'}), [clip()], {sep: [htd, mel]}), []);
   assert.match(F.problems(form('separate-audio', {sepModel: mel.id, stems: 'four'}), [clip()], {sep: [htd, mel]})[0], /只能把人声和其余部分分开/);
   assert.deepEqual(F.problems(form('separate-audio', {sepModel: mel.id}), [clip()], {sep: [htd, mel]}), []);
+  const fission = ['small', 'large'].map((v) => ({id: `stem-fission-v1-${v}`, label: `Stem Fission v1-${v}`, local: true, ok: true}));
+  fission.forEach((m) => assert.deepEqual(F.problems(form('separate-audio', {sepModel: m.id, stems: 'four'}), [clip()], {sep: fission}), []));
+  const secs = (sepModel, stems) => F.workload(form('separate-audio', {sepModel, stems}), [clip()], {}).seconds[0];
+  assert.ok(secs('stem-fission-v1-small', 'four') < secs('htdemucs-ft', 'four'));
+  assert.ok(Math.abs(secs('stem-fission-v1-large', 'four') / secs('stem-fission-v1-large', 'vocals') - 3) < 1e-9, 'v1-Large 四轨跑三个网络');
   const models = F.sepModels([{id: 'htdemucs-ft', name: 'HTDemucs-FT', cat: 'sep', size: 321}, {id: 'x', name: 'X', cat: 'tts'}], () => false);
   assert.deepEqual(models.map((m) => [m.id, m.ok]), [['htdemucs-ft', false]]);
 });

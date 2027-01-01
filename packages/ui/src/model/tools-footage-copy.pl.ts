@@ -143,9 +143,9 @@ export const pl: FootageMessages = {
   stemsLabel: 'Ścieżki',
   stems: {
     vocals: { name: 'Głos i podkład', sub: 'Dwa pliki WAV: -vocals i -background' },
-    four: { name: 'Także perkusja, bas i reszta', sub: 'Pięć plików WAV: dochodzą -drums, -bass i -other. Tylko modele HTDemucs' },
+    four: { name: 'Także perkusja, bas i reszta', sub: 'Pięć plików WAV: dochodzą -drums, -bass i -other. Tylko modele HTDemucs i Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} potrafi tylko oddzielić głos od reszty; aby rozdzielić perkusję, bas i resztę, wybierz model HTDemucs`,
+  stemsUnsupported: (model) => `${model} potrafi tylko oddzielić głos od reszty; aby rozdzielić perkusję, bas i resztę, wybierz model HTDemucs lub Stem Fission`,
   separateNote: 'Używana jest tylko pierwsza ścieżka dźwiękowa. Tłumaczony dubbing sam już rozdziela dźwięk, więc nie musisz robić tego wcześniej. Aby ciąć do rytmu, przeanalizuj -drums.wav: jest dokładniejszy niż miks.',
 
   gateTitle: (name) => `Najpierw pobierz: ${name}`,

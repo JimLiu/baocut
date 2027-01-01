@@ -142,9 +142,9 @@ export const it: FootageMessages = {
   stemsLabel: 'Tracce',
   stems: {
     vocals: { name: 'Voce e accompagnamento', sub: 'Due file WAV: -vocals e -background' },
-    four: { name: 'Anche batteria, basso e altro', sub: 'Cinque file WAV: aggiunge -drums, -bass e -other. Solo modelli HTDemucs' },
+    four: { name: 'Anche batteria, basso e altro', sub: 'Cinque file WAV: aggiunge -drums, -bass e -other. Solo modelli HTDemucs e Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} sa solo separare la voce dal resto; scegli un modello HTDemucs per batteria, basso e altro`,
+  stemsUnsupported: (model) => `${model} sa solo separare la voce dal resto; scegli un modello HTDemucs o Stem Fission per batteria, basso e altro`,
   separateNote: 'Usa solo la prima traccia audio. Il doppiaggio tradotto separa già l’audio, quindi non ti serve prima. Per tagliare a tempo, analizza -drums.wav: è più preciso del mix.',
 
   gateTitle: (name) => `Scarica prima ${name}`,

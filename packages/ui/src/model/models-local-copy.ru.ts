@@ -20,6 +20,7 @@ export const ru: ModelsLocalMessages = {
   chipUnloading: "Выгрузка",
   chipUnavailable: "Недоступно",
   chipMissing: (names) => `Не хватает: ${names.join(', ')}`,
+  separateSummary: { htdemucs: 'Голос и фон либо ещё ударные, бас и остальное · небольшая загрузка', stemFissionSmall: 'Голос и фон либо ещё ударные, бас и остальное · быстро · занимает около 3 ГБ памяти', stemFissionLarge: 'Голос и фон либо ещё ударные, бас и остальное · лучшее качество · намного медленнее, особенно со всеми дорожками · занимает около 7 ГБ памяти' },
   capability: {
     transcribe: "Расшифровать",
     align: "Выравнивание",

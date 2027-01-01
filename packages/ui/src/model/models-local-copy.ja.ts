@@ -20,6 +20,7 @@ export const ja: ModelsLocalMessages = {
   chipUnloading: '解放中',
   chipUnavailable: '使用不可',
   chipMissing: (names) => `${names.join('、')} が不足`,
+  separateSummary: { htdemucs: 'ボーカルと背景、またはドラム、ベース、その他も分離 · ダウンロードが小さい', stemFissionSmall: 'ボーカルと背景、またはドラム、ベース、その他も分離 · 高速 · メモリを約 3 GB 使用', stemFissionLarge: 'ボーカルと背景、またはドラム、ベース、その他も分離 · 最高品質 · かなり遅く、全トラックでは特に時間がかかる · メモリを約 7 GB 使用' },
   capability: {
     transcribe: '文字起こし',
     align: 'アライメント',

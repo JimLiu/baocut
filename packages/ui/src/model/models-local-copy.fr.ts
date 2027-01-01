@@ -24,6 +24,7 @@ export const fr: ModelsLocalMessages = {
   chipUnavailable: "Indisponible",
   chipMissing: (names) => `Manquant : ${names.join(', ')}`,
 
+  separateSummary: { htdemucs: 'Voix et fond, ou aussi batterie, basse et reste · petit téléchargement', stemFissionSmall: 'Voix et fond, ou aussi batterie, basse et reste · rapide · utilise environ 3 Go de mémoire', stemFissionLarge: 'Voix et fond, ou aussi batterie, basse et reste · meilleure qualité · bien plus lent, surtout avec toutes les pistes · utilise environ 7 Go de mémoire' },
   capability: {
     transcribe: "Transcrire",
     align: "Alignement",

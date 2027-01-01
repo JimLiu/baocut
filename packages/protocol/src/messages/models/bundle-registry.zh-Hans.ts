@@ -10,6 +10,7 @@ export const zhHans: ModelsBundleRegistryMessages = {
   whisperTurboCoremlLicense: '上游 openai/whisper-large-v3-turbo 模型卡标 MIT，可商用；CoreML 转换包同为 MIT',
   whisperV3MlxLicense: '上游 openai/whisper-large-v3 模型卡标 Apache-2.0，可商用；mlx-community 的 MLX 转换仓库同为 Apache-2.0',
   whisperTurboMlxLicense: '上游 openai/whisper-large-v3-turbo 模型卡标 MIT，可商用；mlx-community 的 MLX 转换仓库标 Apache-2.0',
+  stemFissionLicense: '上游 facebookresearch/stem-fission（代码与权重）MIT，可商用；音频编码器源自同为 MIT 的 PupuM2D',
   htdemucsLicense: '上游 facebookresearch/demucs（代码与权重）MIT，可商用；MLX 转换包的模型卡未标许可',
   whisperV3GgmlLicense: '上游 openai/whisper-large-v3 模型卡标 Apache-2.0，可商用；whisper.cpp 的 GGML 转换仓库标 MIT',
   whisperTurboGgmlLicense: '上游 openai/whisper-large-v3-turbo 模型卡标 MIT，可商用；GGML 转换包同为 MIT',

@@ -142,9 +142,9 @@ export const vi: FootageMessages = {
   stemsLabel: 'Rãnh',
   stems: {
     vocals: { name: 'Giọng và nhạc đệm', sub: 'Hai tệp WAV: -vocals và -background' },
-    four: { name: 'Thêm trống, bass và phần còn lại', sub: 'Năm tệp WAV: thêm -drums, -bass và -other. Chỉ các mô hình HTDemucs' },
+    four: { name: 'Thêm trống, bass và phần còn lại', sub: 'Năm tệp WAV: thêm -drums, -bass và -other. Chỉ các mô hình HTDemucs và Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} chỉ tách được giọng khỏi phần còn lại; muốn tách trống, bass và phần còn lại, hãy chọn mô hình HTDemucs`,
+  stemsUnsupported: (model) => `${model} chỉ tách được giọng khỏi phần còn lại; muốn tách trống, bass và phần còn lại, hãy chọn mô hình HTDemucs hoặc Stem Fission`,
   separateNote: 'Chỉ dùng rãnh âm thanh đầu tiên. Lồng tiếng bản dịch đã tự tách âm thanh nên bạn không cần tách trước. Để cắt theo nhịp, hãy phân tích -drums.wav: chính xác hơn bản trộn.',
 
   gateTitle: (name) => `Hãy tải ${name} trước`,

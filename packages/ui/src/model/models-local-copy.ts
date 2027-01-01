@@ -37,6 +37,12 @@ const en = {
   chipUnavailable: 'Unavailable',
   /** 装好了、还缺的可选组件（行上的标签）。 */
   chipMissing: (names: string[]) => `Missing ${names.join(', ')}`,
+  /** 内置分离模型在行上的一句说明（几个模型能做的一样，差在下载大小、快慢与内存）。 */
+  separateSummary: {
+    htdemucs: 'Vocals and background, or drums, bass and other too · small download',
+    stemFissionSmall: 'Vocals and background, or drums, bass and other too · fast · uses about 3 GB of memory',
+    stemFissionLarge: 'Vocals and background, or drums, bass and other too · best quality · much slower, most of all with every stem · uses about 7 GB of memory',
+  },
   /** 模型包的用途。 */
   capability: {
     transcribe: 'Transcribe',

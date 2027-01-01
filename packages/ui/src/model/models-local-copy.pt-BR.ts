@@ -20,6 +20,7 @@ export const ptBR: ModelsLocalMessages = {
   chipUnloading: "Descarregando",
   chipUnavailable: "Indisponível",
   chipMissing: (names) => `Falta: ${names.join(', ')}`,
+  separateSummary: { htdemucs: 'Voz e fundo, ou também bateria, baixo e outros · download pequeno', stemFissionSmall: 'Voz e fundo, ou também bateria, baixo e outros · rápido · usa cerca de 3 GB de memória', stemFissionLarge: 'Voz e fundo, ou também bateria, baixo e outros · melhor qualidade · bem mais lento, sobretudo com todas as faixas · usa cerca de 7 GB de memória' },
   capability: {
     transcribe: "Transcrever",
     align: "Alinhar",

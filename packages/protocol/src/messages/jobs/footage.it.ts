@@ -36,5 +36,5 @@ export const it: JobsFootageMessages = {
   separateDescription: 'Divide in tracce separate la prima traccia audio di un file su questo computer con un modello di separazione locale: da file a file, output in WAV, senza sovrascrivere i file esistenti.',
   stepSeparate: 'Separa',
   separateNoAudio: (p) => `${p.name} non ha una traccia audio`,
-  separateStemsUnsupported: (p) => `${p.model} sa solo separare la voce dal resto; scegli un modello HTDemucs per batteria, basso e altro`,
+  separateStemsUnsupported: (p) => `${p.model} sa solo separare la voce dal resto; scegli un modello HTDemucs o Stem Fission per batteria, basso e altro`,
 };

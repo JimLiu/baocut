@@ -189,6 +189,14 @@ export function bundleFacts(bundle: ModelBundleStatus): string {
   return [M.capability[bundle.capability], BACKEND_LABEL[bundle.backend], bundle.device, detail].filter(Boolean).join(' · ');
 }
 
+/** 内置分离模型的一句说明：能分出什么、快慢与内存；别的模型包为 null（添加的 audio.cpp 模型在添加时写过特点）。 */
+export function separateSummary(bundle: Pick<ModelBundleStatus, 'bundleId'>): string | null {
+  if (bundle.bundleId.startsWith('htdemucs-ft@')) return M.separateSummary.htdemucs;
+  if (bundle.bundleId.startsWith('stem-fission-v1-small@')) return M.separateSummary.stemFissionSmall;
+  if (bundle.bundleId.startsWith('stem-fission-v1-large@')) return M.separateSummary.stemFissionLarge;
+  return null;
+}
+
 // ---- 拿不到这台 Mac 的 GPU ----
 
 /**

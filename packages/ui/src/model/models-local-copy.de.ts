@@ -24,6 +24,7 @@ export const de: ModelsLocalMessages = {
   chipUnavailable: "Nicht verfügbar",
   chipMissing: (names) => `Fehlt: ${names.join(', ')}`,
 
+  separateSummary: { htdemucs: 'Stimme und Hintergrund, auf Wunsch auch Schlagzeug, Bass und Sonstiges · kleiner Download', stemFissionSmall: 'Stimme und Hintergrund, auf Wunsch auch Schlagzeug, Bass und Sonstiges · schnell · braucht etwa 3 GB Speicher', stemFissionLarge: 'Stimme und Hintergrund, auf Wunsch auch Schlagzeug, Bass und Sonstiges · beste Qualität · deutlich langsamer, vor allem mit allen Spuren · braucht etwa 7 GB Speicher' },
   capability: {
     transcribe: "Transkribieren",
     align: "Ausrichten",

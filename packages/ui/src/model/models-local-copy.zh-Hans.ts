@@ -20,6 +20,7 @@ export const zhHans: ModelsLocalMessages = {
   chipUnloading: '正在卸载',
   chipUnavailable: '不可用',
   chipMissing: (names) => `缺 ${names.join('、')}`,
+  separateSummary: { htdemucs: '分出人声与背景，也能再拆出鼓、贝斯与其他 · 下载小', stemFissionSmall: '分出人声与背景，也能再拆出鼓、贝斯与其他 · 快 · 约占 3 GB 内存', stemFissionLarge: '分出人声与背景，也能再拆出鼓、贝斯与其他 · 质量最好 · 慢得多，拆全部音轨时更慢 · 约占 7 GB 内存' },
   capability: {
     transcribe: '转写',
     align: '对齐',

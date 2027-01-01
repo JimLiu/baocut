@@ -36,5 +36,5 @@ export const pl: JobsFootageMessages = {
   separateDescription: 'Dzieli pierwszą ścieżkę dźwiękową pliku na osobne ścieżki na tym komputerze za pomocą lokalnego modelu separacji: z pliku do pliku, wynik w WAV, istniejące pliki nie są nadpisywane.',
   stepSeparate: 'Rozdzielanie',
   separateNoAudio: (p) => `${p.name} nie ma ścieżki dźwiękowej`,
-  separateStemsUnsupported: (p) => `${p.model} potrafi tylko oddzielić głos od reszty; aby rozdzielić perkusję, bas i resztę, wybierz model HTDemucs`,
+  separateStemsUnsupported: (p) => `${p.model} potrafi tylko oddzielić głos od reszty; aby rozdzielić perkusję, bas i resztę, wybierz model HTDemucs lub Stem Fission`,
 };

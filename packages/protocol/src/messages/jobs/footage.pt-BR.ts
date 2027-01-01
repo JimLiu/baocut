@@ -36,5 +36,5 @@ export const ptBR: JobsFootageMessages = {
   separateDescription: 'Divide a primeira faixa de áudio de um arquivo em faixas separadas neste computador com um modelo de separação local: de arquivo para arquivo, a saída é WAV e não sobrescreve arquivos existentes.',
   stepSeparate: 'Separar',
   separateNoAudio: (p) => `${p.name} não tem faixa de áudio`,
-  separateStemsUnsupported: (p) => `${p.model} só consegue separar a voz do restante; escolha um modelo HTDemucs para bateria, baixo e outros`,
+  separateStemsUnsupported: (p) => `${p.model} só consegue separar a voz do restante; escolha um modelo HTDemucs ou Stem Fission para bateria, baixo e outros`,
 };

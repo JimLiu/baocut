@@ -36,5 +36,5 @@ export const nl: JobsFootageMessages = {
   separateDescription: 'Splitst het eerste audiospoor van een bestand op deze computer met een lokaal scheidingsmodel in aparte sporen: bestand naar bestand, uitvoer is WAV en bestaande bestanden worden niet overschreven.',
   stepSeparate: 'Splitsen',
   separateNoAudio: (p) => `${p.name} heeft geen audiospoor`,
-  separateStemsUnsupported: (p) => `${p.model} kan alleen de stem van de rest scheiden; kies een HTDemucs-model voor drums, bas en overig`,
+  separateStemsUnsupported: (p) => `${p.model} kan alleen de stem van de rest scheiden; kies een model van HTDemucs of Stem Fission voor drums, bas en overig`,
 };

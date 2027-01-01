@@ -36,5 +36,5 @@ export const fr: JobsFootageMessages = {
   separateDescription: 'Sépare la première piste audio d’un fichier en pistes distinctes sur cet ordinateur avec un modèle de séparation local : de fichier à fichier, sortie en WAV, sans écraser les fichiers existants.',
   stepSeparate: 'Séparer',
   separateNoAudio: (p) => `${p.name} n’a pas de piste audio`,
-  separateStemsUnsupported: (p) => `${p.model} ne sait séparer que la voix du reste ; choisissez un modèle HTDemucs pour la batterie, la basse et le reste`,
+  separateStemsUnsupported: (p) => `${p.model} ne sait séparer que la voix du reste ; choisissez un modèle HTDemucs ou Stem Fission pour la batterie, la basse et le reste`,
 };

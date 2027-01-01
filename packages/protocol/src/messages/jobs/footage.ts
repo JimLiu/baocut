@@ -51,7 +51,7 @@ const en = {
   separateDescription: 'Split the first audio track of a file into stems on this computer with a local separation model: file to file, output is WAV, and outputs don\'t overwrite existing files.',
   stepSeparate: 'Separate',
   separateNoAudio: (p: { name: string }) => `${p.name} has no audio track`,
-  separateStemsUnsupported: (p: { model: string }) => `${p.model} can only split vocals from the rest; choose an HTDemucs model for drums, bass and other`,
+  separateStemsUnsupported: (p: { model: string }) => `${p.model} can only split vocals from the rest; choose an HTDemucs or Stem Fission model for drums, bass and other`,
 };
 
 export type JobsFootageMessages = typeof en;

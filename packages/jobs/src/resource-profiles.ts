@@ -22,7 +22,8 @@ export const MODEL_WORKER_DEMAND: ResourceDemand = { memory: 1 * GiB, gpuMemory:
  *   进程自己的内存仍是 1 GiB（统一内存上 GPU 的量同时计入内存）。MLX 实测加载后常驻的量与权重相当
  *   （Qwen3-ASR 0.6B 约 0.71 GB、1.7B 约 2.46 GB）。
  * - 计在内存（candle 或 GGML 在 CPU 上）：内存是常驻量加 1 GiB，至少 1 GiB；不占 GPU 内存。
- * - 分离模型包的权重存成 16 位、加载时升成 32 位，常驻量按文件的两倍算（HTDemucs-FT 实测 673 MB 对 336 MB）。
+ * - 分离模型包的权重存成 16 位、加载时升成 32 位，常驻量按文件的两倍算（HTDemucs-FT 实测 673 MB 对 336 MB）；登记了实测峰值的（Stem Fission）
+ *   用峰值。
  *
  * `footprint` 为 null（不知道多大）时用固定值。
  */

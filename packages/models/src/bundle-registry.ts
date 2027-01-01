@@ -126,9 +126,13 @@ export interface BundleDefinition {
   music?: MusicBundleProfile;
   /**
    * audio.cpp 的分离模型包（`capability: 'separate'`、`backend: 'audio-cpp'`，添加的 HTDemucs 与 Mel-Band RoFormer）怎么跑：
-   * 不经 Model Worker，每次分离起一个引擎进程（架构设计 §6.3）。内置的 HTDemucs-FT 走 Model Worker，没有这一项。
+   * 不经 Model Worker，每次分离起一个引擎进程（架构设计 §6.3）。内置的 HTDemucs-FT 与 Stem Fission 走 Model Worker，没有这一项。
    */
   separation?: SeparationBundleProfile;
+  /**
+   * 由 Model Worker 执行的分离模型包实测的峰值（字节）：登记了就按它估计 Worker 的内存，没有时按权重文件的两倍算（HTDemucs-FT）。
+   */
+  workerPeakBytes?: number;
   /**
    * audio.cpp 的识别模型包（`capability: 'transcribe'`、`backend: 'audio-cpp'`：Cohere Transcribe 2、TinyASR、SenseVoice Small）
    * 怎么跑：不经 Model Worker，
@@ -606,6 +610,16 @@ const HTDEMUCS_FT_LICENSE: ModelLicense = {
   },
 };
 
+/** 音轨分离：Stem Fission（Meta），上游发布的 PyTorch 权重原样下载。 */
+const STEM_FISSION_LICENSE: ModelLicense = {
+  name: 'MIT',
+  url: 'https://github.com/facebookresearch/stem-fission/blob/main/LICENSE',
+  commercialUse: true,
+  get summary() {
+    return M.stemFissionLicense().text;
+  },
+};
+
 /** 同一份权重的 GGML 转换（whisper.cpp 仓库）另标 MIT。 */
 const WHISPER_LARGE_V3_GGML_LICENSE: ModelLicense = {
   name: 'Apache-2.0',
@@ -773,6 +787,31 @@ const HTDEMUCS_FT: BundleDefinition = {
   license: HTDEMUCS_FT_LICENSE,
 };
 
+/**
+ * Stem Fission 的两个版本（架构设计 §6.3，只有 MLX 的实现）：v1-Small 一个网络出四轨；v1-Large 人声、鼓、贝斯各一个网络，质量更高、慢得多。
+ * 上游放在同一个仓库里，各登记在自己的目录名下（`repo-manifests.ts` 的 `sourceRepo`），可以只装一个。
+ *
+ * `workerPeakBytes`：Apple M5 Max 上实测的 MLX 峰值，v1-Small 2.9 GB（60 秒的歌）、v1-Large 6.6 GB（24 秒）；按 8 秒一段算，不随时长涨。
+ */
+function stemFission(version: 'small' | 'large', label: string, workerPeakBytes: number): BundleDefinition {
+  return {
+    bundleId: `stem-fission-v1-${version}@mlx`,
+    capability: 'separate',
+    backend: 'mlx',
+    device: 'metal',
+    components: {
+      separator: {
+        family: 'stem-fission',
+        repo: `facebook/stem-fission-v1-${version}`,
+        revision: '42d524af9997186360cc6a5dcc227c6100ac178a',
+      },
+    },
+    label,
+    license: STEM_FISSION_LICENSE,
+    workerPeakBytes,
+  };
+}
+
 export const BUNDLES: readonly BundleDefinition[] = [
   QWEN3_ASR_0_6B,
   QWEN3_ASR_1_7B,
@@ -896,6 +935,8 @@ export const BUNDLES: readonly BundleDefinition[] = [
   ...EMBEDDING_BUNDLES,
   HTDEMUCS_FT,
   onCandle(HTDEMUCS_FT, 'htdemucs-ft@candle'),
+  stemFission('small', 'Stem Fission v1-Small', 3 * 1024 ** 3),
+  stemFission('large', 'Stem Fission v1-Large', 6.5 * 1024 ** 3),
 ];
 
 /**

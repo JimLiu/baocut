@@ -66,6 +66,9 @@ import type { BundleComponent, ModelBundle, ModelFiles } from './worker-contract
 export const MANIFEST_FILE = '.bcut-manifest.json';
 /** 分离模型包加载后的权重是文件的几倍：16 位存、32 位算（HTDemucs-FT 实测 673 MB 对 336 MB）。 */
 const SEPARATE_LOADED_WEIGHT_FACTOR = 2;
+/** 分离模型包的 Worker 约占多少：登记了实测峰值（Stem Fission）的用它，别的按文件大小乘倍数。 */
+const separateWorkerBytes = (def: BundleDefinition, fileBytes: number): number =>
+  def.workerPeakBytes ?? fileBytes * SEPARATE_LOADED_WEIGHT_FACTOR;
 /**
  * 合成模型包的 audio.cpp 服务加载后约占用 GGUF 存储字节的几倍：权重按存储精度常驻，另有激活、KV 缓存与声码器的工作区。
  * 2026-10-15 在 Apple M4 的 Metal 上实测 OmniVoice Q8：GGUF 1.35 GB，服务就绪后进程常驻约 2.02 GB，合成一句 6 秒的话不再上涨。
@@ -452,7 +455,7 @@ export class ModelCatalog {
   /**
    * 识别、分离与「说话人区分」模型包的 Model Worker 要加载多少权重（字节），用来估计它的内存需求：必需组件，加上此刻装好了的可选组件（没装的
    * Worker 不加载，不计）与装好了的「说话人区分」模型包的组件，按内置清单加起来。分离的权重存成 16 位、加载时升成 32 位，按文件的两倍算（HTDemucs-FT 实测常驻
-   * 673 MB，文件 336 MB）。不认识的模型包、合成的模型包（按固定的需求，待实测）、有组件没有清单时 null。
+   * 673 MB，文件 336 MB），登记了实测峰值的（`workerPeakBytes`，Stem Fission）用峰值。不认识的模型包、合成的模型包（按固定的需求，待实测）、有组件没有清单时 null。
    */
   async workerWeightBytes(bundleId: string): Promise<number | null> {
     const def = this.#bundles.get(bundleId);
@@ -461,7 +464,7 @@ export class ModelCatalog {
     if (def.separation || def.transcription) return null;
     const sources = (await this.#workerComponents(def)).map(([, source]) => source);
     const bytes = weightBytes(sources, this.manifests);
-    return bytes !== null && def.capability === 'separate' ? bytes * SEPARATE_LOADED_WEIGHT_FACTOR : bytes;
+    return bytes !== null && def.capability === 'separate' ? separateWorkerBytes(def, bytes) : bytes;
   }
 
   /**
@@ -505,13 +508,13 @@ export class ModelCatalog {
     if (def.backend !== 'candle') {
       const bytes = weightBytes(sources, this.manifests);
       if (bytes === null) return null;
-      return { bytes: def.capability === 'separate' ? bytes * SEPARATE_LOADED_WEIGHT_FACTOR : bytes, pool: 'gpuMemory' };
+      return { bytes: def.capability === 'separate' ? separateWorkerBytes(def, bytes) : bytes, pool: 'gpuMemory' };
     }
     const device = this.#device(def);
     const pool = device === 'cuda' ? 'gpuMemory' : 'memory';
     if (def.capability === 'separate') {
       const bytes = weightBytes(sources, this.manifests);
-      return bytes === null ? null : { bytes: bytes * SEPARATE_LOADED_WEIGHT_FACTOR, pool };
+      return bytes === null ? null : { bytes: separateWorkerBytes(def, bytes), pool };
     }
     const bytes = this.#candleBytes(device, sources);
     return bytes === null ? null : { bytes, pool };
@@ -584,7 +587,7 @@ export class ModelCatalog {
 
   /**
    * audio.cpp 分离模型包的引擎进程峰值、在哪个池里：按模型包登记的估计峰值（`separation.peakBytes`），池与音乐相同（`musicPeak`）。
-   * 不是 audio.cpp 的分离模型包（内置的 HTDemucs-FT 走 Model Worker，见 `workerFootprint`）时 null。
+   * 不是 audio.cpp 的分离模型包（内置的 HTDemucs-FT 与 Stem Fission 走 Model Worker，见 `workerFootprint`）时 null。
    */
   separationPeak(bundleId: string): WorkerFootprint | null {
     const def = this.#bundles.get(bundleId);
@@ -889,7 +892,7 @@ export class ModelCatalog {
 }
 
 /**
- * 分离模型能不能另出鼓、贝斯与其他三轨（分轨的 `stems: 'four'`）。没有 `separation` 的是内置的 HTDemucs-FT，经 Model Worker，总能出；
+ * 分离模型能不能另出鼓、贝斯与其他三轨（分轨的 `stems: 'four'`）。没有 `separation` 的是内置的 HTDemucs-FT 与 Stem Fission，经 Model Worker，总能出；
  * audio.cpp 的看模型族的背景是不是这三轨。
  */
 export function separationHasFourStems(profile: Pick<SeparationBundleProfile, 'background'> | undefined): boolean {

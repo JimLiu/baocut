@@ -142,9 +142,9 @@ export const es: FootageMessages = {
   stemsLabel: 'Pistas',
   stems: {
     vocals: { name: 'Voz y acompañamiento', sub: 'Dos WAV: -vocals y -background' },
-    four: { name: 'También batería, bajo y otros', sub: 'Cinco WAV: añade -drums, -bass y -other. Solo con modelos HTDemucs' },
+    four: { name: 'También batería, bajo y otros', sub: 'Cinco WAV: añade -drums, -bass y -other. Solo con modelos HTDemucs y Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} solo puede separar la voz del resto; elige un modelo HTDemucs para batería, bajo y otros`,
+  stemsUnsupported: (model) => `${model} solo puede separar la voz del resto; elige un modelo HTDemucs o Stem Fission para batería, bajo y otros`,
   separateNote: 'Solo usa la primera pista de audio. El doblaje traducido ya separa el audio, así que no necesitas hacerlo antes. Para cortar al ritmo, analiza -drums.wav: es más preciso que la mezcla.',
 
   gateTitle: (name) => `Descarga primero ${name}`,

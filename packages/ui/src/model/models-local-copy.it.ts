@@ -20,6 +20,7 @@ export const it: ModelsLocalMessages = {
   chipUnloading: "Scaricamento dalla memoria in corso",
   chipUnavailable: "Non disponibile",
   chipMissing: (names) => `Manca: ${names.join(', ')}`,
+  separateSummary: { htdemucs: 'Voce e sottofondo, oppure anche batteria, basso e altro · download piccolo', stemFissionSmall: 'Voce e sottofondo, oppure anche batteria, basso e altro · veloce · usa circa 3 GB di memoria', stemFissionLarge: 'Voce e sottofondo, oppure anche batteria, basso e altro · qualità migliore · molto più lento, soprattutto con tutte le tracce · usa circa 7 GB di memoria' },
   capability: {
     transcribe: "Trascrivi",
     align: "Allinea",

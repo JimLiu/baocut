@@ -74,6 +74,12 @@ const ASR_PINNED_LOCAL =
 const MLX_WHISPER_HUB = 'Sizes and the sha256 of model.safetensors come from the download source\'s LFS records at this revision; config.json computed after downloading at this revision';
 /** 本地人声分离：sha256 取自旧版的固定清单；大小与哈希已和本机装好的同一版本逐个核对。 */
 const SEP_PINNED_LOCAL = ASR_PINNED_LOCAL;
+/**
+ * Stem Fission：大小与 sha256 取自下载来源在这个版本上的 LFS 记录，下载后重算一致，ModelScope 上同名仓库的文件也一致；同一份文件跑过
+ * MLX 移植与上游 PyTorch 的对拍。仓库里的去混响模型与说明不下载。
+ */
+const SEP_STEM_FISSION_HUB =
+  "Sizes and sha256 come from the download source's LFS records at this revision and were recomputed after downloading, identical; ModelScope lists the same files; the same files were run through the MLX port against the upstream PyTorch output; the dereverb model and README are not downloaded";
 
 /**
  * 本地文生图（Qwen-Image-2.1）：9 个文件（`model_index.json`、`processor/tokenizer.json`、`scheduler/scheduler_config.json` 与三段的
@@ -683,7 +689,7 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     estimatedBytes: 254211200,
     provenance: TINYASR_SENSEVOICE_HUB,
   },
-  // ---- 本地人声分离（bundle-registry.ts 的 htdemucs-ft@mlx）----
+  // ---- 本地人声分离（bundle-registry.ts 的 htdemucs-ft 与 stem-fission）----
   {
     repo: 'aufklarer/HTDemucs-FT-MLX',
     revision: '39820e356306479d81dacb9f1042e5de86d49e29',
@@ -694,6 +700,31 @@ export const REPO_MANIFESTS: readonly RepoManifestSpec[] = [
     ],
     estimatedBytes: 336118007,
     provenance: SEP_PINNED_LOCAL,
+  },
+  // Stem Fission：两个版本在上游同一个仓库、同一版本里，各登记在自己的目录名下，只下载自己的文件。
+  {
+    repo: 'facebook/stem-fission-v1-small',
+    sourceRepo: 'facebook/stem-fission',
+    revision: '42d524af9997186360cc6a5dcc227c6100ac178a',
+    files: [
+      { path: 'stem-fission-v1-Small-encoder-da2aaa09.pt', size: 1612655987, sha256: 'da2aaa09c546e89a4cb7329797e0dc8c7430befb42652e62fe184f6b71b3ceee' },
+      { path: 'stem-fission-v1-Small-separator-967e9642.pt', size: 161745483, sha256: '967e9642af28005e741453542be00846cccb0dbd58bff67c0164514f60ebcef3' },
+    ],
+    estimatedBytes: 1774401470,
+    provenance: SEP_STEM_FISSION_HUB,
+  },
+  {
+    repo: 'facebook/stem-fission-v1-large',
+    sourceRepo: 'facebook/stem-fission',
+    revision: '42d524af9997186360cc6a5dcc227c6100ac178a',
+    files: [
+      { path: 'stem-fission-v1-Large-encoder-8045edcd.pt', size: 3358700595, sha256: '8045edcdb23bb2c459b9a8ffc6d4654a3938d0bc255d7e64f1b551ba56318269' },
+      { path: 'stem-fission-v1-Large-vocals-9b7b98a7.pt', size: 259305076, sha256: '9b7b98a72ad7f755ece33f4487fbeaedb1675a5706ea5548097a0d4332ce6331' },
+      { path: 'stem-fission-v1-Large-drums-d6cba0a7.pt', size: 259293975, sha256: 'd6cba0a7d0a549e09a0ade99a0e9678b76b4d3e05b6840b868324fe23a35fac2' },
+      { path: 'stem-fission-v1-Large-bass-ebeedc44.pt', size: 259293690, sha256: 'ebeedc44bbda1b64a4640c20b218326ae4bb34ce2ac99e070b604f1d72b54f5d' },
+    ],
+    estimatedBytes: 4136593336,
+    provenance: SEP_STEM_FISSION_HUB,
   },
   // ---- 本地文生图（image-bundles.ts）----
   {

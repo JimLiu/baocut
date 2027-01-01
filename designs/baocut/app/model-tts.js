@@ -24,6 +24,8 @@
     'omnivoice':                  {engine: 'omnivoice', mode: 'clone', name: 'OmniVoice'},
     'fish-s2-pro':                {engine: 'fish-s2-pro', mode: 'clone', name: 'Fish Audio S2 Pro'},
     'htdemucs-ft':                {engine: 'sep', name: 'HTDemucs-FT'},
+    'stem-fission-v1-small':      {engine: 'sep', name: 'Stem Fission v1-Small'},
+    'stem-fission-v1-large':      {engine: 'sep', name: 'Stem Fission v1-Large'},
   };
   /* 引擎表。`models` = 音色方式 → 要装的模型 id，它同时决定这只引擎能给哪几种音色方式：
      Qwen3-TTS 官方 12 Hz 系列：0.6B 只保留 Base（克隆）；1.7B 有 Base、CustomVoice（9 个预设 + 风格指令）与 VoiceDesign。

@@ -20,6 +20,7 @@ export const ko: ModelsLocalMessages = {
   chipUnloading: '해제 중',
   chipUnavailable: '사용할 수 없음',
   chipMissing: (names) => `${names.join(', ')} 없음`,
+  separateSummary: { htdemucs: '보컬과 배경, 또는 드럼, 베이스, 그 외까지 분리 · 다운로드 용량이 작음', stemFissionSmall: '보컬과 배경, 또는 드럼, 베이스, 그 외까지 분리 · 빠름 · 메모리 약 3GB 사용', stemFissionLarge: '보컬과 배경, 또는 드럼, 베이스, 그 외까지 분리 · 최고 품질 · 훨씬 느리며 모든 트랙을 나눌 때 특히 오래 걸림 · 메모리 약 7GB 사용' },
   capability: {
     transcribe: '전사',
     align: '정렬',

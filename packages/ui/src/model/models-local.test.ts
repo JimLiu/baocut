@@ -22,6 +22,7 @@ import {
   localGroups,
   missingParts,
   noGpuNotice,
+  separateSummary,
   needBytes,
   sharedAction,
   sharedComponents,
@@ -45,6 +46,15 @@ describe('localGroups', () => {
     const groups = localGroups(bundles, 'asr');
     expect(groups.installed.map((b) => b.bundleId)).toEqual(['broken@mlx', QWEN]);
     expect(groups.available.map((b) => b.bundleId)).toEqual(['aligner@mlx']);
+  });
+
+  it('内置的分离模型各有一句说明，几句互不相同；添加的没有', () => {
+    const ids = ['htdemucs-ft@mlx', 'htdemucs-ft@candle', 'stem-fission-v1-small@mlx', 'stem-fission-v1-large@mlx'];
+    const lines = ids.map((bundleId) => separateSummary({ bundleId }));
+    expect(lines.every(Boolean)).toBe(true);
+    expect(lines[0]).toBe(lines[1]);
+    expect(new Set(lines).size).toBe(3);
+    expect(separateSummary({ bundleId: 'htdemucs-q8-0@audio-cpp' })).toBeNull();
   });
 
   it('分离的模型包归音源分离，不进语音识别', () => {

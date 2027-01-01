@@ -36,5 +36,5 @@ export const vi: JobsFootageMessages = {
   separateDescription: 'Tách rãnh âm thanh đầu tiên của một tệp thành nhiều rãnh trên máy này bằng mô hình tách cục bộ: từ tệp sang tệp, đầu ra là WAV và không ghi đè tệp có sẵn.',
   stepSeparate: 'Tách',
   separateNoAudio: (p) => `${p.name} không có rãnh âm thanh`,
-  separateStemsUnsupported: (p) => `${p.model} chỉ tách được giọng khỏi phần còn lại; muốn tách trống, bass và phần còn lại, hãy chọn mô hình HTDemucs`,
+  separateStemsUnsupported: (p) => `${p.model} chỉ tách được giọng khỏi phần còn lại; muốn tách trống, bass và phần còn lại, hãy chọn mô hình HTDemucs hoặc Stem Fission`,
 };

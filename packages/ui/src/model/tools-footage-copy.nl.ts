@@ -142,9 +142,9 @@ export const nl: FootageMessages = {
   stemsLabel: 'Sporen',
   stems: {
     vocals: { name: 'Stem en begeleiding', sub: 'Twee WAV-bestanden: -vocals en -background' },
-    four: { name: 'Ook drums, bas en overig', sub: 'Vijf WAV-bestanden: voegt -drums, -bass en -other toe. Alleen HTDemucs-modellen' },
+    four: { name: 'Ook drums, bas en overig', sub: 'Vijf WAV-bestanden: voegt -drums, -bass en -other toe. Alleen modellen van HTDemucs en Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} kan alleen de stem van de rest scheiden; kies een HTDemucs-model voor drums, bas en overig`,
+  stemsUnsupported: (model) => `${model} kan alleen de stem van de rest scheiden; kies een model van HTDemucs of Stem Fission voor drums, bas en overig`,
   separateNote: 'Gebruikt alleen het eerste audiospoor. Vertaalde nasynchronisatie scheidt audio al zelf, dus je hebt dit niet eerst nodig. Om op de beat te knippen, analyseer je -drums.wav: dat is nauwkeuriger dan de mix.',
 
   gateTitle: (name) => `Download eerst ${name}`,

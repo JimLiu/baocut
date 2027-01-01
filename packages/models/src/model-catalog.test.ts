@@ -205,9 +205,13 @@ describe('ModelCatalog', () => {
   it('分离模型包随平台：Apple Silicon 列 MLX 的，别的平台列 candle 的（同一个仓库），各自是人声分离的默认；candle 的常驻按文件两倍、池随设备', async () => {
     const silicon = new ModelCatalog({ root, ...mac });
     const siliconSeparate = silicon.definitions().filter((d) => d.capability === 'separate');
-    expect(siliconSeparate.map((d) => d.bundleId)).toEqual(['htdemucs-ft@mlx']);
+    expect(siliconSeparate.map((d) => d.bundleId)).toEqual(['htdemucs-ft@mlx', 'stem-fission-v1-small@mlx', 'stem-fission-v1-large@mlx']);
     const siliconView = await new LocalProviderSource({ catalog: silicon, transcriber: null }).describe('local', 'view');
-    expect(siliconView!.capabilities.separateAudio!.models).toMatchObject([{ modelId: 'htdemucs-ft@mlx', default: true }]);
+    expect(siliconView!.capabilities.separateAudio!.models).toMatchObject([
+      { modelId: 'htdemucs-ft@mlx', default: true },
+      { modelId: 'stem-fission-v1-large@mlx', fourStems: true },
+      { modelId: 'stem-fission-v1-small@mlx', fourStems: true },
+    ]);
     for (const [platform, arch] of [
       ['win32', 'x64'],
       ['linux', 'x64'],
@@ -234,6 +238,28 @@ describe('ModelCatalog', () => {
     expect(await linux.workerFootprint('htdemucs-ft@candle')).toEqual({ bytes, pool: 'memory' });
     linux.setWorkerDevice('candle', 'cuda');
     expect(await linux.workerFootprint('htdemucs-ft@candle')).toEqual({ bytes, pool: 'gpuMemory' });
+  });
+
+  it('Stem Fission 的两个版本：取自上游同一个仓库、各占一个目录、只下载自己的文件；内存按登记的实测峰值，不按文件的两倍', async () => {
+    const catalog = new ModelCatalog({ root, ...mac });
+    const files = new Set<string>();
+    for (const version of ['small', 'large'] as const) {
+      const def = BUNDLES.find((b) => b.bundleId === `stem-fission-v1-${version}@mlx`)!;
+      const source = def.components.separator!;
+      const spec = repoManifestFor(source.repo, source.revision)!;
+      expect(spec.sourceRepo).toBe('facebook/stem-fission');
+      expect(def.license).toMatchObject({ name: 'MIT', commercialUse: true });
+      // Worker 按文件名认版本：一个包里只能有一个版本的文件。
+      for (const file of spec.files) {
+        expect(file.path.toLowerCase()).toContain(`stem-fission-v1-${version}-`);
+        expect(files.has(file.path)).toBe(false);
+        files.add(file.path);
+      }
+      expect(spec.files.reduce((sum, file) => sum + file.size!, 0)).toBe(spec.estimatedBytes);
+      expect(await catalog.workerWeightBytes(def.bundleId)).toBe(def.workerPeakBytes);
+      expect(await catalog.workerFootprint(def.bundleId)).toEqual({ bytes: def.workerPeakBytes, pool: 'gpuMemory' });
+    }
+    expect(files.size).toBe(6);
   });
 
   it('mlx 只在 darwin/arm64 上可用；别的平台不列出，硬登记进去的是 error / unsupported', async () => {
@@ -454,6 +480,8 @@ describe('ModelCatalog', () => {
     expect(qwen).toMatchObject({ available: false, unavailableReason: 'unsupported', backendReason: 'no-metal-device' });
     expect(view!.capabilities.separateAudio!.models).toMatchObject([
       { modelId: 'htdemucs-ft@mlx', available: false, unavailableReason: 'unsupported', backendReason: 'no-metal-device' },
+      { modelId: 'stem-fission-v1-large@mlx', available: false, unavailableReason: 'unsupported', backendReason: 'no-metal-device' },
+      { modelId: 'stem-fission-v1-small@mlx', available: false, unavailableReason: 'unsupported', backendReason: 'no-metal-device' },
     ]);
     // 同样的报告不再通知；别的原因（没编进来）不在这里记，仍在加载时报错。
     changed.length = 0;

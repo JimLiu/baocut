@@ -36,5 +36,5 @@ export const ja: JobsFootageMessages = {
   separateDescription: 'このコンピュータのローカル分離モデルで、ファイルの最初の音声トラックを複数のトラックに分けます。ファイルからファイルへ、出力は WAV で、既存のファイルは上書きしません。',
   stepSeparate: '分離',
   separateNoAudio: (p) => `${p.name} には音声トラックがありません`,
-  separateStemsUnsupported: (p) => `${p.model} はボーカルとそれ以外の分離しかできません。ドラム、ベース、その他に分けるには HTDemucs モデルを選んでください`,
+  separateStemsUnsupported: (p) => `${p.model} はボーカルとそれ以外の分離しかできません。ドラム、ベース、その他に分けるには HTDemucs または Stem Fission のモデルを選んでください`,
 };

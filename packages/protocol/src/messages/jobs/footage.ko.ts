@@ -36,5 +36,5 @@ export const ko: JobsFootageMessages = {
   separateDescription: '이 컴퓨터의 로컬 분리 모델로 파일의 첫 번째 오디오 트랙을 여러 트랙으로 나눕니다. 파일에서 파일로, 출력은 WAV이며 기존 파일을 덮어쓰지 않습니다.',
   stepSeparate: '분리',
   separateNoAudio: (p) => `${p.name}에는 오디오 트랙이 없습니다`,
-  separateStemsUnsupported: (p) => `${p.model}은(는) 보컬과 나머지만 분리할 수 있습니다. 드럼, 베이스, 그 외로 나누려면 HTDemucs 모델을 선택하세요`,
+  separateStemsUnsupported: (p) => `${p.model}은(는) 보컬과 나머지만 분리할 수 있습니다. 드럼, 베이스, 그 외로 나누려면 HTDemucs 또는 Stem Fission 모델을 선택하세요`,
 };

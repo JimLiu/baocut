@@ -43,6 +43,8 @@ export type ModelFamily =
   | 'fish-s2-pro'
   /** 人声与伴奏分离（`separator` 组件，§4.2）：HTDemucs-FT，四个子模型同在一个权重文件里。 */
   | 'htdemucs-ft'
+  /** 人声与伴奏分离（`separator` 组件，§2.5.4）：Stem Fission 的 v1-Small 或 v1-Large，Worker 按文件名认版本。 */
+  | 'stem-fission'
   // 本地文生图（§4.2）：Qwen-Image-2.1（文本编码器、DiT、VAE 与分词表同在一个 `image` 组件里）。
   | 'qwen-image'
   /** 本地图片放大（§4.2）：Kandinsky ImageSR 2.0（一步 DiT 与 FLUX VAE 同在一个 `upscale` 组件里）。 */
@@ -260,7 +262,7 @@ export interface SeparateRunParams {
   capability: 'separate';
   input: Omit<JobInput, 'range'>;
   /**
-   * `sampleRate`：输出的采样率（8000–192000）；null 为模型的工作采样率（HTDemucs 为 44100）。Runtime 传输入音轨的采样率。
+   * `sampleRate`：输出的采样率（8000–192000）；null 为模型的工作采样率（HTDemucs 与 Stem Fission 为 44100）。Runtime 传输入音轨的采样率。
    * `allStems`：另写 `drums.wav`、`bass.wav`、`other.wav`（分轨用）；翻译配音不给。
    */
   options: { sampleRate: number | null; allStems?: boolean };

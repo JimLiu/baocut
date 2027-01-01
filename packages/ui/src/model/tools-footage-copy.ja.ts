@@ -142,9 +142,9 @@ export const ja: FootageMessages = {
   stemsLabel: 'トラック',
   stems: {
     vocals: { name: 'ボーカルと伴奏', sub: 'WAV が 2 つ：-vocals と -background' },
-    four: { name: 'ドラム、ベース、その他も分ける', sub: 'WAV が 5 つ：-drums、-bass、-other が加わります。HTDemucs 系のモデルのみ' },
+    four: { name: 'ドラム、ベース、その他も分ける', sub: 'WAV が 5 つ：-drums、-bass、-other が加わります。HTDemucs 系と Stem Fission のモデルのみ' },
   },
-  stemsUnsupported: (model) => `${model} はボーカルとそれ以外の分離しかできません。ドラム、ベース、その他に分けるには HTDemucs モデルを選んでください`,
+  stemsUnsupported: (model) => `${model} はボーカルとそれ以外の分離しかできません。ドラム、ベース、その他に分けるには HTDemucs または Stem Fission のモデルを選んでください`,
   separateNote: '最初の音声トラックだけを使います。翻訳した吹き替えはすでに音声を分離しているため、先にこの処理をする必要はありません。ビートに合わせてカットするときは、ミックスよりも -drums.wav を解析したほうが正確です。',
 
   gateTitle: (name) => `先に ${name} をダウンロードしてください`,

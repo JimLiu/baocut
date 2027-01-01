@@ -151,7 +151,7 @@ baocut retouch shot.png --op watermark --mask '{"boxes":[{"x":1500,"y":980,"widt
 
 ### 分轨
 
-{{tool:assets_separate}} 用本机的分离模型把文件的第一条音轨拆成 WAV，原文件不动：{{arg:stems}} `vocals`（默认）出人声与伴奏；`four` 另出鼓、贝斯与其他（只有 HTDemucs 系的模型收）。取伴奏、取人声重新混音都用它；按鼓点剪时对 `-drums.wav` 用 {{tool:assets_analyze}}，比分析混音更准。翻译配音已经自带分离，不用先分轨。没有分离模型时按错误里的提示用 {{tool:models_install}} 下载。
+{{tool:assets_separate}} 用本机的分离模型把文件的第一条音轨拆成 WAV，原文件不动：{{arg:stems}} `vocals`（默认）出人声与伴奏；`four` 另出鼓、贝斯与其他（只有 HTDemucs 系与 Stem Fission 的模型收）。取伴奏、取人声重新混音都用它；按鼓点剪时对 `-drums.wav` 用 {{tool:assets_analyze}}，比分析混音更准。翻译配音已经自带分离，不用先分轨。没有分离模型时按错误里的提示用 {{tool:models_install}} 下载。
 
 ### 取帧看画面
 

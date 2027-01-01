@@ -245,7 +245,7 @@
       </section> : null}
       <Sec title="拆成几轨">
         <Cards label="拆成几轨" items={F.STEMS} value={f.stems} onChange={(stems) => set({stems})} />
-        {four ? <div className="hint hint--warn">{cur.label} 只能把人声和其余部分分开；要鼓、贝斯与其他请选 HTDemucs 模型。</div> : null}
+        {four ? <div className="hint hint--warn">{cur.label} 只能把人声和其余部分分开；要鼓、贝斯与其他请选 HTDemucs 或 Stem Fission 模型。</div> : null}
         <span className="t-detail-xs">只取第一条音轨。翻译配音已经自带分离，不用先分轨；按鼓点剪时对 -drums.wav 分析节拍，比分析混音更准。</span>
       </Sec>
     </>;

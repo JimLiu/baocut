@@ -142,9 +142,9 @@ export const ptBR: FootageMessages = {
   stemsLabel: 'Faixas',
   stems: {
     vocals: { name: 'Voz e acompanhamento', sub: 'Dois arquivos WAV: -vocals e -background' },
-    four: { name: 'Também bateria, baixo e outros', sub: 'Cinco arquivos WAV: acrescenta -drums, -bass e -other. Só modelos HTDemucs' },
+    four: { name: 'Também bateria, baixo e outros', sub: 'Cinco arquivos WAV: acrescenta -drums, -bass e -other. Só modelos HTDemucs e Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} só consegue separar a voz do restante; escolha um modelo HTDemucs para bateria, baixo e outros`,
+  stemsUnsupported: (model) => `${model} só consegue separar a voz do restante; escolha um modelo HTDemucs ou Stem Fission para bateria, baixo e outros`,
   separateNote: 'Usa apenas a primeira faixa de áudio. A dublagem traduzida já separa o áudio, então você não precisa disto antes. Para cortar no ritmo, analise -drums.wav: é mais preciso do que a mixagem.',
 
   gateTitle: (name) => `Primeiro, baixe ${name}`,

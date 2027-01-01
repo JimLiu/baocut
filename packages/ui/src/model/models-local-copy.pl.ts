@@ -20,6 +20,7 @@ export const pl: ModelsLocalMessages = {
   chipUnloading: "Zwalnianie",
   chipUnavailable: "Niedostępne",
   chipMissing: (names) => `Brak: ${names.join(', ')}`,
+  separateSummary: { htdemucs: 'Głos i tło albo także perkusja, bas i reszta · mały plik do pobrania', stemFissionSmall: 'Głos i tło albo także perkusja, bas i reszta · szybki · zajmuje około 3 GB pamięci', stemFissionLarge: 'Głos i tło albo także perkusja, bas i reszta · najlepsza jakość · dużo wolniejszy, zwłaszcza przy wszystkich ścieżkach · zajmuje około 7 GB pamięci' },
   capability: {
     transcribe: "Transkrybuj",
     align: "Wyrównaj",

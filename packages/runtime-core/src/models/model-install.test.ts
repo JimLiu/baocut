@@ -845,7 +845,11 @@ describe('模型安装（假模型来源 + 假 Model Worker）', () => {
         {
           providerId: 'local',
           available: true,
-          models: [{ modelId: SEPARATE_BUNDLE, label: 'HTDemucs-FT', default: true, cost: 'free-local' }],
+          models: [
+            { modelId: SEPARATE_BUNDLE, label: 'HTDemucs-FT', default: true, cost: 'free-local' },
+            { modelId: 'stem-fission-v1-large@mlx', available: false, unavailableReason: 'not-installed' },
+            { modelId: 'stem-fission-v1-small@mlx', available: false, unavailableReason: 'not-installed' },
+          ],
         },
       ],
     });

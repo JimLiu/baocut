@@ -25,6 +25,7 @@ const en = {
   whisperTurboCoremlLicense: 'The upstream openai/whisper-large-v3-turbo model card says MIT, commercial use allowed; the Core ML conversion is also MIT',
   whisperV3MlxLicense: 'The upstream openai/whisper-large-v3 model card says Apache-2.0, commercial use allowed; the mlx-community MLX conversion repository is also Apache-2.0',
   whisperTurboMlxLicense: 'The upstream openai/whisper-large-v3-turbo model card says MIT, commercial use allowed; the mlx-community MLX conversion repository says Apache-2.0',
+  stemFissionLicense: 'Upstream facebookresearch/stem-fission (code and weights) is MIT, commercial use allowed; the audio encoder derives from PupuM2D, also MIT',
   htdemucsLicense: 'Upstream facebookresearch/demucs (code and weights) is MIT, commercial use allowed; the MLX conversion model card does not state a license',
   whisperV3GgmlLicense: 'The upstream openai/whisper-large-v3 model card says Apache-2.0, commercial use allowed; the whisper.cpp GGML conversion repository says MIT',
   whisperTurboGgmlLicense: 'The upstream openai/whisper-large-v3-turbo model card says MIT, commercial use allowed; the GGML conversion is also MIT',

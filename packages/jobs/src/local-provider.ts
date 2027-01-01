@@ -156,7 +156,7 @@ export interface LocalSeparateRun {
   sampleRate: number | null;
   /** 输出写在这里（绝对路径，已存在的目录）。 */
   staging: string;
-  /** 另写鼓、贝斯与其他三轨（只有 HTDemucs 系的模型能出）。 */
+  /** 另写鼓、贝斯与其他三轨（只有 HTDemucs 系与 Stem Fission 的模型能出）。 */
   allStems?: boolean;
 }
 

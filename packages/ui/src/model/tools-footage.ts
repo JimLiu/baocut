@@ -264,10 +264,11 @@ const RATE = {
   matte: { fast: [0.25, 0.7], general: [1.1, 2.8] },
 } as const;
 
-/** 分离：处理时长 / 素材时长。HTDemucs-FT 是 M5 Max 上量的，别的是 audio.cpp 目录记的 M4 实测（80 秒样本）。实测的是下限，老一些的机器按 2.5 倍算。 */
-function separateRate(modelId: string | null): [number, number] {
+/** 分离：处理时长 / 素材时长。HTDemucs-FT 与 Stem Fission 是 M5 Max 上量的（v1-Large 每多一轨多跑一个网络，四轨是两轨的三倍），别的是 audio.cpp 目录记的 M4 实测（80 秒样本）。实测的是下限，老一些的机器按 2.5 倍算。 */
+function separateRate(modelId: string | null, stems: FootageForm['stems']): [number, number] {
   const id = modelId ?? '';
-  const base = /mel/i.test(id) ? 0.9 : /demucs/i.test(id) && !/ft/i.test(id) ? 0.21 : 0.65;
+  const fission = /stem-fission/i.test(id) ? (/large/i.test(id) ? (stems === 'four' ? 2.4 : 0.8) : 0.2) : null;
+  const base = fission ?? (/mel/i.test(id) ? 0.9 : /demucs/i.test(id) && !/ft/i.test(id) ? 0.21 : 0.65);
   return [base, base * 2.5];
 }
 
@@ -277,7 +278,7 @@ export type Stabilizer = 'vidstab' | 'deshake' | null;
 function secondsOf(id: FootageToolId, form: FootageForm, plan: FootagePlan, stabilizer: Stabilizer, sepModel: string | null): [number, number] {
   const op = OP_OF[id];
   if (op === 'separate') {
-    const [a, b] = separateRate(sepModel);
+    const [a, b] = separateRate(sepModel, form.stems);
     return [(plan.seconds ?? 0) * a, (plan.seconds ?? 0) * b];
   }
   if (plan.kind === 'image') return op === 'remove-background' ? [...RATE.matte[form.matteModel]] : [1, 2];

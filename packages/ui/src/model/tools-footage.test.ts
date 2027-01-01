@@ -153,6 +153,16 @@ describe('工作量', () => {
     expect(seconds[0]).toBeLessThanOrEqual(20);
     expect(seconds[1]).toBeGreaterThanOrEqual(22.2);
   });
+  it.each([
+    // M5 Max 实测：v1-Small 60 秒 11.9 秒；v1-Large 24 秒三遍 55.8 秒（出厂只算一遍），每个网络一遍约 18.6 秒。
+    ['stem-fission-v1-small@mlx', 'four', 60, 12],
+    ['stem-fission-v1-large@mlx', 'vocals', 24, 19.2],
+    ['stem-fission-v1-large@mlx', 'four', 24, 57.6],
+  ] as const)('估算的范围包住实测：分轨 %s %s', (model, stems, durationSec, measured) => {
+    const { seconds } = workload('separate-audio', form({ stems }), [src({ ...audio, durationSec })], null, model);
+    expect(seconds[0]).toBeLessThanOrEqual(measured + 1e-9);
+    expect(seconds[1]).toBeGreaterThanOrEqual(measured);
+  });
   it('退回 deshake 比 vid.stab 少一遍，估得也短', () => {
     const deshake = workload('stabilize-video', form(), [src(video())], 'deshake');
     const vidstab = workload('stabilize-video', form(), [src(video())], 'vidstab');

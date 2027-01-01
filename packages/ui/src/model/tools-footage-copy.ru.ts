@@ -143,9 +143,9 @@ export const ru: FootageMessages = {
   stemsLabel: 'Дорожки',
   stems: {
     vocals: { name: 'Голос и аккомпанемент', sub: 'Два файла WAV: -vocals и -background' },
-    four: { name: 'Ещё ударные, бас и остальное', sub: 'Пять файлов WAV: добавляются -drums, -bass и -other. Только модели HTDemucs' },
+    four: { name: 'Ещё ударные, бас и остальное', sub: 'Пять файлов WAV: добавляются -drums, -bass и -other. Только модели HTDemucs и Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} умеет только отделять голос от остального; для ударных, баса и остального выберите модель HTDemucs`,
+  stemsUnsupported: (model) => `${model} умеет только отделять голос от остального; для ударных, баса и остального выберите модель HTDemucs или Stem Fission`,
   separateNote: 'Используется только первая аудиодорожка. Перевод с озвучкой уже сам разделяет аудио, так что сначала разделять не нужно. Чтобы резать под ритм, анализируйте -drums.wav: это точнее, чем микс.',
 
   gateTitle: (name) => `Сначала скачайте ${name}`,

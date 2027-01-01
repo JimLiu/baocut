@@ -142,9 +142,9 @@ export const ko: FootageMessages = {
   stemsLabel: '트랙',
   stems: {
     vocals: { name: '보컬과 반주', sub: 'WAV 2개: -vocals, -background' },
-    four: { name: '드럼, 베이스, 그 외도 분리', sub: 'WAV 5개: -drums, -bass, -other가 추가됩니다. HTDemucs 모델만 가능' },
+    four: { name: '드럼, 베이스, 그 외도 분리', sub: 'WAV 5개: -drums, -bass, -other가 추가됩니다. HTDemucs 및 Stem Fission 모델만 가능' },
   },
-  stemsUnsupported: (model) => `${model}은(는) 보컬과 나머지만 분리할 수 있습니다. 드럼, 베이스, 그 외로 나누려면 HTDemucs 모델을 선택하세요`,
+  stemsUnsupported: (model) => `${model}은(는) 보컬과 나머지만 분리할 수 있습니다. 드럼, 베이스, 그 외로 나누려면 HTDemucs 또는 Stem Fission 모델을 선택하세요`,
   separateNote: '첫 번째 오디오 트랙만 사용합니다. 번역 더빙은 이미 오디오를 분리하므로 먼저 이 작업을 할 필요가 없습니다. 비트에 맞춰 자를 때는 믹스보다 -drums.wav를 분석하는 편이 더 정확합니다.',
 
   gateTitle: (name) => `먼저 ${name}을(를) 다운로드하세요`,

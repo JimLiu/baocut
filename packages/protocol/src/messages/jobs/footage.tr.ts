@@ -36,5 +36,5 @@ export const tr: JobsFootageMessages = {
   separateDescription: 'Bir dosyanın ilk ses izini bu bilgisayarda yerel bir ayırma modeliyle ayrı izlere böler: dosyadan dosyaya, çıktı WAV’dır ve mevcut dosyaların üzerine yazılmaz.',
   stepSeparate: 'Ayır',
   separateNoAudio: (p) => `${p.name} dosyasında ses izi yok`,
-  separateStemsUnsupported: (p) => `${p.model} yalnızca vokali geri kalandan ayırabilir; davul, bas ve diğerleri için bir HTDemucs modeli seçin`,
+  separateStemsUnsupported: (p) => `${p.model} yalnızca vokali geri kalandan ayırabilir; davul, bas ve diğerleri için bir HTDemucs veya Stem Fission modeli seçin`,
 };

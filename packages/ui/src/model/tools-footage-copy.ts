@@ -169,9 +169,9 @@ const en = {
   stemsLabel: 'Stems',
   stems: {
     vocals: { name: 'Vocals and accompaniment', sub: 'Two WAVs: -vocals and -background' },
-    four: { name: 'Also drums, bass and other', sub: 'Five WAVs: adds -drums, -bass and -other. HTDemucs models only' },
+    four: { name: 'Also drums, bass and other', sub: 'Five WAVs: adds -drums, -bass and -other. HTDemucs and Stem Fission models only' },
   } satisfies Record<'vocals' | 'four', Card>,
-  stemsUnsupported: (model: string) => `${model} can only split vocals from the rest; choose an HTDemucs model for drums, bass and other`,
+  stemsUnsupported: (model: string) => `${model} can only split vocals from the rest; choose an HTDemucs or Stem Fission model for drums, bass and other`,
   separateNote: 'Uses the first audio track only. Translated voice-over already separates audio, so you don’t need this first. To cut to the beat, analyze -drums.wav: it’s more accurate than the mix.',
 
   // 第一次使用

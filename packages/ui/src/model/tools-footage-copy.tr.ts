@@ -142,9 +142,9 @@ export const tr: FootageMessages = {
   stemsLabel: 'İzler',
   stems: {
     vocals: { name: 'Vokal ve eşlik', sub: 'İki WAV: -vocals ve -background' },
-    four: { name: 'Davul, bas ve diğerleri de', sub: 'Beş WAV: -drums, -bass ve -other eklenir. Yalnızca HTDemucs modelleri' },
+    four: { name: 'Davul, bas ve diğerleri de', sub: 'Beş WAV: -drums, -bass ve -other eklenir. Yalnızca HTDemucs ve Stem Fission modelleri' },
   },
-  stemsUnsupported: (model) => `${model} yalnızca vokali geri kalandan ayırabilir; davul, bas ve diğerleri için bir HTDemucs modeli seçin`,
+  stemsUnsupported: (model) => `${model} yalnızca vokali geri kalandan ayırabilir; davul, bas ve diğerleri için bir HTDemucs veya Stem Fission modeli seçin`,
   separateNote: 'Yalnızca ilk ses izi kullanılır. Çeviri dublajı sesi zaten ayırıyor, bu yüzden önce bunu yapmanız gerekmez. Ritme göre kesmek için -drums.wav dosyasını analiz edin: karışımdan daha doğrudur.',
 
   gateTitle: (name) => `Önce şunu indirin: ${name}`,

@@ -18,6 +18,7 @@ export const ko: ModelsBundleRegistryMessages = {
     '업스트림 openai/whisper-large-v3 모델 카드에는 Apache-2.0으로 표시되어 있으며 상업적 사용이 허용됩니다. mlx-community MLX 변환 저장소도 Apache-2.0입니다',
   whisperTurboMlxLicense:
     '업스트림 openai/whisper-large-v3-turbo 모델 카드에는 MIT로 표시되어 있으며 상업적 사용이 허용됩니다. mlx-community MLX 변환 저장소는 Apache-2.0으로 표시되어 있습니다',
+  stemFissionLicense: '업스트림 facebookresearch/stem-fission(코드와 가중치)은 MIT로 상업적 사용이 가능합니다. 오디오 인코더는 마찬가지로 MIT인 PupuM2D에서 파생되었습니다',
   htdemucsLicense:
     '업스트림 facebookresearch/demucs(코드와 가중치)는 MIT이며 상업적 사용이 허용됩니다. MLX 변환본의 모델 카드에는 라이선스가 명시되어 있지 않습니다',
   whisperV3GgmlLicense:

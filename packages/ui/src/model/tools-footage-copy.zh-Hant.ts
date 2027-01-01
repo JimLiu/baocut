@@ -142,9 +142,9 @@ export const zhHant: FootageMessages = {
   stemsLabel: '軌數',
   stems: {
     vocals: { name: '人聲與伴奏', sub: '兩個 WAV：-vocals、-background' },
-    four: { name: '再拆出鼓、貝斯與其他', sub: '五個 WAV：另加 -drums、-bass、-other；只有 HTDemucs 系列的模型能拆' },
+    four: { name: '再拆出鼓、貝斯與其他', sub: '五個 WAV：另加 -drums、-bass、-other；只有 HTDemucs 系列與 Stem Fission 的模型能拆' },
   },
-  stemsUnsupported: (model) => `${model} 只能把人聲和其餘部分分開；要鼓、貝斯與其他請選 HTDemucs 模型`,
+  stemsUnsupported: (model) => `${model} 只能把人聲和其餘部分分開；要鼓、貝斯與其他請選 HTDemucs 或 Stem Fission 模型`,
   separateNote: '只取第一條音軌。翻譯配音已經自帶分離，不必先分軌；要依鼓點剪輯時，對 -drums.wav 分析節拍，比分析混音更準。',
 
   gateTitle: (name) => `要先下載 ${name}`,

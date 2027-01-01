@@ -3061,9 +3061,18 @@
        summary: 'Built with Fish Audio · 权重可用于研究和非商业用途，商用需另获 Fish Audio 许可'}},
     /* 音源分离：翻译配音把人声和背景拆开，配音铺在背景声上 */
     {id: 'htdemucs-ft', name: 'HTDemucs-FT', cat: 'sep', size: 321, backend: 'mlx', installed: false,
-     note: '人声 / 背景分离 · 每窗 7.8 s', repo: 'aufklarer/HTDemucs-FT-MLX', uses: [],
+     note: '分出人声与背景，也能再拆出鼓、贝斯与其他 · 下载小', repo: 'aufklarer/HTDemucs-FT-MLX', uses: [],
      license: {name: 'MIT', url: 'https://github.com/facebookresearch/demucs/blob/main/LICENSE', commercialUse: true,
        summary: '上游 facebookresearch/demucs（代码与权重）MIT，可商用；MLX 转换包的模型卡未标许可'}},
+    /* Stem Fission（2026-12-31）：Meta 的分轨模型，model-runtime 的 MLX 移植，只有 Apple 芯片能跑；两个版本取自同一个仓库，可以只装一个 */
+    {id: 'stem-fission-v1-small', name: 'Stem Fission v1-Small', cat: 'sep', size: 1692, backend: 'mlx', installed: false, platform: 'macos-arm64',
+     note: '分出人声与背景，也能再拆出鼓、贝斯与其他 · 快 · 约占 3 GB 内存', repo: 'facebook/stem-fission', uses: [],
+     license: {name: 'MIT', url: 'https://github.com/facebookresearch/stem-fission/blob/main/LICENSE', commercialUse: true,
+       summary: '上游 facebookresearch/stem-fission（代码与权重）MIT，可商用；音频编码器源自同为 MIT 的 PupuM2D'}},
+    {id: 'stem-fission-v1-large', name: 'Stem Fission v1-Large', cat: 'sep', size: 3945, backend: 'mlx', installed: false, platform: 'macos-arm64',
+     note: '分出人声与背景，也能再拆出鼓、贝斯与其他 · 质量最好 · 慢得多，拆全部音轨时更慢 · 约占 7 GB 内存', repo: 'facebook/stem-fission', uses: [],
+     license: {name: 'MIT', url: 'https://github.com/facebookresearch/stem-fission/blob/main/LICENSE', commercialUse: true,
+       summary: '上游 facebookresearch/stem-fission（代码与权重）MIT，可商用；音频编码器源自同为 MIT 的 PupuM2D'}},
     /* 画面理解（§15.9 智能裁剪）：三个都是开源、能在本机跑的小模型，按场景只要其中几个。
        人物定位随应用附带（体积小到可以进安装包），另外两个按需下载。 */
     {id: 'vision-person', name: '人物定位', cat: 'vision', size: 6.4, installed: true,

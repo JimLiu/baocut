@@ -36,5 +36,5 @@ export const ru: JobsFootageMessages = {
   separateDescription: 'Разделяет первую аудиодорожку файла на отдельные дорожки на этом компьютере с помощью локальной модели разделения: из файла в файл, результат в WAV, существующие файлы не перезаписываются.',
   stepSeparate: 'Разделение',
   separateNoAudio: (p) => `В ${p.name} нет аудиодорожки`,
-  separateStemsUnsupported: (p) => `${p.model} умеет только отделять голос от остального; для ударных, баса и остального выберите модель HTDemucs`,
+  separateStemsUnsupported: (p) => `${p.model} умеет только отделять голос от остального; для ударных, баса и остального выберите модель HTDemucs или Stem Fission`,
 };

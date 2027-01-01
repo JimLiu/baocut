@@ -36,5 +36,5 @@ export const de: JobsFootageMessages = {
   separateDescription: 'Teilt die erste Audiospur einer Datei auf diesem Computer mit einem lokalen Trennmodell in einzelne Spuren auf: Datei zu Datei, Ausgabe als WAV, vorhandene Dateien werden nicht überschrieben.',
   stepSeparate: 'Trennen',
   separateNoAudio: (p) => `${p.name} hat keine Audiospur`,
-  separateStemsUnsupported: (p) => `${p.model} kann nur die Stimme vom Rest trennen; wähle für Schlagzeug, Bass und Sonstiges ein HTDemucs-Modell`,
+  separateStemsUnsupported: (p) => `${p.model} kann nur die Stimme vom Rest trennen; wähle für Schlagzeug, Bass und Sonstiges ein Modell von HTDemucs oder Stem Fission`,
 };

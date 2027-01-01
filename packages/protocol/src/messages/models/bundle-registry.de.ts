@@ -10,6 +10,7 @@ export const de: ModelsBundleRegistryMessages = {
   whisperTurboCoremlLicense: "Die ursprüngliche openai/whisper-large-v3-turbo-Modellkarte nennt MIT, kommerzielle Nutzung erlaubt; die Core ML-Konvertierung steht ebenfalls unter MIT",
   whisperV3MlxLicense: "Die ursprüngliche openai/whisper-large-v3-Modellkarte nennt Apache-2.0, kommerzielle Nutzung erlaubt; das MLX-Konvertierungsrepository von mlx-community steht ebenfalls unter Apache-2.0",
   whisperTurboMlxLicense: "Die ursprüngliche openai/whisper-large-v3-turbo-Modellkarte nennt MIT, kommerzielle Nutzung erlaubt; das MLX-Konvertierungsrepository von mlx-community nennt Apache-2.0",
+  stemFissionLicense: 'Das ursprüngliche facebookresearch/stem-fission (Code und Gewichte) steht unter MIT, kommerzielle Nutzung erlaubt; der Audio-Encoder basiert auf PupuM2D, ebenfalls MIT',
   htdemucsLicense: "Das ursprüngliche facebookresearch/demucs (Code und Gewichte) steht unter MIT, kommerzielle Nutzung erlaubt; die Modellkarte der MLX-Konvertierung nennt keine Lizenz",
   whisperV3GgmlLicense: "Die ursprüngliche openai/whisper-large-v3-Modellkarte nennt Apache-2.0, kommerzielle Nutzung erlaubt; das whisper.cpp GGML-Konvertierungsrepository nennt MIT",
   whisperTurboGgmlLicense: "Die ursprüngliche openai/whisper-large-v3-turbo-Modellkarte nennt MIT, kommerzielle Nutzung erlaubt; die GGML-Konvertierung steht ebenfalls unter MIT",

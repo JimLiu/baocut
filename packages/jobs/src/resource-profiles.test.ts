@@ -83,7 +83,9 @@ describe('Model Worker 的需求', () => {
           expect(await catalog.workerWeightBytes(def.bundleId), def.bundleId).toBe(footprint!.bytes);
           expect(demand.gpuMemory, def.bundleId).toBeGreaterThanOrEqual(MODEL_WORKER_DEMAND.gpuMemory!);
         } else if (def.capability === 'separate') {
-          expect(footprint, def.bundleId).toEqual({ bytes: 2 * weightBytes(requiredSources(def))!, pool: 'gpuMemory' });
+          // 登记了实测峰值的（Stem Fission）用峰值，其余按文件的两倍。
+          const bytes = def.workerPeakBytes ?? 2 * weightBytes(requiredSources(def))!;
+          expect(footprint, def.bundleId).toEqual({ bytes, pool: 'gpuMemory' });
           expect(await catalog.workerWeightBytes(def.bundleId), def.bundleId).toBe(footprint!.bytes);
         } else if (def.capability === 'embed') {
           // 文本嵌入跑在 CPU 上：模型文件 + LiteRT-LM 动态库压缩包 + 工作区；有图像编码器时还计其内存余量。
@@ -109,16 +111,20 @@ describe('Model Worker 的需求', () => {
           for (const priority of ['background', 'interactive'] as const) {
             // 合成模型在 8 GiB 的机器上放不放得下看大小（见下）；16 GiB 的都放得下。
             if (def.capability === 'synthesize' && total === 8 * GiB) continue;
+            // Stem Fission v1-Large 实测峰值约 6.5 GiB：同样只在 16 GiB 起放得下。
+            if (def.bundleId === 'stem-fission-v1-large@mlx' && total === 8 * GiB) continue;
             expect(admitted(def.bundleId, footprint, total, priority), `${def.bundleId} ${total / GiB} GiB ${priority}`).toBe(true);
           }
         }
       }
-      // 8 GiB 的 Mac：小的合成模型（Qwen3-TTS 0.6B、OmniVoice）放得下，IndexTTS 2 与 Fish S2 Pro 放不下。
+      // 8 GiB 的 Mac：小的合成模型（Qwen3-TTS 0.6B、OmniVoice）放得下，IndexTTS 2、Fish S2 Pro 与 Stem Fission v1-Large 放不下。
       for (const [bundleId, fits] of [
         ['qwen3-tts-0.6b-base@audio-cpp-q8', true],
         ['omnivoice@audio-cpp-q8', true],
         ['indextts2@audio-cpp-q8', false],
         ['fish-s2-pro@audio-cpp-q8', false],
+        ['stem-fission-v1-small@mlx', true],
+        ['stem-fission-v1-large@mlx', false],
       ] as const) {
         expect(admitted(bundleId, await catalog.workerFootprint(bundleId), 8 * GiB, 'interactive'), bundleId).toBe(fits);
       }

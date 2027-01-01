@@ -300,6 +300,8 @@ test('跑在别人机器上时 TTS 那只不进模型门，人声分离照算', 
   const none = () => false;
   assert.deepEqual(DUB.missingModels(r, {installed: none, catalog: cat}).ids, ['index-tts2.5', 'htdemucs-ft']);
   assert.deepEqual(DUB.missingModels(r, {installed: none, catalog: cat, remote: true}).ids, ['htdemucs-ft']);
+  const own = cat.concat({id: 'stem-fission-v1-small', cat: 'sep', size: 1692});
+  assert.deepEqual(DUB.missingModels(r, {installed: (id) => id === 'stem-fission-v1-small', catalog: own, remote: true}).ids, [], '装好了别的分离模型就不再要 HTDemucs');
   assert.deepEqual(DUB.missingModels({...r, separate: false}, {installed: none, catalog: cat, remote: true}).ids, []);
 });
 

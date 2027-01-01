@@ -18,6 +18,7 @@ export const ja: ModelsBundleRegistryMessages = {
     '上流の openai/whisper-large-v3 のモデルカードには Apache-2.0 と記載されており、商用利用が可能です。mlx-community の MLX 変換リポジトリも Apache-2.0 です',
   whisperTurboMlxLicense:
     '上流の openai/whisper-large-v3-turbo のモデルカードには MIT と記載されており、商用利用が可能です。mlx-community の MLX 変換リポジトリには Apache-2.0 と記載されています',
+  stemFissionLicense: '上流の facebookresearch/stem-fission（コードと重み）は MIT で商用利用可。音声エンコーダーは同じく MIT の PupuM2D から派生したものです',
   htdemucsLicense:
     '上流の facebookresearch/demucs（コードと重み）は MIT で、商用利用が可能です。MLX 変換版のモデルカードにはライセンスの記載がありません',
   whisperV3GgmlLicense:

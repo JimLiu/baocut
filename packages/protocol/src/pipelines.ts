@@ -739,7 +739,7 @@ export interface FootageSummary {
 }
 
 /**
- * 分轨（`separate-audio`，架构设计 §7.9）：把一个音视频文件的第一条音轨交给本机的分离模型（HTDemucs 系），写成 WAV，文件到文件，
+ * 分轨（`separate-audio`，架构设计 §7.9）：把一个音视频文件的第一条音轨交给本机的分离模型（HTDemucs 系、Stem Fission 等），写成 WAV，文件到文件，
  * 不建视频。`vocals` 是人声与伴奏两轨；`four` 另把伴奏拆成鼓、贝斯与其他（只有能出这几轨的模型收，否则以 `SEPARATION_STEMS_UNSUPPORTED` 拒绝）。
  */
 export type SeparateAudioStems = 'vocals' | 'four';

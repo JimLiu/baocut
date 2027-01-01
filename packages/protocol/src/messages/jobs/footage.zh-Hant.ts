@@ -36,5 +36,5 @@ export const zhHant: JobsFootageMessages = {
   separateDescription: '用本機的分離模型把檔案的第一條音軌拆成幾軌：檔案到檔案，輸出 WAV，不覆蓋已有的檔案。',
   stepSeparate: '分離',
   separateNoAudio: (p) => `${p.name} 沒有音軌`,
-  separateStemsUnsupported: (p) => `${p.model} 只能把人聲和其餘部分分開；要鼓、貝斯與其他請選 HTDemucs 模型`,
+  separateStemsUnsupported: (p) => `${p.model} 只能把人聲和其餘部分分開；要鼓、貝斯與其他請選 HTDemucs 或 Stem Fission 模型`,
 };

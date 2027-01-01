@@ -31,7 +31,7 @@
  * 转写检查点：`checkpoints` 默认随 `transcribe` 声明 `['transcribe']`；`job.run` 带了 `checkpoint` 时开跑前往那个文件追加一行
  * `{ "runGeneration": n }`（不读它）。
  *
- * 人声分离（`capability: 'separate'`）：`capabilities` 含 `separate` 时报告它，`separateFamilies` 默认 `['htdemucs-ft']`。
+ * 人声分离（`capability: 'separate'`）：`capabilities` 含 `separate` 时报告它，`separateFamilies` 默认 `['htdemucs-ft', 'stem-fission']`。
  * 分离按 `options.sampleRate`（null 为 44100）写 16-bit 立体声 `vocals.wav`（440 Hz）与 `background.wav`（110 Hz，
  * 比人声低 12 dB），长度是控制文件的 `separateSeconds`，没有时输入是 WAV 就取它的时长，否则 1 秒；4 步进度；输入不存在时
  * `INPUT_UNREADABLE`，`slow` 每步 200 ms，`silent-output` 时人声是静音。
@@ -80,7 +80,7 @@ const DEFAULT_TRANSCRIPT = 'testing one two three baocut is ready';
 const FAKE_FILLERS = new Set(['um', 'uh', 'えー', 'あの']);
 
 const TRANSCRIBE_FAMILIES = ['qwen3-asr', 'whisper-mlx', 'whisper-coreml', 'whisper-ggml', 'moss-transcribe-diarize', 'haas'];
-const SEPARATE_FAMILIES = ['htdemucs-ft'];
+const SEPARATE_FAMILIES = ['htdemucs-ft', 'stem-fission'];
 const IMAGE_FAMILIES = ['qwen-image'];
 const UPSCALE_FAMILIES = ['kandinsky-image-sr'];
 const MUSIC_FAMILIES = ['groova-music'];

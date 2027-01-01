@@ -138,7 +138,7 @@ export interface DubSeparator {
   readonly workerWeightBytes: number | null;
   /** 不经 Model Worker、每次分离起一个进程的（audio.cpp）：进程的峰值（`ModelCatalog.separationPeak`）；别的没有。 */
   readonly processPeak?: WorkerFootprint | null;
-  /** 能不能另出鼓、贝斯与其他三轨（HTDemucs 系能，别的模型只分人声与其余）。 */
+  /** 能不能另出鼓、贝斯与其他三轨（HTDemucs 系与 Stem Fission 能，别的模型只分人声与其余）。 */
   readonly fourStems?: boolean;
   /**
    * 把 `file` 分成人声与背景两个文件，写在 `staging` 里；`allStems` 时另写鼓、贝斯与其他（`fourStems` 的模型才给）。

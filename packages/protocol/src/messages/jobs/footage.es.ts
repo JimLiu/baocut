@@ -36,5 +36,5 @@ export const es: JobsFootageMessages = {
   separateDescription: 'Divide la primera pista de audio de un archivo en pistas separadas en este equipo con un modelo de separación local: de archivo a archivo, la salida es WAV y no sobrescribe archivos existentes.',
   stepSeparate: 'Separar',
   separateNoAudio: (p) => `${p.name} no tiene pista de audio`,
-  separateStemsUnsupported: (p) => `${p.model} solo puede separar la voz del resto; elige un modelo HTDemucs para batería, bajo y otros`,
+  separateStemsUnsupported: (p) => `${p.model} solo puede separar la voz del resto; elige un modelo HTDemucs o Stem Fission para batería, bajo y otros`,
 };

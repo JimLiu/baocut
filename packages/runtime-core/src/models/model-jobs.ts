@@ -349,7 +349,7 @@ export async function openModelJobs(options: ModelJobsOptions): Promise<ModelJob
       log,
     }),
   );
-  // 翻译配音与分轨共用的执行者。内置的 HTDemucs-FT 经 Model Worker，总能出四轨；audio.cpp 的按模型族的背景是不是鼓、贝斯与其他。
+  // 翻译配音与分轨共用的执行者。内置的 HTDemucs-FT 与 Stem Fission 经 Model Worker，总能出四轨；audio.cpp 的按模型族的背景是不是鼓、贝斯与其他。
   const localSeparator = async (bundleId: string) => {
     const family = catalog.definition(bundleId)?.separation;
     return localDubSeparator({

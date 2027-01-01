@@ -57,6 +57,7 @@ import { checkCaption, CHECK_HEAD, CHECK_LABEL, TRY_SUBJECT_IMAGE, TRY_SUBJECT_M
 import {
   bundleChips,
   bundleFacts,
+  separateSummary,
   bundleName,
   canReenable,
   componentDesc,
@@ -860,6 +861,7 @@ function BundleRow({
   }
 
   const brief = model ? ttsBrief(model) : null;
+  const separate = kind === 'separate' ? separateSummary(bundle) : null;
   const size = speech ? installedBytes(bundle) : null;
   const weights = bundle.license ?? model?.local?.license ?? music?.local?.license ?? null;
   const license = kind !== 'transcribe' ? weights : null;
@@ -891,6 +893,7 @@ function BundleRow({
             />
           </div>
           {brief ? <div className={modelSummary}>{brief.summary}</div> : null}
+          {separate ? <div className={modelSummary}>{separate}</div> : null}
           <div className={modelFacts}>
             {brief ? [...brief.facts, ...(size !== null ? [fmtSize(size)] : [])].join(' · ') : bundleFacts(bundle)}
           </div>

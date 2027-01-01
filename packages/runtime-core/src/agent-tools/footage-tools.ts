@@ -85,7 +85,7 @@ const schemas = {
   }),
   assets_separate: z.strictObject({
     ...inputArgs,
-    stems: z.enum(SEPARATE_AUDIO_STEMS).optional().describe('vocals（默认）：人声与伴奏两轨；four：人声、鼓、贝斯、其他四轨，另加伴奏（只有 HTDemucs 系的模型收）'),
+    stems: z.enum(SEPARATE_AUDIO_STEMS).optional().describe('vocals（默认）：人声与伴奏两轨；four：人声、鼓、贝斯、其他四轨，另加伴奏（只有 HTDemucs 系与 Stem Fission 的模型收）'),
     model: z.string().min(1).max(200).optional().describe('可选。分离模型包的 ID（models_capabilities 的 separateAudio 里有）；不给时用默认值'),
     outDir: z.string().min(1).max(4000).optional().describe('可选。输出目录（不存在时创建）；不给时是保存位置'),
     commandId: commandIdArg.optional().describe('可选。重试同一次提交时带上同一个值，不会重复创建任务'),
@@ -140,7 +140,7 @@ const DEFINITIONS: Record<'assets_process' | 'assets_separate', ToolInfo> = {
     title: '音频分轨',
     description: [
       '用本机的分离模型把音频或视频文件的第一条音轨拆成几轨 WAV。',
-      '文件到文件，不动原文件、不改视频；要放进视频时用 assets_import。分离模型是 HTDemucs 系。',
+      '文件到文件，不动原文件、不改视频；要放进视频时用 assets_import。分离模型有 HTDemucs 系与 Stem Fission：Apple 芯片的 Mac 上 stem-fission-v1-small 最快，stem-fission-v1-large 质量最高但慢得多。',
       'stems vocals（默认）出人声与伴奏（<原名>-vocals.wav、-background.wav）；four 另出鼓、贝斯、其他（-drums.wav、-bass.wav、-other.wav）。用来给配乐让人声、取伴奏、取人声重新混音、按鼓点剪辑（对 -drums.wav 用 assets_analyze 比混音更准）。翻译配音已经自带分离，不用先分轨。',
       '会按访问模式向用户确认。没有分离模型时以 CAPABILITY_NOT_CONFIGURED 拒绝，可以用 models_install 下载。stems four 而模型只能分两轨时以 SEPARATION_STEMS_UNSUPPORTED 拒绝。',
       '立即返回 jobId。用 jobs_wait 等它结束；state 为 completed 时 outputs[].path 是各轨的 WAV，summary.items[].files 按轨列出。',

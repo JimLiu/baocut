@@ -142,9 +142,9 @@ export const de: FootageMessages = {
   stemsLabel: 'Spuren',
   stems: {
     vocals: { name: 'Stimme und Begleitung', sub: 'Zwei WAVs: -vocals und -background' },
-    four: { name: 'Auch Schlagzeug, Bass und Sonstiges', sub: 'Fünf WAVs: dazu -drums, -bass und -other. Nur HTDemucs-Modelle' },
+    four: { name: 'Auch Schlagzeug, Bass und Sonstiges', sub: 'Fünf WAVs: dazu -drums, -bass und -other. Nur Modelle von HTDemucs und Stem Fission' },
   },
-  stemsUnsupported: (model) => `${model} kann nur die Stimme vom Rest trennen; wählen Sie für Schlagzeug, Bass und Sonstiges ein HTDemucs-Modell`,
+  stemsUnsupported: (model) => `${model} kann nur die Stimme vom Rest trennen; wählen Sie für Schlagzeug, Bass und Sonstiges ein Modell von HTDemucs oder Stem Fission`,
   separateNote: 'Es wird nur die erste Audiospur verwendet. Die übersetzte Vertonung trennt Audio schon selbst, Sie brauchen dies also nicht vorher. Um auf den Beat zu schneiden, analysieren Sie -drums.wav: Das ist genauer als der Mix.',
 
   gateTitle: (name) => `Laden Sie zuerst ${name} herunter`,
