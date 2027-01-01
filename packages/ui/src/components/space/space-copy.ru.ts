@@ -90,7 +90,6 @@ export const ru: SpaceMessages = {
   viewConversation: "Показать исходную сессию",
   close: "Закрыть",
   editBlocked: (reason: string) => `Редактировать снова: ${reason}`,
-  continueBlocked: (reason: string) => `Продолжить в сессии: ${reason}`,
   version: (frozen: string, current: string | null) => current && current !== frozen ? `Версия видео ${frozen}; теперь видео версии ${current}` : `Версия видео ${frozen}`,
   missingTitle: "Не удалось найти файл",
 
@@ -101,7 +100,7 @@ export const ru: SpaceMessages = {
   changedTitle: "Исходное видео изменилось после",
   changedBody: "Результат соответствует старой версии видео. Работает, но не отражает текущее видео.",
   reexport: "Экспортировать снова из исходного видео",
-  noPreviewVideo: "Видео открываются в редакторе.", inIndexFolder: (folder: string | null) => (folder ? `В папке индекса «${folder}», только для чтения: BaoCut не изменяет, не перемещает и не удаляет этот файл.` : 'В папке индекса, только для чтения: BaoCut не изменяет, не перемещает и не удаляет этот файл.'),
+  inIndexFolder: (folder: string | null) => (folder ? `В папке индекса «${folder}», только для чтения: BaoCut не изменяет, не перемещает и не удаляет этот файл.` : 'В папке индекса, только для чтения: BaoCut не изменяет, не перемещает и не удаляет этот файл.'),
 
   capability: {
     synthesizeSpeech: "Озвучка",
@@ -192,7 +191,6 @@ export const ru: SpaceMessages = {
   viewPicker: "Открыть",
   viewGrid: "Сетка",
   viewList: "Список",
-  issuesTitle: (n: number) => pluralForm('ru', n, { one: `${n} папка показана не полностью`, few: `${n} папки показаны не полностью`, many: `${n} папок показаны не полностью`, other: `${n} папки показано не полностью` }),
   issueTruncated: (detail: string) => `Слишком много файлов, показана часть: ${detail}`,
   issueUnreadable: (detail: string) => `Не удалось прочитать: ${detail}`,
   preparing: "Подготовка Space…",
@@ -231,7 +229,6 @@ export const ru: SpaceMessages = {
   channelSpeech: 'Речь',
   channelVisual: 'Изображение',
   channelAudio: 'Звук',
-  channelsLater: 'Изображение и звук в этой версии ещё не индексируются',
   byBoth: 'Совпали слова и смысл',
   byLexical: 'Совпали слова',
   bySemantic: 'Близко по смыслу; этих слов в нём нет',

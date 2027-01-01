@@ -26,9 +26,7 @@ export const ja: TemplateMessages = {
   kindProgress: '進捗バー',
   kindLogo: 'ロゴ',
   kindText: 'テキスト',
-  subChapters: 'チャプター名 · 区切り · 現在のチャプターと進捗',
   subProgress: '再生ヘッドに合わせて伸びるカラーバー',
-  subLogo: 'テキストかブランドキットの画像。タイル表示や半透明も可',
   subText: '{chapter} {time} などの変数が使えます',
   appliedToast: (name) => `「${name}」を適用しました · タイムラインにテンプレートの行が増えました`,
   replacedToast: (name) => `「${name}」に切り替えました`,
@@ -204,8 +202,6 @@ export const ja: TemplateMessages = {
     '保存したテンプレートはまだありません。組み込みのもの（透かし 3 種を含む）を適用して調整し、プロパティページで「ブランドキットに保存」するか、ここで新規作成します。',
   brandSignpostTemplates:
     'ブランドキットのテンプレートを変えても、適用済みの動画は変わりません。動画ごとにコピーを持っています。透かしもテンプレートです。',
-  removedFromBrand: (name) => `ブランドキットから「${name}」を外しました · 適用済みの動画には影響しません`,
   duplicated: (name) => `「${name}」として複製しました`,
   saveFailed: (message) => `テンプレートを保存できませんでした：${message}`,
-  noVideoOpen: 'テンプレートを適用するには動画を開いてください',
 };

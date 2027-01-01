@@ -82,8 +82,6 @@ export const zhHans: RcAgentToolsMessages = {
   adoptChaptersSummary: (p) => `采用 ${p.asset} 来源自带的章节（${p.count} 个）${p.existing ? `，替换现有的 ${p.existing} 个章节` : ''}`,
   adoptChaptersLabel: '采用来源章节',
 
-  transcribePurpose: (p) => `转写素材 ${p.assetId}`,
-  transcribeSummary: (p) => `转写素材 ${p.assetId}${p.provider ? `（${p.provider}${p.model ? ` ${p.model}` : ''}）` : ''}`,
   speechPurpose: (p) => `合成语音（${p.chars} 个字符）`,
   speechSummary: (p) => `合成语音（${p.chars} 个字符${p.provider ? `，${p.provider}` : ''}${p.voice ? `，音色 ${p.voice}` : ''}）`,
   imageInputsSpaceUnavailable: 'Space 目录还没有准备好，不能按条目给输入图',

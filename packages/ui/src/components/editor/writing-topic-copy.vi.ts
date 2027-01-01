@@ -31,8 +31,6 @@ export const vi: WritingTopicMessages = {
     `Các video trong cùng dự án. Đoạn được chọn từ tất cả và nguồn ghi tên video; kết quả vẫn là một tài liệu. Tối đa thêm ${max} video.`,
   seriesThis: (name: string) => `${name} (video này)`,
   seriesDerived: 'Được cắt từ video khác nên nội dung đã có trong video gốc',
-  seriesNone: 'Dự án này không có video nào khác.',
-  seriesLoading: 'Đang tải video…',
   seriesFailed: (message: string) => `Không liệt kê được video: ${message}`,
   seriesDone: 'Xong',
   boundaryLabel: 'Ranh giới',

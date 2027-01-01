@@ -39,8 +39,6 @@ export const pl: WritingTopicMessages = {
     `Wideo z tego samego projektu. Fragmenty są wybierane ze wszystkich, a źródła podają wideo; wynik to nadal jeden dokument. Jeszcze do ${max}.`,
   seriesThis: (name: string) => `${name} (to)`,
   seriesDerived: 'Wycięte z innego wideo, więc jego treść jest już w wideo źródłowym',
-  seriesNone: 'W tym projekcie nie ma innych wideo.',
-  seriesLoading: 'Wczytywanie wideo…',
   seriesFailed: (message: string) => `Nie udało się wyświetlić wideo: ${message}`,
   seriesDone: 'Gotowe',
   boundaryLabel: 'Granice',

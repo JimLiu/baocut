@@ -100,9 +100,6 @@ export const it: RcAgentToolsMessages = {
     `Usa i capitoli della fonte di ${p.asset} (${p.count})${p.existing ? `, sostituendo i capitoli attuali (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Usa i capitoli della fonte',
 
-  transcribePurpose: (p: { assetId: string }) => `Trascrivi il materiale ${p.assetId}`,
-  transcribeSummary: (p: { assetId: string; provider: string | null; model: string | null }) =>
-    `Trascrivi il materiale ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ''})` : ''}`,
   speechPurpose: (p: { chars: number }) => `Sintetizza voce (${plural(p.chars, 'carattere', 'caratteri')})`,
   speechSummary: (p: { chars: number; provider: string | null; voice: string | null }) =>
     `Sintetizza voce (${plural(p.chars, 'carattere', 'caratteri')}${p.provider ? `, ${p.provider}` : ''}${p.voice ? `, voce ${p.voice}` : ''})`,

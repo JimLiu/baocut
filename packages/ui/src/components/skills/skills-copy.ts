@@ -225,7 +225,6 @@ const en = {
     projectGone: 'This project is gone; it may have been archived or removed.',
     alwaysOn:
       'Every message in this project’s sessions uses it automatically. What you say in the message comes first, then the project’s BRAND.md, then the global BRAND.md, then any brand skill that’s on. To skip it for one message, click × on the “Brand” tag above the input box.',
-    noVersions: 'The file lives in the project folder: changes are saved straight to it, without versions.',
     newSession: 'New session in this project',
     remove: 'Delete',
     removeHint: 'Moves BRAND.md and brand/ to the Trash',
@@ -288,7 +287,6 @@ const en = {
     savedGlobal: 'Saved: the next messages follow the new brand rules',
     where: 'Use it for',
     whereGlobalDesc: 'Every session',
-    whereProjectDesc: 'Only this project',
     exists: 'Already has one',
     whereGlobalHint:
       'The global brand applies to every session. If a project needs something different, give it its own brand later; that one wins.',

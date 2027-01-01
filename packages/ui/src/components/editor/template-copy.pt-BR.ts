@@ -26,9 +26,7 @@ export const ptBR: TemplateMessages = {
   kindProgress: 'Barra de progresso',
   kindLogo: 'Logo',
   kindText: 'Texto',
-  subChapters: 'Nomes dos capítulos · divisórias · capítulo atual e progresso',
   subProgress: 'Uma barra colorida que cresce com o cursor de reprodução',
-  subLogo: 'Texto ou uma imagem do kit de marca; pode repetir em mosaico e ficar translúcido',
   subText: 'Aceita variáveis como {chapter} {time}',
   appliedToast: (name) => `“${name}” aplicado · uma linha de template foi adicionada à linha do tempo`,
   replacedToast: (name) => `Trocado por “${name}”`,
@@ -208,8 +206,6 @@ export const ptBR: TemplateMessages = {
     'Ainda não há templates salvos. Aplique um integrado (três são marcas d’água), ajuste e escolha Salvar no kit de marca na página de propriedades, ou crie um aqui.',
   brandSignpostTemplates:
     'Mudar um template do kit de marca não muda os vídeos que já o usam; cada vídeo tem a própria cópia. Marcas d’água também são templates.',
-  removedFromBrand: (name) => `“${name}” removido do kit de marca · os vídeos que o usam não são afetados`,
   duplicated: (name) => `Duplicado como “${name}”`,
   saveFailed: (message) => `Não foi possível salvar o template: ${message}`,
-  noVideoOpen: 'Abra um vídeo para aplicar um template',
 };

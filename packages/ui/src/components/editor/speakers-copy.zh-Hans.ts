@@ -20,7 +20,6 @@ export const zhHans: SpeakersMessages = {
   packDownloading: (pct: number | null) => `正在下载本机声纹模型${pct === null ? '…' : ` · ${pct}%`}，下完自动开始识别。`,
   packUnlisted: '这台电脑上没有可用的本机声纹模型，只能交给 Agent。',
   noSpeech: '这个视频还没有转写：先在字幕面板里转录，再来识别说话人。',
-  manySpeech: '视频里有几份转写，识别第一份',
   start: '开始识别',
   startHint: '识别完成后进入确认页——这是唯一需要先确认再应用的工具。',
   readOnly: '视频是只读的，不能识别说话人。',

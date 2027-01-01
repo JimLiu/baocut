@@ -15,13 +15,10 @@ export const ru: ChapterMessages = {
   menuLabel: (title: string) => `Глава «${title}»`,
   gapMenuLabel: "Полоса глав",
 
-  segmentLabel: (title: string, range: string) => `${title}, ${range}, нажмите для перехода к началу`,
   dragHint: "Перетащите для перемещения начала главы",
 
   addTitle: "Добавить главу",
   renameTitle: "Переименовать главу",
-  titleLabel: "Название",
-  addAt: (time: string) => `Начинается в ${time} и продолжается до следующей главы`,
   confirmAdd: "Добавить",
   confirmRename: "Переименовать",
   cancel: "Отмена",

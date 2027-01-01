@@ -90,12 +90,10 @@ export const fr: ExportMessages = {
   startLabel: "Code temporel de début",
   endLabel: "Code temporel de fin",
   takeNow: "Utiliser la tête de lecture",
-  takeNowHint: "Utiliser la position de la tête de lecture de l’éditeur",
   length: (text: string) => `Total ${text}`,
   multi: "Plusieurs parties",
   mergeOne: "Réunir en une seule",
   eachOne: "Un fichier chacun",
-  eachNote: "Un fichier par partie",
   mergeBlocked: "Réunir des parties non adjacentes n’est pas encore disponible ; chaque partie est exportée dans son fichier",
 
   quality: "Qualité et taille",

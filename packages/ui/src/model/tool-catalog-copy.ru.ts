@@ -11,7 +11,6 @@ export const ru: ToolCatalogMessages = {
     video: "Видео в Space",
     document: "Документ",
   },
-  outputLabels: { video: "Видео", artifact: "Элемент в Space" },
   artifactLabels,
   tools: {
     transcribe: { name: "Расшифровать", desc: "Преобразовать видео- или аудиофайл в расшифровку и субтитры; для редактируемого видео записать в него и добавить слой субтитров" },

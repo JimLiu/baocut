@@ -92,7 +92,6 @@ export const de: SpaceMessages = {
   viewConversation: "Quellsitzung anzeigen",
   close: "Schließen",
   editBlocked: (reason: string) => `Erneut bearbeiten: ${reason}`,
-  continueBlocked: (reason: string) => `In Sitzung fortsetzen: ${reason}`,
   version: (frozen: string, current: string | null) =>
     current && current !== frozen ? `Videoversion ${frozen}; aktuelle Version ${current}` : `Videoversion ${frozen}`,
   missingTitle: "Diese Datei wurde nicht gefunden",
@@ -104,7 +103,6 @@ export const de: SpaceMessages = {
   changedTitle: "Quellvideo inzwischen geändert",
   changedBody: "Dieses Ergebnis entspricht einer früheren Videoversion. Weiterhin nutzbar, aber nicht mehr dem aktuellen Video entsprechend.",
   reexport: "Aus dem Quellvideo erneut exportieren",
-  noPreviewVideo: "Videos öffnen sich im Editor.",
   inIndexFolder: (folder: string | null) => (folder ? `Im Indexordner „${folder}“ und schreibgeschützt: BaoCut ändert, verschiebt oder löscht diese Datei nicht.` : 'In einem Indexordner und schreibgeschützt: BaoCut ändert, verschiebt oder löscht diese Datei nicht.'),
 
   capability: {
@@ -205,7 +203,6 @@ export const de: SpaceMessages = {
   viewPicker: "Ansehen",
   viewGrid: "Raster",
   viewList: "Liste",
-  issuesTitle: (n: number) => (pluralForm('de', n, { one: "1 Ordner wurde nicht vollständig aufgelistet", other: `${n} Ordner wurden nicht vollständig aufgelistet` })),
   issueTruncated: (detail: string) => `Zu viele Dateien; nur teilweise aufgelistet: ${detail}`,
   issueUnreadable: (detail: string) => `Lesen fehlgeschlagen: ${detail}`,
   preparing: "Space wird vorbereitet…",
@@ -250,7 +247,6 @@ export const de: SpaceMessages = {
   channelSpeech: 'Gesprochenes',
   channelVisual: 'Bild',
   channelAudio: 'Ton',
-  channelsLater: 'Bild und Ton werden in dieser Version noch nicht indexiert',
   byBoth: 'Wörter und Bedeutung passen',
   byLexical: 'Wörter passen',
   bySemantic: 'Ähnliche Bedeutung; diese Wörter kommen nicht vor',

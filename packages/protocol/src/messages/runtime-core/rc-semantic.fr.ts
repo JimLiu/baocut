@@ -14,7 +14,5 @@ export const fr: RcSemanticMessages = {
   resourceExhausted: 'Pas assez de mémoire ou de puissance de calcul pour exécuter le modèle de recherche pour le moment',
   appearanceUnavailable: 'La recherche de ce qu’on voit dans la vidéo finale n’est pas encore disponible',
   channelUnavailable: 'La recherche d’images et de sons n’est pas encore disponible',
-  storeUnavailable: 'Impossible d’ouvrir l’index sémantique',
   hitInvalid: 'Ce résultat est introuvable. Relancez la recherche',
-  needsTextChannel: 'Choisissez le contenu parlé : pour l’instant, seul ce qui est dit peut être recherché',
 };

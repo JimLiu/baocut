@@ -6,7 +6,6 @@ export const tr: ToolsMessages = {
   gallery: {
     title: "Araçlar",
     lede: "Dosya veya metin verin; model doğrudan işler ve sonuçlar Space içine kaydedilir. Ajan bağlantısı gerekmez.",
-    ledeNote: "Sonuçlar Space içinde otomatik listelenir (bu bilgisayarda saklanır); bir kopya da indirebilirsiniz.",
     planned: "Yakında",
     foot: "Biçim dönüştürme, ses çıkarma, kırpma, toplu altyazı ve başka araçlar yakında gelecek.",
     loading: "Model durumu yükleniyor…",
@@ -463,7 +462,6 @@ export const tr: ToolsMessages = {
     needEntry: "Önce Space üzerinden öğe seçin",
     needProject: "Önce proje seçin",
     needLang: "Önce hedef dil seçin",
-    sameLang: "Hedef dil kaynakla aynı; başka dil seçin",
     needTool: "Video indirme aracı hazır değil; önce aşağıdaki karttan kurun",
     toolUpdating: "Video indirme aracı güncelleniyor; bitince başlatın",
     needGrant: "Önce aşağıda gönderilecek veriyi onaylayın",

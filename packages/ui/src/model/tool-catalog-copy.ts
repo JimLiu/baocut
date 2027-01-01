@@ -29,7 +29,6 @@ const en = {
     video: 'Video in Space',
     document: 'Document',
   },
-  outputLabels: { video: 'Video', artifact: 'Item in Space' },
   artifactLabels: { audio: 'Audio', image: 'Image', doc: 'Document', final: 'Video file', subtitle: 'Subtitles' },
   tools: {
     transcribe: {

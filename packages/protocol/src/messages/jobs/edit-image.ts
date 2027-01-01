@@ -31,7 +31,6 @@ const en = {
   stepPublish: 'Publish',
   inputNotFound: (p: { file: string }) => `Can't find input image ${p.file}`,
   inputUnsupported: (p: { name: string }) => `${p.name} isn't a readable PNG, JPEG, or WebP image`,
-  singleInput: 'This tool edits one image at a time',
   maskRequired: 'Mark the area to change: give mask.boxes or mask.strokes',
   maskShape: 'must be { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } in pixels, no negative numbers',
   maskNotAccepted: 'Expanding an image takes no mask',

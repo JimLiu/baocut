@@ -1,5 +1,4 @@
 import {
-  AGENT_PROVIDER_PREFIX,
   defineMessages,
   live,
   localizeText,
@@ -101,10 +100,6 @@ export const CAPABILITY_SHORT: Record<OnlineCapability, string> = live(() => M.c
 
 export function isCustomProvider(providerId: string): boolean {
   return providerId.startsWith(CUSTOM_PROVIDER_PREFIX);
-}
-
-export function isAgentProvider(providerId: string): boolean {
-  return providerId.startsWith(AGENT_PROVIDER_PREFIX);
 }
 
 /**

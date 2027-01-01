@@ -11,7 +11,6 @@ export const zhHans: ToolCatalogMessages = {
     video: 'Space 里的视频',
     document: '文档',
   },
-  outputLabels: { video: '视频', artifact: 'Space 里的条目' },
   artifactLabels,
   tools: {
     transcribe: { name: '转录', desc: '把视频或音频转成一份文稿和一份字幕；选可编辑的视频时写进它，并建立字幕层' },

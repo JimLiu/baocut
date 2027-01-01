@@ -47,7 +47,6 @@ const audio = {
   inLibrary: (name: string) => `Added to the asset library · ${name}`,
   importing: 'Adding to the asset library…',
   add: 'Add to timeline',
-  addTip: 'Place at the playhead',
   again: 'Generate another',
   backToAudio: 'Back to Audio',
   doneNote: 'The asset is in the Audio library, marked “Generated”. Drag it to the timeline or click “+” to place it; you can use it as many times as you like.',

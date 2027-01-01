@@ -26,9 +26,7 @@ export const zhHans: TemplateMessages = {
   kindProgress: '进度条',
   kindLogo: '台标',
   kindText: '文字',
-  subChapters: '段名 · 分隔 · 当前段与进度',
   subProgress: '一条色条，跟着播放头长',
-  subLogo: '一段文字或品牌库里的图；可平铺、可半透明',
   subText: '可写 {chapter} {time} 这类变量',
   appliedToast: (name) => `已套用「${name}」· 时间线多了一行模板`,
   replacedToast: (name) => `已换成「${name}」`,
@@ -199,8 +197,6 @@ export const zhHans: TemplateMessages = {
   more: '更多',
   brandEmpty: '还没有存过模板。套一套内置的（含三款水印）改好后，在模板属性页「存到品牌库」，或者在这里新建。',
   brandSignpostTemplates: '改品牌库里的模板不会动已经套用的视频；视频里那份是拷贝，各改各的。水印也是模板。',
-  removedFromBrand: (name) => `已从品牌库移出「${name}」· 已套用的视频不受影响`,
   duplicated: (name) => `已复制为「${name}」`,
   saveFailed: (message) => `模板没存上：${message}`,
-  noVideoOpen: '打开一部视频才能套用模板',
 };

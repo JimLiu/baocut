@@ -45,7 +45,6 @@ export const ko: RcExternalToolsMessages = {
   sourceEnvVar: (p) => `환경 변수 ${p.name}`,
   sourceUserPath: '지정한 경로',
   sourceManaged: 'BaoCut이 다운로드한 사본',
-  sourceBundled: "BaoCut에 포함된 사본",
   commandNotFound: (p) => `${p.command}을(를) 찾을 수 없습니다`,
   commandNotFoundIn: (p) => `${p.where}에서 ${p.command}을(를) 찾을 수 없습니다`,
   sourceNotExecutable: (p) => `${p.where}: 실행 파일이 아닙니다`,

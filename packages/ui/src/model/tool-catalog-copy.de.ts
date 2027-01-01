@@ -11,7 +11,6 @@ export const de: ToolCatalogMessages = {
     video: "Video in Space",
     document: "Dokument",
   },
-  outputLabels: { video: "Video", artifact: "Eintrag in Space" },
   artifactLabels: { audio: "Audio", image: "Bild", doc: "Dokument", final: "Videodatei", subtitle: "Untertitel" },
   tools: {
     transcribe: {

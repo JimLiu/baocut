@@ -22,7 +22,6 @@ export const de: SpeakersMessages = {
     `Lokales Stimmabdruckmodell wird heruntergeladen${pct === null ? "…" : ` · ${pct}%`}; die Erkennung beginnt nach Abschluss.`,
   packUnlisted: "Auf diesem Computer ist kein lokales Stimmabdruckmodell verfügbar; nur der Agent kann dies ausführen.",
   noSpeech: "Dieses Video wurde noch nicht transkribiert. Zuerst im Untertitel-Bereich transkribieren, dann Sprecher erkennen.",
-  manySpeech: "Das Video hat mehrere Transkripte; das erste wird verwendet",
   start: "Starten",
   startHint: "Nach Abschluss öffnet sich eine Prüfseite – dies ist das einzige Werkzeug, bei dem vor dem Anwenden bestätigt wird.",
   readOnly: "Das Video ist schreibgeschützt; Sprecher können nicht erkannt werden.",

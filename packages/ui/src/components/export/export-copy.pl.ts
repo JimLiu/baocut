@@ -88,12 +88,10 @@ export const pl: ExportMessages = {
   startLabel: "Początkowy kod czasowy",
   endLabel: "Końcowy kod czasowy",
   takeNow: "Użyj głowicy odtwarzania",
-  takeNowHint: "Użyj pozycji głowicy edytora",
   length: (text: string) => `Łącznie ${text}`,
   multi: "Wiele części",
   mergeOne: "Połącz w jedną",
   eachOne: "Osobno każdy",
-  eachNote: "Plik na część",
   mergeBlocked: "Łączenie niesąsiadujących części w jeden plik niedostępne; każda eksportowana osobno",
 
   quality: "Jakość i rozmiar",

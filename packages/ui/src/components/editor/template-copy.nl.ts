@@ -26,9 +26,7 @@ export const nl: TemplateMessages = {
   kindProgress: 'Voortgangsbalk',
   kindLogo: 'Logo',
   kindText: 'Tekst',
-  subChapters: 'Hoofdstuknamen · scheidingen · huidig hoofdstuk en voortgang',
   subProgress: 'Een kleurbalk die meegroeit met de afspeelkop',
-  subLogo: 'Tekst of een afbeelding uit het merkkit; kan tegelen en doorzichtig zijn',
   subText: 'Variabelen zoals {chapter} {time} mogelijk',
   appliedToast: (name) => `‘${name}’ toegepast · er staat een sjabloonrij in de tijdlijn`,
   replacedToast: (name) => `Gewisseld naar ‘${name}’`,
@@ -208,8 +206,6 @@ export const nl: TemplateMessages = {
     'Nog geen opgeslagen sjablonen. Pas een ingebouwd sjabloon toe (drie zijn watermerken), stel het bij en kies Opslaan in merkkit op de eigenschappenpagina, of maak er hier een.',
   brandSignpostTemplates:
     'Een merkkitsjabloon wijzigen verandert video’s die het al gebruiken niet; elke video heeft een eigen kopie. Watermerken zijn ook sjablonen.',
-  removedFromBrand: (name) => `‘${name}’ uit het merkkit verwijderd · video’s die het gebruiken blijven ongewijzigd`,
   duplicated: (name) => `Gedupliceerd als ‘${name}’`,
   saveFailed: (message) => `Sjabloon kon niet worden opgeslagen: ${message}`,
-  noVideoOpen: 'Open een video om een sjabloon toe te passen',
 };

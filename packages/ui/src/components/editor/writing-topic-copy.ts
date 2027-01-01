@@ -51,8 +51,6 @@ const en = {
     `Videos in the same project. Passages are picked across them and citations name the video; the result is still one document. Up to ${max} more.`,
   seriesThis: (name: string) => `${name} (this one)`,
   seriesDerived: 'Cut from another video, so its content is already in the source video',
-  seriesNone: 'There are no other videos in this project.',
-  seriesLoading: 'Loading videos…',
   seriesFailed: (message: string) => `Couldn’t list videos: ${message}`,
   seriesDone: 'Done',
   boundaryLabel: 'Boundaries',

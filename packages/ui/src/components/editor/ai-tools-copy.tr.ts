@@ -4,7 +4,6 @@ export const tr: AiToolsMessages = {
   shortsShape: 'Nasıl kesilecek',
   shortsCount: 'Kaç tane',
   shortsLength: 'Uzunluk',
-  shortsCustom: 'Özel',
   shortsMin: 'En kısa',
   shortsMax: 'En uzun',
   shortsTo: '–',

@@ -28,7 +28,6 @@ export const zhHans: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `${kind}的下载来源`,
   manage: '管理下载来源…',
   addMirror: '添加镜像',
-  editMirror: '编辑',
   removeMirror: '删除',
   nameLabel: '名字（可不填）',
   baseLabel: '基址',

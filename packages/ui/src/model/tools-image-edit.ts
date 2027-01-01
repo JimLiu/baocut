@@ -1,9 +1,7 @@
 import {
   UPSCALE_IMAGE_CREATIVITY,
-  UPSCALE_IMAGE_MAX_SIDE,
   UPSCALE_IMAGE_MODEL_SPECS,
   UPSCALE_IMAGE_PROMPT_MAX,
-  UPSCALE_IMAGE_SCALES,
   UPSCALE_KANDINSKY_TILE_SECONDS,
   upscaleImageDefaultModel,
   upscaleKandinskyTiles,
@@ -78,9 +76,6 @@ export interface ImageSource {
 }
 
 /* ---------- 放大 ---------- */
-
-export const UPSCALE_MAX_SIDE = UPSCALE_IMAGE_MAX_SIDE;
-export const UPSCALE_SCALES: readonly UpscaleImageScale[] = UPSCALE_IMAGE_SCALES;
 
 /** 这个模型能选的倍数；1 倍（原尺寸修画质）只有 Kandinsky ImageSR 有。 */
 export function upscaleScales(model: UpscaleImageModel): readonly UpscaleImageScale[] {

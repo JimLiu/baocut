@@ -86,7 +86,6 @@ export const zhHans: BrowserMessages = {
     remove: "从对话中移除",
     close: "关闭",
     noNote: "没写说明",
-    noShot: "元素不在画面里，没有截图",
     message: "请按这些网页标注修改。",
     shotName: (n) => `网页标注 ${n}.png`,
     full: (max) => `一条消息最多带 ${max} 条网页标注`,

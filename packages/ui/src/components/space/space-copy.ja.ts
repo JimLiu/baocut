@@ -95,7 +95,6 @@ export const ja: SpaceMessages = {
   viewConversation: '元のセッションを見る',
   close: '閉じる',
   editBlocked: (reason: string) => `再編集：${reason}`,
-  continueBlocked: (reason: string) => `セッションで続ける：${reason}`,
   version: (frozen: string, current: string | null) =>
     current && current !== frozen ? `動画のバージョン ${frozen}。動画は現在 ${current} です` : `動画のバージョン ${frozen}`,
   missingTitle: 'このファイルが見つかりません',
@@ -107,7 +106,6 @@ export const ja: SpaceMessages = {
   changedTitle: '元の動画がその後変更されています',
   changedBody: 'この結果は以前のバージョンの動画に対応しています。引き続き使えますが、現在の動画は反映していません。',
   reexport: '元の動画からもう一度書き出す',
-  noPreviewVideo: '動画はエディタで開きます。',
   inIndexFolder: (folder: string | null) => (folder ? `インデックスフォルダー「${folder}」内のため読み取り専用です。BaoCut はこのファイルを変更、移動、削除しません。` : 'インデックスフォルダー内のため読み取り専用です。BaoCut はこのファイルを変更、移動、削除しません。'),
 
   // 能力（origin.capability）
@@ -211,7 +209,6 @@ export const ja: SpaceMessages = {
   viewPicker: '表示',
   viewGrid: 'グリッド',
   viewList: 'リスト',
-  issuesTitle: (n: number) => `${n} 個のフォルダを完全には一覧表示できませんでした`,
   issueTruncated: (detail: string) => `ファイルが多すぎるため、一部だけを一覧表示しました：${detail}`,
   issueUnreadable: (detail: string) => `読み取れません：${detail}`,
   preparing: 'Space を準備中…',
@@ -250,7 +247,6 @@ export const ja: SpaceMessages = {
   channelSpeech: '発話',
   channelVisual: '映像',
   channelAudio: '音声',
-  channelsLater: '映像と音声はこのバージョンではまだインデックスされません',
   byBoth: '文字と意味の両方が一致',
   byLexical: '文字が一致',
   bySemantic: '意味が近い（この語句は含まれていません）',

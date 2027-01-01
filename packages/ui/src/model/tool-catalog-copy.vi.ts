@@ -4,7 +4,7 @@ const artifactLabels = { audio: 'âm thanh', image: 'hình ảnh', doc: 'tài li
 
 export const vi: ToolCatalogMessages = {
 inputLabels: { file: 'Tệp cục bộ', space: 'Space', link: 'Liên kết', text: 'Văn bản', video: 'Video trong Space', document: 'Tài liệu' },
-outputLabels: { video: 'Video', artifact: 'Mục trong Space' }, artifactLabels,
+artifactLabels,
 tools: {
 transcribe: { name: 'Chép lời', desc: 'Chuyển tệp video hoặc âm thanh thành bản chép lời và phụ đề; với video có thể chỉnh sửa, ghi vào video và thêm lớp phụ đề' },
  'translate-subtitles': { name: 'Dịch phụ đề', desc: 'Dịch phụ đề sang ngôn ngữ khác; với video đã chép lời, thêm bản dịch và lớp phụ đề có thể hiện hai ngôn ngữ, giữ nguyên bản gốc' },

@@ -132,10 +132,6 @@ export function followOf(run: FlowRun | null | undefined): FollowUp | null {
   return { video, subs };
 }
 
-export function runOfLink(jobId: Id): FlowRun | null {
-  return useFlowRuns.getState().runs[jobId] ?? null;
-}
-
 /** 绑定时给的提示：Spectrum 的 toast，带按钮的多留一会儿。 */
 export function flowToast(kind: ToastKind, message: string, action?: { label: string; run: () => void }): void {
   ToastQueue[kind](message, action ? { timeout: 6000, actionLabel: action.label, onAction: action.run, shouldCloseOnAction: true } : { timeout: 5000 });

@@ -1,7 +1,6 @@
 import type { RcExternalToolsMessages } from './rc-external-tools.ts';
 
 export const ptBR: RcExternalToolsMessages = {
-  sourceBundled: "a cópia incluída no BaoCut",
   archiveBroken: (p) => `Não foi possível descompactar ${p.file}: ${p.reason}`,
   manageOnlyInAppOrCli: "Ferramentas externas só podem ser gerenciadas no aplicativo desktop ou na CLI",
   videoNotOpen: "O vídeo não está aberto",

@@ -86,7 +86,6 @@ export const ko: BrowserMessages = {
     remove: "대화에서 빼기",
     close: "닫기",
     noNote: "메모 없음",
-    noShot: "요소가 화면 밖에 있어 이미지가 없습니다",
     message: "이 웹 주석대로 고쳐 주세요.",
     shotName: (n) => `웹 주석 ${n}.png`,
     full: (max) => `메시지 하나에 웹 주석은 ${max}개까지 넣을 수 있습니다`,

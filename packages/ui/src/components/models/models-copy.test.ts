@@ -16,8 +16,6 @@ describe('模型页文案随界面语言切换', () => {
     setLocale('en');
     expect(MODELS_PAGE_COPY.title).toBe('Models');
     expect(CLOUD_COPY.none.generateText).toBe('Choose each time');
-    expect(CLOUD_COPY.headCount(1)).toBe('1 model');
-    expect(CLOUD_COPY.headOff('gpt-x', 3)).toBe('Not connected · gpt-x and 2 more models · connect to test and set a default');
     expect(KIND_ITEMS.map((item) => item.label)).toEqual([
       'Speech recognition · ASR',
       'Text generation · LLM',

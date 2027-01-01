@@ -29,7 +29,6 @@ export const zhAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `已收进素材库 · ${name}`,
   importing: '正在收进素材库…',
   add: '加到时间线',
-  addTip: '放在播放头处',
   again: '再生成一段',
   backToAudio: '回到音频',
   doneNote: '素材在「音频」的素材库里，标着「生成」；拖到时间线或点「＋」也能放，同一段可以用很多次。',

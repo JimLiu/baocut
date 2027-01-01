@@ -30,8 +30,6 @@ export const zhHant: WritingTopicMessages = {
   seriesLead: (max: number) => `同一專案裡的影片。選材跨這幾部進行，出處帶影片名；結果仍是一份文件。最多再選 ${max} 部。`,
   seriesThis: (name: string) => `${name}（這部）`,
   seriesDerived: '剪出的短影片，內容已在來源影片裡',
-  seriesNone: '這個專案裡沒有其他影片。',
-  seriesLoading: '正在列出影片…',
   seriesFailed: (message: string) => `列不出影片：${message}`,
   seriesDone: '好',
   boundaryLabel: '邊界',

@@ -134,7 +134,6 @@ export interface ToolGroup {
 }
 
 export const INPUT_LABELS: Record<ToolSourceKind, string> = live(() => M.inputLabels);
-export const OUTPUT_LABELS: Record<ToolOutput, string> = live(() => M.outputLabels);
 export const ARTIFACT_LABELS: Record<ToolArtifact, string> = live(() => M.artifactLabels);
 
 type ToolDecl = Omit<ToolInfo, 'group'>;

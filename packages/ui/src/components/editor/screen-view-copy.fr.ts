@@ -56,8 +56,6 @@ export const fr: ScreenViewMessages = {
   presentationFull: "Plein écran",
   presentationInset: "Avec marge",
   presentationNote: "La marge laisse voir la couleur de fond du canevas.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Cadre du zoom",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Zoom ${n}`,
 };

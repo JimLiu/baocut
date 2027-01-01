@@ -16,7 +16,6 @@ export const vi: JobsEditImageMessages = {
   stepPublish: 'Xuất bản',
   inputNotFound: (p: { file: string }) => `Không tìm thấy ảnh đầu vào ${p.file}`,
   inputUnsupported: (p: { name: string }) => `${p.name} không phải ảnh PNG, JPEG hoặc WebP đọc được`,
-  singleInput: 'Công cụ này chỉ chỉnh sửa một ảnh mỗi lần',
   maskRequired: 'Hãy đánh dấu vùng cần thay đổi: cung cấp mask.boxes hoặc mask.strokes',
   maskShape: 'phải là { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } tính bằng điểm ảnh, không có số âm',
   maskNotAccepted: 'Mở rộng ảnh không nhận vùng chọn',

@@ -11,7 +11,6 @@ export const zhHant: ToolCatalogMessages = {
     video: 'Space 中的影片',
     document: '文件',
   },
-  outputLabels: { video: '影片', artifact: 'Space 中的項目' },
   artifactLabels,
   tools: {
     transcribe: { name: '轉錄', desc: '將影片或音訊檔轉成逐字稿和字幕；選擇可編輯的影片時會寫入其中，並新增字幕層' },

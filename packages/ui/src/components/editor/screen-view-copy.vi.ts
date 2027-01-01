@@ -56,8 +56,6 @@ export const vi: ScreenViewMessages = {
   presentationFull: "Toàn màn hình",
   presentationInset: "Thu nhỏ có viền",
   presentationNote: "Phần viền hiện màu nền của khung vẽ.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Khung phóng to",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Phóng to ${n}`,
 };

@@ -93,7 +93,6 @@ export const ptBR: SpaceMessages = {
   viewConversation: "Ver sessão de origem",
   close: "Fechar",
   editBlocked: (reason: string) => `Editar novamente: ${reason}`,
-  continueBlocked: (reason: string) => `Continuar na sessão: ${reason}`,
   version: (frozen: string, current: string | null) =>
     current && current !== frozen ? `Versão do vídeo ${frozen}; o vídeo atual é ${current}` : `Versão do vídeo ${frozen}`,
   missingTitle: "Arquivo não encontrado",
@@ -105,7 +104,7 @@ export const ptBR: SpaceMessages = {
   changedTitle: "Vídeo de origem mudou depois",
   changedBody: "Resultado corresponde a versão anterior. Ainda funciona, mas não reflete o vídeo atual.",
   reexport: "Exportar novamente da origem",
-  noPreviewVideo: "Vídeos abrem no editor.", inIndexFolder: (folder: string | null) => (folder ? `Na pasta indexada “${folder}”, somente leitura: o BaoCut não altera, move nem exclui este arquivo.` : 'Em uma pasta indexada, somente leitura: o BaoCut não altera, move nem exclui este arquivo.'),
+  inIndexFolder: (folder: string | null) => (folder ? `Na pasta indexada “${folder}”, somente leitura: o BaoCut não altera, move nem exclui este arquivo.` : 'Em uma pasta indexada, somente leitura: o BaoCut não altera, move nem exclui este arquivo.'),
 
   capability: {
     synthesizeSpeech: "Narração",
@@ -205,7 +204,6 @@ export const ptBR: SpaceMessages = {
   viewPicker: "Ver",
   viewGrid: "Grade",
   viewList: "Lista",
-  issuesTitle: (n: number) => (pluralForm('pt-BR', n, { one: `${n} pasta não listada inteira`, other: `${n} pastas não listadas inteiras` })),
   issueTruncated: (detail: string) => `Arquivos demais, lista parcial: ${detail}`,
   issueUnreadable: (detail: string) => `Não foi possível ler: ${detail}`,
   preparing: "Preparando Space…",
@@ -250,7 +248,6 @@ export const ptBR: SpaceMessages = {
   channelSpeech: 'Fala',
   channelVisual: 'Imagem',
   channelAudio: 'Som',
-  channelsLater: 'Imagem e som ainda não são indexados nesta versão',
   byBoth: 'Palavras e sentido correspondem',
   byLexical: 'Palavras correspondem',
   bySemantic: 'Sentido parecido; estas palavras não aparecem',

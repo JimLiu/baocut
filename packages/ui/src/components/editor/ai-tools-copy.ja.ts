@@ -4,7 +4,6 @@ export const ja: AiToolsMessages = {
   shortsShape: '切り出し方',
   shortsCount: '本数',
   shortsLength: '1本の長さ',
-  shortsCustom: 'カスタム',
   shortsMin: '最短',
   shortsMax: '最長',
   shortsTo: '〜',

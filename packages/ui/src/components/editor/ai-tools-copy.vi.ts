@@ -4,7 +4,6 @@ export const vi: AiToolsMessages = {
   shortsShape: 'Cắt thế nào',
   shortsCount: 'Bao nhiêu',
   shortsLength: 'Độ dài',
-  shortsCustom: 'Tùy chỉnh',
   shortsMin: 'Ngắn nhất',
   shortsMax: 'Dài nhất',
   shortsTo: 'đến',

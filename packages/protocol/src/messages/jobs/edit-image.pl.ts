@@ -16,7 +16,6 @@ export const pl: JobsEditImageMessages = {
   stepPublish: 'Publikacja',
   inputNotFound: (p: { file: string }) => `Nie można znaleźć obrazu wejściowego ${p.file}`,
   inputUnsupported: (p: { name: string }) => `${p.name} nie jest czytelnym obrazem PNG, JPEG ani WebP`,
-  singleInput: 'To narzędzie edytuje jeden obraz naraz',
   maskRequired: 'Zaznacz obszar do zmiany: podaj mask.boxes lub mask.strokes',
   maskShape: 'musi być { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } w pikselach, bez liczb ujemnych',
   maskNotAccepted: 'Rozszerzanie obrazu nie przyjmuje maski',

@@ -168,7 +168,6 @@ export const ja: FootageMessages = {
   factLicense: (license) => `ライセンス：${license}`,
   install: (size) => `ダウンロードしてインストール（約 ${size}）`,
   offlineNote: '厳格オフラインモードがオンのため、外部ツールはダウンロードされません。',
-  installChecksum: 'ダウンロード後に SHA-256 で検証します',
   installFailed: (reason) => `ダウンロードが完了しませんでした：${reason}`,
   recheck: '再確認',
   downloading: (percent) => `ダウンロードして検証中… ${percent}%`,

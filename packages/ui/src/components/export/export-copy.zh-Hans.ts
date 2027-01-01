@@ -90,12 +90,10 @@ export const zhHans: ExportMessages = {
   startLabel: '起点时间码',
   endLabel: '终点时间码',
   takeNow: '取此刻',
-  takeNowHint: '取编辑器播放头的位置',
   length: (text: string) => `共 ${text}`,
   multi: '多段',
   mergeOne: '合成一份',
   eachOne: '各出一份',
-  eachNote: '每段一个文件',
   mergeBlocked: '这一版还没有接上把不相邻的几段拼成一个文件；几段会各出一份',
 
   // ---- 视频页 ----

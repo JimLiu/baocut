@@ -86,7 +86,6 @@ export const fr: BrowserMessages = {
     remove: "Retirer du chat",
     close: "Fermer",
     noNote: "Sans note",
-    noShot: "L’élément était hors de l’écran, il n’y a donc pas d’image",
     message: "Apporte les modifications indiquées dans ces annotations web.",
     shotName: (n) => `Annotation web ${n}.png`,
     full: (max) => `Un message peut contenir jusqu’à ${max} annotations web`,

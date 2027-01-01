@@ -30,7 +30,6 @@ export const deAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `Zur Materialbibliothek hinzugefügt · ${name}`,
   importing: "Wird zur Materialbibliothek hinzugefügt…",
   add: "Zur Timeline hinzufügen",
-  addTip: "Am Abspielkopf platzieren",
   again: "Noch eins generieren",
   backToAudio: "Zurück zu Audio",
   doneNote: "Das Material liegt in der Audio-Bibliothek, markiert als „Erzeugt“. In die Zeitleiste ziehen oder mit „+“ platzieren; beliebig oft verwendbar.",

@@ -49,8 +49,6 @@ export function communityPet(slug: string): CommunityPet | null {
 
 const COMMUNITY_PREVIEWS = 'https://codexpet.top/assets/previews/';
 const COMMUNITY_RAW = 'https://raw.githubusercontent.com/legeling/awesome-codex-pet/main/pets/';
-/** awesome-codex-pet 仓库（社区目录的出处）。 */
-export const COMMUNITY_PETS_REPO = 'https://github.com/legeling/awesome-codex-pet';
 
 /** 社区 pet 的静态缩略图（待机第 0 帧，上游站点预渲染）。 */
 export function communityPetThumbnailUrl(slug: string): string {
@@ -65,11 +63,6 @@ export function communityPetPreviewUrl(slug: string): string {
 /** 社区 pet 的整张图集。 */
 export function communityPetSheetUrl(slug: string): string {
   return `${COMMUNITY_RAW}${encodeURIComponent(slug)}/spritesheet.webp`;
-}
-
-/** 社区 pet 在仓库里的目录页。 */
-export function communityPetPageUrl(slug: string): string {
-  return `${COMMUNITY_PETS_REPO}/tree/main/pets/${encodeURIComponent(slug)}`;
 }
 
 /** 许可是不是明确不许商用（CC BY-NC 或手写的 non-commercial）。 */

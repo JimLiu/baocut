@@ -4,7 +4,6 @@ export const es: AiToolsMessages = {
   shortsShape: 'Qué cortar',
   shortsCount: 'Cuántos',
   shortsLength: 'Duración',
-  shortsCustom: 'Personalizada',
   shortsMin: 'Mínimo',
   shortsMax: 'Máximo',
   shortsTo: 'a',

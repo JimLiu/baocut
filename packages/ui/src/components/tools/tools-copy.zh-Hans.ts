@@ -6,7 +6,6 @@ export const zhHans: ToolsMessages = {
   gallery: {
     title: '工具',
     lede: '给一份文件或一段文字，直接调用模型完成处理，结果保存到 Space。无需连接 Agent。',
-    ledeNote: '生成的结果会自动列进 Space（存在这台电脑上），也可以下载另存一份。',
     planned: '即将推出',
     foot: '更多工具会陆续加进来：转换格式、抽取音轨、截取片段、批量加字幕等。',
     loading: '正在读取模型状态…',
@@ -466,7 +465,6 @@ export const zhHans: ToolsMessages = {
     needEntry: '先从 Space 里选一个条目',
     needProject: '先选一个项目',
     needLang: '先选目标语言',
-    sameLang: '目标语言和原文相同，换一门语言',
     needTool: '视频下载工具还没就绪，先在下面的卡片里准备',
     toolUpdating: '正在更新视频下载工具，完成后再开始',
     needGrant: '先在下面确认要发送的数据',

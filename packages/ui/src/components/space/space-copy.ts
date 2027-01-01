@@ -119,7 +119,6 @@ const en = {
   viewConversation: 'View source session',
   close: 'Close',
   editBlocked: (reason: string) => `Edit again: ${reason}`,
-  continueBlocked: (reason: string) => `Continue in session: ${reason}`,
   version: (frozen: string, current: string | null) =>
     current && current !== frozen ? `Video version ${frozen}; the video is now ${current}` : `Video version ${frozen}`,
   missingTitle: "Can't find this file",
@@ -131,7 +130,6 @@ const en = {
   changedTitle: 'Source video changed since',
   changedBody: 'This result matches an earlier version of the video. It still works, but no longer reflects the current video.',
   reexport: 'Export again from the source video',
-  noPreviewVideo: 'Videos open in the editor.',
   // 索引文件夹里的条目（检索规格 §9.1）
   inIndexFolder: (folder: string | null): string => (folder ? `In the index folder “${folder}” and read-only: BaoCut doesn't change, move or delete this file.` : "In an index folder and read-only: BaoCut doesn't change, move or delete this file."),
 
@@ -220,7 +218,6 @@ const en = {
   channelSpeech: 'Speech',
   channelVisual: 'Visuals',
   channelAudio: 'Sounds',
-  channelsLater: 'Visuals and sounds aren’t indexed in this version',
   byBoth: 'Words and meaning match',
   byLexical: 'Words match',
   bySemantic: 'Similar meaning; these words aren’t in it',
@@ -303,7 +300,6 @@ const en = {
   viewPicker: 'View',
   viewGrid: 'Grid',
   viewList: 'List',
-  issuesTitle: (n: number) => (n === 1 ? "1 folder wasn't fully listed" : `${n} folders weren't fully listed`),
   issueTruncated: (detail: string) => `Too many files, only some were listed: ${detail}`,
   issueUnreadable: (detail: string) => `Can't read: ${detail}`,
   preparing: 'Getting Space ready…',

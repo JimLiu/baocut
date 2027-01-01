@@ -75,9 +75,6 @@ export const ptBR: RcAgentToolsMessages = {
     `Usar os capítulos da origem de ${p.asset} (${p.count})${p.existing ? `, substituindo os capítulos atuais (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Usar capítulos da origem',
 
-  transcribePurpose: (p: { assetId: string }) => `Transcrever mídia ${p.assetId}`,
-  transcribeSummary: (p: { assetId: string; provider: string | null; model: string | null }) =>
-    `Transcrever mídia ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ""})` : ""}`,
   speechPurpose: (p: { chars: number }) => `Sintetizar fala (${plural(p.chars, "caractere", "caracteres")})`,
   speechSummary: (p: { chars: number; provider: string | null; voice: string | null }) =>
     `Sintetizar fala (${plural(p.chars, "caractere", "caracteres")}${p.provider ? `, ${p.provider}` : ""}${p.voice ? `, voz ${p.voice}` : ""})`,

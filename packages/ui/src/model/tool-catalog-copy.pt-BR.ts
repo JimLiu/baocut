@@ -12,7 +12,6 @@ export const ptBR: ToolCatalogMessages = {
     video: "Vídeo no Space",
     document: "Documento",
   },
-  outputLabels: { video: "Vídeo", artifact: "Item no Space" },
   artifactLabels: { audio: "Áudio", image: "Imagem", doc: "Documento", final: "Arquivo de vídeo", subtitle: "Legendas" },
   tools: {
     transcribe: {

@@ -16,8 +16,6 @@ import { STICKER_PACK_COPY as SP } from './sticker-pack-copy.ts';
 export const CHIP_PACKS: readonly string[] = ['featured', 'emoji'];
 /** CTA 弹窗：贴纸包里的一个，目录页单独摆一段。 */
 export const CTA_PACK = 'cta';
-/** 目录页每一段摆几格。 */
-export const PACK_PEEK = 4;
 
 export const packLabel = (pack: StickerPack): string => SP.packs[pack.key] ?? pack.key;
 /** 一张贴纸的名字：包名加序号（`精选 3`），用作新建那一层的名字与格子的提示；内置主播是角色的名字。 */

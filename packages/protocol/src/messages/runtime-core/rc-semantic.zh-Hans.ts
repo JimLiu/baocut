@@ -14,7 +14,5 @@ export const zhHans: RcSemanticMessages = {
   resourceExhausted: '现在内存或算力不够，无法运行搜索模型',
   appearanceUnavailable: '还不能搜索成片里看到的画面',
   channelUnavailable: '还不能搜索画面与声音',
-  storeUnavailable: '无法打开语义索引',
   hitInvalid: '找不到这条结果，请重新搜索',
-  needsTextChannel: '请选择讲话内容：目前只能搜索讲话内容',
 };

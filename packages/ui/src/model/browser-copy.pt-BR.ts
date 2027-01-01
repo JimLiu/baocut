@@ -86,7 +86,6 @@ export const ptBR: BrowserMessages = {
     remove: "Remover do chat",
     close: "Fechar",
     noNote: "Sem nota",
-    noShot: "O elemento estava fora da tela, então não há imagem",
     message: "Faça as alterações indicadas nestas anotações web.",
     shotName: (n) => `Anotação web ${n}.png`,
     full: (max) => `Uma mensagem pode levar até ${max} anotações web`,

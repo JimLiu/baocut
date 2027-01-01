@@ -59,7 +59,6 @@ export const frTranscript: TranscriptMessages = {
   gotoCaptions: "Ouvrir Sous-titres",
   undo: "Annuler",
 
-  seamLabel: (seconds: number) => `Coupé ${secondsLabel(seconds)} · cliquez pour restaurer`,
   liveCopy: "Copier la partie déjà transcrite",
   liveCopied: "Partie déjà transcrite copiée · la transcription continue",
   liveSpeaker: "Reconnaissance en cours",

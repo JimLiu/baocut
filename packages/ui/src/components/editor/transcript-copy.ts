@@ -88,7 +88,6 @@ const en = {
   undo: 'Undo',
 
   // 时间线剪口
-  seamLabel: (seconds: number) => `Cut ${secondsLabel(seconds)} · click to restore`,
 
   // 转录中的实时文稿（原型 panels.jsx `LiveTranscript`）：只读，转录完成后才能编辑。
   liveCopy: 'Copy what’s transcribed so far',

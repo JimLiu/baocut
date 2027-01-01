@@ -52,7 +52,6 @@ const en = {
   pickerLabel: (kind: string) => `Download source for ${kind}`,
   manage: 'Manage download sources…',
   addMirror: 'Add mirror',
-  editMirror: 'Edit',
   removeMirror: 'Remove',
   nameLabel: 'Name (optional)',
   baseLabel: 'Base URL',

@@ -5,7 +5,6 @@ export const ru: AiToolsMessages = {
   shortsShape: 'Что нарезать',
   shortsCount: 'Сколько',
   shortsLength: 'Длина',
-  shortsCustom: 'Своя',
   shortsMin: 'Минимум',
   shortsMax: 'Максимум',
   shortsTo: 'до',

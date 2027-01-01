@@ -95,7 +95,6 @@ export const ko: SpaceMessages = {
   viewConversation: '출처 세션 보기',
   close: '닫기',
   editBlocked: (reason: string) => `다시 편집: ${reason}`,
-  continueBlocked: (reason: string) => `세션에서 계속: ${reason}`,
   version: (frozen: string, current: string | null) =>
     current && current !== frozen ? `영상 버전 ${frozen}, 현재 영상은 ${current}` : `영상 버전 ${frozen}`,
   missingTitle: '이 파일을 찾을 수 없습니다',
@@ -107,7 +106,6 @@ export const ko: SpaceMessages = {
   changedTitle: '이후 원본 영상이 변경됨',
   changedBody: '이 결과물은 이전 버전의 영상에 해당합니다. 계속 사용할 수 있지만 현재 영상을 반영하지 않습니다.',
   reexport: '원본 영상에서 다시 내보내기',
-  noPreviewVideo: '영상은 편집기에서 열립니다.',
   inIndexFolder: (folder: string | null) => (folder ? `인덱스 폴더 「${folder}」에 있어 읽기 전용입니다. BaoCut은 이 파일을 변경, 이동, 삭제하지 않습니다.` : '인덱스 폴더에 있어 읽기 전용입니다. BaoCut은 이 파일을 변경, 이동, 삭제하지 않습니다.'),
 
   // 能力（origin.capability）
@@ -213,7 +211,6 @@ export const ko: SpaceMessages = {
   viewPicker: '보기',
   viewGrid: '그리드',
   viewList: '목록',
-  issuesTitle: (n: number) => `폴더 ${n}개가 모두 나열되지 않았습니다`,
   issueTruncated: (detail: string) => `파일이 너무 많아 일부만 나열했습니다: ${detail}`,
   issueUnreadable: (detail: string) => `읽을 수 없음: ${detail}`,
   preparing: 'Space 준비 중…',
@@ -252,7 +249,6 @@ export const ko: SpaceMessages = {
   channelSpeech: '말한 내용',
   channelVisual: '영상',
   channelAudio: '소리',
-  channelsLater: '영상과 소리는 이 버전에서 아직 색인되지 않습니다',
   byBoth: '문자와 의미가 모두 일치',
   byLexical: '문자 일치',
   bySemantic: '의미가 비슷함(이 단어는 없음)',

@@ -26,9 +26,7 @@ export const ko: TemplateMessages = {
   kindProgress: '진행 바',
   kindLogo: '로고',
   kindText: '텍스트',
-  subChapters: '챕터 이름 · 구분선 · 현재 챕터와 진행',
   subProgress: '재생 헤드를 따라 늘어나는 색 막대',
-  subLogo: '텍스트 또는 브랜드 키트 이미지, 바둑판·반투명 가능',
   subText: '{chapter} {time} 같은 변수를 쓸 수 있음',
   appliedToast: (name) => `‘${name}’ 적용됨 · 타임라인에 템플릿 행이 추가됨`,
   replacedToast: (name) => `‘${name}’(으)로 바꿈`,
@@ -202,8 +200,6 @@ export const ko: TemplateMessages = {
     '저장한 템플릿이 아직 없습니다. 기본 템플릿(워터마크 3개 포함)을 적용해 다듬은 뒤 속성 페이지에서 브랜드 키트에 저장하거나 여기서 새로 만드세요.',
   brandSignpostTemplates:
     '브랜드 키트의 템플릿을 바꿔도 이미 적용한 동영상은 바뀌지 않습니다. 동영상마다 사본을 가집니다. 워터마크도 템플릿입니다.',
-  removedFromBrand: (name) => `브랜드 키트에서 ‘${name}’을(를) 뺌 · 적용한 동영상에는 영향 없음`,
   duplicated: (name) => `‘${name}’(으)로 복제함`,
   saveFailed: (message) => `템플릿을 저장하지 못했습니다: ${message}`,
-  noVideoOpen: '템플릿을 적용하려면 동영상을 여세요',
 };

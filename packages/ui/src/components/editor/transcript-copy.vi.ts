@@ -58,7 +58,6 @@ export const viTranscript: TranscriptMessages = {
   undo: "Hoàn tác",
 
   // 时间线剪口
-  seamLabel: (seconds) => `Đã cắt ${secondsLabel(seconds)} · nhấp khôi phục`,
   liveCopy: "Sao chép phần đã chép lời",
   liveCopied: "Đã sao chép phần đã chép lời · vẫn đang chuyển âm",
   liveSpeaker: "Đang nhận dạng",

@@ -29,7 +29,6 @@ export const ko: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `${kind} 다운로드 소스`,
   manage: "다운로드 소스 관리…",
   addMirror: "미러 추가",
-  editMirror: "편집",
   removeMirror: "삭제",
   nameLabel: "이름(선택 사항)",
   baseLabel: "기본 URL",

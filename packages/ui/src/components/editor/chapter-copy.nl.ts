@@ -16,13 +16,10 @@ export const nl: ChapterMessages = {
   menuLabel: (title: string) => `Hoofdstuk ‘${title}’`,
   gapMenuLabel: "Hoofdstukbalk",
 
-  segmentLabel: (title: string, range: string) => `${title}, ${range}, klik om naar het begin te gaan`,
   dragHint: "Sleep om het begin van dit hoofdstuk te verplaatsen",
 
   addTitle: "Hoofdstuk toevoegen",
   renameTitle: "Hoofdstuk hernoemen",
-  titleLabel: "Titel",
-  addAt: (time: string) => `Begint op ${time} en loopt tot het volgende hoofdstuk`,
   confirmAdd: "Toevoegen",
   confirmRename: "Hernoemen",
   cancel: "Annuleren",

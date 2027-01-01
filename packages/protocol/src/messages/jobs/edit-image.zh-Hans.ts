@@ -16,7 +16,6 @@ export const zhHans: JobsEditImageMessages = {
   stepPublish: '发布',
   inputNotFound: (p: { file: string }) => `找不到输入图片 ${p.file}`,
   inputUnsupported: (p: { name: string }) => `${p.name} 不是读得出的 PNG、JPEG 或 WebP 图片`,
-  singleInput: '这个工具一次只改一张图片',
   maskRequired: '请标出要修改的区域：给出 mask.boxes 或 mask.strokes',
   maskShape: '应为 { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] }，单位为像素，不能是负数',
   maskNotAccepted: '扩展画面不接受选区',

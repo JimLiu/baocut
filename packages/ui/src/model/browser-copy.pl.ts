@@ -87,7 +87,6 @@ export const pl: BrowserMessages = {
     remove: "Usuń z czatu",
     close: "Zamknij",
     noNote: "Bez notatki",
-    noShot: "Element był poza ekranem, więc nie ma obrazu",
     message: "Wprowadź zmiany z tych adnotacji strony.",
     shotName: (n) => `Adnotacja strony ${n}.png`,
     full: (max) => `Jedna wiadomość może zawierać najwyżej ${max} adnotacji strony`,

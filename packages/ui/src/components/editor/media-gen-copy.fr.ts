@@ -30,7 +30,6 @@ export const frAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `Ajouté aux médias · ${name}`,
   importing: "Ajout aux médias…",
   add: "Ajouter à la timeline",
-  addTip: "Placer à la tête de lecture",
   again: "En générer une autre",
   backToAudio: "Retour à Audio",
   doneNote: "Le média est dans la bibliothèque Audio, marqué « Généré ». Glissez-le sur la timeline ou cliquez « + » ; réutilisable autant que voulu.",

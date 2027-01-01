@@ -56,8 +56,6 @@ export const ru: ScreenViewMessages = {
   presentationFull: "Во весь экран",
   presentationInset: "С полями",
   presentationNote: "На полях виден цвет фона холста.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Рамка увеличения",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Увеличение ${n}`,
 };

@@ -16,7 +16,6 @@ export const ja: JobsEditImageMessages = {
   stepPublish: '公開',
   inputNotFound: (p: { file: string }) => `入力画像 ${p.file} が見つかりません`,
   inputUnsupported: (p: { name: string }) => `${p.name} は読み込める PNG、JPEG、WebP 画像ではありません`,
-  singleInput: 'このツールは一度に 1 枚の画像だけを編集します',
   maskRequired: '変更する範囲を指定してください：mask.boxes または mask.strokes を指定します',
   maskShape: 'は { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } の形でピクセル単位、負の数を含まない必要があります',
   maskNotAccepted: '画像の拡張ではマスクを指定できません',

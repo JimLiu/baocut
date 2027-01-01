@@ -31,7 +31,6 @@ export const es: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `Origen de descarga: ${kind}`,
   manage: "Gestionar orígenes de descarga…",
   addMirror: "Añadir espejo",
-  editMirror: "Editar",
   removeMirror: "Quitar",
   nameLabel: "Nombre (opcional)",
   baseLabel: "URL base",

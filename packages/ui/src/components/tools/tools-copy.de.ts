@@ -8,7 +8,6 @@ export const de: ToolsMessages = {
     title: "Werkzeuge",
     lede: "Datei oder Text direkt durch ein Modell verarbeiten; Ergebnisse werden in Space gespeichert. Keine Agentenverbindung nötig.",
 
-    ledeNote: "Ergebnisse erscheinen automatisch in Space (auf diesem Computer gespeichert); Kopie auch herunterladbar.",
     planned: "Demnächst verfügbar",
     foot: "Weitere Werkzeuge folgen: Formatkonvertierung, Audioextraktion, Zuschneiden, Stapeluntertitel und mehr.",
     loading: "Modellstatus wird geladen…",
@@ -527,7 +526,6 @@ export const de: ToolsMessages = {
     needEntry: "Zuerst einen Space-Eintrag auswählen",
     needProject: "Zuerst ein Projekt auswählen",
     needLang: "Zuerst eine Zielsprache auswählen",
-    sameLang: "Zielsprache entspricht Quelle; andere wählen",
     needTool: "Video-Downloadwerkzeug nicht bereit; zuerst in der Karte unten einrichten",
     toolUpdating: "Video-Downloadwerkzeug wird aktualisiert; nach Abschluss starten",
     needGrant: "Zuerst unten zu sendende Daten bestätigen",

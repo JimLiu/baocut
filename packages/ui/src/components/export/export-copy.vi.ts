@@ -90,12 +90,10 @@ export const vi: ExportMessages = {
   startLabel: "Mã thời gian bắt đầu",
   endLabel: "Mã thời gian kết thúc",
   takeNow: "Dùng đầu phát",
-  takeNowHint: "Dùng vị trí đầu phát trình chỉnh sửa",
   length: (text) => `Tổng ${text}`,
   multi: "Nhiều phần",
   mergeOne: "Ghép thành một",
   eachOne: "Mỗi cái một tệp",
-  eachNote: "Mỗi phần một tệp",
   mergeBlocked: "Chưa ghép được phần không liền kề thành một tệp; mỗi phần xuất riêng",
 
   // ---- 视频页 ----

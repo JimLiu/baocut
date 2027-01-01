@@ -9,7 +9,6 @@ export const ptBR: ModelsMessages = {
   page: {
     title: "Modelos",
     nav: "Navegação de modelos",
-    navSection: "Capacidades",
     categories: "Categorias de modelos",
     tabs: (label: string) => `${label}: gerenciamento de modelos`,
     offline: "Modelos aparecem após conectar o Runtime.",
@@ -116,8 +115,6 @@ export const ptBR: ModelsMessages = {
       generateImage: "Decida ao gerar imagens",
       generateText: "Escolher ao usar (Runtime não escolhe por você)",
     } satisfies Record<OnlineCapability, string>,
-    codexItem: "Codex CLI · Imagens",
-    codexItemDesc: "Usa assinatura Codex · uma imagem por vez · 5–10× mais lento",
     claudeTextItem: "Claude Code · Texto", claudeTextItemDesc: "Usa assinatura Claude · uma solicitação por vez · mais lento que uma API", codexTextItem: 'Codex CLI · Texto',
     codexTextItemDesc: 'Usa assinatura Codex · uma solicitação por vez · mais lento que uma API',
     unavailable: "Indisponível",
@@ -125,17 +122,9 @@ export const ptBR: ModelsMessages = {
     defaultSet: "Modelo padrão alterado",
     defaultFailed: (message: string) => `Não foi possível mudar modelo padrão: ${message}`,
     providers: "Provedores",
-    providersDesc: "Todos os tipos de modelo compartilham a chave deste provedor. Os resultados se aplicam apenas ao modelo testado.",
 
-    providersExtra: {
-      transcribe: "",
-      synthesizeSpeech: " Síntese normalmente cobrada por caractere.",
-      generateImage: " Imagens cobradas por imagem; seguem os termos do provedor.",
-      generateText: " Texto cobrado por token.",
-    } satisfies Record<OnlineCapability, string>,
     addCustom: "Adicionar provedor personalizado",
     connected: "Conectado",
-    manageKey: "Gerenciar chave",
     connect: "Conectar",
     addModel: "Adicionar modelo",
     defaultChip: "Padrão",
@@ -148,12 +137,6 @@ export const ptBR: ModelsMessages = {
       generateText: "Geração de teste",
     } satisfies Record<OnlineCapability, string>,
     probeUnsupported: "Teste separado ainda indisponível",
-    headNoModels: (kind: string) => `Sem modelos para ${kind} ainda · adicione abaixo; usa esta chave`,
-    headCustomOff: "Não conectado · Personalizado · Após conectar, adicione modelos em cada uso",
-    headOff: (first: string, total: number) =>
-      `Não conectado · ${first}${total > 1 ? ` e ${count(total - 1, "modelo a mais", "modelos a mais")}` : ""} · conecte para testar e definir padrão`,
-    headCount: (total: number) => count(total, "modelo", "modelos"),
-    headDefault: (id: string) => ` · Padrão: ${id}`,
 
     refresh: { models: "Atualizar modelos", voices: "Atualizar catálogo de vozes" } satisfies Record<RefreshKind, string>,
     refreshNeedsKey: (label: string) => `${label} (conecte chave primeiro)`,
@@ -170,8 +153,6 @@ export const ptBR: ModelsMessages = {
     modelVoices: (n: number) => (n ? `${count(n, "voz predefinida", "vozes predefinidas")}` : "Sem vozes predefinidas · testes exigem ID de voz"),
     modelSizes: (sizes: string[], max: number) =>
       `${sizes.length ? sizes.join(" / ") : "Tamanho definido pelo serviço"} · até ${count(max, "imagem", "imagens")} por vez`,
-    customTag: "Personalizado",
-    emptyProviders: "Sem provedores de nuvem nesta categoria. Adicione serviço compatível OpenAI personalizado.",
     noCloud: "Esta categoria não tem modelos de nuvem.",
     webNote: "Um navegador não pode conectar provedores, trocar chaves, adicionar provedores ou modelos, atualizar catálogos nem alterar o modelo padrão e suas configurações. Você ainda pode testar modelos. Faça o resto no app para desktop do BaoCut.",
   },
@@ -222,15 +203,9 @@ export const ptBR: ModelsMessages = {
   key: {
     title: (name: string) => `${name} · Chave de API`,
     shared: (name: string, kinds: string) => `Esta chave é compartilhada por todos os ${name} modelos (${kinds}); informe uma vez para todas as listas.`,
-    sharedCustom: (name: string) =>
-      `Esta chave é compartilhada por todos os ${name} modelos. Reconhecimento, texto, síntese e imagens podem ser adicionados; chave só uma vez.`,
     field: "Chave de API",
-    fieldCustom: "Deixe vazio se o serviço não exigir chave.",
     endpoint: (url: string) => `URL base · ${url}`,
     keep: "Chave já salva. Deixe vazio para manter e só verificar.",
-    verifyNote:
-      "Antes de salvar, pedido de leitura ao provedor verifica a chave; falha não salva. Chave só neste computador, nunca exibida novamente.",
-    removeKey: "Remover chave",
     removeProvider: "Excluir provedor",
     cancel: "Cancelar",
     save: "Verificar e salvar",

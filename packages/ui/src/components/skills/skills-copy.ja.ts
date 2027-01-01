@@ -215,7 +215,6 @@ export const ja: SkillsPageMessages = {
     projectGone: 'このプロジェクトが見つかりません。アーカイブまたは削除された可能性があります。',
     alwaysOn:
       'このプロジェクトのセッションでは、すべてのメッセージで自動的に使われます。優先されるのは、メッセージで指示した内容、プロジェクトの BRAND.md、全体の BRAND.md、オンになっているブランド Skill の順です。1 つのメッセージだけで使わない場合は、入力欄の上にある「ブランド」タグの × をクリックしてください。',
-    noVersions: 'ファイルはプロジェクトフォルダにあります。変更はそのまま保存され、バージョンは残りません。',
     newSession: 'このプロジェクトで新しいセッション',
     remove: '削除',
     removeHint: 'BRAND.md と brand/ をゴミ箱に移動します',
@@ -277,7 +276,6 @@ export const ja: SkillsPageMessages = {
     savedGlobal: '保存しました：以降のメッセージは新しいブランドルールに従います',
     where: '使う場所',
     whereGlobalDesc: 'すべてのセッション',
-    whereProjectDesc: 'このプロジェクトのみ',
     exists: '作成済み',
     whereGlobalHint: '全体のブランドはすべてのセッションで使われます。プロジェクトごとに変えたい場合は、後からそのプロジェクト用を作ると、そちらが優先されます。',
     whereProjectHint: (project: string) => `「${project}」でのみ使われます。全体のブランドと食い違う場合はこちらが優先されます。`,

@@ -55,11 +55,6 @@ export interface GrantErrorDetails {
   remedy: { action: 'create-grant' | 'raise-budget' | 'approve-once'; hint: string; hintRef?: MessageRef; commands: string[] };
 }
 
-/** 数据种类的说法（按当前语言，多项时按语言的习惯连起来）。 */
-export function kindsText(kinds: readonly GrantDataKind[]): string {
-  return RcGrants.dataKinds({ kinds: kinds.join(',') }).text;
-}
-
 /** 补救说明：文字与引用一起放进 `remedy`。 */
 function hint(message: Localized): { hint: string; hintRef: MessageRef } {
   return { hint: message.text, hintRef: refOf(message) };

@@ -14,7 +14,5 @@ export const tr: RcSemanticMessages = {
   resourceExhausted: 'Şu anda arama modelini çalıştırmak için yeterli bellek veya işlem gücü yok',
   appearanceUnavailable: 'Bitmiş videoda görünenleri arama henüz kullanılamıyor',
   channelUnavailable: 'Görüntü ve ses arama henüz kullanılamıyor',
-  storeUnavailable: 'Anlamsal dizin açılamadı',
   hitInvalid: 'Bu sonuç bulunamadı. Yeniden arayın',
-  needsTextChannel: 'Konuşma içeriğini seçin: şimdilik yalnızca söylenenler aranabilir',
 };

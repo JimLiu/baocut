@@ -56,8 +56,6 @@ export const ko: ScreenViewMessages = {
   presentationFull: "전체 화면",
   presentationInset: "여백 두기",
   presentationNote: "여백에는 캔버스 배경색이 보입니다.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "확대 틀",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `확대 ${n}`,
 };

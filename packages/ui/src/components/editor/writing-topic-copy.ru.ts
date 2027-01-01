@@ -39,8 +39,6 @@ export const ru: WritingTopicMessages = {
     `Видео из того же проекта. Фрагменты выбираются из всех, в источниках указано видео; результат — один документ. Можно добавить ещё до ${max}.`,
   seriesThis: (name: string) => `${name} (это)`,
   seriesDerived: 'Вырезано из другого видео, его содержимое уже есть в исходном',
-  seriesNone: 'В этом проекте нет других видео.',
-  seriesLoading: 'Загружаем видео…',
   seriesFailed: (message: string) => `Не удалось получить список видео: ${message}`,
   seriesDone: 'Готово',
   boundaryLabel: 'Границы',

@@ -5,7 +5,6 @@ export const ptBR: AiToolsMessages = {
   shortsShape: 'O que cortar',
   shortsCount: 'Quantos',
   shortsLength: 'Duração',
-  shortsCustom: 'Personalizada',
   shortsMin: 'Mínimo',
   shortsMax: 'Máximo',
   shortsTo: 'a',

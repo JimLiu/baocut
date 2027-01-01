@@ -39,7 +39,6 @@ const M = defineMessages(en, { 'zh-Hans': zhHans, 'zh-Hant': zhHant, ja, ko, es,
 export type EditorView = 'lite' | 'timeline';
 /** 偏好「默认打开」：自动（审片）、总是轻量、总是时间线。 */
 export type EditorViewDefault = 'auto' | EditorView;
-export const EDITOR_VIEWS: readonly EditorView[] = ['lite', 'timeline'];
 
 export function isEditorView(value: unknown): value is EditorView {
   return value === 'lite' || value === 'timeline';

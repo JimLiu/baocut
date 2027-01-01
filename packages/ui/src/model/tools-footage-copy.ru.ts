@@ -169,7 +169,6 @@ export const ru: FootageMessages = {
   factLicense: (license) => `Лицензия: ${license}`,
   install: (size) => `Скачать и установить (около ${size})`,
   offlineNote: 'Включён строгий офлайн-режим, поэтому внешние инструменты не скачиваются.',
-  installChecksum: 'После скачивания проверяется по SHA-256',
   installFailed: (reason) => `Скачивание не завершено: ${reason}`,
   recheck: 'Проверить снова',
   downloading: (percent) => `Скачивание и проверка… ${percent}%`,

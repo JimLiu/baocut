@@ -168,7 +168,6 @@ export const it: FootageMessages = {
   factLicense: (license) => `Licenza: ${license}`,
   install: (size) => `Scarica e installa (circa ${size})`,
   offlineNote: 'La modalità offline rigorosa è attiva, quindi gli strumenti esterni non vengono scaricati.',
-  installChecksum: 'Verificato con SHA-256 dopo il download',
   installFailed: (reason) => `Il download non è stato completato: ${reason}`,
   recheck: 'Ricontrolla',
   downloading: (percent) => `Download e verifica in corso… ${percent}%`,

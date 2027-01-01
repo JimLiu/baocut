@@ -441,7 +441,6 @@ export type TranscribeJobPhase = 'decoding' | 'vad' | 'transcribing' | 'aligning
 export type SeparateJobPhase = 'decoding' | 'separating' | 'encoding';
 /** 文生图的阶段：`encoding-prompt` → `denoising`（按步报进度，开始时 `0/n`）→ `decoding`。 */
 export type ImageJobPhase = 'encoding-prompt' | 'denoising' | 'decoding';
-export const IMAGE_JOB_PHASES: readonly ImageJobPhase[] = ['encoding-prompt', 'denoising', 'decoding'];
 /** 放大的阶段：`upscaling`（按块报进度，单位 `tiles`，开始时 `0/n`）→ `encoding`。 */
 export type UpscaleJobPhase = 'upscaling' | 'encoding';
 /** 音乐的阶段：`planning`（只有 `planning: 'full'`，进度单位 `tokens`）→ `generating`（已经写出的秒数，单位 `seconds`，总数未知）→ `encoding`。 */

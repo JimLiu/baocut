@@ -11,7 +11,6 @@ export const pl: ToolCatalogMessages = {
     video: "Wideo w Space",
     document: "Dokument",
   },
-  outputLabels: { video: "Wideo", artifact: "Element w Space" },
   artifactLabels,
   tools: {
     transcribe: { name: "Transkrybuj", desc: "Przekształć plik wideo lub audio w transkrypcję i napisy; dla edytowalnego wideo zapisuje je w nim i dodaje warstwę napisów" },

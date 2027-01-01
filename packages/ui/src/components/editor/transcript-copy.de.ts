@@ -58,7 +58,6 @@ export const deTranscript: TranscriptMessages = {
   gotoCaptions: "Untertitel öffnen",
   undo: "Rückgängig machen",
 
-  seamLabel: (seconds: number) => `Schnitt ${secondsLabel(seconds)} · klicken zum Wiederherstellen`,
   liveCopy: "Bisher Transkribiertes kopieren",
   liveCopied: "Bisher Transkribiertes kopiert · Transkription läuft noch",
   liveSpeaker: "Wird erkannt",

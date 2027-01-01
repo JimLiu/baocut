@@ -39,7 +39,6 @@ const en = {
     `Downloading the on-device voiceprint model${pct === null ? '…' : ` · ${pct}%`}; identification starts when it finishes.`,
   packUnlisted: 'No on-device voiceprint model is available on this computer; only the Agent can do this.',
   noSpeech: 'This video hasn’t been transcribed yet. Transcribe it in the Subtitles panel first, then identify speakers.',
-  manySpeech: 'The video has several transcripts; the first one is used',
   start: 'Start',
   startHint: 'When it finishes, a review page opens—this is the only tool you confirm before it applies.',
   readOnly: 'The video is read-only, so speakers can’t be identified.',

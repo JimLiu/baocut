@@ -57,7 +57,6 @@ export const ruTranscript: TranscriptMessages = {
   gotoCaptions: "Открыть субтитры",
   undo: "Отменить",
 
-  seamLabel: (seconds: number) => `Вырезание ${secondsLabel(seconds)} · нажмите для восстановления`,
   liveCopy: "Копировать уже расшифрованное",
   liveCopied: "Уже расшифрованное скопировано · расшифровка продолжается",
   liveSpeaker: "Распознаётся",

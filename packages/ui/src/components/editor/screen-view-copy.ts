@@ -72,8 +72,6 @@ const en = {
   presentationFull: "Full screen",
   presentationInset: "Inset",
   presentationNote: "The margin shows the canvas background color.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Zoom framing",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Zoom ${n}`,
 };

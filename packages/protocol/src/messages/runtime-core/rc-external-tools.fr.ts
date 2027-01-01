@@ -1,7 +1,6 @@
 import type { RcExternalToolsMessages } from './rc-external-tools.ts';
 
 export const fr: RcExternalToolsMessages = {
-  sourceBundled: "la copie fournie avec BaoCut",
   archiveBroken: (p) => `Impossible de décompresser ${p.file} : ${p.reason}`,
   manageOnlyInAppOrCli: 'Les outils externes peuvent uniquement être gérés dans l’application de bureau ou le CLI', videoNotOpen: 'La vidéo n’est pas ouverte',
   toolUpdating: (p) => `Mise à jour de ${p.label} en cours`, waitForUpdate: (p) => `Réessayez après la fin de la tâche de mise à jour ${p.jobId}`, toolNotInstalled: (p) => `${p.label} n’est pas installé`, toolCannotRun: (p) => `Impossible d’exécuter ${p.label} : ${p.reason}`,

@@ -59,7 +59,6 @@ export const koTranscript: TranscriptMessages = {
   undo: '실행 취소',
 
   // 时间线剪口
-  seamLabel: (seconds: number) => `${secondsLabel(seconds)} 잘라냄 · 클릭해 복원`,
   liveCopy: '지금까지 전사된 부분 복사',
   liveCopied: '지금까지 전사된 부분을 복사했습니다 · 전사가 계속 진행 중입니다',
   liveSpeaker: '인식 중',

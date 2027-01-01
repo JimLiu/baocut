@@ -24,7 +24,6 @@ export const fr: SpeakersMessages = {
     `Téléchargement du modèle local d’empreinte vocale${pct === null ? "…" : ` · ${pct}%`} ; l’identification démarrera à la fin.`,
   packUnlisted: "Aucun modèle local d’empreinte vocale sur cet ordinateur ; seul l’Agent peut le faire.",
   noSpeech: "Cette vidéo n’est pas encore transcrite. Transcrivez-la d’abord dans Sous-titres, puis identifiez les locuteurs.",
-  manySpeech: "La vidéo a plusieurs transcriptions ; la première est utilisée",
   start: "Début",
   startHint: "À la fin, une page de vérification s’ouvre ; seul cet outil demande confirmation avant application.",
   readOnly: "La vidéo est en lecture seule ; identification des locuteurs impossible.",

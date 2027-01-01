@@ -31,7 +31,6 @@ export const pl: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `Źródło pobierania: ${kind}`,
   manage: "Zarządzaj źródłami pobierania…",
   addMirror: "Dodaj serwer lustrzany",
-  editMirror: "Edytuj",
   removeMirror: "Usuń",
   nameLabel: "Nazwa (opcjonalnie)",
   baseLabel: "Bazowy URL",

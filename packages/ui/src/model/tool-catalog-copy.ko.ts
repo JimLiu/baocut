@@ -11,7 +11,6 @@ export const ko: ToolCatalogMessages = {
     video: 'Space의 영상',
     document: '문서',
   },
-  outputLabels: { video: '영상', artifact: 'Space 항목' },
   artifactLabels,
   tools: {
     transcribe: {

@@ -16,7 +16,6 @@ export const ru: JobsEditImageMessages = {
   stepPublish: 'Публикация',
   inputNotFound: (p: { file: string }) => `Не удаётся найти входное изображение ${p.file}`,
   inputUnsupported: (p: { name: string }) => `${p.name} не является читаемым изображением PNG, JPEG или WebP`,
-  singleInput: 'Этот инструмент редактирует только одно изображение за раз',
   maskRequired: 'Отметьте область для изменения: укажите mask.boxes или mask.strokes',
   maskShape: 'должен быть { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } в пикселях, без отрицательных чисел',
   maskNotAccepted: 'Для расширения изображения маска не принимается',

@@ -168,7 +168,6 @@ export const nl: FootageMessages = {
   factLicense: (license) => `Licentie: ${license}`,
   install: (size) => `Downloaden en installeren (ongeveer ${size})`,
   offlineNote: 'De strikte offlinemodus staat aan, dus externe tools worden niet gedownload.',
-  installChecksum: 'Na het downloaden gecontroleerd met SHA-256',
   installFailed: (reason) => `De download is niet voltooid: ${reason}`,
   recheck: 'Opnieuw controleren',
   downloading: (percent) => `Downloaden en controleren… ${percent}%`,

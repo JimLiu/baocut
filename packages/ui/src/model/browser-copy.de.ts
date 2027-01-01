@@ -86,7 +86,6 @@ export const de: BrowserMessages = {
     remove: "Aus dem Chat entfernen",
     close: "Schließen",
     noNote: "Keine Notiz",
-    noShot: "Das Element war außerhalb des Bildschirms, daher gibt es kein Bild",
     message: "Bitte nimm die Änderungen aus diesen Web-Anmerkungen vor.",
     shotName: (n) => `Web-Anmerkung ${n}.png`,
     full: (max) => `Eine Nachricht kann bis zu ${max} Web-Anmerkungen enthalten`,

@@ -50,7 +50,6 @@ export const ja: RcExternalToolsMessages = {
   sourceEnvVar: (p) => `環境変数 ${p.name} が指す場所`,
   sourceUserPath: '指定したパス',
   sourceManaged: 'BaoCut がダウンロードしたコピー',
-  sourceBundled: "BaoCut に同梱されたコピー",
   commandNotFound: (p) => `${p.command} が見つかりません`,
   commandNotFoundIn: (p) => `${p.where}に ${p.command} が見つかりません`,
   sourceNotExecutable: (p) => `${p.where}は実行可能ファイルではありません`,

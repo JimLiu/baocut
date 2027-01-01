@@ -26,9 +26,7 @@ export const it: TemplateMessages = {
   kindProgress: 'Barra di avanzamento',
   kindLogo: 'Logo',
   kindText: 'Testo',
-  subChapters: 'Nomi dei capitoli · separatori · capitolo corrente e avanzamento',
   subProgress: 'Una barra colorata che cresce con la testina',
-  subLogo: 'Testo o un’immagine del kit del brand; può ripetersi a mosaico ed essere trasparente',
   subText: 'Accetta variabili come {chapter} {time}',
   appliedToast: (name) => `«${name}» applicato · nella timeline c’è una riga del modello`,
   replacedToast: (name) => `Sostituito con «${name}»`,
@@ -211,8 +209,6 @@ export const it: TemplateMessages = {
     'Ancora nessun modello salvato. Applicane uno integrato (tre sono filigrane), regolalo e scegli Salva nel kit del brand nella sua pagina delle proprietà, oppure creane uno qui.',
   brandSignpostTemplates:
     'Modificare un modello del kit del brand non cambia i video che lo usano già; ogni video ha la sua copia. Anche le filigrane sono modelli.',
-  removedFromBrand: (name) => `«${name}» rimosso dal kit del brand · i video che lo usano non cambiano`,
   duplicated: (name) => `Duplicato come «${name}»`,
   saveFailed: (message) => `Impossibile salvare il modello: ${message}`,
-  noVideoOpen: 'Apri un video per applicare un modello',
 };

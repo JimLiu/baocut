@@ -274,11 +274,6 @@ export function linkGroupOf(sequence: Sequence, item: SequenceItem): LinkGroup |
   return sequence.linkGroups?.find((group) => group.id === item.linkGroupId) ?? null;
 }
 
-/** 组里的实例。 */
-export function linkGroupMembers(sequence: Sequence, groupId: Id): SequenceItem[] {
-  return sequence.items.filter((item) => item.linkGroupId === groupId);
-}
-
 /** 这几件加上它们所在联动组的其余成员（拖动时整组一起动；引擎对同一组只移动一次）。 */
 export function withLinkedMembers(sequence: Sequence, ids: readonly Id[]): Id[] {
   const groups = new Set(

@@ -90,12 +90,10 @@ export const zhHant: ExportMessages = {
   startLabel: '起點時間碼',
   endLabel: '終點時間碼',
   takeNow: '使用播放頭',
-  takeNowHint: '使用編輯器中播放頭的位置',
   length: (text: string) => `共 ${text}`,
   multi: '多段',
   mergeOne: '合併成一個',
   eachOne: '各一個檔案',
-  eachNote: '每段一個檔案',
   mergeBlocked: '這個版本還無法把不相鄰的幾段接成一個檔案；每段會各自匯出成一個檔案',
 
   // ---- 视频页 ----

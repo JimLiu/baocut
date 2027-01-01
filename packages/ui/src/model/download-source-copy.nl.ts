@@ -31,7 +31,6 @@ export const nl: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `Downloadbron voor ‘${kind}’`,
   manage: "Downloadbronnen beheren…",
   addMirror: "Mirror toevoegen",
-  editMirror: "Bewerken",
   removeMirror: "Verwijderen",
   nameLabel: "Naam (optioneel)",
   baseLabel: "Basis-URL",

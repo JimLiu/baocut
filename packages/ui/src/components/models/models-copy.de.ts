@@ -8,7 +8,6 @@ export const de: ModelsMessages = {
   page: {
     title: "Modelle",
     nav: "Modellnavigation",
-    navSection: "Funktionen",
     categories: "Modellkategorien",
     tabs: (label: string) => `${label}: Modellverwaltung`,
     offline: "Modelle erscheinen nach Verbindung mit der Runtime.",
@@ -115,8 +114,6 @@ export const de: ModelsMessages = {
       generateImage: "Bei Bilderzeugung auswählen",
       generateText: "Bei Nutzung auswählen (Runtime wählt nicht automatisch)",
     } satisfies Record<OnlineCapability, string>,
-    codexItem: "Codex CLI · Bilder",
-    codexItemDesc: "Verwendet Ihr Codex-Abonnement · ein Bild gleichzeitig · 5–10× langsamer",
     claudeTextItem: "Claude Code · Text", claudeTextItemDesc: "Verwendet Ihr Claude-Abonnement · eine Anfrage gleichzeitig · langsamer als eine API", codexTextItem: 'Codex CLI · Text',
     codexTextItemDesc: 'Verwendet Ihr Codex-Abonnement · eine Anfrage gleichzeitig · langsamer als eine API',
     unavailable: "Nicht verfügbar",
@@ -124,17 +121,9 @@ export const de: ModelsMessages = {
     defaultSet: "Standardmodell geändert",
     defaultFailed: (message: string) => `Standardmodell konnte nicht geändert werden: ${message}`,
     providers: "Anbieter",
-    providersDesc: "Alle Modellarten eines Anbieters teilen seinen Schlüssel. Testergebnisse gelten nur für das getestete Modell.",
 
-    providersExtra: {
-      transcribe: "",
-      synthesizeSpeech: " Sprachsynthese wird meist pro Zeichen abgerechnet.",
-      generateImage: " Bilderzeugung wird pro Bild abgerechnet; für erzeugte Bilder gelten die Nutzungsbedingungen des Anbieters.",
-      generateText: " Texterzeugung wird pro Token abgerechnet.",
-    } satisfies Record<OnlineCapability, string>,
     addCustom: "Benutzerdefinierten Anbieter hinzufügen",
     connected: "Verbunden",
-    manageKey: "Schlüssel verwalten",
     connect: "Verbinden",
     addModel: "Modell hinzufügen",
     defaultChip: "Standard",
@@ -147,12 +136,6 @@ export const de: ModelsMessages = {
       generateText: "Testgenerierung",
     } satisfies Record<OnlineCapability, string>,
     probeUnsupported: "Einzeltests sind noch nicht verfügbar",
-    headNoModels: (kind: string) => `Noch keine Modelle für ${kind}; unten eines hinzufügen, das diesen Schlüssel verwendet`,
-    headCustomOff: "Nicht verbunden · Benutzerdefiniert · nach Verbindung Modelle für jeden Zweck hinzufügen",
-    headOff: (first: string, total: number) =>
-      `Nicht verbunden · ${first}${total > 1 ? ` und ${count(total - 1, "weiteres Modell", "weitere Modelle")}` : ""} · verbinden zum Testen und Festlegen als Standard`,
-    headCount: (total: number) => count(total, "Modell", "Modelle"),
-    headDefault: (id: string) => ` · Standard: ${id}`,
 
     refresh: { models: "Modelle aktualisieren", voices: "Stimmenkatalog aktualisieren" } satisfies Record<RefreshKind, string>,
     refreshNeedsKey: (label: string) => `${label} (zuerst einen Schlüssel verbinden)`,
@@ -169,8 +152,6 @@ export const de: ModelsMessages = {
     modelVoices: (n: number) => (n ? `${count(n, "voreingestellte Stimme", "voreingestellte Stimmen")}` : "Keine voreingestellten Stimmen · Tests benötigen eine Stimmen-ID"),
     modelSizes: (sizes: string[], max: number) =>
       `${sizes.length ? sizes.join(" / ") : "Größe vom Dienst vorgegeben"} · bis zu ${count(max, "Bild", "Bilder")} gleichzeitig`,
-    customTag: "Benutzerdefiniert",
-    emptyProviders: "Noch keine Cloud-Anbieter für diese Kategorie. Ein benutzerdefinierter OpenAI-kompatibler Dienst kann hinzugefügt werden.",
     noCloud: "Diese Kategorie hat keine Cloud-Modelle.",
     webNote: "Im Browser können Sie keine Anbieter verbinden, Schlüssel ändern, Anbieter oder Modelle hinzufügen, Kataloge aktualisieren oder das Standardmodell und seine Einstellungen ändern. Modelle testen können Sie weiterhin. Alles andere erledigen Sie in der BaoCut-Desktop-App.",
   },
@@ -221,15 +202,9 @@ export const de: ModelsMessages = {
   key: {
     title: (name: string) => `${name} · API-Schlüssel`,
     shared: (name: string, kinds: string) => `Dieser Schlüssel wird geteilt von allen ${name}-Modellen (${kinds}); einmal eingeben, damit jede Liste ihn verwendet.`,
-    sharedCustom: (name: string) =>
-      `Dieser Schlüssel wird geteilt von allen ${name}-Modellen. Spracherkennungs-, Text-, Sprachsynthese- und Bildmodelle können hinzugefügt werden; den Schlüssel nur einmal eingeben.`,
     field: "API-Schlüssel",
-    fieldCustom: "Leer lassen, wenn der Dienst keinen Schlüssel benötigt.",
     endpoint: (url: string) => `Basis-URL · ${url}`,
     keep: "Ein Schlüssel ist bereits gespeichert. Leer lassen, um ihn zu behalten und nur erneut zu prüfen.",
-    verifyNote:
-      "Vor dem Speichern prüft eine schreibgeschützte Anfrage an den Anbieter den Schlüssel; bei Fehler wird nicht gespeichert. Der Schlüssel bleibt nur auf diesem Computer und wird nicht erneut angezeigt.",
-    removeKey: "Schlüssel abziehen",
     removeProvider: "Anbieter löschen",
     cancel: "Abbrechen",
     save: "Prüfen und speichern",

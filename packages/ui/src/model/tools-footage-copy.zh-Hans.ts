@@ -168,7 +168,6 @@ export const zhHans: FootageMessages = {
   factLicense: (license) => `许可：${license}`,
   install: (size) => `下载并安装（约 ${size}）`,
   offlineNote: '严格离线打开着，不下载外部工具。',
-  installChecksum: '下载后按 SHA-256 校验',
   installFailed: (reason) => `下载没有完成：${reason}`,
   recheck: '重新检测',
   downloading: (percent) => `下载并校验中… ${percent}%`,

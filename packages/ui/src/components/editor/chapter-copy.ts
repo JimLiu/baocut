@@ -29,14 +29,10 @@ const en = {
   remove: 'Delete this chapter',
   menuLabel: (title: string) => `Chapter “${title}”`,
   gapMenuLabel: 'Chapter bar',
-  /** 章节条一段的读屏名：标题加起止。 */
-  segmentLabel: (title: string, range: string) => `${title}, ${range}, click to jump to the start`,
   dragHint: 'Drag to move the start of this chapter',
   /** 加 / 改名浮层。 */
   addTitle: 'Add chapter',
   renameTitle: 'Rename chapter',
-  titleLabel: 'Title',
-  addAt: (time: string) => `Starts at ${time} and runs to the next chapter`,
   confirmAdd: 'Add',
   confirmRename: 'Rename',
   cancel: 'Cancel',

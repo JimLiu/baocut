@@ -31,7 +31,6 @@ export const ptBR: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `Fonte de download de “${kind}”`,
   manage: "Gerenciar fontes de download…",
   addMirror: "Adicionar espelho",
-  editMirror: "Editar",
   removeMirror: "Remover",
   nameLabel: "Nome (opcional)",
   baseLabel: "URL base",

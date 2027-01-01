@@ -26,9 +26,7 @@ export const vi: TemplateMessages = {
   kindProgress: 'Thanh tiến độ',
   kindLogo: 'Logo',
   kindText: 'Chữ',
-  subChapters: 'Tên chương · vạch phân cách · chương hiện tại và tiến độ',
   subProgress: 'Một thanh màu dài ra theo đầu phát',
-  subLogo: 'Chữ hoặc ảnh trong Bộ thương hiệu; có thể lát kín và làm mờ',
   subText: 'Có thể dùng biến như {chapter} {time}',
   appliedToast: (name) => `Đã áp dụng “${name}” · dòng thời gian có thêm một hàng mẫu`,
   replacedToast: (name) => `Đã đổi sang “${name}”`,
@@ -203,8 +201,6 @@ export const vi: TemplateMessages = {
     'Chưa lưu mẫu nào. Áp dụng một mẫu có sẵn (ba mẫu là hình mờ), chỉnh xong thì chọn Lưu vào Bộ thương hiệu ở trang thuộc tính, hoặc tạo mới ở đây.',
   brandSignpostTemplates:
     'Sửa mẫu trong Bộ thương hiệu không ảnh hưởng video đã áp dụng; mỗi video giữ bản sao riêng. Hình mờ cũng là mẫu.',
-  removedFromBrand: (name) => `Đã gỡ “${name}” khỏi Bộ thương hiệu · video đã áp dụng không bị ảnh hưởng`,
   duplicated: (name) => `Đã nhân bản thành “${name}”`,
   saveFailed: (message) => `Không lưu được mẫu: ${message}`,
-  noVideoOpen: 'Mở một video để áp dụng mẫu',
 };

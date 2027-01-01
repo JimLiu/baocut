@@ -1,4 +1,4 @@
-import type { BrowserAction, BrowserActionKind, BrowserDialogRecord, BrowserElementFacts } from '@baocut/protocol';
+import type { BrowserActionKind, BrowserDialogRecord, BrowserElementFacts } from '@baocut/protocol';
 
 /**
  * 操作页面的纯逻辑（docs/design/browser/browser-design.md §7、§8）：页面里跑的函数（字符串，在隔离环境里对着元素调用）、
@@ -8,9 +8,6 @@ import type { BrowserAction, BrowserActionKind, BrowserDialogRecord, BrowserElem
  */
 
 // ---- 动作的分类 ----
-
-/** 要往元素里输入的动作：动手前元素要可编辑（`select` 不要求可编辑）。 */
-export const TYPING_KINDS: ReadonlySet<BrowserActionKind> = new Set(['type', 'fill']);
 
 /** 动页面的动作：页面上有人机验证时不做（§7 barrier）。导航类与 `wait` 不碰页面上的元素，照常做。 */
 export const INTERACTION_KINDS: ReadonlySet<BrowserActionKind> = new Set(['click', 'type', 'fill', 'select', 'press', 'hover', 'scroll']);
@@ -23,10 +20,6 @@ export const NAVIGATION_KINDS: ReadonlySet<BrowserActionKind> = new Set(['naviga
  * 选文件与对话框在松开鼠标的那条命令里就到，下载要等响应头。
  */
 export const AFTER_INPUT_GRACE_MS = 150;
-
-export function actionRef(action: BrowserAction): string | undefined {
-  return 'ref' in action && typeof action.ref === 'string' ? action.ref : undefined;
-}
 
 // ---- 敏感输入框 ----
 

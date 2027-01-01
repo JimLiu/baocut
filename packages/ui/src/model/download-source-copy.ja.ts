@@ -29,7 +29,6 @@ export const ja: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `${kind}のダウンロード元`,
   manage: "ダウンロード元を管理…",
   addMirror: "ミラーを追加",
-  editMirror: "編集",
   removeMirror: "削除",
   nameLabel: "名前（省略可）",
   baseLabel: "ベース URL",

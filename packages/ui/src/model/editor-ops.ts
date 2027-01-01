@@ -86,13 +86,6 @@ export function libraryAssets<K extends PlaceableKind>(assets: Record<Id, AssetR
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
 }
 
-/** 素材放上时间线大约占多少帧（判断放不放得下用；实际长度以引擎为准）。 */
-export function assetFrames(asset: AssetRecord, sequence: Sequence): number {
-  const revision = asset.revisions[asset.currentRevision];
-  const seconds = asset.kind === 'image' || !revision?.duration ? IMAGE_SECONDS : mediaTimeToSeconds(revision.duration);
-  return Math.max(1, Math.floor((seconds * sequence.fps.num) / sequence.fps.den));
-}
-
 /** 这条轨道在 [start, end) 帧之间空着吗（不算 `ignore` 里的实例）。 */
 export function trackFree(sequence: Sequence, trackId: Id, start: number, end: number, ignore: ReadonlySet<Id> = new Set()): boolean {
   return sequence.items.every((item) => {

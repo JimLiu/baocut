@@ -26,9 +26,7 @@ export const pl: TemplateMessages = {
   kindProgress: 'Pasek postępu',
   kindLogo: 'Logo',
   kindText: 'Tekst',
-  subChapters: 'Nazwy rozdziałów · separatory · bieżący rozdział i postęp',
   subProgress: 'Kolorowy pasek rosnący razem z głowicą',
-  subLogo: 'Tekst lub obraz z zestawu marki; może tworzyć mozaikę i być półprzezroczysty',
   subText: 'Można użyć zmiennych, np. {chapter} {time}',
   appliedToast: (name) => `Zastosowano „${name}” · na osi czasu pojawił się wiersz szablonu`,
   replacedToast: (name) => `Zmieniono na „${name}”`,
@@ -215,8 +213,6 @@ export const pl: TemplateMessages = {
     'Nie ma jeszcze zapisanych szablonów. Zastosuj wbudowany (trzy to znaki wodne), dopasuj go i wybierz Zapisz w zestawie marki na stronie właściwości albo utwórz szablon tutaj.',
   brandSignpostTemplates:
     'Zmiana szablonu w zestawie marki nie zmienia wideo, które już go używają; każde wideo ma własną kopię. Znaki wodne też są szablonami.',
-  removedFromBrand: (name) => `Usunięto „${name}” z zestawu marki · wideo, które go używają, nie zmieniają się`,
   duplicated: (name) => `Zduplikowano jako „${name}”`,
   saveFailed: (message) => `Nie udało się zapisać szablonu: ${message}`,
-  noVideoOpen: 'Otwórz wideo, aby zastosować szablon',
 };

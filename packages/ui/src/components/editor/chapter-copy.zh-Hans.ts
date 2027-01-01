@@ -13,14 +13,10 @@ export const zhHans: ChapterMessages = {
   remove: '删除这一章',
   menuLabel: (title: string) => `章节「${title}」`,
   gapMenuLabel: '章节条',
-  /** 章节条一段的读屏名：标题加起止。 */
-  segmentLabel: (title: string, range: string) => `${title}，${range}，点一下跳到开头`,
   dragHint: '拖动改这一章的起点',
   /** 加 / 改名浮层。 */
   addTitle: '加章节',
   renameTitle: '改章节标题',
-  titleLabel: '标题',
-  addAt: (time: string) => `从 ${time} 开始，到下一章为止`,
   confirmAdd: '加上',
   confirmRename: '改名',
   cancel: '取消',

@@ -33,8 +33,6 @@ export const nl: WritingTopicMessages = {
     `Video’s uit hetzelfde project. Passages worden uit alle gekozen en bronnen noemen de video; het resultaat blijft één document. Nog maximaal ${max}.`,
   seriesThis: (name: string) => `${name} (deze)`,
   seriesDerived: 'Uit een andere video geknipt, dus de inhoud staat al in de bronvideo',
-  seriesNone: 'Er zijn geen andere video’s in dit project.',
-  seriesLoading: 'Video’s laden…',
   seriesFailed: (message: string) => `Kon video’s niet weergeven: ${message}`,
   seriesDone: 'Klaar',
   boundaryLabel: 'Grenzen',

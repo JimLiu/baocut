@@ -1,7 +1,7 @@
 import { setLocale } from '@baocut/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFETTI_STYLES, confettiDefaults, normalizeConfetti } from '../render/confetti.ts';
-import { knownShape } from '../render/elements.ts';
+import { SHAPE_OUTLINES } from '../render/shape-outlines.ts';
 import { STICKER_TEMPLATES } from '../render/sticker-templates.ts';
 import { PROGRESS_STYLES } from '../render/progress.ts';
 import { WAVE_STYLES } from '../render/visualizer.ts';
@@ -15,6 +15,9 @@ import {
   elementSections,
 } from './element-catalog.ts';
 import { poseOf, type PlacedItem } from './stage-pose.ts';
+
+/** 认得的图形：矩形、椭圆与轮廓形状。 */
+const knownShape = (kind: string) => kind === 'rect' || kind === 'ellipse' || Object.hasOwn(SHAPE_OUTLINES, kind);
 
 const canvas = { width: 1920, height: 1080 };
 const layerOf = (key: string) => ELEMENT_TILES.find((tile) => tile.key === key)!.layer(canvas);

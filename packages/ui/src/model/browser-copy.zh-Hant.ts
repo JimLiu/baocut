@@ -86,7 +86,6 @@ export const zhHant: BrowserMessages = {
     remove: "從對話中移除",
     close: "關閉",
     noNote: "沒寫說明",
-    noShot: "元素不在畫面裡，沒有截圖",
     message: "請按這些網頁標註修改。",
     shotName: (n) => `網頁標註 ${n}.png`,
     full: (max) => `一則訊息最多帶 ${max} 條網頁標註`,

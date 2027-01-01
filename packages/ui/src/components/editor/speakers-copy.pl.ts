@@ -20,7 +20,6 @@ export const pl: SpeakersMessages = {
   packDownloading: (pct: number | null) => `Pobieranie lokalnego modelu odcisków głosu${pct === null ? "…" : ` · ${pct}%`}; rozpoznawanie ruszy po ukończeniu.`,
   packUnlisted: "Na komputerze nie ma lokalnego modelu odcisków głosu; może to zrobić tylko agent.",
   noSpeech: "Wideo jeszcze nietranskrybowane. Najpierw transkrybuj w panelu „Napisy”, potem rozpoznaj mówców.",
-  manySpeech: "Wideo ma kilka transkrypcji; używa pierwszej",
   start: "Początek",
   startHint: "Po ukończeniu otwiera się strona przeglądu – tylko to narzędzie potwierdza się przed zastosowaniem.",
   readOnly: "Wideo tylko do odczytu, nie można rozpoznać mówców.",

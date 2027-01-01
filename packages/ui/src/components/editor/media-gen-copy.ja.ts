@@ -29,7 +29,6 @@ export const jaAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `素材ライブラリに追加しました · ${name}`,
   importing: '素材ライブラリに追加中…',
   add: 'タイムラインに追加',
-  addTip: '再生ヘッドの位置に配置',
   again: 'もう一度生成',
   backToAudio: '音声に戻る',
   doneNote: '素材は「音声」の素材ライブラリにあり、「生成済み」の印が付いています。タイムラインにドラッグするか「＋」をクリックして配置できます。何度でも使えます。',

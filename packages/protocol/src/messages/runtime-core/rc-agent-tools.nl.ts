@@ -77,9 +77,6 @@ export const nl: RcAgentToolsMessages = {
     `Hoofdstukken uit de bron van ${p.asset} overnemen (${p.count})${p.existing ? `, vervangt de huidige hoofdstukken (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Hoofdstukken uit de bron overnemen',
 
-  transcribePurpose: (p: { assetId: string }) => `Media transcriberen: ${p.assetId}`,
-  transcribeSummary: (p: { assetId: string; provider: string | null; model: string | null }) =>
-    `Media transcriberen: ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ""})` : ""}`,
   speechPurpose: (p: { chars: number }) => `Spraak synthetiseren (${`${p.chars} ${pluralForm('nl', p.chars, { one: "teken", other: "tekens" })}`})`,
   speechSummary: (p: { chars: number; provider: string | null; voice: string | null }) =>
     `Spraak synthetiseren (${`${p.chars} ${pluralForm('nl', p.chars, { one: "teken", other: "tekens" })}`}${p.provider ? `, ${p.provider}` : ""}${p.voice ? `, stem ${p.voice}` : ""})`,

@@ -27,21 +27,6 @@ export type RecordingState =
   | 'failed'
   | 'discarded';
 
-export const RECORDING_STATES: readonly RecordingState[] = [
-  'waiting',
-  'preparing',
-  'countdown',
-  'recording',
-  'paused',
-  'stopping',
-  'finalizing',
-  'importable',
-  'importing',
-  'in-timeline',
-  'failed',
-  'discarded',
-];
-
 /** 录什么：一块屏幕（不给 ID 是主屏幕）、一个窗口、屏幕上的一块区域（逻辑点，`displayId` 不给是主屏幕）。 */
 export type RecordingSource =
   | { kind: 'display'; displayId?: string }

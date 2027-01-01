@@ -233,13 +233,6 @@ function toCanvas(pose: Pose, lx: number, ly: number): Point {
   return { x: pose.cx + lx * cos - ly * sin, y: pose.cy + lx * sin + ly * cos };
 }
 
-/** 四个角：左上、右上、右下、左下（旋转之后）。 */
-export function cornersOf(pose: Pose): [Point, Point, Point, Point] {
-  const hw = pose.w / 2;
-  const hh = pose.h / 2;
-  return [toCanvas(pose, -hw, -hh), toCanvas(pose, hw, -hh), toCanvas(pose, hw, hh), toCanvas(pose, -hw, hh)];
-}
-
 /** 点落在旋转过的盒里没有（边上算）。 */
 export function poseContains(pose: Pose, p: Point): boolean {
   const cos = Math.cos(rad(-pose.rotation));

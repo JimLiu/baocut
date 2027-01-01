@@ -85,8 +85,6 @@ export const ko: RcAgentToolsMessages = {
   adoptChaptersSummary: (p) => `${p.asset}의 원본 챕터 적용(${p.count}개)${p.existing ? `, 기존 챕터 ${p.existing}개 대체` : ''}`,
   adoptChaptersLabel: '원본 챕터 적용',
 
-  transcribePurpose: (p) => `소재 ${p.assetId} 전사`,
-  transcribeSummary: (p) => `소재 ${p.assetId} 전사${p.provider ? `(${p.provider}${p.model ? ` ${p.model}` : ''})` : ''}`,
   speechPurpose: (p) => `음성 합성(${p.chars}자)`,
   speechSummary: (p) => `음성 합성(${p.chars}자${p.provider ? `, ${p.provider}` : ''}${p.voice ? `, 목소리 ${p.voice}` : ''})`,
   imageInputsSpaceUnavailable: 'Space 목록이 아직 준비되지 않아 항목으로 입력 이미지를 지정할 수 없습니다',

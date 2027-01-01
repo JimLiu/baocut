@@ -168,7 +168,6 @@ export const tr: FootageMessages = {
   factLicense: (license) => `Lisans: ${license}`,
   install: (size) => `İndir ve kur (yaklaşık ${size})`,
   offlineNote: 'Katı çevrimdışı mod açık, bu yüzden harici araçlar indirilmez.',
-  installChecksum: 'İndirildikten sonra SHA-256 ile doğrulanır',
   installFailed: (reason) => `İndirme tamamlanmadı: ${reason}`,
   recheck: 'Yeniden kontrol et',
   downloading: (percent) => `İndiriliyor ve doğrulanıyor… %${percent}`,

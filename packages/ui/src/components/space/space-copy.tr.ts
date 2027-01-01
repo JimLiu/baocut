@@ -91,7 +91,6 @@ export const tr: SpaceMessages = {
   viewConversation: "Kaynak oturumu gör",
   close: "Kapat",
   editBlocked: (reason) => `Yeniden düzenle: ${reason}`,
-  continueBlocked: (reason) => `Oturumda devam et: ${reason}`,
   version: (frozen,current) => current && current !== frozen ? `Video sürümü ${frozen}; video şimdi ${current}` : `Video sürümü ${frozen}`,
   missingTitle: "Bu dosya bulunamıyor",
   // 卡片角标与列表缩略图的读屏说明（原型 sp-prev__flag）
@@ -102,7 +101,7 @@ export const tr: SpaceMessages = {
   changedTitle: "Kaynak video sonradan değişti",
   changedBody: "Bu sonuç videonun önceki sürümüne aittir. Hâlâ çalışır, ancak geçerli videoyu yansıtmaz.",
   reexport: "Kaynak videodan yeniden dışa aktar",
-  noPreviewVideo: "Videolar düzenleyicide açılır.", inIndexFolder: (folder: string | null) => (folder ? `“${folder}” dizin klasöründe, salt okunur: BaoCut bu dosyayı değiştirmez, taşımaz veya silmez.` : 'Dizin klasöründe, salt okunur: BaoCut bu dosyayı değiştirmez, taşımaz veya silmez.'),
+  inIndexFolder: (folder: string | null) => (folder ? `“${folder}” dizin klasöründe, salt okunur: BaoCut bu dosyayı değiştirmez, taşımaz veya silmez.` : 'Dizin klasöründe, salt okunur: BaoCut bu dosyayı değiştirmez, taşımaz veya silmez.'),
 
   // 能力（origin.capability）
   capability: {
@@ -199,7 +198,6 @@ export const tr: SpaceMessages = {
   viewPicker: "Görünüm",
   viewGrid: "Izgara",
   viewList: "Liste",
-  issuesTitle: (n) => `${n} klasör tam listelenemedi`,
   issueTruncated: (detail) => `Çok fazla dosya var; yalnızca bir kısmı listelendi: ${detail}`,
   issueUnreadable: (detail) => `Okunamadı: ${detail}`,
   preparing: "Space hazırlanıyor…",
@@ -238,7 +236,6 @@ export const tr: SpaceMessages = {
   channelSpeech: 'Konuşma',
   channelVisual: 'Görüntü',
   channelAudio: 'Ses',
-  channelsLater: 'Görüntü ve ses bu sürümde henüz dizine eklenmiyor',
   byBoth: 'Sözcükler ve anlam eşleşiyor',
   byLexical: 'Sözcükler eşleşiyor',
   bySemantic: 'Anlamı benzer; bu sözcükler geçmiyor',

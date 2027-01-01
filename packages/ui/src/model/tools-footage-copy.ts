@@ -196,7 +196,6 @@ const en = {
   factLicense: (license: string) => `License: ${license}`,
   install: (size: string) => `Download and install (about ${size})`,
   offlineNote: 'Strict offline mode is on, so external tools aren’t downloaded.',
-  installChecksum: 'Verified with SHA-256 after downloading',
   installFailed: (reason: string) => `The download didn’t finish: ${reason}`,
   recheck: 'Check again',
   downloading: (percent: number) => `Downloading and verifying… ${percent}%`,

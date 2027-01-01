@@ -195,15 +195,6 @@ export function css({ r, g, b, a }: Rgba): string {
   return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${Number(a.toFixed(4))})`;
 }
 
-/** 文字的字形变换（`uppercase` / `lowercase` / `capitalize`）。 */
-export function transformText(text: string, transform: string): string {
-  if (transform === 'uppercase') return text.toUpperCase();
-  if (transform === 'lowercase') return text.toLowerCase();
-  if (transform === 'capitalize' || transform === 'title')
-    return text.replace(/(^|\s)(\p{L})/gu, (_, space: string, letter: string) => space + letter.toUpperCase());
-  return text;
-}
-
 export function weightOf(value: unknown): number {
   if (typeof value === 'number') return value;
   if (typeof value !== 'string') return 400;

@@ -26,9 +26,7 @@ export const es: TemplateMessages = {
   kindProgress: 'Barra de progreso',
   kindLogo: 'Logotipo',
   kindText: 'Texto',
-  subChapters: 'Nombres de capítulos · separadores · capítulo actual y progreso',
   subProgress: 'Una barra de color que crece con el cabezal',
-  subLogo: 'Texto o una imagen del kit de marca; puede repetirse en mosaico y ser translúcido',
   subText: 'Admite variables como {chapter} {time}',
   appliedToast: (name) => `Se aplicó «${name}» · se añadió una fila de plantilla a la línea de tiempo`,
   replacedToast: (name) => `Se cambió a «${name}»`,
@@ -210,8 +208,6 @@ export const es: TemplateMessages = {
     'Aún no hay plantillas guardadas. Aplica una integrada (tres son marcas de agua), ajústala y elige Guardar en el kit de marca en su página de propiedades, o crea una aquí.',
   brandSignpostTemplates:
     'Cambiar una plantilla del kit de marca no cambia los videos que ya la usan; cada video tiene su propia copia. Las marcas de agua también son plantillas.',
-  removedFromBrand: (name) => `Se quitó «${name}» del kit de marca · los videos que la usan no se ven afectados`,
   duplicated: (name) => `Duplicada como «${name}»`,
   saveFailed: (message) => `No se pudo guardar la plantilla: ${message}`,
-  noVideoOpen: 'Abre un video para aplicar una plantilla',
 };

@@ -168,7 +168,6 @@ export const ko: FootageMessages = {
   factLicense: (license) => `라이선스: ${license}`,
   install: (size) => `다운로드 및 설치(약 ${size})`,
   offlineNote: '엄격한 오프라인 모드가 켜져 있어 외부 도구를 다운로드하지 않습니다.',
-  installChecksum: '다운로드 후 SHA-256으로 검증',
   installFailed: (reason) => `다운로드를 완료하지 못했습니다: ${reason}`,
   recheck: '다시 확인',
   downloading: (percent) => `다운로드 및 검증 중… ${percent}%`,

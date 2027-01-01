@@ -58,7 +58,6 @@ export const trTranscript: TranscriptMessages = {
   undo: "Geri al",
 
   // 时间线剪口
-  seamLabel: (seconds) => `${secondsLabel(seconds)} kesildi · geri yüklemek için tıklayın`,
   liveCopy: "Şimdiye kadar dökülen kısmı kopyala",
   liveCopied: "Şimdiye kadar dökülen kısım kopyalandı · yazıya dökme sürüyor",
   liveSpeaker: "Tanınıyor",

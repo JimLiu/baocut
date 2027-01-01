@@ -31,7 +31,6 @@ export const de: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `Downloadquelle für „${kind}“`,
   manage: "Downloadquellen verwalten…",
   addMirror: "Spiegel hinzufügen",
-  editMirror: "Bearbeiten",
   removeMirror: "Entfernen",
   nameLabel: "Name (optional)",
   baseLabel: "Basis-URL",

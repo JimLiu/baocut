@@ -90,12 +90,10 @@ export const ja: ExportMessages = {
   startLabel: '開始タイムコード',
   endLabel: '終了タイムコード',
   takeNow: '再生ヘッドを使用',
-  takeNowHint: 'エディタの再生ヘッドの位置を使います',
   length: (text: string) => `合計 ${text}`,
   multi: '複数パート',
   mergeOne: '1 つにまとめる',
   eachOne: 'それぞれ書き出す',
-  eachNote: 'パートごとに 1 ファイル',
   mergeBlocked: '隣接していないパートを 1 つのファイルにつなぐ機能は、このバージョンではまだ使えません。各パートは別々のファイルとして書き出されます',
 
   // ---- 视频页 ----

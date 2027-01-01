@@ -16,7 +16,6 @@ export const de: JobsEditImageMessages = {
   stepPublish: 'Veröffentlichen',
   inputNotFound: (p: { file: string }) => `Eingabebild ${p.file} nicht gefunden`,
   inputUnsupported: (p: { name: string }) => `${p.name} ist kein lesbares PNG-, JPEG- oder WebP-Bild`,
-  singleInput: 'Dieses Werkzeug bearbeitet jeweils nur ein Bild',
   maskRequired: 'Markiere den zu ändernden Bereich: Gib mask.boxes oder mask.strokes an',
   maskShape: 'muss { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } in Pixeln sein, ohne negative Zahlen',
   maskNotAccepted: 'Beim Erweitern eines Bildes ist keine Maske möglich',

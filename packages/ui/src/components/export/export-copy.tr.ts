@@ -90,12 +90,10 @@ export const tr: ExportMessages = {
   startLabel: "Başlangıç zaman kodu",
   endLabel: "Bitiş zaman kodu",
   takeNow: "Oynatma kafasını kullan",
-  takeNowHint: "Düzenleyicinin oynatma kafası konumunu kullan",
   length: (text) => `Toplam ${text}`,
   multi: "Birden fazla parça",
   mergeOne: "Tek dosyada birleştir",
   eachOne: "Her biri ayrı dosya",
-  eachNote: "Parça başına dosya",
   mergeBlocked: "Bitişik olmayan parçaları tek dosyada birleştirmek bu sürümde yok; her parça ayrı dışa aktarılır",
 
   // ---- 视频页 ----

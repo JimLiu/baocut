@@ -6,8 +6,6 @@
 /** 被拒绝的原因：不是网址、不是 http/https、本机回环地址、应用自己的页面。 */
 export type WebBlockReason = 'invalid' | 'scheme' | 'loopback' | 'app-origin';
 
-export const WEB_BLOCK_REASONS: readonly WebBlockReason[] = ['invalid', 'scheme', 'loopback', 'app-origin'];
-
 export type WebUrlCheck = { ok: true; url: string } | { ok: false; reason: WebBlockReason };
 
 export interface WebUrlOptions {

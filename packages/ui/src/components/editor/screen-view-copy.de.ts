@@ -56,8 +56,6 @@ export const de: ScreenViewMessages = {
   presentationFull: "Vollbild",
   presentationInset: "Mit Rand",
   presentationNote: "Im Rand ist die Hintergrundfarbe der Leinwand zu sehen.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Zoom-Rahmen",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Zoom ${n}`,
 };

@@ -29,7 +29,6 @@ export const zhHantAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `已收進素材庫 · ${name}`,
   importing: '正在收進素材庫…',
   add: '加到時間軸',
-  addTip: '放在播放頭位置',
   again: '再生成一段',
   backToAudio: '回到音訊',
   doneNote: '素材在「音訊」素材庫中，標有「生成」。拖到時間軸上或點「+」即可放上去；同一段可以重複使用。',

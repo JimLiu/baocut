@@ -329,11 +329,6 @@ export function scheduleProblem(
   return null;
 }
 
-/** 算进最多运行次数的：真跑过的（完成或失败），跳过、错过与还没结束的不算。 */
-export function scheduleRunCounts(run: ScheduleRun): boolean {
-  return run.status === 'done' || run.status === 'failed';
-}
-
 /** 还没结束的一次（在跑或在排队）：这时到点要跳过。 */
 export function scheduleRunOpen(run: ScheduleRun): boolean {
   return run.status === 'running' || run.status === 'queued';

@@ -1,7 +1,6 @@
 import type { RcExternalToolsMessages } from './rc-external-tools.ts';
 
 export const nl: RcExternalToolsMessages = {
-  sourceBundled: "de kopie die met BaoCut wordt meegeleverd",
   archiveBroken: (p) => `${p.file} kan niet worden uitgepakt: ${p.reason}`,
   manageOnlyInAppOrCli: "Externe tools kunnen alleen worden beheerd in de desktop-app of CLI",
   videoNotOpen: "De video is niet geopend",

@@ -15,13 +15,10 @@ export const pl: ChapterMessages = {
   menuLabel: (title: string) => `Rozdział „${title}”`,
   gapMenuLabel: "Pasek rozdziałów",
 
-  segmentLabel: (title: string, range: string) => `${title}, ${range}, kliknij, aby przejść do początku`,
   dragHint: "Przeciągnij, aby przesunąć początek rozdziału",
 
   addTitle: "Dodaj rozdział",
   renameTitle: "Zmień nazwę rozdziału",
-  titleLabel: "Tytuł",
-  addAt: (time: string) => `Zaczyna się o ${time} i trwa do następnego rozdziału`,
   confirmAdd: "Dodaj",
   confirmRename: "Zmień nazwę",
   cancel: "Anuluj",

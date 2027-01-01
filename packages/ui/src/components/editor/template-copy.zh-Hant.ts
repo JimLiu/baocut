@@ -26,9 +26,7 @@ export const zhHant: TemplateMessages = {
   kindProgress: '進度條',
   kindLogo: '台標',
   kindText: '文字',
-  subChapters: '段名 · 分隔 · 目前段落與進度',
   subProgress: '一條色條，跟著播放頭長',
-  subLogo: '一段文字或品牌庫裡的圖；可平鋪、可半透明',
   subText: '可寫 {chapter} {time} 這類變數',
   appliedToast: (name) => `已套用「${name}」· 時間軸多了一行範本`,
   replacedToast: (name) => `已換成「${name}」`,
@@ -199,8 +197,6 @@ export const zhHant: TemplateMessages = {
   more: '更多',
   brandEmpty: '還沒有存過範本。套一套內建的（含三款浮水印）改好後，在範本屬性頁「存到品牌庫」，或者在這裡新增。',
   brandSignpostTemplates: '改品牌庫裡的範本不會動已經套用的影片；影片裡那份是拷貝，各改各的。浮水印也是範本。',
-  removedFromBrand: (name) => `已從品牌庫移出「${name}」· 已套用的影片不受影響`,
   duplicated: (name) => `已複製為「${name}」`,
   saveFailed: (message) => `範本沒存上：${message}`,
-  noVideoOpen: '開啟一部影片才能套用範本',
 };

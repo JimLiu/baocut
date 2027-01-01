@@ -86,7 +86,6 @@ export const nl: BrowserMessages = {
     remove: "Uit de chat halen",
     close: "Sluiten",
     noNote: "Geen notitie",
-    noShot: "Het element stond buiten beeld, dus er is geen afbeelding",
     message: "Voer de wijzigingen uit deze webannotaties door.",
     shotName: (n) => `Webannotatie ${n}.png`,
     full: (max) => `Eén bericht kan maximaal ${max} webannotaties bevatten`,

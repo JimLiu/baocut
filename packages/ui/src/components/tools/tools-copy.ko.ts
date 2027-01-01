@@ -6,7 +6,6 @@ export const ko: ToolsMessages = {
   gallery: {
     title: '도구',
     lede: '파일이나 텍스트를 주면 모델이 바로 처리하고, 결과는 Space에 저장됩니다. Agent에 연결하지 않아도 됩니다.',
-    ledeNote: '결과는 Space에 자동으로 표시되며(이 컴퓨터에 저장됨), 사본을 다운로드할 수도 있습니다.',
     planned: '출시 예정',
     foot: '형식 변환, 오디오 추출, 구간 잘라내기, 일괄 자막 등 더 많은 도구가 추가될 예정입니다.',
     loading: '모델 상태를 불러오는 중…',
@@ -485,7 +484,6 @@ export const ko: ToolsMessages = {
     needEntry: '먼저 Space에서 항목을 선택하세요',
     needProject: '먼저 프로젝트를 선택하세요',
     needLang: '먼저 대상 언어를 선택하세요',
-    sameLang: '대상 언어가 원문과 같습니다. 다른 언어를 선택하세요',
     needTool: '영상 다운로드 도구가 준비되지 않았습니다. 먼저 아래 카드에서 설정하세요',
     toolUpdating: '영상 다운로드 도구를 업데이트하는 중입니다. 끝나면 시작하세요',
     needGrant: '먼저 아래에서 보낼 데이터를 확인하세요',

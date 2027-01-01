@@ -29,7 +29,6 @@ export const koAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `소재 라이브러리에 추가됨 · ${name}`,
   importing: '소재 라이브러리에 추가하는 중…',
   add: '타임라인에 추가',
-  addTip: '재생 헤드 위치에 배치',
   again: '하나 더 생성',
   backToAudio: '오디오로 돌아가기',
   doneNote:

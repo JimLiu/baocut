@@ -14,7 +14,5 @@ export const vi: RcSemanticMessages = {
   resourceExhausted: 'Hiện không đủ bộ nhớ hoặc năng lực tính toán để chạy mô hình tìm kiếm',
   appearanceUnavailable: 'Chưa thể tìm những gì nhìn thấy trong video hoàn chỉnh',
   channelUnavailable: 'Chưa thể tìm hình ảnh và âm thanh',
-  storeUnavailable: 'Không mở được chỉ mục ngữ nghĩa',
   hitInvalid: 'Không tìm thấy kết quả này. Hãy tìm lại',
-  needsTextChannel: 'Hãy chọn nội dung lời nói: hiện chỉ tìm được những gì được nói',
 };

@@ -31,7 +31,6 @@ export const ru: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `Источник скачивания: ${kind}`,
   manage: "Управление источниками скачивания…",
   addMirror: "Добавить зеркало",
-  editMirror: "Изменить",
   removeMirror: "Удалить",
   nameLabel: "Название (необязательно)",
   baseLabel: "Базовый URL",

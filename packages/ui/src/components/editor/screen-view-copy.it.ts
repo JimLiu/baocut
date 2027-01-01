@@ -56,8 +56,6 @@ export const it: ScreenViewMessages = {
   presentationFull: "Schermo intero",
   presentationInset: "Con margine",
   presentationNote: "Il margine mostra il colore di sfondo della tela.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Cornice dello zoom",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Zoom ${n}`,
 };

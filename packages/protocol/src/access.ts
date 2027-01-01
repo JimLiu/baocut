@@ -57,10 +57,6 @@ export function normalizeAgentMode(mode: AgentMode | Autonomy): AgentMode {
   return mode;
 }
 
-export function isAgentMode(value: unknown): value is AgentMode | Autonomy {
-  return typeof value === 'string' && ([...AGENT_MODES, ...LEGACY_AGENT_MODES] as readonly string[]).includes(value);
-}
-
 /**
  * 动作的风险等级（封闭枚举，§3.12）：
  * - `read`：查询；

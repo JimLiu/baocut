@@ -58,7 +58,6 @@ export const jaTranscript: TranscriptMessages = {
   undo: '取り消す',
 
   // 时间线剪口
-  seamLabel: (seconds: number) => `${secondsLabel(seconds)} をカット済み · クリックして復元`,
   liveCopy: 'ここまでの文字起こしをコピー',
   liveCopied: 'ここまでの文字起こしをコピーしました · 文字起こしは続いています',
   liveSpeaker: '認識中',

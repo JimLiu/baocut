@@ -16,13 +16,10 @@ export const fr: ChapterMessages = {
   menuLabel: (title: string) => `Chapitre « ${title} »`,
   gapMenuLabel: "Barre de chapitres",
 
-  segmentLabel: (title: string, range: string) => `${title}, ${range}, cliquez pour aller au début`,
   dragHint: "Glissez pour déplacer le début de ce chapitre",
 
   addTitle: "Ajouter un chapitre",
   renameTitle: "Renommer le chapitre",
-  titleLabel: "Titre",
-  addAt: (time: string) => `Commence à ${time} et va jusqu’au prochain chapitre`,
   confirmAdd: "Ajouter",
   confirmRename: "Renommer",
   cancel: "Annuler",

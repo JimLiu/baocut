@@ -16,7 +16,6 @@ export const tr: JobsEditImageMessages = {
   stepPublish: 'Yayımla',
   inputNotFound: (p: { file: string }) => `Girdi görüntüsü ${p.file} bulunamıyor`,
   inputUnsupported: (p: { name: string }) => `${p.name} okunabilir bir PNG, JPEG veya WebP görüntüsü değil`,
-  singleInput: 'Bu araç aynı anda tek bir görüntüyü düzenler',
   maskRequired: 'Değiştirilecek alanı işaretleyin: mask.boxes veya mask.strokes verin',
   maskShape: 'piksel cinsinden { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } biçiminde olmalı, negatif sayı içermemeli',
   maskNotAccepted: 'Görüntü genişletme maske kabul etmez',

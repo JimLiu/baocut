@@ -56,8 +56,6 @@ export const zhHans: ScreenViewMessages = {
   presentationFull: "全屏",
   presentationInset: "缩小留边",
   presentationNote: "留边露出画布底色。",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "缩放取景框",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `缩放 ${n}`,
 };

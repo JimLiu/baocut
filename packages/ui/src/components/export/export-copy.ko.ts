@@ -90,12 +90,10 @@ export const ko: ExportMessages = {
   startLabel: '시작 타임코드',
   endLabel: '끝 타임코드',
   takeNow: '재생 헤드 사용',
-  takeNowHint: '편집기의 재생 헤드 위치를 사용합니다',
   length: (text: string) => `총 ${text}`,
   multi: '여러 부분',
   mergeOne: '하나로 합치기',
   eachOne: '각각 파일 하나',
-  eachNote: '부분마다 파일 하나',
   mergeBlocked: '이 버전에서는 아직 인접하지 않은 부분을 파일 하나로 합칠 수 없습니다. 부분마다 파일 하나로 내보냅니다',
 
   // ---- 视频页 ----

@@ -31,7 +31,6 @@ export const tr: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `İndirme kaynağı: ${kind}`,
   manage: "İndirme kaynaklarını yönet…",
   addMirror: "Yansı ekle",
-  editMirror: "Düzenle",
   removeMirror: "Kaldır",
   nameLabel: "Ad (isteğe bağlı)",
   baseLabel: "Temel URL",

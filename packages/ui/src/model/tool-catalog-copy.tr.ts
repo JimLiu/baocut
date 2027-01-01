@@ -4,7 +4,7 @@ const artifactLabels = { audio: 'Ses', image: 'Görsel', doc: 'Belge', final: 'V
 
 export const tr: ToolCatalogMessages = {
 inputLabels: { file: 'Yerel dosya', space: 'Space', link: 'Bağlantı', text: 'Metin', video: 'Space içindeki video', document: 'Belge' },
-outputLabels: { video: 'Video', artifact: 'Space içindeki öğe' }, artifactLabels,
+artifactLabels,
 tools: {
 transcribe: { name: 'Yazıya dök', desc: 'Video veya ses dosyasını döküme ve altyazıya dönüştürür; düzenlenebilir videoya bunları yazar ve altyazı katmanı ekler' },
  'translate-subtitles': { name: 'Altyazıları çevir', desc: 'Altyazıları başka bir dile çevirir; yazıya dökülmüş videoya çeviri ve iki dili gösterebilen altyazı katmanı ekler, özgün metni korur' },

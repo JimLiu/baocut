@@ -3,7 +3,6 @@ const artifactLabels = { audio: 'Audio', image: 'Image', doc: 'Document', final:
 
 export const fr: ToolCatalogMessages = {
   inputLabels: { file: 'Fichier local', space: 'Space', link: 'Lien', text: 'Texte', video: 'Vidéo dans Space', document: 'Document' },
-  outputLabels: { video: 'Vidéo', artifact: 'Élément dans Space' },
   artifactLabels,
   tools: {
     transcribe: { name: 'Transcrire', desc: 'Transformer un fichier vidéo ou audio en transcription et sous-titres ; pour une vidéo modifiable, les y enregistrer et ajouter un calque de sous-titres' },

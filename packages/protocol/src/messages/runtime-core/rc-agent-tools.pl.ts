@@ -69,8 +69,6 @@ export const pl: RcAgentToolsMessages = {
     `Użyj rozdziałów ze źródła ${p.asset} (${p.count})${p.existing ? `, zastępując obecne rozdziały (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Użyj rozdziałów ze źródła',
 
-  transcribePurpose: (p) => `Transkrybuj materiał ${p.assetId}`,
-  transcribeSummary: (p) => `Transkrybuj materiał ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ""})` : ""}`,
   speechPurpose: (p) => `Syntezuj mowę (${pluralForm('pl', p.chars, { one: `${p.chars} znak`, few: `${p.chars} znaki`, many: `${p.chars} znaków`, other: `${p.chars} znaku` })})`,
   speechSummary: (p) => `Syntezuj mowę (${pluralForm('pl', p.chars, { one: `${p.chars} znak`, few: `${p.chars} znaki`, many: `${p.chars} znaków`, other: `${p.chars} znaku` })}${p.provider ? `, ${p.provider}` : ""}${p.voice ? `, głos ${p.voice}` : ""})`,
   imageInputsSpaceUnavailable: 'Katalog Space nie jest jeszcze gotowy, więc nie można podać obrazów wejściowych jako pozycji Space',

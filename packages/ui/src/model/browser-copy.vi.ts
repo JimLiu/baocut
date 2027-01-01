@@ -86,7 +86,6 @@ export const vi: BrowserMessages = {
     remove: "Bỏ khỏi cuộc trò chuyện",
     close: "Đóng",
     noNote: "Không có ghi chú",
-    noShot: "Phần tử nằm ngoài màn hình nên không có ảnh",
     message: "Hãy sửa theo các chú thích web này.",
     shotName: (n) => `Chú thích web ${n}.png`,
     full: (max) => `Mỗi tin nhắn có tối đa ${max} chú thích web`,

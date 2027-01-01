@@ -66,7 +66,6 @@ const en = {
   shortsShape: 'What to cut',
   shortsCount: 'How many',
   shortsLength: 'Length',
-  shortsCustom: 'Custom',
   shortsMin: 'Shortest',
   shortsMax: 'Longest',
   shortsTo: 'to',

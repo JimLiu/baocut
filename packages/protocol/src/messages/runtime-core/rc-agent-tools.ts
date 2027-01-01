@@ -129,9 +129,6 @@ const en = {
     `Use the source chapters of ${p.asset} (${p.count})${p.existing ? `, replacing the current chapters (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Adopt source chapters',
 
-  transcribePurpose: (p: { assetId: string }) => `Transcribe asset ${p.assetId}`,
-  transcribeSummary: (p: { assetId: string; provider: string | null; model: string | null }) =>
-    `Transcribe asset ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ''})` : ''}`,
   speechPurpose: (p: { chars: number }) => `Synthesize speech (${plural(p.chars, 'character', 'characters')})`,
   speechSummary: (p: { chars: number; provider: string | null; voice: string | null }) =>
     `Synthesize speech (${plural(p.chars, 'character', 'characters')}${p.provider ? `, ${p.provider}` : ''}${p.voice ? `, voice ${p.voice}` : ''})`,

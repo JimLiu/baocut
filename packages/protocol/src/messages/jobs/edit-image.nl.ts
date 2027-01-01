@@ -16,7 +16,6 @@ export const nl: JobsEditImageMessages = {
   stepPublish: 'Publiceren',
   inputNotFound: (p: { file: string }) => `Kan invoerafbeelding ${p.file} niet vinden`,
   inputUnsupported: (p: { name: string }) => `${p.name} is geen leesbare PNG-, JPEG- of WebP-afbeelding`,
-  singleInput: 'Deze tool bewerkt één afbeelding tegelijk',
   maskRequired: 'Markeer het gebied dat moet veranderen: geef mask.boxes of mask.strokes op',
   maskShape: 'moet { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } in pixels zijn, zonder negatieve getallen',
   maskNotAccepted: 'Bij het uitbreiden van een afbeelding hoort geen masker',

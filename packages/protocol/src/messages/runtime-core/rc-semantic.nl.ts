@@ -14,7 +14,5 @@ export const nl: RcSemanticMessages = {
   resourceExhausted: 'Er is nu niet genoeg geheugen of rekenkracht om het zoekmodel uit te voeren',
   appearanceUnavailable: 'Zoeken naar wat er in de uiteindelijke video te zien is, is nog niet beschikbaar',
   channelUnavailable: 'Zoeken naar beelden en geluiden is nog niet beschikbaar',
-  storeUnavailable: 'De semantische index kon niet worden geopend',
   hitInvalid: 'Dit resultaat is niet gevonden. Zoek opnieuw',
-  needsTextChannel: 'Kies gesproken inhoud: voorlopig kan alleen wat er gezegd wordt worden doorzocht',
 };

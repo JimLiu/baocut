@@ -90,12 +90,10 @@ export const ptBR: ExportMessages = {
   startLabel: "Código de tempo inicial",
   endLabel: "Código de tempo final",
   takeNow: "Usar indicador de reprodução",
-  takeNowHint: "Usar a posição do indicador de reprodução no editor",
   length: (text: string) => `Total ${text}`,
   multi: "Várias partes",
   mergeOne: "Juntar em um só",
   eachOne: "Um arquivo por faixa",
-  eachNote: "Um arquivo por parte",
   mergeBlocked: "Unir partes não adjacentes ainda indisponível; um arquivo para cada parte",
 
   quality: "Qualidade e tamanho",

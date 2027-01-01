@@ -223,7 +223,6 @@ export const nl: SkillsPageMessages = {
     projectGone: 'Dit project is weg; het is mogelijk gearchiveerd of verwijderd.',
     alwaysOn:
       'Elk bericht in de sessies van dit project gebruikt het automatisch. Wat je in het bericht zegt gaat voor, daarna de BRAND.md van het project, daarna de globale BRAND.md, daarna ingeschakelde merk-Skills. Klik op × bij het label ‘Merk’ boven het invoerveld om het voor één bericht over te slaan.',
-    noVersions: 'Het bestand staat in de projectmap: wijzigingen worden er direct in opgeslagen, zonder versies.',
     newSession: 'Nieuwe sessie in dit project',
     remove: 'Verwijderen',
     removeHint: 'Verplaatst BRAND.md en brand/ naar de Prullenbak',
@@ -290,7 +289,6 @@ export const nl: SkillsPageMessages = {
     savedGlobal: 'Opgeslagen: de volgende berichten volgen de nieuwe merkregels',
     where: 'Gebruiken voor',
     whereGlobalDesc: 'Elke sessie',
-    whereProjectDesc: 'Alleen dit project',
     exists: 'Heeft er al een',
     whereGlobalHint:
       'Het globale merk geldt in elke sessie. Heeft een project iets anders nodig, geef het later een eigen merk; dat gaat voor.',

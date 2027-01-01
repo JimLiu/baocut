@@ -56,8 +56,6 @@ export const tr: ScreenViewMessages = {
   presentationFull: "Tam ekran",
   presentationInset: "Kenar boşluklu",
   presentationNote: "Kenar boşluğunda tuvalin arka plan rengi görünür.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Yakınlaştırma çerçevesi",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Yakınlaştırma ${n}`,
 };

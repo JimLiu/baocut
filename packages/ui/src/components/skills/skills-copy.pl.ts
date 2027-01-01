@@ -230,7 +230,6 @@ export const pl: SkillsPageMessages = {
     projectGone: 'Tego projektu już nie ma; mógł zostać zarchiwizowany lub usunięty.',
     alwaysOn:
       'Każda wiadomość w sesjach tego projektu używa go automatycznie. Najpierw liczy się to, co piszesz w wiadomości, potem BRAND.md projektu, potem globalny BRAND.md, a potem włączone Skills marki. Aby pominąć go w jednej wiadomości, kliknij × na etykiecie „Marka” nad polem wpisywania.',
-    noVersions: 'Plik znajduje się w folderze projektu: zmiany są zapisywane bezpośrednio w nim, bez wersji.',
     newSession: 'Nowa sesja w tym projekcie',
     remove: 'Usuń',
     removeHint: 'Przenosi BRAND.md i brand/ do kosza',
@@ -296,7 +295,6 @@ export const pl: SkillsPageMessages = {
     savedGlobal: 'Zapisano: kolejne wiadomości stosują nowe zasady marki',
     where: 'Gdzie używać',
     whereGlobalDesc: 'Wszystkie sesje',
-    whereProjectDesc: 'Tylko ten projekt',
     exists: 'Już istnieje',
     whereGlobalHint:
       'Marka globalna obowiązuje we wszystkich sesjach. Jeśli projekt potrzebuje czegoś innego, utwórz później dla niego osobną markę; ta ma pierwszeństwo.',

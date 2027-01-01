@@ -26,11 +26,6 @@ export const DUCK_LIMITS = lazyObject(
     }) as const,
 );
 
-/** 能被压低的片段：音频、视频（自带的声音）。 */
-export function isDuckable(item: SequenceItem): boolean {
-  return item.type === 'audio' || item.type === 'video';
-}
-
 /** 片段会不会发声（触发组里只有发声的片段才起作用）。 */
 function sounds(item: SequenceItem): boolean {
   if (!item.enabled) return false;

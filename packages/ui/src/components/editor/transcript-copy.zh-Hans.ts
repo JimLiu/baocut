@@ -62,7 +62,6 @@ export const zhTranscript: TranscriptMessages = {
   undo: '撤销',
 
   // 时间线剪口
-  seamLabel: (seconds: number) => `剪掉了 ${secondsLabel(seconds)} · 点击恢复`,
   liveCopy: '复制已转录的部分',
   liveCopied: '已复制已转录的部分 · 转录仍在进行',
   liveSpeaker: '识别中',

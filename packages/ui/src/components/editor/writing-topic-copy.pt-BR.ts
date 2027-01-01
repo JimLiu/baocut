@@ -33,8 +33,6 @@ export const ptBR: WritingTopicMessages = {
     `Vídeos do mesmo projeto. Os trechos são escolhidos entre eles e as fontes citam o vídeo; o resultado continua sendo um documento. Até mais ${max}.`,
   seriesThis: (name: string) => `${name} (este)`,
   seriesDerived: 'Cortado de outro vídeo, então o conteúdo já está no vídeo de origem',
-  seriesNone: 'Não há outros vídeos neste projeto.',
-  seriesLoading: 'Carregando vídeos…',
   seriesFailed: (message: string) => `Não foi possível listar os vídeos: ${message}`,
   seriesDone: 'Concluir',
   boundaryLabel: 'Limites',

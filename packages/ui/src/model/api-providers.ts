@@ -338,11 +338,6 @@ export function capabilityGroups(view: ModelCapabilitiesView, capability: Online
     .sort((a, b) => tier(a) - tier(b) || a.provider.order - b.provider.order);
 }
 
-/** 这家在这种能力下的那一项（能不能用、模型）。 */
-export function capabilityEntry(view: ModelCapabilitiesView, capability: OnlineCapability, providerId: string): ProviderCapabilityView | null {
-  return (view[capability].providers.find((p) => p.providerId === providerId) as ProviderCapabilityView | undefined) ?? null;
-}
-
 /** 默认模型菜单只列已添加的 API 提供方（设计稿 settings-capability.jsx ①）。 */
 export function addedProviderIds(view: ModelCapabilitiesView): Set<string> {
   return new Set(apiProviders(view).filter((p) => p.added).map((p) => p.providerId));

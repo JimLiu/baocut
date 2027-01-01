@@ -119,7 +119,6 @@ const en = {
     remove: 'Remove from chat',
     close: 'Close',
     noNote: 'No note',
-    noShot: 'The element was off screen, so there’s no image',
     message: 'Please make the changes in these web annotations.',
     shotName: (n: number) => `Web annotation ${n}.png`,
     full: (max: number) => `One message can carry up to ${max} web annotations`,

@@ -31,8 +31,6 @@ export const tr: WritingTopicMessages = {
     `Aynı projedeki videolar. Kesitler hepsinden seçilir ve kaynaklarda video adı yer alır; sonuç yine tek bir belgedir. En fazla ${max} tane daha.`,
   seriesThis: (name: string) => `${name} (bu)`,
   seriesDerived: 'Başka bir videodan kesildi, içeriği kaynak videoda zaten var',
-  seriesNone: 'Bu projede başka video yok.',
-  seriesLoading: 'Videolar yükleniyor…',
   seriesFailed: (message: string) => `Videolar listelenemedi: ${message}`,
   seriesDone: 'Tamam',
   boundaryLabel: 'Sınırlar',

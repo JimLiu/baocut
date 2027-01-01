@@ -5,7 +5,6 @@ export const fr: AiToolsMessages = {
   shortsShape: 'Quoi découper',
   shortsCount: 'Combien',
   shortsLength: 'Durée',
-  shortsCustom: 'Personnalisée',
   shortsMin: 'Minimum',
   shortsMax: 'Maximum',
   shortsTo: 'à',

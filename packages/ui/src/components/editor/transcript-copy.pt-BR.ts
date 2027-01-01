@@ -59,7 +59,6 @@ export const ptBRTranscript: TranscriptMessages = {
   gotoCaptions: "Abrir Legendas",
   undo: "Desfazer",
 
-  seamLabel: (seconds: number) => `O corte ${secondsLabel(seconds)} · clique para restaurar`,
   liveCopy: "Copiar o que já foi transcrito",
   liveCopied: "Copiado o que já foi transcrito · a transcrição continua",
   liveSpeaker: "Reconhecendo",

@@ -168,7 +168,6 @@ export const vi: FootageMessages = {
   factLicense: (license) => `Giấy phép: ${license}`,
   install: (size) => `Tải xuống và cài đặt (khoảng ${size})`,
   offlineNote: 'Chế độ ngoại tuyến nghiêm ngặt đang bật nên không tải công cụ bên ngoài.',
-  installChecksum: 'Được kiểm tra bằng SHA-256 sau khi tải',
   installFailed: (reason) => `Việc tải xuống chưa hoàn tất: ${reason}`,
   recheck: 'Kiểm tra lại',
   downloading: (percent) => `Đang tải và kiểm tra… ${percent}%`,

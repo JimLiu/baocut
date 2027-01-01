@@ -30,8 +30,6 @@ export const ja: WritingTopicMessages = {
   seriesLead: (max: number) => `同じプロジェクトの動画です。これらをまたいで段落を選び、出典には動画名が付きます。結果は 1 つのドキュメントです。あと ${max} 本まで選べます。`,
   seriesThis: (name: string) => `${name}（この動画）`,
   seriesDerived: '別の動画から切り出したもので、内容は元の動画にあります',
-  seriesNone: 'このプロジェクトにほかの動画はありません。',
-  seriesLoading: '動画を一覧しています…',
   seriesFailed: (message: string) => `動画を一覧できませんでした：${message}`,
   seriesDone: '完了',
   boundaryLabel: '区切り',

@@ -4,7 +4,6 @@ export const ko: AiToolsMessages = {
   shortsShape: '어떻게 자를지',
   shortsCount: '개수',
   shortsLength: '길이',
-  shortsCustom: '직접 설정',
   shortsMin: '최소',
   shortsMax: '최대',
   shortsTo: '~',

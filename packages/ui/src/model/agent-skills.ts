@@ -86,13 +86,6 @@ export type SkillTab = 'all' | SkillOrigin;
 
 export const SKILL_ORIGIN_LABEL: Readonly<Record<SkillOrigin, string>> = live(() => M.origin);
 
-export const SKILL_TABS: readonly { key: SkillTab; label: string }[] = (['all', 'builtin', 'personal', 'third-party'] as const).map((key) => ({
-  key,
-  get label() {
-    return key === 'all' ? M.all : M.origin[key];
-  },
-}));
-
 const ORIGIN_ORDER: Readonly<Record<SkillOrigin, number>> = { builtin: 0, personal: 1, 'third-party': 2 };
 
 type SkillText = Pick<SkillSummary, 'name' | 'description' | 'labels'>;

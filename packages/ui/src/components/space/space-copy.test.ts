@@ -18,7 +18,6 @@ describe('Space 页文案', () => {
     expect(SPACE_COPY.hitsCount(1)).toBe('1 match');
     expect(SPACE_COPY.hitsGrouped(3, 2)).toBe('3 matches · 2 videos');
     expect(SPACE_COPY.failed(SPACE_COPY.rebuild, 'disk full')).toBe('Rebuild index failed: disk full');
-    expect(SPACE_COPY.issuesTitle(1)).toBe("1 folder wasn't fully listed");
     expect(SPACE_COPY.activityAt('2 days ago', '10/4/2026')).toBe('2 days ago (10/4/2026)');
     expect(SPACE_COPY.filesButton(1)).toBe('1 file');
     expect(SPACE_COPY.filesLine(3, 'Export 2 · Subtitles 1')).toBe('3 files · Export 2 · Subtitles 1');

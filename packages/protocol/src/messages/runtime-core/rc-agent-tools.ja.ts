@@ -86,9 +86,6 @@ export const ja: RcAgentToolsMessages = {
     `${p.asset} の配信元のチャプターを採用（${p.count} 個）${p.existing ? `、既存のチャプター（${p.existing} 個）を置き換え` : ''}`,
   adoptChaptersLabel: '配信元のチャプターを採用',
 
-  transcribePurpose: (p) => `素材 ${p.assetId} を文字起こし`,
-  transcribeSummary: (p) =>
-    `素材 ${p.assetId} を文字起こし${p.provider ? `（${p.provider}${p.model ? ` ${p.model}` : ''}）` : ''}`,
   speechPurpose: (p) => `音声合成（${p.chars} 文字）`,
   speechSummary: (p) =>
     `音声合成（${p.chars} 文字${p.provider ? `、${p.provider}` : ''}${p.voice ? `、声 ${p.voice}` : ''}）`,

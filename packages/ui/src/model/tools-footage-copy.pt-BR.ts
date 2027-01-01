@@ -168,7 +168,6 @@ export const ptBR: FootageMessages = {
   factLicense: (license) => `Licença: ${license}`,
   install: (size) => `Baixar e instalar (cerca de ${size})`,
   offlineNote: 'O modo off-line estrito está ativado, então as ferramentas externas não são baixadas.',
-  installChecksum: 'Verificado com SHA-256 após o download',
   installFailed: (reason) => `O download não foi concluído: ${reason}`,
   recheck: 'Verificar de novo',
   downloading: (percent) => `Baixando e verificando… ${percent}%`,

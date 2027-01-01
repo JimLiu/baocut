@@ -20,7 +20,6 @@ import {
   type RecordingPermissions,
   type RecordingSources,
   type RecordingState,
-  type RecordingStreamStatus,
   type RecordingSummary,
   type RecordingTarget,
   type RecordingUnavailableCode,
@@ -66,9 +65,8 @@ const BEFORE_CAPTURE: ReadonlySet<RecordingState> = new Set(['waiting', 'prepari
 const RECOVERABLE: ReadonlySet<RecordingState> = new Set(['importable', 'failed']);
 
 const RECORDING_WORKER_ENV = 'BAOCUT_RECORDING_WORKER';
-/** 开始之前要求的最少剩余空间；低于 `warnFreeBytes`（约十分钟）只记警告。 */
+/** 开始之前要求的最少剩余空间。 */
 const MIN_FREE_BYTES = 512 * 1024 * 1024;
-const WARN_FREE_BYTES = 2 * 1024 * 1024 * 1024;
 const DISK_POLL_MS = 5000;
 /** 开始采集之前就失败的录制在内存里留几次（`recordings.status` 查得到原因）。 */
 const KEPT_EARLY_FAILURES = 10;
@@ -1079,11 +1077,6 @@ export function withoutMissingDevices(options: RecordingOptions, sources: Record
   const camera = found(options.camera, sources.cameras) ? options.camera : null;
   const microphone = found(options.microphone, sources.microphones) ? options.microphone : null;
   return camera === options.camera && microphone === options.microphone ? options : { ...options, camera, microphone };
-}
-
-/** 磁盘不到十分钟的录制时（`record --dry-run` 与面板的警告）。 */
-export function lowDiskWarning(freeBytes: number): boolean {
-  return freeBytes < WARN_FREE_BYTES;
 }
 
 /** `RECORDING_UNAVAILABLE` 的 `details.reason`（早先的写法，界面按它分支）与协议里的 `unavailable.code` 一一对应。 */

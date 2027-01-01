@@ -14,7 +14,5 @@ export const ko: RcSemanticMessages = {
   resourceExhausted: '지금은 메모리나 연산 자원이 부족해 검색 모델을 실행할 수 없습니다',
   appearanceUnavailable: '완성된 영상에 보이는 모습 검색은 아직 지원되지 않습니다',
   channelUnavailable: '화면과 소리 검색은 아직 지원되지 않습니다',
-  storeUnavailable: '의미 색인을 열 수 없습니다',
   hitInvalid: '이 결과를 찾을 수 없습니다. 다시 검색하세요',
-  needsTextChannel: '말한 내용을 선택하세요. 지금은 말한 내용만 검색할 수 있습니다',
 };

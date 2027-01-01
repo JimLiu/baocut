@@ -78,9 +78,6 @@ export const de: RcAgentToolsMessages = {
     `Kapitel aus der Quelle von ${p.asset} übernehmen (${p.count})${p.existing ? `, ersetzt die vorhandenen Kapitel (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Kapitel aus der Quelle übernehmen',
 
-  transcribePurpose: (p: { assetId: string }) => `Material transkribieren: ${p.assetId}`,
-  transcribeSummary: (p: { assetId: string; provider: string | null; model: string | null }) =>
-    `Material transkribieren: ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ""})` : ""}`,
   speechPurpose: (p: { chars: number }) => `Sprache synthetisieren (${`${p.chars} ${pluralForm('de', p.chars, { one: "Zeichen", other: "Zeichen" })}`})`,
   speechSummary: (p: { chars: number; provider: string | null; voice: string | null }) =>
     `Sprache synthetisieren (${`${p.chars} ${pluralForm('de', p.chars, { one: "Zeichen", other: "Zeichen" })}`}${p.provider ? `, ${p.provider}` : ""}${p.voice ? `, Stimme ${p.voice}` : ""})`,

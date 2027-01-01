@@ -6,7 +6,6 @@ export const vi: ToolsMessages = {
   gallery: {
     title: "Công cụ",
     lede: "Đưa tệp hoặc văn bản để mô hình xử lý trực tiếp; kết quả lưu vào Space. Không cần kết nối Agent.",
-    ledeNote: "Kết quả tự liệt kê trong Space (lưu trên máy tính này); bạn cũng có thể tải bản sao.",
     planned: "Sắp ra mắt",
     foot: "Sắp có thêm công cụ: đổi định dạng, trích âm thanh, cắt đoạn, phụ đề hàng loạt và hơn nữa.",
     loading: "Đang tải trạng thái mô hình…",
@@ -463,7 +462,6 @@ export const vi: ToolsMessages = {
     needEntry: "Chọn mục từ Space trước",
     needProject: "Chọn dự án trước",
     needLang: "Chọn ngôn ngữ đích trước",
-    sameLang: "Ngôn ngữ đích giống nguồn; chọn ngôn ngữ khác",
     needTool: "Công cụ tải video chưa sẵn sàng; thiết lập trong thẻ bên dưới trước",
     toolUpdating: "Đang cập nhật công cụ tải video; bắt đầu khi xong",
     needGrant: "Xác nhận dữ liệu gửi bên dưới trước",

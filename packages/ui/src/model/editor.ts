@@ -148,10 +148,6 @@ export function frameAt(seconds: number, fps: Rate): number {
   return Math.max(0, Math.floor((seconds * fps.num) / fps.den + 1e-6));
 }
 
-export function nearestFrame(seconds: number, fps: Rate): number {
-  return Math.max(0, Math.round((seconds * fps.num) / fps.den));
-}
-
 /**
  * 预览要给每个视频素材准备几个元素：同一帧上用到它的（启用的）实例最多有几个。
  * 同一素材出现在两条轨道上、或者叠在一起时，各自要定位到不同的源时刻。

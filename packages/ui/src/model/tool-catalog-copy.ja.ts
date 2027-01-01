@@ -11,7 +11,6 @@ export const ja: ToolCatalogMessages = {
     video: 'Space の動画',
     document: 'ドキュメント',
   },
-  outputLabels: { video: '動画', artifact: 'Space の項目' },
   artifactLabels,
   tools: {
     transcribe: {

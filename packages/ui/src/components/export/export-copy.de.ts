@@ -89,12 +89,10 @@ export const de: ExportMessages = {
   startLabel: "Startzeitcode",
   endLabel: "Endzeitcode",
   takeNow: "Abspielkopf verwenden",
-  takeNowHint: "Abspielkopfposition des Editors verwenden",
   length: (text: string) => `Insgesamt ${text}`,
   multi: "Mehrere Teile",
   mergeOne: "Zu einem verbinden",
   eachOne: "Je eine Datei",
-  eachNote: "Eine Datei pro Teil",
   mergeBlocked: "Nicht benachbarte Teile können in dieser Version noch nicht in einer Datei verbunden werden; jeder Teil wird als eigene Datei exportiert",
 
   quality: "Qualität & Größe",

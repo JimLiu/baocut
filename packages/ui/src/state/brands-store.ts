@@ -41,11 +41,6 @@ export function useProjectBrand(projectId: Id | null | undefined): ProjectBrandS
   return useBrands((s) => (projectId ? (s.brands.find((b) => b.projectId === projectId) ?? null) : null));
 }
 
-/** 全局的 `BRAND.md`；还没有时 null。 */
-export function useGlobalBrand(): ProjectBrandSummary | null {
-  return useBrands((s) => s.brands.find((b) => b.projectId === GLOBAL_BRAND_ID) ?? null);
-}
-
 /** 一条会话实际带上的几份：项目的在前（优先），全局的在后（原型 model-project-brand.js `layers`）。 */
 export function brandLayers(brands: readonly ProjectBrandSummary[], projectId: Id | null | undefined): ProjectBrandSummary[] {
   const project = projectId ? brands.find((b) => b.projectId === projectId && b.scope === 'project') : undefined;

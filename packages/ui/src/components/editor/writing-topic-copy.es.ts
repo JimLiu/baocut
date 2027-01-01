@@ -33,8 +33,6 @@ export const es: WritingTopicMessages = {
     `Videos del mismo proyecto. Los fragmentos se eligen entre todos y las citas indican el video; el resultado sigue siendo un documento. Hasta ${max} más.`,
   seriesThis: (name: string) => `${name} (este)`,
   seriesDerived: 'Recortado de otro video, así que su contenido ya está en el video de origen',
-  seriesNone: 'No hay otros videos en este proyecto.',
-  seriesLoading: 'Cargando videos…',
   seriesFailed: (message: string) => `No se pudieron listar los videos: ${message}`,
   seriesDone: 'Listo',
   boundaryLabel: 'Límites',

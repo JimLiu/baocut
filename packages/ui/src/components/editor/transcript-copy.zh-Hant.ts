@@ -58,7 +58,6 @@ export const zhHantTranscript: TranscriptMessages = {
   undo: '還原',
 
   // 时间线剪口
-  seamLabel: (seconds: number) => `已剪掉 ${secondsLabel(seconds)} · 按一下即可回復`,
   liveCopy: '複製已轉錄的部分',
   liveCopied: '已複製已轉錄的部分 · 轉錄仍在進行',
   liveSpeaker: '辨識中',

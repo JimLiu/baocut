@@ -29,7 +29,6 @@ export const plAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `Dodano do biblioteki materiałów · ${name}`,
   importing: "Dodawanie do biblioteki materiałów…",
   add: "Dodaj na oś czasu",
-  addTip: "Umieść przy głowicy odtwarzania",
   again: "Wygeneruj kolejny",
   backToAudio: "Wróć do audio",
   doneNote: "Materiał jest w bibliotece audio z oznaczeniem „Wygenerowane”. Przeciągnij na oś czasu lub kliknij „+”, aby umieścić; możesz używać dowolną liczbę razy.",

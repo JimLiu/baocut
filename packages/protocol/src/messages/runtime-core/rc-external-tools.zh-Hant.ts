@@ -44,7 +44,6 @@ export const zhHant: RcExternalToolsMessages = {
   sourceEnvVar: (p) => `環境變數 ${p.name}`,
   sourceUserPath: '你設定的路徑',
   sourceManaged: 'BaoCut 下載的副本',
-  sourceBundled: "隨 BaoCut 散布的那一份",
   commandNotFound: (p) => `找不到 ${p.command}`,
   commandNotFoundIn: (p) => `找不到 ${p.command}（搜尋位置：${p.where}）`,
   sourceNotExecutable: (p) => `指定的檔案不是執行檔（來源：${p.where}）`,

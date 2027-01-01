@@ -57,7 +57,6 @@ export const plTranscript: TranscriptMessages = {
   gotoCaptions: "Otwórz napisy",
   undo: "Cofnij",
 
-  seamLabel: (seconds: number) => `Wycięcie ${secondsLabel(seconds)} · kliknij, aby przywrócić`,
   liveCopy: "Kopiuj dotychczasową transkrypcję",
   liveCopied: "Skopiowano dotychczasową transkrypcję · transkrypcja trwa",
   liveSpeaker: "Rozpoznawanie",

@@ -14,7 +14,5 @@ export const de: RcSemanticMessages = {
   resourceExhausted: 'Gerade reichen Arbeitsspeicher oder Rechenleistung nicht aus, um das Suchmodell auszuführen',
   appearanceUnavailable: 'Die Suche nach dem, was im fertigen Video zu sehen ist, ist noch nicht verfügbar',
   channelUnavailable: 'Die Suche nach Bildern und Tönen ist noch nicht verfügbar',
-  storeUnavailable: 'Der semantische Index konnte nicht geöffnet werden',
   hitInvalid: 'Dieses Ergebnis wurde nicht gefunden. Suche erneut',
-  needsTextChannel: 'Wähle Gesprochenes: Derzeit lässt sich nur Gesprochenes durchsuchen',
 };

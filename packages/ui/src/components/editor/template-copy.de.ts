@@ -26,9 +26,7 @@ export const de: TemplateMessages = {
   kindProgress: 'Fortschrittsbalken',
   kindLogo: 'Logo',
   kindText: 'Text',
-  subChapters: 'Kapitelnamen · Trenner · aktuelles Kapitel und Fortschritt',
   subProgress: 'Ein Farbbalken, der mit dem Abspielkopf wächst',
-  subLogo: 'Text oder ein Bild aus dem Marken-Kit; kachelbar und halbtransparent',
   subText: 'Variablen wie {chapter} {time} möglich',
   appliedToast: (name) => `„${name}“ angewendet · der Zeitleiste wurde eine Vorlagenzeile hinzugefügt`,
   replacedToast: (name) => `Zu „${name}“ gewechselt`,
@@ -208,8 +206,6 @@ export const de: TemplateMessages = {
     'Noch keine gespeicherten Vorlagen. Wende eine integrierte an (drei sind Wasserzeichen), passe sie an und wähle auf ihrer Eigenschaftsseite „Im Marken-Kit speichern“, oder erstelle hier eine.',
   brandSignpostTemplates:
     'Änderst du eine Marken-Kit-Vorlage, ändern sich Videos, die sie schon nutzen, nicht; jedes Video hat eine eigene Kopie. Auch Wasserzeichen sind Vorlagen.',
-  removedFromBrand: (name) => `„${name}“ aus dem Marken-Kit entfernt · Videos, die sie nutzen, sind nicht betroffen`,
   duplicated: (name) => `Als „${name}“ dupliziert`,
   saveFailed: (message) => `Vorlage konnte nicht gespeichert werden: ${message}`,
-  noVideoOpen: 'Öffne ein Video, um eine Vorlage anzuwenden',
 };

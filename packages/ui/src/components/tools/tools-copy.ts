@@ -27,8 +27,6 @@ const en = {
   gallery: {
     title: 'Tools',
     lede: 'Give it a file or some text and a model processes it directly; results are saved to Space. No Agent connection needed.',
-    /** 生成任务的结果由 Runtime 自动列进 Space（runtime-core space/space-derive.ts），也能下载另存。 */
-    ledeNote: 'Results are listed in Space automatically (stored on this computer), and you can download a copy too.',
     planned: 'Coming soon',
     foot: 'More tools are on the way: format conversion, audio extraction, clipping, batch subtitles and more.',
     loading: 'Loading model status…',
@@ -555,7 +553,6 @@ const en = {
     needEntry: 'Choose an item from Space first',
     needProject: 'Choose a project first',
     needLang: 'Choose a target language first',
-    sameLang: 'The target language is the same as the source; pick another',
     needTool: 'The video download tool isn’t ready; set it up in the card below first',
     toolUpdating: 'Updating the video download tool; start once it finishes',
     needGrant: 'Confirm the data to send below first',

@@ -24,7 +24,6 @@ export const ptBR: SpeakersMessages = {
     `Baixando modelo local de impressão vocal${pct === null ? "…" : ` · ${pct}%`}; identificação começa ao concluir.`,
   packUnlisted: "Sem modelo local neste computador; só o agente pode fazer.",
   noSpeech: "Vídeo ainda não transcrito. Transcreva em Legendas, depois identifique os falantes.",
-  manySpeech: "Várias transcrições; usa a primeira",
   start: "Início",
   startHint: "Ao concluir, abre revisão; só esta ferramenta exige confirmação antes de aplicar.",
   readOnly: "Vídeo em leitura apenas; identificação indisponível.",

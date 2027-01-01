@@ -30,8 +30,6 @@ export const ko: WritingTopicMessages = {
   seriesLead: (max: number) => `같은 프로젝트의 영상입니다. 여러 영상에 걸쳐 단락을 고르고 출처에 영상 이름이 붙습니다. 결과는 문서 하나입니다. ${max}개까지 더 고를 수 있습니다.`,
   seriesThis: (name: string) => `${name}(이 영상)`,
   seriesDerived: '다른 영상에서 잘라 낸 것이라 내용이 원본 영상에 이미 있습니다',
-  seriesNone: '이 프로젝트에 다른 영상이 없습니다.',
-  seriesLoading: '영상 목록을 불러오는 중…',
   seriesFailed: (message: string) => `영상 목록을 불러오지 못했습니다: ${message}`,
   seriesDone: '완료',
   boundaryLabel: '경계',

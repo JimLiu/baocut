@@ -58,11 +58,6 @@ export function isLiveRecording(state: RecordingState): boolean {
   return LIVE.has(state);
 }
 
-/** 录完、导入完或放弃之后不再变的状态。 */
-export function isSettledRecording(state: RecordingState): boolean {
-  return state === 'in-timeline' || state === 'failed' || state === 'discarded';
-}
-
 /**
  * 入口的样子（§11）：Web 与没有录制能力的宿主不显示；Runtime 说不能录（远程、平台不支持、没有 Worker）时置灰并给原因；
  * 已有一次在录时置灰。还没问到来源时照常可点，面板里再等。

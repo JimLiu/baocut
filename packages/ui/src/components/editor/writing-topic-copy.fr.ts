@@ -33,8 +33,6 @@ export const fr: WritingTopicMessages = {
     `Vidéos du même projet. Les passages sont choisis parmi elles et les sources nomment la vidéo ; le résultat reste un seul document. Jusqu’à ${max} de plus.`,
   seriesThis: (name: string) => `${name} (celle-ci)`,
   seriesDerived: 'Extraite d’une autre vidéo : son contenu est déjà dans la vidéo source',
-  seriesNone: 'Il n’y a pas d’autres vidéos dans ce projet.',
-  seriesLoading: 'Chargement des vidéos…',
   seriesFailed: (message: string) => `Impossible de lister les vidéos : ${message}`,
   seriesDone: 'OK',
   boundaryLabel: 'Limites',

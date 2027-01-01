@@ -1,9 +1,7 @@
 import type { RcExternalToolsMessages } from './rc-external-tools.ts';
 
-const WIN_ADMIN = 'Otwórz terminal jako administrator i uruchom to polecenie.';
 
 export const pl: RcExternalToolsMessages = {
-  sourceBundled: "kopia dostarczana z BaoCut",
   archiveBroken: (p) => `Nie udało się rozpakować ${p.file}: ${p.reason}`,
   manageOnlyInAppOrCli: "Narzędzia zewnętrzne zarządzane tylko w aplikacji komputerowej lub CLI",
   videoNotOpen: "Wideo nie jest otwarte",

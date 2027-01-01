@@ -16,7 +16,6 @@ export const ko: JobsEditImageMessages = {
   stepPublish: '게시',
   inputNotFound: (p: { file: string }) => `입력 이미지 ${p.file}을(를) 찾을 수 없습니다`,
   inputUnsupported: (p: { name: string }) => `${p.name}은(는) 읽을 수 있는 PNG, JPEG, WebP 이미지가 아닙니다`,
-  singleInput: '이 도구는 한 번에 이미지 한 장만 편집합니다',
   maskRequired: '바꿀 영역을 지정하세요: mask.boxes 또는 mask.strokes를 지정합니다',
   maskShape: '픽셀 단위의 { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] }이어야 하며 음수는 안 됩니다',
   maskNotAccepted: '이미지 확장에는 마스크를 지정할 수 없습니다',

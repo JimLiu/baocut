@@ -6,7 +6,6 @@ export const zhHant: ToolsMessages = {
   gallery: {
     title: '工具',
     lede: '提供一個檔案或一段文字，直接呼叫模型處理，結果儲存到 Space。不需要連接 Agent。',
-    ledeNote: '結果會自動列進 Space（存放在這台電腦上），也可以另外下載一份。',
     planned: '即將推出',
     foot: '更多工具陸續推出：格式轉換、擷取音訊、截取片段、批次加字幕等。',
     loading: '正在載入模型狀態…',
@@ -471,7 +470,6 @@ export const zhHant: ToolsMessages = {
     needEntry: '請先從 Space 選擇一個項目',
     needProject: '請先選擇專案',
     needLang: '請先選擇目標語言',
-    sameLang: '目標語言與原文相同，請換一種',
     needTool: '影片下載工具尚未就緒，請先在下方卡片中設定',
     toolUpdating: '正在更新影片下載工具，完成後再開始',
     needGrant: '請先在下方確認要傳送的資料',

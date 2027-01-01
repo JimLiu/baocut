@@ -216,7 +216,6 @@ export const ko: SkillsPageMessages = {
     projectGone: '이 프로젝트를 찾을 수 없습니다. 보관되었거나 제거되었을 수 있습니다.',
     alwaysOn:
       '이 프로젝트 세션의 모든 메시지에 자동으로 적용됩니다. 메시지에서 말한 내용이 가장 우선이고, 그다음 프로젝트의 BRAND.md, 전역 BRAND.md, 켜져 있는 브랜드 Skill 순입니다. 메시지 하나에서만 건너뛰려면 입력창 위 “브랜드” 태그의 ×를 클릭하세요.',
-    noVersions: '파일은 프로젝트 폴더에 있습니다. 변경 내용은 버전 없이 파일에 바로 저장됩니다.',
     newSession: '이 프로젝트에서 새 세션',
     remove: '삭제',
     removeHint: 'BRAND.md와 brand/를 휴지통으로 이동합니다',
@@ -277,7 +276,6 @@ export const ko: SkillsPageMessages = {
     savedGlobal: '저장됨: 다음 메시지부터 새 브랜드 규칙을 따릅니다',
     where: '적용 범위',
     whereGlobalDesc: '모든 세션',
-    whereProjectDesc: '이 프로젝트만',
     exists: '이미 있음',
     whereGlobalHint: '전역 브랜드는 모든 세션에 적용됩니다. 특정 프로젝트만 다르게 하려면 나중에 그 프로젝트용을 따로 만드세요. 그것이 우선합니다.',
     whereProjectHint: (project: string) => `“${project}”에서만 사용되며, 전역 브랜드와 다르면 이것이 우선합니다.`,

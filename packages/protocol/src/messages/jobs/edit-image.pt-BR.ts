@@ -16,7 +16,6 @@ export const ptBR: JobsEditImageMessages = {
   stepPublish: 'Publicar',
   inputNotFound: (p: { file: string }) => `Não foi possível encontrar a imagem de entrada ${p.file}`,
   inputUnsupported: (p: { name: string }) => `${p.name} não é uma imagem PNG, JPEG ou WebP legível`,
-  singleInput: 'Esta ferramenta edita uma imagem por vez',
   maskRequired: 'Marque a área a alterar: informe mask.boxes ou mask.strokes',
   maskShape: 'deve ser { boxes: [{ x, y, width, height }], strokes: [{ radius, points: [[x, y], …] }] } em pixels, sem números negativos',
   maskNotAccepted: 'Expandir uma imagem não aceita máscara',

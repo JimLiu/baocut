@@ -28,11 +28,6 @@ export function citeStats(f: CitationsFile): CiteStats {
   };
 }
 
-/** 一处出处的身份（高亮当前点的那个）。 */
-export function citeKey(a: CitationAnchor): string {
-  return `${a.videoId}:${a.sentenceIds[0] ?? a.startSec}`;
-}
-
 /** 时间码标签：这部视频只写时间；系列里另一部写「名字 · 时间」，不知道名字时用 `other`。 */
 export function citeLabel(a: CitationAnchor, o: { videoId: Id; names: ReadonlyMap<Id, string>; other: string }): string {
   const at = clockText(a.startSec);

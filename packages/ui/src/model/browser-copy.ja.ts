@@ -86,7 +86,6 @@ export const ja: BrowserMessages = {
     remove: "チャットから削除",
     close: "閉じる",
     noNote: "メモなし",
-    noShot: "要素が画面外だったため画像はありません",
     message: "これらの Web 注釈のとおりに修正してください。",
     shotName: (n) => `Web 注釈 ${n}.png`,
     full: (max) => `1 つのメッセージに付けられる Web 注釈は ${max} 件までです`,

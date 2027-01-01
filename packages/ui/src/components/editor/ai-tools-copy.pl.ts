@@ -5,7 +5,6 @@ export const pl: AiToolsMessages = {
   shortsShape: 'Co pociąć',
   shortsCount: 'Ile',
   shortsLength: 'Długość',
-  shortsCustom: 'Własna',
   shortsMin: 'Najkrótszy',
   shortsMax: 'Najdłuższy',
   shortsTo: 'do',

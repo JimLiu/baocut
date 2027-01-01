@@ -32,9 +32,7 @@ const en = {
   resourceExhausted: 'Not enough memory or compute to run the search model right now',
   appearanceUnavailable: 'Searching what the finished video looks like isn\'t available yet',
   channelUnavailable: 'Searching visuals and sounds isn\'t available yet',
-  storeUnavailable: 'The semantic index couldn\'t be opened',
   hitInvalid: 'This result can\'t be found. Search again',
-  needsTextChannel: 'Choose the speech channel: only speech is searchable for now',
 };
 
 export type RcSemanticMessages = typeof en;

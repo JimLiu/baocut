@@ -211,7 +211,6 @@ export const tr: SkillsPageMessages = {
     projectGone: 'Bu proje artık yok; arşivlenmiş veya kaldırılmış olabilir.',
     alwaysOn:
       'Bu projenin oturumlarındaki her mesaj bunu otomatik olarak kullanır. Önce mesajda söyledikleriniz gelir, sonra projenin BRAND.md dosyası, sonra genel BRAND.md, sonra açık olan marka Skill’leri. Tek bir mesajda atlamak için giriş kutusunun üstündeki “Marka” etiketinde × simgesine tıklayın.',
-    noVersions: 'Dosya proje klasöründe durur: değişiklikler sürüm tutulmadan doğrudan ona kaydedilir.',
     newSession: 'Bu projede yeni oturum',
     remove: 'Sil',
     removeHint: 'BRAND.md ve brand/ klasörünü çöp sepetine taşır',
@@ -274,7 +273,6 @@ export const tr: SkillsPageMessages = {
     savedGlobal: 'Kaydedildi: sonraki mesajlar yeni marka kurallarına uyar',
     where: 'Nerede kullanılsın',
     whereGlobalDesc: 'Tüm oturumlar',
-    whereProjectDesc: 'Yalnızca bu proje',
     exists: 'Zaten var',
     whereGlobalHint:
       'Genel marka tüm oturumlarda geçerlidir. Bir projenin farklı bir şeye ihtiyacı varsa sonra o projeye ayrı bir marka oluşturun; o öncelikli olur.',

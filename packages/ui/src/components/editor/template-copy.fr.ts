@@ -26,9 +26,7 @@ export const fr: TemplateMessages = {
   kindProgress: 'Barre de progression',
   kindLogo: 'Logo',
   kindText: 'Texte',
-  subChapters: 'Noms des chapitres · séparateurs · chapitre en cours et progression',
   subProgress: 'Une barre de couleur qui avance avec la tête de lecture',
-  subLogo: 'Du texte ou une image du kit de marque ; peut être répété en mosaïque et translucide',
   subText: 'Accepte des variables comme {chapter} {time}',
   appliedToast: (name) => `« ${name} » appliqué · une ligne de modèle a été ajoutée à la timeline`,
   replacedToast: (name) => `Remplacé par « ${name} »`,
@@ -212,8 +210,6 @@ export const fr: TemplateMessages = {
     'Aucun modèle enregistré pour l’instant. Appliquez un modèle intégré (trois sont des filigranes), ajustez-le puis choisissez Enregistrer dans le kit de marque sur sa page de propriétés, ou créez-en un ici.',
   brandSignpostTemplates:
     'Modifier un modèle du kit de marque ne change pas les vidéos qui l’utilisent déjà ; chaque vidéo a sa propre copie. Les filigranes sont aussi des modèles.',
-  removedFromBrand: (name) => `« ${name} » retiré du kit de marque · les vidéos qui l’utilisent ne sont pas touchées`,
   duplicated: (name) => `Dupliqué sous « ${name} »`,
   saveFailed: (message) => `Impossible d’enregistrer le modèle : ${message}`,
-  noVideoOpen: 'Ouvrez une vidéo pour appliquer un modèle',
 };

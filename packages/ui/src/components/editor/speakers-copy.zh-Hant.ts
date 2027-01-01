@@ -22,7 +22,6 @@ export const zhHant: SpeakersMessages = {
     `正在下載本機聲紋模型${pct === null ? '…' : ` · ${pct}%`}，下載完成後就會開始辨識。`,
   packUnlisted: '這台電腦上沒有可用的本機聲紋模型，只能交給 Agent 處理。',
   noSpeech: '這部影片還沒有轉錄。請先在字幕面板中轉錄，再來辨識說話者。',
-  manySpeech: '影片有好幾份逐字稿，將使用第一份',
   start: '開始',
   startHint: '完成後會開啟審閱頁面——這是唯一一個要先確認才會套用的工具。',
   readOnly: '這部影片是唯讀的，無法辨識說話者。',

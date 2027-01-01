@@ -168,7 +168,6 @@ export const zhHant: FootageMessages = {
   factLicense: (license) => `授權：${license}`,
   install: (size) => `下載並安裝（約 ${size}）`,
   offlineNote: '嚴格離線模式已開啟，不會下載外部工具。',
-  installChecksum: '下載後以 SHA-256 校驗',
   installFailed: (reason) => `下載沒有完成：${reason}`,
   recheck: '重新檢查',
   downloading: (percent) => `下載並校驗中… ${percent}%`,

@@ -16,7 +16,6 @@ export const SEMANTIC_QUERY_MAX_CHARS = 1000;
 
 /** 检索通道：讲话内容（文稿、字幕、译文、章节）、画面、声音（§6.4，三路分别存向量，不默认融合）。 */
 export type SemanticChannel = 'text' | 'visual' | 'audio';
-export const SEMANTIC_CHANNELS: readonly SemanticChannel[] = ['text', 'visual', 'audio'];
 
 /** 「精确文字」保留旧语义（全部词都出现）；「语义」只走向量；「综合」两路按名次融合（§10.2）。 */
 export type SemanticSearchMode = 'lexical' | 'semantic' | 'hybrid';

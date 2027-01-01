@@ -56,8 +56,6 @@ export const nl: ScreenViewMessages = {
   presentationFull: "Volledig scherm",
   presentationInset: "Met rand",
   presentationNote: "In de rand zie je de achtergrondkleur van het canvas.",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "Zoomkader",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `Zoom ${n}`,
 };

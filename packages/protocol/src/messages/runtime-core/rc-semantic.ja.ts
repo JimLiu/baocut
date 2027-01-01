@@ -14,7 +14,5 @@ export const ja: RcSemanticMessages = {
   resourceExhausted: '現在メモリまたは計算資源が足りず、検索モデルを実行できません',
   appearanceUnavailable: '完成した動画の見た目の検索はまだ利用できません',
   channelUnavailable: '映像と音の検索はまだ利用できません',
-  storeUnavailable: '意味インデックスを開けませんでした',
   hitInvalid: 'この結果が見つかりません。もう一度検索してください',
-  needsTextChannel: '発話内容を選んでください。現在検索できるのは発話内容のみです',
 };

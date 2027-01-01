@@ -47,7 +47,7 @@ import { ToolError, type ToolInfo, type ToolSet } from './tool-catalog.ts';
 import { prepareDownloadSave } from './download-tools.ts';
 import { approvalField, confirmSummary, type ToolAccess, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 import { resolveUserPath } from './video-digest.ts';
-import { FRAMES_DIR, framesDirectory } from './video-frames.ts';
+import { framesDirectory } from './video-frames.ts';
 import { commandIdArg, revisionArg, videoArg } from './video-tools.ts';
 
 /**
@@ -567,9 +567,6 @@ export class OpenMediaTools implements ToolSet {
     return result;
   }
 }
-
-/** `FRAMES_DIR` 下检索缩略图的目录名（说明里提到）。 */
-export const OPEN_MEDIA_THUMBS_DIR = path.join(FRAMES_DIR, 'open-media');
 
 interface SourceError {
   source: OpenMediaSource;

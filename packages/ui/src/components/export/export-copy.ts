@@ -112,12 +112,10 @@ const en = {
   startLabel: 'Start timecode',
   endLabel: 'End timecode',
   takeNow: 'Use playhead',
-  takeNowHint: 'Use the editor’s playhead position',
   length: (text: string) => `Total ${text}`,
   multi: 'Multiple parts',
   mergeOne: 'Combine into one',
   eachOne: 'One file each',
-  eachNote: 'One file per part',
   mergeBlocked: 'Joining non-adjacent parts into one file isn’t available in this version yet; each part is exported as its own file',
 
   // ---- 视频页 ----

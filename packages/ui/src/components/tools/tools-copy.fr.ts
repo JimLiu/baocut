@@ -8,7 +8,6 @@ export const fr: ToolsMessages = {
     title: "Outils",
     lede: "Fournissez un fichier ou du texte ; un modèle le traite directement et enregistre les résultats dans Space. Aucun Agent à connecter.",
 
-    ledeNote: "Résultats automatiquement dans Space (stockés localement), avec téléchargement de copie possible.",
     planned: "Bientôt disponible",
     foot: "Autres outils à venir : conversion, extraction audio, découpage, sous-titres par lots, etc.",
     loading: "Chargement de l’état des modèles…",
@@ -527,7 +526,6 @@ export const fr: ToolsMessages = {
     needEntry: "Choisissez d’abord un élément Space",
     needProject: "Choisissez d’abord un projet",
     needLang: "Choisissez d’abord une langue cible",
-    sameLang: "Langue cible identique à la source ; choisissez-en une autre",
     needTool: "Outil de téléchargement non prêt ; configurez-le ci-dessous",
     toolUpdating: "Outil de téléchargement en mise à jour ; démarrez après la fin",
     needGrant: "Confirmez d’abord les données à envoyer ci-dessous",

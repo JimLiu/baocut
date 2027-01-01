@@ -28,7 +28,6 @@ const en = {
   page: {
     title: 'Models',
     nav: 'Models navigation',
-    navSection: 'Capabilities',
     categories: 'Model categories',
     tabs: (label: string) => `${label} model management`,
     offline: 'Models appear once the Runtime is connected.',
@@ -135,8 +134,6 @@ const en = {
       generateImage: 'Pick when generating images',
       generateText: 'Pick when you use it (the Runtime won’t pick for you)',
     } satisfies Record<OnlineCapability, string>,
-    codexItem: 'Codex CLI · Images',
-    codexItemDesc: 'Uses your Codex subscription · one image at a time · 5–10× slower',
     claudeTextItem: "Claude Code · Text", claudeTextItemDesc: "Uses your Claude subscription · one request at a time · slower than an API", codexTextItem: 'Codex CLI · Text',
     codexTextItemDesc: 'Uses your Codex subscription · one request at a time · slower than an API',
     unavailable: 'Unavailable',
@@ -144,17 +141,8 @@ const en = {
     defaultSet: 'Default model changed',
     defaultFailed: (message: string) => `Couldn't change the default model: ${message}`,
     providers: 'Providers',
-    providersDesc: 'All model types from a provider share its key. Test results apply only to the tested model.',
-    /** 接在 `providersDesc` 后面，所以英文以空格开头。 */
-    providersExtra: {
-      transcribe: '',
-      synthesizeSpeech: ' Speech synthesis is usually billed per character.',
-      generateImage: ' Image generation is billed per image; each provider’s terms of use apply to generated images.',
-      generateText: ' Text generation is billed per token.',
-    } satisfies Record<OnlineCapability, string>,
     addCustom: 'Add custom provider',
     connected: 'Connected',
-    manageKey: 'Manage key',
     connect: 'Connect',
     addModel: 'Add model',
     defaultChip: 'Default',
@@ -167,12 +155,6 @@ const en = {
       generateText: 'Test generation',
     } satisfies Record<OnlineCapability, string>,
     probeUnsupported: 'Testing on its own isn’t available yet',
-    headNoModels: (kind: string) => `No models for ${kind} yet · add one below; it uses this key`,
-    headCustomOff: 'Not connected · Custom · after connecting, add models under each use',
-    headOff: (first: string, total: number) =>
-      `Not connected · ${first}${total > 1 ? ` and ${count(total - 1, 'more model', 'more models')}` : ''} · connect to test and set a default`,
-    headCount: (total: number) => count(total, 'model', 'models'),
-    headDefault: (id: string) => ` · Default: ${id}`,
     /** 卡头的「刷新」（设计稿 settings-cloud.jsx:318-321、:149-176、:214）。 */
     refresh: { models: 'Refresh models', voices: 'Refresh voice catalog' } satisfies Record<RefreshKind, string>,
     refreshNeedsKey: (label: string) => `${label} (connect a key first)`,
@@ -189,8 +171,6 @@ const en = {
     modelVoices: (n: number) => (n ? `${count(n, 'preset voice', 'preset voices')}` : 'No preset voices · tests need a voice ID'),
     modelSizes: (sizes: string[], max: number) =>
       `${sizes.length ? sizes.join(' / ') : 'Size set by the service'} · up to ${count(max, 'image', 'images')} at a time`,
-    customTag: 'Custom',
-    emptyProviders: 'No cloud providers for this category yet. You can add a custom OpenAI-compatible service.',
     noCloud: 'This category has no cloud models.',
     /** 浏览器里这一页能做的只有看与测试（Web 白名单只放行生成与转写）：页头下写这一句，其余控件置灰。 */
     webNote: 'A browser can’t connect providers, change keys, add providers or models, refresh catalogs, or change the default and its settings. You can still test models. Do the rest in the BaoCut desktop app.',
@@ -243,15 +223,9 @@ const en = {
   key: {
     title: (name: string) => `${name} · API key`,
     shared: (name: string, kinds: string) => `This key is shared by all ${name} models (${kinds}); enter it once and every list can use it.`,
-    sharedCustom: (name: string) =>
-      `This key is shared by all ${name} models. Speech recognition, text, speech synthesis and image models can all be added under it; enter the key only once.`,
     field: 'API key',
-    fieldCustom: 'Leave empty if the service doesn’t need a key.',
     endpoint: (url: string) => `Base URL · ${url}`,
     keep: 'A key is already saved. Leave this empty to keep it and only verify again.',
-    verifyNote:
-      'Before saving, a read-only request is sent to the provider to verify the key; it isn’t saved if that fails. The key is stored only on this computer and won’t be shown again.',
-    removeKey: 'Remove key',
     removeProvider: 'Delete provider',
     cancel: 'Cancel',
     save: 'Verify and save',

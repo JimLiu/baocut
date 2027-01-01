@@ -46,9 +46,7 @@ const en = {
   kindProgress: 'Progress bar',
   kindLogo: 'Logo',
   kindText: 'Text',
-  subChapters: 'Chapter names · dividers · current chapter and progress',
   subProgress: 'A color bar that grows with the playhead',
-  subLogo: 'Text or a brand kit image; can tile and fade',
   subText: 'Can use variables like {chapter} {time}',
   // 套用、移除与画幅锁的提示
   appliedToast: (name: string) => `Applied “${name}” · a template row was added to the timeline`,
@@ -230,10 +228,8 @@ const en = {
     'No saved templates yet. Apply a built-in one (three are watermarks), adjust it, then choose Save to brand kit on its properties page, or create one here.',
   brandSignpostTemplates:
     'Changing a brand kit template doesn’t change videos already using it; each video has its own copy. Watermarks are templates too.',
-  removedFromBrand: (name: string) => `Removed “${name}” from the brand kit · videos using it aren’t affected`,
   duplicated: (name: string) => `Duplicated as “${name}”`,
   saveFailed: (message: string) => `Couldn’t save the template: ${message}`,
-  noVideoOpen: 'Open a video to apply a template',
 };
 
 export type TemplateMessages = typeof en;

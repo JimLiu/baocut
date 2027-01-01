@@ -218,7 +218,6 @@ export const it: SkillsPageMessages = {
     projectGone: 'Questo progetto non esiste più; potrebbe essere stato archiviato o rimosso.',
     alwaysOn:
       'Ogni messaggio nelle sessioni di questo progetto lo usa automaticamente. Ciò che dici nel messaggio viene prima, poi il BRAND.md del progetto, poi il BRAND.md globale, poi le eventuali skill di brand attive. Per saltarlo in un messaggio, fai clic su × nell’etichetta «Brand» sopra la casella di input.',
-    noVersions: 'Il file si trova nella cartella del progetto: le modifiche vengono salvate direttamente lì, senza versioni.',
     newSession: 'Nuova sessione in questo progetto',
     remove: 'Elimina',
     removeHint: 'Sposta BRAND.md e brand/ nel Cestino',
@@ -282,7 +281,6 @@ export const it: SkillsPageMessages = {
     savedGlobal: 'Salvato: i prossimi messaggi seguono le nuove regole di brand',
     where: 'Dove usarlo',
     whereGlobalDesc: 'Tutte le sessioni',
-    whereProjectDesc: 'Solo questo progetto',
     exists: 'Ne ha già uno',
     whereGlobalHint:
       'Il brand globale vale in tutte le sessioni. Se un progetto ha bisogno di altro, crea più avanti un brand suo; quello prevale.',

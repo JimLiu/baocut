@@ -5,7 +5,6 @@ export const nl: AiToolsMessages = {
   shortsShape: 'Wat knippen',
   shortsCount: 'Hoeveel',
   shortsLength: 'Lengte',
-  shortsCustom: 'Aangepast',
   shortsMin: 'Kortste',
   shortsMax: 'Langste',
   shortsTo: 'tot',

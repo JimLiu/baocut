@@ -6,7 +6,6 @@ export const ja: ToolsMessages = {
   gallery: {
     title: 'ツール',
     lede: 'ファイルやテキストを渡すと、モデルが直接処理します。結果は Space に保存されます。Agent への接続は不要です。',
-    ledeNote: '結果は自動で Space に一覧表示され（このコンピュータに保存）、コピーをダウンロードすることもできます。',
     planned: '近日公開',
     foot: 'ほかのツールも順次追加予定です：形式の変換、音声の抽出、切り出し、字幕の一括作成など。',
     loading: 'モデルの状態を読み込み中…',
@@ -479,7 +478,6 @@ export const ja: ToolsMessages = {
     needEntry: 'まず Space から項目を選択してください',
     needProject: 'まずプロジェクトを選択してください',
     needLang: 'まず翻訳先の言語を選択してください',
-    sameLang: '翻訳先の言語が元の言語と同じです。別の言語を選んでください',
     needTool: '動画ダウンロードツールの準備ができていません。先に下のカードで準備してください',
     toolUpdating: '動画ダウンロードツールを更新中です。完了してから開始してください',
     needGrant: 'まず下で送信するデータを確認してください',

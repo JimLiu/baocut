@@ -211,7 +211,6 @@ export const vi: SkillsPageMessages = {
     projectGone: 'Dự án này không còn; có thể đã được lưu trữ hoặc gỡ.',
     alwaysOn:
       'Mọi tin nhắn trong các phiên của dự án này đều tự động dùng nó. Điều bạn nói trong tin nhắn được ưu tiên trước, sau đó là BRAND.md của dự án, rồi BRAND.md chung, rồi đến Skill thương hiệu đang bật. Để bỏ qua cho một tin nhắn, nhấp × trên nhãn “Thương hiệu” phía trên ô nhập.',
-    noVersions: 'Tệp nằm trong thư mục dự án: thay đổi được lưu thẳng vào đó, không có phiên bản.',
     newSession: 'Phiên mới trong dự án này',
     remove: 'Xóa',
     removeHint: 'Chuyển BRAND.md và brand/ vào Thùng rác',
@@ -274,7 +273,6 @@ export const vi: SkillsPageMessages = {
     savedGlobal: 'Đã lưu: các tin nhắn tiếp theo theo quy tắc thương hiệu mới',
     where: 'Dùng ở đâu',
     whereGlobalDesc: 'Mọi phiên',
-    whereProjectDesc: 'Chỉ dự án này',
     exists: 'Đã có',
     whereGlobalHint:
       'Thương hiệu chung áp dụng cho mọi phiên. Nếu một dự án cần khác đi, sau này hãy tạo thương hiệu riêng cho dự án đó; bản đó được ưu tiên.',

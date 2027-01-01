@@ -14,7 +14,5 @@ export const ptBR: RcSemanticMessages = {
   resourceExhausted: 'Não há memória ou capacidade de processamento suficiente para executar o modelo de busca agora',
   appearanceUnavailable: 'Ainda não é possível buscar o que aparece no vídeo final',
   channelUnavailable: 'Ainda não é possível buscar imagens e sons',
-  storeUnavailable: 'Não foi possível abrir o índice semântico',
   hitInvalid: 'Este resultado não foi encontrado. Pesquise de novo',
-  needsTextChannel: 'Escolha o conteúdo falado: por enquanto só é possível buscar o que é dito',
 };

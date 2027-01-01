@@ -64,7 +64,6 @@ const en = {
   sourceEnvVar: (p: { name: string }) => `the environment variable ${p.name}`,
   sourceUserPath: 'the path you set',
   sourceManaged: 'the copy BaoCut downloaded',
-  sourceBundled: "the copy bundled with BaoCut",
   commandNotFound: (p: { command: string }) => `${p.command} not found`,
   commandNotFoundIn: (p: { where: string; command: string }) => `${p.command} not found in ${p.where}`,
   sourceNotExecutable: (p: { where: string }) => `${p.where} isn't an executable file`,

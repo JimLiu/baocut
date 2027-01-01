@@ -92,7 +92,6 @@ export const zhHans: SpaceMessages = {
   viewConversation: '查看来源会话',
   close: '关闭',
   editBlocked: (reason: string) => `二次编辑：${reason}`,
-  continueBlocked: (reason: string) => `在会话中继续：${reason}`,
   version: (frozen: string, current: string | null) =>
     current && current !== frozen ? `对应视频版本 ${frozen}；视频现在是 ${current}` : `对应视频版本 ${frozen}`,
   missingTitle: '找不到这个文件',
@@ -104,7 +103,6 @@ export const zhHans: SpaceMessages = {
   changedTitle: '来源视频之后改过',
   changedBody: '这个结果对应的是当时的视频版本，仍然可用，但不再代表当前的视频。',
   reexport: '回到来源视频重新导出',
-  noPreviewVideo: '视频在编辑器里打开。',
   inIndexFolder: (folder: string | null) => (folder ? `在索引文件夹「${folder}」里，只读：BaoCut 不改、不移动、不删这个文件。` : '在索引文件夹里，只读：BaoCut 不改、不移动、不删这个文件。'),
 
   // 能力（origin.capability）
@@ -204,7 +202,6 @@ export const zhHans: SpaceMessages = {
   viewPicker: '视图',
   viewGrid: '网格',
   viewList: '列表',
-  issuesTitle: (n: number) => `有 ${n} 个目录没有列全`,
   issueTruncated: (detail: string) => `文件太多，只列了一部分：${detail}`,
   issueUnreadable: (detail: string) => `读不了：${detail}`,
   preparing: '正在整理 Space…',
@@ -243,7 +240,6 @@ export const zhHans: SpaceMessages = {
   channelSpeech: '讲话内容',
   channelVisual: '画面',
   channelAudio: '声音',
-  channelsLater: '画面与声音这一版还没有索引',
   byBoth: '字面与意思都对上',
   byLexical: '字面命中',
   bySemantic: '意思相近，原句里没有这些字',

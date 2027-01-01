@@ -10,7 +10,7 @@
  * 大小与 sha256，镜像出错也装不上错的包。
  */
 
-import { GITHUB_DOWNLOAD_PREFIX, MIRROR_DOWNLOAD_PREFIX, RELEASES_API_URL, TAG } from './release.ts';
+import { GITHUB_DOWNLOAD_PREFIX, RELEASES_API_URL, TAG } from './release.ts';
 
 export const MIRROR_PATH = '/releases/download/';
 /** 留几个 Release 的文件：最新一个（Windows 的文件晚于 macOS 追加），加上一个还没被它完全取代的。 */
@@ -82,10 +82,6 @@ export function parseMirrorPath(pathname: string): MirrorFile | null {
 
 export function githubDownloadUrl(tag: string, file: string): string {
   return `${GITHUB_DOWNLOAD_PREFIX}${tag}/${file}`;
-}
-
-export function mirrorDownloadUrl(tag: string, file: string): string {
-  return `${MIRROR_DOWNLOAD_PREFIX}${tag}/${file}`;
 }
 
 // ---- 读 ----

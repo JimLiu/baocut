@@ -396,11 +396,6 @@ export function templateFileExtension(path: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-/** 读到的 `schema` 是否是这一版认识的；不认识的模板整份跳过，不拖垮整个目录。 */
-export function isSupportedTemplateSchema(value: unknown): value is typeof TEMPLATE_SCHEMA_VERSION {
-  return value === TEMPLATE_SCHEMA_VERSION;
-}
-
 // ---- 模板目录（`templates.*`，模板包规范 §6、§8） ----
 
 /** 模板从哪个目录来：随应用分发的内置目录，或 Runtime Home 下用户自己放的 `templates/`。与清单的 `source` 无关。 */

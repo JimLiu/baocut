@@ -9,7 +9,6 @@ export const fr: ModelsMessages = {
   page: {
     title: "Modèles",
     nav: "Navigation Modèles",
-    navSection: "Capacités",
     categories: "Catégories de modèles",
     tabs: (label: string) => `${label} : gestion des modèles`,
     offline: "Les modèles apparaissent après connexion au Runtime.",
@@ -116,8 +115,6 @@ export const fr: ModelsMessages = {
       generateImage: "Choisir lors de la génération d’images",
       generateText: "Choisir à l’utilisation (le Runtime ne choisit pas pour vous)",
     } satisfies Record<OnlineCapability, string>,
-    codexItem: "Codex CLI · Images",
-    codexItemDesc: "Votre abonnement Codex · une image à la fois · 5–10× plus lent",
     claudeTextItem: "Claude Code · Texte", claudeTextItemDesc: "Votre abonnement Claude · une requête à la fois · plus lent qu’une API", codexTextItem: 'Codex CLI · Texte',
     codexTextItemDesc: 'Votre abonnement Codex · une requête à la fois · plus lent qu’une API',
     unavailable: "Indisponible",
@@ -125,17 +122,9 @@ export const fr: ModelsMessages = {
     defaultSet: "Modèle par défaut modifié",
     defaultFailed: (message: string) => `Impossible de changer le modèle par défaut : ${message}`,
     providers: "Fournisseurs",
-    providersDesc: "Tous les types d’un fournisseur partagent sa clé. Un test concerne seulement le modèle testé.",
 
-    providersExtra: {
-      transcribe: "",
-      synthesizeSpeech: " Synthèse vocale généralement facturée par caractère.",
-      generateImage: " Images facturées par image ; conditions du fournisseur applicables.",
-      generateText: " Texte facturé au token.",
-    } satisfies Record<OnlineCapability, string>,
     addCustom: "Ajouter un fournisseur personnalisé",
     connected: "Connecté",
-    manageKey: "Gérer la clé",
     connect: "Connecter",
     addModel: "Ajouter un modèle",
     defaultChip: "Par défaut",
@@ -148,12 +137,6 @@ export const fr: ModelsMessages = {
       generateText: "Génération de tests",
     } satisfies Record<OnlineCapability, string>,
     probeUnsupported: "Test séparé indisponible",
-    headNoModels: (kind: string) => `Aucun modèle pour ${kind} pour l’instant · ajoutez-en un ci-dessous, sur cette clé`,
-    headCustomOff: "Non connecté · personnalisé · après connexion, ajoutez des modèles par usage",
-    headOff: (first: string, total: number) =>
-      `Non connecté · ${first}${total > 1 ? ` et ${count(total - 1, "autre modèle", "autres modèles")}` : ""} · connectez pour tester et définir un défaut`,
-    headCount: (total: number) => count(total, "modèle", "modèles"),
-    headDefault: (id: string) => ` · Défaut : ${id}`,
 
     refresh: { models: "Actualiser les modèles", voices: "Actualiser le catalogue de voix" } satisfies Record<RefreshKind, string>,
     refreshNeedsKey: (label: string) => `${label} (connectez d’abord une clé)`,
@@ -170,8 +153,6 @@ export const fr: ModelsMessages = {
     modelVoices: (n: number) => (n ? `${count(n, "voix prédéfinie", "voix prédéfinies")}` : "Aucune voix prédéfinie · test nécessitant un identifiant de voix"),
     modelSizes: (sizes: string[], max: number) =>
       `${sizes.length ? sizes.join(" / ") : "Taille définie par le service"} · jusqu’à ${count(max, "image", "images")} à la fois`,
-    customTag: "Personnalisé",
-    emptyProviders: "Aucun fournisseur cloud pour cette catégorie. Vous pouvez ajouter un service compatible OpenAI personnalisé.",
     noCloud: "Cette catégorie n’a aucun modèle cloud.",
     webNote: "Un navigateur ne peut pas connecter de fournisseurs, changer les clés, ajouter des fournisseurs ou des modèles, actualiser les catalogues, ni modifier le modèle par défaut et ses réglages. Vous pouvez toujours tester les modèles. Faites le reste dans l’app de bureau BaoCut.",
   },
@@ -222,15 +203,9 @@ export const fr: ModelsMessages = {
   key: {
     title: (name: string) => `${name} · Clé API`,
     shared: (name: string, kinds: string) => `Cette clé est partagée par tous les ${name} modèles (${kinds}) ; saisissez-la une fois pour toutes les listes.`,
-    sharedCustom: (name: string) =>
-      `Cette clé est partagée par tous les ${name} modèles. Reconnaissance, texte, synthèse et images peuvent tous être ajoutés ; saisissez la clé une seule fois.`,
     field: 'API key',
-    fieldCustom: "Laissez vide si le service n’a pas besoin de clé.",
     endpoint: (url: string) => `URL de base · ${url}`,
     keep: "Une clé est déjà enregistrée. Laissez vide pour la conserver et vérifier seulement.",
-    verifyNote:
-      "Avant enregistrement, requête en lecture seule au fournisseur pour vérifier la clé ; échec = non enregistrée. Clé stockée seulement localement, jamais réaffichée.",
-    removeKey: 'Remove key',
     removeProvider: "Supprimer le fournisseur",
     cancel: 'Cancel',
     save: "Vérifier et enregistrer",

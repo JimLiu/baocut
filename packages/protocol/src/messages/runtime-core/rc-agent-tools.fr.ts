@@ -51,7 +51,6 @@ export const fr: RcAgentToolsMessages = {
   adoptChaptersSummary: (p) =>
     `Reprendre les chapitres d’origine de ${p.asset} (${p.count})${p.existing ? `, en remplaçant les chapitres actuels (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Reprendre les chapitres d’origine',
-  transcribePurpose: (p) => `Transcrire le média ${p.assetId}`, transcribeSummary: (p) => `Transcrire le média ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ''})` : ''}`,
   speechPurpose: (p) => `Synthétiser la voix (${p.chars} ${pluralForm('fr', p.chars, { one: 'caractère', other: 'caractères' })})`,
   speechSummary: (p) => `Synthétiser la voix (${p.chars} ${pluralForm('fr', p.chars, { one: 'caractère', other: 'caractères' })}${p.provider ? `, ${p.provider}` : ''}${p.voice ? `, voix ${p.voice}` : ''})`,
   imageInputsSpaceUnavailable: 'Le catalogue Space n’est pas encore prêt : impossible de donner des images d’entrée par entrée Space',

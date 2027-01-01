@@ -56,8 +56,6 @@ export const ja: ScreenViewMessages = {
   presentationFull: "全画面",
   presentationInset: "余白あり",
   presentationNote: "余白にはキャンバスの背景色が見えます。",
-  /** 舞台上固定焦点的取景框（读屏名） */
-  framingBox: "ズームの枠",
   /** 列表里一段缩放的名字 */
   zoomName: (n: number) => `ズーム ${n}`,
 };

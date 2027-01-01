@@ -4,7 +4,6 @@ export const zhHans: AiToolsMessages = {
   shortsShape: '切成什么样',
   shortsCount: '切几支',
   shortsLength: '每支多长',
-  shortsCustom: '自定义',
   shortsMin: '最短',
   shortsMax: '最长',
   shortsTo: '到',

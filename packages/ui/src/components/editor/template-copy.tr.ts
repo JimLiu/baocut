@@ -26,9 +26,7 @@ export const tr: TemplateMessages = {
   kindProgress: 'İlerleme çubuğu',
   kindLogo: 'Logo',
   kindText: 'Metin',
-  subChapters: 'Bölüm adları · ayırıcılar · geçerli bölüm ve ilerleme',
   subProgress: 'Oynatma kafasıyla uzayan renkli bir çubuk',
-  subLogo: 'Metin ya da marka kitinden bir görsel; döşenebilir ve yarı saydam olabilir',
   subText: '{chapter} {time} gibi değişkenler kullanılabilir',
   appliedToast: (name) => `“${name}” uygulandı · zaman çizelgesine bir şablon satırı eklendi`,
   replacedToast: (name) => `“${name}” ile değiştirildi`,
@@ -205,8 +203,6 @@ export const tr: TemplateMessages = {
     'Henüz kayıtlı şablon yok. Yerleşik bir şablon uygula (üçü filigran), ayarla ve özellikler sayfasında Marka kitine kaydet’i seç ya da burada yeni bir tane oluştur.',
   brandSignpostTemplates:
     'Marka kitindeki bir şablonu değiştirmek onu zaten kullanan videoları değiştirmez; her videonun kendi kopyası vardır. Filigranlar da şablondur.',
-  removedFromBrand: (name) => `“${name}” marka kitinden çıkarıldı · onu kullanan videolar etkilenmez`,
   duplicated: (name) => `“${name}” olarak çoğaltıldı`,
   saveFailed: (message) => `Şablon kaydedilemedi: ${message}`,
-  noVideoOpen: 'Şablon uygulamak için bir video aç',
 };

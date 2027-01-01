@@ -1,9 +1,7 @@
 import type { RcExternalToolsMessages } from './rc-external-tools.ts';
 
-const WIN_ADMIN = 'Откройте терминал с правами администратора и выполните эту команду.';
 
 export const ru: RcExternalToolsMessages = {
-  sourceBundled: "копия, поставляемая с BaoCut",
   archiveBroken: (p) => `Не удалось распаковать ${p.file}: ${p.reason}`,
   manageOnlyInAppOrCli: "Внешние инструменты управляются только настольным приложением или CLI",
   videoNotOpen: "Видео не открыто",

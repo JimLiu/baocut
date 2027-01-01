@@ -30,7 +30,6 @@ export const ptBRAudioGen: AudioGenMessages = {
   inLibrary: (name: string) => `Adicionado à biblioteca · ${name}`,
   importing: "Adicionando à biblioteca…",
   add: "Adicionar à linha do tempo",
-  addTip: "Colocar no indicador de reprodução",
   again: "Gerar outra",
   backToAudio: "Voltar ao Áudio",
   doneNote: "Mídia na biblioteca Áudio, marcada “Gerado”. Arraste ou clique “+”; reutilizável quantas vezes quiser.",

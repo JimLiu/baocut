@@ -30,8 +30,6 @@ export const zhHans: WritingTopicMessages = {
   seriesLead: (max: number) => `同一项目里的视频。选材跨这几部进行，出处带视频名；结果仍是一份文档。最多再选 ${max} 部。`,
   seriesThis: (name: string) => `${name}（这部）`,
   seriesDerived: '切出的短视频，内容已在来源视频里',
-  seriesNone: '这个项目里没有别的视频。',
-  seriesLoading: '正在列出视频…',
   seriesFailed: (message: string) => `列不出视频：${message}`,
   seriesDone: '好',
   boundaryLabel: '边界',

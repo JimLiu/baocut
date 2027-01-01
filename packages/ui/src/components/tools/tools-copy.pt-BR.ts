@@ -8,7 +8,6 @@ export const ptBR: ToolsMessages = {
     title: "Ferramentas",
     lede: "Forneça arquivo ou texto; modelo processa direto e salva no Space, sem conectar agente.",
 
-    ledeNote: "Resultados no Space, armazenados localmente; pode baixar cópia.",
     planned: "Em breve",
     foot: "Mais ferramentas virão: conversão, extração de áudio, cortes e legendas em lote.",
     loading: "Carregando estado dos modelos…",
@@ -527,7 +526,6 @@ export const ptBR: ToolsMessages = {
     needEntry: "Escolha item do Space primeiro",
     needProject: "Escolha projeto primeiro",
     needLang: "Escolha idioma de destino primeiro",
-    sameLang: "Idioma igual à origem; escolha outro",
     needTool: "Ferramenta de download não pronta; configure abaixo",
     toolUpdating: "Ferramenta atualizando; inicie após concluir",
     needGrant: "Confirme dados a enviar abaixo primeiro",

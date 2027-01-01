@@ -33,8 +33,6 @@ export const it: WritingTopicMessages = {
     `Video dello stesso progetto. I passaggi vengono scelti tra tutti e le fonti indicano il video; il risultato resta un unico documento. Fino ad altri ${max}.`,
   seriesThis: (name: string) => `${name} (questo)`,
   seriesDerived: 'Tagliato da un altro video, quindi il contenuto è già nel video di origine',
-  seriesNone: 'Non ci sono altri video in questo progetto.',
-  seriesLoading: 'Caricamento dei video…',
   seriesFailed: (message: string) => `Impossibile elencare i video: ${message}`,
   seriesDone: 'Fine',
   boundaryLabel: 'Confini',

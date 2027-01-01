@@ -85,8 +85,6 @@ export const zhHant: RcAgentToolsMessages = {
   adoptChaptersSummary: (p) => `採用 ${p.asset} 來源附帶的章節（${p.count} 個）${p.existing ? `，取代現有的 ${p.existing} 個章節` : ''}`,
   adoptChaptersLabel: '採用來源章節',
 
-  transcribePurpose: (p) => `轉錄素材 ${p.assetId}`,
-  transcribeSummary: (p) => `轉錄素材 ${p.assetId}${p.provider ? `（${p.provider}${p.model ? ` ${p.model}` : ''}）` : ''}`,
   speechPurpose: (p) => `合成語音（${p.chars} 字）`,
   speechSummary: (p) => `合成語音（${p.chars} 字${p.provider ? `，${p.provider}` : ''}${p.voice ? `，音色 ${p.voice}` : ''}）`,
   imageInputsSpaceUnavailable: 'Space 目錄還沒有準備好，不能按項目給輸入圖',

@@ -69,8 +69,6 @@ export const ru: RcAgentToolsMessages = {
     `Взять главы из источника ${p.asset} (${p.count})${p.existing ? `, заменив текущие главы (${p.existing})` : ''}`,
   adoptChaptersLabel: 'Взять главы из источника',
 
-  transcribePurpose: (p) => `Расшифровать материал ${p.assetId}`,
-  transcribeSummary: (p) => `Расшифровать материал ${p.assetId}${p.provider ? ` (${p.provider}${p.model ? ` ${p.model}` : ""})` : ""}`,
   speechPurpose: (p) => `Синтезировать речь (${pluralForm('ru', p.chars, { one: `${p.chars} символ`, few: `${p.chars} символа`, many: `${p.chars} символов`, other: `${p.chars} символа` })})`,
   speechSummary: (p) => `Синтезировать речь (${pluralForm('ru', p.chars, { one: `${p.chars} символ`, few: `${p.chars} символа`, many: `${p.chars} символов`, other: `${p.chars} символа` })}${p.provider ? `, ${p.provider}` : ""}${p.voice ? `, голос ${p.voice}` : ""})`,
   imageInputsSpaceUnavailable: 'Каталог Space ещё не готов, поэтому входные изображения нельзя указать как элементы Space',

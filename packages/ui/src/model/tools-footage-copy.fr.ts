@@ -168,7 +168,6 @@ export const fr: FootageMessages = {
   factLicense: (license) => `Licence : ${license}`,
   install: (size) => `Télécharger et installer (environ ${size})`,
   offlineNote: 'Le mode hors ligne strict est activé : les outils externes ne sont pas téléchargés.',
-  installChecksum: 'Vérifié avec SHA-256 après le téléchargement',
   installFailed: (reason) => `Le téléchargement n’a pas abouti : ${reason}`,
   recheck: 'Vérifier à nouveau',
   downloading: (percent) => `Téléchargement et vérification… ${percent} %`,

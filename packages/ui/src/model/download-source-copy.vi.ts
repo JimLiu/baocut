@@ -31,7 +31,6 @@ export const vi: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `Nguồn tải xuống cho ${kind}`,
   manage: "Quản lý nguồn tải xuống…",
   addMirror: "Thêm mirror",
-  editMirror: "Sửa",
   removeMirror: "Xóa",
   nameLabel: "Tên (không bắt buộc)",
   baseLabel: "URL gốc",

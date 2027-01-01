@@ -90,7 +90,6 @@ export const pl: SpaceMessages = {
   viewConversation: "Zobacz sesję źródłową",
   close: "Zamknij",
   editBlocked: (reason: string) => `Edytuj ponownie: ${reason}`,
-  continueBlocked: (reason: string) => `Kontynuuj w sesji: ${reason}`,
   version: (frozen: string, current: string | null) => current && current !== frozen ? `Wersja wideo ${frozen}; teraz wideo w wersji ${current}` : `Wersja wideo ${frozen}`,
   missingTitle: "Nie można znaleźć pliku",
 
@@ -101,7 +100,7 @@ export const pl: SpaceMessages = {
   changedTitle: "Wideo źródłowe zmieniło się od",
   changedBody: "Wynik odpowiada starszej wersji wideo. Działa, ale nie odzwierciedla obecnego.",
   reexport: "Eksportuj ponownie z wideo źródłowego",
-  noPreviewVideo: "Wideo otwierają się w edytorze.", inIndexFolder: (folder: string | null) => (folder ? `W folderze indeksu „${folder}”, tylko do odczytu: BaoCut nie zmienia, nie przenosi ani nie usuwa tego pliku.` : 'W folderze indeksu, tylko do odczytu: BaoCut nie zmienia, nie przenosi ani nie usuwa tego pliku.'),
+  inIndexFolder: (folder: string | null) => (folder ? `W folderze indeksu „${folder}”, tylko do odczytu: BaoCut nie zmienia, nie przenosi ani nie usuwa tego pliku.` : 'W folderze indeksu, tylko do odczytu: BaoCut nie zmienia, nie przenosi ani nie usuwa tego pliku.'),
 
   capability: {
     synthesizeSpeech: "Dubbing",
@@ -192,7 +191,6 @@ export const pl: SpaceMessages = {
   viewPicker: "Pokaż",
   viewGrid: "Siatka",
   viewList: "Lista",
-  issuesTitle: (n: number) => pluralForm('pl', n, { one: `${n} folder pokazano nie w całości`, few: `${n} foldery pokazano nie w całości`, many: `${n} folderów pokazano nie w całości`, other: `${n} folderu pokazano nie w całości` }),
   issueTruncated: (detail: string) => `Zbyt wiele plików, pokazano część: ${detail}`,
   issueUnreadable: (detail: string) => `Nie można odczytać: ${detail}`,
   preparing: "Przygotowywanie Space…",
@@ -231,7 +229,6 @@ export const pl: SpaceMessages = {
   channelSpeech: 'Mowa',
   channelVisual: 'Obraz',
   channelAudio: 'Dźwięk',
-  channelsLater: 'Obraz i dźwięk nie są jeszcze indeksowane w tej wersji',
   byBoth: 'Pasują słowa i znaczenie',
   byLexical: 'Pasują słowa',
   bySemantic: 'Podobne znaczenie; tych słów w nim nie ma',

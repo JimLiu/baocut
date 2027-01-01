@@ -5,17 +5,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ToolError } from './tool-catalog.ts';
 
-/**
- * `artifacts_save` 的落盘（架构设计 §3.5）：把一个产物复制成会话工作目录里的一个文件。只写这一个文件：
- *
- * - 目标解析到工作目录以内（按真实路径判断，穿过符号链接的目录也算在外面）；
- * - 目标本身是符号链接时拒绝，不顺着它写；已有文件只有 `overwrite` 才替换（先写临时文件再改名，不跟随链接）；
- * - 不写进视频目录（有 `video.db` 的目录）与 `.bcut`：那里只由引擎与 Runtime 写。
- */
-export async function saveArtifactCopy(params: SaveParams): Promise<{ relPath: string; overwritten: boolean }> {
-  return (await prepareArtifactSave(params)).commit();
-}
-
 interface SaveParams {
   source: string;
   root: string;

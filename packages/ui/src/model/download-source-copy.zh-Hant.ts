@@ -28,7 +28,6 @@ export const zhHant: DownloadSourceMessages = {
   pickerLabel: (kind: string) => `${kind}的下載來源`,
   manage: "管理下載來源…",
   addMirror: "新增鏡像",
-  editMirror: "編輯",
   removeMirror: "刪除",
   nameLabel: "名稱（選填）",
   baseLabel: "基址",

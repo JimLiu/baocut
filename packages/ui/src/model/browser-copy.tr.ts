@@ -86,7 +86,6 @@ export const tr: BrowserMessages = {
     remove: "Sohbetten kaldır",
     close: "Kapat",
     noNote: "Not yok",
-    noShot: "Öğe ekranın dışındaydı, bu yüzden görsel yok",
     message: "Lütfen bu web notlarındaki değişiklikleri yap.",
     shotName: (n) => `Web notu ${n}.png`,
     full: (max) => `Bir mesajda en fazla ${max} web notu olabilir`,
