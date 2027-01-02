@@ -234,7 +234,7 @@ describe.skipIf(!ready)('建字幕层工具（真实引擎）', () => {
     const cues = (await tool(session, 'documents_read', { video: videoPath, documentId: bilingual.body.documentId })).body.body.cues;
     expect(cues.map((c: Loose) => [c.text, c.start, c.end])).toEqual([
       ['你好。', 0, 1000],
-      ['早上好。', 1600, 2500],
+      ['早上好。', 1600, 2600],
     ]);
     const style = translated[0]!.styleDocumentId;
     expect(style).toEqual(expect.any(String));

@@ -671,6 +671,9 @@ pub struct AlignOptions {
     /// `density == Paired` 时，仅对这些句应用 paired；为空表示作用于本轮
     /// 全部定向句。供 `refine-align` 在混合热点批次中只修黏结句。
     pub density_sentences: BTreeSet<String>,
+    /// 带了草稿的句子，译文一行放得下也验收：画面上的切条遇到标点就断，短句断成两条时同样要按块取时间。落不成、或
+    /// 分不出两块时照旧不写条目，也不报原因（这种句子本来就不需要条目）。
+    pub accept_short_drafts: bool,
 }
 
 impl Default for AlignOptions {
@@ -693,6 +696,7 @@ impl Default for AlignOptions {
             carrier: AlignCarrier::default(),
             density: AlignDensity::Auto,
             density_sentences: BTreeSet::new(),
+            accept_short_drafts: false,
         }
     }
 }
@@ -1325,7 +1329,7 @@ pub fn run_align_projected(
 /// 只验收块草稿、不调任何模型（智能体自译对齐设计 §4.4）：有草稿的句子走与
 /// [`run_align_with_drafts_and_artifacts`] 同一条验收路径（行文本草稿的联合定位、块核、块内再切一刀），
 /// 落成的条目标成 `agent-lines*`；没能落成的句子不写条目，原因逐句记在 [`AlignOutcome::draft_issues`]，
-/// 调用方给它们句级对应。没有草稿、或译文一行放得下而根本不需要条目的句子照常跳过。
+/// 调用方给它们句级对应。没有草稿的句子跳过；译文一行放得下的句子只在 [`AlignOptions::accept_short_drafts`] 时验收。
 pub fn run_align_drafts_only(
     doc: &mut TranscriptDoc,
     options: &AlignOptions,
@@ -1488,6 +1492,8 @@ fn run_align_with_projection<C: Carriers>(
     }
 
     let mut pending: Vec<Pending> = Vec::new();
+    // 本来不需要条目、因为带了草稿才验收的短句（`accept_short_drafts`）。
+    let mut optional_entries: BTreeSet<String> = BTreeSet::new();
     let mut writes: Vec<AlignWrite> = Vec::new();
     // 显示改写回写：句 id → `transDisplay`（自然译句 `trans` 不动；条目以
     // `text_basis: display` 声明基准，与对齐条目同批原子落库）。
@@ -1606,7 +1612,13 @@ fn run_align_with_projection<C: Carriers>(
             && crate::split::piece_display_units(&translation, &options.lang) <= params.hard
             && dwell <= LONG_DWELL_SECONDS
             && source_ceiling.is_none();
-        if no_entry_needed {
+        let optional = no_entry_needed
+            && options.accept_short_drafts
+            && !projected
+            && drafts.contains_key(&sentence.id);
+        if optional {
+            optional_entries.insert(sentence.id.clone());
+        } else if no_entry_needed {
             if projected {
                 let (mode, words, from, to) = match options.mode {
                     AlignMode::ManyToOne => (
@@ -1857,6 +1869,12 @@ fn run_align_with_projection<C: Carriers>(
         None => {
             // 只验收草稿：没落成的句子不进任何模型轮，原因交给调用方；落成的条目换成智能体的标识。
             outcome.draft_issues = draft_issues;
+            outcome
+                .draft_issues
+                .retain(|issue| !optional_entries.contains(&issue.sentence_id));
+            writes.retain(|write| {
+                !optional_entries.contains(&write.id) || write.entry.blocks.len() > 1
+            });
             for write in &mut writes {
                 write.entry.aligner = match write.entry.aligner.as_deref() {
                     Some(LLM_LINES_ALIGNER_TAG) => Some(AGENT_LINES_ALIGNER_TAG.to_owned()),

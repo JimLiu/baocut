@@ -26,23 +26,87 @@ export function displayWidth(text: string): number {
 /** 两个词之间要不要空格：西文与韩文的词之间要；挨着汉字、假名、全角符号的不要。 */
 const spaced = (char: string) => !WIDE.test(char) || HANGUL.test(char);
 
-/** 词拼成文字：词自带前导空格的（一些识别器的习惯）原样接；否则西文、韩文词之间加空格，汉字、假名与标点前不加。 */
-export function joinWords(tokens: readonly string[], leadingSpaces: boolean, glues: readonly boolean[] = []): string {
-  if (leadingSpaces) return tokens.join('').replace(/\s+/g, ' ').trim();
+/**
+ * 词拼成文字：词自带前导空格的（一些识别器的习惯）原样接；否则西文、韩文词之间加空格，汉字、假名与标点前不加。
+ * `gaps[i]` 为 true 的词，原来的文字在它前面就有空格（译文里的「的 PR」）：照样加，不按上面的规则猜。
+ */
+export function joinWords(
+  tokens: readonly string[],
+  leadingSpaces: boolean,
+  glues: readonly boolean[] = [],
+  gaps: readonly boolean[] = [],
+): string {
+  return joinTokens(tokens, leadingSpaces, glues, gaps).text;
+}
+
+/** `joinWords` 拼出的文字，与每个词在其中的 [起, 止)（UTF-16 下标；空的词两者相等）。 */
+export function joinTokens(
+  tokens: readonly string[],
+  leadingSpaces: boolean,
+  glues: readonly boolean[] = [],
+  gaps: readonly boolean[] = [],
+): { text: string; spans: Array<[number, number]> } {
+  const spans: Array<[number, number]> = [];
   let out = '';
   for (const [index, raw] of tokens.entries()) {
-    const token = raw.trim();
-    if (!token) continue;
-    if (!out) {
-      out = token;
+    const token = leadingSpaces ? raw.replace(/\s+/g, ' ') : raw.trim();
+    if (leadingSpaces) {
+      // 原样接：只收起连着的空白，首尾的去掉。
+      const piece = out === '' || out.endsWith(' ') ? token.trimStart() : token;
+      const from = out.length + (piece.length - piece.trimStart().length);
+      out += piece;
+      spans.push([Math.min(from, out.length), out.trimEnd().length]);
       continue;
     }
-    const prev = [...out].at(-1)!;
-    const next = [...token][0]!;
-    const space = !glues[index] && spaced(prev) && spaced(next) && !NO_SPACE_BEFORE.test(token);
-    out += space ? ` ${token}` : token;
+    if (!token) {
+      spans.push([out.length, out.length]);
+      continue;
+    }
+    if (out) {
+      const space = gaps[index] || (!glues[index] && spaced([...out].at(-1)!) && spaced([...token][0]!) && !NO_SPACE_BEFORE.test(token));
+      if (space) out += ' ';
+    }
+    spans.push([out.length, out.length + token.length]);
+    out += token;
+  }
+  return { text: leadingSpaces ? out.trimEnd() : out, spans };
+}
+
+// ---- 数字单元 ----
+
+// i18n-ignore-start: 数字、量词与单位（语言处理，不是显示文案）
+const CJK_NUMERAL = '零〇一二两兩三四五六七八九十百千万萬亿億几幾半';
+const MAGNITUDE = '十百千万萬亿億%％';
+/** 紧跟在数字后面、和它读成一个量的字：量词、时间、货币与度量单位（中文简繁、日文）。 */
+const COUNTER =
+  '个個箇位名人只隻条條张張件台臺部本册冊次遍回趟场場年月日号號天周週岁歲歳点點时時分秒元块塊毛角倍成页頁章节節行句字词詞段篇集期季届屆层層楼樓度米公克斤吨噸升种種类類款项項步轮輪组組批排对對双雙套辆輛艘栋棟户戶家所间間把支枝颗顆粒片滴瓶杯碗盒包袋箱代版级級档檔匹群小美英円つヶヵ개명번년월일시분초원만억살권장대잔병회층배';
+const DIGITS = '\\d+(?:[.,:]\\d+)*(?:[kKmMbB](?![\\p{L}\\p{N}])| (?:hundred|thousand|million|billion|trillion|percent)(?!\\p{L}))?';
+const QUANTITY = `(?:[${CJK_NUMERAL}]+分之 ?)?(?:${DIGITS}|[${CJK_NUMERAL}]+)(?: ?[${MAGNITUDE}]+)?`;
+const NUMBER_UNIT = new RegExp(
+  `第? ?${QUANTITY}(?:(?: ?[到至\\-–—~～] ?| to )第? ?${QUANTITY})*(?: ?[多余餘来來]?[${COUNTER}])?`,
+  'gu',
+);
+// i18n-ignore-end
+
+/**
+ * 文字里读成一个整体的数字（UTF-16 下标的 [起, 止)）：数字连同后面的量词或单位（`3 个`、`300 万`、`20%`、`20K`、`3 million`、
+ * `2024 年`）、数字范围（`2 到 3 万`、`20-30`、`3 to 5`）、约数（`三四十个`）、序数（`第 3 章`）与分数（`百分之 30`）。切字幕条与折行都不切在它中间：行尾只剩
+ * 「2 到」时，读到的是另一个数。名字里的数字（`A320`、`GPT-4`）与单独一个「一」「半」「几」不算。只列两个字以上的。
+ */
+export function numberUnits(value: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const match of value.matchAll(NUMBER_UNIT)) {
+    const unit = match[0].trimStart();
+    const start = match.index + match[0].length - unit.length;
+    if ([...unit].length < 2 || /[\p{Script=Latin}\p{N}]$|[\p{Script=Latin}\p{N}][-._/]$/u.test(value.slice(0, start))) continue;
+    out.push([start, start + unit.length]);
   }
   return out;
+}
+
+/** 位置 `at` 在某个数字单元里面（不在两端）时，是这个单元的起点；不在时 -1。 */
+export function numberUnitAt(units: ReadonlyArray<readonly [number, number]>, at: number): number {
+  return units.find(([from, to]) => from < at && at < to)?.[0] ?? -1;
 }
 
 // ---- 中文词边界 ----

@@ -173,7 +173,7 @@ export const ko: ExportMessages = {
   noSubtitles: '아직 자막이나 전사본이 없습니다',
   noSubtitlesSub: '먼저 전사하거나 타임라인에 자막 트랙을 추가하세요',
   multiTrack: '여러 트랙',
-  bilingualNote: '두 트랙을 이중 언어 자막 파일 하나로 합칩니다. 앞에 있는 트랙이 주 텍스트입니다',
+  bilingualNote: '두 트랙을 자막 줄 단위로 맞춰 이중 언어 자막 파일 하나로 합칩니다. 위아래 순서는 화면과 같습니다',
   eachBlocked: '이 버전에서는 한 번에 자막 파일 하나만 내보냅니다. 트랙마다 파일을 따로 받으려면 여러 번 내보내세요',
   tooMany: '한 번에 최대 두 트랙(이중 언어)까지 합칠 수 있습니다. 나머지는 따로 내보내세요',
   pickOne: '하나 이상 켜세요',

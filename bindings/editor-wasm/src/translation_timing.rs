@@ -170,6 +170,49 @@ mod tests {
         );
     }
 
+    /// 短句标了两块：两块并在一片里（一行放得下），时间仍按两块给。
+    #[test]
+    fn blocks_merged_into_one_piece_keep_their_own_timings() {
+        let accepted: Value = serde_json::from_str(
+            &agent_align(
+                &serde_json::to_vec(&json!({
+                    "speech": speech(), "sourceLanguage": "en", "targetLanguage": "zh-Hans",
+                    "units": [{
+                        "unitId": "t-s-w0", "sourceSentenceId": "s-w0",
+                        "naturalText": "先做前半，再做后半。",
+                        "alignDraft": "|alpha..echo,|先做前半，|foxtrot..hotel.|再做后半。"
+                    }]
+                }))
+                .unwrap(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let unit = &accepted["units"][0];
+        assert_eq!(unit["alignment"]["split"]["pieces"].as_array().unwrap().len(), 1, "{unit}");
+        let translation = json!({
+            "schema": "baocut.translation/2",
+            "language": "zh-Hans",
+            "sourceBasis": { "speechRef": { "id": "speech", "revision": "1" }, "sequenceId": "seq", "scopeLineage": [], "editViewHash": "" },
+            "units": [{
+                "id": "t-s-w0", "sourceSentenceId": "s-w0", "sourceFingerprint": "",
+                "naturalText": unit["naturalText"], "alignment": unit["alignment"], "status": "draft"
+            }]
+        });
+        let output: Value = serde_json::from_str(
+            &translation_timing(&serde_json::to_vec(&json!({ "speech": speech(), "sourceLanguage": "en", "translation": translation })).unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            output,
+            json!({ "units": [{ "unitId": "t-s-w0", "pieces": [
+                { "chars": 5, "start": 0.0, "end": 2.0 },
+                { "chars": 5, "start": 2.5, "end": 3.7 },
+            ]}]})
+        );
+    }
+
     #[test]
     fn an_unreadable_translation_is_an_entry_error() {
         let input = json!({ "speech": speech(), "translation": { "schema": "nope" } });

@@ -55,7 +55,11 @@ const schemas = {
         z.strictObject({ documentId: z.string().min(1).max(200).optional(), language: z.string().min(1).max(35).optional() }),
       ])
       .optional()
-      .describe('可选。双语合并：true 取主文档的译文；也可以给另一份文档的 documentId 或语言'),
+      .describe('可选。双语合并：true 取主文档的译文，没给主文档时用画面上的原文与译文两层字幕（没有就用转写与它的译文）；也可以点名另一份文档：{"documentId":"doc_2"} 或 {"language":"en"}'),
+    bilingualOrder: z
+      .enum(['translation-first', 'original-first'])
+      .optional()
+      .describe('可选。双语字幕文件（srt、vtt、ass）里哪种语言在上：translation-first 译文在上，original-first 原文在上；默认跟画面上的字幕样式一致，没有样式时译文在上'),
     maxCharsPerLine: z.number().int().min(8).max(200).optional().describe('可选。一行的最大宽度（全角字算 2），默认 42'),
     timestamps: z.boolean().optional().describe('可选。文稿（md、txt）在每段末尾写这一段开始的时间 [mm:ss]，默认不写'),
     frontmatter: z
@@ -336,6 +340,8 @@ function settingsOf(args: Args): ExportSettings {
   if (args.kind !== 'transcript' && onlyTranscript.length > 0)
     throw new ToolError('INVALID_ARGUMENTS', `${onlyTranscript.join('、')} 只用于文稿（kind transcript）`);
   if (!allowed.includes(args.format)) throw new ToolError('INVALID_ARGUMENTS', `${args.kind} 的格式是 ${allowed.join('、')}`);
+  if (args.bilingualOrder && (args.kind !== 'subtitles' || args.format === 'json' || !args.bilingual))
+    throw new ToolError('INVALID_ARGUMENTS', 'bilingualOrder 只和 bilingual 一起用于 srt、vtt、ass 字幕');
   // i18n-ignore-end
   return {
     kind: args.kind,
@@ -344,6 +350,7 @@ function settingsOf(args: Args): ExportSettings {
     ...(args.documentId ? { documentId: args.documentId } : {}),
     ...(args.language ? { language: args.language } : {}),
     ...(args.bilingual !== undefined ? { bilingual: args.bilingual } : {}),
+    ...(args.bilingualOrder ? { bilingualOrder: args.bilingualOrder } : {}),
     ...(args.maxCharsPerLine ? { maxCharsPerLine: args.maxCharsPerLine } : {}),
     ...(args.timestamps !== undefined ? { timestamps: args.timestamps } : {}),
     ...(args.kind === 'transcript' ? transcriptOptions(args) : {}),
@@ -438,12 +445,22 @@ function toolErrorOf(error: unknown): unknown {
       return kept;
     });
   }
-  return new ToolError(code, error.message, { ...rest, ...(EXPORT_NEXT[code] ? { next: EXPORT_NEXT[code] } : {}) });
+  const next = code === 'EXPORT_SOURCE_AMBIGUOUS' ? pickNext(rest) : EXPORT_NEXT[code];
+  return new ToolError(code, error.message, { ...rest, ...(next ? { next } : {}) });
 }
 
 // i18n-ignore-start: 给模型的工具说明、错误与下一步
+/** 有几份可选时的下一步：每份是什么、用哪个参数指定。 */
+function pickNext(details: Record<string, unknown>): string {
+  const kinds: Record<string, string> = { speech: '转写', caption: '字幕', translation: '译文' };
+  const candidates = (details.candidates ?? []) as Array<{ documentId: string; kind: string; name: string | null; language: string | null }>;
+  const list = candidates.map((c) => `${c.documentId}（${[c.language, kinds[c.kind] ?? c.kind, c.name].filter(Boolean).join('，')}）`).join('、');
+  return details.side === 'bilingual'
+    ? `双语的另一份有几份可选：${list}。选一份，bilingual 给 {"documentId": "…"} 或 {"language": "…"} 后重新提交。`
+    : `有几份可选：${list}。选一份，用 documentId 指定后重新提交；要双语时给 bilingual: true。`;
+}
+
 const EXPORT_NEXT: Record<string, string> = {
-  EXPORT_SOURCE_AMBIGUOUS: '从 candidates 里选一份，用 documentId 指定后重新提交。',
   EXPORT_SOURCE_NOT_FOUND: '视频里没有可导出的字幕或转写：需要时先转写（transcribe），或告诉用户。',
   EXPORT_SOURCE_UNSUPPORTED: '这份文档不能导出为字幕或文稿：换一份 speech 或 caption 文档。',
   EXPORT_NOTHING_TO_EXPORT: '这个范围里没有文字：换一个范围，或检查文档的内容是否都被剪掉了。',

@@ -850,7 +850,7 @@ pub fn word_sep<W: JoinWord + ?Sized>(prev: &str, next: &W) -> usize {
     }
 }
 
-/// 词序列拼接为展示文本（汉字、假名之间不加空格；带「贴前」标记的词不加空格）。
+/// 词序列拼接为展示文本（汉字、假名之间不加空格；带「贴前」标记的词不加空格；没有文字的词跳过）。
 pub fn join_word_texts<I>(words: I) -> String
 where
     I: IntoIterator,
@@ -858,6 +858,9 @@ where
 {
     let mut output = String::new();
     for word in words {
+        if word.join_text().is_empty() {
+            continue;
+        }
         if !output.is_empty() && word_sep(&output, &word) == 1 {
             output.push(' ');
         }
@@ -880,6 +883,10 @@ where
     let mut chars = 0_usize;
     let mut lens = Vec::new();
     for word in words {
+        if word.join_text().is_empty() {
+            lens.push(chars);
+            continue;
+        }
         if !output.is_empty() && word_sep(&output, &word) == 1 {
             output.push(' ');
             chars += 1;
@@ -1676,6 +1683,11 @@ mod tests {
         assert_eq!(word_sep("hello", &words[1]), 0);
         assert_eq!(word_sep("world", &words[2]), 1);
         assert_eq!(join_prefix_char_lens(words), vec![5, 10, 16]);
+        // 没有文字的词不多出空格，偏移停在前一个词的末尾。
+        let words = ["in", "Cutroom,", "", "along"];
+        assert_eq!(join_word_texts(words), "in Cutroom, along");
+        assert_eq!(join_prefix_char_lens(words), vec![2, 11, 11, 17]);
+        assert_eq!(join_word_texts(["Cutroom.", ""]), "Cutroom.");
         // 首词的标记没有前一个词可贴。
         assert_eq!(join_word_texts([("hello", true)]), "hello");
         // 没有标记时与纯文本逐字相同。

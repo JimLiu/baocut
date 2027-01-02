@@ -1,4 +1,20 @@
-import { NO_SPACE_BEFORE, SENTENCE_END, WIDE, displayWidth, hanInteriorGaps } from '@baocut/caption-cues';
+import {
+  CUE_PARAMS,
+  NO_SPACE_BEFORE,
+  SENTENCE_END,
+  WIDE,
+  blockTiming,
+  displayWidth,
+  hanInteriorGaps,
+  joinTokens,
+  joinWords as joinCueWords,
+  numberUnitAt,
+  numberUnits,
+  splitUntimed,
+  translationCues,
+  type SpeechWord,
+} from '@baocut/caption-cues';
+import type { BlockPieceTiming } from '@baocut/editor-wasm';
 import {
   EXPORT_MAX_CHARS_PER_LINE,
   EXPORT_MAX_CUE_SECONDS,
@@ -8,6 +24,7 @@ import {
   transcriptMarkdownText as markdownText,
   transcriptOneLine as oneLine,
   transcriptStamp,
+  type BilingualOrder,
   type JobWarning,
   type Localized,
   type SubtitleExportFormat,
@@ -17,7 +34,8 @@ import { sourceSentences } from '@baocut/jobs';
 import { JobsSpeechDocument } from '@baocut/protocol/messages/jobs/speech-document.ts';
 import { RcExport } from '@baocut/protocol/messages/runtime-core';
 import type { PlannedDocument, TextEntry, TextPlan } from './export-plan.ts';
-import { assStyleMapping } from './ass-style.ts';
+import { assStyleMapping, styleTranslationFirst } from './ass-style.ts';
+import { pairRows, wordTrack, type RowTrack } from './bilingual-rows.ts';
 
 /**
  * 字幕与文稿的写出（架构设计 §9.13）：把引擎投影到时间线上的条目（`TextPlan`，已经去掉了被剪掉的词）拼成句子、
@@ -26,7 +44,8 @@ import { assStyleMapping } from './ass-style.ts';
  * - 时间是相对导出范围起点的秒（文件从 0 开始），全部来自引擎的投影；这里只做取整与重叠修复。
  * - 词时间不可信（插值、缺失）的词不写逐词时间（验收 AT-05）；只有句子级时间的文档，JSON 里没有 `words`。
  * - 双语合并：译文按句子（或字幕条）ID 配；句子被剪得不完整时不配译文（格式规范 §5.7），记一条警告。
- *   另一份带时间的文档按时间重叠配到主文档的句子上。译文认两种正文（格式规范 §5.3）：`baocut.translation/2`
+ *   另一份带时间的文档按时间重叠配到主文档的句子上。字幕文件再按两边的换行分条（`bilingualCues`），一条里两种语言共用
+ *   一组时间；谁在上由 `bilingualOrder` 定，不给时跟画面上的字幕样式。译文认两种正文（格式规范 §5.3）：`baocut.translation/2`
  *   （单元按 `sourceSentenceId` 配，成员是 `alignment.sourceWordIds`；`alignment` 为 null 的单元，成员取按字幕与翻译核心的
  *   规则从转写的词得出的那一句，与翻译时的句子相同；转写没有存句子时，句子也按成员切）与旧项目导入的
  *   `baocut.translation/1`（单元的 `id` 就是句子 ID，成员取转写的句子）。
@@ -56,6 +75,10 @@ export interface TextExportInput {
   /** 文稿（Markdown、纯文本）在每段末尾写段首的时间（`[mm:ss]`，满一小时 `[hh:mm:ss]`）。 */
   timestamps?: boolean;
   translationOnly?: boolean;
+  /** 双语字幕文件哪种语言在上；不给时取 `style` 的 `order`，样式没写时译文在上（与画面、ASS 相同）。 */
+  bilingualOrder?: BilingualOrder;
+  /** 主文档这一层是译文、另一层是原文。默认主文档是原文。 */
+  primaryIsTranslation?: boolean;
   /** 文稿写说话人：每段都写（段里有说话人时），默认 true。 */
   speakers?: boolean;
   /** 文稿的章节小标题（与条目同一个时间基准，按开始排好）；null 或不给时不写。 */
@@ -129,7 +152,9 @@ export interface TextSegment {
 interface Cue {
   start: number;
   end: number;
+  /** 主文档的行。 */
   lines: string[];
+  /** 另一种语言的行；没有配到时为空。 */
   secondary: string[];
 }
 
@@ -159,34 +184,57 @@ export function joinWords(tokens: string[], leadingSpaces: boolean, glues: reado
 const BREAK_AFTER_WIDE = /[，、；：。！？…]/u;
 const BREAK_AFTER_ASCII = /[,;:.!?]/;
 /** 西文词内（两侧都是非全角、非空格）：不在这里断。 */
+/** 断在没有标点的地方时，最后一行至少占行宽的这么多（默认行宽下是三个多全角字，连标点）：不留「客。」这样的尾巴。 */
+const MIN_LAST_LINE = 1 / 6;
 const latinInside = (before: string, after: string) => before !== ' ' && after !== ' ' && !WIDE.test(before) && !WIDE.test(after);
 
 /**
  * 一行在哪个字之前断：`cut` 是按宽度能放下的字数。在不少于半行宽的范围里由后往前找，先找标点之后，再找空格，再找
  * 词边界（不在西文词里，也不在一个中文词里：两侧都是汉字、`hanInteriorGaps` 认为是一个词，如「程｜序」）；都没有时
- * 在西文里退到最后一个空格，否则按宽度断。断点之后是不放行首的标点时不算。
+ * 在西文里退到最后一个空格，否则按宽度断。最后一行太短、又不是断在标点后时，断点往前挪（`MIN_LAST_LINE`）。剩下的字能在下一行放完时，只在放得完的断点里这样挑。断点之后是不放行首的标点时不算；放得进一行的数字单元（`numberUnits`，如
+ * 「3 个」「2 到 3 万」）里面不断。
  */
 function lineBreak(chars: readonly string[], cut: number, maxWidth: number): number {
   const interior = hanInteriorGaps(chars);
+  const text = chars.join('');
+  const numbers = numberUnits(text).filter(([from, to]) => displayWidth(text.slice(from, to)) <= maxWidth);
+  const offsets = [0];
+  for (const char of chars) offsets.push(offsets.at(-1)! + char.length);
+  const inNumber = (at: number) => numberUnitAt(numbers, offsets[at]!) >= 0;
+  const widths = [0];
+  for (const char of chars) widths.push(widths.at(-1)! + displayWidth(char));
+  const total = widths.at(-1)!;
+  const afterMark = (i: number) => BREAK_AFTER_WIDE.test(chars[i - 1]!) || (chars[i] === ' ' && BREAK_AFTER_ASCII.test(chars[i - 1]!));
+  const search = (floor: number, from = cut): number => {
+    let space = -1;
+    let word = -1;
+    for (let i = from; i >= floor; i--) {
+      const before = chars[i - 1]!;
+      const after = chars[i]!;
+      if (NO_SPACE_BEFORE.test(after) || inNumber(i)) continue;
+      if (afterMark(i)) return i;
+      if (before === ' ' || after === ' ') {
+        if (space < 0) space = i;
+      } else if (word < 0 && !latinInside(before, after) && !interior[i - 1]) word = i;
+    }
+    return space >= 0 ? space : word;
+  };
   let floor = 1;
-  for (let width = 0; floor < cut; floor++) {
-    width += WIDE.test(chars[floor - 1]!) ? 2 : 1;
-    if (width * 2 >= maxWidth) break;
+  while (floor < cut && widths[floor]! * 2 < maxWidth) floor++;
+  // 剩下的能在下一行放完时，先找放得完的断点：宁可不断在标点后，也不多出一行。
+  let enough = floor;
+  while (enough <= cut && total - widths[enough]! - (chars[enough] === ' ' ? 1 : 0) > maxWidth) enough++;
+  const at = enough <= cut && enough > floor ? search(enough) : -1;
+  const found = at >= 0 ? at : search(floor);
+  if (found >= 0) {
+    if (afterMark(found) || total - widths[found]! >= maxWidth * MIN_LAST_LINE) return found;
+    let longer = found;
+    while (longer > enough && total - widths[longer]! < maxWidth * MIN_LAST_LINE) longer--;
+    const earlier = total - widths[longer]! >= maxWidth * MIN_LAST_LINE ? search(enough, longer) : -1;
+    return earlier >= 0 ? earlier : found;
   }
-  let space = -1;
-  let word = -1;
-  for (let i = cut; i >= floor; i--) {
-    const before = chars[i - 1]!;
-    const after = chars[i]!;
-    if (NO_SPACE_BEFORE.test(after)) continue;
-    if (BREAK_AFTER_WIDE.test(before) || (after === ' ' && BREAK_AFTER_ASCII.test(before))) return i;
-    if (before === ' ' || after === ' ') {
-      if (space < 0) space = i;
-    } else if (word < 0 && !latinInside(before, after) && !interior[i - 1]) word = i;
-  }
-  if (space >= 0) return space;
-  if (word >= 0) return word;
-  const lastSpace = chars.lastIndexOf(' ', cut - 1);
+  let lastSpace = chars.lastIndexOf(' ', cut - 1);
+  while (lastSpace > 0 && inNumber(lastSpace)) lastSpace = chars.lastIndexOf(' ', lastSpace - 1);
   return lastSpace > 0 && !WIDE.test(chars[cut] ?? '') ? lastSpace : cut;
 }
 
@@ -251,6 +299,8 @@ interface TranslationBody {
 interface Translation {
   texts: Map<string, string>;
   members: Map<string, Set<string>> | null;
+  /** 句子 ID → 译文单元的 ID（`/2`）：按它取块时间。 */
+  unitIds: Map<string, string>;
   /** 标成过期（`status: 'stale'`）而不用的单元数。 */
   stale: number;
 }
@@ -283,10 +333,11 @@ function sentenceDeriver(primary: PlannedDocument): () => DerivedSentences | nul
 function translationOf(body: TranslationBody | null, derive: (() => DerivedSentences | null) | null): Translation {
   const units = Array.isArray(body?.units) ? body.units : [];
   if (body?.schema !== TRANSLATION_V2) {
-    return { texts: new Map(units.map((u) => [u.id, (u.display ?? u.text ?? '').trim()])), members: null, stale: 0 };
+    return { texts: new Map(units.map((u) => [u.id, (u.display ?? u.text ?? '').trim()])), members: null, unitIds: new Map(), stale: 0 };
   }
   const texts = new Map<string, string>();
   const members = new Map<string, Set<string>>();
+  const unitIds = new Map<string, string>();
   let stale = 0;
   for (const unit of units) {
     if (typeof unit.sourceSentenceId !== 'string') continue;
@@ -305,8 +356,9 @@ function translationOf(body: TranslationBody | null, derive: (() => DerivedSente
       if (sentence) members.set(unit.sourceSentenceId, new Set(sentence.wordIds));
     }
     texts.set(unit.sourceSentenceId, (unit.displayRewrite?.text?.trim() || unit.naturalText || '').trim());
+    unitIds.set(unit.sourceSentenceId, unit.id);
   }
-  return { texts, members, stale };
+  return { texts, members, unitIds, stale };
 }
 
 /** 转写没有存句子时，按 `/2` 译文的词成员给条目标上句子 ID（翻译时就是按这些句子译的）。 */
@@ -503,7 +555,7 @@ function attachSecondary(
     }
     buckets.set(owner, [...(buckets.get(owner) ?? []), item.text]);
   }
-  for (const [segment, texts] of buckets) segment.translation = texts.join(' ');
+  for (const [segment, texts] of buckets) segment.translation = joinCueWords(texts, false);
   if (unmatched > 0) warn(warnings, 'BILINGUAL_UNMATCHED', RcExport.bilingualUnmatched({ count: unmatched }));
 }
 
@@ -571,6 +623,225 @@ function cuesOf(segments: TextSegment[], maxWidth: number, warnings: JobWarning[
   return cues;
 }
 
+// ---- 双语：按字幕行分条 ----
+
+/**
+ * 双语字幕文件的条（格式规范 §5.3）：一条里两种语言共用一组时间，按两边的换行配（`pairRows`）。
+ *
+ * - 另一份是不带时间的译文：译文按画面上切字幕条的规则切成行（`translationCues`，有块对齐时按块取时间），每行配上同一时刻的
+ *   原文词；两种语言各放得进一行的短句不拆。拆不了的（转写只有句子级时间又没有空格可断、旧格式的译文）仍是一句一条。
+ * - 另一份带时间（两层字幕，或一层字幕与一份转写）：直接用两层的行，手改过的文字与断点都在；行数不同时把少的一边对到
+ *   多的一边的几行上。主文档里没有另一种语言对应的部分照单语写，另一层里没有对应的不写，记一条警告。
+ */
+function bilingualCues(input: TextExportInput, maxWidth: number, warnings: JobWarning[]): Cue[] {
+  const secondary = input.secondary!;
+  if (secondary.plan !== null) return layeredCues(input, { document: secondary.document, plan: secondary.plan }, maxWidth, warnings);
+  const segments = segmentsOf(input, warnings).filter((s) => s.text.length > 0);
+  const body = input.primary.document.body as SpeechBody | null;
+  const unitIds = translationOf(secondary.document.body as TranslationBody | null, null).unitIds;
+  const timing = blockTiming(body, secondary.document.body, input.primary.document.language);
+  const sourceSeconds = sourceTimes(body);
+  let estimated = 0;
+  const cues = segments.flatMap((segment) => {
+    const unitId = segment.sentenceId === null ? undefined : unitIds.get(segment.sentenceId);
+    const pieces = unitId === undefined ? undefined : timing?.get(unitId);
+    const split = segment.translation && segment.words ? sentenceCues(segment, projected(pieces, segment.words, sourceSeconds), maxWidth) : null;
+    if (!split) return cuesOf([segment], maxWidth, warnings);
+    if (split.length > 1 && segment.words!.some((w) => !w.timed)) estimated++;
+    return split;
+  });
+  if (estimated > 0) warn(warnings, 'CUE_SPLIT_AT_ESTIMATED_TIMES', RcExport.cueSplitEstimated({ count: estimated }));
+  return cues;
+}
+
+/** 一句原文与它的译文分成几条；译文只有一行、或原文只有一个词时 null（一句一条）。 */
+function sentenceCues(segment: TextSegment, pieces: BlockPieceTiming[] | undefined, maxWidth: number): Cue[] | null {
+  const translation = segment.translation!;
+  const words = segment.words!.flatMap((word): SpeechWord[] => {
+    const parts = displayWidth(word.text) > maxWidth ? splitUntimed(word.text, word.start, word.end, maxWidth) : [word];
+    return parts.map((part, n) => ({
+      id: n === 0 ? word.id : `${word.id}~${n + 1}`,
+      start: part.start,
+      end: part.end,
+      text: part.text,
+      paragraphStart: false,
+      ...(n === 0 && word.glue ? { glue: true as const } : {}),
+      ...('gap' in part && part.gap ? { gap: true as const } : {}),
+    }));
+  });
+  if (words.length < 2) return null;
+  const unit = { id: segment.id, naturalText: translation, alignment: { sourceWordIds: segment.words!.map((w) => w.id) }, status: 'reviewed' };
+  const params = { ...CUE_PARAMS, maxChars: Math.min(CUE_PARAMS.maxChars, maxWidth) };
+  const rows = translationCues({ words, speakers: new Map() }, [unit], params, pieces ? new Map([[unit.id, pieces]]) : undefined);
+  if (rows.length < 2) return null;
+  // 每行是译文的一段原样文字：找回它在译文里的位置，几行并成一条时取原来的那一段，行与行之间的空格不丢。
+  let at = 0;
+  const track: RowTrack = {
+    text: translation,
+    rows: rows.map((row) => {
+      const found = translation.indexOf(row.text, at);
+      const from = found < 0 ? at : found;
+      at = Math.min(translation.length, from + row.text.length);
+      return { start: row.start, end: row.end, from, to: at, seam: 0 };
+    }),
+  };
+  const source = wordTrack(words);
+  return pairRows(source, track, {
+    maxWidth,
+    maxLines: EXPORT_MAX_LINES_PER_CUE,
+    lineCount: (text) => wrapLines(text, maxWidth).length,
+    maxSeconds: EXPORT_MAX_CUE_SECONDS,
+    mergeMain: 0,
+    mergeOther: ROW_MERGE_SECONDS,
+    joinShort: true,
+  }).map(({ main, other }) => ({
+    start: source.rows[main[0]]!.start,
+    end: Math.max(...source.rows.slice(...main).map((w) => w.end)),
+    lines: wrapLines(trackText(source, main), maxWidth),
+    secondary: wrapLines(trackText(track, other), maxWidth),
+  }));
+}
+
+/** 多并进一行字幕的代价：两边的换行差到这么多秒时，宁可把两行并成一条。两边都按行配时各算一半。 */
+const ROW_MERGE_SECONDS = 0.8;
+
+const trackText = (track: RowTrack, [from, to]: [number, number]) => track.text.slice(track.rows[from]!.from, track.rows[to - 1]!.to);
+
+/** 转写正文里每个词的起止（素材时钟，秒）。 */
+function sourceTimes(body: SpeechBody | null): Map<string, [number, number]> {
+  const scale = (body as { timescale?: number } | null)?.timescale || 1_000_000;
+  return new Map(
+    (Array.isArray(body?.words) ? body.words : []).flatMap((w): Array<[string, [number, number]]> =>
+      typeof w.start === 'number' && typeof w.end === 'number' ? [[w.id, [w.start / scale, w.end / scale]]] : [],
+    ),
+  );
+}
+
+/** 译文各块的时间从素材时钟换到时间线：块的起止落在哪个词上就取哪个词投影后的时刻，词与词之间线性插值。 */
+function projected(
+  pieces: readonly BlockPieceTiming[] | undefined,
+  words: readonly TextWord[],
+  source: ReadonlyMap<string, [number, number]>,
+): BlockPieceTiming[] | undefined {
+  if (!pieces) return undefined;
+  const points = words.flatMap((w): Array<[number, number]> => {
+    const at = source.get(w.id);
+    return at ? [[at[0], w.start], [at[1], w.end]] : [];
+  });
+  if (points.length === 0) return undefined;
+  const place = (time: number): number => {
+    const after = points.findIndex(([at]) => at >= time);
+    if (after <= 0) return after < 0 ? points.at(-1)![1] : points[0]![1];
+    const [a, from] = points[after - 1]!;
+    const [b, to] = points[after]!;
+    return b > a ? from + ((to - from) * (time - a)) / (b - a) : to;
+  };
+  return pieces.map((piece) => ({ chars: piece.chars, start: place(piece.start), end: place(piece.end) }));
+}
+
+type TimedLayer = TextExportInput['primary'];
+
+/** 两层都带时间的双语条。 */
+function layeredCues(input: TextExportInput, secondary: TimedLayer, maxWidth: number, warnings: JobWarning[]): Cue[] {
+  const texts = (layer: TimedLayer, rest: TimedLayer[] | undefined) =>
+    segmentsOf({ primary: layer, secondary: null, ...(rest ? { primaryRest: rest } : {}) }, warnings).filter((s) => s.text.length > 0);
+  const primaries = texts(input.primary, input.primaryRest);
+  const others = texts(secondary, input.secondaryRest);
+  const coveredPrimary = overlapping(primaries, others);
+  const coveredOther = overlapping(others, primaries);
+  const unmatched = coveredOther.filter((covered) => !covered).length;
+  if (unmatched > 0) warn(warnings, 'BILINGUAL_UNMATCHED', RcExport.bilingualUnmatched({ count: unmatched }));
+  const rows = others.filter((_, i) => coveredOther[i]);
+  // 一边是字幕行、另一边是转写：转写按词切，跟着字幕行走。两边都是转写时按句配。
+  const byWord = (own: TimedLayer, peer: TimedLayer) => own.plan.unit === 'speech' && peer.plan.unit === 'caption';
+  const primaryWords = byWord(input.primary, secondary);
+  const otherWords = byWord(secondary, input.primary);
+  const primarySpaced = spacesMixedText(primaries);
+  const otherSpaced = spacesMixedText(others);
+  const cues: Cue[] = [];
+  let taken = 0;
+  for (let i = 0; i < primaries.length; ) {
+    if (!coveredPrimary[i]) {
+      cues.push(...cuesOf([primaries[i]!], maxWidth, warnings));
+      i++;
+      continue;
+    }
+    let end = i + 1;
+    while (end < primaries.length && coveredPrimary[end]) end++;
+    const run = primaries.slice(i, end);
+    // 这一串到下一串之前的另一层：看中点落在哪一边。
+    const until = primaries.slice(end).find((_, n) => coveredPrimary[end + n])?.start ?? Infinity;
+    const from = taken;
+    while (taken < rows.length && (rows[taken]!.start + rows[taken]!.end) / 2 < until) taken++;
+    const peers = rows.slice(from, taken);
+    i = end;
+    if (peers.length === 0) {
+      cues.push(...cuesOf(run, maxWidth, warnings));
+      continue;
+    }
+    const own = layerTrack(run, primaryWords, primarySpaced);
+    const peer = layerTrack(peers, otherWords, otherSpaced);
+    const merge = (words: boolean, peerWords: boolean) => (words ? 0 : peerWords ? ROW_MERGE_SECONDS : ROW_MERGE_SECONDS / 2);
+    const limits = {
+      maxWidth,
+      maxLines: EXPORT_MAX_LINES_PER_CUE,
+      lineCount: (text: string) => wrapLines(text, maxWidth).length,
+      maxSeconds: EXPORT_MAX_CUE_SECONDS,
+      joinShort: false,
+    };
+    // 有字幕行的一边定切点（`pairRows` 的 `other`），转写的词跟着它。
+    const pairs = otherWords
+      ? pairRows(peer, own, { ...limits, mergeMain: 0, mergeOther: merge(false, true) }).map(({ main, other }) => ({ own: other, peer: main }))
+      : pairRows(own, peer, { ...limits, mergeMain: merge(primaryWords, false), mergeOther: merge(false, primaryWords) }).map(({ main, other }) => ({
+          own: main,
+          peer: other,
+        }));
+    for (const pair of pairs) {
+      const spans = [own.rows.slice(...pair.own), peer.rows.slice(...pair.peer)].flat();
+      cues.push({
+        start: Math.min(...spans.map((r) => r.start)),
+        end: Math.max(...spans.map((r) => r.end)),
+        lines: wrapLines(trackText(own, pair.own), maxWidth),
+        secondary: wrapLines(trackText(peer, pair.peer), maxWidth),
+      });
+    }
+  }
+  return cues;
+}
+
+/** `a` 的每一段在 `b` 里有没有对应：重叠至少 0.3 秒，或这一段的三成。两边都按开始时间排好。 */
+function overlapping(a: readonly TextSegment[], b: readonly TextSegment[]): boolean[] {
+  let first = 0;
+  return a.map((segment) => {
+    while (first < b.length && b[first]!.end <= segment.start) first++;
+    let shared = 0;
+    for (let i = first; i < b.length && b[i]!.start < segment.end; i++) {
+      shared += Math.max(0, Math.min(segment.end, b[i]!.end) - Math.max(segment.start, b[i]!.start));
+    }
+    return shared > 0 && shared >= Math.min(0.3, (segment.end - segment.start) * 0.3);
+  });
+}
+
+/** 一层里连着的几段接成一条文字：按词（转写）或按行（字幕，行里手打的换行留着）。 */
+function layerTrack(segments: readonly TextSegment[], byWord: boolean, spaced: boolean): RowTrack {
+  if (byWord && segments.every((s) => s.words)) return wordTrack(segments.flatMap((s) => s.words!.map((word) => ({ ...word, speaker: s.speaker }))));
+  const gaps = segments.map((s, i) => i > 0 && spaced && MIXED_SEAM.test(`${segments[i - 1]!.text.at(-1)}${s.text[0]}`));
+  const { text, spans } = joinTokens(
+    segments.map((s) => s.text),
+    false,
+    [],
+    gaps,
+  );
+  return { text, rows: segments.map((s, i) => ({ start: s.start, end: s.end, from: spans[i]![0], to: spans[i]![1], seam: 0, speaker: s.speaker })) };
+}
+
+/** 汉字、假名挨着西文字母或数字。 */
+const MIXED_SEAM = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}][\p{sc=Latin}\p{Nd}]|[\p{sc=Latin}\p{Nd}][\p{sc=Han}\p{sc=Hira}\p{sc=Kana}]/u;
+const MIXED_SPACED = /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}] [\p{sc=Latin}\p{Nd}]|[\p{sc=Latin}\p{Nd}] [\p{sc=Han}\p{sc=Hira}\p{sc=Kana}]/u;
+
+/** 这一层的文字自己在中西文之间写空格：两行接起来时，拼缝处照样加。 */
+const spacesMixedText = (segments: readonly TextSegment[]) => segments.some((s) => MIXED_SPACED.test(s.text));
+
 /** 按格式的时间单位取整（毫秒或百分之一秒），再修：结束不早于开始，不与下一条重叠。 */
 function quantize(cues: Cue[], unitsPerSecond: number): Array<Cue & { a: number; b: number }> {
   const sorted = [...cues].sort((x, y) => x.start - y.start || x.end - y.end);
@@ -614,23 +885,46 @@ function assText(line: string): string {
   return line.replace(/\\/g, '＼').replace(/\{/g, '｛').replace(/\}/g, '｝').trim();
 }
 
-function writeSrt(cues: Cue[]): { content: string; entries: number; end: number } {
+/** 双语条从上到下的行。 */
+function stacked(cue: Cue, secondaryFirst: boolean): string[] {
+  return secondaryFirst ? [...cue.secondary, ...cue.lines] : [...cue.lines, ...cue.secondary];
+}
+
+/** 另一层写在主文档上面：译文在上，译文又是另一层；或原文在上，原文是另一层。 */
+function secondaryFirst(input: TextExportInput): boolean {
+  const translationFirst = input.bilingualOrder ? input.bilingualOrder === 'translation-first' : styleTranslationFirst(input.style);
+  return translationFirst !== (input.primaryIsTranslation === true);
+}
+
+function writeSrt(cues: Cue[], above: boolean): { content: string; entries: number; end: number } {
   const timed = quantize(cues, 1000).filter((c) => c.lines.length > 0);
   const blocks = timed.map(
-    (c, i) => `${i + 1}\n${clock(c.a, 1000, ',')} --> ${clock(c.b, 1000, ',')}\n${[...c.lines, ...c.secondary].map(srtText).join('\n')}\n`,
+    (c, i) => `${i + 1}\n${clock(c.a, 1000, ',')} --> ${clock(c.b, 1000, ',')}\n${stacked(c, above).map(srtText).join('\n')}\n`,
   );
   return { content: blocks.join('\n'), entries: timed.length, end: (timed.at(-1)?.b ?? 0) / 1000 };
 }
 
-function writeVtt(cues: Cue[]): { content: string; entries: number; end: number } {
+function writeVtt(cues: Cue[], above: boolean): { content: string; entries: number; end: number } {
   const timed = quantize(cues, 1000).filter((c) => c.lines.length > 0);
   const blocks = timed.map(
-    (c) => `${clock(c.a, 1000, '.')} --> ${clock(c.b, 1000, '.')}\n${[...c.lines, ...c.secondary].map(vttText).join('\n')}\n`,
+    (c) => `${clock(c.a, 1000, '.')} --> ${clock(c.b, 1000, '.')}\n${stacked(c, above).map(vttText).join('\n')}\n`,
   );
   return { content: ['WEBVTT\n', ...blocks].join('\n'), entries: timed.length, end: (timed.at(-1)?.b ?? 0) / 1000 };
 }
 
-function writeAss(cues: Cue[], input: TextExportInput, warnings: JobWarning[]): { content: string; entries: number; end: number } {
+/** 一条的两层各用自己的样式：原文是 `Default`（事件自己的样式，排在最上面时不用写），译文是 `Translation`。 */
+function assLayers(cue: Cue, above: boolean, primaryIsTranslation: boolean): string {
+  const layers = [
+    { lines: cue.lines, style: primaryIsTranslation ? 'Translation' : 'Default' },
+    { lines: cue.secondary, style: primaryIsTranslation ? 'Default' : 'Translation' },
+  ].filter((layer) => layer.lines.length > 0);
+  if (above) layers.reverse();
+  return layers
+    .map(({ lines, style }, i) => `${i === 0 && style === 'Default' ? '' : `{\\r${style}}`}${lines.map(assText).join('\\N')}`)
+    .join('\\N');
+}
+
+function writeAss(cues: Cue[], above: boolean, input: TextExportInput, warnings: JobWarning[]): { content: string; entries: number; end: number } {
   const timed = quantize(cues, 100).filter((c) => c.lines.length > 0);
   const mapping = assStyleMapping(input.style, input.canvas);
   if (mapping.unmapped.length > 0) {
@@ -638,10 +932,7 @@ function writeAss(cues: Cue[], input: TextExportInput, warnings: JobWarning[]): 
     warn(warnings, 'ASS_STYLE_UNMAPPED', RcExport.assStyleUnmapped({ styles }));
   }
   const events = timed.map((c) => {
-    const source = c.lines.map(assText).join('\\N');
-    const translation = c.secondary.length > 0 ? `{\\rTranslation}${c.secondary.map(assText).join('\\N')}` : null;
-    const text =
-      translation === null ? source : mapping.translationFirst ? `${translation}\\N{\\rDefault}${source}` : `${source}\\N${translation}`;
+    const text = assLayers(c, above, input.secondary !== null && input.primaryIsTranslation === true);
     return `Dialogue: 0,${clock(c.a, 100, '.', 1)},${clock(c.b, 100, '.', 1)},Default,,0,0,0,,${text}`;
   });
   const content = [
@@ -871,20 +1162,24 @@ function round3(value: number): number {
 export function renderText(input: TextExportInput): TextExportOutput {
   const warnings: JobWarning[] = [];
   const maxWidth = input.maxCharsPerLine ?? EXPORT_MAX_CHARS_PER_LINE;
-  const aligned = segmentsOf(input, warnings);
+  const cueFile = input.format === 'srt' || input.format === 'vtt' || input.format === 'ass';
+  const above = secondaryFirst(input);
+  // 双语字幕文件自己配（`bilingualCues`），这里只排出主文档的句子算篇幅。
+  const aligned = segmentsOf(cueFile && input.secondary ? { ...input, secondary: null } : input, warnings);
   const segments = input.translationOnly
     ? aligned.flatMap((s) => (s.translation?.trim() ? [{ ...s, text: s.translation, translation: null }] : []))
     : aligned.filter((s) => s.text.length > 0);
+  const cues = () => (input.secondary ? bilingualCues(input, maxWidth, warnings) : cuesOf(segments, maxWidth, warnings));
   let written: { content: string; entries: number; end: number; headings?: number };
   switch (input.format) {
     case 'srt':
-      written = writeSrt(cuesOf(segments, maxWidth, warnings));
+      written = writeSrt(cues(), above);
       break;
     case 'vtt':
-      written = writeVtt(cuesOf(segments, maxWidth, warnings));
+      written = writeVtt(cues(), above);
       break;
     case 'ass':
-      written = writeAss(cuesOf(segments, maxWidth, warnings), input, warnings);
+      written = writeAss(cues(), above, input, warnings);
       break;
     case 'json':
       written = writeJson(input, segments);

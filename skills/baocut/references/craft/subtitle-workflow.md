@@ -61,7 +61,7 @@
 
 ## 7. 翻译
 
-需要译文或双语时，按 `translate-subtitles` 的做法翻译。润色写回之后重新 `baocut documents read` 读转写（view 给 `sentences`，有 `nextCursor` 时读完所有页），用那时的 translationBasis 翻译；已有同一语言的译文时在它上面更新，不新建第二份。
+需要译文或双语时，按 `translate-subtitles` 的做法翻译：润色写回之后用 `baocut translations plan` 取句子，一包一包用 `baocut translations apply` 写回，直到它说每句都译完；已有同一语言的译文时在它上面更新，不新建第二份。
 
 ## 8. 建字幕层
 
@@ -79,7 +79,7 @@
 
 用户要文件时用 `baocut export`，等 `baocut jobs inspect` 到 completed，把 outputs 里的 path 告诉用户：
 
-- 双语字幕文件：kind `subtitles`，`bilingual: true`（主文档是转写，副文档是译文，每句一条）。
+- 双语字幕文件：kind `subtitles`，`bilingual: true`，不用点名文档：取画面上的原文与译文两层字幕，没有字幕层时取转写与它的译文。每个字幕行一条，上下顺序跟画面一样；用户指定了哪种语言在上时给 bilingualOrder（`translation-first` 或 `original-first`）。
 - 只要译文的字幕文件：kind `subtitles`，给 language；要求画面上已有这种语言的字幕层（第 8 步）。
 - 原文字幕文件：kind `subtitles`，主文档是转写。
 - 带字幕的成片：导出 mp4 或 webm，画面上的字幕层会画进去。

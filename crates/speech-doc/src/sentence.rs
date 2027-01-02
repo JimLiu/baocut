@@ -59,7 +59,7 @@ impl Sentence {
 /// 句派生：直接顺扫可见词。封口条件（任一满足即封）：
 /// 1. 末词 `sentence_end`；2. 与下一词间 gap ≥ 1.8s；3. 说话人切换；
 /// 4. 句内词数 ≥ 80；5. 下一词被 `paraBreaks` 钉住（段落边界）；
-/// 6. 下一词跨章节边界。`cues` 只回填 `cue_ids/cue_indices` 展示元数据，
+/// 6. 下一词跨章节边界。没有文字的词归前一句，只有空词的一段不成句。`cues` 只回填 `cue_ids/cue_indices` 展示元数据，
 /// 改动源字幕 `breaks` 不得改变句 id、词区间、文本或指纹。
 pub fn derive_sentences(doc: &TranscriptDoc, cues: &[Cue]) -> Vec<Sentence> {
     let chapter_of = |t: f64| -> usize {
@@ -93,7 +93,16 @@ pub fn derive_sentences(doc: &TranscriptDoc, cues: &[Cue]) -> Vec<Sentence> {
         let next = visible
             .get(position + 1)
             .map(|&next_index| &doc.words[next_index]);
-        let close = crate::atomize::sentence_end(&word.text)
+        // 空词（名字并进前一个词后留下的时间槽）没有文字，不看它的标点：句末标点取最近一个有文字的词，
+        // 并等到空词都收进来再封，否则空词会自成一句，或成为下一句的首词。
+        let ended = current
+            .iter()
+            .rev()
+            .map(|&index| &doc.words[index])
+            .find(|word| !is_blank(word))
+            .is_some_and(|word| crate::atomize::sentence_end(&word.text))
+            && next.is_none_or(|next| !is_blank(next));
+        let close = ended
             || current.len() >= SENTENCE_MAX_WORDS
             || next.is_none_or(|next| {
                 next.t0 - word.t1 >= SENTENCE_HARD_GAP_SECONDS
@@ -103,6 +112,9 @@ pub fn derive_sentences(doc: &TranscriptDoc, cues: &[Cue]) -> Vec<Sentence> {
             });
         if close {
             let word_indices = std::mem::take(&mut current);
+            if word_indices.iter().all(|&index| is_blank(&doc.words[index])) {
+                continue;
+            }
             let cue_indices: Vec<usize> = word_indices
                 .iter()
                 .filter_map(|&index| cue_by_word[index])
@@ -132,6 +144,10 @@ pub fn derive_sentences(doc: &TranscriptDoc, cues: &[Cue]) -> Vec<Sentence> {
         }
     }
     sentences
+}
+
+fn is_blank(word: &Word) -> bool {
+    word.text.trim().is_empty()
 }
 
 /// 句级脏检测：`transSrc[lang][id]` 存在且 ≠ 当前指纹 ⇒ stale。
@@ -261,6 +277,34 @@ mod tests {
             .insert("g1.1".to_owned(), crate::doc::BreakOverride::Break);
         let cues = derive_cues(&doc, &CueParams::default());
         assert_eq!(derive_sentences(&doc, &cues).len(), 2);
+    }
+
+    #[test]
+    fn a_blank_word_stays_with_the_sentence_before_it() {
+        // "Cut Room." 改成 "Cutroom."，第二个词清空；后面隔 2.5s 才是下一句。
+        let words = |gap: f64| {
+            vec![
+                w("g1.0", 0.0, 0.4, "through", "s1"),
+                w("g1.1", 0.4, 0.8, "Cutroom.", "s1"),
+                w("g1.2", 0.8, 1.2, "", "s1"),
+                w("g1.3", 1.2 + gap, 1.6 + gap, "That", "s1"),
+                w("g1.4", 1.6 + gap, 2.0 + gap, "ferry.", "s1"),
+            ]
+        };
+        for gap in [0.1, 2.5] {
+            let doc = doc_with_words(words(gap));
+            let sentences = derive_sentences(&doc, &[]);
+            assert_eq!(
+                sentences.iter().map(|s| (s.id.as_str(), s.source_text.as_str())).collect::<Vec<_>>(),
+                [("s-g1.0", "through Cutroom."), ("s-g1.3", "That ferry.")]
+            );
+            assert_eq!(sentences[0].word_indices, [0, 1, 2]);
+        }
+        // 只有空词的一段不成句。
+        let doc = doc_with_words(vec![w("g1.0", 0.0, 0.4, "", "s1"), w("g1.1", 3.0, 3.4, "Hi.", "s2")]);
+        let sentences = derive_sentences(&doc, &[]);
+        assert_eq!(sentences.len(), 1);
+        assert_eq!(sentences[0].source_text, "Hi.");
     }
 
     #[test]

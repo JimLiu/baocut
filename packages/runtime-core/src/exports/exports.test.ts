@@ -491,8 +491,8 @@ describe.skipIf(!engine || !ffmpeg)('导出（真实引擎 + ffmpeg）', () => {
     });
     const both = await fs.readFile(bilingual.result!.outputs![0]!.path!, 'utf8');
     expect(path.basename(bilingual.result!.outputs![0]!.path!)).toBe('纪录片.en-zh.srt');
-    expect(both).toContain('Hello world.\n你好世界。');
-    expect(both).toContain('Second clip.\n第二段。');
+    expect(both).toContain('你好世界。\nHello world.');
+    expect(both).toContain('第二段。\nSecond clip.');
 
     // JSON 另列每层的全部文档；renderText 与导出的文件逐字节相同。
     const settings = { kind: 'subtitles' as const, format: 'json' as const, documentIds: [enA!, enB!], bilingual: { documentIds: [zhA!, zhB!] } };
@@ -931,6 +931,131 @@ describe.skipIf(!engine || !ffmpeg)('导出（真实引擎 + ffmpeg）', () => {
     // 现在序列是空的：范围为空。
     const empty = await rejection(client.request('exports.create', { videoId, settings: { kind: 'subtitles', format: 'srt' } }));
     expect(empty.details).toMatchObject({ code: 'EXPORT_RANGE_EMPTY' });
+  });
+
+  it('双语字幕不点名文档：转写与它的译文是一对；画面上有两层字幕时用这两层与它们的样式顺序；译文有几份时列出候选', async () => {
+    const a = await fixture('a.wav');
+    const { ref } = await client.request('videos.create', { projectId: project.id, name: '双语' });
+    const videoId = ref.videoId;
+    const unit = (id: string, text: string, sourceWordIds: string[]) => ({
+      id: `t-${id}`,
+      sourceSentenceId: id,
+      sourceFingerprint: 'x',
+      naturalText: text,
+      alignment: { sourceWordIds },
+      status: 'draft',
+    });
+    const translation = (ref: string, language: string, texts: [string, string, string]): EditOperation => ({
+      type: 'putDocument',
+      ref,
+      kind: 'translation',
+      name: ref,
+      language,
+      sourceDocument: { ref: 'speech' },
+      body: {
+        schema: 'baocut.translation/2',
+        units: texts.map((text, i) => unit(`s${i + 1}`, text, [`w${i * 2 + 1}`, `w${i * 2 + 2}`])),
+      },
+    });
+    await edit(videoId, [
+      { type: 'importAsset', path: a, ref: 'a' },
+      { type: 'addItem', sequenceId: video(videoId).sequenceId, asset: { ref: 'a' }, at: at(0), alignment: 'nearest-frame' },
+      { type: 'putDocument', ref: 'speech', kind: 'speech', name: '转写', language: 'en', sourceAsset: { ref: 'a' }, body: speechBody() },
+      translation('zh', 'zh-Hans', ['你好世界。', '切走了。', '留下这个。']),
+    ]);
+    const docOf = (name: string) => Object.values(video(videoId).documents).find((d) => d.name === name)!.id;
+    const srt = async (settings: Record<string, unknown> = {}) =>
+      (
+        await client.request('exports.renderText', {
+          videoId,
+          settings: { kind: 'subtitles', format: 'srt', bilingual: true, ...settings } as ExportCreateRequest['settings'] & { kind: 'subtitles' },
+        })
+      ).outputs[0]!.content;
+
+    // 没有字幕层：转写与它唯一的一份译文，译文在上；参数能换过来。
+    expect(await srt()).toContain('00:00:00,000 --> 00:00:00,900\n你好世界。\nHello world.');
+    expect(await srt({ bilingualOrder: 'original-first' })).toContain('Hello world.\n你好世界。');
+
+    // 只有译文的字幕层：配转写本身，用的是字幕层里的行。
+    const cues = (texts: string[]) => ({
+      schema: 'baocut.caption/1',
+      clock: 'sequence',
+      timescale: 1000,
+      cues: texts.map((text, i) => ({ id: `c${i}`, start: [0, 1100, 2600][i]!, end: [900, 2300, 3600][i]!, text })),
+    });
+    const show = async (ref: string, language: string, source: string, body: unknown, style?: string) =>
+      edit(videoId, [
+        { type: 'putDocument', ref, kind: 'caption', name: ref, language, sourceDocument: { documentId: docOf(source) }, body } as EditOperation,
+        ...(style
+          ? ([
+              {
+                type: 'putDocument',
+                ref: 'style',
+                kind: 'caption-style',
+                name: 'style',
+                body: { schema: 'baocut.legacy-studio-style/0.1', style: { order: style } },
+              },
+            ] as EditOperation[])
+          : []),
+        { type: 'addTrack', kind: 'subtitle', ref: 'subs' },
+        {
+          type: 'insertItems',
+          sequenceId: video(videoId).sequenceId,
+          items: [
+            {
+              type: 'caption',
+              trackRef: 'subs',
+              documentRef: ref,
+              ...(style ? { styleDocumentRef: 'style' } : {}),
+              span: { fromFrame: 0, durationFrames: 110 },
+            },
+          ],
+        } as EditOperation,
+      ]);
+    await show('中文字幕', 'zh-Hans', 'zh', cues(['你好，世界。', '切走了。', '留下这个。']));
+    expect(await srt()).toContain('你好，世界。\nHello world.');
+
+    // 两层都在：各用各的行，上下跟样式；给 `documentId` 一层时另一层自己找到。
+    await show('英文字幕', 'en', '转写', cues(['Hello, world.', 'Cutaway gone.', 'Keep this.']), 'orig');
+    expect(await srt()).toContain('Hello, world.\n你好，世界。');
+    expect(await srt({ documentId: docOf('中文字幕') })).toContain('Hello, world.\n你好，世界。');
+    expect(await srt({ documentId: docOf('英文字幕') })).toContain('Hello, world.\n你好，世界。');
+    expect(await srt({ bilingualOrder: 'translation-first' })).toContain('你好，世界。\nHello, world.');
+    expect(await srt({ language: 'zh' })).toContain('Hello, world.\n你好，世界。');
+
+    // 参数给错地方：拒绝，不悄悄丢掉。
+    for (const settings of [{ bilingual: false, bilingualOrder: 'original-first' }, { format: 'json', bilingualOrder: 'original-first' }])
+      expect((await rejection(srt(settings))).code).toBe('invalid-request');
+  });
+
+  it('双语字幕不点名文档：译文有几种语言时要挑，`bilingual.language` 挑得出就不算歧义', async () => {
+    const { videoId, documentId } = await speechVideo();
+    const body = (text: string) => ({
+      schema: 'baocut.translation/2',
+      units: [
+        {
+          id: 't-s1',
+          sourceSentenceId: 's1',
+          sourceFingerprint: 'x',
+          naturalText: text,
+          alignment: { sourceWordIds: ['w1', 'w2'] },
+          status: 'draft',
+        },
+      ],
+    });
+    await edit(videoId, [
+      { type: 'putDocument', kind: 'translation', name: 'zh', language: 'zh-Hans', sourceDocument: { documentId }, body: body('你好世界。') },
+      { type: 'putDocument', kind: 'translation', name: 'ja', language: 'ja', sourceDocument: { documentId }, body: body('こんにちは世界。') },
+    ] as EditOperation[]);
+    const settings = { kind: 'subtitles' as const, format: 'srt' as const };
+    const error = await rejection(client.request('exports.renderText', { videoId, settings: { ...settings, bilingual: true } }));
+    expect(error.details).toMatchObject({
+      code: 'EXPORT_SOURCE_AMBIGUOUS',
+      side: 'bilingual',
+      candidates: [expect.objectContaining({ kind: 'translation' }), expect.objectContaining({ kind: 'translation' })],
+    });
+    const ja = await client.request('exports.renderText', { videoId, settings: { ...settings, bilingual: { language: 'ja' } } });
+    expect(ja.outputs[0]!.content).toContain('こんにちは世界。\nHello world.');
   });
 
   it('预检：空范围、没有文档、目标已存在或不可写、素材缺失或被改、缺 ffmpeg，都不建任务', async () => {

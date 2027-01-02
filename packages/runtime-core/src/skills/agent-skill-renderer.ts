@@ -10,8 +10,8 @@ import { parseSkillFrontmatter } from './skill-frontmatter.ts';
  * `built-in-skills/` 是内置 skill 本身（由 `SkillCatalog` 加载、同步成 craft 副本），不算说明书的页，读目录时跳过。
  *
  * - `cli` 面：给外部 Agent（Claude Code、Codex、Cursor、Gemini），由 `baocut skill install` 装进宿主的 skills 目录。
- * - `agent` 面：给 BaoCut 自己的会话内智能体（工具桥），SKILL.md 正文成为指导的「工作方式」段，`references/catalog/*.md`
- *   与 `workflows.md` 成为内置 skill（`renderAgentGuidance`）。
+ * - `agent` 面：给 BaoCut 自己的会话内智能体（工具桥），SKILL.md 正文成为指导的「工作方式」段，`references/jobs/*.md`、
+ *   `references/catalog/*.md` 与 `workflows.md` 成为内置 skill（`renderAgentGuidance`）。
  *
  * 标记法（写正文的人与渲染器的约定，各占一行的标记都要整行只有它）：
  *
@@ -24,7 +24,8 @@ import { parseSkillFrontmatter } from './skill-frontmatter.ts';
  * - 只在会话里有、CLI 面没有对应命令的工具（`SESSION_ONLY_TOOLS`，如 `downloads_save`）：CLI 面换成不提工具名的兜底写法，
  *   正文里的裸名（craft 同步来的）与 `{{tool:…}}` 一样处理；工具桥面原样。
  * - 页面之间的相对链接：CLI 面原样（链到的文件必须存在）；工具桥面没有文件可点，改写成内置 skill 的引用——
- *   `[文字](references/catalog/x.md)` → 「文字（用 `skills_read` 读 `baocut-catalog-x`）」，`workflows.md`、`conventions.md`
+ *   `[文字](references/catalog/x.md)` → 「文字（用 `skills_read` 读 `baocut-catalog-x`）」，`jobs/x.md`（`baocut-jobs-x`）、
+ *   `workflows.md`、`conventions.md`
  *   同理（`baocut-workflows`、`baocut-conventions`），craft 副本 → 读 craft 本身的 id；工具桥面没有的页（`start.md`、`mcp.md`
  *   这类只给 CLI 的页）退成纯文字。
  * - 工具桥面不输出 `references/craft/`：会话内智能体用 `skills_read` 读本机的 skill，不读随说明书发布的副本。
@@ -362,8 +363,8 @@ function renderLinks(line: string, n: number, options: RenderAgentSkillTextOptio
 
 /** 工具桥面里一个说明书文件对应的内置 skill id；工具桥面没有这一页时 null。 */
 export function agentPageId(file: string): string | null {
-  const catalog = /^references\/catalog\/([^/]+)\.md$/.exec(file);
-  if (catalog) return `baocut-catalog-${catalog[1]}`;
+  const page = /^references\/(catalog|jobs)\/([^/]+)\.md$/.exec(file);
+  if (page) return `baocut-${page[1]}-${page[2]}`;
   if (file === 'references/workflows.md') return 'baocut-workflows';
   if (file === 'references/conventions.md') return 'baocut-conventions';
   const craft = new RegExp(`^${AGENT_SKILL_CRAFT_DIR}/([^/]+)\\.md$`).exec(file);
@@ -390,9 +391,9 @@ export function countHardRules(rendered: string): number {
   return count;
 }
 
-/** 内置 skill 形态的一页（工具桥面）：`references/catalog/*.md`、`workflows.md` 与 `conventions.md` 各一份。 */
+/** 内置 skill 形态的一页（工具桥面）：`references/jobs/*.md`、`references/catalog/*.md`、`workflows.md` 与 `conventions.md` 各一份。 */
 export interface AgentSkillPage {
-  /** `baocut-catalog-media`、`baocut-workflows`、`baocut-conventions`。 */
+  /** `baocut-jobs-subtitles`、`baocut-catalog-media`、`baocut-workflows`、`baocut-conventions`。 */
   id: string;
   /** 来源文件在说明书里的相对路径（`references/catalog/media.md`）。 */
   file: string;
@@ -411,7 +412,7 @@ export interface AgentGuidance {
 }
 
 /**
- * 工具桥面：SKILL.md 正文渲染成会话指导的「工作方式」段，`references/catalog/*.md`、`references/workflows.md` 与
+ * 工具桥面：SKILL.md 正文渲染成会话指导的「工作方式」段，`references/jobs/*.md`、`references/catalog/*.md`、`references/workflows.md` 与
  * `references/conventions.md` 渲染成内置 skill 的形态（id 见 `agentPageId`，与工具桥面里改写后的链接一致）。页面的
  * `name` / `description` 取 front matter；没有 front matter 时取第一个 `#` 标题与其后的第一段。工具桥面正文为空的页
  * （整页只给 CLI 面，如 `catalog/web.md`）不登记；指导或别的页引用了它时抛 `AgentSkillRenderError`。每页另带 CLI 面的正文
@@ -425,9 +426,10 @@ export function renderAgentGuidance(source: string | AgentSkillFiles, catalog?: 
   const pages: AgentSkillPage[] = [];
   /** 工具桥面正文为空的页（整页只给 CLI 面）：不登记成说明书页。 */
   const skipped: string[] = [];
-  const catalogPages = [...rendered.keys()].filter((file) => /^references\/catalog\/[^/]+\.md$/.test(file)).sort();
+  const pagesIn = (dir: string) => [...rendered.keys()].filter((file) => path.posix.dirname(file) === dir && file.endsWith('.md')).sort();
   const others = ['references/workflows.md', 'references/conventions.md'].filter((file) => rendered.has(file));
-  for (const file of [...catalogPages, ...others]) {
+  // 任务页排在最前：会话的 skill 索引照这个顺序列。
+  for (const file of [...pagesIn('references/jobs'), ...pagesIn('references/catalog'), ...others]) {
     const id = agentPageId(file)!;
     const { fields, body } = splitFrontmatter(rendered.get(file)!, file);
     const text = cleanBody(body);

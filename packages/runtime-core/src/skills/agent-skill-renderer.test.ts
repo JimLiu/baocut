@@ -132,6 +132,7 @@ describe('说明书的渲染器', () => {
     expect([...craftIdsOf(source)!].sort()).toEqual(['demo-chapters', 'demo-polish']);
     expect(craftIdsOf(['references/craft/README.md'])).toBeNull();
     expect(agentPageId('references/catalog/media.md')).toBe('baocut-catalog-media');
+    expect(agentPageId('references/jobs/subtitles.md')).toBe('baocut-jobs-subtitles');
     expect(agentPageId('references/craft/demo-polish.md')).toBe('demo-polish');
     expect(agentPageId('references/craft/README.md')).toBeNull();
     expect(agentPageId('references/mcp.md')).toBeNull();
@@ -376,6 +377,18 @@ describe('仓库里的说明书', () => {
     expect(cliTracesInAgentFace(rendered)).toEqual([]);
   });
 
+  it('任务页只读一页就够：两面各不超过 8 KB，入口最前面就指到它（要加字先删字）', () => {
+    const pages = [...source.keys()].filter((file) => file.startsWith('references/jobs/'));
+    expect(pages).toContain('references/jobs/subtitles.md');
+    for (const file of pages) {
+      for (const face of [cli, agent]) expect(Buffer.byteLength(face.get(file)!), file).toBeLessThanOrEqual(8192);
+      const entry = source.get('SKILL.md')!;
+      const link = entry.indexOf(`](${file})`);
+      expect(link, file).toBeGreaterThan(0);
+      expect(link, file).toBeLessThan(entry.indexOf('## 1. '));
+    }
+  });
+
   it('两面渲染出的硬规则条数相同', () => {
     expect(countHardRules(cli.get('SKILL.md')!)).toBe(11);
     expect(countHardRules(agent.get('SKILL.md')!)).toBe(11);
@@ -384,6 +397,7 @@ describe('仓库里的说明书', () => {
 
   it('工具桥面：目录页、做法总览与约定成为内置页面，名字与说明取 front matter 或标题', () => {
     expect(guidance.pages.map((page) => page.id)).toEqual([
+      'baocut-jobs-subtitles',
       'baocut-catalog-browser',
       'baocut-catalog-editing',
       'baocut-catalog-export',

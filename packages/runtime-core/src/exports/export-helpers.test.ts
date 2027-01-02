@@ -116,6 +116,9 @@ describe('字幕与文稿', () => {
     expect(wrapLines('好，每天下班前花五分钟想想汇报', 20)).toEqual(['好，每天下班前花', '五分钟想想汇报']);
     // 空格与西文：西文词不拆，中英混排断在空格上。
     expect(wrapLines('今天 review 代码审查', 14)).toEqual(['今天 review', '代码审查']);
+    // 数字和量词、范围的另一半不分在两行。
+    expect(wrapLines('一共合并了大概 3 个特别大的改动', 18)).toEqual(['一共合并了大概', '3 个特别大的改动']);
+    expect(wrapLines('薪水大约是每月 2 到 3 万块', 18)).toEqual(['薪水大约是每月', '2 到 3 万块']);
     expect(wrapLines('one two three', 9)).toEqual(['one two', 'three']);
   });
 
@@ -221,7 +224,7 @@ describe('字幕与文稿', () => {
         secondary: { document: translation, plan: null },
       }),
     );
-    expect(out.content).toContain('Hello world.\n你好世界。');
+    expect(out.content).toContain('你好世界。\nHello world.');
     expect(out.content).not.toContain('第二行。');
     expect(out.warnings.map((w) => w.code)).toContain('TRANSLATION_SKIPPED_PARTIAL_SENTENCE');
   });
@@ -258,7 +261,7 @@ describe('字幕与文稿', () => {
         },
       }),
     );
-    expect(out.content).toContain('00:00:00,000 --> 00:00:02,500\nHello world.\n你好！');
+    expect(out.content).toContain('00:00:00,000 --> 00:00:02,500\n你好！\nHello world.');
     expect(out.content.trimEnd().endsWith('00:00:03,000 --> 00:00:04,000\nSecond line.')).toBe(true);
     expect(out.content).not.toContain('第二行。');
     expect(out.warnings.map((w) => w.code)).toEqual(['TRANSLATION_SKIPPED_STALE']);
@@ -271,7 +274,7 @@ describe('字幕与文稿', () => {
         secondary: { document: v2([unit('s1', '你好世界。', ['w1', 'w2']), unit('s2', '第二行。', ['w3', 'w4', 'w5'])]), plan: null },
       }),
     );
-    expect(partial.content).toContain('Hello world.\n你好世界。');
+    expect(partial.content).toContain('你好世界。\nHello world.');
     expect(partial.content).not.toContain('第二行。');
     expect(partial.warnings.map((w) => w.code)).toEqual(['TRANSLATION_SKIPPED_PARTIAL_SENTENCE']);
   });
@@ -332,9 +335,9 @@ describe('字幕与文稿', () => {
           secondary: { document: v2([unit('s-w1', '你好世界。'), unit('s-w3', '第二行。'), unit('s-w5', '第三句。')]), plan: null },
         }),
       );
-      expect(out.content).toContain('00:00:00,000 --> 00:00:01,000\nHello world.\n你好世界。');
-      expect(out.content).toContain('00:00:03,000 --> 00:00:04,000\nSecond line.\n第二行。');
-      expect(out.content).toContain('00:00:06,000 --> 00:00:07,000\nThird one.\n第三句。');
+      expect(out.content).toContain('00:00:00,000 --> 00:00:01,000\n你好世界。\nHello world.');
+      expect(out.content).toContain('00:00:03,000 --> 00:00:04,000\n第二行。\nSecond line.');
+      expect(out.content).toContain('00:00:06,000 --> 00:00:07,000\n第三句。\nThird one.');
       expect(out.entries).toBe(3);
       expect(out.warnings).toEqual([]);
 
@@ -353,9 +356,9 @@ describe('字幕与文稿', () => {
           },
         }),
       );
-      expect(changed.content).toContain('Hello world.\n你好世界。');
+      expect(changed.content).toContain('你好世界。\nHello world.');
       expect(changed.content).not.toContain('第二行。');
-      expect(changed.content).toContain('Third one.\n第三句。');
+      expect(changed.content).toContain('第三句。\nThird one.');
       expect(changed.warnings.map((w) => w.code)).toEqual(['TRANSLATION_SKIPPED_STALE']);
 
       // 转写存了句子（同样的 ID）：以前对齐为 null 的单元没有成员、整句算不完整；现在按得出的句子核对。
@@ -366,11 +369,288 @@ describe('字幕与文稿', () => {
           secondary: { document: v2([unit('s-w1', '你好世界。'), unit('s-w3', '第二行。'), unit('s-w5', '第三句。')]), plan: null },
         }),
       );
-      expect(stored.content).toContain('Hello world.\n你好世界。');
-      expect(stored.content).toContain('Second line.\n第二行。');
+      expect(stored.content).toContain('你好世界。\nHello world.');
+      expect(stored.content).toContain('第二行。\nSecond line.');
       expect(stored.warnings).toEqual([]);
     },
   );
+
+  const LONG = [
+    ['So', 0.0], ['the', 0.2], ['thing', 0.4], ['I', 0.7], ['keep', 0.8], ['coming', 1.1], ['back', 1.4], ['to', 1.7], ['is', 1.9],
+    ['that', 2.1], ['the', 2.3], ['model', 2.5], ['you', 2.9], ['train', 3.1], ['today', 3.4], ['will', 3.9], ['be', 4.1],
+    ['obsolete', 4.3], ['before', 5.0], ['the', 5.3], ['paper', 5.5], ['about', 5.9], ['it', 6.2], ['even', 6.4], ['gets', 6.7],
+    ['published,', 7.0], ['and', 7.8], ['that', 8.0], ['changes', 8.2], ['everything.', 8.6],
+  ] as const;
+  const LONG_ZH = '我反复想到的一点是，你今天训练的模型，在关于它的论文发表之前就已经过时 3 个月了，而这会改变一切。';
+  const longInput = (extra: Partial<TextExportInput> = {}) => {
+    const words = LONG.map(([text, start], i) => ({ id: `w${i}`, start, end: (LONG[i + 1]?.[1] ?? 9.2) - 0.02, text, sentenceId: 's1' }));
+    const translation = doc('t', 'translation', {
+      language: 'zh',
+      schema: 'baocut.translation/2',
+      body: {
+        schema: 'baocut.translation/2',
+        units: [
+          {
+            id: 't-s1',
+            sourceSentenceId: 's1',
+            sourceFingerprint: 'x',
+            naturalText: LONG_ZH,
+            alignment: { sourceWordIds: words.map((w) => w.id) },
+            status: 'draft',
+          },
+        ],
+      },
+    });
+    return input({
+      format: 'srt',
+      primary: { document: doc('d', 'speech', { body: { words: [], sentences: null } }), plan: plan('speech', words) },
+      secondary: { document: translation, plan: null },
+      ...extra,
+    });
+  };
+  const srtBlocks = (content: string) =>
+    content
+      .trim()
+      .split('\n\n')
+      .map((block) => {
+        const [, time, ...lines] = block.split('\n');
+        return { time: time!, zh: lines.filter((l) => /[一-鿿]/.test(l)), en: lines.filter((l) => !/[一-鿿]/.test(l)), lines };
+      });
+
+  it('折行：剩下的字能在第二行放完时，不为了断在标点后多出一行', () => {
+    expect(wrapLines('cutting-edge companies, all of them including Anthropic and some others', 42)).toEqual([
+      'cutting-edge companies, all of them',
+      'including Anthropic and some others',
+    ]);
+    // 放得完的标点仍然优先；两行怎么都放不下的照原来的规则。
+    expect(wrapLines('cutting-edge companies all of them, including Anthropic and some', 42)).toEqual([
+      'cutting-edge companies all of them,',
+      'including Anthropic and some',
+    ]);
+  });
+
+  it('折行：最后一行不留一两个字，断在标点后的照旧', () => {
+    expect(wrapLines('还有，嗯，我相信在场的每个人都会拍视频博客。', 42)).toEqual(['还有，嗯，我相信在场的每个人都会拍', '视频博客。']);
+    expect(wrapLines('这种杯子蛋糕呢，就是把蛋糕装在冰淇淋蛋筒里，', 42)).toEqual(['这种杯子蛋糕呢，就是把蛋糕装在冰淇淋', '蛋筒里，']);
+    expect(wrapLines('后来你从软件工程师转向了工程管理岗位，对吧？', 42)).toEqual(['后来你从软件工程师转向了工程管理岗位，', '对吧？']);
+    expect(wrapLines('it was the first time I ever had to stand by it', 42)).toEqual(['it was the first time I ever had to', 'stand by it']);
+  });
+
+  it('双语：长句按译文的字幕行分成几条，每条配同一时刻的原文，两种语言都一字不漏、最多两行', () => {
+    const out = renderText(longInput());
+    const blocks = srtBlocks(out.content);
+    expect(blocks.length).toBeGreaterThan(2);
+    for (const block of blocks) {
+      expect(block.zh.length).toBeGreaterThan(0);
+      expect(block.zh.length).toBeLessThanOrEqual(2);
+      expect(block.en.length).toBeGreaterThan(0);
+      expect(block.en.length).toBeLessThanOrEqual(2);
+    }
+    expect(blocks.flatMap((b) => b.en).join(' ')).toBe(LONG.map(([text]) => text).join(' '));
+    expect(blocks.flatMap((b) => b.zh).join('').replace(/\s/g, '')).toBe(LONG_ZH.replace(/\s/g, ''));
+    // 前后相接：下一条从上一条结束之后开始，头尾是这句话的头尾。
+    expect(blocks[0]!.time.startsWith('00:00:00,000')).toBe(true);
+    expect(blocks.at(-1)!.time.endsWith('00:00:09,180')).toBe(true);
+    expect(checkText('srt', out.content, { entries: out.entries, durationSec: 10 }).problems).toEqual([]);
+  });
+
+  it('双语：上下顺序默认跟字幕样式（没有样式时译文在上），参数优先；主文档是译文时照样按语言的角色排', () => {
+    const first = (extra: Partial<TextExportInput>) => srtBlocks(renderText(longInput(extra)).content)[0]!.lines[0]!;
+    const style = (order: string) => ({ schema: 'baocut.legacy-studio-style/0.1', style: { order } });
+    expect(first({})).toMatch(/[一-鿿]/);
+    expect(first({ style: style('orig') })).not.toMatch(/[一-鿿]/);
+    expect(first({ style: style('orig'), bilingualOrder: 'translation-first' })).toMatch(/[一-鿿]/);
+    expect(first({ bilingualOrder: 'original-first' })).not.toMatch(/[一-鿿]/);
+
+    const caption = (id: string, language: string, rows: Array<[number, number, string]>) => ({
+      document: doc(id, 'caption', { language }),
+      plan: plan('caption', rows.map(([start, end, text], i) => ({ id: `${id}${i}`, start, end, text }))),
+    });
+    const layers = (extra: Partial<TextExportInput>) =>
+      renderText(
+        input({
+          format: 'srt',
+          primary: caption('zh', 'zh', [[0, 2, '你好']]),
+          secondary: caption('en', 'en', [[0, 2, 'Hello']]),
+          primaryIsTranslation: true,
+          ...extra,
+        }),
+      ).content;
+    expect(layers({})).toContain('你好\nHello');
+    expect(layers({ bilingualOrder: 'original-first' })).toContain('Hello\n你好');
+    expect(layers({ format: 'ass' })).toContain(',,0,0,0,,{\\rTranslation}你好\\N{\\rDefault}Hello');
+    expect(layers({ format: 'ass', bilingualOrder: 'original-first' })).toContain(',,0,0,0,,Hello\\N{\\rTranslation}你好');
+  });
+
+  it('双语：两层字幕直接用各自的行，换行接近处一一对应，对不上的并成一条；没有对应的照单语写', () => {
+    const layer = (id: string, rows: Array<[number, number, string]>) => ({
+      document: doc(id, 'caption', { language: id }),
+      plan: plan('caption', rows.map(([start, end, text], i) => ({ id: `${id}${i}`, start, end, text }))),
+    });
+    const out = renderText(
+      input({
+        format: 'srt',
+        primary: layer('en', [
+          [0, 2, 'We looked at the old PRs'],
+          [2, 4, 'and the changes in them'],
+          [4, 5, 'one by one,'],
+          [5, 7, 'for about a week.'],
+          [20, 21, '(music)'],
+        ]),
+        secondary: layer('zh', [
+          [0, 2.2, '我们看了过去的 PR'],
+          [2.2, 4.1, '和里面的改动'],
+          [4.1, 7, '一个一个看，看了大概一周。'],
+          [30, 31, '多出来的一条'],
+        ]),
+        rangeDuration: 40,
+      }),
+    );
+    expect(srtBlocks(out.content).map((b) => b.lines)).toEqual([
+      ['我们看了过去的 PR', 'We looked at the old PRs'],
+      ['和里面的改动', 'and the changes in them'],
+      ['一个一个看，看了大概一周。', 'one by one, for about a week.'],
+      ['(music)'],
+    ]);
+    expect(out.warnings.map((w) => w.code)).toEqual(['BILINGUAL_UNMATCHED']);
+
+    // 译文的行数更多：两行译文并到一行原文上，中西文之间的空格照这一层的写法补上。
+    const merged = renderText(
+      input({
+        format: 'srt',
+        primary: layer('en', [[0, 4, 'We looked at the old PRs and what changed']]),
+        secondary: layer('zh', [
+          [0, 2, '我们看了过去的 PR'],
+          [2, 4, '里有什么 diff 改动'],
+        ]),
+      }),
+    );
+    expect(srtBlocks(merged.content).map((b) => b.zh)).toEqual([['我们看了过去的 PR 里有什么 diff 改动']]);
+  });
+
+  it('双语：一条里不让只有一种语言跨到下一句，宁可多出一行；译文把两句并成一句时照样逐行对照', () => {
+    const layer = (id: string, rows: Array<[number, number, string]>) => ({
+      document: doc(id, 'caption', { language: id }),
+      plan: plan('caption', rows.map(([start, end, text], i) => ({ id: `${id}${i}`, start, end, text }))),
+    });
+    const lines = (en: Array<[number, number, string]>, zh: Array<[number, number, string]>) =>
+      srtBlocks(renderText(input({ format: 'srt', primary: layer('en', en), secondary: layer('zh', zh), rangeDuration: 20 })).content).map((b) => b.lines);
+    // 第二句的英文两行要折成三行，也不把它的前半句并到第一句旁边。
+    expect(
+      lines(
+        [
+          [0, 1.4, 'and refugees across the world.'],
+          [1.4, 3, 'The three groups of people have the'],
+          [3, 5, 'hardest time finding traditional employment,'],
+          [5, 7.7, 'but we can get them part-time jobs.'],
+        ],
+        [
+          [0, 1.4, '以及世界各地的难民。'],
+          [1.4, 5, '这三类人最难找到传统意义上的工作，'],
+          [5, 7.7, '但我们能帮他们找到兼职。'],
+        ],
+      ),
+    ).toEqual([
+      ['以及世界各地的难民。', 'and refugees across the world.'],
+      ['这三类人最难找到传统意义上的工作，', 'The three groups of people have the', 'hardest time finding traditional', 'employment,'],
+      ['但我们能帮他们找到兼职。', 'but we can get them part-time jobs.'],
+    ]);
+    // 中文换行晚了一点：跟着自己那一句，不配到上一句的尾巴上。
+    expect(
+      lines(
+        [
+          [0, 1, 'that one could do, right?'],
+          [1, 2.7, "It's not just code completions,"],
+          [2.7, 4.9, 'but you can assign small tasks.'],
+        ],
+        [
+          [0, 0.4, '都能做，对吧？'],
+          [0.4, 2.7, '它不再只是代码补全，'],
+          [2.7, 4.9, '你还可以分配一些小任务。'],
+        ],
+      ),
+    ).toEqual([
+      ['都能做，对吧？', 'that one could do, right?'],
+      ['它不再只是代码补全，', "It's not just code completions,"],
+      ['你还可以分配一些小任务。', 'but you can assign small tasks.'],
+    ]);
+    // 英文两句、中文一句：断点不因为少一个句号就挪走。
+    expect(
+      lines(
+        [
+          [0, 2, 'I tried it last week.'],
+          [2, 4, 'It worked on the first run.'],
+        ],
+        [
+          [0, 2, '我上周试了一下，'],
+          [2, 4, '第一次就跑通了。'],
+        ],
+      ),
+    ).toEqual([
+      ['我上周试了一下，', 'I tried it last week.'],
+      ['第一次就跑通了。', 'It worked on the first run.'],
+    ]);
+  });
+
+  it('双语：一条里不放两个人的话，上一个人的半句不落到下一个人旁边', () => {
+    const layer = (id: string, rows: Array<[number, number, string, string]>) => ({
+      document: doc(id, 'caption', { language: id }),
+      plan: plan('caption', rows.map(([start, end, text, speaker], i) => ({ id: `${id}${i}`, start, end, text, speaker }))),
+    });
+    const en: Array<[number, number, string, string]> = [
+      [0, 1.6, 'So then you went out and you hired,', 'A'],
+      [1.6, 3.6, 'like, 50 Rust experts to come in and do', 'A'],
+      [3.6, 4.2, 'the work.', 'A'],
+      [4.2, 5, 'I wish.', 'B'],
+      [5, 7.6, 'We actually brought in a bunch of people.', 'B'],
+    ];
+    const lines = (names: [string, string]) =>
+      srtBlocks(
+        renderText(
+          input({
+            format: 'srt',
+            primary: layer('en', en),
+            // 两层写的名字可以不同（改名前后建的）：只看同一层里换没换人。
+            secondary: layer('zh', [
+              [0, 3.6, '于是你就出去招了大概 50 个 Rust 专家来干这活。', names[0]],
+              [3.6, 4.6, '我倒是想。', names[1]],
+              [4.6, 7.6, '其实我们确实招了一批人。', names[1]],
+            ]),
+            rangeDuration: 20,
+          }),
+        ).content,
+      ).map((b) => b.lines.join(' '));
+    for (const names of [['A', 'B'], ['甲', '乙']] as Array<[string, string]>) {
+      const out = lines(names);
+      expect(out.filter((text) => text.includes('the work.') && text.includes('I wish.'))).toEqual([]);
+      expect(out.find((text) => text.includes('the work.'))).toContain('专家来干这活。');
+    }
+  });
+
+  it('双语：译文是一层字幕、原文是转写时，原文的词跟着字幕行走', () => {
+    const words = LONG.map(([text, start], i) => ({ id: `w${i}`, start, end: (LONG[i + 1]?.[1] ?? 9.2) - 0.02, text, sentenceId: 's1' }));
+    const speech = { document: doc('d', 'speech', { body: { words: [], sentences: null } }), plan: plan('speech', words) };
+    const rows = [
+      [0, 2.1, '我反复想到的一点是，'],
+      [2.1, 5, '你今天训练的模型'],
+      [5, 7.8, '在论文发表之前就过时了，'],
+      [7.8, 9.2, '而这会改变一切。'],
+    ] as const;
+    const zh = {
+      document: doc('zh', 'caption', { language: 'zh' }),
+      plan: plan('caption', rows.map(([start, end, text], i) => ({ id: `q${i}`, start, end, text }))),
+    };
+    const expected = [
+      ['我反复想到的一点是，', 'So the thing I keep coming back to is'],
+      ['你今天训练的模型', 'that the model you train today will be', 'obsolete'],
+      ['在论文发表之前就过时了，', 'before the paper about it even gets', 'published,'],
+      ['而这会改变一切。', 'and that changes everything.'],
+    ];
+    const asSecondary = renderText(input({ format: 'srt', primary: speech, secondary: zh }));
+    expect(srtBlocks(asSecondary.content).map((b) => b.lines)).toEqual(expected);
+    const asPrimary = renderText(input({ format: 'srt', primary: zh, secondary: speech, primaryIsTranslation: true }));
+    expect(srtBlocks(asPrimary.content).map((b) => b.lines)).toEqual(expected);
+  });
 
   it('双语：零时长的词放不上字幕，但不算剪掉——译文照配、不拆条；隐藏的词仍算剪掉', () => {
     const unit = (sid: string, naturalText: string, sourceWordIds: string[]) => ({
@@ -406,7 +686,7 @@ describe('字幕与文稿', () => {
         }),
       );
     const zero = render({ id: 'w2', start: 500_000, end: 500_000, text: 'there' });
-    expect(zero.content).toContain('00:00:00,000 --> 00:00:01,000\nHello world.\n你好世界。');
+    expect(zero.content).toContain('00:00:00,000 --> 00:00:01,000\n你好世界。\nHello world.');
     expect(zero.content.match(/-->/g)).toHaveLength(1);
     expect(zero.warnings).toEqual([]);
 

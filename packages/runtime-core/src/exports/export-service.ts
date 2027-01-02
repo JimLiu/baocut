@@ -14,6 +14,7 @@ import {
   prerenderStaleness,
   refOf,
   transcriptStamp,
+  type BilingualOrder,
   type CaptionItem,
   type ExportCreateRequest,
   type ExportFontFace,
@@ -52,6 +53,7 @@ import type { Logger } from '@baocut/harness';
 import { ffmpegMissingRemedy } from '@baocut/process-host';
 import { localizedOf, taskFailure } from '../localized.ts';
 import type { VideoService } from '../videos/video-service.ts';
+import { styleTranslationFirst } from './ass-style.ts';
 import {
   AudioValidationError,
   DEFAULT_BITRATE_KBPS,
@@ -266,8 +268,13 @@ export class ExportService {
   async #planText(videoId: Id, settings: TextSettings, ranges: ExportRange[], video: VideoSnapshot): Promise<FrozenText> {
     const sequenceId = settings.sequenceId ?? video.rootSequenceId;
     // 一层可以是几份文档（`documentIds`）：引擎在同一个请求里各自投影，排的时候合成一份。
-    const primaryIds = settings.documentIds ? [...new Set(settings.documentIds)] : [settings.documentId ?? chooseDocument(video, sequenceId, settings)];
-    const secondaryIds = settings.bilingual ? chooseSecondaries(video, primaryIds, settings.bilingual) : [];
+    const pair = shownPair(video, sequenceId, settings);
+    const primaryIds = pair
+      ? [pair.primary]
+      : settings.documentIds
+        ? [...new Set(settings.documentIds)]
+        : [settings.documentId ?? chooseDocument(video, sequenceId, settings)];
+    const secondaryIds = pair ? [pair.secondary] : settings.bilingual ? chooseSecondaries(video, sequenceId, primaryIds, settings.bilingual) : [];
     const plan = await this.#plan<TextPlanResult>(videoId, {
       kind: 'text',
       sequenceId,
@@ -327,9 +334,32 @@ export class ExportService {
       secondaryRest,
       suffix,
       bodies,
+      primaryIsTranslation: secondaryIds.length > 0 && isTranslated(video, primaryIds[0]!) && !isTranslated(video, secondaryIds[0]!),
+      order: await this.#bilingualOrder(video, sequenceId, settings, [...primaryIds, ...secondaryIds], secondaryIds.length > 0),
       chapters: chapterMarkers(video, plan),
       frontMatter: frontMatterOf(video, plan, primary, secondary),
     };
+  }
+
+  /** 双语字幕文件的上下顺序：参数说了算，其次是画面上这两层字幕的样式；都没有时不给（译文在上）。 */
+  async #bilingualOrder(
+    video: VideoSnapshot,
+    sequenceId: Id,
+    settings: TextSettings,
+    documentIds: Id[],
+    bilingual: boolean,
+  ): Promise<BilingualOrder | undefined> {
+    if (!bilingual || settings.kind !== 'subtitles' || settings.format === 'json') return undefined;
+    if (settings.bilingualOrder) return settings.bilingualOrder;
+    const related = new Set(documentIds.flatMap((id) => [id, speechOf(video, id) ?? id]));
+    const item = (video.sequences[sequenceId]?.items ?? []).find(
+      (i): i is CaptionItem =>
+        i.type === 'caption' && i.enabled && !!i.styleDocumentId && (related.has(i.documentId) || related.has(speechOf(video, i.documentId) ?? '')),
+    );
+    const style = item?.styleDocumentId ? video.documents[item.styleDocumentId] : undefined;
+    if (!style) return undefined;
+    const { body } = await this.#videos.document(video.id, style.id, style.currentRevision);
+    return styleTranslationFirst(body) ? 'translation-first' : 'original-first';
   }
 
   async #createText(
@@ -1496,6 +1526,9 @@ interface FrozenText {
   secondary: PlannedDocument | undefined;
   /** 另一层的其余文档（`bilingual.documentIds`），都带时间：计划紧跟 `secondary`。 */
   secondaryRest: PlannedDocument[];
+  /** 主文档这一层是译文、另一层是原文；与双语字幕文件的上下顺序。 */
+  primaryIsTranslation: boolean;
+  order: BilingualOrder | undefined;
   /** 默认文件名的种类后缀：`transcript`，字幕的语言（双语是「主-副」），没有语言时 `subtitles`。 */
   suffix: string;
   /** 文稿不跳过剪掉的部分时，带时间的文档的正文（转写的取自计划，字幕的另外读）。 */
@@ -1588,6 +1621,8 @@ function renderTextPart(frozen: FrozenText, settings: TextSettings, index: numbe
       : null,
     ...(primaryRest.length ? { primaryRest: rest(primaryRest, restAt) } : {}),
     ...(secondaryRest.length ? { secondaryRest: rest(secondaryRest, secondaryAt + 1) } : {}),
+    primaryIsTranslation: frozen.primaryIsTranslation,
+    ...(frozen.order ? { bilingualOrder: frozen.order } : {}),
     style: plan.style?.body ?? null,
     canvas: plan.canvas,
     meta: {
@@ -1771,19 +1806,10 @@ async function recheckLinked(check: LinkedCheck): Promise<void> {
 /** 默认的主文档（见 `TextExportOptions.documentId`）。 */
 function chooseDocument(video: VideoSnapshot, sequenceId: Id, settings: TextSettings): Id {
   const docs = Object.values(video.documents);
-  const languageOk = (language: string | undefined) =>
-    settings.language === undefined ||
-    (language !== undefined && (language === settings.language || language.startsWith(`${settings.language}-`)));
+  const languageOk = (language: string | undefined) => languageMatches(settings.language, language);
   const sequence = video.sequences[sequenceId];
   if (!sequence) throw new RpcError('not-found', RcExport.sequenceMissing(), { code: 'ENTITY_NOT_FOUND', sequenceId });
-  const shown = [
-    ...new Set(
-      sequence.items
-        .filter((item): item is CaptionItem => item.type === 'caption' && item.enabled)
-        .map((item) => item.documentId)
-        .filter((id) => video.documents[id] && languageOk(video.documents[id]!.language)),
-    ),
-  ];
+  const shown = shownCaptions(video, sequenceId).filter((id) => languageOk(video.documents[id]!.language));
   const speech = docs.filter((d) => d.kind === 'speech' && languageOk(d.language)).map((d) => d.id);
   const order = settings.kind === 'transcript' ? [speech, shown] : [shown, speech];
   for (const candidates of order) {
@@ -1797,11 +1823,82 @@ function chooseDocument(video: VideoSnapshot, sequenceId: Id, settings: TextSett
   });
 }
 
+/** 这份文档是译文，或从译文生成的字幕。 */
+function isTranslated(video: VideoSnapshot, id: Id): boolean {
+  const record = video.documents[id];
+  return record?.kind === 'translation' || (!!record?.sourceDocumentId && video.documents[record.sourceDocumentId]?.kind === 'translation');
+}
+
+/** 一份文档（转写、译文、两者的字幕）出自哪份转写；追不到时 null。 */
+function speechOf(video: VideoSnapshot, id: Id): Id | null {
+  for (let record = video.documents[id], hops = 0; record && hops < 4; hops++) {
+    if (record.kind === 'speech') return record.id;
+    if (!record.sourceDocumentId) return null;
+    record = video.documents[record.sourceDocumentId];
+  }
+  return null;
+}
+
+const languageMatches = (wanted: string | undefined, language: string | undefined) =>
+  wanted === undefined || (language !== undefined && (language === wanted || language.startsWith(`${wanted}-`)));
+
+/** 序列上启用着的字幕文档，按轨道里的次序、去重。 */
+function shownCaptions(video: VideoSnapshot, sequenceId: Id): Id[] {
+  const items = video.sequences[sequenceId]?.items ?? [];
+  return [
+    ...new Set(
+      items.filter((item): item is CaptionItem => item.type === 'caption' && item.enabled && !!video.documents[item.documentId]).map((i) => i.documentId),
+    ),
+  ];
+}
+
+/**
+ * 双语字幕没给主文档时两份一起挑：画面上的译文字幕层配同一份转写的原文字幕层，手改过的行就是文件里的行；没有原文字幕层时
+ * 配转写本身。画面上没有译文字幕层时是转写与它的译文。给了 `language` 时它是主文档的语言。挑不出一对时 null，照单份的规则走
+ * （那里给出错误与候选）。
+ */
+function shownPair(video: VideoSnapshot, sequenceId: Id, settings: TextSettings): { primary: Id; secondary: Id } | null {
+  if (settings.kind !== 'subtitles' || !settings.bilingual || settings.documentId !== undefined || settings.documentIds) return null;
+  const named = typeof settings.bilingual === 'object' ? settings.bilingual : {};
+  if (named.documentId !== undefined || named.documentIds) return null;
+  const shown = shownCaptions(video, sequenceId);
+  const pairs = shown
+    .filter((id) => isTranslated(video, id))
+    .flatMap((translated) => {
+      const speech = speechOf(video, translated);
+      if (speech === null) return [];
+      const original = shown.filter((id) => !isTranslated(video, id) && speechOf(video, id) === speech);
+      return original.length > 1 ? [] : [{ original: original[0] ?? speech, translated }];
+    });
+  // 画面上有字幕时只认它们的转写：导入的、追不到转写的字幕照单份的规则走。
+  const sources =
+    shown.length > 0
+      ? [...new Set(shown.map((id) => speechOf(video, id)))].filter((id) => id !== null)
+      : Object.values(video.documents).flatMap((d) => (d.kind === 'speech' ? [d.id] : []));
+  const documents = pairs.length
+    ? pairs
+    : sources.length === 1
+      ? Object.values(video.documents).flatMap((d) =>
+          d.kind === 'translation' && d.sourceDocumentId === sources[0] ? [{ original: sources[0]!, translated: d.id }] : [],
+        )
+      : [];
+  const languageOf = (id: Id) => video.documents[id]?.language;
+  const matched = documents.flatMap(({ original, translated }) =>
+    [
+      { primary: original, secondary: translated },
+      // 译文做主文档：只在 `language` 说的是译文的语言、而且它带时间（字幕层）时。
+      ...(settings.language !== undefined && video.documents[translated]?.kind === 'caption' ? [{ primary: translated, secondary: original }] : []),
+    ].filter((p) => languageMatches(settings.language, languageOf(p.primary)) && languageMatches(named.language, languageOf(p.secondary))),
+  );
+  if (matched.length > 1) throw ambiguous(video, [...new Set(matched.map((p) => p.secondary))], 'bilingual');
+  return matched[0] ?? null;
+}
+
 /**
  * 双语合并的另一层：`documentIds` 原样（去重；不能与主文档重叠）；否则是一份文档。主文档是几份时只认显式的文档——
  * 按主文档找译文只找得到一份的。
  */
-function chooseSecondaries(video: VideoSnapshot, primaryIds: Id[], bilingual: NonNullable<TextSettings['bilingual']>): Id[] {
+function chooseSecondaries(video: VideoSnapshot, sequenceId: Id, primaryIds: Id[], bilingual: NonNullable<TextSettings['bilingual']>): Id[] {
   const explicit = typeof bilingual === 'object' ? bilingual : {};
   const ids = explicit.documentIds ? [...new Set(explicit.documentIds)] : explicit.documentId !== undefined ? [explicit.documentId] : null;
   for (const id of ids ?? []) {
@@ -1810,11 +1907,11 @@ function chooseSecondaries(video: VideoSnapshot, primaryIds: Id[], bilingual: No
   }
   if (ids) return ids;
   if (primaryIds.length > 1) throw new RpcError('invalid-request', RcExport.layerNeedsTimedDocuments(), { code: 'EXPORT_SOURCE_UNSUPPORTED' });
-  return [chooseSecondary(video, primaryIds[0]!, bilingual)];
+  return [chooseSecondary(video, sequenceId, primaryIds[0]!, bilingual)];
 }
 
 /** 双语合并的另一份文档。 */
-function chooseSecondary(video: VideoSnapshot, primaryId: Id, bilingual: NonNullable<TextSettings['bilingual']>): Id {
+function chooseSecondary(video: VideoSnapshot, sequenceId: Id, primaryId: Id, bilingual: NonNullable<TextSettings['bilingual']>): Id {
   const explicit = typeof bilingual === 'object' ? bilingual : {};
   if (explicit.documentId !== undefined) {
     if (!video.documents[explicit.documentId]) throw new RpcError('not-found', RcExport.bilingualDocumentNotFound(), { code: 'EXPORT_SOURCE_NOT_FOUND' });
@@ -1822,9 +1919,7 @@ function chooseSecondary(video: VideoSnapshot, primaryId: Id, bilingual: NonNull
     return explicit.documentId;
   }
   const primary = video.documents[primaryId];
-  const languageOk = (language: string | undefined) =>
-    explicit.language === undefined ||
-    (language !== undefined && (language === explicit.language || language.startsWith(`${explicit.language}-`)));
+  const languageOk = (language: string | undefined) => languageMatches(explicit.language, language);
   const translations = Object.values(video.documents).filter(
     (d) => d.kind === 'translation' && d.sourceDocumentId === primaryId && languageOk(d.language),
   );
@@ -1833,7 +1928,30 @@ function chooseSecondary(video: VideoSnapshot, primaryId: Id, bilingual: NonNull
     throw ambiguous(
       video,
       translations.map((d) => d.id),
+      'bilingual',
     );
+  // 主文档是字幕：同一份转写的另一层字幕（画面上开着的优先）；译文的字幕没有原文字幕层时配转写本身。
+  const speech = primary?.kind === 'caption' ? speechOf(video, primaryId) : null;
+  if (speech !== null) {
+    const shown = new Set(shownCaptions(video, sequenceId));
+    const layers = Object.values(video.documents).filter(
+      (d) =>
+        d.kind === 'caption' &&
+        speechOf(video, d.id) === speech &&
+        isTranslated(video, d.id) !== isTranslated(video, primaryId) &&
+        languageOk(d.language),
+    );
+    const live = layers.filter((d) => shown.has(d.id));
+    const found = live.length > 0 ? live : layers;
+    if (found.length === 1) return found[0]!.id;
+    if (found.length > 1)
+      throw ambiguous(
+        video,
+        found.map((d) => d.id),
+        'bilingual',
+      );
+    if (isTranslated(video, primaryId) && languageOk(video.documents[speech]?.language)) return speech;
+  }
   // 没有译文时：同一素材的另一种语言的字幕或转写。
   const others = Object.values(video.documents).filter(
     (d) =>
@@ -1849,13 +1967,16 @@ function chooseSecondary(video: VideoSnapshot, primaryId: Id, bilingual: NonNull
     throw ambiguous(
       video,
       others.map((d) => d.id),
+      'bilingual',
     );
   throw new RpcError('not-found', RcExport.noBilingualCounterpart(), { code: 'EXPORT_SOURCE_NOT_FOUND' });
 }
 
-function ambiguous(video: VideoSnapshot, ids: Id[]): RpcError {
+/** `side` 说的是哪一份没定下来：主文档，或双语合并的另一份。 */
+function ambiguous(video: VideoSnapshot, ids: Id[], side: 'primary' | 'bilingual' = 'primary'): RpcError {
   return new RpcError('invalid-request', RcExport.sourceAmbiguous(), {
     code: 'EXPORT_SOURCE_AMBIGUOUS',
+    side,
     candidates: ids.map((id) => {
       const d = video.documents[id]!;
       return { documentId: id, kind: d.kind, name: d.name, language: d.language ?? null };

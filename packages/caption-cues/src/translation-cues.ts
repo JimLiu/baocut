@@ -1,6 +1,7 @@
 import { EditorWasmError, EditorWasmUnavailable, blockTimedChunks, translationTiming, type BlockPieceTiming } from '@baocut/editor-wasm';
 import type { Id } from '@baocut/protocol';
 import { deriveCues, type DerivedCue } from './derive-cues.ts';
+import { displayWidth } from './cue-text.ts';
 import { CUE_PARAMS, splitUntimed, type CueParams, type Json, type SpeechWord, type SpeechWords } from './speech-words.ts';
 
 /** 译文 → 字幕条，以及只换一句译文的那几条。 */
@@ -21,11 +22,12 @@ export const baseWordId = (id: string) => id.replace(/~\d+$/, '');
  * 译文单元 → 字幕条（素材时钟，秒）：一句译文的时间取原句成员词（`alignment.sourceWordIds`）的时间，按 `splitUntimed`
  * 在空白与标点处拆开、时间按显示宽度插值，再交 `deriveCues` 贪心切条（一条不超过 7 秒、不跨出原句）。显示宽度按
  * `displayWidth`：汉字、假名、谚文与全角符号算 2，其余文字算 1；中文、日文按标点断，韩文与西文按空格断，两样都没有的
- * 文字（如泰文）按宽度切。标了过期的、没有译文的、原句的词一个也找不到的单元不出字幕。字幕条的 ID 是 `q-<单元 ID>`，
+ * 文字（如泰文）按宽度切；译文里写着的空格留着，条里的文字就是译文的原样。标了过期的、没有译文的、原句的词一个也找不到的单元不出字幕。字幕条的 ID 是 `q-<单元 ID>`，
  * 同一句拆出来的后几条跟 `~n`。
  *
  * 有块对齐的单元（`timing`，由 editor-wasm 的 `translationTiming` 按字幕与翻译核心的规则给出）断行照旧，拆开的每块改按块取
  * 时间（`blockTimedChunks`：译文的每个字落在哪一片，就在那一片对应源词的时间里按字数取），智能体自译对齐设计 §4.6。
+ * 译文常比原话念得慢：一条读不完、后面又没有人说话时，多停一会儿（`holdForReading`）。
  *
  * 来源（modified）：照搬编辑器的 `packages/ui/src/model/translation-cues.ts`（`translationCues`），切法、时间与 ID 都相同，
  * 所以智能体建的译文字幕层，之后在编辑器里改一句译文时 `retextCaption` 照样找得到它的几条。两份并存的原因见文件头的
@@ -59,6 +61,8 @@ export function translationCues(
         start: piece.start,
         end: piece.end,
         text: piece.text.trim(),
+        // 译文自己写的空格（「的 PR」「3 个」）拼回去时照样在。
+        ...(piece.gap ? { gap: true as const } : {}),
         ...(speaker !== undefined ? { speaker } : {}),
         // 一句译文自成一句：不和相邻的译文接成一条。
         sentenceId: unit.id,
@@ -66,7 +70,24 @@ export function translationCues(
       });
     });
   }
-  return deriveCues(pseudo, params);
+  return holdForReading(deriveCues(pseudo, params), speech.words, params.minCueDisplaySec);
+}
+
+/** 读得过来的速度：每秒的显示宽度。汉字 8.5 个、西文 17 个字母，与核心 `LayoutProfile` 的 `cjk_warn`、`latin_warn` 同一档。 */
+const READING_WIDTH = 17;
+/** 说完之后最多再停多久（秒），同核心的 `tail_sec`。 */
+const HOLD_SECONDS = 1;
+
+/** 读不完的条借后面的静默：停到读得完为止，不碰下一个词（任何人的），也不碰下一条。开始的时刻不动。 */
+function holdForReading(cues: readonly DerivedCue[], words: readonly SpeechWord[], minSeconds: number): DerivedCue[] {
+  return cues.map((cue, i) => {
+    const wanted = Math.min(cue.start + Math.max(minSeconds, displayWidth(cue.text) / READING_WIDTH), cue.end + HOLD_SECONDS);
+    if (wanted <= cue.end) return cue;
+    let limit = cues[i + 1]?.start ?? Infinity;
+    for (const word of words) if (word.end > cue.end + 0.001) limit = Math.min(limit, word.start);
+    const end = Math.min(wanted, limit);
+    return end > cue.end ? { ...cue, end } : cue;
+  });
 }
 
 /**

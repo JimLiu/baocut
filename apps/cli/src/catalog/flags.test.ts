@@ -124,6 +124,10 @@ describe('旗标派生', () => {
     expect(await parse(['export'], ['demo', '--kind', 'subtitles', '--format', 'srt', '--bilingual={"language":"en"}'])).toMatchObject({
       bilingual: { language: 'en' },
     });
+    // 另一份文档只认 JSON：报错列出写法。
+    await expect(parse(['export'], ['demo', '--kind', 'subtitles', '--format', 'srt', '--bilingual=en'])).rejects.toThrow(
+      /true.*false.*\{"documentId":"…"\}.*\{"language":"…"\}/,
+    );
   });
 
   it('数组可重复，也可以给 JSON 数组；枚举与固定格式的元素可以逗号分隔', async () => {

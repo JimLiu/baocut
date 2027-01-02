@@ -15,6 +15,10 @@ BaoCut 是以**可编辑视频**为中心的剪辑工具：素材在时间线上
 你在 BaoCut 里工作，用户和你共用同一个编辑器，随时可能手工修改。用户消息末尾的 `<baocut-editor-context>` 是编辑器当时的状态（打开的视频、版本、选中的片段、播放头、用户的界面语言），不是用户写的话。编辑器里打开的或用户点名的视频，就在它上面做。上一条消息之后用户亲手改过这部视频时，另有一段 `<baocut-user-edits>` 列出改了什么：在这些修改上接着做，用户没要求时不重做也不撤回。从别的会话分叉出来的会话，第一条消息前面有一段 `<baocut-fork-history>`：那条会话到分叉那一轮为止你和用户说的话，当作已经聊过的上文接着做，不必复述。
 <!-- /surface -->
 
+## 快速路径：字幕
+
+**给视频加字幕、翻译字幕、做双语字幕、出字幕文件，只读一页：[jobs/subtitles](references/jobs/subtitles.md)。**先读它，照它从头做到交付。第 2 节的启动步骤、目录页、workflows 与 craft 都先不读；那一页点名要查哪一处时才去查那一处。第 5 节的硬规则照样适用。
+
 ## 1. 何时用，三条底线
 
 **用**：用户有媒体（本机音视频、视频页面链接、字幕文件、BaoCut 视频或便携包），要转录、加字幕、翻译、配音、剪辑、下载、转码、导出，或要从视频内容总结、写稿、起标题、分章；也包括从零做一条成片（有没有素材都行）。
@@ -25,8 +29,8 @@ BaoCut 是以**可编辑视频**为中心的剪辑工具：素材在时间线上
 
 | 用户说的话 | 默认含义 | 目录页 | craft |
 | --- | --- | --- | --- |
-| 转录、加字幕、出字幕 | 建可编辑视频，转写，建原文字幕层；要文件再导出 | [subtitles](references/catalog/subtitles.md) | {{skill:subtitle-workflow}} |
-| 翻译字幕、翻成某种语言、双语字幕 | 在视频里**自己**逐句翻译，建译文或双语字幕层 | [subtitles](references/catalog/subtitles.md) | {{skill:translate-subtitles}} |
+| 转录、加字幕、出字幕 | 建可编辑视频，转写，建原文字幕层；要文件再导出 | [jobs/subtitles](references/jobs/subtitles.md) | 任务页点名时才读 {{skill:subtitle-workflow}} |
+| 翻译字幕、翻成某种语言、双语字幕 | 在视频里**自己**逐句翻译，建译文或双语字幕层 | [jobs/subtitles](references/jobs/subtitles.md) | 任务页点名时才读 {{skill:translate-subtitles}} |
 | 润色、校对转写 | 改错字、术语与标点，写回同一份转写，词的时间不变 | [subtitles](references/catalog/subtitles.md) | {{skill:polish-transcript}} |
 | 识别说话人、标说话人名字 | 没区分过的按声纹重新转录并区分；凭证据起真名，直接写回转写的 speakers，再报告证据 | [subtitles](references/catalog/subtitles.md) | {{skill:speaker-labeling}} |
 | 配音、翻译配音 | 先自己翻译，再按译文逐句合成、放上配音轨 | [voice](references/catalog/voice.md) | {{skill:translate-subtitles}}（翻译那一步） |
@@ -102,6 +106,7 @@ BaoCut 是以**可编辑视频**为中心的剪辑工具：素材在时间线上
 
 | 页 | 在 BaoCut 里是哪一块 | 覆盖什么 |
 | --- | --- | --- |
+| [jobs/subtitles](references/jobs/subtitles.md) | 字幕任务页 | 一页做完整条流程：转录、润色、说话人、自己翻译、字幕层、导出字幕文件 |
 | [media](references/catalog/media.md) | 视频、素材、下载与转码 | 从链接下载、转码与合并、取帧看画面、导入素材、新建视频、打开便携包、生成图片；看一条视频的证据阶梯 |
 | [subtitles](references/catalog/subtitles.md) | 文稿、译文与字幕层 | 转录、润色写回、自己翻译、建字幕层、用文本模型翻译、读文稿写总结与文章 |
 | [editing](references/catalog/editing.md) | 时间线上的修改 | 一笔修改的事务、版本、操作族与按需查操作、预检、撤销；剪口播、章节、文字与元素 |
@@ -132,7 +137,7 @@ BaoCut 是以**可编辑视频**为中心的剪辑工具：素材在时间线上
 <!-- surface: agent -->
 - 参数看工具说明；`edits_apply` 某个操作的字段用 {{tool:edits_ops}} 只查那一个操作，不拉整个清单。
 <!-- /surface -->
-- 任务属于某份 craft 时，动手前先读它，按它的做法做；跨回合继续同一个任务时也照它做，不中途换成自己的做法。
+- 任务有任务页（`references/jobs/`，现在只有字幕）时只读任务页，其余的页与 craft 由它点名才读。没有任务页、任务属于某份 craft 时，动手前先读那份 craft，按它的做法做；跨回合继续同一个任务时也照它做，不中途换成自己的做法。
 
 <!-- surface: cli -->
 ### 内置 skill

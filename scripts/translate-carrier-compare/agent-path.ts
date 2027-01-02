@@ -31,7 +31,11 @@ const out = path.resolve(values.out);
 fs.mkdirSync(out, { recursive: true });
 const BATCH = Number(values.batch);
 // --skill 换一份 skill 文本，比较写法的改动；默认用仓库里的。
-const SKILL = fs.readFileSync(values.skill ?? path.join(REPO, 'skills/baocut/built-in-skills/translate-subtitles/SKILL.md'), 'utf8');
+const SKILL_DIR = path.join(REPO, 'skills/baocut/built-in-skills/translate-subtitles');
+// 这条路让模型回 JSON 单元：写法在 skill 的参考页里，与正文一起给。
+const SKILL = values.skill
+  ? fs.readFileSync(values.skill, 'utf8')
+  : ['SKILL.md', 'references/write-json.md'].map((file) => fs.readFileSync(path.join(SKILL_DIR, file), 'utf8')).join('\n\n');
 
 const SYSTEM = `${SKILL}
 
@@ -140,7 +144,7 @@ async function run(videoId: string) {
     }
     for (const issue of issues) result.get(issue.sourceSentenceId)!.firstIssue = issue.code;
     if (!issues.length) continue;
-    // 回执的 issues：照着重写一次（skill §4），译文不动。
+    // 回执的 issues：照着重写一次（skill 的 write-json.md §3），译文不动。
     // 补做轮两次都答不成 JSON 时，这批的问题句留成句级（真实会话里补做失败也是这样），不让整次运行失败。
     const retry = (await ask(
       `Write receipt alignment: ${JSON.stringify(first.receipt)}\nThe units with issues, with their sentence and current translation:\n${JSON.stringify(

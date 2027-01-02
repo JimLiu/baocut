@@ -179,34 +179,32 @@ export class ContentStore {
     return videos;
   }
 
-  /** 换掉一个视频的记录与全部段落（一个事务）。 */
+  /**
+   * 换掉一个视频的记录与全部段落（一个事务）。全部段落用一条语句插入：逐行插入时 FTS5 每条语句都把攒着的
+   * 索引写出一次，换掉一万段要一秒多，期间 Runtime 不响应别的请求；一条语句约 0.1 秒。`json_each` 按数组的次序给出，`id` 就是段落的次序。
+   */
   replace(video: StoredVideo, segments: readonly ContentSegment[]): void {
-    const rows = segments.map((segment) => ({
-      segment,
-      body: normalizeText(segment.text),
-      speakerKey: segment.speaker === null ? null : normalizeText(segment.speaker),
-    }));
-    const insert = this.#prepare(
-      `INSERT INTO segment_rows (dir, kind, document_id, language, clock, start, "end", text, body, speaker, speaker_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    const rows = JSON.stringify(
+      segments.map((segment) => [
+        segment.kind,
+        segment.documentId,
+        segment.language,
+        segment.clock,
+        segment.start,
+        segment.end,
+        segment.text,
+        normalizeText(segment.text),
+        segment.speaker,
+        segment.speaker === null ? null : normalizeText(segment.speaker),
+      ]),
     );
     this.#transaction(() => {
       this.#prepare('DELETE FROM segment_rows WHERE dir = ?').run(video.dir);
-      for (const { segment, body, speakerKey } of rows) {
-        insert.run(
-          video.dir,
-          segment.kind,
-          segment.documentId,
-          segment.language,
-          segment.clock,
-          segment.start,
-          segment.end,
-          segment.text,
-          body,
-          segment.speaker,
-          speakerKey,
-        );
-      }
+      this.#prepare(
+        `INSERT INTO segment_rows (dir, kind, document_id, language, clock, start, "end", text, body, speaker, speaker_key)
+         SELECT ?, value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5, value ->> 6, value ->> 7, value ->> 8, value ->> 9
+         FROM json_each(?) ORDER BY key`,
+      ).run(video.dir, rows);
       this.#prepare(
         `INSERT OR REPLACE INTO videos (dir, video_id, name, revision, mtime_ms, indexed_at, facts, problems)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

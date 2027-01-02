@@ -37,7 +37,7 @@ export interface AlignDraftIssue {
 export interface AlignmentReceipt {
   /** 落成块对齐的单元数。 */
   blockAligned: number;
-  /** 带了草稿却落成句级（或保留原来对齐）的单元数：`issues` 里的，加上核对不上、没法验收的。译文一行放得下、不用切的不算。 */
+  /** 带了草稿却落成句级（或保留原来对齐）的单元数：`issues` 里的，加上核对不上、没法验收的。译文一行放得下而分不成两块的不算。 */
   sentenceLevel: number;
   issues: AlignDraftIssue[];
 }

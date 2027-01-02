@@ -374,7 +374,7 @@ describe.skipIf(!engine || !ffmpeg)('导出工具（真实引擎）', () => {
     expect(ambiguous).toMatchObject({
       code: 'EXPORT_SOURCE_AMBIGUOUS',
       candidates: expect.any(Array),
-      next: expect.stringContaining('documentId'),
+      next: expect.stringMatching(/doc_\w+（en，转写.*documentId/),
     });
     expect(await client.request('exports.list', { videoId })).toEqual({ jobs: [] });
   });

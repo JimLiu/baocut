@@ -9,6 +9,8 @@ import {
   displayWidth,
   hanInteriorGaps,
   joinWords,
+  numberUnitAt,
+  numberUnits,
   pairInteriorGaps,
   sentenceEnd,
 } from './cue-text.ts';
@@ -45,6 +47,8 @@ export interface SpeechWord {
   text: string;
   /** 保留文稿里的无空格词缝。 */
   glue?: true;
+  /** 原来的文字在它前面有空格（译文切出来的块）：拼回去时照样加，不按文字种类猜。 */
+  gap?: true;
   /** 说话人 ID。 */
   speaker?: string;
   sentenceId?: string;
@@ -180,22 +184,38 @@ function slotAfter(raw: readonly Json[], index: number, start: number, scale: nu
 
 const BREAK_AFTER = new Set([...TERMINAL, ...CLAUSE_END]);
 
+/** `splitUntimed` 拆出的一块；`gap` 是原来的文字在它前面有空格。 */
+export interface UntimedPiece {
+  text: string;
+  start: number;
+  end: number;
+  gap?: true;
+}
+
 /**
  * 没有词时间的一段拆成几块：在空白处与句末、从句标点（连同跟着的右引号、括号）之后断开，宽过 `maxChars` 的再按宽度切；
  * 时间按各块的显示宽度在 [start, end] 里线性分。拆不开时原样一块。放得进一行的成对符号（书名号、引号、括号）里面不在
- * 标点处断，按宽度切时整段挪动；空白处照样断，成对符号里的西文词缝由 `deriveCues` 守。
+ * 标点处断，按宽度切时整段挪动；空白处照样断，成对符号里的西文词缝与空格隔开的数字单元（`3 个`）由 `deriveCues` 守。
  */
-export function splitUntimed(value: string, start: number, end: number, maxChars: number): Array<{ text: string; start: number; end: number }> {
-  const chunks: string[] = [];
+export function splitUntimed(value: string, start: number, end: number, maxChars: number): UntimedPiece[] {
+  const chunks: Array<{ text: string; gap: boolean }> = [];
   let current = '';
+  let blank = false;
   const push = () => {
-    if (current.trim()) chunks.push(current.trim());
+    if (current.trim()) {
+      chunks.push({ text: current.trim(), gap: blank });
+      blank = false;
+    }
     current = '';
   };
   const chars = [...value];
   const paired = pairInteriorGaps(chars, maxChars);
   chars.forEach((char, i) => {
-    if (/\s/.test(char)) return push();
+    if (/\s/.test(char)) {
+      push();
+      blank = true;
+      return;
+    }
     current += char;
     // 标点后面紧跟着字的（中日文不用空格）：挨着全角字时才断，`2.14`、`3:30`、`1,000` 不断。
     const next = chars[i + 1];
@@ -204,15 +224,20 @@ export function splitUntimed(value: string, start: number, end: number, maxChars
     if ((WIDE.test(char) || WIDE.test(next)) && sentenceOrClause(current)) push();
   });
   push();
-  const pieces = chunks.flatMap((chunk) => chopWide(chunk, maxChars));
+  const pieces = chunks.flatMap((chunk) => chopWide(chunk.text, maxChars).map((text, n) => ({ text, gap: n === 0 && chunk.gap })));
   if (pieces.length <= 1) return [{ text: value, start, end }];
-  const widths = pieces.map((piece) => Math.max(1, displayWidth(piece)));
+  const widths = pieces.map((piece) => Math.max(1, displayWidth(piece.text)));
   const total = widths.reduce((sum, width) => sum + width, 0);
   let at = 0;
   return pieces.map((piece, n) => {
     const from = start + ((end - start) * at) / total;
     at += widths[n]!;
-    return { text: piece, start: from, end: n === pieces.length - 1 ? end : start + ((end - start) * at) / total };
+    return {
+      text: piece.text,
+      start: from,
+      end: n === pieces.length - 1 ? end : start + ((end - start) * at) / total,
+      ...(n > 0 && piece.gap ? { gap: true as const } : {}),
+    };
   });
 }
 
@@ -223,8 +248,8 @@ function sentenceOrClause(chunk: string): boolean {
 
 /**
  * 宽过 `maxChars` 的一块按显示宽度切成差不多一样宽的几段。只在全角字之间、或全角字与西文之间切：一串连着的西文
- * （字母、数字与夹在里面的符号，如 `Transformer`、`GPT-4o`）与一个中文词（`hanInteriorGaps`，如「程序」）是一个单元，
- * 整个留在前一段或挪进下一段，取离这一段目标宽度近的一边；行首不放不能起行的标点。放得进一行的成对符号
+ * （字母、数字与夹在里面的符号，如 `Transformer`、`GPT-4o`）、一个中文词（`hanInteriorGaps`，如「程序」）与一个数字单元
+ * （`numberUnits`，如「3个」「2到3万」）各是一个单元，整个留在前一段或挪进下一段，取离这一段目标宽度近的一边；行首不放不能起行的标点。放得进一行的成对符号
  * （`《大卫·科波菲尔》`）连同里面的字也是一个单元。只有一个单元自己就宽过 `maxChars` 时才在它中间切。
  */
 function chopWide(chunk: string, maxChars: number): string[] {
@@ -239,10 +264,16 @@ function chopWide(chunk: string, maxChars: number): string[] {
       units[units.length - 1] = last + char;
     } else units.push(char);
   });
-  // 一个中文词里的几个字并成一个单元，和西文串一样整个挪进下一段。
+  // 一个中文词里的几个字、一个数字单元里的几段各并成一个单元，和西文串一样整个挪进下一段。
   const inside = hanInteriorGaps(units);
+  const numbers = numberUnits(chunk).filter(([from, to]) => displayWidth(chunk.slice(from, to)) <= maxChars);
+  let end = 0;
+  const held = units.map((unit, i) => {
+    end += unit.length;
+    return inside[i] || numberUnitAt(numbers, end) >= 0;
+  });
   for (let i = units.length - 2; i >= 0; i--) {
-    if (inside[i]) units.splice(i, 2, units[i]! + units[i + 1]!);
+    if (held[i]) units.splice(i, 2, units[i]! + units[i + 1]!);
   }
   const parts = Math.ceil(width / maxChars);
   const target = width / parts;

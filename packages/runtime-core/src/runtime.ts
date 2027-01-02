@@ -156,6 +156,7 @@ import { ImageTools } from './agent-tools/image-tools.ts';
 import { FootageTools } from './agent-tools/footage-tools.ts';
 import { DownloadTools } from './agent-tools/download-tools.ts';
 import { SpeechSentenceTools } from './agent-tools/speech-sentence-tools.ts';
+import { TranslationTools } from './agent-tools/translation-tools.ts';
 import { MemoryCitationRegistry } from './ai-tools/citation-registry.ts';
 import { TemplateCatalog, resolveBuiltinTemplatesDir } from './templates/template-catalog.ts';
 import { StickerPacks, resolveStickerPacksDir } from './templates/sticker-packs.ts';
@@ -1314,6 +1315,8 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
           },
         }),
         new SpeechSentenceTools({ videos, scope: toolScope, registry: citationRegistry }),
+        // 智能体自己翻译的纯文字包：写入与 edits_apply 同一条路径。
+        new TranslationTools({ videos, library, scope: toolScope, edits: videoTools }),
         // 重录与术语候选（只读，与编辑器 AI 工具页同一份实现）；语义服务在后面才建好，调用时再取。
         new EditAidTools({ videos, library, semantic: () => semanticRef, scope: toolScope }),
         new VideoDeleteTools({

@@ -174,7 +174,7 @@ export const zhHant: ExportMessages = {
   noSubtitles: '還沒有字幕或轉錄',
   noSubtitlesSub: '請先轉錄，或在時間軸上新增一條字幕軌',
   multiTrack: '多軌',
-  bilingualNote: '兩條軌道會合成一份雙語字幕檔；排在前面的是主要文字',
+  bilingualNote: '兩條軌道會按字幕行合成一份雙語字幕檔，上下順序與畫面上相同',
   eachBlocked: '這個版本一次只能匯出一個字幕檔；若要各一個檔案，請分幾次匯出',
   tooMany: '一次最多只能合併兩條軌道（雙語）；其餘請另外匯出',
   pickOne: '請至少開啟一條',

@@ -54,7 +54,7 @@ import { captionStylePatch, expandCaptionStyles, freshCaptionStyle, patchStudioS
 import { importElevenLabsTranscript } from './elevenlabs-transcript.ts';
 import { approvalField, bindingConfirmation, confirmSummary, type ToolAccess, type ToolPrincipal, type ToolScope } from './tool-scope.ts';
 import { assetSegments, projectChapters, type ProjectedChapter } from './source-chapters.ts';
-import { fillTranslationAlignments } from './translation-alignment.ts';
+import { fillTranslationAlignments, type AlignmentReceipt } from './translation-alignment.ts';
 import { translationBriefProblem } from './translation-brief.ts';
 import { translationCoverage, writtenTranslations, type TranslationCoverage, type WrittenTranslation } from './translation-coverage.ts';
 import { DOCUMENT_READ_BUDGET_BYTES, decodeCursor, pageDocument } from './document-pages.ts';
@@ -566,7 +566,7 @@ const DEFINITIONS: Record<ToolName, ToolInfo> = {
       '读取视频里一份文档（转写、译文、字幕等）的正文。',
       '返回文档头（kind、名字、语言、来源素材与来源文档、各版本）、读到的版本与正文。',
       '改已有文档的几个字段时用 edits_apply 的 renameSpeakers、updateWords 或 patchDocument（用 edits_ops 查格式）；只传变化的字段与稳定 ID。新建或整体替换才用 documents_put 写完整正文。',
-      '转写（kind speech）另带 translationBasis：写译文要用的 sourceBasis 与按规则切好的句子（id、fingerprint、text、wordIds，以及 start、end：素材时钟上的秒，首个可见词的起点到末个可见词的终点；父视频从 0 秒原速播放这个素材、没有剪口时就是 videos_derive 的 start、end，否则先按时间线换算）。找句子边界读这里就够，不用读整份正文。要自己翻译时读转写给 translateTo（目标语言）：BaoCut 在视频卡与字幕面板显示「正在翻译」，写进视频的这门语言的译文覆盖了每一句时结束（结果的 translationJob 是这条进度记录的 jobId）。自己翻译后用 documents_put 新建译文：kind "translation"、language 为目标语言、sourceDocument 为这份转写的 documentId，body 为 {"schema":"baocut.translation/2","language":目标语言,"sourceBasis":translationBasis.sourceBasis,"brief":简报,"units":[每句一个 {"id":"t-<句子 id>","sourceSentenceId":句子 id,"sourceFingerprint":句子 fingerprint,"naturalText":译文,"alignment":{"basis":"natural","correspondence":"sentence","blocks":[],"sourceWordIds":句子 wordIds},"status":"draft"}]}，字段不多不少（brief 可省；要切的句子的单元另带 alignDraft，见下）。上百句的长转写分批写进视频：第一批用 documents_put 新建，之后每批用 edits_apply 的 patchDocument 追加单元（{"path":["units",{"id":"t-<句子 id>"}],"value":单元,"beforeId":null}）；还没覆盖全文时写入的结果带 translationCoverage（covered 已覆盖几句、total 一共几句、nextSentenceId 下一句没译的），一直写到它不再出现。',
+      '转写（kind speech）另带 translationBasis：写译文要用的 sourceBasis 与按规则切好的句子（id、fingerprint、text、wordIds，以及 start、end：素材时钟上的秒，首个可见词的起点到末个可见词的终点；父视频从 0 秒原速播放这个素材、没有剪口时就是 videos_derive 的 start、end，否则先按时间线换算）。找句子边界读这里就够，不用读整份正文。要自己翻译时先用 translations_plan / translations_apply：句子是纯文字，不用写下面这些 JSON；没有这两个工具、或要它们做不到的写法时才照下面做。读转写给 translateTo（目标语言）：BaoCut 在视频卡与字幕面板显示「正在翻译」，写进视频的这门语言的译文覆盖了每一句时结束（结果的 translationJob 是这条进度记录的 jobId）。自己翻译后用 documents_put 新建译文：kind "translation"、language 为目标语言、sourceDocument 为这份转写的 documentId，body 为 {"schema":"baocut.translation/2","language":目标语言,"sourceBasis":translationBasis.sourceBasis,"brief":简报,"units":[每句一个 {"id":"t-<句子 id>","sourceSentenceId":句子 id,"sourceFingerprint":句子 fingerprint,"naturalText":译文,"alignment":{"basis":"natural","correspondence":"sentence","blocks":[],"sourceWordIds":句子 wordIds},"status":"draft"}]}，字段不多不少（brief 可省；要切的句子的单元另带 alignDraft，见下）。上百句的长转写分批写进视频：第一批用 documents_put 新建，之后每批用 edits_apply 的 patchDocument 追加单元（{"path":["units",{"id":"t-<句子 id>"}],"value":单元,"beforeId":null}）；还没覆盖全文时写入的结果带 translationCoverage（covered 已覆盖几句、total 一共几句、nextSentenceId 下一句没译的），一直写到它不再出现。',
       '给了 translateTo 时每句另带 budget（整句的阅读预算，按显示宽度）；预计要切成几条字幕的句子另带 pieces（带 ¦ 片标的原句）。有 pieces 的句子，单元写入时附 alignDraft：一行 |首词..尾词|译文块|首词..尾词|译文块…，首尾词照原句抄，块正文连起来就是 naturalText；Runtime 验收后写成块对齐（alignDraft 不进文档），字幕条按块取时间。写入回执的 alignment 报这一笔落成块对齐（blockAligned）与句级（sentenceLevel）的句数，issues 逐句给出原因：照着用 patchDocument 改 ["units",{"id":单元 id},"alignDraft"] 重写一次，仍不行就留句级。写法与例子见 translate-subtitles skill。动笔前把通读的结论写进第一批译文的 brief：{"summary":一两句话讲视频讲什么,"terms":[{"source":原文术语,"target":译法}],"notes":语气风格要求（可省）}，续做时先读译文里的它；要改时用 patchDocument 整体替换 ["brief"]。',
       'alignment 是这句译文对应的原文词（句级对齐）：导出双语字幕与建字幕层都按它取时间。textHash（"sha256:" 加 naturalText 的 SHA-256）不用自己算，Runtime 写入时补上；写成 null 的，句子与指纹核对得上时 Runtime 同样补成句级对齐（回执的 filledAlignments 是补了几句）。',
       '要把转写或译文显示在画面上，用 captions_create 建字幕层，不要自己写字幕文档。',
@@ -1263,7 +1263,7 @@ export class VideoTools implements ToolSet {
     opened: VideoOpenResult,
     principal: ToolPrincipal,
     edit: { expectedRevision: string; label: string; operations: Record<string, unknown>[]; commandId: string | undefined },
-  ): Promise<{ result: EditResult }> {
+  ): Promise<{ result: EditResult; alignment: AlignmentReceipt | null; syncedCaptions: number }> {
     return this.#submit(access, opened, principal, edit);
   }
 
@@ -2539,7 +2539,7 @@ function sourceSeconds(ticks: number, timescale: number): number {
  * 转写的 `translationBasis`，以及句子视图要的每句首词的说话人。读不出句子时两者都没有。给了 `translateTo` 时每句另带
  * 阅读预算 `budget` 与要切的句子的片标 `pieces`（智能体自译对齐设计 §4.3）；提示算不出来时照样给句子，只是不带它们。
  */
-function translationBasis(
+export function translationBasis(
   content: DocumentContent,
   sequenceId: Id,
   translateTo?: string,

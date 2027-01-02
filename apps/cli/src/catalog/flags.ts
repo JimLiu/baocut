@@ -402,7 +402,8 @@ async function coerce(schema: Schema, raw: string, flag: string, reader: Reader,
         // 下一个分支。
       }
     }
-    throw invalid(M.badValue(flag, raw));
+    const choices = branches.flatMap(branchChoices);
+    throw invalid(choices.length > 0 ? M.badChoice(flag, raw, choices) : M.badValue(flag, raw));
   }
   if (schema.const !== undefined) {
     const value = schema.type === 'number' || schema.type === 'integer' ? Number(raw) : schema.type === 'boolean' ? raw === 'true' : raw;
@@ -440,6 +441,16 @@ async function coerce(schema: Schema, raw: string, flag: string, reader: Reader,
       // 没有类型（自由 JSON）：像 JSON 的按 JSON 解析，否则当字符串。
       return raw.startsWith('{') || raw.startsWith('[') || raw === '-' || raw.startsWith('@') ? reader.json(raw, flag) : raw;
   }
+}
+
+/** 报错里列出的写法：布尔与对象的分支（`true`、`{"documentId":"…"}`）；别的分支列不全，给空数组。 */
+function branchChoices(branch: Schema, _index: number, all: readonly Schema[]): string[] {
+  if (all.some((other) => other.type !== 'boolean' && other.type !== 'object')) return [];
+  if (branch.type === 'boolean') return ['true', 'false'];
+  const keys = Object.keys(isRecord(branch.properties) ? branch.properties : {});
+  const required = Array.isArray(branch.required) ? (branch.required as string[]) : [];
+  const shapes = required.length > 0 ? [required] : keys.map((key) => [key]);
+  return shapes.map((shape) => `{${shape.map((key) => `"${key}":"…"`).join(',')}}`);
 }
 
 const RANGE = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/;

@@ -173,7 +173,7 @@ export const tr: ExportMessages = {
   noSubtitles: "Henüz altyazı veya döküm yok",
   noSubtitlesSub: "Önce yazıya dökün veya zaman çizelgesine altyazı izi ekleyin",
   multiTrack: "Birden çok iz",
-  bilingualNote: "İki iz tek iki dilli dosyada birleşir; ilki ana metindir",
+  bilingualNote: "İki iz satır satır tek iki dilli dosyada birleşir; sıra ekrandakiyle aynıdır",
   eachBlocked: "Bu sürüm bir seferde tek altyazı dosyası çıkarır; her biri için ayrı dışa aktarın",
   tooMany: "Bir seferde en fazla iki iz birleştirilir (iki dil); kalanları ayrı dışa aktarın",
   pickOne: "En az birini açın",

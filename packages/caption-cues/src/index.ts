@@ -7,9 +7,9 @@
  * - 切条的贪心阶梯移植自旧版 `baocut-app/core/crates/bcut-flow-core/src/cue.rs`（`derive_cues` 与 `auto_break`，
  *   规范 §18.5）以及同目录 `atomize.rs` 的 `sentence_end` / `clause_end_char` / 缩写表。只移植贪心派生；
  *   `layout.rs` 的 DP 排版与手工的 break / nobreak 钉不移植（新格式里没有这两张表）。
- * - 贪心阶梯之外多两条规则（见规范 §5.6；cue.rs 没有，Rust 那边成对符号由 `seam.rs` 的译文片缝 lint 管，最短时长由
- *   `layout.rs` 的排版管）：切点不落在一对放得进一行的成对符号（书名号、引号、括号）里面（`pairGuards` /
- *   `pairInteriorGaps`）；显示短于 `minCueDisplaySec` 的条并进同一句里相邻的一条，并不进去时从那一条挪几个词过来
+ * - 贪心阶梯之外多几条规则（见规范 §5.6；cue.rs 没有，Rust 那边成对符号由 `seam.rs` 的译文片缝 lint 管，最短时长由
+ *   `layout.rs` 的排版管）：切点不落在一对放得进一行的成对符号（书名号、引号、括号）里面，也不落在一个数字单元（`3 个`、`2 到 3 万`）里面
+ *   （`spanGuards` / `pairInteriorGaps` / `numberUnits`）；显示短于 `minCueDisplaySec` 的条并进同一句里相邻的一条，并不进去时从那一条挪几个词过来
  *   （`mergeShortCues`）。按宽度切没有词时间的段（`chopWide`）时成对符号整段是一个单元，切点取单元前后离目标宽度近的一边。
  * - 句子成员关系与字幕文件导出（`text-export.ts` 的 `segmentsOf`）一致，免得「生成的字幕」和「导出的字幕」切法不一样：
  *   行宽是拼好的文字的显示宽度（全角字算 2），不再是 cue.rs 的逐词累加；
@@ -29,7 +29,20 @@
  * - 中文词边界（`hanInteriorGaps`）交给运行环境的 `Intl.Segmenter`，crate 用 ICU4X：数据都是 ICU 的中日文词典，但
  *   浏览器与 Runtime 的 Node 带的 ICU 版本可能不同，词典没收或新收的词偶尔会让两边的切点差一个词。
  */
-export { NO_SPACE_BEFORE, SENTENCE_END, WIDE, clauseEndChar, countSentences, displayWidth, hanInteriorGaps, joinWords, sentenceEnd } from './cue-text.ts';
+export {
+  NO_SPACE_BEFORE,
+  SENTENCE_END,
+  WIDE,
+  clauseEndChar,
+  countSentences,
+  displayWidth,
+  hanInteriorGaps,
+  joinTokens,
+  joinWords,
+  numberUnitAt,
+  numberUnits,
+  sentenceEnd,
+} from './cue-text.ts';
 export { CUE_PARAMS, readSpeechWords, splitUntimed, type CueParams, type SpeechWord, type SpeechWords } from './speech-words.ts';
 export { deriveCues, type DerivedCue } from './derive-cues.ts';
 export { CAPTION_SCHEMA, SPEECH_CAPTION_EXTENSION, TRANSLATION_CAPTION_EXTENSION, captionBody, workerCaptionBody } from './caption-body.ts';

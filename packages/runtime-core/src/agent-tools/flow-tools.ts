@@ -235,7 +235,7 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
     title: '翻译',
     description: [
       '用配置好的文本模型翻译一份转写或字幕文件。',
-      '只在用户明确要用配置好的文本模型翻译时用；默认由你自己翻译：documents_read（for: translation）→ 逐句翻译 → documents_put → captions_create。',
+      '只在用户明确要用配置好的文本模型翻译时用；默认由你自己翻译：translations_plan 出一包纯文字 → 逐句翻译 → translations_apply 写回并给下一包，直到译完 → captions_create（没有 translations_plan 时用 documents_read 给 translateTo，译文用 documents_put 写回）。',
       'video + to：写成一份新的译文（translation 文档）并建立目标语言的字幕层（noCaptions 时不建）。file + to：把 SRT / VTT 字幕文件译成新文件，不碰视频。',
       JOB_NOTE,
       '文本模型没有配置时以 CAPABILITY_NOT_CONFIGURED 拒绝：照 next 自己翻译，不要请用户去配置。',
@@ -255,7 +255,7 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
     title: '翻译配音',
     description: [
       '翻译配音：缺译文时先翻译，逐句合成、对齐，放上一条新的配音轨。',
-      '已有译文（例如你自己翻译、documents_put 写入的）时给 translation，不再调用文本模型；没有时给 to，由配置好的文本模型先翻译。',
+      '已有译文（例如你自己翻译写入的）时给 translation，不再调用文本模型；没有时给 to，由配置好的文本模型先翻译。',
       'original 决定原声：duck 压低（默认）、mute 静音、keep 保持；separateBackground 先分离人声，只处理人声。',
       JOB_NOTE,
       '完成时 pipeline.summary.trackId 是配音轨，summary.units 说明放上了几句、几句没有合成及原因。',
@@ -292,11 +292,11 @@ const DEFINITIONS: Record<Name, ToolInfo> = {
 
 /** 文本模型没有配置时 `translate` 的下一步：智能体自己翻译（Agent 面设计 §4.4）。 */
 const SELF_TRANSLATE_NEXT =
-  '文本模型没有配置，不要请用户去配置：翻译由你自己完成。documents_read（for: translation）读转写，按句子翻译，用 documents_put 写成 kind 为 translation 的新文档（sourceDocument 指向原文），再用 captions_create 把字幕层放到画面上（双语带 bilingual: true）。';
+  '文本模型没有配置，不要请用户去配置：翻译由你自己完成。用 translations_plan 取一包纯文字的句子，逐句译好交给 translations_apply，直到它说全部译完（没有这两个工具时，documents_read 给 translateTo 读转写，用 documents_put 写成 kind 为 translation 的新文档，sourceDocument 指向原文），再用 captions_create 把字幕层放到画面上（双语带 bilingual: true）。';
 const SELF_TRANSLATE_FILE_NEXT =
   '文本模型没有配置，不要请用户去配置：字幕文件由你自己翻译。读出原文件，逐条翻译（时间码不变），写成工作目录里的新文件，把位置告诉用户。';
 const SELF_TRANSLATE_DUB_NEXT =
-  '文本模型没有配置，不要请用户去配置：先自己翻译——documents_read（for: translation）读转写，按句子翻译，用 documents_put 写成 kind 为 translation 的新文档——再调用 dub，带上 translation（新译文的 documentId）。';
+  '文本模型没有配置，不要请用户去配置：先自己翻译——translations_plan 取句子，译好交给 translations_apply，直到全部译完（没有这两个工具时，documents_read 给 translateTo 读转写，用 documents_put 写成 kind 为 translation 的新文档）——再调用 dub，带上 translation（新译文的 documentId）。';
 // i18n-ignore-end
 
 export class FlowTools implements ToolSet {

@@ -169,7 +169,7 @@ export const fr: ExportMessages = {
   noSubtitles: "Aucun sous-titre ni transcription",
   noSubtitlesSub: "Transcrivez d’abord ou ajoutez une piste de sous-titres sur la timeline",
   multiTrack: "Plusieurs pistes",
-  bilingualNote: "Deux pistes réunies dans un fichier bilingue ; première = texte principal",
+  bilingualNote: "Deux pistes réunies ligne par ligne dans un fichier bilingue, dans le même ordre qu’à l’écran",
   eachBlocked: "Cette version exporte un fichier de sous-titres à la fois ; exportez plusieurs fois pour des fichiers séparés",
   tooMany: "Deux pistes maximum par fichier bilingue ; exportez les autres séparément",
   pickOne: "Activez au moins une piste",

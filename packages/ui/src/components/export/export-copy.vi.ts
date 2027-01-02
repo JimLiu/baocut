@@ -173,7 +173,7 @@ export const vi: ExportMessages = {
   noSubtitles: "Chưa có phụ đề hoặc bản chép lời",
   noSubtitlesSub: "Chép lời trước hoặc thêm rãnh phụ đề",
   multiTrack: "Nhiều rãnh",
-  bilingualNote: "Hai rãnh ghép thành tệp song ngữ; rãnh đầu là văn bản chính",
+  bilingualNote: "Hai rãnh ghép từng dòng thành một tệp song ngữ, thứ tự trên dưới giống trên màn hình",
   eachBlocked: "Bản này mỗi lần xuất một tệp phụ đề; xuất nhiều lần để lấy riêng",
   tooMany: "Ghép tối đa hai rãnh mỗi lần (song ngữ); xuất phần còn lại riêng",
   pickOne: "Bật ít nhất một",

@@ -38,6 +38,11 @@ export interface ToolDefinition {
   positional?: string;
   /** CLI 的快捷开关（`CatalogTool.cliSwitches`）：`--<flag>` 等于给 `field` 这个取值。 */
   cliSwitches?: ReadonlyArray<CatalogCliSwitch>;
+  /**
+   * 结果的 `text` 就是给模型读的全部内容：交给智能体时只给这段文字（与 `next`），不给整个 JSON；CLI 没有要求 `--json` 时同样
+   * 打印它。别的字段给脚本用。
+   */
+  textResult?: true;
   /** 只给这些会话角色（Bot 技术方案 §10.1）；不写时所有角色都有。 */
   roles?: ReadonlyArray<ConversationRole>;
   /** 某个面上换一份说明（同一个工具在终端、MCP 里行为不同时）；列出时换掉 `description`，这个字段本身不列出。 */
@@ -136,6 +141,8 @@ export class ToolCatalog {
   /** MCP 工具结果的形态：结果或错误写成一段 JSON 文本。 */
   async call(name: string, args: unknown, principal: ToolPrincipal): Promise<ToolResult> {
     const outcome = await this.invoke(name, args, principal);
+    const text = outcome.ok && this.#sets.find((s) => Object.hasOwn(s.schemas, name))?.definitions[name]?.textResult ? textOf(outcome.result) : null;
+    if (text !== null) return { content: [{ type: 'text', text }] };
     return outcome.ok
       ? { content: [{ type: 'text', text: JSON.stringify(outcome.result) }] }
       : { content: [{ type: 'text', text: JSON.stringify({ error: outcome.error }) }], isError: true };
@@ -182,6 +189,12 @@ export class ToolCatalog {
     if (info.roles && !info.roles.includes(this.#view.role ?? 'chat')) return false;
     return this.#view.expose ? this.#view.expose(name, info) : true;
   }
+}
+
+/** `textResult` 工具的结果写成文字：`text`，末尾一行 `next`。没有 `text` 时 null（照常给 JSON）。 */
+function textOf(result: unknown): string | null {
+  const { text, next } = (result ?? {}) as { text?: unknown; next?: unknown };
+  return typeof text === 'string' ? `${text}${typeof next === 'string' ? `\n\nnext: ${next}` : ''}` : null;
 }
 
 /** 日志里的调用方：会话、对外服务与客户端，或终端的连接。不含令牌。 */

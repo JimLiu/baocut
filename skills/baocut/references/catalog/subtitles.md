@@ -13,7 +13,7 @@ description: 文稿与字幕的机制：转录、按已有正文（歌词、讲�
 - 要译文字幕或双语字幕；原文改过之后要更新译文。
 - 要从视频内容写总结、文章、标题与简介（读文稿）。
 
-怎么润色、怎么译、怎么写总结是 craft 的事：{{skill:subtitle-workflow}}、{{skill:polish-transcript}}、{{skill:translate-subtitles}}、{{skill:video-summary}}、{{skill:video-blog}}、{{skill:titles-and-description}}。这一页只讲调用与回执。
+整条字幕流程（转录、润色、翻译、字幕层、导出）的短做法在 [jobs/subtitles](../jobs/subtitles.md)，照那一页就能做完；这一页是查阅用的细节。怎么润色、怎么译、怎么写总结是 craft 的事：{{skill:subtitle-workflow}}、{{skill:polish-transcript}}、{{skill:translate-subtitles}}、{{skill:video-summary}}、{{skill:video-blog}}、{{skill:titles-and-description}}。这一页只讲调用与回执。
 
 ## 前置检查
 
@@ -49,7 +49,7 @@ description: 文稿与字幕的机制：转录、按已有正文（歌词、讲�
 
 1. {{tool:documents_read}} 读转写（{{arg:documentId}} 给 speech 文档）。
 2. 按 {{skill:polish-transcript}} 改正文，词的时间不动。
-3. {{tool:edits_apply}} 用 `updateWords` 写回**同一份**：操作里给 documentId 与 words 的 [{id,text}]，只传改过的词。必须带 expectedRevision：这里是**视频**的版本（{{tool:videos_inspect}} 或上一次写命令回执里的 `revision`），不是 {{tool:documents_read}} 的文档版本；冲突后重新核对，用新 commandId 提交，不拿旧正文覆盖。
+3. {{tool:edits_apply}} 用 `updateWords` 写回**同一份**：操作里给 documentId 与 words 的 [{id,text}]，只传改过的词。必须带 expectedRevision：这里是**视频**的版本（{{tool:videos_inspect}} 或上一次写命令回执里的 `revision`），不是 {{tool:documents_read}} 的文档版本；{{arg:label}} 也必填。例子：`[{"type":"updateWords","documentId":"doc_1","words":[{"id":"w-000018","text":"Claude"}]}]`。冲突后重新核对，用新 commandId 提交，不拿旧正文覆盖。
 4. 已有从这份转写建的原文字幕层时，Runtime 在同一笔里把它的文字跟着改（{{tool:documents_put}} 整份写回同一份转写时也一样），时间与切条不动，撤销一次两边一起回去，不用删掉重建。回执的 `syncedCaptions` 是跟着改了字的字幕文档数；`keptCaptionCues`（`[{documentId, cueIds}]`）是文字被手改过、没跟着改的句子，告诉用户。转写几乎没有句末标点、润色补了很多句末标点时，那层的字幕条仍是按宽度和停顿切的：问过用户再删掉重建。
 
 ### 已有正文时：转写只量时间
@@ -76,20 +76,18 @@ description: 文稿与字幕的机制：转录、按已有正文（歌词、讲�
 
 翻译由你自己做，不用 {{tool:translate}}：
 
-1. **润色写回之后再读一次转写。** {{tool:documents_read}} 读 speech 文档，结果里的 `translationBasis` 给出 `sourceBasis` 与切好的句子（每句 `id`、`fingerprint`、`text`、`wordIds`，以及素材时钟上的起止 `start`、`end`，单位秒）。润色会改分句与指纹，所以润色之后必须重新读。
+1. **取第一包。** 润色写回之后 {{tool:translations_plan}} 给 {{arg:to}}（BCP 47），用户点名的译法给 {{arg:terms}}（一条一行 `原文 = 译法`，也可用分号隔开）。返回纯文字：编号的句子（每包约 12 KB）、预计换行处 `¦`、阅读预算、写答案的规则。几份转写时给 {{arg:documentId}}；已有这门语言的译文时接着它做，只列没译的与原文改过的句子。
 2. **逐句翻译**，按 {{skill:translate-subtitles}}：一句对一句，不合并、不拆分、不漏。
-3. **写成译文。** {{tool:documents_put}} 新建：{{arg:kind}} `translation`，{{arg:language}} 为目标语言（BCP 47），{{arg:sourceDocument}} 为转写的 documentId，{{arg:body}} 照 {{tool:documents_read}} 说明里的形状（`baocut.translation/2`），`sourceBasis` 用这次读到的。每句的 `alignment` 照说明填，或写 null 让 Runtime 按句补上句级对齐。整体重译已有同一语言的译文时给 {{arg:document}}，不新建第二份；只校订几句时用 {{tool:edits_apply}} 的 `patchDocument`，按 units 的稳定 ID 提交变化的文本、指纹、对齐与状态，必要时局部更新 sourceBasis，用 {{tool:edits_ops}} 查参数格式。上百句的长转写分批写进视频：第一批 {{tool:documents_put}} 新建，之后每批用 `patchDocument` 追加单元（`{"path":["units",{"id":…}],"value":<单元>,"beforeId":null}`），一直写到覆盖全文；回执的 `translationCoverage` 说已覆盖几句、一共几句、下一句是哪句，不再带它就是覆盖完了。没译完的译文接着从 `nextSentenceId` 追加，不重头来（{{skill:translate-subtitles}} 第 4 节）。
+3. **写回，拿下一包。** {{tool:translations_apply}}，{{arg:answers}} 一行一句 `编号 译文`，`｜` 标断开处，第一包前面加 `#summary`、`#term` 行。每句单独核对，合格的一笔写进视频（可撤销），没收的连同原因排在下一包最前面。照 `next` 做到它说每句都译完；再答一次某个编号就是替换那一句。译完的那次回执把原文与译文并排列出来，对着通读一遍，只改会让人看错意思的；一页列不完时 {{tool:translations_plan}} 给 {{arg:reviewFrom}} 接着列。句子 id、指纹、版本、对齐与分批都由命令处理；{{arg:redoFrom}} 只在用户要求整份重译时给。
 4. **建字幕层。** {{tool:captions_create}}，{{arg:documentId}} 给译文；双语加 {{arg:bilingual}}（译文为主、原文为辅，转写还没有原文字幕层时同一笔里一起建）。
 5. **要文件再导出。** {{tool:export}}，{{arg:kind}} `subtitles`，{{arg:format}} `srt` 等；双语加 {{arg:bilingual}}（见 [export](export.md)）。
 
 <!-- surface: cli -->
-正文大，写进文件再用 `--body @zh.json` 传，不塞进命令行（见 [conventions](../conventions.md) 的「参数怎么写」）。
-<!-- /surface -->
-<!-- surface: agent -->
-几十句的译文可以一次 {{tool:documents_put}} 写完整份；上百句的分批写进视频，不攒到最后一次写，也不只留在上下文或本地草稿里。已有译文的局部校订与追加都用 `patchDocument`，不重复上传全部单元。
-<!-- /surface -->
+答案写进文件，用 `--answers @answers.txt` 传。这两条命令默认输出纯文字，不是 JSON 信封；脚本要字段时加 `--json`（见 [conventions](../conventions.md)）。
 
-原文改过（润色、剪辑）之后译文会过期：重新读转写，句子 `id` 与 `fingerprint` 都对得上的单元原样保留，其余重译，再写回同一份译文。从这份译文建过的字幕层不用重建：写回时 Runtime 在同一笔里只换改过的句子的字幕条，时间照旧（回执的 `syncedCaptions`）。
+经 MCP 接入时没有这两个命令：读句子用 {{tool:documents_read}}，写回用 {{tool:documents_put}}，写法见 {{skill:translate-subtitles}} 第 4 节点名的参考页。
+<!-- /surface -->
+原文改过（润色、剪辑）之后译文会过期：再跑一次 {{tool:translations_plan}}，它只列原文变了的句子，其余译文不动。从这份译文建过的字幕层不用重建：写回时 Runtime 在同一笔里只换改过的句子的字幕条，时间照旧（回执的 `syncedCaptions`）。
 
 ### 建字幕层
 
@@ -147,7 +145,7 @@ description: 文稿与字幕的机制：转录、按已有正文（歌词、讲�
 | --- | --- |
 | `CAPABILITY_NOT_CONFIGURED`（转写） | 没有可用的转写服务：照 `next` 转告用户，或按 [models](models.md) 装本地模型包；停在这里 |
 | `CAPABILITY_NOT_CONFIGURED`（{{tool:translate}}） | 文本模型没配：自己翻译，不请用户去配 |
-| `TRANSLATION_UNALIGNED` | 译文有 `alignment` 为 null、Runtime 补不上的句子：重新读转写，核对句子 `id` 与 `fingerprint` 后再写一次译文 |
+| `TRANSLATION_UNALIGNED` | 译文里有对不上原文的句子：跑 {{tool:translations_plan}}，把它列出的句子重译写回 |
 | `CAPTIONS_NOT_ON_TIMELINE` | 文档来源的素材不在时间线上：先放上时间线，或换一份文档 |
 | `CAPTIONS_EMPTY` | 没有可显示的字幕条：检查文档是不是空的 |
 | `PROJECT_REVISION_CONFLICT` | 见 [conventions](../conventions.md) 的「版本冲突」 |
@@ -162,7 +160,7 @@ description: 文稿与字幕的机制：转录、按已有正文（歌词、讲�
 ## 验收
 
 - 转写、译文、字幕层都在视频里，没有重复的转写与重复的字幕层；没有用户没要求、结果也并非不能用的重转或换模型；因结果不能用而重转的，已告诉用户原因和重转后的结果。
-- 润色在翻译之前，翻译用的是润色之后重新读到的句子。
+- 润色在翻译之前，翻译用的是润色之后取的句子。
 - 证据够的说话人都实名了（一位说话人时也对过标题与简介）；留着占位名的在报告里说明。
-- 译文句数等于转写句数（写入回执不再带 `translationCoverage`）；术语与专名全文一致。
+- 译文覆盖每一句（{{tool:translations_apply}} 说每句都译完）；术语与专名全文一致。
 - 字幕层的条数（`cueCount`）报告给用户；竖版的字幕用 {{arg:style}} 挪出了平台控件区。字幕在画面上的位置要在编辑器或导出的成片里看，{{tool:videos_frames}} 的帧里看不到。

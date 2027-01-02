@@ -168,7 +168,7 @@ export const de: ExportMessages = {
   noSubtitles: "Noch keine Untertitel oder Transkription",
   noSubtitlesSub: "Zuerst transkribieren oder eine Untertitelspur in der Zeitleiste hinzufügen",
   multiTrack: "Mehrere Spuren",
-  bilingualNote: "Zwei Spuren werden in eine zweisprachige Untertiteldatei verbunden; die erste ist der Haupttext",
+  bilingualNote: "Zwei Spuren werden zeilenweise zu einer zweisprachigen Untertiteldatei verbunden, in derselben Reihenfolge wie auf dem Bildschirm",
   eachBlocked: "Diese Version exportiert eine Untertiteldatei gleichzeitig; für getrennte Dateien mehrfach exportieren",
   tooMany: "Höchstens zwei Spuren gleichzeitig kombinierbar (zweisprachig); den Rest separat exportieren",
   pickOne: "Mindestens eine einschalten",

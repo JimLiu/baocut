@@ -174,6 +174,22 @@ fn quotes_do_not_guess_repetitions_or_partial_atoms() {
 }
 
 #[test]
+fn a_blank_word_goes_with_the_word_before_it() {
+    // "Cut Room," merged into "Cutroom,": the emptied word must not give the
+    // quote a second reading.
+    let src: Vec<String> = ["back", "to", "Cutroom,", "", "along", "with"]
+        .map(str::to_owned)
+        .to_vec();
+    let record = lines::parse("1 |back to Cutroom,|回到 Cutroom，|along with|还有").unwrap(); // i18n-ignore: translated text under test
+    assert_eq!(lines::candidate_spans(&src, &record.chunks[0].reference), vec![0..4]);
+    assert_eq!(
+        lines::resolve(&src, &record.chunks[1].reference),
+        Ok(Some(4..6))
+    );
+    assert!(lines::evidence(&record, &src, &ctx()).issues.is_empty());
+}
+
+#[test]
 fn complete_phrase_shorthand_supplies_both_endpoints() {
     let src = words("Turn the light off.");
     let parsed = lines::parse("1 |Turn..off|Apaga |the light|la luz.").unwrap();

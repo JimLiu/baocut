@@ -452,11 +452,11 @@ export interface AgentAlignUnitResult {
   naturalText: string;
   /** 落成的块对齐（`baocut.translation/2` 的 `alignment`）；null 时调用方给句级对应。 */
   alignment: Record<string, unknown> | null;
-  /** 没落成的原因，`message` 是给智能体看的英文。译文一行放得下、不用切时没有。 */
+  /** 没落成的原因，`message` 是给智能体看的英文。译文一行放得下而分不成两块时没有。 */
   issue?: { code: AgentAlignIssueCode; message: string };
 }
 
-/** 块对齐译文的一片：片文字去掉空白后的字数，与它对应那段源词的时间（素材时钟，秒）。 */
+/** 块对齐译文的一片（一个最小单调块；没有块层的旧对齐是一行）：文字去掉空白后的字数，与它对应那段源词的时间（素材时钟，秒）。 */
 export interface BlockPieceTiming {
   chars: number;
   start: number;

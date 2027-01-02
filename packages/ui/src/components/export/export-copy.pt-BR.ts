@@ -169,7 +169,7 @@ export const ptBR: ExportMessages = {
   noSubtitles: "Ainda sem legendas ou transcrição",
   noSubtitlesSub: "Transcreva primeiro ou adicione faixa de legendas",
   multiTrack: "Várias faixas",
-  bilingualNote: "Duas faixas viram arquivo bilíngue; a primeira é principal",
+  bilingualNote: "Duas faixas viram um arquivo bilíngue, linha a linha, na mesma ordem da tela",
   eachBlocked: "Um arquivo por vez nesta versão; exporte várias vezes para arquivos separados",
   tooMany: "No máximo duas faixas por arquivo bilíngue; exporte outras separadamente",
   pickOne: "Ative ao menos uma",

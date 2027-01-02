@@ -13,7 +13,7 @@ import {
  * `skills/baocut/` 按工具桥面渲染。
  *
  * - `instructions`：SKILL.md 正文，作为每个原生会话的开发者指导（「工作方式」段），skill 索引附在它后面。
- * - `pages`：`references/catalog/*.md`、`workflows.md` 与 `conventions.md`，登记成内置 skill（`baocut-catalog-*`、
+ * - `pages`：`references/jobs/*.md`、`references/catalog/*.md`、`workflows.md` 与 `conventions.md`，登记成内置 skill（`baocut-jobs-*`、`baocut-catalog-*`、
  *   `baocut-workflows`、`baocut-conventions`），出现在 skill 索引里，智能体按需 `skills_read`。
  *
  * `{{tool:…}}` 按 Runtime 真实的工具桥目录核对。找不到说明书或渲染不了时抛 `AgentGuidanceError`：Runtime 启动时就失败，

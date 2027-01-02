@@ -408,6 +408,18 @@ impl TransParams {
         }
     }
 
+    /// 画面上字幕条的三阈值：中日韩一行 [`CUE_LINE_EM`] 个全角字，与 TypeScript 那边切条的行宽相同；
+    /// 其余语言同 [`Self::for_lang`]（42 个非空白字符，连词间空格约 50 格，正是切条的行宽加溢出余量）。
+    /// 只用来预计一句会切成几条字幕；验收块对齐仍用 [`Self::for_delivery`]：切条在一行里遇到逗号也会断，
+    /// 17–21 个字的一句仍可能是两条，块要留着给它们取时间。
+    pub fn for_cues(lang: &str) -> Self {
+        if cjk_cell_lang(lang) {
+            Self::with_fit(CUE_LINE_EM)
+        } else {
+            Self::for_lang(lang)
+        }
+    }
+
     /// 按项目交付格式取三阈值：`shorts` 走 [`Self::for_shorts`]，缺席或其他值走
     /// [`Self::for_lang`]。
     pub fn for_delivery(lang: &str, delivery: Option<&str>) -> Self {
@@ -417,6 +429,10 @@ impl TransParams {
         }
     }
 }
+
+/// 画面上的字幕条一行放得下几个全角字：`packages/caption-cues` 的 `CUE_PARAMS.maxChars`（42 格）的一半。
+/// runtime-core 的 `translation-hints.test.ts` 拿那个常量与这里对拍，改其一另一边会红。
+pub const CUE_LINE_EM: usize = 21;
 
 /// `project.json` 里 Shorts 交付的取值（与 `bcut_project::DELIVERIES` 同名）。
 pub const SHORTS_DELIVERY: &str = "shorts";
@@ -1382,7 +1398,7 @@ pub fn derive_trans_cues(doc: &TranscriptDoc, sentences: &[Sentence], lang: &str
     out
 }
 
-/// 块对齐译文的一片：片文字去掉空白之后的字数（Unicode code point），与它对应那段源词的时间（首词起点、末词终点）。
+/// 块对齐译文的一段：文字去掉空白之后的字数（Unicode code point），与它对应那段源词的时间（首词起点、末词终点）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PieceTiming {
     pub chars: usize,
@@ -1391,31 +1407,64 @@ pub struct PieceTiming {
 }
 
 /// 按块取时间的切条（智能体自译对齐设计 §4.6）：一句的块对齐有效（[`align_entry_valid_for_lang`]）、是 manyToOne、
-/// 不是显式整句对应、至少两片时，按片给出时间，与 [`derive_trans_cues`] 的 manyToOne 分支同一口径；调用方按片文字
-/// 把译文的每个字映射到时间，自己决定在哪里断行。其余情况 `None`（调用方按整句处理）。
+/// 不是显式整句对应时，按最小单调块给出时间；调用方按文字把译文的每个字映射到时间，自己决定在哪里断行。片是几个块
+/// 按译文一行的宽度并起来的，跨着好几块，片内只能按字数估，所以有块层时不用片；没有块层、或块铺不满译文时才按片。
+/// 分不出两段时 `None`（调用方按整句处理）。
 pub fn block_piece_timings(doc: &TranscriptDoc, sentence: &Sentence, lang: &str) -> Option<Vec<PieceTiming>> {
     let entry = doc.trans_align.get(lang)?.get(&sentence.id)?;
     if entry.mode != AlignMode::ManyToOne
         || entry.correspondence == Some(Correspondence::Sentence)
-        || entry.pieces.len() < 2
         || !align_entry_valid_for_lang(doc, sentence, lang, entry)
     {
         return None;
     }
     let ordinals = ordered_anchor_ordinals(doc, sentence, &entry.words)?;
-    entry
-        .pieces
-        .iter()
-        .map(|piece| {
-            let first = ordinals[piece.from?];
-            let last = ordinals[piece.to?];
+    let spans = block_spans(entry)
+        .or_else(|| {
+            entry
+                .pieces
+                .iter()
+                .map(|piece| Some((solid_chars(piece.text.chars()), piece.from?, piece.to?)))
+                .collect()
+        })
+        .filter(|spans| spans.len() >= 2)?;
+    spans
+        .into_iter()
+        .map(|(chars, from, to)| {
             Some(PieceTiming {
-                chars: piece.text.chars().filter(|c| !c.is_whitespace()).count(),
-                start: doc.words[sentence.word_indices[first]].t0,
-                end: doc.words[sentence.word_indices[last]].t1,
+                chars,
+                start: doc.words[sentence.word_indices[*ordinals.get(from)?]].t0,
+                end: doc.words[sentence.word_indices[*ordinals.get(to)?]].t1,
             })
         })
         .collect()
+}
+
+fn solid_chars(chars: impl Iterator<Item = char>) -> usize {
+    chars.filter(|c| !c.is_whitespace()).count()
+}
+
+/// 每个最小单调块的（字数, 首词, 末词）。块的目标坐标落在各片文字的拼接上；不到两块、有块没有字、顺序不对、或块铺不满
+/// 全部文字（对不上字数就映射不了时间）时 `None`。
+fn block_spans(entry: &TransAlign) -> Option<Vec<(usize, usize, usize)>> {
+    if entry.blocks.len() < 2 {
+        return None;
+    }
+    let text: Vec<char> = entry.pieces.iter().flat_map(|piece| piece.text.chars()).collect();
+    let mut spans = Vec::with_capacity(entry.blocks.len());
+    let (mut at, mut word) = (0usize, None);
+    for block in &entry.blocks {
+        let (start, end) = block.tgt;
+        let gap = text.get(at..start)?;
+        let chars = solid_chars(text.get(start..end)?.iter().copied());
+        if solid_chars(gap.iter().copied()) > 0 || chars == 0 || block.src.0 > block.src.1 || word.is_some_and(|last| block.src.0 <= last) {
+            return None;
+        }
+        spans.push((chars, block.src.0, block.src.1));
+        at = end;
+        word = Some(block.src.1);
+    }
+    (solid_chars(text[at..].iter().copied()) == 0).then_some(spans)
 }
 
 #[cfg(test)]

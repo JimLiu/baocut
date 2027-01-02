@@ -10,6 +10,7 @@ import { remedyHintText, remedyText } from './localized-text.ts';
  * - 失败 `{ ok: false, error, runtime? }`：`error` 与 `catalog.call` 的错误对象（`ToolCatalog.errorBody`）相同；CLI 自己发现的问题
  *   （参数、缺 `--yes`、Runtime 不可用）用同一个形状。
  * - `--json`（stdout 不是 TTY 时默认）把信封原样写到 stdout；否则成功的结果按缩进格式写到 stdout，失败写到 stderr。
+ * - 结果就是文字的命令（目录项的 `textResult`）成功时打印那段文字与 `next`，输出到管道时也是；明确给 `--json` 时写信封。
  */
 
 export type Envelope =
@@ -127,6 +128,8 @@ export interface OutputOptions {
 /** 一条命令的输出：信封写到哪里、写成什么样。 */
 export class Output {
   readonly json: boolean;
+  /** 明确给了 `--json`（不是因为输出到管道）：结果就是文字的命令（`textResult`）这时才写信封。 */
+  readonly jsonAsked: boolean;
   readonly stdout: NodeJS.WritableStream & { isTTY?: boolean };
   readonly stderr: NodeJS.WritableStream & { isTTY?: boolean };
   /** 这次自动拉起了 Runtime：写进信封。 */
@@ -136,6 +139,7 @@ export class Output {
     this.stdout = options.stdout ?? process.stdout;
     this.stderr = options.stderr ?? process.stderr;
     this.json = options.json ?? !this.stdout.isTTY;
+    this.jsonAsked = options.json === true;
   }
 
   /** 写成功的信封，返回退出码 0。`next` 不给时取结果顶层的 `next`；`next` 只在信封顶层出现一次，结果里的去掉。 */
@@ -170,6 +174,14 @@ export class Output {
     if (this.json) this.stdout.write(`${JSON.stringify(envelope)}\n`);
     else this.stderr.write(`${renderError(error)}\n`);
     return exitCode;
+  }
+
+  /** 结果就是文字的命令（`textResult`）：打印文字与下一步，不写信封。调用方先看 `jsonAsked`。 */
+  plain(text: string, next?: string | null): ExitCode {
+    this.stdout.write(`${text}\n`);
+    if (next) this.stdout.write(`\n${M.nextLabel}: ${next}\n`);
+    if (this.runtimeStarted) this.stderr.write(`${M.runtimeStartedNote}\n`);
+    return EXIT.ok;
   }
 
   /** 裸 JSON（`spec`、`version`）：不包信封，人读时也是缩进的 JSON。 */

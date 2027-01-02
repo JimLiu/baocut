@@ -650,12 +650,27 @@ fn endpoint_occurrences<W: JoinWord>(words: &[W], quote: &str) -> Vec<(Range<usi
     let mut out: Vec<(Range<usize>, u8)> = Vec::new();
     for (rank, tier) in TIERS.into_iter().enumerate() {
         for span in occurrences_at(words, quote, tier) {
+            let span = with_blanks(words, span);
             if !out.iter().any(|(seen, _)| *seen == span) {
                 out.push((span, rank as u8));
             }
         }
     }
     out
+}
+
+/// A word merged into the one before it stays behind without text. Taken in or
+/// left out, it reads the same, so it always goes with the word before it.
+fn with_blanks<W: JoinWord>(words: &[W], span: Range<usize>) -> Range<usize> {
+    let blank = |index: usize| words[index].join_text().trim().is_empty();
+    let mut span = span;
+    while span.start + 1 < span.end && blank(span.start) {
+        span.start += 1;
+    }
+    while span.end < words.len() && blank(span.end) {
+        span.end += 1;
+    }
+    span
 }
 
 /// Every span a quote pair can mean, ranked by its loosest endpoint reading.

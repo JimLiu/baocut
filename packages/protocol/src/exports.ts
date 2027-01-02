@@ -49,6 +49,9 @@ export interface ExportScope {
   ranges?: ExportRange[];
 }
 
+/** 双语字幕文件里上面那一行是译文还是原文。 */
+export type BilingualOrder = 'translation-first' | 'original-first';
+
 /** 字幕与文稿的参数。 */
 export interface TextExportOptions {
   /**
@@ -66,6 +69,8 @@ export interface TextExportOptions {
   /**
    * 双语合并：`true` 时取主文档的译文（`translation` 文档，`sourceDocumentId` 指向主文档；有几份时要 `language`
    * 或显式的 `documentId`），也可以直接给另一份文档（译文，或另一种语言的字幕 / 转写）。没有可用的另一份时拒绝。
+   * 字幕导出没给主文档时两份一起挑：画面上有一层译文的字幕时是它与同一份转写的原文字幕层（没有原文字幕层时是转写本身），
+   * 没有时是转写与它的译文；译文有几份可选时才拒绝。
    * `documentIds` 是另一层的几份带时间的文档，每条按中点配到主文档所在的那句上；`true` 只在主文档是一份时可用。
    */
   bilingual?: boolean | { documentId?: Id; documentIds?: Id[]; language?: string };
@@ -75,6 +80,15 @@ export interface TextExportOptions {
   timestamps?: boolean;
   /** 只经这些实例投影（源素材时钟的文档）。不给时按字幕实例、再按引用文档来源素材的实例。 */
   scopeItemIds?: Id[];
+}
+
+/** 只有字幕文件接受的参数。 */
+export interface SubtitleExportOptions {
+  /**
+   * 双语字幕文件（SRT、VTT、ASS）里哪种语言在上。不给时跟画面上的双语字幕一致：取字幕样式的 `order`，没有样式时译文在上。
+   * 只和 `bilingual` 一起给；JSON 与文稿的两种语言各有固定的位置，给了拒绝。
+   */
+  bilingualOrder?: BilingualOrder;
 }
 
 /**
@@ -234,7 +248,7 @@ export type ProjectExportFormat = 'xmeml';
 export type ExportPurpose = 'deliverable' | 'preview';
 
 export type ExportSettings = { purpose?: ExportPurpose } & (
-  | ({ kind: 'subtitles'; format: SubtitleExportFormat } & ExportScope & TextExportOptions)
+  | ({ kind: 'subtitles'; format: SubtitleExportFormat } & ExportScope & TextExportOptions & SubtitleExportOptions)
   | ({ kind: 'transcript'; format: TranscriptExportFormat } & ExportScope & TextExportOptions & TranscriptExportOptions)
   | ({ kind: 'audio'; format: AudioExportFormat; source?: AudioExportSource } & ExportScope & AudioExportOptions)
   | ({ kind: 'video'; format: VideoExportFormat; source?: AudioExportSource } & ExportScope & VideoExportOptions)

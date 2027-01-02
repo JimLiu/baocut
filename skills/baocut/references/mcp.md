@@ -84,7 +84,7 @@ MCP 工具 `<名词>_<动词>` 就是 CLI 的 `baocut <名词> <动词>`，参�
 | `videos_version_diff` | `baocut videos version-diff` | query |
 | `videos_versions` | `baocut videos versions` | query |
 
-只在 CLI 里、MCP 上没有的：`baocut artifacts save`、`baocut assets process`、`baocut assets separate`、`baocut compositions bake`、`baocut edits assemble`、`baocut elements copy`、`baocut elements list`、`baocut elements save`、`baocut hosts list`、`baocut hosts show`、`baocut models install`、`baocut models test`、`baocut projects create`、`baocut projects git-commit`、`baocut record`、`baocut recordings discard`、`baocut recordings list`、`baocut recordings pause`、`baocut recordings recover`、`baocut recordings resume`、`baocut recordings sources`、`baocut recordings status`、`baocut recordings stop`、`baocut retouch`、`baocut space index-build`、`baocut space index-status`、`baocut space related-videos`、`baocut space resolve-search-hit`、`baocut space search-v2`、`baocut speech glossary-candidates`、`baocut speech relevant`、`baocut speech retakes`、`baocut speech sentences`、`baocut speech topic-boundaries`、`baocut transcode`、`baocut upscale`、`baocut videos delete`、`baocut videos import-package`、`baocut videos match-frames`。
+只在 CLI 里、MCP 上没有的：`baocut artifacts save`、`baocut assets process`、`baocut assets separate`、`baocut compositions bake`、`baocut edits assemble`、`baocut elements copy`、`baocut elements list`、`baocut elements save`、`baocut hosts list`、`baocut hosts show`、`baocut models install`、`baocut models test`、`baocut projects create`、`baocut projects git-commit`、`baocut record`、`baocut recordings discard`、`baocut recordings list`、`baocut recordings pause`、`baocut recordings recover`、`baocut recordings resume`、`baocut recordings sources`、`baocut recordings status`、`baocut recordings stop`、`baocut retouch`、`baocut space index-build`、`baocut space index-status`、`baocut space related-videos`、`baocut space resolve-search-hit`、`baocut space search-v2`、`baocut speech glossary-candidates`、`baocut speech relevant`、`baocut speech retakes`、`baocut speech sentences`、`baocut speech topic-boundaries`、`baocut transcode`、`baocut translations apply`、`baocut translations plan`、`baocut upscale`、`baocut videos delete`、`baocut videos import-package`、`baocut videos match-frames`。
 <!-- /generated -->
 
 ## 3. 等任务：`jobs_wait` 要循环
@@ -107,6 +107,7 @@ MCP 工具 `<名词>_<动词>` 就是 CLI 的 `baocut <名词> <动词>`，参�
 | `projects_create` | CLI，或请用户在 BaoCut 里新建项目 |
 | `projects_git_commit` | CLI 的 `baocut projects git-commit`，或请用户在 BaoCut 里提交 |
 | `artifacts_save` | 产物要放进视频直接用 `assets_import` 给 `artifactId`；要文件用 `export` |
+| `translations_plan`、`translations_apply` | CLI；没有 CLI 时 `documents_read` 给 `translateTo` 读句子，`documents_put` 写译文，写法见 {{skill:translate-subtitles}} 第 4 节点名的参考页 |
 | `models_install`、`models_test` | CLI，或请用户在 BaoCut 的设置里装 |
 
 管理命令（设置、服务、凭据、授权）一个都不在 MCP 上。

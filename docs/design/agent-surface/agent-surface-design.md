@@ -177,6 +177,8 @@ CLI 不区分「人敲的」与「Agent 敲的」。要让 Agent 宿主的权限
 | | `derive` | mutation | **新增**：复制父视频并把区间之外剪掉，子视频里可以恢复（`video`、`start`、`end`，可选名字、画布、`fit` / `crop` 与要不要字幕层、译文、章节）。建在父视频旁边，同样的参数认回同一个子视频；首版只对一个主素材记剪口，多素材的父视频在 `warnings` 里说明（架构设计 §3.5「派生子视频」） |
 | `documents` | `read` | query | 读转写、译文、章节等：`video`、`documentId`、可选 `revision`；转写（speech）另带 `translationBasis`（`sourceBasis` 与切好的句子，每句带素材时钟上的 `start`、`end` 秒）；会话里自己翻译时给 `translateTo`（目标语言），界面显示「正在翻译」，写进视频的译文覆盖了每一句时结束；长译文分批写，没覆盖完时写入的回执带 `translationCoverage`（架构设计 §3.5）；超过预算写文件（§5.5） |
 | | `put` | mutation | **新增 sugar**：写一份文档（新建或替换），编译成 `edits_apply` 的一个 `putDocument`。Agent 自译、润色与分章的落点 |
+| `translations` | `plan` | query | 智能体自己翻译：把没译的句子排成一包纯文字（一行一句，带片标、预算、术语与写答案的规则）。只在工具桥与 CLI（[智能体自译对齐设计 §4.9](../subtitle/bcut-agent-translation-alignment-design.md#49-纯文字翻译包)） |
+| | `apply` | mutation | 收「编号 译文」，逐句核对后写进视频，回执里带没写成的句子与下一包 |
 | `edits` | `apply` | mutation | 一笔事务：`ops`（JSON 数组、`@文件` 或 stdin）+ `revision`；`dry-run` 走预检 |
 | | `undo` | mutation | 撤销最近一笔 |
 | | `ops` | query | 列出操作族与每个操作的 schema、示例（命令协议 §4.2）；`spec edits.<op>` 同源 |
@@ -252,6 +254,7 @@ export --video V --kind subtitles --format srt --bilingual
 ### 5.1 输出
 
 - `--json`：结构化结果到 stdout。stdout 不是 TTY 时默认开启，Agent 不用记得加。人读的渲染只是 JSON 的另一种格式化。
+- 例外：结果本身就是文字的命令（目录项的 `textResult`，目前是 `translations plan|apply`）成功时只打印结果的 `text` 与一行 `next:`，stdout 不是 TTY 时也是；明确给 `--json` 才写信封，给 `--result-file` 时照常落盘。失败仍是信封。
 - 成功：薄信封 `{ ok: true, result, next? }`，`result` 就是工具的结果对象（与 MCP 工具结果的 JSON 相同）；`next` 是建议的下一条命令（例如 `transcribe` 之后给 `captions create` 或 `export`）。
 - 失败：`{ ok: false, error: { code, message, retryability?, recovery?, remedy?, next? } }`，与 `ToolCatalog.errorBody` 完全相同。`code` 是封闭的错误码（命令协议 §11），`next` 用 CLI 的写法（`baocut models install …`），MCP 面上同一条 `next` 写成工具名——两种写法由共用层按主体渲染，不手写两份。
 - `CAPABILITY_NOT_CONFIGURED` 的 `remedy.settingsHref` 提供对应能力的设置路径；Agent 按 `next` 用它写出可点击的设置链接，不猜地址。
@@ -303,7 +306,7 @@ export --video V --kind subtitles --format srt --bilingual
 
 ### 5.7 帮助的形态
 
-`baocut` 和 `baocut --help` 在每种语言下都应排在一屏内，含标题最多 40 行，每行最多 100 个显示列。流程默认各占一行。总行数超限时，按顺序将相邻且各自不超过 50 列的流程并排，直到排进一屏。并排保留原有摘要，按显示宽度对齐。以下节选省略了部分命令。
+`baocut` 和 `baocut --help` 在每种语言下都应排在一屏内，含标题最多 40 行，每行最多 100 个显示列。流程默认各占一行。总行数超限时，按顺序将相邻且各自不超过 50 列的流程并排，直到排进一屏；流程并完仍超限时，再从后往前并排相邻且各自不超过 50 列的对象行。并排保留原有摘要与先后，按显示宽度对齐。以下节选省略了部分命令。
 
 ```text
 baocut — 用 BaoCut 转录、翻译、剪辑、配音与导出视频。先 `baocut status` 看这台机器能做什么。
@@ -440,6 +443,7 @@ skills/baocut/
       models.md                 能力查询、本地模型包安装、CAPABILITY_NOT_CONFIGURED 与 GRANT_REQUIRED 的处理
       system.md                 runtime、spec、status，以及管理桶命令（要用户同意）
       web.md                    网页版编辑器：web open --video、链接与会话、浏览器用来看与拖、交付时的新链接（只给 CLI 面，§8.8）
+    jobs/<任务>.md              任务页：一页做完一件常见的事（现在只有字幕），两面各不超过 8 KB，写法见 §8.7
     workflows.md                端到端 recipe：链接 → 转录 → 双语字幕 → 成片；润色后翻译；翻译配音；剪口播；切短视频；总结与写稿；每条按 §8.7 的骨架写
     craft/                      由 built-in-skills/<id>/ 同步来的 craft（prompts、步骤、best practice），CLI 面用：<id>.md 是正文，<id>/ 是它的参考页与代码
     mcp.md                      走 MCP 时怎么接、工具名映射、jobs_wait 的用法
@@ -479,7 +483,7 @@ SKILL.md 与 `references/` 的正文等 §10 的第 2 阶段（CLI 切到目录�
 | | 外部 Agent（CLI 面） | BaoCut 的会话内智能体（工具桥面） |
 | --- | --- | --- |
 | 来源 | `skills/baocut/`（SKILL.md + `references/`） | 同一份 |
-| 形态 | 一个 skill，整体装进宿主的 skills 目录 | SKILL.md 正文渲染成 system prompt 的「工作方式」段（取代 `guidance.ts` 手写的内容）；`references/catalog/*.md`、`workflows.md` 与 `conventions.md` 成为内置的说明书页（`baocut-catalog-<页>`、`baocut-workflows`、`baocut-conventions`；工具桥面正文为空的页除外，§8.8），craft 照旧是内置 skill；索引附在指导后，按需 `skills_read` |
+| 形态 | 一个 skill，整体装进宿主的 skills 目录 | SKILL.md 正文渲染成 system prompt 的「工作方式」段（取代 `guidance.ts` 手写的内容）；`references/jobs/*.md`、`references/catalog/*.md`、`workflows.md` 与 `conventions.md` 成为内置的说明书页（`baocut-jobs-<任务>`、`baocut-catalog-<页>`、`baocut-workflows`、`baocut-conventions`；工具桥面正文为空的页除外，§8.8），craft 照旧是内置 skill；索引附在指导后，按需 `skills_read` |
 | 工具的写法 | `baocut documents read` | `documents_read` |
 | 不适用的段落 | — | 找 CLI、`runtime ensure`、版本门、`--yes`、退出码、落盘到 `.baocut-out/`、MCP 接法、网页版编辑器（§8.8） |
 | craft | `references/craft/<id>.md` 与 `references/craft/<id>/`（从 `built-in-skills/<id>/` 同步，§8.3） | `built-in-skills/<id>/` 本身 |
@@ -501,6 +505,8 @@ SKILL.md 与 `references/` 的正文等 §10 的第 2 阶段（CLI 切到目录�
 几条贯穿说明书（`skills/baocut/`）全部页面的写法，§10 第 3 阶段按此写，评审按此查：
 
 **方法与机制分层。** craft（`built-in-skills/<id>/`，同步成 `references/craft/`）与 `workflows.md` 只讲判断与步骤：何时剪、留哪句、停顿多长、先声后画；点名用哪个工具或操作（经 `{{tool:…}}`），但不抄旗标与参数字段，不解释机制。`conventions.md` 与 `catalog/*.md` 只讲机制：命令、回执怎么读、错误码之后做什么、上限；不替 Agent 做创作判断。两边用 `{{tool:…}}` / `{{skill:…}}` 互相指，不复制对方的内容。一页里同时出现「为什么这样剪」和「这个旗标怎么给」，就是放错了地方。
+
+**任务页是例外。** `references/jobs/<任务>.md` 给最常见的任务一页做完：判断、命令例子与回执写在一起，不按上一段分层，做这件事的智能体只读这一页。入口最前面（第 1 节之前）的「快速路径」指到它；细节仍在 craft 与目录页，任务页只点名什么情况去查哪一节。两面各不超过 8 KB，由 `agent-skill-renderer.test.ts` 卡住，要加字先删字。现在只有字幕一页（`jobs/subtitles.md`）：改造前做一次双语字幕要先读 8 个文件、144 KB。
 
 **三条底线。** 入口开头给出，所有验收对照：
 

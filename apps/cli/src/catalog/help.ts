@@ -60,7 +60,8 @@ export function renderMainHelp(tools: readonly CatalogTool[], admin: readonly Ad
   const multi = nouns.filter((noun) => !shared(noun));
   const single = nouns.filter(shared).map((noun) => `${noun} ${verbsOf(noun)[0]}`);
   const nounWidth = Math.max(0, ...multi.map((name) => name.length)) + 3;
-  for (const noun of multi) out.push(`  ${noun.padEnd(nounWidth)}${fitVerbs(verbsOf(noun), WIDTH - nounWidth - 2)}`);
+  const nounRows = multi.map((noun) => `  ${noun.padEnd(nounWidth)}${fitVerbs(verbsOf(noun), WIDTH - nounWidth - 2)}`);
+  const nounsAt = out.length;
   out.push(...wrap(single, '   ', WIDTH));
 
   out.push(M.helpAdmin);
@@ -73,16 +74,18 @@ export function renderMainHelp(tools: readonly CatalogTool[], admin: readonly Ad
   out.push(...wrap(moreWords, '   ', WIDTH));
   out.push(`  ${M.helpGlobalFlags}`, `  ${M.helpJobFlags}`);
 
-  // 超出一屏时，仅把相邻且各自放得下半行的流程并排，保留原有顺序和摘要。
-  const available = HELP_MAX_LINES - header.length - out.length;
+  // 超出一屏时，仅把相邻且各自放得下半行的并排，保留原有顺序和摘要：先并流程（从前往后），还不够再并名词组（从后往前）。
   const column = WIDTH / 2;
-  for (let i = 0; flowRows.length > available && i + 1 < flowRows.length; i++) {
-    const left = flowRows[i]!;
-    const right = flowRows[i + 1]!;
+  const over = () => header.length + flowRows.length + nounRows.length + out.length > HELP_MAX_LINES;
+  const pair = (rows: string[], i: number): void => {
+    const left = rows[i]!;
+    const right = rows[i + 1]!;
     const gap = column - displayWidth(left);
-    if (gap < 0 || displayWidth(right) > column) continue;
-    flowRows.splice(i, 2, left + ' '.repeat(gap) + right);
-  }
+    if (gap >= 0 && displayWidth(right) <= column) rows.splice(i, 2, left + ' '.repeat(gap) + right);
+  };
+  for (let i = 0; over() && i + 1 < flowRows.length; i++) pair(flowRows, i);
+  for (let i = nounRows.length - 2; over() && i >= 0; i--) pair(nounRows, i);
+  out.splice(nounsAt, 0, ...nounRows);
   return [...header, ...flowRows, ...out].join('\n');
 }
 

@@ -553,7 +553,7 @@ describe('改一句译文', () => {
       summary: { cueCount: 2 },
       body: {
         cues: [
-          { id: 'q-t-s-w1', start: 0, end: 900, text: 'Hi there, world.' },
+          { id: 'q-t-s-w1', start: 0, end: 1000, text: 'Hi there, world.' },
           { id: 'q-t-s-w3', text: '手改过的 Goodbye.' },
         ],
       },

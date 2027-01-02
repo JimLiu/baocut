@@ -4,6 +4,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CatalogListResult, ModelInstallResult, RuntimeInfo } from '@baocut/protocol';
 import { defaultTranscribeBundle as modelsDefault } from '../../../../packages/models/src/bundle-registry.ts';
+import { M } from '../cli-copy.ts';
+import { Output } from '../envelope.ts';
 import type { Session } from '../runtime/connection.ts';
 import { FakeClient, captureOutput, jobRecord } from '../testing/fake-client.ts';
 import { buildTree, type CatalogCommand } from './command-tree.ts';
@@ -287,6 +289,40 @@ describe('runTool：models install 先报大小（§4.3）', () => {
     ] as const) {
       expect(defaultTranscribeBundle(platform, arch)).toBe(modelsDefault(platform, arch));
     }
+  });
+});
+
+describe('结果就是文字的命令（textResult，命令与协议规范 §11.7）', () => {
+  const plan = command('translations', 'plan');
+  const result = { ok: true as const, result: { total: 2, text: 'Translate into zh-Hans: 2 sentences.\n\n1 Hi.', next: 'baocut translations apply demo --answers @answers.txt' } };
+
+  function piped(globals: Partial<GlobalFlags> = {}) {
+    const fake = new FakeClient();
+    fake.tools.translations_plan = () => result;
+    const chunks: string[] = [];
+    const stdout = { write: (text: string) => chunks.push(text) > 0 } as unknown as NodeJS.WritableStream;
+    const all = { ...defaultGlobals(), ...globals };
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'baocut-cli-run-'));
+    dirs.push(cwd);
+    const session: Session = { client: fake.client, info: {} as RuntimeInfo, started: false, catalog: snapshot as CatalogListResult };
+    const output = new Output({ json: all.json, stdout, stderr: stdout });
+    return { cwd, stdout: () => chunks.join(''), run: () => runTool({ session, command: plan, args: { video: 'demo', to: 'zh-Hans' }, globals: all, cwd, output }) };
+  }
+
+  it('输出到管道时也打印文字与下一步，不写信封；给了 --json 才写', async () => {
+    const plain = piped();
+    expect(await plain.run()).toBe(0);
+    expect(plain.stdout()).toBe(`${result.result.text}\n\n${M.nextLabel}: ${result.result.next}\n`);
+    const json = piped({ json: true });
+    expect(await json.run()).toBe(0);
+    expect(JSON.parse(json.stdout())).toEqual({ ok: true, result: { total: 2, text: result.result.text }, next: result.result.next });
+  });
+
+  it('给了 --result-file 时照常落盘', async () => {
+    const filed = piped({ resultFile: 'plan.json' });
+    await filed.run();
+    expect(JSON.parse(filed.stdout()).result.truncated).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(filed.cwd, 'plan.json'), 'utf8')).total).toBe(2);
   });
 });
 

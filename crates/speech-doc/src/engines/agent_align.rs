@@ -134,6 +134,7 @@ pub fn align_agent_drafts(
         force: true,
         bilingual_anchors: anchors.to_vec(),
         repair_calls: 0,
+        accept_short_drafts: true,
         ..AlignOptions::default()
     };
     let outcome = match run_align_drafts_only(&mut work, &options, &fusion) {
@@ -210,7 +211,7 @@ pub struct SentenceHint {
 
 /// 每句的阅读预算与片标提示：与翻译流程给 `lines/1` 页算 `data-budget` 和片标同一套函数
 /// （[`reading_budget`]、[`lines_translation::pieces_with_dictionary`]、[`lines_translation::with_pieces`]），
-/// 参数与验收草稿时相同（[`TransParams::for_delivery`]）。只是读时的提示，不写进文稿。
+/// 行宽按画面上的字幕条（[`TransParams::for_cues`]），所以片数就是预计切出的条数。只是读时的提示，不写进文稿。
 ///
 /// `dictionary` 给出一段文字里词典分词器的词界（与 [`crate::word_breaks::dictionary_word_boundaries`] 同形）：
 /// 片标不开在它不认的字间。原生调用方直接传那个函数；编辑器的 WebAssembly 由调用方用 `Intl.Segmenter` 算好传进来。
@@ -219,7 +220,7 @@ pub fn agent_sentence_hints(
     lang: &str,
     dictionary: &dyn Fn(&str) -> Vec<usize>,
 ) -> Vec<SentenceHint> {
-    let params = TransParams::for_delivery(lang, None);
+    let params = TransParams::for_cues(lang);
     let page = TranslatePage {
         source_lang: doc.lang.clone(),
         target_lang: lang.to_owned(),
@@ -424,6 +425,21 @@ mod tests {
         assert_eq!(result.issue, None);
     }
 
+    /// 短句标了两块时照收，画面上断成两条才有各自的时间；草稿用不上时和没标一样，不报原因。
+    #[test]
+    fn a_short_sentence_keeps_its_blocks_and_never_reports_an_issue() {
+        let doc = two_sentences();
+        let result = one(&doc, draft("s-g1.0", "先做前半，再做后半。", "|alpha..echo,|先做前半，|foxtrot..hotel.|再做后半。"));
+        let entry = result.entry.expect("block alignment");
+        assert_eq!(entry.blocks.iter().map(|block| block.src).collect::<Vec<_>>(), [(0, 4), (5, 7)]);
+        assert_eq!(result.issue, None);
+
+        // 切在词中间的块缝用不上。
+        let result = one(&doc, draft("s-g1.0", "先做前半部分。", "|alpha..echo,|先做前半部|foxtrot..hotel.|分。"));
+        assert!(result.entry.is_none_or(|entry| entry.blocks.len() > 1));
+        assert_eq!(result.issue, None);
+    }
+
     fn issue(result: AgentAlignment) -> DraftIssue {
         assert_eq!(result.entry, None);
         result.issue.expect("issue")
@@ -539,6 +555,26 @@ mod tests {
         assert!(pieces.contains(" \u{a6} "), "{pieces}");
         assert_eq!(pieces.replace(" \u{a6} ", " "), text.split_whitespace().collect::<Vec<_>>().join(" "));
         assert_eq!(hints[1], SentenceHint { sentence_id: "s-g2.0".to_owned(), budget: 3, pieces: None });
+    }
+
+    /// 预计的条数按画面上切条的行宽（21 个全角字），不按翻译流程的 16 个。英译中按原文字符数的 0.34 估：
+    /// 61 个字符约 21 个字，一条放得下；62 个约 22 个字，两条。
+    #[test]
+    fn hints_expect_rows_as_wide_as_the_cues() {
+        let pieces = |last: &str| {
+            let words = ["alpha"; 11]
+                .into_iter()
+                .chain([last])
+                .enumerate()
+                .map(|(i, word)| w(&format!("g1.{i}"), i as f64 * 0.6, i as f64 * 0.6 + 0.5, word))
+                .collect();
+            agent_sentence_hints(&doc(words), "zh", &crate::word_breaks::dictionary_word_boundaries)[0]
+                .pieces
+                .clone()
+        };
+        assert_eq!(pieces("hotel."), None);
+        let marked = pieces("hotels.").expect("one character more needs two cues");
+        assert_eq!(marked.matches('\u{a6}').count(), 1, "{marked}");
     }
 
     /// 中文一字一词：片标开在词典认的词界上。编辑器经 `Intl.Segmenter`（ICU4C）给的片只在叠词处不同

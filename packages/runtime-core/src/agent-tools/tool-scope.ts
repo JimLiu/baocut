@@ -132,6 +132,8 @@ export const TOOL_RISK: Readonly<Record<string, RiskLevel>> = {
   // 写文档与导入素材（§3.5）：编译成 edits_apply 的操作，一笔可撤销的修改，同级。
   documents_put: 'edit',
   assets_import: 'edit',
+  // 写智能体自己译的句子：编译成写译文文档的一笔可撤销修改，与 documents_put 同级。
+  translations_apply: 'edit',
   // 公开许可的网上素材（§3.5）：检索只读（不改视频，缩略图写进 .baocut-out/frames/open-media/）；下载要联网取文件、
   // 再编译成 importAsset，一笔可撤销的修改，与从链接下载同级。
   assets_search: 'read',
@@ -163,6 +165,8 @@ export const TOOL_RISK: Readonly<Record<string, RiskLevel>> = {
   assets_dead_air: 'read',
   // 按句编号读讲话（写作出处）：只读，不改视频、不写文件。
   speech_sentences: 'read',
+  // 出翻译包：只读视频（登记「正在翻译」的进度记录）。
+  translations_plan: 'read',
   // 重录与术语候选：只读，不改视频、不写文件；语义比较的向量不落盘。
   speech_retakes: 'read',
   speech_topic_boundaries: 'read',

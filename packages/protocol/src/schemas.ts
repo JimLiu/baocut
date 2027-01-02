@@ -786,8 +786,15 @@ const audioExportOptions = {
 const audioExportSource = z.union([z.enum(['mix', 'original']), z.object({ dubGroupId: z.string().min(1).max(128) }).strict()]);
 const oneRange = (s: { range?: unknown; ranges?: unknown }) => s.range === undefined || s.ranges === undefined;
 const subtitleExportSettings = z
-  .object({ kind: z.literal('subtitles'), format: z.enum(['srt', 'vtt', 'ass', 'json']), ...exportScope, ...textExportOptions })
+  .object({
+    kind: z.literal('subtitles'),
+    format: z.enum(['srt', 'vtt', 'ass', 'json']),
+    ...exportScope,
+    ...textExportOptions,
+    bilingualOrder: z.enum(['translation-first', 'original-first']).optional(),
+  })
   .strict()
+  .refine((s) => s.bilingualOrder === undefined || (s.format !== 'json' && !!s.bilingual))
   .refine(oneRange, { error: () => V.rangeOrRanges().text })
   .refine(oneDocumentSource, { error: () => V.documentOrDocuments().text });
 const transcriptExportSettings = z

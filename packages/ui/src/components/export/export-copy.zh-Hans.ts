@@ -173,7 +173,7 @@ export const zhHans: ExportMessages = {
   noSubtitles: '还没有字幕或转写',
   noSubtitlesSub: '先转录，或在时间轴上加一条字幕',
   multiTrack: '多轨',
-  bilingualNote: '两条合成一份双语字幕，排在前面的是主文',
+  bilingualNote: '两条按字幕行合成一份双语字幕，上下顺序跟画面上一样',
   eachBlocked: '这一版一次只出一份字幕文件；要各出一份请分几次导',
   tooMany: '一次最多合成两条（双语）；多出的请分几次导',
   pickOne: '至少开一条',

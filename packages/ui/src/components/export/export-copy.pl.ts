@@ -167,7 +167,7 @@ export const pl: ExportMessages = {
   noSubtitles: "Brak napisów i transkrypcji",
   noSubtitlesSub: "Najpierw transkrybuj lub dodaj ścieżkę napisów",
   multiTrack: "Wiele ścieżek",
-  bilingualNote: "Dwie ścieżki łączone w plik dwujęzyczny, pierwsza to główny tekst",
+  bilingualNote: "Dwie ścieżki łączone wiersz po wierszu w plik dwujęzyczny, w tej samej kolejności co na ekranie",
   eachBlocked: "Wersja eksportuje jeden plik napisów naraz; dla osobnych plików eksportuj wielokrotnie",
   tooMany: "Można połączyć najwyżej dwie ścieżki (dwujęzycznie); resztę osobno",
   pickOne: "Włącz co najmniej jedną",

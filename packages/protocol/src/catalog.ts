@@ -26,6 +26,8 @@ export interface CatalogTool {
   positional?: string;
   /** CLI 的快捷开关：`--<flag>` 等于给 `field` 这个取值（`transcribe --replace` 即 `--target replace`）。不进 MCP 的 tools/list。 */
   cliSwitches?: ReadonlyArray<CatalogCliSwitch>;
+  /** 结果的 `text` 就是全部内容：没有给 `--json` 时 CLI 打印它与 `next`，不打印信封，输出到管道时也是。 */
+  textResult?: true;
 }
 
 /** 一个 CLI 快捷开关（`CatalogTool.cliSwitches`）。旗标不得与字段派生的旗标或 CLI 保留的旗标重名。 */

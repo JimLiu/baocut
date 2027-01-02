@@ -195,7 +195,7 @@ const en = {
   noSubtitles: 'No subtitles or transcription yet',
   noSubtitlesSub: 'Transcribe first, or add a subtitle track on the timeline',
   multiTrack: 'Multiple tracks',
-  bilingualNote: 'Two tracks combine into one bilingual subtitle file; the first one is the main text',
+  bilingualNote: 'Two tracks combine into one bilingual subtitle file, row by row, stacked in the same order as on screen',
   eachBlocked: 'This version exports one subtitle file at a time; to get one file each, export several times',
   tooMany: 'At most two tracks can be combined at once (bilingual); export the rest separately',
   pickOne: 'Turn on at least one',

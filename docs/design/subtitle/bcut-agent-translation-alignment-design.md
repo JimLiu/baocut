@@ -1,6 +1,6 @@
 # 智能体自译的整体通读与分段对齐
 
-状态：**已定方案 C，§7 第 1–5 步已完成**（2026-11-29 提出并选定，同日实施第 1–4 步，第 5 步按实现路径复测过门，见 §6.2；§8 第 2–4 项按推荐定下，第 1、5 项待评审）。
+状态：**已定方案 C，§7 第 1–5 步已完成**（2026-11-29 提出并选定，同日实施第 1–4 步，第 5 步按实现路径复测过门，见 §6.2；§8 第 2–4 项按推荐定下，第 1、5 项待评审）。2027-01-01 起智能体默认走 §4.9 的纯文字翻译包，§4.1–§4.5 的写法由它代写。
 
 范围：会话里的智能体自己翻译视频转写（`agentTranslate`，[架构设计 §3.5](../../architecture/architecture-design.md#35-工具目录) 的 `documents_read` translateTo）这条路，从读句子、写译文到建字幕层。翻译流程（`translate`，[架构设计 §7.9](../../architecture/architecture-design.md#79-没有-task-的-job-与固定流程)）的行为不变。
 
@@ -111,7 +111,8 @@ interface TranslationBrief {
 有 `pieces` 的句子要附 `alignDraft`，其余的不用。这两个字段只是读时的提示，不存进任何文档。
 
 实施记录（第 3 步）：
-- 由 editor-wasm 的 `bc_agent_hints` 算（`agent_sentence_hints`），只在带 `translateTo` 读时给，`budget` 用 `reading_budget`，`pieces` 用 `TransParams::for_delivery(目标语)` 的切法。
+- 由 editor-wasm 的 `bc_agent_hints` 算（`agent_sentence_hints`），只在带 `translateTo` 读时给，`budget` 用 `reading_budget`，`pieces` 用 `TransParams::for_cues(目标语)` 的切法。
+- 2027-01-01 起 `pieces` 按画面上字幕条的行宽预计：中日韩一行 21 个全角字（`CUE_LINE_EM`，就是切条的 42 格），之前按翻译流程的 16 个，片数比真正切出的条数多。验收草稿（§4.4）仍用 `TransParams::for_delivery`：切条在一行里遇到逗号也会断，17–21 个字的一句仍可能是两条，块要留着给它们取时间。§6 的对照数据都是按 16 个字的提示测的，改宽之后没有重测。
 - 中日文等要词典找词边界。ICU4X 的词典放进 WASM 会让 editor.wasm 多 1.8 MB（逼近 8 MB 的上限），所以 WASM 版不带词典：调用方用 `Intl.Segmenter` 算好每句的词边界（UTF-8 字节偏移）传进来，原生版照旧用 ICU4X。两者对叠词的分法略有不同（ICU4X 给「再看 ¦ 看」，ICU4C 给「再看看」），只影响提示，不影响验收。
 
 ### 4.4 写入：`alignDraft`
@@ -127,6 +128,7 @@ interface TranslationBrief {
   `alignment: { basis: 'natural', correspondence: 'block', blocks, sourceWordIds, textHash, split: { mode: 'many-to-one', wordAnchored: true, aligner: 'agent-lines+anchor/1', pieces } }`。
 - 这一串步骤由 `speech-doc` 的同一套函数完成（翻译流程里接受 `FusionDraft.lines` 的那条路），经 `editor-wasm` 新增一个入口调用；Runtime 不另写解析器。
 - `alignDraft` 不进文档：处理完就从单元上去掉。没带它的单元仍按现状补句级对齐。
+- 译文一行放得下的句子带了草稿也验收（`AlignOptions.accept_short_drafts`）：画面上的切条遇到标点就断，短句断成两条时同样要按块取时间。分不出两块时不写对齐，也不报原因。
 - 块数超过阅读预算（单调块合不到预算以内）时不改写译文，按现有的块内拆分处理（落成的写 `agent-lines+split/1`），还不行就落句级，计入回执。
 - 已有译文可以只补草稿：`patchDocument` 改 `["units", {id}, "alignDraft"]`。Runtime 按译文当前版本里这个单元的译文验收（同一笔前面改了它的 `naturalText` 时按改后的），换成改 `alignment`（格式化后的译文与原来不同时另加改 `naturalText`）的修改；没落成时去掉这条修改，一笔只剩它时留一条把 `alignment` 写回原值的修改（引擎不收空补丁）。
 
@@ -139,7 +141,7 @@ interface TranslationBrief {
 ```ts
 alignment?: {
   blockAligned: number;              // 这一笔写成块对齐的句数
-  sentenceLevel: number;             // 落成句级的句数（没带 alignDraft 的短句不算）
+  sentenceLevel: number;             // 落成句级的句数（没带 alignDraft 的、译文一行放得下而分不成两块的不算）
   issues: Array<{
     unitId: Id;
     sourceSentenceId: Id;
@@ -158,10 +160,11 @@ alignment?: {
 - `captions_create` 与编辑器的「放到画面上」遇到有 `split` 且 `wordAnchored` 的单元时，时间交给 `speech-doc`（经 `editor-wasm`）：块把译文的每个字映射到它 `from..to` 那段源词的时间。
 - 在哪里断行仍按现在的标点与显示宽度切，只把每条的起止换成块映射出的时间。§6.1 的抽查里，直接在块缝上断行（Speech Worker 给翻译流程切条的做法）会切出半截短语；翻译流程要不要也改成这样，见 §8。
 - 只有句级对齐的单元仍走现在的 `translationCues`。
+- 一条读不完、后面又没有人说话时，结束时刻延到读得完（[视频格式规范 §5.6](../../spec/video-format-spec.md)「译文读不完时借静默」）。译文照意思写、不为长度删减之后，读得太快的条变多；这里用静默补回来，不用催短。
 - 这样 TypeScript 里的那份切条（[`packages/caption-cues`](../../../packages/caption-cues/src/index.ts) 文件头写明的架构偏差）不再增加新规则；以后把句级切条也挪进 `speech-doc` 时，可以把它删掉。
-- 字幕文件导出（[`text-export.ts`](../../../packages/runtime-core/src/exports/text-export.ts)）不用改：只要译文的导出读的是画面上的字幕层，跟着上一条变；双语导出是每句一条，不切片。
+- 字幕文件导出（[`text-export.ts`](../../../packages/runtime-core/src/exports/text-export.ts)）不用改：只要译文的导出读的是画面上的字幕层，跟着上一条变。双语导出原来每句一条、不切片；2027-01-01 起按字幕行分条，两种语言共用一组时间（[视频格式规范 §5.3](../../spec/video-format-spec.md#53-translationdocument)）。
 
-实施（第 2 步）：判有效与取片时间是 `speech-doc` 的 [`split::block_piece_timings`](../../../crates/speech-doc/src/split.rs)（多对一、不是句级对应、至少两片、对齐对这门语言有效，每片取首个源词的起点与末个源词的终点）；`editor-wasm` 的入口是 `bc_translation_timing`（TypeScript 的 `translationTiming`），输入转写正文与译文正文，只给出有块时间的单元。按块取时间是同一个包里的纯函数 `blockTimedChunks`：断行照旧由 `splitUntimed` 按标点与宽度切出，按去掉空白后的字数把每条首字映射到所在片的时间（片内线性），末字同理；字数对不上时整句退回线性时间。jobs 与 UI 两份 `translationCues` 多收一个可选的片时间表，调用方（`captions_create`、`documents_put` 跟着换字幕条、固定流程的字幕层、换转写时带过去的译文、编辑器的「放到画面上」）从 `editor-wasm` 取；WASM 不可用时按句级切。编辑器里就地改一句译文（retext）不按块：改过的译文使块对齐失效。
+实施（第 2 步）：判有效与取片时间是 `speech-doc` 的 [`split::block_piece_timings`](../../../crates/speech-doc/src/split.rs)（多对一、不是句级对应、对齐对这门语言有效；取最小单调块，每块取首个源词的起点与末个源词的终点，没有块层时才取片，至少两段。2027-01-01 前只按片：片是几个块按译文一行 14 字并起来的，并进去的断点就只能估时间）；`editor-wasm` 的入口是 `bc_translation_timing`（TypeScript 的 `translationTiming`），输入转写正文与译文正文，只给出有块时间的单元。按块取时间是同一个包里的纯函数 `blockTimedChunks`：断行照旧由 `splitUntimed` 按标点与宽度切出，按去掉空白后的字数把每条首字映射到所在块的时间（块内线性），末字同理；字数对不上时整句退回线性时间。jobs 与 UI 两份 `translationCues` 多收一个可选的片时间表，调用方（`captions_create`、`documents_put` 跟着换字幕条、固定流程的字幕层、换转写时带过去的译文、编辑器的「放到画面上」）从 `editor-wasm` 取；WASM 不可用时按句级切。编辑器里就地改一句译文（retext）不按块：改过的译文使块对齐失效。
 
 ### 4.7 进度与文案
 
@@ -180,6 +183,48 @@ alignment?: {
 - §7 自查加一项：块对齐的句数与句级的句数。
 
 实施记录（第 5 步）：2.4.1 把「块的译文连起来与 `naturalText` 一字不差」改成先写定 `naturalText`、再逐字抄进草稿只插标记，首轮的 `text-mismatch` 由此从 233 句降到 57 句（§6.2）。
+
+### 4.9 纯文字翻译包
+
+状态：**已实施**（2027-01-01）。`documents_read` → `documents_put` 那条路要智能体自己写 `baocut.translation/2` 的 JSON、抄句子 ID 与指纹、拼 `alignDraft`，一场一小时的访谈里这些字段比译文本身还长，抄错一处就整句退回。`translations_plan` 与 `translations_apply`（CLI `baocut translations plan|apply`）把它们都收到 Runtime 里，智能体只读写一行一句的文字。原来的路保留，用在包做不到的写法上（例如只改一句的 `alignDraft`、写 `displayRewrite`）。
+
+**包**由 `translations_plan { video, to, documentId?, translationId?, terms?, redoFrom?, reviewFrom? }` 给出，只列没译的与过期的句子，句子部分不超过 12,000 字节（UTF-8，约 60–140 句）：
+
+```
+Translate into zh-Hans: 135 sentences (1–135 of 1367), 1232 more after this pack.
+（写答案的规则，只有第一包带）
+#term Claude = Claude
+
+(Katelyn Lesse)
+1 So we just rebuilt the whole thing in Rust.
+4 [87] As long as you can really boil something down ¦ to like make it verifiable in some way, ¦ then you don't have to look at every ¦ single line of Rust code that's getting written.
+```
+
+- 编号是句子在转写里的序号，从 1 起。写答案的规则写明：预算是参考不是上限，意思在前，说话人留的余地、否定、条件、数字、名字、因果与谁做了什么都要留住；口头填充、起了头又重说的、重复的词与观众补得出的主语不译；不为凑记号改写或重复，记号不顶替标点；比喻与行话按意思译，谁在对谁说、「这个」「他们」指什么看前后句再定。`¦` 是 §4.3 的 `pieces`，`[n]` 是 `budget`（原文短于 20 个全角字宽时不写）。不止一个说话人时，换人才写一行 `(名字)`。
+- `#summary`、`#note`、`#term` 就是 `brief`（§4.2）。术语依次取参数 `terms`、译文的 `brief.terms`、视频启用的语言相符的翻译术语表，同一个原文写法只取最先的，只列这一包里出现的；术语表的条目不抄进 `brief`。
+
+**答案**交给 `translations_apply { …同上, answers, sourceRevision? }`，一行 `编号 译文`，第一包另带 `#summary` 与 `#term`：
+
+- `｜` 写在与原文 `¦` 对应的地方，片数要相同；某片的词并进了前一片时写 `＿`。整句不超过 21 个全角字宽的可以不分。每片拼成一块 `|整段原文|译文块`，写 `＿` 的原文并进前一块（开头的并进后一块），就是 §4.4 的 `alignDraft`，照旧由 `align_agent_drafts` 验收。两片之间按目标语言补空格，译文不用自己留。
+- 逐句核对。片数不对、空译文、没有这个编号的不写，连同原因放进下一包的最前面；别的句子照常写，一次调用是一笔可撤销的修改。
+- **细分。** 画面上切条遇到标点就断，译文在一块中间断开的那一条只能按字数估时间。所以一块译文里还有标点断开的几段时，`apply` 在它对着的原文里找同一处断点，把块再分细：译文断点按宽度占比，认原文里位置相差不到四分之一块的标点或 0.3 秒以上的停顿，顺序不交叉；差不多近时先认标点；找不到就不分。没有 `¦` 的短句也这样做。分细的草稿先试着验收，落不成就照模型标的分片写，它的毛病不报给模型。
+- 写进去之后只列值得再看的（至多 12 句，每句带原文、译文与原因）：术语没照用、一条字幕放不下（超过 21 个全角字宽）又比预算宽三成以上、照抄原文、`alignment.issues` 里的。开头写明留着不改也行、不许为变短丢意思。一条放得下的短句不提醒太长。
+- 再答一次同一个编号就是换掉整句。新译文的宽度不到已存译文的六成时先不写（原来不足 8 个全角字宽的不管，`redoFrom` 整份重译时不查），连同原来的译文退回去：多半只交了改动的那半句。确实要换成短的，编号写成 `47!`。换掉的句子在回执里列出「原来 → 现在」。
+- **译完通读。** 把没译的译完（或整份重译到底）的那一次，回执把这一趟写的句子原文、译文上下并排列出来，请智能体以没译过它的编辑的身份对着读一遍，只改会让人看错意思的：谁对谁、以什么身份做了什么，否定、数字、条件、留的余地，逐字硬译的习语，在这里另有所指的词，自相矛盾的句子，前后不一的名字；措辞与长短不动，意思已经说对的意译不往直译改。一页与一包同样大小，放不下的由 `translations_plan` 的 `reviewFrom`（从哪个编号起）接着列。已经人审过的单元（`reviewed`）不列。要改的照常用 `translations_apply` 交，之后不再通读。哪些句子是这一趟写的只记在 Runtime 的内存里，重启之后只通读最后一包。
+- `sourceRevision` 是编号所指的转写版本，下一步的命令里已经写好。出包之后转写改过时，按句子 ID 与指纹换到当前版本；原文变了的那几句不写，进下一包。视频的版本号由工具自己取，智能体不经手。
+- 写入与 `documents_put` 同一条路：已有的译文写新版本，从它生成的字幕层在同一笔里跟着换。
+
+**结果**是文字（目录项的 `textResult`）：会话里的智能体只收到 `text` 与 `next`，终端没有给 `--json` 时打印的也是它们；`--json` 给整个结果（`written`、`rejected`、`pending`、`alignment`、`revision` 等）。`next` 是写全了参数的下一条命令：还有句子时是下一次 `translations_apply`，译完时先是通读要改的那一次 `translations_apply`，再是 `captions_create`，已经有字幕层时是 `export`。
+
+只在工具桥与 CLI 上；对外的 MCP 服务暂不提供，那边仍用 `documents_read` / `documents_put`。
+
+实施记录：包的格式是纯函数 [`translation-pack.ts`](../../../packages/runtime-core/src/agent-tools/translation-pack.ts)，通读的一页是 [`translation-review.ts`](../../../packages/runtime-core/src/agent-tools/translation-review.ts)，两个工具在 [`translation-tools.ts`](../../../packages/runtime-core/src/agent-tools/translation-tools.ts)。用一场访谈的副本试过机械的一遍（982 句，把已有译文按词界均分成片再交回去）：9 包写完，463 句带块草稿，441 句落成块对齐，列出 33 句要看。分片是机械切的，所以这个数不代表模型译文的对齐率，§6 的门槛没有在这条路上重测。
+
+细分、整句替换的保护与「太长」的收窄来自同日的对照：同样三个视频（352 句）、同样三个模型，旧路与这条路各译一遍，三家盲评。这条路两位以上评审都指出的错误更少（25 对 38），但一致认为严重的有 4 处，旧路没有；其中 3 处是回执造成的（两处为「太长」缩短时丢了意思，一处只重交了半句）。改写过的句子出错率是初译的两倍多（每百句 16 对 6）。起点只能按字数估的字幕条占 17%（330 / 1,938），旧路 13%（261 / 1,972）；把那九份答案重放一遍，细分、短句也验收、时间按块取（§4.6）之后是 7.5%（143 / 1,904），三个模型都低于各自的旧路。拿模型自己标的 1,550 处断点对过：与标的相差 0.12 秒以内的，按字数估是 21%，按标点与停顿找是 66%，平均差从 0.40 秒降到 0.25 秒。
+
+通读来自同一天的后续对照：写答案的规则改了几版（四个视频，437 句，同一模型每版各译两遍），两遍之间的差别比版本之间的还大，一致认定的错误都在 6–11 处，说明剩下的是每次随机译错的几句，再改规则没有用。让模型并排读一遍自己的译文，三份一共改了 22 句，逐句核对都改得更准，没有改坏的；四个视频合计多用 36–39 秒。做进流程后两轮一共改了 76 句，改坏两句，都是往直译改：把「到头来」改回 at the end of the day 的字面，把否定范围译对的一句改反了。说明里因此加了「意译说对了就不往直译改」与「逐字硬译的习语」两条。译文重读的对照里（Codex 来读，第二处另由当初改坏它的 Sonnet 来读，新旧说明各三遍），这两处在新旧说明下都没有重现，改坏是随机的，所以还不能说前一条管用；后一条有用：同一个习语的硬译，旧说明三次改对一次，新说明三次都改对。改的总句数没有变多。
+
+改完之后的总对照：四个英文视频（439 句），三个模型，新旧两条路各跑两遍，三家盲评分两轮。两位以上评审都指出的错误 56 对 80（Sonnet 20 对 30，Codex 9 对 16，Antigravity 27 对 34），两位以上都认为严重的 4 对 8；准确 8.47 对 8.04，自然 8.06 对 7.83，简洁 8.10 对 8.07。第二轮里只有 Codex 更好（3 对 9）；Sonnet 错误 11 对 12，但简洁 7.83 对 8.42、平均名次 4.0 对 3.6，Antigravity 错误 14 对 11、平均名次 4.2 对 3.9，这两个模型的「更好」靠的是第一轮。Sonnet 在快速对谈里每秒超过 12 个汉字的条比旧路多（8–13 对 3–4）。Antigravity 在无人值守的自动模式下，这条路 8 次有 2 次断在通读这一步：它自己的权限检查拒绝了命令（通读的命令 11 条拒 2 条，其余 91 条没有），原因没有查出来。
 
 ## 5. 要改的规范、实现与测试
 

@@ -45,6 +45,36 @@ describe('译文 → 字幕条', () => {
     expect(cues.map((c) => [c.id, c.text])).toEqual([['q-t-s-w1', 'Fine today.']]);
   });
 
+  it('读不完又没有人说话时多停一会儿：停到读得完为止，不碰下一个词，也不超过一秒', () => {
+    const at = (gap: number) =>
+      readSpeechWords({
+        ...speechBody,
+        words: [
+          { id: 'w1', start: 0, end: 500, text: 'New', speaker: 'A' },
+          { id: 'w2', start: 500, end: 1000, text: 'Claudes.', speaker: 'A' },
+          // 没译的一句也算有人在说话。
+          { id: 'w3', start: 1000 + gap, end: 1600 + gap, text: 'Right.', speaker: 'B' },
+        ],
+      })!;
+    const end = (gap: number, text: string) => translationCues(at(gap), [unit('t-s-w1', ['w1', 'w2'], text)])[0]!.end;
+    // 13 个全角字宽 26，要 26 / 17 秒。
+    expect(end(5000, '我们造出新模型时就会这样。')).toBeCloseTo(26 / 17, 5);
+    expect(end(200, '我们造出新模型时就会这样。')).toBeCloseTo(1.2, 5);
+    expect(end(0, '我们造出新模型时就会这样。')).toBe(1);
+    expect(end(5000, '我们每次造出一个新的模型时这里就会发生这样的怪事。')).toBe(2);
+    // 读得完的不动。
+    expect(end(5000, '新模型。')).toBe(1);
+  });
+
+  it('一句拆成几条时，前面的条不伸到后一条里', () => {
+    const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], '今天的天气真的是非常非常好，我们大家一起出门去海边散步吧。')]);
+    expect(cues.length).toBeGreaterThan(1);
+    cues.slice(1).forEach((cue, i) => expect(cues[i]!.end).toBeLessThanOrEqual(cue.start));
+    // 后面 1 秒没人说话，下一个词从 2 秒起。
+    expect(cues.at(-1)!.end).toBeGreaterThan(1);
+    expect(cues.at(-1)!.end).toBeLessThanOrEqual(2);
+  });
+
   it('有块对齐的单元：断行照旧，每条的起止按块取（智能体自译对齐设计 §4.6）；片的字数对不上时照旧插值', () => {
     const first = 'This translated clause is long enough,';
     const second = 'and this second clause follows it later.';
@@ -62,7 +92,8 @@ describe('译文 → 字幕条', () => {
     const blocks = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)], CUE_PARAMS, timing);
     expect(blocks.map((c) => [c.text, c.start, c.end])).toEqual([
       [first, 0, 0.3],
-      [second, 0.6, 1],
+      // 说完之后 1 秒没人说话，读不完的停到下一个词（2 秒）为止。
+      [second, 0.6, 2],
     ]);
     const linear = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)]);
     expect(linear.map((c) => c.text)).toEqual([first, second]);
@@ -71,14 +102,14 @@ describe('译文 → 字幕条', () => {
     expect(translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)], CUE_PARAMS, stale)).toEqual(linear);
   });
 
-  it('长译文按显示宽度切成几条，时间按宽度插值，不跨出原句', () => {
+  it('长译文按显示宽度切成几条，时间按宽度插值，不跨到下一句', () => {
     const long = 'This is a rather long translated sentence, which certainly needs to wrap onto more than one caption line.';
     const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], long)]);
     expect(cues.length).toBeGreaterThan(1);
     expect(cues[0]!.id).toBe('q-t-s-w1');
     expect(cues.slice(1).every((c) => /^q-t-s-w1~\d+$/.test(c.id))).toBe(true);
     expect(cues[0]!.start).toBe(0);
-    expect(cues.at(-1)!.end).toBe(1);
+    expect(cues.at(-1)!.end).toBe(2);
     expect(cues.map((c) => c.text).join(' ')).toBe(long);
   });
 
@@ -90,9 +121,43 @@ describe('译文 → 字幕条', () => {
     ]) {
       const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)]);
       expect(cues.length).toBeGreaterThan(1);
-      expect(cues.every((c) => c.start >= 0 && c.end <= 1 && c.start < c.end)).toBe(true);
+      expect(cues.every((c) => c.start >= 0 && c.start < 1 && c.end <= 2 && c.start < c.end)).toBe(true);
       expect(cues.every((c) => displayWidth(c.text) <= CUE_PARAMS.maxChars + CUE_PARAMS.overflowSlack)).toBe(true);
       expect(cues.map((c) => c.text).join(text.includes(' ') ? ' ' : '')).toBe(text);
+    }
+  });
+
+  it('译文自己写的空格留着：中西文之间、数字与量词之间', () => {
+    for (const text of ['我们先看看过去的 PR 里有什么', '于 3 月 10 日开始用 GPT-4o 写代码', '他说“用 BaoCut 剪”就行']) {
+      const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], text)]);
+      expect(cues.map((c) => c.text)).toEqual([text]);
+    }
+    const long = '我们回头看看过去的 PR 里有哪些改动是模型自己写的，然后再决定要不要把 Claude 放进 CI 里';
+    const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], long)]);
+    expect(cues.length).toBeGreaterThan(1);
+    // 每一条都是译文的一段原样文字。
+    let at = 0;
+    for (const cue of cues) {
+      at = long.indexOf(cue.text, at);
+      expect(at).toBeGreaterThanOrEqual(0);
+      at += cue.text.length;
+    }
+  });
+
+  it('数字不和量词、单位或范围的另一半分在两条里，写没写空格都一样', () => {
+    for (const [text, held] of [
+      ['这个团队在过去一年里面一共合并了大概 3 个特别大的改动到主干上', '3 个'],
+      ['这个团队在过去一年里面一共合并了大约有3个特别大的改动到主干上', '3个'],
+      ['他们给新来的工程师开出的薪水大约是每月 2 到 3 万块钱左右', '2 到 3 万块'],
+      ['这家公司去年在这个项目上面一共花掉了差不多 300 万美元的预算', '300 万美'],
+      ['The team that runs this project said it would cost $3 million to finish', '$3 million'],
+    ] as const) {
+      for (const seconds of [1, 9]) {
+        const body = { ...speechBody, words: [{ id: 'w1', start: 0, end: seconds * 1000, text: 'x', speaker: 'A' }] };
+        const cues = translationCues(readSpeechWords(body)!, [unit('t-s-w1', ['w1'], text)]);
+        expect(cues.length).toBeGreaterThan(1);
+        expect(cues.some((c) => c.text.includes(held))).toBe(true);
+      }
     }
   });
 
@@ -104,14 +169,14 @@ describe('译文 → 字幕条', () => {
     expect(cues.map((c) => c.text).join('')).toBe(text);
   });
 
-  it('长译文按 speech-cues 的规矩切成几条，时间按宽度插值，不跨出原句', () => {
+  it('长译文按 speech-cues 的规矩切成几条，时间按宽度插值，不跨到下一句', () => {
     const long = 'This is a rather long translated sentence, which certainly needs to wrap onto more than one caption line.';
     const cues = translationCues(speech, [unit('t-s-w1', ['w1', 'w2'], long)]);
     expect(cues.length).toBeGreaterThan(1);
     expect(cues[0]!.id).toBe('q-t-s-w1');
     expect(cues.slice(1).every((c) => /^q-t-s-w1~\d+$/.test(c.id))).toBe(true);
     expect(cues[0]!.start).toBe(0);
-    expect(cues[cues.length - 1]!.end).toBe(1);
+    expect(cues[cues.length - 1]!.end).toBe(2);
     expect(cues.map((c) => c.text).join(' ')).toBe(long);
   });
 
@@ -180,7 +245,9 @@ describe('译文切条：成对符号里不切，太短的条并进同一句（�
     expect(ja.length).toBe(2);
     expect(ja[0]!.text.startsWith('絞首台？そ')).toBe(true);
     expect(ja.every(longEnough) && ja.every(fits)).toBe(true);
-    expect([ja[0]!.start, ja.at(-1)!.end]).toEqual([0, 3]);
+    expect(ja[0]!.start).toBe(0);
+    // 最后一条读不完，后面没有词了：多停到读得完。
+    expect(ja.at(-1)!.end).toBeCloseTo(3.185, 3);
   });
 
   it('整段宽过一行的引号照样在里面切', () => {
@@ -219,7 +286,7 @@ describe('改一句译文 → 只换字幕里这一句的几条', () => {
     const next = retextCaption(edited, 't-s-w1', fresh, speech.speakers);
     const cues = next.cues as Array<{ id: string; text: string; start: number; end: number }>;
     expect(cues.at(-1)).toMatchObject({ id: 'q-t-s-w10', text: 'Go!!', start: 2000, end: 3000 });
-    expect(cues.slice(0, -1).every((c) => c.id.startsWith('q-t-s-w1') && c.end <= 1000)).toBe(true);
+    expect(cues.slice(0, -1).every((c) => c.id.startsWith('q-t-s-w1') && c.end <= 2000)).toBe(true);
     expect(cues.length).toBeGreaterThan(2);
     expect(next.schema).toBe('baocut.caption/1');
   });

@@ -160,6 +160,10 @@ async function waitCommand(ctx: RunContext): Promise<ExitCode> {
 
 /** 写成功的信封；结果太大时落盘。 */
 function finish(ctx: RunContext, result: unknown, next?: string | null): ExitCode {
+  // 结果就是文字的命令：打印文字，不写 JSON；要落盘（`--result-file`）或明确要 JSON 时照常。
+  if (ctx.command.tool.textResult && !ctx.output.jsonAsked && ctx.globals.resultFile === undefined && isRecord(result) && typeof result.text === 'string') {
+    return ctx.output.plain(result.text, next ?? (typeof result.next === 'string' ? result.next : null));
+  }
   const spilled = spill(ctx, result);
   const hint = next === undefined ? (isRecord(result) && typeof result.next === 'string' ? result.next : null) : next;
   return ctx.output.success(spilled, hint);

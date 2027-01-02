@@ -54,8 +54,6 @@ const MAPPED = new Set([
 
 export interface AssStyleMapping {
   styles: { default: string; translation: string };
-  /** 译文排在原文上面（`order: 'trans'`，预览的默认）。 */
-  translationFirst: boolean;
   unmapped: string[];
 }
 
@@ -209,6 +207,12 @@ function styleLine(
   return `Style: ${fields.join(',')}`;
 }
 
+/** 双语两行里译文在上（`order: 'trans'`，画面的默认）；没有样式文档、不是 Studio 样式时照默认。 */
+export function styleTranslationFirst(body: unknown): boolean {
+  const style = isObject(body) && body.schema === STUDIO_STYLE && isObject(body.style) ? body.style : {};
+  return (style.order ?? 'trans') === 'trans';
+}
+
 /** 样式文档的正文（可能为 null）→ ASS 的两个样式（原文 `Default`、译文 `Translation`）与未映射的字段。 */
 export function assStyleMapping(body: unknown, canvas: { width: number; height: number }): AssStyleMapping {
   const unmapped: string[] = [];
@@ -243,7 +247,6 @@ export function assStyleMapping(body: unknown, canvas: { width: number; height: 
       default: styleLine('Default', root, 'original', canvas, false),
       translation: styleLine('Translation', root, 'translation', canvas, true),
     },
-    translationFirst: (root.order ?? 'trans') === 'trans',
     unmapped,
   };
 }

@@ -242,9 +242,9 @@ export function rewriteCraftText(text: string, ctx: RewriteContext): string {
       .replace(/用\s*`skills_read`\s*读本 skill 的\s*/g, '读 ')
       .replace(/用\s*`skills_read`\s*取/g, '打开对应的页读')
       .replace(/用\s*`skills_read`\s*读\s*`([a-z0-9-]+)`/g, (whole, other: string) => {
-        const catalogPage = /^baocut-catalog-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(other);
-        if (catalogPage) {
-          const target = `references/catalog/${catalogPage[1]}.md`;
+        const page = /^baocut-(catalog|jobs)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(other);
+        if (page) {
+          const target = `references/${page[1]}/${page[2]}.md`;
           return `读 [${other}](${path.posix.relative(path.posix.dirname(ctx.page), target)})`;
         }
         if (!ctx.craftIds.has(other)) return whole;

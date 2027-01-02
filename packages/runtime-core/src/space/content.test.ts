@@ -451,6 +451,27 @@ describe('内容检索', () => {
     expect(store.videos().map((v) => v.dir)).toEqual([videos[0]!.dir]);
   });
 
+  it('段落的文字、时间与次序原样存下；再换一次后全文索引里没有旧的', () => {
+    const texts = ['带 "引号" \\ 与\n换行', '[1,2]', '123', 'null', '表情 👍🏽 剪辑'];
+    const segments = texts.map((text, i): ContentSegment => ({
+      kind: 'speech',
+      documentId: i % 2 ? 'd1' : null,
+      language: null,
+      clock: 'sequence',
+      start: 1,
+      end: i + 0.125,
+      text,
+      speaker: i % 2 ? '01' : null,
+    }));
+    store.replace(stored(videos[0]!), segments);
+    store.replace(stored(videos[0]!), [...segments].reverse());
+    const rows = store.candidates({ terms: [], kinds: ['speech'], speaker: null }).sort((a, b) => a.id - b.id);
+    expect(rows.map(({ id: _id, dir: _dir, ...row }) => row)).toEqual([...segments].reverse());
+    const raw = new DatabaseSync(path.join(tmp, STORE_FILE));
+    expect(() => raw.exec("INSERT INTO segments(segments, rank) VALUES ('integrity-check', 1)")).not.toThrow();
+    raw.close();
+  });
+
   it('库的格式版本不对、文件坏掉或被删掉时重建成空库', async () => {
     const file = path.join(tmp, STORE_FILE);
     store.close();

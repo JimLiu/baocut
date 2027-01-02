@@ -233,7 +233,9 @@ export {
   translationShapeProblems,
   type FrozenSource,
   type SourceSentence,
+  type TranslationBody,
   type TranslationBrief,
+  type TranslationUnit,
 } from './pipelines/translation-document.ts';
 export { refreshPlan, refreshableTranslation, type RefreshPlan } from './pipelines/translation-refresh.ts';
 export { TOOL_CATALOGUE, TRANSCRIBE_PIPELINE, toolDefinition } from './tool-catalogue.ts';
